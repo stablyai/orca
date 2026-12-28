@@ -1,5 +1,5 @@
 import { defineMethod } from '../../core'
-import { SessionTabListRead } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
+import { SessionTabListRead } from '#shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 import { unreadVerdictClient } from '../../../../bots/team-share/teammate-rules'
 import { projectSessionTabsForClient } from './session-tabs-inventory'
 import { budgetMobileSessionTabsReply } from './session-tabs-mobile-sender-budget'
@@ -33,7 +33,13 @@ export const SESSION_TAB_LIST_METHOD = defineMethod({
         })
     const result = projectSessionTabUnreadForClient(
       runtime,
-      projectSessionTabsForClient(raw, clientKind, clientCapabilities, runtime, !!params.person),
+      projectSessionTabsForClient(
+        raw,
+        clientKind,
+        clientCapabilities,
+        runtime.parts.browser,
+        !!params.person
+      ),
       unreadVerdictClient(callerScope, clientKind, params.person !== undefined)
     )
     if (!params.person) {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import * as Clipboard from 'expo-clipboard'
 import { loadHosts } from '../src/host-catalog/host-store'
+import { mergeConnectionHistory } from '../src/diagnostics/connection/connection-log-buffer'
 import { connectionLogStore } from '../src/diagnostics/connection/persisted-connection-log-store'
 import { useRpcClientContext } from '../src/transport/connection/client-context'
 import { useHostClient } from '../src/transport/connection/host-client-hooks'
@@ -79,7 +80,7 @@ export default function NativeConnectionLogRoute() {
   const hostEntries = useSyncExternalStore(subscribe, getSnapshot)
   const appEntries = useSyncExternalStore(subscribeAppLog, getAppLog)
   const entries = useMemo(
-    () => [...hostEntries, ...appEntries].sort((a, b) => a.ts - b.ts),
+    () => mergeConnectionHistory(hostEntries, appEntries),
     [hostEntries, appEntries]
   )
   const device = useMemo(

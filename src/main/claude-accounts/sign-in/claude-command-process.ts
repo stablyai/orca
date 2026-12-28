@@ -1,6 +1,6 @@
 import { spawnProcess } from '@orca/process-host'
 import { buildWindowsCmdShimCommandLine } from '@orca/process-host/windows-command-line'
-import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { withCliRuntimeOnPath } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import {
   buildWindowsHostInteractiveLoginSpawn,
   type WindowsHostInteractiveLoginSpawn
@@ -8,8 +8,8 @@ import {
 import {
   buildWslExecArgs,
   buildWslLoginShellCommand
-} from '../../../shared/shell/wsl/wsl-login-shell-command'
-import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
+} from '#shared/shell/wsl/wsl-login-shell-command'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import { resolveClaudeCommand } from '../../codex-cli/command'
 import {
   isSpawnEnoent,
@@ -18,10 +18,10 @@ import {
 } from '../../codex-cli/windows-only-agent-cli'
 import { resolveWslExecutablePath } from '../../wsl/execution/wsl-executable-path'
 import { terminateClaudeProcess } from './claude-login-process-termination'
-import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import { stripInheritedAgentSessionEnv } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { signInError } from '../../telemetry/account-sign-in-telemetry'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
-import { CLAUDE_CLI_NOT_FOUND_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
+import { CLAUDE_CLI_NOT_FOUND_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
 import {
   captureClaudeLoginBaseline,
   claudeLoginEnv,

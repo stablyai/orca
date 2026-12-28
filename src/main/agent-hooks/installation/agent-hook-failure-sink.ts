@@ -1,4 +1,4 @@
-import type { EventProps } from '../../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 
 type Failed = EventProps<'agent_hook_failed'>
 type FailureSink = (

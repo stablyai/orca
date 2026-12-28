@@ -1,6 +1,6 @@
 import type { Session } from '../sessions/session'
 import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
-import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { TerminalSpawnGate } from '../admission/terminal-spawn-gate'
 import { SessionTerminationController } from '../sessions/session-termination-controller'
 import { shutdownOwnedTerminalProcess } from './terminal-host-session-shutdown'

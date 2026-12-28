@@ -7,7 +7,10 @@ import {
   peekWebSessionBrowserPlacementGroup
 } from '../../browser/placement/web-session-browser-placement'
 import { peekWebSessionTerminalPlacementGroup } from '../../hosted-terminals/placement/web-session-terminal-placement'
-import { reconcileClientOwnedTabPlacement } from '../placement/web-session-client-owned-tab-placement'
+import {
+  reconcileClientOwnedTabPlacement,
+  rekeyTabGroup
+} from '../placement/web-session-client-owned-tab-placement'
 import {
   buildMirroredHostGroups,
   collectHostPredecessors,
@@ -46,6 +49,7 @@ export function prepareWebSessionTabsSnapshotGroups(
     terminalSurfaceTabs,
     mirroredBrowserTabs,
     mergedBrowserUnifiedTabIds,
+    displacedEditorTabIds,
     mirroredEditorTabs,
     mirroredUnifiedIds,
     mirroredUnifiedTabs,
@@ -62,7 +66,11 @@ export function prepareWebSessionTabsSnapshotGroups(
     reservedEmptyPreviewFallbackTabId,
     currentUnifiedTabs
   } = base
-  const currentGroups = state.groupsByWorktree[worktreeId] ?? []
+  const storedGroups = state.groupsByWorktree[worktreeId] ?? []
+  const currentGroups =
+    displacedEditorTabIds.size === 0
+      ? storedGroups
+      : storedGroups.map((group) => rekeyTabGroup(group, displacedEditorTabIds))
   const { awaitsServerLayout, tabIds: unplacedTabIds } = unplacedPairedDesktopTabs(base)
   const keepsServerGroups = options?.keepsServerGroups === true && currentGroups.length > 0
   const pairedFrameKeepsRows =
@@ -295,7 +303,7 @@ export function prepareWebSessionTabsSnapshotGroups(
     }
     // Why: snapshots can arrive after the client staged local browser tabs, so preserve visible order and only append new host tabs.
     for (const tabId of current) {
-      push(mergedBrowserUnifiedTabIds.get(tabId) ?? tabId)
+      push(mergedBrowserUnifiedTabIds.get(tabId) ?? displacedEditorTabIds.get(tabId) ?? tabId)
     }
     const hostOrMirroredOrder =
       hostTabBarOrder.length > 0 ? hostTabBarOrder : mirroredUnifiedTabs.map((tab) => tab.id)
