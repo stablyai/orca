@@ -18,6 +18,18 @@ export type CoordinatorRuntime = {
         options: DispatchPreambleSendOptions
       ): Promise<unknown>
     }
+    orchestration: {
+      getNestedWorkerMaxDepth(): number
+      // Automatic dispatch must persist the same authenticated pane/process authority as manual dispatch.
+      getOrchestrationDispatchAuthority(handle: string): {
+        paneKey: string | null
+        processIncarnation: string | null
+        launchTokenHash: string | null
+        hostScope?: WorkerTerminalHostScope
+      } | null
+      // The worker's native/WSL pane determines its packaged CLI name.
+      getTerminalOrchestrationCliTarget(handle: string): OrchestrationCliTarget
+    }
     launches: {
       createTerminal(
         worktreeSelector?: string,
@@ -40,17 +52,6 @@ export type CoordinatorRuntime = {
   }
   // Pane-only fallback retains reservation identity in lightweight fakes.
   getTerminalPaneKey?(handle: string): string | null
-  // Omitted by lightweight fakes; absence uses the fail-closed default.
-  getNestedWorkerMaxDepth?(): number
-  // Automatic dispatch must persist the same authenticated pane/process authority as manual dispatch.
-  getOrchestrationDispatchAuthority?(handle: string): {
-    paneKey: string | null
-    processIncarnation: string | null
-    launchTokenHash: string | null
-    hostScope?: WorkerTerminalHostScope
-  } | null
-  // The worker's native/WSL pane determines its packaged CLI name.
-  getTerminalOrchestrationCliTarget?(handle: string): OrchestrationCliTarget
   // Optional launch-settings store for deciding Windows brief-pointer sandbox hints.
   requireStore?(): { getSettings(): AgentLaunchProfileSettings }
 }

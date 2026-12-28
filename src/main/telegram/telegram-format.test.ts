@@ -177,7 +177,7 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('**%USERPROFILE%\\.claude**')).toBe(
       '<b>%USERPROFILE%\\.claude</b>'
     )
-    expect(markdownToTelegramHtml('[log](C:\\logs\\(old)\\a.txt)')).toBe('log\\a.txt)')
+    expect(markdownToTelegramHtml('[log](C:\\logs\\(old)\\a.txt)')).toBe('log')
     expect(markdownToTelegramHtml('[log](C:\\logs\\(old\\)\\a.txt)')).toBe('log')
     expect(markdownToTelegramHtml('[d](<https://a.example/a(b>)')).toBe(
       '<a href="https://a.example/a(b">d</a>'
@@ -185,6 +185,15 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('[report](</Users/x/My Documents/report.pdf>)')).toBe('report')
     expect(markdownToTelegramHtml('[x](<https://a.example/a\nb>)')).not.toContain('href=')
     expect(markdownToTelegramHtml('[x](<https://a.example/`a`>)')).not.toContain('href=')
+  })
+
+  it('keeps the brackets of a bare link that touches other text, so two addresses never join', () => {
+    expect(markdownToTelegramHtml('https://a.example/x<https://b.example/y>')).toBe(
+      'https://a.example/x&lt;https://b.example/y&gt;'
+    )
+    expect(markdownToTelegramHtml('(<https://a.example>) **<https://b.example>**')).toBe(
+      '(https://a.example) <b>https://b.example</b>'
+    )
   })
 
   it('never cuts a surrogate pair or an opening tag when chunking', () => {

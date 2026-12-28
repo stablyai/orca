@@ -177,7 +177,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         visible={pendingDiffNotesDelivery !== null}
         centeredTitle
         title={t('session.sheets.sendReviewNotes', 'Send review notes')}
-        message={t('session.sheets.notesHint', 'Choose an agent session for the current notes.')}
+        message={t('session.sheets.notesHint', 'Choose an agent thread for the current notes.')}
         actions={[
           ...sendDiffNotesAgentActions,
           {

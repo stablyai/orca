@@ -130,7 +130,7 @@ export async function publishAgentLaunchTabEarly(
   ) {
     return null
   }
-  let workspace: Awaited<ReturnType<typeof runtime.showTerminalWorkspaceLaunchScope>>
+  let workspace: Awaited<ReturnType<typeof runtime.parts.catalog.showTerminalWorkspaceLaunchScope>>
   try {
     // A teammate's own workspace in a Home is headless, as on a paired server: its tab comes at spawn.
     if (
@@ -138,7 +138,7 @@ export async function publishAgentLaunchTabEarly(
     ) {
       return null
     }
-    workspace = await runtime.showTerminalWorkspaceLaunchScope(params.target.worktree)
+    workspace = await runtime.parts.catalog.showTerminalWorkspaceLaunchScope(params.target.worktree)
   } catch {
     // The launch resolves it again after admission and answers for it there.
     return null
@@ -166,7 +166,7 @@ export async function publishAgentLaunchTabEarly(
   const address = { worktreeId: workspace.id, tabId: pane.tabId, leafId: pane.leafId }
   // Before the window hears of the tab, so a pane that mounts at once already waits.
   const running = trackRunningAgentLaunchPane({ worktreeId: workspace.id, paneKey })
-  let publishing: ReturnType<typeof runtime.publishAgentLaunchTab>
+  let publishing: ReturnType<typeof runtime.parts.window.publishAgentLaunchTab>
   try {
     const request = {
       worktreeId: workspace.id,
@@ -182,7 +182,7 @@ export async function publishAgentLaunchTabEarly(
     // A workspace main owns gets its tab in main's layout; any other, the window's.
     publishing =
       runtime.parts.tabEdits.mainLayoutLaunchTabs.publish(request) ??
-      runtime.publishAgentLaunchTab(request)
+      runtime.parts.window.publishAgentLaunchTab(request)
   } catch (error) {
     running.finish({ kind: 'proceed' })
     throw error
@@ -200,7 +200,7 @@ export async function publishAgentLaunchTabEarly(
       const ptyId = runtime.getLivePtyIdForPaneKey(paneKey)
       if (ptyId) {
         // An unmounted pane never attaches, so the window binds the agent to its tab here.
-        runtime.reportAgentLaunchPaneVerdict(address, { kind: 'proceed', ptyId })
+        runtime.parts.window.reportAgentLaunchPaneVerdict(address, { kind: 'proceed', ptyId })
       }
     },
     paneIsLive: () => runtime.hasLiveTerminalForPaneKey(paneKey),
@@ -210,7 +210,7 @@ export async function publishAgentLaunchTabEarly(
       if (verdict.kind === 'withdrawn') {
         runtime.parts.tabEdits.mainLayoutLaunchTabs.withdraw(address)
       }
-      runtime.reportAgentLaunchPaneVerdict(address, verdict)
+      runtime.parts.window.reportAgentLaunchPaneVerdict(address, verdict)
     }
   })
 }

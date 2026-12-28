@@ -1,28 +1,33 @@
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 
-type WorktreeRepoRef = Pick<Worktree, 'repoId' | 'taskFolderRoot'>
+type WorktreeRepoRef = Pick<
+  Worktree,
+  'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId' | 'taskFolderRoot'
+>
 
 export function isFolderWorkspaceDelete(
-  repoMap: ReadonlyMap<string, Repo>,
+  repos: readonly Repo[],
   worktree: WorktreeRepoRef | null | undefined
 ): boolean {
   if (!worktree || worktree.taskFolderRoot) {
     return false
   }
-  const repo = repoMap.get(worktree.repoId)
+  // Why by host: a folder verdict skips the uncommitted-change checks.
+  const repo = findRepoOfTwinSafeWorktree(repos, worktree)
   return repo ? isFolderRepo(repo) : false
 }
 
 export function countFolderWorkspaceDeletes(
-  repoMap: ReadonlyMap<string, Repo>,
+  repos: readonly Repo[],
   worktrees: readonly WorktreeRepoRef[]
 ): number {
-  return worktrees.filter((item) => isFolderWorkspaceDelete(repoMap, item)).length
+  return worktrees.filter((item) => isFolderWorkspaceDelete(repos, item)).length
 }
 
 type DeleteRemovalScope = 'folder' | 'mixed' | 'git'

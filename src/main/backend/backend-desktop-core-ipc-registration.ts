@@ -10,13 +10,13 @@ import {
 } from '#shared/backend/backend-desktop-core-contract'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { Store } from '../persistence/loading-store/store'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { ChatHostRuntime } from '../runtime/session-tabs/chat/structured-chat-host-contract'
 import type { BackendExposedCoreServices } from './core-runtime'
 
 export type BackendDesktopCoreCallsDeps = {
   readonly registrar: IpcHandleRegistrar & { removeHandler?(channel: string): void }
   readonly store: Store
-  readonly runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>
+  readonly runtime: ChatHostRuntime
   readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome'>
 }
 
@@ -97,7 +97,7 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
       let attachmentStore = null
       try {
         await ensureStructuredAgentSessionHostUnlessRefused(() =>
-          runtime.ensureStructuredAgentSessionHost()
+          runtime.parts.chatHost.ensureStructuredAgentSessionHost()
         )
         attachmentStore = getAgentSessionAttachmentStore()
       } catch {

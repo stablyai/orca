@@ -10,7 +10,7 @@ export function acceptedAnswerSender(
   role: string,
   caller?: OrchestrationCallerIdentity
 ): () => string | undefined {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const binding = () => {
     try {
       if (role.startsWith('run:')) {
@@ -84,7 +84,7 @@ export function acceptedAnswerSender(
         terminalHandle: actor.terminalHandle,
         orcaSessionId: actor.orcaSessionId
       }
-      const snapshot = runtime.orchestrationSenderNames.snapshotOf(
+      const snapshot = runtime.parts.mail.orchestrationSenderNames.snapshotOf(
         caller ? { ...party, address: caller.address } : party
       )
       return JSON.stringify({

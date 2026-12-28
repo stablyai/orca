@@ -296,6 +296,8 @@ export type AcpDialect = AcpDialectBase & {
   inTurnBackgroundExecute?: true
   /** Open calls that start asynchronously and can keep running after a non-cancel turn failure. */
   canOutliveFailedTurn?: (call: { name: string }) => boolean
+  /** False for calls that cannot detach: one left open at a normal turn end gets no task. */
+  canOutliveTurn?: (call: { name: string }) => boolean
   /** Resumes with its own explicit turn on background exit (guarded by Orca's fallback wake). */
   wakesOnBackgroundExit?: true
   /** Older releases than `version` run, but the chat warns with `notice`. */

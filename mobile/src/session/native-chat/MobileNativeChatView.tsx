@@ -15,6 +15,7 @@ import {
   useMobileNativeChatDisclosures
 } from './transcript/viewport/mobile-native-chat-disclosure-store'
 import { type NativeScrollEvent, type NativeSyntheticEvent, View } from 'react-native'
+import { MobileNativeChatReadMark } from './status/MobileNativeChatReadMark'
 import { MobileNativeChatSendErrorBanner } from './status/MobileNativeChatSendErrorBanner'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -86,6 +87,7 @@ export function MobileNativeChatView({
   turnJournal = null,
   showsTurnDiffs = true,
   transcriptLoading = false,
+  attentionRead = null,
   receipts = null,
   actionablePromptIds,
   onStop,
@@ -132,7 +134,7 @@ export function MobileNativeChatView({
   structuredComposer: structured = null,
   ask,
   askKey,
-  askStartedAt,
+  askWait,
   onDismissAsk,
   onAnswerAsk,
   askPending,
@@ -303,7 +305,13 @@ export function MobileNativeChatView({
   const header = mobileNativeChatListHeader(headerHasMore, olderPages, loadEarlier, styles, t)
   // Changing text size, face or spacing relays out every row, so preserve the page’s reading anchor.
   const layoutKey = `${fontScale}:${font}:${lineSpacing}`
+  // Kept stable, or an unchanged footer would lay the held list out again.
+  const readMark = useMemo(
+    () => (attentionRead ? <MobileNativeChatReadMark read={attentionRead} /> : null),
+    [attentionRead]
+  )
   const footer = mobileNativeChatListFooter({
+    readMark,
     awaitingInput,
     liveLine: turns.liveLine,
     gapAbove: turns.footerGap,
@@ -343,7 +351,7 @@ export function MobileNativeChatView({
         key={promptKey ?? undefined}
         answering={promptOwnsInput && keyboardInset > 0}
         {...{ askPending, askSendSource, ask, askKey, onDismissAsk, onAnswerAsk }}
-        {...{ sendSurfaceId, sessionId, askStartedAt, onCancelAsk, onCancelPrompt, onCollapseAsk }}
+        {...{ sendSurfaceId, sessionId, askWait, onCancelAsk, onCancelPrompt, onCollapseAsk }}
         requiresTerminal={askRequiresTerminal}
         {...{ permission, onRespondPermission, question, onAnswerQuestion, onCollapsePrompt }}
         {...{ questionAttachTo, onAnswerInTerminal, notice, collapsedPrompt: collapsed }}
