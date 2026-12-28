@@ -23,6 +23,7 @@ CORRECTED after the first rehearsal (old adhoc build, no verdict taken from it),
          C: a crash is counted when the next server reports it, so crash 1 and 2 give Bun again and crash 3 within 10 minutes gives Node (code: orcad-managed-bun-wake.ts). The rule said crash 2.
          D: moving to Node also replaces the terminal service's front process, as every version switch does. What counts is the 4 shells; the driver's extra check on that process is gone.
          E: the arm64 refusal is the text on the host's card, with "No Orca runtime supports" in the app's log.
+         B: the step "a page drawn by the host's own Chromium" is gone. For SSH hosts the app always uses the desktop's own browser, so nothing is streamed there.
 CHANGED  Switch names end in -v2. The app is updated from 1.4.325. Alpine, old distro, damaged, wrong version, crash, opt-out: unchanged rules. D (hang after the port is published) is unchanged by #89469 and stays.
 U1 HANG BEFORE THE PORT  A real Bun server that is started again (after kill -9, by the app itself) is frozen before it publishes its port. Within 15 minutes, without a click, the host serves on Node; the 4 shells are the same.
 U2 SLOW START  The same start, held to 0.2 % of one core until its port is published, so that it takes over 5 minutes: it is never stopped or replaced, it ends up serving on Bun, the 4 shells are the same.

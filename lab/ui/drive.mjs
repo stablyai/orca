@@ -1405,49 +1405,6 @@ await step('browser: an agent command in the host terminal opens a page', async 
     { ok: false }
   )
 })
-await step("browser: a page drawn by the host's own Chromium (Server, streamed)", async (n) => {
-  await ui.openSettings(/^Browser/)
-  const o = p()
-    .getByRole('radio', { name: 'Server (streamed)' })
-    .or(p().getByRole('button', { name: 'Server (streamed)' }))
-    .first()
-  await o.scrollIntoViewIfNeeded()
-  await o.click()
-  await until(
-    'saved',
-    async () => (await api('window.api.settings.get()')).browserClientHostedRemoteEnabled === false
-  )
-  await ui.clear()
-  await row(G)
-  const before = await ui.tabs().count()
-  await p().keyboard.press('Control+Shift+B')
-  await until('the new browser tab', async () => (await ui.tabs().count()) > before)
-  await sleep(1500)
-  const a = p()
-    .getByRole('textbox', { name: /Search or enter URL|address/i })
-    .or(p().getByPlaceholder('Search or enter URL'))
-    .locator('visible=true')
-    .first()
-  await a.fill('http://127.0.0.1:8123/')
-  await a.press('Enter')
-  await sleep(6000)
-  n.streamed = await p().locator('[data-testid="remote-browser-pane"]:visible').count()
-  n.hostPages = hx(
-    'h1',
-    'for u in $(ss -Hltnp | grep -o "127.0.0.1:[0-9]*.*chromium" | grep -o "^[0-9.:]*"); do curl -s -m 3 http://$u/json | grep -o "\"url\": \"http[^\"]*\""; done',
-    { user: 'root', ok: false }
-  )
-  await shot('streamed')
-  await ui.openSettings(/^Browser/)
-  const back = p()
-    .getByRole('radio', { name: 'This device' })
-    .or(p().getByRole('button', { name: 'This device' }))
-    .first()
-  await back.scrollIntoViewIfNeeded()
-  await back.click()
-  await ui.clear()
-  must(n.streamed > 0, 'not drawn by the host')
-})
 const chat = () => p().locator('[data-native-chat-root="true"]:visible').first()
 const say = async (t) => {
   await chat().locator('[data-native-chat-prompt-editor="true"]').first().click()
