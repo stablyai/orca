@@ -84,7 +84,7 @@ export function ProviderAccountSections({
       lastMissingReloadId.current = null
       return
     }
-    if (lastMissingReloadId.current !== missingActiveAccountId) {
+    if (reloadAntigravity && lastMissingReloadId.current !== missingActiveAccountId) {
       lastMissingReloadId.current = missingActiveAccountId
       reloadAntigravity()
     }

@@ -15,11 +15,11 @@ export type WslHostChatRecovery = { wslDistro: string; nextSteps: string[] }
 
 /** Read only to word a WSL refusal's next steps. */
 // Why: callers pass narrower settings slices; isWslHostsSettingOn reads the one field it needs.
-export type WslHostChatSettingsSource = { requireStore?: () => { getSettings(): object | null } }
+export type WslHostChatSettingsSource = { requireStore(): { getSettings(): object | null } }
 
 function readWslHostsSettingOn(source: WslHostChatSettingsSource): boolean {
   try {
-    const settings: WslHostsSetting | null | undefined = source.requireStore?.().getSettings()
+    const settings: WslHostsSetting | null | undefined = source.requireStore().getSettings()
     return isWslHostsSettingOn(settings)
   } catch {
     return false

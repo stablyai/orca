@@ -94,7 +94,7 @@ describe('orchestration mailbox crash recovery', () => {
       subject: 'Finished while unbound',
       deliveryContract: 'current_delivery'
     })
-    runtime.notifyMessageArrived(report.to_handle, report.type)
+    runtime.parts.mail.notifyMessageArrived(report.to_handle, report.type)
     await vi.advanceTimersByTimeAsync(90 * 60_000)
     expect(pointerCount(write)).toBe(0)
     expect(db.inbox.getMessageById(report.id)?.delivered_at).toBeNull()
