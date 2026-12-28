@@ -84,6 +84,16 @@ function runAttempt(
       const previous = connection
       connection = undefined
       previous?.close()
+      let received = false
+      if (documentIpcEnabled) {
+        port.addEventListener(
+          'message',
+          () => {
+            received = true
+          },
+          { once: true }
+        )
+      }
       const next = demuxBackendPort(
         adaptRendererPort(port),
         'toRenderer',
@@ -106,8 +116,8 @@ function runAttempt(
         () => {
           if (connection === client) {
             publishConnection(false)
-            // A preview-only popout has no PTY watchdog to request a replacement port.
-            if (documentIpcEnabled || streamListeners.has('terminalPreview:data')) {
+            // A stopping backend closes new ports unread. Wait for main to announce its return.
+            if (documentIpcEnabled ? received : streamListeners.has('terminalPreview:data')) {
               void connect('recovery').catch(() => {})
             }
           }
@@ -296,6 +306,6 @@ export const backendUsageTransport = {
   invoke: async (
     method: string,
     params?: unknown,
-    purpose?: BackendConnectionPurpose
+    purpose: BackendConnectionPurpose = 'demand'
   ): Promise<unknown> => (await connect(purpose)).call(method, params)
 }
