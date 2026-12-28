@@ -3,7 +3,7 @@ import { terminateWindowsProcessTree } from '../../../pty/process-retirement/win
 
 const WINDOWS_TREE_END_TIMEOUT_MS = 1_000
 
-/** Ends a worker that ignored its shutdown. Elsewhere than on Windows its exit reaps the group. */
+/** Ends a worker and what it started. Elsewhere than on Windows its exit reaps the group. */
 export async function endPluginWorkerTree(child: ChildProcess): Promise<void> {
   if (process.platform === 'win32' && child.pid !== undefined) {
     // Before the root: Windows finds children only while their parent is alive.
@@ -17,7 +17,7 @@ export async function endPluginWorkerTree(child: ChildProcess): Promise<void> {
 
 /** Ends what an exited group leader left running, so its connection cannot outlive it. */
 export function reapPluginWorkerGroup(child: ChildProcess): void {
-  if (process.platform === 'win32' || child.pid === undefined) {
+  if (process.platform === 'win32' || !child.pid) {
     return
   }
   try {

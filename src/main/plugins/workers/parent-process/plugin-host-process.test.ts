@@ -28,6 +28,14 @@ const fakeWorker = vi.hoisted(() => {
   return ref
 })
 
+const endedTrees = vi.hoisted((): { killedBefore: number }[] => [])
+vi.mock('../../../pty/process-retirement/windows-process-tree-kill', () => ({
+  terminateWindowsProcessTree: async () => {
+    endedTrees.push({ killedBefore: fakeWorker.current?.kill.mock.calls.length ?? -1 })
+    return true
+  }
+}))
+
 vi.mock('node:child_process', () => ({
   fork: () => {
     fakeWorker.current = new FakeWorkerProcess()
@@ -103,8 +111,11 @@ describe('startPluginWorker event delivery', () => {
     vi.useFakeTimers()
     try {
       const closing = handle.dispose()
+      await vi.advanceTimersByTimeAsync(1_000)
       const shortened = handle.dispose(2_000)
-      await vi.advanceTimersByTimeAsync(2_000)
+      await vi.advanceTimersByTimeAsync(1_990)
+      expect(child.kill).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(20)
       expect(child.kill).toHaveBeenCalledWith('SIGKILL')
       child.emit('exit', null)
       await Promise.all([closing, shortened])
@@ -112,6 +123,43 @@ describe('startPluginWorker event delivery', () => {
       vi.useRealTimers()
     }
   })
+
+  it('gives a connection holder five seconds to close', async () => {
+    const { handle, child } = await startReadyWorker(true)
+    vi.useFakeTimers()
+    try {
+      const closing = handle.dispose()
+      await vi.advanceTimersByTimeAsync(4_990)
+      expect(child.kill).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(20)
+      expect(child.kill).toHaveBeenCalledWith('SIGKILL')
+      child.emit('exit', null)
+      await closing
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // Windows finds children only through a living parent; one left behind keeps the chat connected.
+  it.each(['disconnect', 'kill'] as const)(
+    'ends the children of a connection holder first on Windows (%s)',
+    async (way) => {
+      const { handle, child } = await startReadyWorker(true)
+      endedTrees.length = 0
+      const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+      try {
+        if (way === 'kill') {
+          handle.kill()
+        } else {
+          child.emit('disconnect')
+        }
+        await vi.waitFor(() => expect(child.kill).toHaveBeenCalledTimes(1))
+        expect(endedTrees).toEqual([{ killedBefore: 0 }])
+      } finally {
+        platform.mockRestore()
+      }
+    }
+  )
 
   // Otherwise an update during startup could run two connected workers of one plugin.
   it('reports a cancelled start only once the connection holder is gone', async () => {

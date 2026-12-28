@@ -34,7 +34,13 @@ const ALWAYS_RESTART_BACKOFF_MS = [1_000, 5_000, 15_000, 60_000, 5 * 60_000]
 const ALWAYS_RESTART_HEALTHY_MS = 5 * 60_000
 
 /** `crashes` holds the times of crashes that were followed by a restart. */
-type Entry = { state: PluginRunState; crashes: number[]; runningSince?: number; restarts?: number }
+type Entry = {
+  state: PluginRunState
+  crashes: number[]
+  runningSince?: number
+  restarts?: number
+  refusal?: string
+}
 
 export class PluginSupervisor {
   private readonly entries = new Map<string, Entry>()
@@ -103,6 +109,15 @@ export class PluginSupervisor {
     const step = Math.min(restarts, ALWAYS_RESTART_BACKOFF_MS.length) - 1
     this.entries.set(id, { state: 'restarting', crashes: [], restarts })
     return { restart: true, delayMs: ALWAYS_RESTART_BACKOFF_MS[step]!, attempt: restarts }
+  }
+
+  /** Orca will not run it as it is: errored until a reset, with the reason. */
+  markRefused(id: string, refusal: string): void {
+    this.entries.set(id, { state: 'errored', crashes: [], refusal })
+  }
+
+  refusal(id: string): string | null {
+    return this.entries.get(id)?.refusal ?? null
   }
 
   reset(id: string): void {

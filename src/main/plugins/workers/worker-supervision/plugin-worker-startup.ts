@@ -31,6 +31,8 @@ export type PluginWorkerAdmission = {
   spec: PluginWorkerSpawnSpec
   assertApproved: () => void
   verifyBeforeSpawn?: () => Promise<void>
+  /** Runs before a connection holder counts as running; throws when Orca refuses it. */
+  checkReady?: (handle: PluginWorkerHandle) => void
 }
 
 export type PluginWorkerFactory = (options: {
@@ -67,6 +69,8 @@ export async function startPluginWorkerAttempt(options: {
   log: PluginWorkerLogSink
   assertActive: () => void
   verifyBeforeSpawn?: () => Promise<void>
+  checkReady?: (handle: PluginWorkerHandle) => void
+  close: (handle: PluginWorkerHandle) => Promise<void>
   onExit: (worker: StartedPluginWorker, code: number | null) => void
 }): Promise<StartedPluginWorker> {
   const lease = await options.slots.acquire(options.signal)
@@ -93,6 +97,7 @@ export async function startPluginWorkerAttempt(options: {
       signal: options.signal
     })
     options.assertActive()
+    options.checkReady?.(handle)
     let startCompleted = false
     let earlyExit = false
     let earlyExitCode: number | null = null
@@ -118,7 +123,7 @@ export async function startPluginWorkerAttempt(options: {
     return worker
   } catch (error) {
     if (handle) {
-      await handle.dispose().catch(() => undefined)
+      await options.close(handle)
     }
     throw error
   } finally {

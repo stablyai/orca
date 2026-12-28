@@ -3,6 +3,7 @@ import type { PluginFrameEntry } from '../../../../../shared/plugins/frames/plug
 import { listPluginsForClients } from '../../../../plugins/discovery/plugin-client-list'
 import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import type { PluginService } from '../../../../plugins/plugin-service'
+import { pluginHoldsConnection } from '../../../../plugins/workers/worker-admission/plugin-chat-app-connection'
 import type { PluginConsentRequest } from '../../../../../shared/plugins/approval/plugin-consent-request'
 import {
   PluginDevInspectParams,
@@ -261,6 +262,11 @@ export const PLUGIN_METHODS = [
       }
       // Why stop only: workers start on their next command or event, so that run loads fresh code.
       await service.deactivatePlugin(params.pluginKey)
+      const approved = service.findApprovedPlugin(params.pluginKey)
+      if (approved && pluginHoldsConnection(approved.manifest)) {
+        // Nothing else would wake it. Why swallow: the returned entry shows the error.
+        await service.eventDelivery.ensureWorker(approved).catch(() => undefined)
+      }
       return { pluginKey: params.pluginKey, plugin: await listEntryForRpc(params.pluginKey) }
     }
   }),

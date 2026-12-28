@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { testPluginManifest } from '../plugin-service.test-fixture'
 import { PluginWorkerManager } from './plugin-worker-manager'
+import { PluginWorkerRefusedError } from './worker-supervision/plugin-worker-refused-error'
 import { buildPluginWorkerSpawnSpec } from './worker-admission/plugin-worker-spawn-spec'
 import type { PluginWorkerSpawnSpec } from './worker-supervision/plugin-worker-startup'
 
-type FakeWorker = { crash: () => void; finishClosing: () => void }
+type FakeWorker = {
+  closeLimits: (number | undefined)[]
+  crash: () => void
+  finishClosing: () => void
+}
 
 const ORDINARY: PluginWorkerSpawnSpec = {
   pluginKey: 'samples.chat',
@@ -24,7 +29,8 @@ function createManager(onStart: (worker: FakeWorker) => void = () => undefined) 
     workerFactory: async () => {
       const exits: ((code: number | null) => void)[] = []
       const closed = Promise.withResolvers<void>()
-      const worker = {
+      const worker: FakeWorker = {
+        closeLimits: [],
         crash: () => exits.forEach((exit) => exit(1)),
         finishClosing: closed.resolve
       }
@@ -39,7 +45,10 @@ function createManager(onStart: (worker: FakeWorker) => void = () => undefined) 
         notifyDataChanged: () => undefined,
         lastActivityAt: () => Date.now(),
         inFlightCount: () => 0,
-        dispose: () => closed.promise,
+        dispose: (closeWithinMs) => {
+          worker.closeLimits.push(closeWithinMs)
+          return closed.promise
+        },
         kill: () => undefined,
         onExit: (exit) => exits.push(exit)
       }
@@ -92,6 +101,58 @@ describe('PluginWorkerManager', () => {
     started[0]!.finishClosing()
     await Promise.all([stopping, updated])
     expect(started).toHaveLength(2)
+  })
+
+  // Changed files must stay visible as an error, not loop behind "Restarting".
+  it('stops at once and keeps the reason when Orca refuses the files of a connection holder', async () => {
+    const { manager, started } = createManager()
+    const verifyBeforeSpawn = vi.fn(async () => {
+      throw new PluginWorkerRefusedError('failed integrity verification')
+    })
+    const admission = { assertApproved: () => undefined, verifyBeforeSpawn }
+    await expect(manager.ensureActive(CONNECTION, admission)).rejects.toThrow('integrity')
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+
+    expect(started).toHaveLength(0)
+    expect(verifyBeforeSpawn).toHaveBeenCalledTimes(1)
+    expect(manager.runState(CONNECTION.pluginKey)).toBe('errored')
+    await expect(manager.ensureActive(CONNECTION, admission)).rejects.toThrow('integrity')
+  })
+
+  it('checks a connection holder that only starts at a later try before it runs', async () => {
+    const { manager, started } = createManager()
+    let tries = 0
+    const verifyBeforeSpawn = async () => {
+      tries += 1
+      if (tries === 1) {
+        throw new Error('spawn failed')
+      }
+    }
+    const checkReady = () => {
+      throw new PluginWorkerRefusedError('registered undeclared command')
+    }
+    const admission = { assertApproved: () => undefined, verifyBeforeSpawn, checkReady }
+    await expect(manager.ensureActive(CONNECTION, admission)).rejects.toThrow('is restarting')
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(started).toHaveLength(1)
+    expect(manager.runningHandle(CONNECTION.pluginKey)).toBeNull()
+
+    started[0]!.finishClosing()
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(started).toHaveLength(1)
+    expect(manager.refusal(CONNECTION.pluginKey)).toBe('registered undeclared command')
+  })
+
+  // A Windows update leaves after four seconds; a worker still closing locks the app's files.
+  it('keeps to the short limit for a worker that became ready while quitting', async () => {
+    let quitting: Promise<void> | undefined
+    const { manager, started } = createManager((worker) => {
+      quitting = manager.disposeAll(2_000)
+      worker.finishClosing()
+    })
+    await expect(manager.ensureActive(CONNECTION)).rejects.toThrow('cancelled')
+    await quitting
+    expect(started[0]!.closeLimits).toEqual([2_000])
   })
 
   it('treats a chat app plugin like any other while the developer switch is off', () => {

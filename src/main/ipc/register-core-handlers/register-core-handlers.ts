@@ -33,6 +33,8 @@ import {
 } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { registerLazyNativeChatHandlers } from '../lazy-native-chat-handlers'
 import { registerLazyNativeChatFrameCaptureHandler } from '../../window/capture/lazy-native-chat-frame-capture'
+import { settleWithinMs } from '../../startup/quit/quit-teardown-deadline'
+import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '#shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { registerNotificationHandlers } from '../notifications/notifications'
 import { registerLazyBrowserHubHandlers } from '../browser/lazy-browser-hub-ipc'
 import { registerSessionHandlers } from '../session'
@@ -109,7 +111,11 @@ export async function registerCoreHandlers(
         // Settle both first: a failed dismissal close must not cut the cookie save short.
         const [dismissals] = await Promise.allSettled([
           closeNotificationDismissalsBeforeRelaunch(runtime),
-          flushStartedBrowserSessionCookiesBeforeExit()
+          flushStartedBrowserSessionCookiesBeforeExit(),
+          settleWithinMs(
+            lifecycleOptions.getPluginService?.()?.closeConnections() ?? Promise.resolve(),
+            WILL_QUIT_TEARDOWN_DEADLINE_MS
+          )
         ])
         if (dismissals.status === 'rejected') {
           throw dismissals.reason
