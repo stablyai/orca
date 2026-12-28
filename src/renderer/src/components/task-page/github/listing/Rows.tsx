@@ -189,13 +189,13 @@ function GitHubTaskRow({
   const splitsStart = item.type === 'pr' || hasReachableBot
   const menuItems = (
     <>
-      {hasReachableBot ? <SendToBotMenuItem target={githubSendTarget(item, 'list')} /> : null}
       {attachedWorkspace ? (
         <DropdownMenuItem onSelect={() => handleUseWorkItem(item)}>
           <Plus className="size-4" />
           {t('auto.components.TaskPage.b6329379ca', 'Start new workspace')}
         </DropdownMenuItem>
       ) : null}
+      {hasReachableBot ? <SendToBotMenuItem target={githubSendTarget(item, 'list')} /> : null}
       <DropdownMenuItem onSelect={() => openAppHttpLink(item.url)}>
         <ExternalLink className="size-4" />
         {t('auto.components.TaskPage.c1d1600362', 'Open in browser')}
