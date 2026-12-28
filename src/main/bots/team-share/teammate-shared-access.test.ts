@@ -286,9 +286,7 @@ describe('teammate share removal', () => {
     const K = homeKey(r)
     const terminal = await openTerminal(r, 'mate-desk')
     await chatTabCommandsSettled()
-    const shares = r.runtime.parts.bots.records
-      .list()
-      .find((bot) => bot.id === TEAMMATE.botId)!.shares
+    const { shares } = r.runtime.parts.bots.records.list().find((b) => b.id === TEAMMATE.botId)!
     await r.runtime.parts.bots.records.update(TEAMMATE.botId, () => ({ shares: [] }))
     const controller = r.runtime.parts.ptyHost.ptyController!
     const killed: string[] = []

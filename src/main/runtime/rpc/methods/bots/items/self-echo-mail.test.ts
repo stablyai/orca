@@ -202,9 +202,7 @@ async function createRig() {
         orchestration: { getOrchestrationDb: () => mail },
         chatHost: { ensureStructuredAgentSessionHost: async () => {} },
         mail: {
-          notifyMessageArrived: (to: string, type: string) => {
-            wakes.push({ to, type })
-          }
+          notifyMessageArrived: (to: string, type: string) => void wakes.push({ to, type })
         }
       },
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },

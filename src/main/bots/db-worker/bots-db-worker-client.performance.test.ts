@@ -408,11 +408,9 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
     const { deps, remoteStore } = makeShowFixture(store)
     const method = BOT_ITEMS_OWNER_METHODS.find((m) => m.name === 'bots.items.owner.show')!
     const getOrchestrationDb = vi.fn(() => null)
+    const orchestration = { getOrchestrationDb, orchestrationDbPath: getOrchestrationDb }
     const runtime = {
-      parts: {
-        bots: { records: { assertEnabled: () => {} } },
-        orchestration: { getOrchestrationDb, orchestrationDbPath: getOrchestrationDb }
-      },
+      parts: { bots: { records: { assertEnabled: () => {} } }, orchestration },
       botItems: {
         ownerShow: (
           query: ReturnType<typeof showQuery>,

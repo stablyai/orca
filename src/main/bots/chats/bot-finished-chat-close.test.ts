@@ -101,15 +101,10 @@ describe('closeFinishedBotChat', () => {
       bots: [bot],
       folders: [{ id: HOME_FOLDER_ID, folderPath: '/tmp/bots/finish-bot' }]
     }
+    const records = { list: () => bg.bots, assertEnabled: () => {}, workChoices: () => choices }
     const runtime = asRuntime({
       parts: {
-        bots: {
-          records: {
-            list: () => bg.bots,
-            assertEnabled: () => {},
-            workChoices: () => choices
-          }
-        },
+        bots: { records },
         host: {
           requireStore: () =>
             withCatalogReads({

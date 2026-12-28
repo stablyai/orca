@@ -142,10 +142,7 @@ beforeEach(() => {
         : {})
     })
   vi.spyOn(runtime.parts.chats, 'restoreStructuredAgentSessionTabs').mockResolvedValue(undefined)
-  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([
-    linkedBot(SHARED),
-    linkedBot(OTHER)
-  ])
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([SHARED, OTHER].map(linkedBot))
   // The shared bot's home, a file outside it, and a symlink in the home that points out.
   homes = { shared: join(directory, 'home-shared'), other: join(directory, 'home-other') }
   mkdirSync(join(homes.shared, 'notes'), { recursive: true })
