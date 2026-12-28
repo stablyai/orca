@@ -34,7 +34,6 @@ import { asRecord } from '../../parsing/session-record-fields'
 import { claudeResponseUsageDelta, type ClaudeUsageTokens } from './claude-response-usage'
 import {
   extractMessageText,
-  normalizeExplicitTitleText,
   normalizeTitleText
 } from '../../parsing/session-scanner-text-normalization'
 import { extractString } from '../../../../shared/text/trimmed-string'
@@ -170,7 +169,7 @@ export function consumeClaudeSessionRecord(
   updateLatestLocation(accumulator, record)
 
   if (record.type === 'custom-title') {
-    accumulator.title = normalizeExplicitTitleText(extractString(record.customTitle) ?? '')
+    accumulator.title = normalizeTitleText(extractString(record.customTitle) ?? '')
     return
   }
 

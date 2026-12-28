@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   extractContentText,
-  normalizeTitleText,
-  normalizeExplicitTitleText
+  normalizeTitleText
 } from '../../ai-vault/parsing/session-scanner-text-normalization'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { formatBotRulesUpdate } from '#shared/bots/turns/bot-rules-update-text'
@@ -79,5 +78,4 @@ it('discards a clipped recent-chats title so history can use the wire prompt', (
   expect(normalizeTitleText(clipped)).toBeNull()
   expect(extractContentText([{ text: recentChats }, { text: 'Fix login' }])).toBe('Fix login')
   expect(normalizeTitleText('[Orca: bug] Fix login')).toBe('[Orca: bug] Fix login')
-  expect(normalizeExplicitTitleText(clipped)).toBe(clipped)
 })
