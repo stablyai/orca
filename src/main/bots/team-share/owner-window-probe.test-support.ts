@@ -64,7 +64,7 @@ export function ownerWindowProbe(
         saved: store.getWorkspaceSession('local'),
         // Its sidebar sort stamps and unread flag.
         record: scope?.type === 'folder' ? store.getFolderWorkspace(scope.folderWorkspaceId) : null,
-        sizes: ownerPtyIds.map((ptyId) => [ptyId, runtime.getTerminalSize(ptyId)])
+        sizes: ownerPtyIds.map((ptyId) => [ptyId, runtime.parts.ptyHost.getTerminalSize(ptyId)])
       }),
     close: () => {
       stopPhone()

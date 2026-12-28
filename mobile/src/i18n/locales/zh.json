@@ -482,7 +482,8 @@
       "sendQueueHint": "在当前回合结束后运行",
       "sendSteerHint": "加入智能体当前正在进行的工作",
       "promptSuggestionHint": "向右滑动以接受建议",
-      "acceptPromptSuggestion": "接受建议"
+      "acceptPromptSuggestion": "接受建议",
+      "draftNotSaved": "无法保存草稿。如果关闭应用，草稿可能会丢失。"
     },
     "contextUsage": {
       "title": "上下文",
@@ -3098,6 +3099,7 @@
       "retry": "重试分享",
       "savingVideo": "正在存储视频…",
       "saveVideoFailed": "无法存储视频",
+      "videoSaveUnconfirmed": "无法确认视频是否已存储，请先查看相册再重新存储",
       "videoTooLarge": "大于 256 MB 的视频无法存储到手机",
       "videoHostOutdated": "请更新运行此工作区的 Orca 以存储视频"
     },
@@ -10713,7 +10715,7 @@
       "unsureTitle": "无法确认删除结果",
       "unsureMessage": "请检查网络连接后重试，或发送邮件至 help@stably.ai",
       "failedTitle": "无法删除你的账户",
-      "failedMessage": "未做任何更改。请重试，或发送邮件至 help@stably.ai",
+      "failedMessage": "请重试，或发送邮件至 help@stably.ai",
       "failed": "无法删除你的账户。未做任何更改。请重试，或发送邮件至 help@stably.ai"
     },
     "noComputer": {

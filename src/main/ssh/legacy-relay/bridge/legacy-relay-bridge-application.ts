@@ -36,7 +36,7 @@ export function installLegacyRelayBridgeApplication(args: {
       if (evidence instanceof PtyRetirementWithoutProof) {
         args
           .runtime?.()
-          ?.markPtyLivenessUnverifiable(
+          ?.parts.ptyHost.markPtyLivenessUnverifiable(
             toAppSshPtyId(targetId, relayPtyId),
             evidence.unverifiableReason
           )
