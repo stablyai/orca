@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
-import { loadMarkdownPreviewImage } from './mobile-markdown-image-source'
+import { loadMarkdownPreviewImage, markdownImageLocalPath } from './mobile-markdown-image-source'
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>'
 
@@ -23,7 +23,11 @@ describe('loadMarkdownPreviewImage', () => {
   it.each([
     ['logo.svg', 'docs/logo.svg'],
     ['/assets/logo.svg', 'assets/logo.svg'],
-    ['/assets/100%/hash%23literal.svg#L1', 'assets/100%/hash#literal.svg']
+    ['/assets/100%/hash%23literal.svg#L1', 'assets/100%/hash#literal.svg'],
+    ['C#/logo.svg', 'docs/C#/logo.svg'],
+    ['/docs/C#/logo.svg#gh-dark-mode-only', 'docs/C#/logo.svg'],
+    ['assets/step#1.svg?v=1', 'docs/assets/step#1.svg'],
+    ['C#/diagram.svg?v=1#gh-light-mode-only', 'docs/C#/diagram.svg']
   ])('reads %s from %s', async (href, relativePath) => {
     const host = svgHost()
     const image = await loadMarkdownPreviewImage(host.client, 'wt', 'docs/guide.md', href)
@@ -43,5 +47,13 @@ describe('loadMarkdownPreviewImage', () => {
       loadMarkdownPreviewImage(host.client, 'wt', 'docs/guide.md', href)
     ).rejects.toThrow()
     expect(host.reads).toEqual([])
+  })
+
+  it('strips query and fragment suffixes without cutting # inside the path', () => {
+    expect(markdownImageLocalPath('C#/logo.svg')).toBe('C#/logo.svg')
+    expect(markdownImageLocalPath('/docs/C#/logo.svg#gh-dark-mode-only')).toBe('/docs/C#/logo.svg')
+    expect(markdownImageLocalPath('assets/step#1.png#L1')).toBe('assets/step#1.png')
+    expect(markdownImageLocalPath('C#/diagram.svg?v=1#gh-light-mode-only')).toBe('C#/diagram.svg')
+    expect(markdownImageLocalPath('#section.png')).toBe('')
   })
 })
