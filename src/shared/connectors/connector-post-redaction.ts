@@ -14,6 +14,10 @@ const KEYS: readonly [RegExp, string][] = [
     '[GitHub token removed]'
   ],
   [
+    /(?<![A-Za-z0-9-])glpat-[A-Za-z0-9_-]{19,}[A-Za-z0-9](?![A-Za-z0-9])/g,
+    '[GitLab token removed]'
+  ],
+  [
     /(?<![A-Za-z0-9-])(?:xoxe\.xox[abprs]|xox[abprse]|xapp)-[A-Za-z0-9-]{19,}[A-Za-z0-9](?![A-Za-z0-9])/g,
     '[Slack token removed]'
   ],
