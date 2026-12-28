@@ -23,10 +23,17 @@ const SIDEBAR_SECTION_TOUCH_SENSOR_OPTIONS = {
   activationConstraint: { delay: 200, tolerance: 6 }
 }
 
+/** Without touch, skip the library's blocking window listener: Chromium rebuilds layers for it while lists scroll. */
+class SidebarSectionTouchSensor extends TouchSensor {
+  static override setup(): () => void {
+    return navigator.maxTouchPoints > 0 ? super.setup() : () => {}
+  }
+}
+
 function useSidebarSectionDragSensors() {
   return useSensors(
     useSensor(MouseSensor, SIDEBAR_SECTION_MOUSE_SENSOR_OPTIONS),
-    useSensor(TouchSensor, SIDEBAR_SECTION_TOUCH_SENSOR_OPTIONS)
+    useSensor(SidebarSectionTouchSensor, SIDEBAR_SECTION_TOUCH_SENSOR_OPTIONS)
   )
 }
 
