@@ -22,6 +22,8 @@ import { terminalFileSourceHost } from '../links/files/terminal-worktree-path-li
 export type TerminalFileContext = RuntimeFileOperationArgs & {
   /** False when no single owner names the terminal's host; file operations must refuse, not go local. */
   sourceHostResolved: boolean
+  /** The computer the caller named, which a workspace id shared by two hosts cannot. */
+  sourceHostId?: ExecutionHostId
 }
 
 export function shouldOpenTerminalFileWithSystemDefault(fileContext: TerminalFileContext): boolean {
@@ -43,6 +45,7 @@ export function getTerminalFileContext(
     return {
       ...buildWorkspaceFileContext(worktreeId, worktreePath, runtimeEnvironmentId ?? null),
       connectionId: named.kind === 'ssh' ? named.targetId : undefined,
+      sourceHostId: named.id,
       sourceHostResolved: true
     }
   }

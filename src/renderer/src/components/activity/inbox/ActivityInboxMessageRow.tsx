@@ -144,7 +144,7 @@ export function ActivityInboxMessageRow({
             <ActivityInboxMessageBody
               text={body}
               worktreeId={worktreeId}
-              hostId={host.hostId}
+              hostId={hostId}
               markdownClassName={BODY_CLASS}
             />
           </div>

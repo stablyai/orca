@@ -1,5 +1,5 @@
-// Where the file paths in an agent's message open: its workspace's folder on the computer that holds the
-// message, so a paired server's same-id workspace never answers for this computer's, nor the reverse.
+// Where the file paths in an agent's message open: its workspace's folder on the computer the workspace is on,
+// so another computer's same-id workspace never answers for it.
 import { useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -10,12 +10,8 @@ import {
   type NativeChatFileLinkContext
 } from '@/components/native-chat/links/actions/native-chat-file-link-context'
 import { resolveNativeChatTabDirectoryResolution } from '@/components/native-chat/pane/routing/native-chat-tab-directory'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
-import { mayResolveUnownedWorkspace } from './owner-message-place'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 type State = Parameters<typeof resolveNativeChatFileLinkContextForOwner>[0] &
   Parameters<typeof resolveNativeChatTabDirectoryResolution>[0] &
@@ -26,10 +22,7 @@ function resolveOnHost(
   worktreeId: string,
   hostId: ExecutionHostId
 ): NativeChatFileLinkContext | null {
-  const server = hostId === LOCAL_EXECUTION_HOST_ID ? null : parseExecutionHostId(hostId)
-  if (server && server.kind !== 'runtime') {
-    return null
-  }
+  const host = parseExecutionHostId(hostId)
   // No chat tab owns the text: the workspace's own folder, not a chat's pinned one.
   const directory = resolveNativeChatTabDirectoryResolution(state, '', worktreeId, hostId)
   if (directory.status === 'resolved') {
@@ -37,12 +30,12 @@ function resolveOnHost(
       worktreeId,
       worktreePath: directory.directory,
       hostId,
-      // This computer's messages come from its own runtime, which serves its SSH workspaces too.
-      runtimeEnvironmentId: server ? server.environmentId : null
+      // This computer's own runtime serves its SSH workspaces too.
+      runtimeEnvironmentId: host?.kind === 'runtime' ? host.environmentId : null
     }
   }
-  // An SSH workspace here, or a paired web window's server, resolves as a chat does; a server's never here.
-  return mayResolveUnownedWorkspace(hostId)
+  // A paired web window's server resolves as a chat does.
+  return isWebClientLocation()
     ? resolveNativeChatFileLinkContextForOwner(state, '', worktreeId)
     : null
 }
@@ -64,10 +57,14 @@ const noContext = (): null => null
 
 export function useOwnerMessageFileLinkContext(
   worktreeId: string | null,
-  hostId: ExecutionHostId
+  /** The workspace's computer; null while no single one owns it, so nothing links. */
+  hostId: ExecutionHostId | null
 ): NativeChatFileLinkContext | null {
   const select = useMemo(
-    () => (worktreeId ? createOwnerMessageFileLinkContextSelector(worktreeId, hostId) : noContext),
+    () =>
+      worktreeId && hostId
+        ? createOwnerMessageFileLinkContextSelector(worktreeId, hostId)
+        : noContext,
     [worktreeId, hostId]
   )
   return useAppStoreFields(

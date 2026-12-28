@@ -249,7 +249,7 @@ export function openDetectedFilePath(
           placementWorkspaceId: deps.worktreeId,
           clientLocal,
           canOpenWithSystemDefault,
-          ...(linkContext && !clientLocal ? { fileExecutionHostId } : {}),
+          ...((linkContext || hostId) && !clientLocal ? { fileExecutionHostId } : {}),
           linkContext,
           ...(explicitGroupRequest
             ? { refuseOpenInSourceGroup: refuseExplicitNonEditorRoute }
