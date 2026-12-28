@@ -8,9 +8,10 @@ type Time = { date?: string; dateTime?: string; timeZone?: string }
 // A stored event (10:00 to 11:00 unless given), and the writes an update sends for it.
 function storedEvent({
   start = { dateTime: '2026-12-04T10:00:00Z' },
-  end = { dateTime: '2026-12-04T11:00:00Z' }
-}: { start?: Time; end?: Time } = {}) {
-  const original = { id: 'meeting', summary: 'Planning', start, end }
+  end = { dateTime: '2026-12-04T11:00:00Z' },
+  attendees = []
+}: { start?: Time; end?: Time; attendees?: { email: string }[] } = {}) {
+  const original = { id: 'meeting', summary: 'Planning', start, end, attendees }
   const writes: GoogleWrite[] = []
   const reads: string[] = []
   const unexpected = () => Promise.reject(new Error('Unexpected Google call'))
@@ -41,16 +42,24 @@ function storedEvent({
   return { writes, reads, update }
 }
 
-it('refuses to remove and re-invite the same guest in one update', async () => {
-  const { writes, update } = storedEvent()
-  await expect(
-    update({
-      title: 'Changed agenda',
-      with: ['"Lee, Sam" <SAM@example.test>'],
-      without: ['sam@example.test']
-    })
-  ).rejects.toThrow(/--with.*--without/)
-  expect(writes).toEqual([])
+it('keeps the stored answer of a guest named in both --with and --without', async () => {
+  const guest = {
+    email: 'guest@example.test',
+    responseStatus: 'accepted',
+    optional: true,
+    comment: 'x'
+  }
+  const { writes, update } = storedEvent({ attendees: [guest, { email: 'out@example.test' }] })
+  await update({
+    title: 'Changed agenda',
+    with: ['"Lee, Sam" <GUEST@example.test>', 'new@example.test'],
+    without: ['guest@example.test', 'out@example.test']
+  })
+  expect(writes).toHaveLength(1)
+  expect(writes[0]?.json).toEqual({
+    summary: 'Changed agenda',
+    attendees: [guest, { email: 'new@example.test' }]
+  })
 })
 
 it('refuses conflicting end and duration before changing any event fields', async () => {

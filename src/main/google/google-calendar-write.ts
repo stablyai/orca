@@ -136,11 +136,6 @@ export async function updateCalendarEvent(
   if (args.allDay && !args.start) {
     throw new GoogleToolError('--all-day takes days: --start 2026-11-05 [--end 2026-11-06].')
   }
-  const add = attendeeEmails(args.with)
-  const drop = new Set(attendeeEmails(args.without))
-  if (add.some((email) => drop.has(email))) {
-    throw new GoogleToolError('The same guest cannot be in both --with and --without.')
-  }
   const { calendar, event } = await targetEvent(api, args)
   const timeZone = validTimeZone(args.tz) ?? event.start.timeZone ?? calendar.timeZone ?? 'UTC'
   const patch: Record<string, unknown> = {}
@@ -186,7 +181,10 @@ export async function updateCalendarEvent(
     patch.start = { ...times.start, ...cleared }
     patch.end = { ...times.end, ...cleared }
   }
-  if (add.length > 0 || drop.size > 0) {
+  if (args.with.length > 0 || args.without.length > 0) {
+    const add = attendeeEmails(args.with)
+    // A guest in both stays, with the stored answer.
+    const drop = new Set(attendeeEmails(args.without).filter((email) => !add.includes(email)))
     const kept = event.attendees.filter((attendee) => !drop.has(attendee.email.toLowerCase()))
     const known = new Set(kept.map((attendee) => attendee.email.toLowerCase()))
     patch.attendees = [
