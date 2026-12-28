@@ -325,16 +325,6 @@ var init_ssh_remote_platform = __esm({
   }
 });
 
-// src/main/memory/host-malloc-tunables.ts
-var HOST_MALLOC_TUNABLES, GLIBC_TUNABLES_ENV, HOST_MALLOC_TUNABLES_ENV;
-var init_host_malloc_tunables = __esm({
-  "src/main/memory/host-malloc-tunables.ts"() {
-    HOST_MALLOC_TUNABLES = "glibc.malloc.mmap_threshold=16384";
-    GLIBC_TUNABLES_ENV = "GLIBC_TUNABLES";
-    HOST_MALLOC_TUNABLES_ENV = "ORCA_HOST_MALLOC_TUNABLES";
-  }
-});
-
 // src/main/managed-server/install/remote-install-root.ts
 var RELAY_REMOTE_DIR;
 var init_remote_install_root = __esm({
@@ -935,7 +925,7 @@ var init_windows_command_line_recovery_health = __esm({
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/windows-command-line.ts
+// src/packages/process-host/src/windows-command-line.ts
 function quoteWindows(value, escapePercent) {
   if (!(escapePercent ? /[\\"%]/ : /[\\"]/).test(value)) {
     return `"${value}"`;
@@ -1009,7 +999,7 @@ function isCmdInterpretedProgram(program) {
 }
 var CMD_ACTIVE_OR_NON_ASCII, WindowsCmdLineBreakError, CMD_INTERPRETED_EXTENSIONS;
 var init_windows_command_line = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/windows-command-line.ts"() {
+  "src/packages/process-host/src/windows-command-line.ts"() {
     "use strict";
     CMD_ACTIVE_OR_NON_ASCII = /[^!-~]|[&|<>^%!(),;=]/;
     WindowsCmdLineBreakError = class extends Error {
@@ -1022,7 +1012,7 @@ var init_windows_command_line = __esm({
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/windows-cmd-shim-parser.ts
+// src/packages/process-host/src/windows-cmd-shim-parser.ts
 function isPlainRelativePath(spelled) {
   return !UNSAFE_SHIM_PATH.test(spelled) && !import_node_path2.win32.isAbsolute(spelled);
 }
@@ -1059,7 +1049,7 @@ function parseWindowsCmdShim(contents) {
 }
 var import_node_path2, DP0, DP0_NODE_EXE, dp0Path, ECHO_OFF, FIND_DP0, NODE_PATH_BLOCK, PATHEXT_STRIP, NPM_PROG_NODE_SHIM, BRANCHED_NODE_SHIM, NPM_DIRECT_SHIM, PNPM_DIRECT_SHIM, UNSAFE_SHIM_PATH;
 var init_windows_cmd_shim_parser = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/windows-cmd-shim-parser.ts"() {
+  "src/packages/process-host/src/windows-cmd-shim-parser.ts"() {
     "use strict";
     import_node_path2 = require("node:path");
     DP0 = String.raw`(?:%~dp0|%dp0%)\\?`;
@@ -1086,7 +1076,7 @@ var init_windows_cmd_shim_parser = __esm({
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/windows-cmd-shim-resolution.ts
+// src/packages/process-host/src/windows-cmd-shim-resolution.ts
 function statFile(path) {
   try {
     const stats = (0, import_node_fs.statSync)(path);
@@ -1228,7 +1218,7 @@ function resolveWindowsCmdShim(program, env) {
 }
 var import_node_fs, import_node_path3, DISABLE_FLAG, MAX_SHIM_BYTES, DIRECT_TARGET_EXTENSIONS, parseCache, PARSE_CACHE_LIMIT, nodeCache, NODE_CACHE_LIMIT, DEFAULT_PATHEXT;
 var init_windows_cmd_shim_resolution = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/windows-cmd-shim-resolution.ts"() {
+  "src/packages/process-host/src/windows-cmd-shim-resolution.ts"() {
     "use strict";
     import_node_fs = require("node:fs");
     import_node_path3 = require("node:path");
@@ -1244,7 +1234,7 @@ var init_windows_cmd_shim_resolution = __esm({
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/native-executable-resolution.ts
+// src/packages/process-host/src/native-executable-resolution.ts
 function stamp(stats) {
   return [stats.dev, stats.ino, stats.size, stats.mtimeMs, stats.ctimeMs, stats.mode].join(":");
 }
@@ -1287,7 +1277,7 @@ async function probeAsync(file2) {
 }
 var import_node_fs2, import_promises, import_node_path4, NATIVE_LOOKUP, NativeExecutableResolver, nativeExecutableResolver;
 var init_native_executable_resolution = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/native-executable-resolution.ts"() {
+  "src/packages/process-host/src/native-executable-resolution.ts"() {
     "use strict";
     import_node_fs2 = require("node:fs");
     import_promises = require("node:fs/promises");
@@ -1416,7 +1406,7 @@ var init_native_executable_resolution = __esm({
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/windows-system-binary.ts
+// src/packages/process-host/src/windows-system-binary.ts
 function readCaseInsensitiveEnv(env, lowerKey) {
   if (!env) {
     return void 0;
@@ -1459,14 +1449,14 @@ function windowsSystem32Binary(fileName, env = process.env) {
 }
 var import_node_path5, WINDOWS_DRIVE_PREFIX;
 var init_windows_system_binary = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/windows-system-binary.ts"() {
+  "src/packages/process-host/src/windows-system-binary.ts"() {
     "use strict";
     import_node_path5 = require("node:path");
     WINDOWS_DRIVE_PREFIX = /^[a-z]:[\\/]/i;
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/windows-path-probe-async.ts
+// src/packages/process-host/src/windows-path-probe-async.ts
 function normalizeWindowsDirKey(dir) {
   const normalized = import_node_path6.win32.normalize(dir).replace(/[\\/]+$/, "").toLowerCase();
   return normalized || dir.toLowerCase();
@@ -1577,7 +1567,7 @@ async function probeCandidateAsync(filePath, dirKey, isFile, probeTimeoutMs) {
 }
 var import_promises2, import_node_path6, MAX_STALLED_DIRECTORY_PROBES, stalledDirectories, activeDirectoryProbes, slotWaiters;
 var init_windows_path_probe_async = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/windows-path-probe-async.ts"() {
+  "src/packages/process-host/src/windows-path-probe-async.ts"() {
     "use strict";
     import_promises2 = require("node:fs/promises");
     import_node_path6 = require("node:path");
@@ -1589,7 +1579,7 @@ var init_windows_path_probe_async = __esm({
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/windows-path-executable.ts
+// src/packages/process-host/src/windows-path-executable.ts
 function pruneExecutableCache(now) {
   for (const [key, entry] of executableCache) {
     if (now >= entry.expiresAt) {
@@ -1778,7 +1768,7 @@ async function resolveWindowsPathExecutableAsync(...args) {
 }
 var import_node_fs3, import_node_path7, LIBUV_WINDOWS_EXTENSIONS, CMD_SHIM_EXTENSIONS, CACHE_LIMIT, POSITIVE_CACHE_TTL_MS, NEGATIVE_CACHE_TTL_MS, DEFAULT_PROBE_TIMEOUT_MS, executableCache, inFlightAsync, cacheGeneration;
 var init_windows_path_executable = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/windows-path-executable.ts"() {
+  "src/packages/process-host/src/windows-path-executable.ts"() {
     "use strict";
     import_node_fs3 = require("node:fs");
     import_node_path7 = require("node:path");
@@ -1796,7 +1786,7 @@ var init_windows_path_executable = __esm({
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/wsl-distro-allowlist.ts
+// src/packages/process-host/src/wsl-distro-allowlist.ts
 function parseWslDistroAllowlist(value) {
   const names = value.split(",").map((name) => name.trim());
   if (names.some((name) => !DISTRO_NAME.test(name))) {
@@ -1878,7 +1868,7 @@ function assertWslDistroAllowed(program, args) {
 }
 var WSL_DISTRO_ALLOWLIST_ENV, WSL_DISTRO_NOT_ALLOWLISTED_CODE, EXEMPT_FLAGS, DISTRO_FLAGS, VALUE_FLAGS, COMMAND_START, DISTRO_NAME, parsedFor, parsedAllowlist, warnedMalformed;
 var init_wsl_distro_allowlist = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/wsl-distro-allowlist.ts"() {
+  "src/packages/process-host/src/wsl-distro-allowlist.ts"() {
     "use strict";
     WSL_DISTRO_ALLOWLIST_ENV = "ORCA_INTERNAL_WSL_DISTRO_ALLOWLIST";
     WSL_DISTRO_NOT_ALLOWLISTED_CODE = "ORCA_WSL_DISTRO_NOT_ALLOWLISTED";
@@ -1913,7 +1903,7 @@ var init_wsl_distro_allowlist = __esm({
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/wsl-not-installed-latch.ts
+// src/packages/process-host/src/wsl-not-installed-latch.ts
 function isWslProgram2(program) {
   const base = program.slice(Math.max(program.lastIndexOf("/"), program.lastIndexOf("\\")) + 1);
   const lower = base.toLowerCase();
@@ -1928,14 +1918,14 @@ function assertWslNotLatchedAbsent(program) {
 }
 var WSL_NOT_INSTALLED_CODE, wslNotInstalled;
 var init_wsl_not_installed_latch = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/wsl-not-installed-latch.ts"() {
+  "src/packages/process-host/src/wsl-not-installed-latch.ts"() {
     "use strict";
     WSL_NOT_INSTALLED_CODE = "ENOENT";
     wslNotInstalled = false;
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/spawn-resolution.ts
+// src/packages/process-host/src/spawn-resolution.ts
 function resolveSpawn(spec, platform) {
   const args = spec.args ?? [];
   assertWslNotLatchedAbsent(spec.program);
@@ -1978,7 +1968,7 @@ function resolveSpawn(spec, platform) {
   };
 }
 var init_spawn_resolution = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/spawn-resolution.ts"() {
+  "src/packages/process-host/src/spawn-resolution.ts"() {
     "use strict";
     init_windows_command_line();
     init_windows_cmd_shim_resolution();
@@ -1990,7 +1980,7 @@ var init_spawn_resolution = __esm({
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/spawn-observer.ts
+// src/packages/process-host/src/spawn-observer.ts
 function e2eSpawnLog() {
   return process.env[E2E_USER_DATA_DIR_ENV] && process.env[E2E_SPAWN_LOG_ENV] || void 0;
 }
@@ -2015,7 +2005,7 @@ function hasSpawnObserver() {
 }
 var import_node_fs4, syncSpawnBoundary, observer, E2E_SPAWN_LOG_ENV, E2E_USER_DATA_DIR_ENV;
 var init_spawn_observer = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/spawn-observer.ts"() {
+  "src/packages/process-host/src/spawn-observer.ts"() {
     "use strict";
     import_node_fs4 = require("node:fs");
     observer = null;
@@ -2024,7 +2014,7 @@ var init_spawn_observer = __esm({
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/native-process-spawn.ts
+// src/packages/process-host/src/native-process-spawn.ts
 function eligible(options) {
   const stdio = options.stdio;
   return !options.shell && options.uid === void 0 && options.gid === void 0 && (stdio === void 0 || typeof stdio === "string" || stdio.every(
@@ -2094,7 +2084,7 @@ function spawnNativeProcess(program, args, options, selection, observe) {
 }
 var import_node_child_process, import_node_os, CHROMIUM_UI_THREAD_NICE;
 var init_native_process_spawn = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/native-process-spawn.ts"() {
+  "src/packages/process-host/src/native-process-spawn.ts"() {
     "use strict";
     import_node_child_process = require("node:child_process");
     import_node_os = require("node:os");
@@ -2105,17 +2095,17 @@ var init_native_process_spawn = __esm({
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/process-spec.ts
+// src/packages/process-host/src/process-spec.ts
 var DEFAULT_PROCESS_TIMEOUT_MS, DEFAULT_MAX_OUTPUT_BYTES;
 var init_process_spec = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/process-spec.ts"() {
+  "src/packages/process-host/src/process-spec.ts"() {
     "use strict";
     DEFAULT_PROCESS_TIMEOUT_MS = 3e4;
     DEFAULT_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/spawn-process.ts
+// src/packages/process-host/src/spawn-process.ts
 function spawnProcess(spec, selection) {
   const resolved = resolveSpawn(spec, process.platform);
   return spawnNativeProcess(
@@ -2202,7 +2192,7 @@ function terminateChild(child, signal) {
 }
 var defaultLauncher, directSpawnSpecs;
 var init_spawn_process = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/spawn-process.ts"() {
+  "src/packages/process-host/src/spawn-process.ts"() {
     "use strict";
     init_spawn_resolution();
     init_spawn_observer();
@@ -2216,7 +2206,7 @@ var init_spawn_process = __esm({
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/process-tree-kill-gate.ts
+// src/packages/process-host/src/process-tree-kill-gate.ts
 function admitProcessTreeKill(kill) {
   try {
     return gate?.(kill) ?? true;
@@ -2226,13 +2216,13 @@ function admitProcessTreeKill(kill) {
 }
 var gate;
 var init_process_tree_kill_gate = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/process-tree-kill-gate.ts"() {
+  "src/packages/process-host/src/process-tree-kill-gate.ts"() {
     "use strict";
     gate = null;
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/windows-tree-kill.ts
+// src/packages/process-host/src/windows-tree-kill.ts
 function trackedWindowsTreeKill(child) {
   const kill = treeKills.get(child);
   return kill && kill.verdict() !== "unverifiable" ? kill : void 0;
@@ -2355,7 +2345,7 @@ function childProcessExited(child) {
 }
 var import_node_child_process2, import_node_os2, WINDOWS_TASKKILL_WAIT_MS, WINDOWS_TASKKILL_DEADLINE_MS, WINDOWS_TASKKILL_AFTER_ROOT_EXIT_MS, launchSystemTaskkill, launchTaskkill, treeKills;
 var init_windows_tree_kill = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/windows-tree-kill.ts"() {
+  "src/packages/process-host/src/windows-tree-kill.ts"() {
     "use strict";
     import_node_child_process2 = require("node:child_process");
     import_node_os2 = require("node:os");
@@ -2373,7 +2363,7 @@ var init_windows_tree_kill = __esm({
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/process-tree-termination.ts
+// src/packages/process-host/src/process-tree-termination.ts
 function signalProcessTree(child, signal) {
   if (!child.pid) {
     killRoot(child, signal);
@@ -2563,7 +2553,7 @@ function killRoot(child, signal) {
 }
 var import_node_child_process3, PROBE_INTERVAL_MS, SUBPROCESS_TIMEOUT_MS, MAX_PS_OUTPUT_BYTES, GROUP_PS_ARGS, processTableReader, runningTableRead, queuedTableRead;
 var init_process_tree_termination = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/process-tree-termination.ts"() {
+  "src/packages/process-host/src/process-tree-termination.ts"() {
     "use strict";
     import_node_child_process3 = require("node:child_process");
     init_process_tree_kill_gate();
@@ -2576,7 +2566,7 @@ var init_process_tree_termination = __esm({
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/posix-group-termination.ts
+// src/packages/process-host/src/posix-group-termination.ts
 function createPosixGroupTermination(child, onTerminated, waitForGroup = false) {
   let stopping = false;
   let reported = false;
@@ -2645,7 +2635,7 @@ function createPosixGroupTermination(child, onTerminated, waitForGroup = false) 
 }
 var import_promises3, PROCESS_EXIT_GRACE_MS;
 var init_posix_group_termination = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/posix-group-termination.ts"() {
+  "src/packages/process-host/src/posix-group-termination.ts"() {
     "use strict";
     import_promises3 = require("node:timers/promises");
     init_process_tree_termination();
@@ -2653,10 +2643,10 @@ var init_posix_group_termination = __esm({
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/growing-byte-buffer.ts
+// src/packages/process-host/src/growing-byte-buffer.ts
 var GrowingByteBuffer;
 var init_growing_byte_buffer = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/growing-byte-buffer.ts"() {
+  "src/packages/process-host/src/growing-byte-buffer.ts"() {
     "use strict";
     GrowingByteBuffer = class {
       storage = Buffer.alloc(0);
@@ -2767,7 +2757,7 @@ var init_growing_byte_buffer = __esm({
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/bounded-output-sink.ts
+// src/packages/process-host/src/bounded-output-sink.ts
 function createOutputSink(maxBytes, outputCapture = "head") {
   const chunks = [];
   const tail = outputCapture === "tail" ? new GrowingByteBuffer() : void 0;
@@ -2795,14 +2785,14 @@ function createOutputSink(maxBytes, outputCapture = "head") {
 }
 var import_node_buffer;
 var init_bounded_output_sink = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/bounded-output-sink.ts"() {
+  "src/packages/process-host/src/bounded-output-sink.ts"() {
     "use strict";
     import_node_buffer = require("node:buffer");
     init_growing_byte_buffer();
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/child-termination-reporter.ts
+// src/packages/process-host/src/child-termination-reporter.ts
 function createChildTerminationReporter(callback, secondary) {
   let reported = false;
   const report = () => {
@@ -2816,14 +2806,14 @@ function createChildTerminationReporter(callback, secondary) {
   return { report, reportIf: (confirmed) => confirmed ? report() : void 0 };
 }
 var init_child_termination_reporter = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/child-termination-reporter.ts"() {
+  "src/packages/process-host/src/child-termination-reporter.ts"() {
     "use strict";
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/run-process-sync.ts
+// src/packages/process-host/src/run-process-sync.ts
 var init_run_process_sync = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/run-process-sync.ts"() {
+  "src/packages/process-host/src/run-process-sync.ts"() {
     "use strict";
     init_spawn_resolution();
     init_native_process_spawn();
@@ -2832,7 +2822,7 @@ var init_run_process_sync = __esm({
   }
 });
 
-// ../startup-malloc-trim/src/packages/process-host/src/run-process.ts
+// src/packages/process-host/src/run-process.ts
 function runProcess(spec, outputCapture = "head") {
   if (spec.signal?.aborted) {
     spec.onChildTerminated?.();
@@ -3104,7 +3094,7 @@ function runProcess(spec, outputCapture = "head") {
 }
 var BARRIER_UNVERIFIED_EXIT_GRACE_MS;
 var init_run_process = __esm({
-  "../startup-malloc-trim/src/packages/process-host/src/run-process.ts"() {
+  "src/packages/process-host/src/run-process.ts"() {
     "use strict";
     init_spawn_process();
     init_posix_group_termination();
@@ -26545,7 +26535,6 @@ function orcadLaunchCommand(host, spec, detach = "nohup", hostEnv = [], options 
     ...detach === "setsid" ? setsidLaunchTail(spec, readiness, log, pidFile, launchEnv, hostEnv) : [
       // Open redirects under 077 before restoring daemon login umask; child clears pre:flock while holding FD 9, then closes FD 9 before exec.
       `{ trap - EXIT INT TERM && orcad_fin_boot && exec 9>&- && umask "$orcad_login_umask" && ${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS &&`,
-      ...hostMallocTunablesParts(host),
       ...authSock.exportEnv,
       ...launchEnv,
       // exec keeps $! equal to runtime PID; in-place launcher loading also preserves older clients’ argv checks.
@@ -26558,16 +26547,6 @@ function orcadLaunchCommand(host, spec, detach = "nohup", hostEnv = [], options 
       `cat ${pidFile}; }; else orcad_wait_exec "$orcad_bg"; false; fi`
     ]
   ].join(" ");
-}
-function hostMallocTunablesParts(host) {
-  if (host.os !== "linux") {
-    return [];
-  }
-  const server = `"$orcad_sd/${ORCAD_SERVER_ENTRY_FILENAME}"`;
-  return [
-    `if [ -n "$orcad_launch_entry" ] && [ -z "\${${GLIBC_TUNABLES_ENV}+x}" ] && grep -qF ${HOST_MALLOC_TUNABLES_ENV} ${server} 2>/dev/null; then`,
-    `export ${GLIBC_TUNABLES_ENV}=${HOST_MALLOC_TUNABLES} ${HOST_MALLOC_TUNABLES_ENV}=${HOST_MALLOC_TUNABLES}; fi &&`
-  ];
 }
 function setsidLaunchTail(spec, readiness, log, pidFile, launchEnv, hostEnv) {
   return [
@@ -26606,7 +26585,6 @@ var init_orcad_remote_launch = __esm({
     init_orcad_standalone_executable();
     init_shell_argument_quoting();
     init_ssh_remote_platform();
-    init_host_malloc_tunables();
     init_remote_install_root();
     init_orcad_server_launch_env();
     init_orcad_remote_host_support();
