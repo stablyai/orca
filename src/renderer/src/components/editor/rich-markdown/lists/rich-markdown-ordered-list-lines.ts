@@ -7,7 +7,7 @@ const heading = /^#{1,6}(?:\s|$)/
 const bulletItem = /^[-+*]\s+/
 const blockMath = /^\$\$/
 // An HTML line as rich-markdown-source-transport writes it.
-const blockHtmlEnvelope = /^\[\[ORCA_RICH_MD:[a-f0-9]{32}:block-html:/
+export const blockHtmlEnvelope = /^\[\[ORCA_RICH_MD:[a-f0-9]{32}:block-html:/
 const paragraphInterrupters = [heading, bulletItem, listCodeFence, blockMath, listThematicBreak]
 
 const orderedListMarker = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})[.)]`)

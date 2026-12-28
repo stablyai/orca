@@ -186,6 +186,7 @@ describe('rich markdown round trip', () => {
       '10. Open\n    <!-- a -->\n    Then.\n11. Save',
       '10. Open\n    <!-- a -->\n\n    Then.\n11. Save'
     ],
+    ['1. one\n\n2. two\n<br>\n    text', '1. one\n2. two\n   <br>\n\n    text'],
     ['- a\n  - b\n\n  <br>\n- c', '- a\n  - b\n  \n  <br>\n- c'],
     ['- a\n\nb\n\n    <br>', '- a\n\nb\n\n    <br>']
   ])('keeps an HTML line inside its list step in %j', (source, expected) => {
