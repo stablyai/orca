@@ -116,6 +116,9 @@ function optionDescriptor(args: {
       kind: {
         type: 'select',
         ...(currentValue === undefined ? {} : { currentValue }),
+        ...(choices.length > option.kind.choices.length
+          ? { offeredChoices: option.kind.choices }
+          : {}),
         choices
       },
       valueSource,

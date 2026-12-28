@@ -34,9 +34,8 @@ export function mobileUltracodeOptions(
   if (effort?.transport !== 'agent-session' || effort.action || effort.kind.type !== 'select') {
     return unchanged
   }
-  const { currentValue, choices } = effort.kind
-  const { stops, ultracode } = effortSliderLevels(choices)
-  // A saved Ultracode value can still be listed on a model without its backing level.
+  const { currentValue, choices, offeredChoices } = effort.kind
+  const { stops, ultracode } = effortSliderLevels(offeredChoices ?? choices)
   if (!ultracode || !stops.some((stop) => stop.value === 'xhigh')) {
     return unchanged
   }
@@ -57,8 +56,8 @@ export function mobileUltracodeOptions(
     kind: { type: 'boolean', currentValue: enabled }
   }
   const applyOption: ApplyOption = (descriptor, value) => {
-    if (descriptor !== toggle) {
-      apply(descriptor === levels ? effort : descriptor, value)
+    if (descriptor !== toggle && descriptor !== levels) {
+      apply(descriptor, value)
       return
     }
     const modelId =
@@ -66,16 +65,21 @@ export function mobileUltracodeOptions(
         ? (model.kind.currentValue ?? model.kind.controlsModelId)
         : undefined
     const key = scopeKey && modelId ? JSON.stringify([scopeKey, modelId]) : null
-    if (value) {
+    if (descriptor === toggle && value) {
       if (key) {
         setBoundedScopeCacheEntry(priorEffortByChatAndModel, key, currentValue)
       }
       apply(effort, ULTRACODE_EFFORT)
       return
     }
-    const remembered = key ? priorEffortByChatAndModel.get(key) : undefined
-    const next = effortLevelUnderUltracode(stops, remembered)
-    if (next) {
+    const next =
+      descriptor === levels
+        ? value
+        : effortLevelUnderUltracode(stops, key ? priorEffortByChatAndModel.get(key) : undefined)
+    if (key) {
+      priorEffortByChatAndModel.delete(key)
+    }
+    if (next !== undefined) {
       apply(effort, next)
     }
   }
