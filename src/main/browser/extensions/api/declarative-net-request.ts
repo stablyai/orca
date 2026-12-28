@@ -230,10 +230,8 @@ export function registerDeclarativeNetRequestNamespace(): void {
                 const tabId = tab?.contents.session === caller.session ? info.tabId : -1
                 return hostAccess.access(info.url, info.initiator, tabId, info.type)
               },
-              {
-                hostPermissionsAlwaysRequired: () =>
-                  !extensionHasPermission(caller.extension, 'declarativeNetRequest', caller.session)
-              }
+              () =>
+                !extensionHasPermission(caller.extension, 'declarativeNetRequest', caller.session)
             )
           )
         }

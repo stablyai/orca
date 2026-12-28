@@ -65,13 +65,13 @@ describe('testDnrMatchOutcome', () => {
       rules,
       { url: 'https://ads.example/a.js', type: 'script' },
       () => 'denied',
-      { hostPermissionsAlwaysRequired: true }
+      () => true
     )
     const allowed = await testDnrMatchOutcome(
       rules,
       { url: 'https://ads.example/a.js', type: 'script' },
       () => 'allowed',
-      { hostPermissionsAlwaysRequired: true }
+      () => true
     )
     expect(denied).toEqual({ matchedRules: [] })
     expect(allowed).toEqual({ matchedRules: [{ ruleId: 1, rulesetId: '_dynamic' }] })
@@ -83,7 +83,8 @@ describe('testDnrMatchOutcome', () => {
       await testDnrMatchOutcome(
         rules,
         { url: 'https://queued.example/a.js', type: 'script' },
-        () => 'allowed'
+        () => 'allowed',
+        () => false
       )
     ).toEqual({ matchedRules: [] })
 
@@ -107,7 +108,8 @@ describe('testDnrMatchOutcome', () => {
     const outcome = testDnrMatchOutcome(
       rules,
       { url: 'https://queued.example/a.js', type: 'script' },
-      () => 'allowed'
+      () => 'allowed',
+      () => false
     )
     await Promise.all([
       import('../declarative-net-request/engine'),

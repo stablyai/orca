@@ -33,10 +33,6 @@ type DnrTestMatchHostRequest = {
   type: DnrResourceType
 }
 
-type DnrTestMatchOptions = {
-  hostPermissionsAlwaysRequired?: boolean | (() => boolean)
-}
-
 function parseUrl(raw: string, error: string): URL {
   try {
     return new URL(raw)
@@ -66,7 +62,7 @@ export async function testDnrMatchOutcome(
   rules: DnrExtensionRules,
   request: z.infer<typeof testMatchRequestSchema>,
   hostAccess: (request: DnrTestMatchHostRequest) => DnrHostAccess,
-  options: DnrTestMatchOptions = {}
+  hostPermissionsAlwaysRequired: () => boolean
 ): Promise<{ matchedRules: { ruleId: number; rulesetId: string }[] }> {
   const url = parseUrl(request.url, DNR_ERRORS.invalidTestUrl)
   const initiator =
@@ -95,11 +91,10 @@ export async function testDnrMatchOutcome(
     ])
     const engine = new DnrEngine()
     const extensionId = rules.extension.id
-    const hostPermissionsAlwaysRequired =
-      typeof options.hostPermissionsAlwaysRequired === 'function'
-        ? options.hostPermissionsAlwaysRequired()
-        : options.hostPermissionsAlwaysRequired === true
-    engine.setExtension(extensionId, { installTime: 0, hostPermissionsAlwaysRequired })
+    engine.setExtension(extensionId, {
+      installTime: 0,
+      hostPermissionsAlwaysRequired: hostPermissionsAlwaysRequired()
+    })
     for (const { source, built, disabledRuleIds } of rules.attachedRulesets()) {
       engine.setRuleset(extensionId, source, built.index)
       if (source.kind === 'static') {
