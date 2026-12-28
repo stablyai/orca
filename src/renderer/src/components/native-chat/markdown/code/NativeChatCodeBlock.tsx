@@ -39,7 +39,7 @@ export function NativeChatCodeBlock({
     rowKey === undefined || sourceLine === undefined ? undefined : `${rowKey}:${sourceLine}`
   const { open: wrapped, setOpen: setWrapped } = useNativeChatDisclosure(
     blockKey && `code-wrap:${blockKey}`,
-    false
+    !deferHighlight
   )
   const htmlDocument = !plain && isHtmlDocumentCodeBlock(language, code)
   const { open: previewOpen, setOpen: setPreviewing } = useNativeChatDisclosure(

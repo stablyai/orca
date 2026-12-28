@@ -37,6 +37,8 @@ export const MobileNativeChatDisclosureContext =
 /** The transcript row a Markdown body draws in, so reader choices inside it outlive the row's mount. */
 export const MobileNativeChatMarkdownRowKeyContext = createContext<string | undefined>(undefined)
 
+export const MobileChatCodeWrapsContext = createContext(false)
+
 export const MAX_DISCLOSURES = 512
 
 type ScopedDisclosures = {
@@ -66,7 +68,8 @@ function chatDisclosuresOf(kept: KeptDisclosures, scopeKey: string): ScopedDiscl
   const store: MobileNativeChatDisclosureStore = {
     read: (key: string) => open.get(key),
     write: (key: string, next: boolean) => {
-      if (!next) {
+      // A code block's wrap choice owns no scroll area.
+      if (!next && !key.startsWith('code-wrap:')) {
         roots.forget(key)
       }
       if (open.get(key) === next) {

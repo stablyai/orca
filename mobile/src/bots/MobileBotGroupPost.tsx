@@ -4,7 +4,7 @@ import {
 } from '../../../src/shared/bots/groups/bot-group-room-order'
 // One post in a group room: the owner's message or a member's request line, the turns it started, and
 // its questions to bots on paired computers.
-import { useCallback, useMemo, useSyncExternalStore, type ComponentProps } from 'react'
+import { useCallback, useMemo, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { View } from 'react-native'
 import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
@@ -83,6 +83,8 @@ export function MobileBotGroupPost({
 }) {
   const messageStyles = useThemedStyles(messageStylesSheet)
   const styles = useThemedStyles(stylesSheet)
+  const [userMessageOpen, setUserMessageOpen] = useState(false)
+  const onToggleUserMessage = useCallback(() => setUserMessageOpen((open) => !open), [])
   // Memoized on message alone so pinch-zoom fontScale steps never rescan text or rebuild blocks.
   const ownerMessage = useMemo<NativeChatMessage | null>(() => {
     if (message.author.kind !== 'owner') {
@@ -105,7 +107,13 @@ export function MobileBotGroupPost({
     <View ref={(view) => (view ? jump.drawn(message.id, view) : undefined)}>
       {message.detached ? null : ownerMessage ? (
         <View style={styles.owner}>
-          <MobileNativeChatMessage message={ownerMessage} fontScale={fontScale} withoutMeta />
+          <MobileNativeChatMessage
+            message={ownerMessage}
+            fontScale={fontScale}
+            withoutMeta
+            userMessageOpen={userMessageOpen}
+            onToggleUserMessage={onToggleUserMessage}
+          />
           {/* A room is read later, so your own posts keep their time, as the bots' turns do. */}
           <View style={[messageStyles.meta, styles.ownerTime]}>
             <MobileNativeChatMessageTime timestamp={message.createdAt} fontScale={fontScale} />

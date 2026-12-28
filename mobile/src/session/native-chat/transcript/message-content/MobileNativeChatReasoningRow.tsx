@@ -3,6 +3,7 @@ import { mobileNativeChatMemberId } from '../viewport/mobile-native-chat-reading
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
+import { MobileNativeChatMarkdownRowKeyContext } from '../viewport/mobile-native-chat-disclosure-store'
 import { Brain } from 'lucide-react-native'
 import {
   nativeChatReasoningDisclosureKey,
@@ -122,7 +123,7 @@ export function MobileNativeChatReasoningBody({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const prose = useNativeChatProseText(fontScale)
-  return (
+  const body = (
     <MobileNativeChatOwnedScrollView
       positionKey={positionKey}
       style={styles.reasoningBody}
@@ -138,5 +139,10 @@ export function MobileNativeChatReasoningBody({
         />
       </MobileNativeChatLongPressContent>
     </MobileNativeChatOwnedScrollView>
+  )
+  return (
+    <MobileNativeChatMarkdownRowKeyContext value={positionKey}>
+      {body}
+    </MobileNativeChatMarkdownRowKeyContext>
   )
 }

@@ -5,6 +5,7 @@ import { NATIVE_CHAT_CODE_DATASET } from '../../../../../src/shared/native-chat/
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { highlightMobileCode } from '../../../files/session-documents/mobile-file-syntax'
 import {
+  MobileChatCodeWrapsContext,
   MobileNativeChatMarkdownRowKeyContext,
   useMobileNativeChatDisclosure
 } from '../../../session/native-chat/transcript/viewport/mobile-native-chat-disclosure-store'
@@ -51,7 +52,7 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   const rowKey = useContext(MobileNativeChatMarkdownRowKeyContext)
   const [wrapped, setWrapped] = useMobileNativeChatDisclosure(
     rowKey && sourceLine !== undefined ? `code-wrap:${rowKey}:${sourceLine}` : undefined,
-    false
+    useContext(MobileChatCodeWrapsContext)
   )
   const segments = useMemo(
     () =>
