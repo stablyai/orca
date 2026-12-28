@@ -48,13 +48,16 @@ export class StartupPolicyPicks {
     return this.save(rowKey, pick, earlierSave)
   }
 
-  /** Holds on to the pick shown now; the result waits for its save and, if that was refused, tries once more. */
+  /** Holds on to the pick shown now; the result waits for its running save, or saves again if that was refused before. */
   pinPick(rowKey: string): () => Promise<boolean> {
     const pick = this.picks.get(rowKey)
     return async () => {
+      if (pick && this.picks.get(rowKey) === pick) {
+        return pick.saving ?? this.save(rowKey, pick)
+      }
+      // Saved, or replaced by a newer pick, which has its own save.
       await pick?.saving
-      // Gone once the row holds it; replaced by a newer pick, which has its own save.
-      return !pick || this.picks.get(rowKey) !== pick || this.save(rowKey, pick)
+      return true
     }
   }
 

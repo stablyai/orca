@@ -82,13 +82,15 @@ it('ends on the last pick when the choice is flipped while an earlier one saves'
 })
 
 it.each(['refuses', 'has-no-row'] as const)(
-  'keeps a pick that fails (%s) after Create on its own host and saves it there when Create needs it',
+  'saves a pick that failed (%s) again on its own host, but not for a Create that waited for that save',
   async (failure) => {
     const picks = new StartupPolicyPicks()
     const refused = picks.pick(sshKey, 'wait-for-setup')
     const saveForCreate = picks.pinPick(sshKey)
+    const waited = saveForCreate()
     await answer(failure)
     expect(await refused).toBe(false)
+    expect(await waited).toBe(false)
     expect(picks.get(sshKey)).toBe('wait-for-setup')
     expect(picks.get(localKey)).toBeUndefined()
     expect(await picks.pinPick(localKey)()).toBe(true)
