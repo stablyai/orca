@@ -6,7 +6,8 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { OpenInMenuEditor, type useOpenInMenuDraft } from './OpenInMenuSetting'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { FileClickAppDropdown } from './OpenInAppDropdown'
+import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { WorkspaceDirectorySetting } from './WorkspaceDirectorySetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { GlobalWorktreeVisibilitySourcesSetting } from './GlobalWorktreeVisibilitySourcesSetting'
@@ -131,6 +132,19 @@ export function GeneralWorkspaceSettingsSection({
             keywords={getGeneralWorkspaceSettingKeywords(GENERAL_SETTING_ANCHORS.openIn)}
             className="space-y-3 py-3"
           >
+            <SettingsRow
+              label={t('settings.openIn.leftClick', 'Left-click in File Explorer')}
+              description={t(
+                'settings.openIn.leftClickHelp',
+                'Choose which app opens files on a single click.'
+              )}
+              control={
+                <FileClickAppDropdown
+                  settings={settings}
+                  onChange={(id) => updateSettings({ fileExplorerOpenInApplicationId: id })}
+                />
+              }
+            />
             <OpenInMenuEditor
               draftOwner={openInDraft}
               applications={settings.openInApplications}

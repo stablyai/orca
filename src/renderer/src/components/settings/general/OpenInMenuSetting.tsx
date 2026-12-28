@@ -1,17 +1,11 @@
 import type React from 'react'
 import { useId, useRef, useState } from 'react'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { OpenInApplication } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { OPEN_IN_APPLICATIONS_MAX } from '../../../../../shared/editor/launch/open-in-applications'
-import { Button } from '../../ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger
-} from '../../ui/dropdown-menu'
+import { OpenInAppDropdown } from './OpenInAppDropdown'
+import { DropdownMenuItem, DropdownMenuShortcut } from '../../ui/dropdown-menu'
 import { Label } from '../../ui/label'
 import { OpenInMenuRow } from './OpenInMenuRow'
 import {
@@ -187,60 +181,46 @@ export function OpenInMenuEditor({
           </p>
         </div>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={isAtLimit}
-              className="shrink-0"
-            >
-              {t('auto.components.settings.OpenInMenuSetting.e4064916aa', 'Add app')}
-              <ChevronDown className="size-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            className="w-64"
-            onCloseAutoFocus={(event) => {
-              const label = newAppLabel.current && document.getElementById(newAppLabel.current)
-              newAppLabel.current = null
-              if (label) {
-                event.preventDefault()
-                label.focus()
-              }
-            }}
-          >
-            {getOpenInAppPresets().map((preset) => {
-              const isAdded = isOpenInAppPresetAdded(draft, preset)
-              return (
-                <DropdownMenuItem
-                  key={preset.id}
-                  disabled={isAdded || isAtLimit}
-                  onSelect={() => addPreset(preset)}
-                >
-                  <OpenInApplicationIcon application={preset} size={14} />
-                  <span className="min-w-0 truncate">{preset.label}</span>
-                  {isAdded && (
-                    <DropdownMenuShortcut>
-                      <span className="inline-flex items-center gap-1">
-                        <Check className="size-3" />
-                        {t('auto.components.settings.OpenInMenuSetting.c1d817e027', 'Added')}
-                      </span>
-                    </DropdownMenuShortcut>
-                  )}
-                </DropdownMenuItem>
-              )
-            })}
-            <DropdownMenuItem disabled={isAtLimit} onSelect={addCustomApp}>
-              <OpenInApplicationIcon application={{ command: '' }} size={14} />
-              <span className="min-w-0 truncate">
-                {t('auto.components.settings.OpenInMenuSetting.03b00b1f64', 'Custom app')}
-              </span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <OpenInAppDropdown
+          label={t('auto.components.settings.OpenInMenuSetting.e4064916aa', 'Add app')}
+          disabled={isAtLimit}
+          onCloseAutoFocus={(event) => {
+            const label = newAppLabel.current && document.getElementById(newAppLabel.current)
+            newAppLabel.current = null
+            if (label) {
+              event.preventDefault()
+              label.focus()
+            }
+          }}
+        >
+          {getOpenInAppPresets().map((preset) => {
+            const isAdded = isOpenInAppPresetAdded(draft, preset)
+            return (
+              <DropdownMenuItem
+                key={preset.id}
+                disabled={isAdded || isAtLimit}
+                onSelect={() => addPreset(preset)}
+              >
+                <OpenInApplicationIcon application={preset} size={14} />
+                <span className="min-w-0 truncate">{preset.label}</span>
+                {isAdded && (
+                  <DropdownMenuShortcut>
+                    <span className="inline-flex items-center gap-1">
+                      <Check className="size-3" />
+                      {t('auto.components.settings.OpenInMenuSetting.c1d817e027', 'Added')}
+                    </span>
+                  </DropdownMenuShortcut>
+                )}
+              </DropdownMenuItem>
+            )
+          })}
+          <DropdownMenuItem disabled={isAtLimit} onSelect={addCustomApp}>
+            <OpenInApplicationIcon application={{ command: '' }} size={14} />
+            <span className="min-w-0 truncate">
+              {t('auto.components.settings.OpenInMenuSetting.03b00b1f64', 'Custom app')}
+            </span>
+          </DropdownMenuItem>
+        </OpenInAppDropdown>
       </div>
 
       {draft.length > 0 && (

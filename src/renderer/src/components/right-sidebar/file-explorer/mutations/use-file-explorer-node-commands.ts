@@ -38,7 +38,7 @@ type UseFileExplorerNodeCommandsParams = {
   requestDelete: (node: TreeNode) => void
   requestDeleteAll: (nodes: TreeNode[]) => void
   refreshDir: (dirPath: string) => Promise<void>
-  handleClick: (node: TreeNode) => void
+  handleClick: (node: TreeNode, plainClickCount?: number) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
   scrollToIndex: (index: number) => void
   onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
@@ -129,7 +129,8 @@ export function useFileExplorerNodeCommands({
   const handleDuplicate = useFileDuplicate({ activeWorktreeId, worktreePath, refreshDir })
   const handleRowClick = useCallback(
     (node: TreeNode, event: React.MouseEvent<HTMLButtonElement>) => {
-      selectRowWithModifiers(node, event, handleClick)
+      const plain = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+      selectRowWithModifiers(node, event, (row) => handleClick(row, plain ? event.detail : 0))
     },
     [handleClick, selectRowWithModifiers]
   )
