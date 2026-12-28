@@ -302,6 +302,7 @@ if (OLD) {
     { fatal: true }
   )
 }
+if (PHASE === 'setup' && !bunMode) await endSetup()
 await step('open a file and leave an unsaved edit', async () => {
   await openFile('rows.txt')
   await p().locator('.monaco-editor:visible .view-lines').first().click()
@@ -323,7 +324,6 @@ async function openFile(name, folder) {
     .waitFor()
 }
 
-if (PHASE === 'setup' && !bunMode) await endSetup()
 await step(
   'wait until the host is ready for the switch',
   async (n) => {
