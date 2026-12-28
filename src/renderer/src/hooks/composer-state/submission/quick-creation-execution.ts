@@ -60,6 +60,16 @@ export function useQuickCreationExecution(
   const { resetForNextCreate } = groups.multipleCreateReset
   const { prepareQuickSubmit } = groups.quickSubmitPreparation
 
+  /** The form that would ask what it still needs is hidden; a handed-off row says so itself. */
+  const reportStoppedOutOfSight = useCallback(
+    (handoff?: ComposerCreateHandoff): void => {
+      if (isInFront?.() === false && !isSubmissionCancelled() && !handoff?.isHandedOff()) {
+        onCreated?.('unsent')
+      }
+    },
+    [isInFront, isSubmissionCancelled, onCreated]
+  )
+
   // oxlint-disable-next-line complexity -- the create steps run in one order and share its cancellation.
   const executeQuickCreation = useCallback(
     async (
@@ -87,10 +97,7 @@ export function useQuickCreationExecution(
       )
 
       if (!prepared) {
-        // The form that would ask what it still needs is out of sight; a handed-off row says so itself.
-        if (isInFront?.() === false && !isSubmissionCancelled() && !handoff?.isHandedOff()) {
-          onCreated?.('unsent')
-        }
+        reportStoppedOutOfSight(handoff)
         return
       }
 
@@ -292,11 +299,11 @@ export function useQuickCreationExecution(
       draftScopeKey,
       ephemeralVmRecipes,
       ephemeralVmsEnabled,
-      isInFront,
       isSubmissionCancelled,
       linkedGitLabIssue,
       linkedGitLabMR,
       onCreated,
+      reportStoppedOutOfSight,
       parentWorktreeId,
       prepareQuickSubmit,
       resetForNextCreate,
