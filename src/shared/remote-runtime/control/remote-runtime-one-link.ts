@@ -29,7 +29,12 @@ export type RemoteRuntimeOneLink = Pick<
   socketGeneration: Pick<RemoteRuntimeSharedControlConnection['socketGeneration'], 'peek'>
 }
 
-const links = new Map<string, () => RemoteRuntimeOneLink>()
+type RegisteredOneLink = {
+  owner: string
+  link: () => RemoteRuntimeOneLink
+}
+
+const links = new Map<string, RegisteredOneLink>()
 // By owner: an environment id, or a test-switch control connection.
 const keysByEnvironment = new Map<string, string>()
 const testLinkOwnerOf = new WeakMap<RemoteRuntimeSharedControlConnection, string>()
@@ -65,7 +70,7 @@ export function setRemoteRuntimeOneLink(
   clearRemoteRuntimeOneLink(environmentId)
   if (link) {
     const key = linkKey(connection)
-    links.set(key, link)
+    links.set(key, { owner: environmentId, link })
     keysByEnvironment.set(environmentId, key)
   }
 }
@@ -74,7 +79,9 @@ export function clearRemoteRuntimeOneLink(environmentId: string): void {
   const key = keysByEnvironment.get(environmentId)
   if (key !== undefined) {
     keysByEnvironment.delete(environmentId)
-    links.delete(key)
+    if (links.get(key)?.owner === environmentId) {
+      links.delete(key)
+    }
   }
 }
 
@@ -131,7 +138,7 @@ export function remoteRuntimeOneLinkFor(
   if (linksWithheld.getStore()?.active === true) {
     return null
   }
-  return links.get(linkKey(connection))?.() ?? null
+  return links.get(linkKey(connection))?.link() ?? null
 }
 
 /** A one-shot call on the host's one link, with the status check or selection it asked for. */
