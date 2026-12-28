@@ -2,7 +2,7 @@ import { readPageHostProfile } from '../mobile-web-shell/bridge/page-lifecycle/p
 import type { MobileRelayEndpoint } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { readPageComputers } from '../mobile-web-shell/bridge/app-page/page-computers'
 import * as z from 'zod'
-import { askAppFor } from '../mobile-web-shell/bridge/app-page/page-app-settings'
+import { askApp, askAppFor } from '../mobile-web-shell/bridge/app-page/page-app-settings'
 import type { BridgeAppComputer } from '../mobile-web-shell/bridge/app-page/bridge-app-page'
 import type { HostCatalogEntry, HostProfile } from './host-profile'
 
@@ -30,7 +30,7 @@ function appComputerEntry(computer: BridgeAppComputer): HostCatalogEntry {
     deviceToken: HELD_BY_THE_APP,
     publicKeyB64: HELD_BY_THE_APP,
     ...(hasRelay ? { relay: RELAY_KNOWN } : {}),
-    ...(openedByAccount ? { openedBy: HELD_BY_THE_APP } : {}),
+    ...(openedByAccount ? { openedByAccount: true } : {}),
     ...(removable ? {} : { keptByAccount: true })
   }
   const { deviceToken: _held, ...entry } = profile
@@ -56,6 +56,8 @@ function appCatalogRead(): Promise<void> {
   if (computers === null || computers.facts().computers !== null) {
     return Promise.resolve()
   }
+  // Its last read may have failed, and nothing else would make it try again.
+  void askApp({ action: 'reread-computers' }).catch(() => undefined)
   return new Promise((resolve) => {
     const settle = (): void => {
       clearTimeout(timer)

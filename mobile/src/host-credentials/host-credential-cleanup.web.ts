@@ -7,7 +7,7 @@ import type { PendingHostCredentialCleanup } from './host-credential-cleanup'
 /** Only the app holds credentials; a page shows which removals it could not finish. */
 export function loadPendingHostCredentialCleanup(): Promise<PendingHostCredentialCleanup> {
   return Promise.resolve(
-    readAppSettings()?.credentialCleanup ?? { ids: [], storageUnreadable: false }
+    readAppSettings()?.credentialCleanup ?? { ids: [], storageUnreadable: true }
   )
 }
 
