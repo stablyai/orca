@@ -272,12 +272,16 @@ export async function syncRuntimeBackedSettings(
           webRuntimeState.worktreeVisibilityDefaultsRuntimeEnvironmentId = requestedEnvironment.id
           webRuntimeState.worktreeVisibilityDefaultsRuntimeValue = updatedVisibilityDefaults
         }
+        const kept = hostSettingsKeptByBrowser(
+          result.settings,
+          requestedEnvironment.id,
+          sameEnvironment,
+          sameEnvironment
+        )
+        // Fallbacks for keys an older host omits belong to settings.get; tabs on other hosts share this record.
         return settleRuntimeSettings(
-          hostSettingsKeptByBrowser(
-            result.settings,
-            requestedEnvironment.id,
-            sameEnvironment,
-            sameEnvironment
+          Object.fromEntries(
+            Object.entries(kept).filter(([key]) => Object.hasOwn(result.settings, key))
           )
         )
       } catch (error) {
