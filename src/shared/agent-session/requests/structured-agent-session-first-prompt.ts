@@ -1,3 +1,4 @@
+import { withoutRecentChatsForTitle } from '../conversation-naming/recent-chats-title'
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { connectorMessageShownBlocks } from '../../connector-asker-prompt'
@@ -49,7 +50,7 @@ export function firstStructuredAgentSessionPrompt(
         }
         const text = isWorkerTask
           ? block.text.slice(orcaDispatchTaskBodyOffset(block.text) ?? 0)
-          : block.text
+          : withoutRecentChatsForTitle(block.text)
         // A title names what was asked; `[Image #N]` only says where an image sat.
         prompt += sliceAtCodeUnitLimit(
           namingMessageText(

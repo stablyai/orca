@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { firstStructuredAgentSessionPrompt } from '#shared/agent-session/requests/structured-agent-session-first-prompt'
+import {
+  extractContentText,
+  normalizeTitleText,
+  normalizeExplicitTitleText
+} from '../../ai-vault/parsing/session-scanner-text-normalization'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { formatBotRulesUpdate } from '#shared/bots/turns/bot-rules-update-text'
 import { botRecentChatsSection } from '../../bots/chats/bot-recent-chats'
@@ -67,4 +73,30 @@ describe('provider titles made of Orca context', () => {
     expect(await chat.namer.setProviderName('chat-1', 'Repair login redirects')).toBe(true)
     expect(chat.record().conversationName).toBe('Repair login redirects')
   })
+})
+
+it('seeds the chat from the user text after recent chats, even when it starts with an Orca label', () => {
+  const prompt = firstStructuredAgentSessionPrompt([
+    {
+      itemId: 'message-1',
+      revision: 1,
+      sequence: 1,
+      observedAt: now,
+      turnScope: { kind: 'turn', turnItemId: 'turn-1' },
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: `${recentChats}\n\n[Orca: bug] Fix login` }]
+      }
+    }
+  ])
+  expect(prompt).toBe('[Orca: bug] Fix login')
+})
+
+it('discards a clipped recent-chats title so history can use the wire prompt', () => {
+  const clipped = `${recentChats.slice(0, 48)}…`
+  expect(normalizeTitleText(clipped)).toBeNull()
+  expect(extractContentText([{ text: recentChats }, { text: 'Fix login' }])).toBe('Fix login')
+  expect(normalizeTitleText('[Orca: bug] Fix login')).toBe('[Orca: bug] Fix login')
+  expect(normalizeExplicitTitleText(clipped)).toBe(clipped)
 })
