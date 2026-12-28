@@ -1,3 +1,5 @@
+import { keepNativeChatStagedDraftForEdit } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import {
   nativeChatDraftPositions,
   hasUnsavedNativeChatComposerDraftChange
@@ -5,7 +7,10 @@ import {
 import { useNativeChatPromptOpeningState } from './use-native-chat-prompt-opening-state'
 import { resolveNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
 import { NativeChatPastedTextScopeProvider } from './native-chat-pasted-text-state'
-import { writeNativeChatDraftDocument } from '@/store/native-chat/drafts/native-chat-draft-views'
+import {
+  readNativeChatDraftSnapshot,
+  writeNativeChatDraftDocument
+} from '@/store/native-chat/drafts/native-chat-draft-views'
 import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 
 import { isHistoryTransaction } from '@tiptap/pm/history'
@@ -52,8 +57,28 @@ import {
   stripNativeChatAddedText
 } from '../controls/native-chat-hidden-characters'
 
+const PENDING_IME_EDIT = 'pendingNativeChatImeEdit'
+type DraftEdit = Parameters<typeof writeNativeChatDraftDocument>
 const NO_IMAGES: readonly string[] = []
 const NOT_COMPOSING = (): boolean => false
+
+function publishEditorChange(
+  input: NativeChatComposerInput | null,
+  onChange: NativeChatPromptEditorProps['onChange'],
+  pending?: DraftEdit
+): void {
+  const release = pending && keepNativeChatStagedDraftForEdit(currentDraftScope(pending[0]))
+  try {
+    if (pending) {
+      writeNativeChatDraftDocument(...pending)
+    }
+    if (input) {
+      onChange(input)
+    }
+  } finally {
+    release?.()
+  }
+}
 
 // `initialValue` only seeds the editor at mount; keep the other props referentially stable or this memo stops helping.
 export const NativeChatPromptEditor = memo(
@@ -179,36 +204,39 @@ function NativePromptEditor({
           current.view.dispatch(cleanup.setMeta('preventUpdate', true))
         }
       }
-      if (
-        !transaction.getMeta('preventUpdate') &&
-        (transaction.docChanged || transaction.selectionSet)
-      ) {
+      const silent = transaction.getMeta('preventUpdate')
+      if (!silent && (transaction.docChanged || transaction.selectionSet)) {
         claimSelection()
       }
-      const pastedTextFiles = transaction.docChanged
-        ? history(current.state.doc, transaction.docs)
-        : undefined
-      // Remote/late draft adoption is already saved; only this window’s edits should persist their document and skill chips.
-      if (
-        scopeKey &&
-        transaction.docChanged &&
-        (!transaction.getMeta('preventUpdate') || hasUnsavedNativeChatComposerDraftChange(scopeKey))
-      ) {
-        writeNativeChatDraftDocument(
-          scopeKey,
-          promptText(current.state.doc),
-          withSideChatPillsAsText(current.getJSON()),
-          pastedTextFiles,
-          restoresReferences,
-          putRegister
-        )
+      if (!transaction.docChanged) {
+        return
+      }
+      const pastedTextFiles = history(current.state.doc, transaction.docs)
+      if (!scopeKey || (silent && !hasUnsavedNativeChatComposerDraftChange(scopeKey))) {
+        return
+      }
+      const text = promptText(current.state.doc)
+      // A silent update can restore unsaved chips only for the stored text. IME settlement may show just a segment.
+      if (silent && !readNativeChatDraftSnapshot(scopeKey, text)) {
+        return
+      }
+      const edit: DraftEdit = [
+        scopeKey,
+        text,
+        withSideChatPillsAsText(current.getJSON()),
+        pastedTextFiles,
+        restoresReferences,
+        putRegister
+      ]
+      if (isComposing() && !readNativeChatDraftSnapshot(scopeKey, promptText(transaction.before))) {
+        // Save the candidate only when onUpdate can rejoin its hidden return in the same step.
+        transaction.setMeta(PENDING_IME_EDIT, edit)
+      } else {
+        writeNativeChatDraftDocument(...edit)
       }
     },
-    onUpdate: () => {
-      if (inputRef.current) {
-        onChange(inputRef.current)
-      }
-    },
+    onUpdate: ({ transaction }) =>
+      publishEditorChange(inputRef.current, onChange, transaction.getMeta(PENDING_IME_EDIT)),
     onSelectionUpdate: () => {
       if (inputRef.current) {
         onSelect(inputRef.current)
