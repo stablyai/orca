@@ -44,7 +44,7 @@ export const STATUS_METHODS = [
         return {
           runtimeId: runtime.getRuntimeId(),
           graphStatus: runtime.parts.window.getGraphStatus()
-        }
+        } satisfies AddedReplyField<HostStatusReply, 'runtimeId' | 'graphStatus'>
       }
       // A workspace teammate reads the host as a paired client does, all but the update offer
       // (updates are the owner's); any other teammate, only what their Orca checks.
