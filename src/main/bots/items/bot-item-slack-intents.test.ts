@@ -318,7 +318,7 @@ describe('bot item Slack origin provenance and transactional intents', () => {
     store.linkStartedWorker(uidWorker, 'dispatch-1', { botId: BOT.botId, chatId: BOT.chatId }, 2100)
     expectSingleIntent(store, uidWorker, {
       state: 'terminal',
-      terminalReason: 'moved_on',
+      terminalReason: 'answered',
       revision: 2
     })
 

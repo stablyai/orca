@@ -125,13 +125,20 @@ function retireOpen(
   db: SyncDatabase,
   uid: string,
   reason: Reason,
-  eventId: number,
+  /** What closed it; null keeps naming the question. */
+  eventId: number | null,
   now: number
 ): boolean {
   const sql =
-    "UPDATE item_slack_intents SET state = 'terminal', desired_event = ?, terminal_reason = ?, revision = revision + 1, updated_at = ? WHERE item_uid = ? AND state = 'open'"
+    "UPDATE item_slack_intents SET state = 'terminal', desired_event = COALESCE(?, desired_event), terminal_reason = ?, revision = revision + 1, updated_at = ? WHERE item_uid = ? AND state = 'open'"
   return Number(db.prepare(sql).run(eventId, reason, now, uid).changes) > 0
 }
+
+const GOES_ON = new Set<unknown>(['working', 'waiting', 'done'])
+
+/** Typed in the chat, an answer shows only by the assistant going back to work. */
+const answeredInChat = ({ actor, data }: BotItemEventRecord): boolean =>
+  actor.kind === 'bot' && GOES_ON.has(data.to)
 
 const terminalReason = (
   db: SyncDatabase,
@@ -168,6 +175,10 @@ function applyItemAction(
   }
   const st = events.findLast((e) => e.kind === 'status')
   if (!st) {
+    return
+  }
+  if (answeredInChat(st)) {
+    retireOpen(db, uid, 'answered', null, now)
     return
   }
   if (st.data.to !== 'needs_you') {

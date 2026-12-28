@@ -78,11 +78,12 @@ export class BotItemSlackDrain {
   }
 
   /** Whether the question just written on an item comes as a card. If not it is given up for good, so
-   *  the assistant can ask it in words without a card following later. */
+   *  the assistant can ask it in words without a card following later. An open card with another
+   *  question stays as it is. */
   cardComes = async (uid: string): Promise<boolean> => {
     const [store, hostId] = await Promise.all([this.deps.existingStore(), this.deps.hostId()])
     const open = (await store?.slackIntentsForItem(uid))?.find((i) => i.state === 'open')
-    if (!store || !open) {
+    if (!store || !open || (await store.get(uid))?.questionEvent !== open.desiredEvent) {
       return false
     }
     const mine = open.hostId === hostId && open.accountId === this.deps.accountId()
