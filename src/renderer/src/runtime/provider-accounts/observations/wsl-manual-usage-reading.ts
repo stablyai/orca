@@ -7,6 +7,7 @@ import type {
   ProviderRateLimits,
   TargetUsageReadProvider
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isSystemDefaultUsageProvider } from '#shared/agent-usage/rate-limits/system-default-usage-provider'
 import type { WslProviderUsageEntry } from './wsl-owner-usage-store'
 
 /** The login a manual reading was taken for; a null key was unreadable then and is still to be learned. */
@@ -91,7 +92,7 @@ export function manualLoginsHeld(
   const held: HeldTargetUsageLogins = {}
   for (const [provider, key] of due) {
     const manual = heldManualReading(entries.get(key), now)
-    if (provider !== 'copilot' && manual) {
+    if (!isSystemDefaultUsageProvider(provider) && manual) {
       held[provider] = manual.login.key
     }
   }

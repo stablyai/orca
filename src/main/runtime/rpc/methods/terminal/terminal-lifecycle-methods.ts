@@ -34,7 +34,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalWait,
     handler: async (params, { runtime, signal }) => ({
-      wait: await runtime.waitForTerminal(params.terminal, {
+      wait: await runtime.parts.input.waitForTerminal(params.terminal, {
         condition: params.for,
         timeoutMs: params.timeoutMs,
         signal
@@ -95,7 +95,10 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         return windowTabCreateReply(started)
       }
       // A teammate's create in their own Home runs there, in their own workspace.
-      const holder = await runtime.callerTabLists.holderOf(params.worktree, context.callerScope)
+      const holder = await runtime.parts.tabs.callerTabLists.holderOf(
+        params.worktree,
+        context.callerScope
+      )
       const terminal = await runtime.parts.launches.dedupeTerminalCreate(
         pairedDeviceId ?? clientId ?? 'local',
         params.worktree,
@@ -202,7 +205,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         ...viewer,
         telemetrySource: params.telemetrySource,
         retrySplit: params.retrySplit,
-        ...(caller?.kind === 'local-cli' || !splitFocuses(runtime, context.callerScope, params)
+        ...(caller?.kind === 'local-cli' ||
+        !splitFocuses(runtime.parts.tabs.callerTabLists, context.callerScope, params)
           ? { activate: false }
           : {}),
         wslUserAct: true
@@ -223,7 +227,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
       }
-      const result = await runtime.resizeForClient(
+      const result = await runtime.parts.views.resizeForClient(
         leaf.ptyId,
         params.mode,
         pairedDeviceId ?? params.clientId,
@@ -244,7 +248,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalFocus,
     handler: async (params, { runtime, clientKind }) => ({
-      focus: await runtime.terminalFocus.focus(params.terminal, {
+      focus: await runtime.parts.queries.terminalFocus.focus(params.terminal, {
         navigateHost: navigationTargetsHost(
           resolveRuntimeNavigationTarget({ navigation: params.navigation, clientKind })
         )
@@ -266,7 +270,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         )
       }
       return {
-        reveal: await runtime.terminalFocus.revealPane({
+        reveal: await runtime.parts.queries.terminalFocus.revealPane({
           worktreeId: params.worktreeId,
           tabId: params.tabId,
           leafId: params.leafId ?? null,

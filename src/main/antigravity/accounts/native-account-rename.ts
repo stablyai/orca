@@ -1,4 +1,4 @@
-import { normalizeManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
+import { normalizeManagedAccountDisplayName } from '#shared/agent-accounts/managed-account-display-names'
 import type { AntigravityAccountStore } from './native-account-store'
 
 /** Sets or clears a saved account's custom display name in the vault without touching native credentials. */

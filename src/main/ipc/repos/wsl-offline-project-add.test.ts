@@ -1,0 +1,127 @@
+import type * as FsPromises from 'node:fs/promises'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+// The Windows drive folder these adds reach through a distro.
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof FsPromises>()
+  return {
+    ...fs,
+    stat: (path: string) => fs.stat(path === 'C:\\src\\app' ? process.cwd() : path)
+  }
+})
+
+import { Store } from '../../persistence/loading-store/store'
+import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
+import {
+  noteWslBridgeOffline,
+  resetWslBridgeOfflineForTests
+} from '../../wsl/host-lifecycle/wsl-bridge-offline'
+import {
+  admitClonePath,
+  admitNestedImport
+} from '../../wsl/host-lifecycle/wsl-offline-project-admission'
+import { addLocalRepoFromPath } from './local-repo-registration'
+
+const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+const DISTRO_FOLDER = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app'
+
+beforeEach(() => {
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+})
+afterEach(() => {
+  Object.defineProperty(process, 'platform', platform)
+  resetWslBridgeOfflineForTests()
+  closeTestStores()
+})
+
+it('saves a distro folder only while the bridge is online, and still finds it afterwards', async () => {
+  const store = createSqliteTestStore(Store)
+  noteWslBridgeOffline(true)
+  expect(await addLocalRepoFromPath(store, DISTRO_FOLDER, 'folder')).toEqual({
+    error:
+      "Orca can't add projects in WSL distro 'Ubuntu' from Windows anymore. Add /home/dev/app on the Ubuntu host instead. No Ubuntu host yet? In Orca on the Windows PC, choose Add Project and pick this folder."
+  })
+  expect(store.getRepos()).toEqual([])
+
+  noteWslBridgeOffline(false)
+  await addLocalRepoFromPath(store, DISTRO_FOLDER, 'folder')
+  noteWslBridgeOffline(true)
+  expect(await addLocalRepoFromPath(store, DISTRO_FOLDER, 'folder')).toMatchObject({
+    alreadyExisted: true,
+    repo: { path: DISTRO_FOLDER }
+  })
+})
+
+it('saves a Windows folder picked through any distro once, at its drive path', async () => {
+  const store = createSqliteTestStore(Store)
+  noteWslBridgeOffline(true)
+  for (const distro of ['Ubuntu', 'Debian']) {
+    await addLocalRepoFromPath(store, `\\\\wsl.localhost\\${distro}\\mnt\\c\\src\\app`, 'folder')
+  }
+  expect(store.getRepos().map((repo) => repo.path)).toEqual(['C:\\src\\app'])
+  expect(
+    await addLocalRepoFromPath(store, '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\gone', 'folder')
+  ).toEqual({
+    error:
+      "Orca can't open Windows folders through WSL distro 'Ubuntu' anymore. Add C:\\gone instead."
+  })
+})
+
+it('finds a Windows folder saved through a distro again, under either spelling of that share', async () => {
+  const store = createSqliteTestStore(Store)
+  const saved = '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\app'
+  await addLocalRepoFromPath(store, saved, 'folder')
+  noteWslBridgeOffline(true)
+  for (const picked of [saved, '\\\\wsl$\\Ubuntu\\mnt\\c\\src\\app']) {
+    expect(await addLocalRepoFromPath(store, picked, 'folder')).toMatchObject({
+      alreadyExisted: true,
+      repo: { path: saved }
+    })
+  }
+  expect(store.getRepos()).toHaveLength(1)
+})
+
+it('writes nothing into a distro project that is already saved', async () => {
+  const store = createSqliteTestStore(Store)
+  await addLocalRepoFromPath(store, DISTRO_FOLDER, 'folder')
+  const [saved] = store.getRepos()
+  store.updateRepo(saved, {
+    gitRemoteIdentity: {
+      canonicalKey: 'github.com/acme/app',
+      remoteName: 'origin',
+      remoteUrl: 'https://github.com/acme/app.git'
+    }
+  })
+  noteWslBridgeOffline(true)
+  const cloneOf = (url: string) => admitClonePath(store, DISTRO_FOLDER, url)
+  expect((await cloneOf('https://github.com/acme/app')).saved?.id).toBe(saved.id)
+  await expect(cloneOf('https://github.com/acme/other')).rejects.toThrow(
+    "Orca can't add projects in WSL distro 'Ubuntu' from Windows anymore."
+  )
+  await expect(
+    admitNestedImport(store, {
+      parentPath: DISTRO_FOLDER,
+      projectPaths: [`${DISTRO_FOLDER}\\api`]
+    })
+  ).rejects.toThrow("Orca can't add projects in WSL distro 'Ubuntu' from Windows anymore.")
+  expect(() => store.addRepo({ ...saved, id: 'other' })).toThrow(
+    "Orca can't add projects in WSL distro 'Ubuntu' from Windows anymore."
+  )
+})
+
+it('uses the drive path once a folder is saved there, also for an import below it', async () => {
+  const store = createSqliteTestStore(Store)
+  const share = '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\app'
+  await addLocalRepoFromPath(store, share, 'folder')
+  noteWslBridgeOffline(true)
+  await addLocalRepoFromPath(store, 'C:\\src\\app', 'folder')
+  expect(await addLocalRepoFromPath(store, share, 'folder')).toMatchObject({
+    alreadyExisted: true,
+    repo: { path: 'C:\\src\\app' }
+  })
+  const { args } = await admitNestedImport(store, {
+    parentPath: share,
+    projectPaths: [`${share}\\api`]
+  })
+  expect(args).toEqual({ parentPath: 'C:\\src\\app', projectPaths: ['C:\\src\\app\\api'] })
+})

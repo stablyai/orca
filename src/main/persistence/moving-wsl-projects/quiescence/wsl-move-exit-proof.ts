@@ -2,18 +2,18 @@
 import {
   parsePtySessionId,
   WORKTREE_ID_SEPARATOR
-} from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+} from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   comparableWslPath,
   isAtOrUnder,
   isLinuxSpelled
 } from '../manifest-scope/wsl-move-comparable-path'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import type { SessionInfo } from '../../../daemon/protocol/daemon-session-info'
-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import type { WslMoveOtherDaemon } from '../../../../shared/wsl-move/wsl-move-other-daemon'
-import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
+import type { WslMoveOtherDaemon } from '#shared/wsl-move/wsl-move-other-daemon'
+import type { WslMovePauseReason } from '#shared/wsl-move/wsl-move-pause-reason'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type WslMoveExitProof =
   | { verdict: 'exited' }

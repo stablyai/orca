@@ -66,7 +66,7 @@ async function openPanel(bot: Bot, signal: AbortSignal, uid?: string) {
     if (uid) {
       openBotItem(bot, uid)
     } else {
-      revealBotHome()
+      revealBotHome(bot)
     }
     return true
   })

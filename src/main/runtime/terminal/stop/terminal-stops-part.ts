@@ -1,8 +1,10 @@
 import { isProvenProcessExit } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { WorktreeRemovalPtyStop } from '../../workspaces/removal/worktree-removal-pty-stop'
 import type { WindowLayoutCommand } from '../layout/runtime-layout-apply'
 import type { CoordinatorPaneRetirement } from '../lifecycle/coordinator-pane-retirement'
 import { stopReplacedTerminals } from '../recovery/layout-command-pane-starts'
+import { paneStartKey } from '../recovery/restored-pane-start'
 import { AgentTerminalSleep } from './agent-terminal-sleep'
 import type { ExactTerminalStop } from './exact-terminal-stop'
 import type { SharedWorktreeSleeps } from './shared-worktree-sleeps'
@@ -35,11 +37,15 @@ export class TerminalStopsPart implements TerminalStops {
 
   stopLayoutCommandTerminals(command: WindowLayoutCommand, ptyIds: readonly string[]): boolean {
     const { ptyHost, restoredPanes, restarts } = this.deps
-    if (
-      (command.type === 'restartPane' || command.type === 'startPane') &&
-      restoredPanes.paneStarter().replacement(command.workspace, command.paneKey)
-    ) {
-      return false
+    if (command.type === 'restartPane' || command.type === 'startPane') {
+      const pane = parsePaneKey(command.paneKey)
+      const key = pane && paneStartKey({ worktreeId: command.workspace, ...pane })
+      if (
+        restoredPanes.paneStarter().replacement(command.workspace, command.paneKey) ||
+        (key && restarts.paneRestartAdmission.restarting.get(key))
+      ) {
+        return false
+      }
     }
     return stopReplacedTerminals(ptyIds, (ptyId) => {
       restoredPanes.forgetRestoredPaneStart(ptyId)

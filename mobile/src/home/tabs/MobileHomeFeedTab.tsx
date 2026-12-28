@@ -15,7 +15,7 @@ import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { peekSettledHostList } from '../../host-catalog/host-list-load-sharing'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import type { HostCatalogEntry } from '../../host-catalog/host-profile'
+import type { HomeComputer } from '../../account/computers/account-computers'
 import { MobileHomeAppUpdateCard } from '../MobileHomeAppUpdateCard'
 import { MobileHomeEmptyState } from '../MobileHomeEmptyState'
 import { MobileHomeHostList } from '../MobileHomeHostList'
@@ -43,9 +43,9 @@ export function MobileHomeFeedTab(
     onSeeAllAgents: () => void
     onSeeAllBots: () => void
     onSeeAllAsks: () => void
-    onOpenHost: (host: HostCatalogEntry) => void
-    onOpenHostActions: (host: HostCatalogEntry) => void
-    onRemoveHost: (host: HostCatalogEntry) => void
+    onOpenHost: (host: HomeComputer) => void
+    onOpenHostActions: (host: HomeComputer) => void
+    onRemoveHost: (host: HomeComputer) => void
     onPairDesktop: () => void
     onPastePairingCode: (code: string) => void
     onOpenSettings: () => void

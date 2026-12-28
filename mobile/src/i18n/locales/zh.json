@@ -91,7 +91,8 @@
       "title": "智能体会话历史",
       "unknownHostPlatform": "无法确定主机平台",
       "waitingForHost": "正在等待主机…",
-      "workspace": "工作区"
+      "workspace": "工作区",
+      "showAllSessions": "显示所有会话类型"
     },
     "resumeTarget": {
       "differentHost": "此会话属于其他主机。请打开同一主机上的工作区以恢复它",
@@ -106,7 +107,9 @@
       "messages_other": "{{count}} 条消息",
       "resumeSession": "恢复智能体会话",
       "continueInCli": "在 CLI 中继续",
-      "thisWorkspace": "此工作区"
+      "thisWorkspace": "此工作区",
+      "orcaWorker": "Orca 工作者",
+      "subagent": "子智能体"
     },
     "useAgentHistoryState": {
       "hostUnreachable": "无法连接到主机",
@@ -141,7 +144,11 @@
       "reset": "重置",
       "done": "完成",
       "sortBy": "排序方式",
-      "scope": "会话来源"
+      "scope": "会话来源",
+      "allSessions": "所有会话",
+      "mainSessions": "仅限主会话",
+      "sessionType": "会话类型",
+      "subagents": "仅限子智能体"
     },
     "actions": {
       "resume": "恢复"
@@ -644,7 +651,7 @@
       "compactionTokensAfter": "现 {{after}} 个 token",
       "idleCompaction": "空闲时已压缩上下文",
       "automaticSwitchMoved": "已切换至 {{account}}",
-      "automaticSwitchOnwardMoved": "{{from}} 未登录。已切换至 {{to}}",
+      "automaticSwitchOnwardMoved": "{{from}} 已退出登录。已切换至 {{to}}",
       "permissionNextMessage": "{{mode}} 将从你的下一条消息开始生效。停止当前回复即可立即应用。",
       "permissionOwnNextMessage": "{{agent}} 设置将从你的下一条消息开始生效。停止当前回复即可立即应用。",
       "codexModelRerouted": "Codex 已切换模型：{{from}} → {{to}}。",
@@ -653,7 +660,9 @@
       "harnessSwitched": "已从 {{from}} 切换到 {{to}}",
       "changedFromCli": "已从命令行更改 · {{when}}",
       "changedInChat": "已在此聊天中更改 · {{when}}",
-      "changedAt": "已更改 · {{when}}"
+      "changedAt": "已更改 · {{when}}",
+      "botOfflineSkillsInWsl": "未从离线 WSL 项目加载技能：{{projects}}。要使用这些技能，请在电脑上将其技能文件夹复制到 {{bot}} 设置中它自己的技能。",
+      "botOfflineSkillsOnDrive": "未从 Windows 驱动器上的离线项目加载技能：{{projects}}。请在电脑的侧边栏中查看每个项目的打开方式，然后开始新聊天。"
     },
     "ciResultLine": {
       "failingLead": "CI 失败:",
@@ -818,8 +827,8 @@
       "toggleOption": "切换{{value0}}",
       "ultra": "极致",
       "persistent": "持续",
-      "xhigh": "极高",
-      "xhighShort": "极高"
+      "xhigh": "Extra high",
+      "xhighShort": "XHigh"
     },
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "已发送给智能体 — 尚未确认",
@@ -1104,7 +1113,6 @@
       "draftNotAdded": "新聊天中已有输入内容，未添加这条消息。"
     },
     "hostOutage": {
-      "offlineAsOf": "{{host}} 已离线 · 截至 {{time}}",
       "reconnecting": "{{hostName}} 正在重新连接…",
       "stopped": "{{hostName}} 已停止。请在你的电脑上启动它",
       "server": "服务器",
@@ -2470,6 +2478,7 @@
         "permissionFullAccess": "完全访问",
         "permissionAskDescription": "在设置未允许的编辑和命令前询问",
         "permissionAskSharedDescription": "在执行尚未获准的编辑或命令前询问",
+        "permissionAskMiniMaxDescription": "直接编辑项目文件而不询问；在进行其他编辑和执行风险较高的命令前会询问",
         "permissionAcceptEditsAntigravityDescription": "批准文件编辑，其余操作会询问",
         "permissionAcceptEditsDescription": "批准文件编辑和文件命令，其余操作会询问",
         "permissionAutoDescription": "代你审核批准请求",
@@ -3555,7 +3564,6 @@
     },
     "workspaceOptionControls": {
       "agentActivity": "智能体活动",
-      "agentActivityLayout": "智能体活动布局",
       "agentActivitySort": "智能体活动",
       "agentActivitySortDescription": "需要关注的智能体，然后是最近的活动",
       "agentStatuses": "智能体状态",
@@ -3566,11 +3574,9 @@
       "branchName": "分支名称",
       "compact": "紧凑",
       "detailed": "详细",
-      "fullList": "完整列表",
       "githubIssues": "GitHub 议题",
       "githubTicket": "GitHub 票证",
       "host": "主机",
-      "hover": "悬停",
       "jiraIssue": "Jira 议题",
       "jiraIssues": "Jira 议题",
       "linearIssue": "Linear 议题",
@@ -4324,8 +4330,13 @@
       "commandRefused": "此命令未运行",
       "commandRefusedTryAgain": "此命令未运行。请重试",
       "commandUnavailable": "此命令在 {{agent}} 聊天中不可用，因此未发送",
+      "contextFull": "上下文已满",
+      "contextFullNotFreed": "上下文已满，压缩后仍无法释放足够的空间。请开始新的聊天，或缩短 CLAUDE.md 等较大的指令文件",
       "compactionFailed": "压缩失败",
       "compactionFailedQuoted": "压缩失败：{{detail}}",
+      "compactionTooFewMessages": "压缩失败：可压缩的先前消息太少",
+      "compactionNotEnoughFreed": "压缩失败：无法释放足够的空间",
+      "compactionMediaTooLarge": "压缩失败：附加的图片或文件过大",
       "compactionUnconfirmed": "未确认压缩是否完成",
       "conversationOpenInTerminal": "{{agent}} 已在另一个终端中运行此对话。请退出那里的 {{agent}} 或关闭该终端，然后在这里继续",
       "couldNotRestart": "{{agent}} 无法重新启动",
@@ -4707,6 +4718,7 @@
     "useCloseActions": {
       "closeFailed": "无法关闭标签页。请重试",
       "closeFailedDesktopNotReady": "无法关闭标签页。电脑上的 Orca 仍在加载，请稍后重试",
+      "closeFailedPinned": "关闭前，请先在电脑上取消固定此标签页",
       "chatNameEmpty": "聊天名称不能为空",
       "chatRenameChangedElsewhere": "该聊天已在其他位置重命名。",
       "chatRenameNotConfirmed": "请重试。"
@@ -6826,7 +6838,8 @@
       "noFilterMatches": "没有符合筛选条件的工作区",
       "reopen": "重新打开以更新",
       "reopenDetail": "此页面尚无法识别此主机的工作区列表格式",
-      "loading": "正在加载工作区…"
+      "loading": "正在加载工作区…",
+      "computerOffline": "此电脑已离线"
     },
     "workspaceListSections": {
       "all": "全部",
@@ -7144,7 +7157,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "无效日程",
-              "ba20c92073": "自定义日程",
               "a95afb7483": "每小时 :{{minute}}",
               "280ccd2701": "每天 {{time}}",
               "3f1422adc1": "工作日 {{time}}",
@@ -8546,6 +8558,7 @@
       "sent": "已发送“{{answer}}”",
       "answer": "回答…",
       "changed": "你的回答发送前内容已变更。请再确认一次。",
+      "outsideSandbox": "在沙盒外运行",
       "alreadySent": "已经发送了。",
       "questionWithCount": "{{question}} · {{count}} 个问题"
     },
@@ -9039,6 +9052,11 @@
         "namesRepeat": "每个请求头或环境变量名称都必须唯一",
         "rowInvalid": "请为每一行输入有效的名称和值，或删除该行"
       },
+      "paste": {
+        "notConfig": "请粘贴服务器 URL 或启动命令，或在“编辑详情”中输入配置",
+        "badUrl": "请使用不含内嵌凭据的 HTTP 或 HTTPS URL",
+        "badCommand": "请使用一条引号配对的启动命令，或手动输入详情。不支持 shell 表达式"
+      },
       "signInFailure": {
         "unsupported": "暂不支持此应用",
         "unavailable": "无法连接此应用。请检查地址后重试",
@@ -9048,7 +9066,8 @@
         "noKeyring": "这台电脑没有系统密钥环，因此 Orca 无法在此保存登录信息",
         "denied": "未获得访问授权",
         "expired": "登录已过期。请重试",
-        "couldNotSignIn": "无法登录。请重试"
+        "couldNotSignIn": "无法登录。请重试",
+        "forServer": "{{server}}：{{message}}"
       },
       "trust": "只添加你信任的软件",
       "argument": "参数",
@@ -9433,6 +9452,10 @@
       "toolCodexNoSignInPage": "Codex 没有提供 {{name}} 的登录页面",
       "toolClaudeSignInFailed": "Claude 无法开始登录 {{name}}",
       "toolClaudeNoSignInPage": "Claude 没有打开 {{name}} 的登录页面",
+      "toolsChanged": "自编辑器打开以来，工具已发生变化。保存前请关闭并重新打开。",
+      "mcpServerGone": "此服务器已不在此主机上。",
+      "mcpServerNameTaken": "此主机已有名为 {{name}} 的服务器。",
+      "mcpServerStale": "自编辑器打开以来，此服务器已发生变化。保存前请重新打开。",
       "groupMessageIdReused": "消息标识已被使用",
       "groupChangedBeforeSend": "群组已更改。发送前请查看当前成员",
       "groupEmptyBeforeSend": "所有机器人都已离开这个群组。发送前请添加一个机器人",
@@ -9721,6 +9744,7 @@
     "whoCanAsk": {
       "cap": "此处最多 {{count}} 人",
       "addPeople": "添加人员",
+      "ownerOnly": "只有所有者可以提问",
       "addFailed": "无法添加 {{names}}",
       "fullBot": "未添加任何人：添加 {{names}} 将超过每个 bot 最多 {{count}} 人的上限",
       "fullWorkspace": "未添加任何人：添加 {{names}} 将超过此工作区最多 {{count}} 人的上限",
@@ -9818,7 +9842,9 @@
         "pushesOnHost": "{{name}} 会在 {{host}} 上使用该电脑的 git 凭据推送代码"
       },
       "connection": {
+        "removeLastNote": "大家将无法再在 GitHub 上向它提问，它的 GitHub 人员名单也会被清空。只有所有者能重新添加 GitHub。",
         "removeNote": "大家将无法再在 GitHub 上向它提问，它的 GitHub 人员名单也会被清空。Orca 应用不会被卸载",
+        "removeOrgNote": "{{org}} 中的人将无法再在 GitHub 上向它提问，它在该处的 GitHub 人员名单也会被清空。Orca 应用不会从该处卸载。",
         "removeConfirm": "移除",
         "finishSetup": "完成设置",
         "refresh": "刷新",
@@ -9998,6 +10024,9 @@
       "anyFallback": "发生事件时",
       "lark": {
         "message": "收到飞书 / Lark 消息时"
+      },
+      "telegram": {
+        "message": "收到 Telegram 消息时"
       }
     },
     "chatStartFailed": "无法开始聊天",
@@ -10356,7 +10385,14 @@
     "restartSkippedOnly_one": "无法重启 {{count}} 个会话（正忙或已关闭）",
     "restartedWithSkipped_one": "已重启 {{count}} 个会话 · 已跳过 {{skipped}} 个",
     "restarted_one": "已重启 {{count}} 个会话",
-    "workspacesCount_one": "{{count}} 个工作区"
+    "workspacesCount_one": "{{count}} 个工作区",
+    "paste": {
+      "badCommand": "请直接在 mcp add 命令里写出值：Orca 无法自动填充 $VARIABLES 或其他 shell 表达式",
+      "unsupported": "这个服务器用了 SSE、自带的 OAuth 客户端，或从环境读取的值，Orca 无法按原样添加",
+      "badAddCommand": "请检查 mcp add 命令：需要写名称，以及 URL 或命令",
+      "badJson": "粘贴的 JSON 格式有误，无法解析",
+      "none": "Orca 未找到可添加的服务器。SSE 服务器、自带 OAuth 客户端或工具筛选器的服务器，以及从环境读取的值（${VAR}）都不支持"
+    }
   },
   "chats": {
     "delete": {
@@ -10470,6 +10506,25 @@
     "antigravityMultipleSignInRequests": "Antigravity 发起了多个 Google 登录请求。",
     "orcaAccountOrgPolicyInvalid": "此设备的组织策略无效（{{error}}）。请联系你的 IT 管理员。",
     "orcaAccountOrgNotApproved": "此设备由你的组织管理。请使用属于已批准组织的账号登录。",
+    "claudeLoginAlreadyUsed": "你登录的是 {{login}}，但另一个 Claude 账户已在使用它。请使用 {{account}} 重新登录。",
+    "claudeLoginMismatch": "你登录的是 {{login}}，而不是 {{account}}。请使用 {{account}} 重新登录，或将其添加为新账户。",
+    "claudeAccountAlreadyAdded": "此 Claude 账户已添加。",
+    "codexCliNotFound": "未找到 Codex CLI。",
+    "codexCliCannotRun": "已找到 Codex CLI，但无法运行 — Node.js 可能不在你的 PATH 中。",
+    "codexLoginExited": "Codex 登录已退出，退出代码为 {{code}}。",
+    "codexLoginExitedWithoutCode": "Codex 登录已退出，退出代码未知。",
+    "codexLoginWithoutEmail": "Codex 登录已完成，但 Orca 无法解析账户邮箱。",
+    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自定义提供商 {{provider}}，因此 Orca 无法添加 Codex OAuth 账户。请继续为此提供商使用系统默认账户，或在添加 OAuth 账户前移除 model_provider（或将其设为 \"openai\"）。Orca 未更改你的配置。",
+    "codexSignInTimedOut": "Codex 登录等待超时，请重试",
+    "codexSignInClosedEarly": "Codex 登录未完成",
+    "claudeCliNotFound": "找不到 Claude Code CLI。请安装 Claude Code，并确保 `claude` 位于 PATH 中（如果刚刚安装，请重启 Orca），然后重试。",
+    "claudeCommandExited": "Claude 命令已退出，退出代码为 {{code}}。",
+    "claudeCommandExitedWithoutCode": "Claude 命令已退出，退出代码未知。",
+    "claudeSignInDenied": "Claude 登录被拒绝。请重试。",
+    "claudeSignInTimedOut": "Claude 登录耗时过长，未能完成。",
+    "claudePastedCodeRejected": "Claude 未接受该代码。请重新开始登录。",
+    "claudeLoginWithoutEmail": "Claude 登录已完成，但 Orca 无法解析账户邮箱。",
+    "claudeSignInFailed": "Claude 登录失败，请重试",
     "gitAmInProgress": "请先完成或中止正在进行的 git am，然后再提交。",
     "noMergeInProgress": "当前没有正在进行的合并。",
     "googleSignInNetwork": "Orca 无法从此电脑连接到 Google。请检查你的 VPN、代理或 HTTPS 检查设置，然后再试一次。",
@@ -10683,6 +10738,20 @@
       "placeholder": "邮箱",
       "title": "输入你的工作邮箱",
       "unknownCompany": "此邮箱未设置公司登录"
+    },
+    "signedOut": {
+      "title": "你已退出登录",
+      "message": "重新登录即可查看你的电脑。",
+      "line": "你已被退出 Orca。",
+      "signIn": "登录"
+    },
+    "computers": {
+      "unreachable": "无法连接 Orca",
+      "unreachableDetail": "请检查网络连接。",
+      "tryAgain": "重试",
+      "companyRule": "无法打开 {{name}}",
+      "companyRuleDetail": "你的公司不允许从手机打开它。",
+      "online": "在线"
     }
   },
   "github": {

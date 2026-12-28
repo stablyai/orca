@@ -215,8 +215,11 @@ function orcaReads(args: readonly string[]): boolean {
 }
 
 function orcaOpensOrClosesChat(args: readonly string[]): boolean {
-  // As the CLI parses it, the last `--help` wins, and help only prints.
-  const help = args.findLast((word) => /^--help(=|$)/.test(word))
+  // As the CLI parses it, the last `--help` before a bare `--` wins, and help only prints.
+  const end = args.indexOf('--')
+  const help = (end === -1 ? args : args.slice(0, end)).findLast((word) =>
+    /^--help(=|$)/.test(word)
+  )
   return (
     args[0] === 'bot' &&
     args[1] === 'chats' &&

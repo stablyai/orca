@@ -124,10 +124,13 @@ export function findLarkGroupThread(
   }
   // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
   const byRoot = stateStore.findThread(appId, { rootMessageId: rootId })
-  return byRoot?.threadId.startsWith('omt_')
-    ? (stateStore
-        .listThreadsForApp(appId)
-        .find((t) => t.rootMessageId === rootId && !t.threadId.startsWith('omt_')) ?? null)
+  // Over quota none was opened yet, so only a message inside the later topic belongs to it.
+  const follows = (t: LarkThreadRecord): boolean =>
+    t.rootMessageId === rootId &&
+    !t.threadId.startsWith('omt_') &&
+    (!t.unopened || threadId !== undefined)
+  return byRoot && !follows(byRoot)
+    ? (stateStore.listThreadsForApp(appId).find(follows) ?? null)
     : byRoot
 }
 

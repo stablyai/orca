@@ -6,7 +6,7 @@ import {
   type TerminalTabRetirementPlan
 } from '@/store/terminals/retirement/terminal-tab-retirement'
 import { reserveTerminalRetirementTeardowns } from '@/store/terminals/retirement/terminal-retirement-teardown-reservation'
-import { notifyDaemonSessionInventoryInvalidated } from '../status-bar/resources/inventory/daemon-session-inventory-invalidation'
+import { notifyDaemonSessionInventoryInvalidated } from './daemon-session-inventory-invalidation'
 import {
   getKillAllTargetIndex,
   snapshotKillAllTerminalSurfaceIds,

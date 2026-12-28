@@ -1,49 +1,77 @@
-import { useEffect, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useLayoutEffect, type Dispatch, type SetStateAction } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
+import type { NativeChatLiveLine } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
 
-/** The fade (300 ms) and close (280 ms), plus a frame. */
-const LEAVE_MS = 600
-export const NO_LEAVING_TURNS: ReadonlySet<string> = new Set()
+/** The fade (180 ms), with room for a late first frame; nothing shows by then. */
+const LEAVE_MS = 250
+/** Quiet turns fading out, each with the live line it last showed. */
+export type NativeChatLeavingTurns = ReadonlyMap<string, NativeChatLiveLine | null>
+export const NO_LEAVING_TURNS: NativeChatLeavingTurns = new Map()
+type WatchedTurn = { key: string; line: NativeChatLiveLine | null }
+/** The turn a chat last showed working, until it settles quiet. */
+export type NativeChatTurnWatch = {
+  read: () => WatchedTurn | null
+  note: (turn: WatchedTurn | null) => void
+}
+
+export function createNativeChatTurnWatch(): NativeChatTurnWatch {
+  let watched: WatchedTurn | null = null
+  return {
+    read: () => watched,
+    note: (turn) => {
+      watched = turn
+    }
+  }
+}
 
 /** Marks, in `leaving`, a quiet turn that settled while this chat showed it working, so it draws a
- *  moment longer and its bar and rows fade out instead of vanishing. A turn already quiet when the
+ *  moment longer and fades out as it stood instead of vanishing. A turn already quiet when the
  *  chat opens just isn't drawn, and with reduced motion one goes at once. */
 export function useNativeChatQuietTurnLeave({
   quietTurnKeys,
   liveTurnKey,
+  liveLine,
+  watch,
   working,
   leaving,
   setLeaving
 }: {
   quietTurnKeys: ReadonlySet<string>
   liveTurnKey: string | undefined
+  liveLine: NativeChatLiveLine | null
+  watch: NativeChatTurnWatch
   working: boolean
-  leaving: ReadonlySet<string>
-  setLeaving: Dispatch<SetStateAction<ReadonlySet<string>>>
+  leaving: NativeChatLeavingTurns
+  setLeaving: Dispatch<SetStateAction<NativeChatLeavingTurns>>
 }): void {
   const reduceMotion = usePrefersReducedMotion()
-  // The turn this chat last showed working, until it settles.
-  const watched = useRef<string | undefined>(undefined)
-  // Before paint, so the settled frame still draws the rows that now fade.
+  // The build that settled it read `watch` and drew it leaving; from here `leaving` keeps it so.
   useLayoutEffect(() => {
     // Before taking the next live turn, which can start in the same render the watched one settles.
-    const key = watched.current
-    if (key !== undefined && quietTurnKeys.has(key)) {
-      watched.current = undefined
-      if (!reduceMotion) {
-        // Always a new Set, even if the key is still fading from an earlier settlement: the new
-        // identity restarts the leave timer below. This can't loop, since a turn is only watched
-        // while it isn't quiet, so each write needs a real not-quiet to quiet transition.
-        setLeaving((turns) => new Set([...turns, key]))
-      }
+    const last = watch.read()
+    if (last !== null && quietTurnKeys.has(last.key)) {
+      watch.note(null)
+      // Always a new Map, even if the key is still fading from an earlier settlement: the new
+      // identity restarts the leave timer below. This can't loop, since a turn is only watched
+      // while it isn't quiet, so each write needs a real not-quiet to quiet transition.
+      setLeaving((turns) => {
+        const next = new Map(turns)
+        // Reduced motion may have just turned on: a new Map alone redraws without the turn.
+        return reduceMotion ? next : next.set(last.key, last.line)
+      })
     }
     // Why: never watch a turn that is already quiet. The chat can still read working over a turn
     // that just settled quiet; re-arming on it would mark it leaving again on every rebuild, and
     // in a layout effect that loops (React #185).
-    if (working && liveTurnKey !== undefined && !quietTurnKeys.has(liveTurnKey)) {
-      watched.current = liveTurnKey
+    if (reduceMotion) {
+      watch.note(null)
+    } else if (working && liveTurnKey !== undefined && !quietTurnKeys.has(liveTurnKey)) {
+      watch.note({ key: liveTurnKey, line: liveLine })
+    } else if (!working && last?.line && watch.read() !== null) {
+      // It can still turn quiet once its unloaded start loads, long after its line went.
+      watch.note({ key: last.key, line: null })
     }
-  }, [liveTurnKey, quietTurnKeys, reduceMotion, setLeaving, working])
+  }, [liveLine, liveTurnKey, quietTurnKeys, reduceMotion, setLeaving, watch, working])
   // Once the last one has faded, they all go.
   useEffect(() => {
     if (leaving.size === 0) {

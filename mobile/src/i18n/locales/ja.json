@@ -54,6 +54,20 @@
       "placeholder": "メールアドレス",
       "title": "仕事用のメールアドレスを入力",
       "unknownCompany": "このメールアドレスは会社のサインインに設定されていません。"
+    },
+    "signedOut": {
+      "title": "サインアウトしています",
+      "message": "もう一度サインインすると、コンピュータが表示されます。",
+      "line": "Orcaからサインアウトされました。",
+      "signIn": "サインイン"
+    },
+    "computers": {
+      "unreachable": "Orcaに接続できません",
+      "unreachableDetail": "インターネット接続を確認してください。",
+      "tryAgain": "もう一度試す",
+      "companyRule": "{{name}}を開けません",
+      "companyRuleDetail": "会社の設定により、スマートフォンから開くことはできません。",
+      "online": "オンライン"
     }
   },
   "accounts": {
@@ -134,6 +148,7 @@
       "showDetails": "詳細を表示",
       "loading": "Agent セッションを読み込み中…",
       "showAllAgents": "すべての Agent を表示",
+      "showAllSessions": "すべてのセッションタイプを表示",
       "needsNewerOrca": "Agent セッション履歴を使用するには Orca の更新が必要です。",
       "missingResumeId": "このセッションには再開用の ID がありません。",
       "noSearchResults": "検索に一致するセッションはありません。",
@@ -159,6 +174,8 @@
       "untitledSession": "無題のセッション"
     },
     "sessionHistoryList": {
+      "orcaWorker": "Orca ワーカー",
+      "subagent": "サブ Agent",
       "messages_one": "{{count}} 件のメッセージ",
       "messages_other": "{{count}} 件のメッセージ",
       "resumeSession": "Agent セッションを再開",
@@ -193,6 +210,10 @@
       "agents": "Agent"
     },
     "filterSheet": {
+      "sessionType": "セッションタイプ",
+      "allSessions": "すべてのセッション",
+      "mainSessions": "メインセッションのみ",
+      "subagents": "サブ Agent のみ",
       "title": "フィルターと並べ替え",
       "activeLabel": "フィルターと並べ替え、{{count}} 件が有効",
       "reset": "リセット",
@@ -700,7 +721,7 @@
       "compactionTokensAfter": "現在 {{after}} トークン",
       "idleCompaction": "アイドル中にコンテキストを圧縮しました",
       "automaticSwitchMoved": "{{account}} に切り替えました",
-      "automaticSwitchOnwardMoved": "{{from}} にサインインしていません。{{to}} に切り替えました",
+      "automaticSwitchOnwardMoved": "{{from}} はサインアウトしています。{{to}} に切り替えました",
       "permissionNextMessage": "{{mode}} は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
       "permissionOwnNextMessage": "{{agent}} の設定は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
       "codexModelRerouted": "Codex がモデルを切り替えました：{{from}} → {{to}}。",
@@ -709,7 +730,9 @@
       "harnessSwitched": "{{from}} から {{to}} に切り替えました",
       "changedFromCli": "コマンドラインから変更 · {{when}}",
       "changedInChat": "このチャットで変更 · {{when}}",
-      "changedAt": "変更 · {{when}}"
+      "changedAt": "変更 · {{when}}",
+      "botOfflineSkillsInWsl": "オフラインの WSL プロジェクトからスキルを読み込みませんでした：{{projects}}。使用するには、コンピュータでスキルのフォルダーを {{bot}} の設定内の自身のスキルにコピーしてください。",
+      "botOfflineSkillsOnDrive": "Windows ドライブ上のオフラインのプロジェクトからスキルを読み込みませんでした：{{projects}}。各プロジェクトの開き方はコンピュータのサイドバーで確認し、新しいチャットを開始してください。"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗:",
@@ -797,7 +820,11 @@
       "couldNotSend": "送信できませんでした",
       "couldNotSendRetryAfterTurn": "送信できませんでした · このターンの終了後に再試行してください",
       "sendFailedWaitForAgent": "送信できませんでした — Agent の完了後に「送信」をタップして再試行してください",
-      "stoppedBeforeSent": "送信前に停止されました"
+      "stoppedBeforeSent": "送信前に停止されました",
+      "stopCommands": "{{agent}} に切り替えるため、すべてのコマンドを停止",
+      "stopCommandsTitle": "このチャットを {{agent}} に切り替えるため、{{from}} のバックグラウンドコマンドをすべて停止しますか？",
+      "stopCommandsWarning": "Codex がリクエストを処理している間に実行中のすべてのコマンドが対象です。確認後に開始したコマンドも含まれます。開発サーバーは停止し、自動では再起動しません。メッセージはキューに残ります。",
+      "stopCommandsConfirm": "すべてのコマンドを停止"
     },
     "offlineQueue": {
       "failed": "送信できませんでした — 「送信」をタップして再試行",
@@ -1156,7 +1183,6 @@
       "draftNotAdded": "新しいチャットにはすでに入力があるため、メッセージを追加できませんでした。"
     },
     "hostOutage": {
-      "offlineAsOf": "{{host}} はオフラインです · {{time}} 時点",
       "reconnecting": "{{hostName}} に再接続しています…",
       "stopped": "{{hostName}} は停止しています。コンピューターで起動してください。",
       "server": "サーバー",
@@ -2520,6 +2546,7 @@
         "permissionFullAccess": "フルアクセス",
         "permissionAskDescription": "設定で許可されていない編集やコマンドの前に確認します",
         "permissionAskSharedDescription": "まだ許可されていない編集やコマンドの前に確認します",
+        "permissionAskMiniMaxDescription": "プロジェクト内のファイルは確認なしで編集し、それ以外の編集やリスクの高いコマンドの前に確認します",
         "permissionAcceptEditsAntigravityDescription": "ファイルの編集を承認し、それ以外は確認します",
         "permissionAcceptEditsDescription": "ファイルの編集とファイル操作コマンドを承認し、それ以外は確認します",
         "permissionAutoDescription": "承認リクエストを代わりに審査します",
@@ -3605,7 +3632,6 @@
     },
     "workspaceOptionControls": {
       "agentActivity": "Agent のアクティビティ",
-      "agentActivityLayout": "Agent アクティビティのレイアウト",
       "agentActivitySort": "Agent のアクティビティ",
       "agentActivitySortDescription": "対応が必要な Agent、次に最新のアクティビティ。",
       "agentStatuses": "Agent ステータス",
@@ -3616,11 +3642,9 @@
       "branchName": "ブランチ名",
       "compact": "コンパクト",
       "detailed": "詳細",
-      "fullList": "完全なリスト",
       "githubIssues": "GitHub Issue",
       "githubTicket": "GitHub チケット",
       "host": "ホスト",
-      "hover": "ホバー",
       "jiraIssue": "Jira Issue",
       "jiraIssues": "Jira Issue",
       "linearIssue": "Linear Issue",
@@ -4374,8 +4398,13 @@
       "commandRefused": "このコマンドは実行されませんでした。",
       "commandRefusedTryAgain": "このコマンドは実行されませんでした。もう一度お試しください。",
       "commandUnavailable": "このコマンドは {{agent}} のチャットでは使用できないため、送信されませんでした。",
+      "contextFull": "コンテキストがいっぱいです。",
+      "contextFullNotFreed": "コンテキストがいっぱいで、圧縮しても十分な空きを確保できませんでした。新しいチャットを開始するか、CLAUDE.md などの大きな指示ファイルを短くしてください。",
       "compactionFailed": "圧縮に失敗しました。",
       "compactionFailedQuoted": "圧縮に失敗しました: {{detail}}。",
+      "compactionTooFewMessages": "圧縮に失敗しました: 圧縮できる以前のメッセージが少なすぎます。",
+      "compactionNotEnoughFreed": "圧縮に失敗しました: 十分な空きを確保できませんでした。",
+      "compactionMediaTooLarge": "圧縮に失敗しました: 添付された画像またはファイルが大きすぎます。",
       "compactionUnconfirmed": "圧縮の完了は確認されていません。",
       "conversationOpenInTerminal": "{{agent}} は別のターミナルですでにこの会話を実行しています。そちらの {{agent}} を終了するか、そのターミナルを閉じて、ここで続けてください。",
       "couldNotRestart": "{{agent}} を再起動できませんでした。",
@@ -4757,6 +4786,7 @@
     "useCloseActions": {
       "closeFailed": "タブを閉じられませんでした。もう一度お試しください。",
       "closeFailedDesktopNotReady": "タブを閉じられませんでした。コンピューターの Orca はまだ読み込み中です。少ししてからもう一度お試しください。",
+      "closeFailedPinned": "ここで閉じるには、まずコンピューターでこのタブの固定を解除してください。",
       "chatNameEmpty": "チャット名を空にすることはできません",
       "chatRenameChangedElsewhere": "チャット名は別の場所で変更されました。",
       "chatRenameNotConfirmed": "もう一度お試しください。"
@@ -6876,7 +6906,8 @@
       "noFilterMatches": "フィルターに一致するワークスペースがありません",
       "reopen": "開き直して更新",
       "reopenDetail": "このページは、このホストのワークスペース一覧の形式にまだ対応していません。",
-      "loading": "ワークスペースを読み込み中…"
+      "loading": "ワークスペースを読み込み中…",
+      "computerOffline": "このコンピュータはオフラインです"
     },
     "workspaceListSections": {
       "all": "全て",
@@ -7194,7 +7225,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "無効なスケジュール",
-              "ba20c92073": "カスタムスケジュール",
               "a95afb7483": "毎時 :{{minute}}",
               "280ccd2701": "毎日 {{time}}",
               "3f1422adc1": "平日 {{time}}",
@@ -8600,6 +8630,7 @@
       "sent": "「{{answer}}」を送信しました",
       "answer": "回答…",
       "changed": "回答が送信される前に内容が変わりました。もう一度確認してください。",
+      "outsideSandbox": "サンドボックスの外で実行",
       "alreadySent": "すでに送信されています。",
       "questionWithCount": "{{question}} · {{count}} 件の質問"
     },
@@ -9047,6 +9078,11 @@
         "namesRepeat": "ヘッダー名と環境変数名はそれぞれ一意にしてください。",
         "rowInvalid": "すべての行に有効な名前と値を入力するか、その行を削除してください。"
       },
+      "paste": {
+        "notConfig": "サーバーの URL か起動コマンドを貼り付けるか、「詳細を編集」で設定を入力してください。",
+        "badUrl": "認証情報を含まない HTTP または HTTPS の URL を使用してください。",
+        "badCommand": "引用符の対応が取れた起動コマンドを 1 つだけ使うか、詳細を手動で入力してください。シェル式には対応していません。"
+      },
       "signInFailure": {
         "unsupported": "このアプリにはまだ対応していません。",
         "unavailable": "このアプリに接続できません。アドレスを確認してから、もう一度お試しください。",
@@ -9056,7 +9092,8 @@
         "noKeyring": "このコンピュータにはシステムのキーリングがないため、Orca はここにサインイン情報を保存できません。",
         "denied": "アクセスが許可されませんでした。",
         "expired": "サインインの有効期限が切れました。もう一度お試しください。",
-        "couldNotSignIn": "サインインできませんでした。もう一度お試しください。"
+        "couldNotSignIn": "サインインできませんでした。もう一度お試しください。",
+        "forServer": "{{server}}: {{message}}"
       },
       "trust": "信頼できるソフトウェアだけを追加してください。",
       "argument": "引数",
@@ -9173,6 +9210,9 @@
       "anyFallback": "イベント発生時",
       "lark": {
         "message": "Feishu / Lark のメッセージ受信時"
+      },
+      "telegram": {
+        "message": "Telegram のメッセージ受信時"
       }
     },
     "chatStartFailed": "チャットを開始できませんでした",
@@ -9298,6 +9338,10 @@
       "toolCodexNoSignInPage": "Codex は {{name}} のサインインページを返しませんでした。",
       "toolClaudeSignInFailed": "Claude は {{name}} へのサインインを開始できませんでした。",
       "toolClaudeNoSignInPage": "Claude は {{name}} のサインインページを開きませんでした。",
+      "toolsChanged": "このエディターを開いた後にツールが変更されました。保存する前に、閉じて開き直してください。",
+      "mcpServerGone": "このサーバーはこのホスト上にもう存在しません。",
+      "mcpServerNameTaken": "このホストにはすでに {{name}} という名前のサーバーがあります。",
+      "mcpServerStale": "エディターを開いた後にこのサーバーが変更されました。保存する前に開き直してください。",
       "groupMessageIdReused": "このメッセージ ID はすでに使用されています。",
       "groupChangedBeforeSend": "グループが変更されました。送信する前に現在のメンバーを確認してください。",
       "groupEmptyBeforeSend": "すべてのボットがこのグループを退出しました。送信する前にボットを追加してください。",
@@ -9634,6 +9678,7 @@
     "whoCanAsk": {
       "cap": "ここでは最大 {{count}} 人までです。",
       "addPeople": "ユーザーを追加",
+      "ownerOnly": "質問できるのはオーナーのみです",
       "addFailed": "{{names}} を追加できませんでした。",
       "fullBot": "誰も追加されませんでした: {{names}} を追加すると、ボットに追加できる上限の {{count}} 人を超えます。",
       "fullWorkspace": "誰も追加されませんでした: {{names}} を追加すると、このワークスペースの上限の {{count}} 人を超えます。",
@@ -10052,7 +10097,9 @@
         "pushesOnHost": "{{name}} は {{host}} 上の git ログインを使ってコードをプッシュします。"
       },
       "connection": {
+        "removeLastNote": "GitHub でこのボットに質問できなくなり、このボットの GitHub ユーザーの一覧は消去されます。GitHub を元に戻せるのは所有者だけです。",
         "removeNote": "GitHub でこのボットに質問できなくなり、このボットの GitHub ユーザーの一覧は消去されます。Orca アプリはインストールされたままです。",
+        "removeOrgNote": "{{org}} のユーザーは GitHub でこのボットに質問できなくなり、その組織の GitHub ユーザーの一覧は消去されます。Orca アプリはそこにインストールされたままです。",
         "removeConfirm": "削除",
         "finishSetup": "セットアップを完了",
         "refresh": "更新",
@@ -10350,6 +10397,13 @@
     "inYourAgents": "Agent の設定内",
     "needsSignIn": "サインインが必要",
     "unreadableHttp": "保存済みの認証情報やキーを読み取れません。再度サインインするか、下の欄でヘッダーを再入力してください。",
+    "paste": {
+      "badCommand": "mcp add コマンドには値そのものを入力してください。Orca は $VARIABLES などのシェル式を展開できません。",
+      "unsupported": "このサーバーは SSE、独自の OAuth クライアント、または環境から読み取る値を使用しているため、Orca はこのままでは追加できません。",
+      "badAddCommand": "mcp add コマンドを確認してください。名前と、URL またはコマンドが必要です。",
+      "badJson": "貼り付けた JSON を確認してください。解析できません。",
+      "none": "Orca は追加できるサーバーを見つけられませんでした。SSE サーバー、独自の OAuth クライアントやツールフィルターを持つサーバー、環境から読み取る値（${VAR}）には対応していません。"
+    },
     "signIn": "サインイン",
     "projectsOnly": "{{projects}} のみ",
     "moreFor": "{{name}} のその他の操作",
@@ -10517,6 +10571,25 @@
     "antigravityMultipleSignInRequests": "Antigravity が複数の Google サインイン要求を開始しました。",
     "orcaAccountOrgPolicyInvalid": "このデバイスの組織ポリシーが無効です（{{error}}）。IT 管理者にお問い合わせください。",
     "orcaAccountOrgNotApproved": "このデバイスは組織によって管理されています。承認された組織に属するアカウントでサインインしてください。",
+    "claudeLoginAlreadyUsed": "{{login}} としてサインインしましたが、このログインは別の Claude アカウントですでに使用されています。{{account}} としてもう一度サインインしてください。",
+    "claudeLoginMismatch": "{{login}} としてサインインしましたが、{{account}} ではありません。{{account}} としてもう一度サインインするか、新しいアカウントとして追加してください。",
+    "claudeAccountAlreadyAdded": "この Claude アカウントはすでに追加されています。",
+    "codexCliNotFound": "Codex CLI が見つかりません。",
+    "codexCliCannotRun": "Codex CLI は見つかりましたが実行できませんでした — Node.js が PATH にない可能性があります。",
+    "codexLoginExited": "Codex のログインはコード {{code}} で終了しました。",
+    "codexLoginExitedWithoutCode": "Codex のログインは不明なコードで終了しました。",
+    "codexLoginWithoutEmail": "Codex のログインは完了しましたが、Orca はアカウントのメールアドレスを特定できませんでした。",
+    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーではシステムの既定のアカウントを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
+    "codexSignInTimedOut": "Codex へのサインインに時間がかかりすぎました。もう一度お試しください。",
+    "codexSignInClosedEarly": "Codex へのサインインが完了しませんでした",
+    "claudeCliNotFound": "Claude Code CLI が見つかりません。Claude Code をインストールし、`claude` が PATH に含まれていることを確認してから（インストール直後の場合は Orca を再起動してください）、もう一度お試しください。",
+    "claudeCommandExited": "Claude コマンドはコード {{code}} で終了しました。",
+    "claudeCommandExitedWithoutCode": "Claude コマンドは不明なコードで終了しました。",
+    "claudeSignInDenied": "Claude のログインが拒否されました。もう一度お試しください。",
+    "claudeSignInTimedOut": "Claude のログインに時間がかかりすぎました。",
+    "claudePastedCodeRejected": "Claude はそのコードを受け入れませんでした。ログインをもう一度開始してください。",
+    "claudeLoginWithoutEmail": "Claude のログインは完了しましたが、Orca はアカウントのメールアドレスを特定できませんでした。",
+    "claudeSignInFailed": "Claude へのサインインに失敗しました。もう一度お試しください。",
     "gitAmInProgress": "コミットする前に、進行中の git am を完了または中止してください。",
     "noMergeInProgress": "進行中のマージはありません。",
     "googleSignInNetwork": "Orca はこのコンピューターから Google に接続できませんでした。VPN、プロキシ、または HTTPS インスペクションを確認してからもう一度お試しください。",

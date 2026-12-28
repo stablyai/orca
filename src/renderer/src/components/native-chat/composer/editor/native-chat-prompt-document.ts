@@ -1,3 +1,4 @@
+import { spacedMention } from '#shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import { botMentionSpec } from '../../../../../../shared/native-chat/input/composer/dom/bot-mention'
 import { createPromptTextMapping } from '../../../../../../shared/native-chat/input/composer/dom/prompt-text'
 import type { OrchestrationAgentReference } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
@@ -6,9 +7,13 @@ import { NativeChatConversationReferencePill } from '../../NativeChatConversatio
 import { CONVERSATION_REFERENCE_NODE } from '#shared/conversation-reference'
 import { NativeChatSkillPill, skillLabel } from './NativeChatSkillPill'
 import { NativeChatImageReferencePill } from './NativeChatImageReferencePill'
+import { attachmentGaps } from './native-chat-attachment-removal'
 import { NativeChatBotMentionPill } from './NativeChatBotMentionPill'
 import { NativeChatPromptPillKeys } from './native-chat-prompt-pill-keys'
-import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
+import {
+  formatNativeChatFileReference,
+  quoteNativeChatFileReference
+} from '#shared/native-chat/input/composer/agent-image-paste'
 import { imageReferenceToken } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import {
   FILE_REFERENCE_NODE,
@@ -82,6 +87,7 @@ export const NativeChatImageReference = Node.create({
   atom: true,
   selectable: true,
   addNodeView: () => ReactNodeViewRenderer(NativeChatImageReferencePill),
+  addProseMirrorPlugins: () => [attachmentGaps],
   addAttributes: () => ({ attachmentId: { default: '' } }),
   renderText: ({ node }) => imageReferenceToken(node.attrs.attachmentId),
   renderHTML: ({ node }) => [
@@ -105,7 +111,7 @@ export const nativeChatPromptPills = [
   NativeChatPromptPillKeys
 ]
 
-/** Replaces text offsets `from`..`to` with `lead`, a picked mention's token and a space; a bot's
+/** Replaces text offsets `from`..`to` with `lead`, a picked mention's token and whitespace. A bot's
  *  token becomes its pill. Its own undo step, as a picked skill is: undo gives back the typed `@query`. */
 export function insertPromptMention(
   editor: Editor,
@@ -122,7 +128,7 @@ export function insertPromptMention(
   }
   const { doc } = editor.state
   const range = { from: promptTextPosition(doc, from), to: promptTextPosition(doc, to) }
-  const [line] = promptTextContent(`${lead}${token} `).content ?? []
+  const [line] = promptTextContent(lead + spacedMention(token)).content ?? []
   const content = agent
     ? [
         ...(lead ? [{ type: 'text', text: lead }] : []),
@@ -192,10 +198,13 @@ export function promptHasInteractionModeSkill(
   )
 }
 
-export function fileReferenceContent(path: string): JSONContent {
+export function fileReferenceContent(path: string, staged = false): JSONContent {
   return {
     type: NativeChatFileReference.name,
-    attrs: { token: formatNativeChatFileReference(path), path }
+    attrs: {
+      token: staged ? quoteNativeChatFileReference(path) : formatNativeChatFileReference(path),
+      path
+    }
   }
 }
 
@@ -204,49 +213,8 @@ export function promptLeafText(node: ProseMirrorNode): string {
   return promptLeafString(node.type.name, node.attrs, node.text)
 }
 
-export const { promptText, promptTextOffset, promptTextPosition } =
+export const { promptText, promptTextOffset, promptTextPosition, promptTextPositions } =
   createPromptTextMapping(promptLeafText)
-
-/** promptTextPosition for ascending offsets, in one walk of the document. */
-function promptTextPositions(
-  doc: ProseMirrorNode,
-  offsets: readonly number[],
-  side: 'before' | 'after'
-): number[] {
-  const positions: number[] = []
-  let next = 0
-  let base = 0
-  let end = 1
-  const take = (position: (remaining: number) => number, below: number): void => {
-    while (next < offsets.length && offsets[next] < below) {
-      positions.push(position(offsets[next++] - base))
-    }
-  }
-  for (let index = 0, blockStart = 0; index < doc.childCount && next < offsets.length; index++) {
-    const block = doc.child(index)
-    if (index > 0) {
-      take(() => end, base + 1)
-      base++
-    }
-    let start = blockStart + 1
-    for (let child = 0; child < block.childCount; child++) {
-      const node = block.child(child)
-      const length = (node.text ?? promptLeafText(node)).length
-      take(() => start, base + 1)
-      take(
-        (remaining) =>
-          node.isText ? start + remaining : side === 'before' ? start : start + node.nodeSize,
-        base + length
-      )
-      base += length
-      start += node.nodeSize
-    }
-    end = start
-    blockStart += block.nodeSize
-  }
-  take(() => end, Infinity)
-  return positions
-}
 
 /** Puts prompt content in place of the selection as a paste, which undoes on its own. */
 export function pastePromptContent(view: EditorView, content: ProseMirrorNode): void {

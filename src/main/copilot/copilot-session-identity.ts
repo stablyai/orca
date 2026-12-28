@@ -1,4 +1,4 @@
-import { extractString } from '../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { asRecord } from '../ai-vault/parsing/session-record-fields'
 
 const TRUSTED_FOLDER_RE = /^Folder (.+) has been added to trusted folders\.$/

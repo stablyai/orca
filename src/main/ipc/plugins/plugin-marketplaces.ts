@@ -8,7 +8,10 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { PLUGIN_COMMIT_PATTERN } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
-import { pluginMarketplaceGitSourceSchema } from '../../../shared/plugins/catalog/plugin-marketplace'
+import {
+  catalogV2GitSourceSchema,
+  pluginMarketplaceGitSourceSchema
+} from '../../../shared/plugins/catalog/plugin-marketplace'
 import type { PluginMarketplaceInstaller } from '../../plugins/catalog/plugin-marketplace-installer'
 import type { PluginMarketplaceService } from '../../plugins/catalog/plugin-marketplace-service'
 import { PLUGIN_MARKETPLACE_SOURCE_ID_PATTERN } from '../../plugins/catalog/plugin-marketplace-store'
@@ -48,6 +51,7 @@ const installMarketplacePluginSchema = lazyZodSchema(() =>
   marketplacePluginSchema.extend({
     marketplaceCommit: z.string().regex(PLUGIN_COMMIT_PATTERN),
     resolvedCommit: z.string().regex(PLUGIN_COMMIT_PATTERN),
+    source: catalogV2GitSourceSchema,
     /** Ask main to approve in the same step if the installed plugin is content only. */
     enableIfData: z.literal(true).optional(),
     /** The preview's consentFingerprint: one-click approves only these exact bytes. */

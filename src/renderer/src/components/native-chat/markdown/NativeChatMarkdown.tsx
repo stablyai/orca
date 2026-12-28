@@ -20,6 +20,7 @@ import {
   markdownNodeDirection
 } from '@/components/comment-markdown/markdown-text-direction'
 import { cn } from '@/lib/class-names'
+import { remarkCodexFileCitations } from '#shared/markdown/remark-codex-file-citations'
 import { withoutPendingCodexAutomationCard } from '../../../../../shared/agent-session/view/messages/codex-automation-cards'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
@@ -119,6 +120,7 @@ function withFileDestinations(
   return {
     remarkPlugins: [
       ...(visualExtension?.remarkPlugins ?? []),
+      remarkCodexFileCitations,
       remarkNativeChatFileDestinations,
       ...(mentions?.remarkPlugins ?? []),
       ...items.remarkPlugins

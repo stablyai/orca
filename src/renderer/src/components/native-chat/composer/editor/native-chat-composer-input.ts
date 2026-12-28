@@ -13,6 +13,7 @@ import type { MarkdownTextEdit } from '../../../../../../shared/native-chat/inpu
 import {
   matchMentionTrigger,
   mentionLead,
+  mentionReplaceEnd,
   replaceMentionRange
 } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 
@@ -23,7 +24,8 @@ export type AttachmentInsertion = {
   focusIfUnchanged: () => void
   besideText: (insert: () => void) => void
   reserve: () => AttachmentInsertion
-  insert: (paths: string[], placements?: AttachmentInsertion[]) => boolean
+  /** `staged`: the files upload on send, so their references stay exact with text against them. */
+  insert: (paths: string[], placements?: AttachmentInsertion[], staged?: boolean) => boolean
   image: (id: string) => boolean
   text?: (value: string) => boolean
 }
@@ -39,8 +41,9 @@ export type NativeChatComposerInput = Pick<
   | 'select'
   | 'setSelectionRange'
 > & {
-  /** Follows a surviving character through edits; null means it was replaced or deleted. */
+  positionFileDrop?: (event: DragEvent, cursor?: HTMLElement) => HTMLElement | undefined
   captureInsertion?: () => AttachmentInsertion | undefined
+  /** Follows a surviving character through edits; null means it was replaced or deleted. */
   trackTextPosition?: (offset: number, onChange: (offset: number | null) => void) => () => void
   insertAgentReferences?: (references: OrchestrationAgentReference[]) => void
   contains?: (node: Node | null) => boolean
@@ -62,7 +65,7 @@ export type NativeChatComposerInput = Pick<
   /** Deletes every chip of one image, as when its thumbnail goes. */
   removeImageReferences?: (attachmentId: string) => void
   /** Inserts each file at the caret as a pill; its text stays the `@path` reference. */
-  insertFileReferences?: (paths: string[]) => void
+  insertFileReferences?: (paths: string[], staged?: boolean) => void
   /** One user paste transaction; ordinary history retains the replaced rich selection. */
   stagePastedText?: (token: string) => void
   /** One undo step; false, changing nothing, when a range would cut into a pill. */
@@ -182,7 +185,6 @@ function insertMentionToken(
   token: string,
   agent?: OrchestrationAgentReference
 ): void {
-  // The draft swallows one space after the caret, as the inserted token brings one.
-  const end = text.startsWith(' ', to) ? to + 1 : to
+  const end = mentionReplaceEnd(text, to, token)
   input?.insertMention?.(from, end, token, agent, mentionLead(text, from))
 }

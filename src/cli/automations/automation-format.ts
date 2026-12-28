@@ -105,7 +105,7 @@ function formatOnce(automation: Automation): string {
   // A reminder: no event, so only its time starts it.
   return (automation.on ?? []).length === 0
     ? `runs once at ${formatLocalTime(by, true)}`
-    : `runs once, on an event or at ${new Date(by).toISOString()}, whichever comes first`
+    : `runs once, on an event or at ${formatLocalTime(by, true)}, whichever comes first`
 }
 
 /** A bot automation that runs in a chosen chat, as --runs-in takes it, with that chat's saved title. */

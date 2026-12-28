@@ -55,9 +55,10 @@ function editBody(
 
 function closeOfflineEdit(
   edit: Edit,
+  outcome: 'cancel' | 'leave' | 'save',
   body?: Parameters<typeof finishMobileNativeChatOfflineEdit>[2]
 ): boolean {
-  const saved = finishMobileNativeChatOfflineEdit(edit.destination.scope, edit.key, body)
+  const saved = finishMobileNativeChatOfflineEdit(edit.destination.scope, edit.key, body, outcome)
   closeMobileNativeChatEditInputs(edit.key)
   return saved
 }
@@ -82,17 +83,18 @@ export function useMobileOfflineQueuedEdit(
       liveScope.current = null
       const current = active.current
       active.current = null
-      // Leaving keeps the edit, so the unedited original can't send in its place; an emptied one keeps the original.
+      // Leaving keeps a non-empty edit; an emptied one pauses the original.
       if (current) {
-        closeOfflineEdit(current, editBody(current, true))
+        closeOfflineEdit(current, 'leave', editBody(current, true))
       }
     }
   }, [scope])
   useEffect(() => {
     if (edit && !queued && active.current?.key === edit.key) {
-      // Its message left this tab: gone, or moved with its reopened chat, where the edit is kept.
-      closeOfflineEdit(active.current, editBody(active.current, true))
+      const current = active.current
       active.current = null
+      // Message left this tab (gone or reopened elsewhere); keep or pause on leave.
+      closeOfflineEdit(current, 'leave', editBody(current, true))
     }
   }, [edit, queued])
 
@@ -140,7 +142,7 @@ export function useMobileOfflineQueuedEdit(
   const cancel = () => {
     if (active.current?.key === edit.key) {
       active.current = null
-      closeOfflineEdit(edit)
+      closeOfflineEdit(edit, 'cancel')
       setEdit(null)
     }
   }
@@ -175,7 +177,7 @@ export function useMobileOfflineQueuedEdit(
         }
         active.current = null
         setEdit(null)
-        return closeOfflineEdit(current, body)
+        return closeOfflineEdit(current, 'save', body)
       },
       pickSkill: (token) => {
         if (active.current?.key === edit.key) {

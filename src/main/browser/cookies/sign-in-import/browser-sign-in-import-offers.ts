@@ -5,7 +5,7 @@ import {
   type BrowserSignInImportOffer,
   type BrowserSignInImportOfferAction,
   type BrowserSignInImportOfferChangedEvent
-} from '../../../../shared/browser/cookies/browser-sign-in-import-offer'
+} from '#shared/browser/cookies/browser-sign-in-import-offer'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import {
   onBrowserGuestSemanticVisibilityChanged,

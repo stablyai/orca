@@ -11,6 +11,7 @@ import { appendRequests } from './google-docs-markdown'
 import { createDocReplacementPreview } from './google-docs-replacement-preview'
 import { commentsInBudget, openComments } from './google-docs-comments'
 import {
+  bodyCommentTexts,
   documentTexts,
   DocumentSchema,
   findQuote,
@@ -287,8 +288,7 @@ export async function commentOnDoc(
     )
     return written(api, doc, 'Commented on the doc')
   }
-  const texts = documentTexts(doc).filter((text) => text.body)
-  const found = findQuote(texts, args.on)
+  const found = findQuote(bodyCommentTexts(doc), args.on)
   const [only] = found
   if (!only || found.length > 1) {
     throw new GoogleToolError(

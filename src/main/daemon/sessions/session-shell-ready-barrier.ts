@@ -130,6 +130,10 @@ export class SessionShellReadyBarrier {
     return this.preReadyStdinQueue.length > 0
   }
 
+  get hasHeldOutput(): boolean {
+    return this.promptMarks.hasHeldOutput
+  }
+
   /** Queues `data` when the gate is closed; false means the caller must write it through. */
   tryEnqueue(data: string): boolean {
     if (!this.isGatingWrites) {

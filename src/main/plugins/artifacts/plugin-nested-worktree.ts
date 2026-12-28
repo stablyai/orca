@@ -1,6 +1,6 @@
 import { lstat, readFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
-import { parseGitdirMarkerPayload } from '../../../shared/git/metadata/gitdir-marker-payload'
+import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
 
 type PluginSubfolder = {
   root: string

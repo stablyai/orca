@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { uriListLinks } from '../../../shared/clipboard/clipboard-uri-list'
+import { uriListLinks } from '#shared/clipboard/clipboard-uri-list'
 
 export function clipboardFilePathsFromUrls(
   urls: readonly string[],

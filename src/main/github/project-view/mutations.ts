@@ -8,9 +8,9 @@ import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/r
 import { projectGhExecOptions, projectHostAuthenticationError } from './project-host-execution'
 import { runRest } from './project-rest'
 import { classifyProjectError, rateLimitedError } from './project-error-classification'
-import type { GitHubProjectMutationResult } from '../../../shared/github/projects/project-result-types'
+import type { GitHubProjectMutationResult } from '#shared/github/projects/project-result-types'
 import { resolveDescriptionUpdate } from './description-update'
-import type { UpdateIssueBySlugArgs } from '../../../shared/github/projects/project-request-types'
+import type { UpdateIssueBySlugArgs } from '#shared/github/projects/project-request-types'
 
 export async function updateIssueBySlug(
   args: UpdateIssueBySlugArgs

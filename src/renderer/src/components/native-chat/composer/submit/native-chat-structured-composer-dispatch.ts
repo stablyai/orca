@@ -95,7 +95,7 @@ export async function dispatchNativeChatStructuredComposerText(
   intent: Pick<
     StructuredAgentSessionSendRequest,
     'alternate' | 'prepareAttachments' | 'onSettled' | 'replyCustody' | 'targetSelection'
-  > & { interactionModeCommand?: string } = {},
+  > & { interactionModeCommand?: string; onLaunchAbandoned?: () => void } = {},
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
   let prompt = nativeChatStructuredPrompt(draftText, attachments)
@@ -141,10 +141,11 @@ export async function dispatchNativeChatStructuredComposerText(
     }
   }
   const request = { ...(skills.length > 0 ? { skills } : {}), ...sendIntent }
+  const sendText = transport.preserveImageReferences ? draftText : prompt
   const admission =
     Object.keys(request).length > 0
-      ? transport.send(prompt, attachments, request)
-      : transport.send(prompt, attachments)
+      ? transport.send(sendText, attachments, request)
+      : transport.send(sendText, attachments)
   if (admission instanceof Promise) {
     onPending?.()
   }

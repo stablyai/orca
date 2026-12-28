@@ -2,7 +2,7 @@ import {
   AVATAR_GENERATION_IPC_CHANNELS,
   BACKEND_LOCAL_TOOLS_IPC_INVOKE_CHANNELS,
   PREFLIGHT_IPC_CHANNELS
-} from '../../shared/backend/backend-local-tools-ipc-channels'
+} from '#shared/backend/backend-local-tools-ipc-channels'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { registerAgentCliAutoUpdate } from '../ipc/settings/agent-cli-auto-update'
 import { registerWslDistroUnregisteredHandler } from '../ipc/wsl/wsl-distro-unregistered-handler'

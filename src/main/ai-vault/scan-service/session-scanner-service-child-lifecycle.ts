@@ -34,7 +34,6 @@ import {
   sendAiVaultServiceCall,
   type AiVaultServiceScanListener
 } from './session-scanner-service-request-deadline'
-import { reportGuestReaderFailure } from '../scanners/opencode/reader-transport/opencode-wsl-guest-reader-failure'
 import { answerAiVaultServiceSessionSearchRoots } from './session-scanner-service-root-answer'
 
 export function settleAiVaultServiceReadyWaiter(
@@ -198,10 +197,6 @@ export function routeAiVaultServiceChildMessage(
       clearBunAotStartupChild(child)
     }
     state.onReady()
-    return
-  }
-  if (message.type === 'guestReaderFailed') {
-    reportGuestReaderFailure(message.failure)
     return
   }
   if (message.type === 'searchState') {

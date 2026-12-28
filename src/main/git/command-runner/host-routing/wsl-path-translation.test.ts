@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
+import { composeWorktreeId } from '#shared/worktree/id'
 import { translateWorktreePath } from '../../worktrees/catalog/worktree-path-comparison'
 
 it('gives a WSL listing and a Windows listing of one checkout the same worktree id', () => {

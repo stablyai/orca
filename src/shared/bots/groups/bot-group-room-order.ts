@@ -30,7 +30,106 @@ export function botGroupRoomOrder<T extends Line>(messages: readonly T[]): T[] {
   ]
 }
 
-export type BotGroupRoomRow = BotGroupMessage & { detached?: true }
+export type BotGroupQuestion = NonNullable<BotGroupMessage['serves']>
+
+export type BotGroupRoomRow = BotGroupMessage & {
+  detached?: true
+  /** What an answer replies to, when something else stands between them. */
+  question?: BotGroupQuestion
+}
+
+/** Each turn, and each question to another computer, on its newest line only: an answer posted below
+ *  leaves its mark on the post, or a page loaded before that still holds it there. */
+function withoutMovedTurns(messages: readonly BotGroupMessage[]): readonly BotGroupMessage[] {
+  const answers = new Map(
+    messages.flatMap(({ id, turns, remoteAsks = [] }) =>
+      id.startsWith('reply:')
+        ? [...turns.map((turn) => turn.operationId), ...remoteAsks.map((ask) => ask.requestId)].map(
+            (held) => [held, id]
+          )
+        : []
+    )
+  )
+  if (!answers.size) {
+    return messages
+  }
+  return messages.flatMap((message) => {
+    const holds = (answer: string) => (answers.get(answer) ?? message.id) === message.id
+    const turns = message.turns.filter(({ operationId }) => holds(operationId))
+    const remoteAsks = message.remoteAsks?.filter(({ requestId }) => holds(requestId))
+    if (
+      turns.length === message.turns.length &&
+      remoteAsks?.length === message.remoteAsks?.length
+    ) {
+      return [message]
+    }
+    // The answer names who asked, so a member's line has nothing left to say.
+    return turns.length || message.author.kind === 'owner'
+      ? [{ ...message, turns, remoteAsks }]
+      : []
+  })
+}
+
+/** A line a member's own work made, which no other member asked for. */
+export const isOwnLine = ({ author, requester, answeredBy }: BotGroupMessage) =>
+  author.kind === 'bot' && !requester && !answeredBy
+
+/** A member's own line whose turns ended without a word, which draws nothing. */
+const drawsNothing = (message: BotGroupMessage) =>
+  isOwnLine(message) &&
+  message.turns.length > 0 &&
+  message.turns.every(
+    ({ reply, outcome, answer }) => reply === null && outcome === 'success' && answer === undefined
+  )
+
+/** Whether the phone says over a row who asked or followed up. An answer from another computer names
+ *  its member itself. */
+export const phoneRowHasPeerLine = (row: BotGroupRoomRow): boolean =>
+  !(row.fromItems && row.turns.length === 1) &&
+  !(row.question && !row.answeredBy) &&
+  !row.remoteAsks?.length
+
+/** Whether a row is this post, or draws this turn. */
+export const botGroupRowHolds = ({ id, turns }: BotGroupMessage, wanted: string): boolean =>
+  id === wanted || turns.some(({ operationId }) => operationId === wanted)
+
+// A late answer's row stays the same object while its line does.
+const withQuestion = new WeakMap<BotGroupMessage, BotGroupRoomRow>()
+
+/** Names what an answer replies to, except right below it and below its other answers there. */
+function withNeededQuestions(
+  rows: readonly BotGroupRoomRow[],
+  hasEarlier: boolean
+): BotGroupRoomRow[] {
+  let above: BotGroupRoomRow | undefined
+  let answered: string | undefined
+  return rows.map((row) => {
+    if (drawsNothing(row)) {
+      return row
+    }
+    const question = row.serves
+    const asked = question?.from?.operationId ?? question?.id ?? row.rootRequestId ?? row.id
+    const near = [above?.id, above?.turns.at(-1)?.operationId, answered].includes(asked)
+    above = row
+    answered = near ? asked : undefined
+    const gone = () => !hasEarlier && !rows.some((other) => botGroupRowHolds(other, asked))
+    if (!question?.text || near || gone()) {
+      return row
+    }
+    const known = withQuestion.get(row) ?? { ...row, question }
+    withQuestion.set(row, known)
+    return known
+  })
+}
+
+/** A room page as it is read: every line where it was posted, older lines under their post. */
+export function botGroupRoomTimeline(
+  messages: readonly BotGroupMessage[],
+  replies: readonly BotGroupPostedReply[] = [],
+  hasEarlier = false
+): BotGroupRoomRow[] {
+  return withNeededQuestions(withPostedReplies(withoutMovedTurns(messages), replies), hasEarlier)
+}
 
 function parentsOf(message: BotGroupMessage, posted: ReadonlySet<string>): string[] {
   if (message.parentOperationIds) {
@@ -43,9 +142,10 @@ function parentsOf(message: BotGroupMessage, posted: ReadonlySet<string>): strin
   return posted.has(operationId) ? [operationId] : []
 }
 
-export function botGroupRoomTimeline(
+/** Lines earlier releases saved, whose late answers have a place of their own beside them. */
+function withPostedReplies(
   messages: readonly BotGroupMessage[],
-  replies: readonly BotGroupPostedReply[] = []
+  replies: readonly BotGroupPostedReply[]
 ): BotGroupRoomRow[] {
   const ordered = botGroupRoomOrder(messages)
   if (!replies.length) {

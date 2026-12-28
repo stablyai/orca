@@ -20,7 +20,6 @@ import type { AiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-v
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import type { SessionSearchScanRoots } from '../../ai-vault-search/discovery/session-search-scan-roots'
 import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-user-prompt-read'
-import type { GuestReaderFailure } from '../scanners/opencode/reader-transport/opencode-wsl-guest-reader-failure'
 import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
 import type { SessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-persistence'
 import type { AiVaultScanOptions } from '../session-scanner-types'
@@ -151,7 +150,6 @@ export type AiVaultServiceResultValue =
 export type AiVaultServiceChildMessage =
   | { type: 'trace'; record: unknown }
   | { type: 'sessionSearchRoots'; id: number }
-  | { type: 'guestReaderFailed'; failure: GuestReaderFailure }
   | {
       type: 'ready'
       protocol: typeof AI_VAULT_SERVICE_PROTOCOL_VERSION
@@ -194,19 +192,6 @@ export function isAiVaultServiceRequest(value: unknown): value is AiVaultService
   )
 }
 
-function isGuestReaderFailure(value: unknown): value is GuestReaderFailure {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'distro' in value &&
-    typeof value.distro === 'string' &&
-    'reason' in value &&
-    (value.reason === 'crashed' || value.reason === 'timed_out') &&
-    'code' in value &&
-    (value.code === null || Number.isInteger(value.code))
-  )
-}
-
 export function isAiVaultServiceChildMessage(value: unknown): value is AiVaultServiceChildMessage {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return false
@@ -220,9 +205,6 @@ export function isAiVaultServiceChildMessage(value: unknown): value is AiVaultSe
   }
   if (message.type === 'sessionSearchRoots') {
     return Number.isSafeInteger(message.id)
-  }
-  if (message.type === 'guestReaderFailed') {
-    return isGuestReaderFailure(message.failure)
   }
   if (message.type === 'invalidated') {
     return Number.isSafeInteger(message.generation)

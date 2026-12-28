@@ -7,7 +7,7 @@ import { useAppStore } from '@/store'
 import { reviewAccessRequest, type HostAccessRequest } from '@/lib/bot-access-requests'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
-import { openBotHomePanelFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
+import { openBotFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
 import { beginItemChatFollow } from '@/components/bots/items/opening/bot-item-beside-chat-open'
 import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
@@ -336,7 +336,7 @@ function ItemEntryRow({
       cancelPendingBotChatItemLookup()
       if (ownsBotHome(bot)) {
         const follow = gone ? undefined : beginItemChatFollow(bot, item.uid, true)
-        openBotHomePanelFromSidebar(bot, () => openBotItem(bot, item.uid, undefined, follow))
+        openBotFromSidebar(bot, () => openBotItem(bot, item.uid, undefined, follow))
       } else {
         openBotItem(bot, item.uid)
       }
