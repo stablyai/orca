@@ -142,7 +142,7 @@
       "optionLayoutAlt": "ABC 或 U.S. — Option 键发送 Alt/Esc 序列",
       "optionLayoutCompose": "此布局使用 Option 键输入 @、€、[、] 等字符",
       "optionLayoutUnknown": "未知布局 — Option 键输入字符（安全的默认设置）",
-      "optionShortcutHint": "选择“双侧”使用快捷键，选择“关闭”输入符号，或选择“左侧”或“右侧”让两个键分工。",
+      "optionShortcutHint": "选择“两个都”使用快捷键，选择“关”输入符号，或选择“左边”或“右边”让两个键分工。",
       "windows": {
         "administratorDialogScope": "这会更改整个应用的权限，SSH 和 WSL 保留各自的权限",
         "administratorDocumentation": "阅读指南",
@@ -753,7 +753,7 @@
     },
     "sourceControl": {
       "gitOperationInAnotherWorkspace": "其他工作区正在运行 Git 操作",
-      "remoteOperationInAnotherWorkspace": "其他工作区正在运行 Git 操作（例如推、拉或强力推）。请等待其完成后再使用此操作，以免操作重叠",
+      "remoteOperationInAnotherWorkspace": "其他工作区正在运行 Git 操作（例如推送、拉取或强制推送）。请等待其完成后再使用此操作，以免操作重叠",
       "actionModel": {
         "on": "开启",
         "off": "关闭",
@@ -3775,9 +3775,9 @@
         "floatingBrowserUnavailable": "托管浏览器标签页在网页客户端浮动工作区中不可用。",
         "localBrowserUnavailable": "网页客户端中的托管浏览器标签页必须由支持该功能的配对运行时创建。",
         "managedBrowserUnavailable": "托管浏览器标签页不可用，因为此网页客户端的配对运行时不支持浏览器串流。",
-        "mobileEmulatorUnavailable": "移动模拟器在网页客户端中不可用。",
+        "mobileEmulatorUnavailable": "手机模拟器在网页客户端中不可用",
         "runtimeBrowserUnavailable": "托管浏览器标签页不可用，因为配对运行时不支持浏览器串流。",
-        "sharedHostEmulatorUnavailable": "移动模拟器需要此共享工作区所在电脑上的更新版本 Orca。"
+        "sharedHostEmulatorUnavailable": "手机模拟器需要此共享工作区所在电脑运行较新版本的 Orca"
       },
       "editor": {
         "fileOperations": {
@@ -4204,7 +4204,7 @@
         "007423f585": "差异内容不可用",
         "a7eb4f4916": "从",
         "21f8dde18a": "内嵌评论",
-        "7a7204417f": "线",
+        "7a7204417f": "行",
         "ceb08a733d": "文件",
         "85a8170279": "还没有评论",
         "14423484db": "没有描述",
@@ -4233,8 +4233,8 @@
         "865ea2703e": "已重新打开 MR !{{value0}}",
         "9b11cd233f": "已关闭 MR !{{value0}}",
         "60c13320c4": "添加了内嵌评论",
-        "ffdd9a78e1": "MR 差异引用不可用于内嵌注释",
-        "00d0d25825": "文件、行和注释是必需的",
+        "ffdd9a78e1": "无法获取内嵌评论所需的合并请求差异引用",
+        "00d0d25825": "文件、行和评论是必需的",
         "ceaf7c30c7": "此 GitLab 用户无法获取评审人 ID",
         "f7cb495a12": "重试 {{value0}}",
         "98718490e4": "MR 标题为必填项",
@@ -4439,7 +4439,7 @@
         "sshReconnectionFailed": "SSH 重新连接失败",
         "notConnected": "未连接",
         "runOn": "运行于",
-        "notePasteTooLarge": "笔记字段的粘贴内容过大",
+        "notePasteTooLarge": "备注字段的粘贴内容过大",
         "createMultiple": "创建更多",
         "waitForSetupBeforeAgent": "等待设置完成后再启动智能体",
         "destroyDisabled": "已禁用销毁",
@@ -6032,7 +6032,7 @@
             "connectionLostBody": "与服务器的连接已断开。Orca 正在自动重试，连接恢复后终端会继续运行",
             "reattachingBody": "Orca 正在自动将此终端重新连接到 {{server}}",
             "serverReplacedTitle": "此主机运行的是另一个 Orca 服务器",
-            "serverReplacedBody": "Orca 正以其他 SSH 用户连接主机，或者其服务器已重新安装，因此重新连接无法恢复此终端。请在设置中遗忘此服务器，然后连接 SSH 主机以配对当前服务器",
+            "serverReplacedBody": "Orca 正以其他 SSH 用户连接主机，或者其服务器已重新安装，因此重新连接无法恢复此终端。请在设置中忘记此服务器，然后连接 SSH 主机以配对当前服务器",
             "serverReplacedButton": "打开服务器设置",
             "terminalNotFoundTitle": "在 {{server}} 上未找到终端",
             "terminalNotFoundBody": "恢复后 Orca 会自动重新附加。重新连接以立即尝试。"
@@ -6278,7 +6278,7 @@
             "2c38630a01": "工作区已不存在",
             "4f0d9a71c2": "标签页已不存在",
             "d7d496a451": "浏览器页面已不存在",
-            "7726ce9970": "移动模拟器标签页已不存在",
+            "7726ce9970": "手机模拟器标签页已不存在",
             "chooseAction": "请选择一项操作",
             "searchProvider": "使用 {{value0}} 搜索"
           },
@@ -8632,7 +8632,7 @@
           "hideChildWorkspaces_other": "隐藏 {{count}} 个子工作区",
           "childCount_other": "{{count}} 个子项",
           "groupProjectsRemained_other": "删除分组后，包含的 {{count}} 个项目中仍有 {{remaining}} 个保留",
-          "hostServerReplaced": "服务器不同：请先遗忘，再连接",
+          "hostServerReplaced": "服务器不同：请先忘记，再连接",
           "projectGroupRefreshScanFailed": "无法扫描此分组",
           "projectGroupRefreshNoProjects": "未找到新项目",
           "projectGroupRefreshPartial": "部分新项目无法添加到该分组",
@@ -8661,7 +8661,7 @@
         },
         "WorktreeOpenInMenu": {
           "1417fd8380": "自定义应用程序...",
-          "8009ab69a6": "打开于",
+          "8009ab69a6": "打开方式",
           "bd0e8159f8": "检查本机上的编辑器命令或文件管理器配置",
           "9a5381eb09": "无法打开工作区文件夹",
           "0bed8727db": "它可能已被手机或删除，刷新工作区或将其从 Orca 中删除",
@@ -10359,7 +10359,7 @@
           "19d39113b6": "让编码智能体使用 Orca CLI 命令控制活动手机模拟器",
           "8aec2f99a0": "刷新模拟器可用性",
           "ae1612c58c": "可用性",
-          "f9af91ea26": "显示“新建移动模拟器”，并允许智能体连接当前模拟器。",
+          "f9af91ea26": "显示“新的手机模拟器”，并允许智能体连接当前模拟器",
           "bc39d0f115": "为 Orca 与编码智能体配置手机模拟器",
           "a4f1c82d90": "已禁用",
           "b5e2d93e01": "检查中...",
@@ -10403,7 +10403,7 @@
           "5f539ff331": "已配对的手机"
         },
         "MobileSettingsPane": {
-          "b5a2ed83ff": "Apple Store",
+          "b5a2ed83ff": "App Store",
           "e7a3ae8c4e": "移动端",
           "174f4a3c6d": "用手机控制终端和智能体",
           "682293cadf": "在左侧边栏顶部显示 Orca Mobile 按钮",
@@ -10839,7 +10839,7 @@
           "repair": "重新配对…",
           "serverAccessRevoked": "访问权限已撤销",
           "pairedTwice": "与 {{value0}} 是同一台服务器，被配对了两次，请移除其中一个，以便编辑其项目",
-          "serverReplaced": "{{value0}} 不是此计算机配对的 Orca 服务器：Orca 正以其他 SSH 用户连接主机，或者其服务器已重新安装。请在此处打开 ⋯ 菜单并选择“遗忘…”，然后连接 SSH 主机以配对当前服务器",
+          "serverReplaced": "{{value0}} 不是此电脑配对的 Orca 服务器：Orca 正以其他 SSH 用户连接主机，或者其服务器已重新安装。请在此处打开 ⋯ 菜单并选择“忘记…”，然后连接 SSH 主机以配对当前服务器",
           "6f303a89a3": "切换服务器",
           "4ae8a4a381": "删除服务器",
           "removeDefaultServerRowMenuDescription": "此服务器是新项目的默认主机。请先通过某个服务器的 ⋯ 菜单更改默认主机，再移除此服务器。主机上的现有会话不受影响。",
@@ -15329,8 +15329,8 @@
           "lockBoot": "写入于启动时",
           "currentBoot": "当前启动",
           "none": "已没有可清除的锁。重新连接以启动此主机上的 Orca 服务器",
-          "manualCommand": "在主机上运行此命令，或删除“详情”中显示的锁文件：",
-          "manualDelete": "确认没有其他机器使用它后，删除“详情”中显示的锁文件",
+          "manualCommand": "在主机上运行此命令，或删除“详细信息”中显示的锁文件：",
+          "manualDelete": "确认没有其他机器使用它后，删除“详细信息”中显示的锁文件",
           "action": "恢复服务器…",
           "written": "写入时间",
           "manualDeleteCommand": "在主机上手动删除锁：",
@@ -16261,7 +16261,7 @@
             "2fe2a67580": "更多笔记动作",
             "eae2d051af": "复制所有笔记",
             "cc474e0b8c": "笔记",
-            "e131cd7128": "源代码管理仅适用于 Git 存储库",
+            "e131cd7128": "源代码控制仅适用于 Git 仓库",
             "c07b236287": "选择一个工作区以查看更改",
             "discardStagedFailed": "无法丢弃已暂存的更改",
             "8a5ba6a988": "无法加载提交差异",
@@ -18290,7 +18290,7 @@
             "294aaff104": "发送注释至",
             "ea4e45b71b": "添加备注",
             "271ea0cbf3": "取消",
-            "a7a89d8f94": "线",
+            "a7a89d8f94": "行",
             "5cb213f967": "AI 笔记",
             "1eee3a397e": "src/server/migrate.ts(差异)"
           },
@@ -18821,9 +18821,9 @@
           "expandSection": "展开 {{name}}"
         },
         "EditorContent": {
-          "56dba34e1a": "(在源模式下编辑)",
+          "56dba34e1a": "(在“源码”模式下编辑)",
           "e4b074749d": "前言",
-          "9640d1d3db": "预览此差异的修改版本，切换到源模式以检查更改",
+          "9640d1d3db": "预览此差异的修改版本，切换到“源码”模式以检查更改",
           "78541e254e": "二进制文件已更改",
           "c88c73a0d3": "加载差异...",
           "b9de81ba52": "二进制文件——无法显示",
@@ -19104,7 +19104,7 @@
         },
         "RichMarkdownErrorBoundary": {
           "aad0998127": "重试",
-          "4a5de9f2f0": "切换到源模式，或单击“重试”以重新加载富文本视图",
+          "4a5de9f2f0": "切换到“源码”模式，或点击“重试”以重新加载富文本视图",
           "dfdf1cacd4": "富文本 Markdown 编辑器遇到了意外错误，并被重置以保持 Orca 的其余部分响应"
         },
         "RichMarkdownLinkBubble": {
@@ -19562,9 +19562,9 @@
         },
         "PluginCustomEditorFrame": {
           "loading": "正在加载编辑器…",
-          "unresponsive": "{{value0}} 已停止响应。请切换到源代码以继续编辑",
-          "loadFailed": "无法加载 {{value0}}。请切换到源代码以编辑此文件",
-          "editTooLarge": "此文件过大，{{value0}} 无法保存更改。请改用源代码",
+          "unresponsive": "{{value0}} 已停止响应。请切换到“源码”以继续编辑",
+          "loadFailed": "无法加载 {{value0}}。请切换到“源码”以编辑此文件",
+          "editTooLarge": "此文件过大，{{value0}} 无法保存更改。请改用“源码”",
           "saveBlocked": "无法保存 {{value0}} 的最新更改",
           "editsHeld": "{{value0}} 发送更改的速度过快；Orca 稍后会应用最新的一次",
           "largeFile": "文件较大，可能需要一点时间"
@@ -19572,7 +19572,7 @@
         "PluginBytesCustomEditorSurface": {
           "retry": "重试",
           "tooLarge": "{{value0}} 过大，无法在 {{value1}} 中打开（{{value2}}；上限为 {{value3}}）",
-          "unsupported": "{{value0}} 无法从此文件的存储位置读取它。请更新托管该文件的 Orca 服务器，或切换到源代码",
+          "unsupported": "{{value0}} 无法从此文件的存储位置读取它。请更新托管该文件的 Orca 服务器，或切换到“源码”",
           "readFailed": "无法为 {{value1}} 读取 {{value0}}。{{value2}}"
         },
         "fileLoadError": {
@@ -26062,7 +26062,7 @@
       },
       "DictationIndicator": {
         "cleaningUp": "正在整理…",
-        "skipCleanup": "跳过润色"
+        "skipCleanup": "跳过整理"
       }
     },
     "orchestrationCrew": {
@@ -27396,10 +27396,10 @@
     },
     "markdownPreview": {
       "tooLarge": "文件超过 {{limit}} 预览限制，请打开文件查看源代码",
-      "tooLargeInDiff": "文件超过 {{limit}} 预览限制，请切换到源代码模式查看差异",
-      "blockTooLarge": "此区块过大，无法渲染，请打开源代码视图阅读",
-      "largeNotice": "大型预览，请使用源代码视图复制完整文档，PDF 导出不可用",
-      "processingFailed": "此文档超出了预览限制，请打开源代码视图阅读完整文件",
+      "tooLargeInDiff": "文件超过 {{limit}} 预览限制，请切换到“源码”模式查看差异",
+      "blockTooLarge": "此区块过大，无法渲染，请打开“源码”视图阅读",
+      "largeNotice": "大型预览，请使用“源码”视图复制完整文档，PDF 导出不可用",
+      "processingFailed": "无法在预览限制内渲染此文档，请打开“源码”视图阅读完整文件",
       "preparing": "正在准备预览…",
       "searching": "正在搜索…",
       "searchFailed": "搜索未能完成，请重试",
@@ -28724,7 +28724,7 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "Orca 无法使用所选账号安全地重启 Codex。请再次尝试“重启”，或打开新的 Codex 窗格。",
+      "sharedWindowsHistory": "Orca 无法使用所选账户安全地重启 Codex。请再次点击“重新启动”，或打开新的 Codex 窗格。",
       "title": "已切换 Codex 账户",
       "keepOld": "保留旧账户",
       "cancel": "取消",
@@ -29836,7 +29836,7 @@
       "count": "已更改的文件（{{count}}）",
       "openFailed": "无法打开更改",
       "untracked": "未跟踪",
-      "stale": "此文件已不在未提交的更改中，刷新空间分析以更新列表",
+      "stale": "此文件已不在未提交的更改中，刷新“空间”以更新列表",
       "unavailable": "该工作区的所属主机已不可用"
     },
     "metric": {
@@ -29866,8 +29866,8 @@
       "moreItems": "另有 {{value0}} 项"
     },
     "window": {
-      "errorDescription": "关闭并重新打开空间分析以重试",
-      "errorTitle": "空间分析出错了"
+      "errorDescription": "关闭并重新打开“空间”以重试",
+      "errorTitle": "“空间”出错了"
     },
     "delete": {
       "pending": "正在删除",
@@ -30492,7 +30492,7 @@
     "repair": {
       "action": "修复",
       "running": "正在修复…",
-      "startFirst": "请先启动 WSL 主机，再选择“修复”。",
+      "startFirst": "请先启动该发行版，然后再次选择“修复”",
       "confirm": "修复会在移动前将这些工作树的链接改为指向 Linux 路径。在此项目移到 {{distro}} 主机前，Git for Windows 和此电脑上的 Orca 都无法使用这些工作树。Git for Windows 之后可能会清理其记录。此次修复不会删除任何内容。",
       "confirmAction": "为移动修复",
       "gitTooOld": "请将 {{distro}} 内的 Git 更新到 2.31 或更高版本（当前版本为 {{version}}），再选择“修复”。",
@@ -30666,10 +30666,10 @@
       "mixedLocations": "其部分文件夹不在此发行版中，因此保留在此电脑上",
       "notLocal": "它已在另一台主机上运行",
       "other": "它无法移动",
-      "windowsGitWorktrees": "Git for Windows 记录了此项目的部分工作树，WSL 主机上的 Git 无法使用这些记录。选择“Repair”可将工作树改为指向 Linux 路径。无法修复的工作树会按名称列出",
+      "windowsGitWorktrees": "Git for Windows 记录了此项目的部分工作树，WSL 主机上的 Git 无法使用这些记录。选择“修复”可将工作树改为指向 Linux 路径。无法修复的工作树会按名称列出",
       "windowsGitDir": "Git 文件夹通过 Windows 路径链接，WSL 主机上的 Git 无法解析该路径。这是 Git for Windows 为工作树或独立 Git 文件夹设置的链接。如果是工作树，请在 WSL 中从其主项目运行 git worktree repair，并将工作树文件夹作为参数。如果是独立 Git 文件夹，请将 .git 文件中的路径改为 Linux 路径。然后重新检查",
       "gitUnreadable": "Orca 未能及时读取其 Git 详细信息以进行检查，因此它会保留在此电脑上。请稍后重新检查",
-      "mappedDriveUnverifiable": "Orca 刚才无法确认该项目的驱动器号指向何处。请在 File Explorer 中打开该驱动器，让 Windows 重新连接，然后选择“重新检查”",
+      "mappedDriveUnverifiable": "Orca 刚才无法确认该项目的驱动器号指向何处。请在文件资源管理器中打开该驱动器，让 Windows 重新连接，然后选择“重新检查”",
       "hostPathConflict": "其文件夹已在 WSL 主机上对应另一个项目，因此保留在此电脑上。请移除其中一个，然后点击“重新检查”。",
       "movePathDuplicate": "此次移动中的另一个项目使用了相同的文件夹，因此保留在此电脑上。请移除其中一个，然后点击“重新检查”。",
       "savedStateBlocked": "Orca 暂时无法移动其部分已保存的数据，因此保留在此电脑上",
@@ -30703,9 +30703,9 @@
       "removeNotFoundTitle": "要从 Orca 移除这些项目吗？",
       "removeNotFoundBody": "{{names}} 将不再列出，其在此电脑上的只读聊天也会一并隐藏。{{distro}} 中和磁盘上的内容都不会删除。",
       "cancel": "取消",
-      "distroReplacedFoldersUnreadable": "无法检查 {{distro}} 中有哪些项目文件夹，因此未移动任何内容。请再次选择“移至主机”。",
-      "distroReplacedRegistryUnreadable": "无法读取 Windows 的 WSL 发行版列表，因此未移动任何内容。请再次选择“移至主机”。",
-      "distroReplacedMoveRunning": "移至 {{distro}} 主机的操作已在进行中。完成后请再次选择“移至主机”。",
+      "distroReplacedFoldersUnreadable": "无法检查 {{distro}} 中有哪些项目文件夹，因此未移动任何内容。请再次选择“移到主机”。",
+      "distroReplacedRegistryUnreadable": "无法读取 Windows 的 WSL 发行版列表，因此未移动任何内容。请再次选择“移到主机”。",
+      "distroReplacedMoveRunning": "移至 {{distro}} 主机的操作已在进行中。完成后请再次选择“移到主机”。",
       "deferred": "正在完成到 {{distro}} 主机的移动：部分终端或聊天仍在忙碌",
       "waitingConnectFailed": "由于 Orca 无法连接，到 {{distro}} 主机的移动正在等待",
       "waitingConnectOnLaunchOff": "由于“启动时连接”已关闭，到 {{distro}} 主机的移动正在等待。选择“重新检查”以继续",
@@ -35115,7 +35115,7 @@
         "rowInvalid": "请为每一行输入有效的名称和值，或删除该行"
       },
       "paste": {
-        "notConfig": "请粘贴服务器 URL 或启动命令，或在“编辑详情”中输入配置",
+        "notConfig": "请粘贴服务器 URL 或启动命令，或在“编辑详细信息”中输入配置",
         "badUrl": "请使用不含内嵌凭据的 HTTP 或 HTTPS URL",
         "badCommand": "请使用一条引号配对的启动命令，或手动输入详情。不支持 shell 表达式"
       },
@@ -35802,7 +35802,7 @@
   "wslDriveProject": {
     "label": "Git",
     "converted": "Orca 会在 Windows 上为此项目运行 Git，终端和智能体仍在 {{distro}} 中运行",
-    "convertedWslWorktrees": "这些工作区由 WSL Git 链接，Git for Windows 无法读取：{{paths}}。选择“修复”可让它们改为指向 Windows 路径：与项目位于同一驱动器的工作区仍可在 WSL 终端中用 git 使用，位于其他驱动器的则之后只能用 Git for Windows。之后 WSL Git 自身的 worktree 清理可能会将它们删除。或在 WSL 终端中用 git worktree remove 移除其中一个。",
+    "convertedWslWorktrees": "这些工作区由 WSL Git 链接，Git for Windows 无法读取：{{paths}}。选择“修复”可让它们改为指向 Windows 路径：与项目位于同一驱动器的工作区仍可在 WSL 终端中用 git 使用，位于其他驱动器的则之后只能用 Git for Windows。之后 WSL Git 自身的工作树清理可能会移除这些工作区的 Git 记录。或在 WSL 终端中用 git worktree remove 移除其中一个。",
     "checkFailed": "Orca 无法检查此项目",
     "convertFailed": "Orca 无法切换 Git",
     "description": "此项目位于 Windows 驱动器上，WSL 中的 Git 在这里速度很慢，还会漏掉在 Windows 中所做的更改，请改用 Git for Windows；终端和智能体仍留在 {{distro}} 中",
@@ -35816,11 +35816,11 @@
       "repair": "请先修复此项目的 WSL 运行时：其发行版缺失，或 WSL 不可用",
       "notWindowsDrive": "此项目的某个文件夹不在 Windows 驱动器上",
       "gitMissing": "未安装 Git for Windows，请从 git-scm.com 安装，然后重试",
-      "wslWorktrees": "这些工作区由 WSL Git 创建，Git for Windows 无法读取：{{paths}}。选择“Repair”可将它们改为指向 Windows 路径。之后，WSL 终端中的 git 将无法使用这些工作区，就像无法使用 Git for Windows 创建的工作区一样。也可以移除这些工作区，或让此项目继续使用 WSL Git",
+      "wslWorktrees": "这些工作区由 WSL Git 创建，Git for Windows 无法读取：{{paths}}。选择“修复”可将它们改为指向 Windows 路径。之后，WSL 终端中的 git 将无法使用这些工作区，就像无法使用 Git for Windows 创建的工作区一样。也可以移除这些工作区，或让此项目继续使用 WSL Git",
       "worktreeFolder": "此项目的新工作区被设置为创建在 WSL 内，请先在此项目的设置中选择一个位于 Windows 驱动器上的文件夹",
       "worktreeLinksUnreadable": "Orca 无法读取此仓库位于 {{path}} 的工作树记录，因此未进行转换。请确认该文件夹可以访问，然后重试"
     },
-    "wslWorktreesOnWindows": "Git for Windows 无法读取这些由 WSL Git 链接的工作区：{{paths}}。选择“修复”让它们指向 Windows 路径。如果你仍使用 WSL 中的 Git，与项目位于同一驱动器的工作区仍可继续使用，但位于其他驱动器的工作区则不行。之后 WSL Git 自身的工作树清理可能会将它们移除。",
+    "wslWorktreesOnWindows": "Git for Windows 无法读取这些由 WSL Git 链接的工作区：{{paths}}。选择“修复”让它们指向 Windows 路径。如果你仍使用 WSL 中的 Git，与项目位于同一驱动器的工作区仍可继续使用，但位于其他驱动器的工作区则不行。之后 WSL Git 自身的工作树清理可能会移除这些工作区的 Git 记录。",
     "legacyDescription": "Orca 在 Windows 上为此项目运行 Git，但工作区命令会在 {{distro}} 中运行。请为全部操作选择同一套 Git；终端和智能体将保留在 {{distro}} 中。",
     "useWslGit": "使用 WSL Git"
   },
