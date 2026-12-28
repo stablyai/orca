@@ -1,8 +1,8 @@
 // Markdown to Docs edits, for `orca docs append` (the Docs API takes no Markdown): headings, bullet
 // and numbered lists, bold, italic, code and links. Tables and quotes go in as plain lines.
 
-import { createMarkdownFenceTracker } from '../../shared/markdown/markdown-fence-scanner'
-import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
+import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
+import { GLOB_DOUBLE_STAR_PATTERN } from '#shared/markdown/markdown-glob-stars'
 import { codeSpanEnds, IMAGE_DESTINATION, matchLinkDestination } from './google-docs-markdown-scan'
 import { markdownHardBreaks } from './google-docs-hard-breaks'
 import { createListNumbers } from './google-docs-list-numbers'
@@ -262,9 +262,13 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     }
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)
     const divider = /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed)
-    const item = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/.exec(line)
-    const tableDelimiter: boolean = !inTable && startsTable(lines[index - 1], trimmed)
-    inTable = tableDelimiter || (inTable && !TABLE_END.test(trimmed))
+    const dashRow = inTable && TABLE_DELIMITER.test(trimmed)
+    const item = dashRow ? null : /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/.exec(line)
+    const tableDelimiter: boolean =
+      !inTable && trimmed.includes('-') && startsTable(lines[index - 1], trimmed)
+    if (!dashRow) {
+      inTable = tableDelimiter || (inTable && !TABLE_END.test(trimmed))
+    }
     const tableRow = trimmed.startsWith('|') || (inTable && trimmed.includes('|'))
     const underline = index > frontMatterEnd && /^ {0,3}(?:(=+)|-+)[ \t]*$/.exec(line)
     if (
