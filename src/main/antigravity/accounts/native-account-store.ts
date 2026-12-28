@@ -22,6 +22,7 @@ import {
 import { sanitizeDriftingAccountIds } from './native-account-drift'
 import { sanitizeRemovedLoginGrants } from './native-account-removed-logins'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type StoredAntigravityAccount = AntigravityAccountSummary & {
   credentials: string
@@ -113,6 +114,9 @@ function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
   )
 }
 
+/** Saved accounts exist but cannot be opened, so another read alone will not help. */
+export class AntigravityVaultUnreadableError extends Error {}
+
 const PROTECTION_UNAVAILABLE_ERROR =
   'Protected secret storage is unavailable; Antigravity accounts were not changed.'
 
@@ -181,7 +185,11 @@ export function createEncryptedAntigravityAccountStore(
           return { accounts: [], selectedAccountId: null }
         }
         const secrets = getSecretStore()
-        const asyncProtection = await ensureVaultProtection(secrets, cryptoTimeoutMs)
+        const asyncProtection = await ensureVaultProtection(secrets, cryptoTimeoutMs).catch(
+          (error: unknown) => {
+            throw new AntigravityVaultUnreadableError(errorMessage(error))
+          }
+        )
         let stage: 'file access' | 'decryption' | 'JSON parsing' | 'account validation' =
           'file access'
         try {
@@ -305,9 +313,11 @@ export function createEncryptedAntigravityAccountStore(
             const hint = canRoundTripSyncSecret(secrets)
               ? 'Orca can decrypt new data. Check that you are using the original Windows account and Orca profile.'
               : 'Windows also failed a test with new data. Restart Orca under your original Windows account and try again.'
-            throw new Error(`${message} ${hint} Keep the vault and Local State files intact.`)
+            throw new AntigravityVaultUnreadableError(
+              `${message} ${hint} Keep the vault and Local State files intact.`
+            )
           }
-          throw new Error(message)
+          throw new AntigravityVaultUnreadableError(message)
         }
       })
     },

@@ -4,6 +4,8 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { AntigravityVaultUnreadableError } from '../../../antigravity/accounts/native-account-store'
+import { errorMessage } from '#shared/errors/error-message'
 import { probeAntigravityUsageVault } from '../../../antigravity/accounts/native-account-vault-probe'
 import { credentialFileExists } from '../../../credentials/credential-file-io'
 import {
@@ -148,7 +150,7 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         return { accounts: [], login: null }
       }
       if (vault.status === 'error') {
-        throw vault.error
+        throw new AntigravityVaultUnreadableError(errorMessage(vault.error))
       }
       const { serviceTarget } = resolved
       // Without a verified login, sample it only after the CLI and credentials pass preflight.

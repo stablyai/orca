@@ -57,6 +57,7 @@
       "rateLimits": {
         "errors": {
           "antigravityAccountUnconfirmed": "Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.",
+          "antigravityAccountsUnreadable": "Orca could not read your saved Antigravity accounts. On your computer, see Settings > AI Provider Accounts.",
           "antigravityAgyReported": "Antigravity usage is not available. agy reported: {{detail}}",
           "antigravityAgyReportedExit": "Antigravity usage is not available. agy reported (exit {{code}}): {{detail}}",
           "antigravityCliStartFailed": "Antigravity usage is not available. The Antigravity CLI could not be started: {{error}}.",

@@ -1,3 +1,4 @@
+import { readAntigravitySnapshotDecision } from '../../rate-limits/service/antigravity-reading-fetch'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -415,5 +416,29 @@ describe('protected Antigravity account snapshots', () => {
 
     await expect(store.read()).rejects.toThrow('failed stage: decryption')
     expect(readFileSync(path).equals(corrupted)).toBe(true)
+
+    // Usage names the unreadable accounts, since refreshing cannot fix them.
+    const usageError = async (read: () => Promise<never>) =>
+      (await readAntigravitySnapshotDecision({ runtime: 'host', wslDistro: null }, 'host', read))
+        .unconfirmed?.error
+    const readVault = async (): Promise<never> => {
+      await store.read()
+      throw new Error('unreachable')
+    }
+    const unreadable = 'could not read your saved Antigravity accounts'
+    expect(await usageError(readVault)).toContain(unreadable)
+    expect(await usageError(() => Promise.reject(new Error('busy')))).toContain(
+      'Refresh usage to try again'
+    )
+
+    // The same goes for a key the OS withholds, and Settings keeps the detailed reason.
+    setSecretStore({
+      isEncryptionAvailable: () => false,
+      describeProtectionGap: () => 'locked',
+      encryptString: (value) => sealOrcadSecret(key, value),
+      decryptString: (value) => openOrcadSecret(key, value)
+    })
+    await expect(store.read()).rejects.toThrow('Protected secret storage is unavailable')
+    expect(await usageError(readVault)).toContain(unreadable)
   })
 })

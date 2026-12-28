@@ -14,6 +14,7 @@ import type {
 } from '../providers/antigravity/antigravity-account-usage'
 import type { BeforeAntigravityUsageResult } from '../providers/antigravity/antigravity-usage-credential-gate'
 import type { AntigravityUsageProxySettings } from '../providers/antigravity/antigravity-usage-proxy-env'
+import { AntigravityVaultUnreadableError } from '../../antigravity/accounts/native-account-store'
 import { withStrictMacOSProbeRunner } from '../../antigravity/credentials/native-macos-credentials'
 import { antigravityCredentialSlotOf } from '../../antigravity/credentials/native-credential-slot'
 import { runProcessSpecOnPosixWorkerStrict } from '../../git/command-runner/process-capture/strict-posix-worker-run'
@@ -147,7 +148,12 @@ export async function readAntigravitySnapshotDecision(
   targetKey: string,
   readSnapshot: () => Promise<AntigravityRecorderSnapshot | undefined>
 ) {
-  const snapshot = (await readSnapshot().catch(() => undefined)) ?? null
+  let accountsUnreadable = false
+  const snapshot =
+    (await readSnapshot().catch((error: unknown) => {
+      accountsUnreadable = error instanceof AntigravityVaultUnreadableError
+      return undefined
+    })) ?? null
   const ok =
     snapshot !== null &&
     (snapshot.accounts.length === 0 ||
@@ -155,7 +161,7 @@ export async function readAntigravitySnapshotDecision(
       (target.runtime === 'wsl' && snapshot.readDirect !== undefined))
   return {
     snapshot,
-    unconfirmed: ok ? null : antigravityAccountUnconfirmedUsage(targetKey)
+    unconfirmed: ok ? null : antigravityAccountUnconfirmedUsage(targetKey, accountsUnreadable)
   }
 }
 
