@@ -22,7 +22,10 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
   { tag: 'openai-key', re: /sk-(?:proj-)?[a-zA-Z0-9_-]{32,}/g },
   { tag: 'github-token', re: /gh[pousr]_[A-Za-z0-9]{36,}/g },
   { tag: 'github-token', re: /github_pat_[A-Za-z0-9_]{22,}/g },
-  { tag: 'aws-access-key-id', re: /AKIA[0-9A-Z]{16}/g },
+  {
+    tag: 'aws-access-key-id',
+    re: /AKIA[0-9A-Z]{16}|(?<![A-Za-z0-9])ASIA[0-9A-Z]{16}(?![A-Za-z0-9])/g
+  },
   {
     tag: 'aws-secret-access-key',
     re: /aws_secret_access_key\s*[:=]\s*[A-Za-z0-9/+=]{40}/gi
@@ -31,6 +34,7 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
   // rescan of a long run from every "eyJ" inside it.
   { tag: 'jwt', replace: replaceJwts },
   { tag: 'slack-token', re: /xox[baprsoe]-[A-Za-z0-9-]{10,}/g },
+  { tag: 'slack-token', re: /(?<![A-Za-z0-9])xapp-\d-[A-Za-z0-9-]{10,}/g },
   {
     tag: 'pem',
     // Keep complete blocks independent and remove unfinished secret suffixes.

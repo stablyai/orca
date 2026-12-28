@@ -26,6 +26,8 @@ export type EditorSaveTrigger =
 /** Only written counts as saved; refusals return a reason and write errors reject. */
 export type EditorSaveResult = 'written' | 'blocked-stale' | 'not-utf8' | 'failed'
 
+export const EDITOR_NOT_SAVED_MESSAGE = "The file wasn't saved. Try saving again."
+
 export const EDITOR_STALE_SAVE_MESSAGE =
   'This file changed on disk since your edits. Use the banner to compare, reload, or overwrite.'
 

@@ -1,6 +1,8 @@
+import { useRef } from 'react'
 import { Check } from 'lucide-react'
 import { FilePathCursorTooltip } from '@/components/file-actions/file-path-cursor-tooltip'
 import { COMBOBOX_MENU_ROW } from '@/components/new-workspace/type-ahead/type-ahead-combobox-styles'
+import { CommandItem } from '@/components/ui/command'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { cn } from '@/lib/class-names'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -40,13 +42,9 @@ export function AutomationProjectOptionRow({
   onHostMenuOpenChange: (open: boolean) => void
   onSelect: (repoId: string) => void
 }): React.JSX.Element {
-  const rowButton = (
-    <button
-      type="button"
-      onClick={() => onSelect(selectedSource.id)}
-      onMouseDown={(event) => event.preventDefault()}
-      className={cn(COMBOBOX_MENU_ROW, 'min-w-0 flex-1 text-left', showDetail && 'items-start')}
-    >
+  const enteredRef = useRef(false)
+  const rowContent = (
+    <div className={cn(COMBOBOX_MENU_ROW, 'min-w-0 flex-1', showDetail && 'items-start')}>
       <Check
         className={cn(
           'size-3.5 shrink-0 text-foreground',
@@ -72,44 +70,68 @@ export function AutomationProjectOptionRow({
           className="min-w-0 flex-1"
         />
       )}
-    </button>
+    </div>
   )
 
   return (
     <div
+      // Arrow-key scrolling under a resting pointer fires mouseenter, so wait for a move.
       onMouseEnter={() => {
+        enteredRef.current = true
+      }}
+      onMouseMove={() => {
         onHighlight()
-        if (hasHostMenu) {
+        if (hasHostMenu && enteredRef.current) {
           onHostMenuHover('row', true)
         }
+        enteredRef.current = false
       }}
       onMouseLeave={() => {
-        if (hasHostMenu) {
+        // Without a move this row never took over, so another row's close timer must keep running.
+        if (hasHostMenu && !enteredRef.current) {
           onHostMenuHover('row', false)
         }
       }}
       className={cn(
-        'group/automation-project-row flex items-stretch rounded-md transition-colors hover:bg-accent hover:text-accent-foreground',
+        'group/automation-project-row flex items-stretch rounded-md transition-colors',
         highlighted && 'bg-accent text-accent-foreground'
       )}
     >
-      {detail ? (
-        <FilePathCursorTooltip path={detail}>{rowButton}</FilePathCursorTooltip>
-      ) : (
-        rowButton
-      )}
+      <CommandItem
+        value={repo.id}
+        density="flush"
+        className="min-w-0 flex-1"
+        onSelect={() => onSelect(selectedSource.id)}
+      >
+        {/* Inside the item: cmdk drops the pointer handler that the tooltip needs. */}
+        {detail ? (
+          <FilePathCursorTooltip path={detail}>{rowContent}</FilePathCursorTooltip>
+        ) : (
+          rowContent
+        )}
+      </CommandItem>
       {hasHostMenu ? (
-        <AutomationProjectHostMenu
-          sources={sources}
-          selectedSourceId={selectedSource.id}
-          open={hostMenuOpen}
-          onOpenChange={onHostMenuOpenChange}
-          onHoverChange={(hovered) => onHostMenuHover('content', hovered)}
-          hostLabelOf={(source) =>
-            (showHostLabels ? getRepoHostLabel?.(source) : null) ?? getRepoExecutionHostId(source)
-          }
-          onSelect={onSelect}
-        />
+        <div
+          className="flex shrink-0"
+          onKeyDown={(event) => {
+            // cmdk's root turns Enter into a select of the highlighted row.
+            if (event.key === 'Enter') {
+              event.stopPropagation()
+            }
+          }}
+        >
+          <AutomationProjectHostMenu
+            sources={sources}
+            selectedSourceId={selectedSource.id}
+            open={hostMenuOpen}
+            onOpenChange={onHostMenuOpenChange}
+            onHoverChange={(hovered) => onHostMenuHover('content', hovered)}
+            hostLabelOf={(source) =>
+              (showHostLabels ? getRepoHostLabel?.(source) : null) ?? getRepoExecutionHostId(source)
+            }
+            onSelect={onSelect}
+          />
+        </div>
       ) : null}
     </div>
   )

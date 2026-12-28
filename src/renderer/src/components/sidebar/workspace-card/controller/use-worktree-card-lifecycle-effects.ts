@@ -146,6 +146,7 @@ export function useWorktreeCardLifecycleEffects({
       run: () =>
         fetchIssue(repo.path, issueNumber, {
           repoId: repo.id,
+          repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
           ownerRepo: issueRepository,
           background: true
         }).then(() => undefined),
@@ -179,6 +180,7 @@ export function useWorktreeCardLifecycleEffects({
     }
     void fetchIssue(repo.path, worktree.linkedIssue, {
       repoId: repo.id,
+      repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
       ownerRepo: issueRepository
     })
   }, [
