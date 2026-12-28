@@ -205,5 +205,5 @@ export type WslMoveDriverDeps = {
    * Asked once the move is prepared, right before it pauses any terminal: false ends it as
    * cancelled, nothing slept. Orca's own move asks whether the user is still away.
    */
-  mayPause?: () => boolean
+  mayPause?: () => boolean | Promise<boolean>
 }

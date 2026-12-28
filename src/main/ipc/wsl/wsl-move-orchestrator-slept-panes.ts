@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto'
 import type { WslMoveRequest } from '#shared/wsl-move/wsl-move-driver-types'
 import { WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL } from '#shared/wsl-move/wsl-move-orchestrator-types'
-import { mainWindow } from '../../window/app-window-registry'
+import type { WslMoveWindows } from './wsl-move-windows'
 
 const SLEPT_PANES_TIMEOUT_MS = 5_000
 // A page still loading (a move's reload) has no answerer yet; wait for it, bounded.
@@ -67,8 +67,8 @@ type SleptPanes = NonNullable<WslMoveRequest['sleptPanes']>
 const sleptPaneRequests = new Map<string, (panes: SleptPanes | null) => void>()
 
 /** The window's slept-pane bindings, which only it knows; a move without them misses their history. */
-export async function requestSleptPanes(): Promise<SleptPanes> {
-  const window = mainWindow()
+export async function requestSleptPanes(windows: WslMoveWindows): Promise<SleptPanes> {
+  const window = windows.mainWindow()
   if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
     throw new Error('wsl_move_window_unavailable')
   }

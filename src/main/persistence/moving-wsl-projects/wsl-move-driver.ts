@@ -153,7 +153,7 @@ async function runMove(
   if (otherDistro) {
     return otherDistro
   }
-  if (signal.aborted || deps.mayPause?.() === false) {
+  if ((await deps.mayPause?.()) === false || signal.aborted) {
     return refusal('wsl_move_cancelled')
   }
   deps.progress({ distro, step: 'pausing-terminals', migrationId })
