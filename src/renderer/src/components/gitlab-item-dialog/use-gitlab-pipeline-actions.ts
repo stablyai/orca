@@ -121,11 +121,11 @@ export function useGitLabPipelineActions(
           toast.error(codeHostErrorText(result))
         }
       } catch (error) {
-        if (mountedRef.current) {
+        if (ownsResult()) {
           showGitLabMutationError(error)
         }
       } finally {
-        if (mountedRef.current) {
+        if (ownsResult()) {
           setRetryingJobId(null)
         }
       }
