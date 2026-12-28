@@ -84,6 +84,15 @@ describe('a custom schedule read by a client that only knows presets', () => {
     })
   })
 
+  it('never lets a zone a device filled in replace a saved one', () => {
+    const unsaved = patchLookAround(custom, { defaultTimeZone: 'Asia/Shanghai' }, 2)
+    expect(unsaved.timeZone).toBe('Asia/Shanghai')
+    // A second client that had not seen the save yet.
+    const stale = { weekdaysOnly: true, defaultTimeZone: 'America/New_York' }
+    expect(patchLookAround(unsaved, stale, 3).timeZone).toBe('Asia/Shanghai')
+    expect(patchLookAround(unsaved, { timeZone: 'Europe/Paris' }, 4).timeZone).toBe('Europe/Paris')
+  })
+
   it('keeps the zone it was set in through a preset change', () => {
     const zoned = patchLookAround(custom, { timeZone: 'Asia/Shanghai' }, 2)
     expect(patchLookAround(zoned, { every: 'mornings' }, 3).timeZone).toBe('Asia/Shanghai')

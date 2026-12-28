@@ -106,10 +106,10 @@ export function BotLookAroundSection({
   const change = (next: LookAroundUpdate): void => {
     lastChange.current = update({ lookAround: next })
   }
-  // A schedule with no zone takes this computer's; a saved one moves only through "Use <zone>".
+  // The host gives a schedule with no zone this computer's; a saved one moves only through "Use <zone>".
   // An older host has no field for it.
   const changeSchedule = (next: LookAroundUpdate): void =>
-    change(supportsCustom && !setting.timeZone ? { ...next, timeZone: deviceTimeZone() } : next)
+    change(supportsCustom ? { ...next, defaultTimeZone: deviceTimeZone() } : next)
   const typedFocus = focus.trim()
   useSaveBeforeWindowClose(focus, async () => {
     if (typedFocus !== setting.focus) {

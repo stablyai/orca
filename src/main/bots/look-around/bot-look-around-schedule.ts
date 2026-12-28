@@ -24,8 +24,8 @@ export const LOOK_RECENT_MS = 60 * 60 * 1000
 const MAX_LOOK_SPREAD_MINUTES = 20
 
 const DAY_MS = 24 * 60 * 60 * 1000
-// A weekday-only schedule has a slot within a week.
-const NEXT_SLOT_SCAN_DAYS = 14
+// A weekday-only schedule has a slot within a week, so a scan with none in two has none at all.
+const SLOT_SCAN_DAYS = 14
 
 /** How long after each slot the bot's look starts, fixed by its id: whole minutes, as its time is shown. */
 export function lookAroundSpreadMs(botId: string): number {
@@ -106,7 +106,8 @@ function latestLookAroundSlotAtOrBefore(
   }
   const calendar = lookAroundCalendar(setting)
   // Back to armedAt and no further; the two spare days cover partial ends and short DST days.
-  const days = Math.ceil((now - armedAt) / DAY_MS) + 2
+  // Capped: hours this bot can never start would otherwise be searched for back to armedAt.
+  const days = Math.min(Math.ceil((now - armedAt) / DAY_MS) + 2, SLOT_SCAN_DAYS)
   const slot = scanDayCandidates(calendar, now, -1, days, slotsOn(setting, calendar, delay))
   return slot !== null && slot >= armedAt ? slot : null
 }
@@ -123,7 +124,7 @@ function nextLookAroundSlotAfter(
     calendar,
     Math.max(armedAt - 1, after),
     1,
-    NEXT_SLOT_SCAN_DAYS,
+    SLOT_SCAN_DAYS,
     slotsOn(setting, calendar, delay)
   )
 }

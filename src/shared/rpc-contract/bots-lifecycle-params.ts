@@ -235,7 +235,8 @@ export const BotUpdate = lazyZodSchema(() =>
           .partial()
           .extend({
             custom: LookAroundCustomPatchSchema.optional(),
-            timeZone: LookAroundTimeZoneSchema.optional()
+            timeZone: LookAroundTimeZoneSchema.optional(),
+            defaultTimeZone: LookAroundTimeZoneSchema.optional()
           })
           .optional(),
         // Only the changed fields, like Look around.

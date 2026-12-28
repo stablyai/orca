@@ -80,14 +80,12 @@ export function useBotScheduleSettings(
   if (!tidyUpSupported(bot.agent)) {
     return { rows: [], page: null }
   }
-  // A schedule with no zone takes this device's and a saved one stays; an older host has no field.
+  // The host gives a schedule with no zone this device's and keeps a saved one; an older host has no field.
   const saveLookAround = (change: Partial<BotLookAround>) =>
     void save({
       lookAround:
-        supportsLookAroundZone &&
-        !botLookAround(bot).timeZone &&
-        (change.every !== undefined || change.weekdaysOnly !== undefined)
-          ? { ...change, timeZone: deviceTimeZone() }
+        supportsLookAroundZone && (change.every !== undefined || change.weekdaysOnly !== undefined)
+          ? { ...change, defaultTimeZone: deviceTimeZone() }
           : change
     })
   const saveTidyUp = (change: Partial<BotTidyUp>) => void save({ tidyUp: change })

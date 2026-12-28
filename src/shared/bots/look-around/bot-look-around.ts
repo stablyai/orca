@@ -103,7 +103,11 @@ function nearestPreset(custom: LookAroundCustom): LookAroundEvery {
  *  while they run, `every` follows them. */
 export function patchLookAround(
   setting: BotLookAround,
-  patch: Partial<Omit<BotLookAround, 'since' | 'custom'>> & { custom?: Partial<LookAroundCustom> },
+  patch: Partial<Omit<BotLookAround, 'since' | 'custom'>> & {
+    custom?: Partial<LookAroundCustom>
+    /** A zone the device filled in by itself: taken only while none is saved. */
+    defaultTimeZone?: string
+  },
   now: number
 ): BotLookAround {
   const on = patch.on ?? setting.on
@@ -115,7 +119,7 @@ export function patchLookAround(
     custom = { ...custom, on: false }
   }
   const running = custom?.on && !lookAroundCustomProblem(custom) ? custom : null
-  const timeZone = patch.timeZone ?? setting.timeZone
+  const timeZone = patch.timeZone ?? setting.timeZone ?? patch.defaultTimeZone
   return {
     on,
     every: running ? nearestPreset(running) : (patch.every ?? setting.every),
