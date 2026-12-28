@@ -1,4 +1,5 @@
 import {
+  isExactQuietMarker,
   isQuietBotResult,
   mayEndAsQuietMarker,
   quietBotSaysNothingToReport
@@ -16,11 +17,13 @@ import {
   type NativeChatToolPairing
 } from '../../tools/native-chat-tool-pairing'
 import { isTextBlock, type NativeChatMessage } from '../../native-chat-types'
+import { isImageOperation } from '../images/native-chat-generated-image'
 import {
   deriveNativeChatRowContent,
   nativeChatRowRendersContent
 } from '../row-content/native-chat-row-content'
 import { fromOtherAgent, opensWithoutAsking } from './native-chat-turn-opened-without-asking'
+import type { NativeChatQuietAnswers } from './native-chat-acting-turns'
 import type { NativeChatTurnStatus } from './native-chat-turn-status'
 
 /** A row a quiet turn still draws: Orca's cards, another agent's message and the automation run. */
@@ -108,48 +111,76 @@ export function nativeChatReportBeforeMarker(
   return result
 }
 
-function readReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): {
+function readReportBeforeMarker(
+  newestFirst: readonly NativeChatMessage[],
+  isMarker = isQuietBotResult
+): {
   result?: MarkerPredecessor
   inspected: number
 } {
   let teardown: TaskTeardownSuffix | undefined
   for (const [index, row] of newestFirst.entries()) {
-    const inspected = index + 1
-    let pairing: NativeChatToolPairing | undefined
-    // Tool folding appends calls to the assistant row; follow block order backward.
-    for (let at = row.blocks.length - 1; at >= 0; at -= 1) {
-      const block = row.blocks[at]
-      if (block?.type === 'tool-call') {
-        const completedResult =
-          block.state === undefined && block.endedAs === undefined && block.callId
-            ? () => {
-                const result = (pairing ??= pairNativeChatToolResults(row.blocks)).resultByCall.get(
-                  block
-                )
-                return result?.callId === block.callId && result?.isError !== true
-              }
-            : undefined
-        teardown = extendTaskTeardown(teardown, block, completedResult)
-        if (!teardown) {
-          return { result: 'work', inspected }
-        }
-      } else if (block?.type === 'text' && block.text.trim() && !isQuietBotResult(block.text)) {
-        const result = teardown?.kind === 'lookup' ? 'work' : teardown ? 'teardown' : 'prose'
-        return { result, inspected }
-      }
+    const before = nativeChatBeforeMarker(row, teardown, isMarker)
+    if (typeof before === 'string') {
+      return { result: before, inspected: index + 1 }
     }
+    teardown = before
   }
   return { inspected: newestFirst.length }
 }
 
+/** Reads one more row back from a marker: what stands before it, or the teardown calls read so far
+ *  (`teardown` for the rows after this one) while nothing decides that. */
+export function nativeChatBeforeMarker(
+  row: NativeChatMessage,
+  teardown: TaskTeardownSuffix | undefined,
+  isMarker: (text: string) => boolean
+): MarkerPredecessor | TaskTeardownSuffix | undefined {
+  let pairing: NativeChatToolPairing | undefined
+  // Tool folding appends calls to the assistant row; follow block order backward.
+  for (let at = row.blocks.length - 1; at >= 0; at -= 1) {
+    const block = row.blocks[at]
+    if (block?.type === 'tool-call') {
+      const completedResult =
+        block.state === undefined && block.endedAs === undefined && block.callId
+          ? () => {
+              const result = (pairing ??= pairNativeChatToolResults(row.blocks)).resultByCall.get(
+                block
+              )
+              return result?.callId === block.callId && result?.isError !== true
+            }
+          : undefined
+      teardown = extendTaskTeardown(teardown, block, completedResult)
+      if (!teardown) {
+        return 'work'
+      }
+    } else if (
+      (block?.type === 'text' && block.text.trim() && !isMarker(block.text)) ||
+      // Outside a bot's chat a picture answers as words do; one the agent only looked at doesn't.
+      (block?.type === 'image-ref' &&
+        isMarker !== isQuietBotResult &&
+        !row.blocks.some(isImageOperation))
+    ) {
+      return teardown?.kind === 'lookup' ? 'work' : teardown ? 'teardown' : 'prose'
+    }
+  }
+  return teardown
+}
+
 /** Checks each reply-boundary-delimited step newest-first using the shared single-step cache. */
-function turnHasReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): boolean {
+function turnHasReportBeforeMarker(
+  newestFirst: readonly NativeChatMessage[],
+  isMarker: (text: string) => boolean
+): boolean {
   let step: NativeChatMessage[] = []
   const checkStep = (): boolean => {
     if (step.length === 0) {
       return false
     }
-    const report = nativeChatReportBeforeMarker(step)
+    const report =
+      isMarker === isQuietBotResult
+        ? nativeChatReportBeforeMarker(step)
+        : readReportBeforeMarker(step, isMarker).result
     step = []
     return report === 'prose' || report === 'teardown'
   }
@@ -177,8 +208,9 @@ export function nativeChatQuietTurns(
   turnKeys: readonly (string | undefined)[],
   completedByTurn: Readonly<Record<string, NativeChatTurnStatus>>,
   keepsTurn: (turnKey: string) => boolean,
-  { botChat = false }: { botChat?: boolean } = {}
+  { botChat = false, botAnswers = botChat }: { botChat?: boolean; botAnswers?: boolean } = {}
 ): { rows: ReadonlySet<number>; turns: ReadonlySet<string> } {
+  const isMarker = botAnswers ? isQuietBotResult : isExactQuietMarker
   const excluded = new Set<string>()
   const markerEnds = new Set<string>()
   const usedTools = new Set<string>()
@@ -202,9 +234,9 @@ export function nativeChatQuietTurns(
     if (facts.hasVisibleOutput || message.orcaNotice === 'bot-created') {
       notSilentToolOnly.add(key)
     }
-    if (facts.reply === 'marker') {
+    if (facts.reply === 'marker' && isMarker(deriveNativeChatRowContent(message.blocks).markdown)) {
       markerEnds.add(key)
-    } else if (facts.reply === 'prose') {
+    } else if (facts.reply) {
       markerEnds.delete(key)
       notSilentToolOnly.add(key)
     }
@@ -242,7 +274,7 @@ export function nativeChatQuietTurns(
     }
   }
   for (const [key, turnRows] of byTurn) {
-    if (turnHasReportBeforeMarker(turnRows)) {
+    if (turnHasReportBeforeMarker(turnRows, isMarker)) {
       turns.delete(key)
     }
   }
@@ -291,11 +323,12 @@ const NO_ROWS: ReadonlySet<number> = new Set()
 const MAX_DRESSED_MARKER = 64
 
 /** Whether a reply's whole text may still become the quiet marker. */
-export function nativeChatReplyMayEndQuiet({ role, blocks }: NativeChatMessage): boolean {
+export function nativeChatReplyMayEndQuiet(row: NativeChatMessage, botAnswer: boolean): boolean {
+  const { role, blocks } = row
   return (
     role === 'assistant' &&
     blocks.every((block) => isTextBlock(block) && block.text.length <= MAX_DRESSED_MARKER) &&
-    mayEndAsQuietMarker(deriveNativeChatRowContent(blocks).markdown)
+    mayEndAsQuietMarker(deriveNativeChatRowContent(blocks).markdown, botAnswer)
   )
 }
 
@@ -304,7 +337,7 @@ export function nativeChatReplyMayEndQuiet({ role, blocks }: NativeChatMessage):
  *  unless the reply already is the whole marker. */
 function heldReply(
   rows: readonly NativeChatMessage[],
-  working: (index: number) => boolean
+  { working, botAnswers }: { working: (index: number) => boolean; botAnswers: boolean }
 ): number {
   const newest = rows.findLastIndex(
     (row) =>
@@ -315,52 +348,54 @@ function heldReply(
         !isNativeChatOrcaCard(row) &&
         nativeChatRowRendersContent(row.blocks))
   )
-  if (newest === -1 || !working(newest) || !nativeChatReplyMayEndQuiet(rows[newest]!)) {
+  if (newest === -1 || !working(newest) || !nativeChatReplyMayEndQuiet(rows[newest]!, botAnswers)) {
     return -1
   }
   const ended = rows.slice(newest + 1).some((row) => row.role === 'reasoning')
   return ended && !drawsOnlyQuietMarker(rows[newest]!) ? -1 : newest
 }
 
-/** Replies that take no row, so they leave no gap and never split a tool run: in any chat the one
- *  still held back, in a bot's also marker-only answers, of which a settled turn's last may still
- *  read "Nothing to report". */
+/** Replies that take no row, so they leave no gap and never split a tool run: the one still held
+ *  back, and marker-only answers, of which a settled one may still read "Nothing to report" (in a
+ *  bot's chat, only its turn's last). */
 export function nativeChatUndrawnQuietAnswers(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
-  turns: {
+  turns: NativeChatQuietAnswers & {
     automationTurns: ReadonlySet<string>
-    actingTurns: ReadonlySet<string>
     working: (index: number) => boolean
-    botAnswers: boolean
+    /** Other rows that draw nothing, added as the set is built so no caller copies it. */
+    toldRows?: readonly number[]
   }
 ): ReadonlySet<number> {
-  const held = heldReply(rows, turns.working)
-  const quiet = turns.botAnswers ? undrawnBotAnswers(rows, turnKeys, turns) : NO_ROWS
-  return held === -1 || quiet.has(held) ? quiet : new Set([...quiet, held])
+  const undrawn = undrawnMarkerAnswers(rows, turnKeys, turns)
+  const held = heldReply(rows, turns)
+  if (held !== -1) {
+    undrawn.add(held)
+  }
+  turns.toldRows?.forEach((index) => undrawn.add(index))
+  return undrawn.size === 0 ? NO_ROWS : undrawn
 }
 
-function undrawnBotAnswers(
+function undrawnMarkerAnswers(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
   turns: Parameters<typeof nativeChatUndrawnQuietAnswers>[2]
-): ReadonlySet<number> {
-  const markerOnly = rows.flatMap((message, index) =>
-    drawsOnlyQuietMarker(message) ? [index] : []
-  )
-  if (markerOnly.length === 0) {
-    return NO_ROWS
-  }
+): Set<number> {
+  const markerOnly = turns.markerRows.filter((index) => drawsOnlyQuietMarker(rows[index]!))
   const lastByTurn = new Map(markerOnly.map((index) => [turnKeys[index], index]))
   return new Set(
     markerOnly.filter((index) => {
       const turnKey = turnKeys[index]
-      const endsSettledTurn = !turns.working(index) && lastByTurn.get(turnKey) === index
+      const answers =
+        !turns.working(index) &&
+        !turns.markerAnswers.has(index) &&
+        (!turns.botAnswers || lastByTurn.get(turnKey) === index)
       const nothingToReport = quietBotSaysNothingToReport({
         inAutomationTurn: turnKey !== undefined && turns.automationTurns.has(turnKey),
         inActingTurn: turnKey !== undefined && turns.actingTurns.has(turnKey)
       })
-      return !(endsSettledTurn && nothingToReport)
+      return !(answers && nothingToReport)
     })
   )
 }

@@ -1,21 +1,9 @@
-import { randomUUID } from 'node:crypto'
 import { errorMessage } from '#shared/errors/error-message'
 import type { AgentSessionThreadGoalChange } from '#shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { AgentChildWorkStopAcknowledgement } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
-import {
-  agentSessionFailureFact,
-  providerDiagnostic
-} from '#shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
-import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { StructuredAgentSessionDispatchInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { ZcodeAppServerConnection } from '../../app-server/zcode-app-server-connection-types'
-import {
-  isZcodeSessionNotFound,
-  ZcodeAppServerExitError,
-  ZcodeAppServerTimeoutError
-} from '../../app-server/zcode-app-server-errors'
+import { isZcodeSessionNotFound } from '../../app-server/zcode-app-server-errors'
 import type { ZcodeStructuredResolvedLaunch } from '../launch/zcode-structured-launch-resolution'
 import { zcodeModeOfPermissionMode } from '../options/zcode-collaboration-modes'
 import {
@@ -24,25 +12,13 @@ import {
 } from '../options/zcode-structured-options'
 import { zcodeReadOnlyToolAllowlist } from '../prompts/zcode-structured-read-only'
 import type { ZcodeStructuredLane } from '../timeline/zcode-structured-lane'
-import { formatZcodeUserMessage } from '../turns/zcode-message-format'
 import {
   asJsonRecord as asRecord,
   readNonEmptyString as readString
 } from '../../app-server/zcode-json-record'
 
 const OPEN_TIMEOUT_MS = 30_000
-const DISPATCH_TIMEOUT_MS = 30_000
 const OPTION_TIMEOUT_MS = 15_000
-
-export function rejectedZcodeDispatch(message: string) {
-  const fact = agentSessionFailureFact('providerRejected', {
-    detail: providerDiagnostic(message, 'person')
-  })
-  return {
-    state: 'rejected' as const,
-    ...agentSessionFailureWords(fact, { surface: 'rejection' })
-  }
-}
 
 function parseGoalStatus(
   raw: string | undefined,
@@ -193,25 +169,73 @@ async function applyResumedPermissionMode(input: {
   options: ZcodeStructuredOptions
   launch: ZcodeStructuredResolvedLaunch
   pickedPermission?: AgentChatPermissionChoice
+  signal?: AbortSignal
 }): Promise<void> {
-  const { connection, providerSessionId, options, launch, pickedPermission } = input
+  const { connection, providerSessionId, options, launch, pickedPermission, signal } = input
+  if (launch.initialInteractionMode === 'plan') {
+    const wasPlan = options.modes.isPlan
+    const desiredBase =
+      pickedPermission && pickedPermission !== 'own'
+        ? zcodeModeOfPermissionMode(pickedPermission)
+        : undefined
+    if (
+      desiredBase &&
+      desiredBase !== options.modes.currentBaseMode &&
+      !options.modes.isLegacyPlan
+    ) {
+      await options.modes.write(
+        connection,
+        providerSessionId,
+        'permissionMode',
+        pickedPermission!,
+        OPTION_TIMEOUT_MS,
+        signal
+      )
+    }
+    options.modes.seedPlanPermission(pickedPermission === 'own' ? undefined : pickedPermission)
+    if (!wasPlan) {
+      await options.modes.write(
+        connection,
+        providerSessionId,
+        'interactionMode',
+        'plan',
+        OPTION_TIMEOUT_MS,
+        signal
+      )
+    }
+    return
+  }
   if (!pickedPermission || pickedPermission === 'own') {
     return
   }
-  const targetMode =
-    launch.initialInteractionMode === 'plan' ? 'plan' : zcodeModeOfPermissionMode(pickedPermission)
-  if (!targetMode || targetMode === options.modes.mode) {
+  const targetMode = zcodeModeOfPermissionMode(pickedPermission)
+  if (!targetMode) {
     return
   }
-  await options.modes
-    .write(
+  if (options.modes.isPlan) {
+    // Set non-plan target once so leaving Plan issues a single session/setMode to targetMode.
+    options.modes.seedPlanPermission(pickedPermission)
+    await options.modes.write(
       connection,
       providerSessionId,
-      launch.initialInteractionMode === 'plan' ? 'interactionMode' : 'permissionMode',
-      launch.initialInteractionMode === 'plan' ? 'plan' : pickedPermission,
-      OPTION_TIMEOUT_MS
+      'interactionMode',
+      'default',
+      OPTION_TIMEOUT_MS,
+      signal
     )
-    .catch(() => {})
+    return
+  }
+  if (targetMode === options.modes.mode) {
+    return
+  }
+  await options.modes.write(
+    connection,
+    providerSessionId,
+    'permissionMode',
+    pickedPermission,
+    OPTION_TIMEOUT_MS,
+    signal
+  )
 }
 
 export async function openZcodeProviderSession(input: {
@@ -338,161 +362,38 @@ export async function openZcodeProviderSession(input: {
       .catch(() => {})
   }
 
-  // Apply requested permission mode on resumed sessions (session/resume does not take `mode`).
+  // Apply requested permission mode on resumed sessions (session/resume does not take `mode`),
+  // and preserve the chosen non-plan permission when a new session opens in Plan mode.
   if (!newConversation) {
     await applyResumedPermissionMode({
       connection,
       providerSessionId,
       options,
       launch,
-      pickedPermission
+      pickedPermission,
+      signal
     })
+  } else if (launch.initialInteractionMode === 'plan') {
+    const desiredBase =
+      pickedPermission && pickedPermission !== 'own'
+        ? zcodeModeOfPermissionMode(pickedPermission)
+        : undefined
+    if (
+      desiredBase &&
+      desiredBase !== options.modes.currentBaseMode &&
+      !options.modes.isLegacyPlan
+    ) {
+      await options.modes.write(
+        connection,
+        providerSessionId,
+        'permissionMode',
+        pickedPermission!,
+        OPTION_TIMEOUT_MS,
+        signal
+      )
+    }
+    options.modes.seedPlanPermission(pickedPermission === 'own' ? undefined : pickedPermission)
   }
 
   return { snapshot, providerSessionId, newConversation }
-}
-
-export async function dispatchZcodeTurn(input: {
-  connection: ZcodeAppServerConnection
-  providerSessionId: string
-  workspacePath: string
-  options: ZcodeStructuredOptions
-  lane: ZcodeStructuredLane
-  dispatch: StructuredAgentSessionDispatchInput
-}): Promise<AgentSessionDispatchOutcome> {
-  const { connection, providerSessionId, workspacePath, options, lane, dispatch } = input
-  const execOpts = dispatch.executionOptions
-  if (execOpts) {
-    dispatch.onInputPreparation?.()
-    if (execOpts.model && execOpts.model !== options.activeModel) {
-      await options.writeOption(
-        connection,
-        providerSessionId,
-        'model',
-        execOpts.model,
-        OPTION_TIMEOUT_MS
-      )
-    }
-    if (execOpts.effort) {
-      await options.writeOption(
-        connection,
-        providerSessionId,
-        'effort',
-        execOpts.effort,
-        OPTION_TIMEOUT_MS
-      )
-    }
-    if (execOpts.interactionMode) {
-      await options.writeOption(
-        connection,
-        providerSessionId,
-        'interactionMode',
-        execOpts.interactionMode,
-        OPTION_TIMEOUT_MS
-      )
-    }
-    dispatch.onExecutionSnapshot?.()
-  }
-
-  if (dispatch.beforeDispatch) {
-    await dispatch.beforeDispatch()
-  }
-  if (dispatch.isCurrent && !dispatch.isCurrent()) {
-    return rejectedZcodeDispatch('Session superseded before dispatch')
-  }
-
-  let formatted: Awaited<ReturnType<typeof formatZcodeUserMessage>>
-  try {
-    formatted = await formatZcodeUserMessage(dispatch.body)
-  } catch (error) {
-    return rejectedZcodeDispatch(errorMessage(error))
-  }
-  const { content, attachments } = formatted
-  const requestedAt = dispatch.requestedAt ?? Date.now()
-  lane.translator.beginSend(dispatch.clientMessageId, content, requestedAt)
-
-  const targetModel = execOpts?.model ?? options.activeModel
-  const selection = targetModel ? options.buildModelSelection(targetModel, execOpts?.effort) : null
-
-  try {
-    let response: Record<string, unknown>
-    // ZCode 4.2+ decouples planEnabled from mode; session/setMode alone cannot toggle planEnabled on an
-    // already-open session, whereas v4/command sendText applies both mode and planEnabled atomically.
-    if (attachments.length === 0 && options.modes.needsPlanSync) {
-      try {
-        response = await connection.request<Record<string, unknown>>(
-          'v4/command',
-          {
-            workspace: {
-              workspaceKey: `local:${workspacePath}`,
-              workspacePath
-            },
-            commandId: randomUUID(),
-            clientId: 'orca',
-            sessionId: providerSessionId,
-            type: 'sendText',
-            issuedAt: Date.now(),
-            payload: {
-              text: content,
-              mode: options.modes.baseMode,
-              planEnabled: options.modes.isPlan,
-              ...(selection ? { modelSelection: selection } : {})
-            }
-          },
-          { timeoutMs: DISPATCH_TIMEOUT_MS, signal: dispatch.signal }
-        )
-        options.modes.clearPlanSync()
-      } catch (err) {
-        // Older ZCode runtimes without v4/command fall back transparently to session/send.
-        if (err instanceof Error && /method not found|-32601/iu.test(err.message)) {
-          response = await connection.request<Record<string, unknown>>(
-            'session/send',
-            {
-              sessionId: providerSessionId,
-              content,
-              ...(selection ? { modelSelection: selection } : {})
-            },
-            { timeoutMs: DISPATCH_TIMEOUT_MS, signal: dispatch.signal }
-          )
-        } else {
-          throw err
-        }
-      }
-    } else {
-      response = await connection.request<Record<string, unknown>>(
-        'session/send',
-        {
-          sessionId: providerSessionId,
-          content,
-          ...(attachments.length > 0 ? { attachments } : {}),
-          ...(selection ? { modelSelection: selection } : {})
-        },
-        { timeoutMs: DISPATCH_TIMEOUT_MS, signal: dispatch.signal }
-      )
-    }
-    const providerMsgId =
-      readString(response?.messageId) ??
-      readString(response?.inputId) ??
-      readString(asRecord(response?.input)?.messageId) ??
-      lane.translator.inputMessageIdOf(lane.translator.currentTurnKey)
-
-    if (providerMsgId) {
-      return {
-        state: 'accepted',
-        providerIdentity: {
-          provider: 'zcode',
-          sessionId: providerSessionId,
-          uuid: providerMsgId
-        }
-      }
-    }
-    return { state: 'admitted' }
-  } catch (error) {
-    // A timeout or transport drop after writing does not prove ZCode refused the message.
-    if (error instanceof ZcodeAppServerTimeoutError || error instanceof ZcodeAppServerExitError) {
-      return { state: 'unknown', reason: errorMessage(error) }
-    }
-    lane.translator.forgetSend(dispatch.clientMessageId)
-    return rejectedZcodeDispatch(errorMessage(error))
-  }
 }
