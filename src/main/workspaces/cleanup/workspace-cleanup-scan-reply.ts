@@ -1,7 +1,7 @@
 import type {
   WorkspaceCleanupScanArgs,
   WorkspaceCleanupScanResult
-} from '../../../shared/workspace-cleanup/workspace-cleanup'
+} from '#shared/workspace-cleanup/workspace-cleanup'
 import { scanRefusedStoppedWslRepo } from './workspace-cleanup-refused-repo-rows'
 import { persistWorkspaceCleanupScanResult } from './workspace-cleanup-scan-snapshot'
 

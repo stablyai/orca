@@ -1,5 +1,5 @@
-import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import type { SettingsFileStatus } from '../../shared/settings/settings-file/settings-file-types'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { SettingsFileStatus } from '#shared/settings/settings-file/settings-file-types'
 import type { Store } from '../persistence/loading-store/store'
 import {
   cachedRolloutConfig,

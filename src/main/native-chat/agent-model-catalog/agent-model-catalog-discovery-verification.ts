@@ -15,6 +15,7 @@ export type AgentModelListingReading = {
   accountKnown: boolean
   halfFinished: boolean
   offlineFallback: boolean
+  startupFallback?: AgentModelCatalogEntry['startupFallback']
 }
 
 type SavedAgentModelCatalog = {
@@ -108,6 +109,9 @@ export function verifiedDiscoveryEntry(
   saved: SavedAgentModelCatalog
 ): AgentModelCatalogEntry {
   const entry = withDiscoveryVerification(observed, success, reading, saved)
+  if (reading.startupFallback) {
+    return { ...entry, inputStamp: saved.stamp, startupFallback: reading.startupFallback }
+  }
   if (reading.agent !== 'claude' || entry.inputStamp) {
     return entry
   }

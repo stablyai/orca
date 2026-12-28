@@ -83,7 +83,7 @@ export async function setProjectHidden(
     toast.success(translate('sidebar.hiddenProjects.hidden', '{{name}} hidden', { name }), {
       description: translate(
         'sidebar.hiddenProjects.hiddenDescription',
-        'Its terminals and agents keep running. Show it again from Hidden projects below the list.'
+        'Its terminals and agents keep running. Show it again at the bottom of the project list.'
       ),
       action: {
         label: translate('sidebar.hiddenProjects.undo', 'Undo'),

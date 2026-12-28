@@ -36,7 +36,7 @@ describe('durable push acceptance', () => {
     const { store, advance } = await fixture()
     await store.accept('host', 'phone', notification(1))
     expect(
-      (await store.accept('host', 'phone', { ...notification(1), body: 'changed' })).status
+      (await store.accept('host', 'phone', { ...notification(1), worktreeId: 'changed' })).status
     ).toBe('error')
     const delivery = (await store.claim())!
     await store.finish(delivery, 10 * 60_000)

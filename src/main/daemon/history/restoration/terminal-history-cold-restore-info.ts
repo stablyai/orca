@@ -1,5 +1,5 @@
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
-import { movedFolderInDistro, movedFolderPath } from '#shared/wsl-move/moved-folder-path'
+import { movedDistroFolder, movedFolderPath } from '#shared/wsl-move/moved-folder-path'
 import type { SessionMeta } from '../storage/terminal-history-metadata'
 import type { TerminalModes } from '../../protocol/terminal-modes'
 import type { TerminalOwner } from '../../../../shared/terminal/pty/lifecycle/terminal-owner'
@@ -80,7 +80,7 @@ type RestoredSnapshot = {
 /** A recorded folder, or its new place when the workspace moved since. */
 export function restoredFolder(cwd: string, { movedFolders }: SessionMeta): string {
   return movedFolders
-    ? (movedFolderPath(cwd, movedFolders) ?? movedFolderInDistro(cwd, movedFolders) ?? cwd)
+    ? (movedFolderPath(cwd, movedFolders) ?? movedDistroFolder(cwd, movedFolders) ?? cwd)
     : cwd
 }
 

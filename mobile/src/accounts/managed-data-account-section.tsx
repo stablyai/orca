@@ -6,7 +6,7 @@ import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalo
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
-export type ManagedDataProvider = 'opencode' | 'devin'
+export type ManagedDataProvider = 'opencode' | 'devin' | 'muse'
 
 export function managedDataBusyId(provider: ManagedDataProvider, accountId: string | null): string {
   return `data:${provider}:${accountId ?? 'default'}`

@@ -52,10 +52,13 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
   // Switching at a limit
 
   getAutomaticSwitchRuntime(): AutomaticSwitch {
-    return (this.cachedAutomaticSwitch ??= createAutomaticSwitch(this.deps, this.paneMoves))
+    return (this.cachedAutomaticSwitch ??= createAutomaticSwitch(this.deps, this.paneMoves, () =>
+      this.terminalUsageLimit.clearPendingOnward()
+    ))
   }
 
   noteAutomaticSwitchPtyExited(ptyId: string): void {
+    this.terminalUsageLimit.notePtyExited(ptyId)
     this.cachedAutomaticSwitch?.paneMover.notePtyExited(ptyId)
   }
 

@@ -2,7 +2,7 @@
 // "Open Orca" result redeems, once. Cloud replies are orca-cloud's connector-connect-routes.ts: 200
 // {authorizeUrl} to a start, and 200 ConnectorConnectRedeem or 409 {error} to a redeem.
 import { afterEach, expect, it } from 'vitest'
-import { CONNECTOR_PATHS } from '../../../../../../shared/connectors/connector-cloud-contract'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
 import {
   cancelConnectorConnect,
   connectConnector,

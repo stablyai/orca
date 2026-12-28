@@ -7,8 +7,8 @@ import {
 import {
   WORKSPACE_CLEANUP_REPORT_RUN_LIMIT,
   type WorkspaceCleanupRun
-} from '../../../shared/workspace-cleanup/workspace-cleanup-run'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const HISTORY_FILE_NAME = 'orca-workspace-cleanup-runs.json'
 const HISTORY_VERSION = 1

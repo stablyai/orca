@@ -1,7 +1,4 @@
-import type {
-  DirectSshAuthority,
-  SshConnectionState
-} from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { DirectSshAuthority, SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
 import { quitTeardownStartGate } from '../../host/quit-teardown-start-gate'
 import {
   getSshProviderAuthority,

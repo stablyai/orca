@@ -4,7 +4,17 @@
   "family": "files.preview-load",
   "namedDeltas": [],
   "values": {
-    "0ea42bf424ad": {
+    "083f8337c063": {
+      "name": "files.readTerminalArtifact#2",
+      "ordinal": 7,
+      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"files.readTerminalArtifact\",\"params\":{\"worktree\":\"id:workspace-1\",\"absolutePath\":\"/logs/run.txt\",\"grantId\":\"grant-2\",\"forSave\":false}}"
+    },
+    "103ad64bd607": {
+      "name": "files.resolveTerminalPath#1",
+      "ordinal": 4,
+      "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"files.resolveTerminalPath\",\"params\":{\"worktree\":\"id:workspace-1\",\"pathText\":\"run.txt\",\"cwd\":\"/logs\",\"terminal\":\"terminal-1\",\"forSave\":false}}"
+    },
+    "2c22efa07dc5": {
       "name": "files.readTerminalArtifact#1",
       "ordinal": 1,
       "args": [
@@ -16,6 +26,108 @@
           "name": "params",
           "value": {
             "absolutePath": "/logs/run.txt",
+            "forSave": false,
+            "grantId": "grant-1",
+            "worktree": "id:workspace-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "pending",
+        "startedAt": 0
+      }
+    },
+    "500d95d47092": {
+      "status": "fulfilled",
+      "startedAt": 0,
+      "settledAt": 0,
+      "value": {
+        "byteLength": 5,
+        "content": "hello",
+        "kind": "text",
+        "status": "ready",
+        "truncated": false
+      }
+    },
+    "645c5754be42": {
+      "preview": "unloaded"
+    },
+    "6bb57ef13cac": {
+      "name": "files.readTerminalArtifact#2",
+      "ordinal": 6,
+      "args": [
+        {
+          "name": "method",
+          "value": "files.readTerminalArtifact"
+        },
+        {
+          "name": "params",
+          "value": {
+            "absolutePath": "/logs/run.txt",
+            "forSave": false,
+            "grantId": "grant-2",
+            "worktree": "id:workspace-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-3",
+          "ok": true,
+          "result": {
+            "byteLength": 5,
+            "content": "hello",
+            "truncated": false
+          }
+        }
+      }
+    },
+    "72f3ada4bb13": {
+      "name": "files.readTerminalArtifact#1",
+      "ordinal": 2,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"files.readTerminalArtifact\",\"params\":{\"worktree\":\"id:workspace-1\",\"absolutePath\":\"/logs/run.txt\",\"grantId\":\"grant-1\",\"forSave\":false}}"
+    },
+    "784ea351e5b2": {
+      "preview": {
+        "byteLength": 5,
+        "content": "hello",
+        "kind": "text",
+        "status": "ready",
+        "truncated": false
+      }
+    },
+    "9270aeb7d9c6": {
+      "status": "pending",
+      "startedAt": 0
+    },
+    "9963824d7cf0": {
+      "name": "files.readTerminalArtifact#1",
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "files.readTerminalArtifact"
+        },
+        {
+          "name": "params",
+          "value": {
+            "absolutePath": "/logs/run.txt",
+            "forSave": false,
             "grantId": "grant-1",
             "worktree": "id:workspace-1"
           }
@@ -41,7 +153,20 @@
         }
       }
     },
-    "29e625f367a7": {
+    "ddb7adf79b98": {
+      "name": "artifact-source-refreshed",
+      "ordinal": 5,
+      "value": {
+        "absolutePath": "/logs/run.txt",
+        "cwd": "/logs",
+        "grantId": "grant-2",
+        "pathText": "run.txt",
+        "source": "terminalArtifact",
+        "terminalHandle": "terminal-1",
+        "worktreeId": "workspace-1"
+      }
+    },
+    "fbc565be2256": {
       "name": "files.resolveTerminalPath#1",
       "ordinal": 3,
       "args": [
@@ -53,6 +178,7 @@
           "name": "params",
           "value": {
             "cwd": "/logs",
+            "forSave": false,
             "pathText": "run.txt",
             "terminal": "terminal-1",
             "worktree": "id:workspace-1"
@@ -83,128 +209,6 @@
           }
         }
       }
-    },
-    "3fa46af4bb15": {
-      "name": "files.resolveTerminalPath#1",
-      "ordinal": 4,
-      "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"files.resolveTerminalPath\",\"params\":{\"worktree\":\"id:workspace-1\",\"pathText\":\"run.txt\",\"cwd\":\"/logs\",\"terminal\":\"terminal-1\"}}"
-    },
-    "500d95d47092": {
-      "status": "fulfilled",
-      "startedAt": 0,
-      "settledAt": 0,
-      "value": {
-        "byteLength": 5,
-        "content": "hello",
-        "kind": "text",
-        "status": "ready",
-        "truncated": false
-      }
-    },
-    "5beb3ae90517": {
-      "name": "files.readTerminalArtifact#1",
-      "ordinal": 2,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"files.readTerminalArtifact\",\"params\":{\"worktree\":\"id:workspace-1\",\"absolutePath\":\"/logs/run.txt\",\"grantId\":\"grant-1\"}}"
-    },
-    "645c5754be42": {
-      "preview": "unloaded"
-    },
-    "679de887534f": {
-      "name": "files.readTerminalArtifact#2",
-      "ordinal": 7,
-      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"files.readTerminalArtifact\",\"params\":{\"worktree\":\"id:workspace-1\",\"absolutePath\":\"/logs/run.txt\",\"grantId\":\"grant-2\"}}"
-    },
-    "784ea351e5b2": {
-      "preview": {
-        "byteLength": 5,
-        "content": "hello",
-        "kind": "text",
-        "status": "ready",
-        "truncated": false
-      }
-    },
-    "7e162e008509": {
-      "name": "files.readTerminalArtifact#2",
-      "ordinal": 6,
-      "args": [
-        {
-          "name": "method",
-          "value": "files.readTerminalArtifact"
-        },
-        {
-          "name": "params",
-          "value": {
-            "absolutePath": "/logs/run.txt",
-            "grantId": "grant-2",
-            "worktree": "id:workspace-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-3",
-          "ok": true,
-          "result": {
-            "byteLength": 5,
-            "content": "hello",
-            "truncated": false
-          }
-        }
-      }
-    },
-    "9270aeb7d9c6": {
-      "status": "pending",
-      "startedAt": 0
-    },
-    "d9e395f8cbf2": {
-      "name": "files.readTerminalArtifact#1",
-      "ordinal": 1,
-      "args": [
-        {
-          "name": "method",
-          "value": "files.readTerminalArtifact"
-        },
-        {
-          "name": "params",
-          "value": {
-            "absolutePath": "/logs/run.txt",
-            "grantId": "grant-1",
-            "worktree": "id:workspace-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "pending",
-        "startedAt": 0
-      }
-    },
-    "ddb7adf79b98": {
-      "name": "artifact-source-refreshed",
-      "ordinal": 5,
-      "value": {
-        "absolutePath": "/logs/run.txt",
-        "cwd": "/logs",
-        "grantId": "grant-2",
-        "pathText": "run.txt",
-        "source": "terminalArtifact",
-        "terminalHandle": "terminal-1",
-        "worktreeId": "workspace-1"
-      }
     }
   },
   "recording": {
@@ -213,8 +217,8 @@
       {
         "id": "read-pending",
         "observation": {
-          "sender": ["d9e395f8cbf2"],
-          "payloads": ["5beb3ae90517"],
+          "sender": ["2c22efa07dc5"],
+          "payloads": ["72f3ada4bb13"],
           "settlements": {
             "load": "9270aeb7d9c6"
           },
@@ -225,8 +229,8 @@
       {
         "id": "settled",
         "observation": {
-          "sender": ["0ea42bf424ad", "29e625f367a7", "7e162e008509"],
-          "payloads": ["5beb3ae90517", "3fa46af4bb15", "679de887534f"],
+          "sender": ["9963824d7cf0", "fbc565be2256", "6bb57ef13cac"],
+          "payloads": ["72f3ada4bb13", "103ad64bd607", "083f8337c063"],
           "settlements": {
             "load": "500d95d47092"
           },
