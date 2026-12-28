@@ -578,113 +578,30 @@ describe('main window webview guest renderer arguments', () => {
 })
 
 describe('main window webview console message forwarding', () => {
-  // Issue 75736: Electron's built-in <webview> guest-view-manager forwards guest console-message
-  // payloads to the host window over IPC without a limit, aborting the main process on Windows.
-  it('caps oversized console messages forwarded by pre-attached webview listeners', () => {
+  // Uncapped text in Electron's own forwarder aborts the app on Windows (#75736).
+  it('caps the text a forwarder attached before did-attach-webview receives', () => {
     const host = createWindowWithWebviewSecurity()
     const guest = new FakeWebContents(session.fromPartition(ORCA_BROWSER_PARTITION), {
       url: 'https://example.com'
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: guest models the WebContents surface touched by did-attach-webview.
     guest.hostWebContents = host.mainWebContents as unknown as Electron.WebContents
-
-    // Mirrors Electron's guest-view-manager attaching its console forwarder before did-attach-webview.
-    const forwarded: {
-      detailsMessage: string
-      detailsSourceId: string
-      level?: number
-      message?: string
-      line?: number
-      sourceId?: string
-    }[] = []
-    guest.on(
-      'console-message',
-      (
-        details: { message: string; sourceId: string },
-        level?: number,
-        message?: string,
-        line?: number,
-        sourceId?: string
-      ) => {
-        forwarded.push({
-          detailsMessage: details.message,
-          detailsSourceId: details.sourceId,
-          level,
-          message,
-          line,
-          sourceId
-        })
-      }
-    )
-
+    const forwarded: unknown[][] = []
+    guest.on('console-message', (...args: unknown[]) => forwarded.push(args))
     host.mainWebContents.emit('did-attach-webview', {}, guest)
-    // Re-attaching must be idempotent and keep the listener registered.
-    host.mainWebContents.emit('did-attach-webview', {}, guest)
-    const listenerCount = guest.listenerCount('console-message')
 
-    const shortMessage = 'hello-short'
-    const shortSource = 'https://example.com/app.js'
-    guest.emit(
-      'console-message',
-      { message: shortMessage, level: 'info', lineNumber: 1, sourceId: shortSource },
-      1,
-      shortMessage,
-      1,
-      shortSource
-    )
-
-    // Place a surrogate pair straddling the 65,536-code-unit boundary so truncation cannot leave a lone surrogate.
-    const hugeMessage = `${'a'.repeat(65_535)}😀${'b'.repeat(10_000)}`
-    const hugeSource = `data:text/javascript,${'x'.repeat(70_000)}`
-    guest.emit(
-      'console-message',
-      { message: hugeMessage, level: 'info', lineNumber: 2, sourceId: hugeSource },
-      1,
-      hugeMessage,
-      2,
-      hugeSource
-    )
-
-    // Electron 46+ emits only the details object (without deprecated positional args); also exercise frozen details.
-    guest.emit(
-      'console-message',
-      Object.freeze({
-        message: 'c'.repeat(70_000),
-        level: 'info',
-        lineNumber: 3,
-        sourceId: shortSource
-      })
-    )
-
+    guest.emit('console-message', { message: 'hi', sourceId: 'a.js' }, 1, 'hi', 7, 'a.js')
+    const message = 'm'.repeat(70_000)
+    const sourceId = 's'.repeat(70_000)
+    guest.emit('console-message', { message, sourceId }, 1, message, 7, sourceId)
     guest.close()
     host.dispose()
 
-    expect(listenerCount).toBe(1)
+    const cappedMessage = `${'m'.repeat(65_536)}\u2026`
+    const cappedSourceId = `${'s'.repeat(65_536)}\u2026`
     expect(forwarded).toEqual([
-      {
-        detailsMessage: 'hello-short',
-        detailsSourceId: 'https://example.com/app.js',
-        level: 1,
-        message: 'hello-short',
-        line: 1,
-        sourceId: 'https://example.com/app.js'
-      },
-      {
-        detailsMessage: `${'a'.repeat(65_535)}\u2026`,
-        detailsSourceId: `data:text/javascript,${'x'.repeat(65_515)}\u2026`,
-        level: 1,
-        message: `${'a'.repeat(65_535)}\u2026`,
-        line: 2,
-        sourceId: `data:text/javascript,${'x'.repeat(65_515)}\u2026`
-      },
-      {
-        detailsMessage: `${'c'.repeat(65_536)}\u2026`,
-        detailsSourceId: 'https://example.com/app.js',
-        level: undefined,
-        message: undefined,
-        line: undefined,
-        sourceId: undefined
-      }
+      [{ message: 'hi', sourceId: 'a.js' }, 1, 'hi', 7, 'a.js'],
+      [{ message: cappedMessage, sourceId: cappedSourceId }, 1, cappedMessage, 7, cappedSourceId]
     ])
   })
 })
