@@ -170,10 +170,10 @@ export function csvInspectionRows(
   if (!filter && !sort) {
     return null
   }
-  const query = filter.toLocaleLowerCase()
+  const query = filter.toLowerCase()
   const result: number[] = []
   for (let row = 1; row < rows.length; row += 1) {
-    if (!query || rows[row]!.some((cell) => cell.toLocaleLowerCase().includes(query))) {
+    if (!query || rows[row]!.some((cell) => cell.toLowerCase().includes(query))) {
       result.push(row)
     }
   }
