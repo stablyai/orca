@@ -38,7 +38,10 @@ export function runtimeBotOwnerNotice(runtime: OrcaRuntimeService): BotOwnerNoti
       ) {
         return
       }
-      runtime.dispatchOwnerNotice(notice, runtime.requireStore().getSettings().notifications)
+      runtime.dispatchOwnerNotice(
+        notice,
+        runtime.parts.host.requireStore().getSettings().notifications
+      )
     },
     withdrawReplacedQuestion: (uid) => runtime.botItems.withdrawReplacedQuestion(uid),
     isOwnerAutomation: (target) => isOwnerWork(workPersonOfAutomation(runtime, target))
