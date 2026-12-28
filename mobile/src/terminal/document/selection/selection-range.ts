@@ -201,7 +201,11 @@ function snapToGraphemeEdge(
   const line = term.buffer.active.getLine(row)
   const units = line ? selectionUnits(line, term.cols) : null
   const unit = units?.find((u) => u.start <= col && col <= u.end)
-  return unit ? (edge === 'start' ? unit.start : unit.end) : col
+  if (!unit) {
+    return col
+  }
+  // A shrunk alternate screen can cut a wide character at the last column.
+  return edge === 'start' ? unit.start : Math.min(unit.end, term.cols - 1)
 }
 
 export function selRange(scope: TerminalDocumentScope): TerminalSelectionRange | null {
