@@ -63,19 +63,28 @@ export function toPullRequestTelemetryProvider(
   }
 }
 
+function isEligibleTelemetrySettings(telemetry: PullRequestSidebarTelemetrySettings): boolean {
+  return telemetry?.optedIn === true && isPullRequestSidebarSampledInstallId(telemetry.installId)
+}
+
+function resolveTelemetrySettings(
+  options?: PullRequestTelemetryOptions
+): PullRequestSidebarTelemetrySettings {
+  return options && 'telemetry' in options ? options.telemetry : readTelemetrySettings()
+}
+
 /** Renderer gate matching main's 10% install cohort so opted-out and unsampled installs skip IPC. */
 export function isPullRequestSidebarTelemetryEligible(
-  telemetry: PullRequestSidebarTelemetrySettings = readTelemetrySettings()
+  ...args: [telemetry?: PullRequestSidebarTelemetrySettings]
 ): boolean {
-  return telemetry?.optedIn === true && isPullRequestSidebarSampledInstallId(telemetry.installId)
+  return isEligibleTelemetrySettings(args.length > 0 ? args[0] : readTelemetrySettings())
 }
 
 export function trackPullRequestPageOpened(
   input: PullRequestPageOpenedInput,
   options?: PullRequestTelemetryOptions
 ): boolean {
-  const telemetry = options && 'telemetry' in options ? options.telemetry : readTelemetrySettings()
-  if (!isPullRequestSidebarTelemetryEligible(telemetry)) {
+  if (!isEligibleTelemetrySettings(resolveTelemetrySettings(options))) {
     return false
   }
   const send = options?.send ?? track
@@ -98,8 +107,7 @@ export function trackPullRequestPageAction(
   input: PullRequestPageActionInput,
   options?: PullRequestTelemetryOptions
 ): boolean {
-  const telemetry = options && 'telemetry' in options ? options.telemetry : readTelemetrySettings()
-  if (!isPullRequestSidebarTelemetryEligible(telemetry)) {
+  if (!isEligibleTelemetrySettings(resolveTelemetrySettings(options))) {
     return false
   }
   const send = options?.send ?? track

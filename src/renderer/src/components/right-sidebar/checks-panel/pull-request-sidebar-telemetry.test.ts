@@ -110,6 +110,30 @@ describe('pull request sidebar telemetry sender', () => {
     expect(telemetryTrackMock).not.toHaveBeenCalled()
   })
 
+  it('treats explicit undefined telemetry override as ineligible even when store is sampled', () => {
+    const baseSettings = originalSettings ?? getDefaultSettings('/home')
+    useAppStore.setState({
+      settings: {
+        ...baseSettings,
+        telemetry: {
+          optedIn: true,
+          installId: SAMPLED_INSTALL_ID,
+          existedBeforeTelemetryRelease: false
+        }
+      }
+    })
+
+    expect(isPullRequestSidebarTelemetryEligible(undefined)).toBe(false)
+    expect(trackPullRequestPageOpened(OPEN_INPUT, { telemetry: undefined })).toBe(false)
+    expect(trackPullRequestPageAction(ACTION_INPUT, { telemetry: undefined })).toBe(false)
+    expect(telemetryTrackMock).not.toHaveBeenCalled()
+
+    expect(isPullRequestSidebarTelemetryEligible()).toBe(true)
+    expect(trackPullRequestPageOpened(OPEN_INPUT, {})).toBe(true)
+    expect(trackPullRequestPageAction(ACTION_INPUT, {})).toBe(true)
+    expect(telemetryTrackMock).toHaveBeenCalledTimes(2)
+  })
+
   it('consistently sends for sampled installs and suppresses for unsampled installs', () => {
     const baseSettings = originalSettings ?? getDefaultSettings('/home')
     const setInstall = (installId: string) =>
