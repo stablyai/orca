@@ -49,6 +49,7 @@ function setup() {
   const store: SshConnectionStore = Object.create(SshConnectionStore.prototype)
   vi.spyOn(store, 'getTarget').mockReturnValue(target)
   const opened: number[] = []
+  const closed: number[] = []
   const openedIds: string[] = []
   const unexpectedCloseById = new Map<string, () => void>()
   const forwards = new SshPortForwardManager({}, [
@@ -64,7 +65,9 @@ function setup() {
         unexpectedCloseById.set(id, () => onUnexpectedClose(entry, 'error'))
         return {
           entry,
-          close: async () => {},
+          close: async () => {
+            closed.push(remotePort)
+          },
           dispose: () => {}
         }
       }
@@ -92,6 +95,7 @@ function setup() {
     ensure: () => tunnels.ensure(environment),
     forwards,
     opened,
+    closed,
     openedIds,
     closeForwardUnexpectedly: (id: string) => unexpectedCloseById.get(id)?.(),
     signIn,
@@ -167,9 +171,11 @@ it('does not wait on a build whose own identity check may be waiting on the redi
 })
 
 it('rebinds over the same live SSH connection when the server moves to a fallback port', async () => {
-  const { rebuild, opened, signIn, startServer, resolveRemotePort, readPublishedPort } = setup()
+  const { rebuild, opened, closed, signIn, startServer, resolveRemotePort, readPublishedPort } =
+    setup()
   await rebuild()
   expect(opened).toEqual([6768])
+  expect(closed).toEqual([])
 
   // Server restarted on a fallback port (e.g. WSL2 mirrored mode where 6768 is held by Windows desktop).
   // Even if resolveRemotePort falls back to the stale persisted port, the discovered port wins.
@@ -177,12 +183,14 @@ it('rebinds over the same live SSH connection when the server moves to a fallbac
   resolveRemotePort.mockResolvedValue(6768)
   await rebuild()
   expect(opened).toEqual([6768, 6801])
+  expect(closed).toEqual([6768])
 
   // Subsequent redials while still on 6801 or when the published port is unreadable do not churn the tunnel.
   await rebuild()
   readPublishedPort.mockResolvedValue(null)
   await rebuild()
   expect(opened).toEqual([6768, 6801])
+  expect(closed).toEqual([6768])
   expect(signIn).not.toHaveBeenCalled()
   expect(startServer).not.toHaveBeenCalled()
 })
