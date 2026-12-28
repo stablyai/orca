@@ -68,6 +68,36 @@ describe('ProjectTagsSection', () => {
     expect(updateProject).toHaveBeenLastCalledWith('project-thesis', { tags: [] })
   })
 
+  it('ignores a save that settles after the project changes', async () => {
+    const first = deferred<boolean>()
+    const updateProject = vi
+      .fn()
+      .mockImplementationOnce(() => first.promise)
+      .mockResolvedValue(true)
+    const { rerender } = render(
+      <ProjectTagsSection
+        project={project(['research', 'supervision'])}
+        updateProject={updateProject}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Remove research' }))
+    rerender(
+      <ProjectTagsSection
+        project={{ ...project(['backend', 'infra']), id: 'project-other' }}
+        updateProject={updateProject}
+      />
+    )
+    first.resolve(true)
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('button', { name: 'Remove infra' }) as HTMLButtonElement).disabled
+      ).toBe(false)
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Remove infra' }))
+    expect(updateProject).toHaveBeenCalledTimes(2)
+    expect(updateProject).toHaveBeenLastCalledWith('project-other', { tags: ['backend'] })
+  })
+
   it('keeps the draft and shows an error when adding a tag fails', async () => {
     const updateProject = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
     render(<ProjectTagsSection project={project()} updateProject={updateProject} />)

@@ -48,9 +48,11 @@ export function ProjectTagsSection({
   const storedTags = project ? projectTags(project) : []
   const storedTagsKey = JSON.stringify(storedTags)
   const projectId = project?.id ?? null
+  const projectIdRef = useRef(projectId)
   const catalogTags = useMemo(() => collectProjectTagCatalog(projects), [projects])
 
   useEffect(() => {
+    projectIdRef.current = projectId
     confirmedTagsRef.current = null
     setConfirmedTags(null)
     setSaveFailed(false)
@@ -86,14 +88,21 @@ export function ProjectTagsSection({
   const currentTags = (): string[] => confirmedTagsRef.current ?? storedTags
 
   const save = async (next: string[]): Promise<boolean> => {
+    const targetProjectId = project.id
     savingRef.current = true
     setSaving(true)
     setSaveFailed(false)
     let saved = false
     try {
-      saved = (await updateProject(project.id, { tags: normalizeProjectTags(next) })) !== false
+      saved = (await updateProject(targetProjectId, { tags: normalizeProjectTags(next) })) !== false
     } catch {
       saved = false
+    }
+    savingRef.current = false
+    setSaving(false)
+    // Why: the pane stays mounted when a repo moves to another project, so a late result must not touch that project's tags.
+    if (projectIdRef.current !== targetProjectId) {
+      return false
     }
     if (saved) {
       confirmedTagsRef.current = next
@@ -101,8 +110,6 @@ export function ProjectTagsSection({
     } else {
       setSaveFailed(true)
     }
-    savingRef.current = false
-    setSaving(false)
     return saved
   }
 
