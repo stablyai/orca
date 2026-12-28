@@ -152,30 +152,3 @@ export type RuntimeOrchestrationDeps = {
   usageLimits: Late<AgentUsageLimits, 'antigravityPaneMoves' | 'noteAutomaticSwitchPtyExited'>
   crew: Late<CrewActivity, 'bindOrchestrationReaders' | 'continueRestoredWorkerMail'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const RUNTIME_ORCHESTRATION_API = [
-  'allowOrchestrationDbConversion',
-  'callOrchestrationWorkerServer',
-  'coordinatorApprovalsEnabled',
-  'ensureOrchestrationFederationRelay',
-  'getExistingOrchestrationDb',
-  'getExistingOrchestrationDbForReceipts',
-  'getNestedWorkerMaxDepth',
-  'getOrchestrationCompatibilityHostId',
-  'getOrchestrationDb',
-  'getOrchestrationDbForReceipts',
-  'getOrchestrationDispatchAuthority',
-  'getOrchestrationFleetAgentStatusSnapshot',
-  'getTerminalOrchestrationCliTarget',
-  'isOrchestrationEnvironmentPaired',
-  'listOrchestrationWorkerServers',
-  'maintainOrchestrationDbForQuit',
-  'orchestrationSshAttachments',
-  'resolveOrchestrationWorkerServer',
-  'startupWorkerAuthority',
-  'stopOrchestrationFederationRelay',
-  'syncOrchestrationFederatedDispatch',
-  'syncOrchestrationFederatedDispatchAfterCurrent',
-  'verifyOrchestrationCompatibilityCaller'
-] as const

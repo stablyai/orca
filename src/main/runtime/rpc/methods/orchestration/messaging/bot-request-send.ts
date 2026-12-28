@@ -72,7 +72,7 @@ export async function sendToBot(
     >
 ): Promise<{ receipt: BotSendReceipt; nudge: () => void } | null> {
   const { runtime } = context
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const reach = botAddressReach(runtime, db, mail.to, mail.sender)
   const found = await receivingBot(runtime, reach, mail.to)
   if (!found) {
@@ -212,7 +212,9 @@ async function admitBotRequestMail(
       receipt: {
         ...(earlier ? { message: exposeMessage(earlier) } : {}),
         duplicate: true,
-        next: `${target.name} already has this request, so no second message was sent.`
+        next: earlier
+          ? `${target.name} already has this request, so no second message was sent.`
+          : `Orca cannot confirm that ${target.name} received the first request. Check that send's own result and your mail for a reply before deciding whether to ask again.`
       }
     }
   }

@@ -45,7 +45,9 @@ export function inspectedRunAccess(
   input: OrchestrationAccessRuleInput<RunScopedParams>
 ): RunAccess {
   const { run: runId } = input.params
-  const explicit = runId ? input.ctx.runtime.getOrchestrationDb().runs.getRun(runId) : undefined
+  const explicit = runId
+    ? input.ctx.runtime.parts.orchestration.getOrchestrationDb().runs.getRun(runId)
+    : undefined
   if (explicit?.legacy === 1) {
     return { run: explicit }
   }
@@ -67,7 +69,7 @@ export type TaskUpdateAccessGrant =
 export function taskUpdateAccess(
   input: OrchestrationAccessRuleInput<RunScopedParams & { id?: string; note?: string }>
 ): TaskUpdateAccessGrant {
-  const db = input.ctx.runtime.getOrchestrationDb()
+  const db = input.ctx.runtime.parts.orchestration.getOrchestrationDb()
   if (input.params.note === undefined) {
     const { run } = coordinatedRunAccess(input)
     const existing = input.params.id ? db.tasks.getTask(input.params.id) : undefined
@@ -172,7 +174,9 @@ export function taskUpdateAccess(
 export function dispatchAccess(
   input: OrchestrationAccessRuleInput<RunScopedParams & { task: string }>
 ): RunAccess & { task: TaskRow } {
-  const task = input.ctx.runtime.getOrchestrationDb().tasks.getTask(input.params.task)
+  const task = input.ctx.runtime.parts.orchestration
+    .getOrchestrationDb()
+    .tasks.getTask(input.params.task)
   if (!task) {
     throw taskNotFoundError(`Task not found: ${input.params.task}`, { taskId: input.params.task })
   }
@@ -191,7 +195,9 @@ export function gateCreateAccess(
   input: OrchestrationAccessRuleInput<RunScopedParams & { task: string; options?: string }>
 ): RunAccess & { options: string[] | undefined } {
   const options = input.params.options ? parseGateOptions(input.params.options) : undefined
-  const task = input.ctx.runtime.getOrchestrationDb().tasks.getTask(input.params.task)
+  const task = input.ctx.runtime.parts.orchestration
+    .getOrchestrationDb()
+    .tasks.getTask(input.params.task)
   if (!task) {
     throw new Error(`Task not found: ${input.params.task}`)
   }
@@ -220,7 +226,9 @@ function parseGateOptions(raw: string): string[] {
 export function gateResolveAccess(
   input: OrchestrationAccessRuleInput<RunScopedParams & { id: string }>
 ): RunAccess {
-  const existing = input.ctx.runtime.getOrchestrationDb().decisionGates.getGate(input.params.id)
+  const existing = input.ctx.runtime.parts.orchestration
+    .getOrchestrationDb()
+    .decisionGates.getGate(input.params.id)
   if (!existing) {
     throw new Error(`Gate not found: ${input.params.id}`)
   }

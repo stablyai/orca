@@ -39,7 +39,8 @@ export function assertCallerHandleMatchesEvidence(
   if (!callerEvidence) {
     return
   }
-  const attested = runtime.verifyOrchestrationCompatibilityCaller(callerEvidence)
+  const attested =
+    runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(callerEvidence)
   if (attested && attested.terminalHandle !== callerTerminalHandle) {
     throw new OrchestrationError(
       'consumer_fenced',
@@ -61,7 +62,10 @@ export function orchestrationCallerIdentity(
   if (caller.session) {
     return caller.session
   }
-  const party = resolveDeclaredCallerParty(caller.handle, runtime.getOrchestrationDb())
+  const party = resolveDeclaredCallerParty(
+    caller.handle,
+    runtime.parts.orchestration.getOrchestrationDb()
+  )
   return { ...party, paneKey: caller.paneKey ?? null }
 }
 
@@ -150,7 +154,7 @@ function unboundCallerError(
 
 // Why: task and gate mutations must share one Run-binding rule.
 export function resolveRunScope(runtime: OrcaRuntimeService, params: RunScopeParams): RunRow {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const explicit = params.runId ? db.runs.getRun(params.runId) : undefined
   if (params.runId && (!explicit || explicit.legacy === 1)) {
     throw new OrchestrationError('run_not_found', `Run ${params.runId} was not found.`)
