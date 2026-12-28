@@ -18,10 +18,10 @@ export type SpriteAnimationCssInput = {
   animate: boolean
 }
 
-// Animation offload can't move a layer that holds nothing but an image; painting this too avoids that.
+// Low-power animations (#82854) can't move a layer that holds nothing but an image, so paint this with it.
 export const OFFLOADABLE_IMAGE_BACKGROUND = 'linear-gradient(transparent, transparent)'
 
-// Moves the strip by transform, not background-position, so animation offload can take it over.
+// Moves the strip by transform: background-position repaints, and wakes the page for every frame of the display.
 // Keep runtime CSS keywords outside translation so locales cannot invalidate animation.
 export function buildSpriteAnimationCss({
   keyframesId,
