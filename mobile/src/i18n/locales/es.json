@@ -4904,6 +4904,7 @@
     "useCloseActions": {
       "closeFailed": "No se pudo cerrar la pestaña. Inténtalo de nuevo.",
       "closeFailedDesktopNotReady": "No se pudo cerrar la pestaña. Orca todavía se está cargando en tu ordenador. Vuelve a intentarlo en un momento.",
+      "closeFailedPinned": "Desancla esta pestaña en tu ordenador antes de cerrarla aquí.",
       "chatNameEmpty": "El nombre del chat no puede estar vacío",
       "chatRenameChangedElsewhere": "El chat se renombró en otro dispositivo.",
       "chatRenameNotConfirmed": "Inténtalo de nuevo."
