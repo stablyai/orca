@@ -231,7 +231,7 @@ export const PAIR_METRICS = [
   }
 ]
 
-function judgePair(row, normal, baseline, diff, deltas, incomplete) {
+function judgePair(row, normal, baseline, diff, deltas, spread, incomplete) {
   const { floor, baseline: reference } = normal ?? {}
   if (![floor, reference].every((n) => Number.isFinite(n) && n >= 0)) {
     row.verdict = 'not judged here (no floor)'
@@ -242,6 +242,8 @@ function judgePair(row, normal, baseline, diff, deltas, incomplete) {
     row.verdict = 'INCOMPLETE (workload or probe gap)'
   } else if (floor > Math.min(baseline, reference) * 0.1) {
     row.verdict = 'not judged here (floor > 10%)'
+  } else if (spread > 2 * floor && Math.min(...deltas) < 0 && Math.max(...deltas) > 0) {
+    row.verdict = 'INCOMPLETE (too noisy)'
   } else if (diff <= floor) {
     row.verdict = 'ok'
   } else {
@@ -337,7 +339,7 @@ export function pairedRows(runs, scenarios, options, notes, incomplete) {
       }
       floors[key] = { floor: median(deltas.map(Math.abs)), baseline: median(values) }
       const normal = (options.writeFloors ? floors : calibration?.floors)?.[key]
-      judgePair(row, normal, baseline, diff, deltas, incomplete)
+      judgePair(row, normal, baseline, diff, deltas, floors[key].floor, incomplete)
     }
   }
   if (options.writeFloors) {

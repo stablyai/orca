@@ -346,9 +346,10 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
     outDir,
     extraEnv
   })
-  const stopMachine = mode && startMachineWatcher()
+  let stopMachine
   try {
     if (mode) {
+      stopMachine = startMachineWatcher()
       const owner = await page.evaluate(
         async () => (await window.api.app.desktopCoreOwner.getStatus()).appliedOwner
       )
@@ -419,11 +420,11 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
       )
     }
   } finally {
-    if (stopMachine) {
-      result.machine = stopMachine()
+    try {
+      result.machine = stopMachine?.()
+    } finally {
+      await close().finally(() => removeRunDir(runDir))
     }
-    await close()
-    removeRunDir(runDir)
   }
   return result
 }

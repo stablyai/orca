@@ -44,6 +44,8 @@ it('judges neighbouring pairs against complete, unrounded normal calibration', (
     expect(judge([2, 2, 2, 2], { floors, undriven: true })).toBe('INCOMPLETE')
     expect(judge([2, 2, 2, 2])).toBe('FAIL')
     expect(judge([2, 2, -1, 2])).toBe('INCOMPLETE')
+    expect(judge([-100, 1, 1, 100])).toBe('INCOMPLETE')
+    expect(judge([-0.5, 0.5, 0.2, -0.1])).toBe('PASS')
     expect(judge([1.39, 1.39, 1.39, 1.39])).toBe('PASS')
     expect(judge([1, 1, 1, Number.NaN])).toBe('INCOMPLETE')
     census.workspaces++
