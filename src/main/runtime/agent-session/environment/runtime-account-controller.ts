@@ -11,7 +11,6 @@ import type {
   ManagedDataAccountProvider,
   ManagedDataAccountsState
 } from '../../../../shared/agent-accounts/managed-account-types'
-import type { CodexResetCreditRejectedBeforeProviderReason } from '../../../codex-accounts/account-management/codex-account-service-types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type {
@@ -19,10 +18,7 @@ import type {
   HostAccountSignInProvider,
   HostAccountSignInStatus
 } from '../../../../shared/agent-accounts/host-account-sign-in-types'
-import type {
-  CodexRateLimitResetOutcome,
-  RuntimeTargetUsageProvider
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { RuntimeTargetUsageProvider } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { CodexResetCreditExpectedScope } from '../../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../../text-generation/execution/commit-message-agent-environment'
 import {
@@ -45,20 +41,10 @@ import {
   type RuntimeAccountsStreamSnapshot
 } from './runtime-account-snapshot'
 import type { ManagedAccountNameProvider } from '../../../../shared/agent-accounts/managed-account-display-names'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
 import { withCodexUsageRetry } from '../../../rate-limits/providers/codex/codex-usage-refresh-retry'
-
-export type CodexRateLimitResetRpcResult = {
-  scope: CodexResetCreditExpectedScope
-  snapshot: AccountsSnapshot
-} & (
-  | { outcome: CodexRateLimitResetOutcome }
-  | {
-      status: 'rejectedBeforeProvider'
-      retryDisposition: 'discardAttempt'
-      reason: CodexResetCreditRejectedBeforeProviderReason
-    }
-)
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 export class RuntimeAccountController {
   private services: RuntimeAccountServices | null = null
@@ -244,7 +230,12 @@ export class RuntimeAccountController {
       ...(options.answersAsk ? { answersAskFor: accountId } : {}),
       ...(options.answersAsk && options.answersAskId ? { answersAskId: options.answersAskId } : {})
     })
-    return runningSessions ? { ...after, runningSessions } : after
+    return runningSessions
+      ? ({ ...after, runningSessions } satisfies AddedReplyField<
+          ClaudeAccountSelectResult,
+          'runningSessions'
+        >)
+      : after
   }
 
   selectCodex(accountId: string | null): Promise<CodexRateLimitAccountsState> {
@@ -265,7 +256,7 @@ export class RuntimeAccountController {
   async consumeCodexResetCredit(
     idempotencyKey: string,
     expectedScope: CodexResetCreditExpectedScope
-  ): Promise<CodexRateLimitResetRpcResult> {
+  ): Promise<RpcResultByMethod['accounts.consumeCodexResetCredit']> {
     const { claudeAccounts, codexAccounts } = this.requireServices()
     const result = await codexAccounts.consumeRateLimitResetCredit(idempotencyKey, expectedScope)
     // A phone replaces its whole snapshot with this one, so it keeps the OpenCode and Devin profiles.
@@ -321,6 +312,16 @@ export class RuntimeAccountController {
     return this.requireServices().codexAccounts.removeAccount(accountId)
   }
 
+  renameAccount(
+    provider: 'claude',
+    id: string,
+    name: string | null
+  ): Promise<ClaudeRateLimitAccountsState>
+  renameAccount(
+    provider: 'codex',
+    id: string,
+    name: string | null
+  ): Promise<CodexRateLimitAccountsState>
   renameAccount(provider: ManagedAccountNameProvider, id: string, name: string | null) {
     const { claudeAccounts, codexAccounts } = this.requireServices()
     return provider === 'claude'

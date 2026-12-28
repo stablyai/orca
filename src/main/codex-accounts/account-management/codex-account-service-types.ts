@@ -7,11 +7,15 @@ import type {
   CodexRateLimitAccountsState,
   CodexManagedAccountSummary
 } from '../../../shared/agent-accounts/managed-account-types'
-import type { CodexResetCreditExpectedScope } from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
+import type {
+  CodexResetCreditExpectedScope,
+  CodexResetCreditRejectedBeforeProviderReason
+} from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type {
   CodexRateLimitResetOutcome,
   RateLimitState
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 export type CodexAccountAddTarget = {
   copyLink?: boolean
@@ -38,14 +42,6 @@ export type ManagedCodexHomeLocation = {
   wslDistro: string | null
   wslLinuxHomePath: string | null
 }
-
-export type CodexResetCreditRejectedBeforeProviderReason =
-  | 'targetChanged'
-  | 'accountChanged'
-  | 'accountRevisionChanged'
-  | 'accountRuntimeChanged'
-  | 'offerUnavailable'
-  | 'offerChanged'
 
 export type CodexResetCreditConsumedResult = {
   outcome: CodexRateLimitResetOutcome
@@ -75,7 +71,9 @@ export function toCodexManagedAccountSummary(
   return {
     id: account.id,
     email: account.email,
-    ...(displayName ? { displayName } : {}),
+    ...(displayName
+      ? ({ displayName } satisfies AddedReplyField<CodexManagedAccountSummary, 'displayName'>)
+      : {}),
     managedHomeRuntime: account.managedHomeRuntime ?? 'host',
     wslDistro: account.wslDistro ?? null,
     providerAccountId: account.providerAccountId ?? null,

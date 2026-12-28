@@ -12,6 +12,14 @@ export type CodexResetCreditExpectedScope = {
   offerRevision: string
 }
 
+export type CodexResetCreditRejectedBeforeProviderReason =
+  | 'targetChanged'
+  | 'accountChanged'
+  | 'accountRevisionChanged'
+  | 'accountRuntimeChanged'
+  | 'offerUnavailable'
+  | 'offerChanged'
+
 type BuildCodexResetCreditExpectedScopeOptions = {
   target: RateLimitRuntimeTarget
   account: Pick<

@@ -31,6 +31,7 @@ import {
 } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import { HostAccountLaunchEnvParams } from '../../../../../shared/agent-launch/startup/host-account-launch-env'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // Why 10s: well under the CLI's 60s request timeout even when several Codex homes probe slowly.
 const STALE_USAGE_WAIT_MS = 10_000
@@ -142,7 +143,10 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: BeginClaudeSignInParams,
-    handler: async (params, { runtime, clientKind }) => {
+    handler: async (
+      params,
+      { runtime, clientKind }
+    ): Promise<RpcResultByMethod['accounts.beginClaudeSignIn']> => {
       if (clientKind !== undefined) {
         throw new Error('Sign in on the Orca execution host.')
       }
@@ -154,7 +158,10 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: FinishClaudeSignInParams,
-    handler: async (params, { runtime, clientKind }) => {
+    handler: async (
+      params,
+      { runtime, clientKind }
+    ): Promise<RpcResultByMethod['accounts.finishClaudeSignIn']> => {
       if (clientKind !== undefined) {
         throw new Error('Sign in on the Orca execution host.')
       }
@@ -166,7 +173,10 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: FinishClaudeSignInParams,
-    handler: async (params, { runtime, clientKind }) => {
+    handler: async (
+      params,
+      { runtime, clientKind }
+    ): Promise<RpcResultByMethod['accounts.cancelClaudeSignIn']> => {
       if (clientKind !== undefined) {
         throw new Error('Sign in on the Orca execution host.')
       }
@@ -181,7 +191,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     // The desktop's accounts pane and project pickers target its active runtime, not a workspace's host.
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: ListAccountsParams,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['accounts.list']> => {
       // Refresh before replying: unfocused desktop polling and unopened account caches can leave mobile usage stale.
       if (params.refreshProvider) {
         await refreshExplicitProviderUsage(runtime.getUsageRateLimits(), params.refreshProvider)
@@ -203,7 +213,10 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: SelectClaudeAccountParams,
-    handler: async ({ accountId, ...options }, { runtime }) =>
+    handler: async (
+      { accountId, ...options },
+      { runtime }
+    ): Promise<RpcResultByMethod['accounts.selectClaude']> =>
       runtime.selectClaudeAccount(accountId, options)
   }),
   defineMethod({
@@ -211,7 +224,8 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: SelectAccountParams,
-    handler: async (params, { runtime }) => runtime.selectCodexAccount(params.accountId)
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['accounts.selectCodex']> =>
+      runtime.selectCodexAccount(params.accountId)
   }),
   defineMethod({
     // Use a distinct RPC: old hosts strip unknown target fields and could otherwise clear the host slot.
@@ -219,7 +233,10 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: SelectCodexAccountForTargetParams,
-    handler: async (params, { runtime }) =>
+    handler: async (
+      params,
+      { runtime }
+    ): Promise<RpcResultByMethod['accounts.selectCodexForTarget']> =>
       runtime.selectCodexAccountForTarget(params.accountId, params.target)
   }),
   defineMethod({
@@ -227,7 +244,10 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: ConsumeCodexResetCreditParams,
-    handler: async (params, { runtime }) =>
+    handler: async (
+      params,
+      { runtime }
+    ): Promise<RpcResultByMethod['accounts.consumeCodexResetCredit']> =>
       runtime.consumeCodexRateLimitResetCredit(params.idempotencyKey, params.expectedScope)
   }),
   CLAUDE_RESET_GRANT_METHOD,
@@ -236,14 +256,16 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: RemoveAccountParams,
-    handler: async (params, { runtime }) => runtime.removeClaudeAccount(params.accountId)
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['accounts.removeClaude']> =>
+      runtime.removeClaudeAccount(params.accountId)
   }),
   defineMethod({
     name: 'accounts.removeCodex',
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: RemoveAccountParams,
-    handler: async (params, { runtime }) => runtime.removeCodexAccount(params.accountId)
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['accounts.removeCodex']> =>
+      runtime.removeCodexAccount(params.accountId)
   }),
   ...ACCOUNT_RENAME_METHODS,
   defineMethod({
@@ -262,7 +284,10 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: AddCodexFromHomeParams,
-    handler: async (params, { runtime, clientKind }) => {
+    handler: async (
+      params,
+      { runtime, clientKind }
+    ): Promise<RpcResultByMethod['accounts.addCodexFromHome']> => {
       if (clientKind !== undefined) {
         throw new Error('Adding Codex accounts is only available on the Orca host runtime.')
       }
@@ -279,7 +304,10 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     // Adds or re-authenticates a Claude/Codex account on the Mac whose accounts.list the phone shows.
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: HostAccountSignInStartParams,
-    handler: async ({ provider, accountId }, ctx) =>
+    handler: async (
+      { provider, accountId },
+      ctx
+    ): Promise<RpcResultByMethod['accounts.hostSignInStart']> =>
       hostSignInFlows(ctx.runtime).start(signInOwner(ctx), provider, accountId)
   }),
   defineMethod({
@@ -287,7 +315,10 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: HostAccountSignInWaitParams,
-    handler: async ({ flowId, afterRevision }, ctx) =>
+    handler: async (
+      { flowId, afterRevision },
+      ctx
+    ): Promise<RpcResultByMethod['accounts.hostSignInWait']> =>
       hostSignInFlows(ctx.runtime).wait(signInOwner(ctx), flowId, afterRevision, ctx.signal)
   }),
   defineMethod({
@@ -295,7 +326,10 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: HostAccountSignInCodeParams,
-    handler: async ({ flowId, code }, ctx) =>
+    handler: async (
+      { flowId, code },
+      ctx
+    ): Promise<RpcResultByMethod['accounts.hostSignInSubmitCode']> =>
       hostSignInFlows(ctx.runtime).submitCode(signInOwner(ctx), flowId, code)
   }),
   defineMethod({
@@ -303,7 +337,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: HostAccountSignInFlowParams,
-    handler: async ({ flowId }, ctx) =>
+    handler: async ({ flowId }, ctx): Promise<RpcResultByMethod['accounts.hostSignInCancel']> =>
       hostSignInFlows(ctx.runtime).cancel(signInOwner(ctx), flowId)
   }),
   ACCOUNT_SUBSCRIPTION_METHOD,
