@@ -350,12 +350,16 @@ function buildRangesForWindow(
   return result
 }
 
-function textNodesMatch(a: readonly Text[], b: readonly Text[]): boolean {
-  if (a.length !== b.length) {
+function textNodesMatch(
+  cachedNodes: readonly Text[],
+  cachedEnds: readonly number[],
+  current: TextRunMap
+): boolean {
+  if (cachedNodes.length !== current.nodes.length) {
     return false
   }
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) {
+  for (let i = 0; i < cachedNodes.length; i += 1) {
+    if (cachedNodes[i] !== current.nodes[i] || cachedEnds[i] !== current.ends[i]) {
       return false
     }
   }
@@ -367,6 +371,7 @@ export type CachedCodeBlockWindow = {
   code: string
   index: HighlightedMarkdownCodeIndex
   textNodes: readonly Text[]
+  textNodeEnds: readonly number[]
   startLine: number
   endLine: number
   ranges: Map<number, StaticRange[]>
@@ -446,7 +451,9 @@ export function resolveVisibleCodeBlockWindow({
   )
 
   const canReuseRanges =
-    sameSource && cached !== undefined && textNodesMatch(cached.textNodes, textMap.nodes)
+    sameSource &&
+    cached !== undefined &&
+    textNodesMatch(cached.textNodes, cached.textNodeEnds, textMap)
   if (canReuseRanges) {
     const coveredStart = Math.max(0, visibleStart - LINE_WINDOW_HYSTERESIS)
     const coveredEnd = Math.min(index.lineCount, visibleEnd + LINE_WINDOW_HYSTERESIS)
@@ -479,6 +486,7 @@ export function resolveVisibleCodeBlockWindow({
       code,
       index,
       textNodes: textMap.nodes,
+      textNodeEnds: textMap.ends,
       startLine,
       endLine,
       ranges: buildRangesForWindow(textMap, index, startLine, endLine)

@@ -191,6 +191,7 @@ function createMarkdownCodeCssHighlightController({
   let attachedObservedEl: HTMLElement | null = null
   let resizeObserver: ResizeObserver | null = null
   let intersectionObserver: IntersectionObserver | null = null
+  const observedBlockEls = new Set<HTMLElement>()
   let wasmUnsubscribe: (() => void) | null = null
 
   const onViewportChange = (): void => {
@@ -207,6 +208,30 @@ function createMarkdownCodeCssHighlightController({
     resizeObserver = null
     intersectionObserver?.disconnect()
     intersectionObserver = null
+    observedBlockEls.clear()
+  }
+
+  const syncObservedBlocks = (blocks: readonly HighlightableCodeBlockTarget[]): void => {
+    if (!intersectionObserver) {
+      return
+    }
+    const nextEls = new Set<HTMLElement>()
+    for (let i = 0; i < blocks.length; i += 1) {
+      const el = blocks[i]!.element
+      if (el !== attachedObservedEl && el.isConnected) {
+        nextEls.add(el)
+        if (!observedBlockEls.has(el)) {
+          observedBlockEls.add(el)
+          intersectionObserver.observe(el)
+        }
+      }
+    }
+    for (const el of observedBlockEls) {
+      if (!nextEls.has(el)) {
+        observedBlockEls.delete(el)
+        intersectionObserver.unobserve(el)
+      }
+    }
   }
 
   const attachViewportListeners = (): void => {
@@ -231,13 +256,15 @@ function createMarkdownCodeCssHighlightController({
         resizeObserver.observe(nextObserved)
       }
     }
-    // Catch offscreen bodies moving into view without scroll (e.g. sibling notebook output collapsed).
-    if (typeof IntersectionObserver === 'function' && nextObserved) {
+    // Catch bodies or interior code blocks entering view without scroll (e.g. sibling collapse).
+    if (typeof IntersectionObserver === 'function') {
       intersectionObserver = new IntersectionObserver(onViewportChange, {
         root: nextRoot,
         rootMargin: `${CODE_VIEWPORT_OVERSCAN_PX}px 0px`
       })
-      intersectionObserver.observe(nextObserved)
+      if (nextObserved) {
+        intersectionObserver.observe(nextObserved)
+      }
     }
   }
 
@@ -252,6 +279,7 @@ function createMarkdownCodeCssHighlightController({
     }
     attachViewportListeners()
     const blocks = getBlocks()
+    syncObservedBlocks(blocks)
     if (blocks.length === 0) {
       if (lastActiveElements.size > 0) {
         lastActiveElements = new Set()
