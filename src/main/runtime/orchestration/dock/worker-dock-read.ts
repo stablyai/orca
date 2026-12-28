@@ -167,7 +167,8 @@ function readWorkerDockOnce(
         const live = ready ? activity?.get(identity.dispatchId) : undefined
         if (current) {
           // An exited worker's dispatch is still open, so it ages out like an unverifiable one.
-          const unverified = ready && workerDockReadyUnverified(activity, live)
+          // An accepted pause is expected to sit unloaded for days.
+          const unverified = ready && !paused && workerDockReadyUnverified(activity, live)
           const window = unverified
             ? WORKER_DOCK_UNVERIFIED_READY_MS
             : row.lifecycleState === 'start_unknown' || row.lifecycleState === 'stop_unknown'

@@ -133,4 +133,24 @@ describe('worker dock activity verdict', () => {
       ['idle', true]
     ])
   })
+
+  it('keeps an accepted pause listed after its idle process was unloaded a day ago', () => {
+    const id = readyStructuredWorker('structworker_old_pause', 'session-old-pause')
+    sessions.set('structworker_old_pause', { status: 'exited', evictedIdle: true })
+    markPersistentWorker(db, id)
+    db.db
+      .prepare(
+        `INSERT OR REPLACE INTO worker_presence (dispatch_id, presence, generation) VALUES (?, 'resting', 2)`
+      )
+      .run(id)
+    recordPersistentWorkerPause(db, id, 2, 'rest')
+    db.db
+      .prepare('UPDATE worker_dock_facts SET changed_at = ? WHERE dispatch_id = ?')
+      .run(Date.now() - WORKER_DOCK_UNVERIFIED_READY_MS - 60_000, id)
+
+    refreshWorkerDockActivity(db, party, runtime)
+    const dock = readWorkerDock(db, { party, direction: 'around', currentOnly: true })
+
+    expect(dock.identities.map((row) => [row.dispatchId, row.paused])).toEqual([[id, true]])
+  })
 })
