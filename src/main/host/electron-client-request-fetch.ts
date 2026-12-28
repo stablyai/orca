@@ -1,5 +1,5 @@
 import { Readable, Writable } from 'node:stream'
-import { net, type Session } from 'electron'
+import type { Net, Session } from 'electron'
 import { answerProxyLoginOnce } from '../network/electron-proxy-credentials'
 import { NULL_BODY_STATUSES, toWebBody } from '../network/readable-web-body'
 import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
@@ -37,9 +37,11 @@ function buildElectronResponseHeaders(
 /** Mirror Electron net.fetch with proxy login and manual-redirect support; net.fetch cancels both. */
 export function fetchWithElectronClientRequest(
   request: Request,
-  proxySession: Session,
+  net: Pick<Net, 'request'>,
+  proxySession?: Session,
   // Why: Bun's Request drops init.credentials (always 'include'), so callers pass the mode explicitly.
-  credentialsMode?: RequestCredentials
+  credentialsMode?: RequestCredentials,
+  maxBytes?: number
 ): Promise<Response> {
   const { signal } = request
   if (signal.aborted) {
@@ -50,7 +52,7 @@ export function fetchWithElectronClientRequest(
     const origin = request.headers.get('origin') ?? undefined
     const effectiveCredentials = credentialsMode ?? request.credentials
     const native = net.request({
-      session: proxySession,
+      ...(proxySession ? { session: proxySession } : {}),
       method: request.method,
       url: request.url,
       origin,
@@ -75,7 +77,9 @@ export function fetchWithElectronClientRequest(
       native.abort()
     }
     signal.addEventListener('abort', onPreResponseAbort, { once: true })
-    answerProxyLoginOnce(native, proxySession)
+    if (proxySession) {
+      answerProxyLoginOnce(native, proxySession)
+    }
     if (request.redirect === 'manual') {
       native.on('redirect', (statusCode, _method, redirectUrl, responseHeaders) => {
         try {
@@ -99,7 +103,7 @@ export function fetchWithElectronClientRequest(
       try {
         const headers = buildElectronResponseHeaders(response.headers)
         const bodyless = NULL_BODY_STATUSES.has(response.statusCode) || request.method === 'HEAD'
-        const body = bodyless ? null : toWebBody(response, () => native.abort())
+        const body = bodyless ? null : toWebBody(response, () => native.abort(), maxBytes)
         const webResponse = new Response(body, {
           headers,
           status: response.statusCode,

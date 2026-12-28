@@ -73,6 +73,7 @@ const state = await vi.hoisted(async () => {
 })
 
 vi.mock('electron', () => ({
+  session: { defaultSession: {} },
   app: Object.assign(state.appEmitter, {
     getVersion: () => '1.0.0',
     getPath: () => '/tmp/orca-test-userdata',

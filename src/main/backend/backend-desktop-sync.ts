@@ -1,3 +1,10 @@
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
+import { API_RESPONSE_MAX_BYTES } from '#shared/network/fetch-response-body'
+import { fetchWithElectronClientRequest } from '../host/electron-client-request-fetch'
+import { getMainHttpClient } from '../network/http-client'
+import { setRateLimitHttpClient } from '../rate-limits/rate-limit-http-client'
+
 import { BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL } from '#shared/backend/backend-control-lane'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import {
@@ -25,24 +32,8 @@ export function installBackendDesktopSync(
     const effective = windowSettings(store.getSettings())
     void notifyHost({ op: 'settingsSnapshot', settings: { ...effective } })
   }
-  const initial = store.getSettings()
-  // Main's Chromium session runs relayed integration HTTP but starts from default settings in this mode.
-  void notifyHost({
-    op: 'proxySettings',
-    httpProxyUrl: initial.httpProxyUrl,
-    httpProxyBypassRules: initial.httpProxyBypassRules
-  })
   pushSettings()
-  const unsubscribeSettings = store.onSettingsChanged?.((updates, next) => {
-    if ('httpProxyUrl' in updates || 'httpProxyBypassRules' in updates) {
-      void notifyHost({
-        op: 'proxySettings',
-        httpProxyUrl: next.httpProxyUrl,
-        httpProxyBypassRules: next.httpProxyBypassRules
-      })
-    }
-    pushSettings()
-  })
+  const unsubscribeSettings = store.onSettingsChanged?.(pushSettings)
   const checkpoints = createRendererShutdownCheckpointService(
     store,
     (session) => runtime.parts.resume.quitResumeRecordsFor(session),
@@ -70,5 +61,76 @@ export function installBackendDesktopSync(
   return () => {
     unsubscribeSettings?.()
     registrar.removeHandler?.(BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL)
+  }
+}
+
+/** Publish the saved policy before services start and wait for the latest edit before dispatch. */
+export function installBackendHttpClient(
+  store: Store,
+  callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>,
+  request: Electron.Net['request'] | undefined,
+  lifetime: AbortSignal
+): () => void {
+  const apply = ({ httpProxyUrl, httpProxyBypassRules }: NetworkProxySettings) =>
+    callHost({ op: 'proxySettings', httpProxyUrl, httpProxyBypassRules }).then(
+      (result) => result === true,
+      () => false
+    )
+  let applied = apply(store.getSettings())
+  const unsubscribe = store.onSettingsChanged((updates, next) => {
+    if ('httpProxyUrl' in updates || 'httpProxyBypassRules' in updates) {
+      applied = apply(next)
+    }
+  })
+  if (request) {
+    setRateLimitHttpClient({
+      appliesConfiguredProxy: true,
+      // An account-specific proxy still needs its own route, outside the shared session.
+      fetchThroughProxy: getMainHttpClient().fetchThroughProxy,
+      proxySession: () => null,
+      async fetch(url, init) {
+        const { beforeSend, ...options } = init ?? {}
+        const signal = options.signal ? AbortSignal.any([options.signal, lifetime]) : lifetime
+        let retried = false
+        let observed: Promise<boolean>
+        let ready: boolean
+        do {
+          observed = applied
+          ready = await waitForPromiseWithSignal(observed, signal)
+          if (!ready && applied === observed && !retried) {
+            retried = true
+            applied = apply(store.getSettings())
+          }
+        } while (observed !== applied)
+        signal.throwIfAborted()
+        if (!ready) {
+          throw new Error(
+            'Orca could not apply the saved network proxy. Try again after it reconnects.'
+          )
+        }
+        if (!/^https?:$/i.test(new URL(url).protocol)) {
+          throw new TypeError('Only HTTP and HTTPS requests are supported')
+        }
+        const input = new Request(url, {
+          ...options,
+          signal,
+          credentials: 'omit',
+          cache: 'no-store'
+        })
+        input.headers.delete('cookie')
+        beforeSend?.()
+        return fetchWithElectronClientRequest(
+          input,
+          { request },
+          undefined,
+          'omit',
+          API_RESPONSE_MAX_BYTES
+        )
+      }
+    })
+  }
+  return () => {
+    unsubscribe()
+    setRateLimitHttpClient(undefined)
   }
 }

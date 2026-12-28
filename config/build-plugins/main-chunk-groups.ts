@@ -133,6 +133,10 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       const entryShareCount = new Map<string, number>()
       const nonDaemonIds = new Set<string>()
       for (const [name, entryId] of entryIdByName) {
+        // The Electron wrapper and backend-entry run together, never as separate consumers.
+        if (name === 'electron-backend-entry') {
+          continue
+        }
         const daemon = isDaemonHostEntry(name)
         for (const id of collectReachableModules([entryId], getModuleInfo, true)) {
           entryShareCount.set(id, (entryShareCount.get(id) ?? 0) + 1)
