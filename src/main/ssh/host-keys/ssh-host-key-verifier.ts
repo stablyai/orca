@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto'
 import {
   formatHostKeyFingerprint,
+  knownHostsKeyTypesForEndpoint,
   matchKnownHosts,
   readHostKeyType,
   type KnownHostsEntry,
@@ -87,23 +88,11 @@ export function orderServerHostKeyAlgorithms(
   storedKeyTypes: readonly string[] = [],
   isHostKeyAlias = false
 ): string[] | undefined {
-  const known = new Set<string>(storedKeyTypes)
-  for (const entry of entries) {
-    if (entry.marker === 'revoked') {
-      continue
-    }
-    // Reuse the matcher's own host logic rather than re-implementing pattern/hash matching here.
-    const outcome = matchKnownHosts([entry], {
-      host,
-      port,
-      keyType: entry.keyType,
-      key: entry.key,
-      isHostKeyAlias
-    })
-    if (outcome === 'match') {
-      known.add(entry.keyType)
-    }
-  }
+  // Query pass-0 known_hosts entries only (matching OpenSSH order_hostkeyalgs) so bare port-22 keys do not outrank a non-default port's known key type.
+  const known = new Set<string>([
+    ...storedKeyTypes,
+    ...knownHostsKeyTypesForEndpoint(entries, host, port, isHostKeyAlias)
+  ])
   if (known.size === 0) {
     return undefined
   }

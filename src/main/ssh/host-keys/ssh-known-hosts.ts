@@ -179,6 +179,10 @@ function entryMatchesCandidate(entry: KnownHostsEntry, candidate: string): boole
   return entry.patterns.some((pattern) => patternMatches(pattern, candidate))
 }
 
+function entryMatchesAnyCandidate(entry: KnownHostsEntry, candidates: readonly string[]): boolean {
+  return candidates.some((candidate) => entryMatchesCandidate(entry, candidate))
+}
+
 /** Try port-qualified then bare host; any plain first-pass entry decides. HostKeyAlias skips port qualification entirely, as measured against OpenSSH10.2p1. */
 export function hostCandidatePasses(
   host: string,
@@ -187,6 +191,35 @@ export function hostCandidatePasses(
 ): string[][] {
   const lower = host.toLowerCase()
   return port === 22 || isHostKeyAlias ? [[lower]] : [[`[${lower}]:${port}`], [lower]]
+}
+
+/** Key types from non-revoked plain entries matching pass 0 only, matching OpenSSH order_hostkeyalgs so bare port-22 entries cannot pollute non-default ports. */
+export function knownHostsKeyTypesForEndpoint(
+  entries: readonly KnownHostsEntry[],
+  host: string,
+  port: number,
+  isHostKeyAlias = false
+): string[] {
+  const passes = hostCandidatePasses(host, port, isHostKeyAlias)
+  const primaryCandidates = passes[0] ?? []
+  const revokedKeys = entries
+    .filter(
+      (entry) =>
+        entry.marker === 'revoked' &&
+        passes.some((candidates) => entryMatchesAnyCandidate(entry, candidates))
+    )
+    .map((entry) => entry.key)
+  const keyTypes = new Set<string>()
+  for (const entry of entries) {
+    if (entry.marker || !entryMatchesAnyCandidate(entry, primaryCandidates)) {
+      continue
+    }
+    if (revokedKeys.some((revokedKey) => revokedKey.equals(entry.key))) {
+      continue
+    }
+    keyTypes.add(entry.keyType)
+  }
+  return [...keyTypes]
 }
 
 export type KnownHostsQuery = {
@@ -204,15 +237,13 @@ export function matchKnownHosts(
   query: KnownHostsQuery
 ): KnownHostsOutcome {
   const passes = hostCandidatePasses(query.host, query.port, query.isHostKeyAlias)
-  const matchesHost = (entry: KnownHostsEntry, candidates: string[]): boolean =>
-    candidates.some((candidate) => entryMatchesCandidate(entry, candidate))
 
   // Revocation resolves first, across every pass, so the verdict cannot depend on line order.
   for (const candidates of passes) {
     for (const entry of entries) {
       if (
         entry.marker === 'revoked' &&
-        matchesHost(entry, candidates) &&
+        entryMatchesAnyCandidate(entry, candidates) &&
         entry.key.equals(query.key)
       ) {
         return 'revoked'
@@ -230,7 +261,7 @@ export function matchKnownHosts(
     let sawPlainEntryForHost = false
 
     for (const entry of entries) {
-      if (entry.marker === 'revoked' || !matchesHost(entry, candidates)) {
+      if (entry.marker === 'revoked' || !entryMatchesAnyCandidate(entry, candidates)) {
         continue
       }
       if (entry.marker === 'cert-authority') {
