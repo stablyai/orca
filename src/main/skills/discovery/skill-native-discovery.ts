@@ -152,6 +152,7 @@ async function scanRoot(
       const skill = {
         id: stablePathId(canonicalSkillFilePath),
         name: summary.name ?? basename(directoryPath),
+        ...(summary.name && !summary.nameFromHeading ? {} : { unnamed: true as const }),
         ...(summary.bundledName ? { bundledName: summary.bundledName } : {}),
         description: summary.description,
         // Copy shared root tags before merges so siblings cannot mutate one another.

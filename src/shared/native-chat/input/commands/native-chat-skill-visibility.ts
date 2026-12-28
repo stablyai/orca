@@ -6,7 +6,7 @@ import {
   readsSkillSource,
   type NativeChatAgentProfile
 } from './native-chat-agent-profiles'
-import { isTokenSafe } from '../composer/native-chat-reported-skill'
+import { isTokenSafe, skillDirectoryName } from '../composer/native-chat-reported-skill'
 import { classifyPickerCommands } from '../composer/native-chat-picker-items'
 import {
   sessionReportedSkills,
@@ -54,15 +54,23 @@ export function nativeChatSkillsForAgent(
 ): DiscoveredSkill[] {
   const profile = getNativeChatAgentProfile(agent)
   const visible = result.skills.filter((skill) => isNativeChatSkillForAgent(agent, skill, result))
-  if (!profile?.skillIdFromDirectory) {
+  if (!profile) {
     return visible
   }
   return visible.map((skill) => {
+    // Plugin skills already go by their folder.
+    const usesFolder = !skill.pluginName && (skill.unnamed === true || !isTokenSafe(skill.name))
+    if (!profile.skillIdFromDirectory && !usesFolder) {
+      return skill
+    }
     const ids = (skill.skillFolders ?? [])
       .filter(
         ({ rootPath, name }) => isTokenSafe(name) && readsRoot(profile, rootPath, skill, result)
       )
       .map(({ name }) => name)
+    if (usesFolder && ids.length === 0) {
+      ids.push(skillDirectoryName(skill))
+    }
     // Keep the name when it is a real ID too, or when an older host sent no folders.
     return ids.length === 0 || ids.includes(skill.name)
       ? skill
