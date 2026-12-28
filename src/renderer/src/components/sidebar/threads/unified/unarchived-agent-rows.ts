@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import {
   archivedForWorktree,
@@ -7,10 +8,17 @@ import {
   useUnifiedThreads
 } from './unified-threads-store'
 
+const NONE: ReadonlySet<string> = new Set()
+
 export function useArchivedPanes(worktreeId: string): ReadonlySet<string> {
-  return useAppViewExternalStore(subscribeArchivedPanes, () =>
+  const unified = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalUnifiedSidebar === true
+  )
+  const archived = useAppViewExternalStore(subscribeArchivedPanes, () =>
     archivedForWorktree(useUnifiedThreads.getState(), worktreeId)
   )
+  return unified ? archived : NONE
 }
 
 /** The same array while nothing in it is archived. */

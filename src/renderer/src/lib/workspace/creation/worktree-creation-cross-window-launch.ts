@@ -67,6 +67,7 @@ function buildRecoverablePrompt(
   )
 }
 
+/** False when the owner window did not take the launch. */
 export async function dispatchWorktreeCreationInOwnerWindow(args: {
   readonly creationId: string
   readonly request: WorktreeCreationRequest
@@ -76,7 +77,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   readonly defaultTabs?: WorktreeDefaultTabsLaunch
   readonly structuredLaunch: boolean
   readonly creationHostId?: ExecutionHostId
-}): Promise<void> {
+}): Promise<boolean> {
   const {
     creationId,
     request,
@@ -99,7 +100,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
     (structuredLaunch && agent !== null) ||
     (!structuredLaunch && (agent !== null || hasExplicitTerminalWork))
   )) {
-    return
+    return true
   }
 
   const initialPending = useAppStore.getState().pendingWorktreeCreations[creationId]
@@ -131,7 +132,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       }
     })
     if (!prepared.ok) {
-      return
+      return false
     }
   }
 
@@ -141,7 +142,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   const frozen = state.pendingWorktreeCreations[creationId]
   const pending = usesPendingNativeChat ? batchPendingChatMessages(frozen) : frozen
   if (usesPendingNativeChat && !pending) {
-    return
+    return false
   }
   const effectiveRequest = structuredLaunch
     ? projectPendingStructuredWorktreeRequest(pending, request)
@@ -222,7 +223,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       ? effectiveRequest.startup.command
       : undefined
 
-  await dispatchCreatedWorkspaceAgentLaunch({
+  const launched = await dispatchCreatedWorkspaceAgentLaunch({
     requestId: creationId,
     target,
     recoverablePrompt,
@@ -271,4 +272,5 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       ...(isPairedHost ? { isPairedHost: true } : {})
     }
   })
+  return launched.ok
 }

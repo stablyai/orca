@@ -17,7 +17,7 @@ export function canReopenThread(saved: SavedThread): boolean {
   )
 }
 
-/** Whether the thread's terminal runs something besides its agent, which closing would kill for good. */
+/** Whether the thread's terminal runs, or may run, something besides its agent, which closing would kill for good. */
 export async function runsOtherWork({ paneKey }: SidebarThread): Promise<boolean> {
   const pane = parsePaneKey(paneKey)
   const { terminalLayoutsByTabId, agentStatusByPaneKey } = useAppStore.getState()
@@ -33,9 +33,8 @@ export async function runsOtherWork({ paneKey }: SidebarThread): Promise<boolean
   const process = probe.foregroundProcess
   return (
     agentLeft ||
-    (process !== undefined &&
-      !recognizeAgentProcess(process) &&
-      !isAgentForegroundWrapperProcess(process))
+    process === undefined ||
+    (!recognizeAgentProcess(process) && !isAgentForegroundWrapperProcess(process))
   )
 }
 

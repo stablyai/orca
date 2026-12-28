@@ -54,7 +54,9 @@ export function openCreatedFolderWorkspace({
       target: { worktreeId: folderWorkspaceKey(workspace.id) },
       beforeOpen: () => revealWorkspace() !== false
     })
-    return chatPlan.prompt ? agentLaunchPromptArrived(started) : true
+    return chatPlan.prompt || chatPlan.promptAttachments?.length
+      ? agentLaunchPromptArrived(started)
+      : true
   }
   const activation = revealWorkspace()
   if (launch) {

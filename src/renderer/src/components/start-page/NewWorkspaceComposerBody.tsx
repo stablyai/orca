@@ -23,7 +23,7 @@ import {
 import { useAppStore } from '@/store/index'
 import {
   AgentSettingsDialog,
-  HostedAddRepoDialog
+  ComposerAddProjectDialog
 } from '../new-workspace/composer/composer-lazy-dialogs'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWorkspaceComposerCard'
@@ -77,7 +77,10 @@ function useComposerLaunch(
     submitQuick,
     createDisabled: formDisabled,
     parentBranchPrefill,
-    prompt
+    prompt,
+    nameInputRef,
+    selectAddedProjectRepo,
+    selectAddedProjectGroup
   } = composer
   const [openedInProject] = useState(() =>
     Boolean(
@@ -133,9 +136,23 @@ function useComposerLaunch(
     isInFront
   })
   const { startsThread, terminalCommand, readCreateOptions } = page
+  const addProject = useComposerHostedAddProject({
+    nameInputRef,
+    selectAddedProjectRepo: useLatestHandler((repoId) => {
+      noProject.choose(false)
+      selectAddedProjectRepo(repoId)
+    }),
+    selectAddedProjectGroup: useLatestHandler((groupId) => {
+      noProject.choose(false)
+      return selectAddedProjectGroup(groupId)
+    })
+  })
+  const [folder, setFolder] = useState<Record<string, unknown> | null>(null)
+  const addingProject = addProject.addProjectOpen || folder !== null
   const createDisabled =
     (startsThread ? page.startDisabled : formDisabled) ||
-    (!page.talksToContact && !launchSelection.ready)
+    (!page.talksToContact && !launchSelection.ready) ||
+    addingProject
 
   const createNow = useCallback(async (): Promise<void> => {
     // A preset edit can start while Create waits for emoji shortcodes.
@@ -191,7 +208,7 @@ function useComposerLaunch(
   )
   const busy = cardProps.creating || page.handingOver || submission.waiting
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange])
-  return { noProject, agent, typed, page, submission }
+  return { agent, typed, page, submission, addProject, addingProject, folder, setFolder }
 }
 
 /** The create form, in its dialog or, with the Unified sidebar on, as the start page. */
@@ -223,13 +240,13 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
     ...(modalData.telemetrySource ? { telemetrySource: modalData.telemetrySource } : {}),
     enableIssueAutomation: modalData.enableIssueAutomation === true
   })
-  const { cardProps, composerRef, nameInputRef, selectAddedProjectRepo, selectAddedProjectGroup } =
-    composer
+  const { cardProps, composerRef, nameInputRef } = composer
   // Layer agent settings over the composer so edits retain the typed workspace/repo selection.
   const [agentSettingsOpen, setAgentSettingsOpen] = useState(false)
   const agentSettingsMounted = useLatchedOpen(agentSettingsOpen)
   const agentSettingsInvoker = useRef<HTMLButtonElement | null>(null)
-  const { noProject, agent, typed, page, submission } = useComposerLaunch(props, composer)
+  const { agent, typed, page, submission, addProject, addingProject, folder, setFolder } =
+    useComposerLaunch(props, composer)
   // Placement depends on the form. Re-render before committing any workspace effects.
   if (preparingWorkspace !== !page.startsThread) {
     setPreparingWorkspace(!page.startsThread)
@@ -245,17 +262,13 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
     handleQuickAgentChange,
     agentSurfaceRows
   } = agent
-  const addProject = useComposerHostedAddProject({
-    nameInputRef,
-    selectAddedProjectRepo: (repoId) => {
-      noProject.choose(false)
-      selectAddedProjectRepo(repoId)
-    },
-    selectAddedProjectGroup: (groupId) => {
-      noProject.choose(false)
-      return selectAddedProjectGroup(groupId)
+  const replacePendingAdd =
+    <T extends unknown[]>(select: (...args: T) => void) =>
+    (...args: T) => {
+      addProject.addProjectController.onOpenChange(false)
+      setFolder(null)
+      select(...args)
     }
-  })
   const isFolderWorkspaceTarget =
     cardProps.projectOptions.find((option) => option.id === cardProps.selectedProjectId)?.kind ===
     'project-group'
@@ -266,8 +279,7 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
       : t('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace')
 
   // Let Radix own Escape for the topmost layer. This dialog auto-focuses input, so page-style blur-first handling swallowed its first Escape.
-  const nestedDialogOpen =
-    agentSettingsOpen || addProject.addProjectOpen || addProject.nestedDialogCount > 0
+  const nestedDialogOpen = agentSettingsOpen || addingProject || addProject.nestedDialogCount > 0
   const submitPage = useLatestHandler(() => {
     if (!page.submitTask()) {
       handleCreate()
@@ -330,7 +342,12 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
         startPage={page.composerProps && { ...page.composerProps, Composer: StartPageComposer }}
-        onProjectChange={renderPage ? page.onProjectChange : cardProps.onProjectChange}
+        onRepoChange={replacePendingAdd(cardProps.onRepoChange)}
+        onProjectChange={replacePendingAdd(
+          renderPage ? page.onProjectChange : cardProps.onProjectChange
+        )}
+        onProjectHostSetupChange={replacePendingAdd(cardProps.onProjectHostSetupChange)}
+        onEphemeralVmRecipeChange={replacePendingAdd(cardProps.onEphemeralVmRecipeChange)}
         pendingEmojiShortcodes={pendingEmojiShortcodes}
         projectLocked={modalData.lockProject === true}
         // Chips list offered agents, keeping a pick whose chat is still being learned.
@@ -343,9 +360,9 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
           setAgentSettingsOpen(true)
         }}
         onCreate={handleCreate}
-        onAddProjectOverride={addProject.handleOpenAddProject}
-        onAddProjectEntryRequest={addProject.handleOpenAddProjectEntryRequest}
-        onNestedDialogOpenChange={addProject.handleNestedDialogOpenChange}
+        onAddProjectOverride={replacePendingAdd(addProject.handleOpenAddProject)}
+        onAddProjectEntryRequest={replacePendingAdd(addProject.handleOpenAddProjectEntryRequest)}
+        onNestedDialogOpenChange={replacePendingAdd(addProject.handleNestedDialogOpenChange)}
         onManageProjects={handleManageProjects}
         onManageHosts={handleManageHosts}
       />
@@ -365,7 +382,12 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
       ) : null}
       {addProject.addProjectMounted ? (
         <Suspense fallback={null}>
-          <HostedAddRepoDialog hosted={addProject.addProjectController} />
+          <ComposerAddProjectDialog
+            key={addProject.addProjectController.entryRequest?.id}
+            hosted={addProject.addProjectController}
+            folder={folder}
+            onFolderChange={setFolder}
+          />
         </Suspense>
       ) : null}
     </>

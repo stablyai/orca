@@ -39,6 +39,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     selectedRepoProjectId,
     selectedRepoRequiresConnection,
     selectedTargetNeedsVisibleHost,
+    restoringEphemeralVmRecipe,
     selectedRepoSshStatus,
     setSelectedEphemeralVmRecipeId
   } = groups.runtimeTargetSelection
@@ -113,7 +114,9 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     selectedTargetNeedsVisibleHost,
     sparseError: sparseCheckout.error
   })
-  const createDisabled = isProjectGroupTarget ? folderCreateDisabled : repoCreateDisabled
+  const createDisabled = isProjectGroupTarget
+    ? folderCreateDisabled
+    : repoCreateDisabled || restoringEphemeralVmRecipe
   const cardProps: ComposerCardSourceProps & ComposerCardActionProps = {
     eligibleRepos: isProjectGroupTarget
       ? folderSourceRepos

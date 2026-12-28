@@ -27,11 +27,14 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   setSelectedRecipeId: (recipeId: string | null) => void
   /** Asked for, but the list to pick it from has not been read. */
   unlistedRecipeId: string | null
+  /** A draft's recipe is still being looked up; creating now would run without it. */
+  restoringRecipe: boolean
   error: string | null
 } {
   const [recipes, setRecipes] = useState<OrcaVmRecipe[]>([])
   const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null)
   const [listed, setListed] = useState(false)
+  const [settled, setSettled] = useState(false)
   const [initialRepoId, setInitialRepoId] = useState<string | null>(() => args.repoId)
   if (initialRepoId === null && args.repoId !== null) {
     setInitialRepoId(args.repoId)
@@ -61,6 +64,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
         setRecipes([])
         setSelectedRecipeId(null)
         setListed(false)
+        setSettled(false)
         setErrors([])
       }
       if (!canLoad || !args.repoId) {
@@ -75,6 +79,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           const nextRecipes = result.recipes ?? []
           setRecipes(nextRecipes)
           setListed(result.status !== 'error')
+          setSettled(true)
           setSelectedRecipeId((current) => {
             if (resetSelection) {
               return args.initialRecipeId &&
@@ -111,6 +116,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           setRecipes([])
           setSelectedRecipeId(null)
           setErrors([{ error: errorMessage(cause) }])
+          setSettled(true)
         })
     },
     [args.initialRecipeId, args.repoId, args.restoresInitialRecipeOnce, canLoad, initialRepoId]
@@ -136,14 +142,16 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
 
   useUiLanguageRevision(canLoad && errors.length > 0)
   const error = errors.map(ephemeralVmErrorText).filter(Boolean).join('\n') || null
+  const unlistedRecipeId =
+    !listed && canLoad && args.repoId === initialRepoId && !userChangedSelection
+      ? (args.initialRecipeId ?? null)
+      : null
   return {
     recipes,
     selectedRecipeId,
     setSelectedRecipeId: handleSelectRecipeId,
-    unlistedRecipeId:
-      !listed && canLoad && args.repoId === initialRepoId && !userChangedSelection
-        ? (args.initialRecipeId ?? null)
-        : null,
+    unlistedRecipeId,
+    restoringRecipe: args.restoresInitialRecipeOnce && unlistedRecipeId !== null && !settled,
     error
   }
 }

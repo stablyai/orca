@@ -259,6 +259,7 @@ export function useComposerRuntimeTargetSelection(
     selectedRecipeId: selectedEphemeralVmRecipeId,
     setSelectedRecipeId: setSelectedEphemeralVmRecipeId,
     unlistedRecipeId: unlistedEphemeralVmRecipeId,
+    restoringRecipe: restoringEphemeralVmRecipe,
     error: ephemeralVmRecipeError
   } = useEphemeralVmRecipeOptions({
     // Placement must not gate this: turning it off drops the user's pick.
@@ -332,6 +333,7 @@ export function useComposerRuntimeTargetSelection(
     ephemeralVmRecipes,
     selectedEphemeralVmRecipeId,
     unlistedEphemeralVmRecipeId,
+    restoringEphemeralVmRecipe,
     setSelectedEphemeralVmRecipeId,
     ephemeralVmRecipeError,
     selectedRepoConnectionId,
