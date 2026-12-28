@@ -48,6 +48,18 @@ it('replaces only changed lines, keeping marks on unchanged lines below and one 
   expect(model.getValue()).toBe('one\r\ntwo\r\nthree\r\nkeep\r\nend')
 })
 
+it('keeps typed text on its line when lines are added to the file above and below it', () => {
+  const { model, editorInstance } = createEditor('one\ntwo\nthree')
+  editorInstance.setPosition({ lineNumber: 3, column: 'three'.length + 1 })
+
+  syncContentUpdate(editorInstance, 'new\none\ntwo\nthree')
+  editorInstance.trigger('keyboard', 'type', { text: ' is' })
+  syncContentUpdate(editorInstance, 'new\none\ntwo\nthree is\nend')
+  editorInstance.trigger('keyboard', 'type', { text: ' mine' })
+
+  expect(model.getValue()).toBe('new\none\ntwo\nthree is mine\nend')
+})
+
 it.each([
   { name: 'LF over CRLF', model: 'one\r\ntwo\r\n', disk: 'one\nTWO\n', eol: '\n' },
   { name: 'CRLF over LF', model: 'one\ntwo\n', disk: 'one\r\nTWO\r\n', eol: '\r\n' },
