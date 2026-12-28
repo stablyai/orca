@@ -1,0 +1,43 @@
+# SCRATCH, never merged: the Mac rounds of scratch-bun-mac-stuck2.yml, with the Apple builds that run stored. Its Intel build of v1.4.325 failed on an upload fault, so these are Apple only.
+name: scratch stuck chat follow-up on Macs
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-measure2]
+    paths: [.github/workflows/scratch-bun-mac-stuck3.yml]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', BUILDS: '52321159493' }
+jobs:
+  turn-mac:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/perf }
+      - run: bash lab/perf/turn.sh
+        env: { GH_TOKEN: '${{ github.token }}', NEED: '2' }
+  mac:
+    needs: turn-mac
+    strategy: { fail-fast: false, matrix: { n: [1, 2] } }
+    runs-on: macos-15
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with: { name: 'stuck-v1.4.324-macOS-ARM64', path: '${{ runner.temp }}/v324', run-id: '${{ env.BUILDS }}', github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: 'stuck-v1.4.325-macOS-ARM64', path: '${{ runner.temp }}/v325', run-id: '${{ env.BUILDS }}', github-token: '${{ github.token }}' }
+      - name: Rounds
+        env: { STOP_AFTER_MIN: '120' }
+        run: |
+          set -euo pipefail
+          mkdir -p ~/lab; mv "$RUNNER_TEMP/v324" "$RUNNER_TEMP/v325" ~/lab/; bash lab/stuck/slots.sh "$HOME/lab"; uname -a; node -p 'os.cpus().length+" cores, "+os.cpus()[0].model'
+          for v in v324 v325; do echo "FACT $v process helper files: $(find ~/lab/slots/$v -name orca-process-query | wc -l), pty.node files: $(find ~/lab/slots/$v -name pty.node | wc -l)"; done
+          cd ~/lab && node perf.mjs make:60,makeload:60 result.jsonl a324,b324,a325,b325; grep '"err":' result.jsonl | cut -c1-400 || true
+      - name: Which process reader each server used
+        if: always()
+        run: for a in a324 b324 a325 b325; do echo "FACT $a $(grep -rhoE 'orca-process-query unavailable[^"]{0,120}' ~/lab/runs/perf/$a 2>/dev/null | sort | uniq -c | head -5)"; done
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'stuck3-mac-${{ matrix.n }}', path: ~/lab/result.jsonl, retention-days: 30 }
