@@ -5,7 +5,10 @@ import {
   type MobileReturnedMessageBlocks
 } from '../delivery/mobile-native-chat-message-hand-back'
 import { readMobileNativeChatDraftInputs } from './mobile-native-chat-draft-inputs'
-import { flushMobileNativeChatDraftSave } from './mobile-native-chat-draft-persistence'
+import {
+  flushMobileNativeChatDraftSave,
+  loadMobileNativeChatDrafts
+} from './mobile-native-chat-draft-persistence'
 import {
   readMobileNativeChatDraftText,
   setMobileNativeChatDraftText
@@ -23,7 +26,7 @@ export type MobileCreatedSessionMessageDraft = {
 
 const queuedSessionDrafts = new Map<string, MobileCreatedSessionMessageDraft>()
 
-/** Prefills a newly created structured chat's composer without overwriting text the user already typed. False when that text stayed instead. */
+/** Prefills a newly created structured chat's composer without overwriting text the user already typed. False unless that exact text persisted. */
 export async function seedMobileCreatedChatDraft(
   hostId: string | undefined,
   worktreeId: string,
@@ -38,10 +41,21 @@ export async function seedMobileCreatedChatDraft(
   if (!scope) {
     return false
   }
-  setMobileNativeChatDraftText(scope, (current) => (current === '' ? draft : current), 'seed')
-  const kept = readMobileNativeChatDraftText(scope) === draft
-  await flushMobileNativeChatDraftSave(scope).catch(() => {})
-  return kept
+  if (!(await loadMobileNativeChatDrafts(hostId, worktreeId).catch(() => false))) {
+    return false
+  }
+  const inputs = readMobileNativeChatDraftInputs(scope)
+  if (
+    readMobileNativeChatDraftText(scope) === '' &&
+    inputs.images.length === 0 &&
+    inputs.files.length === 0
+  ) {
+    setMobileNativeChatDraftText(scope, draft, 'seed')
+  }
+  if (readMobileNativeChatDraftText(scope) !== draft) {
+    return false
+  }
+  return flushMobileNativeChatDraftSave(scope, draft).catch(() => false)
 }
 
 export const mobileCreatedChatDraftBlockedMessage = (): string =>

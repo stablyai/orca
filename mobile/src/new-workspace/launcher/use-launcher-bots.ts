@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { agentSessionRowId } from '../../../../src/shared/agent-session/view/structured-agent-session-host-tab-id'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { botSessionStart } from '../../bots/core/bot-sheet-operations'
@@ -17,6 +18,7 @@ import { seedMobileCreatedChatDraft } from '../../session/native-chat/composer/d
 import { translate } from '../../i18n/mobile-i18n'
 import { HOST_LIST_TARGET } from '../../host-screen/catalog/host-list-queries'
 import { defineHostQuery, useHostQueries } from '../../query/host-query'
+import { hostQueryKey } from '../../query/host-query-key'
 import { ReadCrossedReconnectError } from '../../query/host-query-errors'
 import { hostConnectionEpoch } from '../../query/host-status-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -44,6 +46,7 @@ type BotListing = {
   enabled: boolean
   bots: ListedBots
   needsYou: Readonly<Record<string, number>>
+  needsYouChangeInMs?: number
 }
 
 // Each computer answers for itself, so a slow server never holds back the others' bots.
@@ -62,7 +65,14 @@ const launcherBotsQuery = defineHostQuery<{ server: ExecutionHostId }, BotListin
       throw new Error('bots_unreadable')
     }
     return read.kind === 'bots'
-      ? { enabled: read.enabled, bots: read.bots, needsYou: read.needsYou }
+      ? {
+          enabled: read.enabled,
+          bots: read.bots,
+          needsYou: read.needsYou,
+          ...(read.needsYouChangeInMs !== undefined
+            ? { needsYouChangeInMs: read.needsYouChangeInMs }
+            : {})
+        }
       : { enabled: false, bots: [], needsYou: {} }
   },
   staleTime: 3000,
@@ -79,11 +89,42 @@ const launcherBotsQuery = defineHostQuery<{ server: ExecutionHostId }, BotListin
 })
 
 const listings = (
-  results: readonly { data?: BotListing; isSuccess: boolean; isFetchedAfterMount: boolean }[]
-) => ({
-  answers: results.map(({ data }) => data),
-  allRead: results.every(({ isSuccess, isFetchedAfterMount }) => isSuccess && isFetchedAfterMount)
-})
+  results: readonly {
+    data?: BotListing
+    dataUpdatedAt: number
+    fetchStatus: 'fetching' | 'paused' | 'idle'
+    isSuccess: boolean
+    isFetchedAfterMount: boolean
+  }[]
+) => {
+  let nextRefreshAt = Infinity
+  for (const result of results) {
+    const delay = result.data?.needsYouChangeInMs
+    if (result.fetchStatus === 'idle' && delay !== undefined) {
+      nextRefreshAt = Math.min(nextRefreshAt, result.dataUpdatedAt + Math.max(delay, 0) + 1000)
+    }
+  }
+  const dueIndexes =
+    nextRefreshAt < Infinity
+      ? results
+          .flatMap((result, index) => {
+            const delay = result.data?.needsYouChangeInMs
+            if (result.fetchStatus !== 'idle' || delay === undefined) {
+              return []
+            }
+            return result.dataUpdatedAt + Math.max(delay, 0) + 1000 <= nextRefreshAt ? [index] : []
+          })
+          .join(',')
+      : ''
+  return {
+    answers: results.map(({ data }) => data),
+    allRead: results.every(
+      ({ isSuccess, isFetchedAfterMount }) => isSuccess && isFetchedAfterMount
+    ),
+    nextRefreshAt: nextRefreshAt < Infinity ? nextRefreshAt : null,
+    dueIndexes
+  }
+}
 
 /** The bots of the paired computer and of the servers it reaches, as something the launcher can talk to instead of an agent. */
 export function useLauncherBots(args: {
@@ -106,13 +147,32 @@ export function useLauncherBots(args: {
   const serversKey = inputs.map(({ server }) => server).join('\n')
   const [readServers, setReadServers] = useState<string | null>(null)
   const reads = args.browsing || picked !== null || readServers !== serversKey
-  const { answers, allRead } = useHostQueries(
+  const queryClient = useQueryClient()
+  const { answers, allRead, nextRefreshAt, dueIndexes } = useHostQueries(
     launcherBotsQuery,
     { hostId: hostId ?? '', client: enabled && hostId && reads ? args.client : null },
     HOST_LIST_TARGET,
     inputs,
     listings
   )
+  useEffect(() => {
+    if (!enabled || !hostId || !reads || nextRefreshAt === null || !dueIndexes) {
+      return
+    }
+    const wait = Math.max(0, Math.min(nextRefreshAt - Date.now(), 2 ** 31 - 1))
+    const timer = setTimeout(() => {
+      for (const raw of dueIndexes.split(',')) {
+        const input = inputs[Number(raw)]
+        if (input) {
+          void queryClient.invalidateQueries({
+            queryKey: hostQueryKey(hostId, launcherBotsQuery.family, HOST_LIST_TARGET, input),
+            exact: true
+          })
+        }
+      }
+    }, wait)
+    return () => clearTimeout(timer)
+  }, [dueIndexes, enabled, hostId, inputs, nextRefreshAt, queryClient, reads])
   if (allRead && readServers !== serversKey) {
     setReadServers(serversKey)
   }

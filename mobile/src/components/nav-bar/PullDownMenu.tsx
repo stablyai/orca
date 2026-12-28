@@ -33,6 +33,7 @@ import { EASE_OUT } from '../motion/sheet-motion-values'
 import { MOTION_ROLES } from '../motion/motion-roles'
 import { pressFeedbackStyle } from '../controls/press-feedback'
 import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
+import { useInWindowMenuFocusTrap } from './use-in-window-menu-focus-trap'
 
 const { menuOpen, menuClose } = MOTION_ROLES
 // A sheet still settling over a moving keyboard carries the button with it.
@@ -180,6 +181,16 @@ export function PullDownMenu({
       : null
   )
   const keepsKeyboard = useKeyboardPersistingTaps('always')
+  const inWindowNodeRef = useRef<HTMLElement | null>(null)
+  const inWindowRef = useCallback(
+    (node: unknown) => {
+      inWindowNodeRef.current =
+        typeof HTMLElement !== 'undefined' && node instanceof HTMLElement ? node : null
+      keepsKeyboard(node)
+    },
+    [keepsKeyboard]
+  )
+  useInWindowMenuFocusTrap(visible && keyboardInset !== undefined, inWindowNodeRef, onClose)
   const content = (
     <>
       <Pressable
@@ -235,7 +246,7 @@ export function PullDownMenu({
   if (keyboardInset !== undefined) {
     return presented ? (
       <View
-        ref={keepsKeyboard}
+        ref={inWindowRef}
         style={styles.inWindow}
         role="dialog"
         accessibilityViewIsModal

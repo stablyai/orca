@@ -1,12 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useDesktopDefaultWorktreeHost } from '../runtime/use-desktop-default-worktree-host'
-import { getComposerRepoWorktreeBranches } from '../../../../../src/shared/new-workspace/composer-branch-selection'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../src/shared/new-workspace/workspace-source'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import type { SmartModeAvailabilityInput } from '../../source-selection/mobile-smart-source-modes'
-import { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
 import { useNewWorktreeRuntimeCapabilities } from '../worktree-create-capability'
-import { useWorktreeCreateBasePrefetch } from '../use-worktree-create-base-prefetch'
 import { useHostDescriptor } from '../../../host-descriptors/host-descriptor-store'
 import { isSameMobileWorkspaceRepo } from '../../../worktree/repositories/new-workspace-dialog-repo-selection'
 import { useTakenWorkspaceNames } from '../runtime/use-taken-workspace-names'
@@ -26,9 +22,12 @@ import {
   useNewWorktreeDrawerNavigation
 } from './use-new-worktree-drawer-navigation'
 import { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
-import { useNewWorkspaceProjectChoices } from './use-new-workspace-project-choices'
 import { useGroupWorkspaceCreate } from './use-new-workspace-group-target'
-import { resolveFormHost, formHostRepos } from './new-workspace-form-host'
+import { resolveFormHost } from './new-workspace-form-host'
+import {
+  useNewWorkspaceAvailability,
+  useNewWorkspaceComposerState
+} from './use-new-workspace-modal-state'
 import { LauncherBox, LauncherMenus, useLauncherMenu } from '../../launcher/LauncherBox'
 import { launcherBoxState } from '../../launcher/launcher-box-state'
 import { LauncherDictationScope, useLauncherDictation } from '../../launcher/launcher-dictation'
@@ -131,36 +130,15 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     client,
     selectedRepo: group ? null : selectedRepo
   })
-  const selectedRepoWorktreeBranches = useMemo(
-    () => getComposerRepoWorktreeBranches(existingWorktrees ?? [], selectedRepo?.id ?? null),
-    [existingWorktrees, selectedRepo]
-  )
-  const composer = useMobileComposerSource({
+  const { composer, hasManualSource, selectedRepoIsGit } = useNewWorkspaceComposerState({
     client,
-    selectedRepoId: selectedRepo?.id ?? null,
-    worktreeBranches: selectedRepoWorktreeBranches,
+    visible,
+    selectedRepo,
+    existingWorktrees,
+    group,
+    folderLaunch,
+    lockAutoSelection,
     onError: setError
-  })
-  const hasManualSource = Boolean(group || composer.createSelection || composer.resolvingBase)
-  useLayoutEffect(() => {
-    if (hasManualSource) {
-      lockAutoSelection()
-    }
-  }, [hasManualSource, lockAutoSelection])
-  // The folder's name, seeded once per opening; the user's edits stand.
-  const seededFolderName = useRef(false)
-  useEffect(() => {
-    if (folderLaunch && !seededFolderName.current) {
-      seededFolderName.current = true
-      composer.setName(folderLaunch.name)
-    }
-  }, [composer, folderLaunch])
-  const selectedRepoIsGit = selectedRepo ? selectedRepo.kind !== 'folder' : true
-  useWorktreeCreateBasePrefetch({
-    client: visible ? client : null,
-    repoId: selectedRepo?.id ?? null,
-    repoIsGit: selectedRepoIsGit,
-    selection: composer.createSelection
   })
   const agentSelection = useNewWorkspaceAgentSelection({
     visible,
@@ -259,38 +237,34 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     onCreated,
     onClose
   })
-  const sourceAvailability: SmartModeAvailabilityInput = {
-    textOnly: group != null || (selectedRepo != null && !selectedRepoIsGit),
-    tasksSupported: repoRuntime.tasksSupported,
-    hasRepo: selectedRepo != null,
-    githubAvailable: runtime.availableProviders.includes('github'),
-    gitlabAvailable: runtime.availableProviders.includes('gitlab'),
-    linearAvailable: runtime.availableProviders.includes('linear'),
-    jiraAvailable: runtime.jiraConnection.connected && runtime.availableProviders.includes('jira')
-  }
-  const { hostRepos, pasteRepos } = useMemo(
-    () => formHostRepos(repos, repoServer),
-    [repos, repoServer]
-  )
-  const { projectPickerItems, selectedProject, runTargetPickerItems, shownRunTarget } =
-    useNewWorkspaceProjectChoices({
-      repos,
-      selectedRepo,
-      group,
-      preferredHostId: desktopDefaultHost.preferredProjectHostId,
-      hostPlatform,
-      hostLabelById
-    })
-  const needsSetupChoice = Boolean(setupScript.setupCommand) && setupScript.setupRunPolicy === 'ask'
-  const canCreate =
-    agentSelection.canCreateWithAgent &&
-    (group
-      ? !groupCreate.creating
-      : selectedRepo != null &&
-        !createSubmit.creating &&
-        !executionTarget.sshGate.requiresConnection &&
-        (!needsSetupChoice || setupScript.setupDecisionChoice != null) &&
-        !groupPick.missingName)
+  const {
+    sourceAvailability,
+    hostRepos,
+    pasteRepos,
+    projectPickerItems,
+    selectedProject,
+    runTargetPickerItems,
+    shownRunTarget,
+    needsSetupChoice,
+    canCreate
+  } = useNewWorkspaceAvailability({
+    repos,
+    repoServer,
+    selectedRepo,
+    selectedRepoIsGit,
+    group,
+    groupMissingName: groupPick.missingName,
+    preferredHostId: desktopDefaultHost.preferredProjectHostId,
+    hostPlatform,
+    hostLabelById,
+    runtime,
+    repoRuntime,
+    setupScript,
+    agentCanCreate: agentSelection.canCreateWithAgent,
+    groupCreating: groupCreate.creating,
+    createBusy: createSubmit.creating,
+    sshBlocked: executionTarget.sshGate.requiresConnection
+  })
 
   const views = launcherNavigation({ navigation, placement, composer, setError })
 

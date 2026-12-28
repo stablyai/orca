@@ -298,10 +298,11 @@ export function useNewWorkspaceCreateSubmit(args: {
         triggerSuccess()
       }
       const { setupTrustMismatch: mismatch, promptNotSent, ...made } = result
-      const created = promptNotSent
+      const kept = promptNotSent
         ? await keepUnsentPrompt(args.hostId, made, prompt && promptNotSent)
-        : made
-      if ((!promptNotSent || made.structuredTabId) && args.prompt && createdWithAgentId) {
+        : { started: made, handedOver: true }
+      const created = kept.started
+      if (kept.handedOver && args.prompt && createdWithAgentId) {
         args.onPromptSent?.(args.prompt)
       }
       if (mismatch) {

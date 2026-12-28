@@ -154,8 +154,11 @@ export function useGroupWorkspaceCreate(args: {
       }
       triggerSuccess()
       const { promptNotSent, ...made } = result
-      const created = promptNotSent ? await keepUnsentPrompt(args.hostId, made, args.prompt) : made
-      if ((!promptNotSent || made.structuredTabId) && args.prompt && args.agent !== '__blank__') {
+      const kept = promptNotSent
+        ? await keepUnsentPrompt(args.hostId, made, args.prompt)
+        : { started: made, handedOver: true }
+      const created = kept.started
+      if (kept.handedOver && args.prompt && args.agent !== '__blank__') {
         args.onPromptSent(args.prompt)
       }
       args.onClose()
