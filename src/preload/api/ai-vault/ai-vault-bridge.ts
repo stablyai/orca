@@ -171,6 +171,8 @@ export const aiVaultApi = {
     ipcRenderer.invoke('aiVault:prepareSessionResume', args),
   prepareSessionHandoff: (args: AiVaultSessionHandoffArgs) =>
     ipcRenderer.invoke('aiVault:prepareSessionHandoff', args),
+  desktopParents: (workspaceId: string, ids: string[]) =>
+    ipcRenderer.invoke('aiVault:desktopParents', workspaceId, ids),
   listSubagentSessions: (args: AiVaultSubagentListArgs) =>
     ipcRenderer.invoke('aiVault:listSubagentSessions', args),
   getFirstUserPrompt: (args: AiVaultFirstUserPromptArgs) =>

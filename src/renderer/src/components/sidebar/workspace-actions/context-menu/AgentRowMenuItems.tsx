@@ -125,6 +125,20 @@ function AgentRowMenuItems({
         <SquareArrowOutUpRight className="size-3.5" />
         {t('components.sidebar.agentRowMenu.open', 'Open')}
       </DropdownMenuItem>
+      {target.branch?.toggleChildren && (
+        <DropdownMenuItem onSelect={target.branch.toggleChildren}>
+          {target.branch.expanded
+            ? t('sidebar.desktopTree.hide', 'Hide nested sessions')
+            : t('sidebar.desktopTree.show', 'Show nested sessions')}
+        </DropdownMenuItem>
+      )}
+      {target.branch?.toggleParent && (
+        <DropdownMenuItem onSelect={target.branch.toggleParent}>
+          {target.branch.detached
+            ? t('sidebar.desktopTree.restore', 'Restore under parent')
+            : t('sidebar.desktopTree.detach', 'Detach to top level')}
+        </DropdownMenuItem>
+      )}
       {markable ? (
         <DropdownMenuItem
           onSelect={() =>

@@ -1,3 +1,6 @@
+import { desktopLinks, resolveDesktopParents } from './claude-desktop-parents'
+import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
+import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { scanLocalAiVaultSessionsAsIssue } from './ai-vault-local-scan'
 import {
   captureRuntimeAiVaultProjectionDependency,
@@ -294,6 +297,42 @@ export function registerAiVaultHandlers(
     (_event, args?: AiVaultSubagentListArgs): Promise<AiVaultSubagentListResult> =>
       listAiVaultSubagentSessions(args)
   )
+  ipc.handle('aiVault:desktopParents', async (_event, workspaceId: string, ids: string[]) => {
+    if (
+      typeof workspaceId !== 'string' ||
+      !Array.isArray(ids) ||
+      ids.length > 2048 ||
+      !ids.every((id) => typeof id === 'string')
+    ) {
+      return []
+    }
+    const { getStructuredAgentSessionHost } =
+      await import('../../native-chat/agent-session-wire/host/structured-agent-session-registry')
+    const host = getStructuredAgentSessionHost()
+    if (!host) {
+      return []
+    }
+    const selected = new Set(ids)
+    const tabs: [string, string][] = []
+    for (const record of host.deps.store.listConversations()) {
+      if (
+        record.provider !== 'claude' ||
+        !selected.has(record.sessionId) ||
+        record.location.workspaceId !== workspaceId ||
+        !isNativeLocalLocation(record.location)
+      ) {
+        continue
+      }
+      const cli = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId
+      if (cli) {
+        tabs.push([cli, record.sessionId])
+      }
+    }
+    if (tabs.length < 2) {
+      return []
+    }
+    return resolveDesktopParents(await desktopLinks(), tabs)
+  })
   ipc.handle('aiVault:getFirstUserPrompt', (_event, args?: AiVaultFirstUserPromptArgs) =>
     handleAiVaultGetFirstUserPrompt(args)
   )

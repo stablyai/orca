@@ -8,7 +8,16 @@ import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 
 /** The agent row a workspace card's menu opened on; the row reports it while its contextmenu bubbles. */
+type SessionBranchActions = {
+  toggleChildren?: () => void
+  expanded: boolean
+  toggleParent?: () => void
+  detached: boolean
+}
+export const SessionBranchContext = createContext<SessionBranchActions | null>(null)
+
 export type AgentRowMenuTarget = {
+  branch?: SessionBranchActions | null
   event: Event
   element: HTMLElement
   agent: DashboardAgentRow
@@ -25,6 +34,7 @@ export function useAgentRowMenuTrigger(
   open: () => void,
   sendTargetStatus: string | undefined
 ): React.HTMLAttributes<HTMLElement> | undefined {
+  const branch = useContext(SessionBranchContext)
   const report = useContext(AgentRowMenuTargetContext)
   if (!report || sendTargetStatus !== undefined) {
     return undefined
@@ -38,7 +48,7 @@ export function useAgentRowMenuTrigger(
       }
     },
     onContextMenu: (event) =>
-      report({ event: event.nativeEvent, element: event.currentTarget, agent, open })
+      report({ branch, event: event.nativeEvent, element: event.currentTarget, agent, open })
   }
 }
 
