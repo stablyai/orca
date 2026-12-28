@@ -4,9 +4,11 @@ import {
   NativeChatSaveFallbackContext,
   useNativeChatHeldReveals
 } from '../../markdown/native-chat-reply-reveals'
+import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import type { NativeChatTranscriptRowContext } from '../rows/NativeChatTranscriptRow'
 import { NativeChatModSite } from '../../mod-panes/NativeChatModSite'
-import { useId, useMemo } from 'react'
+import { useContext, useId, useMemo } from 'react'
+import { cn } from '@/lib/class-names'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
@@ -16,7 +18,10 @@ import type {
   AgentSessionTurnRetryReason
 } from '../../../../../../shared/agent-session/agent-session-wire'
 import type { NativeChatLiveLine } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
-import { nativeChatReasoningDisclosureKey } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-reasoning-row'
+import {
+  nativeChatReasoningDisclosureKey,
+  type NativeChatLiveReasoning
+} from '../../../../../../shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import { NativeChatCompactionRow } from '../notices/NativeChatCompactionRow'
 import { describeNativeChatRetryStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-retry-status'
 import {
@@ -27,7 +32,12 @@ import {
 import { NativeChatReasoningBody } from './NativeChatReasoningDisclosure'
 import { NativeChatTimelineRightSlot } from '../events/native-chat-timeline-row'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import {
+  NativeChatLiveSweep,
+  NativeChatTextsAppearingContext,
+  NativeChatThinkingLabel
+} from '../../conversation/turns/NativeChatLiveClock'
+import { NativeChatToolRunIcon } from '../../tools/lines/NativeChatToolIcon'
 import { useRetryCountdownSeconds } from './use-retry-countdown-seconds'
 
 // Literal keys with literal fallbacks: a dynamic key registers no catalog reference.
@@ -36,12 +46,12 @@ function statusLabel(
   t: Translate = translate
 ): string {
   switch (key) {
+    // The generic line shows only while the turn is quiet, which reads as thinking.
     case 'thinking':
+    case 'working':
       return t('components.native-chat.status.thinking', 'Thinking')
     case 'stopping':
       return t('components.native-chat.status.stopping', 'Stopping…')
-    case 'working':
-      return t('components.native-chat.status.working', 'Working…')
   }
 }
 
@@ -215,16 +225,23 @@ function modSpinnerLabel(
     : null
 }
 
+const pauseWords = ({ earlier = [], markdown }: NativeChatLiveReasoning): string =>
+  [...earlier, markdown].join('\n\n')
+
 /** Keep the clock in the turn bar; this tail shows activity or discloses open reasoning. */
 export function NativeChatTurnActivityLine({
   line,
-  context
+  context,
+  above
 }: {
   line: NativeChatLiveLine
   /** The transcript's, so reasoning held while the window was hidden is drawn at once too. */
   context?: Pick<NativeChatTranscriptRowContext, 'heldTextSession' | 'savesAsRepliesGrow'>
-}): React.JSX.Element {
+  /** Thinking sits the small gap below its own turn's rows, the full one below a person's message. */
+  above?: NativeChatTranscriptSlot
+}): React.JSX.Element | null {
   const t = useTranslate()
+  const textsAppearing = useContext(NativeChatTextsAppearingContext)
   const resolved = describeNativeChatActiveTurnLabel(line)
   const retryAt = resolved.source === 'retry' ? resolved.retry.retryAt : undefined
   const remainingSeconds = useRetryCountdownSeconds(retryAt)
@@ -281,80 +298,107 @@ export function NativeChatTurnActivityLine({
       </div>
     )
   }
-  const labelClassName =
-    resolved.source === 'retry'
-      ? 'min-w-0 truncate tabular-nums text-chat-foreground'
-      : 'min-w-0 truncate text-chat-foreground'
-  const draw = (label: string): React.JSX.Element => (
-    <Collapsible data-native-chat-activity-line="" open={open} onOpenChange={disclosure.setOpen}>
-      {/* Keep one live region so label changes announce; overlay its trigger and place reasoning outside it. */}
-      <div
-        className="group/timeline-row relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint"
-        data-native-chat-turn-activity="true"
-        data-state={open ? 'open' : 'closed'}
-        aria-live="polite"
-        aria-atomic="true"
-      >
-        {retryTooltip ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span
-                tabIndex={0}
-                className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <LoadingSpinner className="size-4 shrink-0" />
-                <span id={labelId} className={labelClassName}>
-                  {label}
-                </span>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent side="right" sideOffset={8} className="max-w-sm break-words">
-              {retryTooltip}
-            </TooltipContent>
-          </Tooltip>
+  const thinking = resolved.source === 'status' && resolved.key !== 'stopping'
+  const joinsAbove =
+    above?.kind === 'message' && (above.status !== undefined || above.message.role !== 'user')
+  const waits = line.waitingFor === null && (thinking || resolved.source === 'activity')
+  // Nothing stands below text still appearing, except what stops or holds up the turn. An open
+  // thought's own words count too, but they are the line's.
+  if (textsAppearing > 0 && waits && !open) {
+    return null
+  }
+  const draw = (reworded: string | null): React.JSX.Element => {
+    const label = reworded ?? ownLabel
+    const shimmeringLabel = (
+      <span id={labelId} className="relative min-w-0 truncate tabular-nums text-muted-foreground">
+        {thinking && reworded === null ? (
+          <>
+            {/* Announced once: the visible words change every second. */}
+            <span className="sr-only">{label}</span>
+            <NativeChatThinkingLabel startedAt={line.startedAt ?? null} />
+          </>
         ) : (
           <>
-            <LoadingSpinner className="size-4 shrink-0" />
-            <span id={labelId} className={labelClassName}>
-              {label}
-            </span>
+            {label}
+            <NativeChatLiveSweep words={label} />
           </>
         )}
-        {reasoning ? (
-          <>
-            <NativeChatTimelineRightSlot kind="chevron" open={open} className="ms-0 size-3.5" />
-            <CollapsibleTrigger asChild>
-              <button
-                type="button"
-                aria-labelledby={labelId}
-                className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-              />
-            </CollapsibleTrigger>
-          </>
-        ) : null}
-      </div>
-      {reasoning ? (
-        <CollapsibleContent>
-          <NativeChatReplyRevealsContext.Provider value={heldReveals}>
-            <NativeChatHeldTextSessionContext.Provider value={context?.heldTextSession}>
-              <NativeChatSaveFallbackContext.Provider value={context?.savesAsRepliesGrow ?? false}>
-                <NativeChatReasoningBody
-                  rowKey={disclosureKey}
-                  markdown={reasoning.markdown}
-                  streaming
-                  growing
-                  savedRevision={reasoning.message.journalRevision}
+      </span>
+    )
+    return (
+      <Collapsible data-native-chat-activity-line="" open={open} onOpenChange={disclosure.setOpen}>
+        {/* Keep one live region so label changes announce; overlay its trigger and place reasoning outside it. */}
+        <div
+          // In a narrow named bot's bar (`/turn`), as small as the clock it stands for.
+          className={cn(
+            'group/timeline-row relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint @max-[18em]/turn:min-h-0 @max-[18em]/turn:text-xs',
+            // Stands where its finished "Thought for" row will.
+            thinking && 'py-0.5',
+            thinking && joinsAbove && '-mt-2'
+          )}
+          data-native-chat-turn-activity="true"
+          data-state={open ? 'open' : 'closed'}
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          {thinking ? (
+            <NativeChatToolRunIcon iconName="brain" className="text-chat-foreground-faint" />
+          ) : null}
+          {retryTooltip ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  tabIndex={0}
+                  className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {shimmeringLabel}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={8} className="max-w-sm break-words">
+                {retryTooltip}
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            shimmeringLabel
+          )}
+          {reasoning ? (
+            <>
+              <NativeChatTimelineRightSlot kind="chevron" open={open} className="ms-0 size-3.5" />
+              <CollapsibleTrigger asChild>
+                <button
+                  type="button"
+                  aria-labelledby={labelId}
+                  className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 />
-              </NativeChatSaveFallbackContext.Provider>
-            </NativeChatHeldTextSessionContext.Provider>
-          </NativeChatReplyRevealsContext.Provider>
-        </CollapsibleContent>
-      ) : null}
-    </Collapsible>
-  )
+              </CollapsibleTrigger>
+            </>
+          ) : null}
+        </div>
+        {reasoning ? (
+          <CollapsibleContent>
+            <NativeChatReplyRevealsContext.Provider value={heldReveals}>
+              <NativeChatHeldTextSessionContext.Provider value={context?.heldTextSession}>
+                <NativeChatSaveFallbackContext.Provider
+                  value={context?.savesAsRepliesGrow ?? false}
+                >
+                  <NativeChatReasoningBody
+                    rowKey={disclosureKey}
+                    markdown={open ? pauseWords(reasoning) : ''}
+                    streaming
+                    growing
+                    savedRevision={reasoning.message.journalRevision}
+                  />
+                </NativeChatSaveFallbackContext.Provider>
+              </NativeChatHeldTextSessionContext.Provider>
+            </NativeChatReplyRevealsContext.Provider>
+          </CollapsibleContent>
+        ) : null}
+      </Collapsible>
+    )
+  }
   return (
     <NativeChatModSite component="Spinner" instanceId="spinner" props={modProps}>
-      {(props) => draw(modSpinnerLabel(props, modProps) ?? ownLabel)}
+      {(props) => draw(modSpinnerLabel(props, modProps))}
     </NativeChatModSite>
   )
 }
