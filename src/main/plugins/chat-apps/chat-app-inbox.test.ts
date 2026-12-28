@@ -691,7 +691,7 @@ const pick = () => ({ id: 'pick', thread: 't1', text: '2', sentAt: Date.now() })
 
 /** The assistant asks in the room and works on. */
 async function askDrinks() {
-  await startOrca()
+  const { state } = await startOrca()
   world.plugin.onPost = () => ({ kind: 'done', id: 'card', sentAt: Date.now() - 1 })
   await write({ thread: 't1' })
   const { session } = taken[0]!
@@ -705,6 +705,7 @@ async function askDrinks() {
       return world.plugin.posts
     })
     .toMatchObject([{ text: expect.stringContaining('2. Coffee') }])
+  await expect.poll(() => readFileSync(state, 'utf8')).toContain('card')
   return session
 }
 
@@ -723,8 +724,8 @@ it('asks again after a restart, and takes no reply to the old post as an order',
   const session = await askDrinks()
   await world.quitOrca()
   world.plugin.onPost = () => ({ kind: 'done', id: 'card2', sentAt: Date.now() - 1 })
-  await startOrca()
-  await expect.poll(() => world.plugin.posts.length).toBe(2)
+  const { state } = await startOrca()
+  await expect.poll(() => readFileSync(state, 'utf8')).toContain('card2')
   await write({ thread: 't1', text: '2', replyTo: { id: 'card' } })
   expect(taken).toHaveLength(1)
   expect(world.plugin.posts[2]).toMatchObject({ text: expect.stringContaining('no longer') })

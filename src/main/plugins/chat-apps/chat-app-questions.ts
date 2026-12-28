@@ -169,7 +169,8 @@ export class ChatAppQuestions {
         const isAside = isAsyncQuestionPrompt(prompt)
         if (takesWords && post) {
           state.asked(account, chat, post)
-          await state.saved().catch(() => undefined)
+          // Not awaited: somebody may answer at once.
+          void state.saved().catch(() => undefined)
         }
         return { externalId, promptId: prompt.promptId, post, sentAt, choices, isAside }
       },
