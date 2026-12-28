@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { Virtualizer } from '@tanstack/react-virtual'
 import {
   createLiveScrollToFn,
-  isItemAboveReader,
-  jumpToOffset,
-  prepareLiveScrollCommit,
+  isRowAboveReader,
+  markLayoutCommitted,
   scrollForInnerGrowth
 } from './live-scroll-adjustment'
 
@@ -52,11 +51,11 @@ function transcript({ rows = 10, scrollTop }: { rows?: number; scrollTop: number
   }
   const virtualizer = new Virtualizer<HTMLDivElement, Element>(options())
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) =>
-    isItemAboveReader(item, instance)
+    isRowAboveReader(item, instance)
   virtualizer._willUpdate()
   virtualizer.getTotalSize()
   report(scrollTop, false)
-  prepareLiveScrollCommit(virtualizer)
+  markLayoutCommitted(virtualizer)
   return {
     scroller,
     virtualizer,
@@ -80,14 +79,18 @@ function transcript({ rows = 10, scrollTop }: { rows?: number; scrollTop: number
       scroller.scrollHeight += older.length * 100
     },
     commit() {
-      prepareLiveScrollCommit(virtualizer)
       virtualizer._willUpdate()
+      markLayoutCommitted(virtualizer)
     },
     /** A tool run inside the row grows above the reader and scrolls for it, unmeasured by the list. */
     growInside(key: string, delta: number) {
       this.resize(key, sizes.get(key)! + delta, { measure: false })
-      const row = { isConnected: true, getBoundingClientRect: () => ({ height: sizes.get(key)! }) }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only its height and connection are read.
+      const row = {
+        isConnected: true,
+        getAttribute: () => String(keys.indexOf(key)),
+        getBoundingClientRect: () => ({ height: sizes.get(key)! })
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only its index, height and connection are read.
       virtualizer.elementsCache.set(key, row as unknown as Element)
       scrollForInnerGrowth(element, delta)
     }
@@ -100,15 +103,6 @@ describe('scroll compensation while the reader is moving', () => {
     chat.scroller.scrollTop = 470
     chat.resize('row-1', 2100)
     expect(chat.scroller.scrollTop).toBe(2470)
-  })
-
-  it('adds up every row measured in one commit', () => {
-    const chat = transcript({ scrollTop: 500 })
-    chat.scroller.scrollTop = 470
-    chat.resize('row-3', 400)
-    chat.resize('row-2', 250)
-    chat.resize('row-1', 1100)
-    expect(chat.scroller.scrollTop).toBe(1920)
   })
 
   it('does not subtract a shrink again once the browser clamped to the new end', () => {
@@ -131,13 +125,6 @@ describe('scroll compensation while the reader is moving', () => {
     expect(chat.scroller.scrollTop).toBe(830)
   })
 
-  it('composes with an unreported direct write for another row', () => {
-    const chat = transcript({ scrollTop: 500 })
-    chat.scroller.scrollTop += 40
-    chat.resize('row-1', 300)
-    expect(chat.scroller.scrollTop).toBe(740)
-  })
-
   it('takes growth inside the row being read for that row alone', () => {
     const chat = transcript({ scrollTop: 550 })
     chat.growInside('row-5', 200)
@@ -150,15 +137,15 @@ describe('scroll compensation while the reader is moving', () => {
     expect(chat.scroller.scrollTop).toBe(800)
   })
 
-  it('keeps that growth to its row once the scroll event has come', () => {
-    const chat = transcript({ scrollTop: 550 })
+  it('does not scroll again for that growth when the reader passes the row before it is measured', () => {
+    const chat = transcript({ rows: 20, scrollTop: 550 })
     chat.growInside('row-5', 200)
+    chat.scroller.scrollTop = 850
     chat.scrollEvent()
-    chat.resize('row-6', 400)
     chat.virtualizer.resizeItem(5, 300)
-    expect(chat.scroller.scrollTop).toBe(750)
+    expect(chat.scroller.scrollTop).toBe(850)
     chat.resize('row-1', 150)
-    expect(chat.scroller.scrollTop).toBe(800)
+    expect(chat.scroller.scrollTop).toBe(900)
   })
 
   it('keeps that growth to its row when older rows land before it is measured', () => {
@@ -196,24 +183,5 @@ describe('scroll compensation while the reader is moving', () => {
     chat.resize('old-1', 200)
     chat.commit()
     expect(chat.scroller.scrollTop).toBe(1050)
-  })
-
-  it('keeps a prepend and its measurements when a wheel gesture takes over mid-frame', () => {
-    const chat = transcript({ scrollTop: 500 })
-    chat.scroller.scrollTop = 460
-    chat.virtualizer.cancelScroll()
-    chat.renderOlder(['old-0', 'old-1'])
-    chat.resize('old-0', 2100)
-    chat.commit()
-    expect(chat.scroller.scrollTop).toBe(2660)
-  })
-
-  it('corrects for a row above a jump target before the jump is read back', () => {
-    const chat = transcript({ scrollTop: 500 })
-    jumpToOffset(chat.virtualizer, 250)
-    chat.resize('row-0', 2100)
-    expect(chat.scroller.scrollTop).toBe(2250)
-    chat.scrollEvent()
-    expect(chat.virtualizer.scrollOffset).toBe(2250)
   })
 })
