@@ -6,7 +6,10 @@ import {
   isWorkspaceOwnedByThisWindow,
   workspaceIdentityForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { windowHostId } from '@/lib/workspace/ownership/window-ownership-host'
+import type { AppState } from '@/store/types'
 import {
+  parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
@@ -21,9 +24,17 @@ import type { LayoutFrameBuildHolds } from './workspace-layout-frame-builds'
 
 const WINDOW_HELD = { isTabHeld: isDrawnTabHeld, isGroupLayoutHeld: isDrawnGroupLayoutHeld }
 
+/** The host of a workspace in this computer's own frames, which also carry direct SSH ones. */
+function localFrameHostId(state: AppState, key: string): ExecutionHostId | null {
+  const hostId = windowHostId(state, key)
+  // A paired server's copy of the workspace has its own frames.
+  return parseExecutionHostId(hostId)?.kind === 'runtime' ? null : hostId
+}
+
 /** `rowFieldsTaken` collects the window's own fields each new row took. */
 export function layoutFrameSourceHolds(
   source: LayoutFrameSource,
+  state: AppState,
   rowFieldsTaken: Map<string, Partial<TerminalTab>>
 ): LayoutFrameBuildHolds {
   const environmentId =
@@ -40,7 +51,7 @@ export function layoutFrameSourceHolds(
     draftsOnArrivalOnly: isRemote,
     arrivingFiles: source.arrivingFiles,
     isShownInAnotherWindow: (key, isFileElsewhere) =>
-      isShownInAnotherWindow(key, hostId, isFileElsewhere),
+      isShownInAnotherWindow(key, hostId ?? localFrameHostId(state, key), isFileElsewhere),
     newRowFields: (tabId) => {
       const fields = takeTabRowFields(tabId)
       if (fields) {

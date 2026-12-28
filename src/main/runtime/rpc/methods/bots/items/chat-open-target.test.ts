@@ -94,7 +94,7 @@ function askFrom(asker: string, tabs: readonly string[]) {
     getExistingOrchestrationDb: () => db,
     listAutomationRuns: () => [{ automationId: 'wait', chatSessionId: SIDE_CHAT }],
     showAutomation: () => ({ bot: { botId: BOT.id, runsIn: 'chat' } }),
-    ensureStructuredAgentSessionHost: async () => {}
+    parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } }
   }
   const open = async () => {
     const params = CHAT_OPEN_TARGET.params.parse({ item: uid, answerForBot: BOT.id })
