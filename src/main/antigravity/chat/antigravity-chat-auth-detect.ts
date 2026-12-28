@@ -21,6 +21,7 @@ type DetectSources = {
   config: () => AntigravityChatAuthConfig | null
   launchEnv: () => Promise<Readonly<Record<string, string>>>
   apiKeyStatus: () => Promise<AntigravityChatApiKeyStatus>
+  recoverStrandedLogin?: boolean
   /** Whether agy keeps a Google login on this host, which both Google methods use. */
   agyLogin?: (homePath: string, env: Readonly<Record<string, string>>) => Promise<boolean>
   /** Whether agy on this host routes through a configured gateway or custom provider. */
@@ -49,6 +50,7 @@ export async function detectAntigravityChatAuth(
     sources.agyLogin ??
     (async (homePath: string, env: Readonly<Record<string, string>>) =>
       (await agyCredentialPresence(homePath, {
+        recoverStrandedLogin: sources.recoverStrandedLogin,
         env: resolveProviderChildEnv({ env }, process.env)
       })) === 'present')
   const agyGateway = sources.agyGateway ?? agyHomeUsesGateway

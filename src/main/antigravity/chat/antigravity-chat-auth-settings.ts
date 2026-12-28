@@ -28,7 +28,7 @@ export function applyAntigravityChatAuthConfig(
   store: AuthStore,
   value: unknown,
   releaseIdleChats: () => Promise<void>,
-  beforeCommit?: () => void
+  validateMobileSwitch?: () => Promise<void>
 ): Promise<AntigravityChatAuthConfig> {
   const next = { ...resolveAntigravityChatAuthConfig(value) }
   const read = ANTIGRAVITY_LAUNCH_GATE.enter(undefined)
@@ -55,9 +55,8 @@ export function applyAntigravityChatAuthConfig(
   const flush = store.updateSettingsAndFlush.bind(store)
   const restore = store.updateSettings.bind(store)
   return ANTIGRAVITY_LAUNCH_GATE.run(
-    releaseIdleChats,
+    validateMobileSwitch ?? releaseIdleChats,
     () => {
-      beforeCommit?.()
       const previous = store.getSettings().antigravityChatAuth
       return publishAntigravityChatAuth(next, async () => {
         try {
@@ -68,6 +67,17 @@ export function applyAntigravityChatAuthConfig(
           }
           throw error
         }
+        // Only retire sessions after a successful phone switch. Cleanup cannot undo a saved choice.
+        if (validateMobileSwitch) {
+          try {
+            await releaseIdleChats()
+          } catch (error) {
+            console.warn(
+              '[antigravity] could not release idle chats after changing sign-in:',
+              error
+            )
+          }
+        }
         // Clear stale catalog failures before publishing so subscribers re-read the new method cleanly.
         agentModelCatalogStore.expireAgent('antigravity')
         agentModelCatalogStore.clearAgentUnavailable('antigravity', 'notSignedIn')
@@ -77,6 +87,6 @@ export function applyAntigravityChatAuthConfig(
         return next
       })
     },
-    { stopRetained: false }
+    { stopRetained: false, refuseIfStarting: Boolean(validateMobileSwitch) }
   )
 }

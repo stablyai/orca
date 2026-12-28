@@ -34,6 +34,11 @@ import { eventually } from '../../../../native-chat/agent-session-wire/host/test
 import { StructuredAgentRegistry } from '../../../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { StructuredAgentSessionAdapterRouter } from '../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { eraseRpcMethods, type RpcContext } from '../../core'
+import * as launchSupport from '../../../agent-session/launch/structured-agent-launch-support'
+import * as credentials from '../../../../antigravity/login/agy-credential-presence'
+import { agyHomeUsesGateway } from '../../../../antigravity/login/agy-non-google-auth'
+
+vi.mock('../../../../antigravity/login/agy-non-google-auth', { spy: true })
 
 const apiKeyStore = vi.hoisted((): { value: string | null } => ({
   value: null
@@ -67,6 +72,7 @@ const findMethod = (name: string) => {
 const saveApiKeyMethod = findMethod('accounts.antigravityChatApiKeySave')
 const clearApiKeyMethod = findMethod('accounts.antigravityChatApiKeyClear')
 const applyChatAuthMethod = findMethod('accounts.antigravityChatAuthApply')
+const phoneMethod = findMethod('accounts.antigravityChatMethod')
 
 const NATIVE_SESSION = 'sample-agy-session'
 const PROMPT = 'session/prompt'
@@ -88,6 +94,7 @@ function modeConfigOptions() {
 const disposals: (() => Promise<void> | void)[] = []
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   const errors: unknown[] = []
   for (const step of disposals.splice(0).toReversed()) {
     try {
@@ -356,6 +363,51 @@ async function openAntigravityRpcHarness(options: HarnessOptions) {
 }
 
 describe('Antigravity key and auth changes let busy chats finish', () => {
+  it('keeps the idle chat and key preference if the only gateway disappears before a phone switch', async () => {
+    const chat = await openAntigravityRpcHarness({
+      auth: { method: 'gemini-api-key' },
+      apiKey: 'sample-key'
+    })
+    await chat.sendMessage('Keep this chat open.')
+    const prompt = await chat.waitForPrompt(0)
+    chat.agents[0]!.reply(prompt, { stopReason: 'end_turn' })
+    await chat.waitForCompletedTurns(1)
+
+    vi.spyOn(launchSupport, 'resolveHostStructuredAgentLaunchEnvironment').mockResolvedValue({})
+    vi.spyOn(credentials, 'agyCredentialPresence').mockResolvedValue('absent')
+    vi.mocked(agyHomeUsesGateway).mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    await expect(
+      phoneMethod.handler({ method: 'oauth-personal' }, chat.rpcContext)
+    ).rejects.toThrow('Antigravity sign-in changed')
+    expect(chat.rpcContext.runtime.requireStore().getSettings().antigravityChatAuth?.method).toBe(
+      'gemini-api-key'
+    )
+    expect(chat.children[0]?.closed).toBe(false)
+    ANTIGRAVITY_LAUNCH_GATE.enter(undefined).leave()
+  })
+
+  it('orders a desktop clear after an in-flight phone preference write', async () => {
+    vi.spyOn(launchSupport, 'resolveHostStructuredAgentLaunchEnvironment').mockResolvedValue({})
+    vi.spyOn(credentials, 'agyCredentialPresence').mockResolvedValue('absent')
+    vi.mocked(agyHomeUsesGateway).mockResolvedValueOnce(false)
+    let clearing: Promise<unknown> | undefined
+    const chat = await openAntigravityRpcHarness({
+      auth: { method: 'oauth-personal' },
+      apiKey: 'sample-key',
+      beforeFlush: async () => {
+        clearing = Promise.resolve(clearApiKeyMethod.handler(undefined, chat.rpcContext))
+        const status = findMethod('accounts.antigravityChatApiKeyStatus')
+        await expect(status.handler(undefined, chat.rpcContext)).resolves.toMatchObject({
+          saved: true
+        })
+      }
+    })
+    await expect(
+      phoneMethod.handler({ method: 'gemini-api-key' }, chat.rpcContext)
+    ).resolves.toMatchObject({ method: 'gemini-api-key' })
+    await expect(clearing).resolves.toMatchObject({ saved: false })
+  })
+
   it('lets a busy chat finish when the Gemini API key is saved, then relaunches with the new key on the next send', async () => {
     const chat = await openAntigravityRpcHarness({
       auth: { method: 'gemini-api-key' },

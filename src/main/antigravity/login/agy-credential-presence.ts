@@ -39,6 +39,8 @@ import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-path
 export type AgyCredentialPresence = 'present' | 'absent' | 'locked' | 'keyring-tool-missing'
 
 export type AgyCredentialPresenceOptions = {
+  /** Passive readers must neither publish a stranded login nor consume its recovery marker. */
+  recoverStrandedLogin?: boolean
   env?: NodeJS.ProcessEnv
   /** True for chat readiness probes; false for background usage polling so a stale marker never spawns agy without a stored login. */
   trustKeyringFallbackMarker?: boolean
@@ -220,12 +222,15 @@ export async function agyCredentialPresence(
     if (macPresence !== 'absent') {
       // With the item there, a login agy left in a slot is not the only copy and mustn't come
       // back after a sign-out. Not waited for: it changes nothing about this answer.
-      if (macPresence === 'present') {
+      if (macPresence === 'present' && options.recoverStrandedLogin !== false) {
         void strandedLoginPublished(homePath, 'present', env)
       }
       return macPresence === 'timeout' ? 'locked' : macPresence
     }
     const file = await tokenFile()
+    if (options.recoverStrandedLogin === false) {
+      return file
+    }
     if (file !== 'absent') {
       // As with a keychain item: agy has a login every chat reads.
       if (file === 'present') {

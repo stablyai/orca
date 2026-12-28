@@ -185,10 +185,13 @@ export class AcpLaunchGate {
   async run<T>(
     stopLive: () => Promise<void>,
     work: () => Promise<T>,
-    options?: { stopRetained?: boolean }
+    options?: { stopRetained?: boolean; refuseIfStarting?: boolean }
   ): Promise<T> {
     if (this.operating) {
       throw new Error(this.refusal)
+    }
+    if (options?.refuseIfStarting && this.starts.size > 0) {
+      throw new Error(`${this.label} is starting a chat. Try again after it finishes starting.`)
     }
     this.operating = true
     try {
