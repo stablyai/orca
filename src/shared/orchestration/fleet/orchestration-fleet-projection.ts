@@ -32,6 +32,7 @@ export type FleetDurableWorker = {
   worktreeId: string | null
   terminalState: FleetTerminalState | null
   pendingInput?: boolean
+  pendingQuestionId?: string | null
   pendingApproval?: boolean
   terminationReason?: 'operator_close' | 'signaled' | 'exited' | 'unknown' | null
   /** Its start failed while creating its workspace, with no leftover recorded. */
@@ -150,6 +151,8 @@ export type OrchestrationFleetWorker = {
   autoReleaseAt?: string
   nextAction: FleetNextAction
   attention: OrchestrationFleetAttention
+  /** The newest open question `reply --id` accepts. Absent for legacy questions and from older hosts. */
+  pendingQuestionId?: string
 }
 
 export type OrchestrationFleetPage = {

@@ -1,3 +1,4 @@
+import { ORCHESTRATION_LEGACY_RUN_ID } from '#shared/orchestration/orchestration-rpc-contract'
 import { OrchestrationStore } from '../orchestration-store'
 import type { DispatchStatus } from '../orchestration-records'
 import type { WorkerAutoCloseState } from '../../../../../shared/orchestration/workers/worker-auto-close'
@@ -97,6 +98,7 @@ type ListedWorkerTerminal = {
   worktreeId: string | null
   terminalState: WorkerTerminalListState | null
   pendingInput: boolean
+  pendingQuestionId: string | null
   pendingApproval: boolean
   terminationReason: TerminalExitCause['kind'] | null
   resource: WorkerTerminalResourceRow | null
@@ -184,6 +186,13 @@ export function listWorkerTerminalResources(
                 SELECT 1 FROM question_threads q
                  WHERE q.dispatch_id = d.id AND q.status = 'pending'
               ) AS pending_input,
+              -- Only what orchestration reply accepts: it refuses legacy messages.
+              (SELECT q.message_id FROM question_threads q
+                 JOIN messages m ON m.id = q.message_id
+                WHERE q.dispatch_id = d.id AND q.status = 'pending'
+                  AND m.delivery_contract = 'current_delivery'
+                  AND m.run_id <> '${ORCHESTRATION_LEGACY_RUN_ID}'
+                ORDER BY q.rowid DESC LIMIT 1) AS pending_question_id,
               EXISTS (
                 SELECT 1 FROM decision_gates g
                  WHERE g.task_id = d.task_id AND g.status = 'pending'
@@ -209,6 +218,7 @@ export function listWorkerTerminalResources(
     dispatch_status: DispatchStatus
     termination_reason: TerminalExitCause['kind'] | null
     pending_input: number
+    pending_question_id: string | null
     pending_approval: number
     coordinated_from: string | null
     created_at: string
@@ -243,6 +253,7 @@ export function listWorkerTerminalResources(
         resource
       }),
       pendingInput: row.pending_input === 1,
+      pendingQuestionId: row.pending_question_id,
       pendingApproval: row.pending_approval === 1,
       terminationReason: row.termination_reason,
       resource,
