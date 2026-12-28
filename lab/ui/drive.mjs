@@ -491,6 +491,29 @@ async function switchWithEdit(text, tab, marks = false) {
     fromTab: w && Math.round((w.shown - w.tab) * 10) / 10
   }
 }
+/** Another request to the host while it is being switched: sent the given time after the new server's process starts ("open": when its port opens). */
+function pokeDuringSwitch(n, when) {
+  n.poke = { when }
+  const tail = spawn('docker', ['exec', 'h1', 'tail', '-n', '+1', '-F', '/tmp/record.txt'])
+  let text = ''
+  tail.stdout.on('data', async (d) => {
+    text += d
+    const hit =
+      when === 'open'
+        ? /PORT closed[^]*PORT open/.test(text)
+        : /START \d+ \S*\/orcad --json --bind/.test(text)
+    if (n.poke.sent || !hit) return
+    n.poke.sent = Date.now()
+    tail.kill()
+    if (when !== 'open') await sleep(+when)
+    n.poke.asked = Date.now()
+    await rpc(ui.id('h1'), 'status.get', {}, 20000).then(
+      () => (n.poke.got = 'answer'),
+      (e) => (n.poke.got = e.message.slice(0, 200))
+    )
+    n.poke.done = Date.now()
+  })
+}
 /** The new server stops dead the moment it is the active one. The app must say so, not trust an earlier check, and recover later. */
 async function stuckSwitch(n) {
   spawnSync('docker', ['cp', 'freeze.py', 'h1:/tmp/freeze.py'])
@@ -514,6 +537,11 @@ async function stuckSwitch(n) {
   n.said = (
     fs.readFileSync(`${OUT}/marks-app.txt`, 'utf8').match(/^.*not answering:.*$/gm) ?? []
   ).map((l) => `${Math.round(+l.split(' ')[0] * 1000) - t} ${l.slice(-90)}`)
+  // After the messages are read: this request makes the app check again.
+  n.whileFrozen = await rpc(ui.id('h1'), 'status.get', {}, 5000).then(
+    () => 'answer',
+    (e) => e.message.slice(0, 200)
+  )
   hx('h1', `kill -CONT ${pid}`, { user: 'root' })
   const back = Date.now()
   await until(
@@ -524,6 +552,8 @@ async function stuckSwitch(n) {
   )
   n.backMs = Date.now() - back
   n.server = hostState('h1').server
+  await sleep(5000)
+  n.cardAfter = (await card()).replace(/\s+/g, ' ')
   fs.writeFileSync(`${OUT}/marks-host.txt`, hx('h1', 'cat /tmp/record.txt'))
   must(n.server === want, `server is ${n.server}`)
 }
@@ -551,6 +581,7 @@ await step(
       )
       await until('the recorder', () => hx('h1', 'test -s /tmp/record.txt && echo yes'))
       await sleep(1000)
+      if (process.env.POKE) pokeDuringSwitch(n, process.env.POKE)
       if (process.env.STUCK) {
         await stuckSwitch(n)
         return

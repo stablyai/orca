@@ -10,21 +10,21 @@ permissions:
 jobs:
   plan:
     runs-on: ubuntu-slim
-    outputs: { modes: '${{ steps.m.outputs.modes }}', parts: '${{ steps.m.outputs.parts }}', dry: '${{ steps.m.outputs.dry }}', stuck: '${{ steps.m.outputs.stuck }}' }
+    outputs: { modes: '${{ steps.m.outputs.modes }}', parts: '${{ steps.m.outputs.parts }}', dry: '${{ steps.m.outputs.dry }}' }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab, persist-credentials: false }
       - id: m
-        run: jq -r '"modes=\(.modes|tojson)", "parts=\(.parts|tojson)", "dry=\(.dry)", "stuck=\(.stuck // "")"' lab/switch.json >> "$GITHUB_OUTPUT"
+        run: jq -r '"modes=\(.modes|tojson)", "parts=\(.parts|tojson)", "dry=\(.dry)"' lab/switch.json >> "$GITHUB_OUTPUT"
   paired:
     needs: plan
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 20
       matrix: { mode: '${{ fromJSON(needs.plan.outputs.modes) }}', part: '${{ fromJSON(needs.plan.outputs.parts) }}' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    env: { GH_TOKEN: '${{ github.token }}', MODE: '${{ matrix.mode }}', PART: '${{ matrix.part }}', TIMING: '1', STUCK: '${{ needs.plan.outputs.stuck }}', DRY: '${{ needs.plan.outputs.dry }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    env: { GH_TOKEN: '${{ github.token }}', MODE: '${{ matrix.mode }}', PART: '${{ matrix.part }}', TIMING: '1', DRY: '${{ needs.plan.outputs.dry }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab, persist-credentials: false }
@@ -33,13 +33,13 @@ jobs:
           set -euo pipefail
           NEW=$(jq -r .new lab/switch.json); VERSION=$(jq -r .version lab/sides.json); echo "VERSION=$VERSION" >> "$GITHUB_ENV"; R="$GITHUB_REPOSITORY"
           mkdir -p "$HOME"/{old,new,rel-old,rel-new,out}
-          gh run download "$(jq -r .app.base lab/paired.json)" -R "$R" -n app-base -D "$HOME/old"
-          gh run download "$(jq -r .app.patched lab/paired.json)" -R "$R" -n "app-$NEW" -D "$HOME/new"
+          gh run download "$(jq -r .app lab/switch.json)" -R "$R" -n app-base -D "$HOME/old"
+          gh run download "$(jq -r .app lab/switch.json)" -R "$R" -n "app-$NEW" -D "$HOME/new"
           # The dry run never touches the build with the PRs: both sides are the one without.
           if [ "$DRY" = true ]; then rm -rf "$HOME/new"; cp -r "$HOME/old" "$HOME/new"; fi
           if [[ "$MODE" == bun* ]]; then
-            gh run download "$(jq -r .server.base lab/paired.json)" -R "$R" -n bun-server-base -D "$HOME/rel-old"
-            gh run download "$(jq -r .server.patched lab/paired.json)" -R "$R" -n "bun-server-$NEW" -D "$HOME/rel-new"
+            gh run download "$(jq -r .server lab/switch.json)" -R "$R" -n bun-server-base -D "$HOME/rel-old"
+            gh run download "$(jq -r .server lab/switch.json)" -R "$R" -n "bun-server-$NEW" -D "$HOME/rel-new"
             if [ "$DRY" = true ]; then rm -rf "$HOME/rel-new"; cp -r "$HOME/rel-old" "$HOME/rel-new"; fi
           fi
       - name: Prepare the runner
@@ -64,11 +64,14 @@ jobs:
           cd lab/ui
           # Pairs in alternating order; even jobs the other way round.
           order="old new new old"; [ $((PART % 2)) = 0 ] && order="new old old new"
+          # What happens in each pair of switches: "" plain, "poke:300" another request, "stuck:" a frozen new server, "stuck:300" both.
+          mapfile -t kinds < <(jq -r '(.kinds // [""])[]' ../switch.json)
           n=$(jq -r .rounds ../switch.json); order=$(for _ in $(seq "$n"); do printf '%s ' "$order"; done); i=0; again=0
           for arm in $order; do
+            kind=${kinds[$(( i / 2 % ${#kinds[@]} ))]}; export STUCK= POKE=; case "$kind" in poke:*) POKE=${kind#poke:};; stuck:*) STUCK=1; POKE=${kind#stuck:};; esac
             i=$((i+1)); [ $arm = old ] && app=$old || app=$new
             for try in 1 2; do
-              O="$HOME/out/$(printf %02d $i)-$arm"; L="$HOME/lab-$i-$try"; mkdir -p "$L/run" "$O"; chmod 700 "$L/run"; cp "$HOME"/lab/key* "$L/"
+              O="$HOME/out/$(printf %02d $i)-$arm"; L="$HOME/lab-$i-$try"; mkdir -p "$L/run" "$O"; echo "$kind" > "$O/kind.txt"; chmod 700 "$L/run"; cp "$HOME"/lab/key* "$L/"
               PW_TEST_SCREENSHOT_NO_FONTS_READY=1 DISPLAY=:99 ARM=$arm LABHOME="$L" OUT="$O" REL="$HOME/rel-$arm" APPBIN="$app/orca-ide" timeout 900 node drive.mjs || echo "block $i $arm try $try ended with $?"
               pkill -f orca-ide || true; pkill -f record.py || true; sleep 3; rm -rf "$L"
               # A block is repeated once, and only if it stopped before the switch step.
@@ -78,8 +81,10 @@ jobs:
           done
           echo "repeated blocks: $again"
           pkill -f record.py || true
-          good=$(for d in "$HOME"/out/[0-9]*; do grep -q 'PORT open' "$d/marks-host.txt" && grep -q Connected "$d/marks-page.json" && grep -c 'LOG' "$d/marks-app.txt"; done | grep -vc '^0$' || true)
-          if [ -n "$STUCK" ]; then good=$(for f in "$HOME"/out/[0-9]*/results.json; do jq -r '[.results[]|select((.step|test("^switch while")) and .ok)]|length' "$f"; done | grep -c '^1$' || true); fi
+          good=0; for d in "$HOME"/out/[0-9]*; do
+            [ "$(jq '[.results[]|select((.step|test("^switch while")) and .ok)]|length' "$d/results.json")" = 1 ] && grep -q 'PORT open' "$d/marks-host.txt" && grep -q LOG "$d/marks-app.txt" || continue
+            grep -q '^stuck' "$d/kind.txt" || grep -q Connected "$d/marks-page.json" || continue
+            good=$((good+1)); done
           echo "complete blocks: $good"; test "$good" = "$(echo $order | wc -w)"
       - if: always()
         uses: actions/upload-artifact@v7

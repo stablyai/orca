@@ -1,1 +1,1 @@
-{ "modes": ["bun-daemon-ab"], "parts": [1, 2, 3, 4], "rounds": 13, "dry": false }
+{ "modes": ["bun-ab", "bun-daemon-ab"], "parts": [1, 2], "rounds": 6, "dry": true, "new": "fresh", "app": 52211829485, "server": 52211829481, "kinds": ["poke:0", "poke:300", "poke:600", "poke:open", "stuck:", "stuck:300"] }
