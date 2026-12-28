@@ -347,6 +347,8 @@ export const VERIFY_CHECKS = [
   {
     // Compiles Tailwind (~1.5s), so it runs only for inputs that can change the emitted CSS.
     name: 'compiled :has() restyle scope',
+    runtime: 'bun',
+    fallback: 'node',
     args: ['config/scripts/static-analysis/renderer-styles/check-has-restyle-scope.mjs'],
     inputs: ['electron.vite.config.ts'],
     matches: (files) =>
@@ -502,10 +504,8 @@ const CLONE_CACHED_RATCHETS = [
 // Shared analysis modules select every ratchet built on them.
 const RATCHET_SHARED_MODULES = {
   'config/scripts/static-analysis/process-boundaries/gated-call-use-collector.mjs': [
-    'check-main-blocking-api-ratchet.mjs',
-    'check-main-blocking-helper-ratchet.mjs',
+    ...MAIN_BLOCKING_RATCHET_SCRIPTS,
     'check-daemon-blocking-call-ratchet.mjs',
-    'check-main-sync-fs-ratchet.mjs',
     'check-main-sync-spawn-ratchet.mjs',
     'check-recurring-timer-ratchet.mjs'
   ],
