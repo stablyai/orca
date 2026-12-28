@@ -93,6 +93,7 @@ export async function prepareWorktreeCreationHooks(
     ...request,
     ...(ephemeralVmRecipe ? { ephemeralVmRecipe } : {}),
     hookPreparation: undefined,
+    issueCommandSource: preparation.issueCommand,
     executionHostId: request.executionHostId ?? preparation.executionHostId,
     setupDecision,
     ...pickApprovedSetupHashes(confirmed),

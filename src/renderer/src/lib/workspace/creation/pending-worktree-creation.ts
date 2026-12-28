@@ -93,6 +93,8 @@ export type WorktreeCreationRequest = {
       artifactUrl: string | null
     }
   }
+  /** What the prepared issue command was made from, to check it again. */
+  issueCommandSource?: NonNullable<WorktreeCreationRequest['hookPreparation']>['issueCommand']
   sparseCheckout?: CreateSparseCheckoutRequest
   telemetrySource?: WorkspaceCreateTelemetrySource
   linkedIssue?: number

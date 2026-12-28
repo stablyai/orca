@@ -233,7 +233,16 @@ export function retryWithoutSetup(creationId: string): void {
   }
   const { approvedSetupHash: _hash, approvedSetupHashes: _hashes, ...request } = entry.request
   appStoreActions.updatePendingWorktreeCreation(creationId, {
-    request: { ...request, setupDecision: 'skip' }
+    request: {
+      ...request,
+      setupDecision: 'skip',
+      // Trust may have been revoked since: prepare the issue command anew.
+      issueCommand: undefined,
+      hookPreparation: {
+        executionHostId: request.executionHostId,
+        issueCommand: request.issueCommandSource
+      }
+    }
   })
   retryBackgroundWorktreeCreation(creationId)
 }

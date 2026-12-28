@@ -129,7 +129,7 @@ export default function WorktreeCreationPanel({
             {entry.errorHelp && !repair.state ? (
               <span className="basis-full text-muted-foreground">{entry.errorHelp}</span>
             ) : null}
-            {needsSetupDecision(entry) ? (
+            {!repair.state && needsSetupDecision(entry) ? (
               <button
                 type="button"
                 onClick={() => retryWithoutSetup(creationId)}

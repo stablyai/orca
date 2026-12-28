@@ -231,7 +231,11 @@ export default function PendingNativeChatCreation({
         errorHelp={repair.state ? undefined : entry.errorHelp}
         onRetry={() => retryBackgroundWorktreeCreation(creationId)}
         onRepair={repair.state === 'rejected' ? repair.openRepair : undefined}
-        onSkipSetup={needsSetupDecision(entry) ? () => retryWithoutSetup(creationId) : undefined}
+        onSkipSetup={
+          !repair.state && needsSetupDecision(entry)
+            ? () => retryWithoutSetup(creationId)
+            : undefined
+        }
         onDismiss={dismiss}
       />
     ) : null
