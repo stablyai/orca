@@ -238,13 +238,15 @@ export class ChatAppLine {
       }
     }
     const since = performance.now()
+    // One for both calls: a first login has only now said who it is.
+    const met = this.record ?? record
     if (connection && !said.end) {
       this.hangs = 0
       this.live = connection
       // What the plugin said while connecting still stands.
       this.show({ ...this.shown, state: 'connected' })
       connection.start()
-      this.deps.onLive(this.record ?? record, connection)
+      this.deps.onLive(met, connection)
     }
     if (attempt && attempt !== this.attempt) {
       attempt.settle({ ok: true, account: record.account })
@@ -252,7 +254,7 @@ export class ChatAppLine {
     await over.promise
     if (this.live) {
       this.live = null
-      this.deps.onLive(record, null)
+      this.deps.onLive(met, null)
     }
     const end = said.end ?? LOST
     if (end.state === 'disconnected') {

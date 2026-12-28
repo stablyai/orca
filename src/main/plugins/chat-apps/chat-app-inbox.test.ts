@@ -193,6 +193,10 @@ async function startOrca() {
   const journal = {
     readOwed: async () => owed,
     sent: async () => void (owed = []),
+    discardAccount: async (account: string) => {
+      owed = owed.filter((row) => row.account !== account)
+      return true
+    },
     delivered: async (delivery: JournalConnectorDeliveryCheck) =>
       hasJournalConnectorDelivery(chats, delivery)
   } as unknown as DiscardableReplyJournal
@@ -433,6 +437,26 @@ it('goes on with a reply to its answer, and in the thread the app opened for it'
   expect(world.plugin.posts[1]).toMatchObject({ thread: 't1', replyTo: 'q3' })
 })
 
+it('sends nothing on the first connection once the app has shut the assistant out', async () => {
+  const { host } = await startOrca()
+  await dm({ id: 'q1' })
+  world.plugin.last.input.listener.status({ state: 'blocked' })
+  await world.passed(0)
+  owed = [answerTo('q1', 'Too late.')]
+  host.repliesFilled()
+  const { posts } = world.plugin
+  await expect(expect.poll(() => posts.length, { timeout: 300 }).toBe(1)).rejects.toThrow()
+})
+
+// Else the next one who connects this account sends them.
+it('leaves no answer of a removed account behind', async () => {
+  const { host } = await startOrca()
+  await dm({ id: 'q1' })
+  owed = [{ ...answerTo('q1', ''), fill: undefined }]
+  await host.disconnect('bot-1', ACCOUNT)
+  await expect.poll(() => owed).toEqual([])
+})
+
 it('tells somebody once that they may not ask', async () => {
   await startOrca()
   world.plugin.onPost = () => ({ kind: 'later' })
@@ -446,43 +470,47 @@ it('tells somebody once that they may not ask', async () => {
   expect(world.plugin.posts).toMatchObject([{ chat: 'dm' }, { chat: 'dm' }])
 })
 
+const ASKED_AT = 1_800_000_000_000
+const IN_DIRECT = { chat: { id: 'dm', kind: 'direct' as const } }
+
 it.each([
   ['a reply to the question', { replyTo: { id: 'post-1' } }, true],
   ['other words in the group', {}, false],
   ['a reply to something else', { replyTo: { id: 'post-0' } }, false],
-  ['words in a direct chat', { chat: { id: 'dm', kind: 'direct' as const } }, true],
-  [
-    'words written before the question',
-    { chat: { id: 'dm', kind: 'direct' as const }, sentAt: Date.now() - 60_000 },
-    false
-  ]
+  ['later words in a direct chat', { ...IN_DIRECT, sentAt: ASKED_AT + 1 }, true],
+  ['words written with the question', { ...IN_DIRECT, sentAt: ASKED_AT }, false],
+  ['words that nobody knows the time of', IN_DIRECT, false]
 ])('takes %s as the answer: %s', async (_what, message, answers) => {
   const { ChatAppQuestions } = await import('./chat-app-questions')
   const place = 'chat' in message ? 'dm:direct' : 'room%3A1:reply/q1'
   const key = { source: 'plugin' as const, externalId: `${ACCOUNT}:${place}` }
-  let tell: ConversationWatchListener = () => undefined
   const answer = vi.fn(async () => ({ outcome: 'accepted' }))
   const seam = {
     watch: (_target: unknown, listener: ConversationWatchListener) => {
-      tell = listener
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what a question reads of the event.
+      listener({
+        kind: 'prompt',
+        conversation: key,
+        prompt: { kind: 'unsupported', promptId: 'p1', text: 'Which one?', byReply: true }
+      } as never)
       return () => undefined
     },
     receipts: { known: () => false, run: (...[, , , , run]: (() => Promise<unknown>)[]) => run!() },
     answer
   }
-  const say = vi.fn(async () => ({ kind: 'done', id: 'post-1' }))
+  // The first time the account is not connected.
+  const say = vi
+    .fn(async () => ({ kind: 'done', id: 'post-1', sentAt: ASKED_AT }))
+    .mockResolvedValueOnce({ kind: 'later', id: '', sentAt: 0 })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
   const deps = { seam: () => seam, host: () => ({}), outbox: { say } } as never
   const questions = new ChatAppQuestions(deps)
   questions.watch()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what a question reads of the event.
-  tell({
-    kind: 'prompt',
-    conversation: key,
-    prompt: { kind: 'unsupported', promptId: 'p1', text: 'Which one?', byReply: true }
-  } as never)
   await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(1))
-  await Promise.resolve()
+  await new Promise((resolve) => setImmediate(resolve))
+  questions.watch(true)
+  await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(2))
+  await new Promise((resolve) => setImmediate(resolve))
   const written = { id: 'q2', sender: MAYA, text: 'the blue one', addressed: 'me' as const }
   const room = { id: 'room:1', kind: 'group' as const }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real seam and asker are not reached.

@@ -195,7 +195,7 @@ export class ChatAppInbox {
   /** From now on a chat of before may ask something, without a new message. */
   connected(): void {
     try {
-      this.deps.questions.watch()
+      this.deps.questions.watch(true)
     } catch (error) {
       // The next message tries again; the connection must stand meanwhile.
       console.warn('[chat-apps] could not watch the chats', error)
