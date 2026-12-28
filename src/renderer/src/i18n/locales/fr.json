@@ -14687,7 +14687,7 @@
           "copyCleanupFailed": "Impossible de copier la commande de nettoyage.",
           "copyCleanup": "Copier la commande",
           "retry": "Réessayer le nettoyage",
-          "cleanup": "Nettoyer",
+          "cleanup": "Nettoyage",
           "cloudVmLoadFailed": "Impossible de charger les runtimes de VM Cloud.",
           "cloudVmCleanupFailedToast": "Impossible de nettoyer le runtime de VM Cloud.",
           "cloudVmMarkedCleaned": "Runtime de VM Cloud marqué comme nettoyé.",
@@ -15321,7 +15321,7 @@
           "addServer": "Ajouter un serveur",
           "nameLabel": "Nom",
           "optional": "(facultatif)",
-          "headlessHelpPrefix": "Orca fonctionne sans fenêtre ? Sur l’ordinateur qui exécute Orca, lancez"
+          "headlessHelpPrefix": "Vous exécutez Orca sans fenêtre ? Sur l’ordinateur qui exécute Orca, lancez"
         },
         "CloudVmSetupGuide": {
           "cardTitle": "Cloud VM",
@@ -15992,12 +15992,12 @@
           "miniMaxStorage": "Enregistrée sur {{host}} et envoyée depuis cet hôte au point de terminaison MiniMax sélectionné pour actualiser l’utilisation.",
           "cookieNeedsDesktop": "{{host}} n’a pas l’application de bureau Orca pour envoyer un cookie de session. Enregistrez plutôt une clé API.",
           "checking": "Vérification de {{host}}…",
-          "sealedElsewhereForgettable": "Une autre application Orca a enregistré cet élément d’authentification sur {{host}}. L’application Orca actuelle ne peut pas le lire. Modifiez-le dans l’autre application ou oubliez-le ici.",
+          "sealedElsewhereForgettable": "Enregistrée par une autre application Orca sur {{host}}, que celle-ci ne peut pas lire. Modifiez-la dans l’autre application ou oubliez-la ici.",
           "unreadableKey": "Orca sur {{host}} ne peut pas lire la clé enregistrée. Remplacez-la ou oubliez-la.",
           "checkingNoName": "Vérification du serveur distant…",
           "outdatedNoName": "Mettez à jour Orca sur le serveur distant pour y enregistrer cette clé.",
           "unreachableNoName": "Impossible de joindre le serveur distant : on ne sait donc pas si une clé y est enregistrée.",
-          "sealedElsewhereForgettableNoName": "Une autre application Orca a enregistré cet élément d’authentification sur le serveur distant. L’application Orca actuelle ne peut pas le lire. Modifiez-le dans l’autre application ou oubliez-le ici.",
+          "sealedElsewhereForgettableNoName": "Enregistrée par une autre application Orca sur le serveur distant, que celle-ci ne peut pas lire. Modifiez-la dans l’autre application ou oubliez-la ici.",
           "unreadableKeyNoName": "Orca sur le serveur distant ne peut pas lire la clé enregistrée. Remplacez-la ou oubliez-la.",
           "miniMaxApiKeyDescription": "Collez la clé API depuis votre console MiniMax → API keys. Elle est enregistrée sur {{host}} et envoyée depuis cet hôte au point de terminaison MiniMax sélectionné pour actualiser l’utilisation. La clé API a priorité sur le cookie.",
           "storedOnHostNoName": "Enregistrée sur le serveur distant",
