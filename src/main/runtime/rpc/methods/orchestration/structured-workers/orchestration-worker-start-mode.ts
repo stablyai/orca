@@ -12,13 +12,10 @@ import { readAgentLaunchModeSettings } from '../../../../../agent-launch/agent-l
 
 import type { AgentLaunchModeReceipt } from '../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentLaunchSurface } from '../../../../../../shared/agent-launch/contracts/agent-launch-surface'
-import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import type { AgentLaunchSurface } from '#shared/agent-launch/contracts/agent-launch-surface'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import {
-  AGENT_COPY_OPTION_ID,
-  agentCopyBase
-} from '../../../../../../shared/agent-launch/catalog/agent-copies'
+import { AGENT_COPY_OPTION_ID, agentCopyBase } from '#shared/agent-launch/catalog/agent-copies'
 
 type WorkerStartModeReceipt = AgentLaunchModeReceipt
 

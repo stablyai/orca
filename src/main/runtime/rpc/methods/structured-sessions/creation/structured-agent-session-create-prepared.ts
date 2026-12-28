@@ -1,10 +1,10 @@
-import { findAgentCopy } from '../../../../../../shared/agent-launch/catalog/agent-copies'
-import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { AgentSessionAttachParams } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredAgentSessionCreateOptions } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-create'
-import type { StructuredAgentId } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 export type PreparedStructuredAgentSessionCreate = {
   host: StructuredAgentSessionHost

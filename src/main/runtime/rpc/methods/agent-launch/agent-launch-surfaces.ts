@@ -2,7 +2,7 @@ import {
   agentCopyIdFromLaunchOptions,
   applyAgentCopyById,
   withoutAgentCopyOption
-} from '../../../../../shared/agent-launch/catalog/agent-copies'
+} from '#shared/agent-launch/catalog/agent-copies'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 /** Use ordinary user-facing terminal/chat creation; worker factories add redrive, mailbox and background-tab behavior.
  * The executor selects surface and prompt delivery; this factory supplies the wire-shaped runtime calls. */

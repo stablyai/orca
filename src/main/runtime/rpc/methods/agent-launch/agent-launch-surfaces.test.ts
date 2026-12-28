@@ -1,28 +1,34 @@
 import { describe, expect, it, vi } from 'vitest'
-import { refuse } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import { refuse } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { structuredLaunchSeedOptions } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { structuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentRuntimeMetadata } from '../../../agent-session/installation/structured-agent-runtime-metadata'
 
-import type { AgentCopySettings } from '../../../../../shared/agent-launch/catalog/agent-copies'
+import type { AgentCopySettings } from '#shared/agent-launch/catalog/agent-copies'
 import type { RpcContext } from '../../core'
 import { agentLaunchSurfaceFactory } from './agent-launch-surfaces'
 
 describe('agentLaunchSurfaceFactory terminal creation', () => {
   it('passes the agent copy and selected model to terminal startup', async () => {
     const runtime = {
-      callerTabLists: { holderOf: async () => undefined },
-      createTerminal: vi.fn<RpcContext['runtime']['createTerminal']>().mockResolvedValue({
-        handle: 'term-1',
-        worktreeId: 'repo::wt',
-        title: null
-      })
+      parts: {
+        tabs: { callerTabLists: { holderOf: async () => undefined } },
+        launches: {
+          createTerminal: vi
+            .fn<RpcContext['runtime']['parts']['launches']['createTerminal']>()
+            .mockResolvedValue({
+              handle: 'term-1',
+              worktreeId: 'repo::wt',
+              title: null
+            })
+        }
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminal creation reads only these runtime members.
     const surfaces = agentLaunchSurfaceFactory({ runtime } as unknown as RpcContext)
@@ -33,7 +39,7 @@ describe('agentLaunchSurfaceFactory terminal creation', () => {
       options: { agentCopy: 'codex.work', model: 'gpt-5.2' }
     })
 
-    expect(runtime.createTerminal.mock.lastCall?.[1]?.sessionOptions).toEqual({
+    expect(runtime.parts.launches.createTerminal.mock.lastCall?.[1]?.sessionOptions).toEqual({
       agentCopy: 'codex.work',
       model: 'gpt-5.2'
     })
@@ -81,10 +87,14 @@ async function createdOptions(
       accountHome: record.accountHome,
       options: structuredLaunchSeedOptions(settings, agent)
     })),
-    publishStructuredAgentSessionTab: vi.fn(async () => {}),
+    parts: {
+      chats: {
+        publishStructuredAgentSessionTab: vi.fn(async () => {}),
+        teammateChatList: () => null
+      }
+    },
     // No agent's Home holds this workspace: the create stamps no one and lands in the host's list.
-    bots: { list: () => [] },
-    teammateChatList: () => null
+    bots: { list: () => [] }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub ends launch at host create.
   setStructuredAgentSessionHost(host as never)

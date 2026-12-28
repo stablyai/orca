@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isStructuredOnlyWorkerLaunchPreferences } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
-import { TUI_AGENT_AUTO_PICK_ORDER } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { isStructuredOnlyWorkerLaunchPreferences } from '#shared/agent-launch/choices/agent-launch-model-preferences'
+import { TUI_AGENT_AUTO_PICK_ORDER } from '#shared/agent-launch/catalog/tui-agent-selection'
 import {
   createWorkerLaunchReceipt,
   settleWorkerLaunchPreferencesForMode

@@ -8,8 +8,8 @@ import {
   SettingsInsetGroup,
   SettingsInsetRow
 } from '@/components/bots/settings-view/BotSettingsRows'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+import type { Bot } from '#shared/bot-types'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 
 export function BotAgentCopySetting({
   bot,

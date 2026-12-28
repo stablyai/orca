@@ -1,14 +1,11 @@
-import {
-  applyAgentCopy,
-  type AgentCopy
-} from '../../../../../../shared/agent-launch/catalog/agent-copies'
+import { applyAgentCopy, type AgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import {
   projectAgentLaunchSettings,
   type AgentLaunchSettings,
   type AgentLaunchSettingsMutation
-} from '../../../../../../shared/agent-launch/choices/agent-launch-settings'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/agent-launch/choices/agent-launch-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
 import type { AgentCatalogRowProps } from './AgentCatalogRow'
 import { AgentCopyIdentityFields } from './AgentCopyIdentityFields'

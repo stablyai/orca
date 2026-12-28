@@ -1,5 +1,5 @@
-import { agentCopyBase } from '../../../../../../shared/agent-launch/catalog/agent-copies'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { agentCopyBase } from '#shared/agent-launch/catalog/agent-copies'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 /** The fixed start of a copy's id: its agent and a dot, such as `claude.`. */
 export function agentCopyIdPrefix(agent: TuiAgent): string {

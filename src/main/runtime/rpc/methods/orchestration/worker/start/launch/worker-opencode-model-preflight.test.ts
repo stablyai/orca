@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
-import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { AgentWorkersPart } from '../../../../../../orchestration/workers/agent-workers-part'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { probeWorkerOpenCodeModelLaunchSupport } from './worker-opencode-model-preflight'
 
 function runtimeProbing(): {
   runtime: Pick<
-    OrcaRuntimeService,
+    AgentWorkersPart,
     'resolveOrchestrationAgentLauncher' | 'probeOrchestrationOpenCodeModelLaunchSupport'
   >
   probe: ReturnType<typeof vi.fn>

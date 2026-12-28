@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
-import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentWorkersPart } from '../../../../../../orchestration/workers/agent-workers-part'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { resolveWorkerConfiguredAgentParams } from './worker-configured-agent-preflight'
 
 function runtimeResolving(agent: TuiAgent | undefined) {
   const resolveOrchestrationAgentLauncherForTarget = vi.fn(
     async (): Promise<TuiAgent | undefined> => agent
   )
-  const runtime: Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncherForTarget'> = {
+  const runtime: Pick<AgentWorkersPart, 'resolveOrchestrationAgentLauncherForTarget'> = {
     resolveOrchestrationAgentLauncherForTarget
   }
   return { runtime, resolveOrchestrationAgentLauncherForTarget }

@@ -1,4 +1,4 @@
-import type { AgentCopySettings } from '../../../../shared/agent-launch/catalog/agent-copies'
+import type { AgentCopySettings } from '#shared/agent-launch/catalog/agent-copies'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
 import { acpAgentName } from '../../../acp/session/acp-structured-agent-definitions'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'

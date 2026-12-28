@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { composerRecoveryPicks, type ComposerModalData } from './composer-modal-data'
 
 /** The quick tab's agent pick and agent copy pick, seeded once from a Reopen snapshot. */

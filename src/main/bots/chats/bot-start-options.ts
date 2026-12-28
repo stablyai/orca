@@ -7,7 +7,7 @@ import {
   type NewChatPermissionSettings
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { botLaunchSeedOptions } from '../../../shared/bots/chats/bot-launch'
-import { applyAgentCopyById } from '../../../shared/agent-launch/catalog/agent-copies'
+import { applyAgentCopyById } from '#shared/agent-launch/catalog/agent-copies'
 import {
   explicitStructuredLaunchSeedOptions,
   STRUCTURED_LAUNCH_SEED_OPTION_IDS

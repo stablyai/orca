@@ -10,7 +10,7 @@ import {
   findAgentCopy,
   isAgentCopyId,
   type AgentCopy
-} from '../../../../../../../../shared/agent-launch/catalog/agent-copies'
+} from '#shared/agent-launch/catalog/agent-copies'
 import {
   assertAgentDetectionHostRunning,
   detectAgentsOnHost,

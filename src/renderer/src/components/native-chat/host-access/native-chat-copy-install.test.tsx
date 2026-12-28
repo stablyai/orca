@@ -3,7 +3,7 @@
 import { renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { chatTakesAntigravitySignIn, useAgentCopyOwnCommand } from './NativeChatInstallSlot'
 
 const initialState = useAppStore.getState()

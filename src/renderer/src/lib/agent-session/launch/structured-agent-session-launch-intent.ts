@@ -1,5 +1,5 @@
 import { applyStructuredLaunchOptions } from './structured-agent-session-launch-copy'
-import { withAgentCopyOption } from '../../../../../shared/agent-launch/catalog/agent-copies'
+import { withAgentCopyOption } from '#shared/agent-launch/catalog/agent-copies'
 import { structuredAgentSessionCreateParams } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type {

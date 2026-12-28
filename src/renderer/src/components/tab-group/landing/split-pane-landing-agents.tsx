@@ -23,7 +23,7 @@ import {
   useAgentCopiesForMenu,
   useAgentCopyMenuChatSettings
 } from '../../agent/launch-menu/AgentCopyMenuItems'
-import { agentCopyMenuRows } from '../../../../../shared/agent-launch/picker/agent-copy-menu-rows'
+import { agentCopyMenuRows } from '#shared/agent-launch/picker/agent-copy-menu-rows'
 import { useTabAgentMenuLaunch } from '../../agent/launch-menu/use-tab-agent-menu-launch'
 
 const QuickLaunchAgentMenuItems = lazy(() =>

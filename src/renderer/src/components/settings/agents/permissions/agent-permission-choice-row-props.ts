@@ -1,16 +1,16 @@
 import {
   agentChatPermissionModes,
   savedChatPermissionMode
-} from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+} from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import {
   agentPermissionArgs,
   agentPermissionHasTerminalChoice,
   agentPermissionChoices,
   resolveAgentPermission,
   type AgentPermissionSettings
-} from '../../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
-import { agentArgsSetPermission } from '../../../../../../shared/agent-launch/permissions/agent-permission-args'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/agent-launch/permissions/tui-agent-permission-choice'
+import { agentArgsSetPermission } from '#shared/agent-launch/permissions/agent-permission-args'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentPermissionChoiceRow } from '../../../agent/launch-settings/agent-permission-choice-row'
 
 /** The permission choice row on `agent`'s card; none where the host has no typed permissions or

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { withAgentPickerCopyEntries } from '../../../../../shared/agent-launch/picker/agent-picker-copy-entries'
-import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import { withAgentPickerCopyEntries } from '#shared/agent-launch/picker/agent-picker-copy-entries'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 import {
   buildAgentPickerLaunchOptions,
   configuredAgentPickerLaunchOption,

@@ -6,7 +6,7 @@ import {
   type AgentPickerInventorySource
 } from '../../agent/agent-picker-inventory-source'
 import { useAgentPickerEntriesWithCopies } from '../../agent/launch-menu/AgentCopyMenuItems'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { buildBotNewChatSearchOptions } from '../../bots/chats/bot-new-chat-search-options'
 import { useBotNewChatLaunch } from '../../bots/chats/use-bot-new-chat-launch'
 import type { BotNewChatAgent } from '../../../../../shared/bots/settings/bot-agent-choices'

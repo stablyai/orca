@@ -9,14 +9,14 @@ import {
   MAX_AGENT_COPIES,
   normalizeAgentCopies,
   type AgentCopy
-} from '../../../../../../shared/agent-launch/catalog/agent-copies'
+} from '#shared/agent-launch/catalog/agent-copies'
 import {
   agentLaunchSettingsMutationUpdates,
   type AgentLaunchSettingsMutation
-} from '../../../../../../shared/agent-launch/choices/agent-launch-settings'
-import { wholeAgentEnvironmentUpdates } from '../../../../../../shared/agent-launch/choices/agent-launch-permission-updates'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+} from '#shared/agent-launch/choices/agent-launch-settings'
+import { wholeAgentEnvironmentUpdates } from '#shared/agent-launch/choices/agent-launch-permission-updates'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 type LocalSettings = {
   settings: GlobalSettings

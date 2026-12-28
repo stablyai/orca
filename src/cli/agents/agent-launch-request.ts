@@ -33,7 +33,7 @@ import {
   agentCopyIdFromOptions,
   isAgentCopyId,
   withAgentCopyOption
-} from '../../shared/agent-launch/catalog/agent-copies'
+} from '#shared/agent-launch/catalog/agent-copies'
 import {
   getOptionalPromptFlag,
   getOptionalStringFlag,

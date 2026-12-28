@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nativeChatPreferenceFor } from '../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 import { readAgentLaunchModeSettings } from './agent-launch-mode-settings'
 import {
   decideWorkerStartMode,

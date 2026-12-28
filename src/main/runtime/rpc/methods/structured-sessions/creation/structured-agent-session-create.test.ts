@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { isAgentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { isAgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { prepareStructuredAgentSessionCreateForWorktree } from './structured-agent-session-create'
 
 type PrepareArgs = Parameters<typeof prepareStructuredAgentSessionCreateForWorktree>[0]

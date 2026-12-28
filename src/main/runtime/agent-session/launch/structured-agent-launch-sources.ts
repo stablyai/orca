@@ -3,7 +3,7 @@ import type { StructuredAgentCopyLaunch } from '../installation/structured-agent
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { SuggestInput, SuggestOutcome } from '../../../bots/look-around/bot-look-around-state'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
   createNativeChatVisualsDelivery,

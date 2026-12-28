@@ -3,8 +3,8 @@ import {
   applyAgentCopyById,
   findAgentCopy,
   type AgentCopySettings
-} from '../../../../shared/agent-launch/catalog/agent-copies'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/agent-launch/catalog/agent-copies'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   resolveStructuredAgentCommandAsync,
   type StructuredAgentCommandSettings

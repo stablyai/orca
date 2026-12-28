@@ -16,7 +16,7 @@ import {
   agentCopyIdFromLaunchOptions,
   applyAgentCopyFromOptions,
   withAgentCopyOption
-} from '../../../../../shared/agent-launch/catalog/agent-copies'
+} from '#shared/agent-launch/catalog/agent-copies'
 import { assertTuiAgentLaunchEnabled } from '../../../../agent-launch/disabled-agent-launch-refusal'
 
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'

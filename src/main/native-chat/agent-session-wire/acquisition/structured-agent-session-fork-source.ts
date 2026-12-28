@@ -1,4 +1,4 @@
-import type { AgentCopySettings } from '../../../../shared/agent-launch/catalog/agent-copies'
+import type { AgentCopySettings } from '#shared/agent-launch/catalog/agent-copies'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
 import { isInheritedAgentSessionItem } from '../../../../shared/agent-session/lifecycle/records/agent-session-fork'

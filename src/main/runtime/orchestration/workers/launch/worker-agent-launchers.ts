@@ -1,4 +1,4 @@
-import { withAgentCopyOption } from '../../../../../shared/agent-launch/catalog/agent-copies'
+import { withAgentCopyOption } from '#shared/agent-launch/catalog/agent-copies'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'

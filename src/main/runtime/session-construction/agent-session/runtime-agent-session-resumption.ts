@@ -37,7 +37,7 @@ import { hasExplicitTuiLaunchCommand } from '../../../../shared/agent-launch/sta
 import { installedOpenCode2Command } from '../../../opencode2/installed-opencode2-command'
 import { resolveLocalLaunchRuntime } from '../../terminal/launch/agent-launch-scope-runtime'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
-import { applyAgentCopy, findAgentCopy } from '../../../../shared/agent-launch/catalog/agent-copies'
+import { applyAgentCopy, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import {
   resolveTuiAgentLaunchRawArgs,
   resolveTuiAgentLaunchEnv

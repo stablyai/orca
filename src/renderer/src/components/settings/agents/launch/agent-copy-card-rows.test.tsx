@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
 import type { AgentCatalogRowProps } from './AgentCatalogRow'
 import { agentCopyCardRows, type AgentCardScope } from './agent-copy-card-rows'

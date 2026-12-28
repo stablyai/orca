@@ -1,5 +1,5 @@
-import type { AgentLaunchSurface } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
-import { ORCHESTRATION_WORKER_START_SURFACE_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import type { AgentLaunchSurface } from '#shared/agent-launch/contracts/agent-launch-surface'
+import { ORCHESTRATION_WORKER_START_SURFACE_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 
 /** `--on` to a server that runs its own workers: the server applies `--surface`, but one without

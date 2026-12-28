@@ -1,4 +1,4 @@
-import { applyAgentCopyById } from '../../../../shared/agent-launch/catalog/agent-copies'
+import { applyAgentCopyById } from '#shared/agent-launch/catalog/agent-copies'
 import { agentCopySettingsRuntime as copyRuntime } from '../../agent-session/installation/structured-agent-copy-launch-resolver'
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode'

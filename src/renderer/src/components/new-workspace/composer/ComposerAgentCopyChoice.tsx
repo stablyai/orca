@@ -3,7 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { useAgentCopiesForMenu } from '@/components/agent/launch-menu/AgentCopyMenuItems'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 export function ComposerAgentCopyChoice({
   agent,

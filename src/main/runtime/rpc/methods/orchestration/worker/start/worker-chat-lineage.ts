@@ -8,7 +8,7 @@ import {
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { resolveDispatchCreator } from '../../runs/dispatch-creator'
-import { selectsAgent } from '../../../../../../../shared/agent-launch/catalog/agent-copies'
+import { selectsAgent } from '#shared/agent-launch/catalog/agent-copies'
 import {
   decideWorkerStartMode,
   readWorkerStartModeSettings

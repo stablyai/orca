@@ -3,7 +3,7 @@ import { lazyZodSchema } from '../../../../../../../shared/schema/lazy-zod-schem
 import { ellipsizeCodeUnits } from '../../../../../../../shared/text/surrogate-safe-text-slice'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { agentCopyBase } from '../../../../../../../shared/agent-launch/catalog/agent-copies'
+import { agentCopyBase } from '#shared/agent-launch/catalog/agent-copies'
 import type { DispatchContextRow } from '../../../../../orchestration/db/orchestration-records'
 import { parseRecordedWorkerLaunchOptions } from '../start/launch/recorded-worker-launch-options'
 

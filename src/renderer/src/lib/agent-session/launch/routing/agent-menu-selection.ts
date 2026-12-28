@@ -3,7 +3,7 @@ import {
   applyAgentCopyById,
   findAgentCopy,
   type AgentCopySettings
-} from '../../../../../../shared/agent-launch/catalog/agent-copies'
+} from '#shared/agent-launch/catalog/agent-copies'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import type { AgentLaunchSurface } from './agent-session-launch-plan'

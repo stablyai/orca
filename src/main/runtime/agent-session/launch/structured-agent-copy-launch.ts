@@ -1,4 +1,4 @@
-import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import type { StructuredAgentCopyLaunch } from '../installation/structured-agent-session-runtime-contract'
 
 type ResolveAgentCopyLaunch = (agent: string, copyId: string) => StructuredAgentCopyLaunch | null

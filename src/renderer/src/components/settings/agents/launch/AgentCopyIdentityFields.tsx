@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { readBotHostListed } from '@/lib/bot-catalog-snapshot'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { Input } from '../../../ui/input'
-import type { AgentCopy } from '../../../../../../shared/agent-launch/catalog/agent-copies'
+import type { AgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import { agentCopyIdPrefix, applyAgentCopyIdEdit, isAgentCopyIdSuffix } from './agent-copy-id-edit'
 
 /** An agent copy's name and ID, at the top of its card; everything else is its agent's editors. */

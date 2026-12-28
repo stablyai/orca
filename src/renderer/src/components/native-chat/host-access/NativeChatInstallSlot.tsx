@@ -22,8 +22,8 @@ import {
   useStructuredAgentSessionOwnLogin
 } from '../session/status/structured-agent-session-status-hooks'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { findAgentCopy } from '../../../../../shared/agent-launch/catalog/agent-copies'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import type { NativeChatAntigravityAuthTarget } from '../antigravity-auth/native-chat-antigravity-auth'
 import type { NativeChatHarnessSwitchControl } from '../session/options/structured/use-native-chat-harness-switch'

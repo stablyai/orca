@@ -1,4 +1,4 @@
-import { isAgentCopyId } from '../../../../../shared/agent-launch/catalog/agent-copies'
+import { isAgentCopyId } from '#shared/agent-launch/catalog/agent-copies'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isAgentSessionOptions } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import { SendBodyStructure } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'

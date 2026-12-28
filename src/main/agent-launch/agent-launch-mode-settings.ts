@@ -2,7 +2,7 @@ import {
   agentCopyIdFromLaunchOptions,
   applyAgentCopyById,
   type AgentCopySettings
-} from '../../shared/agent-launch/catalog/agent-copies'
+} from '#shared/agent-launch/catalog/agent-copies'
 import type { AgentLaunchModeSettings } from './agent-launch-mode'
 
 /** A desktop stamp supplies its resolved preference for the launched agent; other callers read the host’s settings,

@@ -3,10 +3,10 @@ import {
   applyAgentCopy,
   findAgentCopy,
   withoutAgentCopyOption
-} from '../../../../../shared/agent-launch/catalog/agent-copies'
-import { structuredLaunchSeedOptions } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+} from '#shared/agent-launch/catalog/agent-copies'
+import { structuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { useAppStore } from '@/store/index'
-import { structuredAgentSessionCreateFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { structuredAgentSessionCreateFingerprint } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { StructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-intent'
 
 /** A launch's options become the chat's explicit picks; a named agent copy among them goes into

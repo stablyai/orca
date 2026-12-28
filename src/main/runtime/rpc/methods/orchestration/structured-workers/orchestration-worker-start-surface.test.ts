@@ -3,8 +3,8 @@ import {
   decideWorkerStartMode,
   readWorkerStartModeSettings
 } from './orchestration-worker-start-mode'
-import { WorkerStartParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
-import type { AgentCopy } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { WorkerStartParams } from '#shared/rpc-contract/orchestration/orchestration-worker-start-params'
+import type { AgentCopy } from '#shared/agent-launch/catalog/tui-agent'
 
 // The shape of a real profile: new tabs open as terminals, no agent keeps its own choice, and a
 // Code Mode copy set to CLI by following that default (Settings stores no value equal to it).

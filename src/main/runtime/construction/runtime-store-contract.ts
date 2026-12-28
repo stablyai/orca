@@ -1,7 +1,7 @@
 import type { ClientReadableSettings } from '../client/settings/client-readable-settings'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StoreParts } from '../../persistence/loading-store/store-parts'
-import type { AgentCopySettings } from '../../../shared/agent-launch/catalog/agent-copies'
+import type { AgentCopySettings } from '#shared/agent-launch/catalog/agent-copies'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { HostOwnedSettings } from '../../../shared/settings/host-owned-settings'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
