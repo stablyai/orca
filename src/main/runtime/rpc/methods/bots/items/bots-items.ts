@@ -115,7 +115,7 @@ const SHOW = defineMethod({
     runtime.bots.assertEnabled()
     const store = runtime.botItems.store()
     const record = await resolveItem(store, params.item, () =>
-      lostItemOf(context, botOfCaller(runtime, params.callerSessionId, context.pairedDeviceId))()
+      lostItemOf(context, botOfCaller(runtime, params.callerSessionId, context.pairedDeviceId))
     )
     const after = params.after !== undefined ? parseBotItemEventId(params.after) : 0
     if (after === null) {

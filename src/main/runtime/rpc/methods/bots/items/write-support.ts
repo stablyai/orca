@@ -60,10 +60,8 @@ export function writerOf(params: { callerSessionId?: string }, context: RpcConte
 }
 
 /** By how that bot asks its owner; the default's for a caller that is none. */
-export const lostItemOf =
-  ({ runtime }: Pick<RpcContext, 'runtime'>, bot: Bot | null) =>
-  (): string =>
-    botWorkChoiceTexts(runtime.bots.workChoices(bot)).questions.lostItem
+export const lostItemOf = ({ runtime }: Pick<RpcContext, 'runtime'>, bot: Bot | null): string =>
+  botWorkChoiceTexts(runtime.bots.workChoices(bot)).questions.lostItem
 
 /** The item a number (as the CLI shows it) or uid names on this host. */
 export async function resolveItem(

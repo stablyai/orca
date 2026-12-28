@@ -340,10 +340,7 @@ export function botStructuredSessionWiring(
         } else {
           liveSkills.delete(record.sessionId)
         }
-        return {
-          ...linked,
-          forWorker: isWorkerSession(record.sessionId, deps.orchestrationDb)
-        }
+        return { ...linked, forWorker: isWorkerSession(record.sessionId, deps.orchestrationDb) }
       } catch (error) {
         // The chat starts without the folder; its turns list the skills instead.
         console.warn('[bots] linked project skills could not be prepared', bot.id, error)
