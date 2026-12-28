@@ -11,6 +11,7 @@ import {
   useLocalImageSrcResult
 } from '@/components/editor/document-images/useLocalImageSrc'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
+import { cn } from '@/lib/class-names'
 import { basename } from '@/lib/path'
 import { useTranslate } from '@/i18n/use-translate'
 import type { LinkAction } from '@/components/link-actions/link-action-request'
@@ -344,8 +345,19 @@ function NativeChatMarkdownImagePreview({
         'data-native-chat-gallery-item': gallery ? '' : undefined
       }}
       triggerRef={triggerRef}
-      spacer={held && footprint ? <NativeChatImageSpacer {...footprint} /> : undefined}
-      triggerClassName={held && !footprint ? 'w-full h-24 overflow-clip' : undefined}
+      spacer={
+        held &&
+        (footprint ? <NativeChatImageSpacer {...footprint} /> : <span className="block h-24" />)
+      }
+      triggerClassName={
+        held
+          ? cn(
+              'rounded-md',
+              !footprint && 'w-full',
+              leaseActive ? 'palette-skeleton-bar' : 'palette-skeleton-static'
+            )
+          : undefined
+      }
       onClick={(event) => {
         const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
         if (!modified && gallery?.tryOpen(event.currentTarget)) {
