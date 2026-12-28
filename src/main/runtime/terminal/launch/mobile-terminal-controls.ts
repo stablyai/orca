@@ -8,7 +8,7 @@ export type MobileTerminalControls = ReturnType<typeof createMobileTerminalContr
 
 /** The controllers behind `MobileTerminalsPart`: a client's request, the run that picks who creates it, and main's own creation. */
 export function createMobileTerminalControls(deps: MobileTerminalsDeps) {
-  const { window, host, records, catalog, ptyHost, sessions } = deps
+  const { mainSurfaces, window, host, records, catalog, ptyHost, sessions } = deps
   const { tabs, tabEdits, chats, launches, resume, registry } = deps
 
   const ownedMobileTerminals = new OwnedMobileTerminals(
@@ -21,7 +21,7 @@ export function createMobileTerminalControls(deps: MobileTerminalsDeps) {
       paneOfPty: (pty) => records.paneOfPty(pty),
       getManualTitle: (pty) => records.getPtyManualTitle(pty),
       getOrphanStopHost: () => ({
-        owner: host.service,
+        mainSurfaces,
         ptysById: records.ptysById,
         ptyController: ptyHost.ptyController,
         getLeavesForPty: (ptyId) => records.getLeavesForPty(ptyId),

@@ -3,6 +3,7 @@
 // start no host read of their own; with no publisher for a bot they count from what they hold.
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 // The panel includes items and asks, but can lag behind a new host prompt.
 export function botAttentionCount(
@@ -31,7 +32,6 @@ export function subscribeBotNeedsYou(listener: (key: string) => void): () => voi
   return () => listeners.delete(listener)
 }
 
-const skip = () => () => {}
 const none = () => undefined
 
 function readPending() {
@@ -40,7 +40,7 @@ function readPending() {
 
 export function usePublishedPendingBots(enabled: boolean) {
   return useSyncExternalStore<ReadonlySet<string> | undefined>(
-    enabled ? subscribeBotNeedsYou : skip,
+    enabled ? subscribeBotNeedsYou : subscribeToNothing,
     enabled ? readPending : none,
     none
   )

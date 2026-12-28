@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { TerminalStreamOpcode } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+import { TerminalStreamOpcode } from '#shared/terminal/stream/terminal-stream-protocol'
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,
@@ -76,7 +76,7 @@ async function attachToHiddenPty() {
     throw new Error('stream did not attach')
   }
   const hostRepliesSettled = async (): Promise<string[]> => {
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
     return hostReplies
   }
   return {
@@ -102,7 +102,7 @@ async function attachToHiddenPty() {
 
 it('has the viewer answer every query its initial snapshot covers once, in output order', async () => {
   const view = await attachToHiddenPty()
-  view.runtime.onPtyData(PTY_ID, '$ \x1b[6n\x1b[?2004$p\x1b[?u\x1b[c', NOW)
+  view.runtime.parts.ingestion.onPtyData(PTY_ID, '$ \x1b[6n\x1b[?2004$p\x1b[?u\x1b[c', NOW)
   await view.publishSnapshot()
 
   expect(await view.viewerReplies()).toEqual([
@@ -116,7 +116,7 @@ it('has the viewer answer every query its initial snapshot covers once, in outpu
 
 it('hands back only the stateless queries when the view leaves before its snapshot', async () => {
   const view = await attachToHiddenPty()
-  view.runtime.onPtyData(PTY_ID, '$ \x1b[6n\x1b[c', NOW)
+  view.runtime.parts.ingestion.onPtyData(PTY_ID, '$ \x1b[6n\x1b[c', NOW)
   answerUndeliveredYieldedQueries(view.runtime, view.stream)
 
   // A cursor reply this late can land after the program stopped waiting for it.

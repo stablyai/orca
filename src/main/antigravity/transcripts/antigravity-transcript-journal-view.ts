@@ -1,18 +1,18 @@
 // Captures a bounded journal snapshot and resolves submission states for Antigravity reconciliation.
 
 import { setImmediate } from 'node:timers/promises'
-import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import {
   agentJournalSubmissionKey,
   parseAgentJournalItemKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { compareAgentJournalItems } from '../../../shared/agent-session/journal/agent-session-journal-position'
-import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/requests/agent-session-queued-submission'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { compareAgentJournalItems } from '#shared/agent-session/journal/agent-session-journal-position'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { providerTimelineKeyPart } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 import type { StructuredAgentSessionHistoryJournal } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
-import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import { isStructuredAgentSessionCommandTurnId } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { antigravityLegacyRecordKind } from './antigravity-imported-turn-record'
 import {
   clearUnrecordedFailureWithExecutionOutputs,

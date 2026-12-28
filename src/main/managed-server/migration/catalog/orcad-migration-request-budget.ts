@@ -1,8 +1,8 @@
-import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
+import type { OrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest'
 import {
   REMOTE_RUNTIME_MAX_INBOUND_REQUEST_JSON_BYTES,
   REMOTE_RUNTIME_REQUEST_ENVELOPE_RESERVE_BYTES
-} from '../../../../shared/remote-runtime/remote-runtime-memory-limits'
+} from '#shared/remote-runtime/remote-runtime-memory-limits'
 import { describeOversizedOrcadMigrationPayload } from './orcad-migration-payload-capacity'
 
 /** The largest catalog-request params that still fit the host's sealed inbound frame. */

@@ -42,6 +42,17 @@ export const activityBarPositionChangedSchema = lazyZodSchema(() =>
   z.object({ position: activityBarPositionSchema }).strict()
 )
 
+export const USAGE_MACHINE_SWITCH_OUTCOMES = [
+  'retained',
+  'detached',
+  'closed',
+  'collapsed'
+] as const
+
+export const usageMachineSwitchOutcomeSchema = lazyZodSchema(() =>
+  z.object({ outcome: z.enum(USAGE_MACHINE_SWITCH_OUTCOMES) }).strict()
+)
+
 export const appOpenedSchema = lazyZodSchema(() =>
   z
     .object({
@@ -222,4 +233,11 @@ export const agentErrorSchema = lazyZodSchema(() =>
       nth_repo_added: nthRepoAddedSchema
     })
     .strict()
+)
+
+export const TERMINAL_AGENT_WAKE_RESULTS = ['resumed', 'shell_agent_ended', 'shell_other'] as const
+export type TerminalAgentWakeResult = (typeof TERMINAL_AGENT_WAKE_RESULTS)[number]
+
+export const terminalAgentWakeOutcomeSchema = lazyZodSchema(() =>
+  z.object({ result: z.enum(TERMINAL_AGENT_WAKE_RESULTS), agent_kind: agentKindSchema }).strict()
 )

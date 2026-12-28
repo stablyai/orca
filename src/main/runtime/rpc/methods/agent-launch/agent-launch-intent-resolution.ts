@@ -7,6 +7,7 @@ import type {
   AgentLaunchModeReceipt
 } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalQueriesPart } from '../../../terminal/query/terminal-queries-part'
 import { assertTerminalLaunchAdmissible } from '../../../../agent-launch/agent-launch-surface-factories'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { resolveAgentLaunchModeOnHost } from '../../../../agent-launch/agent-launch-mode'
@@ -66,10 +67,9 @@ async function agentLaunchIntent(
 
 async function validateReusedTerminal(
   intent: AgentLaunchIntent,
-  runtime: Pick<
-    OrcaRuntimeService,
-    'showTerminal' | 'isTerminalRunningAgent' | 'isTerminalLaunchStarting'
-  >
+  runtime: Pick<OrcaRuntimeService, 'isTerminalRunningAgent' | 'isTerminalLaunchStarting'> & {
+    parts: { queries: Pick<TerminalQueriesPart, 'showTerminal'> }
+  }
 ): Promise<void> {
   if (!intent.reuseTerminal) {
     return
@@ -77,7 +77,7 @@ async function validateReusedTerminal(
   if (intent.target.kind !== 'existing') {
     throw new Error('agent_launch_reuse_requires_existing_workspace')
   }
-  const terminal = await runtime.showTerminal(intent.reuseTerminal.handle)
+  const terminal = await runtime.parts.queries.showTerminal(intent.reuseTerminal.handle)
   if (terminal.worktreeId !== intent.target.worktree) {
     throw new Error('agent_launch_terminal_worktree_mismatch')
   }

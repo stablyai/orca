@@ -4,7 +4,6 @@ import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces
 import { bindAgyTerminalAuthority } from '../../../antigravity/credentials/agy-terminal-authority'
 import { orchestrationHostScopeOf } from '../../orchestration/terminal-authority/verify-orchestration-compatibility-caller'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
-import { mainTerminalRegistered } from '../surface/main-terminal-surfaces'
 import { assertPaneBoundAtRegistration, isRuntimeHostedWorkspace } from './bind-first-registration'
 import type { PtyRecordWriter } from './pty-record-writer'
 import type { PtyRegistry, PtyRegistryDeps } from './pty-registry-contract'
@@ -25,7 +24,7 @@ export class PtyRegistrar {
       PtyRegistry['registerPty']
     >
   ): void {
-    const { host, orchestration, ptyHost, layout, tabs, launches } = this.deps
+    const { mainSurfaces, orchestration, ptyHost, layout, tabs, launches } = this.deps
     ptyHost.ptyRegistrationClaims.assertNotExited(ptyId, binding?.incarnationId)
     if (this.alreadyExited(ptyId, binding)) {
       return
@@ -62,7 +61,7 @@ export class PtyRegistrar {
     ptyHost.ptyRegistrationClaims.settle(ptyId, binding?.incarnationId)
     this.settleReplacement(ptyId, replacement, binding)
     layout.workspaceLayoutReads.invalidateRoutes?.([worktreeId])
-    mainTerminalRegistered(host.service, ptyId, worktreeId)
+    mainSurfaces.terminalRegistered(ptyId, worktreeId)
     // A listed pane's pending handle turns ready now, not at the window's next graph change.
     tabs.touchMobileSessionSnapshotsForPty(ptyId)
     if (binding && paneKey) {
@@ -189,10 +188,7 @@ export class PtyRegistrar {
     paneKey: string
   ): void {
     const { host, sessions, records } = this.deps
-    if (
-      host.store?.getWorkspaceSession &&
-      !isRuntimeHostedWorkspace(sessions.findSessionHostId(worktreeId))
-    ) {
+    if (host.store && !isRuntimeHostedWorkspace(sessions.findSessionHostId(worktreeId))) {
       assertPaneBoundAtRegistration(pty.ptyId, paneKey, records.paneOfPty(pty).paneKey)
     }
   }

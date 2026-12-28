@@ -13,6 +13,7 @@ import {
   journalSqlReads,
   personSentAfter
 } from '../../native-chat/agent-session-journal/journal-sql-reads'
+import { readStructuredAgentSessionDetachedJobs } from '../../native-chat/agent-session-wire/termination/structured-agent-session-detached-jobs'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
@@ -123,7 +124,7 @@ export function closeableBotChat(
     !botOfHomeWorkspace([bot], record.location.workspaceId) ||
     (backgroundRun &&
       (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
-    isHeldInChatTab(host.deps.store, sessionId, runtime, teammateTabs)
+    isHeldInChatTab(host.deps.store, sessionId, runtime.parts.chats, teammateTabs)
   ) {
     return null
   }
@@ -247,7 +248,10 @@ export async function closeIdleFinishedChat(
       return false
     }
   }
-  if (await hasQueuedRecoverableSubmission(host, sessionId)) {
+  if (
+    (await hasQueuedRecoverableSubmission(host, sessionId)) ||
+    (await readStructuredAgentSessionDetachedJobs(host.deps, sessionId)) !== 'none'
+  ) {
     return false
   }
   const recheck = (): boolean => {

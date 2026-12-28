@@ -117,7 +117,7 @@ export function BotShareReviewDialog(
   const choosing = props.readOnly ? null : props
   const t = useTranslate()
   const [nav, setNav] = useState<BotShareReviewPage[]>([])
-  const spots = useMemo(() => reviewFlagSpots(review), [review])
+  const spots = useMemo(() => reviewFlagSpots(review, t), [review, t])
   const open = (page: BotShareReviewPage): void => setNav((current) => [...current, page])
   const ctx: BotShareReviewContext = {
     review,

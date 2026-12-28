@@ -5,6 +5,7 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import { captureFolderWorkspaceReads } from '../../persistence/restoring-sessions/folder-workspace-write-options'
 import { retryBotGroupWrite, type ReplyOwnerVerified } from '../groups/bot-group-write-retry'
 import type { BotGroupRoomOfSession } from '../../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
+import { mailItemUids } from '../items/bot-item-report-fact'
 import type { BotTurnNoteRead } from '../items/bot-idle-items-note'
 import { isRegisteredLookOpening } from '../look-around/bot-look-around-runtime'
 import { createBotTurnAudience } from './bot-turn-audience'
@@ -21,7 +22,10 @@ import { closeFinishedBotChat } from '../chats/bot-finished-chat-close'
 import { botOfSession } from '../chats/bot-session-tabs'
 import { createBotIdleItemChatRouter } from '../chats/bot-idle-item-chat'
 import { botSessionAgent } from './bot-preamble'
+import { loadedBotGroups } from '../groups/bot-group-runtime-registry'
+import { settleRefusedGroupSwitch } from '../groups/bot-group-stopped-turn'
 import { noteBotGroupMemberReply } from '../groups/bot-group-latest'
+import { markGroupUnread } from '../groups/bot-group-unread'
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
 export function botTurnEnded(
@@ -54,7 +58,7 @@ function botTurnReplied(
     return
   }
   const readSince = captureFolderWorkspaceReads()
-  const views = runtime.sidebarFacts?.workspaceViewers?.trackViews()
+  const views = runtime.parts.sidebar.sidebarFacts?.workspaceViewers?.trackViews()
   let verified = false
   const note: ReplyOwnerVerified = (groups, group, at, delayed) => {
     verified = true
@@ -65,11 +69,11 @@ function botTurnReplied(
       groups,
       async (retry) => {
         const store = delayed || retry ? runtime.requireStore?.() : undefined
-        const workspace = store?.getFolderWorkspace?.(id)
+        const workspace = store?.getFolderWorkspace(id)
         if (
           ((delayed || retry) && views?.seen(key)) ||
           (workspace && readSince(workspace)) ||
-          (store?.getFolderWorkspace && (!workspace || workspace.isArchived))
+          (store && (!workspace || workspace.isArchived))
         ) {
           return
         }
@@ -88,14 +92,7 @@ function botTurnReplied(
             return
           }
         }
-        const facts = runtime.sidebarFacts
-        if (facts) {
-          return facts.sortStamps.noteWorkspaceNews(key, at)
-        }
-        await runtime.updateFolderWorkspace(id, {
-          isUnread: true,
-          lastActivityAt: Math.max(at, workspace?.lastActivityAt ?? 0)
-        })
+        await markGroupUnread(runtime, id, at)
       },
       () => true
     )
@@ -166,27 +163,38 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         ? routeIdleItem(bot, records, sessionId, candidates, runtime.bots.list())
         : undefined
     },
+    mailItemUids: (from) => mailItemUids(runtime.getOrchestrationDb(), from),
     isLookOpening: (botId, sessionId, clientMessageId) =>
       isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId)
   })
   return {
     turnEnded: (sessionId, turnId, ended) => botTurnEnded(runtime, sessionId, turnId, ended),
     turnReplied: (sessionId, turnId, placed) => botTurnReplied(runtime, sessionId, turnId, placed),
-    requestFailed: (failure) =>
+    requestFailed: (failure) => {
+      const groups =
+        isBotGroupMemberSession(failure.sessionId) && failure.kind === 'refused-send'
+          ? loadedBotGroups(runtime, failure.sessionId)
+          : null
+      if (groups) {
+        void settleRefusedGroupSwitch(groups, failure).catch((error: unknown) =>
+          console.warn('[bot-groups] could not settle a refused switch', error)
+        )
+      }
       void import('../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
         .then(({ settleBotRequestFailure }) => settleBotRequestFailure(runtime, failure))
         .catch((error: unknown) =>
           console.warn('[bots] could not settle a failed bot request', error)
-        ),
+        )
+    },
     groupRoomOf: (sessionId) => botGroupRoomOfSession(runtime, sessionId),
     recentChats: notes.recentChats,
     unansweredQuestionNote: notes.turnNote,
     chatsOf: async (bot, sessionId) => {
-      const { readBotChats } = await import('../../runtime/rpc/methods/bots-chats')
+      const { readBotChats } = await import('../../runtime/rpc/methods/bots/chats/chat-list')
       return readBotChats(runtime, bot, sessionId, true, 'sessions')
     },
     sendItemMail: async (mail) => {
-      const { sendBotItemMail } = await import('../../runtime/rpc/methods/bots-items-mail')
+      const { sendBotItemMail } = await import('../../runtime/rpc/methods/bots/items/items-mail')
       return sendBotItemMail(runtime, mail)
     }
   }

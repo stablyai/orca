@@ -7,9 +7,9 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { readCheckoutMarkerIdentity } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import {
@@ -178,6 +178,7 @@ it('rechecks identity right before recovery deletes a leftover', async () => {
     recoverPartialLocalWorktreeRemoval({
       error: new Error('git worktree remove failed'),
       force: true,
+      leftoverRefusal: null,
       canonicalWorktreePath: worktreePath,
       repoPath,
       localWorktreeGitOptions: {},
@@ -204,6 +205,7 @@ it('refuses a checkout restored during watcher teardown even without a pre-recor
     recoverPartialLocalWorktreeRemoval({
       error: new Error('git worktree remove failed'),
       force: true,
+      leftoverRefusal: null,
       canonicalWorktreePath: worktreePath,
       repoPath,
       localWorktreeGitOptions: {},
@@ -235,6 +237,7 @@ it('refuses a markerless directory swapped in during recovery watcher teardown',
     recoverPartialLocalWorktreeRemoval({
       error: new Error('git worktree remove failed'),
       force: true,
+      leftoverRefusal: null,
       canonicalWorktreePath: worktreePath,
       repoPath,
       localWorktreeGitOptions: {},

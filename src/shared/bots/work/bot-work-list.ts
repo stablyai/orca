@@ -15,6 +15,8 @@ export type BotWorkerSummary = {
   state: OrchestrationSessionWorkerState | null
   /** Its Dispatch is open but its agent waits, on its coordinator or an answer. */
   idle?: boolean
+  /** Its turn ended while its own background tasks still run. Absent from older hosts. */
+  waitsOnBackground?: boolean
   /** Passive live progress note recorded via `orchestration task-update --note` while working. */
   progressNote?: string | null
   /** Epoch ms the note was written; absent from older hosts. */
