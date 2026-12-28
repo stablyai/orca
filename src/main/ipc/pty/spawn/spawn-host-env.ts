@@ -46,6 +46,21 @@ import { createPtyHostBaseEnv, promoteAgentTeamsShimPath } from '../../../pty/ho
 import type { PtySpawnHostEnv, PtySpawnHostEnvArgs } from './spawn-host-env-types'
 import { clearProviderPtyState } from '../provider/state-cleanup'
 
+// An account switch can prepare a resume home before normal spawn preflight.
+export function captureCodexRestartHooks(
+  getSettings: PtySpawnHostEnvArgs['deps']['getSettings'],
+  command: string | undefined,
+  env: NodeJS.ProcessEnv | undefined,
+  shellOverride?: string
+): (() => boolean) | undefined {
+  const settings = agentHookHostSettings(getSettings?.(), false)
+  return settings &&
+    isAgentStatusHooksEnabledForAgent(settings, 'codex') &&
+    terminalHookLaunch('codex', command, env, shellOverride, getSettings)?.agent === 'codex'
+    ? captureAgentHookLaunch('codex')
+    : undefined
+}
+
 export function isClaudePtyLaunch(
   {
     command,
@@ -154,7 +169,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     : deps.prepareCodexResumeHome({
         launchAgent: args.launchAgent,
         providerSession: args.resumeProviderSession,
-        prepareStatusHooks: prepareCodexHooks(),
+        canPrepareStatusHooks: hookAgent === 'codex' && enabledAtLaunch ? isCurrent : undefined,
         target,
         // Client-supplied CODEX_HOME can bypass host resume preparation.
         launchEnv: args.env,

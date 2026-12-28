@@ -1,5 +1,4 @@
 import { trustedCodexResumeHomes } from './codex-session-resume-home'
-import { captureCodexHookLaunch } from '../../hooks/reconciliation/codex-hook-reconcile'
 import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { prepareCodexPinnedLaunchHome as prepareCodexPinnedLaunchHomeWithDeps } from './codex-pinned-launch-home-preparation'
 import { prepareCodexSessionResume } from './codex-session-resume-preparation'
@@ -98,11 +97,10 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     if (args.target.runtime === 'wsl' || !runtimeHome || !initialSettings) {
       return null
     }
-    const prepareHooks =
-      args.prepareStatusHooks !== false &&
-      isAgentStatusHooksEnabledForAgent(initialSettings, 'codex')
-        ? captureCodexHookLaunch()
-        : undefined
+    // The desktop can load this module after a permission change.
+    const prepareHooks = isAgentStatusHooksEnabledForAgent(initialSettings, 'codex')
+      ? args.canPrepareStatusHooks
+      : undefined
     const systemHomePath = getSystemCodexHomePath()
     const trustedHomes = trustedCodexResumeHomes(runtimeHome, systemHomePath)
     const automaticSwitching = initialSettings.automaticAccountSwitching === true

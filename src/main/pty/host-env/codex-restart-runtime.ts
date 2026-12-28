@@ -69,6 +69,7 @@ export async function prepareWindowsCodexAccountRestart(args: {
   resumeProviderSession: AgentProviderSessionMetadata | undefined
   command: string | undefined
   launchEnv?: NodeJS.ProcessEnv
+  canPrepareStatusHooks?: () => boolean
   shareHistoryAcrossAccounts: boolean
   prepareCodexResumeHome: (args: PrepareCodexResumeHomeArgs) => PreparedCodexResumeHome | null
   pinDestination?: boolean
@@ -112,6 +113,7 @@ export async function prepareWindowsCodexAccountRestart(args: {
       providerSession: fallbackSession,
       target: { runtime: 'host' },
       launchEnv: args.launchEnv,
+      canPrepareStatusHooks: args.canPrepareStatusHooks,
       useSelectedAccount,
       ...(accountRestart && { accountRestart })
     })

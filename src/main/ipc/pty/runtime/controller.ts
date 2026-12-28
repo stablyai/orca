@@ -62,6 +62,7 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
 import { keepsAbsentBindingForSwap } from '../spawn/spawn-absent-binding-swap'
+import { captureCodexRestartHooks } from '../spawn/spawn-host-env'
 
 export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): void {
   const { runtime, adoptStablePane, requestSerializedBuffer } = deps
@@ -81,6 +82,11 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       const isSharing = () => deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false
       const prepared = await prepareWindowsCodexAccountRestart({
         ...args,
+        canPrepareStatusHooks: captureCodexRestartHooks(
+          deps.getSettings,
+          args.command,
+          args.launchEnv
+        ),
         shareHistoryAcrossAccounts: isSharing(),
         prepareCodexResumeHome: deps.prepareCodexResumeHome
       })

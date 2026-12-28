@@ -35,7 +35,7 @@ export type PrepareCodexResumeHomeArgs = {
   target: CodexAccountSelectionTarget
   launchEnv?: NodeJS.ProcessEnv
   useSelectedAccount?: boolean
-  prepareStatusHooks?: boolean
+  canPrepareStatusHooks?: () => boolean
   accountRestart?: Parameters<PrepareCodexSessionResume>[0]['accountRestart']
 }
 
@@ -97,7 +97,7 @@ export function prepareCodexResumeHome(
       target: args.target,
       launchEnv: args.launchEnv,
       accountRestart: args.accountRestart,
-      prepareStatusHooks: args.prepareStatusHooks,
+      canPrepareStatusHooks: args.canPrepareStatusHooks,
       ...(args.useSelectedAccount !== undefined
         ? { useSelectedAccount: args.useSelectedAccount }
         : {})

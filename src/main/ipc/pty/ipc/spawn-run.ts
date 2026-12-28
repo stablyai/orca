@@ -1,5 +1,6 @@
 import { AGENT_LAUNCH_PANE_REFUSED_CODE } from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
 import { requireAcceptedSpawn } from '../spawn/spawn-outcome'
+import { captureCodexRestartHooks } from '../spawn/spawn-host-env'
 import { runPtySpawn, normalizePtySpawnSessionId } from '../spawn/spawn-operation'
 import { checkPtyIpcLaunchPane, resolveEarlyPaneKey } from './spawn-begin'
 import { stopReplacedPaneOwner } from '../pane/pane-owner-replacement'
@@ -53,6 +54,12 @@ async function replacePty(
     resumeProviderSession: args.resumeProviderSession,
     command: args.command,
     launchEnv: args.env,
+    canPrepareStatusHooks: captureCodexRestartHooks(
+      deps.getSettings,
+      args.command,
+      args.env,
+      args.shellOverride
+    ),
     shareHistoryAcrossAccounts: deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false,
     prepareCodexResumeHome: deps.prepareCodexResumeHome,
     stop,

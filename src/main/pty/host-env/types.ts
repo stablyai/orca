@@ -67,7 +67,7 @@ export type PrepareCodexSessionResume = (args: {
   target: CodexAccountSelectionTarget
   launchEnv?: NodeJS.ProcessEnv
   useSelectedAccount?: boolean
-  prepareStatusHooks?: boolean
+  canPrepareStatusHooks?: () => boolean
   accountRestart?: {
     ptyId: string
     homeRoute?: CodexPaneHomeRoute
