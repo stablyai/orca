@@ -30286,7 +30286,7 @@
       "search": "Filtrar archivos modificados",
       "untracked": "Sin seguimiento",
       "unavailable": "El propietario del espacio de trabajo ya no está disponible.",
-      "stale": "Este cambio ya no figura entre los cambios sin confirmar. Actualiza Espacio para actualizar la lista.",
+      "stale": "Este archivo ya no tiene cambios sin confirmar. Actualiza Espacio para actualizar la lista.",
       "description": "Archivos sin confirmar · Haz clic en un archivo para ver sus cambios en Orca.",
       "openFailed": "No se pudieron abrir los cambios",
       "unstaged": "Fuera del área de preparación"
