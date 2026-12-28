@@ -141,6 +141,35 @@ if (PHASE === 'rest') {
   })
 }
 
+if (PHASE === 'more') {
+  await guarded('warm-up', async () => { make('/home/u/qarw/warm'); sh('echo x > /home/u/qarw/warm/a.txt'); const cap = await chat(unc('/home/u/qarw/warm')).capture(); log(`warm-up capture ${cap.ms} ms`) })
+  /** A Windows program that has the file open and lets others read it, but not write, rename or delete it. */
+  const holdOpen = async (file) => { const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$f=[IO.File]::Open('${file}','Open','Read','Read'); 'held'; [void][Console]::In.ReadLine(); $f.Dispose()`], { stdio: ['pipe', 'pipe', 'inherit'], env, windowsHide: true }); await new Promise((r, j) => { p.stdout.once('data', r); p.once('exit', () => j(new Error('SETUP holder ended'))) }); return () => new Promise((r) => { p.once('exit', r); p.stdin.end('\n') }) }
+  for (const [place, root] of Object.entries(PLACES)) {
+    for (const [what, folder, given] of [['subfolder', 'sub', D], ['subfolder', 'sub', null], ['linked worktree', 'wt', D], ['linked worktree', 'wt', null]]) await guarded(`case 10 ${place} ${what} ${given}`, async () => {
+      const p = `${root}/c10-${folder}-${given}`, w = folder === 'sub' ? p + '/sub' : p + '-wt'; make(p); if (folder === 'wt') sh(`cd ${q(p)}; rm -rf ${q(w)}; git worktree add -q ${q(w)} -b wt`); sh(`printf 'edited\\n' > ${q(w)}/a.txt`)
+      const c = chat(unc(w), 'one', given), cap = await c.capture(), row = await c.row(), refs = () => sh(`git -C ${q(p)} for-each-ref --format='%(refname)' refs/orca/checkpoints`).trim(), had = refs(); sh(`rm -rf ${q(w)}`)
+      const threw = await c.service['cleaner'].deleteSessionCheckpoints(c.id.sessionId).then(() => null, (e) => String(e).slice(0, 300)), now = refs(), rowLeft = await c.row()
+      verdict(`case 10 ${place} ${what} deleted, chat ${given ? 'names the distro' : 'has the distro only in its path'}`, had ? now === '' && !threw : null, { had, now, threw, rowLeft: rowLeft?.status ?? null, gitCommonDir: row?.gitCommonDir, captureMs: cap.ms, warnings: c.warnings })
+    })
+    await guarded(`case 11 ${place}`, async () => {
+      const p = root + '/c11'; make(p); sh(`cd ${q(p)}; printf 'staged\\n' > sub/a.txt; git add sub/a.txt; printf 'edited by the user\\n' > b.txt; printf 'untracked\\n' > new.txt; mkdir data; printf 'user row\\n' > data/user.db`); await sleep(2500)
+      const look = () => ({ status: sh(`cd ${q(p)}; git --no-optional-locks status --porcelain=v2`), index: sh(`sha256sum < ${q(p)}/.git/index`).slice(0, 64), indexTime: sh(`stat -c %y ${q(p)}/.git/index`).trim(), head: sh(`git -C ${q(p)} rev-parse HEAD; cat ${q(p)}/.git/HEAD`) })
+      const c = chat(unc(p)), a = look(), cap = await c.capture(), b = look(); sh(`cd ${q(p)}; printf 'agent\\n' > a.txt; printf 'agent\\n' > sub/a.txt; printf 'agent\\n' > agent-new.txt`); const r = await c.restore(), e = look(), left = leftovers(p)
+      const f = { statusSameAfterCapture: a.status === b.status, indexSameAfterCapture: a.index === b.index && a.indexTime === b.indexTime, rewindOk: r.ok === true, indexSameAfterRewind: a.index === e.index && a.indexTime === e.indexTime, headSame: a.head === e.head, statusBackAfterRewind: a.status === e.status }
+      verdict(`case 11 ${place}`, Object.values(f).every(Boolean) && !left.length, { ...f, captureMs: cap.ms, restore: r, left, warnings: c.warnings }); if (a.status !== e.status) log(`status before:\n${a.status}after:\n${e.status}`)
+    })
+  }
+  for (const [what, held] of [['the file the agent added', 'agent-new.txt'], ['a tracked file the agent changed', 'sub/b.txt'], ["the user's file in the renamed ignored folder", 'moved/user.db']]) await guarded(`case 12 ${held}`, async () => {
+    const p = `${PLACES['mnt-c']}/c12-${held.replace(/\W/g, '')}`, file = `C:\\qarw\\${BUILD}\\c12-${held.replace(/\W/g, '')}\\${held.replaceAll('/', '\\')}`; make(p); sh(`cd ${q(p)}; mkdir data; printf 'user row\\n' > data/user.db; printf 'edited by the user\\n' > b.txt`); await sleep(2500)
+    const before = manifest(p), c = chat(unc(p)), cap = await c.capture(); sh(`cd ${q(p)}; mv data moved; printf 'agent\\n' > a.txt; printf 'agent\\n' > sub/b.txt; printf 'agent\\n' > agent-new.txt`)
+    const agent = manifest(p), release = await holdOpen(file), r = await c.restore(), after = manifest(p), left = leftovers(p); await release()
+    const want = sorted(before.replace('data/user.db', 'moved/user.db')), end1 = r.ok ? sorted(after) === want : after === agent
+    verdict(`case 12 open in a Windows program: ${what}`, end1 && (!left.length || Boolean(r.partlyRestored)), { result: r.ok ? 'rewound' : 'failed', files: r.ok ? (end1 ? 'as before the message' : 'NOT as before the message') : end1 ? 'rolled back' : 'NOT rolled back', restore: r, left, captureMs: cap.ms, warnings: c.warnings }); if (!end1) log(`before:\n${before}\nagent:\n${agent}\nafter:\n${after}`)
+    if (!r.ok) { const r2 = await c.restore(), end = manifest(p); verdict(`case 12 again after it was closed: ${what}`, r2.ok === true && sorted(end) === want, { restore: r2, end, left: leftovers(p) }) }
+  })
+}
+
 if (PHASE === 'big') for (const [place, p, n] of [['home', '/home/u/qarw/big', 40000], ['mnt-c', '/mnt/c/qarw/big', 8000]]) await guarded(`case 3 big ${place}`, async () => {
   if (BUILD === 'main') { make(p); const t = Date.now(); sh(`cd ${q(p)}; python3 - <<'P'
 import os,random

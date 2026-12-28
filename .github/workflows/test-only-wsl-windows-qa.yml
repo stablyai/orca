@@ -83,7 +83,7 @@ jobs:
         with:
           persist-credentials: false
       - id: sha
-        run: foreach($b in 'main','pr'){ Add-Content $env:GITHUB_OUTPUT "$b=$((Get-Content qa/rewind/$b -Raw).Trim())" }
+        run: foreach($b in 'main','pr'){ Add-Content $env:GITHUB_OUTPUT "$b=$((Get-Content qa/rewind/$b -Raw).Trim())" }; Add-Content $env:GITHUB_OUTPUT "phases=$((Get-Content qa/rewind/phases -Raw).Trim())"
       - uses: actions/checkout@v6
         with:
           ref: ${{ steps.sha.outputs.main }}
@@ -108,38 +108,50 @@ jobs:
         with:
           bun-version-file: src-pr/config/.bun-version
           no-cache: true
-      - name: Bundle the capture and restore code of both builds
+      - id: build
+        name: Bundle the capture and restore code of both builds
         run: |
-          foreach($b in 'main','pr'){ "$b $(git -C src-$b rev-parse HEAD)"; bun qa/rewind/build.ts src-$b out-$b; if($LASTEXITCODE){ throw $b } }
-      - name: Runner facts and WSL2 distros
+          foreach($b in 'main','pr'){ "$b $(git -C src-$b rev-parse HEAD)"; bun qa/rewind/build.ts src-$b out-$b; if($LASTEXITCODE){ throw $b }; node -e "if(!require('./out-$b/lib.cjs').RewindCheckpointService)process.exit(1)"; if($LASTEXITCODE){ throw $b } }
+      - id: distros
+        name: Runner facts and WSL2 distros
         timeout-minutes: 12
         run: ./qa/distros.ps1
       - name: Cases 1, 2 and 5
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.distros.outcome == 'success' && contains(steps.sha.outputs.phases, 'first') }}
         timeout-minutes: 15
         run: foreach($b in 'main','pr'){ node qa/rewind/run.mjs $b "$pwd\out-$b\lib.cjs" first }
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.distros.outcome == 'success' && contains(steps.sha.outputs.phases, 'first') }}
         with:
           name: rewind-first-round1
           path: qa-out/r1
           retention-days: 3
       - name: Cases 3, 4, 6, 7, 8 and 9
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.distros.outcome == 'success' && contains(steps.sha.outputs.phases, 'rest') }}
         timeout-minutes: 45
         run: foreach($b in 'main','pr'){ node qa/rewind/run.mjs $b "$pwd\out-$b\lib.cjs" rest }
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.distros.outcome == 'success' && contains(steps.sha.outputs.phases, 'rest') }}
         with:
           name: rewind-rest-round1
           path: qa-out/r1
           retention-days: 3
+      - name: Cases 10 to 12
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.distros.outcome == 'success' && contains(steps.sha.outputs.phases, 'more') }}
+        timeout-minutes: 25
+        run: foreach($b in 'main','pr'){ node qa/rewind/run.mjs $b "$pwd\out-$b\lib.cjs" more }
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.distros.outcome == 'success' && contains(steps.sha.outputs.phases, 'more') }}
+        with:
+          name: rewind-more-round1
+          path: qa-out/r1
+          retention-days: 3
       - name: Case 3 on a big repo
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.distros.outcome == 'success' && contains(steps.sha.outputs.phases, 'big') }}
         timeout-minutes: 25
         run: foreach($b in 'main','pr'){ node qa/rewind/run.mjs $b "$pwd\out-$b\lib.cjs" big }
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.distros.outcome == 'success' && contains(steps.sha.outputs.phases, 'big') }}
         with:
           name: rewind-big-round1
           path: qa-out/r1
