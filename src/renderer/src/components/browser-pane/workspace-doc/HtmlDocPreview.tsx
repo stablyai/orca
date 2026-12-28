@@ -142,7 +142,6 @@ export function HtmlDocPreview({
   const guestTools = useDocPreviewGuestTools({
     documentGeneration,
     previewId,
-    filePath,
     browserWorkspaceId,
     worktreeId,
     grantId,
@@ -293,6 +292,7 @@ export function HtmlDocPreview({
           onRenderProcessGone,
           onNavigated: syncHistory,
           onDocumentCommitted: (event) => {
+            appStoreActions.invalidateBrowserPageAnnotationGeometry(previewId)
             setBlockedRequests(null)
             setCommittedUrl(event.url)
             locationRestore.onDocumentCommitted(event.url)

@@ -7,7 +7,6 @@ import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-t
 /** Use the stable browser page ID for annotations and tools so replacing the guest grant preserves both. */
 export function useDocPreviewGuestTools({
   previewId,
-  filePath,
   browserWorkspaceId,
   worktreeId,
   grantId,
@@ -19,7 +18,6 @@ export function useDocPreviewGuestTools({
   documentGeneration
 }: {
   previewId: string
-  filePath: string
   browserWorkspaceId: string
   worktreeId: string
   grantId: string | null
@@ -34,7 +32,6 @@ export function useDocPreviewGuestTools({
   const toolTargetId = grantId === null ? '' : previewId
   const tools = useBrowserGuestAnnotateTools({
     browserPageId: previewId,
-    previewFilePath: filePath,
     // No tool target exists before the first grant commits; do not queue requests for a page without a document.
     toolTargetId,
     worktreeId,
