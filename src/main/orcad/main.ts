@@ -46,8 +46,8 @@ function failStartup(error: unknown): void {
 
 // A resolved plain-Node module graph proves the build guard; skip probes, ports and data-root locks.
 if (process.argv.includes('--orcad-smoke-load-check')) {
-  // Activation loads lazily at startup; load it here so the guard still covers its graph.
-  void import('./serve-startup/orcad-command-startup')
+  // Activation and one-shot modes load lazily; load them here so the guard still covers their graph.
+  void Promise.all([loadServeModules(), import('./runtime-launch/windows-breakaway-launcher')])
     .then(() => import('../backend/core-runtime-activation'))
     .then(() => process.exit(0), failStartup)
 } else if (process.argv[2] === '--orcad-structured-provider-load-check') {
@@ -91,6 +91,19 @@ async function readOrcadCliVersion(): Promise<string> {
     // Fall back to the compiled version constant when `.version` is absent (dev runs).
   }
   return ORCAD_VERSION
+}
+
+function loadServeModules() {
+  return Promise.all([
+    import('./runtime-launch/orcad-bundled-runtime'),
+    import('../server/serve-stdout-boundary'),
+    import('./runtime-launch/orcad-profile-preflight'),
+    import('../providers/pty/node-pty-load-failure'),
+    import('../pty/rust-pty-host/rust-pty-binary-path'),
+    import('./native-runtime/orcad-native-preflight'),
+    import('./serve-startup/orcad-command-startup'),
+    import('../memory/idle-malloc-trim')
+  ])
 }
 
 function startOrcadProcess(): void {
@@ -142,16 +155,7 @@ function startOrcadProcess(): void {
         })
         .catch(failStartup)
     } else {
-      void Promise.all([
-        import('./runtime-launch/orcad-bundled-runtime'),
-        import('../server/serve-stdout-boundary'),
-        import('./runtime-launch/orcad-profile-preflight'),
-        import('../providers/pty/node-pty-load-failure'),
-        import('../pty/rust-pty-host/rust-pty-binary-path'),
-        import('./native-runtime/orcad-native-preflight'),
-        import('./serve-startup/orcad-command-startup'),
-        import('../memory/idle-malloc-trim')
-      ])
+      void loadServeModules()
         .then(
           async ([
             { assertOrcadServerRuntime },
