@@ -135,7 +135,7 @@
 }
 
 /* One side gutter for the transcript and the composer lane, set on both so unscoped hosts get it too. */
-:is(.native-chat-transcript-inset, .native-chat-composer-gutter) {
+:is(.native-chat-transcript-inset, .native-chat-transcript-gutter, .native-chat-composer-gutter) {
   --chat-lane-gutter: calc(var(--spacing) * 3);
 }
 
@@ -150,9 +150,7 @@
 }
 
 /* Text starts at the composer's edge: the lane gutter minus the scroller's own gutter (outer - 100%). */
-.native-chat-transcript-inset {
-  --native-chat-end-room: calc(var(--spacing) * 8 + var(--native-chat-worker-chip-room, 0px));
-  padding-bottom: var(--native-chat-end-room);
+:is(.native-chat-transcript-inset, .native-chat-transcript-gutter) {
   --chat-lane-half: calc((100% - var(--chat-content-max-width)) / 2);
   --chat-lane-start: max(
     0px,
@@ -163,6 +161,12 @@
   padding-right: var(--chat-lane-start);
 }
 
+/* A group chat takes the side rules, rail lane included, and keeps its own top and bottom. */
+.native-chat-transcript-inset {
+  --native-chat-end-room: calc(var(--spacing) * 8 + var(--native-chat-worker-chip-room, 0px));
+  padding-bottom: var(--native-chat-end-room);
+}
+
 /* Keep room even when the question scrolls into view so the viewport edge stays stable. */
 [data-transcript-controls]:has([data-native-chat-needs-you-island]) .native-chat-transcript-inset {
   --native-chat-end-room: calc(var(--spacing) * 13 + var(--native-chat-worker-chip-room, 0px));
@@ -170,7 +174,7 @@
 
 /* The message rail overlays the physical right edge, so only that side keeps its clearance. */
 @container native-chat-scroll (width >= 512px) {
-  .native-chat-transcript-inset {
+  :is(.native-chat-transcript-inset, .native-chat-transcript-gutter) {
     padding-right: max(calc(var(--spacing) * 9), var(--chat-lane-half));
   }
 }
@@ -255,7 +259,7 @@
 }
 
 @media (width >= 40rem) {
-  :is(.native-chat-transcript-inset, .native-chat-composer-gutter) {
+  :is(.native-chat-transcript-inset, .native-chat-transcript-gutter, .native-chat-composer-gutter) {
     --chat-lane-gutter: calc(var(--spacing) * 4);
   }
 }
