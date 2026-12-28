@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { botHostTarget } from '@/lib/bot-hosts'
@@ -34,23 +34,23 @@ export function useServerBotsEnabled(
     hostId: ExecutionHostId
     answer: SettingsAnswer | null
   } | null>(null)
+  // Only the newest request's answer counts, so two quick changes never swap back.
+  const latestRequest = useRef(0)
   const answer = read?.hostId === hostId ? read.answer : null
   const unreadable = read?.hostId === hostId && read.answer === null
   const blocked = answer?.botsBlockedByTeam === true
   useEffect(() => {
     let current = true
-    let requestId = 0
     const refresh = (): void => {
-      const id = requestId + 1
-      requestId = id
+      const id = ++latestRequest.current
       void callRuntimeRpc<SettingsAnswer>(botHostTarget(hostId), 'settings.get').then(
         (latest) => {
-          if (current && id === requestId) {
+          if (current && id === latestRequest.current) {
             setRead({ hostId, answer: latest })
           }
         },
         () => {
-          if (current && id === requestId) {
+          if (current && id === latestRequest.current) {
             setRead((prev) =>
               prev?.hostId === hostId && prev.answer ? prev : { hostId, answer: null }
             )
@@ -74,13 +74,16 @@ export function useServerBotsEnabled(
       if (blocked) {
         return
       }
+      const id = ++latestRequest.current
       try {
         const updated = await callRuntimeRpc<SettingsAnswer>(
           botHostTarget(hostId),
           'settings.update',
           updates
         )
-        setRead({ hostId, answer: updated })
+        if (id === latestRequest.current) {
+          setRead({ hostId, answer: updated })
+        }
         await refreshBotHost(hostId)
       } catch (error) {
         toast.error(

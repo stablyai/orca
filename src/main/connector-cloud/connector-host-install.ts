@@ -197,10 +197,6 @@ export function installConnectorHost({
         avatars.changed()
         runtime.notifyBotsChanged({ kinds: ['settings'] })
       }
-      // Every listed bot carries the host's default.
-      if (updates.botCodeWork !== undefined || updates.botQuestions !== undefined) {
-        runtime.notifyBotsChanged({ kinds: ['settings'] })
-      }
     })
   )
   // A team turning bots on or off, Orca Cloud answering again, or a sign-in: each is a real step for the
