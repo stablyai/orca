@@ -14,7 +14,7 @@ import { dirname, join, relative, sep } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { runProcess } from '@orca/process-host'
 import { build as esbuild } from 'esbuild'
-import { VARIANTS } from './xterm-bundles.mjs'
+import { isXtermBuildInput, SOURCE_DIRECTORIES, VARIANTS } from './xterm-bundles.mjs'
 
 const PACKAGE_DIR = dirname(import.meta.dirname)
 const PROCESS_TIMEOUT_MS = 120_000
@@ -46,14 +46,10 @@ async function run(program, args, options) {
 
 /** Copies the source without tests, so they are neither compiled nor type-checked. */
 function copySource(sourceRoot, target) {
-  for (const directory of ['src', 'typings', 'addons']) {
+  for (const directory of SOURCE_DIRECTORIES) {
     cpSync(join(sourceRoot, directory), join(target, directory), {
       recursive: true,
-      filter: (path) =>
-        !path.endsWith('.test.ts') &&
-        !relative(sourceRoot, path)
-          .split(sep)
-          .some((part) => ['node_modules', 'lib', 'out', 'test'].includes(part))
+      filter: (path) => isXtermBuildInput(relative(sourceRoot, path).split(sep).join('/'))
     })
   }
 }
