@@ -107,16 +107,23 @@ export type RegisterTelemetryHandlersOptions = {
   isTrustedRenderer?: (sender: IpcMainInvokeEvent['sender']) => boolean
   /** Omitted in backend mode where main enforces visible window checks before forwarding. */
   isSenderWindowVisible?: (sender: IpcMainInvokeEvent['sender']) => boolean
-  /** Normal mode reads the local install store; backend mode receives main's pre-checked boolean. */
+  /** Backend mode queries main lazily only when a first assignment needs this fact. */
   hasInstalledBrowserExtensions?: () => Promise<boolean> | boolean
+  /** Normal mode loads the install-store module before assignment so reading stays synchronous. */
+  loadHasInstalledBrowserExtensions?: () => Promise<() => boolean>
 }
 
 export function registerTelemetryHandlers(
   store: Store,
   options: RegisterTelemetryHandlersOptions
 ): void {
-  const { registrar, isTrustedRenderer, isSenderWindowVisible, hasInstalledBrowserExtensions } =
-    options
+  const {
+    registrar,
+    isTrustedRenderer,
+    isSenderWindowVisible,
+    hasInstalledBrowserExtensions,
+    loadHasInstalledBrowserExtensions
+  } = options
   storeRef = store
   bannerInitializedStore = null
 
@@ -129,22 +136,22 @@ export function registerTelemetryHandlers(
 
   registrar.handle(
     'telemetry:assignBrowserExtensionsBanner',
-    async (
-      event,
-      forwardedHadExtensions?: unknown
-    ): Promise<BrowserExtensionsBannerAssignmentReply> => {
+    async (event): Promise<BrowserExtensionsBannerAssignmentReply> => {
       if ((isTrustedRenderer && !isTrustedRenderer(event.sender)) || !storeRef) {
         return { status: 'not_ready' }
       }
-      const { assignBrowserExtensionsBanner, initBrowserExtensionsBanner } =
-        await import('../telemetry/browser-extensions-banner')
+      const needsInit = bannerInitializedStore !== storeRef
+      const [bannerMod, reader] = await Promise.all([
+        import('../telemetry/browser-extensions-banner'),
+        needsInit && loadHasInstalledBrowserExtensions
+          ? loadHasInstalledBrowserExtensions()
+          : hasInstalledBrowserExtensions
+      ])
       if (bannerInitializedStore !== storeRef) {
         bannerInitializedStore = storeRef
-        initBrowserExtensionsBanner(storeRef, hasInstalledBrowserExtensions)
+        bannerMod.initBrowserExtensionsBanner(storeRef, reader)
       }
-      return assignBrowserExtensionsBanner(
-        hasInstalledBrowserExtensions ? undefined : forwardedHadExtensions === true
-      )
+      return bannerMod.assignBrowserExtensionsBanner()
     }
   )
 
@@ -160,10 +167,12 @@ export function registerTelemetryHandlers(
     if (MAIN_OWNED_TELEMETRY_EVENTS.has(eventName)) {
       return false
     }
-    if (eventName === 'agent_dashboard_active' && isSenderWindowVisible) {
-      if (!isSenderWindowVisible(event.sender)) {
-        return false
-      }
+    if (
+      eventName === 'agent_dashboard_active' &&
+      isSenderWindowVisible &&
+      !isSenderWindowVisible(event.sender)
+    ) {
+      return false
     }
     // Inject cohort only where declared; strict event schemas reject extra fields.
     const baseProps = (props ?? {}) as Record<string, unknown>

@@ -1,6 +1,7 @@
 import { arch as osArch, platform as osPlatform, release as osRelease } from 'node:os'
 import type * as PostHogSdk from 'posthog-node'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { DESKTOP_TELEMETRY_HOST } from '#shared/backend/desktop-http-contract'
 import { getMainHttpClient } from '../network/http-client'
 import type {
   CommonProps,
@@ -110,7 +111,7 @@ export function createPostHogClient(writeKey: string, consent: ConsentState): Po
   const optOutAtInit = shouldOptOutSdkAtInit(consent)
   const activeTransport = customTransport
   const client = new sdk.PostHog(writeKey, {
-    host: 'https://us.i.posthog.com',
+    host: DESKTOP_TELEMETRY_HOST,
     isServer: false,
     defaultOptIn: !optOutAtInit,
     flushAt: POSTHOG_FLUSH_AT,

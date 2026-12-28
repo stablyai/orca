@@ -182,10 +182,10 @@ export async function registerCoreHandlers(
         const win = BrowserWindow.fromWebContents(sender)
         return Boolean(win && !win.isDestroyed() && win.isVisible() && !win.isMinimized())
       },
-      hasInstalledBrowserExtensions: async () => {
+      loadHasInstalledBrowserExtensions: async () => {
         const { getBrowserExtensionInstallStore } =
           await import('../../browser/extensions/installation/browser-extension-install-store')
-        return getBrowserExtensionInstallStore().list().length > 0
+        return () => getBrowserExtensionInstallStore().list().length > 0
       }
     })
     const orcaAccount = lifecycleOptions.orcaAccount

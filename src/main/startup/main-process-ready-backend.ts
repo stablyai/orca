@@ -57,7 +57,7 @@ import {
 } from './desktop-core-owner-store'
 import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { mainProcessState as state } from './main-process-state'
-import { abortMainProcessQuit } from './quit/main-process-quit'
+import { abortMainProcessQuit, onMainProcessQuitAborted } from './quit/main-process-quit'
 import { clearClosedMainEffectDelegateState } from './main-window/closed-main-effect-delegate'
 import { setBackendMainWindowLoadedListener } from './main-window/main-window-controller'
 import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
@@ -215,11 +215,22 @@ export async function initializeBackendOwnedMainProcessReady(
     onQuit: () => app.quit(),
     onBeforeRelaunch: () => nativeUiWrites.preparePlainRestart()
   })
+  // Preserve window-loaded across backend reconnects and vetoed quits until delivered or teardown.
   let mainWindowLoaded = false
-  const notifyMainWindowLoaded = (): void => {
-    if (state.isQuitting) {
+  let mainWindowLoadedDisposed = false
+  let currentBackendIncarnation: string | null = null
+  let notifiedLoadedIncarnation: string | null = null
+  const deliverMainWindowLoadedIfReady = (): void => {
+    if (
+      mainWindowLoadedDisposed ||
+      !mainWindowLoaded ||
+      state.isQuitting ||
+      !currentBackendIncarnation ||
+      notifiedLoadedIncarnation === currentBackendIncarnation
+    ) {
       return
     }
+    notifiedLoadedIncarnation = currentBackendIncarnation
     void backend
       .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
         channel: BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
@@ -230,9 +241,10 @@ export async function initializeBackendOwnedMainProcessReady(
   }
   setBackendMainWindowLoadedListener(() => {
     mainWindowLoaded = true
-    if (backend.getConnectionState().connected) {
-      notifyMainWindowLoaded()
-    }
+    deliverMainWindowLoadedIfReady()
+  })
+  const disposeQuitAborted = onMainProcessQuitAborted(() => {
+    deliverMainWindowLoadedIfReady()
   })
   registerLazyWorkspaceSpaceWindowHandlers(nativeSettings, () =>
     state.core.keybindings?.getOverrides()
@@ -254,9 +266,8 @@ export async function initializeBackendOwnedMainProcessReady(
     visibility.connectionChanged(connected, forwarder.onCatalogConnectionChanged(connected))
     windowGraphLifecycle.connectionChanged(connected)
     windowHostBridge.onBackendConnectionChanged(connected, incarnation)
-    if (connected && mainWindowLoaded) {
-      notifyMainWindowLoaded()
-    }
+    currentBackendIncarnation = connected ? (incarnation ?? 'connected') : null
+    deliverMainWindowLoadedIfReady()
   }
   const initialConnection = backend.getConnectionState()
   if (initialConnection.connected) {
@@ -291,6 +302,9 @@ export async function initializeBackendOwnedMainProcessReady(
       backendUnavailable: backend.getConnectionState().unavailable
     })
     setDesktopSettingsSnapshotHandler(null)
+    mainWindowLoadedDisposed = true
+    currentBackendIncarnation = null
+    disposeQuitAborted()
     setBackendMainWindowLoadedListener(null)
     disposePowerSignals()
     disposeWslSignals()

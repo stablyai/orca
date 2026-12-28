@@ -2,7 +2,8 @@ import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import type { BackendBootstrap } from '#shared/backend/backend-service-contract'
 import {
   BACKEND_TELEMETRY_IPC_INVOKE_CHANNELS,
-  BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL
+  BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
+  DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD
 } from '#shared/backend/backend-telemetry-ipc-channels'
 import { DESKTOP_TELEMETRY_HTTP_FETCH_METHOD } from '#shared/backend/desktop-http-contract'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
@@ -28,6 +29,7 @@ export function installBackendTelemetry(args: {
   store: Store
   control: Pick<BackendPortRpc, 'call'>
   registerCleanup: (cleanup: BackendServiceCleanup) => void
+  hasInstalledBrowserExtensions?: () => Promise<boolean> | boolean
 }): BackendTelemetryHost {
   const { config, store, control, registerCleanup } = args
   // Own abort lifetime so shutdownTelemetry() can still flush via main's relay during clean stop.
@@ -48,12 +50,13 @@ export function installBackendTelemetry(args: {
 
   initCohortClassifier(store)
   initOnboardingCohortClassifier(store)
+  const relayFetch = createDesktopHttpRelayFetch(
+    (method, params, signal) => control.call(method, params, signal),
+    DESKTOP_TELEMETRY_HTTP_FETCH_METHOD,
+    relayAbort.signal
+  )
   setTelemetryFetchTransport({
-    fetch: createDesktopHttpRelayFetch(
-      (method, params, signal) => control.call(method, params, signal),
-      DESKTOP_TELEMETRY_HTTP_FETCH_METHOD,
-      relayAbort.signal
-    ),
+    fetch: (url, init) => relayFetch(url, { ...init, redirect: 'error' }),
     disableCompression: true
   })
   initTelemetry(
@@ -96,9 +99,16 @@ export function installBackendTelemetry(args: {
     }
   }
 
+  const hasInstalledBrowserExtensions =
+    args.hasInstalledBrowserExtensions ??
+    (async () =>
+      Boolean(
+        await control.call(DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD, null, relayAbort.signal)
+      ))
+
   return {
     registerIpcHandlers(registrar) {
-      registerTelemetryHandlers(store, { registrar })
+      registerTelemetryHandlers(store, { registrar, hasInstalledBrowserExtensions })
       registrar.on(BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL, onMainWindowLoaded)
       return () => {
         for (const channel of BACKEND_TELEMETRY_IPC_INVOKE_CHANNELS) {

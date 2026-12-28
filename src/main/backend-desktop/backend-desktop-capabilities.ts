@@ -29,8 +29,13 @@ import {
   DESKTOP_JIRA_HTTP_FETCH_METHOD,
   DESKTOP_TELEMETRY_HTTP_FETCH_METHOD
 } from '../../shared/backend/desktop-http-contract'
+import { DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD } from '#shared/backend/backend-telemetry-ipc-channels'
 import { createDesktopSecretsHost, type DesktopSecretsHost } from '../host/desktop-secrets-host'
-import { relayDesktopHttpFetch } from '../host/desktop-http-relay'
+import {
+  beginSavedProxyWaitForBackendRun,
+  relayDesktopHttpFetch,
+  relayTelemetryHttpFetch
+} from '../host/desktop-http-relay'
 import type {
   BackendConnectionPurpose,
   BackendDocumentRole,
@@ -76,6 +81,9 @@ export function createBackendDesktopCapabilities(
   secretsHost: DesktopSecretsHost = createDesktopSecretsHost(),
   onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
 ): (method: string, params: unknown, signal: AbortSignal) => Promise<unknown> {
+  if (onRuntimeControl) {
+    beginSavedProxyWaitForBackendRun()
+  }
   return async (method, params, signal) => {
     if (
       (method === BACKEND_RUNTIME_STREAM_EVENT_METHOD ||
@@ -106,7 +114,12 @@ export function createBackendDesktopCapabilities(
       return relayDesktopHttpFetch(params, signal)
     }
     if (method === DESKTOP_TELEMETRY_HTTP_FETCH_METHOD) {
-      return relayDesktopHttpFetch(params, signal, { credentials: 'omit' })
+      return relayTelemetryHttpFetch(params, signal)
+    }
+    if (method === DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD) {
+      const { getBrowserExtensionInstallStore } =
+        await import('../browser/extensions/installation/browser-extension-install-store')
+      return getBrowserExtensionInstallStore().list().length > 0
     }
     if (method === DESKTOP_SECRETS_STATUS_METHOD) {
       return secretsHost.status()

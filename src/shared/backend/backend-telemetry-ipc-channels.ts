@@ -11,3 +11,6 @@ export const BACKEND_TELEMETRY_IPC_INVOKE_CHANNELS = [
 
 export const BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL =
   'telemetry:mainWindowLoaded' as const
+
+export const DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD =
+  'telemetry.hasInstalledBrowserExtensions' as const

@@ -47,21 +47,17 @@ export function browserExtensionsBannerForInstall(installId: string): BrowserExt
 }
 
 /** Windows asking at once share one run, so an install gets one saved record and one event. */
-export function assignBrowserExtensionsBanner(
-  hadExtensionsOverride?: boolean
-): Promise<BrowserExtensionsBannerAssignmentReply> {
+export function assignBrowserExtensionsBanner(): Promise<BrowserExtensionsBannerAssignmentReply> {
   if (heldUntilNextLaunch) {
     return Promise.resolve({ status: 'deferred' })
   }
-  inFlight ??= assign(hadExtensionsOverride).finally(() => {
+  inFlight ??= assign().finally(() => {
     inFlight = null
   })
   return inFlight
 }
 
-async function assign(
-  hadExtensionsOverride?: boolean
-): Promise<BrowserExtensionsBannerAssignmentReply> {
+async function assign(): Promise<BrowserExtensionsBannerAssignmentReply> {
   const store = storeRef
   if (!store) {
     return { status: 'not_ready' }
@@ -88,10 +84,12 @@ async function assign(
     return { status: 'active', banner: saved.banner }
   }
   if (!saved) {
+    const hadExtensionsOrPromise = hasInstalledExtensionsReader?.() ?? false
+    // Preserve normal mode's synchronous sample-and-save ordering; only backend mode awaits main's lookup.
     const hadExtensions =
-      hadExtensionsOverride !== undefined
-        ? hadExtensionsOverride
-        : Boolean(await hasInstalledExtensionsReader?.())
+      typeof hadExtensionsOrPromise === 'boolean'
+        ? hadExtensionsOrPromise
+        : await hadExtensionsOrPromise
     saved = {
       banner: browserExtensionsBannerForInstall(installId),
       assignedAt: Date.now(),

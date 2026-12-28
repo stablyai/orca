@@ -140,6 +140,21 @@ export async function startDesktopBackendRuntimeHost(args: {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
         }
         await prepareBackendFirstRunEducation(store, config)
+        // Push saved proxy settings before telemetry or hooks can emit; main waits for this per backend run.
+        const pushProxySettings = (settings: ReturnType<Store['getSettings']>): void => {
+          void notifyHost({
+            op: 'proxySettings',
+            httpProxyUrl: settings.httpProxyUrl,
+            httpProxyBypassRules: settings.httpProxyBypassRules
+          })
+        }
+        pushProxySettings(store.getSettings())
+        const unsubscribeProxySettings = store.onSettingsChanged?.((updates, next) => {
+          if ('httpProxyUrl' in updates || 'httpProxyBypassRules' in updates) {
+            pushProxySettings(next)
+          }
+        })
+        registerCleanup(() => unsubscribeProxySettings?.())
         backendTelemetry = installBackendTelemetry({
           config,
           store,

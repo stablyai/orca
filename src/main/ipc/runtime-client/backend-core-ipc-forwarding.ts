@@ -101,19 +101,14 @@ export function createBackendCoreIpcForwarder(
     if (!isCurrentRenderer(event)) {
       throw new Error(`Core IPC call (${channel}) must originate from the current main frame`)
     }
-    let forwardArgs = args
-    if (channel === 'telemetry:countOpen') {
-      if (!isTrustedBrowserRenderer(event.sender)) {
-        return
-      }
+    if (channel === 'telemetry:countOpen' && !isTrustedBrowserRenderer(event.sender)) {
+      return
     }
-    if (channel === 'telemetry:assignBrowserExtensionsBanner') {
-      if (!isTrustedBrowserRenderer(event.sender)) {
-        return { status: 'not_ready' }
-      }
-      const { getBrowserExtensionInstallStore } =
-        await import('../../browser/extensions/installation/browser-extension-install-store')
-      forwardArgs = [getBrowserExtensionInstallStore().list().length > 0]
+    if (
+      channel === 'telemetry:assignBrowserExtensionsBanner' &&
+      !isTrustedBrowserRenderer(event.sender)
+    ) {
+      return { status: 'not_ready' }
     }
     if (channel === 'telemetry:track' && args[0] === 'agent_dashboard_active') {
       const window = BrowserWindow.fromWebContents(event.sender)
@@ -168,7 +163,7 @@ export function createBackendCoreIpcForwarder(
           : BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
         {
           channel,
-          args: forwardArgs,
+          args,
           senderId: event.sender.id,
           ...(senderWindow && { senderWindow })
         },

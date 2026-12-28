@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
-import { BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL } from '#shared/backend/backend-telemetry-ipc-channels'
 import {
+  BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
+  DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD
+} from '#shared/backend/backend-telemetry-ipc-channels'
+import {
+  DESKTOP_TELEMETRY_BATCH_URL,
   DESKTOP_TELEMETRY_HTTP_FETCH_METHOD,
   type DesktopHttpFetchParams
 } from '#shared/backend/desktop-http-contract'
@@ -27,12 +31,21 @@ vi.mock('#shared/app-lifecycle/app-environment', () => ({
 const LAUNCH_ID = '22222222-2222-4222-8222-222222222222'
 const INSTALL_ID = '11111111-1111-4111-8111-111111111111'
 
-function makeStore(initial?: Partial<GlobalSettings['telemetry']>): {
+function makeStore(
+  initial?: Partial<GlobalSettings['telemetry']>,
+  overrides?: {
+    browserExtensionsEnabled?: boolean
+    onUpdateSettings?: (patch: Partial<GlobalSettings>) => void
+  }
+): {
   store: Store
   readSettings: () => GlobalSettings
 } {
   let settings: GlobalSettings = {
     ...getDefaultSettings('/home'),
+    ...(overrides?.browserExtensionsEnabled !== undefined
+      ? { browserExtensionsEnabled: overrides.browserExtensionsEnabled }
+      : {}),
     telemetry: {
       optedIn: true,
       installId: INSTALL_ID,
@@ -43,7 +56,12 @@ function makeStore(initial?: Partial<GlobalSettings['telemetry']>): {
   const stub = {
     getActivityBarPosition: () => 'side' as const,
     getSettings: () => settings,
+    getUI: () => ({
+      contextualToursSeenIds: [],
+      featureInteractions: {}
+    }),
     updateSettings: (patch: Partial<GlobalSettings>) => {
+      overrides?.onUpdateSettings?.(patch)
       settings = {
         ...settings,
         ...patch,
@@ -61,17 +79,25 @@ function makeStore(initial?: Partial<GlobalSettings['telemetry']>): {
   return { store: stub as unknown as Store, readSettings: () => settings }
 }
 
-function makeRelayCollector() {
+function makeRelayCollector(options?: { hasExtensions?: boolean }) {
   const sent: SentEvent[] = []
+  let extensionReads = 0
   let resolveFirstAppOpened: (() => void) | null = null
   const firstAppOpenedSent = new Promise<void>((resolve) => {
     resolveFirstAppOpened = resolve
   })
   const control = {
     call: vi.fn(async (method: string, params: unknown) => {
+      if (method === DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD) {
+        extensionReads += 1
+        return options?.hasExtensions ?? false
+      }
       expect(method).toBe(DESKTOP_TELEMETRY_HTTP_FETCH_METHOD)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test verifies params sent by createDesktopHttpRelayFetch.
       const req = params as DesktopHttpFetchParams
+      expect(req.url).toBe(DESKTOP_TELEMETRY_BATCH_URL)
+      expect(req.method).toBe('POST')
+      expect(req.redirect).toBe('error')
       expect(typeof req.body).toBe('string')
       const payload = JSON.parse(req.body!) as { batch: SentEvent[] }
       sent.push(...payload.batch)
@@ -90,7 +116,12 @@ function makeRelayCollector() {
       }
     })
   }
-  return { sent, control, firstAppOpenedSent }
+  return {
+    sent,
+    control,
+    firstAppOpenedSent,
+    getExtensionReads: () => extensionReads
+  }
 }
 
 beforeEach(() => {
@@ -120,13 +151,13 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-describe('backend telemetry host across backend death and restart', () => {
-  it('keeps one app_opened event id when the backend is killed after app_opened and marks replacement events', async () => {
+describe('backend telemetry host lifecycle and banner admission', () => {
+  it('saves appOpenedLastLaunchId on a real flush, reuses the event id before persistence, and skips repeats after persistence', async () => {
     const { appOpenedEventIdForLaunch } = await import('../telemetry/client')
     const { installBackendTelemetry } = await import('./backend-telemetry-host')
     const expectedId = appOpenedEventIdForLaunch(LAUNCH_ID)
 
-    // 1. First backend sends app_opened through main's HTTP relay and saves the launch id on flush.
+    // 1. First backend sends app_opened + 19 events so the real SDK flushes before stop and persists appOpenedLastLaunchId.
     const { store, readSettings } = makeStore()
     const relay = makeRelayCollector()
     const cleanups1: BackendServiceCleanup[] = []
@@ -146,13 +177,25 @@ describe('backend telemetry host across backend death and restart', () => {
       senderId: 0,
       args: []
     })
-    // Run cleanups on first backend to flush app_opened before simulating death.
+    for (let i = 0; i < 19; i++) {
+      await ipc1.invoke(
+        {
+          channel: 'telemetry:track',
+          senderId: 1,
+          args: ['activity_bar_position_changed', { position: 'side' }]
+        },
+        new AbortController().signal
+      )
+    }
+    await relay.firstAppOpenedSent
+    await vi.waitFor(() => {
+      expect(readSettings().telemetry?.appOpenedLastLaunchId).toBe(LAUNCH_ID)
+    })
     for (const cleanup of cleanups1.toReversed()) {
       await cleanup({ failed: false })
     }
     disposeIpc1()
     ipc1.dispose()
-    await relay.firstAppOpenedSent
 
     const firstAppOpened = relay.sent.filter((e) => e.event === 'app_opened')
     expect(firstAppOpened).toHaveLength(1)
@@ -160,8 +203,7 @@ describe('backend telemetry host across backend death and restart', () => {
     expect(firstAppOpened[0]?.properties.session_id).toBe(LAUNCH_ID)
     expect(firstAppOpened[0]?.properties.desktop_core_owner).toBe('backend')
 
-    // 2. Replacement backend starts after a crash before appOpenedLastLaunchId reached disk:
-    // main repeats window-loaded, so any repeat app_opened must carry the exact same event id.
+    // 2. Replacement backend starting without appOpenedLastLaunchId on disk reuses the exact same event id.
     const cleanups2: BackendServiceCleanup[] = []
     const { store: unpersistedStore } = makeStore()
     const host2 = installBackendTelemetry({
@@ -195,16 +237,14 @@ describe('backend telemetry host across backend death and restart', () => {
     disposeIpc2()
     ipc2.dispose()
 
-    const appOpenedAfterCrash = relay.sent.filter((e) => e.event === 'app_opened')
-    expect(new Set(appOpenedAfterCrash.map((e) => e.uuid))).toEqual(new Set([expectedId]))
+    const appOpenedAfterRestart = relay.sent.filter((e) => e.event === 'app_opened')
+    expect(new Set(appOpenedAfterRestart.map((e) => e.uuid))).toEqual(new Set([expectedId]))
     const dashboardOpened = relay.sent.filter((e) => e.event === 'agent_dashboard_opened')
     expect(dashboardOpened).toHaveLength(1)
     expect(dashboardOpened[0]?.properties.session_id).toBe(LAUNCH_ID)
     expect(dashboardOpened[0]?.properties.desktop_core_owner).toBe('backend_restarted')
 
-    // 3. Replacement backend with persisted appOpenedLastLaunchId does not send app_opened again.
-    const persisted = makeStore({ appOpenedLastLaunchId: LAUNCH_ID })
-    expect(readSettings().telemetry?.installId).toBe(INSTALL_ID)
+    // 3. Replacement backend reusing the real persisted store from step 1 does not send app_opened again.
     const countBeforePersistedRestart = relay.sent.filter((e) => e.event === 'app_opened').length
     const cleanups3: BackendServiceCleanup[] = []
     const host3 = installBackendTelemetry({
@@ -212,7 +252,7 @@ describe('backend telemetry host across backend death and restart', () => {
         desktopLaunchId: LAUNCH_ID,
         backendRestarted: true
       },
-      store: persisted.store,
+      store,
       control: relay.control,
       registerCleanup: (fn) => cleanups3.push(fn)
     })
@@ -231,5 +271,113 @@ describe('backend telemetry host across backend death and restart', () => {
     expect(relay.sent.filter((e) => e.event === 'app_opened')).toHaveLength(
       countBeforePersistedRestart
     )
+  })
+
+  it('asks main for installed browser extensions only when sharing is on, eligible, and unsaved', async () => {
+    const { installBackendTelemetry } = await import('./backend-telemetry-host')
+
+    // 1. Declined user: zero extension reads.
+    const declined = makeStore({ optedIn: false }, { browserExtensionsEnabled: true })
+    const declinedRelay = makeRelayCollector({ hasExtensions: true })
+    const cleanupsDeclined: BackendServiceCleanup[] = []
+    const hostDeclined = installBackendTelemetry({
+      config: { desktopLaunchId: LAUNCH_ID, backendRestarted: false },
+      store: declined.store,
+      control: declinedRelay.control,
+      registerCleanup: (fn) => cleanupsDeclined.push(fn)
+    })
+    const ipcDeclined = createBackendCoreIpcHost()
+    const disposeDeclined = hostDeclined.registerIpcHandlers(ipcDeclined.registrar)
+    await expect(
+      ipcDeclined.invoke(
+        { channel: 'telemetry:assignBrowserExtensionsBanner', senderId: 1, args: [] },
+        new AbortController().signal
+      )
+    ).resolves.toEqual({ status: 'not_enrolled' })
+    expect(declinedRelay.getExtensionReads()).toBe(0)
+    for (const cleanup of cleanupsDeclined.toReversed()) {
+      await cleanup({ failed: false })
+    }
+    disposeDeclined()
+    ipcDeclined.dispose()
+
+    // 2. Eligible user with no saved assignment: concurrent calls share one main lookup, then saved skips reads.
+    const eligible = makeStore({ optedIn: true }, { browserExtensionsEnabled: true })
+    const eligibleRelay = makeRelayCollector({ hasExtensions: true })
+    const cleanupsEligible: BackendServiceCleanup[] = []
+    const hostEligible = installBackendTelemetry({
+      config: { desktopLaunchId: LAUNCH_ID, backendRestarted: false },
+      store: eligible.store,
+      control: eligibleRelay.control,
+      registerCleanup: (fn) => cleanupsEligible.push(fn)
+    })
+    const ipcEligible = createBackendCoreIpcHost()
+    const disposeEligible = hostEligible.registerIpcHandlers(ipcEligible.registrar)
+    const [firstReply, secondReply] = await Promise.all([
+      ipcEligible.invoke(
+        { channel: 'telemetry:assignBrowserExtensionsBanner', senderId: 1, args: [] },
+        new AbortController().signal
+      ),
+      ipcEligible.invoke(
+        { channel: 'telemetry:assignBrowserExtensionsBanner', senderId: 2, args: [] },
+        new AbortController().signal
+      )
+    ])
+    expect(firstReply).toEqual(secondReply)
+    expect(firstReply).toMatchObject({ status: 'active' })
+    expect(eligibleRelay.getExtensionReads()).toBe(1)
+    expect(eligible.readSettings().telemetry?.browserExtensionsBanner?.hadExtensions).toBe(true)
+
+    // Repeat request after assignment is saved performs zero extension reads.
+    await expect(
+      ipcEligible.invoke(
+        { channel: 'telemetry:assignBrowserExtensionsBanner', senderId: 1, args: [] },
+        new AbortController().signal
+      )
+    ).resolves.toEqual(firstReply)
+    expect(eligibleRelay.getExtensionReads()).toBe(1)
+
+    for (const cleanup of cleanupsEligible.toReversed()) {
+      await cleanup({ failed: false })
+    }
+    disposeEligible()
+    ipcEligible.dispose()
+  })
+
+  it('keeps normal-mode banner extension sampling and assignment save synchronous with no intervening microtask', async () => {
+    const { initTelemetry } = await import('../telemetry/client')
+    const { registerTelemetryHandlers } = await import('../ipc/telemetry')
+    const events: string[] = []
+    const { store } = makeStore(
+      { optedIn: true },
+      {
+        browserExtensionsEnabled: true,
+        onUpdateSettings: (patch) => {
+          if (
+            patch.telemetry?.browserExtensionsBanner &&
+            !patch.telemetry.browserExtensionsBanner.reported
+          ) {
+            events.push('save')
+          }
+        }
+      }
+    )
+    initTelemetry(store, () => {})
+    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
+    registerTelemetryHandlers(store, {
+      registrar: {
+        handle: (channel, handler) => {
+          handlers.set(channel, handler as (event: unknown, ...args: unknown[]) => unknown)
+        }
+      },
+      loadHasInstalledBrowserExtensions: async () => () => {
+        events.push('read')
+        queueMicrotask(() => events.push('microtask_after_read'))
+        return true
+      }
+    })
+    const reply = await handlers.get('telemetry:assignBrowserExtensionsBanner')!({ sender: {} })
+    expect(reply).toMatchObject({ status: 'active' })
+    expect(events.slice(0, 3)).toEqual(['read', 'save', 'microtask_after_read'])
   })
 })

@@ -25,22 +25,9 @@ export function installBackendDesktopSync(
     const effective = windowSettings(store.getSettings())
     void notifyHost({ op: 'settingsSnapshot', settings: { ...effective } })
   }
-  const initial = store.getSettings()
-  // Main's Chromium session runs relayed integration HTTP but starts from default settings in this mode.
-  void notifyHost({
-    op: 'proxySettings',
-    httpProxyUrl: initial.httpProxyUrl,
-    httpProxyBypassRules: initial.httpProxyBypassRules
-  })
   pushSettings()
-  const unsubscribeSettings = store.onSettingsChanged?.((updates, next) => {
-    if ('httpProxyUrl' in updates || 'httpProxyBypassRules' in updates) {
-      void notifyHost({
-        op: 'proxySettings',
-        httpProxyUrl: next.httpProxyUrl,
-        httpProxyBypassRules: next.httpProxyBypassRules
-      })
-    }
+  // Saved proxy settings sync starts at store load in backend-runtime-host so early traffic waits on it.
+  const unsubscribeSettings = store.onSettingsChanged?.(() => {
     pushSettings()
   })
   const checkpoints = createRendererShutdownCheckpointService(

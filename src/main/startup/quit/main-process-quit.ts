@@ -47,9 +47,15 @@ import { drainBackendShutdownCheckpoint } from '../../ipc/runtime-client/backend
 import { stopQuitService } from './quit-service-stop'
 import { stopSpeechBeforeExit } from './speech-quit-shutdown'
 import { installedBundleRestart } from './installed-bundle-restart'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
 let daemonDisconnectDone = false
+const quitAbortedListeners = createListenerSet()
+
+export function onMainProcessQuitAborted(listener: () => void): () => void {
+  return quitAbortedListeners.subscribe(listener)
+}
 
 export function abortMainProcessQuit(): void {
   clearHostQuitPending()
@@ -60,6 +66,7 @@ export function abortMainProcessQuit(): void {
   resumeWindowOwnershipAfterQuitAborted()
   // A vetoed replaced-bundle restart held back renderer recovery; hand it back.
   installedBundleRestart.onQuitAborted()
+  quitAbortedListeners.notify()
 }
 
 function installBeforeQuitHandler(): void {
