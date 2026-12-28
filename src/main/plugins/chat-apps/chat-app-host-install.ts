@@ -5,6 +5,7 @@ import {
 } from '../../connector-cloud/local-connector-host-lifecycle'
 import { onPluginRemoving } from '../installation/plugin-removal-events'
 import { ChatAppAccountStore, chatAppAccountsPath } from './chat-app-account-store'
+import type { ChatAppInboxDeps } from './chat-app-inbox'
 import type {
   ChatAppConnectionKeeper,
   ChatAppConnectionKeeperDeps
@@ -15,6 +16,8 @@ export type InstalledChatAppHost = InstalledLocalConnectorHost<ChatAppConnection
   forgetBot: (botId: string) => Promise<void>
   /** The same for one account, by its id in the bot's record. */
   disconnect: (botId: string, id: string) => Promise<void>
+  /** Who wrote to the bot there, the last one first. */
+  people: ChatAppConnectionKeeper['people']
 }
 
 /** Loads the keeper only once an account is saved or being connected, as Telegram and Lark do. */
@@ -22,8 +25,9 @@ export function installChatAppHost(options: {
   userDataPath: string
   deps: Pick<
     ChatAppConnectionKeeperDeps,
-    'botExists' | 'botBeingDeleted' | 'listAccounts' | 'received' | 'onStateChanged'
-  >
+    'botExists' | 'botBeingDeleted' | 'listAccounts' | 'onStateChanged'
+  > &
+    Omit<ChatAppInboxDeps, 'state'>
 }): InstalledChatAppHost {
   const { userDataPath, deps } = options
   const credentialFilePath = () => chatAppAccountsPath(userDataPath)
@@ -34,15 +38,26 @@ export function installChatAppHost(options: {
     credentialFilePath,
     createService: async () => {
       // The plugin system stays out of the connectors' own start.
-      const [{ ChatAppConnectionKeeper }, { PluginKvStore }, { getPluginsDataDir }] =
-        await Promise.all([
-          import('./chat-app-connection-keeper'),
-          import('../storage/plugin-storage-store'),
-          import('../discovery/plugin-discovery')
-        ])
+      const [
+        { ChatAppConnectionKeeper },
+        { ChatAppInbox },
+        { ChatAppStateStore, chatAppStatePath },
+        { PluginKvStore },
+        { getPluginsDataDir }
+      ] = await Promise.all([
+        import('./chat-app-connection-keeper'),
+        import('./chat-app-inbox'),
+        import('./chat-app-state-store'),
+        import('../storage/plugin-storage-store'),
+        import('../discovery/plugin-discovery')
+      ])
       return new ChatAppConnectionKeeper({
         ...deps,
         store: new ChatAppAccountStore(credentialFilePath()),
+        inbox: new ChatAppInbox({
+          ...deps,
+          state: new ChatAppStateStore(chatAppStatePath(userDataPath))
+        }),
         clearPluginData: (pluginKey, account) =>
           new PluginKvStore(
             getPluginsDataDir(userDataPath),
@@ -77,6 +92,10 @@ export function installChatAppHost(options: {
     ...installed,
     forgetBot: (botId) => forget((keeper) => keeper.forgetBot(botId)),
     disconnect: (botId, id) => forget((keeper) => keeper.disconnectListed(botId, id)),
+    people: async (botId, id) => {
+      const started = await installed.ensureStarted({ ifConfigured: true })
+      return started.status === 'ready' ? started.host.people(botId, id) : []
+    },
     stop: () => {
       stopRemoving()
       installed.stop()

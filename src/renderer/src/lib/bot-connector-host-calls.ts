@@ -244,7 +244,9 @@ export function botTelegramCalls(hostId: ExecutionHostId) {
 export function botPluginCalls(hostId: ExecutionHostId) {
   return {
     disconnect: (args: { botId: string; accountId: string }) =>
-      call<undefined>(hostId, 'bots.plugin.disconnect', args)
+      call<undefined>(hostId, 'bots.plugin.disconnect', args),
+    people: (args: { botId: string; accountId: string; query: string }) =>
+      call<ConnectorTelegramPeopleResult>(hostId, 'bots.plugin.people', args)
   }
 }
 

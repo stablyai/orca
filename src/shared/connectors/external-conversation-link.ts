@@ -15,6 +15,20 @@ export const CONNECTOR_SOURCES = [
 ] as const
 export type ConnectorSource = (typeof CONNECTOR_SOURCES)[number]
 
+/** Chat apps that this computer talks to itself, without the cloud. */
+const LOCAL_CHAT_APP_SOURCES = ['lark', 'telegram', 'imessage', 'plugin'] as const
+export type LocalChatAppSource = (typeof LOCAL_CHAT_APP_SOURCES)[number]
+
+export const isLocalChatAppSource = (source: string): source is LocalChatAppSource =>
+  LOCAL_CHAT_APP_SOURCES.some((each) => each === source)
+
+/** Those of them with groups: threads to leave and mute, and questions answered in words. */
+export const LOCAL_GROUP_CHAT_SOURCES = ['lark', 'telegram', 'plugin'] as const
+export type LocalGroupChatSource = (typeof LOCAL_GROUP_CHAT_SOURCES)[number]
+
+export const isLocalGroupChatSource = (source: string): source is LocalGroupChatSource =>
+  LOCAL_GROUP_CHAT_SOURCES.some((each) => each === source)
+
 /** How agent-facing text names where a conversation comes from. */
 export const CONNECTOR_SOURCE_NAMES: Record<ConnectorSource, string> = {
   slack: 'Slack',
@@ -43,11 +57,7 @@ export function conversationPlaceText(link: {
   if (!link.place) {
     return `the ${source} conversation that woke you`
   }
-  return link.source === 'slack' ||
-    link.source === 'discord' ||
-    link.source === 'telegram' ||
-    link.source === 'lark' ||
-    link.source === 'plugin'
+  return link.source === 'slack' || link.source === 'discord' || isLocalGroupChatSource(link.source)
     ? `the ${source} thread in ${link.place}`
     : `${link.place} on ${source}`
 }

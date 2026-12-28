@@ -685,6 +685,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.offer.reserve': { phone: 'refused', teammate: 'refused' },
   'bots.offer.settle': { phone: 'refused', teammate: 'refused' },
   'bots.plugin.disconnect': { phone: 'refused', teammate: 'refused' },
+  'bots.plugin.people': { phone: 'execution-host', teammate: 'accountWide' },
   'bots.request.outcome': { phone: 'execution-host', teammate: 'refused' },
   'bots.roster': { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
   'bots.sendRunAgain': { phone: 'execution-host', teammate: 'refused' },

@@ -1,5 +1,8 @@
 // A linked chat's pending approval or question as the connector shows it, and an answer pressed there.
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import {
+  isLocalGroupChatSource,
+  type ExternalConversationLink
+} from '#shared/connectors/external-conversation-link'
 import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
 import type {
   AgentJournalQuestion,
@@ -59,8 +62,7 @@ function buttonQuestion(item: AgentJournalRenderItem): AgentJournalQuestion | nu
 }
 
 // Their typed answers are read on this host; other apps' in the cloud.
-const typesHere = ({ source }: ExternalConversationLink): boolean =>
-  source === 'telegram' || source === 'lark'
+const typesHere = ({ source }: ExternalConversationLink): boolean => isLocalGroupChatSource(source)
 
 /** One question answered with typed words, exactly as typed: "1, 3" is the agent's to understand. */
 function replyQuestion(

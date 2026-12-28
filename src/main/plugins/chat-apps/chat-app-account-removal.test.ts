@@ -6,7 +6,7 @@ import type { Bot } from '#shared/bot-types'
 import type { BotController } from '../../bots/core/bot-controller'
 import type { BotMessagingHosts } from '../../runtime/agent-session/bots/bot-removal'
 import { installTestPlugin } from '../plugin-service.test-fixture'
-import { APP, chatAppTestWorld } from './chat-app-accounts.test-fixture'
+import { APP, chatAppTestWorld, noConversations } from './chat-app-accounts.test-fixture'
 
 describe('Removing the accounts of a chat app', () => {
   const world = chatAppTestWorld()
@@ -356,7 +356,7 @@ describe('Removing the accounts of a chat app', () => {
         botExists: () => true,
         botBeingDeleted: () => false,
         listAccounts: async () => undefined,
-        received: async () => undefined
+        ...noConversations
       }
     })
     await vi.waitFor(() => expect(existsSync(file)).toBe(false))

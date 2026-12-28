@@ -26,6 +26,8 @@ export const BotPluginDisconnect = lazyZodSchema(() =>
   z.object({ botId: Id, accountId: z.string().min(1).max(4096) })
 )
 
+export const BotPluginPeople = lazyZodSchema(() => BotPluginDisconnect.extend({ query: Query }))
+
 export const BotSlackGrant = lazyZodSchema(() =>
   z.object({
     refreshToken: z

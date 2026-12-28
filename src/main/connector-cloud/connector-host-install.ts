@@ -23,6 +23,7 @@ import { installComposioUpkeep } from '../runtime/rpc/methods/bots/composio/comp
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
+import { LOCAL_GROUP_CHAT_SOURCES } from '#shared/connectors/external-conversation-link'
 import { withGitHubMembersTagged } from '../../shared/bot-types'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { imessageConnectorOn } from '../imessage/imessage-switch'
@@ -239,13 +240,12 @@ export function installConnectorHost({
       runtime.imessageHost = null
     })
   }
-  for (const source of ['telegram', 'lark'] as const) {
+  for (const source of LOCAL_GROUP_CHAT_SOURCES) {
     installLocalThreadMute(source, localLinkThreadMute(store, source))
   }
-  stops.push(() => {
-    installLocalThreadMute('telegram', null)
-    installLocalThreadMute('lark', null)
-  })
+  stops.push(() =>
+    LOCAL_GROUP_CHAT_SOURCES.forEach((source) => installLocalThreadMute(source, null))
+  )
   const messageTriggers: LocalMessageTriggers = {
     automations: () => store.listAutomations(),
     run: (automationId, event, gate) => runtime.runAutomationForEvent(automationId, event, gate)

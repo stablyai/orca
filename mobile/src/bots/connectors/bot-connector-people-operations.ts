@@ -28,6 +28,7 @@ function connectorRead<
     | 'bots.discord.people'
     | 'bots.discord.state'
     | 'bots.telegram.people'
+    | 'bots.plugin.people'
     | 'bots.lark.people'
     | 'bots.imessage.setup',
   Value extends z.ZodType
@@ -75,19 +76,18 @@ export const discordPeopleRead = connectorRead(
   'bots.discord.people',
   ConnectorDiscordPeopleResponse
 )
-export const telegramPeopleRead = connectorRead(
-  'bots.telegram.people',
-  z.looseObject({
-    people: z.array(
-      z.looseObject({
-        userId: z.string(),
-        name: z.string(),
-        username: z.string().optional(),
-        app: z.literal(true).optional().catch(undefined)
-      })
-    )
-  })
-)
+const peopleMet = z.looseObject({
+  people: z.array(
+    z.looseObject({
+      userId: z.string(),
+      name: z.string(),
+      username: z.string().optional(),
+      app: z.literal(true).optional().catch(undefined)
+    })
+  )
+})
+export const telegramPeopleRead = connectorRead('bots.telegram.people', peopleMet)
+export const pluginPeopleRead = connectorRead('bots.plugin.people', peopleMet)
 export const larkPeopleRead = connectorRead(
   'bots.lark.people',
   z.looseObject({

@@ -24,6 +24,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   discordPeopleRead,
   larkPeopleRead,
+  pluginPeopleRead,
   telegramPeopleRead
 } from './bot-connector-people-operations'
 import { HOST_OFFLINE, slackCall } from './bot-slack-operations'
@@ -228,10 +229,20 @@ export function chatAppConnectors({
         workspace: account.name ?? null,
         listed: botMembersFrom(bot.members, 'plugin').filter((member) => member.workspaceId === id),
         stamp: { source: 'plugin', workspaceId: id },
-        max: CONNECTOR_CLIENT_LIMITS.maxBotWorkspaceMembers,
-        search: null,
-        checking: false,
-        notYet,
+        ...find((host, query) =>
+          found(
+            slackCall(
+              () =>
+                pluginPeopleRead.request(hostReadClient(host), {
+                  botId: bot.id,
+                  accountId: id,
+                  query
+                }),
+              pluginPeopleRead.interpret
+            ),
+            telegramPeopleFound
+          )
+        ),
         errorMessage: (code) => searchError(code, appName, hostName, t),
         searchPlaceholder: t('bots.whoCanAsk.searchIn', 'Search people in {{workspace}}', {
           workspace: appName
@@ -240,6 +251,7 @@ export function chatAppConnectors({
           workspace: appName
         }),
         noMatch: () => ({ title: notYet, detail: '' }),
+        emptyHint: empty(notYet),
         ownerIds: []
       }
     })

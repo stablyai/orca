@@ -9,6 +9,20 @@ import type {
   PluginChatConnection
 } from '../workers/parent-process/plugin-worker-chat-connections'
 
+export const emptyInbox = {
+  received: async () => undefined,
+  people: async () => [],
+  forget: async () => undefined,
+  close: () => undefined
+}
+/** For an Orca in which nobody writes. */
+export const noConversations = {
+  bot: () => undefined,
+  seam: () => null,
+  host: () => ({}),
+  journal: () => null
+}
+
 type FakeConnection = { input: PluginChatConnectInput; closed: boolean; started?: string }
 
 export const SCOUT = { id: 'scout', name: 'Scout' }
@@ -146,7 +160,7 @@ class ChatAppTestWorld {
       botExists: (botId) => bots.includes(botId),
       botBeingDeleted: () => false,
       listAccounts: async () => undefined,
-      received: async () => undefined,
+      inbox: emptyInbox,
       clearPluginData: (pluginKey, account) => {
         if (this.clearFails) {
           throw new Error('disk is full')

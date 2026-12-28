@@ -1,5 +1,6 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
 import { LocalConnectorAdmission } from '../local-connectors/admission'
+import { isTooOldToAnswer } from '../local-connectors/message-age'
 import { localSenderRole } from '../local-connectors/sender-role'
 import { botTelegramBots, type Bot } from '../../shared/bot-types'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
@@ -33,8 +34,6 @@ import { quotedTelegramContext, splitForwardedText } from './telegram-quoted-mes
 import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
 
-const DM_MAX_AGE_SEC = 86_400
-const GROUP_MAX_AGE_SEC = 1_800
 const ANDROID_TOPIC_WINDOW_MS = 10_000
 const IGNORE: TelegramRouteDecision = { kind: 'ignore' }
 
@@ -131,10 +130,10 @@ export class TelegramRouter {
     const isGroup = isTelegramGroup(msg)
     const rawText = (msg.text ?? msg.caption ?? '').trim()
     const text = telegramTextWithLinks(msg)
-    const ageSec = Math.floor(now / 1000) - msg.date
+    const tooOld = isTooOldToAnswer(msg.date * 1_000, isGroup, now)
 
     if (msg.chat.type === 'private') {
-      if (ageSec > DM_MAX_AGE_SEC) {
+      if (tooOld) {
         return IGNORE
       }
       const topicKey = `${botId}:${msg.chat.id}`
@@ -200,7 +199,7 @@ export class TelegramRouter {
       return IGNORE
     }
     await this.deps.stateStore.recordGroupChat(botId, msg.chat.id)
-    if (ageSec > GROUP_MAX_AGE_SEC) {
+    if (tooOld) {
       return IGNORE
     }
     const topicId =
