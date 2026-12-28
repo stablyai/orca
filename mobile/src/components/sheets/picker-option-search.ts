@@ -7,10 +7,10 @@ export function filterPickerOptions<T extends { label: string; subtitle?: string
   options: readonly T[],
   query: string
 ): T[] {
-  const searchQuery = toComposedSearchQuery(query.trim().toLocaleLowerCase())
+  const searchQuery = toComposedSearchQuery(query.trim().toLowerCase())
   return options.filter((option) =>
     includesComposedSearchText(
-      `${option.label} ${option.subtitle ?? ''}`.toLocaleLowerCase(),
+      `${option.label} ${option.subtitle ?? ''}`.toLowerCase(),
       searchQuery
     )
   )
