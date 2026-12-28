@@ -1,6 +1,12 @@
+import { appStoreActions } from '@/store/actions'
+import { useTranslate } from '@/i18n/use-translate'
+import { Button } from '@/components/ui/button'
+import { CnbIssueRows } from '../../cnb/CnbIssueRows'
+import { useCnbInstalled } from '@/lib/work-items/cnb/use-cnb-installed'
 import type { TaskPageGroups } from '../../task-page-groups'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { GitHubTaskListErrorBanners } from './GitHubTaskListErrorBanners'
 import { GitHubTaskListHeader } from './GitHubTaskListHeader'
 import { GitHubTaskListSkeleton } from './GitHubTaskListSkeleton'
@@ -58,9 +64,40 @@ export function TaskPageGitHubList({
     totalPages
   } = groups.githubListing
   const { handleLoadNextPage } = groups.githubPaging
+  const t = useTranslate()
+  const mixed = useCnbInstalled()
+  const source = useAppStoreKey('taskForgeSource')
+  const { setTaskForgeSource: setSource } = appStoreActions
+  const githubLabel = t('auto.components.TaskPage.acef77f7ca', 'GitHub')
+  const labels = {
+    all: t('tasks.cnb.all', 'All sources'),
+    cnb: t('tasks.cnb.provider', 'CNB'),
+    github: githubLabel
+  }
+  const showGitHub = !mixed || source !== 'cnb'
   return (
     // Join the table shell to filter chrome without a doubled seam.
     <div className="@container flex min-h-0 min-w-0 max-h-full flex-col overflow-hidden bg-background">
+      {mixed && (
+        <div className="flex items-center gap-1 border-b border-border/50 rail-page-row-gutter py-1 text-xs">
+          <span className="mr-1 text-muted-foreground">
+            {activeGithubTaskKind === 'issues'
+              ? t('tasks.cnb.sources', 'Issue sources')
+              : t('tasks.cnb.prSources', 'PR sources')}
+          </span>
+          {(['all', 'github', 'cnb'] as const).map((id) => (
+            <Button
+              key={id}
+              size="xs"
+              variant={source === id ? 'secondary' : 'ghost'}
+              aria-pressed={source === id}
+              onClick={() => setSource(id)}
+            >
+              {labels[id]}
+            </Button>
+          ))}
+        </div>
+      )}
       <RailPageScroll
         containerGutter
         ref={githubListScrollRef}
@@ -95,57 +132,75 @@ export function TaskPageGitHubList({
           gridClass={githubTaskGridClass}
           showPRManagementColumns={showPRManagementColumns}
         />
-        <GitHubTaskListErrorBanners
-          tasksError={tasksError}
-          githubUnavailable={githubUnavailable}
-          failedCount={failedCount}
-          selectedCount={selectedRepos.length}
-        />
-        <GitHubTaskSourceNotices
-          sourceStates={perRepoSourceState}
-          unresolvedRepos={unresolvedSourceRepos}
-          listPending={githubListPending}
-          retryingSourceKeys={retryingSourceKeys}
-          onRetry={handleRetryIssuesFetch}
-        />
-        {showGitHubTaskSkeletons ? (
-          <GitHubTaskListSkeleton
-            gridClass={githubTaskGridClass}
-            showPRManagementColumns={showPRManagementColumns}
+        {mixed && source !== 'github' && (
+          <CnbIssueRows
+            key={activeGithubTaskKind}
+            kind={activeGithubTaskKind === 'issues' ? 'issues' : 'pulls'}
+            grid={githubTaskGridClass}
+            management={showPRManagementColumns}
           />
-        ) : null}
+        )}
+        {showGitHub && (
+          <>
+            {mixed && source === 'all' && (
+              <div className="border-b border-border/50 rail-page-row-gutter py-1 text-xs text-muted-foreground">
+                {githubLabel}
+              </div>
+            )}
+            <GitHubTaskListErrorBanners
+              tasksError={tasksError}
+              githubUnavailable={githubUnavailable}
+              failedCount={failedCount}
+              selectedCount={selectedRepos.length}
+            />
+            <GitHubTaskSourceNotices
+              sourceStates={perRepoSourceState}
+              unresolvedRepos={unresolvedSourceRepos}
+              listPending={githubListPending}
+              retryingSourceKeys={retryingSourceKeys}
+              onRetry={handleRetryIssuesFetch}
+            />
+            {showGitHubTaskSkeletons ? (
+              <GitHubTaskListSkeleton
+                gridClass={githubTaskGridClass}
+                showPRManagementColumns={showPRManagementColumns}
+              />
+            ) : null}
 
-        {/* Why: suppress the generic empty state when any error banner is
-                    visible (IPC reject via tasksError, cross-repo partial failure
-                    via failedCount, or per-repo issue-side error). Showing
-                    "No matching GitHub work" next to "Couldn't load issues from X/Y"
-                    is contradictory and misleads the user into thinking they
-                    typed the wrong query. */}
-        {/* Why: soft-hidden membership exits must not look like an empty
-                    query when pager/count still implies items remain — but on a
-                    single page (totalPages <= 1) there's nothing else to show, so
-                    surface the empty state instead of a blank panel. */}
-        {!showGitHubTaskSkeletons &&
-        filteredWorkItems.length === 0 &&
-        (softHiddenVisibleCount === 0 || totalPages <= 1) &&
-        !tasksError &&
-        !githubUnavailable &&
-        failedCount === 0 &&
-        unresolvedSourceRepos.length === 0 &&
-        perRepoSourceState.every((s) => !s.error) ? (
-          <div className="px-4 py-10 text-center">
-            <p className="text-base font-medium text-foreground">{githubEmptyState.title}</p>
-            <p className="mt-2 text-sm text-muted-foreground">{githubEmptyState.description}</p>
-          </div>
-        ) : null}
+            {/* Why: suppress the generic empty state when any error banner is
+                        visible (IPC reject via tasksError, cross-repo partial failure
+                        via failedCount, or per-repo issue-side error). Showing
+                        "No matching GitHub work" next to "Couldn't load issues from X/Y"
+                        is contradictory and misleads the user into thinking they
+                        typed the wrong query. */}
+            {/* Why: soft-hidden membership exits must not look like an empty
+                        query when pager/count still implies items remain — but on a
+                        single page (totalPages <= 1) there's nothing else to show, so
+                        surface the empty state instead of a blank panel. */}
+            {!showGitHubTaskSkeletons &&
+            filteredWorkItems.length === 0 &&
+            (softHiddenVisibleCount === 0 || totalPages <= 1) &&
+            !tasksError &&
+            !githubUnavailable &&
+            failedCount === 0 &&
+            unresolvedSourceRepos.length === 0 &&
+            perRepoSourceState.every((s) => !s.error) ? (
+              <div className="px-4 py-10 text-center">
+                <p className="text-base font-medium text-foreground">{githubEmptyState.title}</p>
+                <p className="mt-2 text-sm text-muted-foreground">{githubEmptyState.description}</p>
+              </div>
+            ) : null}
 
-        <TaskPageGitHubRows groups={groups} />
+            <TaskPageGitHubRows groups={groups} />
+          </>
+        )}
       </RailPageScroll>
 
       {/* Why: pagination sits outside the scroll container so it
                   remains pinned at the bottom of the panel rather than
                   hiding below the last row inside the scrolling region. */}
-      {(filteredWorkItems.length > 0 || softHiddenVisibleCount > 0) &&
+      {showGitHub &&
+      (filteredWorkItems.length > 0 || softHiddenVisibleCount > 0) &&
       !showGitHubTaskSkeletons &&
       totalPages > 1 ? (
         <div className="flex-none border-t border-border/50 bg-background">

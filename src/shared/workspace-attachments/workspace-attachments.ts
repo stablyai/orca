@@ -212,6 +212,11 @@ export function normalizeWorkspaceAttachmentUpdate(
       ...requested,
       ...synchronizeSelection(merged, items, requested)
     }
+    if (preserveSelection && reviewSlots.every(([slot]) => existing?.[slot] == null)) {
+      for (const [slot] of reviewSlots) {
+        normalized[slot] = existing?.[slot] ?? null
+      }
+    }
     if (
       preserveSelection &&
       Object.hasOwn(updates, 'pushTarget') &&

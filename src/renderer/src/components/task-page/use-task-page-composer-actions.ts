@@ -20,6 +20,7 @@ import { getRepoWorkspaceCreationTargetHint } from '@/lib/workspace/creation/pro
 export function useTaskPageComposerActions(
   groups: Pick<
     TaskPageGroups,
+    | 'taskPage'
     | 'repoCatalog'
     | 'accountScope'
     | 'sourceState'
@@ -259,7 +260,7 @@ export function useTaskPageComposerActions(
   )
   const taskPageListChromeHidden = shouldHideTaskPageListChrome({
     taskSource,
-    hasGitHubDetail: Boolean(dialogWorkItem),
+    hasGitHubDetail: Boolean(dialogWorkItem || groups.taskPage.pageData.openCnbDetail),
     hasGitLabDetail: Boolean(gitlabDialogItem),
     hasJiraDetail: Boolean(selectedJiraIssue),
     hasLinearIssueDetail: Boolean(selectedLinearIssue),

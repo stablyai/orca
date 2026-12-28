@@ -121,6 +121,7 @@ export async function executeWorktreeCreation(
           ? { parentWorktreeId: preparedRequest.parentWorktreeId }
           : {}),
         submittedActiveWorkspace: preparedRequest.submittedActiveWorkspace,
+        cnbReferenceUrl: preparedRequest.cnbReferenceUrl,
         ...(preparedRequest.note ? { note: preparedRequest.note } : {})
       }
     })

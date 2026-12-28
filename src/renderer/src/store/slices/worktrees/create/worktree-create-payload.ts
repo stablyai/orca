@@ -1,3 +1,4 @@
+import { cnbAttachmentFromUrl } from '#shared/workspace-attachments/cnb-attachment-from-url'
 import type { WorktreeStartupLaunch } from '../../../../../../shared/worktree/creation/launch-types'
 import type { agentPickerLaunchInputs } from '../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { toAgentLaunchPreferences } from '../../../../../../shared/agent-launch/choices/agent-launch-preferences'
@@ -32,6 +33,7 @@ export type ActiveWorkspaceSelection = {
 
 /** Create choices that steer the call itself or are packed differently for each transport. */
 export type CreateWorktreeCallOptions = {
+  cnbReferenceUrl?: string
   branchIntent?: CreateWorktreeArgs['branchIntent']
   /** Optional per-member base branch overrides for multi-repo TaskFolders, keyed by ProjectMember.id. */
   memberBaseBranches?: Record<string, string>
@@ -187,6 +189,7 @@ function sharedCreateFields(
       : {}),
     ...(attempt.parentWorkspace ? { parentWorkspace: attempt.parentWorkspace } : {}),
     ...(attempt.crossStoreParent ? { crossStoreParent: attempt.crossStoreParent } : {}),
+    ...cnbAttachmentFromUrl(options?.cnbReferenceUrl),
     ...(options?.note ? { comment: options.note } : {}),
     ...(request.workspaceStatus !== undefined ? { workspaceStatus: request.workspaceStatus } : {}),
     ...(request.linkedGitLabMR !== undefined ? { linkedGitLabMR: request.linkedGitLabMR } : {}),

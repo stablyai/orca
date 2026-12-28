@@ -1,0 +1,39 @@
+{
+  "manifestVersion": 2,
+  "id": "cnb-tasks",
+  "name": "CNB 任务",
+  "version": "0.2.0",
+  "description": "在 Orca 原生任务页处理 CNB Issue 与合并请求。",
+  "engines": {
+    "orca": ">=1.4.276"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "cnb-tasks",
+        "title": "CNB 任务",
+        "icon": "blocks",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "taskSources": []
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "secrets:own"
+    },
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:create"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { normalizeVisibleTaskProviders } from '#shared/work-items/task-providers'
 import { useAppStore } from '@/store/index'
 import { nextGitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
 import type { WorktreeNavHistoryViewEntry } from '@/store/slices/ui/workspace-navigation-history'
@@ -21,7 +22,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     })
     return
   }
-  if (entry === 'tasks' || entry.kind === 'task-detail') {
+  if (entry === 'tasks' || (entry.kind === 'task-detail' && entry.source !== 'cnb')) {
     // Back/Forward is the user's entry into Tasks, so its first list pass may start a stopped WSL distro.
     const state = useAppStore.getState()
     state.recordTaskOpenAct(entry === 'tasks' ? state.taskPageData.taskSource : entry.source)
@@ -32,6 +33,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
       githubTaskDrawerWorkItem: null,
       taskPageData: {
         ...state.taskPageData,
+        openCnbDetail: undefined,
         openGitHubWorkItem: undefined,
         openGitHubSourceContext: undefined,
         openGitHubInitialTab: undefined,
@@ -45,11 +47,27 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     }))
     return
   }
+  if (entry.source === 'cnb') {
+    const { settings } = useAppStore.getState()
+    if (!normalizeVisibleTaskProviders(settings?.visibleTaskProviders).includes('github')) {
+      applyWorktreeNavViewEntry('tasks')
+      return
+    }
+    useAppStore.setState({
+      activeView: 'tasks',
+      githubTaskDrawerWorkItem: null,
+      taskForgeSource: 'cnb',
+      taskPageData: { taskSource: 'github', openCnbDetail: entry.target }
+    })
+    return
+  }
   if (entry.source === 'github') {
     useAppStore.setState((state) => ({
       activeView: 'tasks',
+      taskForgeSource: state.taskForgeSource === 'cnb' ? 'github' : state.taskForgeSource,
       taskPageData: {
         ...state.taskPageData,
+        openCnbDetail: undefined,
         taskSource: 'github',
         preselectedRepoId: entry.workItem.repoId,
         openGitHubWorkItem: entry.workItem,
@@ -72,6 +90,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
       githubTaskDrawerWorkItem: null,
       taskPageData: {
         ...state.taskPageData,
+        openCnbDetail: undefined,
         taskSource: 'gitlab',
         preselectedRepoId: entry.workItem.repoId,
         openGitHubWorkItem: undefined,
@@ -93,6 +112,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
       githubTaskDrawerWorkItem: null,
       taskPageData: {
         ...state.taskPageData,
+        openCnbDetail: undefined,
         taskSource: 'jira',
         openGitHubWorkItem: undefined,
         openGitHubSourceContext: undefined,
@@ -112,6 +132,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     githubTaskDrawerWorkItem: null,
     taskPageData: {
       ...state.taskPageData,
+      openCnbDetail: undefined,
       taskSource: 'linear',
       openGitHubWorkItem: undefined,
       openGitHubSourceContext: undefined,

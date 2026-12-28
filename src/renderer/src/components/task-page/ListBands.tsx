@@ -15,6 +15,7 @@ export type TaskPageListBandsGroups = Pick<
   | 'accountScope'
   | 'listOptions'
   | 'sourceState'
+  | 'githubModeState'
   | 'taskHosts'
   | 'sourceHosts'
   | 'availabilityNotices'

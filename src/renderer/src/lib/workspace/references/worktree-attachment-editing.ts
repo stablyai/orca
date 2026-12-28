@@ -60,6 +60,7 @@ export function isAttachmentInputKind(value: string): value is AttachmentInputKi
 export function workspaceAttachmentProviderLabel(item: WorkspaceAttachment): string {
   const labels = {
     github: 'GitHub',
+    cnb: 'CNB',
     gitlab: 'GitLab',
     linear: 'Linear',
     jira: 'Jira',

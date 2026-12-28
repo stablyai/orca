@@ -24,6 +24,7 @@ export type ComposerModalData = {
     contextKey?: string
   }
   directSetup?: DirectWorkItemSetupRequest
+  cnbReferenceUrl?: string
   prefilledName?: string
   /** Shortcodes in `prefilledName` the user typed before the emoji dataset loaded. */
   prefilledNameShortcodes?: PendingWorkspaceEmojiShortcodes

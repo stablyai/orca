@@ -1,5 +1,7 @@
 import type { TaskPageGroups } from './task-page-groups'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useCnbInstalled } from '@/lib/work-items/cnb/use-cnb-installed'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -33,6 +35,7 @@ export function TaskPageSourceBar({
     | 'connectDialogs'
     | 'sourceDisplay'
     | 'composerActions'
+    | 'githubModeState'
   >
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -52,7 +55,11 @@ export function TaskPageSourceBar({
   const { taskSourceContextSummary } = groups.sourceDisplay
   const { handleLinearWorkspaceChange, handleLinearTeamSelectionChange, handleLinearScopeOpen } =
     groups.composerActions
-  const { openTaskPage, updateSettings, selectJiraSite } = appStoreActions
+  const { openTaskPage, updateSettings, selectJiraSite, setTaskForgeSource } = appStoreActions
+  const hasCnb = useCnbInstalled()
+  const forgeSource = useAppStoreKey('taskForgeSource')
+  const hasCnbSource = hasCnb && visibleSourceOptions.some(({ id }) => id === 'github')
+  const cnbSelected = hasCnbSource && taskSource === 'github' && forgeSource === 'cnb'
   return (
     <>
       <div
@@ -60,7 +67,7 @@ export function TaskPageSourceBar({
         data-contextual-tour-target="tasks-source-filters"
       >
         {visibleSourceOptions.map((source) => {
-          const active = taskSource === source.id
+          const active = taskSource === source.id && !(source.id === 'github' && cnbSelected)
           const sourceAvailabilityNotice = taskSourceAvailabilityNoticeByProvider[source.id] ?? null
           const sourceDisabled = source.disabled || sourceAvailabilityNotice?.blocking
           return (
@@ -72,6 +79,9 @@ export function TaskPageSourceBar({
                   onClick={() => {
                     if (sourceAvailabilityNotice?.blocking) {
                       return
+                    }
+                    if (source.id === 'github') {
+                      setTaskForgeSource('all')
                     }
                     taskSourceManuallyChangedRef.current = true
                     openTaskPage(
@@ -113,6 +123,22 @@ export function TaskPageSourceBar({
             </Tooltip>
           )
         })}
+        {hasCnbSource && (
+          <Button
+            size="xs"
+            variant={cnbSelected ? 'secondary' : 'ghost'}
+            aria-pressed={cnbSelected}
+            aria-label={t('tasks.cnb.navigate', 'Browse CNB tasks')}
+            onClick={() => {
+              taskSourceManuallyChangedRef.current = true
+              setTaskForgeSource('cnb')
+              groups.githubModeState.setGithubMode('items')
+              openTaskPage({ taskSource: 'github' }, { recordTasksInteraction: false })
+            }}
+          >
+            {t('tasks.cnb.provider', 'CNB')}
+          </Button>
+        )}
       </div>
       {taskSource === 'linear' && linearConnected ? (
         <div className="flex min-w-0 items-center gap-1.5" title={taskSourceContextSummary.title}>

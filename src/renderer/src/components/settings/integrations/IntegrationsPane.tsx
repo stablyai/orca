@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { CnbIntegrationCard } from '../../integrations/cnb/CnbIntegrationCard'
 import { Collapsible } from '../../ui/collapsible'
 import { IntegrationRowOpen } from '../../integrations/presentation/integration-card-shell'
 import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
@@ -134,6 +135,11 @@ export function IntegrationsPane({
             'Browse tasks and start workspaces with linked issue details.'
           )}
         >
+          {hostScope.target.kind === 'local' && window.api.plugins?.cnbNativeTasks && (
+            <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.cnb}>
+              <CnbIntegrationCard />
+            </ProviderRow>
+          )}
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.linear}>
             <LinearIntegrationCard hostScope={hostScope} />
           </ProviderRow>
