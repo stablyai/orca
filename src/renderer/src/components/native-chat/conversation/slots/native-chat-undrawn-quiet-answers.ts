@@ -63,7 +63,8 @@ export function nativeChatUndrawnAnswerSlots(
   const leavingRows = turns.leaving.rows
   // The line still discloses its thought, whose own row then draws nothing.
   const shownByLine = (index: number): boolean =>
-    turns.leaving.lines.get(turnKeys[index]!)?.reasoning?.message.id === messages[index]!.id
+    turns.leaving.lines.get(turnKeys[index]!)?.reasoning?.rowIds?.includes(messages[index]!.id) ===
+    true
   const rows =
     leavingRows.size === 0
       ? answers
