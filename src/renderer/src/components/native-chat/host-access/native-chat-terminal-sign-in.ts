@@ -4,10 +4,7 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { worktreeUsesWslPath } from '@/store/terminals/tabs/creation/terminal-workspace-routing'
 import { resolveTerminalCreatedShell } from '@/store/terminals/tabs/creation/terminal-created-shell'
-import {
-  agentSessionSignInEnv,
-  type AgentSessionSignInEnv
-} from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { agentSessionSignInEnv } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -27,7 +24,7 @@ export async function readNativeChatSignInEnv(
 ): Promise<Record<string, string> | undefined> {
   // An older host has no such read; its sign-in uses the terminal's own home, as before.
   const pinned = await withTimeout(
-    callStructuredAgentSession<AgentSessionSignInEnv>(target, 'agentSession.signInEnv', {
+    callStructuredAgentSession(target, 'agentSession.signInEnv', {
       sessionId
     }).then(
       (answer): Record<string, string> | undefined => answer.env,

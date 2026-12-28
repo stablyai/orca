@@ -1,6 +1,6 @@
-import type { SessionOptionSelectChoice } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
-import { TEXT_ACTION_DEFAULT_MODEL } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
-import { orderEffortLevels } from '../../../../../../../shared/agent-session/options/view/effort-level-order'
+import type { SessionOptionSelectChoice } from '../native-chat-session-options'
+import { TEXT_ACTION_DEFAULT_MODEL } from '../../../agent-launch/picker/agent-launch-picker-text-action'
+import { orderEffortLevels } from '../../../agent-session/options/view/effort-level-order'
 
 /** A workflow mode stored as an effort value; it is a toggle beside the levels, not a stop. */
 export const ULTRACODE_EFFORT = 'ultracode'
