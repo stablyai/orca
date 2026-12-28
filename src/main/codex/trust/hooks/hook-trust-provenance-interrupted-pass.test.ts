@@ -272,6 +272,30 @@ describe.each([
     expect(stateAt(1)).toEqual({ trustedHash: sessionStartHash('n'), enabled: true })
   })
 
+  it('keeps a moved approval whose extra field Codex leaves out of the hash', () => {
+    const hookE = { hooks: [{ type: 'command', command: 'e', includeWorkspaceRoots: false }] }
+    writeSystemSessionStart([commandGroup('x'), hookE, commandGroup('d')])
+    upsertHookTrustEntries(
+      join(systemHome(), 'config.toml'),
+      ['x', 'e', 'd'].map((command, groupIndex) =>
+        sessionStartApproval(systemHome(), groupIndex, command, true)
+      )
+    )
+    runPass(runtimeHome())
+
+    writeSystemSessionStart([hookE, commandGroup('d'), commandGroup('s')])
+    runPass(runtimeHome())
+    approveSessionStartInRuntime(2, 's')
+    runPass(runtimeHome())
+
+    const trust = readHookTrustEntries(join(runtimeHome(), 'config.toml'))
+    for (const [groupIndex, command] of ['e', 'd', 's'].entries()) {
+      expect(
+        trust.get(`${join(runtimeHome(), 'hooks.json')}:session_start:${groupIndex}:0`)
+      ).toEqual({ trustedHash: sessionStartHash(command), enabled: true })
+    }
+  })
+
   it('still promotes an approval when a moved hook has an inline approval at its new position', () => {
     const keyAt = (groupIndex: number) =>
       `${join(systemHome(), 'hooks.json')}:session_start:${groupIndex}:0`

@@ -65,14 +65,31 @@ type HookTrustProvenance = { version: number; entries: Map<string, HookTrustProv
 // Version 1 snapshots could not record these events, so a missing entry there proves nothing.
 const EVENTS_UNRECORDED_BY_PROVENANCE_V1: ReadonlySet<CodexEventLabel> = new Set(['session_end'])
 
-// Codex hashes these handler fields but computeTrustedHash does not, so the two hashes can differ.
-const HANDLER_FIELDS_MISSING_FROM_ORCA_HASH = [
-  'additionalContextLimit',
-  'onFailure',
-  'includeWorkspaceRoots',
-  'commandWindows',
-  'command_windows'
-] as const
+const CODEX_DEFAULT_ADDITIONAL_CONTEXT_LIMIT = 2500
+
+const EVENTS_WITH_ADDITIONAL_CONTEXT: ReadonlySet<CodexEventLabel> = new Set([
+  'pre_tool_use',
+  'post_tool_use',
+  'session_start',
+  'user_prompt_submit',
+  'subagent_start'
+])
+
+/** Matches discovery.rs: true when Codex hashes a handler field that computeTrustedHash omits. */
+function codexHashDiffersFromOrcaHash(
+  hook: HookCommandConfig,
+  eventLabel: CodexEventLabel
+): boolean {
+  const windowsCommand = hook.commandWindows ?? hook.command_windows ?? hook.command
+  const contextLimit = hook.additionalContextLimit ?? CODEX_DEFAULT_ADDITIONAL_CONTEXT_LIMIT
+  return (
+    (process.platform === 'win32' && windowsCommand !== hook.command) ||
+    (hook.onFailure ?? null) !== null ||
+    hook.includeWorkspaceRoots === true ||
+    (contextLimit !== CODEX_DEFAULT_ADDITIONAL_CONTEXT_LIMIT &&
+      EVENTS_WITH_ADDITIONAL_CONTEXT.has(eventLabel))
+  )
+}
 
 export function getProvenancePath(runtimeHomePath: string): string {
   return join(runtimeHomePath, '.orca-hook-trust-provenance.json')
@@ -297,9 +314,7 @@ function collectDisplacedCommandHookTrust(
       systemHooksPath,
       systemHooks,
       eventName,
-      (hook) =>
-        !isManagedCommand(hook.command) &&
-        !HANDLER_FIELDS_MISSING_FROM_ORCA_HASH.some((field) => field in hook)
+      (hook) => !isManagedCommand(hook.command) && !codexHashDiffersFromOrcaHash(hook, eventLabel)
     )) {
       if (entry.command === undefined || promotedKeys.has(computeTrustKey(entry))) {
         continue
