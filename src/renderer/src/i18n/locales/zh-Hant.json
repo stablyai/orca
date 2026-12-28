@@ -32873,9 +32873,9 @@
         "next": "下一個項目",
         "loading": "正在載入項目…",
         "showEarlier": "顯示較早的",
-        "earlierFailed": "無法顯示較早的。",
+        "earlierFailed": "無法載入較早的活動",
         "readFailed": "無法讀取這個項目。",
-        "activityFailed": "無法讀取。"
+        "activityFailed": "無法載入活動"
       },
       "activity": {
         "canceled": "取消了這個項目",
@@ -32888,7 +32888,7 @@
         "madeNeedsYou": "新增了這個項目，並標記為「需要你」",
         "moved": "將這個項目移到",
         "noComments": "還沒有留言。",
-        "notSent": "未傳送。",
+        "notSent": "未傳送",
         "retry": "重試",
         "discard": "放棄",
         "reopenedTo": "重新開啟了這個項目，移到",

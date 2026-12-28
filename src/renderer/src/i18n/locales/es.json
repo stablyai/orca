@@ -33678,9 +33678,9 @@
         "place": "{{index}} / {{total}}",
         "next": "Elemento siguiente",
         "showEarlier": "Mostrar anteriores",
-        "earlierFailed": "No se pudieron mostrar los anteriores.",
+        "earlierFailed": "No se pudo cargar la actividad anterior",
         "readFailed": "No se pudo leer este elemento.",
-        "activityFailed": "No se pudo leer."
+        "activityFailed": "No se pudo cargar la actividad"
       },
       "activity": {
         "canceled": "· Elemento cancelado",
@@ -33693,7 +33693,7 @@
         "madeNeedsYou": "· Elemento agregado con el estado «Te necesita»",
         "moved": "· Cambio de estado a",
         "noComments": "Aún no hay comentarios.",
-        "notSent": "No enviado.",
+        "notSent": "No enviado",
         "retry": "Reintentar",
         "discard": "Descartar",
         "reopenedTo": "· Elemento reabierto con estado",

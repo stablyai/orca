@@ -33438,9 +33438,9 @@
         "place": "{{index}} / {{total}}",
         "next": "Élément suivant",
         "showEarlier": "Afficher les précédents",
-        "earlierFailed": "Impossible d’afficher les précédents.",
+        "earlierFailed": "Impossible de charger l’activité précédente",
         "readFailed": "Impossible de lire cet élément.",
-        "activityFailed": "Lecture impossible.",
+        "activityFailed": "Impossible de charger l’activité",
         "loading": "Chargement de l’élément…"
       },
       "activity": {
@@ -33454,7 +33454,7 @@
         "madeNeedsYou": "· ajout de cet élément au statut « À traiter »",
         "moved": "· passage au statut",
         "noComments": "Aucun commentaire pour le moment.",
-        "notSent": "Non envoyé.",
+        "notSent": "Non envoyé",
         "retry": "Réessayer",
         "discard": "Abandonner",
         "reopenedTo": "· réouverture de cet élément au statut",

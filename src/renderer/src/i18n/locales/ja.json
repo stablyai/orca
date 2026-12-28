@@ -33107,9 +33107,9 @@
         "place": "{{index}} / {{total}}",
         "next": "次の項目",
         "showEarlier": "以前のものを表示",
-        "earlierFailed": "以前のものを表示できませんでした。",
+        "earlierFailed": "以前のアクティビティを読み込めませんでした",
         "readFailed": "この項目を読み込めませんでした。",
-        "activityFailed": "読み込めませんでした。"
+        "activityFailed": "アクティビティを読み込めませんでした"
       },
       "activity": {
         "canceled": "がこれをキャンセルしました",
@@ -33122,7 +33122,7 @@
         "madeNeedsYou": "がこの項目を「対応が必要」として追加しました",
         "moved": "がこの項目のステータスを次に変更しました:",
         "noComments": "コメントはまだありません。",
-        "notSent": "送信されていません。",
+        "notSent": "送信されていません",
         "retry": "再試行",
         "discard": "破棄",
         "reopenedTo": "がこれを再オープンし、ステータスを次に変更しました:",

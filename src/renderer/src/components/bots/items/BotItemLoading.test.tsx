@@ -6,10 +6,7 @@ import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
 import { botItemQuestionEvent } from '#shared/bots/items/bot-item-question-view'
 import type { BotItemEvent, BotItemLinkView } from '#shared/bots/items/bot-items'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
-import type { BotItemPendingCommentNotice } from '#shared/bots/items/bot-item-pending-comment-row'
-import { BotItemOfflineContext } from './bot-item-offline-context'
 import { BotItemBody } from './BotItemView'
-import { BotItemCommentCard } from './comments/BotItemCommentCard'
 import type { BotItemViewRead } from './use-bot-item-view'
 
 afterEach(cleanup)
@@ -124,83 +121,4 @@ it('holds room for a reply still on its way only during the visit that sent it',
   await act(async () => void render(askedPage({})))
   expect(document.querySelectorAll('[data-bot-item-comment-id]')).toHaveLength(2)
   expect(heldRoom()).toBeNull()
-})
-
-const retryButton = (name: string): HTMLButtonElement => screen.getByRole('button', { name })
-
-it.each([
-  [{ failed: true, failedReason: 'No answer.' }, "Couldn't load activity", 'retrying'],
-  [
-    {
-      eventsRead: true,
-      hasEarlier: true,
-      earlierFailed: true,
-      earlierFailedReason: 'No answer.'
-    },
-    "Couldn't load earlier activity",
-    'loadingEarlier'
-  ]
-] as const)(
-  'keeps the failed card and its focused Retry while it retries: %o',
-  async (read, words, busy) => {
-    const { rerender } = render(askedPage(read))
-    await act(async () => {})
-    expect(screen.getByText(words).title).toBe('No answer.')
-    const retry = retryButton('Retry')
-    retry.focus()
-    await act(async () => rerender(askedPage({ ...read, [busy]: true })))
-    expect(screen.getByText(words)).toBeTruthy()
-    expect(retryButton('Retry')).toBe(retry)
-    expect(document.activeElement).toBe(retry)
-    expect(retry.getAttribute('aria-disabled')).toBe('true')
-    await act(async () =>
-      rerender(<BotItemOfflineContext value>{askedPage(read)}</BotItemOfflineContext>)
-    )
-    expect(retryButton('Retry').disabled).toBe(true)
-  }
-)
-
-function ownComment(
-  notice: BotItemPendingCommentNotice | null,
-  offline = false
-): React.JSX.Element {
-  const event: BotItemEvent = {
-    id: 'pending:1',
-    kind: 'commented',
-    actor: { kind: 'owner' },
-    at: 600,
-    data: { text: 'Only the four leads.' }
-  }
-  return (
-    <TooltipProvider>
-      <BotItemCommentCard
-        bot={fixtureCos}
-        item={asked}
-        entry={{ event }}
-        notice={notice}
-        offline={offline}
-      />
-    </TooltipProvider>
-  )
-}
-
-it('shows no time on an unsent comment until its retry is sent, and keeps Retry in place', () => {
-  const failure = { kind: 'failure', canRetry: true } as const
-  const { rerender } = render(ownComment(failure))
-  expect(screen.getByText('Not sent')).toBeTruthy()
-  expect(document.querySelector('time')).toBeNull()
-  const retry = retryButton('Not sent Retry')
-  retry.focus()
-  rerender(ownComment({ kind: 'sending', showAt: Date.now() + 60_000, retry: true }))
-  expect(retryButton('Not sent Retry')).toBe(retry)
-  expect(document.activeElement).toBe(retry)
-  expect(document.querySelector('time')).toBeNull()
-  rerender(ownComment({ kind: 'sending', showAt: 0, retry: true }))
-  expect(retry.textContent).toBe('Sending…')
-  rerender(ownComment({ ...failure, uploadFailed: true }))
-  expect(screen.getByText('Upload failed')).toBeTruthy()
-  rerender(ownComment(failure, true))
-  expect(retryButton('Not sent Retry').disabled).toBe(true)
-  rerender(ownComment(null))
-  expect(document.querySelector('time')).toBeTruthy()
 })

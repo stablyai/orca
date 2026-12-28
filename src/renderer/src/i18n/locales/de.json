@@ -32820,9 +32820,9 @@
         "place": "{{index}} / {{total}}",
         "next": "Nächstes Element",
         "showEarlier": "Frühere anzeigen",
-        "earlierFailed": "Frühere konnten nicht angezeigt werden.",
+        "earlierFailed": "Frühere Aktivität konnte nicht geladen werden",
         "readFailed": "Dieses Element konnte nicht gelesen werden.",
-        "activityFailed": "Konnte nicht gelesen werden."
+        "activityFailed": "Aktivität konnte nicht geladen werden"
       },
       "activity": {
         "canceled": "· Abgebrochen",
@@ -32835,7 +32835,7 @@
         "madeNeedsYou": "· Element mit Status „Braucht dich“ hinzugefügt",
         "moved": "· Verschoben in den Status",
         "noComments": "Noch keine Kommentare.",
-        "notSent": "Nicht gesendet.",
+        "notSent": "Nicht gesendet",
         "retry": "Erneut versuchen",
         "discard": "Verwerfen",
         "reopenedTo": "· Wieder geöffnet, Status",

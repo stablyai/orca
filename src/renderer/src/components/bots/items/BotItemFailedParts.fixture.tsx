@@ -28,9 +28,11 @@ const own: BotItemEvent = {
 
 function Parts({
   retrying = false,
+  offline = false,
   notices
 }: {
   retrying?: boolean
+  offline?: boolean
   notices: BotItemPendingCommentNotice[]
 }): React.JSX.Element {
   return (
@@ -47,6 +49,7 @@ function Parts({
               item={item}
               entry={{ event: own }}
               notice={notice}
+              offline={offline}
             />
           ))}
         </div>
@@ -57,11 +60,16 @@ function Parts({
 
 const FAILED: BotItemPendingCommentNotice[] = [
   { kind: 'failure', canRetry: true },
+  { kind: 'failure', canRetry: true, uploadFailed: true },
   { kind: 'failure', canRetry: true, uploadFailed: true, uploadFailureReason: 'stalled' }
 ]
 
 export const failed = defineFixture({ width: 400, render: () => <Parts notices={FAILED} /> })
 export const failedNarrow = defineFixture({ width: 292, render: () => <Parts notices={FAILED} /> })
+export const failedOffline = defineFixture({
+  width: 400,
+  render: () => <Parts offline notices={FAILED} />
+})
 // Focus stands in for hover: Discard shows in the room kept for it.
 export const failedFocused = defineFixture({
   width: 400,

@@ -1,4 +1,4 @@
-// Under a comment that wasn't sent: why and Retry as one button, which stays in place (and keeps focus)
+// Under a comment that wasn't sent: why and Retry, which stays in place (and keeps focus)
 // while it retries. Discard waits in its own room until the card is hovered or focused.
 import { useEffect, useState } from 'react'
 import { CircleAlert } from 'lucide-react'
@@ -27,16 +27,35 @@ export function BotItemUnsentLine({
 }): React.JSX.Element {
   const t = useTranslate()
   const retrying = notice.kind === 'sending'
+  // Too long to share a narrow row with its buttons, so they go under it.
+  const uploadFailed = notice.kind === 'failure' && notice.uploadFailed === true
   return (
     <div
       role={retrying ? 'status' : 'alert'}
-      className="mt-1 -mb-1 -ml-2 flex min-h-6 items-center text-xs @max-[240px]/item-activity:flex-wrap"
+      className={cn(
+        'mt-1 -mb-1 -ml-2 flex min-h-6 items-center text-xs',
+        uploadFailed && '@max-[320px]/item-activity:flex-wrap'
+      )}
     >
+      {uploadFailed ? (
+        <span
+          className={cn(
+            WORDS,
+            'ml-2 @max-[320px]/item-activity:basis-full',
+            offline && 'opacity-50'
+          )}
+        >
+          <FailedReason notice={notice} />
+        </span>
+      ) : null}
       <Button
         type="button"
-        variant="ghost-on-accent"
+        variant="muted-field-icon"
         size="xs"
-        className="h-auto min-h-6 min-w-0 shrink text-left whitespace-normal aria-busy:pointer-events-none"
+        className={cn(
+          'h-auto min-h-6 text-left whitespace-normal aria-busy:pointer-events-none',
+          !uploadFailed && 'min-w-0 shrink'
+        )}
         disabled={offline}
         // Not `disabled`: that would drop focus while it retries.
         aria-busy={retrying || undefined}
@@ -44,20 +63,22 @@ export function BotItemUnsentLine({
       >
         {retrying ? (
           <RetryingWords key={notice.showAt} showAt={notice.showAt} />
+        ) : uploadFailed ? (
+          <span className="text-foreground">{t('bots.items.activity.retry', 'Retry')}</span>
         ) : (
-          <FailedWords notice={notice} dim={offline} />
+          <FailedWords notice={notice} />
         )}
       </Button>
       {retrying ? null : (
         <span className="shrink-0 opacity-0 group-focus-within/comment:opacity-100 group-hover/comment:opacity-100 pointer-coarse:opacity-100">
           <Button
             type="button"
-            variant="ghost-on-accent"
+            variant="muted-field-icon"
             size="xs"
             disabled={offline}
             onClick={onDiscard}
           >
-            <span className={cn('text-muted-foreground', offline && 'opacity-50')}>
+            <span className="text-muted-foreground">
               {t('bots.items.activity.discard', 'Discard')}
             </span>
           </Button>
@@ -69,17 +90,13 @@ export function BotItemUnsentLine({
 
 const WORDS = 'flex min-w-0 items-center gap-1.5 text-muted-foreground'
 
-function FailedWords({
-  notice,
-  dim = false
-}: {
-  notice?: Extract<UnsentNotice, { kind: 'failure' }>
-  dim?: boolean
-}): React.JSX.Element {
+type FailureNotice = Extract<UnsentNotice, { kind: 'failure' }>
+
+function FailedReason({ notice }: { notice?: FailureNotice }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <span className={cn(WORDS, dim && 'opacity-50')}>
-      <CircleAlert aria-hidden className="size-3.5 text-destructive" />
+    <>
+      <CircleAlert aria-hidden className="size-3.5 shrink-0 text-destructive" />
       <span className="min-w-0 break-words">
         {notice?.uploadFailureReason === 'stalled'
           ? t(
@@ -89,7 +106,22 @@ function FailedWords({
           : notice?.uploadFailed
             ? t('components.native-chat.composer.uploadFailed', 'Upload failed')
             : t('bots.items.activity.notSent', 'Not sent')}
-      </span>{' '}
+      </span>
+    </>
+  )
+}
+
+function FailedWords({
+  notice,
+  dim = false
+}: {
+  notice?: FailureNotice
+  dim?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <span className={cn(WORDS, dim && 'opacity-50')}>
+      <FailedReason notice={notice} />{' '}
       <span className="ml-0.5 text-foreground">{t('bots.items.activity.retry', 'Retry')}</span>
     </span>
   )
