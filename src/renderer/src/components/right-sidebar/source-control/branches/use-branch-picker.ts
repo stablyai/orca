@@ -30,75 +30,20 @@ export type BranchPickerOptions = {
   /** Every open change, including the picker closing itself after a switch. */
   onOpenChange?: (open: boolean) => void
 }
-export function useBranchPicker(options: BranchPickerOptions) {
-  const [open, updateOpen] = useState(false)
-  const [openedAt, setOpenedAt] = useState(0)
-  const onOpenChangeRef = useRef(options.onOpenChange)
-  useEffect(() => {
-    onOpenChangeRef.current = options.onOpenChange
-  }, [options.onOpenChange])
-  const setOpen = useCallback((next: boolean) => {
-    if (next) {
-      setOpenedAt(Date.now())
-    }
-    updateOpen(next)
-    onOpenChangeRef.current?.(next)
-  }, [])
-  const [query, setQuery] = useState('')
-  const [local, setLocal] = useState(EMPTY_LOCAL)
+/** The remote branches found for exactly this query; both are null until the lookup has ended. */
+function useRemoteBranchSearch(
+  open: boolean,
+  query: string,
+  repoId: string,
+  route: RuntimeGitContext
+) {
   const [remote, setRemote] = useState<{ query: string; page: RuntimeRepoSearchRefs } | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const [discoveryError, setDiscoveryError] = useState<{ query: string; message: string } | null>(
     null
   )
-  const [pending, setPending] = useState(false)
-  const inFlight = useRef(false)
-  const queuedName = useRef<string | null>(null)
-  const generation = useRef(0)
-  const { branch, context, repoId } = options
-  const { target, worktreeId, worktreePath } = context
-  const route = useMemo(
-    () => ({ target, worktreeId, worktreePath }),
-    [target, worktreeId, worktreePath]
-  )
-  useEffect(() => {
-    if (open) {
-      setQuery('')
-    }
-  }, [open, route])
   useEffect(() => {
     if (!open) {
-      setLocal(EMPTY_LOCAL)
       setRemote(null)
-      return
-    }
-    let stale = false
-    setError(null)
-    void listRuntimeGitBranches(route)
-      .then((result) => {
-        if (!stale) {
-          setLocal(result)
-        }
-      })
-      .catch((err: unknown) => {
-        if (!stale) {
-          setError(
-            branchPickerReadError(
-              err,
-              translate(
-                'sourceControl.branchPicker.listFailed',
-                "Orca couldn't list local branches. Try reopening the picker."
-              )
-            )
-          )
-        }
-      })
-    return () => {
-      stale = true
-    }
-  }, [branch, open, route])
-  useEffect(() => {
-    if (!open) {
       return
     }
     let stale = false
@@ -130,6 +75,74 @@ export function useBranchPicker(options: BranchPickerOptions) {
       clearTimeout(timer)
     }
   }, [open, query, repoId, route])
+  return {
+    currentRemote: remote?.query === query ? remote.page : null,
+    currentDiscoveryError: discoveryError?.query === query ? discoveryError.message : null
+  }
+}
+
+export function useBranchPicker(options: BranchPickerOptions) {
+  const [open, updateOpen] = useState(false)
+  const [openedAt, setOpenedAt] = useState(0)
+  const onOpenChangeRef = useRef(options.onOpenChange)
+  useEffect(() => {
+    onOpenChangeRef.current = options.onOpenChange
+  }, [options.onOpenChange])
+  const setOpen = useCallback((next: boolean) => {
+    if (next) {
+      setOpenedAt(Date.now())
+    }
+    updateOpen(next)
+    onOpenChangeRef.current?.(next)
+  }, [])
+  const [query, setQuery] = useState('')
+  const [local, setLocal] = useState(EMPTY_LOCAL)
+  const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+  const inFlight = useRef(false)
+  const queuedName = useRef<string | null>(null)
+  const generation = useRef(0)
+  const { branch, context, repoId } = options
+  const { target, worktreeId, worktreePath } = context
+  const route = useMemo(
+    () => ({ target, worktreeId, worktreePath }),
+    [target, worktreeId, worktreePath]
+  )
+  useEffect(() => {
+    if (open) {
+      setQuery('')
+    }
+  }, [open, route])
+  useEffect(() => {
+    if (!open) {
+      setLocal(EMPTY_LOCAL)
+      return
+    }
+    let stale = false
+    setError(null)
+    void listRuntimeGitBranches(route)
+      .then((result) => {
+        if (!stale) {
+          setLocal(result)
+        }
+      })
+      .catch((err: unknown) => {
+        if (!stale) {
+          setError(
+            branchPickerReadError(
+              err,
+              translate(
+                'sourceControl.branchPicker.listFailed',
+                "Orca couldn't list local branches. Try reopening the picker."
+              )
+            )
+          )
+        }
+      })
+    return () => {
+      stale = true
+    }
+  }, [branch, open, route])
   useEffect(
     () => () => {
       generation.current += 1
@@ -141,8 +154,7 @@ export function useBranchPicker(options: BranchPickerOptions) {
     [open, local, context.worktreePath]
   )
   const localNames = useMemo(() => new Set(local.branches), [local])
-  const currentRemote = remote?.query === query ? remote.page : null
-  const currentDiscoveryError = discoveryError?.query === query ? discoveryError.message : null
+  const { currentRemote, currentDiscoveryError } = useRemoteBranchSearch(open, query, repoId, route)
   const localSettled = local !== EMPTY_LOCAL || error !== null
   const settled = localSettled && (currentRemote !== null || currentDiscoveryError !== null)
   const rows = useMemo(
