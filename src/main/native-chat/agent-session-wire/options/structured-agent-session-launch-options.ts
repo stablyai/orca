@@ -1,4 +1,5 @@
 // Apply bot-level launch options to existing structured sessions using native chat's option path.
+import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
 import { isAgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import {
   botLaunchCatalogDeadline,
@@ -31,8 +32,8 @@ import {
   sessionClearedOptions
 } from './structured-agent-session-launch-reset'
 
-const pendingSync = new Map<string, { syncId: number; input: LaunchOptionsInput }>()
-let nextSyncId = 0
+type PendingSync = { sync: PromiseWithResolvers<false>; input: LaunchOptionsInput }
+const pendingSync = new Map<string, PendingSync>()
 type LaunchOptionsContext = StructuredAgentSessionMutationContext & {
   publishRecordNotes: (sessionId: string) => void
 }
@@ -51,7 +52,8 @@ async function applyLaunchDefault(
   { deps, sessions }: LaunchOptionsContext,
   { provider: agent, sessionId, options = {} }: AgentSessionRecord,
   deadline: number,
-  change: NonNullable<ReturnType<typeof computeNextLaunchOptions>>
+  change: NonNullable<ReturnType<typeof computeNextLaunchOptions>>,
+  defer: () => boolean = () => true
 ) {
   const { nextOptions, clearedKeys } = change
   const read = async () => {
@@ -65,7 +67,10 @@ async function applyLaunchDefault(
   }
   const result = deps.modelCatalog && Date.now() < deadline && (await read().catch(() => undefined))
   const models = result && result.origin !== 'unknown' && !result.unavailable ? result.models : []
-  const row = Date.now() < deadline ? models.find((m) => m.isDefault) : undefined
+  const row = models.find((m) => m.isDefault)
+  if (!row && Date.now() >= deadline && defer()) {
+    return false
+  }
   if (row) {
     nextOptions.model = row.id
     if (row.declaredDefaultEffort) {
@@ -80,11 +85,9 @@ async function applyLaunchDefault(
     }
   }
   change.clearedKeys = clearedKeys.filter((key) => nextOptions[key] === undefined)
-  if (!row) {
-    return
-  }
-  return (_: string, id?: string) =>
+  const label = (_: string, id?: string) =>
     resolveSwitchModelDisplayLabel(deps, agent, id, sessionId, null, models)
+  return row && label
 }
 
 const warnSync = (
@@ -95,14 +98,16 @@ const warnSync = (
   scope = 'bot-launch-sync'
 ) => ctx.deps.logger.warn(msg, { scope, sessionId, error })
 
-const readEligibleRecord = (
-  store: LaunchOptionsContext['deps']['store'],
-  id: string,
-  provider: string
-) =>
+type SessionStore = LaunchOptionsContext['deps']['store']
+const readEligibleRecord = (store: SessionStore, id: string, provider: string) =>
   store.deletedChats.hasSession(id) || store.isSessionUnreadable(id)
     ? null
     : ((r) => (r?.provider === provider ? r : null))(store.getRecord(id))
+
+const releasedFence = (record: AgentSessionRecord | null) =>
+  record?.lease.claimStatus === 'released' && record.lease.ownerProcess === null
+    ? record.lease.runtimeFence
+    : null
 
 const leaseMoved = (error: unknown) =>
   isAgentSessionRefusalError(error) && error.refusal.details?.reason === 'leaseMoved'
@@ -111,13 +116,15 @@ async function applySingleLaunchOptions(
   context: LaunchOptionsContext,
   sessionId: string,
   input: LaunchOptionsInput,
-  syncId = (nextSyncId += 1),
+  sync = Promise.withResolvers<false>(),
   attempt = 0
 ): Promise<boolean> {
   if (attempt === 0) {
     // Carry a superseded sync's baseline so unpinned keys are not dropped.
-    const older = pendingSync.get(sessionId)?.input
-    if (older) {
+    const pending = pendingSync.get(sessionId)
+    if (pending) {
+      pending.sync.resolve(false)
+      const older = pending.input
       const { previousOptions: mine, ...rest } = input
       input =
         older.previousOptions && mine
@@ -127,45 +134,39 @@ async function applySingleLaunchOptions(
         input = { ...input, editedKeys: [...older.editedKeys, ...rest.editedKeys] }
       }
     }
-    pendingSync.set(sessionId, { syncId, input })
+    pendingSync.set(sessionId, { sync, input })
   }
+  const current = () => pendingSync.get(sessionId)?.sync === sync
   let deferred = false
   try {
     return await context.serialize(sessionId, async () => {
-      if (pendingSync.get(sessionId)?.syncId !== syncId) {
+      if (!current()) {
         return false
       }
       const flight = context.startFlights.get(sessionId)
-      const defer = () => {
-        if (attempt < 3) {
-          deferred = true
-          // Never hold bots.update on a slow/hung start; re-apply once the flight settles.
-          const retry = (flight?.outcome ?? Promise.resolve())
-            .catch(() => {})
-            .then(() =>
-              pendingSync.get(sessionId)?.syncId === syncId
-                ? applySingleLaunchOptions(context, sessionId, input, syncId, attempt + 1)
-                : false
-            )
-            .catch((e: unknown) => warnSync(context, 'deferred launch sync failed', sessionId, e))
-          context.trackProviderOperation?.(retry)
-        } else {
-          const reason = flight ? 'start-flight-busy' : 'leaseMoved'
+      const defer = (reason: string) => {
+        if (attempt >= 3) {
           warnSync(context, 'launch sync dropped after max retries', sessionId, reason)
+          return false
         }
-        return false
+        deferred = true
+        const retry = (flight?.outcome ?? Promise.resolve())
+          .catch(() => {})
+          .then(() => applySingleLaunchOptions(context, sessionId, input, sync, attempt + 1))
+          .catch((e: unknown) => warnSync(context, 'deferred launch sync failed', sessionId, e))
+        context.trackProviderOperation?.(retry)
+        return true
       }
       if (flight) {
-        return defer()
+        return defer('start-flight-busy')
       }
       const { store, adapter, agents, logger } = context.deps
-      const raw = readEligibleRecord(store, sessionId, input.provider)
-      const atRest = raw?.lease.claimStatus === 'released' && raw.lease.ownerProcess === null
-      const record = raw && (atRest || raw.lease.claimStatus === 'live') ? raw : null
-      const def = record ? agents.definition(record.provider) : undefined
+      const { provider } = input
+      const record = readEligibleRecord(store, sessionId, provider)
+      const eligible = record?.lease.claimStatus === 'live' || releasedFence(record) !== null
+      const def = agents.definition(provider)
       const previous = record?.options ?? {}
-      const computed =
-        record && def ? computeNextLaunchOptions(previous, record.provider, def, input) : null
+      const computed = eligible && def && computeNextLaunchOptions(previous, provider, def, input)
       if (!record || !computed) {
         return false
       }
@@ -173,10 +174,13 @@ async function applySingleLaunchOptions(
       const clearing = clearsToDefault(record.provider, computed.clearedKeys)
       if (clearing) {
         const deadline = attempt === 0 ? input.deadline : botLaunchCatalogDeadline()
-        label = (await applyLaunchDefault(context, record, deadline, computed)) ?? label
-        if (shallowOptionsEqual(previous, computed.nextOptions)) {
+        const retry = () => current() && defer('catalog-timeout')
+        const read = applyLaunchDefault(context, record, deadline, computed, retry)
+        const answer = await Promise.race([read, sync.promise])
+        if (answer === false || shallowOptionsEqual(previous, computed.nextOptions)) {
           return false
         }
+        label = answer ?? label
       }
       const { nextOptions, clearedKeys, fastHandledInPlace } = computed
       const fence = record.lease.runtimeFence
@@ -199,7 +203,7 @@ async function applySingleLaunchOptions(
         rollbackChild?.()
         // Restart recovery can release an owner outside the session serializer.
         if (clearing && leaseMoved(error)) {
-          return defer()
+          return defer('leaseMoved')
         }
         throw error
       }
@@ -257,7 +261,7 @@ async function applySingleLaunchOptions(
       return true
     })
   } finally {
-    if (!deferred && pendingSync.get(sessionId)?.syncId === syncId) {
+    if (!deferred && current()) {
       pendingSync.delete(sessionId)
     }
   }
@@ -271,7 +275,8 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
 ): Promise<void> {
   await stageOp.stageBotLaunchTargets(context, input.stageTargets, input.changedBy)
   const { store, agents } = context.deps
-  const def = agents.definition(input.provider)
+  const { options, previousOptions, editedKeys, provider, deadline } = input
+  const def = agents.definition(provider)
   if (!def || sessionIds.length === 0) {
     return
   }
@@ -294,15 +299,11 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
   const busy = (id: string) =>
     context.sessions.has(id) || context.startFlights.get(id) || pendingSync.has(id)
   for (const sessionId of sessionIds) {
-    if (busy(sessionId)) {
-      liveIds.push(sessionId)
+    const record = busy(sessionId) ? undefined : readEligibleRecord(store, sessionId, provider)
+    if (record === null) {
       continue
     }
-    const record = readEligibleRecord(store, sessionId, input.provider)
-    if (!record) {
-      continue
-    }
-    if (record.lease.claimStatus !== 'released' || record.lease.ownerProcess !== null) {
+    if (!record || releasedFence(record) === null) {
       // Mid-attach/reserve or live: serialize so the update runs once the lease settles.
       liveIds.push(sessionId)
       continue
@@ -313,18 +314,15 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
       let patch: LaunchPatchMeta = meta
       if (clearsToDefault(record.provider, computed.clearedKeys)) {
         const label = await applyLaunchDefault(batch, record, input.deadline, computed)
-        const lease = store.getRecord(sessionId)?.lease
-        const released = lease?.claimStatus === 'released' && lease.ownerProcess === null
-        if (busy(sessionId) || !released || lease.runtimeFence !== record.lease.runtimeFence) {
+        const moved = releasedFence(store.getRecord(sessionId)) !== record.lease.runtimeFence
+        if (label === false || busy(sessionId) || moved) {
           liveIds.push(sessionId)
           continue
         }
         if (shallowOptionsEqual(previous, computed.nextOptions)) {
           continue
         }
-        if (label) {
-          patch = { now, by: input.changedBy, label }
-        }
+        patch = label ? { now, by: input.changedBy, label } : meta
       }
       atRestBatch.push(await buildAtRestLaunchPatch(record, computed.nextOptions, previous, patch))
       if (computed.clearedKeys.length > 0) {
@@ -354,15 +352,18 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
       warnSync(context, 'at-rest launch batch failed', atRestBatch[0]!.sessionId, e)
     }
   }
-  for (let i = 0; i < liveIds.length; i += 8) {
-    await Promise.all(
-      liveIds
-        .slice(i, i + 8)
-        .map((id) =>
-          applySingleLaunchOptions(context, id, input).catch((e: unknown) =>
-            warnSync(context, 'applying bot launch options failed', id, e)
-          )
-        )
+  const unpin = editedKeys?.includes('model') ?? (!previousOptions || !!previousOptions.model)
+  const bounded = unpin && !options.model && defaults.includes(provider)
+  const apply = (id: string) =>
+    applySingleLaunchOptions(context, id, input).catch((e: unknown) =>
+      warnSync(context, 'applying bot launch options failed', id, e)
     )
+  for (let i = 0; i < liveIds.length; i += 8) {
+    const work = Promise.all(liveIds.slice(i, i + 8).map(apply))
+    if (!bounded) {
+      await work
+    } else if (!(await awaitWithinDeadline(work, deadline, Date.now)).ok) {
+      context.trackProviderOperation?.(work)
+    }
   }
 }

@@ -532,6 +532,8 @@ describe('pre-session authenticate failure on reopen', () => {
 
 describe('clearing a pinned bot model', () => {
   const firstId = 'chat-1'
+  const old = { model: 'old' }
+  const acp = acpStructuredAgentDefinition(ANTIGRAVITY_LAUNCH_SPEC)
   function launchSyncHarness(
     provider: string,
     initialOptions: Record<string, string>,
@@ -541,10 +543,7 @@ describe('clearing a pinned bot model', () => {
     const lease = agentSessionLeaseFixture({ sessionId: firstId, ...released })
     const record = { ...agentSessionRecordFixture(lease), provider, options: initialOptions }
     const records = new Map<string, AgentSessionRecord>([[firstId, record]])
-    const definition =
-      provider === 'codex'
-        ? CODEX_STRUCTURED_AGENT
-        : acpStructuredAgentDefinition(ANTIGRAVITY_LAUNCH_SPEC)
+    const definition = provider === 'codex' ? CODEX_STRUCTURED_AGENT : acp
     const store = {
       deletedChats: { hasSession: () => false },
       isSessionUnreadable: () => false,
@@ -579,21 +578,19 @@ describe('clearing a pinned bot model', () => {
       now: () => 42,
       publishRecordNotes: () => {}
     }
+    type Host = Parameters<typeof applyStructuredAgentSessionLaunchOptionsBatch>[0]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal host context for launch-options sync.
+    const host = context as unknown as Host
     const clear = (options: Record<string, string> = {}) =>
-      applyStructuredAgentSessionLaunchOptionsBatch(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal host context for launch-options sync.
-        context as unknown as Parameters<typeof applyStructuredAgentSessionLaunchOptionsBatch>[0],
-        [...records.keys()],
-        {
-          provider,
-          deadline: botLaunchCatalogDeadline(),
-          editedKeys: ['model'],
-          options,
-          previousOptions: { ...initialOptions },
-          changedBy: { at: 42, via: 'settings' }
-        }
-      )
-    return { ...context, records, clear, operations }
+      applyStructuredAgentSessionLaunchOptionsBatch(host, [...records.keys()], {
+        provider,
+        deadline: botLaunchCatalogDeadline(),
+        editedKeys: ['model'],
+        options,
+        previousOptions: initialOptions,
+        changedBy: { at: 42, via: 'settings' }
+      })
+    return Object.assign(context, { records, clear, operations })
   }
 
   async function resumeAndPromptAntigravity(persistedOptions: Record<string, string>) {
@@ -618,10 +615,7 @@ describe('clearing a pinned bot model', () => {
       toModelLabel: 'Gemini 2.5 Pro'
     })
 
-    const untouched = launchSyncHarness('antigravity', { model: 'gemini-2.5-flash' }, () => saved)
-    expect(await resumeAndPromptAntigravity(untouched.records.get(firstId)!.options ?? {})).toBe(
-      'gemini-2.5-flash'
-    )
+    expect(await resumeAndPromptAntigravity({ model: 'gemini-2.5-flash' })).toBe('gemini-2.5-flash')
   })
 
   const listing = (
@@ -644,7 +638,7 @@ describe('clearing a pinned bot model', () => {
 
   it('keeps each seat’s model and labels together across workspace changes and catalog refreshes', async () => {
     const reads = new Set<string>()
-    const { records, deps, clear } = launchSyncHarness('omp', { model: 'old' }, ({ sessionId }) => {
+    const { records, deps, clear } = launchSyncHarness('omp', old, ({ sessionId }) => {
       const id = sessionId!
       const result = listing(reads.has(id) ? 'changed' : id)
       reads.add(id)
@@ -673,7 +667,7 @@ describe('clearing a pinned bot model', () => {
   it.each(['codex', 'claude'])(
     'keeps saved labels when %s cannot resolve a login',
     async (agent) => {
-      const { records, deps, clear } = launchSyncHarness(agent, { model: 'old' }, () => saved)
+      const { records, deps, clear } = launchSyncHarness(agent, old, () => saved)
       deps.launchAccountHome = async () => {
         throw new Error('offline')
       }
@@ -682,32 +676,49 @@ describe('clearing a pinned bot model', () => {
     }
   )
 
-  it('retries a clear after a slow start during a failed login read', async () => {
-    vi.useFakeTimers({ now: 0, toFake: ['Date'] })
+  it.each(['start', 'serializer', 'sibling'])('applies a clear after a slow %s', async (delay) => {
+    vi.useFakeTimers({ now: 0, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
     onTestFinished(() => void vi.useRealTimers())
     const start = Promise.withResolvers<void>()
-    const chat = launchSyncHarness('codex', { model: 'old' }, ({ records }) =>
-      records?.live ? saved : { origin: 'unknown' }
-    )
-    chat.deps.launchAccountHome = async () => {
-      chat.startFlights.set(firstId, { outcome: start.promise })
-      throw new Error('offline')
-    }
-    await chat.clear()
-    vi.setSystemTime(4_000)
+    const chat = launchSyncHarness('codex', old, ({ sessionId, records }) => {
+      if (delay === 'sibling' && sessionId === firstId) {
+        vi.setSystemTime(4_000)
+        return { origin: 'unknown' }
+      }
+      return delay !== 'start' || records?.live ? saved : { origin: 'unknown' }
+    })
     const record = chat.records.get(firstId)!
-    const lease = agentSessionLeaseFixture({ sessionId: firstId, runtimeFence: 8 })
-    chat.records.set(firstId, { ...record, lease })
-    chat.sessions.set(firstId, { child: { accountHome: record.accountHome } })
-    chat.startFlights.delete(firstId)
+    const id = delay === 'sibling' ? 'warm' : firstId
+    if (delay === 'sibling') {
+      chat.records.set(id, { ...record, sessionId: id })
+    } else if (delay === 'serializer') {
+      chat.sessions.set(firstId, {})
+      chat.serialize = (_, run) => start.promise.then(run)
+    } else {
+      chat.deps.launchAccountHome = async () => {
+        chat.startFlights.set(firstId, { outcome: start.promise })
+        throw new Error('offline')
+      }
+    }
+    const edit = chat.clear()
+    await vi.advanceTimersByTimeAsync(4_000)
+    await edit
+    if (delay === 'start') {
+      const lease = agentSessionLeaseFixture({ sessionId: firstId, runtimeFence: 8 })
+      chat.records.set(firstId, { ...record, lease })
+      chat.sessions.set(firstId, { child: { accountHome: record.accountHome } })
+      chat.startFlights.delete(firstId)
+    }
     start.resolve()
-    await Promise.all(chat.operations)
-    expect(chat.records.get(firstId)?.options).toEqual({ model: 'new' })
-    expect(chat.records.get(firstId)?.pendingModelChange).toMatchObject(labels)
+    for (const op of chat.operations) {
+      await op
+    }
+    expect(chat.records.get(id)?.options).toEqual({ model: 'new' })
+    expect(chat.records.get(id)?.pendingModelChange).toMatchObject(labels)
   })
 
   it('retries a clear when restart recovery releases the owner during lookup', async () => {
-    const { records, clear, operations } = launchSyncHarness('codex', { model: 'old' }, () => {
+    const { records, clear, operations } = launchSyncHarness('codex', old, () => {
       const record = records.get(firstId)!
       if (record.lease.handoffStage === 'recovering') {
         const released = releaseUnprovenAgentSessionOwner({ record, expectedFence: 7, now: 41 })
@@ -723,14 +734,10 @@ describe('clearing a pinned bot model', () => {
   })
 
   it('uses the running login and otherwise the next launch login', async () => {
-    const { records, sessions, clear } = launchSyncHarness(
-      'antigravity',
-      { model: 'old' },
-      ({ records }) => {
-        const home = records?.scoped?.accountHome
-        return listing(home && 'path' in home ? home.path : 'stale')
-      }
-    )
+    const { records, sessions, clear } = launchSyncHarness('antigravity', old, ({ records }) => {
+      const home = records?.scoped?.accountHome
+      return listing(home && 'path' in home ? home.path : 'stale')
+    })
     records.set('live', { ...records.get(firstId)!, sessionId: 'live' })
     const accountHome = { variable: 'GEMINI_HOME', path: '/fixture/live' }
     sessions.set('live', { child: { accountHome } })
@@ -741,16 +748,12 @@ describe('clearing a pinned bot model', () => {
 
   it('ignores unverified and unavailable display rows', async () => {
     const initial = { model: 'old', effort: 'low' }
-    const { records, clear } = launchSyncHarness(
-      'antigravity',
-      initial,
-      ({ verifiedOnly, sessionId }) =>
-        sessionId === 'unavailable'
-          ? { ...listing('retired'), unavailable: { reason: 'cliMissing' } }
-          : verifiedOnly === 'launch'
-            ? { origin: 'unknown' }
-            : listing('retired')
-    )
+    const { records, clear } = launchSyncHarness('antigravity', initial, (p) => {
+      if (p.sessionId === 'unavailable') {
+        return { ...listing('retired'), unavailable: { reason: 'cliMissing' } }
+      }
+      return p.verifiedOnly === 'launch' ? { origin: 'unknown' } : listing('retired')
+    })
     records.set('unavailable', { ...records.get(firstId)!, sessionId: 'unavailable' })
     await clear()
     for (const record of records.values()) {
@@ -773,9 +776,8 @@ describe('clearing a pinned bot model', () => {
 
   it('sends the announced Codex default over the previous or resumed thread settings', async () => {
     const old = { model: 'gpt-6.2-sol', effort: 'low', serviceTier: 'default' }
-    const { records, clear } = launchSyncHarness('codex', old, () =>
-      listing('gpt-6.3-astra', 'high')
-    )
+    const defaults = listing('gpt-6.3-astra', 'high')
+    const { records, clear } = launchSyncHarness('codex', old, () => defaults)
     await clear()
     const record = records.get(firstId)!
     expect
@@ -817,11 +819,8 @@ describe('clearing a pinned bot model', () => {
     'handles a missing default for %s',
     async (provider) => {
       const initial = { model: 'old', effort: 'low' }
-      const { records, clear } = launchSyncHarness(
-        provider,
-        initial,
-        ({ verifiedOnly, workspacePath }) =>
-          verifiedOnly === false && workspacePath === '/project' ? saved : { origin: 'unknown' }
+      const { records, clear } = launchSyncHarness(provider, initial, (p) =>
+        p.verifiedOnly === false && p.workspacePath === '/project' ? saved : { origin: 'unknown' }
       )
       records.set(firstId, { ...records.get(firstId)!, launchDirectory: '/project' })
       await clear()
