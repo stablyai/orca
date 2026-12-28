@@ -40,6 +40,7 @@ import { sendDesktopOneShotRequest } from './desktop-staged-reply-policy'
 import { remoteRuntimeOneLinkFor } from '#shared/remote-runtime/control/remote-runtime-one-link'
 import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { isRequestUnsent } from './runtime-environment-call-failure'
+import { sharedControlArrivesQuickly } from '../connections/runtime-environment-request-connections'
 import { recordRemoteOutcome } from '../../../telemetry/remote-outcome-rollup'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
@@ -241,8 +242,12 @@ async function callPairedRuntimeEnvironmentInner(
             onDispatched: options?.onDispatched,
             idlePassive: options?.background
           }
-          // A picture's bytes can be told apart only on a socket of its own; one-link hosts have none.
-          const ownSocketPicture = options?.chatImage && !remoteRuntimeOneLinkFor(pairedConnection)
+          // On a slow link a picture would hold up the shared connection, and its bytes can be told
+          // apart only on a socket of its own; one-link hosts have none.
+          const ownSocketPicture =
+            options?.chatImage &&
+            !remoteRuntimeOneLinkFor(pairedConnection) &&
+            !sharedControlArrivesQuickly(currentEnvironment.id)
           if (ownSocketPicture || (envelope && !sharedControlEnvelope)) {
             const response = await sendEnvelopedOneShotCall(
               { environment: currentEnvironment, connection: pairedConnection },

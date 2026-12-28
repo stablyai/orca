@@ -81,6 +81,11 @@ export function isRemoteRuntimeConnectionReady(
   )
 }
 
+/** Whether the open control connection has shown that replies arrive quickly on it. */
+export function sharedControlArrivesQuickly(environmentId: string): boolean {
+  return sharedControlConnections.get(environmentId)?.connection.arrivesQuickly() ?? false
+}
+
 export function sendRemoteRuntimeConnectionRequest<TResult>(
   environmentId: string,
   pairedConnection: PairedRuntimeConnection,

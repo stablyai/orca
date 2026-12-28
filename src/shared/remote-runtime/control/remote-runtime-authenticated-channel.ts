@@ -13,6 +13,8 @@ export type AuthenticatedRuntimeChannel = {
   sendBinary: (plaintext: Uint8Array<ArrayBufferLike>) => boolean
   /** Bytes taken but not yet on the wire, where the channel can tell. */
   backlogBytes?: () => number
+  /** Whether replies arrive quickly, where the channel can tell. */
+  arrivesQuickly?: () => boolean
   close: () => void
 }
 

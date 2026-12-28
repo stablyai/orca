@@ -48,7 +48,7 @@ export function limitedRead(method: string, chatImage = false): LimitedRead {
 }
 
 // Keep half the slots for interactive requests. Previews also serve editor opens and
-// pre-save checks, so neither cloud polls nor chat pictures may occupy the entire read allowance.
+// pre-save checks, so cloud polls must not occupy the entire read allowance, and chat pictures leave one more.
 export class RuntimeReadBudget {
   private active = 0
   private cloud = 0
@@ -60,12 +60,8 @@ export class RuntimeReadBudget {
   }
 
   allows(read: LimitedRead): boolean {
-    return (
-      !read ||
-      (this.active < this.limit &&
-        (read !== 'cloud' || this.cloud < 2) &&
-        (read !== 'picture' || this.pictures < Math.max(1, this.limit - 1)))
-    )
+    const limit = this.limit + (read === 'preview' && this.pictures > 0 ? 1 : 0)
+    return !read || (this.active < limit && (read !== 'cloud' || this.cloud < 2))
   }
 
   count(read: LimitedRead, delta: 1 | -1): void {
