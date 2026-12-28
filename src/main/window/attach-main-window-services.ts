@@ -42,7 +42,7 @@ import { registerRuntimeWindowLifecycle } from './runtime-window-lifecycle'
 import { registerDroppedPathPreparation } from './file-drop/dropped-path-preparation-ipc'
 import { installMainWindowPermissions } from './security/main-window-permissions'
 import { installPluginDesktopFrameServices } from '../plugins/panels/desktop-actions/plugin-frame-desktop-services'
-import { hasFullTrustWindow } from './app-window-registry'
+import { cleanupClosedWindowBrowserGuests } from './browser-window-close-cleanup'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { errorMessage } from '../../shared/errors/error-message'
 import { registerAppReloadHandler } from './app-reload-ipc'
@@ -214,14 +214,7 @@ export async function attachMainWindowServices(
     getLoadedBrowserHub()?.browserManager.windowPageRows.clearTabMutes()
   )
   mainWindow.on('closed', () => {
-    // Without the hub no guest was ever registered.
-    const browserManager = getLoadedBrowserHub()?.browserManager
-    // Drop only this window's guests while other full windows remain open; full reset when none remain.
-    if (hasFullTrustWindow()) {
-      browserManager?.unregisterGuestsForRenderer(mainWebContentsId)
-    } else {
-      browserManager?.unregisterAll()
-    }
+    cleanupClosedWindowBrowserGuests(mainWebContentsId)
     detachMainPtyWindow(mainWindow)
   })
 }
