@@ -35619,6 +35619,8 @@
         "groupsHeading": "{{service}} 그룹",
         "addPeopleOrGroups": "사람 또는 그룹 추가",
         "noMatchWithGroups": "“{{query}}”에 일치하는 그룹이나 사람이 없습니다",
+        "noMatchColleaguesDetail": "{{name}} 참여 그룹과 {{org}}에서 검색할 수 있는 사용자가 여기에 표시됩니다.",
+        "findColleagues": "모든 동료를 이름으로 찾으려면 <permissions>이 앱에 사용자 검색을 허용하세요</permissions>",
         "noMatchWithGroupsDetail": "{{name}} 참여 그룹과 {{org}}에서 확인된 사용자가 여기에 표시됩니다.",
         "outsidersWithGroups": "{{groups}} 그룹 밖의 {{org}} 나머지 사용자에게는 소유자 또는 초대된 사람만 질문할 수 있다고 안내됩니다.",
         "groupNoteOne": "{{groups}} 그룹의 모든 사람이 해당 그룹에서 @{{name}} 멘션으로 질문할 수 있습니다. 다이렉트 메시지를 보내거나 작업을 승인할 수는 없습니다.",

@@ -122,6 +122,7 @@ function makeFakeRig(overrides: Record<string, unknown> = {}) {
         }
       }
     }),
+    authedPost: vi.fn(async () => ({})),
     authedPut: vi.fn(async () => ({})),
     ...overrides
   }
@@ -486,6 +487,33 @@ describe('Feishu / Lark local actions', () => {
     if (!commentTimeout.ok) {
       expect(commentTimeout.message).not.toContain('Nothing sent')
     }
+  })
+
+  it('offers a colleague nobody has met to Who can ask, never as someone to message', async () => {
+    const { host, context } = makeFakeRig({
+      authedGet: vi.fn(async (path: string) => ({
+        data: path.endsWith('/scopes')
+          ? {
+              scopes: ['directory:employee:search', 'directory:employee.base.name.name:read'].map(
+                (scope_name) => ({ scope_name, grant_status: 1, scope_type: 'tenant' })
+              )
+            }
+          : { users: [], has_more: false }
+      })),
+      authedPost: vi.fn(async () => ({
+        data: {
+          employees: [
+            { base_info: { employee_id: 'ou_priya', name: { name: { default_value: 'Priya' } } } }
+          ]
+        }
+      }))
+    })
+
+    const candidates = await listLarkCandidatePeople(host, APP_ID, [], 'Priya')
+    expect(candidates.people).toEqual([{ openId: 'ou_priya', name: 'Priya' }])
+
+    const found = await larkChatActions.act({ verb: 'find', ref: 'Priya', args: {} }, context)
+    expect(found).toMatchObject({ ok: true, result: { matches: [] } })
   })
 
   it('marks the Lark directory incomplete when the app has no REST client', async () => {

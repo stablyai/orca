@@ -35609,6 +35609,8 @@
         "groupsHeading": "{{service}} groups",
         "addPeopleOrGroups": "Add people or groups",
         "noMatchWithGroups": "No group or person matching “{{query}}”",
+        "noMatchColleaguesDetail": "Groups {{name}} is in and people it may look up in {{org}} appear here.",
+        "findColleagues": "To find any colleague by name, <permissions>let this app look people up</permissions>",
         "noMatchWithGroupsDetail": "Groups {{name}} is in and people it has seen in {{org}} appear here.",
         "outsidersWithGroups": "Everyone else in {{org}} outside {{groups}} is told that only the owner or invited people can ask.",
         "groupNoteOne": "Everyone in {{groups}} can ask by @mentioning {{name}} in that group. They can’t message it directly or approve actions.",

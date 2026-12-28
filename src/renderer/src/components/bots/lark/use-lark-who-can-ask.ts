@@ -7,6 +7,7 @@ import { larkPeopleFound } from '../../../../../shared/bots/access/bot-people-fo
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { larkCardFace } from './bot-lark-card-face'
+import { larkFindColleaguesUrl } from './lark-setup-step'
 
 /** A bot's Feishu/Lark app › People with access, shared by its connector card and Who can ask. */
 export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService {
@@ -53,18 +54,25 @@ export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService
       groupsHeading: t('bots.lark.whoCanAsk.groupsHeading', '{{service}} groups', { service }),
       peopleHeading: t('bots.lark.whoCanAsk.peopleIn', 'People in {{org}}', { org: place }),
       addLabel: t('bots.lark.whoCanAsk.addPeopleOrGroups', 'Add people or groups'),
-      noMatch: (query) => ({
+      noMatch: (query, findsColleagues) => ({
         title: t(
           'bots.lark.whoCanAsk.noMatchWithGroups',
           'No group or person matching “{{query}}”',
           { query }
         ),
-        detail: t(
-          'bots.lark.whoCanAsk.noMatchWithGroupsDetail',
-          'Groups {{name}} is in and people it has seen in {{org}} appear here.',
-          { name: bot.name, org: place }
-        )
+        detail: findsColleagues
+          ? t(
+              'bots.lark.whoCanAsk.noMatchColleaguesDetail',
+              'Groups {{name}} is in and people it may look up in {{org}} appear here.',
+              { name: bot.name, org: place }
+            )
+          : t(
+              'bots.lark.whoCanAsk.noMatchWithGroupsDetail',
+              'Groups {{name}} is in and people it has seen in {{org}} appear here.',
+              { name: bot.name, org: place }
+            )
       }),
+      findColleaguesUrl: larkFindColleaguesUrl(app.region, app.appId),
       ownerId,
       ownerName,
       kind: 'lark',
@@ -90,6 +98,7 @@ export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService
     }
   }, [
     app.appId,
+    app.region,
     bot.hostId,
     bot.members,
     bot.name,

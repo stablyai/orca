@@ -81,11 +81,19 @@ export const checkLarkSendAsBotPermission = (client: ScopeClient): Promise<boole
 export const checkLarkHearsApps = (client: ScopeClient): Promise<boolean | undefined> =>
   holdsLarkScope(client, HEAR_APPS_SCOPES).catch(() => undefined)
 
-/** Side-effect-free check via GET /open-apis/application/v6/scopes (requires no extra scopes). */
-async function holdsLarkScope(
+const holdsLarkScope = async (
   client: ScopeClient,
   wanted: ReadonlySet<string>
-): Promise<boolean | undefined> {
+): Promise<boolean | undefined> => {
+  const granted = await grantedLarkScopes(client)
+  return granted && [...wanted].some((scope) => granted.has(scope))
+}
+
+/** Side-effect-free check via GET /open-apis/application/v6/scopes (requires no extra scopes);
+ *  undefined when Feishu/Lark didn't say. */
+export async function grantedLarkScopes(
+  client: ScopeClient
+): Promise<ReadonlySet<string> | undefined> {
   try {
     const scopes = asLarkRecord(
       (await client.authedGet('/open-apis/application/v6/scopes')).data
@@ -93,11 +101,15 @@ async function holdsLarkScope(
     if (!Array.isArray(scopes)) {
       return undefined
     }
-    return scopes.some((entry) => {
-      const rec = asLarkRecord(entry)
-      const name = asLarkString(rec?.scope_name)
-      return name !== undefined && wanted.has(name) && asLarkNumber(rec?.grant_status) === 1
-    })
+    return new Set(
+      scopes.flatMap((entry) => {
+        const rec = asLarkRecord(entry)
+        const name = asLarkString(rec?.scope_name)
+        // One granted for signed-in users only is no use to the app's own calls.
+        const forApp = rec?.scope_type !== 'user'
+        return name !== undefined && forApp && asLarkNumber(rec?.grant_status) === 1 ? [name] : []
+      })
+    )
   } catch (error) {
     if (isLarkAuthError(error)) {
       throw error

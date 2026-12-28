@@ -99,6 +99,11 @@ export class LarkRestClient {
   authedGet(path: string, options?: { maxRateLimitRetries?: number }): Promise<LarkRawRecord> {
     return this.transport.authedJson('GET', path, undefined, options)
   }
+  authedPost = (
+    path: string,
+    body: unknown,
+    options?: { maxRateLimitRetries?: number; timeoutMs?: number }
+  ) => this.transport.authedJson('POST', path, body, options)
   authedPut = (path: string, body: unknown) => this.transport.authedJson('PUT', path, body)
 
   async getBotInfo(): Promise<LarkBotInfo> {

@@ -45,7 +45,9 @@ export type BotWhoCanAskService = {
   /** Optional live role metadata (color and deleted status) for saved role entries. */
   roleMeta?: (memberId: string) => { color?: number; deleted?: boolean } | null
   /** What an empty search says, naming the query and where it looked. */
-  noMatch: (query: string) => { title: string; detail: string }
+  noMatch: (query: string, findsColleagues?: boolean) => { title: string; detail: string }
+  /** Where the owner lets a Feishu/Lark app look up the whole company, linked while it may not. */
+  findColleaguesUrl?: string
   /** Shown instead of people while the search box is empty, for a service that can't list them. */
   idleHint?: { title: string; detail: string }
   /** The owner's own account here, listed as the owner rather than offered; null when unknown. */

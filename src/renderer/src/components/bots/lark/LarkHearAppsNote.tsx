@@ -97,7 +97,10 @@ export function LarkHearAppsNote({
 }
 
 // Trans fills `children` with the translated words.
-function PermissionsLink(p: { open: () => void; children?: React.ReactNode }): React.JSX.Element {
+export function PermissionsLink(p: {
+  open: () => void
+  children?: React.ReactNode
+}): React.JSX.Element {
   return (
     <Button type="button" variant="link" size="inlineText" onClick={p.open}>
       {p.children}

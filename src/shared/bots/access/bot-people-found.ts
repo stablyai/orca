@@ -23,7 +23,12 @@ export type BotPersonFound = {
   group?: true
   color?: number
 }
-export type BotPeopleFound = { members: BotPersonFound[]; complete: boolean }
+export type BotPeopleFound = {
+  members: BotPersonFound[]
+  complete: boolean
+  /** Whether the app may search the whole company by name; absent when that isn't known. */
+  findsColleagues?: boolean
+}
 
 export const telegramPeopleFound = ({ people }: ConnectorTelegramPeopleResult): BotPeopleFound => ({
   members: people.map((person) => ({
@@ -84,7 +89,8 @@ export const larkPeopleFound = (found: ConnectorLarkPeopleResult): BotPeopleFoun
       ...(person.app ? { app: true as const } : {})
     }))
   ],
-  complete: found.complete ?? true
+  complete: found.complete ?? true,
+  ...(found.findsColleagues !== undefined ? { findsColleagues: found.findsColleagues } : {})
 })
 
 /** A found person as the bot saves them: their picture is kept, their handle isn't. */

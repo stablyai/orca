@@ -5,6 +5,7 @@ import type {
   ConnectorLarkPeopleResult
 } from '#shared/connector-bot-lark-contract'
 import type { LarkHostService } from './lark-host-service'
+import { findLarkColleagues, type LarkColleagueClient } from './lark-colleague-search'
 import { listLarkChatMemberPage, type LarkChatClient } from './lark-chat-members'
 import type { LarkRestClient } from './lark-rest-client'
 
@@ -198,9 +199,29 @@ export async function listLarkDirectory(
   }
 }
 
+/** Who can ask's list: the directory above, and for a typed name whoever in the company has it. */
 export async function listLarkCandidatePeople(
-  ...args: Parameters<typeof listLarkDirectory>
+  host: {
+    stateStore: Pick<LarkHostService['stateStore'], 'listSeenPeople'>
+    getRestClient: (appId: string) => (DirectoryClient & LarkColleagueClient) | null
+  },
+  appId: string,
+  ownApps: readonly { appId: string }[],
+  query: string,
+  now: number = Date.now()
 ): Promise<ConnectorLarkPeopleResult> {
-  const { people, groups, complete } = await listLarkDirectory(...args)
-  return { people, groups, complete }
+  const typed = query.trim()
+  const client = host.getRestClient(appId)
+  const [{ people, groups, complete }, found] = await Promise.all([
+    listLarkDirectory(host, appId, ownApps, query, now),
+    client ? findLarkColleagues(client, appId, typed, now) : null
+  ])
+  const known = new Set(people.map((person) => person.openId))
+  return {
+    people: [...people, ...(found?.people ?? []).filter(({ openId }) => !known.has(openId))],
+    groups,
+    // Untyped, the list holds only who the bot knows, so it says to search by name.
+    complete: complete && !found?.hasMore && !(found?.allowed && !typed),
+    ...(found?.allowed !== undefined ? { findsColleagues: found.allowed } : {})
+  }
 }

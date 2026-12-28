@@ -18,6 +18,7 @@ import {
 } from '../../../../../shared/bots/access/bot-people-found'
 import { memberSearchText } from '../../../../../shared/bots/access/bot-member-search-text'
 import { BotMemberAvatar, BotOwnerAvatar } from '../connectors/bot-connector-people'
+import { LarkFindColleaguesNote } from '../lark/LarkFindColleaguesNote'
 import type { BotWhoCanAskService } from './BotWhoCanAskList'
 
 const SEARCH_DEBOUNCE_MS = 250
@@ -120,6 +121,7 @@ export function BotWhoCanAskPicker({
     )
 
   const found = search.status === 'ready' ? search.found.members : []
+  const findsColleagues = search.status === 'ready' ? search.found.findsColleagues : undefined
   const handles = new Map(found.map((person) => [person.id, person.handle]))
   const colors = new Map(found.map((person) => [person.id, person.color]))
   const isOwner = (id: string): boolean =>
@@ -213,7 +215,7 @@ export function BotWhoCanAskPicker({
       ) : null}
     </>
   ) : withAccess.length === 0 && !ownerShown ? (
-    <PickerNote {...service.noMatch(query.trim())} />
+    <PickerNote {...service.noMatch(query.trim(), findsColleagues)} />
   ) : null
 
   const hasAccessLabel = t('bots.whoCanAsk.canAsk', 'Can ask')
@@ -285,6 +287,9 @@ export function BotWhoCanAskPicker({
                 'Not everyone is listed. Search by name to find someone.'
               )}
             </p>
+          ) : null}
+          {findsColleagues === false && service.findColleaguesUrl ? (
+            <LarkFindColleaguesNote permissionsUrl={service.findColleaguesUrl} />
           ) : null}
         </div>
         {picked.length > 0 ? (

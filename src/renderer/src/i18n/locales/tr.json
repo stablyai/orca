@@ -35369,6 +35369,8 @@
         "groupsHeading": "{{service}} grupları",
         "addPeopleOrGroups": "Kişi veya grup ekle",
         "noMatchWithGroups": "“{{query}}” ile eşleşen grup veya kişi bulunamadı",
+        "noMatchColleaguesDetail": "Burada {{name}} botunun üyesi olduğu gruplar ve {{org}} içinde arayabildiği kişiler görünür.",
+        "findColleagues": "Tüm iş arkadaşlarınızı adıyla bulmak için <permissions>bu uygulamanın kişileri aramasına izin verin</permissions>",
         "noMatchWithGroupsDetail": "Burada {{name}} botunun üyesi olduğu gruplar ve {{org}} içinde gördüğü kişiler görünür.",
         "outsidersWithGroups": "{{org}} içinde {{groups}} dışında kalan diğer herkese yalnızca bot sahibinin veya davet edilen kişilerin istekte bulunabileceği bildirilir.",
         "groupNoteOne": "{{groups}} grubundaki herkes grupta @ ile {{name}} botundan bahsederek istekte bulunabilir. Bota özel mesaj gönderemez veya işlemleri onaylayamaz.",

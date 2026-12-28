@@ -36251,6 +36251,8 @@
         "groupsHeading": "Grupos de {{service}}",
         "addPeopleOrGroups": "Agregar personas o grupos",
         "noMatchWithGroups": "Ningún grupo ni persona coincide con «{{query}}»",
+        "noMatchColleaguesDetail": "Aquí aparecen los grupos a los que pertenece {{name}} y las personas que puede buscar en {{org}}.",
+        "findColleagues": "Para encontrar a cualquier colega por su nombre, <permissions>permite que esta aplicación busque personas</permissions>",
         "noMatchWithGroupsDetail": "Aquí aparecen los grupos a los que pertenece {{name}} y las personas que ha visto en {{org}}.",
         "outsidersWithGroups": "A las demás personas de {{org}} que no pertenecen a {{groups}} se les indica que solo el propietario y las personas invitadas pueden preguntar.",
         "groupNoteOne": "Los miembros de {{groups}} pueden preguntar a {{name}} mencionándolo con @ en ese grupo. No pueden enviarle mensajes directos ni aprobar acciones.",
