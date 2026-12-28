@@ -87,7 +87,7 @@ export function AutomationEditor(props: {
   const pager = useOptionPager<'advanced'>()
   const initialized = useRef(false)
   // Kept across projects, whose agents are only known once detected.
-  const chosenAgent = useRef((props.initialDraft ?? props.current)?.agentId ?? null)
+  const chosenAgent = useRef(draft.agentId)
   const [targets, setTargets] = useState<AutomationTargets | null>(null)
   const [agents, setAgents] = useState<MobileNewTabAgentOption[]>([])
   const [agentsLoading, setAgentsLoading] = useState(true)
