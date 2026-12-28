@@ -28,8 +28,6 @@ type ConversionContext = {
   retainedDefinitions: Set<string>
 }
 
-const MARKDOWN_LINE_ENDING = /\r\n?|\n/g
-
 // ADF only allows these block types inside list items and blockquotes.
 const CONTAINER_BLOCKS = new Set(['paragraph', 'list', 'code'])
 
@@ -55,7 +53,7 @@ function sourceText(node: MdNode, context: ConversionContext): string {
   const indent = (node.position?.start.column ?? 1) - 1
   return context.source
     .slice(start, end)
-    .split(MARKDOWN_LINE_ENDING)
+    .split('\n')
     .map((line, index) =>
       index > 0 && /^[ >]*$/.test(line.slice(0, indent)) ? line.slice(indent) : line
     )
@@ -107,7 +105,7 @@ function textNodes(text: string, marks: AdfMark[]): AdfNode[] {
   const nodes: AdfNode[] = []
   // Why: Orca renders Jira bodies with remark-breaks, so a single newline is a
   // visible line break there; send it as hardBreak instead of a new paragraph.
-  text.split(MARKDOWN_LINE_ENDING).forEach((line, index) => {
+  text.split('\n').forEach((line, index) => {
     if (index > 0) {
       nodes.push({ type: 'hardBreak' })
     }
@@ -140,32 +138,17 @@ function linkNodes(
   return label.length > 0 ? label : textNodes(url, linkedMarks)
 }
 
-function proseText(node: MdNode, context: ConversionContext): string {
-  const text = node.value ?? ''
-  if (!node.position || !text.includes('\r\n')) {
-    return text
-  }
-  const source = context.source.slice(node.position.start.offset, node.position.end.offset)
-  if (!source.includes('&')) {
-    return text
-  }
-  // Only a source CRLF is one break. Decoding &#13; next to LF can produce the same pair.
-  const returns = source.replace(/\\[\\&]/g, ' ').match(/\r\n?|&#(?:0{0,5}13|x0{0,5}d);/gi) ?? []
-  let index = 0
-  return text.replace(/\r/g, () => (returns[index++] === '\r\n' ? '\r' : '\n'))
-}
-
 function inlineNode(node: MdNode, marks: AdfMark[], context: ConversionContext): AdfNode[] {
   switch (node.type) {
     case 'text':
-      return textNodes(proseText(node, context), marks)
+      return textNodes(node.value ?? '', marks)
     case 'html':
       return /^<br\s*\/?>$/i.test(node.value ?? '')
         ? [{ type: 'hardBreak' }]
         : textNodes(sourceText(node, context), marks)
     case 'inlineCode':
       // ADF lets `code` combine only with `link`.
-      return textNodes((node.value ?? '').replace(MARKDOWN_LINE_ENDING, ' '), [
+      return textNodes((node.value ?? '').replace(/\n/g, ' '), [
         ...marks.filter((mark) => mark.type === 'link'),
         { type: 'code' }
       ])
@@ -318,7 +301,8 @@ function blockNode(node: MdNode, context: ConversionContext): AdfNode[] {
 }
 
 /** Converts Markdown typed in Orca into the ADF document Jira Cloud (REST v3) stores. */
-export async function markdownToAdf(markdown: string): Promise<AdfNode> {
+export async function markdownToAdf(input: string): Promise<AdfNode> {
+  const markdown = input.replace(/\r\n?/g, '\n')
   const parse = await loadMarkdownParser()
   const root = parse(markdown)
   const context: ConversionContext = {
