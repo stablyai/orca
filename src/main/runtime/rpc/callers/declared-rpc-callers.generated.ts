@@ -945,6 +945,10 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'refused',
     teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
   },
+  'browser.copySelection': {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
+  },
   'browser.dblclick': {
     phone: 'refused',
     teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }

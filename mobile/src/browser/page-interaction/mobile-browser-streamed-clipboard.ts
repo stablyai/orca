@@ -12,6 +12,7 @@ import {
   browserPointerMove,
   browserPointerUp
 } from './mobile-browser-command-operations'
+import { startClipboardAction } from './browser-clipboard-action'
 import type { BrowserPoint } from './browser-touch-geometry'
 import type { BrowserPageParams } from './use-mobile-browser-request'
 
@@ -30,6 +31,7 @@ export async function writeMobileStreamedClipboardText(
   if (text === undefined) {
     return false
   }
+  startClipboardAction()
   await clipboard.writeText(text).catch(() => {
     onToast(translate('components.sourceCopyButton.copyFailed', 'Copy failed'), 1500)
   })

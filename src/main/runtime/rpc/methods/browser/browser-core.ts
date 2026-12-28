@@ -118,6 +118,17 @@ export const BROWSER_CORE_METHODS = [
     handler: async (params, { runtime, signal }) => runtime.browserEval(params, signal)
   }),
   defineMethod({
+    name: 'browser.copySelection',
+    ...notShared('workspace'),
+    // Gated on browser.copy-selection.v1; takes no script, so a phone gets this instead of browser.eval.
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
+    },
+    params: BrowserTarget,
+    handler: async (params, { runtime, signal }) => runtime.browserCopySelection(params, signal)
+  }),
+  defineMethod({
     name: 'browser.tabList',
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },

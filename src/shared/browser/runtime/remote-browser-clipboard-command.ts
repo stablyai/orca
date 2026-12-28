@@ -1,4 +1,4 @@
-import { REMOTE_RPC_MAX_CONTENT_BYTES } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
+import { REMOTE_RPC_MAX_CONTENT_BYTES } from '../../remote-runtime/rpc/remote-rpc-content-budget'
 
 export type RemoteBrowserClipboardCommand = 'copy' | 'cut'
 
@@ -125,7 +125,10 @@ export function buildRemoteClipboardCommandExpression(
       } };
       return { text, cutPending: true };
     };
-    delete window[${PENDING_CUT_KEY}];
+    // Why: a copy leaves another viewer's pending cut alone so its text still gets removed.
+    if (command === 'cut') {
+      delete window[${PENDING_CUT_KEY}];
+    }
     const result = run();
     if (keyInit) {
       target.dispatchEvent(new view.KeyboardEvent('keyup', keyInit));
@@ -134,7 +137,9 @@ export function buildRemoteClipboardCommandExpression(
     // Each code unit encodes to at most 6 bytes, so only near-limit replies need measuring.
     const mayBeTooLarge = (serialized.length + location.href.length) * 6 > ${MAX_REPLY_BYTES};
     if (mayBeTooLarge && new TextEncoder().encode(JSON.stringify({ result: serialized, origin: location.href })).length > ${MAX_REPLY_BYTES}) {
-      delete window[${PENDING_CUT_KEY}];
+      if (command === 'cut') {
+        delete window[${PENDING_CUT_KEY}];
+      }
       return JSON.stringify({ tooLarge: true });
     }
     return serialized;
