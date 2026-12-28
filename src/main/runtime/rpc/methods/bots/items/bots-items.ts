@@ -1,5 +1,6 @@
 // `bots.items.*`: a bot's items over RPC. Reads take `--bot` (whose list) or the calling chat's or
 // run's bot; writes live in write-methods, the owner's panel in owner-methods.
+import { botOfCaller } from '../../../../../bots/access/bot-of-caller'
 import {
   BOT_ITEM_LIMITS,
   BOT_ITEM_OPEN_STATUSES,
@@ -43,6 +44,7 @@ import { assertItemsOfBot, ownerActor } from './owner-person'
 import { BOT_ITEMS_OWNER_METHODS } from './owner-methods'
 import { BOT_ITEMS_WRITE_METHODS } from './write-methods'
 import {
+  lostItemOf,
   botNamed,
   pageSize,
   parseCursor,
@@ -112,7 +114,9 @@ const SHOW = defineMethod({
     const { runtime } = context
     runtime.bots.assertEnabled()
     const store = runtime.botItems.store()
-    const record = await resolveItem(store, params.item)
+    const record = await resolveItem(store, params.item, () =>
+      lostItemOf(context, botOfCaller(runtime, params.callerSessionId, context.pairedDeviceId))()
+    )
     const after = params.after !== undefined ? parseBotItemEventId(params.after) : 0
     if (after === null) {
       throw new BotItemError('invalid_argument', '--after takes an event id such as e41.')

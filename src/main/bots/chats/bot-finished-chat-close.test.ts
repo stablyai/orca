@@ -1,4 +1,7 @@
-import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
+import {
+  BOT_WORK_CHOICE_DEFAULTS,
+  type BotWorkChoices
+} from '#shared/bots/settings/bot-work-choices'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -90,6 +93,7 @@ describe('closeFinishedBotChat', () => {
     const tabPeople = new Map<string, TabPerson[]>()
     let lookSessions = new Set<string>()
     const emptyRuns = (): { sessionId: string; startedAt: number; endedAt?: number }[] => []
+    let choices: BotWorkChoices = BOT_WORK_CHOICE_DEFAULTS
     const bg = {
       tidy: new Set<string>(),
       lookRuns: emptyRuns(),
@@ -102,7 +106,7 @@ describe('closeFinishedBotChat', () => {
       bots: {
         list: () => bg.bots,
         assertEnabled: () => {},
-        workChoices: () => BOT_WORK_CHOICE_DEFAULTS
+        workChoices: () => choices
       },
       requireStore: () =>
         withCatalogReads({
@@ -160,6 +164,9 @@ describe('closeFinishedBotChat', () => {
       automations,
       itemWrites,
       bg,
+      setChoices: (next: BotWorkChoices) => {
+        choices = next
+      },
       setOnItemsRead: (fn: (() => void) | undefined) => {
         onItemsRead = fn
       },
@@ -344,6 +351,18 @@ describe('closeFinishedBotChat', () => {
       expectTabPlace(TASK_CHAT, 'background')
     }
   )
+
+  // Its last message may ask the owner something no item holds.
+  it('never closes a finished task chat of a bot that asks in chat only', async () => {
+    const { rig: r, store, bot, runtime, setChoices } = await setup(TASK_CHAT)
+    await background(r)
+    addDoneItem(store, bot.id, TASK_CHAT)
+    setChoices({ ...BOT_WORK_CHOICE_DEFAULTS, questions: 'chat' })
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    expectTabPlace(TASK_CHAT, 'background')
+    setChoices(BOT_WORK_CHOICE_DEFAULTS)
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
+  })
 
   it('keeps an unloaded task chat when the admission journal read fails', async () => {
     const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)

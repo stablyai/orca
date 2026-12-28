@@ -216,9 +216,8 @@ export async function closeIdleFinishedChat(
   why: FinishedBotChatCloseReason
 ): Promise<boolean> {
   if (
-    why === 'quiet' &&
     !backgroundRun &&
-    botWorkChoiceTexts(runtime.bots.workChoices(bot)).questions.keepsQuietChats
+    botWorkChoiceTexts(runtime.bots.workChoices(bot)).questions.keepsFinishedChats
   ) {
     return false
   }

@@ -1,4 +1,8 @@
-import { BOT_NOTED_GUIDES, botGuideNote } from '#shared/bots/settings/bot-work-choice-texts'
+import {
+  BOT_NOTED_GUIDES,
+  botGuideNote,
+  botNotedGuidesOf
+} from '#shared/bots/settings/bot-work-choice-texts'
 import { readCallerBotChoices } from '../bots/bot-caller-choices'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -180,7 +184,7 @@ export const SKILL_GUIDE_GET_HANDLER: Record<string, CommandHandler> = {
       const found = await requireReference(guide, selection.reference, gate)
       const reference = {
         ...found,
-        markdown: await withBotNote(ctx, [`${guide.name}/${found.name}`], found.markdown)
+        markdown: await withBotNote(ctx, botNotedGuidesOf(guide.name, found.name), found.markdown)
       }
       writeStdoutLine(
         json

@@ -110,12 +110,16 @@ async function setWorkChoices(
     if (name) {
       invalid('Pass --bot or --all-bots, not both.')
     }
+    const { codeWork, questions } = choices
+    const saved = {
+      codeWork: codeWork === null ? BOT_WORK_CHOICE_DEFAULTS.codeWork : codeWork,
+      questions: questions === null ? BOT_WORK_CHOICE_DEFAULTS.questions : questions
+    }
     const result = await client.call<{ settings: BotWorkChoiceDefaults }>('settings.update', {
-      botCodeWork: choices.codeWork === null ? BOT_WORK_CHOICE_DEFAULTS.codeWork : choices.codeWork,
-      botQuestions:
-        choices.questions === null ? BOT_WORK_CHOICE_DEFAULTS.questions : choices.questions
+      botCodeWork: saved.codeWork,
+      botQuestions: saved.questions
     })
-    printResult(result, json, () => savedChoices('every bot without its own answer', choices))
+    printResult(result, json, () => savedChoices('every bot without its own answer', saved))
     return
   }
   const bot = name ? await findBot(client, name) : await readCallerBot(client)
