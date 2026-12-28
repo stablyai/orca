@@ -75,7 +75,19 @@ export function extractDeclarationSnippet(
     const lineStart = pos
     const lf = sourceText.indexOf('\n', pos)
     const end = lf === -1 ? sourceText.length : lf
-    const trimmed = sourceText.slice(pos, end).trimEnd()
+    let trimmed = sourceText.slice(pos, end).trimEnd()
+    if (
+      family === 'ecmascript' &&
+      pos < genericListEnd &&
+      genericListEnd < end &&
+      genericListEnd === parameterListEnd
+    ) {
+      const offset = genericListEnd - pos
+      const arrow = trimmed.slice(offset).match(/^\s*=>/)
+      if (arrow) {
+        trimmed = trimmed.slice(0, offset + arrow[0].length)
+      }
+    }
     pos = end + 1
     if (i > 0 && lineStart >= genericListEnd && trimmed.trim() === '') {
       break
