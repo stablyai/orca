@@ -281,30 +281,22 @@ async function checkKeyboard(ctx, { keyboardInset, ...size }) {
   }
   await pressOnce(ctx, 'Keep planning', 'agentSession.respondToApproval')
 
-  // The keyboard rises once the answer field takes focus.
   await ctx.post(ctx.init)
   await showPrompt(ctx, question)
   await page.getByRole('radio', { name: 'Other…' }).click()
+  // A phone's keyboard rises after the card has laid out the field it opens for.
+  await ctx.settle(200)
   await ctx.post({ ...ctx.init, keyboardInset })
   const field = page.getByPlaceholder('Type your answer')
-  const readField = async (when) => {
-    await twoFrames(page)
-    const seen = await reach(field, keyboardInset)
-    const scroll = await field.evaluate((node) => {
-      let box = node.parentElement
-      while (getComputedStyle(box).overflowY === 'visible') {
-        box = box.parentElement
-      }
-      return [node === document.activeElement, box.scrollTop, box.clientHeight, box.scrollHeight]
-    })
-    console.log(`  ${label}, ${when}: field ${seen.seen}/${seen.height}px, scroll ${scroll.join()}`)
-    return seen
-  }
   await ctx.settle(200)
-  await readField('before typing')
   await page.keyboard.type('The example channel')
-  const seen = await readField('typed')
-  assert.ok(seen.hit && seen.seen >= 22, `${label}: ${seen.seen}px of the answer field in reach`)
+  await twoFrames(page)
+  const { height, seen, hit } = await reach(field, keyboardInset)
+  // The smallest screen trims a few pixels of the field's own padding.
+  assert.ok(
+    hit && seen >= height - 5,
+    `${label}: ${seen} of ${height}px of the answer field in reach`
+  )
   await assertWhole(button(page, 'Send'), `${label}, Send`, keyboardInset)
   await assertWhole(
     page.getByTestId('native-chat-composer'),
