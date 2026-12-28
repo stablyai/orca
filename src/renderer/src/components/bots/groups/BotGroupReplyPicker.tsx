@@ -1,6 +1,7 @@
 import { botErrorText } from '../core/bot-presentation'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
+import { useNativeChatPickerFocusReturn } from '@/components/native-chat/composer/focus/native-chat-picker-focus-return'
 import { useState } from 'react'
 import { AtSign, ChevronDown, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -28,7 +29,8 @@ export function BotGroupReplyPicker({
   threadId,
   bots,
   label,
-  onChange
+  onChange,
+  focusComposer
 }: {
   group: BotGroup
   /** The thread it sits in, whose own choice it changes. */
@@ -36,13 +38,22 @@ export function BotGroupReplyPicker({
   bots: readonly Bot[]
   label: string
   onChange: (group: BotGroup) => void
+  /** Where focus lands after a pick; see `useNativeChatPickerFocusReturn`. */
+  focusComposer?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
+  const { triggerRef, notePick, onInteractOutside, onCloseAutoFocus } =
+    useNativeChatPickerFocusReturn(focusComposer)
   const mode = group.replyMode
   const choose = async (replyMode: BotGroupReplyMode) => {
-    if (saving || replyModeValue(replyMode) === replyModeValue(mode)) {
+    if (saving) {
+      return
+    }
+    notePick()
+    if (replyModeValue(replyMode) === replyModeValue(mode)) {
+      setOpen(false)
       return
     }
     setSaving(true)
@@ -59,11 +70,18 @@ export function BotGroupReplyPicker({
       toast.error(botErrorText(error))
     }
     setSaving(false)
+    // Only now does focus go to the message box: an earlier Enter would still send for the old choice.
+    setOpen(false)
+  }
+  const pick = (replyMode: BotGroupReplyMode) => (event: Event) => {
+    event.preventDefault()
+    void choose(replyMode)
   }
   return (
     <DropdownMenu open={open} onOpenChange={(next) => setOpen(next && !saving)}>
       <DropdownMenuTrigger asChild>
         <Button
+          ref={triggerRef}
           variant="ghost"
           size="xs"
           aria-disabled={saving}
@@ -93,23 +111,21 @@ export function BotGroupReplyPicker({
         side="top"
         collisionPadding={8}
         className="w-64 max-w-[calc(100vw-1rem)]"
+        onInteractOutside={onInteractOutside}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DropdownMenuLabel>
           {t('bots.groups.whoAnswers', 'Who replies by default')}
         </DropdownMenuLabel>
         <DropdownMenuRadioGroup value={replyModeValue(mode)}>
-          <DropdownMenuRadioItem
-            value="all"
-            indicator="check"
-            onSelect={() => void choose({ kind: 'all' })}
-          >
+          <DropdownMenuRadioItem value="all" indicator="check" onSelect={pick({ kind: 'all' })}>
             <Users className="size-5 p-0.5 text-muted-foreground" />
             {t('bots.groups.allBots', 'All bots')}
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem
             value="mentions"
             indicator="check"
-            onSelect={() => void choose({ kind: 'mentions' })}
+            onSelect={pick({ kind: 'mentions' })}
           >
             <AtSign className="size-5 p-0.5 text-muted-foreground" />
             {t('bots.groups.onlyWhenMentioned', 'Only when mentioned')}
@@ -121,7 +137,7 @@ export function BotGroupReplyPicker({
               value={`bot:${bot.id}`}
               textValue={bot.name}
               indicator="check"
-              onSelect={() => void choose({ kind: 'bot', botId: bot.id })}
+              onSelect={pick({ kind: 'bot', botId: bot.id })}
             >
               <BotAvatar bot={bot} className="size-5" />
               <span className="truncate" title={bot.name}>

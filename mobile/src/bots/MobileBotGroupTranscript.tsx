@@ -32,6 +32,7 @@ import {
   type MobileBotGroupPostTarget
 } from './use-mobile-bot-group-post-landing'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { registerStatusBarTapScroller } from '../platform/status-bar/status-bar-tap-scrollers'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupThreadRoot } from './MobileBotGroupThreadRoot'
 import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
@@ -116,6 +117,15 @@ export function MobileBotGroupTranscript({
   const ref = useCallback(
     (scroll: ScrollViewInstance | null) => {
       scrollRef.current = scroll
+      const node: unknown = Platform.OS === 'web' ? scroll?.getScrollableNode() : null
+      if (node instanceof Object) {
+        registerStatusBarTapScroller(node, {
+          scrolling: () => {
+            cancel()
+            readerAt.current = Date.now()
+          }
+        })
+      }
       attach(
         scroll
           ? {
@@ -125,7 +135,7 @@ export function MobileBotGroupTranscript({
           : null
       )
     },
-    [attach]
+    [attach, cancel]
   )
   const places = useMobileBotGroupPostLanding({
     target,

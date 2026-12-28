@@ -3,7 +3,8 @@ import {
   encodeBrowserScreencastUpdateViewport,
   readBrowserScreencastFrameSeq
 } from '../../../../../shared/browser/screencast/browser-screencast-protocol'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import { callRuntimeRpc, type RuntimeRpcCallOptions } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RemoteBrowserDialogPage } from './remote-browser-javascript-dialog'
 import { remoteBrowserStreamUnsupportedError } from './remote-browser-stream-errors'
@@ -19,9 +20,9 @@ export async function assertRemoteBrowserScreencastSupported(args: {
   callRpc: (
     target: RuntimeClientTarget,
     method: 'status.get',
-    params?: unknown,
+    params?: RpcSendParams<'status.get'>,
     options?: RuntimeRpcCallOptions
-  ) => Promise<RuntimeStatus>
+  ) => Promise<RpcResultByMethod['status.get']>
 }): Promise<void> {
   const cached = args.supportsScreencast?.(args.environmentId)
   if (cached === true) {

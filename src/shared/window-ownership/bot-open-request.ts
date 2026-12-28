@@ -1,3 +1,4 @@
+import { BOT_WORK_TOPICS } from '../bots/settings/bot-work-intro'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { isPlainRecord } from '../validation/plain-record'
@@ -17,7 +18,8 @@ export const BOT_OPEN_SETTINGS_PLACES = [
   'who-can-ask',
   'tools',
   'skills',
-  'sharing'
+  'sharing',
+  ...BOT_WORK_TOPICS
 ] as const
 
 export type BotOpenSettingsPlace = (typeof BOT_OPEN_SETTINGS_PLACES)[number]

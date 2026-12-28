@@ -222,17 +222,12 @@ function titleOverflows(el: HTMLElement | null): boolean {
 function useFitTitleTier(
   titleRef: React.RefObject<HTMLParagraphElement | null>,
   tierCount: number,
-  resetKey: string,
-  enabled: boolean
-): { tier: number; overflowed: boolean } {
+  resetKey: string
+): number {
   const [tier, setTier] = useState(0)
-  const [overflowed, setOverflowed] = useState(false)
   const stateRef = useRef({ tier: 0, width: -1, key: resetKey })
 
   useLayoutEffect(() => {
-    if (!enabled) {
-      return
-    }
     if (stateRef.current.key !== resetKey) {
       stateRef.current.key = resetKey
       if (tier !== 0) {
@@ -242,26 +237,20 @@ function useFitTitleTier(
       }
     }
     stateRef.current.tier = tier
-    const overflows = titleOverflows(titleRef.current)
-    if (tier < tierCount - 1 && overflows) {
+    if (tier < tierCount - 1 && titleOverflows(titleRef.current)) {
       setTier(tier + 1)
-    } else {
-      setOverflowed(overflows)
     }
-  }, [tier, tierCount, resetKey, titleRef, enabled])
+  }, [tier, tierCount, resetKey, titleRef])
 
   useEffect(() => {
-    const titleEl = enabled ? titleRef.current : null
+    const titleEl = tierCount > 1 ? titleRef.current : null
     const banner = titleEl?.parentElement
     if (!titleEl || !banner) {
       return
     }
     const step = (): void => {
-      const overflows = titleOverflows(titleEl)
-      if (stateRef.current.tier < tierCount - 1 && overflows) {
+      if (stateRef.current.tier < tierCount - 1 && titleOverflows(titleEl)) {
         setTier((c) => Math.min(c + 1, tierCount - 1))
-      } else {
-        setOverflowed(overflows)
       }
     }
     const resizes = new ResizeObserver(([entry]) => {
@@ -279,15 +268,14 @@ function useFitTitleTier(
     })
     const mutations = new MutationObserver(step)
     resizes.observe(banner)
-    resizes.observe(titleEl)
     mutations.observe(titleEl, { characterData: true, childList: true, subtree: true })
     return () => {
       mutations.disconnect()
       resizes.disconnect()
     }
-  }, [titleRef, tierCount, enabled])
+  }, [titleRef, tierCount])
 
-  return { tier: Math.min(tier, Math.max(0, tierCount - 1)), overflowed }
+  return Math.min(tier, Math.max(0, tierCount - 1))
 }
 
 /** The pane-top banner's look without the terminal's height reservation, for panes that lay it out in flow. */
@@ -316,13 +304,15 @@ export function PaneTopBanner({
   const intlLocale = useIntlLocale()
   const titleRef = useRef<HTMLParagraphElement>(null)
   const titleTiers = tone === 'quiet' && narrowTitles?.length ? [title, ...narrowTitles] : [title]
-  // Keep quiet banners strictly single-line (h-8): try shorter narrowTitles, then ellipsize with a tooltip.
-  const { tier: activeTier, overflowed } = useFitTitleTier(
+  // Tiers 0..N-1 shorten the title on one row; N wraps the action onto a second left-aligned row; N+1 lets the title wrap too.
+  const activeStep = useFitTitleTier(
     titleRef,
-    tone === 'quiet' ? titleTiers.length : 1,
-    `${intlLocale}:${badge ?? ''}:${titleTiers.length}`,
-    tone === 'quiet'
+    tone === 'quiet' ? titleTiers.length + 2 : 1,
+    `${intlLocale}:${badge ?? ''}:${titleTiers.length}`
   )
+  const activeTier = Math.min(activeStep, titleTiers.length - 1)
+  const wrapAction = tone === 'quiet' && activeStep >= titleTiers.length
+  const wrapTitle = tone === 'quiet' && activeStep > titleTiers.length
   useEffect(() => {
     onShown?.()
   }, [onShown])
@@ -330,34 +320,31 @@ export function PaneTopBanner({
     const quietBadge = badge ? (
       <Badge
         variant="paneQuietLabel"
-        className="mr-1 shrink-0 @max-[22rem]:mr-0"
+        className={cn('mr-1 @max-[22rem]:mr-0', wrapTitle && 'mt-0.5 self-start')}
         tabIndex={badgeTooltip ? 0 : undefined}
       >
         {badge}
       </Badge>
     ) : null
-    const titleParagraph = (
-      <p
-        ref={titleRef}
-        className={cn(
-          'min-w-0 truncate text-muted-foreground',
-          actionPlacement === 'end' ? 'flex-1' : '@max-[22rem]:-mr-1'
-        )}
-      >
-        {titleTiers[activeTier]}
-      </p>
-    )
-    const showTitleTooltip = typeof title === 'string' && (activeTier > 0 || overflowed)
     return (
       <div
         ref={ref}
         role={announcement === undefined ? 'status' : undefined}
         data-tone="quiet"
+        data-wrap-title={wrapTitle ? '' : undefined}
         className={cn(
           // Why these insets: the text starts at the terminal's first column, and the content ends where the terminal's last
           // column does or, under floating pane controls, clear of them.
-          'group/banner @container relative flex h-8 items-center overflow-hidden bg-quiet-banner-surface pl-(--pane-padding-x,4px) pr-[max(var(--pane-padding-x,4px),var(--orca-pane-top-banner-controls-inset,0px))] text-xs',
-          actionPlacement === 'start' ? 'gap-1' : 'gap-2',
+          'group/banner @container relative overflow-hidden bg-quiet-banner-surface pl-(--pane-padding-x,4px) text-xs',
+          wrapAction
+            ? cn(
+                'grid items-center gap-x-1 gap-y-0.5 py-1.5 pr-[max(var(--pane-padding-x,4px),calc(var(--orca-pane-top-banner-controls-inset,0px)+0.25rem))] [&>button]:col-span-full [&>button]:-ml-1 [&>button]:justify-self-start',
+                badge ? 'grid-cols-[auto_minmax(0,1fr)]' : 'grid-cols-1'
+              )
+            : cn(
+                'flex h-8 items-center pr-[max(var(--pane-padding-x,4px),var(--orca-pane-top-banner-controls-inset,0px))]',
+                actionPlacement === 'start' ? 'gap-1' : 'gap-2'
+              ),
           className
         )}
       >
@@ -372,16 +359,16 @@ export function PaneTopBanner({
         ) : (
           quietBadge
         )}
-        {showTitleTooltip ? (
-          <Tooltip>
-            <TooltipTrigger asChild>{titleParagraph}</TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {title}
-            </TooltipContent>
-          </Tooltip>
-        ) : (
-          titleParagraph
-        )}
+        <p
+          ref={titleRef}
+          className={cn(
+            'min-w-0 text-muted-foreground',
+            wrapTitle ? 'leading-4' : 'truncate',
+            !wrapAction && (actionPlacement === 'end' ? 'flex-1' : '@max-[22rem]:-mr-1')
+          )}
+        >
+          {titleTiers[activeTier]}
+        </p>
         {primaryAction}
         {progress === undefined ? null : (
           <span
