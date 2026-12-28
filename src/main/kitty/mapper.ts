@@ -4,6 +4,7 @@ import {
   normalizeTerminalHexColor,
   TERMINAL_ANSI_COLOR_KEYS
 } from '#shared/terminal-themes/terminal-custom-themes'
+import { pointsToCssPx } from '../terminal-config-import/points-to-css-px'
 import type { KittyConfig } from './parser'
 
 // Maps, not object literals, so option names like `constructor` cannot hit prototype keys.
@@ -94,7 +95,7 @@ function mapOption(
       return family !== null
     }
     case 'font_size': {
-      const size = parseNumber(value, 1, 200)
+      const size = pointsToCssPx('terminalFontSize', parseNumber(value, 1, 200), isMacOS)
       if (size !== null) {
         diff.terminalFontSize = size
       }
@@ -131,11 +132,17 @@ function mapOption(
     }
     case 'window_padding_width': {
       const padding = kittyPadding(value)
-      if (padding) {
-        diff.terminalPaddingX = padding.x
-        diff.terminalPaddingY = padding.y
+      if (!padding) {
+        return false
       }
-      return padding !== null
+      const x = pointsToCssPx('terminalPaddingX', padding.x, isMacOS)
+      const y = pointsToCssPx('terminalPaddingY', padding.y, isMacOS)
+      if (x === null || y === null) {
+        return false
+      }
+      diff.terminalPaddingX = x
+      diff.terminalPaddingY = y
+      return true
     }
     case 'macos_option_as_alt': {
       const optionAsAlt = isMacOS ? OPTION_AS_ALT.get(value.toLowerCase()) : undefined
