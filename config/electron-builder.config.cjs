@@ -682,13 +682,6 @@ module.exports = {
       const architecture = macSliceArch(context.arch, 'local-build compatibility')
       const schedulingAddon = buildMacShipItScheduling(resourcesDir, architecture)
       await signMacStandaloneHelper(schedulingAddon, 'ShipIt scheduling', context.packager)
-      const runtimeChildAddon = buildMacNativeAddon(
-        resourcesDir,
-        architecture,
-        'macos-runtime-child',
-        'orca_runtime_child.node'
-      )
-      await signMacStandaloneHelper(runtimeChildAddon, 'Runtime child cleanup', context.packager)
       const menuDeadKeyAddon = buildMacNativeAddon(
         resourcesDir,
         architecture,
