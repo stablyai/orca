@@ -134,8 +134,9 @@ export class RuntimeClientSettingsController {
       }
     }
     const heldProof = hookReconcile.pendingBirthProof()
-    const pending = hookReconcile.loadAgentHookEdit(this.store, updates, heldProof)
-    const hooks = pending ? await pending : null
+    const hooks = hookReconcile.needsHookCommit(this.store, updates)
+      ? await hookReconcile.loadAgentHookEdit(heldProof)
+      : null
     let beforeSettings = this.store.getSettings()
     const patch = buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform)
     if (hooks) {
@@ -180,36 +181,22 @@ export class RuntimeClientSettingsController {
       throw new Error('runtime_unavailable')
     }
     const heldProof = hookReconcile.pendingBirthProof()
-    const reconcileHooks = () => {
-      void this.reconcileManagedAgentHooks(heldProof ?? hookReconcile.pendingBirthProof()).catch(
-        (error) => {
-          console.error(
-            '[agent-hooks] Failed to reconcile managed hooks after saving launch settings:',
-            error
-          )
-        }
-      )
-    }
-    // A terminal must not see an agent re-enabled until the host saves that choice.
+    // Commit each disable in order, even if an earlier agent's cleanup is still running.
     if (mutation.type === 'availability' && store.updateSettingsAndFlush) {
-      let changed = false
+      const { prepareAgentHookEdit } = await hookReconcile.loadAgentHookEdit(heldProof)
+      let edit: ReturnType<typeof prepareAgentHookEdit> | undefined
       const settings = await store.updateSettingsAndFlush(
         {},
         {
           notifyListeners: true,
           deriveUpdates: (before) => {
             const updates = agentLaunchSettingsMutationUpdates(before, mutation, process.platform)
-            changed = !haveSameDisabledTuiAgents(
-              before.disabledTuiAgents,
-              updates.disabledTuiAgents
-            )
-            return updates
+            edit = prepareAgentHookEdit(updates)
+            return { ...updates, ...edit.deriveUpdates(before) }
           }
         }
       )
-      if (changed) {
-        reconcileHooks()
-      }
+      edit?.finish(settings, 'runtime')
       return projectAgentLaunchSettings(settings, process.platform)
     }
     const applySettings = store.updateSettings.bind(store)
@@ -240,7 +227,14 @@ export class RuntimeClientSettingsController {
       }
     })
     if (committed.reconcileHooks) {
-      reconcileHooks()
+      void this.reconcileManagedAgentHooks(heldProof ?? hookReconcile.pendingBirthProof()).catch(
+        (error) => {
+          console.error(
+            '[agent-hooks] Failed to reconcile managed hooks after saving launch settings:',
+            error
+          )
+        }
+      )
     }
     return committed.settings
   }

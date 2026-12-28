@@ -37,12 +37,13 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
     if (!runtimeHome) {
       throw new Error('Codex runtime home service is not initialized')
     }
-    const getSettings = () => agentHookHostSettings(deps.getSettings(), target?.runtime === 'wsl')
+    const isWsl = target?.runtime === 'wsl'
+    const getSettings = () => agentHookHostSettings(deps.getSettings(), isWsl)
     const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
     const requested = launchContext?.launchesCodex === true
     const isCurrent =
       requested && (isHooksEnabled() || pendingAgentHookBirthProof())
-        ? captureCodexHookLaunch(target?.runtime === 'wsl')
+        ? captureCodexHookLaunch(isWsl)
         : undefined
     const verification: { check?: () => Promise<void> } = {}
     let mirrorHomes: CodexSettingsPromotionHomes | undefined
@@ -93,7 +94,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       }
       let runtimeHomePath: string | null
       if (targetAccount) {
-        if (target?.runtime === 'wsl' || !runtimeHome.prepareNamedCodexLaunch) {
+        if (isWsl || !runtimeHome.prepareNamedCodexLaunch) {
           throw launchAccountFencedError()
         }
         options.onVerified = (check, guard) => {
@@ -118,7 +119,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         configComplete = true
         return runtimeHomePath
       }
-      const birthProof = target?.runtime !== 'wsl' && pendingAgentHookBirthProof()
+      const birthProof = !isWsl && pendingAgentHookBirthProof()
       if (requested && birthProof) {
         await birthProof
         if (verification.check) {
@@ -128,7 +129,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       const launchesCodex = isCurrent?.() === true
       if (runtimeHomePath === null) {
         // An unresolved WSL home means the guest's default, never the Windows mirror.
-        if (launchesCodex && target?.runtime !== 'wsl') {
+        if (launchesCodex && !isWsl) {
           await reconcileCodexHooksForLaunch()
         }
         if (verification.check) {
@@ -136,13 +137,12 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         }
         return null
       }
-      const hookTarget =
-        target?.runtime === 'wsl'
-          ? {
-              runtime: 'wsl' as const,
-              wslDistro: target.wslDistro?.trim() || getDefaultWslDistro()
-            }
-          : target
+      const hookTarget = isWsl
+        ? {
+            runtime: 'wsl' as const,
+            wslDistro: target.wslDistro?.trim() || getDefaultWslDistro()
+          }
+        : target
       const settings = getSettings()
       const hooksEnabled = isAgentStatusHooksEnabledForAgent(settings, 'codex')
       try {
@@ -160,12 +160,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
               ? false
               : 'user-hooks'
         )
-        if (
-          hookTarget?.runtime === 'wsl' &&
-          runtimeHomePath &&
-          hooksEnabled &&
-          status.state === 'installed'
-        ) {
+        if (isWsl && runtimeHomePath && hooksEnabled && status.state === 'installed') {
           launchContext?.onWslHooksInstalled?.(runtimeHomePath)
         }
         if (status.state === 'error') {
@@ -208,7 +203,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           await verification.check()
         }
       }
-      if (runtimeHomePath !== null && target?.runtime !== 'wsl') {
+      if (!isWsl) {
         await grantCodexSandboxReadOnManagedHome(runtimeHomePath, {
           pollForMarker: launchContext?.pollWindowsSandboxMarker !== false
         })

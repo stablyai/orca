@@ -171,6 +171,34 @@ function codexHomeOverride(tokens: string[], end: number, home?: string | null) 
   return home
 }
 
+function resolveHookInvocation(
+  planned: TuiAgent,
+  startup: string,
+  env: NodeJS.ProcessEnv | undefined,
+  shellPath?: string
+) {
+  const shell =
+    resolveLocalWindowsAgentStartupShell({
+      platform: process.platform,
+      isRemote: false,
+      terminalWindowsShell: shellPath
+    }) ?? 'posix'
+  const { start, end, codexHome } = unwrapAgentCommandSlice(startup, shell)
+  const launch = extractAgentLaunchCommand(startup.slice(start, end))
+  const query =
+    planned === 'hermes' && env?.[ORCA_HERMES_STARTUP_QUERY_ENV]
+      ? unwrapHermesStartupQuery(launch)
+      : undefined
+  const invocation =
+    planned === 'omp' && isFreshOmpLaunchCommand(launch)
+      ? launch
+      : foregroundAgentCommand(
+          extractAgentLaunchCommand(query ?? unwrapCodexStartupImageCommand(launch)),
+          shell
+        )
+  return { invocation, codexHome }
+}
+
 /** Only an agent pane requests hooks. A plain shell can run arbitrary commands, including CLI probes. */
 export function terminalHookLaunch(
   planned: TuiAgent | undefined,
@@ -192,25 +220,7 @@ export function terminalHookLaunch(
   if (!startup) {
     return undefined
   }
-  const shell =
-    resolveLocalWindowsAgentStartupShell({
-      platform: process.platform,
-      isRemote: false,
-      terminalWindowsShell: shellPath
-    }) ?? 'posix'
-  const { start, end, codexHome } = unwrapAgentCommandSlice(startup, shell)
-  const launch = extractAgentLaunchCommand(startup.slice(start, end))
-  const query =
-    planned === 'hermes' && env?.[ORCA_HERMES_STARTUP_QUERY_ENV]
-      ? unwrapHermesStartupQuery(launch)
-      : undefined
-  const invocation =
-    planned === 'omp' && isFreshOmpLaunchCommand(launch)
-      ? launch
-      : foregroundAgentCommand(
-          extractAgentLaunchCommand(query ?? unwrapCodexStartupImageCommand(launch)),
-          shell
-        )
+  const { invocation, codexHome } = resolveHookInvocation(planned, startup, env, shellPath)
   const tokens = tokenizeCommandLine(invocation)
   const programIndex = envProgramIndex(tokens)
   let words = agentInvocationTokens(tokens, programIndex)

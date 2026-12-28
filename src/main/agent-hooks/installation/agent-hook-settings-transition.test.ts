@@ -13,6 +13,7 @@ import {
 } from '../../persistence/persistence-test-harness'
 import { setAgentHookRow } from './agent-hook-enable-result'
 import { saveAgentHookEdit } from './agent-hook-settings-transition'
+import { serializeManagedAgentHookWork } from './managed-agent-hook-controls'
 import { ProfileStateSqliteAuthority } from '../../persistence/profile-state/profile-state-sqlite-authority'
 import { RuntimeClientSettingsController } from '../../runtime/client/settings/runtime-client-settings'
 import { reconcileManagedAgentHooksForLaunch } from './managed-agent-hook-launch-reconcile'
@@ -116,6 +117,28 @@ it('honors rapid opt-outs and defers a re-enable until that agent launches', asy
   expect(isAgentStatusHooksEnabledForAgent(store.getSettings(), 'pi')).toBe(true)
   expect(kimiHookService.getStatus().state).toBe('not_installed')
   expect(isAgentStatusHooksEnabledForAgent(store.getSettings(), 'kimi')).toBe(false)
+})
+
+it('keeps a paired disable queued across re-enable while another agent is cleaning up', async () => {
+  const store = installedKimiStore()
+  store.updateSettings({ disabledTuiAgents: [] })
+  const client = new RuntimeClientSettingsController(store)
+  const change = (agent: 'cursor' | 'kimi', enabled: boolean) =>
+    client.mutateAgentLaunch({ type: 'availability', agent, enabled })
+  const release = Promise.withResolvers<void>()
+  const busy = serializeManagedAgentHookWork(() => release.promise)
+  try {
+    await change('cursor', false)
+    await change('kimi', false)
+    await change('kimi', true)
+  } finally {
+    release.resolve()
+    await busy
+  }
+  const state = await serializeManagedAgentHookWork(async () => kimiHookService.getStatus().state)
+  expect(state).toBe('not_installed')
+  await reconcileManagedAgentHooksForLaunch(() => store.getSettings(), 'kimi')
+  expect(kimiHookService.getStatus().state).toBe('installed')
 })
 
 it('Try again never turns hooks back on after the user turned them off', async () => {

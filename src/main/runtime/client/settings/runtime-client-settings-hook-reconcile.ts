@@ -34,6 +34,21 @@ export type SettingsStore = Pick<
 export { loadAgentHookEdit } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 export { trackAgentHookMasterSettingUpdate as trackHookSetting } from '../../../telemetry/agent-hook-controls-telemetry'
 
+export function needsHookCommit(
+  store: SettingsStore,
+  updates: RuntimeClientSettingsUpdate
+): boolean {
+  if (!editsAgentHooks(updates)) {
+    return false
+  }
+  // Stores without a flush API can still change availability on older profiles.
+  return (
+    !!store.updateSettingsAndFlush ||
+    typeof updates.agentStatusHooksEnabled === 'boolean' ||
+    store.getSettings().agentHookAdmission?.version === 3
+  )
+}
+
 export async function runManagedHookReconcile(args: {
   store: HookStore | null
   isCurrent: () => boolean

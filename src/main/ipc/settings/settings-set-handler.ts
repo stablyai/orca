@@ -1,5 +1,6 @@
 import type { AgentHookEditResult } from '../../agent-hooks/installation/agent-hook-settings-transition'
 import {
+  editsAgentHooks,
   loadAgentHookEdit,
   pendingAgentHookBirthProof
 } from '../../agent-hooks/installation/agent-hook-birth-proof'
@@ -158,10 +159,11 @@ export async function handleSettingsSet(
     delete sanitizedArgs.browserPasswordsFillRequiresReauth
   }
   // No-op UI saves must not inflate settings_changed adoption telemetry.
-  const proof =
-    typeof sanitizedArgs.agentStatusHooksEnabled === 'boolean' ? pendingAgentHookBirthProof() : null
-  const pending = loadAgentHookEdit(store, sanitizedArgs, proof)
-  const hooks = pending ? (await pending)?.prepareAgentHookEdit(store, sanitizedArgs) : undefined
+  const hookEdit = editsAgentHooks(sanitizedArgs)
+  const proof = hookEdit ? pendingAgentHookBirthProof() : null
+  const hooks = hookEdit
+    ? (await loadAgentHookEdit(proof)).prepareAgentHookEdit(sanitizedArgs)
+    : undefined
   const initial = store.getSettings()
   const updateOptions = {
     deriveUpdates: hooks?.deriveUpdates,

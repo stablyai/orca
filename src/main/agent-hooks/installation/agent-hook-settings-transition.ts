@@ -27,7 +27,6 @@ import {
 } from './managed-agent-hook-controls'
 import { pendingLoginShellAgentHomes } from './agent-home-login-shell'
 import { grokHookService } from '../../grok/hook-service'
-import { isHookStartupQuitting } from './agent-hook-birth-proof'
 import { errorStatus } from './managed-agent-hook-status-report'
 import { trackAgentHookRowSettingChange } from '../../telemetry/agent-hook-controls-telemetry'
 
@@ -125,11 +124,7 @@ type HookStore = Partial<Pick<Store, 'updateSettingsAndFlush'>> & {
   isWritesFrozen?: () => boolean
 }
 
-export function prepareAgentHookEdit(
-  store: HookStore,
-  edit: Partial<GlobalSettings>,
-  row?: RowCommand
-) {
+export function prepareAgentHookEdit(edit: Partial<GlobalSettings>, row?: RowCommand) {
   let before: GlobalSettings | undefined
   let change: HookChange = { patch: {}, targets: [] }
   function deriveUpdates(current: GlobalSettings) {
@@ -171,12 +166,10 @@ export function prepareAgentHookEdit(
             await grokHookService.rememberExplicitEnable()
           }).catch((error: unknown) => errorStatus('grok', error))
         : undefined
+    // A later enable permits a new launch. It cannot cancel a removal already committed.
     const cleanup = full
       ? applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
-          keepSharedEntries: source === 'runtime' ? isWslHostOrcadProcessAsync : undefined,
-          shouldContinue: (agent) =>
-            !isHookStartupQuitting(store) &&
-            isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
+          keepSharedEntries: source === 'runtime' ? isWslHostOrcadProcessAsync : undefined
         })
       : []
     const failure = await rememberGrok
@@ -219,7 +212,7 @@ export async function saveAgentHookEdit(
   if (!store.updateSettingsAndFlush) {
     throw new Error('runtime_unavailable')
   }
-  const prepared = prepareAgentHookEdit(store, edit, row)
+  const prepared = prepareAgentHookEdit(edit, row)
   const result = await store.updateSettingsAndFlush(edit, {
     notifyListeners: true,
     deriveUpdates: prepared.deriveUpdates,

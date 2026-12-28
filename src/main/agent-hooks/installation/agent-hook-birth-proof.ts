@@ -67,21 +67,9 @@ export type BirthProofStore = {
   ) => Promise<unknown>
 }
 
-export function loadAgentHookEdit(
-  store: { getSettings: () => AdmissionSettings },
-  edit: { agentStatusHooksEnabled?: boolean },
-  proof: Promise<void> | null
-) {
-  // Even profiles without an admission record must remember an explicit Grok re-enable.
-  const master = typeof edit.agentStatusHooksEnabled === 'boolean'
-  const load = () =>
-    master || store.getSettings().agentHookAdmission?.version === 3
-      ? import('./agent-hook-settings-transition')
-      : null
-  if (proof && master) {
-    return proof.then(load)
-  }
-  return editsAgentHooks(edit) ? load() : null
+export function loadAgentHookEdit(proof: Promise<void> | null) {
+  const load = () => import('./agent-hook-settings-transition')
+  return proof ? proof.then(load) : load()
 }
 
 export function editsAgentHooks(edit: object): boolean {
