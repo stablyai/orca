@@ -19,7 +19,7 @@ export type AutomationOnce = { by?: number }
 const DAY_MS = 24 * 60 * 60 * 1000
 export const WAIT_EXPIRY_MS = 7 * DAY_MS
 /** The furthest a wait's deadline may be from when it was made. */
-export const WAIT_MAX_DEADLINE_MS = 360 * DAY_MS
+export const WAIT_MAX_DEADLINE_MS = 365 * DAY_MS
 
 /** When the tick takes it: its deadline, or its expiry without one. */
 export function onceDueAt(automation: Pick<Automation, 'once' | 'createdAt'>): number | null {

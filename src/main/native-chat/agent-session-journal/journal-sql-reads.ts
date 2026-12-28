@@ -92,6 +92,7 @@ export function journalSqlReads(
       return { items, sent }
     },
     turnRanSince: async (openedAt) => (await read({ kind: 'turn-ran-since', openedAt })).ran,
+    usageLimitedWorkflows: async () => (await read({ kind: 'usage-limited-workflows' })).runs,
     latestPersonAcceptedAt: async () => (await read({ kind: 'latest-person-accepted-at' })).at,
     endedTurnCount: async () => (await read({ kind: 'ended-turn-count' })).count,
     sendFingerprints: async () => (await read({ kind: 'send-fingerprints' })).sends,

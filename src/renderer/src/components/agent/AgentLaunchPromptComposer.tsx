@@ -1,10 +1,14 @@
-import { useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { useLayoutEffect, useMemo, useRef, type Ref } from 'react'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { getNativeChatStagedFilePaths } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { stagedInputPaths } from '@/store/native-chat/drafts/native-chat-staged-upload-queue'
-import { uploadLaunchPromptFiles } from './launch-prompt-attachments'
+import {
+  launchPromptFileStaging,
+  launchPromptText,
+  uploadLaunchPromptFiles
+} from './launch-prompt-attachments'
 import { formatNativeChatFileReference } from '../../../../shared/native-chat/input/composer/agent-image-paste'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -53,12 +57,15 @@ export function AgentLaunchPromptComposer({
   entry,
   composerRef,
   disabled,
-  onLaunch
+  onUploadingChange,
+  captureLaunch
 }: {
   entry: AgentPickerEntry
   composerRef: Ref<NativeChatComposerHandle>
   disabled?: boolean
-  onLaunch: (prompt: string) => boolean | void | Promise<boolean>
+  onUploadingChange: (uploading: boolean) => void
+  /** Fixes what the launch runs and where it opens, so an upload cannot change either. */
+  captureLaunch: () => (prompt: string) => boolean | void | Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
   const scopeKey = agentLaunchPromptScopeKey(entry)
@@ -75,7 +82,6 @@ export function AgentLaunchPromptComposer({
       : null
     : ownerEnvironmentId
   const remote = Boolean(runtimeEnvironmentId || host?.kind === 'ssh')
-  const [uploading, setUploading] = useState(false)
   const destination = useMemo(
     () => ({ worktreeId, runtimeEnvironmentId, hostId, agent, scopeKey }),
     [worktreeId, runtimeEnvironmentId, hostId, agent, scopeKey]
@@ -101,11 +107,12 @@ export function AgentLaunchPromptComposer({
               .map(({ name, path }) => `${name}: ${formatNativeChatFileReference(path)}`)
               .join('\n')}`
           : text
-        const launch = ({ text }: { text: string }) => {
-          const result = onLaunch(text)
+        const input = { text: prompt, attachments }
+        const launchCaptured = captureLaunch()
+        const launch = (prepared: typeof input) => {
+          const result = launchCaptured(launchPromptText(prepared))
           return result instanceof Promise ? result : result !== false
         }
-        const input = { text: prompt, attachments }
         if (!remote) {
           return launch(input)
         }
@@ -117,7 +124,7 @@ export function AgentLaunchPromptComposer({
         if (!paths.length) {
           return launch(input)
         }
-        setUploading(true)
+        onUploadingChange(true)
         return uploadLaunchPromptFiles(
           input,
           paths,
@@ -126,21 +133,31 @@ export function AgentLaunchPromptComposer({
           () => active.current === destination
         )
           .then(launch)
-          .finally(() => setUploading(false))
+          .finally(() => onUploadingChange(false))
       },
       optionsSurface: NO_OPTIONS_SURFACE,
       optionSnapshot: [],
       // A launch carries text: an attached image goes by its path, as for agents without image input.
       acceptsImages: false,
+      preserveImageReferences: true,
       ...(worktreeId ? { worktreeId } : {}),
       onError: reportComposerError,
       runtime: runtimeEnvironmentId ? 'remote' : 'local',
       sessionId: scopeKey,
       runtimeEnvironmentId,
       keepDraftUntilAccepted: remote,
-      attachmentStagingScope: runtimeEnvironmentId ? currentDraftScope(scopeKey) : undefined
+      ...launchPromptFileStaging(runtimeEnvironmentId, scopeKey)
     }),
-    [destination, remote, onLaunch, reportComposerError, runtimeEnvironmentId, scopeKey, worktreeId]
+    [
+      destination,
+      remote,
+      captureLaunch,
+      onUploadingChange,
+      reportComposerError,
+      runtimeEnvironmentId,
+      scopeKey,
+      worktreeId
+    ]
   )
   const notices = useMemo(
     (): NativeChatComposerNotice[] =>
@@ -151,7 +168,7 @@ export function AgentLaunchPromptComposer({
     () => ({
       onEmptySubmit: () => {
         const submitted = readNativeChatComposerDraft(scopeKey)
-        if (onLaunch('') !== false) {
+        if (captureLaunch()('') !== false) {
           clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)
         }
       },
@@ -167,7 +184,7 @@ export function AgentLaunchPromptComposer({
             { agent: entry.label }
           )
     }),
-    [entry.agent, entry.label, onLaunch, scopeKey, t]
+    [entry.agent, entry.label, captureLaunch, scopeKey, t]
   )
   return (
     <NativeChatComposer
@@ -177,7 +194,7 @@ export function AgentLaunchPromptComposer({
       draftScopeKey={scopeKey}
       targetPtyId={null}
       agent={entry.agent}
-      canSend={!disabled && !uploading}
+      canSend={!disabled}
       structuredTransport={transport}
       notices={notices}
       launchPrompt={launchPrompt}

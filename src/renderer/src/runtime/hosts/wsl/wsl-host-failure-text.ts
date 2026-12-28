@@ -85,6 +85,18 @@ const DETAIL_COPY: Record<WslHostStatusDetailCode, (values: Values) => string | 
       'sidebar.wslHosts.statusDetails.installLockWaitHolderGone',
       DETAIL.installLockWaitHolderGone
     ),
+  downloadingNode: () =>
+    translate('sidebar.wslHosts.statusDetails.downloadingNode', DETAIL.downloadingNode),
+  downloadingNodeSized: ({ count }) => {
+    const mb = count('mb')
+    return mb === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.downloadingNodeSized',
+          DETAIL.downloadingNodeSized,
+          { mb }
+        )
+  },
   setAsideServerRunning: ({ text, count }) => {
     const distro = text('distro')
     const pid = count('pid')

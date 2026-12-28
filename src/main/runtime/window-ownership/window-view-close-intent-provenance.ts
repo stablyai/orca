@@ -1,14 +1,14 @@
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import {
   pairedTerminalTabCloseIntentKey,
   type PairedTerminalTabCloseIntent
-} from '../../../shared/workspace-layout/terminal-surfaces/paired-terminal-tab-close-intent'
-import type { WorkspaceSessionEntriesPatch } from '../../../shared/workspace-session/workspace-session-entries-patch'
+} from '#shared/workspace-layout/terminal-surfaces/paired-terminal-tab-close-intent'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type CloseIntentField =
   | 'clientHostedBrowserCloseIntentsByEnvironment'

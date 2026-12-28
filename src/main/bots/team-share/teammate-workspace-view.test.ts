@@ -127,8 +127,8 @@ beforeEach(() => {
     })
   )
   vi.spyOn(runtime.parts.chats, 'restoreStructuredAgentSessionTabs').mockResolvedValue(undefined)
-  vi.spyOn(runtime.sessionTabsInventory, 'supportsAuthority').mockReturnValue(false)
-  vi.spyOn(runtime.sessionTabsInventory, 'listAll').mockResolvedValue([
+  vi.spyOn(runtime.parts.tabs.sessionTabsInventory, 'supportsAuthority').mockReturnValue(false)
+  vi.spyOn(runtime.parts.tabs.sessionTabsInventory, 'listAll').mockResolvedValue([
     tabs(HOME, [ALICES_CHAT, OWNERS_CHAT]),
     tabs(WORKER, [OWNERS_WORKSPACE_CHAT]),
     tabs(OWNERS, [])

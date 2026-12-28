@@ -140,6 +140,10 @@ export const BOTS_SHARE_OWNER_VIEW_CAPABILITY = 'bots.share-owner-view.v1' as co
 // older host refuses those calls, so a teammate's Orca shows its connectors read-only there.
 export const BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY = 'bots.share-connector-actions.v1' as const
 
+// Host has `bots.connection.set`: a teammate takes the shared agent off one Linear workspace, GitHub org or
+// Discord server, or puts it back in an org; on an older host a teammate sees no Remove or Add back.
+export const BOTS_SHARE_CONNECTION_SET_CAPABILITY = 'bots.share-connection-set.v1' as const
+
 // Host lets the owner's own paired device act in a teammate's workspace of a shared agent, as the
 // owner's window there does (`teammateView` with `botId` on its auth); an older host refuses that auth.
 export const BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY = 'bots.share-paired-owner-views.v1' as const
@@ -222,6 +226,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SHARE_OWNER_VIEW_CAPABILITY,
   BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY,
   BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY,
+  BOTS_SHARE_CONNECTION_SET_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,

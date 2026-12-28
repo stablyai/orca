@@ -31,6 +31,26 @@ describe('unwrapLocalLinks', () => {
     )
   })
 
+  it('keeps target line and column numbers when shortening matching path labels', () => {
+    expect(unwrapLocalLinks('[/Users/ada/a.ts](/Users/ada/a.ts:42)')).toBe('a.ts:42')
+    expect(unwrapLocalLinks('[/Users/ada/a.ts](/Users/ada/a.ts:42:7)')).toBe('a.ts:42:7')
+    expect(unwrapLocalLinks('[/Users/ada/a.ts:42](/Users/ada/a.ts:42)')).toBe('a.ts:42')
+    expect(unwrapLocalLinks('[C:\\src\\a.ts](C:\\src\\a.ts:42)')).toBe('a.ts:42')
+    expect(unwrapLocalLinks('[C:\\src\\a.ts](file:///c:/src/a.ts:42:7)')).toBe('a.ts:42:7')
+    expect(unwrapLocalLinks('[Read the source](/Users/ada/a.ts:42)')).toBe('Read the source')
+  })
+
+  it('unwraps links whose label holds paired brackets, such as a [slug] route', () => {
+    expect(
+      unwrapLocalLinks(
+        'See [app/blog/[slug]/page.tsx](/Users/ada/site/app/blog/[slug]/page.tsx:42) and [app/[[...sign-in]]/page.tsx](/Users/ada/site/app/[[...sign-in]]/page.tsx).'
+      )
+    ).toBe('See app/blog/[slug]/page.tsx and app/[[...sign-in]]/page.tsx.')
+    expect(unwrapLocalLinks('Open [draft [report](/Users/ada/report.md).')).toBe(
+      'Open [draft report.'
+    )
+  })
+
   it('unwraps Windows file:// URIs whose label repeats the drive path without leaking host paths', () => {
     expect(
       unwrapLocalLinks('Win [C:\\Users\\ada\\notes.txt](file:///C:/Users/ada/notes.txt).')

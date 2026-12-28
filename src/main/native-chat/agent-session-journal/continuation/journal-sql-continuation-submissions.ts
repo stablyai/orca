@@ -1,6 +1,6 @@
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteBindings, SqliteRow } from '../../../sqlite/sqlite-statement'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalContinuationBoundary, JournalContinuationContext } from '../journal-reads'
 
 const PAGE = 256

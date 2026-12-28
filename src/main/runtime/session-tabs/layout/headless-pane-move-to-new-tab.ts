@@ -4,14 +4,14 @@ import { withSelectedTabs } from './headless-tab-group-selection'
 import type {
   RuntimeMobileSessionTabGroup,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { isValidHostTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isValidHostTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import {
   isTerminalLeafMoveRequest,
   type TerminalLeafMoveRequest,
   type TerminalLeafMoveResult
-} from '../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
+} from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import { windowOwns } from '../person/person-workspace-target'
 
 /** Where the client dropped the new tab, in the host's group ids. */

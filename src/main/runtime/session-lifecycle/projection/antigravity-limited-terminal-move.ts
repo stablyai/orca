@@ -1,4 +1,4 @@
-import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeHostRunningSessionsMove } from '#shared/agent-accounts/managed-account-types'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import type { AgyTerminal, LimitedAgyRecovery } from './antigravity-running-pane-move-types'
 

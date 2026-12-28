@@ -3,10 +3,7 @@ import {
   connectorOfferWorkspace,
   OFFER_SOURCES
 } from '../../shared/bots/connectors/bot-connector-offer'
-import {
-  formatBotConnectors,
-  type BotConnectorsView
-} from '../../shared/bots/connectors/bot-connectors-view'
+import { formatBotConnectors } from '../../shared/bots/connectors/bot-connectors-view'
 import { offeredGitHubRepos } from './bot-offer-repos'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -32,7 +29,7 @@ export const BOT_CONNECTORS_HANDLERS: Record<string, CommandHandler> = {
           `${workspace ? '--workspace' : '--repos'} goes with --offer.`
         )
       }
-      const view = await callBots<BotConnectorsView>(client, 'bots.connectors', {
+      const view = await callBots(client, 'bots.connectors', {
         callerSessionId
       })
       printResult(view, json, formatBotConnectors)
@@ -44,16 +41,12 @@ export const BOT_CONNECTORS_HANDLERS: Record<string, CommandHandler> = {
     }
     const repos = offeredGitHubRepos(source, workspace, reposFlag)
     const scopedWorkspace = connectorOfferWorkspace(source, workspace)
-    const result = await callBots<{ offered: boolean; message: string }>(
-      client,
-      'bots.connector.offer',
-      {
-        callerSessionId,
-        source,
-        ...(scopedWorkspace ? { workspace: scopedWorkspace } : {}),
-        ...(repos ? { repos } : {})
-      }
-    )
+    const result = await callBots(client, 'bots.connector.offer', {
+      callerSessionId,
+      source,
+      ...(scopedWorkspace ? { workspace: scopedWorkspace } : {}),
+      ...(repos ? { repos } : {})
+    })
     printResult(result, json, (value) => value.message)
   }
 }

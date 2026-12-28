@@ -527,6 +527,10 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.connect.redeem': { phone: 'execution-host', teammate: 'accountWide' },
   'bots.connect.start': { phone: 'execution-host', teammate: 'accountWide' },
   'bots.connect.wait': { phone: 'execution-host', teammate: 'accountWide' },
+  'bots.connection.set': {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
   'bots.connector.offer': { phone: 'refused', teammate: 'refused' },
   'bots.connectors': { phone: 'refused', teammate: 'refused' },
   'bots.create': { phone: 'execution-host', teammate: 'refused' },
@@ -629,17 +633,29 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.items.set': { phone: 'refused', teammate: 'refused' },
   'bots.items.show': { phone: 'refused', teammate: 'refused' },
   'bots.kickoff.retry': { phone: 'execution-host', teammate: 'refused' },
-  'bots.lark.cancelQr': { phone: 'refused', teammate: 'accountWide' },
-  'bots.lark.checkApproval': { phone: 'refused', teammate: 'accountWide' },
-  'bots.lark.completePairing': { phone: 'refused', teammate: 'accountWide' },
-  'bots.lark.connectManual': { phone: 'refused', teammate: 'accountWide' },
-  'bots.lark.disconnect': { phone: 'refused', teammate: 'accountWide' },
-  'bots.lark.exportDiagnostics': { phone: 'refused', teammate: 'accountWide' },
-  'bots.lark.hearsApps': { phone: 'refused', teammate: 'accountWide' },
+  'bots.lark.cancelQr': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'bots.lark.checkApproval': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'bots.lark.completePairing': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'bots.lark.connectManual': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'bots.lark.disconnect': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'bots.lark.exportDiagnostics': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'bots.lark.hearsApps': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
   'bots.lark.people': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.lark.pollQr': { phone: 'refused', teammate: 'accountWide' },
-  'bots.lark.startQr': { phone: 'refused', teammate: 'accountWide' },
-  'bots.lark.state': { phone: 'refused', teammate: 'accountWide' },
+  'bots.lark.pollQr': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'bots.lark.startQr': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'bots.lark.state': { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
   'bots.linear.members': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
@@ -724,21 +740,52 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.teamShares.add': { phone: 'refused', teammate: 'refused' },
   'bots.teamShares.remove': { phone: 'refused', teammate: 'refused' },
   'bots.teamShares.resend': { phone: 'refused', teammate: 'refused' },
-  'bots.teams.disconnect': { phone: 'refused', teammate: 'accountWide' },
+  'bots.teams.disconnect': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'bots.teams.file': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'bots.teams.linkMe': { phone: 'refused', teammate: 'accountWide' },
+  'bots.teams.name': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'bots.teams.people': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
   'bots.teams.setUp': { phone: 'refused', teammate: 'accountWide' },
-  'bots.teams.state': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.cancelPairing': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.checkPrivacy': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.claimState': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.clearWebhookAndConnect': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.connectToken': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.disconnect': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.exportDiagnostics': { phone: 'refused', teammate: 'accountWide' },
+  'bots.teams.state': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'bots.telegram.cancelPairing': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'bots.telegram.checkPrivacy': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'bots.telegram.claimState': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'bots.telegram.clearWebhookAndConnect': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'bots.telegram.connectToken': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'bots.telegram.disconnect': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'bots.telegram.exportDiagnostics': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
   'bots.telegram.people': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.telegram.pollPairing': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.retry': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.startPairing': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.state': { phone: 'refused', teammate: 'accountWide' },
+  'bots.telegram.pollPairing': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'bots.telegram.retry': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'bots.telegram.startPairing': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'bots.telegram.state': { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
   'bots.templates.suggest': { phone: 'refused', teammate: 'refused' },
   'bots.tidyUp.get': { phone: 'execution-host', teammate: 'refused' },
   'bots.tidyUp.now': { phone: 'execution-host', teammate: 'refused' },
@@ -2695,6 +2742,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   },
   'terminal.stop': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
   'terminal.stopExact': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'terminal.submitInput': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
   'terminal.subscribe': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }

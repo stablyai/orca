@@ -8,7 +8,7 @@ import {
   readJournalLegacyFailure,
   type JournalLegacyFailureRecord
 } from './journal-legacy-source'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** A converted chat with no revision to compare whose original moved; compared in the background. */
 export const JOURNAL_LEGACY_COMPARE = 'journal.legacy-compare:'

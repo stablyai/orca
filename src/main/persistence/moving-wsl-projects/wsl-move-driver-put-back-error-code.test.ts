@@ -1,7 +1,7 @@
 // A run put back after it reached the host keeps the code of the error that put it back.
 import { describe, expect, it, vi } from 'vitest'
 import type { WslMoveDriverDeps } from './execution/wsl-move-driver-ports'
-import type { WslMoveResult } from '../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 
 const CUTOVER = { migrationId: 'move-1', startedAt: 0, manifestSha256: 'sha', phase: 'prepared' }
 const MOVED: WslMoveResult = {
@@ -15,7 +15,7 @@ vi.mock('./execution/wsl-move-driver-plan', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   prepareWslMove: async () => ({
     host: { environmentId: 'env-1', name: 'Ubuntu', catalog: {} },
-    plan: { distro: 'Ubuntu', mappedDrives: [], refused: [] },
+    plan: { distro: 'Ubuntu', mappedDrives: [], heldByHost: [], refused: [] },
     exported: {},
     scope: { workspaceIds: [], workspaceKeys: new Set() },
     blockers: []

@@ -1,7 +1,7 @@
 import {
   AgentSessionRefusalError,
   refuseUnclassified
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { getOrcadStopTerminalAdmission } from '../../../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import { TERMINAL_UPDATE_ADMISSION_CLOSED_MESSAGE } from '../../../runtime/terminal/stop/terminal-update-admission'
 import { quitKeepsStructuredAgent } from './structured-agent-session-quit-keeps-agent'

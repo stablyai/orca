@@ -1,7 +1,7 @@
 import {
   currentUnsavedText,
   lastViewUnsavedFiles
-} from '@/components/editor/save/flush/removal-unsaved-editor-files'
+} from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
 import { windowAcknowledgedSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import { isSameUnsavedText } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import {
