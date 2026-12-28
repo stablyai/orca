@@ -8186,8 +8186,8 @@
       "deleteDetailNoPath": "Klasörü, ruhu ve belleğiyle birlikte {{host}} üzerinde kalır.",
       "backToAgent": "Ajan ve model bölümüne dön",
       "useChatDefaults": "Sohbet varsayılanlarını kullan",
-      "declineName": "İsteği reddet: {{name}}",
-      "reviewName": "İsteği incele: {{name}}",
+      "declineName": "{{name}} isteğini reddet",
+      "reviewName": "{{name}} isteğini incele",
       "removeConfirmTitle": "{{name}} kaldırılsın mı?",
       "removeConfirmMessage": "{{name}} artık {{botName}} botuna istekte bulunamaz.",
       "active": "Etkin",
@@ -9394,7 +9394,7 @@
       "signInHeld": "{{agent}} tarafından tutulur",
       "wontStart": "Başlamaz",
       "keyMissing": "Kayıtlı anahtar eksik",
-      "unconfirmed": "Doğrulanmadı",
+      "unconfirmed": "Onaylanmadı",
       "checkAgain": "Yeniden kontrol et",
       "uses": "Kullanır",
       "address": "Adres",
@@ -9508,11 +9508,11 @@
       "agents": "{{n}} ajanı çalışmaya devam eder ve bot için çalışır.",
       "newBot": "Yeni bot…",
       "newBotNote": "Bu çalışma alanı için bir tane kur",
-      "hasIt": "Şu anda onda",
+      "hasIt": "Artık onda",
       "goal": "Bununla ne yapmalı?",
       "optional": "(isteğe bağlı)",
       "goalPlaceholder": "ör. cumaya kadar merge edilmesini sağla",
-      "moveNote": "Bu çalışma alanı şu anda {{owner}} botunda. Devretmek, onu ajanlarıyla birlikte {{bot}} botuna taşır.",
+      "moveNote": "Bu çalışma alanı artık {{owner}} botunda. Devretmek, onu ajanlarıyla birlikte {{bot}} botuna taşır.",
       "moveTo": "{{bot}} botuna taşı",
       "handOver": "Devret",
       "newBotOrigin": "{{name}} çalışma alanından. Oluşturduğunuzda çalışma alanını devralır.",
@@ -10122,7 +10122,7 @@
       "reachedTitle": "Kullanım sınırına ulaşıldı",
       "resetsDetail": "Sıfırlanma: {{time}}",
       "continues": "Devam edecek: {{time}}",
-      "hitLimit": "Kullanım sınırına ulaşıldı · sıfırlanma: {{time}}"
+      "hitLimit": "Limite ulaşıldı · sıfırlanma: {{time}}"
     },
     "upcoming": {
       "needsSignIn": "Oturum açılması gerekiyor"
