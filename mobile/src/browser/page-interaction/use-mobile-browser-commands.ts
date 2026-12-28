@@ -80,7 +80,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     }
   }, [])
 
-  // Resolves false only when the page definitely never got the press.
+  // Resolves false only when the page definitely never got the press; a timed-out tap may have landed.
   const clickPage = useCallback(
     async (point: BrowserPoint, button: 'left' | 'right'): Promise<boolean> => {
       const base = pageParams()

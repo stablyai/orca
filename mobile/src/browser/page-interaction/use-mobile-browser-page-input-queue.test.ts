@@ -10,20 +10,23 @@ it.each([
   {
     name: 'keeps text typed behind a tap that may have landed when an earlier send fails',
     firstTapLands: true,
+    typingLostCalls: 0,
     settled: [false, false, true, true, true, true],
     fields: { a: '', b: 'only B', c: 'only C' }
   },
   {
     name: 'drops text and keys behind a tap that missed after an earlier send fails, up to the next tap',
     firstTapLands: false,
+    typingLostCalls: 1,
     settled: [false, false, false, false, true, true],
     fields: { a: '', b: '', c: 'only C' }
   }
-])('$name', async ({ firstTapLands, settled, fields: expectedFields }) => {
+])('$name', async ({ firstTapLands, typingLostCalls, settled, fields: expectedFields }) => {
   const firstSend = Promise.withResolvers<boolean>()
   const fields = { a: '', b: '', c: '' }
   let target: keyof typeof fields = 'a'
   const submitted: string[] = []
+  let typingLost = 0
   let pageInput!: MobileBrowserPageInput
   let root!: ReactTestRenderer
 
@@ -48,18 +51,20 @@ it.each([
   await act(async () => {
     root = create(createElement(Queue))
   })
+  pageInput.onTypingLost(() => {
+    typingLost += 1
+  })
+  const firstTap = {
+    run: async () => {
+      target = firstTapLands ? 'b' : target
+      return firstTapLands
+    }
+  }
   try {
     const results = [
       pageInput.queue([{ text: 'first' }]),
       pageInput.queue([{ text: 'still A' }]),
-      pageInput.queue([
-        {
-          run: async () => {
-            target = firstTapLands ? 'b' : target
-            return firstTapLands
-          }
-        }
-      ]),
+      pageInput.queue([firstTap]),
       pageInput.queue([{ text: 'only B' }, { key: 'Enter' }]),
       pageInput.queue([
         {
@@ -76,6 +81,11 @@ it.each([
     expect(await Promise.all(results)).toEqual(settled)
     expect(fields).toEqual(expectedFields)
     expect(submitted).toEqual(firstTapLands ? ['b'] : [])
+    // The tap on C gave later typing a field.
+    expect(typingLost).toBe(0)
+
+    await pageInput.queue([{ text: 'first' }, firstTap])
+    expect(typingLost).toBe(typingLostCalls)
   } finally {
     await act(async () => {
       root.unmount()

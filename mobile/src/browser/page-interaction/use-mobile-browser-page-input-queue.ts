@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 
 /** One thing the user does to the page: type text, press a key, or (any other command) tap.
- *  A command resolves false only when it definitely never reached the page. */
+ *  A command resolves false to keep lost typing dropped: a tap that never reached the page, or a
+ *  navigation that wasn't confirmed. */
 export type PageInputStep = { text: string } | { key: string } | { run: () => Promise<unknown> }
 type QueuedPageInput = PageInputStep & { settle: (delivered: boolean) => void }
 
@@ -10,12 +11,21 @@ export type MobileBrowserPageInput = {
   queue: (steps: readonly PageInputStep[]) => Promise<boolean>
   /** Called as a tap or navigation is queued, since each may move the page's focus to another field. */
   onFocusMove: (listener: () => void) => () => void
+  /** Called when typing didn't reach the page and no tap or navigation gave later typing a new field. */
+  onTypingLost: (listener: () => void) => () => void
 }
 
 type PageInputSenders = {
   sendText: (text: string) => Promise<boolean>
   sendKeypress: (key: string) => Promise<boolean>
   mountedRef: { current: boolean }
+}
+
+function subscribe(listeners: Set<() => void>, listener: () => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
 }
 
 /**
@@ -32,6 +42,7 @@ export function useMobileBrowserPageInputQueue({
     pumping: false
   })
   const focusListenersRef = useRef(new Set<() => void>())
+  const typingLostListenersRef = useRef(new Set<() => void>())
   const sendersRef = useRef({ sendText, sendKeypress })
   useEffect(() => {
     sendersRef.current = { sendText, sendKeypress }
@@ -65,6 +76,12 @@ export function useMobileBrowserPageInputQueue({
         // Later typing no longer matches the page until a tap or navigation may have moved its focus.
         while (typingLost && queue.steps[0] && !('run' in queue.steps[0])) {
           queue.steps.shift()?.settle(false)
+        }
+        // A tap or navigation still queued decides whether later typing has a field to go to.
+        if (typingLost && queue.steps.length === 0) {
+          for (const listener of typingLostListenersRef.current) {
+            listener()
+          }
         }
       }
     } finally {
@@ -106,12 +123,8 @@ export function useMobileBrowserPageInputQueue({
   return useMemo(
     () => ({
       queue: queuePageInput,
-      onFocusMove: (listener: () => void) => {
-        focusListenersRef.current.add(listener)
-        return () => {
-          focusListenersRef.current.delete(listener)
-        }
-      }
+      onFocusMove: (listener: () => void) => subscribe(focusListenersRef.current, listener),
+      onTypingLost: (listener: () => void) => subscribe(typingLostListenersRef.current, listener)
     }),
     [queuePageInput]
   )
