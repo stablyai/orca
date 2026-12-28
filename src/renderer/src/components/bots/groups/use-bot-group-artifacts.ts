@@ -1,16 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { botGroupRoomConcerned } from '#shared/bots/core/bot-change-scope'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
-import { botGroupRoomTimeline } from '#shared/bots/groups/bot-group-room-order'
-import {
-  readBotGroupTranscript,
-  type BotGroupTranscript
-} from '#shared/bots/groups/bot-group-transcript'
 import { callBotRpc } from '@/lib/bot-hosts'
-import { botErrorMessage } from '../core/bot-presentation'
-import { groupRoomArtifacts, type GroupArtifact } from './bot-group-artifacts'
-
-type Page = { roomId: string; before?: number }
-const PAGES_PER_BATCH = 3
+import { onBotsChanged } from '@/lib/bots-changed-window-event'
+import { createGroupArtifactHistory, type GroupArtifactHistory } from './bot-group-artifact-history'
 
 /** Read the other rooms' recent replies while open. Older pages are opt-in, newest page of each room first. */
 export function useGroupArtifactHistory(
@@ -20,72 +13,45 @@ export function useGroupArtifactHistory(
   before?: number
 ) {
   const { hostId, id: groupId } = group
-  const [queue, setQueue] = useState<Page[]>(() => {
-    const others = [group.id, ...(group.threads ?? []).map((thread) => thread.id)].filter(
-      (id) => id !== roomId
-    )
-    return [...others.map((id) => ({ roomId: id })), ...(before ? [{ roomId, before }] : [])]
+  const [history, setHistory] = useState<GroupArtifactHistory>({
+    files: [],
+    error: null,
+    loading: true,
+    hasMore: false
   })
-  const [remaining, setRemaining] = useState(() =>
-    Math.min(PAGES_PER_BATCH, queue.filter((page) => !page.before).length)
-  )
-  const [files, setFiles] = useState<GroupArtifact[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const reader = useRef<ReturnType<typeof createGroupArtifactHistory> | null>(null)
   const preview = useRef<AbortController | null>(null)
-  useEffect(() => () => preview.current?.abort(), [open])
+  const createReader = useEffectEvent((signal: AbortSignal) => {
+    const next = createGroupArtifactHistory(group, roomId, before, signal, setHistory)
+    next.addRooms(group, true)
+    return next
+  })
   useEffect(() => {
-    const next = queue[0]
-    if (!open || !next || !remaining) {
+    if (!open) {
       return
     }
-    const threadId = next.roomId === groupId ? undefined : next.roomId
     const controller = new AbortController()
-    const { signal } = controller
-    void readBotGroupTranscript(
-      (query) =>
-        callBotRpc<BotGroupTranscript>(
-          { hostId },
-          'bots.groups.read',
-          { groupId, threadId, ...query },
-          { signal, abortableLocal: true }
-        ),
-      null,
-      next.before,
-      () => !signal.aborted
+    const next = createReader(controller.signal)
+    reader.current = next
+    const stop = onBotsChanged(
+      (_host, scope) => {
+        if (botGroupRoomConcerned(scope, groupId)) {
+          next.refresh()
+        }
+      },
+      hostId,
+      { kinds: ['groups'] }
     )
-      .then((page) => {
-        if (signal.aborted) {
-          return
-        }
-        const rows = botGroupRoomTimeline(page.messages, page.replies, page.hasEarlier)
-        const found = groupRoomArtifacts(groupId, next.roomId, rows)
-        if (page.group.revision !== group.revision) {
-          for (const file of found) {
-            file.canPreview = false
-          }
-        }
-        const more = queue.slice(1)
-        const earlier = page.messages[0]?.sequence
-        if (page.hasEarlier && earlier && (next.before === undefined || earlier < next.before)) {
-          more.push({ roomId: next.roomId, before: earlier })
-        }
-        setQueue(more)
-        setFiles((prev) => prev.concat(found))
-        setRemaining(remaining - 1)
-      })
-      .catch((reason: unknown) => {
-        if (!signal.aborted) {
-          setError(botErrorMessage(reason))
-          setRemaining(0)
-        }
-      })
-    return () => controller.abort()
-  }, [groupId, group.revision, hostId, queue, remaining, open])
+    return () => {
+      stop()
+      controller.abort()
+      preview.current?.abort()
+      reader.current = null
+    }
+  }, [groupId, hostId, roomId, open])
+  useEffect(() => reader.current?.addRooms(group), [group])
   return {
-    files,
-    error,
-    loading: remaining > 0,
-    hasMore: queue.length > 0,
+    ...history,
     // Removing a member revokes its turns and bumps the revision in the same transaction.
     async previewFile(show: () => void, reveal: () => void) {
       preview.current?.abort()
@@ -111,8 +77,7 @@ export function useGroupArtifactHistory(
       }
     },
     loadMore() {
-      setError(null)
-      setRemaining(Math.min(PAGES_PER_BATCH, queue.length))
+      reader.current?.loadMore()
     }
   }
 }

@@ -111,6 +111,35 @@ function turnFiles(turn: BotGroupTurn, rows: readonly AgentJournalRenderItem[]):
   return files
 }
 
+function collect(source: Source, links: FileLink[], canPreview: boolean): GroupArtifact[] {
+  const result: GroupArtifact[] = []
+  for (const { path, href } of links) {
+    if (basename(path) && !/^[\\/]{2}|(?:^|[\\/])\.{0,2}$/.test(path)) {
+      result.push({ ...source, path, kind: kindOf(path), href, canPreview })
+    }
+  }
+  return result
+}
+
+export function groupTurnArtifacts(
+  roomId: string,
+  createdAt: number,
+  turn: BotGroupTurn,
+  rows: readonly AgentJournalRenderItem[]
+): GroupArtifact[] {
+  return collect(
+    {
+      roomId,
+      botId: turn.botId,
+      botName: turn.botName,
+      time: turn.endedAt ?? createdAt,
+      messageId: turn.operationId
+    },
+    turnFiles(turn, rows),
+    !turn.revoked
+  )
+}
+
 /** Only the files bots shared in this room. Never infer output from a tool's input or list a bot's folder. */
 export function groupRoomArtifacts(
   groupId: string,
@@ -119,13 +148,6 @@ export function groupRoomArtifacts(
   sessions?: ReadonlyMap<string, Pick<BotGroupSession, 'groupTurnItems'>>
 ): GroupArtifact[] {
   const result: GroupArtifact[] = []
-  function collect(source: Source, links: FileLink[], canPreview: boolean) {
-    for (const { path, href } of links) {
-      if (basename(path) && !/^[\\/]{2}|(?:^|[\\/])\.{0,2}$/.test(path)) {
-        result.push({ ...source, path, kind: kindOf(path), href, canPreview })
-      }
-    }
-  }
   for (const message of messages) {
     if (message.groupId !== groupId || (message.threadId ?? groupId) !== roomId) {
       continue
@@ -138,31 +160,23 @@ export function groupRoomArtifacts(
       if (openerKeepsTurn || turn.error !== undefined) {
         continue
       }
-      collect(
-        {
-          roomId,
-          botId: turn.botId,
-          botName: turn.botName,
-          time: turn.endedAt ?? message.createdAt,
-          messageId: turn.operationId
-        },
-        turnFiles(turn, journalItems),
-        !turn.revoked
-      )
+      result.push(...groupTurnArtifacts(roomId, message.createdAt, turn, journalItems))
     }
     for (const ask of message.remoteAsks ?? []) {
       if (ask.reply?.kind === 'answer') {
         // A mailed answer carries text only. Its paths belong to a different computer.
-        collect(
-          {
-            roomId,
-            botId: botGroupRemoteKey(ask),
-            botName: ask.name,
-            messageId: message.id,
-            time: message.createdAt
-          },
-          replyFiles(ask.reply.text),
-          false
+        result.push(
+          ...collect(
+            {
+              roomId,
+              botId: botGroupRemoteKey(ask),
+              botName: ask.name,
+              messageId: message.id,
+              time: message.createdAt
+            },
+            replyFiles(ask.reply.text),
+            false
+          )
         )
       }
     }
