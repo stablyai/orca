@@ -49,6 +49,11 @@ const ARMS = {
   b324: { slot: 'v324', node: true },
   a325: { slot: 'v325', node: true },
   b325: { slot: 'v325', node: true },
+  // The before/after run of the fix (lab/stuck/FIX-RULE.md).
+  beforeA: { slot: 'before', node: true },
+  beforeB: { slot: 'before', node: true },
+  afterA: { slot: 'after', node: true },
+  afterB: { slot: 'after', node: true },
   // The cause run (lab/stuck/RULE.md): one build of v1.4.325, one thing changed in each.
   plain: { slot: 'v325', node: true },
   helper: { slot: 'v325', node: true, env: { ORCA_DARWIN_PROCESS_QUERY_BIN: join(W, 'orca-process-query') } },
@@ -539,7 +544,7 @@ const waitTurns = async (x, want, seconds = 120) => {
 }
 const bootChat = async (v) => {
   const bin = join(root, v, 'bin'),
-    L = [join(W, 'slots/bun/runtimes'), join(W, 'slots/v325/runtimes')].find(existsSync)
+    L = [join(W, 'slots/bun/runtimes'), join(W, 'slots/v325/runtimes'), join(W, 'slots/before/runtimes')].find(existsSync)
   mkdirSync(bin, { recursive: true })
   // The same Node runs the stand-in agent beside every server.
   const node = join(L, readdirSync(L).find((d) => d.startsWith('node-')), 'bin/node')
@@ -855,6 +860,11 @@ for (; r < total && !code && Date.now() < stopAt; r++) {
     }
   }
   await reap()
+  if (kind.startsWith('make')) {
+    // The process reader must end with its server.
+    const left = execFileSync('/bin/ps', ['-axo', 'pid=,ppid=,args='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes('/bin/orca-process-query'))
+    put({ r, op: 'leftover', v: 'all', left })
+  }
   console.log('round', r, kind, 'took', Math.round((Date.now() - began) / 1000), 's')
   if (process.env.TRIAL && r < PLAN.length && readFileSync(OUT, 'utf8').includes('"err":')) {
     console.log('TRIAL STOPPED: an operation failed in the first rounds')

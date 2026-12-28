@@ -1,0 +1,121 @@
+# SCRATCH, never merged: before/after run of the fix for failed chat starts on Mac hosts. Rule: lab/stuck/FIX-RULE.md
+name: scratch failed chat start fix
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-measure2]
+    paths: [.github/workflows/scratch-bun-mac-stuck5.yml]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  turn-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/perf }
+      - run: bash lab/perf/turn.sh
+        env: { GH_TOKEN: '${{ github.token }}', NEED: '2' }
+  build:
+    needs: turn-build
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        side: [{ name: before, sha: 6bedc875a298acc19541e2dcfda8017ed869e235 }, { name: after, sha: 6e424de1b99fce5b8fb9648e98a646dc5f7592b9 }]
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: '${{ matrix.side.sha }}' }
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, path: lab-src, sparse-checkout: lab/stuck }
+      - name: Add the log lines
+        run: |
+          set -euo pipefail
+          mv lab-src/lab/stuck/notes.py "$RUNNER_TEMP/notes.py"; rm -rf lab-src
+          python3 -I "$RUNNER_TEMP/notes.py" . reads
+      - uses: ./.github/actions/install-node-dependencies
+        with: { cache-pnpm-store: 'false' }
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build the Node server and the helper
+        run: |
+          set -euo pipefail
+          T=$(node -p '`darwin-${process.arch}`'); (cd native && rustup toolchain install)
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/native-build/build-orca-sidecar.mjs
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$T" --host-compiler
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=$T
+          pnpm build:orcad-template --targets "$T"
+          O=$PWD/lab-out; mkdir "$O"
+          node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$T" --expected-runtime node --out-dir "$O"
+          cd "$O"; shasum -a 256 *.tar.gz | tee SHA256; tar tzf *.tar.gz | grep -c orca-process-query || true
+      - uses: actions/upload-artifact@v7
+        with: { name: 'fix-${{ matrix.side.name }}-${{ runner.arch }}', path: lab-out, retention-days: 30 }
+  turn-arm:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/perf }
+      - run: bash lab/perf/turn.sh 0
+        env: { GH_TOKEN: '${{ github.token }}', NEED: '2' }
+  arm:
+    needs: turn-arm
+    strategy: { fail-fast: false, matrix: { n: [1, 2] } }
+    runs-on: macos-15
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with: { name: fix-before-ARM64, path: '${{ runner.temp }}/before' }
+      - uses: actions/download-artifact@v8
+        with: { name: fix-after-ARM64, path: '${{ runner.temp }}/after' }
+      - name: Rounds
+        env: { STOP_AFTER_MIN: '120', JOB_N: 'arm-${{ matrix.n }}', VS: before after }
+        run: |
+          set -euo pipefail
+          mkdir -p ~/lab; mv "$RUNNER_TEMP/before" "$RUNNER_TEMP/after" ~/lab/; bash lab/stuck/slots.sh "$HOME/lab"; sw_vers
+          [ "$(find ~/lab/slots/before -name orca-process-query | wc -l)" -eq 0 ]; [ "$(find ~/lab/slots/after -name orca-process-query -perm -u+x | wc -l)" -eq 1 ]
+          cd ~/lab && node perf.mjs make:60,makeload:60 result.jsonl beforeA,beforeB,afterA,afterB
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'fix-arm-${{ matrix.n }}', path: ~/lab/result.jsonl, retention-days: 30 }
+  turn-intel:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/perf }
+      - run: bash lab/perf/turn.sh 120
+        env: { GH_TOKEN: '${{ github.token }}', NEED: '2' }
+  intel:
+    needs: turn-intel
+    strategy: { fail-fast: false, matrix: { n: [1, 2] } }
+    runs-on: macos-15-intel
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with: { name: fix-before-X64, path: '${{ runner.temp }}/before' }
+      - uses: actions/download-artifact@v8
+        with: { name: fix-after-X64, path: '${{ runner.temp }}/after' }
+      - name: Rounds
+        env: { STOP_AFTER_MIN: '120', JOB_N: 'intel-${{ matrix.n }}', VS: before after }
+        run: |
+          set -euo pipefail
+          mkdir -p ~/lab; mv "$RUNNER_TEMP/before" "$RUNNER_TEMP/after" ~/lab/; bash lab/stuck/slots.sh "$HOME/lab"; sw_vers
+          [ "$(find ~/lab/slots/before -name orca-process-query | wc -l)" -eq 0 ]; [ "$(find ~/lab/slots/after -name orca-process-query -perm -u+x | wc -l)" -eq 1 ]
+          cd ~/lab && node perf.mjs make:60,makeload:60 result.jsonl beforeA,beforeB,afterA,afterB
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'fix-intel-${{ matrix.n }}', path: ~/lab/result.jsonl, retention-days: 30 }
