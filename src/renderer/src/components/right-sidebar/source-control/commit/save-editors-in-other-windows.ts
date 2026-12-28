@@ -5,14 +5,15 @@ import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-cli
 import { joinGitFilePath, joinPath } from '@/lib/path'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { getLocalWindowsWslPathIdentity } from '#shared/file-access/wsl-path-aliases'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { errorMessage } from '#shared/errors/error-message'
-import type { GitPathMutationEditorScope } from './git-path-mutation-editor-hold'
+import type { StageEditorScope } from './git-path-mutation-editor-hold'
 
 type SaveRequest = {
   kind: 'save'
   id: string
-  windowKeys: readonly string[]
-  scope: GitPathMutationEditorScope
+  windowKey: string
+  scope: StageEditorScope
   paths: readonly string[]
 }
 type SaveAnswer = { kind: 'answer'; id: string; windowKey: string; error?: string }
@@ -21,39 +22,54 @@ const CHANNEL_NAME = 'orca:save-editors-before-stage'
 /** Long enough for a write over SSH; only a window that hangs or closes never answers. */
 const ANSWER_TIMEOUT_MS = 30_000
 
-/** Open windows with a tab at one of these paths; each compares the file's host itself. */
-async function otherWindowsShowing(
-  { worktreePath }: GitPathMutationEditorScope,
+/** The staged paths each open window shows in a tab, on the host they are staged on. */
+async function pathsShownInOtherWindows(
+  { worktreePath, runtimeEnvironmentId, hostId }: StageEditorScope,
   paths: readonly string[]
-): Promise<Set<string>> {
+): Promise<Map<string, string[]>> {
+  const environmentHostId = runtimeEnvironmentId && toRuntimeExecutionHostId(runtimeEnvironmentId)
+  const windowsByPathKey = new Map<string, Set<string>>()
   // Not only tabs main calls dirty: it hears of the last keystrokes late.
-  const tabs = ((await window.api.ownership?.listOtherWindowTabs?.()) ?? []).flatMap(
-    ({ isWindowOpen, windowKey, filePath }) =>
-      isWindowOpen && filePath ? [{ windowKey, pathKey: pathKeyOf(filePath) }] : []
-  )
-  if (tabs.length === 0) {
-    return new Set()
+  for (const tab of (await window.api.ownership?.listOtherWindowTabs?.()) ?? []) {
+    const isOnAnotherHost =
+      hostId && tab.fileHostId && ![hostId, environmentHostId].includes(tab.fileHostId)
+    if (tab.isWindowOpen && tab.filePath && !isOnAnotherHost) {
+      const pathKey = pathKeyOf(tab.filePath)
+      const windowKeys = windowsByPathKey.get(pathKey) ?? new Set()
+      windowsByPathKey.set(pathKey, windowKeys.add(tab.windowKey))
+    }
   }
-  const stagedKeys = new Set(
-    paths.flatMap((path) => [
-      pathKeyOf(joinGitFilePath(worktreePath, path)),
-      pathKeyOf(joinPath(worktreePath, path))
-    ])
-  )
-  return new Set(tabs.filter((tab) => stagedKeys.has(tab.pathKey)).map((tab) => tab.windowKey))
+  const pathsByWindow = new Map<string, string[]>()
+  if (windowsByPathKey.size === 0) {
+    return pathsByWindow
+  }
+  for (const path of paths) {
+    const windowKeys = new Set(
+      [joinGitFilePath(worktreePath, path), joinPath(worktreePath, path)].flatMap((filePath) => [
+        ...(windowsByPathKey.get(pathKeyOf(filePath)) ?? [])
+      ])
+    )
+    for (const windowKey of windowKeys) {
+      const shownPaths = pathsByWindow.get(windowKey) ?? []
+      shownPaths.push(path)
+      pathsByWindow.set(windowKey, shownPaths)
+    }
+  }
+  return pathsByWindow
 }
 
 const pathKeyOf = (path: string): string => getLocalWindowsWslPathIdentity(path).aliasComparisonPath
 
 /** Resolves once every other window that shows these files has saved; rejects if one could not. */
 export async function saveEditorsInOtherWindows(
-  scope: GitPathMutationEditorScope,
+  scope: StageEditorScope,
   paths: readonly string[]
 ): Promise<void> {
-  const waitingFor = await otherWindowsShowing(scope, paths)
-  if (waitingFor.size === 0) {
+  const pathsByWindow = await pathsShownInOtherWindows(scope, paths)
+  if (pathsByWindow.size === 0) {
     return
   }
+  const waitingFor = new Set(pathsByWindow.keys())
   const id = createNonSecureContextUuid()
   const channel = new BroadcastChannel(CHANNEL_NAME)
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -70,8 +86,10 @@ export async function saveEditorsInOtherWindows(
           resolve()
         }
       }
-      const request: SaveRequest = { kind: 'save', id, windowKeys: [...waitingFor], scope, paths }
-      channel.postMessage(request)
+      for (const [windowKey, shownPaths] of pathsByWindow) {
+        const request: SaveRequest = { kind: 'save', id, windowKey, scope, paths: shownPaths }
+        channel.postMessage(request)
+      }
     })
   } finally {
     clearTimeout(timer)
@@ -84,7 +102,7 @@ export function installStageSavesForOtherWindows(unsubs: (() => void)[]): void {
   const channel = new BroadcastChannel(CHANNEL_NAME)
   channel.onmessage = async ({ data }: MessageEvent<SaveRequest | SaveAnswer>) => {
     const windowKey = currentWindowKey()
-    if (data.kind !== 'save' || !data.windowKeys.includes(windowKey)) {
+    if (data.kind !== 'save' || data.windowKey !== windowKey) {
       return
     }
     const answer: SaveAnswer = { kind: 'answer', id: data.id, windowKey }

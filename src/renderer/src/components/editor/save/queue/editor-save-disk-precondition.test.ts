@@ -175,29 +175,41 @@ describe('editor saves guarded by the disk precondition', () => {
     Object.assign(window.api, {
       ownership: {
         listOtherWindowTabs: async () => [
-          { windowKey: 'main', isWindowOpen: false, filePath: PATH },
-          { windowKey: 'tab-2', isWindowOpen: true, filePath: '/repo/unrelated.ts' },
-          { windowKey: 'tab-1', isWindowOpen: true, filePath: PATH }
+          { windowKey: 'main', isWindowOpen: false, filePath: PATH, fileHostId: 'local' },
+          { windowKey: 'tab-3', isWindowOpen: true, filePath: PATH, fileHostId: 'ssh:box' },
+          {
+            windowKey: 'tab-2',
+            isWindowOpen: true,
+            filePath: '/repo/other.ts',
+            fileHostId: 'local'
+          },
+          { windowKey: 'tab-1', isWindowOpen: true, filePath: PATH, fileHostId: 'local' }
         ]
       }
     })
     const store = createEditorStore()
     storeRef.current = store
     store.setState({
-      gitStatusByWorktree: { 'wt-1': [{ path: 'file.ts', status: 'modified', area: 'unstaged' }] }
+      worktreesByRepo: { repo: [makeWorktree({ id: 'wt-1', repoId: 'repo', hostId: 'local' })] },
+      gitStatusByWorktree: {
+        'wt-1': ['file.ts', 'other.ts'].map((path) => ({
+          path,
+          status: 'modified',
+          area: 'unstaged'
+        }))
+      }
     })
+    const asked: string[] = []
     const otherWindow = new BroadcastChannel('orca:save-editors-before-stage')
-    otherWindow.onmessage = ({ data: { id, paths, windowKeys } }) =>
-      otherWindow.postMessage({
-        kind: 'answer',
-        id,
-        windowKey: 'tab-1',
-        error: `${windowKeys} cannot save ${paths}`
-      })
+    otherWindow.onmessage = ({ data: { id, windowKey, scope, paths } }) => {
+      asked.push(`${windowKey} saves ${paths} on ${scope.hostId}`)
+      if (asked.length === 2) {
+        otherWindow.postMessage({ kind: 'answer', id, windowKey, error: 'cannot save' })
+      }
+    }
     try {
-      await expect(saveEditorsBeforeStage(STAGE_SCOPE, 'all')).rejects.toThrow(
-        /^tab-1 cannot save file.ts$/
-      )
+      await expect(saveEditorsBeforeStage(STAGE_SCOPE, 'all')).rejects.toThrow('cannot save')
+      expect(asked).toEqual(['tab-1 saves file.ts on local', 'tab-2 saves other.ts on local'])
     } finally {
       otherWindow.close()
     }

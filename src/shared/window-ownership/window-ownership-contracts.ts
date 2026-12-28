@@ -268,7 +268,7 @@ export type WindowMoveAction =
 /** Cross-window tab overview entry for Cmd+J: a tab of a split workspace drawn by another window. */
 export type OtherWindowTabOverview = {
   readonly windowKey: string
-  /** Set by the window process. Tabs no window claims name the main window even while it is closed. */
+  /** Set by the window process; false once its renderer crashed. Tabs no window claims name the main window even while it is closed. */
   readonly isWindowOpen?: boolean
   readonly hostId: ExecutionHostId
   readonly workspaceKey: string
@@ -279,6 +279,8 @@ export type OtherWindowTabOverview = {
   readonly title: string
   readonly secondaryText?: string
   readonly filePath?: string
+  /** The host of `filePath`; absent when unknown. */
+  readonly fileHostId?: ExecutionHostId
   readonly url?: string
   readonly faviconUrl?: string | null
   readonly pageId?: string

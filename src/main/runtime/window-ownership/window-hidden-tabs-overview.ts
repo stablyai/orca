@@ -23,6 +23,7 @@ import type {
   LayoutTab,
   WorkspaceLayout
 } from '../../../shared/workspace-layout/workspace-layout-model'
+import { shownFileExecutionHostId } from '#shared/workspace-layout/editor-tabs/workspace-layout-tab-host'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { fileBaseName } from '../files/file-paths'
@@ -33,11 +34,13 @@ function resolveTabTitle(
   tab: LayoutTab,
   workspace: WorkspaceLayout,
   workspaceKey: string,
-  partition: LoadedWorkspaceLayoutRead
+  partition: LoadedWorkspaceLayoutRead,
+  hostId: ExecutionHostId
 ): {
   title: string
   secondaryText?: string
   filePath?: string
+  fileHostId?: ExecutionHostId
   url?: string
   faviconUrl?: string | null
   pageId?: string
@@ -78,7 +81,10 @@ function resolveTabTitle(
   const file = editorTabFile(workspace, tab.entityId)
   const relativePath = file?.relativePath || file?.filePath
   // A diff tab has no file record, only a view.
-  const filePath = file?.filePath ?? workspace.editorViews?.[tab.id]?.file.filePath
+  const viewFile = workspace.editorViews?.[tab.id]?.file
+  const filePath = file?.filePath ?? viewFile?.filePath
+  const shownFile = viewFile ?? file
+  const fileHostId = shownFile && shownFileExecutionHostId(shownFile, workspaceKey, hostId)
   const title =
     custom ||
     factLabel ||
@@ -86,7 +92,8 @@ function resolveTabTitle(
   return {
     title,
     ...(file?.relativePath ? { secondaryText: file.relativePath } : {}),
-    ...(filePath ? { filePath } : {})
+    ...(filePath ? { filePath } : {}),
+    ...(fileHostId ? { fileHostId } : {})
   }
 }
 
@@ -148,7 +155,7 @@ export function buildWorkspaceTabOverview(
       if (!tab) {
         continue
       }
-      const details = resolveTabTitle(tab, workspace, workspaceKey, partition)
+      const details = resolveTabTitle(tab, workspace, workspaceKey, partition, hostId)
       const isDirty = resolveTabDirty(tab, workspace, workspaceKey, partition, reportedEditorFiles)
       const focusedAt = lastFocused?.[tab.id]
       out.push({

@@ -24,6 +24,12 @@ export type GitPathMutationEditorScope = {
   repoTarget: RuntimeClientTarget | null
 }
 
+/** Names the host too: another window may resolve the same workspace to its copy on another host. */
+export type StageEditorScope = Omit<GitPathMutationEditorScope, 'repoTarget'> & {
+  runtimeEnvironmentId: string | null
+  hostId: string | null
+}
+
 /**
  * Stage what the user sees: an unsaved edit must reach disk before git add reads it.
  * `all` is a stage Git scopes itself; files its capped listing hides are staged as they are on disk.
@@ -32,7 +38,8 @@ export async function saveEditorsBeforeStage(
   scope: GitPathMutationEditorScope,
   stagedPaths: readonly string[] | 'all'
 ): Promise<void> {
-  const entries = useAppStore.getState().gitStatusByWorktree[scope.worktreeId] ?? []
+  const state = useAppStore.getState()
+  const entries = state.gitStatusByWorktree[scope.worktreeId] ?? []
   const absentPaths = getWorkingTreeAbsentPaths(entries)
   const staged = stagedPaths === 'all' ? null : new Set(stagedPaths)
   const savedPaths = entries
@@ -42,13 +49,17 @@ export async function saveEditorsBeforeStage(
   if (savedPaths.length === 0) {
     return
   }
-  await saveOwnEditors(scope, savedPaths)
-  await saveEditorsInOtherWindows(scope, savedPaths)
+  const { worktreeId, worktreePath, repoTarget } = scope
+  const runtimeEnvironmentId = repoTarget?.kind === 'environment' ? repoTarget.environmentId : null
+  const { hostId } = resolveEditorModelOwner({ worktreeId, runtimeEnvironmentId }, state)
+  const stageScope = { worktreeId, worktreePath, runtimeEnvironmentId, hostId }
+  await saveOwnEditors(stageScope, savedPaths)
+  await saveEditorsInOtherWindows(stageScope, savedPaths)
 }
 
 /** Saves this window's unsaved edits of these files. */
 export async function saveOwnEditors(
-  { worktreeId, worktreePath, repoTarget }: GitPathMutationEditorScope,
+  { worktreeId, worktreePath, runtimeEnvironmentId, hostId }: StageEditorScope,
   savedPaths: readonly string[]
 ): Promise<void> {
   const state = useAppStore.getState()
@@ -63,8 +74,6 @@ export async function saveOwnEditors(
   if (dirtyFiles.length === 0) {
     return
   }
-  const runtimeEnvironmentId = repoTarget?.kind === 'environment' ? repoTarget.environmentId : null
-  const hostId = resolveEditorModelOwner({ worktreeId, runtimeEnvironmentId }, state).hostId
   const isOnAnotherHost = (file: OpenFile): boolean => {
     const fileHostId = file.externalSshTargetId
       ? toSshExecutionHostId(file.externalSshTargetId)
