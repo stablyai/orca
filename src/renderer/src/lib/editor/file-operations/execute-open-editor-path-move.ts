@@ -4,38 +4,47 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { notifyFileExplorerPathMove } from '@/lib/files/explorer/file-explorer-path-moves'
 import { requestEditorSaveQuiesce } from '@/lib/editor/autosave/editor-autosave'
 import {
-  beginEditorPathMove,
-  settleEditorPathMove
-} from '@/lib/editor/file-operations/editor-path-move-inflight'
+  endMoveInOtherWindows,
+  holdMoveInOtherWindows,
+  holdMovedPath,
+  openFilesOnMove,
+  verifyMovedFiles,
+  type EditorPathMove
+} from '@/lib/editor/file-operations/editor-path-move-in-other-windows'
 import {
   followsWorkingFileMove,
   remapOpenEditorTabsForPathChange
 } from '@/lib/editor/file-operations/remap-open-editor-tabs-for-path-change'
-import { isPathInsideOrEqual } from '../../../../../shared/file-access/cross-platform-path'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { verifyLatchedMoveDestinations } from '@/hooks/useEditorExternalWatch'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
-import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import {
-  editorMoveOwnerFromContext,
-  isOpenFileOnMoveOwner
-} from '@/lib/editor/file-operations/open-editor-move-owner'
+import { editorMoveOwnerFromContext } from '@/lib/editor/file-operations/open-editor-move-owner'
 import { documentFolderAccess } from '@/lib/files/access/local-file-access'
 import { contentRekeyOutcome } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
 import { translate } from '@/i18n/i18n'
-import type { RekeyOpenFilesResult } from '@/store/slices/editor/types/open-file-path-rekey'
+import type {
+  EditorFilePlacement,
+  RekeyOpenFilesResult
+} from '@/store/slices/editor/types/open-file-path-rekey'
 
-let moveOperationCounter = 0
+type RekeyFailureReason = Extract<RekeyOpenFilesResult, { ok: false }>['reason']
 
-function formatRekeyFailureReason(
-  reason: Extract<RekeyOpenFilesResult, { ok: false }>['reason']
-): string {
+function formatRekeyFailureReason(reason: RekeyFailureReason): string {
   switch (reason) {
     case 'collision':
       return translate('auto.lib.editor.fileOperations.retargetReasonCollision', 'collision')
     case 'stale':
       return translate('auto.lib.editor.fileOperations.retargetReasonStale', 'stale')
   }
+}
+
+function retargetFailedMessage(reason: RekeyFailureReason): string {
+  return translate(
+    'auto.lib.editor.fileOperations.retargetOpenEditorsFailed',
+    'Could not retarget open editors for the move ({{reason}}).',
+    { reason: formatRekeyFailureReason(reason) }
+  )
 }
 
 /** Quiesce saves, suppress source events, rename disk, rekey sessions atomically and verify destination echoes. Failed rename leaves store state untouched and releases suppression. */
@@ -49,39 +58,37 @@ export async function executeOpenEditorPathMove(args: {
   documentScoped?: boolean
 }): Promise<void> {
   const { context, fromPath, toPath, worktreeId, worktreePath } = args
-  const operationId = `editor-move-${(moveOperationCounter += 1)}`
+  // Unique across windows and reloads: other windows keep their hold under this id.
+  const operationId = createBrowserUuid()
 
   // Scope by host: identical absolute paths on other SSH/runtime/local hosts name untouched files.
-  const moveState = useAppStore.getState()
   const owner = editorMoveOwnerFromContext(context, worktreeId)
-  const affected = moveState.openFiles.filter(
-    (f) => isPathInsideOrEqual(fromPath, f.filePath) && isOpenFileOnMoveOwner(moveState, f, owner)
-  )
-
-  // Suppress the whole move root per scope, including files opened under a moving directory after planning.
-  const ownerSubOps: string[] = []
-  const scopes = new Map<string, { worktreeId: string; owner: string | null }>()
-  const addScope = (wtId: string, owner: string | null): void => {
-    scopes.set(`${wtId}::${owner ?? 'local'}`, { worktreeId: wtId, owner })
+  const move: EditorPathMove = {
+    operationId,
+    fromPath,
+    toPath,
+    worktreeId,
+    worktreePath,
+    owner,
+    connectionId: context.connectionId
   }
-  addScope(worktreeId, runtimeEnvironmentIdOrLocalUnlessTwin(moveState, worktreeId))
-  for (const f of affected) {
-    addScope(f.worktreeId, f.runtimeEnvironmentId?.trim() || null)
-  }
-  for (const [key, scope] of scopes) {
-    const subOperationId = `${operationId}::${key}`
-    ownerSubOps.push(subOperationId)
-    beginEditorPathMove({
-      operationId: subOperationId,
-      worktreeId: scope.worktreeId,
-      runtimeEnvironmentId: scope.owner,
-      sourcePaths: [fromPath]
-    })
-  }
+  const affected = openFilesOnMove(move, fromPath)
+  const releaseMovedPath = holdMovedPath(move, affected)
+  const heldInOtherWindows = holdMoveInOtherWindows(move)
+  let renamedInOtherWindows: EditorFilePlacement[]
+  let moved = false
 
   try {
     // Wait for autosaves so a trailing write cannot recreate the old path after rename.
-    await Promise.all(affected.map((f) => requestEditorSaveQuiesce({ fileId: f.id })))
+    const [held] = await Promise.all([
+      heldInOtherWindows,
+      ...affected.map((f) => requestEditorSaveQuiesce({ fileId: f.id }))
+    ])
+    // Going on would rename that window's tab without the text only it holds.
+    if (!held) {
+      throw new Error(retargetFailedMessage('stale'))
+    }
+    renamedInOtherWindows = held
     await renameRuntimePath(
       context,
       fromPath,
@@ -90,9 +97,8 @@ export async function executeOpenEditorPathMove(args: {
     )
     notifyFileExplorerPathMove({ worktreeId, fromPath, toPath })
   } catch (err) {
-    for (const subOperationId of ownerSubOps) {
-      settleEditorPathMove(subOperationId)
-    }
+    releaseMovedPath()
+    endMoveInOtherWindows(move, false)
     throw err
   }
 
@@ -110,7 +116,8 @@ export async function executeOpenEditorPathMove(args: {
       worktreePath,
       worktreeId,
       owner,
-      moveOperationId: operationId
+      moveOperationId: operationId,
+      renamedInOtherWindows
     })
     if (rekeyResult.ok && !(await contentRekeyOutcome(affected.map((file) => file.id)))) {
       rekeyResult = { ok: false, reason: 'stale' }
@@ -129,11 +136,7 @@ export async function executeOpenEditorPathMove(args: {
       } catch (err) {
         rollbackError = err
       }
-      const base = translate(
-        'auto.lib.editor.fileOperations.retargetOpenEditorsFailed',
-        'Could not retarget open editors for the move ({{reason}}).',
-        { reason: formatRekeyFailureReason(rekeyResult.reason) }
-      )
+      const base = retargetFailedMessage(rekeyResult.reason)
       throw new Error(
         rollbackError
           ? translate(
@@ -152,18 +155,11 @@ export async function executeOpenEditorPathMove(args: {
     for (const file of mirroredAffected) {
       notifyHostOfMirroredEditorClose(mirrorState, file.worktreeId, file.id)
     }
+    moved = true
   } finally {
-    for (const subOperationId of ownerSubOps) {
-      settleEditorPathMove(subOperationId)
-    }
+    releaseMovedPath()
+    endMoveInOtherWindows(move, moved)
   }
 
-  // Verify gated destinations proactively so dropped/coalesced watcher events cannot leave autosave blocked.
-  const gatedTabIds = useAppStore
-    .getState()
-    .openFiles.filter((f) => f.pendingSelfMoveEcho?.operationId === operationId)
-    .map((f) => f.id)
-  if (gatedTabIds.length > 0) {
-    verifyLatchedMoveDestinations(worktreePath, context.connectionId, gatedTabIds)
-  }
+  verifyMovedFiles(move, verifyLatchedMoveDestinations)
 }
