@@ -1,4 +1,4 @@
-import type { Editor } from '@tiptap/core'
+import type { Editor, JSONContent } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { Slice, type Node } from '@tiptap/pm/model'
@@ -29,14 +29,19 @@ import {
   promptTextPosition
 } from './native-chat-prompt-document'
 import {
+  FILE_REFERENCE_NODE,
   IMAGE_REFERENCE_NODE,
+  literalPromptDocument,
   openingPromptContent,
+  promptParagraphLines,
   promptTextContent
 } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
+import { nativeChatPastedTextId } from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
 import {
   pillLeadingSideChatCommand,
   sideChatEnabled,
-  syncSideChatPill
+  syncSideChatPill,
+  withSideChatPillsAsText
 } from './native-chat-side-chat-node'
 import type { useNativeChatPromptOpeningState } from './use-native-chat-prompt-opening-state'
 
@@ -48,6 +53,43 @@ type CreateNativeChatPromptInputArgs = {
   adopted: RefObject<NativeChatComposerDraft | undefined>
   applyPosition: (previousRange?: { from: number; to: number }) => void
   textPositions: TextPositions
+}
+
+function replacePendingPastedAtom(
+  editor: Editor,
+  from: number,
+  to: number,
+  replacement: string,
+  stored: JSONContent
+): boolean {
+  const atom = editor.state.doc.nodeAt(from)
+  if (
+    atom?.type.name !== FILE_REFERENCE_NODE ||
+    from + atom.nodeSize !== to ||
+    !nativeChatPastedTextId(String(atom.attrs.token ?? ''))
+  ) {
+    return false
+  }
+  const sliceDoc = editor.schema.nodeFromJSON(literalPromptDocument(replacement))
+  const tr = editor.state.tr.replaceRange(from, to, new Slice(sliceDoc.content, 1, 1))
+  const expected = editor.schema.nodeFromJSON(promptParagraphLines(stored))
+  if (
+    !tr.doc.eq(expected) &&
+    !(
+      sideChatEnabled(editor) &&
+      editor.schema.nodeFromJSON(withSideChatPillsAsText(tr.doc.toJSON())).eq(expected)
+    )
+  ) {
+    return false
+  }
+  const { selection } = editor.state
+  if (selection instanceof TextSelection) {
+    const anchor = tr.mapping.map(selection.anchor, selection.anchor === from ? -1 : 1)
+    const head = tr.mapping.map(selection.head, selection.head === from ? -1 : 1)
+    tr.setSelection(TextSelection.between(tr.doc.resolve(anchor), tr.doc.resolve(head)))
+  }
+  editor.view.dispatch(tr.setMeta('preventUpdate', true).setMeta('addToHistory', false))
+  return true
 }
 
 export function createNativeChatPromptInput({
@@ -181,10 +223,13 @@ export function createNativeChatPromptInput({
       }
       adopted.current = readNativeChatDraftSnapshot(scopeKey, value)
       const stored = adopted.current?.document
-      if (stored || !value) {
+      const adoptWhole = () => {
         editor.commands.setContent(openingPromptContent(stored, ''), { emitUpdate: false })
         syncSideChatPill(editor, sideChatEnabled(editor))
         applyPosition(previousRange)
+      }
+      if (!value || (stored && !old.includes('(orca-paste:'))) {
+        adoptWhole()
         return
       }
       let start = 0
@@ -204,6 +249,17 @@ export function createNativeChatPromptInput({
       const to = promptTextPosition(doc, old.length - end, 'after')
       start = promptTextOffset(doc, from)
       end = old.length - promptTextOffset(doc, to)
+      if (stored) {
+        if (
+          value.length >= start + end &&
+          replacePendingPastedAtom(editor, from, to, value.slice(start, value.length - end), stored)
+        ) {
+          applyPosition(previousRange)
+          return
+        }
+        adoptWhole()
+        return
+      }
       const content = editor.schema.nodeFromJSON(
         promptTextContent(value.slice(start, value.length - end))
       )

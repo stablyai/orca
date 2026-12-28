@@ -120,7 +120,13 @@ export function useNativeChatPastedTextFile(args: {
       input.stagePastedText(nativeChatPastedTextToken(id))
       landed(true)
       const fail = (notice: string) => {
-        if (settleNativeChatPastedText(id)) {
+        const destinationScope = nativeChatPastedTextOperations.get(id)?.scopeKey
+        if (
+          settleNativeChatPastedText(id) &&
+          destinationScope &&
+          currentDraftScope(destinationScope) === currentDraftScope(scopeKey) &&
+          scopeEditor()
+        ) {
           setNotice(notice)
         }
       }

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Editor } from '@tiptap/react'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
@@ -17,11 +18,33 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { getNativeChatStagedFilePaths } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
+import { writeNativeChatDraftDocument } from '@/store/native-chat/drafts/native-chat-draft-views'
+import {
+  nativeChatPastedTextOperations,
+  NATIVE_CHAT_PASTED_TEXT_TOKEN
+} from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
+import {
+  BOT_MENTION_NODE,
+  FILE_REFERENCE_NODE,
+  IMAGE_REFERENCE_NODE,
+  openingPromptContent,
+  SKILL_NODE
+} from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { launchPromptFileStaging } from '../../agent/launch-prompt-attachments'
 import { useNativeChatExternalAttachments } from '../attachments/intake/use-native-chat-external-attachments'
 import type { NativeChatComposerInput } from '../composer/editor/native-chat-composer-input'
+import { createNativeChatPromptInput } from '../composer/editor/native-chat-prompt-input-adapter'
+import { promptText } from '../composer/editor/native-chat-prompt-document'
+import { nativeChatPromptExtensions } from '../composer/editor/native-chat-prompt-extensions'
+import { createPromptTextPositionTracking } from '../composer/editor/native-chat-prompt-text-position'
+import { withSideChatPillsAsText } from '../composer/editor/native-chat-side-chat-node'
+import { useNativeChatDraft } from '../drafts/use-native-chat-draft'
+import { nativeChatPastedTextAdmission } from './native-chat-composer-pasted-text-references'
 import { useNativeChatComposerPaste } from './use-native-chat-composer-paste'
 import { useNativeChatPastedTextFile } from './use-native-chat-pasted-text-file'
+import { structuredAgentSessionSendBody } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { structuredAgentSessionBlocksTooLarge } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 
 vi.mock('@/store', async () => {
   const { create } = await import('zustand')
@@ -30,8 +53,14 @@ vi.mock('@/store', async () => {
 
 afterEach(() => {
   cleanup()
+  nativeChatPastedTextOperations.clear()
   clearNativeChatComposerDraftsForTests()
-  useAppStore.setState({ unifiedTabsByWorktree: {}, runtimeStatusByEnvironmentId: new Map() })
+  useAppStore.setState({
+    unifiedTabsByWorktree: {},
+    runtimeStatusByEnvironmentId: new Map(),
+    runtimeEnvironments: [],
+    wslHostStatuses: {}
+  })
   replaceRuntimeEnvironmentRevisions([])
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -260,3 +289,425 @@ it.each([
     expect(getNativeChatStagedFilePaths(scope)).toEqual(staged)
   }
 )
+
+function createDraftBackedPromptEditor(scope: string, initialContent: Record<string, unknown>) {
+  const editor = new Editor({
+    extensions: nativeChatPromptExtensions(),
+    content: initialContent,
+    onTransaction: ({ editor: current, transaction }) => {
+      if (transaction.docChanged && !transaction.getMeta('preventUpdate')) {
+        writeNativeChatDraftDocument(
+          scope,
+          promptText(current.state.doc),
+          withSideChatPillsAsText(current.getJSON())
+        )
+      }
+    }
+  })
+  writeNativeChatDraftDocument(
+    scope,
+    promptText(editor.state.doc),
+    withSideChatPillsAsText(editor.getJSON())
+  )
+  const input = createNativeChatPromptInput({
+    editor,
+    scopeKey: scope,
+    adopted: { current: undefined },
+    applyPosition: noop,
+    textPositions: createPromptTextPositionTracking()
+  })
+  return { editor, input }
+}
+
+it('recovers failed long paste inline amid out-of-order saves, rich nodes, edits, deletion and undo', async () => {
+  const scope = 'agent-session:paste-recover'
+  const otherScope = 'agent-session:paste-untouched'
+  updateNativeChatComposerDraft(otherScope, { text: 'second scope draft' }, 'immediate')
+
+  const saves: ReturnType<typeof Promise.withResolvers<string>>[] = []
+  vi.stubGlobal('api', {
+    ui: {
+      savePastedTextAsFile: () => {
+        const deferred = Promise.withResolvers<string>()
+        saves.push(deferred)
+        return deferred.promise
+      }
+    }
+  })
+
+  const { editor, input } = createDraftBackedPromptEditor(scope, {
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          { type: SKILL_NODE, attrs: { token: '/review', path: '/skills/review.md' } },
+          { type: 'text', text: ' ' },
+          { type: IMAGE_REFERENCE_NODE, attrs: { attachmentId: 'img-1' } },
+          { type: 'text', text: ' ' },
+          { type: BOT_MENTION_NODE, attrs: { id: 'b1', name: 'Scout' } },
+          { type: 'text', text: ' before TARGET after' }
+        ]
+      }
+    ]
+  })
+  try {
+    const setNotice = vi.fn()
+    const paste = renderHook(() =>
+      useNativeChatPastedTextFile({
+        scopeKey: scope,
+        scopeEditor: () => input,
+        resolveAttachmentOwner: () => ({ kind: 'local' }),
+        insertTypedText: () => false,
+        setNotice
+      })
+    )
+
+    const initial = input.value
+    const targetStart = initial.indexOf('TARGET')
+    input.setSelectionRange(targetStart, targetStart + 'TARGET'.length)
+
+    const literalMarker = '[Pasted text](orca-paste:literal) [Image #1] [Image #2] /review'
+    const firstPaste = `  $& $$ $1 ${literalMarker}\n\n${'a'.repeat(33 * 1024)}  `
+    const secondPaste = `second ${'b'.repeat(33 * 1024)}`
+
+    act(() => {
+      expect(paste.result.current(firstPaste)).toBe(true)
+    })
+    const token1 = input.value.match(NATIVE_CHAT_PASTED_TEXT_TOKEN)?.[0]
+    expect(token1).toBeTruthy()
+    // Edit both sides around paste 1, then stage a second long paste at the end.
+    const posBeforeToken1 = input.value.indexOf(token1!)
+    editor.commands.insertContentAt(editor.state.selection.from, ' [after1]')
+    input.setSelectionRange(posBeforeToken1, posBeforeToken1)
+    editor.commands.insertContentAt(editor.state.selection.from, '[before1] ')
+    input.setSelectionRange(input.value.length, input.value.length)
+    act(() => {
+      expect(paste.result.current(secondPaste)).toBe(true)
+    })
+    expect(saves).toHaveLength(2)
+    expect(nativeChatPastedTextAdmission(scope)).toBe('saving')
+
+    const tokens = input.value.match(new RegExp(NATIVE_CHAT_PASTED_TEXT_TOKEN.source, 'g')) ?? []
+    expect(tokens).toHaveLength(2)
+    const token2 = tokens[1]
+
+    // Place caret right before paste 1 so we verify selection stays before recovered text.
+    const caretBeforeToken1 = input.value.indexOf(token1!)
+    input.setSelectionRange(caretBeforeToken1, caretBeforeToken1)
+
+    // Out-of-order completion: paste 2 succeeds first.
+    await act(async () => {
+      saves[1].resolve('/attachments/second.txt')
+      await Promise.resolve()
+    })
+    expect(Object.values(readNativeChatComposerDraft(scope).pastedTextFiles ?? {})).toEqual([
+      '/attachments/second.txt'
+    ])
+    expect(nativeChatPastedTextAdmission(scope)).toBe('saving')
+
+    // Paste 1 fails: exact text replaces its atom inline once while preserving sibling nodes and caret.
+    await act(async () => {
+      saves[0].reject(new Error('EACCES: permission denied'))
+      await Promise.resolve()
+    })
+    const recoveredDraft = readNativeChatComposerDraft(scope)
+    expect(recoveredDraft.text).toContain(`[before1] ${firstPaste} [after1]`)
+    expect(recoveredDraft.text).not.toContain(token1!)
+    expect(recoveredDraft.text).toContain(token2)
+    expect(recoveredDraft.text.indexOf(firstPaste)).toBe(
+      recoveredDraft.text.lastIndexOf(firstPaste)
+    )
+    expect(setNotice).toHaveBeenCalledTimes(1)
+    expect(nativeChatPastedTextAdmission(scope)).toBeNull()
+
+    // Mounted adoption maps selection cleanly and preserves rich nodes without reparsing literal markers.
+    input.value = recoveredDraft.text
+    expect(input.value).toBe(recoveredDraft.text)
+    expect(input.selectionStart).toBe(caretBeforeToken1)
+    expect(input.selectionEnd).toBe(caretBeforeToken1)
+    const nodeTypes: string[] = []
+    editor.state.doc.descendants((node) => {
+      if (node.isAtom && !node.isText) {
+        nodeTypes.push(node.type.name)
+      }
+    })
+    expect(nodeTypes).toEqual([
+      SKILL_NODE,
+      IMAGE_REFERENCE_NODE,
+      BOT_MENTION_NODE,
+      FILE_REFERENCE_NODE
+    ])
+
+    // Remounting from the stored draft preserves exact text and rich nodes without reparsing markers.
+    const remounted = new Editor({
+      extensions: nativeChatPromptExtensions(),
+      content: openingPromptContent(recoveredDraft.document, recoveredDraft.text)
+    })
+    try {
+      expect(promptText(remounted.state.doc)).toBe(recoveredDraft.text)
+      const remountedAtoms: string[] = []
+      remounted.state.doc.descendants((node) => {
+        if (node.isAtom && !node.isText) {
+          remountedAtoms.push(node.type.name)
+        }
+      })
+      expect(remountedAtoms).toEqual([
+        SKILL_NODE,
+        IMAGE_REFERENCE_NODE,
+        BOT_MENTION_NODE,
+        FILE_REFERENCE_NODE
+      ])
+    } finally {
+      remounted.destroy()
+    }
+
+    // Undo never resurrects the failed paste's unavailable token.
+    let undoSteps = 0
+    while (editor.commands.undo()) {
+      undoSteps++
+      expect(promptText(editor.state.doc)).not.toContain(token1!)
+    }
+    expect(undoSteps).toBeGreaterThan(0)
+
+    // Deliberate deletion before failure must not restore text or show a notice.
+    setNotice.mockClear()
+    input.setSelectionRange(input.value.length, input.value.length)
+    act(() => {
+      expect(paste.result.current(`deleted ${'c'.repeat(33 * 1024)}`)).toBe(true)
+    })
+    const deletedToken = input.value.match(NATIVE_CHAT_PASTED_TEXT_TOKEN)?.[0]
+    expect(deletedToken).toBeTruthy()
+    editor.commands.deleteRange({
+      from: editor.state.selection.from - 1,
+      to: editor.state.selection.from
+    })
+    await act(async () => {
+      saves[2].reject(new Error('disk full'))
+      await Promise.resolve()
+    })
+    expect(readNativeChatComposerDraft(scope).text).not.toContain('deleted cccc')
+    expect(setNotice).not.toHaveBeenCalled()
+    expect(nativeChatPastedTextAdmission(scope)).toBeNull()
+    expect(readNativeChatComposerDraft(otherScope).text).toBe('second scope draft')
+  } finally {
+    editor.destroy()
+  }
+})
+
+it('handles IME composition, moved/unmounted notice gating, paired wake failure and oversized send rejection', async () => {
+  const scope = 'agent-session:ime-and-move'
+  const movedScope = 'agent-session:moved-dest'
+  const saves: ReturnType<typeof Promise.withResolvers<string>>[] = []
+  vi.stubGlobal('api', {
+    ui: {
+      savePastedTextAsFile: () => {
+        const deferred = Promise.withResolvers<string>()
+        saves.push(deferred)
+        return deferred.promise
+      }
+    },
+    runtimeEnvironments: {
+      call: async () => ({ ok: false, error: 'host asleep' })
+    }
+  })
+
+  // 1. IME composition: failure holds display mid-composition and replays over later IME edits.
+  let composing = false
+  let activeEditor: NativeChatComposerInput | null = Object.assign(
+    document.createElement('textarea'),
+    {
+      stagePastedText: (token: string) => {
+        const next = `${activeEditor?.value ?? ''}${token}`
+        if (activeEditor) {
+          activeEditor.value = next
+        }
+        updateNativeChatComposerDraft(scope, { text: next }, 'immediate')
+      }
+    }
+  )
+  const setNotice = vi.fn()
+  const initialProps: { currentScope: string; owner: NativeChatAttachmentOwner } = {
+    currentScope: scope,
+    owner: { kind: 'local' }
+  }
+  const harness = renderHook(
+    ({ currentScope, owner }: { currentScope: string; owner: NativeChatAttachmentOwner }) => {
+      const draftState = useNativeChatDraft(currentScope, () => composing)
+      const pasteText = useNativeChatPastedTextFile({
+        scopeKey: currentScope,
+        scopeEditor: () => activeEditor,
+        resolveAttachmentOwner: () => owner,
+        insertTypedText: () => false,
+        setNotice
+      })
+      return { ...draftState, pasteText }
+    },
+    { initialProps }
+  )
+
+  const imePaste = `ime-body ${'d'.repeat(33 * 1024)}`
+  act(() => {
+    expect(harness.result.current.pasteText(imePaste)).toBe(true)
+  })
+  const imeToken = readNativeChatComposerDraft(scope).text
+  composing = true
+  await act(async () => {
+    saves[0].reject(new Error('write failed'))
+    await Promise.resolve()
+  })
+  // Mid-IME, visible draft stays on the pre-recovery value while store holds recovered text.
+  expect(harness.result.current.draft).toBe(imeToken)
+  expect(readNativeChatComposerDraft(scope).text).toBe(imePaste)
+  act(() => {
+    harness.result.current.setDraft(`${imeToken}漢`)
+  })
+  expect(readNativeChatComposerDraft(scope).text).toBe(`${imePaste}漢`)
+  composing = false
+  act(() => {
+    harness.result.current.flushDraftAppends()
+  })
+  expect(harness.result.current.draft).toBe(`${imePaste}漢`)
+
+  // 2. Moved draft & switched/unmounted scope: recover in destination without stale notice.
+  setNotice.mockClear()
+  if (activeEditor) {
+    activeEditor.value = ''
+  }
+  updateNativeChatComposerDraft(scope, { text: '' }, 'immediate')
+  const movedPaste = `moved ${'e'.repeat(33 * 1024)}`
+  act(() => {
+    expect(harness.result.current.pasteText(movedPaste)).toBe(true)
+  })
+  act(() => {
+    moveNativeChatComposerDraft(scope, movedScope)
+  })
+  await act(async () => {
+    saves[1].reject(new Error('network down'))
+    await Promise.resolve()
+  })
+  expect(readNativeChatComposerDraft(movedScope).text).toBe(movedPaste)
+  expect(readNativeChatComposerDraft(scope).text).toBe('')
+  expect(setNotice).not.toHaveBeenCalled()
+
+  // Switched/unmounted composer: text still recovers in originating draft with no leaked notice.
+  if (activeEditor) {
+    activeEditor.value = ''
+  }
+  const unmountedPaste = `unmounted ${'f'.repeat(33 * 1024)}`
+  act(() => {
+    expect(harness.result.current.pasteText(unmountedPaste)).toBe(true)
+  })
+  activeEditor = null
+  await act(async () => {
+    saves[2].reject(new Error('EIO'))
+    await Promise.resolve()
+  })
+  expect(readNativeChatComposerDraft(scope).text).toBe(unmountedPaste)
+  expect(setNotice).not.toHaveBeenCalled()
+
+  // 3. Oversized (>256 KB) paste failure survives inline and hits existing oversize send guard.
+  const oversizedScope = 'agent-session:oversized'
+  activeEditor = Object.assign(document.createElement('textarea'), {
+    stagePastedText: (token: string) =>
+      updateNativeChatComposerDraft(oversizedScope, { text: token }, 'immediate')
+  })
+  harness.rerender({ currentScope: oversizedScope, owner: { kind: 'local' } })
+  const hugePaste = 'g'.repeat(270 * 1024)
+  act(() => {
+    expect(harness.result.current.pasteText(hugePaste)).toBe(true)
+  })
+  await act(async () => {
+    saves[3].reject(new Error('ENOSPC'))
+    await Promise.resolve()
+  })
+  const hugeDraft = readNativeChatComposerDraft(oversizedScope)
+  expect(hugeDraft.text).toBe(hugePaste)
+  expect(
+    structuredAgentSessionBlocksTooLarge(structuredAgentSessionSendBody(hugeDraft.text, []).blocks)
+  ).toBe(true)
+  expect(setNotice).toHaveBeenCalledTimes(1)
+
+  // 4. Paired runtime-session wake failure and paired save rejection both recover pasted text inline.
+  setNotice.mockClear()
+  const pairedScope = 'agent-session:paired-wake-fail'
+  publishPairedChat('paired-wake-fail')
+  useAppStore.setState((state) => ({
+    ...state,
+    runtimeEnvironments: [
+      publicRuntimeEnvironment({
+        id: 'paired',
+        orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 6768, remotePort: 6768 }
+      })
+    ],
+    wslHostStatuses: {
+      paired: { environmentId: 'paired', distro: 'Ubuntu', state: 'idle', detail: null }
+    },
+    runtimeStatusByEnvironmentId: new Map([
+      [
+        'paired',
+        {
+          checkedAt: 1,
+          status: {
+            runtimeId: 'paired-runtime',
+            rendererGraphEpoch: 1,
+            graphStatus: 'ready',
+            authoritativeWindowId: 1,
+            liveTabCount: 1,
+            liveLeafCount: 1,
+            capabilities: ['agent-session.attachments.v1']
+          },
+          snapshot: {
+            environmentId: 'paired',
+            sequence: 1,
+            checkedAt: 1,
+            verification: 'verified',
+            transport: 'disconnected',
+            pairingRevision: 1,
+            status: null
+          }
+        }
+      ]
+    ])
+  }))
+  activeEditor = Object.assign(document.createElement('textarea'), {
+    stagePastedText: (token: string) =>
+      updateNativeChatComposerDraft(pairedScope, { text: token }, 'immediate')
+  })
+  harness.rerender({
+    currentScope: pairedScope,
+    owner: {
+      kind: 'runtime-session',
+      environmentId: 'paired',
+      pairingRevision: 1,
+      sessionId: 'paired-wake-fail'
+    }
+  })
+  const pairedWakePaste = `paired-wake ${'h'.repeat(33 * 1024)}`
+  await act(async () => {
+    expect(harness.result.current.pasteText(pairedWakePaste)).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  expect(readNativeChatComposerDraft(pairedScope).text).toBe(pairedWakePaste)
+  expect(setNotice).toHaveBeenCalledTimes(1)
+
+  // Paired host awake, but remote save rejects: still recovers inline.
+  setNotice.mockClear()
+  useAppStore.setState((state) => ({
+    ...state,
+    wslHostStatuses: {
+      paired: { environmentId: 'paired', distro: 'Ubuntu', state: 'ready', detail: null }
+    }
+  }))
+  updateNativeChatComposerDraft(pairedScope, { text: '' }, 'immediate')
+  const pairedSavePaste = `paired-save ${'i'.repeat(33 * 1024)}`
+  act(() => {
+    expect(harness.result.current.pasteText(pairedSavePaste)).toBe(true)
+  })
+  await act(async () => {
+    saves.at(-1)!.reject(new Error('remote upload failed'))
+    await Promise.resolve()
+  })
+  expect(readNativeChatComposerDraft(pairedScope).text).toBe(pairedSavePaste)
+  expect(setNotice).toHaveBeenCalledTimes(1)
+})

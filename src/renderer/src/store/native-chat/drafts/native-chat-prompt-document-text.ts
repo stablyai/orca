@@ -113,6 +113,51 @@ export function promptParagraphLines(document: JSONContent): JSONContent {
   }
 }
 
+/** Literal paragraphs for a recovered paste: never reparse pasted markers as attachment pills. */
+export function literalPromptDocument(text: string): JSONContent {
+  return promptDocument(text, (line) => (line ? [{ type: 'text', text: line }] : []))
+}
+
+/** Replace the first surviving file-reference atom for `token` with literal lines, returning its serialized range. */
+export function replacePromptFileReference(
+  document: JSONContent,
+  token: string,
+  replacement: string
+): { document: JSONContent; from: number; to: number } | null {
+  let offset = 0
+  let range: { from: number; to: number } | null = null
+  const content: JSONContent[] = []
+  for (const [index, block] of (document.content ?? []).entries()) {
+    if (index > 0) {
+      offset++
+    }
+    if (range || !Array.isArray(block.content)) {
+      content.push(block)
+      continue
+    }
+    const next: JSONContent[] = []
+    for (const node of block.content) {
+      const end = offset + promptLeafString(node.type, node.attrs, node.text).length
+      if (!range && node.type === FILE_REFERENCE_NODE && node.attrs?.token === token) {
+        range = { from: offset, to: end }
+        for (const [lineIndex, line] of replacement.split('\n').entries()) {
+          if (lineIndex > 0) {
+            next.push({ type: 'hardBreak' })
+          }
+          if (line) {
+            next.push({ type: 'text', text: line })
+          }
+        }
+      } else {
+        next.push(node)
+      }
+      offset = end
+    }
+    content.push(range ? { ...block, content: next } : block)
+  }
+  return range ? { document: promptParagraphLines({ ...document, content }), ...range } : null
+}
+
 export function seedPromptSkillReferences(
   node: JSONContent,
   skills: readonly AgentJournalSkillRef[] = [],

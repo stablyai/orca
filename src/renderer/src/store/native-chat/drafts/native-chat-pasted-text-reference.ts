@@ -2,7 +2,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-/** Only live I/O holds source bytes; failure and renderer exit leave an unavailable token. */
+/** Only live I/O holds source bytes; failure restores text inline, while renderer exit leaves an unavailable token. */
 export const nativeChatPastedTextOperations = new Map<string, { scopeKey: string; text: string }>()
 
 export function nativeChatPastedTextLabel(t: Translate = translate): string {

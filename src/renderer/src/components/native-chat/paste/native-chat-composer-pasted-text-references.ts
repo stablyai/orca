@@ -5,7 +5,12 @@ import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import { notifyScope } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import {
+  notifyDraftAppend,
+  notifyScope
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import { replacePromptFileReference } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import {
   NATIVE_CHAT_PASTED_TEXT_TOKEN,
   nativeChatPastedTextOperations as operations,
@@ -138,7 +143,27 @@ export function admitNativeChatPastedText(
   return state === null
 }
 
-/** Success records one durable fact; every failure ends I/O without editing the draft. */
+function recoverPastedTextInDraft(
+  draft: NativeChatComposerDraft,
+  token: string,
+  text: string
+): Pick<NativeChatComposerDraft, 'text' | 'document'> | null {
+  const from = draft.document ? -1 : draft.text.indexOf(token)
+  const range = draft.document
+    ? replacePromptFileReference(draft.document, token, text)
+    : from === -1
+      ? null
+      : { from, to: from + token.length, document: undefined }
+  if (!range || draft.text.slice(range.from, range.to) !== token) {
+    return null
+  }
+  return {
+    text: `${draft.text.slice(0, range.from)}${text}${draft.text.slice(range.to)}`,
+    document: range.document
+  }
+}
+
+/** Success records the saved path; failure restores the surviving pending paste inline once. */
 export function settleNativeChatPastedText(id: string, path?: string): boolean {
   const operation = operations.get(id)
   if (!operation) {
@@ -147,8 +172,23 @@ export function settleNativeChatPastedText(id: string, path?: string): boolean {
   operations.delete(id)
   const scopeKey = currentDraftScope(operation.scopeKey)
   const draft = readNativeChatComposerDraft(scopeKey)
-  const present = draft.text.includes(nativeChatPastedTextToken(id))
-  if (present && path) {
+  const token = nativeChatPastedTextToken(id)
+  if (!path) {
+    const recovered = recoverPastedTextInDraft(draft, token, operation.text)
+    if (!recovered) {
+      notifyScope(scopeKey)
+      return false
+    }
+    const recover = <T extends NativeChatComposerDraft>(current: T): T => {
+      const next = recoverPastedTextInDraft(current, token, operation.text)
+      return next ? { ...current, ...next } : current
+    }
+    updateNativeChatComposerDraft(scopeKey, recovered, 'immediate', recover)
+    notifyDraftAppend(scopeKey, recover, draft)
+    return true
+  }
+  const present = draft.text.includes(token)
+  if (present) {
     updateNativeChatComposerDraft(
       scopeKey,
       { pastedTextFiles: { ...draft.pastedTextFiles, [id]: path } },
