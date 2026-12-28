@@ -8,7 +8,10 @@ import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
 import { expandIdentityFileTokens } from './ssh-identity-file-tokens'
 import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-environment-path'
 import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
-import { runReadOnlyProbe } from '../../git/command-runner/process-capture/windows-worker-probe'
+import {
+  runReadOnlyProbe,
+  WORKER_START_ALLOWANCE_MS
+} from '../../git/command-runner/process-capture/windows-worker-probe'
 
 export type SshResolvedConfig = {
   hostname: string
@@ -235,6 +238,30 @@ export async function runSshG(
   sshPath?: string
 ): Promise<SshResolvedConfig | null> {
   return parseSshGResult(await launchSshG(args, signal, sshPath))
+}
+
+/** Retry a transient failure once within the same deadline. */
+export async function resolveSelectedSshConfig(
+  args: string[],
+  signal: AbortSignal,
+  sshPath: string,
+  platform: NodeJS.Platform = process.platform
+): Promise<SshResolvedConfig | null> {
+  // The worker still limits each command to five seconds after spawn.
+  // Its pending launch can wait separately for a Windows worker slot.
+  const startup = platform === 'win32' ? WORKER_START_ALLOWANCE_MS : 0
+  const configSignal = AbortSignal.any([signal, AbortSignal.timeout(startup + SSH_G_TIMEOUT_MS)])
+  for (let attempt = 0; attempt < 2 && !configSignal.aborted; attempt++) {
+    const result = await launchSshG(args, configSignal, sshPath)
+    if (configSignal.aborted || result?.timedOut || result?.stdoutTruncated) {
+      return null
+    }
+    const config = parseSshGResult(result)
+    if (config?.hostname) {
+      return config
+    }
+  }
+  return null
 }
 
 function parseSshGResult(result: ProcessResult | null): SshResolvedConfig | null {

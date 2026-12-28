@@ -223,26 +223,26 @@ async function createPrivateSshExecutionRoute(
     base.releaseInvalidation()
     throw new Error('browser_tunnel_execution_host_stale')
   }
-  if (verdict !== 'allowed') {
+  // Match the ssh2 route. Only an explicit forwarding policy refusal allows
+  // switching to a relay that makes destination decisions outside sshd.
+  if (verdict === 'refused') {
     const relay = await createSshHostRelayRoute(base, launchHostRelay)
     if (relay) {
       return relay
     }
-    if (verdict === 'login-required' || verdict === 'unverifiable') {
-      // A host without a relay or a reusable master can still ask through
-      // the connection's existing credential UI for an authorized stream.
-      const interactive = systemSshForwardBuildArgsOptions(base.connection)
-      if (
-        interactive.hostKeyPolicy !== login.hostKeyPolicy ||
-        (!interactive.env?.SSH_ASKPASS && verdict === 'login-required')
-      ) {
-        base.releaseInvalidation()
-        base.invalidation.abort()
-        throw new Error('browser_tunnel_execution_host_unavailable')
-      }
-      if (interactive.env?.SSH_ASKPASS) {
-        login = interactive
-      }
+  } else if (verdict === 'login-required' || verdict === 'unverifiable') {
+    // The connection's credential UI can still authorize a private SSH channel.
+    const interactive = systemSshForwardBuildArgsOptions(base.connection)
+    if (
+      interactive.hostKeyPolicy !== login.hostKeyPolicy ||
+      (!interactive.env?.SSH_ASKPASS && verdict === 'login-required')
+    ) {
+      base.releaseInvalidation()
+      base.invalidation.abort()
+      throw new Error('browser_tunnel_execution_host_unavailable')
+    }
+    if (interactive.env?.SSH_ASKPASS) {
+      login = interactive
     }
   }
   const createWait = login.nonInteractive ? undefined : login.createCredentialWait

@@ -16,10 +16,13 @@ import {
 } from '../authentication/ssh2-credential-fallback'
 import type { SshSignIn } from '../authentication/ssh-sign-in'
 import { isGssapiOnlyDenial } from './reconnect/ssh-reconnect-error-classification'
-import { resolveWithSshG, runSshG, sshConfigFileOverride } from '../config/ssh-g-config-resolution'
+import {
+  resolveWithSshG,
+  resolveSelectedSshConfig,
+  sshConfigFileOverride
+} from '../config/ssh-g-config-resolution'
 import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
 import { pinSystemSshHostKey } from '../host-keys/system-ssh-host-key-pin'
-import { HOST_KEY_SOURCE_READ_TIMEOUT_MS } from '../host-keys/ssh-known-hosts-source'
 import { hostKeyPolicyForOwner } from '../host-keys/ssh-host-key-decision'
 import {
   findPostQuantumIdentityKeyType,
@@ -102,23 +105,11 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     const args = configFile ? ['-F', configFile, '-G'] : ['-G']
     appendSshTargetDestinationArgs(args, target, { aliasClaimedByConfig })
     const ephemeral = hostKeyPolicyForOwner(target.owner).kind === 'ephemeral'
-    const configSignal = AbortSignal.any([
-      signal,
-      AbortSignal.timeout(HOST_KEY_SOURCE_READ_TIMEOUT_MS)
-    ])
-    const resolveSelected = async () => {
-      const config = await runSshG(args, configSignal, postQuantumSshPath)
-      attempts.assertCurrent(connectGeneration)
-      return config?.hostname ? config : null
-    }
-    let selected = await resolveSelected()
-    // Retry a transient failure within the same deadline. Strict checking alone
-    // cannot constrain an undiscovered KnownHostsCommand. Disabling it would
-    // also lose revocations, so never start a login with an unknown policy.
-    if (!selected && !configSignal.aborted) {
-      selected = await resolveSelected()
-    }
-    if (!selected || configSignal.aborted) {
+    const selected = await resolveSelectedSshConfig(args, signal, postQuantumSshPath)
+    attempts.assertCurrent(connectGeneration)
+    // Strict checking alone cannot constrain an undiscovered KnownHostsCommand.
+    // Disabling it would also lose revocations, so require a known policy.
+    if (!selected) {
       throw new Error(
         'Host key verification failed: could not resolve the selected SSH client configuration.'
       )

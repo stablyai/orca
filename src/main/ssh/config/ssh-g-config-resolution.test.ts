@@ -1,8 +1,55 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { siteConfigMayRestrictHostKeys } from './ssh-g-config-resolution'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as probes from '../../git/command-runner/process-capture/windows-worker-probe'
+import { resolveSelectedSshConfig, siteConfigMayRestrictHostKeys } from './ssh-g-config-resolution'
+
+describe('selected SSH configuration', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  it('allows a queued Windows launch without accepting a late, incomplete or cancelled result', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const deadline = new AbortController()
+      setTimeout(() => deadline.abort(), ms)
+      return deadline.signal
+    })
+    const session = new AbortController()
+    const result = {
+      code: 0,
+      stdout: 'hostname fixture\nstricthostkeychecking true\nknownhostscommand fixture-provider %H',
+      stderr: '',
+      timedOut: false,
+      signal: null
+    }
+    const resolve = (platform: NodeJS.Platform) =>
+      resolveSelectedSshConfig(['-G', '--', 'fixture'], session.signal, 'fixture-ssh', platform)
+    const run = vi.spyOn(probes, 'runReadOnlyProbe').mockImplementation(async () => {
+      vi.advanceTimersByTime(6_000)
+      return result
+    })
+    expect((await resolve('win32'))?.knownHostsCommand).toBe('fixture-provider %H')
+    expect(await resolve('linux')).toBeNull()
+    run.mockImplementationOnce(async () => {
+      vi.advanceTimersByTime(61_000)
+      return result
+    })
+    expect(await resolve('win32')).toBeNull()
+    run.mockResolvedValueOnce({ ...result, timedOut: true })
+    expect(await resolve('win32')).toBeNull()
+    run.mockResolvedValueOnce({ ...result, stdoutTruncated: true })
+    expect(await resolve('win32')).toBeNull()
+    run.mockImplementationOnce(async () => {
+      session.abort()
+      return result
+    })
+    expect(await resolve('win32')).toBeNull()
+  })
+})
 
 describe('siteConfigMayRestrictHostKeys', () => {
   const tempDirs: string[] = []

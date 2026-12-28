@@ -204,33 +204,44 @@ esac
     } finally {
       await direct.close()
     }
+    writeFileSync(
+      `${sshPath}.refused`,
+      'channel 0: open failed: administratively prohibited: refused'
+    )
+    const relay = await resolveRoute()
+    try {
+      expect(await receive(relay, address.port)).toBe('through relay')
+    } finally {
+      await relay.close()
+    }
+    expect(relay.isValid()).toBe(false)
+    launchHostRelay.mockRejectedValueOnce(new Error('Relay unavailable'))
+    const blocked = await resolveRoute()
+    try {
+      expect(blocked.forwardingBlocked).toBe(true)
+    } finally {
+      await blocked.close()
+    }
+    // A failed probe can be a closed port or a failed login. Neither grants
+    // permission to move destination decisions out of the SSH forward.
     for (const message of [
-      'channel 0: open failed: administratively prohibited: refused',
-      'Permission denied (publickey).',
       'Stdio forwarding request failed: Session open refused by peer',
-      'The silent login ended without a forwarding response'
+      'The silent login ended without a forwarding response',
+      'open failed: administratively prohibited',
+      'channel 0: open failed: connect failed: closed\nchannel 1: open failed: administratively prohibited: refused'
     ]) {
       writeFileSync(`${sshPath}.refused`, message)
       const route = await resolveRoute()
       try {
-        expect(await receive(route, address.port)).toBe('through relay')
+        expect(route.forwardingBlocked).not.toBe(true)
+        expect(await receive(route, address.port)).toBe('private channel')
       } finally {
         await route.close()
       }
       expect(route.isValid()).toBe(false)
     }
-    // The mux response can also mean that only the probe's port was closed.
-    launchHostRelay.mockRejectedValueOnce(new Error('Relay unavailable'))
-    const fallback = await resolveRoute()
-    try {
-      expect(fallback.forwardingBlocked).not.toBe(true)
-      expect(await receive(fallback, address.port)).toBe('private channel')
-      expect(dynamic).not.toHaveBeenCalled()
-    } finally {
-      await fallback.close()
-    }
+    expect(dynamic).not.toHaveBeenCalled()
     writeFileSync(`${sshPath}.refused`, 'Permission denied (publickey).')
-    launchHostRelay.mockRejectedValue(new Error('No relay runtime'))
     await expect(resolveRoute()).rejects.toThrow('browser_tunnel_execution_host_unavailable')
     writeFileSync(`${sshPath}.refused`, 'The silent login ended without a forwarding response')
     const login = connection.getSystemSshBuildArgsOptions()
@@ -254,6 +265,7 @@ esac
       const args = readFileSync(`${sshPath}.log`, 'utf8').trim().split('\n')
       expect(args.at(-2)).toContain('BatchMode=yes')
       expect(args.at(-1)).toContain('BatchMode=no')
+      expect(launchHostRelay).toHaveBeenCalledTimes(2)
       // An unrelated stalled stream must still close while its peer is prompting.
       vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] })
       const dial = (port: number) =>

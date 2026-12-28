@@ -1,6 +1,10 @@
 import type { SshConnection } from '../../../ssh/connection/ssh-connection'
 import type { SystemSshCommandChannel } from '../../../ssh/system-transport/system-ssh-command'
-import { waitForChannelClose } from '../../../ssh/system-transport/system-ssh-operation-lifecycle'
+import {
+  SYSTEM_SSH_TRANSPORT_EXIT_CODE,
+  SystemSshCommandExitError,
+  waitForChannelClose
+} from '../../../ssh/system-transport/system-ssh-operation-lifecycle'
 import { isAuthError } from '../../../ssh/connection/reconnect/ssh-reconnect-error-classification'
 import type { TcpForwardingVerdict } from '../../../ssh/port-forwarding/ssh-tcp-forwarding-probe'
 import { lastChannelOpenFailure } from '../../../ssh/port-forwarding/system-ssh-port-forward-provider'
@@ -33,8 +37,8 @@ export async function probeSsh2BrowserEgress(
   )
 }
 
-/** Probe over the same private stream as browsing. A refused secondary
- * login may still have an authenticated command route to the host relay. */
+/** Probe over the same private stream as browsing. Only a definite SSH
+ * channel policy refusal matches the ssh2 route's relay condition. */
 export async function probeStdioBrowserEgress(
   open: (target: typeof EGRESS_PROBE_TARGET) => Promise<SystemSshCommandChannel>
 ): Promise<TcpForwardingVerdict | 'login-required' | 'mux-refusal'> {
@@ -46,22 +50,31 @@ export async function probeStdioBrowserEgress(
     if (!(error instanceof Error) || /host key verification failed/i.test(error.message)) {
       throw error
     }
-    const failure = lastChannelOpenFailure(error.message)
-    if (failure === 'administratively-prohibited') {
-      return 'refused'
-    }
-    if (failure === 'connect-failed') {
-      return 'allowed'
-    }
     if (isAuthError(error)) {
       return 'login-required'
     }
     // A mux client receives the same answer for a policy refusal and a
-    // closed probe port. Try the relay, but do not mark forwarding blocked.
+    // closed probe port. Keep destination enforcement on the SSH channel.
     if (/stdio forwarding request failed: session open refused by peer/i.test(error.message)) {
       return 'mux-refusal'
     }
-    return 'unverifiable'
+    if (
+      !(error instanceof SystemSshCommandExitError) ||
+      error.exitCode !== SYSTEM_SSH_TRANSPORT_EXIT_CODE
+    ) {
+      return 'unverifiable'
+    }
+    const [failure, extra] = error.stderr
+      .split(/\r?\n/)
+      .filter((line) => /^channel \d+: open failed: /.test(line))
+    if (!failure || extra) {
+      return 'unverifiable'
+    }
+    const reason = failure.split(': ', 3)[2]
+    if (reason === 'administratively prohibited') {
+      return 'refused'
+    }
+    return reason === 'connect failed' ? 'allowed' : 'unverifiable'
   }
 }
 
