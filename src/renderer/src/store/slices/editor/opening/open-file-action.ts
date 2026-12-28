@@ -2,8 +2,7 @@ import { editorPlacementIntent } from '../tabs/editor-placement-intent'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
 import { editorTabContentTypeForMode } from '../tabs/editor-tab-content-type'
 import { isLiveLinkOpenGroup as isLiveEditorOpenGroup } from '../../../../lib/links/placement/link-open-intent'
-import { EDITOR_FOCUS_REQUEST_TTL_MS } from '../types/pending-editor-reveal'
-import { takeNextEditorFocusRequestToken } from '../focus/editor-focus-reveal'
+import { createEditorFocusRequest } from '../focus/editor-focus-reveal'
 import { editorBufferIdForFile } from '../buffers/editor-buffer-identity-cache'
 import { dropKeptLateEdits } from '../buffers/editor-buffer-kept'
 import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
@@ -125,17 +124,11 @@ export function createOpenFileAction(
       }
       if (options?.focusEditor) {
         set({
-          pendingEditorFocusRequest: {
+          pendingEditorFocusRequest: createEditorFocusRequest({
             fileId: scratch.editorItemFileId,
-            worktreeId: editorItemWorktreeId,
-            viewStateId: shownId,
-            focusedAtOpen:
-              typeof document === 'undefined' || !document.activeElement
-                ? null
-                : new WeakRef(document.activeElement),
-            expiresAt: Date.now() + EDITOR_FOCUS_REQUEST_TTL_MS,
-            token: takeNextEditorFocusRequestToken()
-          }
+            worktreeId: file.worktreeId,
+            viewStateId: shownId
+          })
         })
       }
       // Why: openWorkspaceEditorItem falls back to the file id when no tab exists; that is not a view.
