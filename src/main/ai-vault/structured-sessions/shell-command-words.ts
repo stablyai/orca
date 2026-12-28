@@ -1,4 +1,4 @@
-import { ENV_VALUE_FLAGS } from '../../../shared/shell/launch/command-environment'
+import { ENV_VALUE_FLAGS } from '#shared/shell/launch/command-environment'
 
 export function commandName(word: string): string {
   return word.slice(Math.max(word.lastIndexOf('/'), word.lastIndexOf('\\')) + 1).toLowerCase()

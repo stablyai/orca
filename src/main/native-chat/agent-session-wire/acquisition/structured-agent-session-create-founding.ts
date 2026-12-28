@@ -155,7 +155,7 @@ export async function foundConversation(
             )
     }
   }
-  const prepared = replayed
+  const prepared: Awaited<ReturnType<typeof prepareCreateTranscript>> = replayed
     ? { ok: true as const, items: null }
     : await prepareCreateTranscript(context, params)
   if (!prepared.ok) {
@@ -167,6 +167,7 @@ export async function foundConversation(
         : refusal
     }
   }
+  request.conversationName ??= prepared.conversationName
   if (!replayed) {
     await params.fork?.revalidate()
   }

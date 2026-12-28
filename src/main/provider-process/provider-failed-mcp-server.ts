@@ -1,6 +1,6 @@
 // Preserve the MCP server an agent's start rejection blamed across acquisition error wrapping.
 
-import { readFailedMcpServer } from '../../shared/agent-session/failures/agent-session-mcp-server-failure'
+import { readFailedMcpServer } from '#shared/agent-session/failures/agent-session-mcp-server-failure'
 import { findInErrorChain } from './provider-error-chain'
 
 export function withProviderFailedMcpServer<TError extends Error>(

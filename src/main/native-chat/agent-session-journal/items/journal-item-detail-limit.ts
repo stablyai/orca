@@ -1,4 +1,4 @@
-import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../../shared/remote-runtime/remote-runtime-memory-limits'
+import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '#shared/remote-runtime/remote-runtime-memory-limits'
 
 // The client form cuts tool/diff heads and whole items over the page budget; skipping the
 // form elsewhere only overstates a size, which shortens a page but never drops content.

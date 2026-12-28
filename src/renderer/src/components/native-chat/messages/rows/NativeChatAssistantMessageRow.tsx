@@ -1,3 +1,4 @@
+import { NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION } from '#shared/native-chat/transcript/images/native-chat-generated-image'
 import { useContext } from 'react'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { cn } from '@/lib/class-names'
@@ -42,14 +43,12 @@ export function NativeChatAssistantMessageRow({
   props,
   content,
   run,
-  rowRef,
-  scrollToTop
+  rowRef
 }: {
   props: MessageRowProps
   content: ReturnType<typeof deriveNativeChatRowContent>
   run: ReturnType<typeof useNativeChatWorkRun>
   rowRef: React.RefObject<HTMLDivElement | null>
-  scrollToTop: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const {
@@ -77,7 +76,12 @@ export function NativeChatAssistantMessageRow({
     inAutomationTurn: props.inAutomationTurn === true,
     inActingTurn: props.inActingTurn === true
   })
-  const shownWords = withLegacyNativeChatIdeasAsList(quiet.words)
+  const viewed =
+    hasImages &&
+    prose[0]?.type === 'text' &&
+    prose[0].presentation === NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION &&
+    prose.slice(1).every((block) => block.type === 'image-ref')
+  const shownWords = viewed ? '' : withLegacyNativeChatIdeasAsList(quiet.words)
   // Hide controls on system asides and the still-working frontier, where more content may arrive. In
   // a turn they belong to its holder, which may draw only images when folding hid its words.
   // A subagent's sheet is read-only history: its rows offer no turn actions.
@@ -107,6 +111,7 @@ export function NativeChatAssistantMessageRow({
     >
       <NativeChatImageAttachments
         blocks={prose}
+        viewed={viewed}
         runtimeContext={runtimeContext}
         enablePreview={runtimeContext !== undefined}
       />
@@ -127,7 +132,7 @@ export function NativeChatAssistantMessageRow({
         />
       ) : null}
       {quiet.nothingToReport ? (
-        <p className="text-xs text-chat-foreground-faint">
+        <p className="text-sm leading-(--chat-prose-line-height) text-chat-foreground-faint">
           {t('bots.chat.nothingToReport', 'Nothing to report')}
         </p>
       ) : null}
@@ -142,10 +147,14 @@ export function NativeChatAssistantMessageRow({
           markdown={words}
           messageId={message.role === 'assistant' ? message.id : undefined}
           timestamp={message.timestamp}
-          onScrollToTop={scrollToTop}
+          onScrollToTop={() => {
+            if (rowRef.current) {
+              props.onScrollMessageToTop(rowRef.current)
+            }
+          }}
           action={fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}
           className={cn(
-            'mt-2 w-fit select-none',
+            'mt-3.5 w-fit select-none',
             !latestResponse &&
               fork?.pendingItemId !== message.id &&
               'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100'

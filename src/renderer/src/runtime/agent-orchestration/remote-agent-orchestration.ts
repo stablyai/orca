@@ -5,7 +5,10 @@ import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  isRestoredLineage,
+  type AgentStatusOrchestrationContext
+} from '../../../../shared/agent-status/contracts/agent-status-types'
 import { parseOrchestration } from '../../../../shared/agent-status/store/agent-status-store-status-codec'
 import {
   AGENT_ACTIVITY_ORCHESTRATION_MAX_CONTEXTS,
@@ -94,17 +97,23 @@ export function parseRemoteAgentOrchestration(
   result: unknown
 ): Record<string, AgentStatusOrchestrationContext> {
   const contexts: Record<string, AgentStatusOrchestrationContext> = Object.fromEntries([])
-  const raw = isPlainRecord(result) ? result.contexts : undefined
-  if (!isPlainRecord(raw)) {
+  if (!isPlainRecord(result) || !isPlainRecord(result.contexts)) {
     return contexts
   }
+  const restored = isPlainRecord(result.restoredContexts) ? result.restoredContexts : {}
   let count = 0
-  for (const [key, value] of Object.entries(raw)) {
-    if (count >= AGENT_ACTIVITY_ORCHESTRATION_MAX_CONTEXTS) {
-      break
-    }
-    const context = key.length <= MAX_PANE_KEY_LENGTH ? parseOrchestration(value) : null
-    if (context) {
+  for (const source of [result.contexts, restored]) {
+    for (const [key, value] of Object.entries(source)) {
+      if (count >= AGENT_ACTIVITY_ORCHESTRATION_MAX_CONTEXTS) {
+        return contexts
+      }
+      const context = key.length <= MAX_PANE_KEY_LENGTH ? parseOrchestration(value) : null
+      if (
+        !context ||
+        (source === restored && (Object.hasOwn(contexts, key) || !isRestoredLineage(context)))
+      ) {
+        continue
+      }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: parseOrchestration checked every field of the context type.
       contexts[key] = context as AgentStatusOrchestrationContext
       count += 1

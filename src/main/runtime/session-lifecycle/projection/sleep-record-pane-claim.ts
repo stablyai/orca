@@ -3,11 +3,11 @@ import {
   isPaneSleepRecord,
   type AgentProviderSessionMetadata,
   type SleepingAgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import { tuiAgentToAgentKind } from '../../../../shared/agent-status/identity/agent-kind'
-import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { track } from '../../../telemetry/client'
 
 export function isSavedResumeRefused(
