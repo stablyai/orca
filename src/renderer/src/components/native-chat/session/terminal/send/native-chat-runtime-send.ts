@@ -46,18 +46,22 @@ export type NativeChatSendHandle = {
   enterSent?: () => boolean
 }
 
-export function backendChatDelivery(ptyId: string, hasMessage?: () => boolean) {
-  if (
-    typeof window === 'undefined' ||
-    !window.api?.pty?.onReconnected ||
-    isRemoteRuntimePtyId(ptyId)
-  ) {
+function usesBackendChatDelivery(ptyId: string): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    !!window.api?.pty?.onReconnected &&
+    !isRemoteRuntimePtyId(ptyId)
+  )
+}
+
+export function backendChatDelivery(ptyId: string, hasFailureFeedback?: () => boolean) {
+  if (!usesBackendChatDelivery(ptyId)) {
     return undefined
   }
   return {
     stopOnUnconfirmed: true,
     onDeliverySettled(ok: boolean) {
-      if (!ok && !hasMessage?.()) {
+      if (!ok && !hasFailureFeedback?.()) {
         notifyTerminalInputNotSent(ptyId)
       }
     }
@@ -76,6 +80,11 @@ export function sendNativeChatMessage(
     options?.owner ||
     options?.onSubmit
   ) {
+    // Session option commands report their own failure from the submission outcome.
+    const delivery =
+      options.onWriteRejected && !options.onDeliverySettled && !options.owner
+        ? backendChatDelivery(ptyId, () => true)
+        : undefined
     return sendNativeChatObservedWrites(
       ptyId,
       [
@@ -86,7 +95,7 @@ export function sendNativeChatMessage(
           afterPasteOf: text
         }
       ],
-      options
+      delivery ? { ...options, ...delivery } : options
     )
   }
   return enqueueNativeChatPtySend(
@@ -143,12 +152,14 @@ export async function typeNativeChatCommand(
 ): Promise<boolean> {
   cancelNativeChatPtySends(ptyId)
   await waitForNativeChatPtyIdle(ptyId)
+  const requireWriteSettlement = !owner && usesBackendChatDelivery(ptyId) ? true : undefined
   const outcome = await typeAgentTuiCommand({
     command,
     signal,
     write: async (key) =>
       (await sendRuntimePtyInputVerified(ptyId, key, 'driving', {
         owner,
+        requireWriteSettlement,
         isCancelled: () => signal?.aborted === true
       }))
         ? 'accepted'

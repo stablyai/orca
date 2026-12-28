@@ -284,24 +284,19 @@ export function NativeChatResolvedView({
     [paneKey, targetPtyId, sessionId, turnEpoch]
   )
   const stopAgent = useCallback(() => {
+    setWorkingInterrupted(true)
+    clear()
     const delivery = targetPtyId && backendChatDelivery(targetPtyId)
     if (!delivery) {
-      setWorkingInterrupted(true)
-      clear()
       interactiveSend.cancel()
       return
     }
     const request = ++stopRequest.current
     interactiveSend.cancel((ok) => {
-      if (request !== stopRequest.current) {
-        return
-      }
-      if (!ok) {
+      if (!ok && request === stopRequest.current) {
+        setWorkingInterrupted(false)
         delivery.onDeliverySettled(false)
-        return
       }
-      setWorkingInterrupted(true)
-      clear()
     })
   }, [interactiveSend, clear, targetPtyId])
   const onSplit = useMemo<NativeChatSurfaceArgs['onSplit']>(
