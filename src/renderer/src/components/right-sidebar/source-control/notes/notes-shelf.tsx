@@ -14,6 +14,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 import type { PendingDiffCommentsClear } from './diff-comments-clear-dialog-state'
+import { useIsSourceControlCard } from '../panel/worktree-scope'
 import { DiffCommentsInlineList } from './diff-comments-list'
 
 export function SourceControlNotesShelf({
@@ -40,6 +41,8 @@ export function SourceControlNotesShelf({
   handleOpenComment: (comment: DiffComment) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  // A folder card has no height limit of its own; its page already scrolls.
+  const isCard = useIsSourceControlCard()
   const { owner } = useDiffCommentView(activeWorktreeId, 'selection')
   return (
     <div className="border-b border-border">
@@ -142,22 +145,24 @@ export function SourceControlNotesShelf({
         </div>
       </div>
       <Collapse open={diffCommentsExpanded}>
-        <DiffCommentsInlineList
-          comments={diffCommentsForActive}
-          worktreeId={activeWorktreeId}
-          onDelete={(id) => void (owner && deleteDiffComment(owner, id))}
-          onOpen={(comment) => handleOpenComment(comment)}
-          onClearFile={(filePath, ids) =>
-            owner &&
-            setPendingDiffCommentsClear({
-              kind: 'file',
-              owner,
-              worktreeId: activeWorktreeId,
-              filePath,
-              ids
-            })
-          }
-        />
+        <div className={cn(!isCard && 'max-h-[40vh] overflow-y-auto scrollbar-sleek')}>
+          <DiffCommentsInlineList
+            comments={diffCommentsForActive}
+            worktreeId={activeWorktreeId}
+            onDelete={(id) => void (owner && deleteDiffComment(owner, id))}
+            onOpen={(comment) => handleOpenComment(comment)}
+            onClearFile={(filePath, ids) =>
+              owner &&
+              setPendingDiffCommentsClear({
+                kind: 'file',
+                owner,
+                worktreeId: activeWorktreeId,
+                filePath,
+                ids
+              })
+            }
+          />
+        </div>
       </Collapse>
     </div>
   )
