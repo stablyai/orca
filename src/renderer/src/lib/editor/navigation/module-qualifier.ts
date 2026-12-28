@@ -46,10 +46,11 @@ export function findModuleQualifier(
   const namespaceSpecifier = isPython
     ? null
     : (imports[0]?.childForFieldName('source')?.text.slice(1, -1) ?? null)
-  // A local variable or parameter that shares the module's name hides it.
-  return imports.length > 0 &&
+  const importScope = imports[0] ? findScope(imports[0]) : null
+  // A local variable or parameter that shares the module's name hides it, unless the import sits further in.
+  return importScope &&
     (isPython || namespaceSpecifier) &&
-    findNameBindings(sourceText, name, qualifier).length === 0
+    !findNameBindings(sourceText, name, qualifier).some((node) => isInScope(importScope, node))
     ? {
         name,
         importStatementsText: imports.map((statement) => statement.text).join('\n'),

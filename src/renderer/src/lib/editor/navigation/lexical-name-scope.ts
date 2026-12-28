@@ -34,6 +34,7 @@ const BINDING_FIELDS: Readonly<Record<string, string>> = {
 const SCOPE_TYPE =
   /^(?:program|module|statement_block|class_static_block|switch_body|function_\w+|generator_function\w*|arrow_function|method_definition|\w+_signature|constructor_type|catch_clause|for_in_statement|lambda|\w+_comprehension|generator_expression|class|class_definition)$/
 const BLOCK_SCOPE_TYPE = /^(?:statement_block|switch_body|catch_clause|for_in_statement)$/
+const COMPREHENSION_TYPE = /^(?:\w+_comprehension|generator_expression)$/
 const NAMED_EXPRESSION_TYPE = /^(?:function_expression|generator_function|class)$/
 
 /** The identifier at a 1-based cursor, which may sit just after its last character. */
@@ -78,13 +79,21 @@ export function findScope(declaration: Node): Node | null {
   return scope
 }
 
-/** A `var` ignores the blocks around it. */
+/** A `var` ignores the blocks around it, and Python's `:=` the comprehensions; `for (let …)` keeps its names inside the loop. */
 function findBindingScope(binder: Node): Node | null {
+  const { parent } = binder
+  if (parent?.type === 'lexical_declaration' && parent.parent?.type === 'for_statement') {
+    return parent.parent
+  }
   const isVar =
-    binder.parent?.type === 'variable_declaration' ||
-    binder.parent?.childForFieldName('kind')?.text === 'var'
+    parent?.type === 'variable_declaration' || parent?.childForFieldName('kind')?.text === 'var'
+  const ignoredScopes = isVar
+    ? BLOCK_SCOPE_TYPE
+    : binder.type === 'named_expression'
+      ? COMPREHENSION_TYPE
+      : null
   let scope = findScope(binder)
-  while (isVar && scope && BLOCK_SCOPE_TYPE.test(scope.type)) {
+  while (scope && ignoredScopes?.test(scope.type)) {
     scope = findScope(scope)
   }
   return scope
