@@ -1,3 +1,4 @@
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { formatTerminalStartFailure } from '../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
   describeTerminalHostCapRefusal,
@@ -52,7 +53,7 @@ export function reportedWorkerOutcome(
     : undefined
 }
 
-function settledWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
+function settledWorkerStartReceipt(args: WorkerStartFailureArgs): WorkerStartReceipt | undefined {
   const worker = args.db.workerDispatches.getWorkerDispatch(args.dispatchId)
   const workerOutcome = reportedWorkerOutcome(worker)
   if (!worker || !workerOutcome) {
@@ -74,7 +75,9 @@ function settledWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
   }
 }
 
-export async function failWorkerStartWithReceipt(args: WorkerStartFailureArgs): Promise<unknown> {
+export async function failWorkerStartWithReceipt(
+  args: WorkerStartFailureArgs
+): Promise<WorkerStartReceipt> {
   // A report that settled the Task outranks a late startup error, and keeps its session alive.
   const settled = settledWorkerStartReceipt(args)
   if (settled) {
@@ -93,7 +96,7 @@ export async function failWorkerStartWithReceipt(args: WorkerStartFailureArgs): 
   }
 }
 
-function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
+function failedWorkerStartReceipt(args: WorkerStartFailureArgs): WorkerStartReceipt {
   const hostCap = readTerminalHostCapRefusal(args.error)
   // A launch's printed output can echo its injected capability or other secrets; the receipt must never carry them.
   const reason = redactString(
@@ -137,7 +140,7 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
     reportFailedWorkerStart(
       args.db,
       worker,
-      (handle, type) => args.runtime.notifyMessageArrived(handle, type),
+      (handle, type) => args.runtime.parts.mail.notifyMessageArrived(handle, type),
       undefined,
       warning ? { warning } : undefined
     )
