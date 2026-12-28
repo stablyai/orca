@@ -46,7 +46,7 @@ export async function observeAutomationChatRun(
   sentByRun = false,
   options?: ObserveAutomationChatRunOptions
 ): Promise<AutomationRunCompletionObservation> {
-  await runtime.ensureStructuredAgentSessionHost()
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
   if (!host || !run.chatSessionId) {
     throw new Error('Chat session unavailable')

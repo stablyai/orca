@@ -24,6 +24,7 @@ import {
   BOT_REQUEST_UNREAD_NOTE_PAIRED,
   sentRequestAwaitsWord
 } from '../../../../../bots/requests/bot-request-pending-view'
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { SendRecipientWarning } from './recipient-routing'
 import { uploadPeerMailFiles } from './peer-mail-files'
 import { PeerMailMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
@@ -42,7 +43,7 @@ export async function sendPeerMail(args: {
   attestedCaller: OrchestrationCompatibilityCallerAuthority | undefined
   orchestrationMutation: { callerFingerprint: string; requestId: string } | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
-}): Promise<unknown> {
+}): Promise<OrchestrationSendResult> {
   const { params, runtime } = args
   const to = params.to
   if (!to || /^(run|dispatch|task):/.test(to) || to.startsWith('@')) {
@@ -154,7 +155,10 @@ type SendInput = z.infer<typeof SendParams>
  *  send, and every replay, runs `send`. */
 export function withPeerMailSend<R>(
   send: (params: SendInput, ctx: RpcContext) => Promise<R>
-): (params: SendInput, ctx: RpcContext) => Promise<unknown> {
+): (
+  params: SendInput,
+  ctx: RpcContext
+) => Promise<R | OrchestrationSendResult | { expired: true }> {
   return async (params, ctx) => {
     const notice = receivePeerQuestionNotice(params, ctx)
     if (notice) {
