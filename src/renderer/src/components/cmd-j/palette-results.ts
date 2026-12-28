@@ -31,6 +31,8 @@ export type CmdJSettingsResult = {
   targetSectionId?: string
   order: number
   configKeywords: string[]
+  /** Keywords of a page's settings that have no row of their own. */
+  entryKeywords?: string[]
 }
 
 export type CmdJActionResult = CmdJQuickAction & {
@@ -50,12 +52,15 @@ type RankedResult = {
   score: number
 }
 
-/** Rules 1-3 need an exact keyword hit, 4-5 only a prefix, 6 is the token-score fallback. */
+/** Rules 1-3 need an exact keyword hit, 4-5 only a prefix, 6 is the token-score fallback, 7 uses entryKeywords. */
 function middleRuleQualityClass(rule: number): PaletteResultQualityClass {
   if (rule <= 3) {
     return 'exact-intent'
   }
-  return rule <= 5 ? 'visible-prefix' : 'partial-evidence'
+  if (rule <= 5) {
+    return 'visible-prefix'
+  }
+  return rule === 6 ? 'partial-evidence' : 'fuzzy-evidence'
 }
 
 /** Strongest class in an already-ranked section, or null when the section is empty. */
@@ -158,7 +163,12 @@ export function buildCmdJSettingsResults(
       icon: section.icon,
       sectionId: section.id,
       order,
-      configKeywords: uniqueNormalizedCmdJPaletteKeywords(keywordParts(section, sectionTitles, t))
+      configKeywords: uniqueNormalizedCmdJPaletteKeywords(keywordParts(section, sectionTitles, t)),
+      entryKeywords: uniqueNormalizedCmdJPaletteKeywords(
+        section.searchEntries
+          .filter((entry) => !entry.targetSectionId)
+          .flatMap((entry) => entry.cmdJKeywords ?? entry.keywords ?? [])
+      )
     }
     const targetedResults = section.searchEntries
       .filter((entry) => entry.targetSectionId)
@@ -212,7 +222,11 @@ function rankingForCandidate(
       : [candidate.title, ...candidate.verbKeywords]
   const score = cmdJPaletteTokenScore(queryTokens, values)
   if (score === 0) {
-    return null
+    // Keep these behind every direct match, and too weak to move the section above others.
+    return candidate.kind === 'settings' &&
+      candidate.entryKeywords?.some((keyword) => keyword.startsWith(query))
+      ? { result: candidate, rule: 7, score: 0 }
+      : null
   }
 
   if (candidate.kind === 'action' && candidate.verbKeywords.some((keyword) => query === keyword)) {
