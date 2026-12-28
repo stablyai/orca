@@ -67,7 +67,7 @@ export function CompactAgentExpansion({
         {shouldRenderChildren && (
           <div
             className={cn(
-              'compact-agent-expansion-content flex flex-col gap-0.5 pt-0.5',
+              'compact-agent-expansion-content flex flex-col gap-1.5 pt-1.5',
               contentClassName
             )}
           >

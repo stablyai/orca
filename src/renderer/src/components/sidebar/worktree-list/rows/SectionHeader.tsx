@@ -57,6 +57,8 @@ export function renderWorktreeSectionHeaderRow(
   const { ctx, row, vItem, isActiveStickyHeader } = args
   const isRepoHeader = ctx.groupBy === 'repo' && row.repo !== undefined
   const isProjectGroupHeader = ctx.groupBy === 'repo' && row.projectGroup !== undefined
+  const isProject = isRepoHeader || isProjectGroupHeader
+  const showHeaderGap = args.hasHeaderTopSpacing && !isActiveStickyHeader
   const projectGroupId =
     isProjectGroupHeader && !row.repo && typeof row.projectGroup?.id === 'string'
       ? row.projectGroup.id
@@ -126,7 +128,11 @@ export function renderWorktreeSectionHeaderRow(
       className={cn(
         'left-0 right-0',
         // Why: drop the inter-group spacer once the header pins so it sits flush at top (see getActiveStickyHeaderIndexForScroll).
-        args.hasHeaderTopSpacing && !isActiveStickyHeader && 'pt-1',
+        showHeaderGap && 'pt-1',
+        showHeaderGap &&
+          isProject &&
+          !row.projectGroupDepth &&
+          'before:pointer-events-none before:absolute before:inset-x-2 before:top-0 before:h-px before:bg-worktree-sidebar-border',
         isActiveStickyHeader
           ? cn(
               'sticky z-20 bg-worktree-sidebar',
@@ -163,7 +169,7 @@ export function renderWorktreeSectionHeaderRow(
             data-workspace-status={headerWorkspaceStatus ?? undefined}
             data-workspace-pin-drop-target={isPinnedHeader ? '' : undefined}
             className={cn(
-              'group relative flex h-7 w-full items-center gap-1.5 pr-2 text-left transition-all',
+              'group relative flex h-7 w-full items-center gap-1.5 pr-2 text-left transition-colors',
               drag.isDraggable && 'select-none',
               canToggle && !drag.isDraggable && 'cursor-pointer',
               ctx.highlightedRevealRowKey === row.key &&
@@ -179,10 +185,9 @@ export function renderWorktreeSectionHeaderRow(
             )}
             style={{
               // Why: non-project headers like "All" are flat-list labels; don't reserve project hierarchy indent.
-              paddingLeft:
-                isRepoHeader || isProjectGroupHeader
-                  ? getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
-                  : sectionPaddingLeft
+              paddingLeft: isProject
+                ? getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
+                : sectionPaddingLeft
             }}
             onDragOver={
               isPinnedHeader
@@ -241,7 +246,14 @@ export function renderWorktreeSectionHeaderRow(
 
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
+                  <div
+                    className={cn(
+                      'min-w-0 truncate',
+                      isProject ? 'text-sm' : 'text-[13px]',
+                      'leading-4',
+                      headerTitleTone
+                    )}
+                  >
                     {label}
                   </div>
                   {isPinnedHeader ? collapseAffordance : null}

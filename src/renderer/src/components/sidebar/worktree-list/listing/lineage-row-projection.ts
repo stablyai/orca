@@ -10,6 +10,8 @@ import { isPinnedWorktreeRow, workspaceRowIdentity } from './renderable-rows'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import {
   getFolderWorkspaceRowGeometry,
+  PROJECT_GROUP_HEADER_INDENT,
+  SIDEBAR_TREE_INDENT,
   getWorktreeCardContentIndentDirect,
   getWorktreeCardSurfaceInsetDirect,
   FLUSH_CARD_CONTENT_PULLBACK,
@@ -71,6 +73,9 @@ export function buildLineageRowProjection(
   const frames: LineageRowFrame[] = []
   const stack: number[] = []
   const isGrouped = groupBy !== 'none'
+  // Cards without a status lane begin one tree step before the project label.
+  const projectInset =
+    PROJECT_GROUP_HEADER_INDENT + (newCardStyle && !statusLane ? SIDEBAR_TREE_INDENT : 0)
   let hasNestedLineage = false
   let hasCollapsedLineage = false
   for (let index = 0; index < rows.length; index += 1) {
@@ -95,6 +100,7 @@ export function buildLineageRowProjection(
     let contentIndent = 0
     let before = 0
     if (isWorkspace) {
+      const inProject = groupBy === 'repo' && !isPinnedWorktreeRow(row)
       if (row.lineageCollapsed === true) {
         hasCollapsedLineage = true
       }
@@ -117,10 +123,7 @@ export function buildLineageRowProjection(
       } else if (row.type === 'folder-workspace') {
         const geometry = getFolderWorkspaceRowGeometry({
           experimentalNewWorktreeCardStyle: newCardStyle,
-          isFolderBackedWorkspaceChild:
-            !isPinnedWorktreeRow(row) &&
-            groupBy === 'repo' &&
-            row.projectGroup.createdFrom === 'folder-scan',
+          isFolderBackedWorkspaceChild: inProject && row.projectGroup.createdFrom === 'folder-scan',
           isGrouped,
           groupDepth: row.groupDepth,
           lineageDepth: row.depth
@@ -128,12 +131,13 @@ export function buildLineageRowProjection(
         left = geometry.surfaceInset
         contentIndent = Math.max(0, geometry.cardContentIndent)
       } else {
-        const surfaceInset = getWorktreeCardSurfaceInsetDirect(isGrouped, row.groupDepth)
-        left = surfaceInset
-        contentIndent = Math.max(
-          0,
-          getWorktreeCardContentIndentDirect(isGrouped, row.groupDepth, row.depth) - surfaceInset
-        )
+        left = getWorktreeCardSurfaceInsetDirect(isGrouped, row.groupDepth)
+        const anchor = getWorktreeCardContentIndentDirect(isGrouped, row.groupDepth, row.depth)
+        contentIndent = Math.max(0, anchor - left)
+      }
+      // Descendants, connectors and the active family backdrop inherit the root frame.
+      if (parent === null && inProject) {
+        left += projectInset
       }
     }
     frames.push({

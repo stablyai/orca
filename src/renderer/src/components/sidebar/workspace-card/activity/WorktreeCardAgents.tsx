@@ -169,7 +169,11 @@ function WorktreeCardAgentsBody({
   return (
     <div
       ref={rootRef}
-      className={cn(compact ? 'flex flex-col mt-1 gap-0.5' : 'flex flex-col mt-1', className)}
+      className={cn(
+        'mt-1 flex flex-col',
+        compact && '@container/agent-list gap-1.5 border-s border-worktree-sidebar-border',
+        className
+      )}
       onClick={stopBubble}
       onDoubleClick={stopBubble}
       onMouseDown={stopBubble}
@@ -335,7 +339,7 @@ const AgentBranch = React.memo(function AgentBranch({
       {hasChildren ? (
         compact ? (
           <CompactAgentExpansion expanded={expanded}>
-            <div className="worktree-agent-lineage-children flex flex-col gap-0.5">{childList}</div>
+            <div className="worktree-agent-lineage-children flex flex-col gap-1.5">{childList}</div>
           </CompactAgentExpansion>
         ) : expanded ? (
           <div className="worktree-agent-lineage-children">{childList}</div>
@@ -374,7 +378,7 @@ const AgentBranchChildren = React.memo(
               ariaLevel={(row.lineage?.depth ?? 0) + 2}
             />
             {compact ? (
-              <CompactAgentExpansion expanded={idleExpanded}>
+              <CompactAgentExpansion expanded={idleExpanded} contentClassName="pt-0">
                 <AgentBranches
                   keysToRender={idle}
                   context={context}

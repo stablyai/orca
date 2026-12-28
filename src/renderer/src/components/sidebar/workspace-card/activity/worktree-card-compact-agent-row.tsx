@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from 'react'
 import { DashboardAgentChildDisclosure } from '@/components/dashboard/rows/DashboardAgentChildDisclosure'
-import { AGENT_ROW_TITLE_BESIDE_MODEL_CHIP } from '@/components/dashboard/rows/agent-row-title-floor'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { AgentChildRowContent } from '@/components/agent/status/AgentChildRowContent'
@@ -237,7 +236,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     showModel && model ? (
       <span
         className={cn(
-          'min-w-0 max-w-24 truncate font-mono text-3xs',
+          'min-w-0 max-w-1/3 truncate text-2xs @max-[180px]/agent-list:max-w-1/4',
           highlighted ? 'text-foreground/80' : 'text-muted-foreground'
         )}
         title={model}
@@ -247,12 +246,20 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     ) : null
   const line = order && (
     <span
-      className={cn('min-w-0 flex-1 truncate', modelChip && AGENT_ROW_TITLE_BESIDE_MODEL_CHIP)}
+      className="min-w-0 flex-1 truncate"
       title={sendTargetDisabledReason ? undefined : rowTitle}
     >
       <span className={leadClassName}>{shownNode(order.leadingText)}</span>
       {order.trailingText && (
-        <span className={highlighted ? 'text-foreground/80' : 'text-muted-foreground'}>
+        <span
+          className={
+            modelChip && order.leadingText === primary
+              ? 'sr-only'
+              : highlighted
+                ? 'text-foreground/80'
+                : 'text-muted-foreground'
+          }
+        >
           {' '}
           - {shownNode(order.trailingText)}
         </span>
@@ -280,25 +287,27 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     </>
   )
 
+  const provider = !hideIcon && !agent.childRow && (
+    <span
+      className={cn('inline-flex shrink-0', modelChip && '@max-[220px]/agent-list:hidden')}
+      title={formatAgentTypeLabel(agent.agentType)}
+    >
+      <AgentTypeIcon agentType={agent.agentType} size={13} />
+    </span>
+  )
   const rowBody = (
     <>
       {agent.childRow ? (
-        <>
-          {/* Share chat-strip child content so both surfaces report the same state. */}
-          <AgentChildRowContent
-            row={agent.childRow}
-            now={now}
-            leadClassName={leadClassName}
-            trailClassName={highlighted ? 'text-foreground/80' : 'text-muted-foreground'}
-            separator=" - "
-            dotTitle={sendTargetDisabledReason ? null : undefined}
-            tooltipSide="right"
-            lineTitle={!sendTargetDisabledReason}
-            lineClassName={modelChip ? AGENT_ROW_TITLE_BESIDE_MODEL_CHIP : undefined}
-          />
-          {rowBadges}
-          {modelChip}
-        </>
+        <AgentChildRowContent
+          row={agent.childRow}
+          now={now}
+          leadClassName={leadClassName}
+          trailClassName={highlighted ? 'text-foreground/80' : 'text-muted-foreground'}
+          separator=" - "
+          dotTitle={sendTargetDisabledReason ? null : undefined}
+          tooltipSide="right"
+          lineTitle={!sendTargetDisabledReason}
+        />
       ) : (
         <>
           {/* Show the actionable disabled reason over every hit area. */}
@@ -310,25 +319,13 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
             progress={presentation.progress}
             unread={isUnvisited}
           />
-          {!hideIcon && (
-            <span className="inline-flex shrink-0" title={formatAgentTypeLabel(agent.agentType)}>
-              <AgentTypeIcon agentType={agent.agentType} size={13} />
-            </span>
-          )}
-          {modelChip ? (
-            <span className="flex min-w-0 flex-1 items-center gap-1">
-              {line}
-              {rowBadges}
-              {modelChip}
-            </span>
-          ) : (
-            <>
-              {line}
-              {rowBadges}
-            </>
-          )}
+          {!modelChip && provider}
+          {line}
         </>
       )}
+      {rowBadges}
+      {modelChip && provider}
+      {modelChip}
       {hasChildDisclosure ? (
         <DashboardAgentChildDisclosure
           childAgentCount={childAgentCount}
@@ -346,12 +343,13 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     <div
       draggable={false}
       className={cn(
-        'compact-agent-row agent-disclosure-row group/compact-agent-row min-w-0 cursor-pointer rounded-sm px-1 text-[11px] leading-none',
+        'compact-agent-row agent-disclosure-row group/compact-agent-row min-w-0 cursor-pointer rounded-md px-1 text-xs leading-none',
         'text-muted-foreground worktree-agent-row-hover',
         hasChildDisclosure && 'worktree-agent-lineage-parent-row',
         isLineageChild && 'worktree-agent-lineage-child-row',
         'flex h-6 items-center gap-1',
-        highlighted && 'bg-worktree-sidebar-accent',
+        highlighted &&
+          'relative bg-worktree-sidebar-accent after:pointer-events-none after:absolute after:inset-y-1 after:start-0 after:w-0.5 after:rounded-full after:bg-worktree-sidebar-ring',
         sendTargetStatus === 'sending' && 'cursor-progress opacity-75',
         sendTargetStatus === 'disabled' && 'cursor-default opacity-60'
       )}
