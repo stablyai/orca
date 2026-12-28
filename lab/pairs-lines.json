@@ -15,10 +15,10 @@
   7,
   8
  ],
- "atOnce": 4,
+ "atOnce": 8,
  "floods": 120,
- "appRun": 52275322508,
- "serverRun": 52275322470,
+ "appRun": 52341855668,
+ "serverRun": 52341855732,
  "arms": {
   "old": {
    "app": "main",
