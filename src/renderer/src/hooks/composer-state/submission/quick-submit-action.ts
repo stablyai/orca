@@ -30,6 +30,7 @@ export function useQuickSubmitAction(
     | 'workspaceIdentityState'
     | 'asyncComposerState'
     | 'derivedComposerState'
+    | 'sparseCheckout'
     | 'githubSubmitResolution'
     | 'branchStartPointActions'
     | 'folderSubmitOrchestration'
@@ -60,9 +61,9 @@ export function useQuickSubmitAction(
     effectiveLinkedPR,
     fallbackCreatureName,
     parsedLinkedIssueNumber,
-    requiresExplicitSetupChoice,
-    sparseError
+    requiresExplicitSetupChoice
   } = groups.derivedComposerState
+  const { error: sparseError } = groups.sparseCheckout
   const { resolvePendingSmartGitHubSubmit } = groups.githubSubmitResolution
   const { showProjectRequiredError } = groups.branchStartPointActions
   const { submitFolderTarget } = groups.folderSubmitOrchestration
@@ -77,7 +78,6 @@ export function useQuickSubmitAction(
 
       const workspaceNameSeed = getWorkspaceSeedName({
         explicitName: name,
-        prompt: '',
         linkedIssueNumber: parsedLinkedIssueNumber,
         linkedPR,
         linkedGitLabMR,
