@@ -5,6 +5,8 @@ import { createPluginWorkerRuntime } from '../child-runtime/plugin-host-runtime'
 import { startPluginWorker } from './plugin-host-process'
 import type { PluginChatListener } from './plugin-worker-chat-connections'
 
+const EXIT_DELAY_MS = 200
+
 // Both real halves of the channel, joined in this process; only the process itself is fake.
 class FakeWorkerProcess extends EventEmitter {
   // Above any real pid, so ending its process group reaches nothing.
@@ -15,13 +17,14 @@ class FakeWorkerProcess extends EventEmitter {
   private readonly runtime = createPluginWorkerRuntime({
     send: (message) => {
       const copy = structuredClone(message)
-      queueMicrotask(() => this.emit('message', copy))
+      queueMicrotask(() => this.connected && this.emit('message', copy))
     },
     importModule: async () => ({ default: worker.activate, deactivate: worker.deactivate }),
     exit: (code) => this.leave(code)
   })
+  // A real process still runs for a while after it was told to end.
   kill = vi.fn(() => {
-    this.leave(null)
+    setTimeout(() => this.leave(null), EXIT_DELAY_MS)
     return true
   })
   send(message: unknown): boolean {
@@ -44,7 +47,7 @@ type WorkerApi = {
 
 const worker = vi.hoisted(() => {
   const state: {
-    process: { kill: unknown } | null
+    process: { kill: unknown; connected: boolean } | null
     activate: (orca: WorkerApi) => void
     deactivate: () => unknown
   } = { process: null, activate: () => undefined, deactivate: () => undefined }
@@ -107,6 +110,7 @@ async function start(connect: PluginConnect) {
   const events: string[] = []
   const listener: PluginChatListener = {
     received: async (incoming) => void events.push(incoming.id),
+    refused: ({ chat, why }) => void events.push(`refused ${why} in ${chat}`),
     status: (report) => void events.push(report.state),
     ended: (reason) => void events.push(`ended: ${reason}`)
   }
@@ -115,12 +119,13 @@ async function start(connect: PluginConnect) {
     events,
     lines,
     listener,
-    connect: () =>
+    connect: (signal?: AbortSignal) =>
       handle.chat!.connect({
         app: 'my-app',
         account: 'account-1',
         login: { token: 'xoxo-secret' },
         secretKeys: ['token'],
+        signal,
         listener
       })
   }
@@ -135,10 +140,10 @@ describe('orca.chat between Orca and a plugin', () => {
   // A post Orca wrongly believes sent is lost; one it wrongly repeats shows up twice.
   it('never takes a doubtful answer to a post for a success', async () => {
     const answers: (() => unknown)[] = [
-      () => ({ kind: 'done', id: 'p1', color: 'blue' }),
+      () => ({ kind: 'done', id: 'p1', raw: { cancel: () => undefined } }),
       () => ({ kind: 'done', id: 'x'.repeat(600) }),
       () => ({ kind: 'later', afterMs: Number.NaN }),
-      () => ({ kind: 'never', why: 'moon phase' }),
+      () => ({ kind: 'never', why: 'moon phase', text: `${'x'.repeat(995)}xoxo-secret` }),
       () => ({ kind: 'delivered', id: 'p1' }),
       () => undefined,
       () => Promise.reject(new Error('refused https://chat.example.com/xoxo-secret/send')),
@@ -153,7 +158,11 @@ describe('orca.chat between Orca and a plugin', () => {
     expect(await connection.send(POST)).toEqual({ kind: 'done', id: 'p1' })
     expect(await connection.send(POST)).toEqual({ kind: 'done' })
     expect(await connection.send(POST)).toEqual({ kind: 'later' })
-    expect(await connection.send(POST)).toEqual({ kind: 'never', why: 'refused' })
+    expect(await connection.send(POST)).toEqual({
+      kind: 'never',
+      why: 'refused',
+      text: `${'x'.repeat(995)}[hidd`
+    })
     expect(await connection.send(POST)).toEqual({ kind: 'unknown' })
     expect(await connection.send(POST)).toEqual({ kind: 'unknown' })
     expect(await connection.send(POST)).toEqual({ kind: 'unknown' })
@@ -216,10 +225,10 @@ describe('orca.chat between Orca and a plugin', () => {
     expect(events).toEqual(['ok', 'early'])
   })
 
-  // One wrong message must neither stop the chat nor be read as more than it is.
-  it('refuses a wrong message, and reads unknown words as the careful choice', async () => {
+  // One wrong message must not stop the chat, vanish without a word, or be read as more than it is.
+  it('refuses a wrong message aloud, and reads unknown words as the careful choice', async () => {
     let chat!: PluginChat
-    const { connect, listener, lines } = await start((input) => {
+    const { connect, listener, events } = await start((input) => {
       chat = input.chat
       return { ...ME, send: () => undefined, close: () => undefined }
     })
@@ -232,17 +241,20 @@ describe('orca.chat between Orca and a plugin', () => {
     await expect(
       chat.received({ ...message('m2'), text: 'x'.repeat(256 * 1024 + 1) })
     ).rejects.toThrow('text')
-    expect(lines).toHaveLength(2)
+    expect(events).toEqual(['refused unreadable in ops', 'refused too-long in ops'])
+    // A plugin that does not look at the refusal; an unhandled one would end its process.
+    void chat.received({})
+    await settle()
+    expect(events.at(-1)).toBe('refused unreadable in undefined')
     await chat.received({
       ...message('m3'),
-      chat: { id: 'ops', kind: 'channel' },
-      addressed: 'team',
-      mood: 'good'
+      chat: { id: 'ops', kind: 'channel', leave: () => undefined },
+      addressed: 'team'
     })
-    await chat.status({ state: 'banned' })
+    await chat.status({ state: 'banned', text: `${'x'.repeat(995)}xoxo-secret`, raw: () => 1 })
     expect(taken).toEqual([
       { ...message('m3'), chat: { id: 'ops', kind: 'group' }, addressed: 'nobody' },
-      { state: 'blocked' }
+      { state: 'blocked', text: `${'x'.repeat(995)}[hidd` }
     ])
   })
 
@@ -255,27 +267,77 @@ describe('orca.chat between Orca and a plugin', () => {
       signal = input.signal
       return opened.promise
     })
-    const connecting = connect().catch((error: Error) => error.message)
-    await vi.advanceTimersByTimeAsync(60_000)
+    const stop = new AbortController()
+    const connecting = connect(stop.signal).catch((error: Error) => error.message)
+    await settle()
+    stop.abort()
+    await settle()
     expect(signal.aborted).toBe(true)
     opened.resolve({ ...ME, send: () => undefined, close })
-    expect(await connecting).toContain('timed out')
+    expect(await connecting).toContain('cancelled')
     expect(close).toHaveBeenCalledTimes(1)
     expect(worker.process?.kill).not.toHaveBeenCalled()
   })
 
-  it.each(['connect', 'close'])('ends the process of a plugin whose %s hangs', async (hangs) => {
-    const never = () => new Promise(() => undefined)
-    const { connect } = await start(
-      hangs === 'connect' ? never : () => ({ ...ME, send: () => undefined, close: never })
-    )
-    const done = connect().then(
-      (connection) => connection.close(),
-      () => undefined
-    )
-    await vi.advanceTimersByTimeAsync(hangs === 'connect' ? 65_000 : 5_000)
-    await done
+  const never = () => new Promise(() => undefined)
+  const send = () => undefined
+  it.each<[string, PluginConnect, number]>([
+    ['connect hangs', never, 65_000],
+    ['close hangs', () => ({ ...ME, send, close: never }), 5_000],
+    ['close fails', () => ({ ...ME, send, close: () => Promise.reject(new Error('busy')) }), 0],
+    ['connection has no close', () => ({ ...ME, send }), 0]
+  ])('lets go of an account only once the process has ended: its %s', async (_what, open, ms) => {
+    const { connect, handle } = await start(open)
+    let goneBeforeExit = false
+    const letGo = connect()
+      .then(
+        (connection) => connection.close(),
+        () => undefined
+      )
+      .then(() => (goneBeforeExit = worker.process!.connected))
+    await vi.advanceTimersByTimeAsync(ms)
     expect(worker.process?.kill).toHaveBeenCalledTimes(1)
+    // The next try comes at once, while the old process still runs.
+    let nextTry = 'waits'
+    void connect().catch(() => (nextTry = `refused, running: ${worker.process!.connected}`))
+    await vi.advanceTimersByTimeAsync(EXIT_DELAY_MS - 1)
+    expect(nextTry).toBe('waits')
+    await vi.advanceTimersByTimeAsync(1)
+    await letGo
+    expect(goneBeforeExit).toBe(false)
+    expect(nextTry).toBe('refused, running: false')
+    await handle.dispose()
+  })
+
+  it('counts a close during the stopping only once the plugin is gone', async () => {
+    const closing = Promise.withResolvers<void>()
+    const { connect, handle } = await start(() => ({
+      ...ME,
+      send,
+      close: () => closing.promise
+    }))
+    const connection = await connect()
+    const stopped = handle.dispose()
+    let closed = false
+    void connection.close().then(() => (closed = true))
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(closed).toBe(false)
+    closing.resolve()
+    await stopped
+    await settle()
+    expect(closed).toBe(true)
+  })
+
+  // A message or a sign-out that lands on the wrong account speaks for somebody else.
+  it('keeps the calls of orca.chat out of reach of orca.host.call', async () => {
+    let orcaApi!: WorkerApi
+    const { handle, hostCalls } = await startWorker((orca) => {
+      orcaApi = orca
+      orca.chat.register('my-app', { connect: () => undefined })
+    }, true)
+    await expect(orcaApi.host.call('chat.status', {})).rejects.toThrow('use orca.chat')
+    expect(hostCalls).toEqual([])
+    await handle.dispose()
   })
 
   // Turned off means off: no order may come in any more, and nothing may stay signed in.

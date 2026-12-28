@@ -16,8 +16,13 @@ export const CHAT_WORKER_METHODS = {
   close: 'chat.close'
 } as const
 
-/** worker → host: the plugin's `Chat`. */
-export const CHAT_HOST_METHODS = { received: 'chat.received', status: 'chat.status' } as const
+/** worker → host: the plugin's `Chat`. Only `orca.chat` may send them, never `orca.host.call`. */
+export const CHAT_HOST_METHODS = {
+  received: 'chat.received',
+  /** A message the worker could not read, so that Orca can tell the owner. */
+  refused: 'chat.refused',
+  status: 'chat.status'
+} as const
 
 export const CHAT_CONNECT_TIMEOUT_MS = 60_000
 export const CHAT_CALL_TIMEOUT_MS = 30_000
@@ -25,7 +30,7 @@ export const CHAT_CLOSE_TIMEOUT_MS = 5_000
 
 const ID_MAX_LENGTH = 512
 const LABEL_MAX_LENGTH = 200
-const STATUS_TEXT_MAX_LENGTH = 1_000
+const OWNER_TEXT_MAX_LENGTH = 1_000
 /** Far above any chat app's own limit. A longer message is refused, never cut: it is an order. */
 export const CHAT_MESSAGE_TEXT_MAX_LENGTH = 256 * 1024
 const QUOTE_TEXT_MAX_LENGTH = 32 * 1024
@@ -33,7 +38,8 @@ const QUOTE_TEXT_MAX_LENGTH = 32 * 1024
 const id = () => z.string().min(1).max(ID_MAX_LENGTH)
 const cut = (limit: number) => z.string().transform((text) => sliceAtCodeUnitLimit(text, limit))
 const time = () => z.number().nonnegative()
-const connectionId = () => z.number().int().nonnegative()
+/** A new random handle for each try to connect, so that no call reaches another account. */
+const connectionId = () => z.uuid()
 
 /** A word of a fixed list; `unknown` is what a word outside the list counts as. */
 function word<const T extends string>(known: readonly T[], unknown: T) {
@@ -76,19 +82,57 @@ export const chatReceivedParamsSchema = lazyZodSchema(() =>
   z.object({ connection: connectionId(), message: incomingSchema })
 )
 
-export const chatStatusParamsSchema = lazyZodSchema(() =>
+const refusalSchema = lazyZodSchema(() =>
   z.object({
-    connection: connectionId(),
-    report: z.object({
-      state: word(['ok', 'disconnected', 'signed-out', 'blocked'], 'blocked'),
-      text: cut(STATUS_TEXT_MAX_LENGTH).optional()
-    })
+    /** Which chat it was in, if that could be read. */
+    chat: id().optional().catch(undefined),
+    why: z.enum(['too-long', 'unreadable']).catch('unreadable'),
+    detail: cut(OWNER_TEXT_MAX_LENGTH)
   })
 )
-export type ChatStatus = z.infer<typeof chatStatusParamsSchema>['report']
+export type ChatRefusal = z.infer<typeof refusalSchema>
+
+export const chatRefusedParamsSchema = lazyZodSchema(() =>
+  z.object({ connection: connectionId(), refusal: refusalSchema })
+)
+
+export function readChatIncoming(message: unknown): ChatIncoming | { refusal: ChatRefusal } {
+  const parsed = incomingSchema.safeParse(message)
+  if (parsed.success) {
+    return parsed.data
+  }
+  const [issue] = parsed.error.issues
+  const place = z.object({ chat: z.object({ id: id() }) }).safeParse(message)
+  return {
+    refusal: {
+      chat: place.data?.chat.id,
+      why: issue?.code === 'too_big' && issue.path.join('.') === 'text' ? 'too-long' : 'unreadable',
+      detail: `${issue?.path.join('.') || 'message'}: ${issue?.message}`
+    }
+  }
+}
+
+// Texts for the owner stay whole here: the worker first takes the secrets out, then Orca cuts them.
+const ownerText = () => z.string().optional().catch(undefined)
+
+export function cutOwnerText(text: string): string {
+  return sliceAtCodeUnitLimit(text, OWNER_TEXT_MAX_LENGTH)
+}
+
+export const chatStatusSchema = lazyZodSchema(() =>
+  z.object({
+    state: word(['ok', 'disconnected', 'signed-out', 'blocked'], 'blocked'),
+    text: ownerText()
+  })
+)
+export type ChatStatus = z.infer<typeof chatStatusSchema>
+
+export const chatStatusParamsSchema = lazyZodSchema(() =>
+  z.object({ connection: connectionId(), report: chatStatusSchema })
+)
 
 /** What `connect` answered, without its functions: those stay in the worker. */
-export const chatConnectedSchema = lazyZodSchema(() =>
+const chatConnectedSchema = lazyZodSchema(() =>
   z.object({
     me: personSchema,
     server: id().optional(),
@@ -101,6 +145,17 @@ export const chatConnectedSchema = lazyZodSchema(() =>
   })
 )
 export type ChatConnected = z.infer<typeof chatConnectedSchema>
+
+export function readChatConnected(answer: unknown): ChatConnected {
+  const parsed = chatConnectedSchema.safeParse(answer)
+  if (parsed.success) {
+    return parsed.data
+  }
+  const [issue] = parsed.error.issues
+  throw new Error(
+    `connect() returned a wrong ${issue?.path.join('.') || 'value'}: ${issue?.message}`
+  )
+}
 
 const sendResultSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
@@ -115,7 +170,7 @@ const sendResultSchema = lazyZodSchema(() =>
     z.object({
       kind: z.literal('never'),
       why: z.enum(['expired', 'too-long', 'refused']).catch('refused'),
-      text: cut(STATUS_TEXT_MAX_LENGTH).optional().catch(undefined)
+      text: ownerText()
     }),
     z.object({ kind: z.literal('unknown') })
   ])
@@ -143,7 +198,9 @@ export const chatConnectParamsSchema = lazyZodSchema(() =>
     connection: connectionId(),
     app: z.string(),
     account: z.string(),
-    login: z.record(z.string(), z.string())
+    login: z.record(z.string(), z.string()),
+    /** Keys of `login` whose values must not get into any text. */
+    secretKeys: z.array(z.string())
   })
 )
 export const chatSendParamsSchema = lazyZodSchema(() =>

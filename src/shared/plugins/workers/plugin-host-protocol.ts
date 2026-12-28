@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { PLUGIN_CHAT_APP_LIMIT } from '../contributions/plugin-chat-app-contribution'
 import { PLUGIN_COMMAND_LIMIT } from '../contributions/plugin-command-contribution'
 import { PLUGIN_EVENT_NAMES } from '../contributions/plugin-event-contribution'
-import { pluginCommandIdSchema } from '../manifest/plugin-manifest-fields'
+import { pluginCommandIdSchema, pluginIdSchema } from '../manifest/plugin-manifest-fields'
 import { PLUGIN_CAPABILITY_KINDS } from '../capabilities/plugin-capabilities'
 import { pluginEvent, type PluginEvent } from '../frames/plugin-protocol'
 import { pluginWorkerPanelPostSchema } from './plugin-panel-bridge-protocol'
@@ -76,7 +77,7 @@ export const pluginWorkerReadySchema = lazyZodSchema(() =>
     /** Command ids the worker registered handlers for (⊆ manifest commands). */
     commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT),
     /** Ids passed to `orca.chat.register`; only from a worker that has `orca.chat`. */
-    chatApps: z.array(z.string()).optional()
+    chatApps: z.array(pluginIdSchema).max(PLUGIN_CHAT_APP_LIMIT).optional()
   })
 )
 

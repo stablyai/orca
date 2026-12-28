@@ -22,7 +22,11 @@ import {
   type PluginError,
   type PluginRequest
 } from '../../../../shared/plugins/frames/plugin-protocol'
-import { createPanelHandlerFailure, toWorkerErrorMessage } from './plugin-host-call-errors'
+import {
+  createHostCallError,
+  createPanelHandlerFailure,
+  toWorkerErrorMessage
+} from './plugin-host-call-errors'
 
 import {
   pluginDataChangedSchema,
@@ -124,7 +128,10 @@ export function createPluginWorkerRuntime(
     }
     const orca: PluginWorkerOrcaApi = createPluginWorkerOrcaApi({
       tables,
-      hostCall: (method, params, callOptions) => hostCall(method, params, callOptions?.signal),
+      hostCall: (method, params, callOptions) =>
+        chat?.owns(method)
+          ? Promise.reject(createHostCallError(pluginError('unknown_method', 'use orca.chat')))
+          : hostCall(method, params, callOptions?.signal),
       postToPanels: (post) => send(pluginEvent(WORKER_EVENTS.panelPost, post)),
       log: (message) => send(pluginWorkerLog('info', message)),
       grantedCapabilities: input.grantedCapabilities,
