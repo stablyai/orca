@@ -32,7 +32,7 @@ async function setupOpenCode2Tui(ctx) {
   const noop = async () => {};
   // Outside an Orca pane, post has no pane identity to report.
   if (!process.env.ORCA_PANE_KEY) return noop;
-  if (process.env.ORCA_OPENCODE_AGENT && process.env.ORCA_OPENCODE_AGENT !== ORCA_STATUS_AGENT) return noop;
+  if (!(await ownsOpenCodePane())) return noop;
   if (/^1\./.test(String(ctx.app?.version || "")) && !ctx.legacyOpenCodeTui) return noop;
   const data = ctx.data.session;
   if (typeof data?.status !== "function" || typeof data.root !== "function") return noop;

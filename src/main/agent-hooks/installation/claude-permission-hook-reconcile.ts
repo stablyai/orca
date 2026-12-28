@@ -55,7 +55,7 @@ export function watchClaudePermissionHookSettings(
       if (retire !== undefined && valid()) {
         await getClaudeProfileRouter()?.updateTerminalApproval(retire, valid)
       }
-    })
+    }, ['claude'])
   }
   const unsubscribe = store.onSettingsChanged?.((_updates, settings) => {
     const next = claudeLaunchSettingsSkipPermissionGuard(settings)

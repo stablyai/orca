@@ -16,6 +16,31 @@ const EM_DASH = '\u2014'
 
 export function getOpenCode2SetupSource(): string[] {
   return String.raw`
+// A shell can predate both installations. Pick one reporter when the shared directory loads both.
+async function ownsOpenCodePane() {
+  const selected = process.env.ORCA_OPENCODE_AGENT;
+  if (selected) return selected === ORCA_STATUS_AGENT;
+  const argv = process.argv;
+  const executable = /(?:^|[\\/])(?:node|bun)(?:\.exe)?$/i.test(argv[0]) ? argv[1] : argv[0];
+  const preferred = /(?:^|[\\/])opencode2(?:\.(?:exe|[cm]?js))?$/i.test(executable) ? "opencode2" : "opencode";
+  if (preferred === ORCA_STATUS_AGENT) return true;
+  const entry = new URL(import.meta.url);
+  const root = new URL(/\/(?:server|tui)\.js$/.test(entry.pathname) ? "../" : "./", entry);
+  const name = "orca-" + preferred + "-status";
+  const siblings = entry.pathname.endsWith("/tui.js") ? [name + "-tui/tui.js"] : [name + ".js", name + "-tui/server.js"];
+  const { lstat, readFile } = await import("node:fs/promises");
+  for (const file of siblings) {
+    try {
+      const path = new URL(file, root);
+      const info = await lstat(path);
+      if (!info.isFile() || info.size > 1024 * 1024) continue;
+      const source = await readFile(path, "utf8");
+      if (source.includes("const ORCA_STATUS_AGENT = " + JSON.stringify(preferred) + ";")) return false;
+    } catch {}
+  }
+  return true;
+}
+
 // Non-session owners have no Idle ${EM_DASH} ignore known sentinels to avoid stranded blockers.
 const NON_SESSION_FORM_OWNERS = new Set(["global"]);
 

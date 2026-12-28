@@ -29,7 +29,7 @@ The first time a local agent reports live status, its notification lets you turn
 
 On Windows, individual switches and notifications apply to native terminals. WSL sets up each agent in its own distribution when you open that agent's terminal, including a terminal queued behind workspace setup. Choosing Chat during onboarding only delays native setup. Turning off the global switch yourself also stops the WSL relay.
 
-Orca keeps existing hooks across restarts. For Codex it updates the selected account's hook files only when they change to avoid repeated approval prompts.
+Orca keeps existing hooks across restarts. If you usually type the agent command in a regular shell, open its agent terminal once after an upgrade to pick up new hooks. This also updates hooks on WSL. For example, when upgrading from Codex 0.128, opening a Codex terminal lets Orca register the approvals that newer versions require.
 
 ## Surviving a restart
 

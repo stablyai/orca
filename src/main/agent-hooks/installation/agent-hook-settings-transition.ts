@@ -164,7 +164,7 @@ export function prepareAgentHookEdit(edit: Partial<GlobalSettings>, row?: RowCom
         ? serializeManagedAgentHookWork(async () => {
             await pendingLoginShellAgentHomes()
             await grokHookService.rememberExplicitEnable()
-          }).catch((error: unknown) => errorStatus('grok', error))
+          }, ['grok']).catch((error: unknown) => errorStatus('grok', error))
         : undefined
     // A later enable permits a new launch. It cannot cancel a removal already committed.
     const cleanup = full

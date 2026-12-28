@@ -5,10 +5,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, it, onTestFinished } from 'vitest'
-import { getOpenCodePluginSource } from '../../../opencode/status-hooks/plugin-source/status-plugin-module-source'
+import {
+  getOpenCode2PluginSource,
+  getOpenCodePluginSource
+} from '../../../opencode/status-hooks/plugin-source/status-plugin-module-source'
 
 // fetch() takes HTTP_PROXY even for 127.0.0.1, which loses the status post and hands the proxy the hook token.
-it('sends agent plugin posts straight to Orca when HTTP_PROXY is set', async () => {
+it('reports one session directly to Orca when both OpenCode plugins load behind a proxy', async () => {
   const received: string[] = []
   const listen = async (name: string): Promise<number> => {
     const server = createServer((request, response) => {
@@ -25,11 +28,17 @@ it('sends agent plugin posts straight to Orca when HTTP_PROXY is set', async () 
   const dir = mkdtempSync(join(tmpdir(), 'orca-plugin-post-'))
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
   const plugin = join(dir, 'plugin.mjs')
+  writeFileSync(join(dir, 'package.json'), '{"type":"module"}')
+  writeFileSync(join(dir, 'orca-opencode-status.js'), getOpenCodePluginSource())
+  writeFileSync(join(dir, 'orca-opencode2-status.js'), getOpenCode2PluginSource())
   const startSession = `
-    const { event } = await OrcaOpenCodeStatusPlugin()
-    await event({ event: { type: 'session.created', properties: { info: { id: 'session-1' } } } })
+    for (const file of ['./orca-opencode2-status.js', './orca-opencode-status.js']) {
+      const { OrcaOpenCodeStatusPlugin } = await import(file)
+      const { event } = await OrcaOpenCodeStatusPlugin()
+      await event?.({ event: { type: 'session.created', properties: { info: { id: 'session-1' } } } })
+    }
   `
-  writeFileSync(plugin, `${getOpenCodePluginSource()}\n${startSession}`)
+  writeFileSync(plugin, startSession)
 
   await promisify(execFile)(process.execPath, [plugin], {
     env: {
@@ -40,6 +49,7 @@ it('sends agent plugin posts straight to Orca when HTTP_PROXY is set', async () 
       // Bun always follows HTTP_PROXY; Node does with this.
       NODE_USE_ENV_PROXY: '1',
       ORCA_PANE_KEY: 'tab:pane',
+      ORCA_OPENCODE_AGENT: '',
       ORCA_AGENT_HOOK_ENDPOINT: '',
       ORCA_AGENT_HOOK_PORT: String(orcaPort),
       ORCA_AGENT_HOOK_TOKEN: 'token'

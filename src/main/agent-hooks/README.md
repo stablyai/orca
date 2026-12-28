@@ -55,6 +55,20 @@ one resolver, `src/shared/program-status/presentation.ts`.
 with `set -g allow-passthrough on` in the user's tmux config they arrive (live, 1.0.129, tmux 3.8). Other
 agents weren't checked. Orca doesn't set it, because it lets any program in that tmux pass sequences through.
 
+## When Orca installs status hooks
+
+Opening an interactive agent terminal or split installs hooks for that agent on its execution host.
+Orca checks the command as well as any agent label. Opening a shell, reconnecting a terminal,
+starting Chat, signing in, checking a CLI version or enabling status in Settings leaves new
+registrations for the next agent launch. An existing installation can still report from a shell.
+The desktop shows a notice on the first accepted local event for each agent. Turning it off
+applies to that agent.
+
+Startup can refresh existing Orca scripts and plugins. It leaves missing registrations and
+new Codex approvals for the next launch. For example, after upgrading from Codex 0.128,
+open a Codex terminal in Orca once to approve the existing hooks and add newly supported events.
+In WSL, reconnecting restores the relay. Open the agent in Orca to update its guest hook settings.
+
 ## OSC 7501 support matrix
 
 _Last updated: 2026-12-24._ Each "✅ live" row was checked by running the real CLI in a PTY whose

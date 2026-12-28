@@ -1,4 +1,7 @@
-import { captureAgentHookLaunch } from '../../agent-hooks/installation/agent-hook-launch-state'
+import {
+  captureAgentHookLaunch,
+  ensureOpenCodeHookRefresh
+} from '../../agent-hooks/installation/agent-hook-launch-state'
 import {
   OPENCODE_CONFIG_DIR_ENV_KEYS,
   isOpenCodeLegacySharedConfigDir
@@ -53,7 +56,10 @@ export async function existingOpenCodeOverlay(
     { ...env },
     getAppEnvironment().getPath('userData')
   )
-  if (directory) {
+  if (!directory && agents.length === 2) {
+    // Older plugins in the shared directory both report until their startup refresh runs.
+    await ensureOpenCodeHookRefresh()
+  } else if (directory) {
     for (const agent of agents) {
       const current = captureAgentHookLaunch(agent)
       const dir = await serviceFor(agent).existingSourceOverlay(
@@ -105,12 +111,22 @@ export function applyOpenCodeStatusPluginEnv(
     config.inheritedEnv
   )
   delete env.ORCA_OPENCODE_AGENT
+  if (!agent && !options.isWsl && options.reuseHook) {
+    const enabled = (['opencode', 'opencode2'] as const).filter(options.reuseHook)
+    if (enabled.length === 1) {
+      env.ORCA_OPENCODE_AGENT = enabled[0]
+    }
+    return null
+  }
+  if (agent !== 'opencode' && agent !== 'opencode2') {
+    return null
+  }
   if (
-    (agent !== 'opencode' && agent !== 'opencode2') ||
     !options.agentStatusHooksEnabled ||
     !isTuiAgentEnabled(agent, options.disabledTuiAgents) ||
     (!existing && !options.allowLocalHook?.(agent))
   ) {
+    env.ORCA_OPENCODE_AGENT = 'off'
     return null
   }
   env.ORCA_OPENCODE_AGENT = agent

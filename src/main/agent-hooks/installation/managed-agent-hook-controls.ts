@@ -78,19 +78,29 @@ type RemoveOptions = Pick<TargetOptions, 'agents'> & {
 }
 
 let managedWork = Promise.resolve()
+let claudeWork = Promise.resolve()
 
-// Queue only the outer command. Cleanup must drain earlier writes even if one failed.
+// Claude can wait on its account worker. Only work touching Claude must drain those writes.
 export function serializeManagedAgentHookWork<T>(
   run: () => Promise<T>,
+  agents?: readonly AgentHookWriteTarget[],
   changed?: () => boolean
 ): Promise<T> {
   // A later launch must queue behind an intervening settings edit or removal.
   if (!changed) {
     clearPendingHookInstalls()
   }
-  const result = managedWork.then(run)
-  managedWork = Promise.allSettled([result]).then(() => undefined)
-  void managedWork.then(() => {
+  const claude = !agents?.length || agents.includes('claude')
+  const others = !agents?.length || agents.some((agent) => agent !== 'claude')
+  const result = Promise.all([claude && claudeWork, others && managedWork]).then(run)
+  const settled = Promise.allSettled([result]).then(() => undefined)
+  if (claude) {
+    claudeWork = settled
+  }
+  if (others) {
+    managedWork = settled
+  }
+  void settled.then(() => {
     if (!changed || changed()) {
       managedAgentHookEvents.emit('changed')
     }
@@ -105,7 +115,7 @@ export function refreshManagedAgentHookScripts(
   options: RefreshOptions = {},
   settings: ManagedHookSettings = null
 ): Promise<void> {
-  return serializeManagedAgentHookWork(() => refreshScripts(options, settings))
+  return serializeManagedAgentHookWork(() => refreshScripts(options, settings), options.agents)
 }
 
 function eligibleForRefresh(
@@ -151,7 +161,7 @@ export function installManagedAgentHooks(
     return Promise.resolve([])
   }
   if (options.agents.length !== 1 || !settings) {
-    return serializeManagedAgentHookWork(() => installHooks(settings, options))
+    return serializeManagedAgentHookWork(() => installHooks(settings, options), options.agents)
   }
   return reuseTerminalHookInstall({
     agent,
@@ -160,7 +170,7 @@ export function installManagedAgentHooks(
     shouldContinue: () =>
       isAgentStatusHooksEnabledForAgent(settings, agent) &&
       options.shouldContinue?.(agent) !== false,
-    enqueue: serializeManagedAgentHookWork,
+    enqueue: (run, changed) => serializeManagedAgentHookWork(run, options.agents, changed),
     claudeHome: () => options.claudeProfile?.routedHome('identity'),
     install: async () => {
       const results = await installHooks(settings, options)
@@ -259,9 +269,10 @@ function enqueueRemoval(
   run: () => Promise<AgentHookInstallStatus[]>,
   scope?: 'native' | 'all'
 ): Promise<AgentHookInstallStatus[]> {
-  const result = serializeManagedAgentHookWork(run)
+  const result = serializeManagedAgentHookWork(run, agents)
   if (agents?.length !== 0) {
-    recordHookRemoval(agents, managedWork, scope)
+    const settled = agents?.every((agent) => agent === 'claude') ? claudeWork : managedWork
+    recordHookRemoval(agents, settled, scope)
   }
   return result
 }

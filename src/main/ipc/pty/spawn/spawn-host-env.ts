@@ -339,6 +339,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       wslDistro,
       existingOmpExtension,
       ...hooks.options(),
+      // A disabled command-only launch still needs to silence the other OpenCode plugin.
+      ...((agent === 'opencode' || agent === 'opencode2') && { hookAgent: agent }),
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       networkProxySettings: ptySettings,
       explicitEnv: baseEnv,

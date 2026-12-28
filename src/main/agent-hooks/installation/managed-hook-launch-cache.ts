@@ -93,6 +93,7 @@ export function reuseTerminalHookInstall({
     return enqueue(
       async () => {
         const installs = recent.get(settings) ?? new Map<AgentHookTarget, RecentInstall>()
+        recent.set(settings, installs)
         const prior = installs.get(agent)
         if (
           prior &&
@@ -114,7 +115,6 @@ export function reuseTerminalHookInstall({
           const stamp = await installStamp(status, scripts, settings, claudeHome, hermesProfile)
           if (stamp) {
             installs.set(agent, { status, scripts, stamp, until: Date.now() + 30_000 })
-            recent.set(settings, installs)
           }
         }
         return results
