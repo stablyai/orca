@@ -98,6 +98,13 @@ COUNTER CHECK IN S AND T. After a switch the test also looks whether a counting 
 rule. In 2 switches of S job bun-ab 4 the count file was read empty between two writes, so the step says "the counter stopped" although
 the program's one-second steps went on; a program that died would leave its last number. All readings of both switches exist, so the job
 is complete. A counter that really stopped is reported as a bug.
+RERUN OF A TYPING JOB, fixed before any typing data was read. In T this misread ends a block early. Such a job may run again once, only if
+the counter value proves the misread: the difference in the step is below zero, which only an empty read can give, because the count
+never falls. That is decided from this value alone (lab/complete.py prints no timings). The whole job is replaced, never single blocks.
+The rerun uses the harness of the measured run (d6f7ed0aad2) with one more commit that only repeats an empty read. If the same job fails
+a second time, there is no verdict for typing, and so none for the rule. The report says how many switches and jobs this hit, for each
+build. If it keeps favouring one build, it is first checked that the PRs don't slow or stall the program's writes; only then is it
+called a misread. So far: 2 switches with the PRs, 0 without, both in S job bun-ab 4.
 The restart itself was started twice: 52231363670 was cancelled after 2 minutes, with no job finished, to run the three servers side by side.
 
 REPEATS. One run, judged once after the last job. A job is run again once, and only if its runner died and left no result file. Any other

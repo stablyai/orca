@@ -51,4 +51,6 @@ for kind, per in (('paired', 4), ('typing', 24), ('switch', 52)):
 for (server, build), (a, b) in sorted(missing.items()):
     print(f'missing readings  {server} {build} the PRs: {a} of {b} so far; no verdict above 28 of 5760')
 print(*odd, sep='\n')
+empty = [x for x in odd if 'read empty' in x]
+print(f"counter read empty: {sum('-new:' in x for x in empty)} with the PRs, {sum('-old:' in x for x in empty)} without, in {len({x.split('/')[0] for x in empty})} jobs")
 print(f'{jobs} jobs, {bad} incomplete')
