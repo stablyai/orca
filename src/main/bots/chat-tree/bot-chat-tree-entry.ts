@@ -1,7 +1,7 @@
 // One bot's kept base in the chat-tree index, and how it changes in place: a record rewritten, a stamp
 // check, the sessions and panes whose changes are this bot's.
-import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { Bot } from '../../../shared/bot-types'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { Bot } from '#shared/bot-types'
 import type { AgentSessionRecordReader } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   sessionTabPlaceCheck,

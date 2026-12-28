@@ -1,6 +1,6 @@
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { splitWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
-import { invalidateAuthorizedRootsCacheForRepo } from '../../../ipc/worktrees/removal/registered-worktree-roots-scoped-invalidation'
+import { invalidateAuthorizedRootsCacheForRepo } from '../../../workspaces/authorized-roots/registered-worktree-roots-scoped-invalidation'
 import {
   readWorktreeMetaForHost,
   removeWorktreeMetaRow
@@ -9,6 +9,7 @@ import {
   dropRemovedWorktreeProcessState,
   pruneRemovedWorktreeSnapshots
 } from '../../../workspaces/removal/worktree-removal-process-cleanup'
+import { worktreesNotProvenRemoved } from '../../../workspaces/removal/unlisted-worktree-proof'
 import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
@@ -71,6 +72,7 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
         purge: (...args) => this.purgeRemovedWorktree(...args),
         ptyStopFor: (...args) => deps.stops.removalPtys.stopFor(...args),
         registrations: deps.host.service,
+        records: this,
         fileWatchers: {
           acquireRemoval: (...args) => deps.commands.acquireFileWatcherRemoval(...args),
           closeForRemoval: (path) => deps.commands.closeFileWatchersForRemoval(path)
@@ -111,12 +113,21 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
       return { stoppedWorktreeIds: [] }
     }
     const detectedIds = detected.worktrees.map((worktree) => worktree.id)
-    return await stopMissingWorktreeTerminals(repo, knownWorktreeIds, detectedIds, {
-      runtime: host.service,
-      getLocalProvider: () => host.getLocalProvider(),
-      onPtyStopped: host.inputs.onPtyStopped ?? undefined,
-      stopPty: (ptyId, stop) => this.stopMissingWorktreePty(ptyId, stop)
-    })
+    const keptIds = await worktreesNotProvenRemoved(
+      repo,
+      knownWorktreeIds.filter((id) => !detectedIds.includes(id))
+    )
+    return await stopMissingWorktreeTerminals(
+      repo,
+      knownWorktreeIds,
+      [...detectedIds, ...keptIds],
+      {
+        runtime: host.service,
+        getLocalProvider: () => host.getLocalProvider(),
+        onPtyStopped: host.inputs.onPtyStopped ?? undefined,
+        stopPty: (ptyId, stop) => this.stopMissingWorktreePty(ptyId, stop)
+      }
+    )
   }
 
   // The directory's id can name a recreated workspace next, so nothing kept under it may survive.
@@ -158,7 +169,7 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
     }
     // Awaited last so the in-memory invalidations above stay synchronous.
     await pretrustDrop
-    const snapshotDirectory = store.getProfileStorageDirectory?.()
+    const snapshotDirectory = store.getProfileStorageDirectory()
     if (snapshotDirectory) {
       pruneRemovedWorktreeSnapshots(
         snapshotDirectory,

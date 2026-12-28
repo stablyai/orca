@@ -3,14 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { afterEach, expect, it } from 'vitest'
-import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
-import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { RemoteRuntimeSharedControlConnection } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
-import { openRemoteRuntimePassthroughSocket } from '../../../../shared/remote-runtime/remote-runtime-passthrough-socket'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import { sendRemoteRuntimeRequestOnOwnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-own-socket'
-import { subscribeRemoteRuntimeTransport } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
-import { HOST_KEY_MISMATCH_REASON } from '../../../../shared/remote-runtime/requests/remote-runtime-request-frames'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import { pairedRuntimeConnectionFromOffer } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { RemoteRuntimeSharedControlConnection } from '#shared/remote-runtime/control/remote-runtime-shared-control-connection'
+import { openRemoteRuntimePassthroughSocket } from '#shared/remote-runtime/remote-runtime-passthrough-socket'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { sendRemoteRuntimeRequestOnOwnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-own-socket'
+import { subscribeRemoteRuntimeTransport } from '#shared/remote-runtime/requests/remote-runtime-subscription-transport'
+import { HOST_KEY_MISMATCH_REASON } from '#shared/remote-runtime/requests/remote-runtime-request-frames'
 import { writeNewE2EEKeypair } from './pairing/e2ee-keypair'
 import { defineStreamingMethod } from '../core'
 import { STATUS_METHODS } from '../methods/host-management/status'
@@ -23,6 +23,7 @@ const METHODS = [
     name: 'test.watch',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: (_params, { signal }, emit) =>
       new Promise<void>((resolve) => {
@@ -39,14 +40,17 @@ afterEach(async () => {
   }
 })
 
-function expectHostKeyMismatch(error: unknown): void {
+function expectHostKeyMismatch(
+  error: unknown,
+  expectedData: Record<string, unknown> = { reason: HOST_KEY_MISMATCH_REASON }
+): void {
   expect(error).toBeInstanceOf(RemoteRuntimeClientError)
   if (!(error instanceof RemoteRuntimeClientError)) {
     throw new Error('Expected RemoteRuntimeClientError')
   }
   expect(error.code).toBe('invalid_runtime_response')
   expect(error.pairingStage).toBe('host-identity')
-  expect(error.data).toEqual({ reason: HOST_KEY_MISMATCH_REASON })
+  expect(error.data).toEqual(expectedData)
 }
 
 it('classifies a rotated host key as host_key_mismatch across direct transports while keeping unauthorized distinct', async () => {
@@ -109,14 +113,16 @@ it('classifies a rotated host key as host_key_mismatch across direct transports 
       'status.get',
       null,
       5_000
-    ).catch((error: unknown) => error)
+    ).catch((error: unknown) => error),
+    { reason: HOST_KEY_MISMATCH_REASON, requestSent: false }
   )
 
   // 2. Latched client dialing rotated server via shared control channel.
   const shared = new RemoteRuntimeSharedControlConnection(stalePinnedConnection)
   cleanups.push(() => shared.close())
   expectHostKeyMismatch(
-    await shared.request('status.get', null, 5_000).catch((error: unknown) => error)
+    await shared.request('status.get', null, 5_000).catch((error: unknown) => error),
+    { reason: HOST_KEY_MISMATCH_REASON, requestSent: false }
   )
 
   // 3. Latched client dialing rotated server via dedicated subscription socket.
@@ -147,7 +153,8 @@ it('classifies a rotated host key as host_key_mismatch across direct transports 
       'status.get',
       null,
       5_000
-    ).catch((error: unknown) => error)
+    ).catch((error: unknown) => error),
+    { reason: HOST_KEY_MISMATCH_REASON, requestSent: false }
   )
 
   // 6. Current host key + wrong device token still classifies as unauthorized.

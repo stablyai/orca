@@ -1,9 +1,73 @@
 import { describe, expect, it } from 'vitest'
 import { classifyTerminalOscLinkTarget } from './terminal-osc-link-target'
-import { isPathInsideWorktree, toWorktreeRelativePath } from './terminal-links'
+import {
+  extractTerminalFileLinks,
+  isPathInsideWorktree,
+  toWorktreeRelativePath
+} from './terminal-links'
 import { readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
+  it('links a spaced Markdown file destination after an image label and keeps later offsets', () => {
+    const text =
+      '[![Preview](https://example.com/preview.png)](<file:///tmp/team notes.md>) ./other.ts'
+    expect(extractTerminalFileLinks(text)).toEqual([
+      {
+        pathText: '/tmp/team notes.md',
+        displayText: 'file:///tmp/team notes.md',
+        line: null,
+        column: null,
+        startIndex: 47,
+        endIndex: 72
+      },
+      {
+        pathText: './other.ts',
+        displayText: './other.ts',
+        line: null,
+        column: null,
+        startIndex: 75,
+        endIndex: 85
+      }
+    ])
+  })
+
+  it('reads the line R prints after `#`, but not when letters follow it', () => {
+    const locations = (text: string): string[] =>
+      extractTerminalFileLinks(text).map((link) => `${link.pathText}:${link.line}`)
+    expect(locations('2: check_rows(kept) at sales.R#72')).toEqual(['sales.R:72'])
+    expect(locations('Error in f() (from R/sales.R#72) : boom')).toEqual(['R/sales.R:72'])
+    expect(locations('see sales.R#4é')).toEqual([])
+    expect(locations('see R/sales.R#4é and R/sales.R#4abc')).toEqual([
+      'R/sales.R:null',
+      'R/sales.R:null'
+    ])
+  })
+
+  it('offers both the escaped and the Windows folder reading of a Markdown destination', () => {
+    expect(readingsAt(String.raw`[a](src\.config\#file.md)`, 6)).toEqual([
+      { pathText: 'src.config', line: null, column: null },
+      { pathText: String.raw`src\.config\#file.md`, line: null, column: null }
+    ])
+    expect(readingsAt(String.raw`[a](src\#x.md:12)`, 6)).toEqual([
+      { pathText: 'src#x.md', line: 12, column: null },
+      { pathText: String.raw`src\#x.md`, line: 12, column: null }
+    ])
+  })
+
+  it('keeps a Windows route group and filename in one Markdown file link', () => {
+    const text = String.raw`[page](C:\repo\app\(auth)\page.tsx)`
+    expect(extractTerminalFileLinks(text, true)).toEqual([
+      {
+        pathText: String.raw`C:\repo\app\(auth)\page.tsx`,
+        displayText: String.raw`C:\repo\app\(auth)\page.tsx`,
+        line: null,
+        column: null,
+        startIndex: 7,
+        endIndex: 34
+      }
+    ])
+  })
+
   it('keeps worktree-relative paths for forward-slash Windows UNC paths', () => {
     expect(isPathInsideWorktree('//server/share/repo/src/file.ts', '\\\\server\\share\\repo')).toBe(
       true
@@ -103,7 +167,8 @@ describe('terminal path helpers', () => {
   it.each([
     ['file://Dev-Mac.local/private/tmp/demo/a.txt', '/private/tmp/demo/a.txt', null],
     ['file://dev-mac.local/tmp/mod.py:12', '/tmp/mod.py', 12],
-    ['file://Dev-Mac.local/C:/work/a.ts#L3', 'C:/work/a.ts', 3]
+    ['file://Dev-Mac.local/C:/work/a.ts#L3', 'C:/work/a.ts', 3],
+    ['file://Dev-Mac.local/tmp/a.log?time=12:34:56', '/tmp/a.log', null]
   ])('reads OSC file URL %s that names this machine as local', (target, filePath, line) => {
     expect(
       classifyTerminalOscLinkTarget(target, {

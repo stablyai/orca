@@ -1,3 +1,4 @@
+import { recordSuccessor } from '../host/structured-agent-session-account-move-transition'
 import { checkClaudeTarget } from '../../../claude/structured/launch/claude-launch-account'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { isStructuredAgentSessionStartupExpired } from '../startup/structured-agent-session-startup-attempt-contract'
@@ -57,9 +58,8 @@ export async function acquireOwner(
 ): Promise<{
   record: AgentSessionRecord
   acquisitionGeneration: string
-  accountHome?: AgentSessionAccountHome
-  accountKey?: string
-  accountTarget?: string
+  launched: { accountHome?: AgentSessionAccountHome; accountKey?: string; accountTarget?: string }
+  checkSuccessor?: () => void
 }> {
   const fence = record.lease.runtimeFence
   const spawnToken = record.lease.reservedSpawnToken
@@ -232,9 +232,21 @@ export async function acquireOwner(
     return {
       record: proved,
       acquisitionGeneration: acquired.acquisitionGeneration,
-      ...(accountHome ? { accountHome } : {}),
-      ...(accountKey !== undefined ? { accountKey } : {}),
-      ...(accountTarget !== undefined ? { accountTarget } : {})
+      checkSuccessor: target
+        ? () =>
+            recordSuccessor(
+              target,
+              proved,
+              acquired.acquisitionGeneration,
+              acquired.launchAccount,
+              fence
+            )
+        : undefined,
+      launched: {
+        ...(accountHome ? { accountHome } : {}),
+        ...(accountKey !== undefined ? { accountKey } : {}),
+        ...(accountTarget !== undefined ? { accountTarget } : {})
+      }
     }
   } catch (error) {
     if (isAgentSessionPreSpawnError(error)) {

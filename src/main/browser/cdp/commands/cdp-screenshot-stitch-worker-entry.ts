@@ -6,7 +6,7 @@ import type {
   ScreenshotStitchWorkerRequest,
   ScreenshotStitchWorkerResponse
 } from './cdp-screenshot-stitch-worker-protocol'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 installWorkerSendLedger('orca-screenshot-stitch')
 

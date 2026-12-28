@@ -1,6 +1,6 @@
 # Orca architecture
 
-A map of the processes, what each one owns, and where new code goes. For setup, see [`development.md`](./development.md).
+A map of the processes, what each one owns, and where new code goes. For setup, see [`development.md`](./development.md); for words such as pane, leaf, handle and host, the [glossary](./GLOSSARY.md); for a check that failed, [the list of ratchets](../config/scripts/static-analysis/README.md).
 
 The one idea to keep in mind: the **runtime** (`OrcaRuntimeService` in [`src/main/runtime/orca-runtime.ts`](../src/main/runtime/orca-runtime.ts)) owns projects, workspaces, terminals and agents on one machine, and answers one RPC protocol. The desktop app hosts a runtime, and so does the headless server (`orcad`). Windows, the CLI, phones and other computers are clients of it.
 
@@ -55,12 +55,12 @@ flowchart TB
 | Backend                        | A supervised child process. By default it only computes usage statistics. An opt-in switch (`ORCA_DESKTOP_CORE_OWNER=backend`) moves the whole desktop runtime here; main then forwards to it and terminal traffic uses the MessagePort.                 | [`src/main/backend/backend-entry.ts`](../src/main/backend/backend-entry.ts), supervised by [`src/main/backend-desktop/`](../src/main/backend-desktop) |
 | Terminal daemon                | Terminal sessions, scrollback and screen state. It is detached, so terminals survive an app restart. Read its [`AGENTS.md`](../src/main/daemon/AGENTS.md) before touching the socket path.                                                               | [`src/main/daemon/daemon-entry.ts`](../src/main/daemon/daemon-entry.ts)                                                                               |
 | `orca-terminal-host`           | PTY handles and their child processes, nothing else. Where `node-pty` is bundled, it is the fallback.                                                                                                                                                    | [`native/orca-terminal-host/`](../native/orca-terminal-host/README.md)                                                                                |
-| `orcad`                        | The same runtime without Electron. `orca serve` runs it by default, except in the packaged macOS app, which normally [stays on Electron](../src/cli/runtime/serve/startup/serve-orcad-launch.ts); Orca also installs it on SSH hosts and in WSL distros. | [`src/main/orcad/launcher.ts`](../src/main/orcad/launcher.ts), then [`main.ts`](../src/main/orcad/main.ts)                                            |
+| `orcad`                        | The same runtime without Electron. `orca serve` runs it by default, except in the packaged macOS app, which normally [stays on Electron](../src/cli/runtime/serve/startup/serve-orcad-launch.ts); Orca also installs it on SSH hosts and in WSL distros. | [`src/main/orcad/launcher.cjs`](../src/main/orcad/launcher.cjs), then [`main.ts`](../src/main/orcad/main.ts)                                          |
 | Preload                        | The typed `window.api` bridge. No product logic.                                                                                                                                                                                                         | [`src/preload/index.ts`](../src/preload/index.ts)                                                                                                     |
 | Renderer                       | The React UI and its store. The web client is the same UI with `window.api` [reimplemented over the runtime connection](../src/renderer/src/web/web-preload-api.ts).                                                                                     | [`src/renderer/src/main.tsx`](../src/renderer/src/main.tsx)                                                                                           |
 | CLI                            | Parses arguments, calls the runtime, prints the result.                                                                                                                                                                                                  | [`src/cli/index.ts`](../src/cli/index.ts)                                                                                                             |
 | Mobile                         | The iOS and Android app. It pairs with a runtime and connects directly or through the relay.                                                                                                                                                             | [`mobile/`](../mobile/README.md)                                                                                                                      |
-| Relay and other cloud services | Pairs a phone's outbound socket with a host's and passes frames between them. `cloud/` also holds the push gateway and the wire contracts; it is its own pnpm workspace.                                                                                 | [`cloud/`](../cloud/README.md)                                                                                                                        |
+| Relay and other cloud services | Pairs the outbound socket of a phone or another desktop with a host's and passes frames between them. `cloud/` also holds the push gateway and the wire contracts; it is its own pnpm workspace.                                                         | [`cloud/`](../cloud/README.md)                                                                                                                        |
 | WSL guest scripts              | Small Node programs that run inside a distro, for example to forward agent hooks to Windows. The full in-distro server is `orcad`, not this.                                                                                                             | [`src/wsl-guest/`](../src/wsl-guest)                                                                                                                  |
 | Native helpers                 | File watching (`orca-sidecar`), computer use, the Wayland clipboard and similar. Some are child processes, others are addons loaded into the app.                                                                                                        | [`native/`](../native)                                                                                                                                |
 
@@ -73,7 +73,7 @@ Every subprocess should start through [`@orca/process-host`](../src/packages/pro
 | You are adding                                                   | Put it in                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Something the UI, CLI, phone or another computer can ask for     | An RPC method. See [adding an RPC method](#adding-an-rpc-method).                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Phone access to an RPC method                                    | A route in [`runtime-rpc-mobile-method-routing.ts`](../src/main/runtime/rpc/server/runtime-rpc-mobile-method-routing.ts). Methods without one are refused.                                                                                                                                                                                                                                                                                                                               |
+| Phone access to an RPC method                                    | The method's [`callers.phone`](#phone-and-teammate-access-to-an-rpc-method). A method without it is refused.                                                                                                                                                                                                                                                                                                                                                                             |
 | Behavior of projects, workspaces, terminals or agents            | [`src/main/runtime/`](../src/main/runtime). It also runs in `orcad`, so it must not import `electron`; CI checks this. `OrcaRuntimeService` is built from named [parts](../src/main/runtime/parts/runtime-part-list.ts), each owning one job and its state: put new behavior in the part whose state it needs, or in a collaborator that part holds. See [Inside the runtime](#inside-the-runtime).                                                                                      |
 | Something only the desktop shell can do (dialogs, windows, dock) | A handler in [`src/main/ipc/`](../src/main/ipc) and a bridge in [`src/preload/api/`](../src/preload/api). See [adding an IPC channel](#adding-an-ipc-channel).                                                                                                                                                                                                                                                                                                                           |
 | A CLI command                                                    | See [adding a CLI command](#adding-a-cli-command).                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -85,7 +85,18 @@ Every subprocess should start through [`@orca/process-host`](../src/packages/pro
 | A runtime call from the UI                                       | [`callRuntimeRpc`](../src/renderer/src/runtime/rpc/calls/runtime-rpc-call.ts), with the local or a remote runtime as its target.                                                                                                                                                                                                                                                                                                                                                         |
 | Types and pure logic used by more than one process               | [`src/shared/`](../src/shared). Import it as `#shared/<path>`, not `../../../shared/<path>`, from the rest of `src/` except `src/packages/`. JSON and images stay relative.                                                                                                                                                                                                                                                                                                              |
 | Installing, updating or connecting to a remote server            | [`src/main/managed-server/`](../src/main/managed-server) for `orcad` itself, [`src/main/ssh/`](../src/main/ssh) for SSH, [`src/main/wsl/`](../src/main/wsl) for WSL                                                                                                                                                                                                                                                                                                                      |
+| Calls, streams and status with other Orca servers                | [`src/main/runtime/environments/`](../src/main/runtime/environments)                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | CPU-heavy or blocking work in the desktop app                    | A worker, with an entry in [`main-build-entry-points.ts`](../config/build-plugins/main-build-entry-points.ts)                                                                                                                                                                                                                                                                                                                                                                            |
+
+### Naming a component file
+
+In [`src/renderer/src/components/`](../src/renderer/src/components):
+
+- Name a new `.tsx` file after the component it exports, in PascalCase, like [`HostCombobox.tsx`](../src/renderer/src/components/host-picker/HostCombobox.tsx).
+- Use kebab-case instead only in [`ui/`](../src/renderer/src/components/ui), or when every component file directly in that folder already does, as in [`discuss-item/`](../src/renderer/src/components/github-item-dialog/discuss-item). In any other folder with both styles, use PascalCase.
+- Name a new `.ts` file in kebab-case, hooks included, like [`use-bounded-host-rows.ts`](../src/renderer/src/components/host-picker/use-bounded-host-rows.ts).
+
+About one component file in eight is in kebab-case today. Do not rename a file only to fit this.
 
 ### Inside the runtime
 
@@ -93,9 +104,9 @@ Every subprocess should start through [`@orca/process-host`](../src/packages/pro
 
 - [`runtime-part-list.ts`](../src/main/runtime/parts/runtime-part-list.ts) lists every part with its one job. Start here to find where something lives.
 - Each part is two files: `<name>-contract.ts` says what it offers and which parts it needs, and `<name>-part.ts` is the class that owns the state.
-- A contract has two lists. Its type is what other parts may call. Its `_API` list is what callers outside the runtime get on the service. A method only they use needs just the `_API` list.
+- A contract's type is what other parts may call. Code outside the runtime uses the part itself, `runtime.parts.<part>`.
 - [`runtime-parts.ts`](../src/main/runtime/parts/runtime-parts.ts) builds them in order. A part may use any part built before it. One built after it arrives through `later`, limited to the members it calls.
-- [`runtime-api.ts`](../src/main/runtime/parts/runtime-api.ts) gathers every part's `_API` list.
+- [`runtime-api.ts`](../src/main/runtime/parts/runtime-api.ts) gathers the `_API` lists: part members the service still repeats under its own name. They are being removed, and CI fails when their total grows.
 - The file, git, review, skill, repository, browser and automation commands reach the service another way: [`install-command-surfaces.ts`](../src/main/runtime/construction/install-command-surfaces.ts) installs them from their controllers. Linear's come from [`runtime-linear-command-surface.ts`](../src/main/runtime/integrations/linear/runtime-linear-command-surface.ts), which loads them on first use.
 - [`runtime-subscriptions.ts`](../src/main/runtime/parts/runtime-subscriptions.ts) starts what listens for changes, once every part exists.
 
@@ -103,28 +114,66 @@ To let a part use another one:
 
 1. Add it to the `Deps` type in the part's contract. Name one that is built later as `Late<Part, 'member'>`, with only the members you call.
 2. Pass it where the part is built, in the `<stage>-parts.ts` file: the part itself, or `later.<part>`.
-3. If no earlier part has called back into it before, add it to [`late.ts`](../src/main/runtime/parts/late.ts) and to `later` in `runtime-parts.ts`.
+3. If no earlier part has called back into it before, take it off the `NeverLate` list in [`late.ts`](../src/main/runtime/parts/late.ts) and add it to `later` in `runtime-parts.ts`.
 
-To add a part, write its two files, build it in the `<stage>-parts.ts` file where its dependencies exist, add it to `runtime-part-list.ts`, and add its `_API` list to `runtime-api.ts`.
+A part has no way to the whole runtime except `host.service`, kept for code that still takes the whole runtime; do not add uses. To look up something kept per runtime, pass `host.key`.
+
+To add a part, write its two files, build it in the `<stage>-parts.ts` file where its dependencies exist, and add it to `runtime-part-list.ts`. Callers outside the runtime reach it as `runtime.parts.<part>`; a function that needs only one part takes that part, not the runtime.
 
 A test that replaces a method must do it on the part (`runtime.parts.mail`), because the other parts call it there, not on the service.
 
 ### Adding an RPC method
 
 1. If it takes parameters, add their schema to the domain's folder in [`src/shared/rpc-contract/`](../src/shared/rpc-contract). Otherwise its `params` are `null`.
-2. Define it in its domain's folder in [`src/main/runtime/rpc/methods/`](../src/main/runtime/rpc/methods), such as `terminal/`, and add it to the list its siblings are in. `permission` says what a paired client must be granted to call it. `share` says whether a teammate who only has an agent's chats may; most methods spread `...notShared('workspace')` for both. A new domain gets a folder. Many `bots-*`, `connector-*`, `google-*` and `mcp-*` files still sit loose; put a new method beside the siblings it extends until they are moved.
+2. Define it in its domain's folder in [`src/main/runtime/rpc/methods/`](../src/main/runtime/rpc/methods), such as `terminal/`, and add it to the list its siblings are in. `permission` says what a paired client must be granted to call it. `share` says whether a teammate who only has an agent's chats may; most methods spread `...notShared('workspace')` for both. A new domain gets a folder. Agent methods are split by area in `bots/`, such as `bots/items/`; `connectors/` holds what an agent does on Slack and the like, and `bots/connectors/` holds setting those up. A file in `bots/` drops the words its folder already says, unless only one word would be left. `bots.ts`, `bots-chats.ts` and `bots-update.ts` still sit loose because many open PRs edit them.
 3. Only if no list fits, add a new one to a [lazy group](../src/main/runtime/rpc/methods/lazy-rpc-method-groups.ts), or to the [eager list](../src/main/runtime/rpc/methods/eager-rpc-method-registry.ts) if startup needs it. A group finds its methods by name: one outside its prefixes goes in `exactNames`, and a stream also goes in `streamingNames`. The method types, the params catalog and the tests read every method from these groups.
-4. Say what a workspace teammate may do with it in [`teammate-method-classes.json`](../src/main/runtime/rpc/callers/teammate-method-classes.json). One they can reach also needs its `hostWindow` effect. Nothing fills these in for you: `pnpm test src/main/bots/team-share/teammate-rules.test.ts` names each decision still missing, including the extra ones some domains have.
-5. Run `pnpm generate:rpc-params-catalog`, which gives clients the method's name and parameter types. `pnpm tc:node` fails until you do.
-6. For a phone to call it, add a route in [`runtime-rpc-mobile-method-routing.ts`](../src/main/runtime/rpc/server/runtime-rpc-mobile-method-routing.ts). Methods without one are refused.
+4. Say in the method's `callers` whether a phone may call it and what a workspace teammate may do with it, as [below](#phone-and-teammate-access-to-an-rpc-method). `pnpm tc:node` fails while it is missing.
+5. Run `pnpm generate:rpc-params-catalog`, which gives clients the method's name and parameter types, and gives admission its `callers`. `pnpm tc:node` fails until a new method is in it; CI fails while any of it is out of date.
 
 An older host answers `method_not_found`, so decide what its clients show. The UI calls the method with [`callRuntimeRpc`](../src/renderer/src/runtime/rpc/calls/runtime-rpc-call.ts); list its reply in [`rpc-result-by-method.ts`](../src/shared/rpc-contract/rpc-result-by-method.ts) to have callers' types checked against the handler.
+
+#### Phone and teammate access to an RPC method
+
+```ts
+defineMethod({
+  name: 'worktree.sleep',
+  permission: 'workspace',
+  share: 'not-shared',
+  callers: {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'hostList' }
+  },
+```
+
+[`rpc-method-callers.ts`](../src/main/runtime/rpc/callers/rpc-method-callers.ts) has every field and value; `phone` and `teammate` both take `'refused'`. A call is admitted before its method loads, so the host reads them from the generated [`declared-rpc-callers.generated.ts`](../src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts). A method missing from that file is refused.
+
+- A `browser` method a teammate can reach also needs a bucket in [`teammate-browser-methods.ts`](../src/main/bots/team-share/teammate-browser-methods.ts); without one it stays refused.
+- A `bots`, `google` or `webhooks` method a teammate can reach is held to the shared agent. One that would change the owner's other agents takes `teammate: 'accountWide'`, which refuses it.
+
+To check a change to who may call what, compare the output of `node config/scripts/plugin-authoring/rpc-catalog/print-rpc-caller-access.mjs` before and after. It prints what every kind of caller may do with every method.
+
+#### Moving an IPC copy onto its RPC method
+
+Some features exist twice: as an RPC method for phones, the CLI and paired clients, and as an IPC channel plus a web client copy for the desktop window. To keep only the method (example: the shell checks in [`host-capabilities.ts`](../src/main/runtime/rpc/methods/host-management/host-capabilities.ts), read by [`windows-terminal-capability-read.ts`](../src/renderer/src/runtime/hosts/capabilities/windows-terminal-capability-read.ts)):
+
+1. Compare both paths: who may call, how input is checked, which host or repo is picked, when the call returns, which events follow, and what the UI shows when the call fails. The web copy often turns a failure into an empty answer. If they differ, change the method first or keep both.
+2. Call the method with `callRuntimeRpc` for every target, and give the caller the failure answer the old copy gave.
+3. Time the first call in a built app. A method the window never called before can pull in every lazily loaded feature; if so, add its file to [`main-chunk-classification-rules.ts`](../config/build-plugins/main-chunk-classification-rules.ts).
+4. Delete the handler and its entry in any channel list, the bridge and its type, and the web copy. The type checker then finds the callers left.
+
+### Code for older versions
+
+Hosts, desktops and phones update separately, so each accepts older ones: down to the minimums in [`protocol-version.ts`](../src/shared/remote-runtime/protocol/protocol-version.ts), which also says which release brought each protocol. New features do not raise the protocol. A host lists them as **capabilities**, and a client falls back on a host that lacks one.
+
+- For the fallback of a capability there is nothing to record: `pnpm compat:removable` works out from the release tags which ones every accepted host already has.
+- Everything else kept for older versions or older saved data gets a comment that says when it may go, such as `// COMPAT(<name>): older hosts do not send this; remove once hosts before v1.4.206 are refused.` or `revisit 2027-06-30`. The command can judge those two forms; it prints any other condition for you to judge. The [`compat-tag`](../config/scripts/static-analysis/process-boundaries/check-compat-tag-ratchet.mjs) check asks for it in a new file with `legacy` in its name.
+- `pnpm compat:removable v1.4.200` answers what could go if no older host than that were accepted. `pnpm compat:list <name>` finds every place with that tag.
 
 ### Adding an IPC channel
 
 If the CLI, a phone or another computer could want it too, add an RPC method instead.
 
-1. Write the handler in its domain's folder in [`src/main/ipc/`](../src/main/ipc) and register it from [`register-core-handlers.ts`](../src/main/ipc/register-core-handlers/register-core-handlers.ts). That folder is for registering handlers; the work they do goes in its own folder under `src/main/`. A handler that loads on first use also needs its channel in its group's list, such as those in [`lazy-rare-ipc-handlers.ts`](../src/main/ipc/register-core-handlers/lazy-rare-ipc-handlers.ts).
+1. Write the handler in its domain's folder in [`src/main/ipc/`](../src/main/ipc) and register it from [`register-core-handlers.ts`](../src/main/ipc/register-core-handlers/register-core-handlers.ts). That folder is for registering handlers; the work they do goes in its own folder under `src/main/`, and nothing there may start importing `ipc/`. A handler that loads on first use also needs its channel in its group's list, such as those in [`lazy-rare-ipc-handlers.ts`](../src/main/ipc/register-core-handlers/lazy-rare-ipc-handlers.ts).
 2. In the domain's folder in [`src/preload/api/`](../src/preload/api), add the type to the `*-api.ts` file and the call to the `*-bridge.ts` file. A new namespace also joins [`api-types.ts`](../src/preload/api-types.ts) and [`index.ts`](../src/preload/index.ts).
 3. Say what the web client does in [`web-preload-api.ts`](../src/renderer/src/web/web-preload-api.ts). A call missing there only logs a warning and returns a default.
 

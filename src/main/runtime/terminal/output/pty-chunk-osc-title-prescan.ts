@@ -1,5 +1,5 @@
-import { extractAllOscTitleEntries } from '../../../../shared/agent-status/title/osc-title-extraction'
-import { extractOscTitleScanTail } from '../../../../shared/agent-status/title/osc-title-scan-tail'
+import { extractAllOscTitleEntries } from '#shared/agent-status/title/osc-title-extraction'
+import { extractOscTitleScanTail } from '#shared/agent-status/title/osc-title-scan-tail'
 
 const EMPTY_OSC_TITLE_ENTRIES: readonly { title: string; end: number }[] = []
 

@@ -1,4 +1,5 @@
 import type { Node } from '@vscode/tree-sitter-wasm'
+import { findGoPackageQualifier, type GoPackageQualifier } from './go-package-qualifier'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
 import type {
   DefinitionSearchHost,
@@ -21,6 +22,7 @@ type SameFileDefinitionSite = SymbolDefinitionSite & {
 type SameFileDefinitionScan = {
   sites: SameFileDefinitionSite[]
   importStatementsText: string | null
+  goPackageQualifier?: GoPackageQualifier | null
 }
 
 export type SameFileDefinitions = {
@@ -31,6 +33,7 @@ export type SameFileDefinitions = {
   /** Real import / `export ... from` / macro statements that mention the symbol, plus every Rust `mod x;`, joined in document order.
    * Null when the grammar has no import captures or the tree has syntax errors. */
   importStatementsText: string | null
+  goPackageQualifier: GoPackageQualifier | null
 }
 
 const ECMASCRIPT_FUNCTION_SCOPES: ReadonlySet<string> = new Set([
@@ -47,6 +50,11 @@ const FUNCTION_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<stri
   tsx: ECMASCRIPT_FUNCTION_SCOPES,
   javascript: ECMASCRIPT_FUNCTION_SCOPES,
   python: new Set(['function_definition'])
+}
+// A name bound inside one of these is not visible to the rest of the module or package.
+const NON_MODULE_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<string>>> = {
+  python: new Set(['function_definition', 'class_definition']),
+  go: new Set(['block'])
 }
 
 /** Splits the current file's same-name definitions by cursor and lexical visibility, reading real imports from the same parse. */
@@ -89,7 +97,8 @@ export async function lookupSameFileDefinitions(
     targets,
     ownDeclTargets,
     outOfScopeTargets,
-    importStatementsText: scan.importStatementsText
+    importStatementsText: scan.importStatementsText,
+    goPackageQualifier: scan.goPackageQualifier ?? null
   }
 }
 
@@ -106,6 +115,7 @@ export async function scanSameFileDefinitions(
     return unavailable
   }
   const scopeTypes = FUNCTION_SCOPE_TYPES[grammarId]
+  const nonModuleScopeTypes = moduleScopeOnly ? NON_MODULE_SCOPE_TYPES[grammarId] : undefined
   return withParsedTree(
     grammarId,
     sourceText,
@@ -116,7 +126,7 @@ export async function scanSameFileDefinitions(
       }
       const { importNodes } = captures
       const definitionNodes = captures.definitionNodes.filter(
-        (node) => !moduleScopeOnly || !(node.parent && isInsidePythonLocalScope(node.parent))
+        (node) => !nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)
       )
       const sites = definitionNodes.map((node): SameFileDefinitionSite => {
         const site = nodeToSite(node)
@@ -127,24 +137,34 @@ export async function scanSameFileDefinitions(
           ? { ...site, outOfScope: true }
           : site
       })
+      const goPackageQualifier =
+        grammarId === 'go' ? findGoPackageQualifier(tree, symbolName, lineNumber, column) : null
       if (!grammar.query.captureNames.includes('import') || tree.rootNode.hasError) {
-        return { sites, importStatementsText: null }
+        return { sites, importStatementsText: null, goPackageQualifier }
       }
       const importStatementsText = importNodes
-        .filter((node) => !moduleScopeOnly || !isInsidePythonLocalScope(node))
+        .filter((node) => !nonModuleScopeTypes || !isInsideScope(node, nonModuleScopeTypes))
         // A Rust `mod net;` proves that `use net::Conn;` is local, so it stays for every symbol.
         .filter((node) => node.type === 'mod_item' || node.text.includes(symbolName))
         .map((node) => node.text)
         .join('\n')
-      return { sites, importStatementsText }
+      return { sites, importStatementsText, goPackageQualifier }
     },
     unavailable
   )
 }
 
-function isInsidePythonLocalScope(statement: Node): boolean {
+function isModuleLevelName(nameNode: Node, scopeTypes: ReadonlySet<string>): boolean {
+  // A Go method's name is a `field_identifier`, reachable only through its receiver.
+  return (
+    nameNode.type !== 'field_identifier' &&
+    !(nameNode.parent && isInsideScope(nameNode.parent, scopeTypes))
+  )
+}
+
+function isInsideScope(statement: Node, scopeTypes: ReadonlySet<string>): boolean {
   for (let node = statement.parent; node; node = node.parent) {
-    if (node.type === 'function_definition' || node.type === 'class_definition') {
+    if (scopeTypes.has(node.type)) {
       return true
     }
   }

@@ -1,13 +1,13 @@
 import { readFile } from 'node:fs/promises'
-import { monotonicNow } from '../../../shared/concurrency/deadline-settle-notifier'
-import { loadLibprocAddon } from '../../../shared/process-observation/darwin/libproc-addon'
+import { monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
+import { loadLibprocAddon } from '#shared/process-observation/darwin/libproc-addon'
 import {
   isNativeReaderHealthy,
   readFreshNativeTable,
   registerNativeRequest
-} from '../../../shared/process-observation/darwin/libproc-native-reads'
-import { SSTOP, SZOMB } from '../../../shared/process-observation/darwin/libproc-ps-format'
-import { PROCESS_TABLE_EVIDENCE_BUDGET_MS } from '../../../shared/process-observation/tables/process-table-snapshot-reader'
+} from '#shared/process-observation/darwin/libproc-native-reads'
+import { SSTOP, SZOMB } from '#shared/process-observation/darwin/libproc-ps-format'
+import { PROCESS_TABLE_EVIDENCE_BUDGET_MS } from '#shared/process-observation/tables/process-table-snapshot-reader'
 
 type ProcessIdentity = { pgid: number; identity: string }
 type Identities = ReadonlyMap<number, ProcessIdentity>
