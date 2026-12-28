@@ -158,10 +158,7 @@ export type ConversationEventsDeps = {
   turnStartedAt?: (sessionId: string) => number | null
   /** Whether the chat's newest message is Orca's question card answering this prompt; rejects when
    *  the chat can't be read. */
-  answeredByCard?: (
-    sessionId: string,
-    prompt: { promptId: string; question: string }
-  ) => Promise<boolean>
+  answeredByCard?: (sessionId: string, promptId: string) => Promise<boolean>
   resolvedPrompt?: (
     sessionId: string,
     itemId: string

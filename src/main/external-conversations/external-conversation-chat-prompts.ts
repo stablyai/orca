@@ -15,6 +15,7 @@ import {
   agentSessionPromptQuestions
 } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { approvalJournalOwnOption } from '../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
+import { parseAskFromToolInput } from '#shared/native-chat/input/native-chat-ask'
 import { quotedByQueuedAnswer } from '#shared/native-chat/input/questions/native-chat-ask-answer'
 import { messageWords } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { redactPostStrings } from '#shared/connectors/connector-post-redaction'
@@ -288,22 +289,27 @@ export function chatPromptFacts(chats: ConversationChatHost | undefined) {
       const reads = await currentChat(chats)?.journalReads(sessionId)
       return (await reads?.latestTaskList()) ?? null
     },
-    answeredByCard: async (
-      sessionId: string,
-      { promptId, question }: { promptId: string; question: string }
-    ) => {
+    answeredByCard: async (sessionId: string, promptId: string) => {
       const reads = await currentChat(chats)?.journalReads(sessionId)
       if (!reads) {
         throw new Error('chat journal unavailable')
       }
       const [asked, newest] = await Promise.all([reads.item(promptId), reads.promptItem('last')])
-      return (
-        newest?.body.kind === 'message' &&
-        // An answer to the same question asked earlier isn't this one's.
-        newest.sequence >= (asked?.sequence ?? Infinity) &&
-        quotedByQueuedAnswer({ question, multiSelect: false, options: [] }, [
-          messageWords(newest.body)
-        ])
+      // An answer to the same question asked earlier isn't this one's.
+      if (
+        asked?.body.kind !== 'message' ||
+        newest?.body.kind !== 'message' ||
+        newest.sequence < asked.sequence
+      ) {
+        return false
+      }
+      const words = [messageWords(newest.body)]
+      return asked.body.blocks.some(
+        (block) =>
+          block.type === 'tool-call' &&
+          parseAskFromToolInput(block.name, block.input)?.questions.some((question) =>
+            quotedByQueuedAnswer(question, words)
+          )
       )
     },
     resolvedPrompt: async (sessionId: string, itemId: string) => {

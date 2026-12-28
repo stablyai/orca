@@ -565,19 +565,19 @@ describe('non-blocking async question state rule', () => {
     [
       'Skip of the same question asked again',
       async (r) => {
-        r.deliverHumanMessage(answer('Which color?'))
+        r.deliverHumanMessage(answer('Which color? '))
         await r.flush()
-        r.ask('ask-3', [{ title: 'Which color?', options: ['Red', 'Blue'] }])
+        r.ask('ask-3', [{ title: 'Which color? ', options: ['Red', 'Blue'] }])
         await r.flush()
         r.skip('ask-3')
       },
       true
     ],
     ['another message typed in Orca', (r) => r.deliverHumanMessage('Run the tests'), true],
-    ["Orca's question card", (r) => r.deliverHumanMessage(answer('Which color?')), false],
+    ["Orca's question card", (r) => r.deliverHumanMessage(answer('Which color? ')), false],
     [
       'an answer to it and an earlier question',
-      (r) => r.deliverHumanMessage(`${answer('Which size?')}\n\n${answer('Which color?')}`),
+      (r) => r.deliverHumanMessage(`${answer('Which size?')}\n\n${answer('Which color? ')}`),
       false
     ],
     ['words in the thread', (r) => r.seam.send(r.host, THREAD, 'w-1', { text: 'Blue' }), false]
@@ -586,7 +586,7 @@ describe('non-blocking async question state rule', () => {
     await r.startTurn()
     r.ask('ask-1', [{ title: 'Which size?', options: ['Small', 'Large'] }])
     r.deliverHumanMessage(answer('Which size?'))
-    r.ask('ask-2', [{ title: 'Which color?', options: ['Red', 'Blue'] }])
+    r.ask('ask-2', [{ title: 'Which color? ', options: ['Red', 'Blue'] }])
     await r.flush()
 
     await close(r)

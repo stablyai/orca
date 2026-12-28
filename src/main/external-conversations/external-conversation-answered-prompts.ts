@@ -183,7 +183,7 @@ export class AnsweredPrompts {
       this.next(paneKey)
       return
     }
-    if (shown.prompt.kind === 'question' && isAsyncQuestionPrompt(shown.prompt)) {
+    if (isAsyncQuestionPrompt(shown.prompt)) {
       const linked = findLinkForPane(this.deps.store, paneKey)
       if (
         linked &&
@@ -213,7 +213,7 @@ export class AnsweredPrompts {
         }
         this.settling.set(paneKey, shown)
         void this.deps
-          .answeredByCard(linked.link.sessionId, shown.prompt)
+          .answeredByCard(linked.link.sessionId, shown.prompt.promptId)
           .catch(() => true)
           .then((answered) => close(answered ? { answered: true } : {}))
       }
