@@ -359,7 +359,7 @@ describe('remote pane input across a silent outage', () => {
     await vi.advanceTimersByTimeAsync(31_000)
     await expect(written).resolves.toMatchObject({
       writtenIndices: [],
-      failureReason: 'operation-timeout'
+      failureReason: 'target-stale'
     })
     const host = installInputHost()
     attachStream(latestSubscribePayload().streamId, { inputAck: 1 })

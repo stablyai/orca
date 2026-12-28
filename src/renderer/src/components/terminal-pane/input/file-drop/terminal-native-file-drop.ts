@@ -4,6 +4,7 @@ import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { stageClientFilesForAgent } from '@/runtime/files/imports/agent-file-staging'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { hasControlByte } from '../../../../../../shared/shell/launch/startup-command-submission'
 import type { TerminalTargetShell } from '../../../../../../shared/shell/launch/shell-path-quoting'
 import { parseWslUncPath, toWindowsWslPath } from '../../../../../../shared/file-access/wsl-paths'
 import { layoutContainsLeafId } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
@@ -289,16 +290,17 @@ async function pasteResolvedDropPaths(
           args.typedAtDrop
       : undefined
   })
-  const { failureReason, skippedControlPaths } = writeResult
-  if (args.uploaded && (failureReason || skippedControlPaths)) {
+  const unpastable =
+    writeResult.failureReason === 'target-stale' || writeResult.failureReason === 'draft-typed'
+  if (args.uploaded && (unpastable || writeResult.skippedControlPaths)) {
+    // Staging can commit paths we cannot safely send to the terminal.
     const written = new Set(writeResult.writtenIndices)
-    reportUnpastedDropUploads(
-      args,
-      args.paths.filter((_, index) => !written.has(index))
-    )
+    const unpasted = unpastable
+      ? args.paths.filter((_, index) => !written.has(index))
+      : args.paths.filter(hasControlByte)
+    reportUnpastedDropUploads(args, unpasted)
   }
-  // An uploaded file is saved whatever stopped the paste, so its paths replace the error.
-  showTerminalDropWriteFailure(args.uploaded ? { skippedControlPaths } : writeResult)
+  showTerminalDropWriteFailure(writeResult)
   if (writeResult.writtenIndices.length > 0) {
     recordTerminalUntypedInput(args.tabId, args.pane.leafId, args.dropTarget.transport)
     if (

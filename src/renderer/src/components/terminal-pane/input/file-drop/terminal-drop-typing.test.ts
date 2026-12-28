@@ -180,17 +180,12 @@ it('follows its process to a renamed PTY, never another process under the same n
   expect(replaced.sent).toEqual([])
 })
 
-it('keeps a hidden pane mounted for its upload, and offers the paths a terminal refused', async () => {
-  const { drop, transport } = openRemotePane()
-  transport.sendInput = () => false
+it('keeps a hidden pane mounted for its upload', async () => {
+  const { drop } = openRemotePane()
   const finish = drop('a.txt')
   expect([...getTerminalPaneSplitMountLeaseTabIds()]).toEqual([TAB_ID])
   await finish()
   expect([...getTerminalPaneSplitMountLeaseTabIds()]).toEqual([])
-  expect(mocks.message).toHaveBeenCalledWith(
-    expect.any(String),
-    expect.objectContaining({ description: '/drops/a.txt' })
-  )
 })
 
 it('pastes overlapping screenshots, but never into a draft typed during the upload', async () => {
