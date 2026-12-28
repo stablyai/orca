@@ -18,6 +18,7 @@ import {
   recordOrcadPreviousUnexpectedExit
 } from './orcad-unexpected-exit'
 import { ORCAD_BUNDLED_LAUNCHER_ENV } from '../runtime-launch/orcad-bundled-runtime'
+import { nativeChatJournalRetentionIdleBefore } from '../../../shared/native-chat/settings/native-chat-journal-retention'
 import { orcadCandidateUncommitted, orcadSupervisorOwnsLifetime } from './orcad-supervisor-channel'
 import { admitOrcadToProfile } from './orcad-candidate-profile-admission'
 import { resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
@@ -173,7 +174,7 @@ export function installOrcadShutdownSignals(
 
 /** Starts the saved-chat writer from the profile's tab snapshot; `serving` releases maintenance. */
 export async function startOrcadAgentSessionRecordStoreOpen(
-  profileStore: Pick<RuntimeStore, 'getWorkspaceSession' | 'getBots'> | null
+  profileStore: Pick<RuntimeStore, 'getWorkspaceSession' | 'getBots' | 'getSettings'> | null
 ): Promise<{
   open: AgentSessionRecordStoreStartupOpen
   maintenanceAfter: Promise<void>
@@ -185,7 +186,11 @@ export async function startOrcadAgentSessionRecordStoreOpen(
     await import('../../runtime/agent-session/lifecycle/saved-structured-agent-session-restoration')
   const serving = Promise.withResolvers<void>()
   const bots = () => profileStore?.getBots?.() ?? []
-  const location = localAgentSessionRecordStoreLocation(collectIds(profileStore), bots)
+  const location = localAgentSessionRecordStoreLocation(
+    collectIds(profileStore),
+    bots,
+    () => nativeChatJournalRetentionIdleBefore(profileStore?.getSettings?.() ?? null)
+  )
   return {
     open: startLocalAgentSessionRecordStoreOpen(location, serving.promise),
     maintenanceAfter: serving.promise,

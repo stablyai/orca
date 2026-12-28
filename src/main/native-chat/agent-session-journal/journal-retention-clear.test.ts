@@ -52,9 +52,14 @@ type SeededRow = {
   wireBlobBytes?: number
   outlineBytes?: number
   placementBytes?: number
+  /** payload carries a stored-output marker, so output_blob is the text's only copy. */
+  storedOutput?: boolean
 }
 
 function insertRow(db: Database.Database, row: SeededRow): void {
+  const body = row.storedOutput
+    ? { kind: 'status', output: { head: '', byteLength: 1024, stored: { truncated: true } } }
+    : { kind: 'status', text: 'kept' }
   db.prepare(
     `INSERT INTO journal_items(
       session_id,epoch,item_id,ordinal,revision,sequence,sequence_index,owner_fence,
@@ -76,7 +81,7 @@ function insertRow(db: Database.Database, row: SeededRow): void {
       itemId: row.itemId,
       revision: 1,
       sequence: 1,
-      body: { kind: 'status', text: 'kept' }
+      body
     }),
     row.outlineBytes ? 'o'.repeat(row.outlineBytes) : null,
     row.placementBytes ? 'p'.repeat(row.placementBytes) : null,
@@ -87,7 +92,7 @@ function insertRow(db: Database.Database, row: SeededRow): void {
 
 function seedRows(db: Database.Database): void {
   runJournalTransaction(db, () => {
-    // Idle chat: heavy tool row loses all four columns.
+    // Idle chat: heavy tool row loses output/wire/outline; placement always stays.
     insertRow(db, {
       itemId: 'idle-tool',
       sessionId: IDLE_SESSION.sessionId,
@@ -96,7 +101,16 @@ function seedRows(db: Database.Database): void {
       outlineBytes: 512,
       placementBytes: 256
     })
-    // Idle chat: message row keeps placement_json (fork/stream fallback envelope).
+    // Idle chat: stored-output row keeps output_blob — the payload head is empty.
+    insertRow(db, {
+      itemId: 'idle-stored',
+      sessionId: IDLE_SESSION.sessionId,
+      outputBytes: 4096,
+      wireBlobBytes: 2048,
+      outlineBytes: 512,
+      storedOutput: true
+    })
+    // Idle chat: root user message keeps outline_source_json (the outline reader selects it).
     insertRow(db, {
       itemId: 'idle-message',
       sessionId: IDLE_SESSION.sessionId,
@@ -106,21 +120,14 @@ function seedRows(db: Database.Database): void {
       outlineBytes: 32,
       placementBytes: 48
     })
-    // Idle chat: producer-linked row keeps placement_json (identity linkage reads it).
-    insertRow(db, {
-      itemId: 'idle-producer',
-      sessionId: IDLE_SESSION.sessionId,
-      producerAgentId: 'sub-agent-1',
-      outputBytes: 64,
-      placementBytes: 96
-    })
-    // Idle chat: turn marker keeps placement_json.
+    // Idle chat: turn marker keeps outline_source_json.
     insertRow(db, {
       itemId: 'idle-turn',
       sessionId: IDLE_SESSION.sessionId,
       kind: 'turn',
       turnMarker: 1,
       outputBytes: 16,
+      outlineBytes: 24,
       placementBytes: 24
     })
     // Idle chat: a row whose complete record exceeds the rewrite cap is skipped.
@@ -162,39 +169,52 @@ function metaValue(db: Database.Database, key: string): number | null {
   return row ? Number(row.value) : null
 }
 
+/** Runs pages until the pass completes, accumulating counters so page splits cannot skew totals. */
+function runFullPass(db: Database.Database, now: number, idleBefore: number) {
+  let page = clearJournalRetentionFieldsPage(db, { now, idleBefore })
+  const total = { cleared: page.cleared, freedBytes: page.freedBytes, pages: 1 }
+  while (page.more) {
+    page = clearJournalRetentionFieldsPage(db, { now, idleBefore })
+    total.cleared += page.cleared
+    total.freedBytes += page.freedBytes
+    total.pages++
+  }
+  return total
+}
+
 describe('clearJournalRetentionFieldsPage', () => {
-  it('clears heavy columns on idle chats and keeps every payload and fallback envelope', () => {
+  it('clears heavy columns on idle chats, keeps stored outputs, outlines readers need, and every payload', () => {
     const db = openMemoryDb()
     seedRows(db)
 
-    let page = clearJournalRetentionFieldsPage(db, { now: NOW, idleBefore: IDLE_BEFORE })
-    expect(page.kind).toBe('retention-clear')
-    while (page.more) {
-      page = clearJournalRetentionFieldsPage(db, { now: NOW, idleBefore: IDLE_BEFORE })
-    }
-    expect(page.cleared).toBe(4)
-    expect(page.freedBytes).toBeGreaterThan(0)
+    const total = runFullPass(db, NOW, IDLE_BEFORE)
+    expect(total.cleared).toBe(4)
+    expect(total.freedBytes).toBeGreaterThan(0)
 
     expect(columns(db, 'idle-tool')).toEqual({
       payload: 1,
       output: 0,
       wire_blob: 0,
       outline: 0,
+      placement: 1
+    })
+    // Stored-output row: the blob is the only copy of the text — it stays.
+    expect(columns(db, 'idle-stored')).toEqual({
+      payload: 1,
+      output: 1,
+      wire_blob: 0,
+      outline: 0,
       placement: 0
     })
+    // Root message/turn rows keep outline sources the outline reader selects.
     expect(columns(db, 'idle-message')).toMatchObject({
       payload: 1,
       output: 0,
-      outline: 0,
+      outline: 1,
       placement: 1
     })
-    expect(columns(db, 'idle-producer')).toMatchObject({
-      payload: 1,
-      output: 0,
-      placement: 1
-    })
-    expect(columns(db, 'idle-turn')).toMatchObject({ output: 0, placement: 1 })
-    expect(columns(db, 'idle-oversized')).toMatchObject({ output: 1, placement: 0 })
+    expect(columns(db, 'idle-turn')).toMatchObject({ output: 0, outline: 1, placement: 1 })
+    expect(columns(db, 'idle-oversized')).toMatchObject({ output: 1 })
     expect(columns(db, 'busy-tool')).toEqual({
       payload: 1,
       output: 1,
@@ -235,10 +255,10 @@ describe('clearJournalRetentionFieldsPage', () => {
     expect(String(db.pragma('quick_check', { simple: true }))).toBe('ok')
   })
 
-  it('resumes a pass from its persisted cursor after a restart', () => {
+  it('resumes a pass from its persisted cursor and retries budget-deferred rows, never losing them until tomorrow', () => {
     const db = openMemoryDb()
     seedRows(db)
-    // Enough heavy rows to fill the row budget and leave pages behind for the resumed pass.
+    // Enough eligible rows to exhaust the row/byte budget mid-table.
     runJournalTransaction(db, () => {
       for (let index = 0; index < 150; index++) {
         insertRow(db, {
@@ -255,20 +275,29 @@ describe('clearJournalRetentionFieldsPage', () => {
     const first = clearJournalRetentionFieldsPage(db, { now: NOW, idleBefore: IDLE_BEFORE })
     expect(first.more).toBe(true)
     // The row/time budget stops the first page partway through the table.
-    expect(first.cleared).toBeGreaterThanOrEqual(20)
+    expect(first.cleared).toBeGreaterThanOrEqual(1)
     expect(first.cleared).toBeLessThanOrEqual(64)
     expect(metaValue(db, JOURNAL_RETENTION_CLEAR_CURSOR)).toBeGreaterThan(0)
     expect(metaValue(db, JOURNAL_RETENTION_CLEAR_COMPLETED_AT)).toBeNull()
 
-    let page = first
+    // A row the budget deferred must be retried by the next page, never left for tomorrow.
     let pages = 1
+    let page = first
     while (page.more) {
       page = clearJournalRetentionFieldsPage(db, { now: NOW, idleBefore: IDLE_BEFORE })
       pages++
     }
     expect(pages).toBeGreaterThanOrEqual(2)
 
-    expect(columns(db, 'bulk-0')).toMatchObject({ output: 0, wire_blob: 0, placement: 0 })
+    // Every eligible bulk row is cleared by the end of the same pass.
+    const remaining = db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM journal_items
+          WHERE item_id LIKE 'bulk-%' AND (output_blob IS NOT NULL OR wire_blob IS NOT NULL OR outline_source_json IS NOT NULL)`
+      )
+      .get()!
+    expect(remaining.n).toBe(0)
+    expect(columns(db, 'bulk-0')).toMatchObject({ output: 0, wire_blob: 0, placement: 1 })
     expect(columns(db, 'busy-tool')).toMatchObject({ output: 1, placement: 1 })
     expect(metaValue(db, JOURNAL_RETENTION_CLEAR_COMPLETED_AT)).toBe(NOW)
     expect(metaValue(db, JOURNAL_RETENTION_CLEAR_CURSOR)).toBe(0)

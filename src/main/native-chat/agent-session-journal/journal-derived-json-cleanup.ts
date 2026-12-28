@@ -44,7 +44,7 @@ function cleanupHeaderSql(db: Database.Database): string {
   return sql
 }
 
-function keepsOutlineSource(root: unknown, kind: unknown, messageRole: unknown): boolean {
+export function keepsOutlineSource(root: unknown, kind: unknown, messageRole: unknown): boolean {
   if (root !== 1) {
     return false
   }
