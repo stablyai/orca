@@ -148,7 +148,7 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
       async (signal, openPage) => {
         await openRequestedBotTarget(request, signal, openPage)
       },
-      { home: { hostId: request.hostId, workspaceKey: request.homeWorkspaceKey } }
+      { ignoreAutomaticSelection: true }
     )
   }
   const bot = await resolveTargetBot(request)

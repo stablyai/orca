@@ -1,7 +1,6 @@
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
-import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
 import {
   botThreadPaneHoverIsFocusing,
   cancelPendingBotThreadOpen
@@ -61,7 +60,7 @@ function changedSelection(state: AppState, previous: AppState, groupTabId: Group
 export async function withBotThreadOpenNavigation(
   signal: AbortSignal,
   open: (navigate: BotThreadNavigate) => Promise<void>,
-  home?: WindowWorkspaceRef
+  options?: { ignoreAutomaticSelection?: boolean }
 ): Promise<void> {
   let navigating = false
   // Not the listener's `previous`: a write made inside another write's delivery would be seen twice.
@@ -77,16 +76,14 @@ export async function withBotThreadOpenNavigation(
     }
     return groups[groupIndex]?.activeTabId
   }
-  // A bot's window selects its home itself once the folder loads; the user went nowhere.
-  const settlesOnHome = (state: AppState): boolean =>
-    home !== undefined &&
-    isAutomaticWorkspaceOpen() &&
-    state.activeWorktreeId === home.workspaceKey &&
-    state.activeWorkspaceExecutionHostId === home.hostId
   const unsubscribe = useAppStore.subscribe((state) => {
     const previous = seen
     seen = state
-    if (!navigating && !settlesOnHome(state) && changedSelection(state, previous, groupTabId)) {
+    // Orca chose this workspace while the window loads; the user went nowhere.
+    if (options?.ignoreAutomaticSelection && isAutomaticWorkspaceOpen()) {
+      return
+    }
+    if (!navigating && changedSelection(state, previous, groupTabId)) {
       cancelPendingBotThreadOpen()
     }
   })
