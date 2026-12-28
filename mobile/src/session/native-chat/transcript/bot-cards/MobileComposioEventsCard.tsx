@@ -3,15 +3,21 @@
 // somewhere else, or by-hand steps (copy the address, paste it in Composio, Done).
 import { useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
-import { Copy, ExternalLink, Webhook } from 'lucide-react-native'
+import { Webhook } from 'lucide-react-native'
 import { COMPOSIO_PAGES } from '../../../../../../src/shared/composio/composio-apps'
 import { errorMessage } from '../../../../../../src/shared/errors/error-message'
-import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
+import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
-import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
-import { MobileBotCardActions } from './MobileBotCardFrame'
+import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'
+import {
+  MobileNativeChatCard,
+  MobileNativeChatCardNote,
+  mobileNativeChatSavedForLater
+} from '../kit/MobileNativeChatCard'
+import { useMobileNativeChatDetailsSheet } from '../kit/MobileNativeChatDetailsSheet'
+import { MobileNativeChatSettledLine } from '../kit/MobileNativeChatSettledLine'
 import { copyPhoneWebhookUrl } from '../../../../bots/webhooks/mobile-webhook-url-copy'
 import {
   composioEventsByHand,
@@ -20,17 +26,12 @@ import {
   type MobileComposioEventsStatus
 } from './mobile-composio-operations'
 import {
-  composioHeading,
+  MobileComposioCardLink,
   useComposioCall,
   type MobileComposioScope
 } from './MobileComposioCardParts'
-import {
-  MobileGoogleSetupError,
-  MobileGoogleSetupFrame,
-  MobileGoogleSetupMuted,
-  MobileGoogleSetupNotes,
-  MobileGoogleSetupReceipt
-} from './MobileGoogleSetupCardParts'
+import { MobileGoogleSetupNotes } from './MobileGoogleSetupCardParts'
+import { MobileSetupSheet } from './MobileGoogleSetupSheet'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 type EventsView =
@@ -38,80 +39,7 @@ type EventsView =
   | ({ status: 'ready' } & MobileComposioEventsStatus)
   | { status: 'error'; message: string }
 
-function ByHandSteps({
-  scope,
-  hookId,
-  triggerName,
-  busy,
-  onDone
-}: {
-  scope: MobileComposioScope
-  /** The project's events hook, not the card's own. */
-  hookId: string
-  triggerName: string
-  busy: boolean
-  onDone: () => void
-}): React.JSX.Element {
-  const t = useMobileTranslation()
-  const clipboard = useClipboardWriter()
-  const [copy, setCopy] = useState<'idle' | 'busy' | 'copied' | 'failed'>('idle')
-  const { client, botName, fontScale } = scope
-  // The address carries the hook's key, fetched on the owner's tap and never shown.
-  const copyUrl = () => {
-    setCopy('busy')
-    void copyPhoneWebhookUrl(client, hookId, clipboard).then(
-      (copied) => setCopy(copied.kind === 'copied' ? 'copied' : 'failed'),
-      () => setCopy('failed')
-    )
-  }
-  return (
-    <>
-      <MobileGoogleSetupNotes
-        notes={[
-          t('chat.botCards.composio.byHandCopy', 'Copy {{bot}}’s address.', { bot: botName }),
-          t(
-            'chat.botCards.composio.byHandPaste',
-            'In Composio, open your project’s settings, then Webhooks, and paste it.'
-          )
-        ]}
-        fontScale={fontScale}
-      />
-      <MobileBotCardActions>
-        <MobileNativeChatNoticePill
-          label={
-            copy === 'copied'
-              ? t('chat.botCards.webhook.copied', 'Copied')
-              : copy === 'failed'
-                ? t('chat.botCards.webhook.copyFailed', 'Retry copy')
-                : t('chat.botCards.webhook.copyUrl', 'Copy URL')
-          }
-          Icon={Copy}
-          disabled={copy === 'busy'}
-          onPress={copyUrl}
-        />
-        <MobileNativeChatNoticePill
-          label={t('chat.botCards.composio.byHandOpen', 'Open Composio')}
-          Icon={ExternalLink}
-          onPress={() => openExternalLink(COMPOSIO_PAGES.settings)}
-        />
-        <MobileNativeChatNoticePill
-          label={t('chat.botCards.composio.byHandDone', 'Done')}
-          primary
-          disabled={busy}
-          onPress={onDone}
-        />
-      </MobileBotCardActions>
-      <MobileGoogleSetupMuted
-        text={t(
-          'chat.botCards.composio.byHandDoneNote',
-          'Orca then turns on {{trigger}} and saves Composio’s signing secret.',
-          { trigger: triggerName }
-        )}
-        fontScale={fontScale}
-      />
-    </>
-  )
-}
+type CopyState = 'idle' | 'busy' | 'copied' | 'failed'
 
 export function MobileComposioEventsCard({
   scope
@@ -120,9 +48,13 @@ export function MobileComposioEventsCard({
 }): React.JSX.Element | null {
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const clipboard = useClipboardWriter()
   const { client, card, botName, fontScale } = scope
   const { busy, error, setError, run } = useComposioCall()
+  const sheet = useMobileNativeChatDetailsSheet()
   const [view, setView] = useState<EventsView>({ status: 'loading' })
+  const wantedCopy = useRef<string | null>(null)
+  const [copied, setCopied] = useState<{ hook: string; state: CopyState } | null>(null)
   // The owner's pick on this phone; unpicked, an unsigned events hook means by hand was chosen before.
   const [picked, setPicked] = useState<'by-hand' | 'buttons' | null>(null)
   // Raised per read; a reply older than the last read started is dropped.
@@ -203,72 +135,150 @@ export function MobileComposioEventsCard({
   const choseByHand = picked ? picked === 'by-hand' : ready?.ingress?.signed === false
   const byHandHookId = (choseByHand && ready?.ingress?.hookId) || null
   const shownError = error ?? (view.status === 'error' ? view.message : null)
+  // A link copied before the hook was made again is the old one.
+  const copy = copied && copied.hook === byHandHookId ? copied.state : 'idle'
+  // The address carries the hook's key, fetched on the owner's tap and never shown.
+  const copyUrl = (hook: string) => {
+    const settle = (state: CopyState): void =>
+      setCopied((now) => (now?.hook === hook ? { hook, state } : now))
+    setCopied({ hook, state: 'busy' })
+    wantedCopy.current = hook
+    // One asked for before the hook changed must not land on the clipboard over the new one.
+    void copyPhoneWebhookUrl(client, hook, clipboard, () => wantedCopy.current === hook).then(
+      (result) => settle(result.kind === 'copied' ? 'copied' : 'failed'),
+      () => settle('failed')
+    )
+  }
+  const title = t('chat.botCards.composio.eventsStart', 'Start {{bot}} on “{{trigger}}”', {
+    bot: botName,
+    trigger: trigger.name
+  })
+  const takesOver = t(
+    'chat.botCards.composio.eventsTakesOver',
+    'Composio sends its events to another address now. That one will stop getting them.'
+  )
+  const openComposio = {
+    label: t('chat.botCards.composio.byHandOpen', 'Open Composio'),
+    onPress: () => openExternalLink(COMPOSIO_PAGES.settings),
+    afterClose: true
+  }
   return (
-    <MobileGoogleSetupFrame
-      titleLines={2}
-      avatar={<Webhook size={14} color={colors.textMuted} />}
-      heading={composioHeading(t)}
-      title={t('chat.botCards.composio.eventsTitle', 'Have Composio call {{bot}} on {{trigger}}', {
-        bot: botName,
-        trigger: trigger.name
-      })}
-      meta={
-        other
-          ? t(
-              'chat.botCards.composio.eventsReplaceNote',
-              'Your Composio project already sends its events to another address. Setting this up sends them here instead, and that address stops getting them.'
-            )
-          : t(
-              'chat.botCards.composio.eventsOneAddressNote',
-              'Orca turns on {{trigger}} for your sign-in. Your Composio project’s events come to Orca at one address, and each goes to the bot it’s for.',
-              { trigger: trigger.name }
-            )
-      }
-      fontScale={fontScale}
-    >
-      <MobileGoogleSetupError text={shownError} fontScale={fontScale} />
-      {done ? (
-        <MobileGoogleSetupReceipt
-          text={t('chat.botCards.composio.eventsDone', '✓ Set up')}
-          fontScale={fontScale}
-        />
-      ) : byHandHookId ? (
-        <>
-          <ByHandSteps
-            scope={scope}
-            hookId={byHandHookId}
-            triggerName={trigger.name}
-            busy={busy}
-            onDone={() => setUp({ byHand: byHandHookId })}
-          />
-          <MobileGoogleSetupReceipt
-            text={t('chat.botCards.composio.eventsChosenByHand', 'Doing it in Composio')}
-            onChange={() => {
-              setError(null)
-              setPicked('buttons')
-            }}
+    <>
+      <MobileNativeChatCard
+        step={byHandHookId ? 'by-hand' : ''}
+        icon={<Webhook size={CHAT_CARD_ICON} color={colors.textPrimary} strokeWidth={2} />}
+        title={title}
+        text={
+          byHandHookId
+            ? null
+            : t('chat.botCards.composio.eventsWhy', 'Composio tells {{bot}} each time.', {
+                bot: botName
+              })
+        }
+        problem={
+          shownError
+            ? { tone: 'red', text: shownError }
+            : other
+              ? { tone: 'amber', text: takesOver }
+              : null
+        }
+        later={{ label: mobileNativeChatSavedForLater(t, `“${trigger.name}”`), disabled: busy }}
+        onOpen={sheet.show}
+        actions={
+          byHandHookId
+            ? [
+                {
+                  label: t('chat.botCards.composio.byHandDone', 'Done'),
+                  pending: busy,
+                  onPress: () => setUp({ byHand: byHandHookId })
+                },
+                {
+                  label:
+                    copy === 'copied'
+                      ? t('chat.botCards.webhook.copied', 'Copied')
+                      : copy === 'failed'
+                        ? t('chat.botCards.webhook.copyFailed', 'Retry copy')
+                        : t('chat.card.copyLink', 'Copy link'),
+                  disabled: copy === 'busy',
+                  onPress: () => copyUrl(byHandHookId)
+                }
+              ]
+            : [
+                {
+                  label: other
+                    ? t('chat.botCards.composio.replaceShort', 'Replace')
+                    : t('chat.botCards.composio.setUpShort', 'Set up'),
+                  accessibilityLabel: other
+                    ? t('chat.botCards.composio.eventsReplace', 'Replace and set up')
+                    : undefined,
+                  pending: busy,
+                  disabled: view.status === 'loading',
+                  onPress: () => setUp(other ? 'replace' : 'new')
+                }
+              ]
+        }
+        settled={
+          done ? (
+            <MobileNativeChatSettledLine
+              label={t(
+                'chat.botCards.composio.capsule.eventsDone',
+                'Composio calls {{bot}} on {{trigger}}',
+                { bot: botName, trigger: trigger.name }
+              )}
+              fontScale={fontScale}
+            />
+          ) : null
+        }
+        fontScale={fontScale}
+      >
+        {shownError && other ? (
+          // An error takes the line above; this still holds.
+          <MobileNativeChatCardNote fontScale={fontScale}>{takesOver}</MobileNativeChatCardNote>
+        ) : null}
+        {byHandHookId ? (
+          <MobileGoogleSetupNotes
+            notes={[
+              t('chat.botCards.composio.byHandCopyLink', 'Tap <b>Copy link</b>'),
+              t(
+                'chat.botCards.composio.byHandPasteUrl',
+                'In Composio’s settings, paste it under <b>Webhooks</b>'
+              ),
+              t('chat.botCards.composio.byHandFinish', 'Come back and tap <b>Done</b>')
+            ]}
             fontScale={fontScale}
           />
-        </>
-      ) : (
-        <MobileBotCardActions>
-          <MobileNativeChatNoticePill
-            label={
-              other
-                ? t('chat.botCards.composio.eventsReplace', 'Replace and set up')
-                : t('chat.botCards.composio.eventsSetUp', 'Set it up')
-            }
-            primary
-            disabled={busy || view.status === 'loading'}
-            onPress={() => setUp(other ? 'replace' : 'new')}
-          />
-          <MobileNativeChatNoticePill
-            label={t('chat.botCards.composio.eventsByHand', 'Manual setup')}
-            disabled={busy}
-            onPress={byHand}
-          />
-        </MobileBotCardActions>
-      )}
-    </MobileGoogleSetupFrame>
+        ) : null}
+        <MobileComposioCardLink
+          label={t('chat.card.moreOptions', 'More options')}
+          onPress={sheet.show}
+          fontScale={fontScale}
+        />
+      </MobileNativeChatCard>
+      <MobileSetupSheet
+        sheet={sheet}
+        title={t('chat.card.moreOptions', 'More options')}
+        choices={
+          byHandHookId
+            ? [
+                openComposio,
+                {
+                  label: t('chat.botCards.composio.eventsUseButtons', 'Let Orca set it up'),
+                  onPress: () => {
+                    setError(null)
+                    setPicked('buttons')
+                  }
+                }
+              ]
+            : [
+                {
+                  label: t('chat.botCards.composio.setUpByHand', 'Set it up by hand'),
+                  disabled: busy,
+                  onPress: byHand
+                },
+                openComposio
+              ]
+        }
+      />
+    </>
   )
 }

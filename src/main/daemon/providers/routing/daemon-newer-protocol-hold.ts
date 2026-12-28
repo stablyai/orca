@@ -1,7 +1,7 @@
 import type {
   NewerDaemonHeldScreen,
   NewerDaemonReopenResult
-} from '../../../../shared/terminal/daemon/newer-daemon-hold'
+} from '#shared/terminal/daemon/newer-daemon-hold'
 import { coldRestorePayloadFromInfo } from '../../history/restoration/cold-restore-payload-cache'
 import {
   classifyDaemonGeneration,
@@ -111,6 +111,10 @@ let relayingChats: (protocolVersion: number) => boolean = () => false
 export function installNewerDaemonRelayingCheck(check: typeof relayingChats): void {
   relayingChats = check
 }
+
+/** True while a reopen would refuse to stop this daemon. */
+export const newerDaemonRelaysChats = (protocolVersion: number): boolean =>
+  relayingChats(protocolVersion)
 
 /** Generations a reopen is deciding on or stopping: no relay attaches there meanwhile. */
 const stopping = new Set<number>()

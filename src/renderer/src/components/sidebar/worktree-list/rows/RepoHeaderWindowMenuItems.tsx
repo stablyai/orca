@@ -9,6 +9,8 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { describeRendererWindowClaim } from '@/lib/workspace/ownership/describe-window-claim'
+import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -47,7 +49,9 @@ export function getProjectHeaderWindowEntries(
   for (const hostRepo of candidates) {
     const hostId = getRepoExecutionHostId(hostRepo)
     const claim: ProjectWindowClaim = { kind: 'project', hostId, repoId: hostRepo.id }
-    const resolved = getWindowMoveDestinations(claim)
+    const resolved = getWindowMoveDestinations(claim, {
+      describeClaim: (candidate) => describeRendererWindowClaim(candidate, useAppStore.getState())
+    })
     if (resolved) {
       entries.push({ hostId, repoId: hostRepo.id, claim, resolved })
     }
@@ -160,7 +164,7 @@ export function RepoHeaderWindowMenuItems({
         {releaseDestination ? (
           <DropdownMenuItem onSelect={() => moveProjectBack(releaseDestination.releaseWindowKey)}>
             <LogIn className="size-3.5 rotate-180" />
-            {t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')}
+            {t('sidebar.windowMenu.moveBackToMainWindow', 'Move to Main Window')}
           </DropdownMenuItem>
         ) : null}
       </>
@@ -202,13 +206,9 @@ export function RepoHeaderWindowMenuItems({
                     >
                       <LogIn className="size-3.5 rotate-180" />
                       <span className="max-w-48 truncate">
-                        {t(
-                          'sidebar.windowMenu.moveHostBackToMain',
-                          '{{host}} (Move Back to Main)',
-                          {
-                            host: hostLabel
-                          }
-                        )}
+                        {t('sidebar.windowMenu.moveHostBackToMain', '{{host}} (Move to Main)', {
+                          host: hostLabel
+                        })}
                       </span>
                     </DropdownMenuItem>
                   ) : null}

@@ -47,6 +47,8 @@ export function renderCodexSystemDefaultButton(
           runtime: accountRuntime.runtime,
           wslDistro: accountRuntime.wslDistro ?? null
         })
+  // `pausedAccounts` is set only while automatic switching is on; WSL accounts never switch automatically.
+  const automaticSwitchingOn = accountRuntime.runtime === 'host' && !!model.pausedAccounts
   return (
     <AccountCard
       title={title}
@@ -64,24 +66,38 @@ export function renderCodexSystemDefaultButton(
         t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')
       }
       detail={
-        systemCodexNeedsSignIn
-          ? systemCodexMissingSignIn
-            ? t(
-                'auto.components.settings.AccountsPane.codexSystemDefaultNeedsSignIn',
-                'No Codex sign-in was found for {{value0}}.',
-                { value0: accountRuntimeSentenceLabel }
-              )
-            : t(
-                'auto.components.settings.AccountsPane.fd62f37c24',
-                'The Codex login on {{value0}} is out of date.',
-                { value0: accountRuntimeSentenceLabel }
-              )
-          : getCodexSystemDefaultSubtitle(
+        systemCodexNeedsSignIn ? (
+          systemCodexMissingSignIn ? (
+            t(
+              'auto.components.settings.AccountsPane.codexSystemDefaultNeedsSignIn',
+              'No Codex sign-in was found for {{value0}}.',
+              { value0: accountRuntimeSentenceLabel }
+            )
+          ) : (
+            t(
+              'auto.components.settings.AccountsPane.fd62f37c24',
+              'The Codex login on {{value0}} is out of date.',
+              { value0: accountRuntimeSentenceLabel }
+            )
+          )
+        ) : (
+          <>
+            {getCodexSystemDefaultSubtitle(
               systemCodexIdentity,
               accountRuntimeSentenceLabel,
               t,
               clearsHiddenWslLanes(systemDefaultLanes)
-            )
+            )}
+            {automaticSwitchingOn && (
+              <div>
+                {t(
+                  'accounts.automaticSwitch.codexSystemDefaultNote',
+                  'Automatic switching only moves to accounts saved in Orca.'
+                )}
+              </div>
+            )}
+          </>
+        )
       }
       onSelect={() =>
         void runSystemDefaultSelect(

@@ -4,6 +4,7 @@ import {
   type ResolveCommandOptions
 } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { resolveGuestNativeAgentCommand } from '../../codex-cli/command'
+import { readWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import { createProviderSpawnSpec } from '../../provider-process/provider-process-supervisor'
 import { spawnProviderProcess } from '../../provider-process/provider-process-spawn'
 import { guestNativeSpawnEnv } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
@@ -18,7 +19,7 @@ export function nativeAgentLookupOptions(
   env: NodeJS.ProcessEnv
 ): Pick<ResolveCommandOptions, 'pathEnv' | 'homePath'> {
   if (process.platform === 'win32') {
-    return { pathEnv: env.PATH ?? env.Path ?? null }
+    return { pathEnv: readWindowsDiscoveryPath(env, 'win32') ?? env.PATH ?? env.Path ?? null }
   }
   // Match native chats' install discovery from the agent's cwd, not Orca's.
   const cwd = (input.useCwdForNative ? input.cwd : undefined) ?? process.cwd()
@@ -28,7 +29,8 @@ export function nativeAgentLookupOptions(
 // Supervisor owns the agent group so parent quit/death still stops generation.
 export function spawnSupervisedAgent(
   input: SourceControlAgentSpawnInput,
-  spawnEnv: NodeJS.ProcessEnv
+  spawnEnv: NodeJS.ProcessEnv,
+  { scriptOwner = false }: { scriptOwner?: boolean } = {}
 ): SpawnedSourceControlAgentProcess {
   // On a WSL-host orcad, a missing CLI must fail rather than run a Windows shim found via PATH.
   const env = guestNativeSpawnEnv(spawnEnv)
@@ -40,7 +42,7 @@ export function spawnSupervisedAgent(
     { command: binary, args: input.args, ...(cwd !== undefined ? { cwd } : {}) },
     withCliRuntimeOnPath(binary, env),
     process.platform,
-    { lifetime: 'one-shot' }
+    { lifetime: 'one-shot', scriptOwner }
   )
   const child = spawnProviderProcess(spec)
   return Object.assign(child, { supervised: spec.supervised })

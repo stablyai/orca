@@ -1,8 +1,10 @@
+import type { GitPushLease, GitPushTarget } from '../../../shared/worktree/types'
 import type { GroupHookCheckResult } from '../../../shared/project/groups/project-group-hooks'
 import type { RepoCreateFailure } from '../../../shared/repository/creation/repo-create-failure-copy'
 import type {
   CloneTargetArgs,
-  CloneTargetCheck
+  CloneTargetCheck,
+  RepoCloneArgs
 } from '../../../shared/git/clone/clone-target-check'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
@@ -41,14 +43,14 @@ import type {
   Repo
 } from '../../../shared/repository/repo-types'
 import type { WslMovedProject } from '../../../shared/wsl-move/wsl-moved-project'
-import type { HostRepoCatalogSnapshot } from '../../../shared/execution-host/host-repo-catalog-snapshot'
+import type { HostRepoCatalogSeed } from '../../../shared/execution-host/host-repo-catalog-snapshot'
 
 export type RepositoryApi = {
   list: () => Promise<Repo[]>
   /** Local projects a WSL host now owns: read-only, listed only for their existing chats. */
   listWslMoved: () => Promise<WslMovedProject[]>
   /** Saved WSL host project lists by environment id; desktop-only, never contacts a host. */
-  listHostCatalogSnapshots: () => Promise<Record<string, HostRepoCatalogSnapshot>>
+  listHostCatalogSnapshots: () => Promise<Record<string, HostRepoCatalogSeed>>
   add: (args: {
     path: string
     kind?: 'git' | 'folder'
@@ -96,12 +98,14 @@ export type RepositoryApi = {
       ghAccount?: GhAccountBinding | null
       workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
       browserProfileId?: string | null
+      importedExternalWorktreePathsBase?: string[]
+      forgottenWorktreePathsRestore?: string[]
     }
   }) => Promise<Repo>
   pickFolder: () => Promise<string | null>
   pickFolders: () => Promise<string[]>
   pickDirectory: () => Promise<string | null>
-  clone: (args: CloneTargetArgs) => Promise<Repo>
+  clone: (args: RepoCloneArgs) => Promise<Repo>
   checkCloneTarget: (args: CloneTargetArgs) => Promise<CloneTargetCheck>
   cloneAbort: () => Promise<void>
   create: (args: {
@@ -125,6 +129,7 @@ export type RepositoryApi = {
     wakeWslDistro?: boolean
   }) => Promise<string[]>
   searchBaseRefDetails: (args: {
+    wakeWslDistro?: boolean
     repoId: string
     query: string
     limit?: number
@@ -154,11 +159,13 @@ export type ProjectsApi = {
   update: (args: ProjectUpdateArgs) => Promise<Project | null>
   getMultiRepoStatus: (args: {
     worktreeId?: string
+    memberRootPath?: string
     workspaceRoot: string
     explicitMembers?: TaskFolderMemberCheckout[]
     discoverNested?: boolean
     maxDepth?: number
     ignoreRelativePaths?: string[]
+    wakeWslDistro?: boolean
   }) => Promise<MultiRepoWorkspaceStatusSnapshot>
   listSecretBindings: (args: { projectId: string }) => Promise<ProjectSecretBindingSummary[]>
   setSecretBinding: (args: SetProjectSecretBindingArgs) => Promise<ProjectSecretBindingSummary>
@@ -185,8 +192,11 @@ export type ProjectsApi = {
     selectedPaths?: string[]
     expectedStatus?: string
     stageAllIfIndexEmpty?: boolean
-  }) => Promise<{ commitHash: string; committedStagedOnly: boolean }>
+  }) => Promise<{ commitHash: string; committedStagedOnly: boolean; statusToken?: string }>
   pushCompanionMember: (args: {
+    pushTarget?: GitPushTarget
+    forceWithLease?: boolean | GitPushLease
+    setUpstream?: boolean
     expectedStatus?: string
     worktreeId: string
     memberRootPath: string
@@ -196,6 +206,7 @@ export type ProjectsApi = {
     memberRootPath: string
     filePath: string
     untracked?: boolean
+    wakeWslDistro?: boolean
   }) => Promise<{ diff: string }>
   listHostSetups: () => Promise<ProjectHostSetup[]>
   createHostSetup: (args: ProjectHostSetupCreateArgs) => Promise<ProjectHostSetupCreateResult>

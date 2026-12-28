@@ -1,5 +1,5 @@
 import { formatNativeChatDuration } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
-import { useNow } from '../../../../hooks/use-now'
+import { useSharedNow } from '../../../../hooks/use-now'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 
 /** Leaf so the shared 1s clock re-renders only the digits, never the row. */
@@ -13,7 +13,7 @@ export function MobileNativeChatElapsed({
   counting: boolean
 }): React.JSX.Element {
   const t = useMobileTranslation()
-  const now = useNow(1_000, counting)
+  const now = useSharedNow(1_000, counting)
   const end = counting ? now : (settledAt ?? now)
   // Keep "3m 21s" together so the wrap point doesn't move as it ticks.
   return (

@@ -50,10 +50,12 @@ import { resolveOpenCodeLoginCommand } from './opencode-account-login-command'
 import { listAgentAccounts, removeAgentAccount, selectAgentAccount } from './account-selection'
 import { readAntigravityAccountsForList } from './antigravity-account-commands'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { errorMessage } from '../../shared/errors/error-message'
 
 type AccountsListSnapshot = {
   opencode?: ManagedDataAccountsState
   devin?: ManagedDataAccountsState
+  muse?: ManagedDataAccountsState
   claude: ClaudeRateLimitAccountsState
   codex: CodexRateLimitAccountsState
   antigravity?: AntigravityAccountState
@@ -115,9 +117,7 @@ async function runAgentLoginInTerminal(
       rejectPromise(
         new RuntimeClientError(
           'internal',
-          `Could not launch \`${command}\`. Is it installed and on PATH? (${
-            error instanceof Error ? error.message : String(error)
-          })`
+          `Could not launch \`${command}\`. Is it installed and on PATH? (${errorMessage(error)})`
         )
       )
     )
@@ -247,19 +247,25 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
     if (agentFlag !== undefined && typeof agentFlag !== 'string') {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Missing a value for --agent. Use `--agent claude`, `--agent codex`, `--agent opencode`, or `--agent devin`.'
+        'Missing a value for --agent. Use `--agent claude`, `--agent codex`, `--agent opencode`, `--agent devin`, or `--agent muse`.'
       )
     }
     const agent = agentFlag ?? 'claude'
-    if (agent !== 'claude' && agent !== 'codex' && agent !== 'opencode' && agent !== 'devin') {
+    if (
+      agent !== 'claude' &&
+      agent !== 'codex' &&
+      agent !== 'opencode' &&
+      agent !== 'devin' &&
+      agent !== 'muse'
+    ) {
       throw new RuntimeClientError(
         'invalid_argument',
-        `Unsupported --agent "${agent}". Use "claude", "codex", "opencode", or "devin".`
+        `Unsupported --agent "${agent}". Use "claude", "codex", "opencode", "devin", or "muse".`
       )
     }
     rejectAccountRemoteSelectionFlags(ctx, 'orca account add')
     rejectOpenCodeLoginFlagsForAgent(ctx, agent)
-    if (agent === 'opencode' || agent === 'devin') {
+    if (agent === 'opencode' || agent === 'devin' || agent === 'muse') {
       await addDataAccount(ctx, agent, runAgentLoginInTerminal)
       return
     }
@@ -291,6 +297,7 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
         formatAccountsBlock('Codex', snapshot.codex),
         ...(snapshot.opencode ? [formatDataAccounts('OpenCode', snapshot.opencode)] : []),
         ...(snapshot.devin ? [formatDataAccounts('Devin', snapshot.devin)] : []),
+        ...(snapshot.muse ? [formatDataAccounts('Muse', snapshot.muse)] : []),
         ...(snapshot.antigravity ? [formatAntigravityAccounts(snapshot.antigravity)] : [])
       ].join('\n\n')
     )

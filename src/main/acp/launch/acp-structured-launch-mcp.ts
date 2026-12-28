@@ -3,7 +3,7 @@ import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/lau
 import type { McpServer } from '../generated/acp-protocol.generated'
 import { deliverHostMcpServersBesideConfig } from '../../mcp-servers/session-host-mcp-delivery'
 import type { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
-import { acpLaunchServers } from '../../bots/bot-tools-acp'
+import { acpLaunchServers } from '../../bots/tools/bot-tools-acp'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { childEnvironmentView } from './acp-structured-launch-skill-roots'

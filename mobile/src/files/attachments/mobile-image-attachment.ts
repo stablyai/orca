@@ -1,4 +1,5 @@
 import { agentImagePasteWrites } from '../../../../src/shared/native-chat/input/composer/agent-image-paste'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import {
   buildMobileTerminalImagePastePayload,
   saveMobileClipboardImageAsTempFile
@@ -35,7 +36,7 @@ export class PartialMobileImageAttachmentError extends Error {
   override readonly cause: unknown
 
   constructor(attachedCount: number, cause: unknown) {
-    super(cause instanceof Error ? cause.message : String(cause))
+    super(errorMessage(cause))
     this.name = 'PartialMobileImageAttachmentError'
     this.attachedCount = attachedCount
     this.cause = cause

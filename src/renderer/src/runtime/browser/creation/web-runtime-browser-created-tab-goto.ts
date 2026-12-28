@@ -1,6 +1,7 @@
 import { RuntimeRpcCallError, unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-import * as pendingInitialOpen from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
+import * as pendingInitialOpen from '@/lib/browser/navigation/remote-browser-initial-open'
+import { noteRemoteBrowserFirstAddressFailed } from '@/lib/browser/navigation/remote-browser-failed-first-address'
 import { browserCreateErrorForLog } from './web-runtime-browser-create-failure-code'
 import { StagedWebRuntimeBrowserTabCancelledError } from './web-runtime-browser-tab-staging'
 import type {
@@ -70,6 +71,11 @@ export function navigateCreatedWebRuntimeBrowserTab(
       console.warn(
         '[web-runtime-session] created browser tab navigation failed:',
         browserCreateErrorForLog(args.failureLogMode, error)
+      )
+      noteRemoteBrowserFirstAddressFailed(
+        { environmentId: context.environmentId, remotePageId: browserPageId },
+        args.url ?? '',
+        error
       )
     })
   }

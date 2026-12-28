@@ -11,6 +11,7 @@ import {
 } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import { ExternalChromiumBrowserProcess } from './chromium/external-chromium-browser-process'
 import type { ExternalChromiumLaunch } from './chromium/external-chromium-browser-session'
+import { windowsRegisteredInstallDirectories } from '../../windows/windows-registered-install-directories'
 import { resolveOrcadAgentBrowserBinary } from './orcad-agent-browser-binary'
 import { ElectronServeBrowserProcess } from './electron/electron-serve-browser-process'
 import { electronSidecarIdentity } from './electron/electron-sidecar-identity'
@@ -19,7 +20,10 @@ import {
   watchOrcadBrowserInstallPark
 } from './orcad-browser-install-park'
 import { openServeBundlePark } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
-import { ORCAD_BROWSER_PARK_LABEL } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import {
+  isProcessAlive,
+  ORCAD_BROWSER_PARK_LABEL
+} from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { ORCA_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 
@@ -37,6 +41,8 @@ export type OrcadBrowserProvider = {
   createEngineSessionTabsReader?(): (
     worktreeId: string
   ) => readonly RuntimeMobileSessionBrowserTab[]
+  /** Owning workspace of a live tab registered in this browser provider. */
+  getWorktreeIdForTab?(browserPageId: string): string | undefined
   identity?(): RuntimeBrowserIdentity | null
   stop(): Promise<void>
 }
@@ -51,16 +57,23 @@ export type OrcadBrowserProviderOptions = {
 
 type ExecutableProbe = 'ok' | 'missing' | 'not_executable'
 
-class OrcadBrowserCleanupError extends AggregateError {}
+export class OrcadBrowserCleanupError extends AggregateError {}
 
 async function cleanupFailedProvider(
-  processHandle: { stop(): Promise<void> },
+  processHandle: { pid?(): number | null; stop(): Promise<void> },
   startupError: unknown
 ): Promise<never> {
+  const pid = processHandle.pid?.() ?? null
   try {
     await processHandle.stop()
   } catch (cleanupError) {
     throw new OrcadBrowserCleanupError([startupError, cleanupError], 'orcad_browser_cleanup_failed')
+  }
+  if (pid !== null && isProcessAlive(pid)) {
+    throw new OrcadBrowserCleanupError(
+      [startupError, new Error(`Browser sidecar pid ${pid} did not exit during cleanup`)],
+      'orcad_browser_cleanup_failed'
+    )
   }
   throw startupError
 }
@@ -101,6 +114,7 @@ export function installedElectronCandidates(
   }
   if (platform === 'win32') {
     return [
+      ...windowsRegisteredInstallDirectories().map((dir) => joinPath(dir, 'Orca.exe')),
       ...(environment.LOCALAPPDATA
         ? [joinPath(environment.LOCALAPPDATA, 'Programs', 'Orca', 'Orca.exe')]
         : []),
@@ -160,6 +174,7 @@ async function startProvider(
   return {
     kind: launch.provider,
     factory: (host) => processHandle.createCommands(host),
+    getWorktreeIdForTab: (browserPageId) => processHandle.getWorktreeIdForTab(browserPageId),
     isAvailable: () => processHandle.isAvailable(),
     stop: () => processHandle.stop()
   }
@@ -196,6 +211,7 @@ async function startElectronServeProvider(
     start: async (restartSignal: AbortSignal) => {
       try {
         await processHandle.start(restartSignal)
+        setRuntimeBrowserUnavailableCause(null)
       } catch (error) {
         await processHandle.stop()
         throw error
@@ -209,6 +225,7 @@ async function startElectronServeProvider(
     getEngineDefaultProfileId: () => processHandle.getEngineDefaultProfileId(),
     listEngineSessionTabs: (worktreeId) => processHandle.sessionTabsForWorktree(worktreeId),
     createEngineSessionTabsReader: () => processHandle.createSessionTabsReader(),
+    getWorktreeIdForTab: (browserPageId) => processHandle.getWorktreeIdForTab(browserPageId),
     identity: () => electronSidecarIdentity(processHandle),
     factory: (host) => processHandle.createCommands(host),
     isAvailable: () => processHandle.isAvailable(),
@@ -243,13 +260,16 @@ export async function resolveOrcadBrowserProvider(
   let electronFailure: RuntimeBrowserUnavailableCause | null = null
   if (installedElectronExecutable) {
     try {
-      setRuntimeBrowserUnavailableCause(null)
-      return await startElectronServeProvider(
+      const started = await startElectronServeProvider(
         installedElectronExecutable,
         options.userDataPath,
         options.signal,
         environment
       )
+      if (started.isAvailable()) {
+        setRuntimeBrowserUnavailableCause(null)
+      }
+      return started
     } catch (error) {
       if (error instanceof OrcadBrowserCleanupError) {
         throw error
@@ -285,13 +305,14 @@ export async function resolveOrcadBrowserProvider(
   }
 
   try {
-    setRuntimeBrowserUnavailableCause(null)
-    return await startProvider(
+    const started = await startProvider(
       agentBrowserPath,
       { executablePath: chromiumExecutable, provider: 'chromium' },
       options.userDataPath,
       options.signal
     )
+    setRuntimeBrowserUnavailableCause(null)
+    return started
   } catch (error) {
     if (error instanceof OrcadBrowserCleanupError) {
       throw error

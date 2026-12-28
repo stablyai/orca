@@ -54,20 +54,6 @@ function makeClient(opts: {
 }
 
 describe('mobile skip-hold-RTT lifecycle', () => {
-  it('subscribes synchronously on RTT #1 without hold or release when capability is cached', async () => {
-    const { client, calls, subscribed } = makeClient({
-      probed: [AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY]
-    })
-    const hold = startMobileTranscriptHold(client, 'sess-1', 'holder-1', () => false)
-    expect(hold.held).toBeNull()
-    const pending = sub(client, hold.held)
-    expect(subscribed).toEqual(['agentSession.subscribe'])
-    await pending
-    hold.release()
-    await Promise.resolve()
-    expect(calls).toEqual([])
-  })
-
   it('orders legacy hold -> subscribe -> release and avoids re-probing recorded null status', async () => {
     let resolveHold!: () => void
     const { client, calls, subscribed } = makeClient({

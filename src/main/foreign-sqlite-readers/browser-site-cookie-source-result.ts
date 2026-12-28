@@ -1,4 +1,4 @@
-import type { BrowserSignInImportSource } from '../../shared/browser/cookies/browser-sign-in-import-offer'
+import type { BrowserSignInImportSource } from '#shared/browser/cookies/browser-sign-in-import-offer'
 
 export type SiteCookieSource = BrowserSignInImportSource & {
   /** When the profile last wrote a cookie Orca could import for the site, in ms since the epoch. */
