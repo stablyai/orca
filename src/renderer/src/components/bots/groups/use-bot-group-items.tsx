@@ -59,7 +59,6 @@ type MemberRead = GroupClosedMemberRead & {
   nextAt: number | null
   /** False while a group-scoped member's chat tree has not loaded yet. */
   chatReady: boolean
-  asksRead: boolean
   offline: boolean
 }
 
@@ -161,8 +160,6 @@ export type BotGroupItems = {
   list: BotItemWalkList & { groups: BotItemGroups }
   /** Every shown member's item read has landed with its seen mark. */
   ready: boolean
-  /** Every shown member's asks are read. */
-  asksRead: boolean
   /** A shown member's item read failed and none is left loading: its Retry. */
   failedRetry: (() => void) | null
   /** Every member read, filtered by chat only: for the Bot section's counts and the item's bot. */
@@ -410,7 +407,6 @@ export function useBotGroupItems(
         shownReads.length === shownMemberCount && shownReads.every((read) => read.list.closedEnded)
     },
     ready,
-    asksRead: shownReads.every((read) => read.asksRead),
     failedRetry:
       failed.length > 0 && !shownReads.some((read) => read.state === 'loading')
         ? () => failed.forEach((read) => read.retry())

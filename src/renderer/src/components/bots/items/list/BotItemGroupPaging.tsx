@@ -1,132 +1,144 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { BOT_ITEM_GROUP_ROWS, botItemGroupNextStep } from '#shared/bots/bot-item-groups'
-import { CHAT_TREE_CAPS } from '#shared/bots/chat-tree/bot-chat-tree'
-import { shownRowCount } from '#shared/list-overflow'
-import { BotChatPaging } from '../../chat-tree/BotChatRowControls'
+import {
+  BOT_ITEM_GROUP_ROWS,
+  botItemGroupNextStep,
+  botItemGroupPageStep
+} from '../../../../../../shared/bots/bot-item-groups'
+import { shownRowCount } from '../../../../../../shared/list-overflow'
 import { botErrorMessage } from '../../core/bot-presentation'
-import { shownBotItemGroupRows } from './bot-item-group-paging-memory'
+
+// How many rows each opened group shows, until Orca restarts: opening an item unmounts the list.
+const openedGroups = new Map<string, number>()
 
 /** How many of a group's rows show: as many as when its list last showed it, back to the preview once
- *  `folded` turns true (in any window) or its rows fit there. */
+ *  `folded` turns true (in any window). */
 export function useBotItemGroupPaging({
-  memoryKey,
-  revealTo,
+  initialShown,
   loaded,
   total,
-  held,
-  settled,
   onReadMore,
-  folded
+  folded,
+  memoryKey
 }: {
-  memoryKey: string
-  /** Shows at least this many as the list mounts, so Back's row is among them. */
-  revealTo: number
+  initialShown: number
   loaded: number
   total: number
-  /** The list only stays up while another view loads. */
-  held: boolean
-  /** `total` is the group's real count: read, online and not a search's. */
-  settled: boolean
   onReadMore: (() => Promise<unknown>) | null
   folded: boolean
-}) {
+  memoryKey: string
+}): {
+  listed: number
+  expanded: boolean
+  moreReady: boolean
+  showMore: () => void
+  setExpanded: (expanded: boolean) => void
+} {
   const [preview, setPreview] = useState(() => ({
-    shown: Math.max(
-      BOT_ITEM_GROUP_ROWS,
-      folded ? 0 : (shownBotItemGroupRows.get(memoryKey) ?? 0),
-      revealTo
-    )
+    shown: Math.max(initialShown, openedGroups.get(memoryKey) ?? 0)
   }))
   const [reading, setReading] = useState(false)
   const [wasFolded, setWasFolded] = useState(folded)
-  const { shown } = preview
-  const resetPreview = (): void => setPreview({ shown: BOT_ITEM_GROUP_ROWS })
-  const fits = settled && shownRowCount(total, BOT_ITEM_GROUP_ROWS) === total
+  const setExpanded = (expanded: boolean): void =>
+    setPreview({ shown: expanded ? Infinity : BOT_ITEM_GROUP_ROWS })
   if (folded !== wasFolded) {
     setWasFolded(folded)
+    if (folded) {
+      setExpanded(false)
+    }
   }
-  if (shown > BOT_ITEM_GROUP_ROWS && (fits || (folded && !wasFolded))) {
-    resetPreview()
-  }
+  const { shown } = preview
+  const expanded = shown > BOT_ITEM_GROUP_ROWS
   useEffect(() => {
-    if (shown > BOT_ITEM_GROUP_ROWS) {
-      shownBotItemGroupRows.set(memoryKey, shown)
+    if (expanded) {
+      openedGroups.set(memoryKey, shown)
     } else {
-      shownBotItemGroupRows.delete(memoryKey)
+      openedGroups.delete(memoryKey)
     }
-  }, [memoryKey, shown])
-  // The one read out, let go with the list or once another view replaces it.
-  const pending = useRef<Promise<unknown> | null>(null)
-  useLayoutEffect(() => () => void (pending.current = null), [])
-  useLayoutEffect(() => {
-    if (held) {
-      pending.current = null
-      setReading(false)
-    }
-  }, [held])
-  const listed = Math.min(loaded, shownRowCount(total, shown))
+  }, [memoryKey, expanded, shown])
+  // Only a group with more on its host opens in parts.
+  const listed =
+    expanded && total <= loaded ? loaded : Math.min(loaded, shownRowCount(total, shown))
   const moreReady = !reading && (onReadMore !== null || listed < loaded)
-  /** `from`: the rows showing now, when not `listed`. */
-  const showMore = async (from = listed): Promise<void> => {
-    if (!moreReady || pending.current) {
+  const showMore = async (): Promise<void> => {
+    if (!moreReady) {
       return
     }
-    const next = botItemGroupNextStep({ shown: from, step: CHAT_TREE_CAPS.step, loaded, total })
-    let reached = next.shown
+    const next = botItemGroupNextStep({
+      shown,
+      step: botItemGroupPageStep(shown, loaded),
+      loaded,
+      total
+    })
     if (next.read && onReadMore) {
-      const read = onReadMore()
-      pending.current = read
       setReading(true)
-      try {
-        await read
-      } catch (error) {
-        reached = Math.max(shown, loaded)
-        if (pending.current === read) {
-          toast.error(botErrorMessage(error))
-        }
-      }
-      if (pending.current !== read) {
-        return
-      }
-      pending.current = null
+      await onReadMore().catch((error: unknown) => toast.error(botErrorMessage(error)))
       setReading(false)
     }
     // A reset made while the page loaded wins.
-    setPreview((current) => (current === preview ? { shown: reached } : current))
+    setPreview((current) => (current === preview ? { shown: next.shown } : current))
   }
-  return { shown, listed, moreReady, showMore, resetPreview }
+  return { listed, expanded, moreReady, showMore: () => void showMore(), setExpanded }
 }
 
-/** A group's footer: Show N more, then Show fewer once more than its first rows show. */
 export function BotItemGroupPaging({
-  name,
+  closed,
   more,
   moreReady,
   onMore,
   onFewer
 }: {
-  /** The group's name, which describes the buttons to a screen reader. */
-  name: string
-  /** Rows not showing. */
+  closed: boolean
   more: number
   moreReady: boolean
   onMore: () => void
   onFewer: (() => void) | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const label = t('bots.items.group.showMore', 'Show {{count}} more', {
-    count: shownRowCount(more, CHAT_TREE_CAPS.step)
-  })
+  const pagingButton = useRef<HTMLButtonElement | null>(null)
+  if (more === 0 && !onFewer) {
+    return null
+  }
+  const moreLabel = t('bots.items.group.showMore', 'Show {{count}} more', { count: more })
+  const fewerLabel = onFewer ? t('bots.items.group.showFewer', 'Show fewer') : null
+  if (!closed) {
+    return (
+      <button
+        type="button"
+        className="self-start py-0.5 pl-8 pr-2 text-xs text-muted-foreground hover:text-foreground"
+        onClick={more > 0 ? onMore : (onFewer ?? undefined)}
+      >
+        {more > 0 ? moreLabel : fewerLabel}
+      </button>
+    )
+  }
   return (
-    <BotChatPaging
-      more={more > 0 ? [{ label, onClick: onMore }] : []}
-      onFewer={onFewer}
-      busy={!moreReady}
-      description={name}
-      // The panel's small text is a size up from the sidebar's.
-      className="py-1 pr-2 pl-8 text-xs"
-    />
+    <div className="flex flex-wrap gap-x-1 pl-7">
+      <Button
+        ref={pagingButton}
+        type="button"
+        variant="ghost-muted-inset"
+        size="xs-compact"
+        aria-disabled={more > 0 && !moreReady}
+        onClick={more > 0 ? onMore : (onFewer ?? undefined)}
+      >
+        {more > 0 ? moreLabel : fewerLabel}
+      </Button>
+      {more > 0 && onFewer ? (
+        <Button
+          type="button"
+          variant="ghost-muted-inset"
+          size="xs-compact"
+          onClick={() => {
+            pagingButton.current?.focus({ preventScroll: true })
+            onFewer()
+          }}
+        >
+          {fewerLabel}
+        </Button>
+      ) : null}
+    </div>
   )
 }

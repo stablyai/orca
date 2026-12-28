@@ -6,7 +6,7 @@ import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
 import { accessRequestPerson } from '../../../../src/shared/bots/access/bot-access-request'
-import { NEEDS_YOU_CAP, needsYouFold } from '../../../../src/shared/bots/needs-you/needs-you-fold'
+import { needsYouFold } from '../../../../src/shared/bots/needs-you/needs-you-fold'
 import { botNeedsYouCount } from '../../../../src/shared/bots/needs-you/bot-now'
 import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
@@ -194,11 +194,7 @@ export function MobileBotNeedsYouGroup({
   if (rows.length === 0) {
     return null
   }
-  const fold = needsYouFold(rows, {
-    limit: expanded ? rows.length : NEEDS_YOU_CAP,
-    focusedKey: null,
-    showAll: disabled
-  })
+  const fold = needsYouFold(rows, { expanded, focusedKey: null, showAll: disabled })
   const shown = new Set(fold.visible)
   return (
     <>

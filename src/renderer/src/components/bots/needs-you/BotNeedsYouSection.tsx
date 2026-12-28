@@ -1,7 +1,7 @@
 // The rows of a bot's Needs you group: Orca's asks (approvals, then the rest, in botNow's order), then
-// the items the bot set to Needs you. Five rows, then Show N more and Show fewer; approvals never fold.
+// the items the bot set to Needs you. Five rows, then Show N more or Show fewer; approvals never fold.
 // Rows leave as soon as their need clears where Orca reads it, and only focus that leaves with a row moves.
-import { memo, useContext, useMemo } from 'react'
+import { memo, useContext, useLayoutEffect, useMemo, useState } from 'react'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
@@ -19,7 +19,7 @@ import { botConnectorTitleText } from '../connectors/bot-connector-titles'
 import { openBotSession } from '../chats/bot-session-open'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import type { BotNeedView } from './use-bot-now'
-import { needsYouFold } from '../../../../../shared/bots/needs-you/needs-you-fold'
+import { NEEDS_YOU_CAP, needsYouFold } from '../../../../../shared/bots/needs-you/needs-you-fold'
 import { useApprovalReports } from './use-approval-reports'
 import { NeedsYouRowCommit, useNeedsYouFocus, useNeedsYouRefocus } from './use-needs-you-focus'
 import { NeedRow, NeedRowBot, NeedRowPlace, StoppedForSignInRow } from './BotNeedRow'
@@ -28,7 +28,6 @@ import { PairedAskNeedRow } from './BotPairedAskNeedRow'
 import { permissionNeedText, SessionNeedRow, type ReportApproval } from './BotSessionNeedRow'
 import { connectorNeed } from '../connectors/bot-connector-need'
 import { BotGroupFacePicturesContext, BotItemFaceFolded } from '../groups/bot-group-face-pictures'
-import { BotItemGroupPaging, type useBotItemGroupPaging } from '../items/list/BotItemGroupPaging'
 import { botItemGroupName } from '../../../../../shared/bots/items/bot-item-status-name'
 
 /** Orca's asks as the group lists them, beside the items. */
@@ -230,8 +229,9 @@ export function BotNeedsYouSection({
   asks,
   items = NO_ITEMS,
   renderItem,
+  revealUid = null,
   offline = false,
-  paging,
+  expansion,
   focusFallback,
   backRow = null
 }: {
@@ -241,10 +241,12 @@ export function BotNeedsYouSection({
   /** The items in Needs you, after the asks, in their group's order. */
   items?: readonly BotItem[]
   renderItem?: (item: BotItem) => React.ReactNode
+  /** The item Back returns to: shown even past the cap. */
+  revealUid?: string | null
   /** The host is offline: the panel's controls are off, the footer too, so every row shows. */
   offline?: boolean
-  /** How many rows show; the parent keeps it across unmounts (e.g. active search). */
-  paging: Pick<ReturnType<typeof useBotItemGroupPaging>, 'shown' | 'showMore' | 'resetPreview'>
+  /** Controlled expansion state so a parent can keep it across unmounts (e.g. active search). */
+  expansion?: { open: boolean; onOpenChange: (open: boolean) => void }
   /** Takes focus when the focused row leaves and no other row has a control. */
   focusFallback?: React.RefObject<HTMLElement | null>
   /** Back's item row, focused as it mounts. */
@@ -252,6 +254,12 @@ export function BotNeedsYouSection({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { needs, stoppedForSignIn, itemOf, placeOf, stoppedPlace = null } = asks
+  const [uncontrolledExpanded, setUncontrolledExpanded] = useState(() => {
+    const at = revealUid ? items.findIndex((item) => item.uid === revealUid) : -1
+    return at >= 0 && needs.length + stoppedForSignIn.length + at >= NEEDS_YOU_CAP
+  })
+  const expanded = expansion ? expansion.open : uncontrolledExpanded
+  const setExpanded = expansion?.onOpenChange ?? setUncontrolledExpanded
   const { approvals, report: onApproval } = useApprovalReports()
   const rows = useMemo<GroupRow[]>(
     () => [
@@ -273,13 +281,16 @@ export function BotNeedsYouSection({
   const { cardRef, onFocus, onBlur } = focus
   // Only a group panel's row faces read whether their row is folded.
   const faces = useContext(BotGroupFacePicturesContext) !== null
-  const fold = needsYouFold(rows, {
-    limit: paging.shown,
-    focusedKey: focus.focusedKey,
-    showAll: offline
-  })
+  const fold = needsYouFold(rows, { expanded, focusedKey: focus.focusedKey, showAll: offline })
   const rowKeys = fold.ordered.map((r) => r.key)
   const rowCommitted = useNeedsYouRefocus(focus, rowKeys, focusFallback)
+  const resetExpanded = !fold.folds && expanded && !offline
+  // Too few rows to fold (including approval-adjusted cap): when they grow back, start folded again.
+  useLayoutEffect(() => {
+    if (resetExpanded) {
+      setExpanded(false)
+    }
+  }, [resetExpanded, setExpanded])
   if (rows.length === 0) {
     return null
   }
@@ -333,13 +344,18 @@ export function BotNeedsYouSection({
           })}
         </div>
       </NeedsYouRowCommit>
-      <BotItemGroupPaging
-        name={botItemGroupName('needs_you', t)}
-        more={fold.hidden}
-        moreReady
-        onMore={() => void paging.showMore(fold.visible.length)}
-        onFewer={fold.stepped ? paging.resetPreview : null}
-      />
+      {fold.hidden > 0 || (expanded && fold.folds) ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+          className="self-start py-0.5 pl-8 pr-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          {expanded
+            ? t('bots.items.group.showFewer', 'Show fewer')
+            : t('bots.items.group.showMore', 'Show {{count}} more', { count: fold.hidden })}
+        </button>
+      ) : null}
     </div>
   )
 }

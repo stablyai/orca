@@ -23,7 +23,7 @@ import type {
   BotItemsShownReadState
 } from '../items/list/use-bot-items-shown-list'
 import type { StoppedForSignIn } from '../needs-you/BotNeedRow'
-import { NO_ACTIVITY, useBotActivityRead } from '../work/use-bot-activity'
+import { useBotActivity } from '../work/use-bot-activity'
 import { useBotChatTree } from '../chat-tree/use-bot-chat-tree'
 import type { BotHostReadState } from '../hosts/use-bot-host-read'
 import { useBotNeedsYouCount, useBotNow, type BotNeedView } from '../needs-you/use-bot-now'
@@ -53,9 +53,7 @@ export function useScopedMemberNow(
   const { items: listItems, staleDays } = list
   const botNow = useBotNow(bot)
   const botNeedsYou = useBotNeedsYouCount(bot, botNow)
-  const activityRead = useBotActivityRead(bot)
-  const activity = activityRead ?? NO_ACTIVITY
-  const asksRead = activityRead !== null
+  const activity = useBotActivity(bot)
   const others = useBotOthersWorkScope(bot)
   const chatTree = useBotChatTree(bot)
   const { chats, retry: chatRetry } = chatTree
@@ -156,11 +154,10 @@ export function useScopedMemberNow(
       ...counts,
       nextAt,
       chatReady,
-      asksRead,
       state,
       retry
     }),
-    [needs, needChats, stoppedForSignIn, counts, nextAt, chatReady, asksRead, state, retry]
+    [needs, needChats, stoppedForSignIn, counts, nextAt, chatReady, state, retry]
   )
 }
 

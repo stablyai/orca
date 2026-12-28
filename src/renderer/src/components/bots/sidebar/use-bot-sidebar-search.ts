@@ -17,7 +17,6 @@ import { pruneBotAutoUnfoldMemory } from './bot-auto-unfold-memory'
 import { botErrorMessage } from '../core/bot-presentation'
 import { pruneBotSidebarChildren } from './bot-sidebar-child-presence'
 import { pruneBotSidebarPaging } from './bot-sidebar-paging'
-import { pruneBotItemGroupRows } from '../items/list/bot-item-group-paging-memory'
 import { pruneBotSidebarOlderChats } from './use-bot-sidebar-older-chats'
 import { revealBotSidebarRow } from './reveal-bot-sidebar-row'
 
@@ -242,7 +241,6 @@ export function useBotSidebarSearch({
     const liveKeys = new Set(savedEntries.map((entry) => entry.id))
     pruneBotSidebarChildren(liveKeys)
     pruneBotSidebarPaging(liveKeys)
-    pruneBotItemGroupRows(liveKeys)
     pruneBotSidebarOlderChats(liveKeys)
     pruneBotAutoUnfoldMemory(
       new Set(
