@@ -170,7 +170,7 @@ export function policy(helpers, revision = 9000) {
       `${UD}/bun-aot-staged-helpers-policy-${c}.json`,
       JSON.stringify({ revision, helpers })
     )
-    if (RELEASE) {
+    if (RELEASE || process.env.PAIR) {
       fs.writeFileSync(
         `${UD}/bun-aot-policy-v2-${c}.json`,
         JSON.stringify({
@@ -210,6 +210,7 @@ const appEnv = () => ({
   ORCA_BACKGROUND_LAUNCH: '1',
   ORCA_TELEMETRY_DISABLED: '1',
   DO_NOT_TRACK: '1',
+  ...(process.env.TEMPLATE ? { ORCA_ORCAD_TEMPLATE_PATH: process.env.TEMPLATE } : {}),
   ...(RELEASE
     ? {}
     : { ORCA_BUN_LINUX_SERVER_URL: 'http://127.0.0.1:18080/orca-server-bun-linux-x64.tar.zst' })

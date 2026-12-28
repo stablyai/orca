@@ -1,6 +1,21 @@
 {
-  "commit": "a205e51792b050efd0a459216307e8afd286a224",
-  "version": "1.4.324-hourly.202612280300",
-  "revision": 2,
-  "sides": ["base", "patched", "fresh"]
+  "commit": "9d8a296ef0fdf51808a2ca2e7ac777ad2887a24c",
+  "version": "1.4.324-hourly.202612281100",
+  "revision": 3,
+  "sides": [
+    "parent",
+    "withfix",
+    "main",
+    "doubled"
+  ],
+  "appSides": [
+    "main",
+    "doubled"
+  ],
+  "commits": {
+    "parent": "d7b464e8e4b6362369f5dbd40b627f705b2875cf",
+    "withfix": "b3c6195e15760217ebc5d68cfe4e74ef7163ff40",
+    "main": "9d8a296ef0fdf51808a2ca2e7ac777ad2887a24c",
+    "doubled": "cf10df5e4935c4816955575a4da9b5c6719fc90d"
+  }
 }

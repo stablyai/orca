@@ -18,7 +18,7 @@ jobs:
         run: echo "sides=$(jq -c .sides lab/sides.json)" >> "$GITHUB_OUTPUT"
   build:
     needs: plan
-    strategy: { fail-fast: false, max-parallel: 1, matrix: { side: '${{ fromJSON(needs.plan.outputs.sides) }}' } }
+    strategy: { fail-fast: false, max-parallel: 3, matrix: { side: '${{ fromJSON(needs.plan.outputs.sides) }}' } }
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -31,7 +31,8 @@ jobs:
       - uses: actions/checkout@v6
         with: { path: scratch, persist-credentials: false }
       - id: env
-        run: "{ echo \"COMMIT=$(jq -r .commit scratch/lab/sides.json)\"; echo \"VERSION=$(jq -r .version scratch/lab/sides.json)\"; } >> \"$GITHUB_OUTPUT\""
+        env: { SIDE: '${{ matrix.side }}' }
+        run: "{ echo \"COMMIT=$(jq -r --arg s \"$SIDE\" '.commits[$s]' scratch/lab/sides.json)\"; echo \"VERSION=$(jq -r .version scratch/lab/sides.json)\"; } >> \"$GITHUB_OUTPUT\""
       - run: cp scratch/lab/sides.patch scratch/lab/fresh.patch ../
       - uses: actions/checkout@v6
         with: { ref: '${{ steps.env.outputs.COMMIT }}', persist-credentials: false }

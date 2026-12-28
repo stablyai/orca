@@ -4,8 +4,10 @@ Written before any start was timed. Not changed afterwards. Linux x64 only.
 WHY. In 4 of 624 real switches with the PRs that check took 1.6 to 2.0 s instead of 0.5 s, in 0 of 624 without (52219975013). All 4 were
 on 2 of 12 machines.
 
-BUILDS. The two Bun server files of 52211829481: main a205e51792b without (old) and with (new) #85932 and #85934. The server file holds only
-the server's part. Every job proves that the two programs differ.
+BUILDS. The Bun server built from b3c6195e157, the commit of #85932 on main (new), and from its parent d7b464e8e4b (old), so only #85932
+differs. Every job proves that the two programs differ and which one is which. Changed on 28 December, at the coordinator's request and
+before any judged start: at first the two files of 52211829481 were named here (main a205e51792b without and with both PRs). The same
+request set the minimum of 2,500 starts per build. Nothing else was changed.
 
 SETTING. The switch test up to the point where the real switch would begin: real app, real SSH host, the old Node server running with a
 project, a plain folder, two live terminals (one counting) and an unsaved edit. The app stays connected. Then, on that host:
