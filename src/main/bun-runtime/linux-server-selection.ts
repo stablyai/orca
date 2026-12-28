@@ -15,14 +15,20 @@ import { getActiveStagedHelperPolicy } from './bun-aot-staged-rollout'
  */
 export type LinuxServerSelection = 'on' | 'off' | 'leave'
 
-type LinuxServerSwitch = 'linux-server' | 'linux-server-arm64' | 'mac-server'
+type LinuxServerSwitch =
+  | 'linux-server'
+  | 'linux-server-arm64'
+  | 'mac-server-arm64'
+  | 'mac-server-x64'
 
 let select: ((helper: LinuxServerSwitch) => LinuxServerSelection) | null = null
 let selectTerminals: (() => LinuxServerSelection) | null = null
 
 const switchFor = (target: NodeRuntimeTarget): LinuxServerSwitch =>
   target.startsWith('darwin-')
-    ? 'mac-server'
+    ? target === 'darwin-arm64'
+      ? 'mac-server-arm64'
+      : 'mac-server-x64'
     : target.startsWith('linux-arm64')
       ? 'linux-server-arm64'
       : 'linux-server'

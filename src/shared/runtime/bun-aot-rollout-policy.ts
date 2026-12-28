@@ -36,8 +36,9 @@ export const BUN_AOT_STAGED_HELPERS = [
   'linux-server',
   // The same server on arm64 hosts, which ramp apart.
   'linux-server-arm64',
-  // The same server on SSH Mac hosts.
-  'mac-server',
+  // The same server on SSH Mac hosts, by chip, so Apple silicon can ramp alone.
+  'mac-server-arm64',
+  'mac-server-x64',
   // The Linux server's terminals, once it runs on Bun itself.
   'linux-server-daemon',
   // Not a Bun helper: xterm's faster parser for terminals that Node runs.
@@ -55,7 +56,8 @@ export const BUN_AOT_HELPERS_OFF_WITHOUT_POLICY: ReadonlySet<BunAotStagedHelper>
   'windows-daemon-v4',
   'linux-server',
   'linux-server-arm64',
-  'mac-server',
+  'mac-server-arm64',
+  'mac-server-x64',
   'linux-server-daemon',
   'node-terminal-fast-path'
 ])
