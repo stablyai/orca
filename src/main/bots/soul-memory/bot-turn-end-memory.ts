@@ -327,6 +327,10 @@ export function endBotTurnMemory(
       },
       sessionId
     )
-    .then(() => keys && recordBotContextKeys?.(keys))
+    .then(() => {
+      if (keys && compactionGeneration(sessionId) === compactionGen) {
+        recordBotContextKeys?.(keys)
+      }
+    })
     .catch(() => {})
 }

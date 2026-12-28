@@ -56,7 +56,7 @@ export function withBotWorkerSkills(
     ...chat,
     launched: (sessionId, ...launch) => {
       workers.delete(sessionId)
-      chat.launched(sessionId, ...launch)
+      return chat.launched(sessionId, ...launch)
     },
     workerLaunched: (sessionId, botId, section, delivered) => {
       workers.set(sessionId, {

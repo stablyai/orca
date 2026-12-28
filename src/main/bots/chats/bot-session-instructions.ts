@@ -141,7 +141,8 @@ export async function botSessionInstructions(
   launchDirectory: string,
   /** How to use its linked projects' skills; a resumed agent gets it on its next turn. */
   linkedSkills: string | null = null,
-  fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem
+  fs: Pick<BotHomeFilesystem, 'readText'> &
+    Partial<Pick<BotHomeFilesystem, 'fileMissing'>> = localBotHomeFilesystem
 ): Promise<string | null> {
   let neverLinked = false
   const preamble = await botSessionPreamble(
@@ -158,7 +159,7 @@ export async function botSessionInstructions(
     (bot, files, agent, block, cliCommand) => {
       // Unlinking leaves an empty list, so a bot without one never had linked skills to replace.
       neverLinked = bot.skillProjects === undefined
-      context.launched(
+      return context.launched(
         record.sessionId,
         bot.id,
         launchDirectory,

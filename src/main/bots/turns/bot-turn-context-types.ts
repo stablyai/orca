@@ -8,17 +8,17 @@ import type { BotLaunchedRules } from './bot-turn-rules-update'
 
 export type BotTurnContext = StructuredAgentSessionTurnContext & {
   /** The session's agent started; `delivered` when its instructions carried these files, `resumed`
-   *  when it carries on its earlier conversation. */
+   *  when it carries on its earlier conversation. Returns the selected memory mode. */
   launched: (
     sessionId: string,
     botId: string,
     folder: string,
-    files: BotHomeFiles,
+    files: BotHomeFiles & { memoryOnDemand?: boolean },
     delivered: boolean,
     rules: BotLaunchedRules,
     resumed: boolean,
     recordedKeys?: AgentSessionBotContextKeys
-  ) => void
+  ) => boolean
   /** A worker in the bot's home started: its turns carry only linked-skills updates. */
   workerLaunched: (
     sessionId: string,

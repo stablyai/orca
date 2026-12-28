@@ -86,7 +86,11 @@ export function withOpenedAgentSessionInstructionsKey(
   if (!launched.rebuilt && opened.origin !== 'created') {
     // A compaction can swap in this launch's prompt (Claude, Codex, Hermes), so neither is certain.
     const { openedInstructionsKey, ...rest } = record
-    return openedInstructionsKey && openedInstructionsKey !== launched.key ? rest : record
+    const resumed = openedInstructionsKey && openedInstructionsKey !== launched.key ? rest : record
+    const mode = launched.botContextKeys?.memoryOnDemand
+    return mode !== undefined && resumed.botContextKeys?.memoryOnDemand === undefined
+      ? { ...resumed, botContextKeys: { ...resumed.botContextKeys, memoryOnDemand: mode } }
+      : resumed
   }
   const kept = opened.origin === 'created' ? undefined : record.botContextKeys
   const botContextKeys = launched.botContextKeys

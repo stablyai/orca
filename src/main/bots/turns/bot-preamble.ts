@@ -194,18 +194,20 @@ export function buildBotPreamble(
     agent: BotAgent
     soul: string | null
     memory: string | null
+    memoryOnDemand?: boolean
     /** Connected chat apps for this bot; rendered outside the shared rules cache. */
     chatApps?: readonly ChatAppSource[]
   },
   block = botRulesBlock(input.agent, null, input.chatApps)
 ): string {
   const soul = input.soul?.trim() ?? ''
+  const onDemand = input.memoryOnDemand ?? botMemoryOnDemand(input.soul)
   return [
     `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`,
     block,
     `## SOUL.md\n\n${soul || '(empty)'}`,
     botNameLine(input.name),
-    `## MEMORY.md\n\n${botMemoryOnDemand(input.soul) ? botMemoryGuide(input.memory) : quotedBotMemory(input.memory)}`
+    `## MEMORY.md\n\n${onDemand ? botMemoryGuide(input.memory) : quotedBotMemory(input.memory)}`
   ].join('\n\n')
 }
 
@@ -296,20 +298,6 @@ export async function readBotHomeFiles(
   return { soul, memory }
 }
 
-/** Read when a conversation's agent starts; a running chat hears of later edits from its turn context. */
-async function readBotPreamble(
-  fs: Pick<BotHomeFilesystem, 'readText'>,
-  bot: BotRulesOwner & Pick<Bot, 'agent'> & { chatApps?: readonly ChatAppSource[] },
-  folder: string,
-  onRead?: (files: BotHomeFiles, block: string) => void,
-  cliCommand?: string
-): Promise<string> {
-  const files = await readBotHomeFiles(fs, folder)
-  const block = botRulesBlock(bot.agent, bot, bot.chatApps, cliCommand)
-  onRead?.(files, block)
-  return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files }, block)
-}
-
 /** The preamble for a session in a bot's home workspace, read from the folder it runs in; null elsewhere. */
 export async function botSessionPreamble<
   B extends BotRulesOwner & Pick<Bot, 'agent' | 'folderWorkspaceId'>
@@ -325,9 +313,16 @@ export async function botSessionPreamble<
     imessageBotId?: string | null
     location?: BotSessionPlace
   },
-  fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
-  /** `agent` is the one the preamble was rendered for. */
-  onRead?: (bot: B, files: BotHomeFiles, agent: BotAgent, block: string, cliCommand: string) => void
+  fs: Pick<BotHomeFilesystem, 'readText'> &
+    Partial<Pick<BotHomeFilesystem, 'fileMissing'>> = localBotHomeFilesystem,
+  /** Register the launch and return the memory mode selected for this conversation. */
+  onRead?: (
+    bot: B,
+    files: BotHomeFiles & { memoryOnDemand: boolean },
+    agent: BotAgent,
+    block: string,
+    cliCommand: string
+  ) => boolean
 ): Promise<string | null> {
   const bot = bots.find(
     (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === session.workspaceId
@@ -338,11 +333,16 @@ export async function botSessionPreamble<
   const agent = botSessionAgent(bot.agent, session.provider)
   const chatApps = botConnectedChatApps(bot, { imessageBotId: session.imessageBotId })
   const cliCommand = botOrcaCliCommand(agent, session.location)
-  return readBotPreamble(
-    fs,
-    { ...bot, agent, chatApps },
-    session.launchDirectory,
-    (files, block) => onRead?.(bot, files, agent, block, cliCommand),
-    cliCommand
+  const files = await readBotHomeFiles(fs, session.launchDirectory)
+  const unreadable =
+    files.soul === null &&
+    fs.fileMissing &&
+    !(await fs.fileMissing(join(session.launchDirectory, 'SOUL.md')))
+  const memoryOnDemand = unreadable || botMemoryOnDemand(files.soul)
+  const block = botRulesBlock(agent, bot, chatApps, cliCommand)
+  const selected = onRead?.(bot, { ...files, memoryOnDemand }, agent, block, cliCommand)
+  return buildBotPreamble(
+    { name: bot.name, agent, ...files, memoryOnDemand: selected ?? memoryOnDemand },
+    block
   )
 }

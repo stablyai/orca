@@ -228,7 +228,9 @@ export function codexStructuredLaunchPart(
       })
     }
     const linkedSkills = await basis.linkedSkills()
-    const developerInstructions = await basis.instructions(linkedSkillsSection(linkedSkills, []))
+    let section = linkedSkillsSection(linkedSkills, [])
+    const developerInstructions = await basis.instructions(section)
+    const replacement = basis.replacementInstructions
     // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
     // Its tools may take the daemon's front unless the run is kept on a shared server, which has
     // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
@@ -297,13 +299,18 @@ export function codexStructuredLaunchPart(
             }),
         ...(model ? { model } : {}),
         ...(developerInstructions ? { developerInstructions } : {}),
+        ...(supersedeIfUnsaved && developerInstructions && replacement
+          ? { replacementInstructions: () => replacement(section) }
+          : {}),
         ...(visuals ? { visuals } : {}),
         // Refused even empty: a project linked later must then reach it as a list with paths.
         ...(linkedSkills.root
           ? {
               linkedSkillsRoot: linkedSkills.root.skillsRoot,
-              linkedSkillsRefused: () =>
-                basis.linkedSkillsRefused(linkedSkillsSection(linkedSkills, linkedSkills.projects))
+              linkedSkillsRefused: () => {
+                section = linkedSkillsSection(linkedSkills, linkedSkills.projects)
+                basis.linkedSkillsRefused(section)
+              }
             }
           : {}),
         ...(threadConfig ? { threadConfig } : {}),

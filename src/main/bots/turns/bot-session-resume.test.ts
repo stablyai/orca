@@ -32,6 +32,7 @@ function bot(
     unanswered?: Parameters<typeof createBotTurnContext>[7]
     recordedKeys?: AgentSessionBotContextKeys
     recordedRules?: string
+    soulMissing?: boolean
   } = {}
 ) {
   const files = new Map([
@@ -39,7 +40,11 @@ function bot(
     [join(FOLDER, 'MEMORY.md'), memory]
   ])
   const fs = {
-    readText: async (path: string) => files.get(path) ?? null,
+    readText: async (path: string) =>
+      basename(path) === 'SOUL.md' && reads.soulMissing !== undefined
+        ? null
+        : (files.get(path) ?? null),
+    fileMissing: async (path: string) => basename(path) === 'SOUL.md' && reads.soulMissing === true,
     listNames: async (folder: string) =>
       [...files.keys()].filter((path) => dirname(path) === folder).map((path) => basename(path)),
     replaceText: async () => false,
@@ -58,7 +63,7 @@ function bot(
   let instructionsKey = reads.recordedRules
   let botContextKeys = reads.recordedKeys
   const launch = async (chain: unknown[]) => {
-    await botSessionInstructions(
+    const prompt = await botSessionInstructions(
       context,
       [{ id: 'b1', name: 'Scout', agent: 'claude', folderWorkspaceId: 'home' }],
       {
@@ -81,6 +86,7 @@ function bot(
     }
     // The launch's read of memory/ lands after it.
     await new Promise((resolve) => setTimeout(resolve, 0))
+    return prompt
   }
   const chat = {
     write: (name: string, text: string) => files.set(join(FOLDER, name), text),
@@ -119,6 +125,31 @@ function bot(
   }
   return chat
 }
+
+it.each([true, false])(
+  'uses the same saved mode (%s) for the resume prompt and future edits',
+  async (selected) => {
+    const chat = bot(
+      selected ? '' : '<!-- orca:memory-on-demand -->',
+      '- private destination',
+      'person',
+      { recordedKeys: { memoryOnDemand: selected } }
+    )
+    const prompt = await chat.resumed()
+    expect(prompt).toContain('## MEMORY.md')
+    expect(prompt?.includes('private destination')).toBe(!selected)
+    chat.write('MEMORY.md', '- private hotel')
+    expect((await chat.send())?.text.includes('private hotel')).toBe(!selected)
+  }
+)
+
+it('withholds facts when SOUL.md is unreadable but keeps eager recall for an absent file', async () => {
+  const unreadable = bot('', '- private destination', 'person', { soulMissing: false })
+  expect(await unreadable.started()).not.toContain('private destination')
+  expect(unreadable.recorded().botContextKeys?.memoryOnDemand).toBe(true)
+  const missing = bot('', '- private destination', 'person', { soulMissing: true })
+  expect(await missing.started()).toContain('private destination')
+})
 
 it.each(['person', 'mail'] as const)(
   'a resumed agent skips unchanged files on a %s turn, sends edits once, and re-sends after compaction',

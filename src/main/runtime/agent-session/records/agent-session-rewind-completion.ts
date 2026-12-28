@@ -80,6 +80,9 @@ export function commitAgentSessionRewindCompletion(
     ...withoutAgentSessionInstructionsKey(
       cancel ? cancelAgentSessionUsageLimitContinue(record, cancel) : record
     ),
+    ...(!rewind.portable && record.botContextKeys?.memoryOnDemand !== undefined
+      ? { botContextKeys: { memoryOnDemand: record.botContextKeys.memoryOnDemand } }
+      : {}),
     // The rewound transcript decides its dividers; a repair must not re-add one it cut.
     providerSwitchDivider: undefined,
     stagedTargetSelection: undefined,

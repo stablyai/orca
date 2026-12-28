@@ -1,5 +1,6 @@
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
+  withOpenedAgentSessionInstructionsKey,
   withCompactedAgentSessionContext,
   withoutAgentSessionInstructionsKey
 } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
@@ -9,7 +10,8 @@ import {
   decodePersistedAgentSessionRecord
 } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { expect, it } from 'vitest'
-import { botMemoryGuide } from './bot-memory-on-demand'
+import { commitAgentSessionRewindCompletion } from '../../runtime/agent-session/records/agent-session-rewind-completion'
+import { botMemoryOnDemand, botMemoryGuide } from './bot-memory-on-demand'
 import { buildBotPreamble } from '../turns/bot-preamble'
 import {
   botTurnHomeUpdate,
@@ -67,6 +69,13 @@ it('keeps fact bodies out of opted-in launches, edits and post-compaction resend
   }
 })
 
+it('only opts in outside Markdown fences', () => {
+  const marker = '<!-- orca:memory-on-demand -->'
+  const example = ['~~~md', marker, '~~~', '````', '```', marker, '````'].join('\r\n')
+  expect(botMemoryOnDemand(example)).toBe(false)
+  expect(botMemoryOnDemand([example, marker].join('\r\n'))).toBe(true)
+})
+
 it('excludes fenced code lines from the MEMORY.md heading index', () => {
   const fencedComments = Array.from({ length: 12 }, (_, i) => `# comment ${i + 1}`).join('\n')
   const memory = [
@@ -76,11 +85,13 @@ it('excludes fenced code lines from the MEMORY.md heading index', () => {
     '~~~md',
     '## fenced heading',
     '~~~',
-    '## Real Topic',
+    '    ## Code',
+    '   ## Real Topic',
     '- private note'
   ].join('\n')
   const guide = botMemoryGuide(memory)
   expect(guide).toContain('## Real Topic')
+  expect(guide).not.toContain('## Code')
   expect(guide).not.toContain('# comment 1')
   expect(guide).not.toContain('## fenced heading')
   expect(guide).not.toContain('private note')
@@ -156,7 +167,60 @@ it('preserves memoryOnDemand on same-chat resume even if SOUL.md cannot be read'
 })
 
 it.each([true, false])(
-  'distinguishes compaction after a rules update from rewind (on-demand: %s)',
+  'persists a legacy resume choice (%s) without acknowledging unseen edits',
+  (mode) => {
+    const prior = { soul: 'old-soul', memory: 'old-memory' }
+    const launch = {
+      key: 'rules',
+      rebuilt: false,
+      botContextKeys: { memoryOnDemand: mode, memory: 'unseen' }
+    }
+    const opened = { origin: 'resumed' as const }
+    const saved = withOpenedAgentSessionInstructionsKey(
+      { ...agentSessionRecordFixture(), botContextKeys: prior },
+      launch,
+      opened
+    )
+    expect(saved.botContextKeys).toEqual({ ...prior, memoryOnDemand: mode })
+    const changed = { ...launch, botContextKeys: { memoryOnDemand: !mode } }
+    expect(withOpenedAgentSessionInstructionsKey(saved, changed, opened).botContextKeys).toEqual(
+      saved.botContextKeys
+    )
+  }
+)
+
+it('retains just the memory mode when rewinding the same thread', () => {
+  const rewind = {
+    operationId: 'op',
+    callerKey: 'caller',
+    itemId: 'item',
+    expectedEpoch: 'e',
+    phase: 'provider-succeeded' as const
+  }
+  const record = {
+    ...agentSessionRecordFixture(),
+    rewind,
+    botContextKeys: { memoryOnDemand: true, memory: 'stale' }
+  }
+  const records = new Map<string, AgentSessionRecord>([[record.sessionId, record]])
+  commitAgentSessionRewindCompletion(
+    {
+      records,
+      operations: new Map(),
+      retiredClaimKeys: [],
+      unreadableRecords: new Map(),
+      sessionTabs: null
+    },
+    record.sessionId,
+    record.lease.runtimeFence,
+    rewind,
+    { epoch: 'next', sequence: 1 }
+  )
+  expect(records.get(record.sessionId)?.botContextKeys).toEqual({ memoryOnDemand: true })
+})
+
+it.each([true, false])(
+  'distinguishes compaction after a rules update from a fresh context (on-demand: %s)',
   (selected) => {
     const marker = '<!-- orca:memory-on-demand -->'
     const memory = '## Travel\n- private destination'

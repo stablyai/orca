@@ -93,6 +93,8 @@ export type StructuredAgentLaunchBasis = Pick<
   visuals(): Promise<visuals.NativeChatVisualsLaunch | null>
   /** Null when there are none. A resumed conversation keeps the ones it started with, in both agents. */
   instructions(linkedSkills?: string | null): Promise<string | null>
+  /** Only after the provider proves that an unsaved conversation must be replaced. */
+  replacementInstructions?(linkedSkills: string | null): Promise<string | null>
   /** The MCP servers Orca adds (a bot's own and the host's list); none for a read-only session.
    *  `relays`: the part starts this launch's agent under the terminal daemon; the first call decides. */
   toolServers(relays?: boolean): Promise<SessionMcpTools>
@@ -191,6 +193,15 @@ async function composedPart<L>(
   const readOnly = sources.readOnlySession?.(record.sessionId) ?? null
   const toolFree = toolFreeSession(readOnly)
   const { suggestFromLook } = sources
+  const instructionsFor = async (session: AgentSessionRecord, linkedSkills: string | null) =>
+    sources.resolveInstructions
+      ? sources.resolveInstructions(
+          session,
+          await launchDirectory(),
+          linkedSkills,
+          definition.instructionsEachStart
+        )
+      : linkedSkills
   const basis: StructuredAgentLaunchBasis = {
     record,
     start,
@@ -205,20 +216,12 @@ async function composedPart<L>(
     visuals: once(async () =>
       readOnly ? null : ((await sources.prepareVisuals?.(record.sessionId)) ?? null)
     ),
-    // A launch asks once; the section is the first call's.
-    instructions: (() => {
-      let read: Promise<string | null> | null = null
-      return (linkedSkills: string | null = null) =>
-        (read ??= (async () =>
-          sources.resolveInstructions
-            ? sources.resolveInstructions(
-                record,
-                await launchDirectory(),
-                linkedSkills,
-                definition.instructionsEachStart
-              )
-            : linkedSkills)())
-    })(),
+    instructions: once((linkedSkills: string | null = null) =>
+      instructionsFor(record, linkedSkills)
+    ),
+    replacementInstructions: once((linkedSkills) =>
+      instructionsFor({ ...record, providerHandleChain: [] }, linkedSkills)
+    ),
     // A read-only session gets none: Look around keeps every tool off.
     toolServers: once(async (relays: boolean = false) => {
       const cwd = await launchDirectory()

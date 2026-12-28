@@ -149,6 +149,39 @@ describe('a native chat Codex start with a bot’s tools', () => {
     expect(start.setPrimaryThreadId).not.toHaveBeenCalled()
   })
 
+  it('uses fresh instructions only when replacing a proven unsaved thread', async () => {
+    const server = codexAppServer({}, false, (method) => {
+      if (method === 'thread/resume') {
+        const text = 'no rollout found for thread id thread-old'
+        throw new CodexAppServerRequestError(
+          method,
+          -32600,
+          'codex app-server thread/resume failed: no rollout found for thread id thread-old',
+          text
+        )
+      }
+      return undefined
+    })
+    const opened = await openCodexThread(
+      server.connection,
+      {
+        cwd: '/work',
+        resumeThreadId: 'thread-old',
+        supersedeIfUnsaved: true,
+        developerInstructions: 'old facts',
+        replacementInstructions: async () => 'guide'
+      },
+      null
+    )
+    expect(opened.supersededThreadId).toBe('thread-old')
+    expect(
+      server.calls.map(({ method, params }) => [method, params?.developerInstructions])
+    ).toEqual([
+      ['thread/resume', 'old facts'],
+      ['thread/start', 'guide']
+    ])
+  })
+
   // Without them, a bot loses Orca's rules for good at the reopened chat's next compaction.
   it('gives a reopened thread its instructions, which Codex does not save', async () => {
     const server = codexAppServer({})

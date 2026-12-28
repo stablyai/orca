@@ -56,7 +56,11 @@ export const edits = (line: string): AgentJournalItemBody => ({
   state: 'completed'
 })
 
-export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: BotChatJournal }) {
+export function bot(
+  memory: string,
+  turnEndWaitMs?: number,
+  options?: { chats?: BotChatJournal; compactAfterCommit?: boolean }
+) {
   const files = new Map([
     [MEMORY, memory],
     [SOUL, 'Be brief.']
@@ -161,7 +165,17 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
     undefined,
     options?.chats ?? defaultChats,
     undefined,
-    record,
+    options?.compactAfterCommit
+      ? {
+          ...record,
+          after: async (id, step, session) => {
+            await record.after(id, step, session)
+            if (session) {
+              context.compacted?.(session)
+            }
+          }
+        }
+      : record,
     undefined,
     undefined,
     undefined,

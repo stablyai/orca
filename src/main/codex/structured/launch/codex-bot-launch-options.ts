@@ -5,6 +5,7 @@ import type { CodexLaunchAccountBinding } from '../../app-server/codex-app-serve
 export type CodexBotLaunchOptions = {
   /** A resumed thread shows those it started with until a compaction swaps these in. */
   developerInstructions?: string
+  replacementInstructions?: () => Promise<string | null>
   /** A bot's look-around or tidy-up: the host answers its approvals by this mode. */
   readOnly?: ReadOnlySessionMode
   /** Keep the thread out of Codex's persisted history and conversation list (a bot's look-around or tidy-up). */

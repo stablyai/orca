@@ -228,37 +228,36 @@ export function createBotTurnContext(
         firstRunEnd.clear(sessionId)
       }
       record.started(botId, files.memory)
-      given.set(
-        sessionId,
-        launchedBotTurnGiven({
-          botId,
-          folder,
-          files,
-          delivered,
-          memoryRecord: record.version(botId),
-          skillProjects: linkedProjectsKey(
-            linkedSkills.launchScanned(sessionId),
-            linkedSkills.launchDisabledSkills?.(sessionId)
-          ),
-          orcaRules,
-          prior: given.get(sessionId),
-          resumed,
-          // Compacted since: keys still on the record are ones whose clear failed to save.
-          recordedKeys: heldAtRest.has(sessionId) ? undefined : recordedKeys,
-          heldKeys: heldAtRest.get(sessionId)
-        })
-      )
+      const entry = launchedBotTurnGiven({
+        botId,
+        folder,
+        files,
+        delivered,
+        memoryRecord: record.version(botId),
+        skillProjects: linkedProjectsKey(
+          linkedSkills.launchScanned(sessionId),
+          linkedSkills.launchDisabledSkills?.(sessionId)
+        ),
+        orcaRules,
+        prior: given.get(sessionId),
+        resumed,
+        // Compacted since: keys still on the record are ones whose clear failed to save.
+        recordedKeys: heldAtRest.has(sessionId) ? undefined : recordedKeys,
+        heldKeys: heldAtRest.get(sessionId)
+      })
+      given.set(sessionId, entry)
       heldAtRest.delete(sessionId)
       // A resumed conversation keeps the memory/ it saw, so its first turn tells what changed since.
       // Otherwise what memory/ held at launch is what the agent can have read; a turn before this lands
       // takes it.
-      if (!given.get(sessionId)?.topics) {
+      if (!entry.topics) {
         void readTopics(folder).then((topics) => {
           if (given.get(sessionId)?.topics === null) {
             update(sessionId, { topics })
           }
         })
       }
+      return entry.memoryOnDemand
     },
     linkedSkillsLaunched: (sessionId, section, delivered) =>
       update(sessionId, launchedLinkedSkills(section, delivered)),

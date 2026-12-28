@@ -94,7 +94,7 @@ function parsedReadThrough(key: string | undefined): AgentJournalCursor | null {
 export function launchedBotTurnGiven(launch: {
   botId: string
   folder: string
-  files: BotHomeFiles
+  files: BotHomeFiles & { memoryOnDemand?: boolean }
   delivered: boolean
   memoryRecord: number
   skillProjects: string | null
@@ -112,12 +112,13 @@ export function launchedBotTurnGiven(launch: {
   const { files, delivered, prior, resumed, recordedKeys } = launch
   const lastKeys = resumed ? (recordedKeys ?? launch.heldKeys) : undefined
   const launchedHomeKeys = { soul: fingerprint(files.soul), memory: fingerprint(files.memory) }
-  // Compaction can also clear the rules receipt, but only a rewind drops the saved mode.
+  // Compaction can also clear the rules receipt, so read the saved mode separately.
   const lostRulesReceipt =
     prior !== undefined && prior.orcaRules.recorded !== null && launch.orcaRules.recorded === null
   const kept = resumed && !lostRulesReceipt ? prior : undefined
   const memoryOnDemand =
     (!delivered ? (kept?.memoryOnDemand ?? lastKeys?.memoryOnDemand) : undefined) ??
+    files.memoryOnDemand ??
     botMemoryOnDemand(files.soul)
   const resumedKey = <K extends keyof AgentSessionBotContextKeys & keyof BotTurnGiven>(k: K) =>
     resumed ? (kept ? kept[k] : (recordedKeys?.[k] ?? null)) : null

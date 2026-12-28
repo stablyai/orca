@@ -114,6 +114,7 @@ export async function openCodexThread(
     threadConfig?: Record<string, unknown>
     commandEnv?: Record<string, string>
     developerInstructions?: string
+    replacementInstructions?: () => Promise<string | null>
     ephemeral?: boolean
     resumeEvidence?: CodexResumeEvidence
   },
@@ -239,6 +240,14 @@ export async function openCodexThread(
         )
       }
       supersededThreadId = resumeThreadId
+      if (launch.replacementInstructions) {
+        const instructions = await launch.replacementInstructions()
+        if (instructions) {
+          threadSettings.developerInstructions = instructions
+        } else {
+          delete threadSettings.developerInstructions
+        }
+      }
       opened = await startThread()
     }
   }
