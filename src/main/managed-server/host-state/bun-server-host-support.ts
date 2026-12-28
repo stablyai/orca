@@ -5,7 +5,7 @@ import type { RemoteInstallTransport } from '../install/remote-install-transport
 
 /** The macOS releases the Bun server was tested on, by chip. Every other one keeps its Node server. */
 const TESTED_MACOS_MAJORS: Partial<Record<NodeRuntimeTarget, readonly number[]>> = {
-  'darwin-arm64': [15, 26],
+  'darwin-arm64': [15, 26, 27],
   'darwin-x64': [15]
 }
 
