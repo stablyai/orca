@@ -53,17 +53,23 @@ export function withServerProjectRows(
   windows: readonly WindowClaims[],
   catalog: WindowMembershipInput,
   applied: ReadonlyMap<WorkspaceIdentity, string>
-): Iterable<Worktree> {
+): { rows: Iterable<Worktree>; removed?: ReadonlySet<WorkspaceIdentity> } {
   const claimed = claimedServerProjects(windows)
   if (claimed.size === 0) {
-    return catalog.rows
+    return { rows: catalog.rows }
   }
   const rows = [...catalog.rows]
   const seen = new Set(rows.map((row) => workspaceIdentityOf(row.hostId ?? 'local', row.id)))
-  const add = ({ hostId, workspaceKey }: WindowWorkspaceRef): void => {
+  let removed: Set<WorkspaceIdentity> | undefined
+  const add = ({ hostId, workspaceKey }: WindowWorkspaceRef, remembered = false): void => {
     const identity = workspaceIdentityOf(hostId, workspaceKey)
     const ids = splitWorktreeId(workspaceKey)
     if (!ids || seen.has(identity) || !claimed.has(projectIdentityOf(hostId, ids.repoId))) {
+      return
+    }
+    if (remembered && catalog.isListed?.(identity)) {
+      removed ??= new Set()
+      removed.add(identity)
       return
     }
     seen.add(identity)
@@ -80,12 +86,12 @@ export function withServerProjectRows(
   for (const ref of catalog.listServerWorkspaces?.() ?? []) {
     add(ref)
   }
-  // A window keeps a workspace its server has not listed yet, or that was never opened there.
+  // A layout can be newer than the list. Only fall back to memory until the server lists in full.
   for (const identity of applied.keys()) {
     const hostId = getExecutionHostIdFromWorktreeHostIdentity(identity)
     if (hostId) {
-      add({ hostId, workspaceKey: getWorktreeIdFromHostIdentity(identity) })
+      add({ hostId, workspaceKey: getWorktreeIdFromHostIdentity(identity) }, true)
     }
   }
-  return rows
+  return { rows, removed }
 }

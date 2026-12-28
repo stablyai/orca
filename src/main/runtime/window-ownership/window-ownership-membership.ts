@@ -23,7 +23,8 @@ export function planWindowMembership(
     'applied' | 'reservedOwners' | 'claimByWorkspace' | 'claimByItem'
   >
 ) {
-  const input = { ...catalog, rows: withServerProjectRows(windows, catalog, state.applied) }
+  const { rows, removed } = withServerProjectRows(windows, catalog, state.applied)
+  const input = { ...catalog, rows }
   const roots = hasMembershipClaim(windows)
     ? resolveWindowClaimMembershipRoots(input, windows)
     : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
@@ -97,5 +98,5 @@ export function planWindowMembership(
       }
     }
   }
-  return { roots, desired, claimByWorkspace, resolvedReservations }
+  return { roots, desired, claimByWorkspace, resolvedReservations, removed }
 }
