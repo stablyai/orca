@@ -12,8 +12,6 @@ import type { WorkerTerminalListRow } from '../../../orchestration/db/worker-ter
 
 // Only an empty check sees the whole mailbox, so only it says to stop.
 const AWAIT_WAKE = "Orca wakes you when workers report; end your turn when you're done."
-const CODE_WORK_TIP =
-  'Tell your owner once: another agent does this in the background, and they can ask you to make code changes yourself.'
 const FINISH_MAILBOX = 'Finish the rest of your mail.'
 const MORE_MAIL = 'More mail is waiting: run check again.'
 const AWAIT_WORKER_REPORTS =
@@ -87,16 +85,13 @@ export function withWorkerStartNext(
 }
 
 /** Adds the one-time tip to a ready start's receipt, if `claim` wins it. */
-export async function withCodeWorkTipNext(
-  receipt: unknown,
-  claim: () => Promise<boolean>
-): Promise<unknown> {
+export function withCodeWorkTipNext(receipt: unknown, tip: string, claim: () => boolean): unknown {
   const ready = ReadyWorkerStart.safeParse(receipt)
-  if (!ready.success || !(await claim())) {
+  if (!ready.success || !claim()) {
     return receipt
   }
   const { next } = ready.data
-  return { ...ready.data, next: next ? `${next} ${CODE_WORK_TIP}` : CODE_WORK_TIP }
+  return { ...ready.data, next: next ? `${next} ${tip}` : tip }
 }
 
 export async function withRunCheckNext(

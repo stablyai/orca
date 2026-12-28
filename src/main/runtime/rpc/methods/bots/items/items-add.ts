@@ -15,6 +15,7 @@ import {
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { BotRequestAsker } from '../../../../../../shared/bots/access/bot-acts-for'
 import type { RpcContext } from '../../../core'
+import { decideBotWorkIntro } from '../work-intro'
 import type { BotItemWriter } from './items-caller'
 import { readBotTurnStart } from '../../orchestration/messaging/bot-turn-origin'
 import type { BotItemSlackOrigin } from '../../../../../bots/items/bot-item-slack-origin'
@@ -37,6 +38,8 @@ export async function addItem(
 ): Promise<BotItemWriteResult> {
   const { runtime } = context
   const writer = writerOf(params, context)
+  // Before the first item is there, which would read as earlier use.
+  await decideBotWorkIntro(runtime, runtime.bots.list())
   const store = runtime.botItems.store()
   const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
   const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)

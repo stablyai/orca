@@ -60,6 +60,8 @@ export type BotsListAnswer = {
   githubCiFinished?: boolean
   /** The host's name when it is a headless Orca server; null with a window; absent from an older host. */
   signInServer?: string | null
+  // Read loosely: a paired host of another version may send anything.
+  workIntro?: unknown
 }
 
 type BotItemWriteAnswer = {
@@ -68,6 +70,7 @@ type BotItemWriteAnswer = {
   created?: boolean
   unchanged?: boolean
   advice?: { codes: string[]; tip: string }
+  intro?: string
 }
 
 type BotGoogleSetupAnswer = {
