@@ -87,8 +87,14 @@ it.each([
   const both = ids.filter((_, i) => i % 5 === 0 || i % 5 === 2)
   expect(both).toHaveLength(two)
   expect(await change()).toEqual({ reads: count, passes: [both], wakes: both })
+  settings.automaticAccountSwitchingByProvider.codex = true
   settings.automaticAccountSwitching = false
   expect(await change()).toEqual({ reads: 0, passes: [ids], wakes: [] })
+  settings.automaticAccountSwitchingByProvider.codex = false
+  settings.automaticAccountSwitchingByProvider.opencode = true
+  settings.automaticAccountSwitching = true
+  settings.nativeChatAutoContinueAfterUsageLimit = false
+  expect(await change()).toEqual({ reads: count, passes: [codex], wakes: codex })
   stop?.()
   schedule.dispose()
 })

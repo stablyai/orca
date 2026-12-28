@@ -31,7 +31,8 @@ export function subscribeUsageLimitSettings(
     const before = previous
     const next = read()
     previous = next
-    if (next.main !== before.main) {
+    const mainChanged = next.main !== before.main
+    if (mainChanged) {
       const enabled = next.main !== 'off'
       const wasEnabled = before.main !== 'off'
       const switching = next.main === 'switch'
@@ -44,17 +45,24 @@ export function subscribeUsageLimitSettings(
       void publish().catch((error: unknown) =>
         warn('publishing usage-limit schedules failed', error)
       )
-      return
+      if (enabled !== wasEnabled) {
+        return
+      }
     }
-    const changed = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.filter(
-      (_, index) => before.providers[index] !== next.providers[index]
+    // A switch/reset transition can also turn continuation on or off for an opted-out provider.
+    const changed = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.filter((_, index) =>
+      mainChanged
+        ? (before.providers[index] === 'off') !== (next.providers[index] === 'off')
+        : before.providers[index] !== next.providers[index]
     )
     if (changed.length) {
       for (const id of openUsageLimitChats(deps.host.store)) {
         const provider = switchProviderForAgent(deps.host.store.getRecord(id)?.provider)
         if (provider && changed.includes(provider)) {
           told.forEach((listener) => listener(id))
-          schedule.wakeForHold(id)
+          if (!mainChanged || next.main === 'switch') {
+            schedule.wakeForHold(id)
+          }
         }
       }
     }
