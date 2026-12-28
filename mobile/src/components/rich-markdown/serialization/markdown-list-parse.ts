@@ -242,7 +242,7 @@ function readItemBlocks(
     }
     const next = removeIndentation(lines[index + 1] ?? '', width)
     const startsBlock = !fence && !lazy && startsItemBlock(content, next, true)
-    if (!fence && !table && leadingIndentWidth(content) < 4 && isTableSeparator(content, next)) {
+    if (!fence && !table && isTableSeparator(content, next)) {
       table = true
       delimiterAt = index + 1
     } else {
