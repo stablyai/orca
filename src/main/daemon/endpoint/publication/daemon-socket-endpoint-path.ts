@@ -31,6 +31,17 @@ export function resolveDaemonUnixSocketPath(
   return posix.join(shortDaemonSocketDir(runtimeDir, uid), socketName)
 }
 
+/** For connect calls only: Windows can't wait for a busy pipe under `\\?\pipe\`, so a hung daemon's pipe reads as missing. */
+export function daemonSocketConnectPath(
+  socketPath: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  const prefix = '\\\\?\\pipe\\'
+  return platform === 'win32' && socketPath.startsWith(prefix)
+    ? `\\\\.\\pipe\\${socketPath.slice(prefix.length)}`
+    : socketPath
+}
+
 /** Refuse untrusted directories without repairing their permissions. */
 export function ensureOwnedPrivateDir(dir: string, uid: number): void {
   try {

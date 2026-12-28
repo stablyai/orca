@@ -139,6 +139,27 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown(section('  - one\n  - two'))).toBe(section('- one\n- two'))
   })
 
+  it('keeps a literal title and its escaped example through body and title edits', () => {
+    const section = (title: string, body: string) =>
+      `<details>\n<summary>${title}</summary>\n\n${body}\n\n</details>`
+    const initial = section('__init__.py [truncated] &lt;div&gt;', 'Body')
+    expect(markdownAfterTextReplace(initial, 'Body', 'Edited')).toBe(
+      section('__init__.py [truncated] &lt;div&gt;', 'Edited')
+    )
+    expect(markdownAfterTextReplace(section('a\nb', 'Body'), 'a', 'a\\')).toBe(
+      section('a&bsol;\nb', 'Body')
+    )
+    const edited = markdownAfterTextReplace(
+      section('Log', 'Body'),
+      'Log',
+      'error_log.txt [x] <div>'
+    )
+    expect(edited).toBe(section('error_log.txt &lsqb;x&rsqb; &lt;div&gt;', 'Body'))
+    expect(markdownAfterTextReplace(edited, '<div>', '<span>')).toBe(
+      section('error_log.txt &lsqb;x&rsqb; &lt;span&gt;', 'Body')
+    )
+  })
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(
