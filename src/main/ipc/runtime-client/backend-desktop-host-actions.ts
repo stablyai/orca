@@ -1,3 +1,12 @@
+import {
+  publishPairingNotification,
+  publishUnpairedDeviceAuthFailure
+} from '../register-lazy-mobile-handlers'
+import { publishDesktopRelayStatus } from '../../startup/cloud-startup/main-process-relay-status'
+import {
+  requestBackgroundWindowOpen,
+  requestMobilePairingUiOpen
+} from '../../window/activation/background-window-open'
 import { app, BrowserWindow, shell, webContents } from 'electron'
 import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
@@ -205,6 +214,21 @@ export async function handleDesktopHostAction(
 ): Promise<unknown> {
   if (signal?.aborted) {
     return null
+  }
+  if (parsed.op === 'mobile') {
+    const { action } = parsed
+    switch (action.kind) {
+      case 'status':
+        return publishDesktopRelayStatus(action.status, action.cellUrl, action.clockOffsetMs)
+      case 'pairing':
+        return publishPairingNotification(action.notification)
+      case 'refused':
+        return publishUnpairedDeviceAuthFailure()
+      case 'open':
+        return action.target === 'background'
+          ? requestBackgroundWindowOpen()
+          : requestMobilePairingUiOpen(action.environmentId)
+    }
   }
   if (parsed.op === 'window') {
     return windowHostActionHandler ? windowHostActionHandler(parsed.action, signal) : null

@@ -15,6 +15,8 @@ import {
   CATALOG_BROADCASTS
 } from './backend-worktree-ipc-channels'
 import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../window-ownership/window-ownership-contracts'
+import { BACKEND_MOBILE_IPC_INVOKE_CHANNELS } from './backend-mobile-ipc-channels'
+import { MOBILE_RELAY_STATUSES } from '../remote-runtime/relay/mobile-relay-status'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
@@ -113,6 +115,7 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   ...NOTEBOOK_IPC_CHANNELS,
   ...BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS,
   ...BACKEND_ORCA_PROFILES_IPC_INVOKE_CHANNELS,
+  ...BACKEND_MOBILE_IPC_INVOKE_CHANNELS,
   ...BACKEND_SKILLS_IPC_INVOKE_CHANNELS,
   ...BACKEND_TERMINAL_SERVICE_IPC_INVOKE_CHANNELS,
   ...BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS
@@ -324,6 +327,43 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     z.object({
       op: z.literal('settingsSnapshot'),
       settings: z.record(z.string(), z.unknown())
+    }),
+    z.object({
+      op: z.literal('mobile'),
+      action: z.discriminatedUnion('kind', [
+        z.object({
+          kind: z.literal('status'),
+          status: z.enum(MOBILE_RELAY_STATUSES),
+          cellUrl: z.string().optional(),
+          clockOffsetMs: z.number().optional()
+        }),
+        z.object({
+          kind: z.literal('pairing'),
+          notification: z.discriminatedUnion('kind', [
+            z.object({
+              kind: z.literal('cli-offer-created'),
+              deviceId: z.string(),
+              scope: z.enum(['mobile', 'runtime']),
+              createdAt: z.number()
+            }),
+            z.object({
+              kind: z.literal('device-paired'),
+              deviceId: z.string(),
+              scope: z.enum(['mobile', 'runtime']),
+              deviceName: z.string(),
+              source: z.enum(['loopback', 'private', 'tailnet', 'public', 'relay']),
+              pairedAt: z.number(),
+              viaAccount: z.literal(true).optional()
+            })
+          ])
+        }),
+        z.object({ kind: z.literal('refused') }),
+        z.object({
+          kind: z.literal('open'),
+          target: z.enum(['background', 'pairing']),
+          environmentId: z.string().min(1).max(256).optional()
+        })
+      ])
     }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({

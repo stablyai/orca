@@ -1,5 +1,16 @@
 import { useEffect, useEffectEvent } from 'react'
 
+// The replacement listener starts on loopback. Re-request the displayed offer without rotation.
+export function useRestoreMobilePairing(visible: boolean, refresh: () => void): void {
+  const restore = useEffectEvent(refresh)
+  useEffect(() => {
+    if (visible) {
+      return window.api.agentStatus?.onBackendReady?.(() => restore())
+    }
+    return undefined
+  }, [visible])
+}
+
 // Main reuses an offer only with more than a minute left, so a refresh here mints a fresh one.
 export const PAIRING_OFFER_REFRESH_LEAD_MS = 60_000
 // Timers stall while the computer sleeps; recheck the wall clock so a woken screen never keeps an expired code.

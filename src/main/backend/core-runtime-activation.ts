@@ -296,6 +296,7 @@ export async function activateBackendRuntime(
 
   const bindHost = host.desktopProfile ? null : resolveOrcadBindHost(host.options.bind)
   const rpc = createOrcadRuntimeRpcServer(runtime, runtimeUserDataPath, host.options, bindHost)
+  host.installMobileListeners?.(rpc)
   pairedEnvironments.bindRpc(rpc)
   runtime.parts.tabs.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
   // Stop RPC before cleanup can tear down writers and runtime state.
@@ -323,7 +324,7 @@ export async function activateBackendRuntime(
   sweepOrcadWorktreeTrash(profileStore, worktreeRemovalLifetime.signal)
   const { automations } = startOrcadSchedulers(runtime, profileStore, usageClients, registerCleanup)
   connector.connect()
-  relay.start(rpc)
+  relay.start(rpc, host.publishRelayStatus)
   startOrcadDesktopPushService(runtime, rpc)
   if (bindHost !== null) {
     console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
@@ -368,6 +369,6 @@ export async function activateBackendRuntime(
     getAdditionalCodexHomePaths,
     fenceCloudForRelaunch
   }
-  host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome })
+  host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome, rpc })
   return { readiness }
 }

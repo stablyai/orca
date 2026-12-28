@@ -5,6 +5,7 @@ import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
 export const BACKEND_WINDOW_RELAY_BROADCAST_CHANNELS = [
   'automations:changed',
   'bots:changed',
+  'mobile:devicesChanged',
   'runtime:orchestrationSessionWorkersChanged',
   'runtime:peerMailReturned',
   'runtime:mcpServersChanged',

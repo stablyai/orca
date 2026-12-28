@@ -28,7 +28,10 @@ import {
 import type { MobileRelayMintFailure } from '../../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 import { useMobilePairingConnectionMode } from '../../mobile/use-mobile-pairing-connection-mode'
 import { useMobilePairingAddressPreference } from '../../mobile/use-mobile-pairing-address-preference'
-import { usePairingOfferExpiry } from '../../mobile/use-pairing-offer-expiry'
+import {
+  usePairingOfferExpiry,
+  useRestoreMobilePairing
+} from '../../mobile/use-pairing-offer-expiry'
 import { useMobileRelayMintRecovery } from '../../mobile/use-mobile-relay-status'
 import { useMobilePairingRelayLocalPath } from '../../mobile/use-mobile-pairing-relay-local-path'
 import { MOBILE_SETTING_ANCHORS, shouldOpenMobilePairingAddress } from './mobile-pane-search'
@@ -326,6 +329,7 @@ export function MobilePane(): React.JSX.Element {
   })
 
   // Refresh ahead of expiry; the old code stays valid for a phone mid-scan.
+  useRestoreMobilePairing(pairingUrl != null, () => void generateQR())
   usePairingOfferExpiry(pairingUrl != null ? qrExpiresAt : null, () => void generateQR())
 
   useMobilePairingDevicePolling({

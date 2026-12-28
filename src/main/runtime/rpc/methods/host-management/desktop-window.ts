@@ -16,7 +16,7 @@ export const DESKTOP_WINDOW_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async () => ({ requested: requestBackgroundWindowOpen() })
+    handler: async () => ({ requested: await requestBackgroundWindowOpen() })
   }),
   // Opens Settings > Mobile on screen; owner desktop only, never mints or returns credentials.
   defineMethod({
@@ -25,12 +25,12 @@ export const DESKTOP_WINDOW_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: DesktopOpenMobilePairingParamsSchema,
-    handler: ({ environmentId }, ctx) => {
+    handler: async ({ environmentId }, ctx) => {
       if (ctx.callerScope && ctx.callerScope.kind !== 'owner') {
         throw new Error('desktop_owner_required')
       }
       return {
-        opened: requestMobilePairingUiOpen(environmentId),
+        opened: await requestMobilePairingUiOpen(environmentId),
         host: environmentId ?? 'local'
       }
     }

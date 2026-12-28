@@ -1,3 +1,5 @@
+import type { MobileRelayStatusPublisher } from '#shared/remote-runtime/relay/mobile-relay-status'
+import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
@@ -14,6 +16,7 @@ import { activateBackendServices, type BackendServiceCleanup } from './service-c
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 
 export type BackendExposedCoreServices = {
+  rpc: OrcaRuntimeRpcServer
   orcaAccount: OrcaAccountService
   fenceCloudForRelaunch: () => void
   stats: StatsCollector
@@ -32,6 +35,8 @@ export type BackendCoreHost = {
   initializeHomeWorkspace?: boolean
   /** The desktop's own profile, which keeps the desktop's defaults; a server's does not get them. */
   desktopProfile?: boolean
+  installMobileListeners?(rpc: OrcaRuntimeRpcServer): void
+  publishRelayStatus?: MobileRelayStatusPublisher
   openBrowser?: OpenAccountBrowser
   options: OrcadOptions
   agentHookEnv?: 'development' | 'production'
