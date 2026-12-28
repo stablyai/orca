@@ -82,6 +82,22 @@ it.each(['claude', 'codex'] as const)(
   }
 )
 
+it('rechecks a late limit when the old process retires during selection', async () => {
+  const t = await start('claude', ['a', 'b', 'c'], 'b', { 'v1:m:b:all': UNTIL })
+  await t.select('b', () => {})
+  const before = t.record().lease.runtimeFence
+  await t.stop(SESSION, NOW + HOUR, NOW)
+  t.lookup.mockImplementationOnce(() =>
+    t.host.releaseOffAccount(SESSION, () => true).then(t.launchHome)
+  )
+  t.enable()
+  await t.sweep()
+  expect(t.record().lease.runtimeFence).not.toBe(before)
+  await t.sweep()
+  expect(t.moves).toEqual(['b', 'c'])
+  await eventually(() => expect(t.sends()).toBe(1))
+})
+
 it('moves the selected chat even when its backup cannot serve a late follower’s model', async () => {
   const t = await start('claude', ['a', 'b', 'c'], 'b', { 'v1:m:c:c.fableWeekly': UNTIL })
   await t.attachOn('session-b', 'b')
