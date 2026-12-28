@@ -323,7 +323,7 @@ export function ToolRow(props: {
     signInLine === null &&
     problem?.kind === 'failed' &&
     botToolProblemOwnWords(problem)
-  const name = props.title ?? botToolAppName(tool.name)
+  const name = props.title ?? botToolAppName(tool)
   return (
     <ListRow
       emphasis="content"

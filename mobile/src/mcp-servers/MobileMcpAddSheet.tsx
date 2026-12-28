@@ -9,6 +9,7 @@ import { botMcpAppUrl } from '../../../src/shared/bots/connectors/bot-mcp-apps'
 import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import {
   MCP_SERVER_CATALOG,
+  catalogInstallName,
   MCP_SERVER_CATALOG_CATEGORIES,
   type McpServerCatalogCategory,
   type McpServerCatalogEntry
@@ -133,7 +134,11 @@ export function MobileMcpAddSheet(props: {
     setAdding(entry.id)
     setError(null)
     void mcpServerAdd
-      .request(props.client, { source, name: entry.id }, { failWhenDisconnected: true })
+      .request(
+        props.client,
+        { source, name: catalogInstallName(entry, props.servers) },
+        { failWhenDisconnected: true }
+      )
       .then((reply) => {
         const server = mcpServerAdd.interpret(reply).server
         // Closed meanwhile: the server is on the list, but nothing opens over where the user went.

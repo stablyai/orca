@@ -1,6 +1,7 @@
 // The servers "Add an MCP server" lists on desktop and phone: the vendors' MCP apps bots use, plus
 // the two that bots reach through Orca's own connectors instead (GitHub, Linear).
-import { BOT_MCP_APPS, type BotMcpApp } from '../bots/connectors/bot-mcp-apps'
+import { freeBotToolName } from '../bot-tools'
+import { BOT_MCP_APPS, matchesAppEndpoint, type BotMcpApp } from '../bots/connectors/bot-mcp-apps'
 
 export type McpServerCatalogCategory = 'coding' | 'chat' | 'monitoring' | 'docs' | 'more'
 
@@ -51,3 +52,26 @@ export const MCP_SERVER_CATALOG: readonly McpServerCatalogEntry[] = [
     entry.id === 'atlassian' ? [LINEAR, entry] : [entry]
   )
 ]
+
+type SavedServer = { name: string; detail: string; transport?: 'http' | 'command' }
+
+/** An endpoint-bound preset may have been added under a free name such as atomicmail-2. */
+export function catalogEntryForServer(server: SavedServer): McpServerCatalogEntry | undefined {
+  return (
+    MCP_SERVER_CATALOG.find(
+      (entry) =>
+        entry.matchByEndpoint &&
+        server.transport === 'http' &&
+        matchesAppEndpoint(entry, server.detail)
+    ) ?? MCP_SERVER_CATALOG.find((entry) => !entry.matchByEndpoint && entry.id === server.name)
+  )
+}
+
+export function catalogInstallName(
+  entry: Pick<BotMcpApp, 'id' | 'matchByEndpoint'>,
+  saved: readonly { name: string }[]
+): string {
+  return entry.matchByEndpoint
+    ? freeBotToolName(entry.id, new Set(saved.map((item) => item.name)))
+    : entry.id
+}

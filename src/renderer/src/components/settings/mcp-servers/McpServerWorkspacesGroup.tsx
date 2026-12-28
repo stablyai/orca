@@ -94,7 +94,7 @@ export function McpServerWorkspacesGroup({
           showMcpServerChangeToast(
             target,
             t('settings.mcpServers.toast.workspaces', '{{name}}: {{workspaces}}', {
-              name: mcpServerTitle(server.name),
+              name: mcpServerTitle(server),
               workspaces: mcpWorkspacesSummaryText(
                 summarizeMcpWorkspaces(saved.workspaces, workspaces),
                 t

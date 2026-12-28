@@ -1,7 +1,7 @@
 // A tool's words on the phone: its name, and its sign-in face as the desktop's botToolSignInWords
 // line, Needs you line and button.
 import type { AgentType } from '../../../../src/shared/agent-status/contracts/agent-status-types'
-import { BOT_MCP_APPS } from '../../../../src/shared/bots/connectors/bot-mcp-apps'
+import { botMcpAppForTool } from '../../../../src/shared/bots/connectors/bot-mcp-apps'
 import { botToolTitle } from '../../../../src/shared/bots/tools/bot-tool-labels'
 import type { BotToolSignInFace } from '../../../../src/shared/bots/tools/bot-tool-sign-in-face'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -9,8 +9,8 @@ import type { Translate } from '../../i18n/mobile-i18n'
 export type ToolsBot = { id: string; name: string; agent: AgentType }
 
 /** The tool's name as Add to <bot> lists it, else from its name on the bot. */
-export const botToolAppName = (name: string): string =>
-  BOT_MCP_APPS.find((app) => app.id === name)?.name ?? botToolTitle(name)
+export const botToolAppName = (tool: Parameters<typeof botMcpAppForTool>[0]): string =>
+  botMcpAppForTool(tool)?.name ?? botToolTitle(tool.name)
 
 export function botToolSignInLine(
   face: BotToolSignInFace | null,

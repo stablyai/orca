@@ -1,4 +1,5 @@
 // Add apps' body: the header, the search, the chips and the list they filter, or the step an Add opened.
+import { catalogInstallName } from '#shared/mcp-servers/mcp-server-catalog'
 import React, { useCallback, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -100,7 +101,8 @@ export function BotAppsCatalog({
   const manage = onManage
   const webhooks = state.catalog.find((connector) => connector.id === 'webhooks')
   // Which apps the bot has, from its tools alone: no check starts its servers.
-  const toolApps = botToolApps(useBotTools(bot, 'none').view)
+  const toolsView = useBotTools(bot, 'none').view
+  const toolApps = botToolApps(toolsView)
   // A connector shows once it can be added or when the bot already has it.
   const direct: DirectRow[] = DIRECT_APPS.flatMap((app): DirectRow[] => {
     if (app.route === 'mcp') {
@@ -202,7 +204,10 @@ export function BotAppsCatalog({
       <CustomAppStep
         bot={bot}
         preset={{
-          name: app.id,
+          name: catalogInstallName(
+            app,
+            toolsView.status === 'ready' && 'own' in toolsView.tools ? toolsView.tools.own : []
+          ),
           title: app.name,
           line: botMcpAppLine(app, t),
           url: app.url,

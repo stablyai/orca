@@ -3,7 +3,7 @@
 import { Image, Text, View } from 'react-native'
 import { Globe, Lock, SquareTerminal } from 'lucide-react-native'
 import type { BotToolDetails } from '../../../src/shared/bot-tools'
-import { composioLogoUrl } from '../../../src/shared/composio/composio-apps'
+import { appLogoSource } from '../components/icons/app-logo-source'
 import { MobileConnectorLogo } from '../bots/connectors/MobileConnectorSourceIcon'
 import { LIST_ROW_PADDING } from '../components/list/ListGroup'
 import type { Translate } from '../i18n/mobile-i18n'
@@ -36,15 +36,7 @@ export function McpAppLogo({ slug }: { slug: string }) {
   if (slug === 'github' || slug === 'linear') {
     return <MobileConnectorLogo source={slug} size={LOGO} />
   }
-  if (slug === 'atomicmail') {
-    return (
-      <Image
-        source={require('../../../src/shared/connector-brands/atomicmail.png')}
-        style={styles.logo}
-      />
-    )
-  }
-  return <Image source={{ uri: composioLogoUrl(slug) }} style={styles.logo} />
+  return <Image source={appLogoSource(slug)} style={styles.logo} />
 }
 
 /** The tray's 7 pt status dot before a line: amber needs the user, red is a failure. */

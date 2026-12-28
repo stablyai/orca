@@ -18,6 +18,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { BotToolServer } from '../../../../../shared/bot-tools'
 import {
   MCP_SERVER_CATALOG,
+  catalogInstallName,
   MCP_SERVER_CATALOG_CATEGORIES,
   type McpServerCatalogEntry
 } from '../../../../../shared/mcp-servers/mcp-server-catalog'
@@ -178,7 +179,7 @@ export function McpServersAddDialog({
     }
     void showMcpServerChangeToast(
       target,
-      t('settings.mcpServers.toast.added', '{{name}} added', { name: mcpServerTitle(server.name) })
+      t('settings.mcpServers.toast.added', '{{name}} added', { name: mcpServerTitle(server) })
     )
   }
   const addEntry = (entry: McpServerCatalogEntry, url: string): void => {
@@ -186,7 +187,7 @@ export function McpServersAddDialog({
     const asked = opening.current
     void addMcpServer(target, {
       source: url,
-      name: entry.id,
+      name: catalogInstallName(entry, servers),
       ...(workspaces ? { workspaces } : {})
     }).then(
       (server) => (opening.current === asked ? added(server) : undefined),

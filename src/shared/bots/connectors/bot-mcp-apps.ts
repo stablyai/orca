@@ -23,6 +23,8 @@ export type BotMcpApp = {
   /** With `variable`, a template whose `{key}` blank is filled on add. */
   url: string
   variable?: BotMcpAppUrlVariable
+  /** A saved name or host alone cannot identify this service. */
+  matchByEndpoint?: true
   /** browser: the server answers 401 and the bot's CLI signs in in a browser. none: no sign-in. */
   signIn: 'browser' | 'none'
   category: BotAppCategory
@@ -292,6 +294,7 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
   },
   {
     id: 'atomicmail',
+    matchByEndpoint: true,
     name: 'Atomic Mail',
     line: 'Search your inbox, send email and reply',
     url: 'https://mcp.atomicmail.ai/mcp',
@@ -318,3 +321,20 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     composio: ['intercom']
   }
 ]
+
+/** Keep the complete HTTPS endpoint, including its path. Only a final slash may differ. */
+export function matchesAppEndpoint(app: Pick<BotMcpApp, 'url'>, detail: string): boolean {
+  return detail === app.url || detail === `${app.url}/`
+}
+
+export function botMcpAppForTool(tool: {
+  name: string
+  detail: string
+  remote: boolean
+}): BotMcpApp | undefined {
+  return (
+    BOT_MCP_APPS.find(
+      (app) => app.matchByEndpoint && tool.remote && matchesAppEndpoint(app, tool.detail)
+    ) ?? BOT_MCP_APPS.find((app) => !app.matchByEndpoint && app.id === tool.name)
+  )
+}

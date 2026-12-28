@@ -48,7 +48,7 @@ function changeTitle(
   on: boolean,
   t: Translate
 ): string {
-  const name = mcpServerTitle(server.name)
+  const name = mcpServerTitle(server)
   if (changed.length === 1) {
     const agent = mcpAgentLabel(changed[0] ?? '')
     return on

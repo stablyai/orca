@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { botLinearWorkspaces, botSlackApps } from '../../../../src/shared/bot-types'
 import { isBotAppTool } from '../../../../src/shared/bots/connectors/bot-connector-entries'
-import { botMcpAppUrl } from '../../../../src/shared/bots/connectors/bot-mcp-apps'
+import { botMcpAppUrl, botMcpAppForTool } from '../../../../src/shared/bots/connectors/bot-mcp-apps'
 import { COMPOSIO_CURATED_APPS } from '../../../../src/shared/composio/composio-curated-apps'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { useMobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
@@ -35,7 +35,13 @@ export function MobileBotConnectorsAddPage(props: {
     (connection) => connection.status !== 'pending'
   )
   // As the desktop's Add to <bot>: only a URL server counts as the app, never a command of its name.
-  const appTools = (props.tools.tools?.own ?? []).filter(isBotAppTool)
+  const installed = new Map<string, string>()
+  for (const tool of props.tools.tools?.own ?? []) {
+    const app = isBotAppTool(tool) && botMcpAppForTool(tool)
+    if (app) {
+      installed.set(app.id, tool.name)
+    }
+  }
   const setUpSlack = (teamId: string | undefined) =>
     props.setPage({ kind: 'slack-setup', teamId, from: props.page })
   // Linear and GitHub sign in as the owner, so a teammate can't add them.
@@ -114,13 +120,13 @@ export function MobileBotConnectorsAddPage(props: {
         }
       }}
       apps={{
-        added: new Set(appTools.map((tool) => tool.name)),
+        added: new Set(installed.keys()),
         onPick: (app) => {
-          const onBot = appTools.some((tool) => tool.name === app.id)
+          const onBot = installed.get(app.id)
           // Its address shows before Add; a blank in it (a site or host) starts at its default.
           props.setPage(
             onBot
-              ? { kind: 'tool', name: app.id, signIn: false }
+              ? { kind: 'tool', name: onBot, signIn: false }
               : {
                   kind: 'add-tool',
                   preset: { source: botMcpAppUrl(app), name: app.id },

@@ -93,7 +93,7 @@ function SignInFlow({
 }): React.JSX.Element {
   const t = useTranslate()
   const target = useStableMcpTarget(givenTarget)
-  const title = mcpServerTitle(server.name)
+  const title = mcpServerTitle({ ...server, transport: 'http' })
   const remote = target.kind === 'environment' || isPairedWebClientWindow()
   const canCatchLocally =
     target.kind === 'environment' &&

@@ -240,7 +240,7 @@ export function McpServerLaunchGroup({
         return showMcpServerChangeToast(
           target,
           t('settings.mcpServers.toast.saved', '{{name}} saved', {
-            name: mcpServerTitle(updated.name)
+            name: mcpServerTitle(updated)
           })
         )
       })

@@ -1,0 +1,28 @@
+import { expect, it } from 'vitest'
+import { botMcpAppForTool } from '../bots/connectors/bot-mcp-apps'
+import { catalogEntryForServer, catalogInstallName, MCP_SERVER_CATALOG } from './mcp-server-catalog'
+
+// A name collision must never send Manage or sign-in to an unrelated server.
+it('keeps a custom atomicmail server separate when the preset gets a free name', () => {
+  const app = MCP_SERVER_CATALOG.find((entry) => entry.id === 'atomicmail')!
+  const custom = { name: app.id, transport: 'http' as const, detail: 'https://other.example/mcp' }
+  for (const detail of [
+    custom.detail,
+    `${app.url}-other`,
+    `${app.url}?tenant=other`,
+    app.url.replace('https:', 'http:')
+  ]) {
+    expect(catalogEntryForServer({ ...custom, detail })).toBeUndefined()
+    expect(botMcpAppForTool({ ...custom, detail, remote: true })).toBeUndefined()
+  }
+  expect(
+    catalogEntryForServer({ ...custom, transport: 'command', detail: app.url })
+  ).toBeUndefined()
+  expect(botMcpAppForTool({ name: app.id, remote: false, detail: app.url })).toBeUndefined()
+  const name = catalogInstallName(app, [custom, { name: 'atomicmail-2' }])
+  expect(name).toBe('atomicmail-3')
+  for (const detail of [app.url, `${app.url}/`]) {
+    expect(catalogEntryForServer({ name, detail, transport: 'http' })).toBe(app)
+    expect(botMcpAppForTool({ name, detail, remote: true })?.id).toBe(app.id)
+  }
+})

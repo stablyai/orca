@@ -19,6 +19,7 @@ import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lin
 import { botMcpAppUrlPlace } from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import {
   MCP_SERVER_CATALOG_CATEGORIES,
+  catalogEntryForServer,
   type McpServerCatalogCategory,
   type McpServerCatalogEntry
 } from '../../../../../shared/mcp-servers/mcp-server-catalog'
@@ -59,6 +60,9 @@ export function mcpCatalogServer(
   entry: McpServerCatalogEntry,
   servers: readonly McpServerView[]
 ): McpServerView | undefined {
+  if (entry.matchByEndpoint) {
+    return servers.find((server) => catalogEntryForServer(server)?.id === entry.id)
+  }
   const entryUrl = entry.url.replace(/\/$/, '')
   return servers.find(
     (server) =>
@@ -137,7 +141,7 @@ export function McpServersCatalog({
 
   if (view === 'mine') {
     const mine = servers.filter((server) =>
-      matchesAppQuery(query, mcpServerTitle(server.name), mcpServerLine(server))
+      matchesAppQuery(query, mcpServerTitle(server), mcpServerLine(server))
     )
     return section(
       t('bots.apps.addedCaption', 'Added'),
@@ -146,11 +150,9 @@ export function McpServersCatalog({
           key={server.id}
           logo={<BotToolLogo name={server.name} detail={server.detail} />}
           added
-          name={mcpServerTitle(server.name)}
+          name={mcpServerTitle(server)}
           line={mcpServerLine(server)}
-          action={
-            <ManageButton name={mcpServerTitle(server.name)} onClick={() => onManage(server)} />
-          }
+          action={<ManageButton name={mcpServerTitle(server)} onClick={() => onManage(server)} />}
         />
       ))
     )
