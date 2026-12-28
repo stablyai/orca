@@ -26,10 +26,10 @@ import {
 import {
   ANTIGRAVITY_UNIFIED_SESSION_FILE,
   antigravityTokenFileForSlot,
-  resolveActiveAntigravitySlot,
   writeUnifiedSessionFlag,
   type AntigravityCredentialSlot
 } from '../credentials/native-credential-slot'
+import { resolveAgyCopySlot } from '../login/agy-login-copy-slot'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const SWITCHING = 'Antigravity is switching accounts; try again in a moment.'
@@ -135,7 +135,7 @@ export async function agyDiscoveryHomeArgs(
     await shareAntigravityInstallationId(from, target)
     const env = options?.env ?? process.env
     const keyringBypassed = await antigravityUsesFileStoreAsync(env)
-    const slot = await resolveActiveAntigravitySlot({
+    const { slot, needsFlag } = await resolveAgyCopySlot({
       userHome: options?.userHome ?? dirname(sourceHome),
       appDataDir: from,
       keyringBypassed,
@@ -182,8 +182,8 @@ export async function agyDiscoveryHomeArgs(
       ignoreMissing(error)
       return false
     })
-    // A keyring host keeps its flag outside agy's app data, where a copy would never be read.
-    if (copied && slot === 'unified' && keyringBypassed) {
+    // A keyring host keeps its flag outside agy's app data unless Linux file fallback selected it.
+    if (copied && needsFlag) {
       await writeUnifiedSessionFlag(join(target, ANTIGRAVITY_UNIFIED_SESSION_FILE))
     }
     // Copy gateway config for personal homes (defaulting to ~/.gemini unless callers explicitly opt in/out).

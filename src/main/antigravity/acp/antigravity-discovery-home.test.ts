@@ -12,7 +12,9 @@ import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { CommandDiscoveryChild } from '../../acp/discovery/testing/acp-command-discovery.test-fixture'
 import { antigravityAgySignIn } from '../chat/antigravity-chat-route'
-import { agyDiscoveryFolder } from './agy-discovery-home'
+import * as fileCredentials from '../credentials/native-file-credentials'
+import * as linuxCredentials from '../credentials/native-linux-credentials'
+import { agyDiscoveryFolder, agyDiscoveryHomeArgs } from './agy-discovery-home'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { checkAntigravityHostAcp, forgetAntigravityHostAcpChecks } from './antigravity-host-acp'
 
@@ -32,6 +34,8 @@ vi.mock('../chat/antigravity-chat-api-key-store', () => ({
 const observedLaunches: ProviderProcessLaunch[] = []
 const roots: string[] = []
 afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   observedLaunches.splice(0)
   forgetAntigravityHostAcpChecks()
   for (const root of roots.splice(0)) {
@@ -184,6 +188,53 @@ it('passes AGY_UNIFIED_LOGIN=1 when probing a host with an active unified sessio
   writeFileSync(join(data, 'antigravity-oauth-token-unified'), '{"unified":true}')
   writeFileSync(join(data, 'antigravity-oauth-token-unified-session'), '')
   const env: Record<string, string> = { ...host.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
+  expect(
+    await checkAntigravityHostAcp(
+      {
+        command: process.execPath,
+        env,
+        envToDelete: [],
+        homePath: host.root,
+        stateDirectory: host.root
+      },
+      { sessions: true }
+    )
+  ).toBe('ready')
+  expect(observedLaunches.at(-1)?.env?.AGY_UNIFIED_LOGIN).toBe('1')
+  expect(env.AGY_UNIFIED_LOGIN).toBeUndefined()
+})
+
+it('uses Linux Secret-Service fallback app-data unified marker for token copy and AGY_UNIFIED_LOGIN=1', async () => {
+  const host = fakeHost()
+  const data = join(host.home, 'antigravity-cli')
+  writeFileSync(join(data, 'antigravity-oauth-token-unified'), '{"unified":true}')
+  writeFileSync(join(data, 'antigravity-oauth-token-unified-session'), '')
+
+  vi.stubEnv('AGY_UNIFIED_LOGIN', '')
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+  vi.spyOn(fileCredentials, 'antigravityUsesFileStoreAsync').mockResolvedValue(false)
+  vi.spyOn(linuxCredentials, 'readAntigravityLinuxCredential').mockResolvedValue(null)
+
+  // Even when a stale legacy token also exists, Linux fallback selects unified and writes its flag.
+  const folder = await agyDiscoveryFolder(host.root)
+  const reportedSlots: string[] = []
+  try {
+    const args = await agyDiscoveryHomeArgs(folder.path, host.home, {
+      env: host.env,
+      onSlot: (slot) => reportedSlots.push(slot)
+    })
+    const discoveryData = join(args[args.indexOf('--gemini-dir') + 1], 'antigravity-cli')
+    expect(reportedSlots).toEqual(['unified'])
+    expect(existsSync(join(discoveryData, 'antigravity-oauth-token-unified'))).toBe(true)
+    expect(existsSync(join(discoveryData, 'antigravity-oauth-token-unified-session'))).toBe(true)
+    expect(existsSync(join(discoveryData, 'antigravity-oauth-token'))).toBe(false)
+  } finally {
+    await folder.remove()
+  }
+
+  // End-to-end probe (initializeAntigravityAcp) without legacy token must pass AGY_UNIFIED_LOGIN=1.
+  rmSync(host.login)
+  const env: Record<string, string> = { ...host.env }
   expect(
     await checkAntigravityHostAcp(
       {

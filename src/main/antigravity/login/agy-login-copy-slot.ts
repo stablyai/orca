@@ -35,17 +35,24 @@ async function tokenFileSettlesWithContent(path: string): Promise<boolean> {
  *  for a chat's login copy, matching `readLinuxFallbackCredential` on non-bypassed Linux hosts. */
 export async function resolveAgyCopySlot(input: {
   userHome: string
+  appDataDir?: string
   keyringBypassed: boolean
   env: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
 }): Promise<{ slot: AntigravityActiveSlot; needsFlag: boolean }> {
   const { userHome, keyringBypassed, env } = input
   const platform = input.platform ?? process.platform
-  const base = await resolveActiveAntigravitySlot({ userHome, keyringBypassed, env, platform })
+  const appDataDir = input.appDataDir ?? join(userHome, '.gemini', 'antigravity-cli')
+  const base = await resolveActiveAntigravitySlot({
+    userHome,
+    appDataDir,
+    keyringBypassed,
+    env,
+    platform
+  })
   if (base !== 'legacy' || platform !== 'linux' || keyringBypassed) {
     return { slot: base, needsFlag: base === 'unified' && keyringBypassed }
   }
-  const appDataDir = join(userHome, '.gemini', 'antigravity-cli')
   const appFlag = await probeLinuxAppDataUnifiedFlag({ userHome, appDataDir, env, platform })
   if (appFlag === 'unreadable') {
     return { slot: 'unreadable', needsFlag: false }
