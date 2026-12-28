@@ -6,6 +6,10 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
+import { IconTaskStartSplit } from '@/components/bots/send-to-bot/IconTaskStartSplit'
+import { SendToBotMenuItem } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { gitlabSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { ArrowRight, ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import {
@@ -19,6 +23,7 @@ export function TaskPageGitLabItemList({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
   const { gitlabEmptyState } = groups.gitlabPage
   const { openGitLabDetailPage } = groups.codeHostDetail
   const { gitlabItems, gitlabLoading, gitlabError, displayedGitLabItems } = groups.gitlabList
@@ -120,37 +125,45 @@ export function TaskPageGitLabItemList({
                 {item.updatedAt ? new Date(item.updatedAt).toLocaleDateString(intlLocale) : ''}
               </span>
               <div className="flex items-center justify-end gap-1">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      data-contextual-tour-target="tasks-start-workspace"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        handleUseGitLabItem(item)
-                      }}
-                      aria-label={
-                        item.type === 'mr'
-                          ? t(
-                              'auto.components.TaskPage.startWorkspaceFromMr',
-                              'Start workspace from MR {{number}}',
-                              { number: item.number }
-                            )
-                          : t(
-                              'auto.components.TaskPage.startWorkspaceFromIssue',
-                              'Start workspace from issue {{number}}',
-                              { number: item.number }
-                            )
-                      }
-                    >
-                      <ArrowRight className="size-3.5" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" sideOffset={6}>
-                    {t('auto.components.TaskPage.9497f2787c', 'Start workspace')}
-                  </TooltipContent>
-                </Tooltip>
+                <IconTaskStartSplit
+                  menu={
+                    hasReachableBot ? (
+                      <SendToBotMenuItem target={gitlabSendTarget(item, 'list')} />
+                    ) : null
+                  }
+                >
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant={hasReachableBot ? 'ghost-on-accent' : 'ghost'}
+                        size="icon-xs"
+                        data-contextual-tour-target="tasks-start-workspace"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          handleUseGitLabItem(item)
+                        }}
+                        aria-label={
+                          item.type === 'mr'
+                            ? t(
+                                'auto.components.TaskPage.startWorkspaceFromMr',
+                                'Start workspace from MR {{number}}',
+                                { number: item.number }
+                              )
+                            : t(
+                                'auto.components.TaskPage.startWorkspaceFromIssue',
+                                'Start workspace from issue {{number}}',
+                                { number: item.number }
+                              )
+                        }
+                      >
+                        <ArrowRight className="size-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={6}>
+                      {t('auto.components.TaskPage.9497f2787c', 'Start workspace')}
+                    </TooltipContent>
+                  </Tooltip>
+                </IconTaskStartSplit>
                 <button
                   type="button"
                   onClick={(e) => {

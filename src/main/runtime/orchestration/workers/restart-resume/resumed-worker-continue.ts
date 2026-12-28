@@ -1,7 +1,7 @@
 // A resumed worker its restart cut mid-turn is asked, once, to go on with what it was doing.
 
-import { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { noteQuestionEdge } from '../../db/messages/question-edges'
 import { isWorkerRestartResumeOpen } from '../../db/worker-dispatch/worker-restart-resume'
 import type { TerminalWorkerRestartResumeDeps } from './restart-resume-holds'

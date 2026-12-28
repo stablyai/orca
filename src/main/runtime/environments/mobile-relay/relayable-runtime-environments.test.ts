@@ -3,25 +3,25 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
-import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pairing'
+import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import {
   addEnvironmentFromPairingCode,
   resolveEnvironment
-} from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { clearEnvironmentListCache } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-list-cache'
+} from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { clearEnvironmentListCache } from '#shared/remote-runtime/host-store/runtime-environment-store-list-cache'
 import {
   closeEnvironmentStore,
   useInlineEnvironmentStoreForCli
-} from '../../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
+} from '#shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import {
   bindPairedTeammateView,
   clearPairedTeammateViews
-} from '../../../../shared/remote-runtime/pairing/paired-teammate-views'
-import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-import { teammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
-import { setSharedHosts } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
-import { addWslHostEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+} from '#shared/remote-runtime/pairing/paired-teammate-views'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { teammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
+import { setSharedHosts } from '#shared/remote-runtime/pairing/shared-host-keys'
+import { addWslHostEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { findRelayableEnvironment } from './relayable-runtime-environments'
 
 const hoisted = vi.hoisted(
