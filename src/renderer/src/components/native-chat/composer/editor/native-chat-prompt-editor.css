@@ -1,0 +1,28 @@
+/* Grammarly's macOS app skips a text box whose class names hold attribute selectors, such as
+   Tailwind's [&[contenteditable=false]]:… or content-[attr(data-…)]. Keep those rules here, off
+   the editor's class list. */
+
+[data-native-chat-prompt-editor] p.is-editor-empty:only-child::before {
+  content: attr(data-placeholder);
+}
+
+/* A contenteditable never matches :disabled. */
+[data-native-chat-prompt-editor][contenteditable='false'] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+[data-native-chat-dock-fit~='composer']
+  [data-native-chat-dock]:has([data-native-chat-question-card])
+  [data-native-chat-composer-fit]
+  [data-native-chat-prompt-editor] {
+  max-height: calc(3lh + 0.5rem);
+}
+
+/* Under its own row of images, the message box gives up lines before the transcript does. */
+[data-native-chat-dock-fit~='composer']
+  [data-native-chat-dock]:not(:has([data-native-chat-question-card]))
+  [data-native-chat-composer-fit='images']
+  [data-native-chat-prompt-editor] {
+  max-height: max(4.5rem, calc(3lh + 0.5rem));
+}
