@@ -149,6 +149,12 @@ export function createBackendCoreIpcForwarder(
       }
     }
     const senderWindow = resolveCoreSenderWindow(event.sender, channel)
+    if (
+      channel === 'mobile:repairWindowsFirewall' &&
+      (!senderWindow || !event.senderFrame || event.sender.getType() !== 'window')
+    ) {
+      return { ok: false, reason: 'unsupported' }
+    }
     // A sender can outlive its window registration. Never reuse earlier trust for deletion.
     if (
       (channel === 'orcaProfiles:accountDeletionPreview' ||

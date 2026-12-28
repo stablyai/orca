@@ -1,5 +1,7 @@
 import { registerBackendNotifications } from '../ipc/notifications/backend-notification-bridge'
 import { app, powerMonitor, session, type BrowserWindow } from 'electron'
+import { registerLazyMobileHandlers } from '../ipc/register-lazy-mobile-handlers'
+import { publishDesktopRelayStatus } from './cloud-startup/main-process-relay-status'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
@@ -267,6 +269,7 @@ export async function initializeBackendOwnedMainProcessReady(
   }
   handleRuntimeControl = forwarder.handleRuntimeControl
   forwarder.register()
+  registerLazyMobileHandlers()
   coreIpcForwarder.register()
   const disposeUiChromeBridge = registerBackendUiChromeBridge({
     coreIpcForwarder,
@@ -390,6 +393,9 @@ export async function initializeBackendOwnedMainProcessReady(
   const unsubscribeInstall = updateInstallAborted.subscribe(resumeAfterVeto)
   const unsubscribeMacQuit = deferredMacQuitCancelled.subscribe(resumeAfterVeto)
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
+    if (!next.connected) {
+      publishDesktopRelayStatus('offline')
+    }
     if (next.phase === 'reconnecting' || next.phase === 'unavailable') {
       const reason = backendLossRecovery(getProfileUserDataPath(), profile.profile.id)
       if (recovery.onLoss(backend, reason, isQuittingOrUpdating())) {
@@ -411,6 +417,7 @@ export async function initializeBackendOwnedMainProcessReady(
     } else if (next.incarnation) {
       clearClosedMainEffectDelegateState()
       sendToAllFullWindows(PR_REFRESH_BACKEND_READY, next.incarnation)
+      sendToAllFullWindows('mobile:devicesChanged')
       sendToAllFullWindows(AGENT_STATUS_BACKEND_READY, next.incarnation)
     }
   })

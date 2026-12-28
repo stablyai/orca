@@ -291,19 +291,35 @@ export default function MobilePage(): React.JSX.Element {
 
   // Refresh only a code on screen; the old one stays valid for a phone mid-scan.
   const pairingCodeShown = stage === 'flow' && stepIdx === 1 && pairingUrl != null
-  usePairingOfferExpiry(pairingCodeShown ? pairExpiresAt : null, () => void generatePairing(false))
+  usePairingOfferExpiry(
+    pairingCodeShown ? pairExpiresAt : null,
+    () => void generatePairing(false),
+    undefined,
+    pairingCodeShown
+  )
 
   // Clear prior QR state on entry so expired codes cannot flash during the fresh visit.
-  const beginPairingVisit = (): void => {
+  const clearPairingCode = useCallback((): void => {
     pairingRequestIdRef.current += 1
     setPairLoading(false)
-    setPairingFlowVisit((visit) => visit + 1)
     hasGeneratedRef.current = false
     setPairQrDataUrl(null)
     setPairQrSize(null)
     setPairingUrl(null)
     setPairingQrError(false)
     setRelayMintFailure(null)
+  }, [])
+
+  useEffect(() => {
+    if (pairingUrl && !pairingCodeShown) {
+      return window.api.agentStatus?.onBackendReady?.(clearPairingCode)
+    }
+    return undefined
+  }, [pairingUrl, pairingCodeShown, clearPairingCode])
+
+  const beginPairingVisit = (): void => {
+    clearPairingCode()
+    setPairingFlowVisit((visit) => visit + 1)
   }
 
   const enterFlow = (): void => {

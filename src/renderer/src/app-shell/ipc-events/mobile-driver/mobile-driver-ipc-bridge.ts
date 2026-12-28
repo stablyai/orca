@@ -73,8 +73,8 @@ export function registerMobileDriverIpcBridge(
   isRuntimeEnvironmentActive: () => boolean
 ): () => void {
   const startedInRemoteRuntime = isRuntimeEnvironmentActive()
-  let mobileStateHydrated = startedInRemoteRuntime
-  let floatingBrowserDriversHydrated = !startedInRemoteRuntime
+  let mobileStateHydrated = false
+  let floatingBrowserDriversHydrated = false
   const pendingMobileStateEvents: PendingMobileStateEvent[] = []
   const pendingFloatingBrowserDriverEvents: {
     browserPageId: string
@@ -204,61 +204,75 @@ export function registerMobileDriverIpcBridge(
       settleClientHostedRowHydration()
     })
 
-  // Subscribe before snapshots; queued pushes replay in arrival order after all three hydrate.
-  if (startedInRemoteRuntime) {
-    // Reconcile local floating browser drivers only when floating pages exist (zero IPC on empty floating workspace).
-    if (getLocalFloatingBrowserPageIds().size === 0) {
-      floatingBrowserDriversHydrated = true
+  let generation = 0
+  const hydrateMobileState = (): void => {
+    const current = ++generation
+    pendingMobileStateEvents.length = 0
+    pendingFloatingBrowserDriverEvents.length = 0
+    const floatingOnly = current === 1 && startedInRemoteRuntime
+    mobileStateHydrated = floatingOnly
+    floatingBrowserDriversHydrated = !floatingOnly
+    // Subscribe before snapshots; queued pushes replay in arrival order after all three hydrate.
+    if (floatingOnly) {
+      // Reconcile local floating browser drivers only when floating pages exist (zero IPC on empty floating workspace).
+      if (getLocalFloatingBrowserPageIds().size === 0) {
+        floatingBrowserDriversHydrated = true
+      } else {
+        void window.api.runtime
+          .getBrowserDrivers()
+          .then((browserDrivers) => {
+            if (disposed || current !== generation) {
+              return
+            }
+            reconcileBrowserDriversForPages(getLocalFloatingBrowserPageIds(), browserDrivers)
+            floatingBrowserDriversHydrated = true
+            for (const pending of pendingFloatingBrowserDriverEvents) {
+              setDriverForBrowserPage(pending.browserPageId, pending.driver)
+            }
+            pendingFloatingBrowserDriverEvents.length = 0
+          })
+          .catch(() => {
+            if (disposed || current !== generation) {
+              return
+            }
+            floatingBrowserDriversHydrated = true
+            for (const pending of pendingFloatingBrowserDriverEvents) {
+              setDriverForBrowserPage(pending.browserPageId, pending.driver)
+            }
+            pendingFloatingBrowserDriverEvents.length = 0
+          })
+      }
     } else {
-      void window.api.runtime
-        .getBrowserDrivers()
-        .then((browserDrivers) => {
-          if (disposed) {
+      void Promise.all([
+        window.api.runtime.getTerminalFitOverrides(),
+        window.api.runtime.getTerminalDrivers(),
+        window.api.runtime.getBrowserDrivers()
+      ])
+        .then(([overrides, drivers, browserDrivers]) => {
+          if (disposed || current !== generation) {
             return
           }
-          reconcileBrowserDriversForPages(getLocalFloatingBrowserPageIds(), browserDrivers)
-          floatingBrowserDriversHydrated = true
-          for (const pending of pendingFloatingBrowserDriverEvents) {
-            setDriverForBrowserPage(pending.browserPageId, pending.driver)
-          }
-          pendingFloatingBrowserDriverEvents.length = 0
+          hydrateOverrides(overrides)
+          hydrateDrivers(drivers)
+          hydrateBrowserDrivers(browserDrivers)
+          mobileStateHydrated = true
+          applyPendingMobileStateEvents()
         })
-        .catch(() => {
-          if (disposed) {
+        .catch((error: unknown) => {
+          if (disposed || current !== generation) {
             return
           }
-          floatingBrowserDriversHydrated = true
-          for (const pending of pendingFloatingBrowserDriverEvents) {
-            setDriverForBrowserPage(pending.browserPageId, pending.driver)
-          }
-          pendingFloatingBrowserDriverEvents.length = 0
+          console.error('Failed to hydrate mobile terminal state:', error)
+          mobileStateHydrated = true
+          applyPendingMobileStateEvents()
         })
     }
-  } else {
-    void Promise.all([
-      window.api.runtime.getTerminalFitOverrides(),
-      window.api.runtime.getTerminalDrivers(),
-      window.api.runtime.getBrowserDrivers()
-    ])
-      .then(([overrides, drivers, browserDrivers]) => {
-        if (disposed) {
-          return
-        }
-        hydrateOverrides(overrides)
-        hydrateDrivers(drivers)
-        hydrateBrowserDrivers(browserDrivers)
-        mobileStateHydrated = true
-        applyPendingMobileStateEvents()
-      })
-      .catch((error: unknown) => {
-        if (disposed) {
-          return
-        }
-        console.error('Failed to hydrate mobile terminal state:', error)
-        mobileStateHydrated = true
-        applyPendingMobileStateEvents()
-      })
   }
+  const unsubscribeReady = window.api.agentStatus?.onBackendReady?.(hydrateMobileState)
+  if (unsubscribeReady) {
+    unsubs.push(unsubscribeReady)
+  }
+  hydrateMobileState()
 
   return () => {
     disposed = true

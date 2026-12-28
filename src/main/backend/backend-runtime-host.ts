@@ -7,6 +7,10 @@ import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host
 import { createBackendNoticeSurface } from './backend-notifications'
 import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { installBackendHttpClient } from './backend-desktop-sync'
+import {
+  setBackgroundWindowOpener,
+  setMobilePairingUiOpener
+} from '../window/activation/background-window-open'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
@@ -164,6 +168,14 @@ export async function startDesktopBackendRuntimeHost(args: {
     closeObservability = () => Promise.resolve()
     await closing
   })
+  const openWindow = async (target: 'background' | 'pairing', environmentId?: string) =>
+    (await callHost({ op: 'mobile', action: { kind: 'open', target, environmentId } })) === true
+  setBackgroundWindowOpener(() => openWindow('background'))
+  setMobilePairingUiOpener((environmentId) => openWindow('pairing', environmentId))
+  registerCleanup(() => {
+    setBackgroundWindowOpener(null)
+    setMobilePairingUiOpener(null)
+  })
   const backendBrowser = prepareDesktopBackendBrowserHost(registerCleanup)
   const afterSave: Promise<void>[] = []
   const awaitAfterProfileSave = (pending: Promise<void>): void => {
@@ -195,6 +207,22 @@ export async function startDesktopBackendRuntimeHost(args: {
       initializeHomeWorkspace: true,
       desktopProfile: true,
       windowRestoresTerminals: config.windowRestoresTerminals,
+      installMobileListeners(rpc) {
+        rpc.setOnPairedDevicesChanged(() => void hostSend(null, 'mobile:devicesChanged', []))
+        rpc.setOnDesktopPairingNotification(
+          (notification) =>
+            void notifyHost({ op: 'mobile', action: { kind: 'pairing', notification } })
+        )
+        rpc.setOnUnpairedDeviceAuthFailure(
+          () => void notifyHost({ op: 'mobile', action: { kind: 'refused' } })
+        )
+      },
+      publishRelayStatus(status, cellUrl, clockOffsetMs) {
+        void notifyHost({
+          op: 'mobile',
+          action: { kind: 'status', status, cellUrl, clockOffsetMs }
+        })
+      },
       openBrowser: async (url, consoleOrigin) => {
         await callHost({ op: 'openExternal', url, consoleOrigin })
       },
