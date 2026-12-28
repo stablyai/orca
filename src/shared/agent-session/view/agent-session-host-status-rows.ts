@@ -2,6 +2,9 @@
 
 import type { AgentJournalPlainStatusItem } from '../journal/agent-session-journal-types'
 
+/** The first `agy` without the problem `antigravity-outdated` names. */
+export const ANTIGRAVITY_OUTDATED_BELOW = '1.5.15'
+
 export const AGENT_SESSION_HOST_STATUS_COPY = {
   /** A repair skipped rows it could not read. */
   'history-repaired': "Part of this chat's history couldn't be loaded.",

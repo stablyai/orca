@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_OUTDATED_BELOW } from '#shared/agent-session/view/agent-session-host-status-rows'
 import { z } from 'zod'
 import {
   ANTIGRAVITY_VERIFICATION_REQUIRED,
@@ -247,7 +248,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // backgrounded run_command calls are already tracked by inTurnBackgroundExecute.
   canOutliveFailedTurn: (call) => call.name === 'schedule' || call.name === 'run_workflow',
   // Older releases end the turn while subagents run; before 1.5.10 results wait for a prompt (#52194).
-  outdatedBelow: { version: '1.5.15', notice: 'antigravity-outdated' },
+  outdatedBelow: { version: ANTIGRAVITY_OUTDATED_BELOW, notice: 'antigravity-outdated' },
   normalizeToolUpdate,
   promptErrorDetail,
   sessionLost: (error, sessionId) => {

@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { AlertTriangle, CircleCheck, Loader2 } from 'lucide-react'
 import {
   AGENT_SESSION_HOST_STATUS_COPY as HOST_STATUS_COPY,
+  ANTIGRAVITY_OUTDATED_BELOW,
   type AgentSessionHostStatusPresentation
 } from '../../../../../../shared/agent-session/view/agent-session-host-status-rows'
 import { AGENT_CLI_UPDATE_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch/installation/agent-cli-update'
@@ -19,6 +20,7 @@ import {
   type AgentCliUpdateView
 } from '@/components/agent-cli-update/use-agent-cli-update'
 import { appStoreActions } from '@/store/actions'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -81,7 +83,11 @@ function NativeChatWarningHostStatusCard({
   const environmentId = setup?.host?.kind === 'environment' ? setup.host.environmentId : null
   const remoteHostCanUpdate = useRuntimeHostStatusViewSelector(environmentId, selectHostCanUpdate)
   const hostCanUpdate = environmentId === null || remoteHostCanUpdate
-  const updated = presentation === 'antigravity-outdated' && setup?.update?.updated === true
+  const installed = setup?.update?.installedVersion
+  const updated =
+    presentation === 'antigravity-outdated' &&
+    (setup?.update?.updated === true ||
+      (!!installed && compareAppVersions(installed, ANTIGRAVITY_OUTDATED_BELOW) >= 0))
   const update =
     presentation === 'antigravity-outdated' && hostCanUpdate && !updated
       ? (setup?.update ?? null)
