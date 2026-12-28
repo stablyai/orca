@@ -27,6 +27,7 @@ const BINDING_FIELDS: Readonly<Record<string, string>> = {
   function_definition: 'name',
   class_definition: 'name',
   assignment: 'left',
+  augmented_assignment: 'left',
   named_expression: 'name',
   for_statement: 'left',
   for_in_clause: 'left'
