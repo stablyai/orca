@@ -12582,6 +12582,9 @@
           "machinesDescription": "Escolha quais máquinas podem notificar você aqui. Cada servidor pareado inclui o trabalho encaminhado por ele."
         },
         "SettingsHostScopePicker": {
+          "pin": "Fixar este host para Configurações",
+          "unpin": "Desafixar este host",
+          "pinFailed": "Não foi possível salvar a preferência de host para Configurações.",
           "label": "Host",
           "unavailable": "{{value0}} (indisponível)",
           "unavailableNotice": "Este servidor não está mais salvo, então não há informações a exibir. Escolha outro host no topo das Configurações.",

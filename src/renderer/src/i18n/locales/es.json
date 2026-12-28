@@ -15279,6 +15279,9 @@
           "oauthInstructions": "Pulsa Enter para ejecutar el comando de inicio de sesión, luego abre la URL de autorización que imprima ZCode. El inicio de sesión se guarda en el host de ejecución de esta terminal."
         },
         "SettingsHostScopePicker": {
+          "pin": "Fijar este host para Ajustes",
+          "unpin": "Desfijar este host",
+          "pinFailed": "No se pudo guardar la preferencia de host para Ajustes.",
           "label": "Host",
           "unavailable": "{{value0}} (no disponible)",
           "unavailableNotice": "Este servidor ya no está guardado, así que no se puede mostrar nada para él. Elige otro host en la parte superior de Ajustes.",

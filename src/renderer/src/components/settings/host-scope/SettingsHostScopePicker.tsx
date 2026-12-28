@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import { Pin, PinOff } from 'lucide-react'
+import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import { translateLocalExecutionHostLabel } from '../../../runtime/hosts/display/execution-host-label'
@@ -9,9 +12,12 @@ import {
   type SettingsSearchableSelectOption
 } from '../form-controls/SettingsSearchableSelect'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
-
-const LOCAL_VALUE = 'local'
-const ENVIRONMENT_VALUE_PREFIX = 'environment:'
+import {
+  ENVIRONMENT_VALUE_PREFIX,
+  readPinnedSettingsHost,
+  savePinnedSettingsHost,
+  settingsHostFromValue
+} from './settings-host-pin'
 
 type SettingsHostScopePickerProps = {
   scope: SettingsHostScope
@@ -32,17 +38,16 @@ export function SettingsHostScopePicker({
   onChoose
 }: SettingsHostScopePickerProps): React.JSX.Element {
   const t = useTranslate()
+  const [pinned, setPinned] = useState(readPinnedSettingsHost)
   const scopeEnvironmentId = runtimeTargetEnvironmentId(scope.target)
-  const value = scopeEnvironmentId
-    ? `${ENVIRONMENT_VALUE_PREFIX}${scopeEnvironmentId}`
-    : LOCAL_VALUE
+  const value = scopeEnvironmentId ? `${ENVIRONMENT_VALUE_PREFIX}${scopeEnvironmentId}` : 'local'
   const label = t('auto.components.settings.SettingsHostScopePicker.label', 'Host')
   const selectedEnvironmentAvailable = environments.some(
     (environment) => environment.id === scopeEnvironmentId
   )
   const options: SettingsSearchableSelectOption[] = [
     {
-      value: LOCAL_VALUE,
+      value: 'local',
       label: translateLocalExecutionHostLabel(getLocalExecutionHostLabel())
     },
     ...environments
@@ -67,6 +72,33 @@ export function SettingsHostScopePicker({
       disabled: true
     })
   }
+  const pinnedOption = options.find((option) => option.value === pinned)
+  if (pinnedOption) {
+    pinnedOption.icon = <Pin className="size-3.5 shrink-0" />
+  }
+  const isPinned = pinned === value
+  const canPin = !scopeEnvironmentId || (scope.available && selectedEnvironmentAvailable)
+  const pinAction = {
+    key: 'pin-settings-host',
+    label: isPinned
+      ? t('auto.components.settings.SettingsHostScopePicker.unpin', 'Unpin this host')
+      : t('auto.components.settings.SettingsHostScopePicker.pin', 'Pin this host for Settings'),
+    icon: isPinned ? <PinOff className="size-4" /> : <Pin className="size-4" />,
+    onSelect: () => {
+      const next = isPinned ? null : value
+      try {
+        savePinnedSettingsHost(next)
+        setPinned(next)
+      } catch {
+        toast.error(
+          t(
+            'auto.components.settings.SettingsHostScopePicker.pinFailed',
+            'Could not save the Settings host preference.'
+          )
+        )
+      }
+    }
+  }
   return (
     <div className="flex min-w-0 items-center text-settings-detail">
       <span className="sr-only">{label}</span>
@@ -79,16 +111,13 @@ export function SettingsHostScopePicker({
           'auto.components.settings.SettingsSearchableSelect.searchHosts',
           'Search hosts…'
         )}
-        onValueChange={(next) =>
-          onChoose(
-            next.startsWith(ENVIRONMENT_VALUE_PREFIX)
-              ? {
-                  kind: 'environment',
-                  environmentId: next.slice(ENVIRONMENT_VALUE_PREFIX.length)
-                }
-              : { kind: 'local' }
-          )
-        }
+        actions={canPin || isPinned ? [pinAction] : []}
+        onValueChange={(next) => {
+          const target = settingsHostFromValue(next)
+          if (target) {
+            onChoose(target)
+          }
+        }}
       />
     </div>
   )

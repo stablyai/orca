@@ -1,13 +1,17 @@
 import { useCallback, useState } from 'react'
 import type { SettingsNavigationTarget } from '@/components/settings/navigation/settings-navigation-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { readPinnedSettingsHost, settingsHostFromValue } from './settings-host-pin'
 
 /** A chat-scoped account view lasts only for this Settings visit. */
 export function useSettingsHostNavigation(target: SettingsNavigationTarget | null) {
   const [visit, setVisit] = useState<{
     choice: RuntimeClientTarget | null
     nativeAccounts: boolean
-  }>({ choice: null, nativeAccounts: false })
+  }>(() => ({
+    choice: settingsHostFromValue(readPinnedSettingsHost()),
+    nativeAccounts: false
+  }))
   const consumeSettingsNavigation = useCallback((next: SettingsNavigationTarget) => {
     setVisit((previous) => ({
       choice: next.hostScope ?? previous.choice,

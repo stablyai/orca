@@ -15939,6 +15939,9 @@
           "oauthInstructions": "Appuyez sur Entrée pour exécuter la commande de connexion, puis ouvrez l'URL d'autorisation affichée par ZCode. La connexion est enregistrée sur l'hôte d'exécution de ce terminal."
         },
         "SettingsHostScopePicker": {
+          "pin": "Épingler cet hôte pour les réglages",
+          "unpin": "Désépingler cet hôte",
+          "pinFailed": "Impossible d’enregistrer la préférence d’hôte pour les réglages.",
           "label": "Hôte",
           "unavailable": "{{value0}} (indisponible)",
           "loading": "Chargement des hôtes…",

@@ -15029,6 +15029,9 @@
           "confirm": "仍要迁移"
         },
         "SettingsHostScopePicker": {
+          "pin": "将此主机固定为设置的默认主机",
+          "unpin": "取消固定此主机",
+          "pinFailed": "无法保存设置页面的主机偏好。",
           "label": "主机",
           "unavailable": "{{value0}}（不可用）",
           "unavailableNotice": "此服务器已不再被保存，因此无法显示它的任何内容，请在设置顶部选择其他主机",

@@ -16161,6 +16161,9 @@
           "machinesDescription": "Wähle, welche Computer dich hier benachrichtigen dürfen. Jeder gekoppelte Server umfasst auch darüber geleitete Arbeit."
         },
         "SettingsHostScopePicker": {
+          "pin": "Diesen Host für Einstellungen anheften",
+          "unpin": "Diesen Host lösen",
+          "pinFailed": "Die Hostauswahl für die Einstellungen konnte nicht gespeichert werden.",
           "label": "Host",
           "unavailable": "{{value0}} (nicht verfügbar)",
           "unavailableNotice": "Dieser Server ist nicht mehr gespeichert, daher kann nichts für ihn angezeigt werden. Oben in den Einstellungen einen anderen Host auswählen.",
