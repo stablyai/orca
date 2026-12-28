@@ -13,9 +13,15 @@ import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 export const CHAT_WORKER_METHODS = {
   connect: 'chat.connect',
   send: 'chat.send',
+  edit: 'chat.edit',
+  remove: 'chat.remove',
   /** Also answers for a connect that failed or was given up: afterwards nothing of it is left. */
   close: 'chat.close'
 } as const
+
+/** The functions of a connection that a plugin may leave out. */
+export const CHAT_OPTIONAL_CALLS = ['edit', 'remove'] as const
+export type ChatOptionalCall = (typeof CHAT_OPTIONAL_CALLS)[number]
 
 /** worker → host: the plugin's `Chat`. Only `orca.chat` may send them, never `orca.host.call`. */
 export const CHAT_HOST_METHODS = {
@@ -158,6 +164,8 @@ const chatConnectedSchema = lazyZodSchema(() =>
   z.object({
     me: personSchema,
     server: id().optional(),
+    /** Which of `CHAT_OPTIONAL_CALLS` it has. */
+    can: z.array(z.string()).default([]),
     limits: z.object({
       text: z.object({
         max: z.number().int().positive(),
@@ -211,7 +219,12 @@ export type ChatOutgoing = {
   thread?: string
   replyTo?: string
   text: string
+  /** Changed and taken away later; posted without a sound. */
+  working?: true
 }
+
+/** Points at one post. */
+export type ChatMessageAt = { chat: string; thread?: string; message: string }
 
 export type ChatLogin = Record<string, string>
 
@@ -235,5 +248,9 @@ export const chatConnectParamsSchema = lazyZodSchema(() =>
 )
 export const chatSendParamsSchema = lazyZodSchema(() =>
   z.object({ connection: connectionId(), post: z.unknown() })
+)
+/** For each of `CHAT_OPTIONAL_CALLS`; the plugin gets `args` as they are. */
+export const chatOptionalCallParamsSchema = lazyZodSchema(() =>
+  z.object({ connection: connectionId(), args: z.array(z.unknown()) })
 )
 export const chatCloseParamsSchema = lazyZodSchema(() => z.object({ connection: connectionId() }))

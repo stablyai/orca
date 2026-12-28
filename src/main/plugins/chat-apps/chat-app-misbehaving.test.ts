@@ -84,7 +84,9 @@ class World {
       bot: () => undefined,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sending reads and deletes rows only.
       journal: async () => this.waiting.journal as never,
-      tellOwner: (notice) => this.told.push(notice)
+      tellOwner: (notice) => this.told.push(notice),
+      answered: () => undefined,
+      drained: async () => undefined
     })
     this.outboxClose = () => {
       outbox.close()

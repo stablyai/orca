@@ -55,6 +55,8 @@ function startOrca(max = 4_000) {
     bot: () => undefined,
     journal: async () => saved.journal,
     tellOwner: (notice) => told.push(notice),
+    answered: () => undefined,
+    drained: async () => undefined,
     now: () => clock
   })
   quit = () => {
@@ -64,8 +66,11 @@ function startOrca(max = 4_000) {
   outbox.connected(ACCOUNT, {
     me: { id: 'scout' },
     server: 'chat.example.com',
+    can: [],
     limits: { text: { max, countIn: 'characters' } },
     start: () => undefined,
+    edit: async () => ({ kind: 'unknown' }),
+    remove: async () => ({ kind: 'unknown' }),
     close: async () => undefined,
     send: async (message) => {
       asked.push(message)
@@ -127,7 +132,13 @@ it('asks a question once when nobody knows whether it arrived, and names it to t
   const { outbox } = startOrca()
   const state = { ready: async () => undefined, datesAll: () => true }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
-  const deps = { seam: () => seam, host: () => ({}), outbox, state } as never
+  const deps = {
+    seam: () => seam,
+    host: () => ({}),
+    outbox,
+    state,
+    working: { handle: () => undefined }
+  } as never
   const questions = new ChatAppQuestions(deps)
   questions.watch()
   await expect.poll(() => asked.length).toBe(1)

@@ -29,6 +29,7 @@ import {
 import type { ChatAppOutbox } from './chat-app-outbox'
 import type { ChatAppQuestions } from './chat-app-questions'
 import type { ChatAppStateStore } from './chat-app-state-store'
+import type { ChatAppWorkingPosts } from './chat-app-working-posts'
 
 /** Chats that start at the same time; each may have to start an agent. */
 const MOST_AT_ONCE = 8
@@ -56,6 +57,7 @@ export type ChatAppInboxDeps = {
   journal: () => Promise<DiscardableReplyJournal | null>
   outbox: ChatAppOutbox
   questions: ChatAppQuestions
+  working: ChatAppWorkingPosts
   now?: () => number
 }
 
@@ -203,18 +205,41 @@ export class ChatAppInbox {
     )
     const delivery = [chat.id, message.id].map(pluginIdPart).join('/')
     const mayAnswer = canActOnLocalConversation(bot, 'plugin', account.id, account.owner, sender.id)
-    const answered =
-      !seam.receipts.known(key, delivery) &&
-      (await this.deps.questions.answered(seam, key, delivery, input, message, mayAnswer))
-    if (!answered) {
-      await this.deliver(seam, key, bot.id, delivery, input)
-    }
+    await this.handOver(seam, { account, bot, message, mayAnswer, delivery, input }, key)
     if (isGroup && inChain) {
       this.hear(account.id, place, message)
     } else {
       this.recent.get(account.id)?.places.delete(place)
     }
     state.take(account.id, chat.id, message.id, inChain || known ? externalId : null, now())
+  }
+
+  /** To the question it answers, else to the chat. */
+  private async handOver(
+    seam: ExternalConversationSeam,
+    asked: Pick<Asked, 'account' | 'bot' | 'message'> & {
+      mayAnswer: boolean
+      delivery: string
+      input: ConnectorStartInput
+    },
+    key: { source: 'plugin'; externalId: string }
+  ): Promise<void> {
+    const { account, bot, message, mayAnswer, delivery, input } = asked
+    const { questions, working } = this.deps
+    const isNew = !seam.receipts.known(key, delivery)
+    if (isNew && (await questions.answered(seam, key, delivery, input, message, mayAnswer))) {
+      return
+    }
+    const taken = isNew
+      ? working.begin(account.id, key.externalId, delivery, message.id)
+      : undefined
+    try {
+      await this.deliver(seam, key, bot.id, delivery, input)
+      taken?.(true)
+    } catch (error) {
+      taken?.(false)
+      throw error
+    }
   }
 
   /** `known`: it goes on in a chain, or in a thread that the app opened for one. */
@@ -262,18 +287,20 @@ export class ChatAppInbox {
 
   /** The account is gone. */
   async forget(account: string): Promise<void> {
-    const { state, outbox, questions } = this.deps
+    const { state, outbox, questions, working } = this.deps
     await state.ready()
     state.forget(account)
     this.recent.delete(account)
     this.admission.clearAccount(account)
     questions.forget(account)
+    working.forget(account)
     await outbox.forget(account)
     await state.saved()
   }
 
   close(): void {
     this.deps.questions.close()
+    this.deps.working.forget()
     this.deps.outbox.close()
     this.deps.state.close()
   }

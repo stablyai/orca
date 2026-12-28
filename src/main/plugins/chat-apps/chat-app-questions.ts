@@ -19,6 +19,7 @@ import type { ConnectorStartInput } from '../../external-conversations/external-
 import { rewatchLocal } from '../../external-conversations/external-conversation-watch-audiences'
 import type { ChatAppOutbox } from './chat-app-outbox'
 import type { ChatAppStateStore } from './chat-app-state-store'
+import type { ChatAppWorkingPosts } from './chat-app-working-posts'
 
 /** A question that the assistant asked in the chat, as a post. */
 type Card = {
@@ -54,6 +55,7 @@ export class ChatAppQuestions {
       host: () => ExternalConversationHost
       outbox: ChatAppOutbox
       state: ChatAppStateStore
+      working: Pick<ChatAppWorkingPosts, 'handle'>
     }
   ) {}
 
@@ -64,6 +66,7 @@ export class ChatAppQuestions {
     if (seam) {
       this.unwatch = rewatchLocal(seam, this.deps.host(), this.unwatch, (event) => {
         if (event.kind !== 'snapshot' && event.conversation.source === 'plugin') {
+          this.deps.working.handle(event)
           void this.cards
             .handle(event, this.ops(event))
             .catch((error: unknown) => console.warn('[chat-apps] could not show a question', error))
