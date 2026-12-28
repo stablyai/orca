@@ -280,6 +280,12 @@ export function createAgentCompletionNotificationController({
     // Why: a same-end restatement refreshes the pending banner (reply text, verdict) but can omit
     // the agent; merge so the banner keeps a known agent and takes the newer content.
     const pending = state.pendingHookDonePayload
+    if (payload.mainAgent?.limitSwitchRegistered && !pending?.mainAgent?.limitSwitchRegistered) {
+      clearPendingHookDone()
+      if (identityScope.getLast()?.source === 'title') {
+        identityScope.deleteLast()
+      }
+    }
     const merged = carryHookAgent(pending, mergeSameHookEnd(pending, payload))
     state.pendingHookDoneTitle = merged.agentType ?? title
     state.pendingHookDonePayload = merged
