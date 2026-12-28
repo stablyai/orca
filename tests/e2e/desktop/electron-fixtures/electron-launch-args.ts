@@ -14,7 +14,7 @@ export function getOrcaElectronLaunchArgs(mainPath: string, headful: boolean): s
     const docklessDist = headful ? null : docklessElectronDist(appPath)
     if (docklessDist) {
       // Not executablePath: with it, Playwright skips the loader that holds app startup until it attaches.
-      process.env.ELECTRON_OVERRIDE_DIST_PATH ??= docklessDist
+      process.env.ELECTRON_OVERRIDE_DIST_PATH = docklessDist
     }
     // Crash tests must not block later launches on AppKit's saved-window recovery dialog.
     return [...keychainArgs, appPath, '-ApplePersistenceIgnoreState', 'YES']

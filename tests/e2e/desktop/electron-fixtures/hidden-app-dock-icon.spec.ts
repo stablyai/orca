@@ -3,7 +3,13 @@ import path from 'node:path'
 import { expect } from '@stablyai/playwright-test'
 import { test } from './orca-app'
 
-test.skip(process.platform !== 'darwin' || Boolean(process.env.CI), 'Local macOS runs only')
+test.skip(
+  process.platform !== 'darwin' ||
+    Boolean(process.env.CI) ||
+    process.env.ORCA_E2E_FOREGROUND === '1' ||
+    process.env.ORCA_E2E_FORCE_HEADFUL === '1',
+  'Hidden local macOS runs only'
+)
 test.use({ seedTestRepo: false })
 
 // A stock Electron.app makes the contributor's Dock add and drop an icon on every hidden launch.
