@@ -83,7 +83,8 @@ export function useMarkdownPreviewAnnotationRenderers({
 
       const getBlockText = (): string =>
         getMarkdownReviewHighlightedText(content, { startLine, lineNumber: range.endLine })
-      const blockText = commentsForBlock.length > 0 ? getBlockText() : undefined
+      const blockText =
+        annotationQuote?.isCut && commentsForBlock.length > 0 ? getBlockText() : undefined
 
       const handleSubmit = async (body: string): Promise<boolean> => {
         // A complete quote stays rendered text, which the rich editor needs to highlight the note.
