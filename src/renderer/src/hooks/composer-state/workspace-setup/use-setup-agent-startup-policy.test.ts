@@ -39,3 +39,38 @@ it('ends on the last pick when the choice is flipped faster than it saves', asyn
   expect(result.current.policy).toBe('wait-for-setup')
   vi.unstubAllGlobals()
 })
+
+it("never writes another project's value when a slow Create saves after a switch", async () => {
+  const update = vi.fn(() => new Promise<Repo>(() => {}))
+  vi.stubGlobal('api', { repos: { update } })
+  const base = { displayName: 'r', badgeColor: '#666', addedAt: 1 }
+  const quick: Repo = { ...base, id: 'quick', path: '/quick' }
+  const waiting: Repo = {
+    ...base,
+    id: 'waiting',
+    path: '/waiting',
+    hookSettings: {
+      mode: 'auto',
+      setupAgentStartupPolicy: 'wait-for-setup',
+      scripts: { setup: '', archive: '' }
+    }
+  }
+  useAppStore.setState({ repos: [quick, waiting] })
+  const { result, rerender } = renderHook(
+    ({ repo }) => useSetupAgentStartupPolicy({ repoId: repo.id, selectedRepo: repo }),
+    { initialProps: { repo: quick } }
+  )
+  const saveOfSlowCreate = result.current.savePolicy
+  rerender({ repo: waiting })
+
+  // The old code starts a write here and waits for it.
+  const saved = await Promise.race([
+    saveOfSlowCreate(),
+    vi.waitFor(() => expect(update).toHaveBeenCalled()).catch(() => undefined)
+  ])
+
+  expect(result.current.policy).toBe('wait-for-setup')
+  expect(update).not.toHaveBeenCalled()
+  expect(saved).toBe(true)
+  vi.unstubAllGlobals()
+})
