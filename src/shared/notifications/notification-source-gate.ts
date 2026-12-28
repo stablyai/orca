@@ -1,5 +1,6 @@
 import type { AgentStatusState } from '../agent-status/contracts/agent-status-types'
 import { isAgentNeedsInputAlert } from './mobile-push-alert'
+import { hookAsk } from './notification-burst-cooldown'
 import type { HostNotificationSettings, NotificationSettings } from './notification-settings-types'
 
 type SourceGateSettings = HostNotificationSettings
@@ -31,9 +32,9 @@ export function isNotificationSourceEnabled(
 export function mobileNotificationKind<Source extends string>(
   source: Source | 'user-attention',
   agentState: AgentStatusState | undefined
-): { source: Source | 'agent-task-complete'; agentState?: AgentStatusState } {
+): { source: Source | 'agent-task-complete'; agentState?: AgentStatusState; [hookAsk]?: true } {
   return source === 'user-attention'
-    ? { source: 'agent-task-complete', agentState: 'waiting' }
+    ? { source: 'agent-task-complete', agentState: 'waiting', [hookAsk]: true }
     : { source, ...(agentState ? { agentState } : {}) }
 }
 

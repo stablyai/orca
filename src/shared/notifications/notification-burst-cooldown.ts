@@ -47,12 +47,24 @@ export function reserveNotificationCooldown(
   return true
 }
 
-type PhoneAlert = { attentionKey?: string; paneKey?: string; source?: string; agentState?: string }
+/** Marks a hook's ask, which phones get as an agent's prompt, so neither holds the other back. JSON drops it. */
+export const hookAsk = Symbol('hookAsk')
+
+type PhoneAlert = {
+  attentionKey?: string
+  paneKey?: string
+  source?: string
+  agentState?: string
+  [hookAsk]?: true
+}
 
 export function phoneAlertPane(alert: PhoneAlert) {
   return alert.attentionKey || !alert.paneKey
     ? undefined
-    : { key: alert.paneKey, needsInput: isAgentNeedsInputAlert(alert.source, alert.agentState) }
+    : {
+        key: alert[hookAsk] ? notificationSlotKey(alert.paneKey, 'hook-ask') : alert.paneKey,
+        needsInput: isAgentNeedsInputAlert(alert.source, alert.agentState)
+      }
 }
 
 export function notificationSlotKey(scope: string, subject: string): string {

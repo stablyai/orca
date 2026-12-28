@@ -331,7 +331,8 @@ export class AgentStatusApplier {
     if (!identity.inheritedFromActivePane) {
       const isOtherPrompt = this.parts.promptSent.trackAccepted(effectivePayload, previous)
       const hearsPrompts = this.parts.promptSent.hearsPrompts(effectivePayload.paneKey)
-      if (submitsNextPrompt(effectivePayload, previous, origin, { hearsPrompts, isOtherPrompt })) {
+      // The hook as it came: a program's dialog kept open over it hides that it was a prompt.
+      if (submitsNextPrompt(latch.event, previous, origin, { hearsPrompts, isOtherPrompt })) {
         this.parts.facets.setUserAttention(effectivePayload.paneKey, null)
       }
     }

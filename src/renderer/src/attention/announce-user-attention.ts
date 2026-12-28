@@ -18,7 +18,12 @@ export function announceUserAttentionChange({
   current: UserAttention | undefined
   ownerWindowClosed?: true
 }): void {
+  const state = useAppStore.getState()
   if (current && current.at !== previous?.at) {
+    // One burst can bring an ask and take it back before this runs.
+    if (state.agentStatusByPaneKey.get(paneKey)?.userAttention?.at !== current.at) {
+      return
+    }
     dispatchTerminalNotification(worktreeId, {
       source: 'user-attention',
       paneKey,
@@ -26,7 +31,6 @@ export function announceUserAttentionChange({
       ownerWindowClosed
     })
   } else if (previous && !current) {
-    const state = useAppStore.getState()
     state.withdrawUserAttentionUnread(paneKey)
     // The ask kept its finished turn unread too.
     if (state.agentStatusByPaneKey.get(paneKey)?.state === 'done') {
