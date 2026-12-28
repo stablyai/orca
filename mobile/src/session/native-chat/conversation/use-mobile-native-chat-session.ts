@@ -64,6 +64,12 @@ const INITIAL_LIMIT = 40
 const PAGE = 60
 const MAX_MESSAGES = 2000
 
+// OpenCode rows carry their own page cursor, even when trimming drops the snapshot cursor.
+function openCodePageCursor(messages: readonly NativeChatMessage[]): number | null {
+  const offset = messages[0]?.transcriptOffset
+  return offset !== undefined && Number.isSafeInteger(offset) && offset >= 0 ? offset : null
+}
+
 type PageWindow = {
   firstId: string | undefined
   beforeOffset: number | null
@@ -365,12 +371,8 @@ export function useMobileNativeChatSession(args: {
           supersede()
           beforeOffsetRef.current = null
         }
-        // OpenCode rows carry their own page cursor, even after trimming drops the snapshot cursor.
         if (history && beforeOffsetRef.current === null && !applied.pending) {
-          const first = applied.messages[0]?.transcriptOffset
-          if (first !== undefined && Number.isSafeInteger(first) && first >= 0) {
-            beforeOffsetRef.current = first
-          }
+          beforeOffsetRef.current = openCodePageCursor(applied.messages)
         }
         readyRef.current = !applied.pending
         setRead({ client, identity, status: applied.pending ? 'awaiting-transcript' : 'ready' })
