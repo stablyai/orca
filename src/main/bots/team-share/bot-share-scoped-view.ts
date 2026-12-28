@@ -144,7 +144,16 @@ function sharedGoogleStatus(
   return { bot, view: (view) => (bot ? botShareGoogleStatus(view, bot) : view) }
 }
 
-function botShareStatus(status: RuntimeStatus): RuntimeStatus {
+/** Each must be passed on, even when the status lacks it: a teammate's Orca checks them. */
+type CheckedByTeammate =
+  | 'appVersion'
+  | 'capabilities'
+  | 'minCompatibleMobileVersion'
+  | 'minCompatibleRuntimeClientVersion'
+  | 'protocolVersion'
+  | 'runtimeProtocolVersion'
+
+function botShareStatus(status: RuntimeStatus): RuntimeStatus & Record<CheckedByTeammate, unknown> {
   return {
     runtimeId: status.runtimeId,
     rendererGraphEpoch: status.rendererGraphEpoch,

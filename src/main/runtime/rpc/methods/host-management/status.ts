@@ -54,7 +54,10 @@ export const STATUS_METHODS = [
       if (share) {
         const { appVersion } = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
         await ensureBundledMobileWebBundleCheckedAsync()
-        return share({ ...runtime.getStatus(), appVersion })
+        return share({ ...runtime.getStatus(), appVersion } satisfies AddedReplyField<
+          HostStatusReply,
+          'appVersion'
+        >)
       }
       // Bound friendly-name waiting below the CLI status timeout; slow lookup falls back to hostname, never host-down.
       // Hardware shares that bound; a slow first probe omits hostMachine until a later read.
@@ -93,7 +96,7 @@ export const STATUS_METHODS = [
               HostStatusReply,
               'remoteUpdateSupport'
             >))
-      }
+      } satisfies AddedReplyField<HostStatusReply, 'appVersion'>
     }
   })
 ]

@@ -21,8 +21,25 @@ type StatusHost = Pick<RuntimeHost, 'runtimeId' | 'store' | 'accounts'> & {
   readMachineName(): string
 }
 
+/** Optional to clients because older hosts lack them; this version always sends them. */
+type AlwaysSent =
+  | 'capabilities'
+  | 'desktopWindowStatus'
+  | 'floatingWorkspaceEnabled'
+  | 'hostPlatform'
+  | 'machineName'
+  | 'minCompatibleMobileVersion'
+  | 'minCompatibleRuntimeClientVersion'
+  | 'protocolVersion'
+  | 'runtimeProtocolVersion'
+  | 'terminalWindowsShell'
+  | 'worktreeCreateIdempotency'
+
 /** What this runtime tells clients about itself: its window, versions, capabilities and what is degraded. */
-export function readRuntimeStatus(host: StatusHost, deps: RuntimeHostDeps): RuntimeStatus {
+export function readRuntimeStatus(
+  host: StatusHost,
+  deps: RuntimeHostDeps
+): RuntimeStatus & AddedReplyField<RuntimeStatus, AlwaysSent> {
   const { service, inputs, window } = deps
   // Advertise screencast for renderer/offscreen backends; headless ownership prevents client-local fallback.
   const hasRenderer = window.hasAuthoritativeWindow()
