@@ -33,6 +33,7 @@ import {
   resolveWslDefaultDistro,
   UNRESOLVED_WSL_DEFAULT
 } from '../../../../wsl/discovery/wsl-default-distro'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 const CHAT_BACKEND_WAIT_MS = 1_500
 const LAUNCH_HOME_WAIT_MS = 1_000
@@ -126,6 +127,11 @@ async function agyLaunchUsesAdc(runtime: OrcaRuntimeService): Promise<boolean> {
   )
 }
 
+type Adds<Field extends keyof AntigravityAccountState> = AddedReplyField<
+  AntigravityAccountState,
+  Field
+>
+
 /** Adds whether new chats on this host run on agy, and so on the account these rows switch. */
 export async function withAntigravityChatBackend(
   runtime: OrcaRuntimeService,
@@ -138,7 +144,7 @@ export async function withAntigravityChatBackend(
     const resolved =
       trimmed || (await resolveWslDefaultDistro().catch(() => UNRESOLVED_WSL_DEFAULT))
     return typeof resolved === 'string' && resolved
-      ? { ...state, resolvedWslDistro: resolved }
+      ? ({ ...state, resolvedWslDistro: resolved } satisfies Adds<'resolvedWslDistro'>)
       : state
   }
   // Found as a launch finds it (PATH, then Google's install folders), on the host, not in WSL.
@@ -148,7 +154,9 @@ export async function withAntigravityChatBackend(
     null
   )
   const installed =
-    input && !input.commandResolutionError ? { agyInstalled: isAbsolute(input.command) } : {}
+    input && !input.commandResolutionError
+      ? ({ agyInstalled: isAbsolute(input.command) } satisfies Adds<'agyInstalled'>)
+      : {}
   // A cold agy check takes seconds; the rows don't wait for it, and a later refresh shows it.
   const [route, adc] = await Promise.all([
     withTimeout(
@@ -172,7 +180,9 @@ export async function withAntigravityChatBackend(
   if (!stillCurrent) {
     return state
   }
-  const withAdc: AntigravityAccountState = adc ? { ...state, agyAdcAuth: true } : state
+  const withAdc: AntigravityAccountState = adc
+    ? ({ ...state, agyAdcAuth: true } satisfies Adds<'agyAdcAuth'>)
+    : state
   if (route === null) {
     return { ...withAdc, ...installed }
   }
@@ -183,9 +193,9 @@ export async function withAntigravityChatBackend(
     ...installed,
     chatUsesAgy: agy === 'signedIn',
     chatAgySignedOut: agy === 'signedOut',
-    ...(route.orcaHome ? { chatKeyOnAgy: true } : {}),
-    ...(version ? { chatAgyVersion: version } : {})
-  }
+    ...(route.orcaHome ? ({ chatKeyOnAgy: true } satisfies Adds<'chatKeyOnAgy'>) : {}),
+    ...(version ? ({ chatAgyVersion: version } satisfies Adds<'chatAgyVersion'>) : {})
+  } satisfies Adds<'chatUsesAgy' | 'chatAgySignedOut'>
 }
 
 /** A running `agy acp` may keep the login it started with, so idle chats on agy stop and resume on
