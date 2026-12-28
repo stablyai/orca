@@ -17,7 +17,7 @@ export type PtyPreconnectInputEntry = {
 /** Lets the caller of an acknowledged write give it up; a held or journaled copy is then never sent. */
 export type AcceptedInputOptions = {
   signal?: AbortSignal
-  /** Give it up, too, when the pane's terminal is woken as another one. */
+  /** Give it up, too, when the pane's terminal is woken as another one or the user types behind it. */
   sameTerminalOnly?: boolean
 }
 
@@ -59,7 +59,7 @@ export type PtyPreconnectInputBuffer = {
     options?: AcceptedInputOptions
   ) => Promise<boolean>
   flush: (writer: PreconnectInputWriter) => Promise<void>
-  /** The rest now goes to another terminal. */
+  /** The rest now goes to another terminal, or the user is typing behind it. */
   withdrawSameTerminalOnly: () => void
   clear: () => void
 }

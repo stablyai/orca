@@ -329,7 +329,26 @@ describe('remote pane input across a silent outage', () => {
     expect(host.shell).toBe('/drops/a.txt /drops/b.txt ')
   })
 
-  it('never holds a drop without an upload, which could run behind later typing', async () => {
+  it('withdraws a dropped path held for a reconnect once the user types', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const { transport } = await connectPane({ inputAck: 1 })
+    const uploadEnded = dropOnto(transport)
+    subscriptionCallbacks?.onClose?.()
+    const written = uploadEnded()
+    await vi.advanceTimersByTimeAsync(3_000)
+    transport.sendInput('ls\r', 'driving')
+    const host = installInputHost()
+    attachStream(latestSubscribePayload().streamId, { inputAck: 1 })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(host.shell).toBe('ls\r')
+    await expect(written).resolves.toMatchObject({
+      writtenIndices: [],
+      failureReason: 'target-stale'
+    })
+  })
+
+  it('never holds a drop without an upload, which has no Copy paths fallback', async () => {
     const { transport } = await connectPane({ inputAck: 1 })
     const drop = dropOnto(transport, false)
     subscriptionCallbacks?.onClose?.()

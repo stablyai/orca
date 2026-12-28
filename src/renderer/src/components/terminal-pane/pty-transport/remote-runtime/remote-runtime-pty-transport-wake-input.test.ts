@@ -299,7 +299,8 @@ describe('a server pane against a host that sleeps it', () => {
   it('withdraws a dropped path when the terminal wakes as another one, but keeps the typing', async () => {
     const transport = await mountedPaneWhoseTerminalSlept()
     const release = fake.gateUserActivations()
-    type(transport, 'echo A')
+    // All before the drop: typing after it would withdraw it without the wake.
+    type(transport, 'echo A B\r')
     const pane = { id: 1, leafId: 'pane:1' }
     const written = writeTerminalDropPathsToCapturedTarget({
       dropTarget: captureTerminalDropTarget(pane, transport),
@@ -310,7 +311,6 @@ describe('a server pane against a host that sleeps it', () => {
       targetShell: 'posix',
       waitsForReconnect: true
     })
-    type(transport, ' B\r')
     release()
     expect(await advanceUntil(() => showsTerminal(transport, 'terminal-2'))).toBe(true)
     await expect(written).resolves.toMatchObject({

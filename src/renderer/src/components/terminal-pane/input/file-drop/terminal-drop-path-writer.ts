@@ -74,7 +74,7 @@ export async function writeTerminalDropPathsToCapturedTarget({
   paths: readonly string[]
   targetShell: TerminalTargetShell
   operationTimeoutMs?: number
-  /** Uploads only: any other drop held for a reconnect could run behind later typing. */
+  /** Uploads only: no other drop offers Copy paths when its held path is withdrawn. */
   waitsForReconnect?: boolean
   /** Read before every path: a reconnect can hold one long enough for typing to follow it. */
   hasTypedDraft?: () => boolean
