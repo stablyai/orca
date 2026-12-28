@@ -7,6 +7,9 @@ export type LinkedPromptSource = {
   kind: SmartWorkspaceNameSelection['kind']
 }
 
+// CJK text has no space before the #; after any other word it is part of it, as in `C#`.
+const TYPED_SOURCE =
+  /(?:^|[\s\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\uFF01-\uFF60“”‘’…—])#([^\s#]{0,80})$/u
 const SOURCE_TOKEN = /^(?:[#!]\d+|[A-Z][A-Z\d]*-\d+)(?=\s|$)/
 
 type LinkedWorkItemIdentifiers = {
@@ -54,6 +57,6 @@ export function typedSourceQuery(
   at = text.length
 ): { from: number; query: string } | null {
   // Include the preceding boundary so slicing never makes an embedded # look standalone.
-  const match = /(?:^|\s)#([^\s#]{0,80})$/.exec(text.slice(Math.max(0, at - 82), at))
+  const match = TYPED_SOURCE.exec(text.slice(Math.max(0, at - 82), at))
   return match ? { from: at - match[1].length - 1, query: match[1] } : null
 }
