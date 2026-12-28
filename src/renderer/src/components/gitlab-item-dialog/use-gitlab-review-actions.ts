@@ -60,9 +60,7 @@ export function useGitLabReviewActions(
         setReviewerOptions(dedupeGitLabUsers(users))
       }
     } catch {
-      if (ownsResult()) {
-        setReviewerOptions([])
-      }
+      // Options stay unset so the next click asks again.
     } finally {
       if (mountedRef.current) {
         setReviewerOptionsLoading(false)

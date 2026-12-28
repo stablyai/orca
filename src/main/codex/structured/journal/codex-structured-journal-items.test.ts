@@ -1,4 +1,23 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  createAgentSessionTextAppendReader,
+  sendingTextAppends
+} from '#shared/agent-session/view/live-read/agent-session-text-append'
+import Database from '../../../sqlite/sync-database'
+import { openJournalDomainDatabase } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
+import { setJournalTextTailWrites } from '../../../native-chat/agent-session-journal/text-tail/journal-text-tail-writes'
+import { createProviderTimelineAssembler } from '../../../native-chat/agent-session-timeline/provider-timeline-assembler'
+import { readJournalDomainClientForms } from '../../../native-chat/agent-session-journal/items/journal-domain-item-presentation'
+import {
+  message,
+  messageFixture,
+  target
+} from '../../../native-chat/agent-session-journal/writing/journal-sql-message.test-fixture'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 
@@ -180,6 +199,117 @@ it('discards a draft a silent retry supersedes, but never across a steer or for 
   ])
 })
 
+it('keeps the end of a reply whose last text adds nothing, on the wire and in a reopened journal', async () => {
+  const words = 'All tests pass.'
+  const growing = {
+    kind: 'message',
+    role: 'assistant',
+    blocks: [{ type: 'text', text: words }]
+  }
+  const ended = { ...growing, state: 'completed', completedAt: 5_000 }
+  // Codex can send a reply's start and its pieces, only its pieces, or all its words on its start.
+  const replyBodies = (startText: string | null, pieces: boolean): AgentJournalMessageItem[] => {
+    const bodies: AgentJournalMessageItem[] = []
+    const translator = createCodexJournalTranslator({
+      sink: {
+        appendItem: (_identity, body) => body.kind === 'message' && bodies.push(body),
+        appendTombstone: () => {},
+        publish: () => {}
+      }
+    })
+    const send = (method: string, params: Record<string, unknown>): void => {
+      translator.handle({
+        type: 'notification',
+        sessionId: 's',
+        threadId: 't',
+        method,
+        params: { threadId: 't', turnId: 'turn-1', ...params },
+        observedAt: 5_000
+      })
+    }
+    const item = { type: 'agentMessage', id: 'msg', text: '' }
+    send('turn/started', { turn: { id: 'turn-1' } })
+    if (startText !== null) {
+      send('item/started', { item: { ...item, text: startText } })
+    }
+    if (pieces) {
+      send('item/agentMessage/delta', { itemId: 'msg', delta: words })
+    }
+    translator.flush()
+    send('item/completed', { item })
+    return bodies.slice(-2)
+  }
+  const bodies = replyBodies('', true)
+  expect(bodies).toEqual([growing, ended])
+  expect(replyBodies(null, true)).toEqual([growing, ended])
+  expect(replyBodies(words, false)).toEqual([growing, ended])
+
+  const read = createAgentSessionTextAppendReader({})
+  const wire = sendingTextAppends((event: AgentSessionSubscribeEvent) => read(event), {})
+  const received = bodies.map((body, index) =>
+    wire({
+      type: 'batch',
+      sessionId: 's',
+      batch: {
+        cursor: { epoch: 'e', sequence: 1 + index },
+        items: [{ itemId: 'msg', sequence: 1, observedAt: 1, revision: 1 + index, body }],
+        removedItemIds: [],
+        submissions: []
+      }
+    })
+  )
+  expect(received.at(-1)).toMatchObject({ batch: { items: [{ body: ended }] } })
+
+  // With tail writes off, a stream's words can all be saved before its end is known.
+  const streamed: AgentJournalMessageItem[] = []
+  const dir = mkdtempSync(join(tmpdir(), 'reply-end-'))
+  setJournalTextTailWrites(false)
+  try {
+    const timeline = createProviderTimelineAssembler({
+      sink: {
+        tryAppendTransition: ({ steps, onResolved }) => {
+          for (const step of steps) {
+            if (step.kind === 'item' && step.resolution.kind === 'text-snapshot') {
+              const { body } = step.resolution
+              if (body.kind === 'message') {
+                streamed.push(body)
+              }
+            }
+          }
+          onResolved?.(steps.map(() => ({ kind: 'committed', wrote: true })))
+          return { accepted: true }
+        }
+      },
+      sessionId: 's',
+      agent: 'pi',
+      generation: 'g',
+      namespace: 'n',
+      schedule: () => () => {}
+    })
+    const text = { channel: 'assistant', text: 'All tests pass.' } as const
+    timeline.apply({ type: 'text.delta', item: { id: 'msg' }, ...text })
+    timeline.apply({ type: 'text.close', item: { id: 'msg' } })
+    const streamedEnd = { ...ended, completedAt: expect.any(Number) }
+    expect(streamed).toEqual([growing, streamedEnd])
+
+    const db = new Database(join(dir, 'journal.db'))
+    const { commit } = messageFixture(db)
+    for (const [id, saves] of Object.entries({ codex: bodies, streamed })) {
+      for (const body of saves) {
+        await commit({ ...message('All tests pass.', id), body })
+      }
+    }
+    db.close()
+    const reopened = openJournalDomainDatabase(join(dir, 'journal.db')).db
+    const saved = readJournalDomainClientForms(reopened, target, ['orca:codex', 'orca:streamed'])
+    expect([...saved.values()].map(({ item }) => item.body)).toEqual([ended, streamedEnd])
+    reopened.close()
+  } finally {
+    setJournalTextTailWrites(true)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 it('says the context is full only once compacting has failed too', () => {
   const { send, rows } = textTurnRecorder()
   const contextCompaction = (id: string) => ({ item: { type: 'contextCompaction', id } })
@@ -279,3 +409,40 @@ it('tells only people with their own Codex to update, and only when the version 
     expect(JSON.stringify(other)).not.toContain('cliTooOld')
   }
 })
+
+it.each(['on its start', 'in a piece without a start'])(
+  'saves the end of a thought whose words came %s',
+  (words) => {
+    const bodies: unknown[] = []
+    const translator = createCodexJournalTranslator({
+      sink: {
+        appendItem: (_identity, body) => body.kind === 'message' && bodies.push(body),
+        appendTombstone: () => {},
+        publish: () => {}
+      }
+    })
+    const item = { type: 'reasoning', id: 'r', summary: ['checking'], content: [] }
+    const send = (method: string, params: Record<string, unknown>, observedAt: number): void => {
+      translator.handle({
+        type: 'notification',
+        sessionId: 's',
+        threadId: 't',
+        method,
+        params: { threadId: 't', turnId: 'turn-1', ...params },
+        observedAt
+      })
+    }
+    send('turn/started', { turn: { id: 'turn-1' } }, 500)
+    if (words === 'on its start') {
+      send('item/started', { item }, 1_000)
+    } else {
+      send('item/reasoning/summaryTextDelta', { itemId: 'r', delta: 'checking' }, 1_000)
+    }
+    send('item/completed', { item }, 6_000)
+    expect(bodies.at(-1)).toMatchObject({
+      role: 'reasoning',
+      state: 'completed',
+      completedAt: 6_000
+    })
+  }
+)

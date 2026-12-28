@@ -15,7 +15,7 @@ import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { peekSettledHostList } from '../../host-catalog/host-list-load-sharing'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import type { HostCatalogEntry } from '../../host-catalog/host-profile'
+import type { HomeComputer } from '../../account/computers/account-computers'
 import { MobileHomeAppUpdateCard } from '../MobileHomeAppUpdateCard'
 import { MobileHomeEmptyState } from '../MobileHomeEmptyState'
 import { MobileHomeHostList } from '../MobileHomeHostList'
@@ -33,6 +33,7 @@ import {
 } from '../feed-preview-layout'
 import { HOME_EASE_OUT } from './home-tabs'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
+import { useOrderHold } from './use-list-order-hold'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { FeedSearch, type FeedSearchProps } from '../search/FeedSearch'
 
@@ -43,9 +44,9 @@ export function MobileHomeFeedTab(
     onSeeAllAgents: () => void
     onSeeAllBots: () => void
     onSeeAllAsks: () => void
-    onOpenHost: (host: HostCatalogEntry) => void
-    onOpenHostActions: (host: HostCatalogEntry) => void
-    onRemoveHost: (host: HostCatalogEntry) => void
+    onOpenHost: (host: HomeComputer) => void
+    onOpenHostActions: (host: HomeComputer) => void
+    onRemoveHost: (host: HomeComputer) => void
     onPairDesktop: () => void
     onPastePairingCode: (code: string) => void
     onOpenSettings: () => void
@@ -121,10 +122,12 @@ export function MobileHomeFeedTab(
   )
   // An unpaired phone never flashes placeholders: they wait for a computer the phone last knew.
   const expectedComputers = peekedComputers ?? preview.computerCount ?? 0
-  if (!catalogIn && expectedComputers === 0) {
+  const hasComputers = catalogIn ? data.hostCatalog.length > 0 : expectedComputers > 0
+  const orderHold = useOrderHold(props.active && hasComputers, tabTitle.scrollProps.onScroll)
+  if (!catalogIn && !hasComputers) {
     return header
   }
-  if (catalogIn && data.hostCatalog.length === 0) {
+  if (!hasComputers) {
     return (
       <>
         {header}
@@ -150,6 +153,7 @@ export function MobileHomeFeedTab(
       <FeedSearch {...props}>
         <ScrollAnimated.ScrollView
           {...tabTitle.scrollProps}
+          {...orderHold.scrollProps}
           contentContainerStyle={[
             { paddingBottom: props.bottomInset + props.barHeight },
             isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
@@ -169,6 +173,8 @@ export function MobileHomeFeedTab(
             </FeedSection>
             <FeedSection hold={!botsDone} bleed>
               <MobileHomeBotStrip
+                active={props.active}
+                holdOrder={orderHold.holding}
                 rows={faces}
                 placeholders={botPlaceholders}
                 placeholdersHidden={!revealed}
@@ -199,6 +205,7 @@ export function MobileHomeFeedTab(
                 now={data.agentList.now}
                 onSeeAllAsks={props.onSeeAllAsks}
                 bots={data.bots.rows}
+                holdOrder={orderHold.holding}
               />
             </FeedSection>
             <FeedSection bleed>
