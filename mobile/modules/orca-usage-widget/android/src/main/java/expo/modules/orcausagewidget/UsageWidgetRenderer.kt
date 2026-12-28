@@ -15,7 +15,7 @@ import android.widget.RemoteViews
 import kotlin.math.ceil
 
 // The Usage tab, as the iOS widget links it; the app adds &host= handling (MobileHomeScreen).
-private const val USAGE_LINK = "orca:///?tab=usage"
+internal const val USAGE_LINK = "orca:///?tab=usage"
 
 // AgentIcons.tsx marks as vectors; other providers use the app's bundled favicons, the rest a letter tile.
 private val PROVIDER_ICONS =
