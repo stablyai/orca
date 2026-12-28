@@ -4,9 +4,9 @@ import type {
 } from '../../agent-session/journal/agent-session-journal-types'
 import {
   ANSI_INTRODUCER_PATTERN,
-  CSI_SEQUENCE_PATTERN,
-  ESCAPE_SEQUENCE_PATTERN
+  stripAnsiEscapeSequences
 } from '../../terminal/protocol/escape/ansi-escape-sequences'
+import { extractPartialEscapeTail } from '../../terminal/protocol/escape/terminal-partial-escape-tail'
 import { formatBytes } from '../../text/format-bytes'
 import type { NativeChatToolResultBlock } from '../native-chat-types'
 import { MAX_TOOL_DETAIL_LENGTH } from './native-chat-tool-summary'
@@ -70,11 +70,14 @@ function withoutRedrawnFrames(output: string): string {
   })
 }
 
-/** CSI and short escapes only: an output cap can cut an OSC/DCS string, which would then hide text up to a later terminator. */
+/** Strip complete escapes while preserving a trailing OSC/DCS sequence that an output cap cut. */
 function withoutEscapes(output: string): string {
-  return ANSI_INTRODUCER_PATTERN.test(output)
-    ? output.replace(CSI_SEQUENCE_PATTERN, '').replace(ESCAPE_SEQUENCE_PATTERN, '')
-    : output
+  if (!ANSI_INTRODUCER_PATTERN.test(output)) {
+    return output
+  }
+  const partial = extractPartialEscapeTail(output)
+  const complete = partial ? output.slice(0, -partial.length) : output
+  return `${stripAnsiEscapeSequences(complete)}${partial}`
 }
 
 export function nativeChatToolOutputText(output: string): string {
