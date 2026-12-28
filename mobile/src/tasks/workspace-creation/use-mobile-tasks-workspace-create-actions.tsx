@@ -57,7 +57,6 @@ export function useMobileTasksWorkspaceCreateActions(
     setCreatingKey,
     setError,
     setOrcaYamlTrustPrompt,
-    setProjectRowItem,
     setRuntimeTaskSettings,
     setSetupPrompt,
     setWorkspaceRepoPickerItem,
@@ -260,9 +259,8 @@ export function useMobileTasksWorkspaceCreateActions(
           )
         }
         triggerSuccess()
-        // Drawers are drawn above every screen, so none may stay open over the new session.
         setActionItem(null)
-        setProjectRowItem(null)
+        // This list is drawn above every screen, so it would cover the new session.
         setWorkspaceRepoPickerItem(null)
         updateForm({ target: null })
         setSetupPrompt(null)

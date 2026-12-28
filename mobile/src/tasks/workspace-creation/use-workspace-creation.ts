@@ -21,7 +21,6 @@ export type WorkspaceCreationScreen = Pick<
   | 'runtimeTaskSettings'
   | 'setActionItem'
   | 'setError'
-  | 'setProjectRowItem'
   | 'setRuntimeTaskSettings'
   | 'taskStateHydrated'
   | 'tasksSupported'
