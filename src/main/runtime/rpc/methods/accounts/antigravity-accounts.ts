@@ -269,27 +269,41 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: paramsSchema.AntigravityChatMethodParams,
     handler: async ({ method }, { runtime }): Promise<paramsSchema.AntigravityChatMethodState> => {
-      const detected = await detectChatAuth(runtime, method === 'gemini-api-key')
       const store = runtime.requireStore()
       const current = chatAuth.readAntigravityChatAuthConfig(store)
-      // Leave Enterprise and Agent Platform configurations under desktop control.
+      // Reject desktop-only configurations before any request can prompt the keychain.
       if (current?.method !== 'oauth-personal' && current?.method !== 'gemini-api-key') {
         return null
       }
+      const keyMode = method === 'gemini-api-key'
+      const keyRevision = chatRoute.antigravityAgyOrcaHomeRevision()
+      const detected = await detectChatAuth(runtime, keyMode)
       const gateway = detected.gateway?.available === true
       const google = gateway || detected.googleSignIn.personal
       const apiKey = detected.apiKey.available
-      if (method && !(method === 'oauth-personal' ? google : apiKey)) {
-        throw new Error('This sign-in method is unavailable on the host.')
+      const latest = chatAuth.readAntigravityChatAuthConfig(store)
+      if (latest?.method !== current.method) {
+        throw new Error('Antigravity sign-in changed. Try again.')
       }
-      if (method && method !== current.method) {
-        await chatAuth.applyAntigravityChatAuthConfig(
-          store,
-          { ...current, method },
-          releaseIdleAuthChats
-        )
+      const state = { method: current.method, google, apiKey, gateway }
+      if (!method || method === current.method || !(keyMode ? apiKey : google)) {
+        return state
       }
-      return { method: method ?? current.method, google, apiKey, gateway }
+      await chatAuth.applyAntigravityChatAuthConfig(
+        store,
+        { ...latest, method },
+        releaseIdleAuthChats,
+        () => {
+          // Desktop key changes can finish while the launch gate drains pending starts.
+          if (
+            (keyMode && keyRevision !== chatRoute.antigravityAgyOrcaHomeRevision()) ||
+            chatAuth.readAntigravityChatAuthConfig(store)?.method !== current.method
+          ) {
+            throw new Error('Antigravity sign-in changed. Try again.')
+          }
+        }
+      )
+      return { ...state, method }
     }
   }),
   defineMethod({

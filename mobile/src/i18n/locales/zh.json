@@ -831,7 +831,7 @@
       "xhighShort": "XHigh"
     },
     "sessionOptionPickers": {
-      "notDetected": "此主机上未检测到",
+      "methodUnavailable": "此主机上不可用",
       "signInScope": "此主机上所有 Antigravity 聊天的登录方式",
       "retrySignInMethod": "无法确认登录方式。点按以重试。",
       "gateway": "已配置的网关",

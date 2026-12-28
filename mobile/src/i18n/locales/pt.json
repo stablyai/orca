@@ -905,7 +905,7 @@
       "ultracode": "Ultracode"
     },
     "sessionOptionPickers": {
-      "notDetected": "Não detectado neste host",
+      "methodUnavailable": "Indisponível neste host",
       "signInScope": "Login de todos os chats do Antigravity neste host",
       "retrySignInMethod": "Não foi possível confirmar o método de login. Toque para tentar novamente.",
       "gateway": "Gateway configurado",

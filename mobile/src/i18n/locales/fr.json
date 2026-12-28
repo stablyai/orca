@@ -913,7 +913,7 @@
       "xhighShort": "Extra"
     },
     "sessionOptionPickers": {
-      "notDetected": "Non détecté sur cet hôte",
+      "methodUnavailable": "Indisponible sur cet hôte",
       "signInScope": "Connexion à tous les chats Antigravity de cet hôte",
       "retrySignInMethod": "Impossible de confirmer le mode de connexion. Appuyez pour réessayer.",
       "gateway": "Passerelle configurée",

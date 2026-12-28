@@ -901,7 +901,7 @@
       "xhighShort": "超高"
     },
     "sessionOptionPickers": {
-      "notDetected": "このホストでは未検出",
+      "methodUnavailable": "このホストでは利用できません",
       "signInScope": "このホストの全 Antigravity チャットのログイン方法",
       "retrySignInMethod": "ログイン方法を確認できませんでした。タップして再試行してください。",
       "gateway": "設定済みのゲートウェイ",

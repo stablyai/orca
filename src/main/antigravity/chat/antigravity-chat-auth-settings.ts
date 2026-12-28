@@ -27,7 +27,8 @@ export function readAntigravityChatAuthConfig(store: AuthStore): AntigravityChat
 export function applyAntigravityChatAuthConfig(
   store: AuthStore,
   value: unknown,
-  releaseIdleChats: () => Promise<void>
+  releaseIdleChats: () => Promise<void>,
+  beforeCommit?: () => void
 ): Promise<AntigravityChatAuthConfig> {
   const next = { ...resolveAntigravityChatAuthConfig(value) }
   const read = ANTIGRAVITY_LAUNCH_GATE.enter(undefined)
@@ -56,6 +57,7 @@ export function applyAntigravityChatAuthConfig(
   return ANTIGRAVITY_LAUNCH_GATE.run(
     releaseIdleChats,
     () => {
+      beforeCommit?.()
       const previous = store.getSettings().antigravityChatAuth
       return publishAntigravityChatAuth(next, async () => {
         try {

@@ -896,7 +896,7 @@
       "signInForModels": "Inicia sesión para ver los modelos que puedes usar."
     },
     "sessionOptionPickers": {
-      "notDetected": "No se detectó en este equipo",
+      "methodUnavailable": "No disponible en este equipo",
       "signInScope": "Acceso a todos los chats de Antigravity en este equipo",
       "retrySignInMethod": "No se pudo confirmar el método de inicio de sesión. Toca para reintentar.",
       "gateway": "Puerta de enlace configurada",

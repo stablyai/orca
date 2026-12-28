@@ -1258,7 +1258,7 @@
       "signInForModels": "사용할 수 있는 모델을 보려면 로그인하세요."
     },
     "sessionOptionPickers": {
-      "notDetected": "이 호스트에서 감지되지 않음",
+      "methodUnavailable": "이 호스트에서 사용할 수 없음",
       "signInScope": "이 호스트의 모든 Antigravity 채팅 로그인 방식",
       "retrySignInMethod": "로그인 방식을 확인하지 못했습니다. 탭하여 다시 시도하세요.",
       "gateway": "설정된 게이트웨이",

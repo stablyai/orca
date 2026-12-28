@@ -902,7 +902,7 @@
       "xhighShort": "Sehr hoch"
     },
     "sessionOptionPickers": {
-      "notDetected": "Auf diesem Host nicht erkannt",
+      "methodUnavailable": "Auf diesem Host nicht verfügbar",
       "signInScope": "Anmeldung für alle Antigravity-Chats auf diesem Host",
       "retrySignInMethod": "Anmeldemethode konnte nicht bestätigt werden. Zum Wiederholen tippen.",
       "gateway": "Konfiguriertes Gateway",

@@ -51,7 +51,7 @@ export function MobileAntigravityChatMethod({
   const [result, setResult] = useState<{
     client: RpcClient
     state: AntigravityChatMethodState
-    failed: boolean
+    error: string | null
   } | null>(null)
   const [pending, setPending] = useState(false)
   const active = useRef<Request | null>(null)
@@ -64,12 +64,20 @@ export function MobileAntigravityChatMethod({
       active.current = task
       setPending(true)
       const next = await task.then(
-        (state) => ({ client, state, failed: false }),
-        () => ({ client, state: null, failed: true })
+        (state) => ({ client, state, error: null }),
+        (cause: unknown) => ({
+          client,
+          state: null,
+          error: cause instanceof Error ? cause.message : ''
+        })
       )
       if (active.current === task) {
         active.current = null
-        setResult(next)
+        setResult((previous) =>
+          next.error !== null && previous?.client === client
+            ? { ...next, state: previous.state }
+            : next
+        )
         setPending(false)
       }
     },
@@ -84,12 +92,13 @@ export function MobileAntigravityChatMethod({
   }, [request])
 
   const state = result?.client === client ? result.state : null
-  const failed = result?.client === client && result.failed
+  const error = result?.client === client ? result.error : null
+  const failed = error !== null
   if (!state && !failed) {
     return null
   }
 
-  const unavailable = t('chat.sessionOptionPickers.notDetected', 'Not detected on this host')
+  const unavailable = t('chat.sessionOptionPickers.methodUnavailable', 'Unavailable on this host')
   return (
     <>
       <SectionHeader
@@ -110,6 +119,7 @@ export function MobileAntigravityChatMethod({
               'chat.sessionOptionPickers.retrySignInMethod',
               'Couldn’t confirm sign-in method. Tap to retry.'
             )}
+            subtitle={error || undefined}
             wrapTitle
             disabled={pending}
             onPress={() => void request()}
@@ -124,7 +134,7 @@ export function MobileAntigravityChatMethod({
             }
             subtitle={state.google ? undefined : unavailable}
             selected={state.method === 'oauth-personal'}
-            disabled={disabled || pending || !state.google}
+            disabled={disabled || pending || failed || !state.google}
             onPress={() => {
               if (state.method !== 'oauth-personal') {
                 void request('oauth-personal')
@@ -137,7 +147,7 @@ export function MobileAntigravityChatMethod({
             title={t('chat.sessionOptionPickers.geminiApiKey', 'Gemini API key')}
             subtitle={state.apiKey ? undefined : unavailable}
             selected={state.method === 'gemini-api-key'}
-            disabled={disabled || pending || !state.apiKey}
+            disabled={disabled || pending || failed || !state.apiKey}
             onPress={() => {
               if (state.method !== 'gemini-api-key') {
                 void request('gemini-api-key')

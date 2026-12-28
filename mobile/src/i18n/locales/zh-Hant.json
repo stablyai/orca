@@ -831,7 +831,7 @@
       "xhighShort": "XHigh"
     },
     "sessionOptionPickers": {
-      "notDetected": "在此主機上未偵測到",
+      "methodUnavailable": "此主機上無法使用",
       "signInScope": "此主機上所有 Antigravity 聊天的登入方式",
       "retrySignInMethod": "無法確認登入方式。點一下即可重試。",
       "gateway": "已設定的閘道",

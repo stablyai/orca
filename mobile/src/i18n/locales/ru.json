@@ -828,7 +828,7 @@
       "signInForModels": "Войдите, чтобы увидеть доступные вам модели."
     },
     "sessionOptionPickers": {
-      "notDetected": "Не обнаружено на этом хосте",
+      "methodUnavailable": "Недоступно на этом хосте",
       "signInScope": "Вход для всех чатов Antigravity на этом хосте",
       "retrySignInMethod": "Не удалось подтвердить способ входа. Нажмите, чтобы повторить.",
       "gateway": "Настроенный шлюз",

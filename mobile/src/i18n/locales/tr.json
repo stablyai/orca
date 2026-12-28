@@ -850,7 +850,7 @@
       "signInForModels": "Kullanabileceğiniz modelleri görmek için oturum açın."
     },
     "sessionOptionPickers": {
-      "notDetected": "Bu ana bilgisayarda algılanmadı",
+      "methodUnavailable": "Bu bilgisayarda kullanılamıyor",
       "signInScope": "Bu bilgisayardaki tüm Antigravity sohbetleri için giriş",
       "retrySignInMethod": "Giriş yöntemi doğrulanamadı. Tekrar denemek için dokunun.",
       "gateway": "Yapılandırılmış ağ geçidi",
