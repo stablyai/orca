@@ -1,4 +1,5 @@
 import {
+  BRACKETED_PASTE_END,
   normalizeTerminalPasteLineEndings,
   wrapTerminalBracketedPasteText
 } from '#shared/terminal/input/terminal-bracketed-paste-text'
@@ -21,6 +22,8 @@ type HeldInput = {
   paste?: { forceMarkers: boolean; needsShell: boolean }
   /** Part of a large paste, sent with backpressure as at a ready prompt. */
   isChunk?: true
+  /** Cut before this write, the paste still needs its end marker. */
+  isInsideMarkers?: boolean
 }
 
 export type EarlyPasteQueue = {
@@ -44,13 +47,25 @@ function toWrites(input: HeldInput, markers: boolean): HeldInput[] {
   if (!input.paste) {
     return [input]
   }
-  const data =
-    markers || input.paste.forceMarkers
-      ? wrapTerminalBracketedPasteText(input.data)
-      : normalizeTerminalPasteLineEndings(input.data)
+  const marked = markers || input.paste.forceMarkers
+  const data = marked
+    ? wrapTerminalBracketedPasteText(input.data)
+    : normalizeTerminalPasteLineEndings(input.data)
   return isTerminalInputTooLarge(data, TERMINAL_PASTE_DIRECT_MAX_BYTES)
-    ? Array.from(iterateTerminalInputChunks(data), (chunk) => ({ data: chunk, isChunk: true }))
+    ? Array.from(iterateTerminalInputChunks(data), (chunk, index) => ({
+        data: chunk,
+        isChunk: true,
+        isInsideMarkers: marked && index > 0
+      }))
     : [{ data }]
+}
+
+/** Empties the queue in place, so what follows still waits for a chunk being sent. */
+function cutHeld(held: HeldInput[]): void {
+  const [next] = held.splice(0)
+  if (next.isInsideMarkers) {
+    held.push({ data: BRACKETED_PASTE_END, isInsideMarkers: true })
+  }
 }
 
 /** Ids of one remote terminal can differ in form, its handle does not. */
@@ -161,8 +176,9 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
       return false
     }
     dropIf(owner.isReplaced())
-    if (!sending && held.length > 0 && QUEUE_CLEARING_KEYS.has(data)) {
-      takeHeld()
+    if (held.length > 0 && QUEUE_CLEARING_KEYS.has(data)) {
+      shell.stopWaiting()
+      cutHeld(held)
     }
     if (!isOpen()) {
       shell.noteTyped(data)
