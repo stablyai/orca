@@ -1,4 +1,4 @@
-import type { Bot } from '#shared/bots/bot-record-schemas'
+import type { Bot } from '#shared/bots/core/bot-record-schemas'
 import type { TeammateWorkspaceFrames } from './teammate-workspace-frame'
 import type {
   RuntimeMobileSessionTabsSnapshot,
@@ -61,7 +61,7 @@ export class TabListFileOpen {
       }
     }
     if (file.mode === 'diff') {
-      // As `openDiff` answers on a host with no window (runtime-workspace-commands.ts).
+      // As `openDiff` answers on a host with no window (diff-open-through-layout-owner.ts).
       throw new Error('renderer_unavailable')
     }
     const filePath = joinWorktreeRelativePath(worktree.path, file.relativePath)

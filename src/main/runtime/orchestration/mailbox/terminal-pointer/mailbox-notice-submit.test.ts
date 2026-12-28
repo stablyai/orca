@@ -68,9 +68,8 @@ async function deliverToCodex(options: {
   try {
     await driveToLiveIdle(runtime)
     if (options.unreadable) {
-      // The prototype method every composer read goes through.
       unreadable = vi
-        .spyOn(Object.getPrototypeOf(runtime), 'readCurrentTerminalWaitScreen')
+        .spyOn(runtime.parts.screens.terminalScreens, 'readForWait')
         .mockResolvedValue(null)
     }
     const run = createBoundRun(db, 'Notice submit')

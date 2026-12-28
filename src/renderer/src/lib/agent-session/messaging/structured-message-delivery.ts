@@ -14,7 +14,7 @@ import {
   lastVerifiedRuntimeStatus
 } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { findStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
+import { findStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import { readBots, readBotsEnabled, refreshBotHost } from '@/lib/bot-catalog'
 import {
   readBotHostListed,

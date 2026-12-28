@@ -31,7 +31,7 @@ it('refuses to join another tab with a different process than the drag captured'
     throw new Error('missing destination tab')
   }
   const before = session()
-  const finish = runtime['paneStarter']().claimReplacement(pane, PTY_A)!
+  const finish = runtime.parts.restoredPanes.paneStarter().claimReplacement(pane, PTY_A)!
   const moving = runtime.applyLayoutCommand({
     type: 'movePaneToTab',
     workspace: WORKTREE_ID,
@@ -51,7 +51,7 @@ it('refuses a timed-out drag without freeing the replacement', async () => {
   const { runtime } = await setupMainOwnedWorkspace()
   vi.useFakeTimers()
   try {
-    const finish = runtime['paneStarter']().claimReplacement(pane, PTY_A)!
+    const finish = runtime.parts.restoredPanes.paneStarter().claimReplacement(pane, PTY_A)!
     const moving = commitLeafMoveAndRekey({ runtime }, move)
     await vi.advanceTimersByTimeAsync(30_000)
     expect(await moving).toEqual({ status: 'refused', reason: 'pty_mismatch' })
@@ -65,12 +65,18 @@ it('refuses a timed-out drag without freeing the replacement', async () => {
 
 it('refuses a second Restart on the newly bound process before create returns', async () => {
   const { runtime, bindPane } = await setupMainOwnedWorkspace()
-  const finish = runtime['paneStarter']().claimReplacement(pane, PTY_A)!
+  const finish = runtime.parts.restoredPanes.paneStarter().claimReplacement(pane, PTY_A)!
   bindPane(TAB_ID, LEAF_A, 'new')
-  const restart = runtime['layoutCommandRun']({ type: 'restartPane', ...command })
+  const restart = runtime.parts.layout['commandWrites']['runs'].runFor({
+    type: 'restartPane',
+    ...command
+  })
   expect(restart?.stopBeforeWrite?.(['new'])).toBe(false)
   runtime.markPtyStopRequested('new')
-  const start = runtime['layoutCommandRun']({ type: 'startPane', ...command })
+  const start = runtime.parts.layout['commandWrites']['runs'].runFor({
+    type: 'startPane',
+    ...command
+  })
   expect(start?.live?.retiresBinding?.(command.paneKey, 'new')).toBe(false)
   finish()
   expect((await runtime.settledPaneForAttach(pane)).ptyId).toBeUndefined()

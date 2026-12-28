@@ -1,6 +1,6 @@
 name: Plan Daemon JIT Runtime
 
-# Called by publish-mac-daemon-jit-runtime.yml.
+# Called by publish-mac-daemon-jit-runtime.yml and publish-bun-linux-server.yml.
 on:
   workflow_call:
     inputs:
@@ -36,7 +36,12 @@ jobs:
           set -euo pipefail
           # The text shows that the tag can build this platform's file.
           case "$PLATFORM" in
-            darwin) builder=config/scripts/desktop-build/build-mac-daemon-jit-asset.mjs marker=packDaemonJitAsset ;;
+            darwin)
+              builder=config/scripts/desktop-build/build-mac-daemon-jit-asset.mjs marker=packDaemonJitAsset
+              prefix=orca-daemon-runtime-darwin suffix=.zst arches='x64 arm64' ;;
+            linux-server)
+              builder=config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs marker=bunVersionLine
+              prefix=orca-server-bun-linux suffix=.tar.zst arches=x64 ;;
             *) echo "::error::Unknown platform $PLATFORM."; exit 1 ;;
           esac
           # Leaves out drafts, mobile releases and suffixed test builds.
@@ -58,8 +63,8 @@ jobs:
               echo "$tag predates the runtime."
               continue
             fi
-            for arch in x64 arm64; do
-              asset="orca-daemon-runtime-$PLATFORM-$arch.zst"
+            for arch in $arches; do
+              asset="$prefix-$arch$suffix"
               found="$(jq --arg asset "$asset" '[.assets[] | select(. == $asset or . == $asset + ".sha256")] | length' <<<"$release")"
               case "$found" in
                 0) builds="$(jq -c --arg tag "$tag" --arg arch "$arch" '. + [{ tag: $tag, arch: $arch }]' <<<"$builds")" ;;

@@ -1,9 +1,9 @@
-import type { BotGroupRoomRow } from '../../../src/shared/bots/bot-group-room-order'
+import type { BotGroupRoomRow } from '../../../src/shared/bots/groups/bot-group-room-order'
 // One post in a group room: the owner's message or a member's request line, the turns it started, and
 // its questions to bots on paired computers.
 import { useCallback, useMemo, useSyncExternalStore, type ComponentProps } from 'react'
 import { View } from 'react-native'
-import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/bot-group'
+import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
 import { stripSentImagePromptMarkers } from '../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'

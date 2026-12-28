@@ -79,9 +79,19 @@ export const TERMINAL_QUERY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: TerminalResolvePane,
-    handler: async (params, { runtime }) => ({
-      terminal: runtime.resolveTerminalPane(params.paneKey, params.worktreeId)
-    })
+    handler: async (params, { runtime }) => {
+      const terminal = runtime.resolveTerminalPane(params.paneKey, params.worktreeId)
+      if (!params.conversationId) {
+        return { terminal }
+      }
+      return {
+        terminal,
+        conversationCameFromPane: await agentHookServer.paneConversationCameFrom(
+          params.paneKey,
+          params.conversationId
+        )
+      }
+    }
   }),
   defineMethod({
     // The id lives with the pane's hook server, so a failed earlier commit is retried here.

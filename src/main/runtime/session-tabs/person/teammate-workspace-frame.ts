@@ -16,7 +16,7 @@ import {
 } from '#shared/workspace-session/workspace-session-host-field-ownership'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { ptyWorkspaceOf } from '../../terminal/records/pty-audience'
-import { botShareUsable } from '#shared/bots/bot-team-shares'
+import { botShareUsable } from '#shared/bots/sharing/bot-team-shares'
 import { toWireTabList } from './person-workspace-target'
 
 export type TeammateWorkspaceFramesHost = {

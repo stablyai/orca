@@ -8,7 +8,7 @@ import {
   botItemGroupPageStep
 } from '../../../../../shared/bots/bot-item-groups'
 import { shownRowCount } from '../../../../../shared/list-overflow'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 
 /** How many of a group's rows show, back to the preview once `folded` turns true (in any window). */
 export function useBotItemGroupPaging({

@@ -67,7 +67,7 @@ export function autoContinueOperationId(
 }
 
 export function readAutoContinuedRequestId(db: OrchestrationDb, dispatchId: string): string | null {
-  const row = db.getMessageById(autoContinueReportId(dispatchId))
+  const row = db.inbox.getMessageById(autoContinueReportId(dispatchId))
   if (!row) {
     return null
   }

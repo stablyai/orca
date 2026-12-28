@@ -2,7 +2,11 @@ import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coale
 import { codeHostReadExecutionScope } from '../../source-control/code-host-read-execution-scope'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import {
+  glabHostnameArgs,
+  glabProjectExecOptions,
+  glabRepoExecOptions
+} from '../projects/gitlab-project-ref-resolution'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import { encodedProject } from '../projects/project-path-encoding'
 import { type ProjectRef, normalizeGitLabHost } from '../projects/project-ref-parser'
@@ -60,7 +64,7 @@ export async function readReviewProjectIdentity(
           ...glabHostnameArgs(project, connectionId),
           `projects/${encodedProject(project.path)}`
         ],
-        glabRepoExecOptions(repoPath, connectionId, options)
+        glabProjectExecOptions(repoPath, project, connectionId, options)
       )
       const data: unknown = JSON.parse(stdout)
       if (

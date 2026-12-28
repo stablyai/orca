@@ -6,6 +6,9 @@ import {
   worktreeWorkspaceKey
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { personWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
+import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { noteLiveRepoCatalogApplied } from '../../../repos/saved-host-catalog-rows'
 import { makeWorktree } from '../worktree.test-fixture'
 import { purgeHydratedWorktrees } from './hydrated-worktree-purge'
 import type { WorktreeRefreshResult } from './worktree-refresh-result'
@@ -148,5 +151,58 @@ describe('purgeHydratedWorktrees', () => {
     const setSpy = vi.fn()
     purgeHydratedWorktrees(setSpy, store.getState, results)
     expect(setSpy).not.toHaveBeenCalled()
+  })
+
+  it('purges a deleted workspace while keeping the state of a project its paired server stopped listing', () => {
+    const live = 'repoA::/a/live'
+    const deleted = 'repoA::/a/deleted'
+    const unlisted = 'removed::/srv/app'
+    const host = toRuntimeExecutionHostId('env-1')
+    const detected = {
+      ...makeWorktree({ id: live, repoId: 'repoA', path: '/a/live', hostId: host }),
+      ownership: 'orca-managed' as const,
+      selectedCheckout: false,
+      visible: true
+    }
+    const result: DetectedWorktreeListResult = {
+      repoId: 'repoA',
+      authoritative: true,
+      source: 'git',
+      worktrees: [detected]
+    }
+    const store = createTestStore()
+    seedStore(store, {
+      workspaceSessionReady: true,
+      hydrationSucceeded: true,
+      repos: [
+        {
+          id: 'repoA',
+          path: '/a',
+          displayName: 'repoA',
+          badgeColor: '#000',
+          addedAt: 1,
+          executionHostId: host
+        }
+      ],
+      detectedWorktreesByRepo: { repoA: result },
+      restoredRuntimeHostIdByWorkspaceSessionKey: { [live]: host, [unlisted]: host },
+      activeTabTypeByWorktree: { [live]: 'terminal', [deleted]: 'terminal', [unlisted]: 'terminal' }
+    })
+    const purge = () =>
+      purgeHydratedWorktrees(store.setState, store.getState, [
+        {
+          repoId: 'repoA',
+          hostId: host,
+          refresh: { status: 'admitted', executionHostId: host, result }
+        }
+      ])
+
+    purge()
+    expect(Object.keys(store.getState().activeTabTypeByWorktree)).toContain(deleted)
+
+    noteLiveRepoCatalogApplied(store.getState, host)
+    purge()
+    expect(Object.keys(store.getState().activeTabTypeByWorktree)).toEqual([live, unlisted])
+    expect(store.getState().restoredRuntimeHostIdByWorkspaceSessionKey[unlisted]).toBe(host)
   })
 })

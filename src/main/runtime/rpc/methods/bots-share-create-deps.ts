@@ -1,6 +1,6 @@
 // What making a bot from a shared link or a built-in template uses of the runtime: its bots, the review
 // the owner opened, and the normal automation create for each schedule, turned off.
-import { botsRootFolder, localBotHomeFilesystem } from '../../../bots/bot-home'
+import { botsRootFolder, localBotHomeFilesystem } from '../../../bots/workspaces/bot-home'
 import type { BotShareCreateDeps } from '../../../bots/sharing/bot-share-create'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 

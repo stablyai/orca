@@ -59,7 +59,7 @@ export type WslMoveScope = {
   refused: (WslMoveRefusedProject & { reason: WslMoveScopeRefusal })[]
 }
 
-type WslMoveScopeState = {
+export type WslMoveScopeState = {
   repos: readonly Repo[]
   folderWorkspaces: readonly FolderWorkspace[]
   projectGroups: readonly ProjectGroup[]

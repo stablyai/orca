@@ -7,6 +7,7 @@ import { configDefaults, defaultExclude, defineConfig, type ViteUserConfig } fro
 import {
   UNIT_INCLUDE,
   UNIT_EXCLUDE,
+  VENDORED_XTERM_TESTS,
   UNIT_SETUP_FILES
 } from './scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs'
 import TimingSequencer from './scripts/ci/sharding/ci-unit-sequencer.mjs'
@@ -14,7 +15,7 @@ import {
   filesSafeToShareWorker,
   workerFilePatterns
 } from './scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs'
-import { gitSigningOffEnv } from './scripts/test-runtime/environment/vitest-git-signing-env.mjs'
+import { gitFixtureConfigEnv } from './scripts/test-runtime/environment/vitest-git-fixture-config-env.mjs'
 import RuntimeSequencer from './scripts/test-runtime/execution-policy/vitest-runtime-sequencer.mjs'
 import { getNodeRuntimeInclude } from './scripts/test-runtime/sqlite-admission/vitest-node-runtime-files.mjs'
 import { nodeRuntimePool } from './scripts/test-runtime/node-worker/vitest-node-runtime-pool.ts'
@@ -38,7 +39,7 @@ const balancedShards = process.env.ORCA_BALANCE_UNIT_SHARDS === '1'
 // An Orca terminal publishes its WSL hosts gate to children; empty reads as unset, so tests resolve their own.
 // Direct vitest runs must not reveal or focus windows, as `pnpm test` already ensures.
 const testEnv = {
-  ...gitSigningOffEnv(),
+  ...gitFixtureConfigEnv(),
   ORCA_WSL_HOSTS_GATE_STATE: '',
   ORCA_BACKGROUND_LAUNCH: '1'
 }
@@ -172,7 +173,10 @@ const testOptions = {
   fsModuleCache: Boolean(moduleCachePath),
   ...(moduleCachePath ? { fsModuleCachePath: moduleCachePath } : {}),
   env: { ...testEnv, ORCA_VITEST_RUNTIME: 'node' },
-  server: { deps: { inline: ['zod'] } },
+  // Vite reaches vendored xterm by its path in src/, so name its built files as a dependency.
+  server: {
+    deps: { inline: ['zod'], external: [/\/src\/packages\/xterm\/(?:.+\/)?lib(?:-headless)?\//] }
+  },
   // Node's storage globals and V8 retention checks require the existing child flags.
   execArgv: [
     '--no-experimental-webstorage',
@@ -182,7 +186,7 @@ const testOptions = {
   ],
   setupFiles: UNIT_SETUP_FILES.map((file) => resolve(file)),
   include: UNIT_INCLUDE,
-  exclude: balancedShards ? UNIT_EXCLUDE : defaultExclude,
+  exclude: balancedShards ? UNIT_EXCLUDE : [...defaultExclude, VENDORED_XTERM_TESTS],
   hookTimeout: 60_000,
   testTimeout: 30_000,
   // Each worker holds a large module graph; uncapped local runs exhausted laptop memory.

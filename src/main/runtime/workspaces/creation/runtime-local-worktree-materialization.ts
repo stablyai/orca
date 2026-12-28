@@ -107,7 +107,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
           pushTarget: configuredPushTarget,
           sparseDirectories,
           sparsePresetId: attributedSparsePresetId(
-            () => store.getSparsePresets?.(repo.id) ?? [],
+            () => store.parts?.sparsePresets?.getSparsePresets?.(repo.id) ?? [],
             repo.id,
             request.sparseCheckout?.presetId,
             sparseDirectories

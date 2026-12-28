@@ -190,7 +190,15 @@ const managedElsewhere = (realPath: string): boolean =>
 // Native Claude Code on macOS may run from a signed App Management-protected .app;
 // `claude update` adds a sibling bundle and repoints the version link.
 const CLAUDE_MACOS_NATIVE_BUNDLE =
-  /^(.*\/claude\/versions)\/bundles\/[^/]+\/claude\.app\/Contents\/MacOS\/claude$/
+  /^(.*\/claude\/versions)\/bundles\/([^/]+)\/claude\.app\/Contents\/MacOS\/claude$/
+
+export function claudeMacBundleVersion(realPath: string): string | undefined {
+  const bundle = process.platform === 'darwin' && CLAUDE_MACOS_NATIVE_BUNDLE.exec(realPath)
+  if (!bundle || bundle[1] !== join(homedir(), '.local/share/claude/versions')) {
+    return undefined
+  }
+  return /^(\d+\.\d+\.\d+)@[\w.-]+$/.exec(bundle[2])?.[1]
+}
 
 function installDirectoriesToCheck(realPath: string, platform: NodeJS.Platform): readonly string[] {
   const claudeVersions =

@@ -8,7 +8,7 @@ import {
 import {
   DEFAULT_AI_VAULT_SESSION_LIMIT,
   type AiVaultSessionLimit
-} from '../session-list/ai-vault-session-limit'
+} from '@/lib/agent-session/history/ai-vault-session-limit'
 
 // Share the default across initial state, adjustment count, and Reset view so they cannot diverge.
 export const DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS = false

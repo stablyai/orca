@@ -64,7 +64,11 @@ async function releaseExitedWorkerTerminals(
     expectedAttempt: number
   }[] = []
   for (let after = ''; ;) {
-    const page = db.listSettledWorkerTerminalsStillOwned(after, ROWS_PER_SLICE, fence)
+    const page = db.terminalReleases.listSettledWorkerTerminalsStillOwned(
+      after,
+      ROWS_PER_SLICE,
+      fence
+    )
     for (const resource of page) {
       after = resource.owner_dispatch_id
       const processIncarnation = resource.process_incarnation
@@ -146,7 +150,8 @@ async function releaseExitedSlice(
       expectedAttempt,
       terminalHandle: resource.terminal_handle,
       attachedAt:
-        db.getWorkerDispatch(resource.owner_dispatch_id)?.created_at ?? resource.created_at
+        db.workerDispatches.getWorkerDispatch(resource.owner_dispatch_id)?.created_at ??
+        resource.created_at
     })
   }
   if (exited.length === 0 || stopped()) {
@@ -164,7 +169,7 @@ async function releaseExitedSlice(
     })
   }
   // One write per slice, so Crew readers wake once per slice; it re-checks owner, incarnation and archive.
-  return db.settleDeadWorkerTerminalReleases(exited)
+  return db.terminalReleases.settleDeadWorkerTerminalReleases(exited)
 }
 
 function readSqliteNow(db: OrchestrationDb): string {

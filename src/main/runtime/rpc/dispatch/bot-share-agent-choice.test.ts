@@ -6,7 +6,7 @@ import type { BotShareCallerScope } from '../callers/rpc-caller-scope'
 import { RpcDispatcher } from '../dispatcher'
 import { BOT_METHODS } from '../methods/bots'
 import { BOT_AGENT_CHOICES_METHOD } from '../methods/bots-agent-choices'
-import { makeTestBot } from '../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../bots/core/bot.test-fixture'
 
 // This computer has Claude, Codex and Gemini; its owner turned Gemini off.
 vi.mock('../../../preflight/workspace-agent-detection', async (original) => ({
@@ -28,16 +28,18 @@ beforeEach(() => {
     makeTestBot({ id: 'bot-shared', agent: 'claude' })
   ])
   vi.spyOn(runtime.bots, 'assertEnabled').mockImplementation(() => {})
-  vi.spyOn(runtime, 'requireStore').mockReturnValue(
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the agent menu reads only the disabled agents.
     {
       getSettings: () => ({ disabledTuiAgents: ['grok'] })
     } as never
   )
-  vi.spyOn(runtime, 'subscribeStructuredAgentAvailability').mockImplementation((read) => {
-    read(['claude', 'codex', 'grok'].map((agent) => ({ agent, state: 'available' as const })))
-    return () => {}
-  })
+  vi.spyOn(runtime.parts.chats, 'subscribeStructuredAgentAvailability').mockImplementation(
+    (read) => {
+      read(['claude', 'codex', 'grok'].map((agent) => ({ agent, state: 'available' as const })))
+      return () => {}
+    }
+  )
   dispatcher = new RpcDispatcher({
     runtime,
     methods: [

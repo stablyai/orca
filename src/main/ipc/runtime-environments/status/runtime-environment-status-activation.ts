@@ -36,14 +36,16 @@ export function createSavedRuntimeEnvironmentStatusActivator(
         const isNew =
           !seen.has(environment.id) && !getOwnedRuntimeEnvironmentStatusOwner(environment.id)
         seen.add(environment.id)
-        if (
-          (isNew || !options?.onlyNew) &&
-          !isRuntimeEnvironmentManuallyDisconnected(environment.id) &&
-          !isGatedOffWslHost(environment)
-        ) {
+        if ((isNew || !options?.onlyNew) && !isGatedOffWslHost(environment)) {
           try {
+            // Held servers need a disconnected snapshot, but only Connect may start their first probe.
+            const heldAtStart = isRuntimeEnvironmentManuallyDisconnected(environment.id)
             const owner = await getRuntimeEnvironmentStatusOwner(getUserDataPath(), environment.id)
-            if (isCurrent() && !isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
+            if (
+              !heldAtStart &&
+              isCurrent() &&
+              !isRuntimeEnvironmentManuallyDisconnected(environment.id)
+            ) {
               owner.activate()
             }
           } catch (error) {

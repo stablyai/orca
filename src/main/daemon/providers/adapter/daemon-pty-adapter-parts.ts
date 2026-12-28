@@ -8,6 +8,7 @@ import type { ParsedDaemonPid } from '../../endpoint/identity/daemon-pid-file-pa
 import { HistoryReader } from '../../history/restoration/history-reader'
 import { HistoryManager } from '../../history/storage/history-manager'
 import { meterDaemonBusyReply } from '../../observability/daemon-busy-reply'
+import { readSystemdStopping } from '../../process-scopes/systemd-stopping-state'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import { WslPaneBootIdentity } from '../wsl/daemon-wsl-pane-boot-identity'
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
@@ -123,7 +124,8 @@ export function createDaemonPtyAdapterParts(
     scheduler,
     coldRestores,
     recovery,
-    readRunningWslDistros: opts.readRunningWslDistros
+    readRunningWslDistros: opts.readRunningWslDistros,
+    readHostStopping: opts.readHostStopping ?? readSystemdStopping
   })
   const pendingSpawns = new DaemonPtyPendingSpawns({ ...shared, exits })
   const input = new DaemonPtySessionInput({ ...shared, respawn, recovery })

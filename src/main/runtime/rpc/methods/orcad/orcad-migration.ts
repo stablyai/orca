@@ -2,7 +2,8 @@ import type { z } from 'zod'
 import {
   OrcadMigrationCatalogParams,
   OrcadMigrationCatalogReferenceParams,
-  OrcadMigrationCommitCatalogParams
+  OrcadMigrationCommitCatalogParams,
+  OrcadMigrationStayedTabsParams
 } from '../../../../../shared/rpc-contract/host-management/orcad-migration-params'
 import { parseOrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest-validation'
 import { OrcadMigrationSnapshotChunkRequestSchema } from '../../../../../shared/orcad-migration/orcad-migration-scrollback'
@@ -16,6 +17,7 @@ export const ORCAD_MIGRATION_METHODS = [
     name: 'orcad.migration.stageCatalog',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: OrcadMigrationCatalogParams,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
@@ -28,6 +30,7 @@ export const ORCAD_MIGRATION_METHODS = [
     name: 'orcad.migration.commitCatalog',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: OrcadMigrationCommitCatalogParams,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
@@ -41,6 +44,7 @@ export const ORCAD_MIGRATION_METHODS = [
     name: 'orcad.migration.stageSnapshotChunk',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: OrcadMigrationSnapshotChunkRequestSchema,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
@@ -53,6 +57,7 @@ export const ORCAD_MIGRATION_METHODS = [
     name: 'orcad.migration.stageBlobChunk',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: OrcadMigrationBlobChunkRequestSchema,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
@@ -63,6 +68,7 @@ export const ORCAD_MIGRATION_METHODS = [
     name: 'orcad.migration.abortCatalog',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: OrcadMigrationCatalogParams,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
@@ -76,6 +82,7 @@ export const ORCAD_MIGRATION_METHODS = [
     name: 'orcad.migration.abortCatalogByReference',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: OrcadMigrationCatalogReferenceParams,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
@@ -85,9 +92,24 @@ export const ORCAD_MIGRATION_METHODS = [
     }
   }),
   defineMethod({
+    name: 'orcad.migration.importStayedTabs',
+    permission: 'host-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: OrcadMigrationStayedTabsParams,
+    handler: async ({ migrationId, worktreeId, session }, context) => {
+      requireMigrationRuntimeClient(context)
+      return context.runtime.orcadMigration.importStayedTabs(
+        { migrationId, worktreeId, session },
+        { signal: context.signal }
+      )
+    }
+  }),
+  defineMethod({
     name: 'orcad.migration.catalogState',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: OrcadMigrationCatalogParams,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)

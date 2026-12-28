@@ -15,7 +15,7 @@ import type { SmartNameMode } from '../../../../../shared/new-workspace/smart-wo
 import type {
   SmartWorkspaceNameFieldProps,
   SmartWorkspaceNameSelection
-} from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'

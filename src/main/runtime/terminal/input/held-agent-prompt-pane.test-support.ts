@@ -18,14 +18,7 @@ export async function startHeldPromptPane(options: HeldPromptPaneOptions) {
   const ptyId = `pty-${options.agent}`
   const writes: string[] = []
   let now = 10_000
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches runtime PTY test harness internals.
-  const internals = runtime as unknown as {
-    registerPty: (ptyId: string, worktreeId: string) => void
-    issuePtyHandle: (pty: unknown) => void
-    ptysById: Map<string, { launchAgent?: string; incarnationId?: string | null }>
-    handles: Map<string, unknown>
-    headlessTerminals: Map<string, { writeChain: Promise<void> }>
-  }
+  const { records, screens } = runtime.parts
   const feed = (chunk: string): void => {
     runtime.onPtyData(ptyId, chunk, ++now)
   }
@@ -48,15 +41,15 @@ export async function startHeldPromptPane(options: HeldPromptPaneOptions) {
     getForegroundProcess: async () => options.agent,
     getSize: () => ({ cols: 100, rows: 30 })
   })
-  internals.registerPty(ptyId, `wt-${options.agent}`)
-  const pty = internals.ptysById.get(ptyId)!
+  runtime.registerPty(ptyId, `wt-${options.agent}`)
+  const pty = records.ptysById.get(ptyId)!
   pty.launchAgent = options.agent
-  pty.incarnationId = 'inc-1'
-  internals.issuePtyHandle(pty)
-  const [handle] = internals.handles.keys()
+  records.terminalIdentity.setPtyIncarnationId(pty, 'inc-1')
+  records.issuePtyHandle(pty)
+  const [handle] = records.handles.keys()
   const paint = async (screen: string): Promise<void> => {
     feed(screen)
-    await internals.headlessTerminals.get(ptyId)!.writeChain
+    await screens.headlessTerminals.get(ptyId)!.writeChain
   }
   await paint(options.idleScreen)
   return {

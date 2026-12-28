@@ -126,6 +126,13 @@ export const isDeferredDaemonProvenEmpty = (): Promise<boolean> =>
 
 export const getRetainedRelayClients = (): Set<DaemonClient> => retainedRelays
 
+/** Daemons kept only for their chats: each gave its terminals to the current daemon and starts no more.
+ *  Never connect to ask: an empty daemon can exit when its only client leaves. */
+export const chatOnlyDaemonProtocols = (): number[] =>
+  [...retainedRelays]
+    .filter((client) => client.getDaemonIdentity()?.retainedForChats)
+    .map((client) => client.protocolVersion)
+
 /** Degraded providers spawn fresh terminals in-process until their routing recovers to the daemon. */
 export function daemonOwnsFreshPersistentPtys(): boolean {
   return adapter

@@ -30,7 +30,7 @@ import { isPlainRecord } from '../../validation/plain-record'
 // Write typed facts with legacy text/reason sentences that released clients print directly. Set provider detail only at composition; later strings cannot prove authorship.
 
 /** One per situation with its own honest next step; a new one needs copy before it compiles. */
-export const AGENT_SESSION_FAILURE_KINDS = [
+const AGENT_SESSION_FAILURE_KINDS = [
   /** Only an observed exit: the provider stopped while starting. */
   'providerStartFailed',
   'savedConversationMissing',
@@ -128,7 +128,7 @@ export const AGENT_SESSION_FAILURE_KINDS = [
 ] as const
 export type AgentSessionFailureKind = (typeof AGENT_SESSION_FAILURE_KINDS)[number]
 
-export function isAgentSessionFailureKind(value: unknown): value is AgentSessionFailureKind {
+function isAgentSessionFailureKind(value: unknown): value is AgentSessionFailureKind {
   return typeof value === 'string' && AGENT_SESSION_FAILURE_KINDS.some((kind) => kind === value)
 }
 
@@ -146,7 +146,7 @@ export function isSubmissionRejectionKind(key: unknown): key is SubmissionReject
 
 /** `person`: written by the provider for whoever reads the chat, shown inline. `log`: a stderr
  *  tail or exit status, shown only behind Details. */
-export type ProviderDiagnosticAudience = 'person' | 'log'
+type ProviderDiagnosticAudience = 'person' | 'log'
 
 export type ProviderDiagnostic = {
   text: string
@@ -156,12 +156,10 @@ export type ProviderDiagnostic = {
 /** Bound stderr dumps to the lease exit-reason cap so diagnostics always fit the record. */
 export const MAX_PROVIDER_DIAGNOSTIC_CHARS = 512
 
-export {
-  AGENT_SESSION_ATTACHMENT_PROBLEM_REASONS,
-  type AgentSessionAgentSwitchFailure,
-  type AgentSessionAgentSwitchFailureCause,
-  type AgentSessionAttachmentProblem,
-  type AgentSessionAttachmentProblemReason
+export type {
+  AgentSessionAgentSwitchFailureCause,
+  AgentSessionAttachmentProblem,
+  AgentSessionAttachmentProblemReason
 } from './agent-session-failure-details'
 
 /** What the provider said it is retrying, in its own fields. */
@@ -218,7 +216,7 @@ export type AgentSessionFailureFact = {
   predictionPermissionDenied?: true
 }
 
-export type AgentSessionBackgroundStop = 'task' | 'all'
+type AgentSessionBackgroundStop = 'task' | 'all'
 
 /** Persisted kinds may be newer; place them only through readAgentSessionFailureFact or the rejection classifier. */
 export type UnreadAgentSessionFailureFact = { kind: string }
@@ -273,7 +271,7 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
   }
 }
 
-export function isProviderDiagnostic(value: unknown): value is ProviderDiagnostic {
+function isProviderDiagnostic(value: unknown): value is ProviderDiagnostic {
   return (
     isPlainRecord(value) &&
     typeof value.text === 'string' &&

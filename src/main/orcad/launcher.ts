@@ -8,11 +8,11 @@ import {
   handoffToBundledOrcad
 } from './runtime-launch/orcad-bundled-runtime'
 import { ORCAD_EXIT_CONFIGURATION } from './serve-startup/orcad-configuration-exit'
-import { enableManagedOrcadCompileCache } from './runtime-launch/orcad-compile-cache'
+import { enableOrcadCompileCache } from './runtime-launch/orcad-compile-cache'
 
 declare const ORCAD_SERVER_SHA256: string
 
-let loadServer: (() => void) | undefined
+let loadServer: (() => Promise<void>) | undefined
 
 try {
   if (!handoffToBundledOrcad()) {
@@ -22,8 +22,8 @@ try {
     if (createHash('sha256').update(readFileSync(server)).digest('hex') !== ORCAD_SERVER_SHA256) {
       throw new Error('The Orca server does not match its launcher')
     }
-    loadServer = () => {
-      enableManagedOrcadCompileCache(dirname(entry))
+    loadServer = async () => {
+      await enableOrcadCompileCache(dirname(entry), ORCAD_SERVER_SHA256)
       createRequire(entry)(server)
     }
   }
@@ -32,4 +32,4 @@ try {
   process.exit(ORCAD_EXIT_CONFIGURATION)
 }
 
-loadServer?.()
+void loadServer?.()

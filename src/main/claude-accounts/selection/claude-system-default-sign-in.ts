@@ -28,8 +28,6 @@ const parsedCredentialsCache = new Map<
 >()
 const nonSubscriptionAuthCache = new Map<string, { key: string; value: boolean }>()
 
-const AUTH_ENV_KEYS = [...CLAUDE_NON_SUBSCRIPTION_ENV, 'CLAUDE_CODE_USE_FOUNDRY']
-
 function setBounded<T>(cache: Map<string, T>, key: string, value: T): void {
   cache.delete(key)
   if (cache.size >= CACHE_LIMIT) {
@@ -75,7 +73,7 @@ function authEnvSignature(
   shellEnv: NodeJS.ProcessEnv | null
 ): string {
   const parts: string[] = []
-  for (const name of AUTH_ENV_KEYS) {
+  for (const name of CLAUDE_NON_SUBSCRIPTION_ENV) {
     parts.push(
       `${name}=${readEnvValue(processEnv, name) ?? ''}|${readEnvValue(shellEnv, name) ?? ''}`
     )

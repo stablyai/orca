@@ -71,7 +71,7 @@ function createRealRuntime() {
   registerBoundPty(runtime, 'pty-b', WORKTREE_B, null, { tabId: TAB_B, leafId: LEAF_B })
   const store = storeOf(runtime)!
   const session = store.getWorkspaceSession!('local')!
-  store.setWorkspaceSession!(
+  store.parts!.sessionSnapshots!.setWorkspaceSession!(
     {
       ...session,
       tabGroups: {

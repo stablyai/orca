@@ -1,6 +1,6 @@
 import { checkAgentLaunchModelPreferences } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { antigravityListedEfforts } from '../../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
-import { savedChatAuthIsPersonal } from '../../../../../../../antigravity/antigravity-chat-auth-method'
+import { savedChatAuthIsPersonal } from '../../../../../../../antigravity/chat/antigravity-chat-auth-method'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { WorkerStartInput } from '../worker-start-input'
 

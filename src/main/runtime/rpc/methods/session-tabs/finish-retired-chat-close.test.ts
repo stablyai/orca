@@ -9,8 +9,11 @@ it('only confirms a retired chat once its provider exits and preserves a reopene
   const rig = await createQueuedMessageTestRig()
   const id = 'session-alpha'
   const context = { runtime: new OrcaRuntimeService() }
-  vi.spyOn(context.runtime, 'currentLocalStructuredSessionPresentation').mockReturnValue(null)
-  vi.spyOn(context.runtime, 'chatTabPeople').mockReturnValue(['owner'])
+  vi.spyOn(
+    context.runtime.parts.chats,
+    'currentLocalStructuredSessionPresentation'
+  ).mockReturnValue(null)
+  vi.spyOn(context.runtime.parts.chats, 'chatTabPeople').mockReturnValue(['owner'])
   vi.spyOn(context.runtime.bots, 'list').mockReturnValue([])
   const retry = () =>
     finishRetiredChatClose(

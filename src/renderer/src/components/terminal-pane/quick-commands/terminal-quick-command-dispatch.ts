@@ -18,11 +18,13 @@ type QuickCommandTransport = Pick<PtyTransport, 'sendInput'>
 
 export function sendTerminalQuickCommandToPane({
   command,
+  hostPlatform,
   pane,
   tabId,
   transport
 }: {
   command: TerminalQuickCommand
+  hostPlatform: NodeJS.Platform | undefined
   pane: QuickCommandPane
   tabId: string
   transport: QuickCommandTransport | null | undefined
@@ -35,7 +37,7 @@ export function sendTerminalQuickCommandToPane({
   }
 
   const sent = transport.sendInput(
-    buildTerminalQuickCommandInput(flattenTerminalQuickCommand(command)),
+    buildTerminalQuickCommandInput(flattenTerminalQuickCommand(command, hostPlatform)),
     'driving'
   )
   if (sent) {

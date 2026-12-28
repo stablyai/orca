@@ -110,18 +110,15 @@ export async function resolveProjectCreateTarget(
     }
     throw error
   }
-  const ready = result.result.setups.filter((candidate) => candidate.setupState === 'ready')
+  const { setups } = result.result
   // Match against every setup so an exact id with no ready setup never falls through to a name.
-  const candidates =
-    projectId === undefined || projectHostSetupId
-      ? []
-      : (await findProjectSetups(client, result.result.setups, projectId)).filter(
-          (candidate) => candidate.setupState === 'ready'
-        )
+  const candidates = (
+    projectId === undefined ? setups : await findProjectSetups(client, setups, projectId)
+  ).filter((candidate) => candidate.setupState === 'ready')
   // Setup ids are scoped to a host, so --host must disambiguate them too.
   const setup = projectHostSetupId
     ? selectSetupOnHost(
-        ready.filter((candidate) => candidate.id === projectHostSetupId),
+        candidates.filter((candidate) => candidate.id === projectHostSetupId),
         host,
         `--project-host-setup ${projectHostSetupId}`
       )

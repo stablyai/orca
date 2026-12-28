@@ -13,6 +13,7 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
+import type { AutomaticAccountSwitchCooldownRoom as CooldownRoom } from '../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
 import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
@@ -28,7 +29,12 @@ import {
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
-import { logNoAccountOnce, type SkippedAccountCandidate } from './next-account-skip-log'
+import {
+  classifyCooldownSkipRoom,
+  logNoAccountOnce,
+  type CoolingDownCandidate,
+  type SkippedAccountCandidate
+} from './next-account-skip-log'
 import {
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
@@ -108,11 +114,12 @@ export const classifyAccountUsage = (r: AR, a: AA, w: MW, n: number) =>
   evalClaude(r, a, w, n, STALE_THRESHOLD_MS).status
 
 export type NextHostAccountResolution =
-  | { candidate: AccountCandidate }
+  | { candidate: AccountCandidate; renewed?: string[] }
   | {
       reason: AutomaticAccountSwitchSkipReason
       /** Why each later account was passed over, for the log. */
       skipped?: SkippedAccountCandidate[]
+      cooldownRoom?: CooldownRoom
     }
 
 /** First later saved signed-in account in order that can open history and is not cooling down.
@@ -128,6 +135,8 @@ export async function resolveNextHostAccount(input: {
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
   affectedChats: readonly RecoveryHistorySubject[]
   skipHistoryCheck?: boolean
+  /** Set once the caller records `renewed` when it selects; otherwise those accounts stay cooling down. */
+  recordsRenewed?: boolean
   now: number
   assertCurrent?: () => void
 }): Promise<NextHostAccountResolution> {
@@ -157,8 +166,10 @@ export async function resolveNextHostAccount(input: {
   }
   const effCd = cs && effectiveProviderCooldowns(cs, provider, observations, now)
   const cooldownIndex = codec.indexProviderCooldowns(provider, effCd)
+  const coolingDown: CoolingDownCandidate[] = []
   const names = settings.managedAccountDisplayNames
-  const flags = {
+  const flags: Record<Exclude<SkippedAccountCandidate['reason'], 'couldNotCheck'>, boolean> &
+    Partial<Record<SkippedAccountCandidate['reason'], boolean>> = {
     historyBlocked: false,
     coolingDown: false,
     notSignedIn: false,
@@ -200,7 +211,20 @@ export async function resolveNextHostAccount(input: {
         return undefined
       }
     }
+    const guesses = settings.accountFallbackCooldowns?.[provider]
+    const raw = cooldowns === effCd ? {} : (cooldowns ?? {})
+    const renewed = Object.keys(raw).filter((key) => {
+      if (raw[key] <= now || effCd?.[key] !== undefined || guesses?.[key] === raw[key]) {
+        return false
+      }
+      const payer = codec.decodeAccountCooldownKey(provider, key)?.payer
+      return payer?.kind === 'system' ? login.covered : payer?.id === account.id
+    })
+    if (renewed.length > 0 && !input.recordsRenewed) {
+      return void skip(account, 'coolingDown')
+    }
     return {
+      ...(renewed.length > 0 && { renewed }),
       candidate: {
         id: account.id,
         label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
@@ -254,6 +278,7 @@ export async function resolveNextHostAccount(input: {
     const { status: usage } = order.evaluatePayerDemand(demand, latest, now, opts)
     if (usage === 'spent') {
       skip(account, 'coolingDown')
+      coolingDown.push({ payers, reading: latest })
       continue
     }
     if (usage === 'unknown') {
@@ -272,10 +297,20 @@ export async function resolveNextHostAccount(input: {
       return picked
     }
   }
-  return {
-    reason: pickAutomaticSwitchSkipReason(flags),
-    ...(skipped.length ? { skipped } : {})
-  }
+  const reason = pickAutomaticSwitchSkipReason(flags)
+  const cooldownRoom =
+    reason === 'all-cooling-down'
+      ? classifyCooldownSkipRoom(
+          provider,
+          demand,
+          coolingDown,
+          cooldownIndex,
+          settings.accountFallbackCooldowns?.[provider],
+          now
+        )
+      : undefined
+  const details = skipped.length ? { skipped } : {}
+  return { reason, ...details, ...(cooldownRoom ? { cooldownRoom } : {}) }
 }
 
 /** `resolveNextHostAccount`, logging why no account could take over. */

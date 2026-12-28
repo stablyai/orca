@@ -23,7 +23,7 @@ describe('startPane on a hibernated pane whose terminal printed nothing yet', ()
       kill: () => true,
       getForegroundProcess: async () => null
     })
-    vi.spyOn(runtime, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+    vi.spyOn(runtime.parts.catalog, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
       id: WORKTREE_ID,
       path: REPO.path,
       connectionId: null,
@@ -73,7 +73,7 @@ describe('startPane on a hibernated pane whose terminal printed nothing yet', ()
       kill: () => true,
       getForegroundProcess: async () => null
     })
-    vi.spyOn(runtime, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+    vi.spyOn(runtime.parts.catalog, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
       id: WORKTREE_ID,
       path: REPO.path,
       connectionId: null,

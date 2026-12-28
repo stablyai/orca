@@ -3,6 +3,11 @@ import { wslMovedLocalChatIds } from '@/store/repos/wsl-moved-host-chat-copies'
 import type { WorkspaceLayoutRecordsFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { ServerLayoutFrameTranslator } from './server-layout-frame-ids'
 
+/** The moved projects' chats this computer keeps: the server's frames must not draw their copies. */
+export function keptChatIds(state: Pick<AppState, 'wslMovedProjects'>): ReadonlySet<string> {
+  return wslMovedLocalChatIds(state.wslMovedProjects)
+}
+
 /** Redraws the server's workspaces when the list of chats kept here arrives after its frames drew. */
 export function createMovedChatRebinder(
   translator: Pick<ServerLayoutFrameTranslator, 'keys' | 'rebind'>,

@@ -59,7 +59,13 @@ function countKeyFor(input: OpenPerformanceCountInput): OpenPerformanceCountKey 
   if (input.kind === 'workspace') {
     return `${input.first ? 'workspace_first' : 'workspace_repeat'}_${input.band}`
   }
-  return `workspace_failed_${input.reason}`
+  if (input.kind === 'workspace_failed') {
+    return `workspace_failed_${input.reason}`
+  }
+  if (input.kind === 'host_folders') {
+    return `host_folders_${input.band}`
+  }
+  return `host_folders_failed_${input.reason}`
 }
 
 /** Sends accumulated counts once; clears before sending so a repeat flush never duplicates. */

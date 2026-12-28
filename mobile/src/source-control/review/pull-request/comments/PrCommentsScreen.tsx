@@ -249,7 +249,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           loading
           title={t('components.prSidebar.loading', 'Loading pull request…')}
         />
-      ) : !details ? (
+      ) : !details || (details.commentsLoaded === false && groups.length === 0) ? (
         <MobileLoadErrorState
           error={t(
             'pullRequest.commentsSection.commentsLoadFailedRetry',

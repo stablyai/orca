@@ -7,15 +7,15 @@ import {
   drawTabsFromMain,
   type TabsDrawnFromMain
 } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
-import { ORCA_EDITOR_SAVE_FILE_EVENT } from '@/components/editor/autosave/editor-autosave'
-import type { EditorSaveFileDetail } from '@/components/editor/autosave/editor-autosave'
+import { ORCA_EDITOR_SAVE_FILE_EVENT } from '@/lib/editor/autosave/editor-autosave'
+import type { EditorSaveFileDetail } from '@/lib/editor/autosave/editor-autosave'
 import {
   clearFileExplorerUndoHistory,
   redoFileExplorer,
   undoFileExplorer
-} from './fileExplorerUndoRedo'
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
 import { useFileDeletion } from './useFileDeletion'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
   (
@@ -27,7 +27,7 @@ vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (import
     await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
   ).runtimeLayoutClientWithTestFrames(await importOriginal())
 )
-vi.mock('@/components/dismiss/confirmation/confirmation-dialog-context', () => ({
+vi.mock('@/lib/confirmation/confirmation-dialog-context', () => ({
   useConfirmationDialog: () => async () => true
 }))
 

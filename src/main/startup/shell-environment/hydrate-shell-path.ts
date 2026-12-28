@@ -24,8 +24,18 @@ export type HydrationResult =
       failureReason: Exclude<ShellHydrationFailureReason, 'none'>
     }
 
-let cached: { result: Promise<HydrationResult>; pending: boolean } | null = null
+type CachedHydration = {
+  result: Promise<HydrationResult>
+  pending: boolean
+  failed?: boolean
+  /** Set on the one passive retry: the failed read, which answers unforced reads until the retry settles. */
+  retryOf?: Promise<HydrationResult>
+}
+
+let cached: CachedHydration | null = null
 let probeQueue = Promise.resolve()
+let probesStarted = 0
+let newestSuccess: { start: number; result: HydrationResult } | null = null
 // Snapshot before main-body seeding: nvm may prefer seeded node over its default alias. Capture Windows Path casing too, including Git Bash nvm layouts.
 const LAUNCH_PATH_KEY =
   process.platform === 'win32' && process.env.Path !== undefined ? 'Path' : 'PATH'
@@ -42,6 +52,7 @@ const windowsPathOwnership = new WindowsShellPathOwnership()
 /** @internal - tests need a clean hydration cache between cases. */
 export function _resetHydrateShellPathCache(): void {
   cached = null
+  newestSuccess = null
   probeQueue = Promise.resolve()
   launchPathOverride = null
   configuredWindowsShell = 'powershell.exe'
@@ -190,9 +201,11 @@ function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
   })
 }
 
+export type ShellPathForce = boolean | 'if-idle' | 'if-failed'
+
 type HydrateOptions = {
-  /** An automatic refresh can join a probe already in progress. */
-  force?: boolean | 'if-idle'
+  /** An automatic refresh can join a probe already in progress, or retry a failed read once. */
+  force?: ShellPathForce
   /** Override for tests — defaults to running `spawn` against the real shell. */
   spawner?: (shell: string) => Promise<HydrationResult>
   /** Override for tests — defaults to `pickShell()`. */
@@ -206,7 +219,14 @@ export function hydrateShellPath(options: HydrateOptions = {}): Promise<Hydratio
   if (configuring) {
     return configuring.then((ok) => (ok ? hydrateShellPath(options) : workerFailure))
   }
-  if (cached && (!options.force || (options.force === 'if-idle' && cached.pending))) {
+  if (cached && !options.force) {
+    return (cached.pending && cached.retryOf) || cached.result
+  }
+  if (
+    cached &&
+    ((options.force === 'if-idle' && cached.pending) ||
+      (options.force === 'if-failed' && (!cached.failed || cached.retryOf)))
+  ) {
     return cached.result
   }
   const platform = process.platform
@@ -224,6 +244,7 @@ export function hydrateShellPath(options: HydrateOptions = {}): Promise<Hydratio
   }
   const spawner = options.spawner ?? spawnShellAndReadPath
   const fallbackShell = options.shellOverride === undefined ? configuredWindowsFallbackShell : null
+  const start = ++probesStarted
   const probe = probeQueue.then(async () => {
     if (platform === 'win32') {
       windowsPathOwnership.restore(process.env)
@@ -239,11 +260,14 @@ export function hydrateShellPath(options: HydrateOptions = {}): Promise<Hydratio
     }
     return result
   })
-  // Rejected profiles must not block later refreshes or shell changes.
-  probeQueue = probe.then(
-    () => undefined,
-    () => undefined
-  )
+  // A passive retry (never on Windows, whose PATH ownership needs the queue) must not delay an explicit refresh.
+  if (options.force !== 'if-failed') {
+    // Rejected profiles must not block later refreshes or shell changes.
+    probeQueue = probe.then(
+      () => undefined,
+      () => undefined
+    )
+  }
   const hydration: Promise<HydrationResult> = probe.then((result) => {
     if (
       platform === 'win32' &&
@@ -256,9 +280,20 @@ export function hydrateShellPath(options: HydrateOptions = {}): Promise<Hydratio
       }
       return hydrateShellPath()
     }
+    // A late passive retry must not put its older PATH ahead of a newer successful read.
+    if (newestSuccess && newestSuccess.start > start) {
+      return newestSuccess.result
+    }
+    if (result.ok) {
+      newestSuccess = { start, result }
+    }
     return result
   })
-  const entry = { result: hydration, pending: true }
+  const entry: CachedHydration = {
+    result: hydration,
+    pending: true,
+    retryOf: options.force === 'if-failed' ? cached?.result : undefined
+  }
   cached = entry
   void hydration.then(
     (result) => {
@@ -266,6 +301,7 @@ export function hydrateShellPath(options: HydrateOptions = {}): Promise<Hydratio
         cached = null
       }
       entry.pending = false
+      entry.failed = !result.ok
     },
     () => {
       if (cached === entry) {

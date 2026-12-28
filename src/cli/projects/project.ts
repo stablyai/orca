@@ -159,7 +159,8 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
         rawDestination,
         cwd,
         client.isRemote,
-        'Project setup clone'
+        'Project setup clone',
+        '--destination'
       ),
       folderName: getOptionalStringFlag(flags, 'folder-name'),
       displayName: getOptionalStringFlag(flags, 'display-name'),

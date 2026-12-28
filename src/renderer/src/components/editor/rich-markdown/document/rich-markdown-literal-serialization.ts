@@ -135,7 +135,7 @@ export function preserveLiteralMarkdownSource(
       return markdown
     }
     blocks = new Map()
-    json.content?.forEach((node, index) => {
+    json.content?.forEach((node: JSONContent, index: number) => {
       blocks!.set(node, document.child(index))
     })
     try {

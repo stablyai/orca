@@ -1,7 +1,7 @@
 import { disambiguatePlainShellTabTitles } from '../../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { resolveTerminalDisplayLabel } from '../../../../../../shared/workspace-layout/tab-groups/terminal-display-label'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { getEditorDisplayLabel } from '@/components/editor/panel/header/editor-labels'
+import { getEditorDisplayLabel } from '@/store/slices/editor/presentation/editor-labels'
 import {
   getPaletteWorktreeIdentity,
   isPaletteCurrentWorktree,

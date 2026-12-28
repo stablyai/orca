@@ -81,8 +81,8 @@ const URL_SOURCE_PATTERNS: readonly (readonly [RegExp, ConnectorSource])[] = [
   [/^https?:\/\/(?:www\.|ptb\.|canary\.)?discord(?:app)?\.com\/channels\//i, 'discord'],
   [/^https?:\/\/(?:[\w-]+\.)*(?:feishu\.cn|larksuite\.com|larkoffice\.com)\//i, 'lark'],
   [/^https?:\/\/t\.me\//i, 'telegram'],
-  [/^https?:\/\/github\.com\//i, 'github'],
-  [/^https?:\/\/linear\.app\//i, 'linear']
+  [/^https?:\/\/(?:www\.)?github\.com\//i, 'github'],
+  [/^https?:\/\/(?:www\.)?linear\.app\//i, 'linear']
 ]
 const GITHUB_ISSUE_SHORTHAND = /^[\w.-]+\/[\w.-]+#\d+$/
 

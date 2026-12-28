@@ -1,4 +1,4 @@
-import { IMAGE_VIEWER_ZOOM_STEP } from '@/components/editor/viewer-viewport/image-viewer-zoom'
+import { IMAGE_VIEWER_ZOOM_STEP } from '@/lib/editor/view-state/image-viewer-zoom'
 import type {
   PanZoomCursor,
   PanZoomViewport

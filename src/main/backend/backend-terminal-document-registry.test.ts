@@ -89,7 +89,7 @@ it('isolates preview output, credit and presence by admitted document lifetime',
   const runtime = new OrcaRuntimeService(null)
   const ptyId = 'folder:f-1@@serve-1'
   const snapshot = { data: 'start', cols: 80, rows: 24 }
-  runtime.serializeTerminalBuffer = async () => snapshot
+  runtime.parts.screens.serializeTerminalBuffer = async () => snapshot
   const host = createBackendTerminalIpcHost()
   const previews = new BackendTerminalPreview(runtime)
   const direct = previews.withPty(host.direct)
@@ -124,8 +124,8 @@ it('isolates preview output, credit and presence by admitted document lifetime',
     expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
     await expect(connect(popout)).resolves.toEqual({ snapshot, replay: [] })
     const data = 'x'.repeat(65536)
-    runtime['terminalStreamConsumers'].publish(ptyId, data, () => ({}))
-    runtime['terminalSizes'].events.notifyResize(ptyId, {
+    runtime.parts.output.terminalStreamConsumers.publish(ptyId, data, () => ({}))
+    runtime.parts.views.terminalSizes.events.notifyResize(ptyId, {
       cols: 90,
       rows: 25,
       displayMode: 'desktop',

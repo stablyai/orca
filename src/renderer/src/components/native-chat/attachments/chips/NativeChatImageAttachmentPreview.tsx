@@ -12,14 +12,14 @@ import { useNativeChatImageThumbnail } from '../../media/images/native-chat-imag
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
 import { NativeChatMediaViewer } from '../../media/notes/NativeChatMediaViewer'
 import { nativeChatSentNotesNumberMax } from '../../media/notes/native-chat-media-notes'
-import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   NativeChatUploadFailedAlert,
   NativeChatUploadPendingDisc,
   NativeChatUploadProgressRing
 } from '../../files/NativeChatUploadProgressRing'
-import { useIsNativeChatStagedFileInScope } from '../../drafts/native-chat-draft-attachment-staging'
-import { retryNativeChatStagedUpload } from '../../drafts/native-chat-staged-uploads'
+import { useIsNativeChatStagedFileInScope } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { retryNativeChatStagedUpload } from '@/store/native-chat/drafts/native-chat-staged-uploads'
 import { useComposerUploadState } from '../uploads/native-chat-upload-refusal-copy'
 import {
   copyableNativeChatImageSrc,
@@ -30,7 +30,7 @@ import {
   isAgentInlineImagePath
 } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { isNativeChatPastedImagePath } from '../../../../../../shared/native-chat/attachments/native-chat-image-label'
-import type { NativeChatComposerImageAttachment } from './native-chat-image-attachment'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import { isAgentSessionAttachmentStorePath } from '../../../../../../shared/agent-session/agent-session-attachments'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'

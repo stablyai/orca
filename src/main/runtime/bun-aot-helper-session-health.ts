@@ -24,6 +24,7 @@ export type BunAotHelper = {
   child_role: BunAotRuntimeHealthPayload['child_role']
   daemon_kind?: BunAotRuntimeHealthPayload['daemon_kind']
   daemon_build?: BunAotRuntimeHealthPayload['daemon_build']
+  xterm_fast_path?: BunAotRuntimeHealthPayload['xterm_fast_path']
   enrollment?: BunAotRolloutEnrollment
 }
 

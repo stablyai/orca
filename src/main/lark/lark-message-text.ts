@@ -140,7 +140,9 @@ export const ATTACHMENT_ONLY_MSG_TYPES: ReadonlySet<string> = new Set([
   'sticker'
 ])
 
-const CARD_MENTION = /<at\b[^>]*\bmention_key=["']?(@_user_\d+)[^>]*>[^<]*<\/at>/gi
+// The lookahead takes only a closed tag, so an unclosed one can't backtrack for seconds.
+const CARD_MENTION =
+  /<at\b(?=[^<>]*>[^<]*<\/at>)[^<>]*\bmention_key=["']?(@_user_\d+)[^<>]*>[^<]*<\/at>/gi
 
 const EMPTY_KEYS: ReadonlySet<string> = new Set()
 

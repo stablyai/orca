@@ -13,6 +13,7 @@ export const MCP_SERVER_PASTE_METHODS = [
     name: 'mcpServers.previewPaste',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerPreviewPaste,
     handler: (params, context) =>
       onHost(context, async () => {

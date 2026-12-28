@@ -1835,9 +1835,6 @@
   "auto.components.settings.RepositoryPane.projectRuntime": {
     "ko": "프로젝트 런타임"
   },
-  "auto.components.settings.RepositoryPane.projectRuntimeDescription": {
-    "ko": "이 프로젝트를 Windows에서 실행할지 WSL에서 실행할지 선택합니다."
-  },
   "auto.components.settings.RepositoryPane.settingUpHost": {
     "ko": "가져오는 중..."
   },
@@ -2677,9 +2674,6 @@
   },
   "auto.components.settings.repository.search.projectRuntime": {
     "ko": "프로젝트 런타임"
-  },
-  "auto.components.settings.repository.search.projectRuntimeDescription": {
-    "ko": "이 프로젝트를 Windows에서 실행할지 WSL에서 실행할지 선택합니다."
   },
   "auto.components.settings.runtime.environments.search.09568ccc65": {
     "ko": "서버"
@@ -5151,7 +5145,7 @@
     "ko": "터미널에서 명령을 사용할 수 있도록 Orca가 {{value0}}을(를) 등록합니다."
   },
   "auto.components.settings.EphemeralVmCleanupStopDialog.title": {
-    "ko": "정리를 중지하시겠습니까?"
+    "ko": "{{name}} 정리를 중지할까요?"
   },
   "auto.components.settings.EphemeralVmRuntimesSection.stopCleanupFailed": {
     "ko": "클라우드 VM 정리를 중지할 수 없습니다."

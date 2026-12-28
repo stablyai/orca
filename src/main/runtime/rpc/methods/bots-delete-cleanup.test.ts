@@ -6,10 +6,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
-import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../../../shared/bots/core/bot.test-fixture'
 import { _resetSecretStoreForTests } from '../../../../shared/secure-storage/secret-store'
-import { useBotToolCredentialsRoot } from '../../../bots/bot-tool-credentials'
-import { changeBotToolEntries } from '../../../bots/bot-tools-file'
+import { useBotToolCredentialsRoot } from '../../../bots/tools/bot-tool-credentials'
+import { changeBotToolEntries } from '../../../bots/tools/bot-tools-file'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { installFakeSealingStore } from '../../../bots/tool-relay/bot-tool-relay.test-fixtures'
 import { DaemonClient } from '../../../daemon/transport/client/daemon-client'
@@ -18,7 +18,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { deleteBotHandler } from './bots-delete-cleanup'
 
 // The real `forgetDeletedBotTools` runs; only what would remove a bot's files or call a provider is stubbed.
-vi.mock('../../../bots/bot-tools-removal', async (importOriginal) => ({
+vi.mock('../../../bots/tools/bot-tools-removal', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   forgetBotTools: async () => {}
 }))

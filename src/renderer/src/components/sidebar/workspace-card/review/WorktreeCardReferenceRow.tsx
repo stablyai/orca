@@ -14,7 +14,7 @@ import {
 } from '../metadata/WorktreeCardMetadataStatusBadges'
 import { ReviewIcon } from '@/components/github/review-status-icon'
 import { getReviewLabel } from './worktree-review-presentation'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import type { WorktreeTaskState } from './worktree-task-state'
 
 const PROVIDER_MARKS: Partial<

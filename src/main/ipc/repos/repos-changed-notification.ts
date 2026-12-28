@@ -4,7 +4,7 @@ import {
   type BroadcastableWindow
 } from '../../host/full-window-broadcast-port'
 import { wakeFolderRepoGitUpgradeWatch } from '../../workspaces/catalog/folder-repo-git-upgrade-wake'
-import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
+import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../../workspaces/watchers/base-directory/worktree-base-directory-watcher'
 
 type RepoRemoteClientNotifier = Pick<
   OrcaRuntimeService,

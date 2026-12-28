@@ -6,7 +6,7 @@ import {
 } from '@/lib/list-interaction/use-list-multi-selection'
 import { shallow } from '@/store/shallow'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../../shared/bots/groups/bot-group'
 import type { BotSidebarEntry as BotSidebarListEntry } from '../../../../../../shared/bots/sidebar/bot-sidebar-entries'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'

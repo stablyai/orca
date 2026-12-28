@@ -13,6 +13,7 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   MAX_EFFECTIVE_UPSTREAM_NEGATIVE_CACHE_ENTRIES,
   effectiveUpstreamStatusInFlight,
+  getEffectiveUpstreamStatusCacheKey,
   getEffectiveUpstreamStatusWriteGeneration,
   readCachedEffectiveUpstreamStatus,
   registerEffectiveUpstreamStatusRepoKey,
@@ -31,12 +32,20 @@ export function getShortBranchName(branch: string | undefined): string | null {
 }
 
 export async function readOrProbeEffectiveUpstreamStatus(
-  cacheKey: string,
   worktreePath: string,
   branchName: string,
+  upstreamName: string | undefined,
+  isUpstreamGone: boolean,
   options: GitRuntimeOptions = {},
   bypassCache = false
 ): Promise<GitUpstreamStatus> {
+  const cacheKey = getEffectiveUpstreamStatusCacheKey(
+    worktreePath,
+    branchName,
+    upstreamName,
+    isUpstreamGone,
+    options
+  )
   if (!bypassCache) {
     const cached = readCachedEffectiveUpstreamStatus(cacheKey, Date.now())
     if (cached) {

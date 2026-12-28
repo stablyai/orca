@@ -1,7 +1,7 @@
 // What rides ahead of a person's words, once: the host's turn context, then unread automation results.
 // Ahead of all that, what this message alone needs said, on every send of a person's message.
 
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem,

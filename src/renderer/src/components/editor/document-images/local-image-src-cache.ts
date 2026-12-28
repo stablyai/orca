@@ -18,12 +18,20 @@ import {
 } from './local-image-blob-revocation'
 import {
   clearLocalImageCacheKeyListeners,
+  hasLocalImageCacheKeyListeners,
+  listLocalImageCacheKeysWithListeners,
   notifyLocalImageCacheKeyListeners as notifyKeyListeners,
   notifyLocalImageCacheKeysListeners as notifyKeysListeners,
   requestLocalImageRetry
 } from './local-image-cache-key-listeners'
 import { evictForLocalImageAdmission } from './local-image-cache-eviction'
 import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
+import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
+import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
+import {
+  createNormalizedPathInsideOrEqualMatcher,
+  normalizeRuntimePathForComparison
+} from '../../../../../shared/file-access/cross-platform-path'
 
 export { isPendingLocalImageRevocation } from './local-image-blob-revocation'
 export {
@@ -39,6 +47,8 @@ const BLOB_URL_CACHE_PINNED_MAX_BYTES = 128 * 1024 * 1024
 export const blobUrlCache = new Map<string, string>()
 const blobUrlCacheBytes = new Map<string, number>()
 export const inFlightBlobUrlLoads = new Map<string, Promise<string | null>>()
+// Files changed since their last read began; a cached URL stays on screen until its reread ends.
+const changedImageKeys = new Set<string>()
 
 let cacheGeneration = 0
 const cacheListeners = new Set<() => void>()
@@ -131,6 +141,29 @@ export function getLocalImageCacheGeneration(): number {
   return cacheGeneration
 }
 
+/** The cached URL, unless its file is due a reread: that read's result must be awaited instead. */
+export function getCurrentLocalImageUrl(key: string): string | undefined {
+  return changedImageKeys.has(key) || inFlightBlobUrlLoads.has(key)
+    ? undefined
+    : blobUrlCache.get(key)
+}
+
+/** Changes from here on need another read. */
+export function beginLocalImageRead(key: string): void {
+  changedImageKeys.delete(key)
+}
+
+/** However often the file changed during this read, it is read once more. */
+export function finishLocalImageRead(key: string, url: string | null): void {
+  inFlightBlobUrlLoads.delete(key)
+  if (changedImageKeys.has(key)) {
+    rereadChangedImages(new Set([key]))
+  } else if (url === null && blobUrlCache.has(key) && !isImmutableLocalImageCacheKey(key)) {
+    evictLocalImageCacheKey(blobUrlCache, blobUrlCacheBytes, key, [])
+    notifyKeyListeners(key)
+  }
+}
+
 export function touchLocalImageCache(key: string): void {
   clearLocalImageGrace(key)
   const url = blobUrlCache.get(key)
@@ -157,7 +190,11 @@ export function subscribeToLocalImageCacheInvalidation(listener: () => void): ()
 
 /** Committed chat attachments never change, so a re-read on focus would only download them again. */
 export function isImmutableLocalImageCacheKey(key: string): boolean {
-  return isCommittedAgentSessionAttachmentPath(key.slice(key.lastIndexOf('\0') + 1))
+  return isCommittedAgentSessionAttachmentPath(localImageCacheKeyPath(key))
+}
+
+function localImageCacheKeyPath(key: string): string {
+  return key.slice(key.lastIndexOf('\0') + 1)
 }
 
 export function retryLocalImage(key: string, url: string | undefined): void {
@@ -170,10 +207,11 @@ export function retryLocalImage(key: string, url: string | undefined): void {
   requestLocalImageRetry(key)
 }
 
-export function invalidateLocalImageCache(): void {
+/** Drops cached images and running reads, keeping dropped URLs displayable for the grace period. */
+function dropLocalImages(shouldDrop: (key: string) => boolean): string[] {
   const staleEntries: [string, string, number][] = []
   for (const [key, url] of blobUrlCache) {
-    if (!isImmutableLocalImageCacheKey(key)) {
+    if (shouldDrop(key)) {
       staleEntries.push([key, url, blobUrlCacheBytes.get(key) ?? 0])
       blobUrlCache.delete(key)
       blobUrlCacheBytes.delete(key)
@@ -181,19 +219,62 @@ export function invalidateLocalImageCache(): void {
     }
   }
   for (const key of inFlightBlobUrlLoads.keys()) {
-    if (!isImmutableLocalImageCacheKey(key)) {
+    if (shouldDrop(key)) {
       inFlightBlobUrlLoads.delete(key)
+    }
+  }
+  for (const key of changedImageKeys) {
+    if (shouldDrop(key)) {
+      changedImageKeys.delete(key)
     }
   }
   if (staleEntries.length > 0) {
     scheduleBlobUrlRevocation(staleEntries)
   }
+  return staleEntries.map(([key]) => key)
+}
+
+export function invalidateLocalImageCache(): void {
+  const staleKeys = dropLocalImages((key) => !isImmutableLocalImageCacheKey(key))
   cacheGeneration += 1
   for (const listener of cacheListeners) {
     listener()
   }
-  for (const [key] of staleEntries) {
-    notifyKeyListeners(key)
+  notifyKeysListeners(staleKeys)
+}
+
+/** One read at a time per image: a running read is followed by the next one when it ends. */
+function rereadChangedImages(keys: Set<string>): void {
+  // An export pins the image it is reading without listening to it.
+  const isInUse = (key: string): boolean =>
+    hasLocalImageCacheKeyListeners(key) || isLocalImageCacheKeyPinned(key)
+  dropLocalImages((key) => keys.has(key) && !isInUse(key))
+  for (const key of keys) {
+    if (isInUse(key)) {
+      changedImageKeys.add(key)
+      if (!inFlightBlobUrlLoads.has(key)) {
+        requestLocalImageRetry(key)
+      }
+    }
+  }
+}
+
+/** Rereads only the matching images: a build writing one image must not wake every other one. */
+function invalidateLocalImagesAt(matchesPath: (normalizedPath: string) => boolean): void {
+  // A failed image is in neither map, only among the listeners.
+  const staleKeys = new Set(
+    [
+      ...blobUrlCache.keys(),
+      ...inFlightBlobUrlLoads.keys(),
+      ...listLocalImageCacheKeysWithListeners()
+    ].filter(
+      (key) =>
+        matchesPath(normalizeRuntimePathForComparison(localImageCacheKeyPath(key))) &&
+        !isImmutableLocalImageCacheKey(key)
+    )
+  )
+  if (staleKeys.size > 0) {
+    rereadChangedImages(staleKeys)
   }
 }
 
@@ -206,6 +287,7 @@ export function resetLocalImageCacheState(): void {
   blobUrlCacheBytes.clear()
   clearLocalImageCachePins()
   inFlightBlobUrlLoads.clear()
+  changedImageKeys.clear()
   cacheGeneration = 0
   cacheListeners.clear()
   clearLocalImageCacheKeyListeners()
@@ -218,9 +300,35 @@ function invalidateWhenShownUnfocused(): void {
   }
 }
 
+function handleWorktreeFileChange({
+  detail: { payload }
+}: WindowEventMap[typeof ORCA_WORKTREE_FILE_CHANGE_EVENT]): void {
+  // This repeats every few seconds while the watch is down, so it would poll with full image reads.
+  if (payload.watchStillDown) {
+    return
+  }
+  // A bare overflow names no file, and a Windows host sends one for every change: rereading on it would poll.
+  if (payload.resync) {
+    invalidateLocalImagesAt(createNormalizedPathInsideOrEqualMatcher(payload.worktreePath))
+    return
+  }
+  const changedImages = new Set<string>()
+  for (const { absolutePath, oldAbsolutePath } of payload.events) {
+    for (const path of [absolutePath, oldAbsolutePath]) {
+      if (path && filePreviewForPath(path)?.kind === 'image') {
+        changedImages.add(normalizeRuntimePathForComparison(path))
+      }
+    }
+  }
+  if (changedImages.size > 0) {
+    invalidateLocalImagesAt((path) => changedImages.has(path))
+  }
+}
+
 export function disposeLocalImageCacheState(): void {
   if (typeof window !== 'undefined') {
     window.removeEventListener('focus', invalidateLocalImageCache)
+    window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleWorktreeFileChange)
     document.removeEventListener('visibilitychange', invalidateWhenShownUnfocused)
   }
   resetLocalImageCacheState()
@@ -230,6 +338,7 @@ export function disposeLocalImageCacheState(): void {
 // Why both: a test that stubs only `window` leaves no `document` in the shared worker.
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   window.addEventListener('focus', invalidateLocalImageCache)
+  window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleWorktreeFileChange)
   document.addEventListener('visibilitychange', invalidateWhenShownUnfocused)
 }
 

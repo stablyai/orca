@@ -18,7 +18,7 @@ import type { WatchedRoot } from './filesystem-watcher-wsl'
 import {
   setSharedWatcherDeliveryStallListener,
   subscribeViaWatcherProcess
-} from '../watcher-process/parcel-watcher-process'
+} from '../../../filesystem/watcher-process/parcel-watcher-process'
 import { normalizeWatcherEventPath } from './filesystem-watcher-paths'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import {

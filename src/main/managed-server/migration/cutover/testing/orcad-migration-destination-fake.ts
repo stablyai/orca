@@ -95,17 +95,24 @@ export function storeBackedOrcadMigrationDestination(server: Store): Catalog {
     return parseOrcadMigrationManifest(raw)
   }
   return {
-    readState: async (manifest) => server.getOrcadMigrationCatalogState(sent(manifest)),
-    stage: async (manifest) => server.stageOrcadMigrationCatalog(sent(manifest)),
-    commit: async (manifest) => server.commitStagedOrcadMigrationCatalog(sent(manifest)),
+    readState: async (manifest) =>
+      server.parts.orcadCatalogImports.getOrcadMigrationCatalogState(sent(manifest)),
+    stage: async (manifest) =>
+      server.parts.orcadCatalogImports.stageOrcadMigrationCatalog(sent(manifest)),
+    commit: async (manifest) =>
+      server.parts.orcadCatalogImports.commitStagedOrcadMigrationCatalog(sent(manifest)),
     abort: async (manifest) => {
-      const result = server.abortStagedOrcadMigrationCatalog(sent(manifest))
+      const result = server.parts.orcadCatalogImports.abortStagedOrcadMigrationCatalog(
+        sent(manifest)
+      )
       return result.aborted ? result : { ...result, durableAbsent: true as const }
     },
     abortByReference: async (reference) =>
-      server.abortStagedOrcadMigrationCatalogByReference(reference),
-    stageChunk: async (request) => server.stageOrcadMigrationSnapshotChunk(request),
+      server.parts.orcadCatalogImports.abortStagedOrcadMigrationCatalogByReference(reference),
+    stageChunk: async (request) =>
+      server.parts.orcadCatalogImports.stageOrcadMigrationSnapshotChunk(request),
     readCapabilities: async () => advertisedOrcadMigrationDestinationCapabilities(),
-    stageBlobChunk: async (request) => server.stageOrcadMigrationBlobChunk(request)
+    stageBlobChunk: async (request) =>
+      server.parts.orcadCatalogImports.stageOrcadMigrationBlobChunk(request)
   }
 }

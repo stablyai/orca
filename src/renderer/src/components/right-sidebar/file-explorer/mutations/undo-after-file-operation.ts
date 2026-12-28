@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import {
   useConfirmationDialog,
   type ConfirmationDialogContextValue
-} from '@/components/dismiss/confirmation/confirmation-dialog-context'
+} from '@/lib/confirmation/confirmation-dialog-context'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
 const MODIFIER_KEYS = new Set(['Alt', 'Control', 'Meta', 'Shift'])

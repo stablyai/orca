@@ -30,14 +30,12 @@ import {
   readNativeChatComposerDraft,
   setNativeChatComposerTargetSelection,
   subscribeToNativeChatComposerDraft
-} from '@/components/native-chat/drafts/native-chat-composer-draft-store'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
-
-export { resolvePreWorkChatTabPresentation }
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 
 const noSubscription = (): (() => void) => () => {}
 
-export type StructuredChatNaming = Readonly<{
+type StructuredChatNaming = Readonly<{
   /** The shown name: an older fork's appended " fork" is dropped, as its mark replaces it. */
   name: string | null
   /** The chat this one was forked from; null when it is not a fork or its host predates the mark. */

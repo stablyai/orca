@@ -1,5 +1,9 @@
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
-import { readStampedGitConfig, type StampedGitConfigKey } from '../input-stamps/stamped-git-config'
+import {
+  readStampedGitConfig,
+  type StampedGitConfig,
+  type StampedGitConfigKey
+} from '../input-stamps/stamped-git-config'
 import type { GetStatusOptions } from './get-status-options'
 import { bulkPathspecCommands } from '../git-pathspec'
 
@@ -11,13 +15,18 @@ export type UntrackedScan = 'expand' | 'configured-all' | 'uall'
 
 const LIST_OTHER_FILES_ARGS = ['ls-files', '--others', '--exclude-standard', '-z', '--']
 
-/** Git's untracked cache only serves scans in its stored mode, which follows `status.showUntrackedFiles`. */
-export async function readUntrackedScan(
+/** Network-share mtimes cannot vouch for the cache; unstampable (WSL) config would cost a read per poll. */
+export function readStatusStampedGitConfig(
   worktreePath: string,
   options: GetStatusOptions
-): Promise<UntrackedScan> {
-  // Network-share mtimes cannot vouch for the cache; unstampable (WSL) config would cost a read per poll.
-  const config = isUncPath(worktreePath) ? null : await readStampedGitConfig(worktreePath, options)
+): Promise<StampedGitConfig | null> {
+  return isUncPath(worktreePath)
+    ? Promise.resolve(null)
+    : readStampedGitConfig(worktreePath, options)
+}
+
+/** Git's untracked cache only serves scans in its stored mode, which follows `status.showUntrackedFiles`. */
+export function resolveUntrackedScan(config: StampedGitConfig | null): UntrackedScan {
   if (!config) {
     return 'uall'
   }
@@ -33,15 +42,37 @@ export async function readUntrackedScan(
 function isUntrackedCacheEnabled(values: ReadonlyMap<StampedGitConfigKey, string>): boolean {
   const cache = values.get('core.untrackedcache')?.trim().toLowerCase()
   if (cache !== undefined && cache !== 'keep') {
-    return isGitTrue(cache)
+    return isGitConfigTrue(cache)
   }
   // feature.manyFiles turns the cache on unless core.untrackedCache says otherwise.
-  const manyFiles = values.get('feature.manyfiles')?.trim().toLowerCase()
-  return manyFiles !== undefined && isGitTrue(manyFiles)
+  return isGitConfigTrue(values.get('feature.manyfiles'))
 }
 
-function isGitTrue(value: string): boolean {
-  return ['yes', 'true', 'on'].includes(value) || (/^[+-]?\d+$/.test(value) && Number(value) !== 0)
+function isGitConfigTrue(value: string | undefined): boolean {
+  if (value === undefined) {
+    return false
+  }
+  const trimmed = value.trim().toLowerCase()
+  return (
+    ['yes', 'true', 'on'].includes(trimmed) || (/^[+-]?\d+$/.test(trimmed) && Number(trimmed) !== 0)
+  )
+}
+
+/** Reuse the stamped config read during porcelain scanning; otherwise read alongside follow-up probes. */
+export function readIgnoreCaseForStatus(
+  worktreePath: string,
+  options: GetStatusOptions,
+  statusSucceeded: boolean,
+  porcelainStampedConfig: StampedGitConfig | null | undefined
+): Promise<boolean> {
+  if (!statusSucceeded || options.signal?.aborted) {
+    return Promise.resolve(false)
+  }
+  const configPromise =
+    porcelainStampedConfig !== undefined
+      ? Promise.resolve(porcelainStampedConfig)
+      : readStatusStampedGitConfig(worktreePath, options).catch(() => null)
+  return configPromise.then((config) => isGitConfigTrue(config?.values.get('core.ignorecase')))
 }
 
 function isUncPath(worktreePath: string): boolean {

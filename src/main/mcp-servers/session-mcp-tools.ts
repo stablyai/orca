@@ -3,7 +3,7 @@
 // saved value reaches the CLI's argv, env or config, and so does a command server Orca runs once for
 // every session. A bot's commands get only its identity key, which names the bot to the runtime and
 // opens no tool; its relay key reaches only the agent's MCP config.
-import { BotFailureError } from '../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '../../shared/bots/core/bot-failure-copy'
 import type { BotToolServer } from '../../shared/bot-tools'
 import {
   BOT_TOOLS_TOKEN_ENV,

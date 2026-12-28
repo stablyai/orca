@@ -24,7 +24,7 @@ export function legacyAttachmentRefusal(
   byRetainedHandle = true
 ): LegacyAttachmentRefusal | undefined {
   const attachment =
-    (livePaneKey ? db.findActiveRemoteAttachmentForPane(livePaneKey) : undefined) ??
+    (livePaneKey ? db.remoteStops.findActiveRemoteAttachmentForPane(livePaneKey) : undefined) ??
     (byRetainedHandle ? retainedLiveAttachment(db, terminalHandle) : undefined)
   if (!attachment) {
     return undefined
@@ -42,7 +42,7 @@ export function legacyAttachmentRefusal(
 
 // The handle the attachment recorded, for a pane the live lookup no longer resolves.
 function retainedLiveAttachment(db: OrchestrationDb, terminalHandle: string) {
-  const retained = db.findLatestRemoteAttachmentForTerminal(terminalHandle)
+  const retained = db.remoteStops.findLatestRemoteAttachmentForTerminal(terminalHandle)
   return isPotentiallyLiveRemoteAttachment(retained) ? retained : undefined
 }
 

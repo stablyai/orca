@@ -142,6 +142,14 @@ export function useCanViewTeammates(bot: Pick<Bot, 'hostId' | 'shareViewer'> | n
   )
 }
 
+let viewMoves = 0
+
+/** Grows each time the person enters or leaves a teammate's workspace here. Neither records a
+ *  workspace visit, so work waiting on the person's navigation compares this too. */
+export function teammateViewRevision(): number {
+  return viewMoves
+}
+
 /** Makes `accountId`'s workspace the active workspace, remembering the owner's workspace to return to. */
 export function viewTeammateWorkspace(
   bot: Pick<Bot, 'id' | 'hostId' | 'folderWorkspaceId' | 'shareViewer'>,
@@ -184,6 +192,7 @@ export function viewTeammateWorkspace(
   void bound
     .then(() => ensureRuntimeEnvironmentCompatible(teammateViewOwner(view)))
     .catch(() => null)
+  viewMoves += 1
   state.setActiveWorktree(view, teammateViewHostId(view), { skipActivationSpawn: true })
   noteTeammateWorkspaceShown(view)
 }
@@ -217,6 +226,10 @@ export function endTeammateView(
   state.setTeammateViewReturnTarget(null)
   if (!worktreeId) {
     return
+  }
+  // A list that went away takes the person back without their asking.
+  if (exit !== 'list-gone') {
+    viewMoves += 1
   }
   state.setActiveWorktree(worktreeId, executionHostId, {
     skipActivationSpawn: true,

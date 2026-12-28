@@ -1,0 +1,76 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { bot, edits, said } from './bot-memory-provenance.test-fixture'
+
+describe('a chat hears of MEMORY.md edited outside it', () => {
+  const OLD = '# Memory\n- 2026-11-01 owner fact\n'
+  const ADDED = '- 2026-11-09 deploys freeze on Fridays'
+  const shellAppend: AgentJournalItemBody = {
+    kind: 'tool-call',
+    name: 'Bash',
+    input: { command: `cat >> MEMORY.md <<'EOF'\n${ADDED}\nEOF` },
+    state: 'completed'
+  }
+  const OUTSIDE = 'changed outside this chat'
+
+  it("after another chat's edit beside its own explicit edit", async () => {
+    const { conversation, read, write } = bot(OLD)
+    const chat = conversation('s1')
+    const other = conversation('s2')
+    await chat.started()
+    await chat.ended(said('hi'))
+    await chat.started()
+    other.running([said('remember the freeze'), { kind: 'turn', turnId: 'o1', state: 'running' }])
+    write(`${read()}- 2026-11-09 own fact\n`)
+    write(`${read()}${ADDED}\n`)
+    await chat.ended(said('remember my fact'), edits('- 2026-11-09 own fact'))
+
+    expect(await chat.started()).toContain(ADDED)
+  })
+
+  it.each(['started', 'startedUncarried'] as const)(
+    "after another chat's write recorded while the %s turn read the file",
+    async (start) => {
+      const OTHER = '- 2026-11-09 other fact'
+      const { conversation, raceNextRead, read, write, writeSoul } = bot(OLD)
+      const chat = conversation('s1')
+      await chat.started()
+      await chat.ended(said('hi'))
+      // A change of its own, so the turn has something to carry and is given.
+      writeSoul('Be brief. And kind.')
+      raceNextRead(OTHER)
+      expect(await chat[start]()).toContain('And kind.')
+      write(`${read()}- 2026-11-09 own fact\n`)
+      await chat.ended(said('remember mine'), edits('- 2026-11-09 own fact'))
+
+      expect(await chat.started()).toContain(OTHER)
+    }
+  )
+
+  it('proceeds after a never-settling turn end times out and does not wait again on the next turn', async () => {
+    vi.useFakeTimers()
+    try {
+      const { conversation, read, write } = bot(OLD, 25)
+      const chat = conversation('s1')
+      expect(await chat.started()).toBeNull()
+      write(`${read()}${ADDED}\n`)
+      chat.beginEnded(new Promise<void>(() => {}), said('remember the Friday freeze'), shellAppend)
+
+      let firstSettled = false
+      const first = chat.startPlan('plan').then((plan) => {
+        firstSettled = true
+        return plan
+      })
+      await Promise.resolve()
+      expect(firstSettled).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(25)
+      expect((await first)?.text).toContain(OUTSIDE)
+
+      // The wedged turn end was evicted on timeout, so the following turn resolves without waiting.
+      expect(await chat.startPlan('plan')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

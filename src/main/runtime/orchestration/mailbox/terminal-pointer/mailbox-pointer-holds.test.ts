@@ -69,7 +69,7 @@ async function setUp() {
     await vi.advanceTimersByTimeAsync(1_000)
   }
   await title(WORKING)
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Coordinate',
     coordinatorHandle: TERMINAL_HANDLE,
     coordinatorPaneKey: PANE_KEY
@@ -77,7 +77,13 @@ async function setUp() {
   const mailbox = `run:${run.id}`
   const send = async (type: 'status' | 'escalation' = 'status', count = 1) => {
     for (let sent = 0; sent < count; sent++) {
-      db.insertMessage({ runId: run.id, from: 'term_worker', to: mailbox, subject: 'News', type })
+      db.messages.insertMessage({
+        runId: run.id,
+        from: 'term_worker',
+        to: mailbox,
+        subject: 'News',
+        type
+      })
       runtime.notifyMessageArrived(mailbox, type)
     }
     await vi.advanceTimersByTimeAsync(1_000)
@@ -161,13 +167,13 @@ it('types one pointer per turn and one for the rest when the turn ends', async (
 it('keeps a replacement submitted during release of a shared mailbox', () => {
   const db = createDatabase('orca-shared-pointer-')
   try {
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'Coordinate',
       coordinatorHandle: TERMINAL_HANDLE,
       coordinatorPaneKey: PANE_KEY
     })
     const mailbox = `run:${run.id}`
-    const message = db.insertMessage({
+    const message = db.messages.insertMessage({
       runId: run.id,
       from: 'term_worker',
       to: mailbox,

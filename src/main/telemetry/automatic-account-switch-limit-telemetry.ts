@@ -14,6 +14,7 @@ import type {
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import type {
   AutomaticAccountSwitchAttemptProps,
+  AutomaticAccountSwitchCooldownRoom,
   AutomaticAccountSwitchReason,
   AutomaticAccountSwitchRuntime,
   AutomaticAccountSwitchSurface,
@@ -106,7 +107,9 @@ export class AutomaticSwitchLimitReachedDeduper {
     now: number,
     decision: AutomaticAccountSwitchReason | 'moved',
     hop = 0,
-    skip?: Pick<AutomaticAccountSwitchSkip, 'reason'>,
+    skip?: Pick<AutomaticAccountSwitchSkip, 'reason'> & {
+      room?: AutomaticAccountSwitchCooldownRoom
+    },
     threw = false
   ): void {
     const limit = this.seen.get(`chat:${id}:${cut.turnItemId}`)
@@ -157,6 +160,7 @@ export class AutomaticSwitchLimitReachedDeduper {
       outcome,
       ...(reason !== 'moved' && { reason }),
       ...(skipReason && { skip_reason: skipReason }),
+      ...(skipReason === 'all-cooling-down' && skip?.room && { cooldown_room: skip.room }),
       ...(outcome === 'failed' && { failure_class: threw ? 'threw' : 'select_failed' })
     })
   }
@@ -169,10 +173,11 @@ export class AutomaticSwitchLimitReachedDeduper {
   ) {
     const moved = result && !('reasons' in result) ? result : undefined
     const reasons = result && 'reasons' in result ? result.reasons : moved?.skippedReasons
+    const room = result && 'reasons' in result ? result.cooldownRoom : undefined
     const deferred = result && 'reasons' in result ? result.deferred : undefined
     const waiting = deferred && new Set(deferred.map((c) => c.id))
     const skips = new Map(
-      reasons?.map(({ cut, reason, hop, timedOut }) => [cut.id, { reason, hop, timedOut }])
+      reasons?.map(({ cut, reason, hop, timedOut }) => [cut.id, { reason, hop, timedOut, room }])
     )
     return (c: AutomaticAccountSwitchCut, didMove: boolean, key: string) => {
       const skip = skips.get(c.id)

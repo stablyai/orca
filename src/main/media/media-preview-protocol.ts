@@ -18,7 +18,7 @@ import {
 import { openLocalPreviewGrantFile } from './local-preview-grant-file'
 import type { RemoteFilePreviewAddress } from '../../shared/file-preview/remote-file-preview-address'
 import { remoteFilePath } from '../../shared/file-access/remote-file-locator'
-import { resolveLocalFileRequestPath } from '../ipc/filesystem/access/local-file-access-resolution'
+import { resolveLocalFileRequestPath } from '../filesystem/access/local-file-access-resolution'
 import { openLocalRegularFile } from '../filesystem/local-file-io/local-regular-file-read'
 import {
   abortWhenRendererGone,
@@ -46,8 +46,6 @@ import {
   type PreviewSender,
   type PreviewUrl
 } from './preview-grant-registry'
-
-export { revokeRemoteFilePreviewGrants } from './preview-grant-registry'
 
 function assertPreviewSenderAlive(sender: PreviewSender & { isDestroyed?: () => boolean }): void {
   if (sender.isDestroyed?.()) {

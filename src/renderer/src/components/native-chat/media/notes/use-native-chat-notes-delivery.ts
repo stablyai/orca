@@ -17,7 +17,7 @@ import type {
   NativeChatNotesStatus,
   useNativeChatNotesEditor
 } from './use-native-chat-notes-editor'
-import { observeNativeChatPrimaryComposerIn } from '../../composer/focus/native-chat-composer-destination'
+import { observeNativeChatPrimaryComposerIn } from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
 import {
   attachNativeChatNotes,
   nativeChatNotesCloseErrorText,

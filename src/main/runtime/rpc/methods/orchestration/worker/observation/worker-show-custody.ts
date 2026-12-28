@@ -13,7 +13,9 @@ export function projectWorkerShowCustody(
 ) {
   const fleet = projectFleetWorkerPage(runtime, db, dispatchId, { forShow: true })
   const handedOn = fleet?.durable.get(dispatchId)?.handedOn ?? null
-  const shown = owned ?? (handedOn ? db.getWorkerTerminalResourceFormerlyOwnedBy(dispatchId) : null)
+  const shown =
+    owned ??
+    (handedOn ? db.workerTerminals.getWorkerTerminalResourceFormerlyOwnedBy(dispatchId) : null)
   return {
     // Why: the fleet verdict, so worker-show and worker-list cannot disagree.
     projection: fleet?.workers[0] ?? null,

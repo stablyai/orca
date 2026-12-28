@@ -14,7 +14,7 @@ import { resolveLarkEndpoints } from './lark-endpoint-overrides'
 import { isLarkQuotaExceededError, LarkQuotaPause } from './lark-quota-pause'
 
 export { asLarkNumber, asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-response'
-export { isLarkQuotaExceededError, LarkQuotaPausedError } from './lark-quota-pause'
+export { isLarkQuotaExceededError } from './lark-quota-pause'
 
 const DEFAULT_TIMEOUT_MS = 15_000
 const BINARY_TIMEOUT_MS = 30_000

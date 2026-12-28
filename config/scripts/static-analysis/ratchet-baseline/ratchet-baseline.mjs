@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { openTreeSnapshot } from '../tree-snapshot/tree-snapshot.mjs'
 
 // Entry baselines allow one item per line; count baselines use <count> <path> [# note]. Both ignore blank/# lines.
 
@@ -17,8 +18,13 @@ export function listTrackedFiles(root, pathspecs) {
 
 /** Tracked files with their text; one deleted in the working tree is skipped. */
 export function readTrackedSources(root, pathspecs, include = () => true) {
+  const files = listTrackedFiles(root, pathspecs).filter(include)
+  const snapshot = openTreeSnapshot(root)
+  if (snapshot) {
+    return snapshot.read(files)
+  }
   const sources = new Map()
-  for (const rel of listTrackedFiles(root, pathspecs).filter(include)) {
+  for (const rel of files) {
     try {
       sources.set(rel, fs.readFileSync(path.join(root, rel), 'utf8'))
     } catch {
@@ -34,6 +40,10 @@ const CONCURRENT_READS = 64
 /** `readTrackedSources` for whole trees: same files, order and text, with overlapping reads. */
 export async function readTrackedSourcesConcurrently(root, pathspecs, include = () => true) {
   const files = listTrackedFiles(root, pathspecs).filter(include)
+  const snapshot = openTreeSnapshot(root)
+  if (snapshot) {
+    return snapshot.read(files)
+  }
   const texts = Array.from({ length: files.length })
   let next = 0
   const readNext = async () => {
@@ -52,11 +62,15 @@ export async function readTrackedSourcesConcurrently(root, pathspecs, include = 
   )
 }
 
-/** Tracked files containing any literal string in `needles`; skips reading non-matching files from disk. */
+/** Tracked files containing any literal string in `needles`. */
 export function readTrackedSourcesMatching(root, pathspecs, needles, include = () => true) {
   const uniqueNeedles = [...new Set(needles)].filter(Boolean)
   if (uniqueNeedles.length === 0) {
     return new Map()
+  }
+  const snapshot = openTreeSnapshot(root)
+  if (snapshot) {
+    return snapshot.read(listTrackedFiles(root, pathspecs).filter(include), uniqueNeedles)
   }
   const args = ['grep', '-l', '-F', '-z', '-a']
   for (const needle of uniqueNeedles) {

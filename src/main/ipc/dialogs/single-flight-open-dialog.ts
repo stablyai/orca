@@ -1,6 +1,6 @@
 import type { BrowserWindow, OpenDialogOptions, OpenDialogReturnValue } from 'electron'
 import { dialog } from 'electron'
-import { approveUncPathsForSession } from '../filesystem/access/unc-host-approval'
+import { approveUncPathsForSession } from '../../filesystem/access/unc-host-approval'
 
 const CANCELED: OpenDialogReturnValue = { canceled: true, filePaths: [] }
 

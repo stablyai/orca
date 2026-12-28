@@ -42,7 +42,7 @@ async function upgradedStore(repoFields: Record<string, unknown> = {}): Promise<
   const written = createStore()
   written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\gitproj', ...repoFields }))
   written.setWorktreeMeta(local(backslashId), { displayName: 'renamed-main', lastActivityAt: 100 })
-  written.setWorkspaceSession({
+  written.parts.sessionSnapshots.setWorkspaceSession({
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: { [backslashId]: tabs(backslashId, 4) }
   })
@@ -102,7 +102,7 @@ it('appends the old tabs after the C:/ ones and keeps a live C:/ active tab', as
   const written = createStore()
   written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\gitproj' }))
   written.setWorktreeMeta(local(backslashId), { displayName: 'renamed-main', lastActivityAt: 100 })
-  written.setWorkspaceSession({
+  written.parts.sessionSnapshots.setWorkspaceSession({
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: {
       [forwardId]: [terminalTab('tab-d', forwardId, null, 'pty-d')],
@@ -189,11 +189,11 @@ it('still refuses when another host partition holds saved tab rows for the old i
   const written = createStore()
   written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\gitproj' }))
   written.setWorktreeMeta(local(backslashId), { displayName: 'renamed-main', lastActivityAt: 200 })
-  written.setWorkspaceSession({
+  written.parts.sessionSnapshots.setWorkspaceSession({
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: { [backslashId]: tabs(backslashId, 4) }
   })
-  written.setWorkspaceSession(
+  written.parts.sessionSnapshots.setWorkspaceSession(
     {
       ...getDefaultWorkspaceSession(),
       tabsByWorktree: { [backslashId]: tabs(backslashId, 1) }
@@ -220,7 +220,7 @@ it('keeps a re-keyed pane bound to the live terminal minted under the old spelli
   const written = createStore()
   written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\gitproj' }))
   written.setWorktreeMeta(local(backslashId), { displayName: 'renamed-main', lastActivityAt: 100 })
-  written.setWorkspaceSession({
+  written.parts.sessionSnapshots.setWorkspaceSession({
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: { [backslashId]: [terminalTab('tab-0', backslashId, null, ptyId)] },
     terminalLayoutsByTabId: {
@@ -255,7 +255,7 @@ it.each([
   written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Work\\repo' }))
   written.setWorktreeMeta(local(oldId), { displayName: 'old', lastActivityAt: 100 })
   written.setWorktreeMeta(local(otherId), { displayName: 'other', lastActivityAt: 200 })
-  written.setWorkspaceSession({
+  written.parts.sessionSnapshots.setWorkspaceSession({
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: {
       [oldId]: tabs(oldId, 2),

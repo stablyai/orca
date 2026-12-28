@@ -16,6 +16,7 @@ import {
   ownApprovalRecord,
   type OwnApprovalRecordSentence
 } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-record'
+import { isUnlabeledDiffDetail } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-detail-chip'
 import { readShellApprovalDetail } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 import type { WorkerApprovalRecordTone } from '../../../../../../src/shared/orchestration/approvals/worker-approval-record'
 import {
@@ -125,8 +126,11 @@ function ApprovalRecord({
   })
   const shell = body.detail ? readShellApprovalDetail(body.detail, body.toolName, undefined) : null
   // A prompt with no tool name is named by its whole title, which the line may cut.
+  const title = body.toolName?.trim() ? null : record.tool
+  const text = body.detail?.trim()
   const detail =
-    shell?.command ?? (body.detail?.trim() || (body.toolName?.trim() ? null : record.tool))
+    shell?.command ??
+    (text && !isUnlabeledDiffDetail(text) ? text : [title, text].filter(Boolean).join('\n\n'))
   const lines = shell?.command.split('\n') ?? []
   // The first line, marked as cut when the command goes on.
   const preview = lines[0] ? `${lines[0].trim()}${lines.length > 1 ? '…' : ''}` : null

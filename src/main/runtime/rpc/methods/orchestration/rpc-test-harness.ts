@@ -37,26 +37,26 @@ export function createOrchestrationRpcHarness() {
     dbOpen = true
     runtime = new OrcaRuntimeService(store)
     runtime.setOrchestrationDb(db)
-    vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
+    vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
       handle === 'term_coord' ? coordinatorPaneKey : null
     )
-    vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
+    vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
       runtime.getTerminalPaneKey(handle)
     )
-    vi.spyOn(runtime, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
+    vi.spyOn(runtime.parts.records, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
       handle.startsWith('term_') ? `runtime_test:${handle}:1` : null
     )
     if (withBoundRun) {
-      activeRunId = db.createRun({
+      activeRunId = db.runs.createRun({
         objective: 'Test Run',
         coordinatorHandle: 'term_coord',
         coordinatorPaneKey
       }).id
       // Default fixtures to the current contract; test legacy behavior explicitly.
-      const createTask = db.createTask.bind(db)
-      db.createTask = (task) => createTask({ ...task, runId: task.runId ?? activeRunId })
-      const insertMessage = db.insertMessage.bind(db)
-      db.insertMessage = (message) =>
+      const createTask = db.tasks.createTask.bind(db.tasks)
+      db.tasks.createTask = (task) => createTask({ ...task, runId: task.runId ?? activeRunId })
+      const insertMessage = db.messages.insertMessage.bind(db.messages)
+      db.messages.insertMessage = (message) =>
         insertMessage({ ...message, runId: message.runId ?? activeRunId })
     } else {
       activeRunId = undefined

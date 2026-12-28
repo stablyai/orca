@@ -13,6 +13,7 @@ import type { WslOrcadDeployOptions, WslOrcadLaunch } from '../orcad/wsl-orcad-l
 import { WslOrcadConnectionManager } from '../orcad/wsl-orcad-connection'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import type { WslHostConnectRequest } from './wsl-host-connect-request'
+import { WslHostStatusBoard } from './wsl-host-status-board'
 import { connectWslHostForUser } from './wsl-host-user-connect'
 import { WslHostAccountChangedError } from '../orcad/wsl-orcad-account-facts'
 
@@ -167,7 +168,13 @@ export function replacedDistroConnectRig(userDataPath: string, rig: ReplacedDist
   } as Partial<WslHostServiceDependencies> as WslHostServiceDependencies
   const connect = (request: WslHostConnectRequest = {}) =>
     connectWslHostForUser(
-      { deps, connector, removing: new Set(), parked: new Set() },
+      {
+        deps,
+        connector,
+        removing: new Set(),
+        parked: new Set(),
+        board: new WslHostStatusBoard(() => {})
+      },
       core.findWslHostDeployment(userDataPath, ENVIRONMENT_ID)!,
       { withdrawPendingRemoval: false, ...request }
     )

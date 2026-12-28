@@ -10,9 +10,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
-import { botToolCredentialsPath, useBotToolCredentialsRoot } from '../bots/bot-tool-credentials'
-import { botToolsPath } from '../bots/bot-tools-path'
-import { changeBotToolEntries } from '../bots/bot-tools-file'
+import {
+  botToolCredentialsPath,
+  useBotToolCredentialsRoot
+} from '../bots/tools/bot-tool-credentials'
+import { botToolsPath } from '../bots/tools/bot-tools-path'
+import { changeBotToolEntries } from '../bots/tools/bot-tools-file'
 import { removeMcpServer, setMcpServerAgentEnabled } from './mcp-host-list'
 import {
   sessionHostMcpChanges,

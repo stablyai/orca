@@ -78,6 +78,7 @@ export const WORKSPACE_SPACE_ANALYZE_METHOD = defineMethod({
   name: 'workspaceSpace.analyze',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: WorkspaceSpaceScanParams,
   handler: async (params, ctx): Promise<WorkspaceSpaceAnalyzeResult> => {
     const scanId = params.scanId ?? randomUUID()
@@ -101,6 +102,7 @@ export const WORKSPACE_SPACE_ANALYZE_STREAM_METHOD = defineStreamingMethod({
   name: 'workspaceSpace.analyzeStream',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: WorkspaceSpaceScanParams,
   handler: async (params, ctx, emit) => {
     const scanId = params.scanId ?? randomUUID()
@@ -189,6 +191,7 @@ export const WORKSPACE_SPACE_CANCEL_METHOD = defineMethod({
   name: 'workspaceSpace.cancel',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: WorkspaceSpaceScanParams,
   handler: (params, ctx): { cancelled: boolean } => {
     const registry = activeScansByRuntime.get(ctx.runtime)
@@ -219,6 +222,7 @@ export const WORKSPACE_SPACE_CACHED_ANALYSIS_METHOD = defineMethod({
   name: 'workspaceSpace.getCachedAnalysis',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: null,
   handler: (_params, { runtime }): Promise<WorkspaceSpaceAnalysis | null> => {
     const snapshotDirectory = runtime.requireStore().getProfileStorageDirectory?.()
@@ -233,6 +237,7 @@ export const WORKSPACE_SPACE_ANALYSIS_PAGE_METHOD = defineMethod({
   name: 'workspaceSpace.getAnalysisPage',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: WorkspaceSpaceAnalysisPageParams,
   handler: async (params, ctx): Promise<WorkspaceSpaceAnalysisPageResponse> => {
     if (params.analysisId) {

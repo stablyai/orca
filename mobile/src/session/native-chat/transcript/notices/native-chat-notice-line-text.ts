@@ -6,7 +6,7 @@ import {
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-words'
 import { nativeChatOrcaStopRowText } from '../../../../../../src/shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
-import { botCodedText } from '../../../../../../src/shared/bots/bot-failure-copy'
+import { botCodedText } from '../../../../../../src/shared/bots/core/bot-failure-copy'
 import { TIDY_UP_OFF_NOTE_COPY } from '../../../../../../src/shared/bots/look-around/bot-look-around-off-note'
 import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
 import { nativeChatOrcaStopSay } from './native-chat-orca-stop-copy'

@@ -1,0 +1,201 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draft-save'
+import { recoverStrandedEditorDrafts } from '@/components/editor/model-lifetime/retention/stranded-editor-draft-recovery'
+import { useAppStore } from '@/store/index'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+import type { LayoutCommand } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { installServerLayoutFrames } from './server-layout-frames'
+import { createFakeServerMain } from './testing/server-layout-editor-handover.test-fixture'
+import {
+  createFakeLayoutStreams,
+  runtimeEnvironment,
+  runtimeStatusEntry,
+  settle
+} from './testing/server-layout-frames.test-fixture'
+
+const WS = 'there::/srv'
+const SERVER = 'server'
+const fakes = vi.hoisted(
+  (): {
+    streams?: ReturnType<typeof createFakeLayoutStreams>
+    server?: ReturnType<typeof createFakeServerMain>
+    makeFile?: () => Promise<void>
+  } => ({})
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', () => ({
+  subscribeRuntimeLayout: (
+    ...args: Parameters<ReturnType<typeof createFakeLayoutStreams>['subscribe']>
+  ) => fakes.streams!.subscribe(...args)
+}))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({
+  ...(await original<object>()),
+  callRuntimeRpc: async (
+    target: { kind: string },
+    method: string,
+    params: { command: LayoutCommand }
+  ) =>
+    target.kind === 'environment' && method === 'layout.apply'
+      ? fakes.server!.reply(params.command)
+      : { ok: true, result: {} }
+}))
+
+vi.mock('@/lib/editor/file-operations/create-untitled-markdown', () => ({
+  createUntitledMarkdownFile: async (
+    _path: string,
+    _worktreeId: string,
+    _connectionId: unknown,
+    _target: unknown,
+    options: { operationProvenance: unknown }
+  ) => {
+    await fakes.makeFile?.()
+    return {
+      ...record('a (recovered).txt'),
+      isUntitled: true,
+      mode: 'edit',
+      operationProvenance: options.operationProvenance
+    }
+  }
+}))
+
+const record = (name: string) => ({
+  filePath: `/srv/${name}`,
+  relativePath: name,
+  worktreeId: WS,
+  language: 'plaintext'
+})
+const idOf = (name: string) => ownedEditorFileId(`/srv/${name}`, WS, SERVER)
+const openFile = (name: string, isDirty: boolean): OpenFile => ({
+  ...record(name),
+  id: idOf(name),
+  mode: 'edit',
+  isDirty,
+  runtimeEnvironmentId: SERVER
+})
+const layout: PublishedWorkspaceLayout = {
+  worktreeId: WS,
+  groups: [{ id: 'group', tabIds: ['shown'] }],
+  groupLayout: { type: 'leaf', groupId: 'group' },
+  tabs: [
+    {
+      id: 'shown',
+      kind: 'editor',
+      entityId: '/srv/shown.txt',
+      executionHostId: 'local',
+      createdAt: 1,
+      customTitle: null,
+      color: null
+    }
+  ],
+  editorFiles: [record('shown.txt')],
+  browserTabs: []
+}
+
+let stop = (): void => {}
+afterEach(() => {
+  stop()
+  useAppStore.setState(useAppStore.getInitialState(), true)
+  vi.unstubAllGlobals()
+})
+
+function pairedServer(firstLayout = layout) {
+  const streams = createFakeLayoutStreams()
+  const server = createFakeServerMain(streams, { [WS]: firstLayout })
+  Object.assign(fakes, { streams, server })
+  vi.stubGlobal('window', {
+    api: { session: {} },
+    location: { protocol: 'file:' },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => true
+  })
+  useAppStore.setState({
+    hydrationSucceeded: true,
+    workspaceSessionReady: true,
+    repos: [
+      {
+        id: 'there',
+        path: '/srv',
+        displayName: 'there',
+        badgeColor: 'blue',
+        addedAt: 0,
+        executionHostId: `runtime:${SERVER}`
+      }
+    ],
+    worktreesByRepo: {
+      there: [makeWorktree({ id: WS, repoId: 'there', path: '/srv', hostId: `runtime:${SERVER}` })]
+    },
+    runtimeEnvironments: [runtimeEnvironment(SERVER, 'r1', 1)],
+    runtimeEnvironmentCatalogHydrated: true,
+    runtimeStatusByEnvironmentId: new Map([[SERVER, runtimeStatusEntry('r1', true)]]),
+    activeWorktreeId: WS,
+    activeWorkspaceExecutionHostId: `runtime:${SERVER}`
+  })
+  return { streams, server }
+}
+
+it.each([
+  ['at once', layout],
+  [
+    'once a tab opens there',
+    { ...layout, groups: [], groupLayout: undefined, tabs: [], editorFiles: [] }
+  ]
+])(
+  'gives a restored file with unsaved text its tab on the server %s',
+  async (_when, firstLayout) => {
+    const { streams, server } = pairedServer(firstLayout)
+    useAppStore.setState({
+      openFiles: [openFile('hidden.txt', true), openFile('clean.txt', false)],
+      editorDrafts: { [idOf('hidden.txt')]: 'typed' }
+    })
+    stop = installServerLayoutFrames(useAppStore)
+    server.connect(streams.openTo(SERVER))
+    await settle()
+    if (firstLayout !== layout) {
+      server.change(WS, layout)
+    }
+    await settle()
+    await settle()
+
+    const { unifiedTabsByWorktree, editorDrafts } = useAppStore.getState()
+    expect(unifiedTabsByWorktree[WS]?.map((tab) => tab.entityId)).toEqual([
+      idOf('shown.txt'),
+      idOf('hidden.txt')
+    ])
+    expect(editorDrafts[idOf('hidden.txt')]).toBe('typed')
+    expect(server.sent.map((command) => command.type)).toEqual(['openEditorTab'])
+  }
+)
+
+it('keeps a recovered text when the server stream is replaced while its file is made', async () => {
+  const { streams, server } = pairedServer()
+  const made: (() => void)[] = []
+  fakes.makeFile = () => new Promise<void>((resolve) => made.push(resolve))
+  registerSessionWriteFlush(async () => {})
+  useAppStore.setState({
+    startupWorktreeRefreshCompleted: true,
+    strandedEditorDrafts: {
+      [WS]: [{ ...record('a.txt'), dirtyDraftContent: 'typed', runtimeEnvironmentId: SERVER }]
+    }
+  })
+  recoverStrandedEditorDrafts()
+  stop = installServerLayoutFrames(useAppStore)
+  server.connect(streams.openTo(SERVER))
+  await vi.waitFor(() => expect(made).toHaveLength(1))
+
+  useAppStore.setState({ runtimeEnvironments: [runtimeEnvironment(SERVER, 'r1', 2)] })
+  await settle()
+  made[0]()
+  await settle()
+  server.connect(streams.openTo(SERVER))
+  await vi.waitFor(() => expect(made).toHaveLength(2))
+  made[1]()
+  await settle()
+  await settle()
+
+  const { openFiles, editorDrafts, unifiedTabsByWorktree } = useAppStore.getState()
+  const recovered = openFiles.find((file) => editorDrafts[file.id] === 'typed')
+  expect(unifiedTabsByWorktree[WS]?.map((tab) => tab.entityId)).toContain(recovered?.id)
+})

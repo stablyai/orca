@@ -128,6 +128,7 @@ async function previewPrepared(
     counts: wslMoveScopeCounts(prepared.exported),
     ...(host.browserLoginsNotCarried
       ? { browserLoginsNotCarried: host.browserLoginsNotCarried }
-      : {})
+      : {}),
+    ...(deps.relayedPhonesLoseProjects?.() ? { relayedPhonesLoseProjects: true as const } : {})
   }
 }

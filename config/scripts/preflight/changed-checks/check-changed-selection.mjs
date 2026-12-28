@@ -493,6 +493,9 @@ const RATCHET_SHARED_MODULES = {
     'check-mobile-react-compiler-hazard-ratchet.mjs',
     'check-react-compiler-compat-ratchet.mjs'
   ],
+  'config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs': [
+    'check-react-compiler-compat-ratchet.mjs'
+  ],
   'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-facts-cache.mjs': [
     'check-react-compiler-compat-ratchet.mjs'
   ],

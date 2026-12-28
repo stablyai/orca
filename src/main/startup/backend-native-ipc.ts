@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
+import { FILESYSTEM_DOWNLOAD_CHANNELS } from '../../shared/backend/backend-filesystem-ipc-channels'
 import { hiddenKeybindingActionIds } from '../../shared/keybindings/hidden-actions'
 import { getUnavailableKeybindingActionIds } from '../../shared/keybindings/keybinding-feature-gates'
 import {
@@ -19,6 +20,8 @@ import {
   CRASH_REPORTING_IPC_CHANNELS,
   registerLazyCrashReportingHandlers
 } from '../ipc/crash-reporting/lazy-crash-reporting-handlers'
+import { createDownloadSessionContext } from '../ipc/filesystem/filesystem-handler-context'
+import { registerLazyFilesystemSecondaryHandlers } from '../ipc/filesystem/lazy-filesystem-secondary-handlers'
 import { registerLazyIpcHandleGroup } from '../ipc/lazy-ipc-handle-group'
 import {
   KEYBINDINGS_IPC_CHANNELS,
@@ -234,6 +237,8 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       countHiddenBrowserPages(typeof hiddenForMs === 'number' ? hiddenForMs : 0)
     )
   })
+  const downloadContext = createDownloadSessionContext()
+  registerLazyFilesystemSecondaryHandlers(downloadContext)
   const disposeNativeApp = registerNativeAppHandlers(nativeSettings, {
     onQuit: options.onQuit,
     onBeforeRelaunch: options.onBeforeRelaunch
@@ -258,8 +263,12 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     }
     disposeNativeApp()
     disposeNativeUI()
+    for (const transferId of Array.from(downloadContext.downloadSessions.keys())) {
+      void downloadContext.closeDownloadSession(transferId, true)
+    }
     removeHandlers([
       ...DIRECT_NATIVE_CHANNELS,
+      ...FILESYSTEM_DOWNLOAD_CHANNELS,
       ...BROWSER_HUB_IPC_CHANNELS,
       'browser:session:clientRouteImportSources',
       ...KEYBINDINGS_IPC_CHANNELS,

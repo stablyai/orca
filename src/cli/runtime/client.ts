@@ -37,6 +37,7 @@ import { buildRuntimeRequestEnvelope } from './connection/runtime-request-envelo
 import type { RemoteRuntimeCompatGate } from './connection/remote-runtime-compat-gate'
 import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import {
+  resolveLocalReplyTimeoutMs,
   resolveRemoteReplyTimeoutMs,
   resolveRuntimeMethodTimeoutMs
 } from './connection/runtime-request-timeout'
@@ -206,7 +207,7 @@ export class RuntimeClient {
       restartWait: this.restartWait,
       method,
       params,
-      timeoutMs: effectiveTimeoutMs,
+      timeoutMs: resolveLocalReplyTimeoutMs(method, effectiveTimeoutMs, options),
       envelope,
       requestSelection: options?.requestSelection,
       pinnedRuntimeId: options?.preflightRuntimeId ?? options?.terminalPromptPreflight?.runtimeId,

@@ -28,7 +28,7 @@ import type { ShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { IpynbCellKind } from '../document/ipynb-parse'
+import type { IpynbCellKind } from '@/lib/editor/notebook/ipynb-parse'
 
 const CELL_KINDS: readonly IpynbCellKind[] = ['code', 'markdown', 'raw']
 

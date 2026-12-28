@@ -39,7 +39,7 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
   }
 
   function bindLeadRun(): string {
-    return db.createRun({
+    return db.runs.createRun({
       objective: 'lead Run',
       coordinatorHandle: WORKER_HANDLE,
       coordinatorPaneKey: WORKER_PANE
@@ -48,23 +48,23 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
 
   function setupDispatch(): { dispatchId: string } {
     ;({ db, runtime, ctx } = harness.setup())
-    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation((handle) =>
       handle === 'term_coord'
         ? harness.coordinatorPaneKey
         : handle === liveHandle
           ? WORKER_PANE
           : null
     )
-    vi.mocked(runtime.getTerminalProcessIncarnation).mockImplementation((handle) =>
+    vi.mocked(runtime.parts.records.getTerminalProcessIncarnation).mockImplementation((handle) =>
       handle === liveHandle ? paneIncarnation : null
     )
-    vi.spyOn(runtime, 'resolveTerminalHandleByProcessIncarnation').mockImplementation(
+    vi.spyOn(runtime.parts.records, 'resolveTerminalHandleByProcessIncarnation').mockImplementation(
       (incarnation, hostScope) =>
         incarnation === paneIncarnation && hostScope === HOST_SCOPE ? liveHandle : null
     )
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
     vi.spyOn(runtime, 'waitForMessage').mockResolvedValue('timed_out')
-    const task = db.createTask({ spec: 'lead that later coordinates its own Run' })
+    const task = db.tasks.createTask({ spec: 'lead that later coordinates its own Run' })
     const dispatch = createRootDispatch(
       db,
       task.id,
@@ -76,7 +76,7 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
     db.db
       .prepare('UPDATE dispatch_contexts SET host_scope = ? WHERE id = ?')
       .run(HOST_SCOPE, dispatch.id)
-    db.insertMessage({
+    db.messages.insertMessage({
       from: 'term_coord',
       to: `dispatch:${dispatch.id}`,
       subject: 'pre-bind',
@@ -87,7 +87,9 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
   }
 
   const residualUnread = (dispatchId: string) =>
-    db.getUnreadMessages(`dispatch:${dispatchId}`).some((m) => m.body === 'Pre-bind instructions')
+    db.inbox
+      .getUnreadMessages(`dispatch:${dispatchId}`)
+      .some((m) => m.body === 'Pre-bind instructions')
 
   const checkedBodies = (checked: unknown): string[] =>
     checked &&
@@ -159,7 +161,7 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
       paneIncarnation = SUCCESSOR_INCARNATION
       const successor = createRootDispatch(
         db,
-        db.createTask({ spec: 'successor lead' }).id,
+        db.tasks.createTask({ spec: 'successor lead' }).id,
         SUCCESSOR_HANDLE,
         WORKER_PANE,
         undefined,
@@ -168,14 +170,14 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
       db.db
         .prepare('UPDATE dispatch_contexts SET host_scope = ? WHERE id = ?')
         .run(HOST_SCOPE, successor.id)
-      db.insertMessage({
+      db.messages.insertMessage({
         from: 'term_coord',
         to: `dispatch:${successor.id}`,
         subject: 'successor',
         body: 'Successor instructions',
         runId: successor.run_id
       })
-      const successorRunId = db.createRun({
+      const successorRunId = db.runs.createRun({
         objective: 'successor Run',
         coordinatorHandle: SUCCESSOR_HANDLE,
         coordinatorPaneKey: WORKER_PANE
@@ -184,7 +186,7 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
     }
 
     const successorUnread = (successorId: string) =>
-      db
+      db.inbox
         .getUnreadMessages(`dispatch:${successorId}`)
         .some((m) => m.body === 'Successor instructions')
 

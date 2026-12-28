@@ -169,7 +169,7 @@ function createFakeCodexServer(options: {
                   relayId: server.relayId,
                   attachResult: null,
                   handedOff: false,
-                  releaseOutput: () => {
+                  releaseOutput: async () => {
                     outputReleased = true
                     replayPending()
                     resolveReleased?.()

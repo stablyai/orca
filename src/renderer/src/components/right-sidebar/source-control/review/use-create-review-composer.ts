@@ -8,6 +8,7 @@ import { useCreatePullRequestDialogFields } from '../../hosted-review/creation/u
 import { useHostedReviewStackParent } from '../../hosted-review/provider-actions/useHostedReviewStackParent'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import { useSourceControlSectionActive } from '../panel/worktree-scope'
+import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlHostedReviewState } from './use-hosted-review-state'
 import type { SourceControlPullRequestGeneration } from './use-pull-request-generation'
@@ -31,6 +32,7 @@ export function useSourceControlCreateReviewComposer({
   hostedReviewCreation,
   isCreatingPr,
   openPullRequestGenerationDialog,
+  operationStore,
   resolvedPrCreationDefaults,
   settings,
   sourceControlAiActionsVisible,
@@ -55,6 +57,7 @@ export function useSourceControlCreateReviewComposer({
   hostedReviewCreation: SourceControlHostedReviewState['hostedReviewCreation']
   isCreatingPr: boolean
   openPullRequestGenerationDialog: SourceControlAi['openPullRequestGenerationDialog']
+  operationStore: SourceControlWorktreeOperationState['operationStore']
   resolvedPrCreationDefaults: SourceControlAi['resolvedPrCreationDefaults']
   settings: SourceControlWorktreeContext['settings']
   sourceControlAiActionsVisible: boolean
@@ -105,6 +108,7 @@ export function useSourceControlCreateReviewComposer({
     repo: activeRepo ?? null,
     settings,
     target: activeRepoTarget,
+    operationStore,
     submitting: isCreatingPr,
     prCreationDefaults: resolvedPrCreationDefaults,
     sourceControlAiActionsVisible,

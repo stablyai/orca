@@ -26,12 +26,15 @@ export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
       return { outcome: null, answer: null, mailIds: [], chatId: null }
     }
     const outcome = db.botRequestOutcomes.getBotRequestOutcome(messageId)
-    const request = db.getMessageById(messageId)
+    const request = db.inbox.getMessageById(messageId)
     // Retiring a Run or resetting messages deletes the mail but keeps the request and its outcome.
     if (!request) {
       return { outcome, answer: null, mailIds: [], chatId: null }
     }
-    const replies = db.getThreadMessagesFor(request.thread_id ?? request.id, request.from_handle)
+    const replies = db.inbox.getThreadMessagesFor(
+      request.thread_id ?? request.id,
+      request.from_handle
+    )
     // The newest answer: an acceptance first, then the result, which the card shows once it lands.
     const answer = replies.findLast((reply) => isBotAnswerTo(reply.payload, messageId))
     return {

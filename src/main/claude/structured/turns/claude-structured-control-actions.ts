@@ -7,6 +7,7 @@ import {
   type ClaudePromptReply
 } from '../permissions/claude-prompt-registry'
 import {
+  claudeLeftUnanswered,
   ClaudeControlRequestError,
   ClaudeControlRequestTimeoutError
 } from '../../sdk-transport/claude-agent-sdk-control-requests'
@@ -142,11 +143,24 @@ export async function stopClaudeBackgroundTasks(
     if (!(await isCurrent())) {
       break
     }
+    const task = session.childWork.taskInvocations.get(taskId)
+    const requested = task?.stopRequested
+    if (task) {
+      task.stopRequested = true
+    }
     try {
       await session.connection.stopTask(taskId, { timeoutMs })
       cancelled = true
       acknowledge({ taskId })
     } catch (error) {
+      if (
+        task &&
+        !requested &&
+        error instanceof ClaudeControlRequestError &&
+        !claudeLeftUnanswered(error)
+      ) {
+        delete task.stopRequested
+      }
       if (error instanceof ClaudeControlRequestTimeoutError) {
         throw error
       }

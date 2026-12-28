@@ -1,4 +1,4 @@
-import React, { Suspense, useState } from 'react'
+import React, { Suspense, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { botTarget } from '@/lib/bot-hosts'
 import { toast } from 'sonner'
@@ -9,7 +9,7 @@ import type { BotConnectorId } from './AddConnectorDialog'
 import { openGitHubInstallPage } from '../github/github-install-page'
 import { refreshGoogle } from '../google/google-connect-client'
 import { startImportedGoogleSetupInChat } from '../google/setup-cards/google-setup-run-store'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { handOffConnectorSetup } from './connector-setup-handoff'
 import { useOwnedDiscordSetup } from '../discord/DiscordSetupMount'
 import { useOwnedSlackSetup } from '../slack/slack-setup-request'
@@ -48,12 +48,18 @@ export function useConnectorSetup(bot: Bot): {
   const [setupOpen, setSetupOpen] = useState<BotConnectorId | 'google-accounts' | null>(null)
   const openSlackSetup = useOwnedSlackSetup(bot)
   const openDiscordSetup = useOwnedDiscordSetup(bot)
+  // Only the latest click's read acts, so an extra click can't reopen the dialog after Continue.
+  const googleRead = useRef(0)
   const start = (connector: BotConnectorId, options: { workspace?: string } = {}): void => {
     if (handOffConnectorSetup(bot, connector)) {
       return
     }
     if (connector === 'google') {
+      const read = ++googleRead.current
       void refreshGoogle(botTarget(bot)).then((view) => {
+        if (read !== googleRead.current) {
+          return
+        }
         const host =
           view.status === 'ready'
             ? googleBotConnectState({

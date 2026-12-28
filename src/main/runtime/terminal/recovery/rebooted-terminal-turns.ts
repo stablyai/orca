@@ -11,8 +11,8 @@ import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { resolveAgentWorkspaceExecutionHostId } from '../../../agent-hooks/observations/restored-status-dead-terminal-sweep'
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
-import { sendRestartContinuePrompt } from '../../construction/orca-runtime-terminal-worker-restart-resume'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
+import { sendRestartContinuePrompt } from '../../orchestration/workers/restart-resume/restart-continue-prompt'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { findPaneSleepingRecord } from '../../session-lifecycle/projection/pane-sleeping-record'
 import { storedPaneBindingIn } from '../../session-lifecycle/projection/stored-pane-binding'
@@ -79,7 +79,7 @@ async function recoverTurn(
     storedPaneBindingIn(runtime.getWorkspaceSessionForWorktree(worktreeId), pane)
   const allowed = () =>
     store.getSettings().nativeChatResumeWorkOnRestart === true &&
-    !runtime.getExistingOrchestrationDb()?.getActiveDispatchForPane(paneKey)
+    !runtime.getExistingOrchestrationDb()?.dispatchLookup.getActiveDispatchForPane(paneKey)
   const saved = findPaneSleepingRecord(
     runtime.getWorkspaceSessionForWorktree(worktreeId),
     worktreeId,

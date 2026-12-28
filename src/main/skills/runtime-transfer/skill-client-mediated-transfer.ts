@@ -13,8 +13,6 @@ import { startSkillPhaseOperation } from '../observability/skill-operation-obser
 import { retrySkillTransferRpc, throwIfSkillTransferCancelled } from './skill-transfer-rpc-retry'
 import { skillPackageDownloadOrigins } from './skill-package-download-origins'
 
-export { skillPackageDownloadOrigins }
-
 const REMOTE_TRANSFER_TIMEOUT_MS = 5 * 60_000
 const REMOTE_TRANSFER_CLEANUP_TIMEOUT_MS = 15_000
 

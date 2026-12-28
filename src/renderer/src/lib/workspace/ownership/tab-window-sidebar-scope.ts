@@ -1,6 +1,6 @@
 import type { BotHostDown } from '@/lib/bot-host-views'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import {
   resolveWorkspaceAgent,
   workspaceMayHaveAgent

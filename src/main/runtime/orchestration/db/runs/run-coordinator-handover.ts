@@ -32,7 +32,7 @@ export function handOverCoordinatorRuns(
   from: OrchestrationCoordinatorKey,
   to: OrcaSessionId
 ): boolean {
-  const runs = db.runsBoundToCoordinator(from)
+  const runs = db.runs.runsBoundToCoordinator(from)
   if (runs.length === 0 || from.orcaSessionId === to) {
     return false
   }
@@ -42,7 +42,10 @@ export function handOverCoordinatorRuns(
     for (const run of runs) {
       const mailbox = `run:${run.id}`
       const address = mailboxAddressOf(runCoordinatorKey(run))
-      if (address !== null && db.routeAllUnreadDirectMessagesToRunMailbox(run.id, address) > 0) {
+      if (
+        address !== null &&
+        db.runCoordinatorMail.routeAllUnreadDirectMessagesToRunMailbox(run.id, address) > 0
+      ) {
         changed.add(address)
       }
       db.db
@@ -55,7 +58,7 @@ export function handOverCoordinatorRuns(
            WHERE id = ?`
         )
         .run(to, run.id)
-      db.fenceUnacknowledgedMailboxDeliveries(mailbox)
+      db.mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(mailbox)
       repointUnreadRunMail(db, run.id)
       changed.add(mailbox)
     }

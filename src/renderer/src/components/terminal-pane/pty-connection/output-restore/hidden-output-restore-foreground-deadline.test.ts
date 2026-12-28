@@ -7,6 +7,7 @@ import { bindHiddenOutputFloodRepaint } from './hidden-output-flood-repaint'
 import { bindAbandonHiddenOutputRestore } from './hidden-output-restore-abandon'
 import { bindHiddenOutputRestoreChunk } from './hidden-output-restore-chunk'
 import { bindHiddenOutputRestoreDrain } from './hidden-output-restore-drain'
+import { HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS } from './hidden-output-restore-limits'
 import { bindHiddenOutputRestoreRequest } from './hidden-output-restore-request'
 import {
   bindHiddenOutputRestoreDemand,
@@ -72,6 +73,21 @@ function createRevealedPane(getMainBufferSnapshot: () => Promise<unknown>, ptyId
   return { session, writes }
 }
 
+/** Main's buffer-snapshot IPC, where each request is answered only when the test says so. */
+function createSnapshotRequests() {
+  const answers: ((snapshot: unknown) => void)[] = []
+  const getMainBufferSnapshot = vi.fn(
+    () =>
+      new Promise<unknown>((resolve) => {
+        answers.push(resolve)
+      })
+  )
+  const answer = (request: number): void => {
+    answers[request]?.({ data: 'frame', cols: 80, rows: 24, seq: 100 })
+  }
+  return { getMainBufferSnapshot, answer }
+}
+
 beforeEach(() => {
   vi.useFakeTimers()
 })
@@ -104,4 +120,28 @@ it('restores queued output lost on port replacement before draining later live b
   } finally {
     subscribe(null)
   }
+})
+
+it('asks the program for lost inline images once, after the last snapshot', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRevealedPane(getMainBufferSnapshot)
+  session.requestRemoteProgramRedraw = () => writes.push('ask-redraw')
+  session.hiddenDropEpisodes.noteLostInlineImages()
+  session.markHiddenOutputRestoreNeeded()
+  session.deps.isVisibleRef.current = false
+  answer(0)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(writes).toEqual(['snapshot:frame'])
+
+  session.deps.isVisibleRef.current = true
+  session.requestHiddenOutputRestoreIfNeeded()
+  session.noteHiddenOutputRestoreFloodBackpressure()
+  answer(1)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(writes).toEqual(['snapshot:frame', 'snapshot:frame'])
+
+  await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+  answer(2)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(writes).toEqual(['snapshot:frame', 'snapshot:frame', 'snapshot:frame', 'ask-redraw'])
 })

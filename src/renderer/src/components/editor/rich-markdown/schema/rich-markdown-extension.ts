@@ -3,6 +3,7 @@ import { registerRichMarkdownBlockSource } from '../document/rich-markdown-block
 import { preserveLiteralMarkdownSource } from '../document/rich-markdown-literal-serialization'
 import { preserveLiteralProseEntities } from './rich-markdown-prose-entities'
 import { separateLinkedImages } from '../links/rich-markdown-linked-image'
+import { keepInlineHtmlInsideLinks } from '../links/rich-markdown-linked-html'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 
 export const RichMarkdownExtension = Markdown.extend({
@@ -28,6 +29,7 @@ export function createRichMarkdownExtension(
       this.parent?.(event)
       preserveLiteralProseEntities(this.editor)
       separateLinkedImages(this.editor)
+      keepInlineHtmlInsideLinks(this.editor, codec.transport.key)
       preserveLiteralMarkdownSource(this.editor, codec, htmlSuperscriptLinks)
       registerRichMarkdownBlockSource(this.editor, codec, htmlSuperscriptLinks)
     }

@@ -1,12 +1,12 @@
 import { BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL } from '../../shared/backend/backend-control-lane'
 import type { BackendRuntimeCoreIpcHostParams } from '../../shared/backend/backend-runtime-contract'
-import { withEffectiveSharedCodexServersSetting } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import {
   createRendererShutdownCheckpointService,
   type RendererShutdownCapture,
   type ShutdownCheckpointResult
 } from '../core-desktop/renderer-shutdown-checkpoint-service'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
+import { windowSettings } from '../ipc/settings/shared-settings-handlers'
 import type { WindowWriteAttribution } from '../observability/window-write-attribution'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -22,7 +22,7 @@ export function installBackendDesktopSync(
 ): () => void {
   const { store, runtime, registrar } = deps
   const pushSettings = (): void => {
-    const effective = withEffectiveSharedCodexServersSetting(store.getSettings())
+    const effective = windowSettings(store.getSettings())
     void notifyHost({ op: 'settingsSnapshot', settings: { ...effective } })
   }
   const initial = store.getSettings()

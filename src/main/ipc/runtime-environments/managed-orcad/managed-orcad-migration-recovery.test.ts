@@ -30,7 +30,7 @@ vi.mock(
       ...[, , enable]: Parameters<typeof MovedAutomations.enableMovedOrcadAutomationsForTarget>
     ) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the enable reads only these members.
-      Number(!(await enable({ id: 'nightly', updatedAt: 1, dtstart: 1 } as never)))
+      (await enable({ id: 'nightly', updatedAt: 1, dtstart: 1 } as never)) ? [] : ['nightly']
   })
 )
 vi.mock('../../../../shared/remote-runtime/requests/remote-runtime-request-socket', () => ({

@@ -5,7 +5,7 @@ import { open, writeFile } from 'node:fs/promises'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { sanitizeLocalDownloadFilename } from './local-download-filename'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
-import type { FilesystemHandlerContext } from '../filesystem-handler-context'
+import type { DownloadSessionContext } from '../filesystem-handler-context'
 import {
   cleanupLocalTransferPath,
   decodeDownloadedFileContent,
@@ -24,7 +24,7 @@ function validateRequiredString(value: unknown, label: string): string {
 }
 
 export function registerFilesystemDownloadHandlers(
-  context: FilesystemHandlerContext,
+  context: DownloadSessionContext,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   const { downloadSessions, closeDownloadSession } = context

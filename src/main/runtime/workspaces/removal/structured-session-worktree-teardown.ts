@@ -202,6 +202,15 @@ export async function closeStructuredSessionsForWorktree(
   }
 }
 
+/** Checkpoint hashing runs Git in the checkout for minutes, also for chats at rest, and Windows cannot delete its folder. */
+export async function stopCheckpointIndexPasses(
+  sessions: readonly StructuredSessionInWorkspace[]
+): Promise<void> {
+  await getStructuredAgentSessionHost()?.deps.rewindCheckpoints?.stopIndexPasses(
+    sessions.map((session) => session.sessionId)
+  )
+}
+
 const RETIRE_BATCH_SIZE = 64
 
 /** Retire detached tabs only once removal cannot refuse. */

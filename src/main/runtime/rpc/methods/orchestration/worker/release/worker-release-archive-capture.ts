@@ -31,7 +31,11 @@ export function captureWorkerReleaseArchive(
     if (!capture.structuredWorker || !isUnverifiableSessionRefusal(error)) {
       throw error
     }
-    const unknown = db.markWorkerTerminalReleaseUnknown(resource.id, error.message, dispatchId)
+    const unknown = db.terminalArchives.markWorkerTerminalReleaseUnknown(
+      resource.id,
+      error.message,
+      dispatchId
+    )
     if (!unknownWriteApplied(unknown, dispatchId)) {
       return { receipt: receiptForUnchangedRelease(dispatchId, unknown) }
     }

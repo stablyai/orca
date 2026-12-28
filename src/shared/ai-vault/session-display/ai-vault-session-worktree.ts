@@ -137,7 +137,7 @@ function worktreeInfoFromCandidate(
   }
 }
 
-export function extractWorktreePathFromSessionTitle(title: string): string | null {
+function extractWorktreePathFromSessionTitle(title: string): string | null {
   const trimmed = title.trim()
   if (!trimmed) {
     return null
@@ -150,21 +150,6 @@ export function extractWorktreePathFromSessionTitle(title: string): string | nul
 
   const inlineMatch = trimmed.match(/\bWorktree:\s*(.+)$/i)
   return inlineMatch?.[1]?.trim() ?? null
-}
-
-export function resolveAiVaultSessionWorktreeDisplay(args: {
-  session: AiVaultSession
-  repos?: readonly AiVaultSessionOwnerRepo[]
-  worktrees: readonly AiVaultSessionOwnerWorkspace[]
-  activeWorktreeId: string | null
-}): AiVaultSessionWorktreeInfo | null {
-  return withAiVaultCurrentWorktreeStatus(
-    resolveWorktreeDisplayFromCandidates(
-      args.session,
-      buildAiVaultWorktreeCandidates(args.worktrees, args.repos ?? [])
-    ),
-    args.activeWorktreeId
-  )
 }
 
 function resolveWorktreeDisplayFromCandidates(

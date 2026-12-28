@@ -4,7 +4,7 @@ import {
   botChangeConcerns,
   type BotChangeKind,
   type BotChangeScope
-} from '../bot-change-scope'
+} from '../core/bot-change-scope'
 
 /** A part standing for every loaded item that links a worker, named when the read starts (a page
  *  landed since the notice included). */
@@ -16,7 +16,8 @@ export const BOT_ITEMS_WORKER_LINKED = '\u0000worker-linked'
  *  this build doesn't know changed. */
 export function botItemsNoticeParts(
   scope: BotChangeScope | undefined,
-  botId: string
+  botId: string,
+  detail = false
 ): readonly string[] | null {
   if (!scope?.kinds?.length) {
     return null
@@ -30,7 +31,7 @@ export function botItemsNoticeParts(
     botChangeConcerns({ ...scope, kinds: [kind] }, { botId, kinds: [kind] })
   const parts: string[] = []
   if (concerns('workers')) {
-    if (!scope.namesItems) {
+    if (!detail && !scope.namesItems) {
       return null
     }
     parts.push(BOT_ITEMS_WORKER_LINKED)
@@ -43,4 +44,22 @@ export function botItemsNoticeParts(
     parts.push(...named)
   }
   return parts
+}
+
+/** Whether an open item view should re-read for this `botsChanged` notice; falls back conservatively
+ *  (`true`) when scope is missing/unknown, an items notice names no uids, or the item detail has not loaded. */
+export function shouldReadBotItemOnNotice(
+  scope: BotChangeScope | undefined,
+  botId: string,
+  itemUid: string,
+  loadedLinks: { hasDispatchLinks: boolean; hasAutomationLinks: boolean } | null
+): boolean {
+  const parts = botItemsNoticeParts(scope, botId, true)
+  return (
+    parts === null ||
+    parts.includes(itemUid) ||
+    (parts.includes(BOT_ITEMS_WORKER_LINKED) && loadedLinks?.hasDispatchLinks !== false) ||
+    (loadedLinks?.hasAutomationLinks !== false &&
+      botChangeConcerns(scope, { botId, kinds: ['automations'] }))
+  )
 }

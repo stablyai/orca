@@ -65,10 +65,10 @@ export function AiVaultSearchEvidence({ hit }: { hit: AiVaultSearchHit }): React
   return (
     <div className="mt-0.5 min-w-0 text-[12px] leading-4 text-muted-foreground">
       {evidence ? (
-        <div className="line-clamp-2 [overflow-wrap:anywhere]">
-          <span className="font-medium text-foreground/80">
+        <div dir="auto" className="line-clamp-2 text-start [overflow-wrap:anywhere]">
+          <bdi className="font-medium text-foreground/80">
             {conversationRoleLabel(evidence.role, t)}
-          </span>
+          </bdi>
           <span>: {highlightedSearchSnippet(evidence.snippet)}</span>
         </div>
       ) : (

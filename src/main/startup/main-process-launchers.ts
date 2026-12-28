@@ -23,6 +23,7 @@ import {
   spawnProcessOnWorkerThread,
   queryWindowsDiscovery
 } from '../worker-thread-child-process/worker-thread-child-process'
+import { enableChildProcessHelper } from '../worker-thread-child-process/child-process-helper'
 import type { WorkerThreadChildSpec } from '../worker-thread-child-process/worker-thread-child-process-protocol'
 import { setWindowsDiscovery } from '../worker-thread-child-process/windows-discovery'
 import {
@@ -69,6 +70,7 @@ export function installMainProcessLaunchers(): void {
   setSyncSpawnBoundary({ enter: enterSyncCall, exit: exitSyncCall })
   if (process.platform !== 'win32') {
     if (!workerDisabled()) {
+      enableChildProcessHelper()
       setDefaultProcessLauncher(launchPlainProcessSpecOnPosixWorker)
     }
     return

@@ -1,0 +1,73 @@
+import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { mailTakerKey, sessionMailTaker } from '../../orchestration/db/messages/mail-taker'
+import {
+  liveLineageSession,
+  type QuestionPartyReads
+} from '../../orchestration/mailbox/questions/question-party-facts'
+import type { QuestionReconciler } from '../../orchestration/mailbox/questions/question-reconciler'
+import {
+  installQuestionReconciler,
+  type QuestionReconcilerInstall
+} from '../../orchestration/mailbox/questions/question-reconciler-install'
+import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox/routing/mailbox-owner'
+import type { RuntimeBotsDeps } from '../runtime-bots-contract'
+
+/** Decides when an agent question's asker is told its taker stopped without answering. */
+export class AgentQuestionChecks {
+  private reconciler: QuestionReconciler | null = null
+  private stop: (() => void) | undefined
+
+  constructor(private readonly deps: RuntimeBotsDeps) {}
+
+  /** Null until a database opens. */
+  current(): QuestionReconciler | null {
+    return this.reconciler
+  }
+
+  /** Follows the questions in a newly opened database, in place of the last one's. */
+  start(db: OrchestrationDb, notices: QuestionReconcilerInstall['notices']): void {
+    const { mail, records, agents } = this.deps
+    this.stop?.()
+    const installed = installQuestionReconciler(db, {
+      reads: this.partyReads(),
+      notices,
+      sessionParty: (sessionId) => mailTakerKey(sessionMailTaker(sessionId)),
+      terminalOfPty: (ptyId) => mail().mailboxTerminals.forPty(ptyId)?.handle ?? null,
+      terminalOfPane: (paneKey) => records.getTerminalHandleForPaneKey(paneKey),
+      subscribePtys: (listener) => records.terminalIdentity.handleTouches.listenPty(listener),
+      subscribePanes: (listener) => agents.agentTransitions.subscribe(listener)
+    })
+    this.reconciler = installed.reconciler
+    this.stop = installed.stop
+  }
+
+  private partyReads(): Omit<QuestionPartyReads, 'chatRunning'> {
+    const { mail, input, agents, host } = this.deps
+    const chatMail = mail().orchestrationStructuredMailboxPointerDelivery
+    return {
+      liveSession: liveLineageSession,
+      chatReceiving: (mailbox) => chatMail.receiving(mailbox),
+      chatHandingOver: (mailbox) => chatMail.handingOver(mailbox),
+      terminal: (handle) => {
+        const terminal = mail().mailboxTerminals.forHandle(handle)
+        return terminal
+          ? {
+              ptyId: terminal.ptyId,
+              paneKeys: terminal.paneKeys,
+              asking: input.terminalInputHolds.isAwaitingUserInput(terminal.ptyId),
+              takesInput: isMailboxTerminalTakingInput(terminal),
+              working: terminal.paneKeys.some(
+                (paneKey) => agents.agentTransitions.phaseOf(paneKey) === 'working'
+              )
+            }
+          : null
+      },
+      terminalHandingOver: (ptyId) => mail().orchestrationMailboxPointerDelivery.handingOver(ptyId),
+      botDeleted: (botId) => {
+        // Not the bot list: it is also empty while no store is loaded.
+        const bots = host.store?.getBots?.()
+        return bots !== undefined && !bots.some((bot) => bot.id === botId)
+      }
+    }
+  }
+}

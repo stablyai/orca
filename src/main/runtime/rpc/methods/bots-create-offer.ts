@@ -22,9 +22,9 @@ import { RuntimeEnvironmentStoreError } from '../../../../shared/remote-runtime/
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { BotCreateOfferRequest } from '../../../../shared/rpc-contract/bots-params'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { botOfSession } from '../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
-import { refuseBotGroupRoomCard } from '../../../bots/bot-group-session-access'
+import { refuseBotGroupRoomCard } from '../../../bots/groups/bot-group-session-access'
 import { onRuntimeEnvironmentTransportGenerationRetired } from '../../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
 import {
   isRuntimeEnvironmentManuallyDisconnected,

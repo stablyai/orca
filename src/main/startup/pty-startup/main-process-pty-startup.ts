@@ -153,7 +153,8 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         manualRestart: options.manualRestart,
         shouldInstall: options.shouldInstall,
         shouldKillOnAbort: options.shouldKillOnAbort,
-        onCommitted: lazy ? options.onCommitted : undefined
+        onCommitted: lazy ? options.onCommitted : undefined,
+        onOnlyOlderDaemonsAdopted: lazy ? undefined : reportDaemonError
       })
     } finally {
       // Failed and unscoped launches still need standalone provider isolation.

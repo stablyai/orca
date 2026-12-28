@@ -2,7 +2,7 @@
 // owner's on their view of his workspace); an agent
 // names the Home it runs in; anyone else, the owner's. Params never choose a person.
 import type { Bot } from '../../../../shared/bot-types'
-import { botHomeOfSession, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
+import { botHomeOfSession, type BotHomeOf } from '../../../../shared/bots/chats/bot-home-of'
 import type { BotShareCallerScope } from '../callers/rpc-caller-scope'
 import { InvalidArgumentError } from '../core'
 

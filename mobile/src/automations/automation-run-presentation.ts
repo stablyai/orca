@@ -5,6 +5,10 @@ import {
 } from '../../../src/shared/automations/history/automation-run-failure-copy'
 import type { Translate } from '../i18n/mobile-i18n'
 import { blockedAgentText } from './automation-blocked-agent-text'
+import {
+  offlineWslDriveProjectText,
+  offlineWslProjectText
+} from './automation-offline-wsl-project-text'
 import type { MobileAutomationRun } from './automation-reply-schema'
 
 export function automationRunStatusLabel(status: string, t: Translate): string {
@@ -218,18 +222,10 @@ const COPY: Record<
       ? t('automations.runFailures.wslDistroStopped', EN.wslDistroStopped, { distro })
       : null
   },
-  wslBridgeOffline: (params, t) => {
-    const distro = params?.distro
-    return typeof distro === 'string'
-      ? t('automations.runFailures.wslBridgeOffline', EN.wslBridgeOffline, { distro })
-      : null
-  },
-  wslBridgeOfflineDrive: (params, t) => {
-    const distro = params?.distro
-    return typeof distro === 'string'
-      ? t('automations.runFailures.wslBridgeOfflineDrive', EN.wslBridgeOfflineDrive, { distro })
-      : null
-  },
+  wslBridgeOffline: (params, t) =>
+    withParam(params, 'distro', (distro) => offlineWslProjectText(distro, t)),
+  wslBridgeOfflineDrive: (params, t) =>
+    withParam(params, 'distro', (distro) => offlineWslDriveProjectText(distro, t)),
   botsOff: (_params, t) => t('automations.runFailures.botsOff', EN.botsOff),
   botsOffByTeam: (_params, t) => t('automations.runFailures.botsOffByTeam', EN.botsOffByTeam),
   botMissing: (_params, t) => t('automations.runFailures.botMissing', EN.botMissing),
@@ -275,7 +271,7 @@ function withSeconds(
 /** A named param from the run; without it the caller shows the stored English `error`. */
 function withParam(
   params: MobileAutomationRun['errorParams'],
-  name: 'agent' | 'missingCommandLine',
+  name: 'agent' | 'missingCommandLine' | 'distro',
   copy: (value: string) => string
 ): string | null {
   const value = params?.[name]

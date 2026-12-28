@@ -23,11 +23,11 @@ import { selectSidebarCycleOrigin } from '@/components/sidebar/worktree-list/nav
 import { botGroupMemberBots } from '../../../../../shared/bots/groups/bot-group-roster'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { BotSidebarDragFrame, BotSidebarDragContext } from './ordering/BotSidebarDragFrame'
-import { BotGroupRow } from '../BotGroupRow'
+import { BotGroupRow } from './rows/BotGroupRow'
 import { SharedBotRequestRows } from '../sharing/SharedBotRequestRows'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotGroupDelete } from '../groups/use-bot-group-delete'
-import { findBotGroupRoom, type BotGroup } from '../../../../../shared/bots/bot-group'
+import { findBotGroupRoom, type BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { BotSidebarSectionHeader } from './BotSidebarSectionHeader'
 
 import { LazyBotGroupMembersDialog, LazyBotCreationDialog } from '../create/lazy-bot-dialogs'

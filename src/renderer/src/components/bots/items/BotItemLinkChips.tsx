@@ -25,7 +25,7 @@ import {
   botChatTreeWorkerRunning,
   WorkerStateIcon
 } from '../chat-tree/BotChatTreeWorkerRow'
-import { useWorkerStop, WorkerActivityDetails } from '../WorkerActivityRow'
+import { useWorkerStop, WorkerActivityDetails } from '../work/WorkerActivityRow'
 import type { BotItemFileContext } from './bot-item-file-open'
 import { useBotItemFileContext } from './bot-item-link-context'
 import { useBotItemLinkOpened } from './bot-item-link-opened'

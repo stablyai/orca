@@ -204,7 +204,10 @@ function workerListWarnings(value: WorkerListResult): string[] {
 function actionableAttention(
   projection: WorkerProjection | null | undefined
 ): string[] | undefined {
-  return nonEmpty(projection?.attention?.categories.filter(isActionableOrchestrationFleetAttention))
+  const attention = projection?.attention
+  return attention?.requiresAction === false
+    ? undefined
+    : nonEmpty(attention?.categories.filter(isActionableOrchestrationFleetAttention))
 }
 
 function nonEmpty<T>(values: T[] | undefined): T[] | undefined {

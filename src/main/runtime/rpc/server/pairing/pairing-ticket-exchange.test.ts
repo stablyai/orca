@@ -95,8 +95,8 @@ describe('pairing ticket exchange', () => {
     const registry = new DeviceRegistry(dir)
     const offer = pairedOffer(registry)
     registry.exchangePairingTicket(offer.deviceId, offer.token, REPLACEMENT)
-    const save = registry['save'].bind(registry)
-    registry['save'] = vi.fn(() => {
+    const save = registry['store'].save.bind(registry['store'])
+    registry['store'].save = vi.fn(() => {
       throw new Error('disk full')
     })
     vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -116,7 +116,7 @@ describe('pairing ticket exchange', () => {
     ).not.toBeNull()
     expect(registry.validateToken(offer.token)?.deviceId).toBe(offer.deviceId)
 
-    registry['save'] = save
+    registry['store'].save = save
     registry.validateToken(REPLACEMENT)
     expect(registry.validateToken(offer.token)).toBeNull()
   })

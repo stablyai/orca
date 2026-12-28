@@ -222,14 +222,15 @@ export async function replaceInDoc(
     }
     const notInDoc = `${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`
     const { count, found } = await preview.find(pair.old)
-    const timesInDoc = `${label} is in the doc ${count} times. Quote more of the text around it`
     if (count === 0) {
       // `docs read` shows a line break in a table cell as `<br>`.
       const withBreaks = pair.old.replaceAll('<br>', VERTICAL_TAB)
       const breaks = withBreaks !== pair.old && (await preview.find(withBreaks)).count > 0
       problems.push(breaks ? spansBreak : notInDoc)
     } else if (count > 1 && !args.all) {
-      problems.push(`${timesInDoc}, or pass --all.`)
+      problems.push(
+        `${label} is in the doc ${count} times. Quote more of the text around it, or pass --all.`
+      )
     } else if (
       // Suggest mode: how Google matches later pairs against pending suggestions is unverified.
       !args.suggest &&
@@ -237,7 +238,9 @@ export async function replaceInDoc(
       !(await preview.replace(found, pair.new))
     ) {
       // Later pairs can't be checked without this one.
-      problems.push(`${timesInDoc}.`)
+      problems.push(
+        `${label} makes the doc too large to check the later pairs. Use fewer pairs or shorter text.`
+      )
       break
     }
   }

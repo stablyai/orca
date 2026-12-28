@@ -12,7 +12,7 @@ import { createCodexSessionResumeLaunchPreparation } from '../../../codex/histor
 import {
   CODEX_WINDOWS_RESTART_KEPT_RUNNING,
   CODEX_WINDOWS_RESTART_UNAVAILABLE
-} from '../host-env/codex-resume'
+} from '../../../pty/host-env/codex-resume'
 import * as writerLocks from '../../../codex/history/shared-store/codex-thread-writer-locks'
 
 it.each(['original writer is unproven', 'destination lock folder is a file'])(

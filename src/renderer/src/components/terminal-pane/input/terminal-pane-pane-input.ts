@@ -257,5 +257,3 @@ function isOpenHarmonyDesktopUserAgent(userAgent: string): boolean {
   // Scoped to ArkWeb PC UAs, the only HarmonyOS device type whose IME commit trace (#36015) was recorded.
   return /\(PC;[^)]*\bOpenHarmony\b/i.test(userAgent)
 }
-
-export type { PaneInputContext }

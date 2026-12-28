@@ -107,7 +107,7 @@ async function botChatHoldingMail(quit: Quit = 'idle') {
     new Promise((resolve) => delivery().deliverForHandle(MAILBOX, undefined, resolve))
 
   current.adapter.steeringMode = () => 'queue'
-  const message = database.insertMessage({
+  const message = database.messages.insertMessage({
     from: 'term_other_bot',
     to: MAILBOX,
     subject: 'Handoff',
@@ -199,7 +199,7 @@ async function botChatHoldingMail(quit: Quit = 'idle') {
     expect(current.dispatch.mock.calls.length).toBe(dispatches)
     expect((await current.drafts()).map((card) => card.state)).toEqual(['waiting'])
     expect(await restartHeld()).toBe(true)
-    expect(database.getMessageById(message.id)?.read).toBeFalsy()
+    expect(database.inbox.getMessageById(message.id)?.read).toBeFalsy()
   }
 
   return { current, launchRedrive, deliverOnce, expectHandedOverOnce, expectStillHeld }

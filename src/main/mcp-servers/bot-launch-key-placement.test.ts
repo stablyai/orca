@@ -13,7 +13,7 @@ import { codexStructuredLaunchPart } from '../codex/structured/launch/codex-stru
 import { NO_LINKED_SKILLS } from '../native-chat/native-chat-skill-roots'
 import { buildPiRpcLaunch } from '../pi/rpc/launch/rpc-launch'
 import { piRpcLaunchPart } from '../pi/rpc/launch/rpc-launch-resolution'
-import { PI_BOT_TOOLS_EXTENSION_SOURCE } from '../bots/bot-tools-pi'
+import { PI_BOT_TOOLS_EXTENSION_SOURCE } from '../bots/tools/bot-tools-pi'
 import type { StructuredAgentLaunchBasis } from '../runtime/agent-session/launch/structured-agent-launch-composition'
 import { SessionMcpTools } from './session-mcp-tools'
 

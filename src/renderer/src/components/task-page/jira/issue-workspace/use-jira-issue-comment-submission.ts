@@ -6,6 +6,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { jiraAddIssueCommentForTarget } from '@/runtime/jira/runtime-jira-detail-client'
 
 type JiraIssueCommentSubmissionArgs = {
@@ -68,9 +69,8 @@ export function useJiraIssueCommentSubmission({
       setCommentDraft('')
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : translate('auto.components.JiraIssueWorkspace.fa132c8aed', 'Failed to add comment.')
+        readIpcErrorDetail(error) ??
+          translate('auto.components.JiraIssueWorkspace.fa132c8aed', 'Failed to add comment.')
       )
     } finally {
       if (requestId === requestIdRef.current) {

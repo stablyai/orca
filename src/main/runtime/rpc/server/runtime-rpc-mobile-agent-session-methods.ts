@@ -72,14 +72,6 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.resumeUsageLimitContinue',
   // Skip on a Codex async question card; phones offer it where the host advertises it.
   'agentSession.skipAsyncQuestions',
-  // A file the phone attaches to a chat, stored on this host; the agent sees only the host path.
-  'agentSessionAttachment.uploadStart',
-  'agentSessionAttachment.uploadAppend',
-  'agentSessionAttachment.uploadCommit',
-  'agentSessionAttachment.uploadAbort',
-  // Stored images back as previews when the phone has no copy of its own.
-  'agentSessionAttachment.read',
-  'agentSessionAttachment.readTextChunk',
   // No-ops on a current host; kept until MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION passes the
   // mobile builds that still call them.
   'agentSession.hold',

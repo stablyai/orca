@@ -12,7 +12,10 @@ import type { AppStoreGet, AppStoreSet } from '../../../types'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import type { RendererRemoveWorktreeResult } from './renderer-remove-worktree-result'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { isEphemeralVmRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  isEphemeralVmRuntimeEnvironment,
+  type PublicKnownRuntimeEnvironment
+} from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { isRuntimeOwnedSshTargetId } from '../../../../../../shared/execution-host/execution-host'
@@ -92,6 +95,14 @@ async function proveRemovalHost(
   return proof.runtimeId
 }
 
+/** A recipe VM's server is paired as one, or managed over the VM's own SSH target. */
+function isRecipeVmServer(server: PublicKnownRuntimeEnvironment): boolean {
+  return (
+    isEphemeralVmRuntimeEnvironment(server) ||
+    isRuntimeOwnedSshTargetId(getManagedOrcadSshTargetId(server))
+  )
+}
+
 export async function capturePairedRemoval(
   get: AppStoreGet,
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
@@ -121,12 +132,7 @@ export async function capturePairedRemoval(
   const owners = await captureWorkspaceVmOwners(worktreeId).catch((error) => {
     const state = get()
     const host = state.runtimeEnvironments.find((row) => row.id === id)
-    if (
-      host &&
-      !isEphemeralVmRuntimeEnvironment(host) &&
-      !isRuntimeOwnedSshTargetId(getManagedOrcadSshTargetId(host)) &&
-      !state.ephemeralVmRuntimesByWorkspaceId[worktreeId]
-    ) {
+    if (host && !isRecipeVmServer(host) && !state.ephemeralVmRuntimesByWorkspaceId[worktreeId]) {
       return []
     }
     throw error
@@ -134,7 +140,7 @@ export async function capturePairedRemoval(
   // Provisioning publishes the workspace before attaching its VM.
   const pending =
     !owners.some((row) => row.runtimeEnvironmentId === id) &&
-    get().runtimeEnvironments.some((row) => row.id === id && isEphemeralVmRuntimeEnvironment(row))
+    get().runtimeEnvironments.some((row) => row.id === id && isRecipeVmServer(row))
   return {
     revision,
     proof: runtimeId ? { runtimeId, revision, samePairing } : undefined,
@@ -189,7 +195,7 @@ export function captureRemovalCheckout(
   return { worktreeId, worktreeBeforeRemoval: original, instanceChanged, allowsBranchDelete }
 }
 
-// The old VM still needs cleanup when a new pairing owns the same workspace ID.
+// A new pairing can own the same workspace ID, so only the deleted host row and its VM record are settled.
 export async function completeSameIdHostScopedRemoval(args: {
   set: AppStoreSet
   get: AppStoreGet
@@ -214,6 +220,7 @@ export async function completeSameIdHostScopedRemoval(args: {
   }
   const runtimeCleanup = await cleanupEphemeralVmRuntimesForDeleted({
     paired: args.paired,
+    deletedWorkspace: { workspaceId: worktreeId, desktopWorktrees: get().allWorktrees },
     hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: requiredExecutionHostId }]
   })
   await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)

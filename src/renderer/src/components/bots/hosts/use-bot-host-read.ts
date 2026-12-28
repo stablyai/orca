@@ -18,9 +18,12 @@ import {
   automationsChangedWindowDetail
 } from '@/components/automations/events/automations-changed-window-event'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotChangeKind, BotChangeScope } from '../../../../../shared/bots/bot-change-scope'
+import type {
+  BotChangeKind,
+  BotChangeScope
+} from '../../../../../shared/bots/core/bot-change-scope'
 import type { BotHostRead } from './bot-host-read-store'
-import { onBotDocumentVisibilityChange } from '../bot-visibility-listener'
+import { onBotDocumentVisibilityChange } from '../core/bot-visibility-listener'
 
 export {
   createBotHostRead,

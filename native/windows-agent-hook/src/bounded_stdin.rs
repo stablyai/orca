@@ -4,7 +4,7 @@
 //! channel instead and exits the process even while the reader is still blocked.
 
 use std::io::{self, Read};
-use std::sync::mpsc;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -16,8 +16,14 @@ pub struct Limits {
     pub max_bytes: usize,
 }
 
-/// The bytes read when the value completed, stdin ended or a limit passed; None past `max_bytes`.
-pub fn read_json_payload(limits: &Limits) -> Option<Vec<u8>> {
+pub struct StdinPayload {
+    pub bytes: Vec<u8>,
+    /// False when a time limit passed before the value completed or stdin ended.
+    pub complete: bool,
+}
+
+/// What arrived when the value completed, stdin ended or a time limit passed; None past `max_bytes`.
+pub fn read_json_payload(limits: &Limits) -> Option<StdinPayload> {
     let (sender, receiver) = mpsc::channel::<Vec<u8>>();
     thread::spawn(move || {
         let mut stdin = io::stdin().lock();
@@ -28,22 +34,32 @@ pub fn read_json_payload(limits: &Limits) -> Option<Vec<u8>> {
             }
         }
     });
+    collect_json_payload(&receiver, limits)
+}
+
+fn collect_json_payload(receiver: &Receiver<Vec<u8>>, limits: &Limits) -> Option<StdinPayload> {
     let deadline = Instant::now() + limits.total;
-    let mut payload = Vec::new();
+    let mut bytes = Vec::new();
     let mut scanner = JsonScanner::default();
     let mut wait = limits.first_byte;
     loop {
         let timeout = wait.min(deadline.saturating_duration_since(Instant::now()));
-        // A timeout or a closed stdin both end the read with what arrived.
-        let Ok(chunk) = receiver.recv_timeout(timeout) else {
-            return Some(payload);
+        let chunk = match receiver.recv_timeout(timeout) {
+            Ok(chunk) => chunk,
+            Err(end) => {
+                let complete = end == RecvTimeoutError::Disconnected;
+                return Some(StdinPayload { bytes, complete });
+            }
         };
-        if payload.len() + chunk.len() > limits.max_bytes {
+        if bytes.len() + chunk.len() > limits.max_bytes {
             return None;
         }
-        payload.extend_from_slice(&chunk);
+        bytes.extend_from_slice(&chunk);
         if scanner.feed(&chunk) {
-            return Some(payload);
+            return Some(StdinPayload {
+                bytes,
+                complete: true,
+            });
         }
         wait = limits.idle;
     }
@@ -99,5 +115,31 @@ impl JsonScanner {
             self.started = true;
         }
         complete && !self.invalid
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{collect_json_payload, Limits};
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    #[test]
+    fn a_partial_payload_is_complete_only_once_stdin_ends() {
+        let limits = Limits {
+            first_byte: Duration::ZERO,
+            idle: Duration::ZERO,
+            total: Duration::from_secs(60),
+            max_bytes: 1024,
+        };
+        let (held_open, receiver) = mpsc::channel();
+        held_open.send(b"{\"rate_limits\":".to_vec()).unwrap();
+        let timed_out = collect_json_payload(&receiver, &limits).unwrap();
+        assert_eq!(timed_out.bytes, b"{\"rate_limits\":");
+        assert!(!timed_out.complete);
+
+        held_open.send(b"{\"rate_limits\":".to_vec()).unwrap();
+        drop(held_open);
+        assert!(collect_json_payload(&receiver, &limits).unwrap().complete);
     }
 }

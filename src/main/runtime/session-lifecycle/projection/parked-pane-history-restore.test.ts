@@ -152,7 +152,7 @@ describe('parked terminal history restoration through the terminal host', () => 
     for (const repo of repos) {
       store.addRepo(repo)
     }
-    store.setWorkspaceSession(workspaceSession)
+    store.parts.sessionSnapshots.setWorkspaceSession(workspaceSession)
     store.flushOrThrow()
     return store
   }
@@ -177,7 +177,7 @@ describe('parked terminal history restoration through the terminal host', () => 
       return { id, repoId: ws.repoId, path: ws.path, connectionId: ws.connectionId ?? null }
     }
 
-    Object.assign(runtime, {
+    Object.assign(runtime.parts.catalog, {
       resolveWorkspaceSelector: async (selector: string) => lookup(selector),
       resolveTerminalWorkspaceLaunchScope: async (selector: string) => {
         const ws = lookup(selector)
@@ -188,9 +188,10 @@ describe('parked terminal history restoration through the terminal host', () => 
         }
       },
       getResolvedWorktreeMap: async () =>
-        new Map(Object.keys(workspaces).map((id) => [id, lookup(id)])),
-      refreshPtyWorktreeRecordsFromController: async () => new Set(daemonSeededBySessionId.keys())
+        new Map(Object.keys(workspaces).map((id) => [id, lookup(id)]))
     })
+    runtime.parts.registry.refreshPtyWorktreeRecordsFromController = async () =>
+      new Set(daemonSeededBySessionId.keys())
 
     runtime.setPtyController({
       spawn: async (args) => {
@@ -216,7 +217,7 @@ describe('parked terminal history restoration through the terminal host', () => 
           daemonSeededBySessionId.set(id, `${coldRestore?.scrollback ?? ''}$ prompt\r\n`)
         }
         if (args.worktreeId && args.tabId && args.leafId) {
-          const persisted = await store.persistPtyBinding({
+          const persisted = await store.parts.ptyBindings.persistPtyBinding({
             worktreeId: args.worktreeId,
             tabId: args.tabId,
             leafId: args.leafId,
@@ -322,7 +323,7 @@ describe('parked terminal history restoration through the terminal host', () => 
     }
 
     // Simulate the next session save (e.g., renderer checkpoint): pruneLocalTerminalScrollbackBuffers runs.
-    store.setWorkspaceSession(store.getWorkspaceSession())
+    store.parts.sessionSnapshots.setWorkspaceSession(store.getWorkspaceSession())
     store.flushOrThrow()
     const saved = store.getWorkspaceSession()
     // Bound tabs are pruned; untouched parked tab keeps its buffer byte-for-byte.
@@ -511,7 +512,7 @@ describe('parked terminal history restoration through the terminal host', () => 
     expect(existsSync(join(dirFor(tabs[3], leaves[3]), 'meta.json'))).toBe(false)
 
     // Save must keep every failed pane unbound and preserve every 260-line ref file and existing folder copy intact.
-    store.setWorkspaceSession(store.getWorkspaceSession())
+    store.parts.sessionSnapshots.setWorkspaceSession(store.getWorkspaceSession())
     store.flushOrThrow()
     for (let i = 0; i < tabs.length; i++) {
       const savedLayout = store.getWorkspaceSession().terminalLayoutsByTabId[tabs[i]]

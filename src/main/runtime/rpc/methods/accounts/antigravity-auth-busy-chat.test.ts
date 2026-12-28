@@ -13,12 +13,12 @@ import { AcpStructuredSessionAdapter } from '../../../../acp/session/acp-structu
 import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
 import { AcpScriptedAgent } from '../../../../acp/process/testing/acp-scripted-agent.test-support'
 import { FakeAcpChild } from '../../../../acp/process/testing/acp-scripted-connection.test-fixture'
-import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/antigravity-acp-launch-spec'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/acp/antigravity-acp-launch-spec'
 import {
   ANTIGRAVITY_LAUNCH_GATE,
   antigravityChatSignIn
-} from '../../../../antigravity/antigravity-chat-account'
-import { AGY_HOST_SELECTION } from '../../../../antigravity/agy-account-selection'
+} from '../../../../antigravity/chat/antigravity-chat-account'
+import { AGY_HOST_SELECTION } from '../../../../antigravity/accounts/agy-account-selection'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -39,7 +39,7 @@ const apiKeyStore = vi.hoisted((): { value: string | null } => ({
   value: null
 }))
 
-vi.mock('../../../../antigravity/antigravity-chat-api-key', () => ({
+vi.mock('../../../../antigravity/chat/antigravity-chat-api-key', () => ({
   storeAntigravityChatApiKey: vi.fn(async (key: string) => {
     apiKeyStore.value = key
   }),

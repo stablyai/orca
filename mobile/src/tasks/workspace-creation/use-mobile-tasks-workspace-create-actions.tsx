@@ -97,7 +97,12 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           )
         }
         await ensureWorkspaceSshReady(targetRepo)
+        const readSetup = () => resolveCreateSetupDecision(targetRepo, setupOverride)
+        const setupRead = readSetup()
+        // A disabled agent throws before this is awaited.
+        void setupRead.catch(() => {})
         let latestRuntimeTaskSettings = runtimeTaskSettings
+        let settingsFailed = false
         try {
           const settingsReply = await settingsRead.request(client)
           const settingsResult = settingsRead.interpret(settingsReply)
@@ -107,6 +112,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
             setRuntimeTaskSettings(latestRuntimeTaskSettings)
           }
         } catch {
+          settingsFailed = true
           // Detection refresh is best-effort; the runtime validates again before spawning.
         }
         const selectedAgent =
@@ -124,7 +130,8 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           setWorkspaceAgentOverridden(false)
           throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
         }
-        const setupResolution = await resolveCreateSetupDecision(targetRepo, setupOverride)
+        // A dropped connection fails both reads; the retry waits for the reconnect.
+        const setupResolution = await (settingsFailed ? setupRead.catch(readSetup) : setupRead)
         if (setupResolution.kind === 'prompt') {
           // Honor per-workspace setup policy by asking before create, matching desktop.
           setSetupPrompt({

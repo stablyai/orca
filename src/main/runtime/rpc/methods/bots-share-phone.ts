@@ -62,6 +62,7 @@ export const BOT_SHARE_PHONE_METHODS = [
     // Reached only through the share allowlist; never granted to a paired client.
     permission: 'pairing-admin',
     share: SHARE_SELF,
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BotShareProvisionPhoneParams,
     handler: async (params, context) => {
       const devices = context.runtime.botShareDevices
@@ -75,6 +76,7 @@ export const BOT_SHARE_PHONE_METHODS = [
     name: BOT_SHARE_REVOKE_PHONE_METHOD,
     permission: 'pairing-admin',
     share: SHARE_SELF,
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BotShareRevokePhoneParams,
     handler: async ({ deviceId }, context) => {
       const revoked =
@@ -89,6 +91,8 @@ export const BOT_SHARE_PHONE_METHODS = [
     name: SHARED_BOTS_PHONE_LIST_METHOD,
     permission: 'pairing-admin',
     share: 'not-shared',
+    // The agents are shared with this computer's account, so it answers for them and the phone's keys.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: null,
     handler: async (_params, context) => {
       ownPhone(context)
@@ -100,6 +104,7 @@ export const BOT_SHARE_PHONE_METHODS = [
       name: accept ? SHARED_BOTS_PHONE_ACCEPT_METHOD : SHARED_BOTS_PHONE_DECLINE_METHOD,
       permission: 'pairing-admin',
       share: 'not-shared',
+      callers: { phone: 'paired-desktop', teammate: 'refused' },
       params: SharedBotsPhoneAnswerParams,
       handler: async ({ shareId }, context) => {
         ownPhone(context)
@@ -111,6 +116,7 @@ export const BOT_SHARE_PHONE_METHODS = [
     name: SHARED_BOTS_PHONE_PROVISION_METHOD,
     permission: 'pairing-admin',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: SharedBotsPhoneProvisionParams,
     handler: async (params, context) => {
       // The caller first, so a refused one learns so before any share is read.

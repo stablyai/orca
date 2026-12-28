@@ -215,7 +215,7 @@ function handshake(url: string, upgrade: boolean, headers: Record<string, string
 }
 
 async function pool<T>(count: number, concurrency: number, task: (i: number) => Promise<T>): Promise<T[]> {
-  const out: T[] = new Array(count)
+  const out = Array.from<T>({ length: count })
   let next = 0
   await Promise.all(Array.from({ length: Math.min(concurrency, count) }, async () => {
     while (next < count) {

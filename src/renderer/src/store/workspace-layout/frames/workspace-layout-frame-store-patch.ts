@@ -1,5 +1,3 @@
-import { forgetBrowserAgentPage } from '@/lib/browser/agent-activity/browser-agent-activity-state'
-import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import {
   isEntityOpenPending,
   pendingEditorEntityIds,
@@ -7,6 +5,7 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 // Patch framed workspaces, reusing equal objects to avoid rerenders and retaining window-owned terminal/editor/page state.
 
+import { omitStoredFields } from '../../../../../shared/workspace-layout/persistence/stored-record-fields'
 import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -31,6 +30,8 @@ import {
   type RecordDraft
 } from '../../record-transitions/keyed-record-transitions'
 import { verifyOpenFilesLazyScan } from '@/runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
+import type { RuntimeEnvironmentCatalogState } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
+import { browserPagesPatch } from './frame-browser-pages-patch'
 import type { DroppedTabRecordsState } from './frame-dropped-terminal-tab-records'
 import {
   buildLayoutFrameEditorDraftPatch,
@@ -40,8 +41,7 @@ import { buildLayoutFrameTerminalPatch, keyedDraft, mergeById } from './frame-te
 import {
   advanceFrameOutsideIndexesIfWarm,
   shownEditorEntities,
-  shownEditorEntityOutside,
-  shownOutside
+  shownEditorEntityOutside
 } from './frame-records-shown-outside'
 
 export { terminalLayoutsPatch } from './frame-terminal-rows'
@@ -66,6 +66,7 @@ export type LayoutFrameStoreState = Pick<
   | 'browserPagesByWorkspace'
   | 'remoteBrowserPageHandlesByPageId'
 > &
+  RuntimeEnvironmentCatalogState &
   FrameEditorDraftStoreState
 
 /**
@@ -84,8 +85,8 @@ export function buildLayoutFrameStorePatch(
   held: HeldDrawnTabs = NO_HELD_TABS,
   /** Set when frames bring a text only with the file's tab. */
   arrivingFileIds: ReadonlySet<string> | false = false,
-  /** Another window shows some of the workspace's tabs, with their unsaved text. */
-  isSplitAcrossWindows: (key: string) => boolean = () => false
+  /** Another window shows the workspace or some of its tabs, with their unsaved text. */
+  isShownInAnotherWindow: (key: string) => boolean = () => false
 ): Partial<LayoutFrameStoreState & DroppedTabRecordsState> {
   advanceFrameOutsideIndexesIfWarm(state)
   const built = withHeldTabsAsDrawn(state, frameSlices, keys, held)
@@ -121,6 +122,10 @@ export function buildLayoutFrameStorePatch(
       (existing, next) => {
         if (!existing) {
           return next
+        }
+        if (existing !== next && existing.isPairedDesktopPage) {
+          // The server draws a tab a paired desktop listed first.
+          return omitStoredFields(next, ['isPairedDesktopPage'])
         }
         // Page state is this window's; main holds only the tab's own fields.
         return BROWSER_TAB_LAYOUT_FIELDS.every((field) => sameJson(existing[field], next[field]))
@@ -185,17 +190,18 @@ export function buildLayoutFrameStorePatch(
   const editorElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
   const isDrawn = (id: string): boolean =>
     builtFileIds.has(id) || stillShown.has(id) || pendingEntities.has(id) || editorElsewhere(id)
+  // Asks the frame, not `built`: a held tab keeps a workspace there that moved to another window.
+  const leftThisWindow = (key: string): boolean =>
+    frameSlices.groupsByWorktree[key] === undefined || isShownInAnotherWindow(key)
   let builtFileById: Map<string, AppState['openFiles'][number]> | null = null
   const keptFiles: AppState['openFiles'] = []
   const droppedFileIds: string[] = []
   for (const file of state.openFiles) {
     const wasShown = shown.has(file.id)
     const movedText =
-      file.fromProjectMove === true && built.groupsByWorktree[file.worktreeId] !== undefined
-        ? unseenMovedText(file, state.editorDrafts)
-        : undefined
+      file.fromProjectMove === true ? unseenMovedText(file, state.editorDrafts) : undefined
     const drawn = (wasShown || movedText !== undefined) && isDrawn(file.id)
-    const recover = movedText !== undefined && !drawn && !isSplitAcrossWindows(file.worktreeId)
+    const recover = movedText !== undefined && !drawn && !leftThisWindow(file.worktreeId)
     if (recover) {
       const drafts = (patch.strandedEditorDrafts ??= { ...state.strandedEditorDrafts })
       drafts[file.worktreeId] = [...(drafts[file.worktreeId] ?? []), movedDraft(file, movedText)]
@@ -216,7 +222,9 @@ export function buildLayoutFrameStorePatch(
   }
   const addedFiles = built.openFiles.filter((file) => !heldFileIds.has(file.id))
   const { files: patchedFiles, patch: editorPatch } = buildLayoutFrameEditorDraftPatch({
-    state,
+    state: patch.strandedEditorDrafts
+      ? { ...state, strandedEditorDrafts: patch.strandedEditorDrafts }
+      : state,
     built,
     keptFiles,
     addedFiles,
@@ -225,7 +233,7 @@ export function buildLayoutFrameStorePatch(
   })
   const files = linkMarkdownPreviewSources(patchedFiles)
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-    verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities, isSplitAcrossWindows)
+    verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities, leftThisWindow)
   }
   if (
     files.length !== state.openFiles.length ||
@@ -235,53 +243,7 @@ export function buildLayoutFrameStorePatch(
   }
   Object.assign(patch, editorPatch)
 
-  // Pages and handles are this window's: a frame brings those of a tab it has not seen and drops
-  // those of a tab main closed.
-  const builtBrowserTabIds = new Set(
-    keys.flatMap((key) => (built.browserTabsByWorktree[key] ?? []).map((tab) => tab.id))
-  )
-  const browserTabElsewhere = shownOutside(state.browserTabsByWorktree, keys)
-  const closedBrowserTabIds = keys.flatMap((key) =>
-    (state.browserTabsByWorktree[key] ?? [])
-      .filter((tab) => !builtBrowserTabIds.has(tab.id) && !browserTabElsewhere(tab.id))
-      .map((tab) => tab.id)
-  )
-  const closedBrowserTabIdSet = closedBrowserTabIds.length > 0 ? new Set(closedBrowserTabIds) : null
-  const closedPageIds = new Set(
-    closedBrowserTabIds.flatMap((id) =>
-      (state.browserPagesByWorkspace[id] ?? []).map((page) => page.id)
-    )
-  )
-  closedPageIds.forEach(forgetBrowserAgentPage)
-  const addedPages = Object.entries(built.browserPagesByWorkspace).filter(
-    ([id]) => !(id in state.browserPagesByWorkspace) || closedBrowserTabIdSet?.has(id) === true
-  )
-  const addedHandles = Object.entries(built.remoteBrowserPageHandlesByPageId).filter(
-    ([id]) => !(id in state.remoteBrowserPageHandlesByPageId) || closedPageIds.has(id)
-  )
-  if (closedBrowserTabIds.length > 0 || addedPages.length > 0) {
-    const pages = { ...state.browserPagesByWorkspace }
-    for (const id of closedBrowserTabIds) {
-      delete pages[id]
-    }
-    for (const [id, list] of addedPages) {
-      pages[id] = list
-    }
-    patch.browserPagesByWorkspace = pages
-  }
-  if (closedPageIds.size > 0 || addedHandles.length > 0) {
-    const handles: AppState['remoteBrowserPageHandlesByPageId'] = Object.fromEntries([
-      ...Object.entries(state.remoteBrowserPageHandlesByPageId).filter(
-        ([id]) => !closedPageIds.has(id)
-      ),
-      ...addedHandles
-    ])
-    patch.remoteBrowserPageHandlesByPageId = annotateBrowserPageHandles(
-      handles,
-      [...closedPageIds, ...addedHandles.map(([id]) => id)],
-      state.remoteBrowserPageHandlesByPageId
-    )
-  }
+  Object.assign(patch, browserPagesPatch(state, built, keys))
   return patch
 }
 

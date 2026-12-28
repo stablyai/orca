@@ -7,6 +7,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
   name: 'worktree.set',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: WorktreeSet,
   handler: async (params, { runtime, callerScope, pairedDeviceId }) => {
     const acknowledgement =
@@ -31,6 +32,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
         params.worktree,
         {
           displayName: params.displayName?.trim(),
+          ...(params.onlyIfNameAutomatic ? { onlyIfNameAutomatic: true } : {}),
           ...(params.firstAgentMessageRenameError === null
             ? { firstAgentMessageRenameError: null }
             : {}),
@@ -91,7 +93,8 @@ export const WORKTREE_SET_METHOD = defineMethod({
                   noParent: params.noParent === true,
                   ...(params.ifParentWorkspace !== undefined
                     ? { ifParentWorkspace: params.ifParentWorkspace }
-                    : {})
+                    : {}),
+                  ...(params.takeBotOwnership ? { takeBotOwnership: true } : {})
                 }
               : undefined
         },

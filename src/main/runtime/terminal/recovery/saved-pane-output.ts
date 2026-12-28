@@ -13,7 +13,7 @@ import { restoredPaneStartPlan } from './restored-pane-start'
 export type SavedPaneOutputHost = {
   storedPaneBinding(leaf: RuntimeLeafRecord): string | null | undefined
   getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null
-  getStore(): Pick<RuntimeStore, 'readTerminalScrollbackSnapshotAsync'> | null
+  getStore(): Pick<RuntimeStore, 'parts'> | null
 }
 
 /** Loads the output saved for a pane whose terminal has not started. */
@@ -40,7 +40,9 @@ export class SavedPaneOutput {
       leaf.leafId
     )
     const scrollback =
-      inline ?? (ref && (await this.host.getStore()?.readTerminalScrollbackSnapshotAsync?.(ref)))
+      inline ??
+      (ref &&
+        (await this.host.getStore()?.parts?.sessions?.readTerminalScrollbackSnapshotAsync?.(ref)))
     return scrollback ? buildRestoredTerminalTailSeed(scrollback) : null
   }
 }

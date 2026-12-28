@@ -9,7 +9,7 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   isWorkspaceRepositoryAttachment,
   workspaceAttachmentProviderLabel
-} from '../metadata/worktree-attachment-editing'
+} from '@/lib/workspace/references/worktree-attachment-editing'
 import type { WorktreeCardDetailsHoverProps } from '../metadata/worktree-card-meta-types'
 import { getCardTasks } from '../review/WorktreeCardTaskDetailSection'
 import { getWorkspaceAttachmentSourceLabel } from '../review/workspace-attachment-source-label'

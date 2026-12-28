@@ -1,7 +1,7 @@
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import type { BotItemsWhose } from '../../../../../shared/bots/chats/bot-chat-people'
 import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../shared/bots/items/bot-items'
-import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
+import type { BotItemsListRead } from '../../../../../shared/bots/items/bot-item-schema'
 import { BoundedMap } from '../../../../../shared/collections/bounded-map'
 import { createBotHostKeptValues } from '../hosts/bot-host-read-entry'
 

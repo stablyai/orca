@@ -122,7 +122,7 @@ function escapeGlob(segment: string): string {
   return out
 }
 
-function escapeGlobPath(relPath: string): string {
+export function escapeGlobPath(relPath: string): string {
   // Split on '/' so the separators are not themselves escaped.
   return relPath.split('/').map(escapeGlob).join('/')
 }

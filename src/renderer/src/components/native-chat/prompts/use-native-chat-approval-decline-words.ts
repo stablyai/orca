@@ -4,8 +4,8 @@ import { approvalDeclineOptionId } from '../../../../../shared/agent-session/req
 import { isPlanApprovalSubject } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { useNativeChatViewState } from '../pane/ownership/native-chat-view-memory'
-import { appendNativeChatDraftCache } from '../drafts/native-chat-draft-views'
-import { structuredAgentSessionDraftScopeKey } from '../drafts/native-chat-draft-scope'
+import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import type { useStructuredPromptResponseHold } from './use-structured-prompt-response-hold'
 

@@ -69,15 +69,3 @@ export function useMarkBotItemsOpened(
       .catch((error: unknown) => console.warn('[bots] items: marking the tab opened failed', error))
   }, [hostId, id, read, landed, listVisible])
 }
-
-/** The seen mark as the tab opened (`useBotItemsSeenMark`) plus marking the list opened when shown. */
-export function useBotItemsSeenAtOpen(
-  bot: Bot,
-  read: BotItemsRead | null,
-  landed: boolean,
-  listVisible = true
-): string | null {
-  const atOpen = useBotItemsSeenMark(bot, read, landed)
-  useMarkBotItemsOpened(bot, read, landed, listVisible)
-  return atOpen
-}

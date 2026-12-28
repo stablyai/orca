@@ -23,7 +23,7 @@ import {
   piBotToolsHandoffPath,
   sweepPiBotToolsHandoffs,
   writePiBotToolsHandoff
-} from '../../bots/bot-tools-pi'
+} from '../../bots/tools/bot-tools-pi'
 import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
 import { piBotToolsLaunch } from './launch/pi-bot-tools-launch'
 import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'

@@ -121,7 +121,9 @@ export function withTakenRunCheckNext<T>(
   runId: string,
   hasMoreUnread?: () => boolean
 ): T {
-  const more = hasMoreUnread ? hasMoreUnread() : db.getUnreadRunMailbox(runId, 1).length > 0
+  const more = hasMoreUnread
+    ? hasMoreUnread()
+    : db.runDeliveries.getUnreadRunMailbox(runId, 1).length > 0
   return more ? { ...result, next: MORE_MAIL } : result
 }
 

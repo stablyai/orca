@@ -167,7 +167,7 @@ function createHarness(
       if (!mailboxHandle.startsWith('run:')) {
         return null
       }
-      const run = currentDb.getRun(mailboxHandle.slice('run:'.length))
+      const run = currentDb.runs.getRun(mailboxHandle.slice('run:'.length))
       const owner = run ? currentRunCoordinatorOrcaSessionId(run) : null
       return owner ? { sessionId: owner, dispatchId: null } : null
     },
@@ -229,14 +229,14 @@ function createRunAndMessage(
   owner: OrcaSessionId,
   body = 'secret-whole-body-payload'
 ) {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'STA-15763 work',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: owner
   })
   const mailbox = `run:${run.id}`
-  const message = db.insertMessage({
+  const message = db.messages.insertMessage({
     runId: run.id,
     from: 'term_worker',
     to: mailbox,
@@ -247,7 +247,7 @@ function createRunAndMessage(
 }
 
 function readWholeOfferOpId(db: OrchestrationDb, messageId: string): string | null {
-  return db.getMessageById(messageId)!.whole_offer_operation_id
+  return db.inbox.getMessageById(messageId)!.whole_offer_operation_id
 }
 
 async function checkRunAsSession(
@@ -319,7 +319,7 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
     const firstOpId = h.sends[0]!.operationId
 
     // Move first via bindRun(B) while A's send is still in flight, then settle as unknown.
-    db.bindRun({
+    db.runBindings.bindRun({
       runId: run.id,
       coordinatorHandle: null,
       coordinatorPaneKey: null,
@@ -341,7 +341,7 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
     expectPointerSend(h.sends[1]!, message.id, 'secret-whole-body-payload')
 
     // M stays unread and real orchestration.check as B returns M.
-    expect(db.getMessageById(message.id)!.read).toBe(0)
+    expect(db.inbox.getMessageById(message.id)!.read).toBe(0)
     expect(await checkRunAsSession(db, SESSION_B, run.id)).toEqual([message.id])
     expect(readWholeOfferOpId(db, message.id)).toBe(firstOpId)
   })
@@ -355,7 +355,7 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
     h1a.setSendPlan(() => ({ kind: 'sent', state: 'pending' }))
     await h1a.drain(mailbox1)
     const op1 = h1a.sends[0]!.operationId
-    db1a.bindRun({
+    db1a.runBindings.bindRun({
       runId: run1.id,
       coordinatorHandle: null,
       coordinatorPaneKey: null,
@@ -544,7 +544,7 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
       expect(db.structuredMailSends.getStructuredMailSend(mailbox, message.id)?.operation_id).toBe(
         opId
       )
-      expect(db.getMessageById(message.id)!.read).toBe(0)
+      expect(db.inbox.getMessageById(message.id)!.read).toBe(0)
     })
   })
 })

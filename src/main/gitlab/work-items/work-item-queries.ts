@@ -18,6 +18,7 @@ import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-
 import {
   getProjectRef,
   glabHostnameArgs,
+  glabProjectExecOptions,
   glabRepoExecOptions
 } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
@@ -193,7 +194,7 @@ export async function fetchIssuesAsWorkItems(
         ...glabHostnameArgs(projectRef, connectionId),
         `projects/${encodedProject(projectRef.path)}/issues?page=${page}&per_page=${perPage}&order_by=updated_at&sort=desc${stateParam}${searchParam}`
       ],
-      glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+      glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
     )
     const data = parseGlabJsonList<Parameters<typeof mapIssueToWorkItem>[0]>(stdout)
     return {
@@ -234,7 +235,7 @@ export async function listTodos(
         ...(projectRef ? glabHostnameArgs(projectRef, connectionId) : []),
         'todos?state=pending&per_page=50'
       ],
-      glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+      glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
     )
     type RESTTodo = {
       id?: number

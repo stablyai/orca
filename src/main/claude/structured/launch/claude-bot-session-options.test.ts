@@ -110,3 +110,18 @@ it('keeps look-around runs ephemeral in Claude without stripping tools and still
   expect(normal.launch.resumesTranscript).toBe(true)
   expect(normal.launch.options.resume).toBe(savedSessionId)
 })
+
+it('denies every MCP tool when a managed-mcp.json rules out strict MCP for a tidy-up', async () => {
+  const options = await claudeBotSessionOptions(
+    { instructions: async () => null, readOnly: 'reply-only' },
+    NO_LINKED_SKILLS,
+    SessionMcpTools.none,
+    { refused: { envToDelete: [], mcpConfig: false }, mcpServersDelivery: 'initialize' },
+    async () => true
+  )
+  expect(options.strictMcpConfig).toBeUndefined()
+  expect(options.tools).toEqual([])
+  expect(options.disallowedTools).toEqual(
+    expect.arrayContaining(['mcp__*', 'ListMcpResourcesTool', 'ReadMcpResourceTool'])
+  )
+})

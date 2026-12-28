@@ -68,9 +68,7 @@ export class PiRpcTurns {
         this.awaitingRunTrigger = false
         this.commandCompleted()
       },
-      rejectedAfterAcceptance: (fact) => {
-        this.failure.set(fact)
-      },
+      rejectedAfterAcceptance: (fact) => this.failure.set(fact),
       beforeWrite: () => this.touch(),
       refused: (held) => {
         showPiRpcIdleRows(held, deps)
@@ -151,7 +149,10 @@ export class PiRpcTurns {
           placePiRpcIdleRows(events, this.delivery, this.deps)
           return
         }
-        this.touch()
+        // An extension message sent once Pi settles starts no work, so the idle check stands.
+        if (!this.settling || message?.role !== 'custom') {
+          this.touch()
+        }
         if (message && frame.type === 'message_end') {
           this.messageEnded(message)
         }

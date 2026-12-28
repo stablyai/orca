@@ -11,7 +11,7 @@ export function ownerRunReadableIn(
 ): (runId: string) => boolean {
   return (runId) =>
     ownerRunHasReader(
-      db.getRunRaw(runId),
+      db.runs.getRunRaw(runId),
       (sessionId) =>
         refuseUndeliverableSessionRecipient(
           { sessionId, address: formatOrcaSessionAddress(sessionId) },

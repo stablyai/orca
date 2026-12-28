@@ -9,7 +9,7 @@ import {
   structuredAgentLaunchSources
 } from '../runtime/agent-session/launch/structured-agent-launch-composition'
 import { PI_RPC_AGENT } from './rpc-agent-definition'
-import { sweepPiBotToolsHandoffs } from '../bots/bot-tools-pi'
+import { sweepPiBotToolsHandoffs } from '../bots/tools/bot-tools-pi'
 import { PiAtRestCommandCatalog } from './rpc/options/rpc-at-rest-commands'
 import { piRpcLaunchPart } from './rpc/launch/rpc-launch-resolution'
 import { PiRpcSessionAdapter } from './rpc/rpc-session-adapter'

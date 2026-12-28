@@ -10,7 +10,7 @@ import type {
 import type { PtyRendererDeliveryDebugSnapshot } from './delivery/debug'
 import { PtyProducerFlowController } from './delivery/pty-producer-flow-control'
 import { PtyPendingDataDrainQueue } from './delivery/pty-pending-data-drain-queue'
-import type { RetainedHiddenPtyTail } from './delivery/pty-hidden-delivery-tail'
+import type { HiddenRendererPtyReveal } from './delivery/pty-hidden-delivery-window-scope'
 import type { PendingPtyData } from './delivery/pty-pending-data-drain-contract'
 import { activeRendererPtys } from './delivery/visibility-state'
 import {
@@ -157,12 +157,8 @@ export type PtyIpcSession = {
     hidden: boolean
   ) => {
     droppable: boolean
-    droppedWhileHidden: boolean
-    hiddenDropEpisode?: number
-    restoreMarkerWithheld?: true
-    hiddenTail?: RetainedHiddenPtyTail
     policyChanged: boolean
-  }
+  } & HiddenRendererPtyReveal
   transitionSpawnHiddenRendererPtyDeliveryState: (id: string, hidden: boolean) => void
   rendererPtyIsKnownHidden: (id: string) => boolean
   schedulePendingDataAfterCreditReport: (creditedAny: boolean) => void

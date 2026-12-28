@@ -22,6 +22,7 @@ import {
   takeRemoteRuntimePreparedRequest
 } from './remote-runtime-prepared-request-admission'
 import { readSealedFrame } from '../remote-runtime-sealed-frame'
+import { startRemoteRuntimeRequestSocketLiveness } from './remote-runtime-request-socket-liveness'
 import { RemoteRuntimeRequestResponseRouter } from './remote-runtime-request-response-router'
 import {
   prepareRuntimeSocketRequest,
@@ -78,6 +79,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
     new Promise<RuntimeRpcResponse<TResult>>((resolve, reject) => {
       let settled = false
       let ws: WebSocket | null = null
+      let stopLiveness = (): void => {}
       let router: RemoteRuntimeRequestResponseRouter<TResult>
       // Only the requested frame can put its keyed mutation in flight, not the status preflight.
       let keyedRequestUnsent = Boolean(envelope?.orchestrationRequestId)
@@ -101,16 +103,22 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
       let deadline = performance.now() + timeoutMs
       let timeout = setTimeout(onTimeout, timeoutMs)
 
+      function failUnavailable(message: string, closeCode?: number): void {
+        const details = { pairingStage: router.pairingStage, closeCode }
+        finishError(new RemoteRuntimeClientError('remote_runtime_unavailable', message, details))
+      }
+
+      /** Nothing came back in time, so a keyed caller learns whether its request ever left. */
+      function failUnanswered(code: string, message: string): void {
+        const { pairingStage } = router
+        const data = keyedRequestUnsent ? { requestSent: false } : undefined
+        finishError(new RemoteRuntimeClientError(code, message, { pairingStage, data }))
+      }
+
       function onTimeout(): void {
-        finishError(
-          new RemoteRuntimeClientError(
-            'runtime_timeout',
-            'Timed out waiting for the remote Orca runtime to respond.',
-            {
-              pairingStage: router.pairingStage,
-              data: keyedRequestUnsent ? { requestSent: false } : undefined
-            }
-          )
+        failUnanswered(
+          'runtime_timeout',
+          'Timed out waiting for the remote Orca runtime to respond.'
         )
       }
 
@@ -147,6 +155,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         }
         settled = true
         clearTimeout(timeout)
+        stopLiveness()
         try {
           cleanupSocketListeners()
           void (result.ok ? ws?.close() : ws?.terminate())
@@ -268,29 +277,21 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
       }
 
       function onOpen(): void {
+        stopLiveness = startRemoteRuntimeRequestSocketLiveness(ws!, () =>
+          failUnanswered(
+            'remote_runtime_unavailable',
+            'Remote Orca runtime stopped responding; the connection was reset.'
+          )
+        )
         ws?.send(handshake.helloText())
       }
 
       function onError(error: Error): void {
-        finishError(
-          new RemoteRuntimeClientError(
-            'remote_runtime_unavailable',
-            remoteRuntimeConnectFailureMessage(error, connection.endpoint),
-            { pairingStage: router.pairingStage }
-          )
-        )
+        failUnavailable(remoteRuntimeConnectFailureMessage(error, connection.endpoint))
       }
 
       function onClose(code: number, reason: Buffer): void {
-        if (!settled) {
-          finishError(
-            new RemoteRuntimeClientError(
-              'remote_runtime_unavailable',
-              formatRemoteRuntimeCloseMessage(code, reason),
-              { pairingStage: router.pairingStage, closeCode: code }
-            )
-          )
-        }
+        failUnavailable(formatRemoteRuntimeCloseMessage(code, reason), code)
       }
 
       function onMessage(data: WebSocket.RawData, isBinary: boolean): void {

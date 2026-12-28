@@ -16,7 +16,7 @@ let db: OrchestrationDb
 let runId: string
 beforeEach(() => {
   db = createDatabase('orca-external-exit-')
-  runId = db.createRun({
+  runId = db.runs.createRun({
     objective: 'external exit',
     coordinatorHandle: 'term_coord',
     coordinatorPaneKey: 'tab:coord'
@@ -35,8 +35,8 @@ function worker(
   processIncarnation: string,
   ownership: 'external' | 'owned' = 'external'
 ): string {
-  const task = db.createTask({ runId, spec: 'work' })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ runId, spec: 'work' })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 100,
     taskId: task.id,
@@ -45,7 +45,7 @@ function worker(
   db.db
     .prepare('UPDATE worker_dispatches SET state = ? WHERE dispatch_id = ?')
     .run(state, dispatch.id)
-  db.createWorkerTerminalResourceStatement({
+  db.workerTerminals.createWorkerTerminalResourceStatement({
     dispatchId: dispatch.id,
     worktreeId: '/workspace',
     terminalHandle,
@@ -58,7 +58,7 @@ function worker(
 }
 
 const releaseState = (dispatchId: string) =>
-  db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state
+  db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state
 
 it('releases only settled external rows of the exact ended process, keeping output findable', async () => {
   const first = worker('succeeded', 'term_a', ENDED)
@@ -77,8 +77,10 @@ it('releases only settled external rows of the exact ended process, keeping outp
   expect([first, second].map(releaseState)).toEqual(['released', 'released'])
   expect(Object.values(kept).map(releaseState)).toEqual(Array(4).fill('not_requested'))
   // Without a saved reference, worker-read refuses a released worker outright.
-  expect(db.getWorkerTerminalArchive(first)).toBeDefined()
-  expect(db.requestWorkerTerminalRelease(first)).toMatchObject({ disposition: 'already_released' })
+  expect(db.terminalArchives.getWorkerTerminalArchive(first)).toBeDefined()
+  expect(db.terminalReleases.requestWorkerTerminalRelease(first)).toMatchObject({
+    disposition: 'already_released'
+  })
 })
 
 it.each([

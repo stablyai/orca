@@ -38,7 +38,7 @@ const httpServerOf = (row: McpServerStatus): McpSkillsServer | null => {
     ? { name: row.name, transport: 'http', url: c.url, headers: stringRecord(c.headers) }
     : null
 }
-const hasExplicitAuthHeader = (headers: Record<string, string>) =>
+export const hasExplicitAuthHeader = (headers: Record<string, string>) =>
   Object.entries(headers).some(([k, v]) => k.toLowerCase() === 'authorization' && v.trim() !== '')
 function createClaudeManagedOAuthMatcher(entries: ClaudeOAuthMetadata['mcpOAuthServers']) {
   let byName: Map<string, Set<string>> | undefined

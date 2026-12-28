@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { spawnProcess } from '@orca/process-host'
+import { resolveWindowsPathExecutableIfPresentAsync } from '@orca/process-host/windows-path-executable'
 import {
   withCliRuntimeOnPath,
   resolveCliCommand
@@ -56,22 +57,51 @@ function buildWslLauncherEnv(explicitEnv: NodeJS.ProcessEnv | undefined): NodeJS
   return env
 }
 
+type AgentLookupInput = Pick<
+  SourceControlAgentSpawnInput,
+  'binary' | 'cwd' | 'env' | 'useCwdForNative'
+> & { signal?: AbortSignal }
+
+function agentLookupEnv(env: NodeJS.ProcessEnv | undefined): NodeJS.ProcessEnv {
+  if (env) {
+    return env
+  }
+  const sourceEnv = processEnvWithoutAgentSession()
+  inheritWindowsDiscoveryPath(process.env, sourceEnv)
+  return sourceEnv
+}
+
 /** The executable a native spawn of `input.binary` would run, found off the main thread; null when
  *  there is none. Windows also accepts Store aliases, which process-host's PATH walk launches. */
 export async function findSourceControlAgentBinary(
-  input: Pick<SourceControlAgentSpawnInput, 'binary' | 'cwd' | 'env' | 'useCwdForNative'> & {
-    signal?: AbortSignal
-  }
+  input: AgentLookupInput
 ): Promise<string | null> {
-  const sourceEnv = input.env ?? processEnvWithoutAgentSession()
-  if (!input.env) {
-    inheritWindowsDiscoveryPath(process.env, sourceEnv)
-  }
   const found = await resolveGuestNativeProgramAsync(input.binary, {
-    ...nativeAgentLookupOptions(input, sourceEnv),
+    ...nativeAgentLookupOptions(input, agentLookupEnv(input.env)),
     signal: input.signal
   })
   return found !== null && isAbsolute(found) ? found : null
+}
+
+/** The native spawn's own lookup, off the main thread; null when the spawn would find nothing. A
+ *  hit under a relative PATH entry keeps the bare name, which the spawn resolves itself. */
+export async function resolveSourceControlAgentProgram(
+  input: AgentLookupInput
+): Promise<string | null> {
+  const env = agentLookupEnv(input.env)
+  const found = await resolveGuestNativeProgramAsync(input.binary, {
+    ...nativeAgentLookupOptions(input, env),
+    // Keep the spawn's own precedence: a Store alias must not shadow a CLI later on PATH.
+    skipWindowsAppExecutionAliases: true,
+    signal: input.signal
+  })
+  if (found !== null && found !== input.binary) {
+    return isAbsolute(found) ? found : input.binary
+  }
+  // process-host's walk is the spawn's last resort, and the one that launches Store aliases.
+  return process.platform === 'win32'
+    ? resolveWindowsPathExecutableIfPresentAsync(input.binary, env)
+    : null
 }
 
 export const spawnSourceControlAgent: SpawnSourceControlAgent = (input) => {

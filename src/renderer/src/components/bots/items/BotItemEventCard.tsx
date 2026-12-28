@@ -20,7 +20,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import {
   botItemEventAssignee,
   isSameBotItemActorAssignee
-} from '../../../../../shared/bots/bot-item-schema'
+} from '../../../../../shared/bots/items/bot-item-schema'
 import {
   BOT_ITEM_STATUSES,
   type BotItem,

@@ -27,7 +27,6 @@ export class JsonlRpcStreamClosedError extends Error {
     this.name = 'JsonlRpcStreamClosedError'
   }
 }
-export { JsonlRpcResponseError } from './peer-reply'
 export type JsonlRpcPeerHandlers = {
   /** Includes id-less deferred prompt acknowledgements; dialect failures are fatal to preserve lifecycle evidence. */
   onRecord?: (record: JsonlRpcRecord) => void

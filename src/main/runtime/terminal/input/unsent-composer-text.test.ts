@@ -30,30 +30,32 @@ const A_TO_B: ClaudeAccountSelectionChange = {
 class ComposerRuntime extends OrcaRuntimeService {
   constructor() {
     super()
-    const { restartedPanes } = this.claudePaneMoves
-    vi.spyOn(this.claudePaneMoves, 'paneOf').mockImplementation((pty) => {
-      const running = restartedPanes.get(pty.ptyId)
+    const moves = this.parts.usageLimits['paneMoves'].claude
+    vi.spyOn(moves, 'paneOf').mockImplementation((pty) => {
+      const running = moves.restartedPanes.get(pty.ptyId)
       return running ? { pty, paneKey: pty.ptyId, session: running.session } : null
     })
   }
 
   async show(ptyId: string, agent: TuiAgent, screen: string): Promise<void> {
     this.registerPty(ptyId, 'wt-1')
-    this.ptysById.get(ptyId)!.launchAgent = agent
+    this.parts.records.ptysById.get(ptyId)!.launchAgent = agent
     this.onPtyData(ptyId, screen, 1)
-    await this.headlessTerminals.get(ptyId)!.writeChain
+    await this.parts.screens.headlessTerminals.get(ptyId)!.writeChain
   }
 
   selectClaudeElsewhere(change: ClaudeAccountSelectionChange) {
-    return this.onClaudeAccountSelected(change)
+    return this.parts.usageLimits.onClaudeAccountSelected(change)
   }
 
   showSelectedClaudeAccount(accountId: string): void {
-    vi.spyOn(this.accounts, 'getClaudeAccountsSnapshot').mockReturnValue(at(accountId).state)
+    vi.spyOn(this.parts.host.accounts, 'getClaudeAccountsSnapshot').mockReturnValue(
+      at(accountId).state
+    )
   }
 
   runClaudeConversation(ptyId: string, accountId: string): void {
-    this.claudePaneMoves.restartedPanes.set(ptyId, {
+    this.parts.usageLimits['paneMoves'].claude.restartedPanes.set(ptyId, {
       session: { key: 'session_id', id: ptyId },
       accountId
     })
@@ -127,11 +129,11 @@ it('keeps text typed while a terminal waits for the host to restart it, unless a
   panes.runClaudeConversation('mid-frame', 'a')
   panes.showSelectedClaudeAccount('b')
   const wouldStop: [ptyId: string, stops: boolean][] = []
-  vi.spyOn(panes, 'restartAgentPaneInPlace').mockImplementation(
+  vi.spyOn(panes.parts.restarts, 'restartAgentPaneInPlace').mockImplementation(
     async (ptyId, _session, stillCurrent, beforeStop) => {
       panes.onPtyData(ptyId, ptyId === 'typed' ? CLAUDE_DRAFT : '\x1b[?2026h', 2)
       const current = await stillCurrent?.()
-      wouldStop.push([ptyId, !!current && !!beforeStop?.(panes['ptysById'].get(ptyId)!)])
+      wouldStop.push([ptyId, !!current && !!beforeStop?.(panes.parts.records.ptysById.get(ptyId)!)])
       return { ok: false, reason: 'busy' }
     }
   )

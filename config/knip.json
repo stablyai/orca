@@ -23,7 +23,7 @@
     "src/main/ports/port-scan-command-worker-entry.ts",
     "src/main/plugins/panels/plugin-source-transpile-worker-entry.ts",
     "src/main/worker-thread-child-process/worker-thread-child-process-entry.ts",
-    "src/main/ipc/filesystem/watcher-process/parcel-watcher-process-entry.ts",
+    "src/main/filesystem/watcher-process/parcel-watcher-process-entry.ts",
     "src/main/hang-watchdog/main-thread-hang-watchdog-entry.ts",
     "src/main/agent-hooks/installation/managed-agent-hook-controls.ts",
     "src/main/claude-accounts/runtime-auth/keychain.ts",
@@ -82,6 +82,7 @@
     "src/main/runtime/rpc/dispatch/rpc-result-type-parity.ts",
     "src/main/runtime/rpc/methods/client-state/ui-state-schema-parity-checks.ts",
     "src/renderer/src/components/editor/monaco/monaco-internal-test-module-types.ts",
+    "src/renderer/src/lib/editor/monaco/monaco-internal-module-types.ts",
     "src/renderer/src/lib/editor/monaco/monaco-json-worker-module-types.ts"
   ],
   "project": [

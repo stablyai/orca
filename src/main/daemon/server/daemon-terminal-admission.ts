@@ -19,6 +19,7 @@ import type {
   CreateOrAttachOptions,
   CreateOrAttachResult
 } from '../terminal-host/terminal-host-create-contract'
+import { setXtermFastPath } from '../emulation/xterm-fast-path-switch'
 import type { TerminalHost } from '../terminal-host/terminal-host'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { isSpawnIntent } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
@@ -117,6 +118,9 @@ export class DaemonTerminalAdmission {
           : payload.historySeed !== undefined
             ? [payload.historySeed]
             : undefined
+      if (typeof payload.xtermFastPath === 'boolean') {
+        setXtermFastPath(payload.xtermFastPath)
+      }
       result = await this.options.host.createOrAttach({
         sessionId: payload.sessionId,
         cols: payload.cols,

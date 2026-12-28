@@ -15,11 +15,11 @@ import {
 import {
   isDeviceNamespacePath,
   isNetworkSharePath
-} from '../filesystem/access/automatic-load-path-text'
+} from '../../filesystem/access/automatic-load-path-text'
 import { extractUncShareHost } from '../../../shared/file-access/unc-host'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { isApprovedUncHost } from '../filesystem/access/unc-host-approval'
-import { getAllowedRoots } from '../filesystem/access/filesystem-allowed-roots'
+import { isApprovedUncHost } from '../../filesystem/access/unc-host-approval'
+import { getAllowedRoots } from '../../filesystem/access/filesystem-allowed-roots'
 
 async function isPermittedUnpromptedPath(filePath: string, store?: RuntimeStore): Promise<boolean> {
   if (isDeviceNamespacePath(filePath)) {

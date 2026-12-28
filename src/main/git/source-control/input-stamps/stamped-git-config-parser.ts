@@ -11,6 +11,7 @@ import { resolveGitCommonDir, resolveGitDir } from '../resolve-git-dir'
 export type StampedGitConfigKey =
   | 'attr.tree'
   | 'core.attributesfile'
+  | 'core.ignorecase'
   | 'status.showuntrackedfiles'
   | 'core.untrackedcache'
   | 'feature.manyfiles'
@@ -19,6 +20,7 @@ export type StampedGitConfigKey =
 const RETAINED_CONFIG_KEYS: ReadonlyMap<string, StampedGitConfigKey> = new Map([
   ['attr.tree', 'attr.tree'],
   ['core.attributesfile', 'core.attributesfile'],
+  ['core.ignorecase', 'core.ignorecase'],
   ['status.showuntrackedfiles', 'status.showuntrackedfiles'],
   ['core.untrackedcache', 'core.untrackedcache'],
   ['feature.manyfiles', 'feature.manyfiles'],

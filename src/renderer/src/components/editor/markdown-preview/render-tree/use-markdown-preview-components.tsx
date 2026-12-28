@@ -91,6 +91,9 @@ const annotatedBlockComponents = {
       code && classes.some(hasMarkdownCarouselCodeClass)
         ? parseMarkdownImageCarousel(getMarkdownPreviewTreeText(code))
         : null
+    // Markdown code blocks give pre and code one source start; raw HTML tags keep their own.
+    const codeStart = code?.position?.start.offset
+    const hasRenderedNewline = codeStart !== undefined && codeStart === node?.position?.start.offset
     return wrapAnnotatedBlock(
       'pre',
       node,
@@ -101,7 +104,11 @@ const annotatedBlockComponents = {
           onModifierClick={onModifierClick}
         />
       ) : (
-        <CodeBlockCopyButton {...props} wrapInPre={!hasMermaidCodeClass(classes.join(' '))}>
+        <CodeBlockCopyButton
+          {...props}
+          wrapInPre={!hasMermaidCodeClass(classes.join(' '))}
+          hasRenderedNewline={hasRenderedNewline}
+        >
           {children}
         </CodeBlockCopyButton>
       )

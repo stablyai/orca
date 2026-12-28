@@ -66,8 +66,8 @@ export async function listAccessibleProjects(
   let viewerFetched = 0
   while (viewerMore && viewerFetched < DISCOVERY_PROJECTS_PER_OWNER) {
     const afterArg = viewerCursor ? ', after: $after' : ''
-    const afterVar = viewerCursor ? '$after:String!' : ''
-    const query = `
+    const afterVar: string = viewerCursor ? '$after:String!' : ''
+    const query: string = `
       query${afterVar ? `(${afterVar})` : ''} {
         viewer {
           login url
@@ -136,8 +136,8 @@ export async function listAccessibleProjects(
   let orgsSeen = 0
   while (orgMore && orgsSeen < DISCOVERY_MAX_ORGS) {
     const afterArg = orgCursor ? ', after: $orgAfter' : ''
-    const afterVar = orgCursor ? '$orgAfter:String!' : ''
-    const query = `
+    const afterVar: string = orgCursor ? '$orgAfter:String!' : ''
+    const query: string = `
       query${afterVar ? `(${afterVar})` : ''} {
         viewer {
           organizations(first:${DISCOVERY_ORG_PAGE_SIZE}${afterArg}) {

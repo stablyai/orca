@@ -35,6 +35,7 @@ import { BOT_TOOLS_METHODS } from './bots-tools'
 import { BOT_TOOLS_HOST_MCP_METHODS } from './bots-tools-host-mcp'
 import { BOT_TOOLS_OWNED_SIGN_IN_METHODS } from './bots-tools-owned-sign-in'
 import { MCP_SERVER_METHODS } from './mcp-servers'
+import { MCP_SERVER_AGENT_FILE_METHODS } from './mcp-servers-agent-files'
 import { MCP_SERVER_SIGN_IN_METHODS } from './mcp-servers-sign-in'
 import { MCP_SERVER_PASTE_METHODS } from './mcp-servers-paste'
 import { BOT_COMPOSIO_METHODS } from './bots-composio'
@@ -79,6 +80,7 @@ export const BOT_RPC_METHODS = [
   ...BOT_TOOLS_HOST_MCP_METHODS,
   ...BOT_TOOLS_OWNED_SIGN_IN_METHODS,
   ...MCP_SERVER_METHODS,
+  ...MCP_SERVER_AGENT_FILE_METHODS,
   ...MCP_SERVER_SIGN_IN_METHODS,
   ...MCP_SERVER_PASTE_METHODS,
   ...BOT_COMPOSIO_METHODS,

@@ -12,7 +12,7 @@ import type {
   ItemWaitFacts
 } from '../../../../../shared/automations/item-wait-events'
 import { sayAutomationRun } from '../../native-chat/automation-run/automation-run-wording'
-import { openBotSession } from '../bot-session-open'
+import { openBotSession } from '../chats/bot-session-open'
 import { useBotItemLinkOpened } from './bot-item-link-opened'
 
 const NAME_SLOT = '\u0000'

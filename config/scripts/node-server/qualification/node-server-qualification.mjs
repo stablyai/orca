@@ -11,6 +11,7 @@ export const NODE_SERVER_RUNNERS = [
 const BUILD_PREFIXES = [
   'native/',
   'config/patches/',
+  'src/packages/xterm/',
   '.github/actions/install-node-dependencies/',
   '.github/actions/restore-pnpm-verification/',
   '.github/actions/prepare-native-runtime/',

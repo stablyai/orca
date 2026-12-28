@@ -16,8 +16,10 @@ const concurrentStageHook = vi.hoisted((): { beforeRemove: (() => Promise<void>)
 
 vi.mock('../../../../shared/git/paths/git-discard-path-safety', async (importOriginal) => {
   const actual = await importOriginal<typeof GitDiscardPathSafety>()
-  return {
-    ...actual,
+  const overrides: Pick<
+    typeof GitDiscardPathSafety,
+    'removeSafeUntrackedDiscardTarget' | 'removeSafeUntrackedDiscardTargets'
+  > = {
     removeSafeUntrackedDiscardTarget: async (worktreePath, filePath, removePath) => {
       if (concurrentStageHook.beforeRemove) {
         await concurrentStageHook.beforeRemove()
@@ -32,6 +34,7 @@ vi.mock('../../../../shared/git/paths/git-discard-path-safety', async (importOri
         }
       })
   }
+  return { ...actual, ...overrides }
 })
 
 function gitInit(dir: string): void {

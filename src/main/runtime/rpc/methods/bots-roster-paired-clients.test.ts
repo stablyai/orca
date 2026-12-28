@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
-import { makeTestBot } from '../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../bots/core/bot.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { OrcaRuntimeService } from '../../orca-runtime'
@@ -40,7 +40,7 @@ describe("bots.roster's paired computers", () => {
     })
     vi.spyOn(runtime.bots, 'list').mockReturnValue([sharedAgent, otherAgent])
     vi.spyOn(runtime.bots, 'roster').mockResolvedValue([])
-    vi.spyOn(runtime, 'listOrchestrationWorkerServers').mockResolvedValue([])
+    vi.spyOn(runtime.parts.orchestration, 'listOrchestrationWorkerServers').mockResolvedValue([])
     const workspaces = new Map([
       [sharedAgent.chatSessionId, folderWorkspaceKey(sharedAgent.folderWorkspaceId)],
       [otherAgent.chatSessionId, folderWorkspaceKey(otherAgent.folderWorkspaceId)]
@@ -75,14 +75,14 @@ describe("bots.roster's paired computers", () => {
       pull('dev_only', 'install_only', 'Maple', [{ id: 'maple-a', name: 'Maple' }], 'shared-agent')
 
       const coordinator = `orca_session_id:${sharedAgent.chatSessionId}`
-      const run = db.createRun({
+      const run = db.runs.createRun({
         objective: 'Shared work',
         coordinatorHandle: coordinator,
         coordinatorPaneKey: null
       })
       const dispatchFor = (assigneeHandle: string) => {
-        const task = db.createTask({ runId: run.id, spec: assigneeHandle })
-        db.createDispatchContext({
+        const task = db.tasks.createTask({ runId: run.id, spec: assigneeHandle })
+        db.dispatches.createDispatchContext({
           taskId: task.id,
           assigneeHandle,
           creator: { kind: 'terminal', handle: coordinator },

@@ -30,20 +30,10 @@ import type {
 export type {
   BrowserFileChooserAnswerResult,
   BrowserFileChooserRequest,
-  BrowserScreencastAgentCursorResult,
-  BrowserScreencastClipboardWriteResult,
-  BrowserScreencastContextMenuResult,
-  BrowserScreencastDialogClosedResult,
   BrowserScreencastDialogResult,
   BrowserScreencastDownloadResult,
   BrowserScreencastDriverResult,
-  BrowserScreencastEndResult,
-  BrowserScreencastErrorResult,
-  BrowserScreencastFileChooserResult,
-  BrowserScreencastPagePromptClosedResult,
-  BrowserScreencastPagePromptResult,
   BrowserScreencastPointer,
-  BrowserScreencastPointerResult,
   BrowserScreencastPrintResult,
   BrowserScreencastViewportUpdatedResult,
   BrowserScreencastViewportUpdateFailedResult
@@ -52,7 +42,7 @@ export type {
 export type BrowserSnapshotRef = { ref: string; role: string; name: string }
 
 // agent-browser's `snapshot --delta` answer; `full` carries the tree, the others change the last one.
-export type BrowserSnapshotDelta =
+type BrowserSnapshotDelta =
   | { kind: 'full'; revision: number; tree: string }
   | { kind: 'unchanged'; revision: number; baseRevision: number }
   | {
@@ -241,7 +231,7 @@ export type BrowserProfileListResult = {
 export type BrowserProfileCreateResult = { profile: BrowserSessionProfile | null }
 export type BrowserProfileDeleteResult = { deleted: boolean; profileId: string }
 export type { BrowserProfileSetDefaultResult } from '../workspaces/browser-workspace-types'
-export type BrowserDetectedProfileInfo = { name: string; directory: string; account?: string }
+type BrowserDetectedProfileInfo = { name: string; directory: string; account?: string }
 
 export type BrowserDetectedInfo = {
   family: BrowserSessionProfileSource['browserFamily']

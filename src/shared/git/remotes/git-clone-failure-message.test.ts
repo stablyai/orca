@@ -38,6 +38,17 @@ describe('getGitCloneFailureMessage', () => {
     expect(getGitCloneFailureMessage(stderr, options)).toBe(expected)
   })
 
+  it.each([
+    ['the requested clone path', { clonePath: "/Users/sam/Sam's Projects/orca" }],
+    ['the path Git reported', {}]
+  ])('explains an existing destination containing an apostrophe using %s', (_label, options) => {
+    const stderr =
+      "fatal: destination path '/Users/sam/Sam's Projects/orca' already exists and is not an empty directory.\n"
+    expect(getGitCloneFailureMessage(stderr, options)).toBe(
+      "Destination already exists and is not empty: /Users/sam/Sam's Projects/orca. Clone into a different folder name, delete the existing folder, or add the existing repository instead."
+    )
+  })
+
   it('explains an existing destination without a path', () => {
     expect(getGitCloneFailureMessage('fatal: repository exists\n')).toBe(
       'Destination already exists and is not empty. Clone into a different folder name, delete the existing folder, or add the existing repository instead.'

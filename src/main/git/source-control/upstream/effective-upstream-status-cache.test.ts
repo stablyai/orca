@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitRunner from '../../command-runner/git-exec-file'
 import { gitFetch, gitPull } from '../../remotes/remote'
 import { getStatus } from '../status/status-read'
+import { hasUsableHostedReviewPushTarget } from '../../../../shared/source-control/hosted-review/hosted-review-push-target'
 import { getUpstreamStatus } from './upstream'
 import { clearEffectiveUpstreamStatusCaches } from './effective-upstream-status-cache'
 
@@ -79,6 +80,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   clearEffectiveUpstreamStatusCaches()
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
@@ -116,6 +118,59 @@ describe('no-upstream status cache after Fetch', () => {
   })
 })
 
+describe('gone upstream', () => {
+  it('reports the gone upstream from status and from the upstream read alike', async () => {
+    git(sibling, ['push', '-q', '-u', 'origin', 'feat'])
+    git(sibling, ['push', '-q', 'origin', '--delete', 'feat'])
+
+    const expected = {
+      hasUpstream: false,
+      upstreamName: 'origin/feat',
+      ahead: 0,
+      behind: 0,
+      hasConfiguredPushTarget: true
+    }
+    expect(await poll(sibling)).toEqual(expected)
+    expect(await getUpstreamStatus(sibling)).toEqual(expected)
+  })
+
+  it('reports a gone origin/<other> upstream again once its ref returns outside Orca', async () => {
+    git(sibling, ['push', '-q', '-u', 'origin', 'feat:other'])
+    git(sibling, ['push', '-q', 'origin', '--delete', 'other'])
+    expect(await poll(sibling)).toMatchObject({ hasUpstream: false })
+
+    git(sibling, ['push', '-q', 'origin', 'feat:other'])
+
+    expect(await poll(sibling)).toEqual({
+      hasUpstream: true,
+      upstreamName: 'origin/other',
+      ahead: 0,
+      behind: 0
+    })
+  })
+
+  it('stops offering a linked review Push once a push setting changed outside Orca', async () => {
+    git(root, ['init', '-q', '--bare', '-b', 'main', 'fork.git'])
+    git(sibling, ['remote', 'add', 'fork', join(root, 'fork.git')])
+    git(sibling, ['push', '-q', '-u', 'origin', 'feat'])
+    git(sibling, ['push', '-q', 'origin', '--delete', 'feat'])
+    // Config stamps are only reused once the file's timestamps have settled.
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(vi.getRealSystemTime() + 5_000)
+    const canPushLinkedReview = async () =>
+      hasUsableHostedReviewPushTarget({
+        upstreamStatus: await poll(sibling),
+        hasResolvableHostedReviewPushTargetLink: true,
+        branchName: 'feat'
+      })
+    expect(await canPushLinkedReview()).toBe(true)
+
+    git(sibling, ['config', 'branch.feat.pushRemote', 'fork'])
+
+    expect(await canPushLinkedReview()).toBe(false)
+  })
+})
+
 describe('tracked branch deleted on another remote', () => {
   beforeEach(() => {
     git(root, ['init', '-q', '--bare', '-b', 'main', 'fork.git'])
@@ -131,7 +186,13 @@ describe('tracked branch deleted on another remote', () => {
     git(sibling, ['fetch', '-q', 'origin'])
     const head = git(sibling, ['rev-parse', 'HEAD'])
 
-    const expected = { hasUpstream: false, ahead: 0, behind: 0, hasConfiguredPushTarget: true }
+    const expected = {
+      hasUpstream: false,
+      upstreamName: 'fork/feat',
+      ahead: 0,
+      behind: 0,
+      hasConfiguredPushTarget: true
+    }
     expect(await poll(sibling)).toEqual(expected)
     expect(await getUpstreamStatus(sibling)).toEqual(expected)
     await expect(gitPull(sibling)).rejects.toThrow('no such ref was fetched')

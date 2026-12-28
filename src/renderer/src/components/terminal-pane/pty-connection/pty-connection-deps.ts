@@ -7,7 +7,7 @@ import type { WorkspaceAttentionSlice } from '../../../store/slices/workspace-at
 import type { NotificationWorkspaceOwner } from '../../../../../shared/notifications/notification-source'
 import type { PtyTransport, PtyTransportRecoveryState } from '../pty-transport/pty-transport-types'
 import type { SessionRestoredBannerReason } from '../session-restore/session-restored-banner-pane-state'
-import type { ReplayingPanesRef } from '../snapshots/replay-guard'
+import type { ReplayingPanesRef } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import type { AgentCompletionStatusSnapshot } from '../agent-completion/agent-completion-coordinator-types'
 import type { TerminalColorSchemeMode } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 import type { TerminalPanePlacement } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
