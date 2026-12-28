@@ -149,9 +149,8 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   }
   const fallback =
     failure === 'rate-limited' || failure === 'stale-token' || failure === 'missing-scope'
-  return {
-    status: 'ok',
-    account,
-    rateLimits: fallback && known ? known : withoutEndlessClaudeWait(limits)
-  }
+  const settled = withoutEndlessClaudeWait(limits)
+  const keepsKnown =
+    fallback && (settled === limits || known?.usageMetadata?.source === 'live-session')
+  return { status: 'ok', account, rateLimits: keepsKnown && known ? known : settled }
 }
