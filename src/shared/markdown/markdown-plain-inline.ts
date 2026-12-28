@@ -1,3 +1,4 @@
+import { decodeHtmlEntities } from '../text/html-entities'
 import {
   classifyDelimiter,
   execAt,
@@ -13,6 +14,7 @@ import {
 const ESCAPABLE_ASCII_PUNCT = new Set('\\`*_{}[]()#+-.!~|<>$%&'.split(''))
 const WHITESPACE = /\s/
 const ASCII_ALNUM = /[A-Za-z0-9]/
+const HTML_ENTITY = /&(?:[a-z]+|#\d{1,7}|#x[0-9a-f]{1,6});/iy
 const BARE_URL = /https?:\/\/[^\s<>()[\]]+/iy
 const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
 const TRUNCATED_URL_TAIL = /^(?:https?:\/\/|mailto:)[^\s)]*$/i
@@ -214,6 +216,14 @@ function inlineTokens(
           index = linkEnd
           continue
         }
+      }
+    }
+    if (ch === '&') {
+      const entity = execAt(HTML_ENTITY, text, index)
+      if (entity) {
+        tokens.push(decodeHtmlEntities(entity[0]))
+        index += entity[0].length
+        continue
       }
     }
     if (ch === '<') {

@@ -1,6 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { markdownPlainText } from './markdown-plain-text'
 
+describe('markdownPlainText HTML entities', () => {
+  it('decodes prose once and keeps entities literal in code', () => {
+    expect(
+      markdownPlainText('Fixed A &amp; B &mdash; it&#39;s &#x1F44D; `&amp;`\n```html\n&lt;\n```')
+    ).toBe("Fixed A & B — it's 👍 &amp; &lt;")
+  })
+
+  it('keeps decoded labels as text and respects escapes and unknown entities', () => {
+    expect(
+      markdownPlainText(
+        '[&lt;br&gt; &amp;lt;](url) <https://example.org|A &amp; B> \\&gt; &unknown;'
+      )
+    ).toBe('<br> &lt; A & B &gt; &unknown;')
+  })
+})
+
 describe('markdownPlainText HTML comments', () => {
   it.each([
     ['<!-- summary -->\nAll checks passed.', 'All checks passed.'],

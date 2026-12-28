@@ -1,3 +1,4 @@
+import { decodeHtmlEntities } from '../text/html-entities'
 import { isHighSurrogate, isLowSurrogate } from '../text/surrogate-safe-text-slice'
 
 const PUNCTUATION = /[\p{P}\p{S}]/u
@@ -268,10 +269,11 @@ export function matchAngleToken(
       return { replacement: '', end }
     }
   }
-  const match =
-    execAt(BR_TAG, text, index) ??
-    execAt(SLACK_LABELED_LINK, text, index) ??
-    execAt(AUTOLINK, text, index)
+  const slack = execAt(SLACK_LABELED_LINK, text, index)
+  if (slack) {
+    return { replacement: decodeHtmlEntities(slack[1].trim()), end: index + slack[0].length }
+  }
+  const match = execAt(BR_TAG, text, index) ?? execAt(AUTOLINK, text, index)
   return match
     ? { replacement: match[1] !== undefined ? match[1].trim() : ' ', end: index + match[0].length }
     : null
