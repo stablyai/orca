@@ -92,7 +92,6 @@ export function createDaemonPtySubprocessHandle(args: {
     isDead: () => dead
   })
 
-  const hasAgent = () => args.isAgent || foreground.cachedAgent() !== null
   const acceptData = (data: string): void => {
     foreground.recordOutput(data)
     events.acceptData(data)
@@ -260,8 +259,8 @@ export function createDaemonPtySubprocessHandle(args: {
         physical.kill()
       }
     },
-    hasAgent,
-    terminateOwnedTree: () => terminatePtyJob(proc, hasAgent()),
+    terminateOwnedTree: () =>
+      terminatePtyJob(proc, args.isAgent || foreground.cachedAgent() !== null),
     forceKill: (idleGuard) => {
       if (!dead) {
         return physical.forceKill(idleGuard)

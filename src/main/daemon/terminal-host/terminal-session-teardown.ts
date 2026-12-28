@@ -128,7 +128,7 @@ export class TerminalSessionTeardown {
     immediate: boolean,
     idleGuard?: PosixIdlePtyGuard
   ): void | Promise<void> {
-    if (!immediate && process.platform === 'win32' && !session.hasAgent) {
+    if (!session.launchAgent && !immediate && process.platform === 'win32') {
       // The PTY job would also end `start /b` and GUI children, which a graceful close leaves running.
       if (session.beginTermination()) {
         try {
