@@ -562,7 +562,7 @@ describe('direct hook scripts outside Orca', () => {
     expectOrderedSubstrings(
       codexWin,
       'if not "%CODEX_THREAD_ID%"=="" exit /b 0',
-      '"%~dp0post\\orca-agent-hook.exe" post codex 6000 >nul 2>nul',
+      '"%~dp0post\\orca-agent-hook.exe" post codex 6000 codexHome=CODEX_HOME >nul 2>nul',
       'codex windows nested codex guard before helper'
     )
     expectOrderedSubstrings(
@@ -573,7 +573,7 @@ describe('direct hook scripts outside Orca', () => {
     )
     expectOrderedSubstrings(
       codexWin,
-      '"%~dp0post\\orca-agent-hook.exe" post codex 6000 >nul 2>nul',
+      '"%~dp0post\\orca-agent-hook.exe" post codex 6000 codexHome=CODEX_HOME >nul 2>nul',
       'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%%ORCA_AGENT_HOOK_ENDPOINT%%" 2>nul',
       'codex windows helper before endpoint load'
     )

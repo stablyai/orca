@@ -1,3 +1,4 @@
+import { codexRolloutPathInHome } from '../../../codex/history/resume/codex-rollout-path-in-home'
 import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
 import {
   AntigravityHookTranscriptPrefetcher,
@@ -27,7 +28,7 @@ export class HookTranscriptPrefetch {
     body: unknown
   ): Promise<PrefetchedHookScope | undefined> {
     if (source === 'codex') {
-      const prefetch = await this.codex.prefetch(state, body)
+      const prefetch = await this.codex.prefetch(state, body, codexRolloutPathInHome)
       return {
         run: (fn) => withPrefetchedRolloutReads(prefetch.reads, fn),
         release: prefetch.release
@@ -49,10 +50,12 @@ export class HookTranscriptPrefetch {
     body: unknown
   ): Promise<PrefetchedHookScope> | undefined {
     if (source === 'codex') {
-      return prefetchCodexHookRolloutReadsWithin(state, body).then((reads) => ({
-        run: (fn) => withPrefetchedRolloutReads(reads, fn),
-        release: () => reads.batch.release()
-      }))
+      return prefetchCodexHookRolloutReadsWithin(state, body, codexRolloutPathInHome).then(
+        (reads) => ({
+          run: (fn) => withPrefetchedRolloutReads(reads, fn),
+          release: () => reads.batch.release()
+        })
+      )
     }
     if (source === 'antigravity') {
       return prefetchAntigravityHookTranscriptReadsWithin(state, body).then((reads) => ({

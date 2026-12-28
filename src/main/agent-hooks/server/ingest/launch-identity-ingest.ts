@@ -67,12 +67,26 @@ export class LaunchIdentityIngest {
     ) {
       if (
         sameConversation &&
-        previous.restoredUnconfirmed &&
         isServerRow(previous) &&
         // A retried launch (time zero) may have joined a process that survived.
         previous.receivedAt < event.launchedAt
       ) {
-        this.parts.rows.write({ ...previous, relaunched: true })
+        const moved =
+          event.agentType === 'codex' &&
+          event.providerSession.transcriptPath &&
+          event.providerSession.transcriptPath !== previous.providerSession?.transcriptPath
+        if (moved || previous.restoredUnconfirmed) {
+          const row = {
+            ...previous,
+            ...(previous.restoredUnconfirmed && { relaunched: true as const }),
+            ...(moved && { providerSession: event.providerSession })
+          }
+          if (this.parts.rows.write(row) && moved) {
+            this.parts.commits.commit(previous, row)
+            this.parts.persistence.schedule()
+            this.parts.publisher.republishAsReplay(row)
+          }
+        }
       }
       return
     }

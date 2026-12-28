@@ -35,8 +35,8 @@ async function setupSeededHomes(overrides: Partial<GlobalSettings> = {}) {
   // Preparing a home installs its hooks, whose scripts live in ~/.orca.
   vi.stubEnv('HOME', root)
   vi.stubEnv('USERPROFILE', root)
-  const systemHome = join(root, 'system-codex')
-  const homeA = join(root, 'account-a')
+  const systemHome = join(root, '.codex')
+  const homeA = join(root, 'codex-accounts', 'acc-a', 'home')
   const homeB = join(root, 'account-b')
   const homeC = join(root, 'account-c')
   vi.stubEnv('CODEX_HOME', systemHome)
@@ -107,6 +107,37 @@ async function setupSeededHomes(overrides: Partial<GlobalSettings> = {}) {
 }
 
 describe('R1490 real-start Codex resume routing', () => {
+  it('refuses a removed manual account and retains shared history when sharing is turned off', async () => {
+    const env = await setupSeededHomes({ automaticAccountSwitching: false })
+    const systemPath = join(env.systemHome, 'sessions', DAY_REL)
+    await mkdir(join(env.systemHome, 'sessions', '2026', '12', '14'), { recursive: true })
+    await link(env.rolloutA, systemPath)
+    await rm(env.homeA, { recursive: true })
+    const accounts = env.getSettings().codexManagedAccounts
+    env.setSettings({ codexManagedAccounts: accounts.filter((a) => a.id !== 'acc-a') })
+    const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
+      getRuntimeHome: () => ({
+        ...env.runtimeHome,
+        getHostCodexHomePathsForSessionDiscovery: () => [env.homeB, env.homeC]
+      }),
+      getSettings: env.getSettings
+    })
+    const resume = () =>
+      prepareCodexSessionResumeForLaunch({
+        providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
+        target: { runtime: 'host' }
+      })
+    await expect(resume()).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+    env.setSettings({ automaticAccountSwitching: true })
+    expect(await resume()).toMatchObject({ outcome: 'resume', codexHomePath: env.homeB })
+    env.setSettings({
+      automaticAccountSwitching: false,
+      codexManagedAccounts: accounts,
+      codexShareHistoryAcrossAccounts: false
+    })
+    expect(await resume()).toMatchObject({ outcome: 'resume', transcriptPath: systemPath })
+  })
+
   it('moves unbridged, bridged, and healthy-origin rollouts to the eligible selected home with exact bytes', async () => {
     const env = await setupSeededHomes({ pausedAccounts: { codex: ['acc-a'] } })
     const cachedAccountUsage = vi.fn(() => new Map())

@@ -118,6 +118,9 @@ export function buildPosixAgentHookPostCommand(
     `${lineIndent}${indent}-H "X-Orca-Agent-Hook-Meta-Encoding: base64" \\`,
     `${lineIndent}${indent}-H "X-Orca-Agent-Process: \${orca_agent_process:-}" \\`,
     ...(tmux ? [`${lineIndent}${indent}-H "X-Orca-Tmux-Pane: \${orca_tmux_pane:-}" \\`] : []),
+    ...(source === 'codex'
+      ? [`${lineIndent}${indent}-H "X-Orca-Codex-Home: \${CODEX_HOME:-$HOME/.codex}" \\`]
+      : []),
     ...(decisionLine ? [`${lineIndent}${indent}${decisionLine}`] : []),
     `${lineIndent}${indent}--data-binary @-${suffix}`
   ]
@@ -141,6 +144,9 @@ export function buildPosixAgentHookPostCommand(
     `${lineIndent}${indent}--data-urlencode "version=\${ORCA_AGENT_HOOK_VERSION}" \\`,
     `${lineIndent}${indent}--data-urlencode "agentProcess=\${orca_agent_process:-}" \\`,
     ...(tmux ? [`${lineIndent}${indent}--data-urlencode "tmuxPane=\${orca_tmux_pane:-}" \\`] : []),
+    ...(source === 'codex'
+      ? [`${lineIndent}${indent}--data-urlencode "codexHome=\${CODEX_HOME:-$HOME/.codex}" \\`]
+      : []),
     `${lineIndent}${indent}--data-urlencode "payload@-"${suffix}`
   ]
 
