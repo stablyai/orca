@@ -94,8 +94,7 @@ export async function pasteTextIntoTerminalPane({
     target: { kind: 'terminal', paneId: pane.id, leafId: pane.leafId, ptyId, runtime },
     forceBracketedPaste: planOptions?.forceBracketedPaste,
     forceBracketedPasteForMultiline: planOptions?.forceBracketedPasteForMultiline,
-    windowsInputRecordNewline: planOptions?.windowsInputRecordNewline,
-    terminalBracketedPasteMode: pane.terminal.modes?.bracketedPasteMode === true
+    windowsInputRecordNewline: planOptions?.windowsInputRecordNewline
   })
   // Why: a held terminal takes a paste only as one entry, like a typed key; chunks need a bound, live PTY.
   const isHolding = (): boolean => transport?.isHoldingInput?.() === true
@@ -112,6 +111,7 @@ export async function pasteTextIntoTerminalPane({
         : undefined,
     isTargetCurrent,
     hold,
+    isPasteMode: () => pane.terminal.modes?.bracketedPasteMode === true,
     canContinue,
     isHoldingInput: isHolding
   })

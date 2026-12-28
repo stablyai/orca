@@ -1,29 +1,31 @@
 import {
   BRACKETED_PASTE_END,
-  normalizeTerminalPasteLineEndings,
-  wrapTerminalBracketedPasteText
+  BRACKETED_PASTE_START
 } from '#shared/terminal/input/terminal-bracketed-paste-text'
 import {
   isTerminalInputTooLarge,
   iterateTerminalInputChunks
 } from '#shared/terminal/input/terminal-input'
 import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
+import { iterateTerminalPasteChunks } from '#shared/terminal/input/terminal-paste-content-chunks'
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { getRemoteRuntimeTerminalHandle } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import { writePtyOrHoldDuringRelease } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import type { PtyCallbacks, PtyTransport } from '../../pty-transport/pty-transport-types'
 import { createStartingShell, type StartingShellDeps } from './early-paste-starting-shell'
-import { TERMINAL_PASTE_DIRECT_MAX_BYTES } from './terminal-paste-limits'
+import {
+  TERMINAL_PASTE_CHUNK_MAX_BYTES,
+  TERMINAL_PASTE_DIRECT_MAX_BYTES
+} from './terminal-paste-limits'
 
 const QUEUE_CLEARING_KEYS = new Set(['\x03', '\x1a', '\x1c'])
+const PASTE_MARKERS = new Set([BRACKETED_PASTE_START, BRACKETED_PASTE_END])
 
 type HeldInput = {
   data: string
   paste?: { forceMarkers: boolean; needsShell: boolean }
   /** Part of a large paste, sent with backpressure as at a ready prompt. */
-  isChunk?: true
-  /** Cut before this write, the paste still needs its end marker. */
-  isInsideMarkers?: boolean
+  isChunk?: boolean
 }
 
 export type EarlyPasteQueue = {
@@ -49,27 +51,24 @@ function toWrites(input: HeldInput, markers: boolean): HeldInput[] {
   if (!input.paste) {
     return [input]
   }
-  const marked = markers || input.paste.forceMarkers
-  const data = marked
-    ? wrapTerminalBracketedPasteText(input.data)
-    : normalizeTerminalPasteLineEndings(input.data)
-  return isTerminalInputTooLarge(data, TERMINAL_PASTE_DIRECT_MAX_BYTES)
-    ? Array.from(iterateTerminalInputChunks(data), (chunk) => ({
-        data: chunk,
-        isChunk: true,
-        isInsideMarkers: marked
-      }))
-    : [{ data }]
+  const bracketed = markers || input.paste.forceMarkers
+  const payload = { plainText: input.data }
+  const plan = { payload, bracketed, newlinePolicy: 'terminal-cr' } as const
+  const chunks = Array.from(iterateTerminalPasteChunks(plan, TERMINAL_PASTE_CHUNK_MAX_BYTES))
+  const whole = chunks.join('')
+  return isTerminalInputTooLarge(whole, TERMINAL_PASTE_DIRECT_MAX_BYTES)
+    ? // A refused end marker must stay queued, so it is no chunk.
+      chunks.map((data) => ({ data, isChunk: data !== BRACKETED_PASTE_END }))
+    : [{ data: whole }]
 }
 
 /** Cuts the queue in place, so what follows still waits for a chunk being sent. */
 function cutHeld(held: HeldInput[]): void {
   // An agent can need two Ctrl+C, so one still waiting here stays.
   const keys = held.filter(({ data }) => QUEUE_CLEARING_KEYS.has(data))
-  const [next] = held.splice(0, held.length, ...keys)
-  if (next.isInsideMarkers) {
-    held.unshift({ data: BRACKETED_PASTE_END, isInsideMarkers: true })
-  }
+  const marker = held.find(({ data }) => PASTE_MARKERS.has(data))
+  // An end marker with no start marker before it closes a paste that is partly sent.
+  held.splice(0, held.length, ...(marker?.data === BRACKETED_PASTE_END ? [marker] : []), ...keys)
 }
 
 /** Ids of one remote terminal can differ in form, its handle does not. */
@@ -154,20 +153,20 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
         input.isChunk && inner.sendInputAccepted
           ? await inner.sendInputAccepted(input.data, 'driving')
           : inner.sendInput(input.data, 'driving')
+      batch.unshift(...(accepted ? [] : [input]))
       // A remote pane can get another terminal while a chunk is on its way.
       dropIf(owner.isReplaced())
-      if (!accepted) {
-        batch.unshift(input)
+      if (!accepted && input.isChunk && batch === held) {
+        // As at a ready prompt, it ends the paste: it may be written, or too old for the transport.
+        cutHeld(batch)
+        deps.onReplaced()
+        deps.onRefused()
+        accepted = true
       }
     }
     if (batch === held) {
       sending = false
       if (!accepted) {
-        // As at a ready prompt, it ends the paste: it may be written, or too old for the transport.
-        if (batch[0].isChunk) {
-          cutHeld(batch)
-          deps.onReplaced()
-        }
         // With no terminal it is lost: kept, it would run late in the next one.
         held = inner.isConnected() || inner.isHoldingInput?.() ? held : []
         deps.onRefused()

@@ -27,6 +27,8 @@ type ExecuteTerminalPastePlanArgs = {
   isTargetCurrent?: () => boolean
   /** True when a starting shell's queue took the paste. */
   hold?: () => boolean
+  /** Read when the chunks go out: the shell can become ready after the plan was made. */
+  isPasteMode?: () => boolean
   canContinue?: () => boolean
   isHoldingInput?: () => boolean
   yieldToEventLoop?: () => Promise<void>
@@ -51,6 +53,7 @@ async function executeTerminalPastePlanNow(
     writePtyBatch,
     isTargetCurrent,
     hold,
+    isPasteMode,
     canContinue,
     isHoldingInput,
     yieldToEventLoop = yieldToEventLoopTask,
@@ -123,7 +126,9 @@ async function executeTerminalPastePlanNow(
   }
 
   const writeChunks = async (): Promise<ChunkedPasteOutcome> => {
-    const chunks = iterateTerminalPastePlanChunks(plan)
+    const bracketed =
+      plan.bracketed || (!plan.windowsInputRecordNewline && isPasteMode?.() === true)
+    const chunks = iterateTerminalPastePlanChunks({ ...plan, bracketed })
     for (const chunk of chunks) {
       if (isTargetCurrent && !isTargetCurrent()) {
         return { status: 'cancelled', reason: 'stale-target' }

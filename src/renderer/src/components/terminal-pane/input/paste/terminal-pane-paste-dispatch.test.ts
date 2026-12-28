@@ -94,7 +94,13 @@ const PROMPT_MARK = '\x1b]133;A\x07'
 
 function createStartingPane({ fresh = true, connected = true, asked = PTY_ID, bound = true } = {}) {
   const sent: string[] = []
-  const state = { connected, refusing: false, holding: !bound, ptyId: bound ? asked : null }
+  const state = {
+    connected,
+    refusing: false,
+    refusingChunks: false,
+    holding: !bound,
+    ptyId: bound ? asked : null
+  }
   const terminal = {
     modes: { bracketedPasteMode: false },
     buffer: { active: { cursorX: 0 } },
@@ -112,7 +118,8 @@ function createStartingPane({ fresh = true, connected = true, asked = PTY_ID, bo
     },
     disconnect: () => {},
     sendInput: (data) => !state.refusing && sent.push(data) > 0,
-    sendInputAccepted: async (data) => !state.refusing && sent.push(data) > 0,
+    sendInputAccepted: async (data) =>
+      !state.refusing && !state.refusingChunks && sent.push(data) > 0,
     sendInputImmediate: () => true,
     resize: () => true,
     isConnected: () => state.connected,
@@ -300,9 +307,42 @@ describe('a paste made before the shell is ready', () => {
       pane.state.refusing = false
       pane.type('y')
       // Enter after half a paste would run it, so an ordinary key goes with the rest.
-      expect(pane.sent.join('')).toBe(`${BRACKETED_PASTE_END}${key === 'x' ? '' : key}y`)
+      expect(pane.sent.join('')).toBe(`${key === 'x' ? '' : key}y`)
     }
   )
+
+  it('is closed at once when a chunk after its start marker is refused', async () => {
+    const pane = createStartingPane()
+    await pane.paste(`${'a'.repeat(100_000)}\n`)
+    pane.print(PASTE_MODE_ON)
+    pane.state.refusingChunks = true
+    await vi.advanceTimersByTimeAsync(1)
+    expect(pane.sent).toEqual([BRACKETED_PASTE_START, BRACKETED_PASTE_END])
+  })
+
+  it('closes a large paste once when Ctrl+C cuts it and a second one behind it', async () => {
+    const pane = createStartingPane()
+    await pane.paste(`${'a'.repeat(70_000)}\n`)
+    await pane.paste(`${'b'.repeat(70_000)}\n`)
+    pane.print(PASTE_MODE_ON)
+    while (pane.sent.length < 6) {
+      await Promise.resolve()
+    }
+    pane.type('\x03')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(pane.sent.slice(6)).toEqual([BRACKETED_PASTE_END, '\x03'])
+  })
+
+  it('has paste markers when the shell gets ready while a large paste is being measured', async () => {
+    const pane = createStartingPane()
+    const pasted = pane.paste('a\n'.repeat(150_000))
+    pane.terminal.modes.bracketedPasteMode = true
+    pane.print(PASTE_MODE_ON)
+    await vi.advanceTimersByTimeAsync(100)
+    await pasted
+    expect(pane.sent[0]).toBe(BRACKETED_PASTE_START)
+    expect(pane.sent.at(-1)).toBe(BRACKETED_PASTE_END)
+  })
 
   it('stops when the pane gets another terminal while a chunk is on its way', async () => {
     const pane = createStartingPane()
