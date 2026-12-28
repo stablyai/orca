@@ -9,6 +9,7 @@ import { openCreatedBot } from '@/components/bots/create/bot-create-open'
 import { botErrorText } from '@/components/bots/core/bot-presentation'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { Bot } from '#shared/bot-types'
 import { BOTS_PROJECT_OWNED_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import {
   findProjectBot,
@@ -20,6 +21,21 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 
 const NOOP = (): void => {}
+
+function openProjectBotFromMenu(bot: Bot): void {
+  const { activeWorktreeId: beforeId, activeWorkspaceExecutionHostId: beforeHostId } =
+    useAppStore.getState()
+  void import('@/components/bots/sidebar/rows/BotRow').then(({ openBotFromSidebar }) => {
+    const current = useAppStore.getState()
+    if (
+      current.activeWorktreeId !== beforeId ||
+      current.activeWorkspaceExecutionHostId !== beforeHostId
+    ) {
+      return
+    }
+    openBotFromSidebar(bot, NOOP)
+  })
+}
 
 async function enableProjectBot(args: {
   targetHostId: ExecutionHostId
@@ -77,13 +93,7 @@ export function RepoHeaderProjectBotMenuItem({ repo }: { repo: Repo }): React.JS
   const existingBot = findProjectBot(bots, project.id, targetHostId)
   if (existingBot) {
     return (
-      <DropdownMenuItem
-        onSelect={() => {
-          void import('@/components/bots/sidebar/rows/BotRow').then(({ openBotFromSidebar }) => {
-            openBotFromSidebar(existingBot, NOOP)
-          })
-        }}
-      >
+      <DropdownMenuItem onSelect={() => openProjectBotFromMenu(existingBot)}>
         <BotIcon className="size-3.5" />
         {t('sidebar.projectBot.open', 'Open Project Bot')}
       </DropdownMenuItem>

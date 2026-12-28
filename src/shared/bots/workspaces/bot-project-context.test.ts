@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Project } from '../../project/project-types'
 import { applyBotUpdates } from '../../rpc-contract/bots-params'
+import { BotRemoteOfferCreateParams } from '../../rpc-contract/bot-remote-offer-params'
 import { BotSchema } from '../core/bot-record-schemas'
 import { normalizeBotProjectUpdate, resolveBotProjectContext } from './bot-project-context'
 import {
@@ -9,6 +10,7 @@ import {
   findProjectBotForFolderWorkspace,
   findProjectBotForHeader,
   findProjectBotForWorktree,
+  findReusableProjectBot,
   pickProjectBotName,
   projectBotHostKey,
   resolveProjectBotPrimaryWorktree
@@ -207,12 +209,56 @@ describe('Bot optional Project binding', () => {
       ).map((b) => b.id)
     ).toEqual(['b-standalone', 'b-project-local', 'b-project-remote', 'b-orphan'])
 
+    expect(pickProjectBotName('Acme Platform', [])).toBe('Acme Platform Bot')
+    expect(pickProjectBotName('Release Bot', [])).toBe('Release Bot')
     expect(
       pickProjectBotName('Acme Platform', [
         { name: 'Acme Platform' },
         { name: 'Acme Platform Bot' }
       ])
     ).toBe('Acme Platform Bot 2')
+  })
+
+  it('re-attaches an existing linked bot when Project Bot is re-enabled and rejects projectOwned on remote offers', () => {
+    const olderLinked = {
+      id: 'b-linked-1',
+      projectId: 'proj_acme',
+      projectOwned: undefined,
+      createdAt: 1000
+    }
+    const newerLinked = {
+      id: 'b-linked-2',
+      projectId: 'proj_acme',
+      projectOwned: false,
+      createdAt: 2000
+    }
+    const alreadyOwned = {
+      id: 'b-owned',
+      projectId: 'proj_acme',
+      projectOwned: true,
+      createdAt: 3000
+    }
+
+    // Off -> on re-attaches the earliest linked bot deterministically without creating a duplicate.
+    expect(findReusableProjectBot([newerLinked, olderLinked], 'proj_acme')).toEqual({
+      bot: olderLinked,
+      reattach: true
+    })
+    // When a Project Bot is already active, reuse it without re-attaching another bot.
+    expect(findReusableProjectBot([olderLinked, alreadyOwned], 'proj_acme')).toEqual({
+      bot: alreadyOwned,
+      reattach: false
+    })
+    expect(findReusableProjectBot([], 'proj_acme')).toBeNull()
+
+    // Remote offers cannot carry projectOwned.
+    expect(
+      BotRemoteOfferCreateParams.safeParse({
+        name: 'Remote Bot',
+        projectId: 'proj_acme',
+        projectOwned: true
+      }).success
+    ).toBe(false)
   })
 
   it('resolves a Project Bot primary worktree and maps project/worker worktrees back to their Project Bot', () => {

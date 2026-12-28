@@ -7,6 +7,10 @@ import {
 import type { AppState } from '@/store/types'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import {
+  findFolderWorkspaceRecord,
+  selectFolderWorkspaceOnHost
+} from '@/store/workspaces/catalog/folder-workspace-record-index'
+import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -62,12 +66,13 @@ export function useRightSidebarProjectBotContext(
   enabled: boolean
 ): RightSidebarProjectBotContext | null {
   const ownerId = useAppStoreFields(OWNER_FIELDS, selectOwnerWorktreeId)
+  const activeHostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
   const shownOwnerId = enabled ? ownerId : null
   const physicalOwnerId = shownOwnerId ? physicalWorkspaceOf(shownOwnerId) : null
   const parsedWorkspaceScope = parseWorkspaceKey(physicalOwnerId ?? '')
   const isFolderWorkspace = parsedWorkspaceScope?.type === 'folder'
 
-  const homeBot = useBotForWorkspace(isFolderWorkspace ? physicalOwnerId : null)
+  const homeBot = useBotForWorkspace(isFolderWorkspace ? physicalOwnerId : null, activeHostId)
   const homeGroup = useBotGroupForWorkspace(isFolderWorkspace && !homeBot ? physicalOwnerId : null)
   const isProjectBotHome = Boolean(homeBot && isProjectOwnedBot(homeBot))
   const isNonBotFolderWorkspace = Boolean(isFolderWorkspace && !homeBot && !homeGroup)
@@ -87,6 +92,7 @@ export function useRightSidebarProjectBotContext(
   const projects = useAppStoreKey('projects')
   const projectHostSetups = useAppStoreKey('projectHostSetups')
   const repos = useAppStoreKey('repos')
+  const projectGroups = useAppStoreKey('projectGroups')
 
   // Select the stable map reference here and derive the target inside useMemo so useSyncExternalStore never loops.
   const worktreesByRepo = useAppStoreFieldsWhen(
@@ -128,9 +134,19 @@ export function useRightSidebarProjectBotContext(
       ? findProjectBotForFolderWorkspace({
           folderWorkspace:
             parsedWorkspaceScope?.type === 'folder'
-              ? (folderWorkspaces.find(
-                  (workspace) => workspace.id === parsedWorkspaceScope.folderWorkspaceId
-                ) ?? null)
+              ? ((activeHostId
+                  ? selectFolderWorkspaceOnHost(
+                      { folderWorkspaces, repos, projectGroups },
+                      parsedWorkspaceScope.folderWorkspaceId,
+                      activeHostId
+                    )
+                  : undefined) ??
+                findFolderWorkspaceRecord(
+                  folderWorkspaces,
+                  parsedWorkspaceScope.folderWorkspaceId,
+                  activeHostId
+                ) ??
+                null)
               : null,
           bots: allBots
         })
@@ -160,7 +176,9 @@ export function useRightSidebarProjectBotContext(
     needsWorktreeBotLookup,
     isNonBotFolderWorkspace,
     parsedWorkspaceScope,
+    activeHostId,
     folderWorkspaces,
+    projectGroups,
     activeRepo,
     allBots,
     projects,

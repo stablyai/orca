@@ -50,9 +50,9 @@ async function createOwnerBot(
     if (!params.projectId?.trim()) {
       throw new InvalidArgumentError('A project bot must be bound to a project.')
     }
-    if (fromShare || fromTemplate || fromOffer) {
+    if (fromShare || fromTemplate || fromOffer || handOff || params.importFrom) {
       throw new InvalidArgumentError(
-        'A project bot cannot be created from a share, template, or offer.'
+        'A project bot cannot be created from a share, template, offer, handoff, or import.'
       )
     }
     const made = await runtime.bots.createOrReuseProjectBot(params)

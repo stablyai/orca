@@ -87,8 +87,17 @@ function toTarget(
       activate: () => {
         if (row.projectBot) {
           const projectBot = row.projectBot
+          const { activeWorktreeId: beforeId, activeWorkspaceExecutionHostId: beforeHostId } =
+            useAppStore.getState()
           // Keep BotRow (and the Bots sidebar chunk) out of the eager App boot graph.
           void import('@/components/bots/sidebar/rows/BotRow').then(({ openBotFromSidebar }) => {
+            const current = useAppStore.getState()
+            if (
+              current.activeWorktreeId !== beforeId ||
+              current.activeWorkspaceExecutionHostId !== beforeHostId
+            ) {
+              return
+            }
             openBotFromSidebar(projectBot, () => {})
           })
         } else {

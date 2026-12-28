@@ -104,7 +104,7 @@ export function BotProjectBindingGroup({
       {boundProject && supportsProjectOwned ? (
         <SettingsInsetRow
           icon={<BotIcon />}
-          title={t('bots.settingsView.projectOwned', 'Show under Project')}
+          title={t('bots.settingsView.projectOwned', 'Project Bot')}
           detail={
             otherProjectBot
               ? t(
@@ -114,7 +114,7 @@ export function BotProjectBindingGroup({
                 )
               : t(
                   'bots.settingsView.projectOwnedDetail',
-                  'Display this bot inside {{project}} in Projects with unified Files, Diff, and Items panels.',
+                  'Act as the Project Bot for {{project}} in Projects, with unified Files, Diff, and Items panels.',
                   { project: boundProject.displayName }
                 )
           }
@@ -124,7 +124,7 @@ export function BotProjectBindingGroup({
               size="compact"
               checked={Boolean(bot.projectOwned)}
               disabled={!bot.projectOwned && otherProjectBot !== null}
-              aria-label={t('bots.settingsView.projectOwned', 'Show under Project')}
+              aria-label={t('bots.settingsView.projectOwned', 'Project Bot')}
               onCheckedChange={(checked) => void update({ projectOwned: checked })}
             />
           }

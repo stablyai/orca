@@ -163,7 +163,7 @@ export function resolveProjectBotHostId(
   return LOCAL_EXECUTION_HOST_ID
 }
 
-/** Picks a unique bot name derived from `projectName` that does not collide with `existingBots`. */
+/** Picks a unique default Project Bot name (`<project> Bot`) that differs from the bare project name. */
 export function pickProjectBotName(
   projectName: string,
   existingBots: readonly Pick<Bot, 'name'>[]
@@ -173,23 +173,45 @@ export function pickProjectBotName(
     .replace(/\p{Cc}/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-  const base = (cleaned || 'Project').slice(0, BOT_NAME_MAX_LENGTH).trim() || 'Project'
-  if (!taken.has(base.toLowerCase())) {
-    return base
+  const rawBase = cleaned || 'Project'
+  const endsWithBot = /\bbot$/i.test(rawBase)
+  const defaultSuffix = endsWithBot ? '' : ' Bot'
+  const primary =
+    `${rawBase.slice(0, BOT_NAME_MAX_LENGTH - defaultSuffix.length).trim()}${defaultSuffix}`.trim() ||
+    'Project Bot'
+  if (!taken.has(primary.toLowerCase())) {
+    return primary
   }
-  const suffix = ' Bot'
-  const withSuffix = `${base.slice(0, BOT_NAME_MAX_LENGTH - suffix.length).trim()}${suffix}`
-  if (!taken.has(withSuffix.toLowerCase())) {
-    return withSuffix
-  }
+  const stem = endsWithBot
+    ? rawBase
+    : `${rawBase.slice(0, BOT_NAME_MAX_LENGTH - ' Bot'.length).trim()} Bot`
   for (let index = 2; index <= 999; index += 1) {
-    const numbered = ` Bot ${index}`
-    const candidate = `${base.slice(0, BOT_NAME_MAX_LENGTH - numbered.length).trim()}${numbered}`
+    const numbered = ` ${index}`
+    const candidate = `${stem.slice(0, BOT_NAME_MAX_LENGTH - numbered.length).trim()}${numbered}`
     if (!taken.has(candidate.toLowerCase())) {
       return candidate
     }
   }
-  return withSuffix
+  return primary
+}
+
+/** Finds an existing bot on the same host to reuse or re-attach when enabling Project Bot for `projectId`. */
+export function findReusableProjectBot<
+  B extends Pick<Bot, 'id' | 'projectId' | 'projectOwned' | 'createdAt'>
+>(bots: readonly B[], projectId: string | null | undefined): { bot: B; reattach: boolean } | null {
+  const id = projectId?.trim()
+  if (!id) {
+    return null
+  }
+  const owned = bots.find((entry) => isProjectOwnedBot(entry) && entry.projectId === id)
+  if (owned) {
+    return { bot: owned, reattach: false }
+  }
+  const linked = bots
+    .filter((entry) => entry.projectId === id)
+    .toSorted((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+  const firstLinked = linked[0]
+  return firstLinked ? { bot: firstLinked, reattach: true } : null
 }
 
 /** Collects repo IDs belonging to `project` in priority order (host setups on `preferredHostId`, members, sourceRepoIds, remaining setups). */
