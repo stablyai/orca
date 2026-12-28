@@ -62,7 +62,7 @@ export const PROJECT_RUNTIME_METHODS = [
       // Members are validated before any write; a Git member never sources from a Windows drive.
       await refuseWindowsDriveGitMembers(
         params.updates.members,
-        (repoId) => context.runtime.requireStore?.().getRepo(repoId)?.path
+        (repoId) => context.runtime.parts.host.requireStore().getRepo(repoId)?.path
       )
       return {
         project: context.runtime.updateProject(params.projectId, params.updates)

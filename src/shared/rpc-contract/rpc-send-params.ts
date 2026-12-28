@@ -49,6 +49,7 @@ export type RpcSendInput<Schema> =
 
 /** The host reads missing params as `{}`, which their schema's type cannot say. */
 type ParamsMayBeMissing =
+  | 'agentSession.restartResumable'
   | 'automation.list'
   | 'bots.agentChoices'
   | 'project.list'
@@ -61,3 +62,10 @@ export type RpcSendParams<Method extends RpcMethodName> =
       ? RpcSendInput<(typeof RPC_PARAMS_BY_METHOD)[Method]>
       : void | null)
   | (Method extends ParamsMayBeMissing ? undefined : never)
+
+/** `satisfies` this where the client holds `Field` as looser than its schema, and only the host checks it. */
+export type RpcSendParamsExcept<Method extends RpcMethodName, Field extends PropertyKey> = Omit<
+  RpcSendParams<Method>,
+  Field
+> &
+  Partial<Record<Field, unknown>>

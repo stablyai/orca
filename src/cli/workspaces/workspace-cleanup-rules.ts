@@ -1,5 +1,6 @@
-import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { ParamsThen } from '#shared/rpc-contract/rpc-typed-call'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   readHostWorkspaceCleanupRules,
@@ -35,8 +36,6 @@ const RULE_ENTRIES = [
   ['orchestration-workers', 'orchestrationWorkers']
 ] as const
 
-type SettingsReply = { settings?: { workspaceCleanupPolicy?: unknown } }
-
 function formatRules(rules: WorkspaceCleanupRules, supportsBot: boolean): string {
   const rows = RULE_ENTRIES.map(([name, key]) => {
     if (key === 'botWorkspaces' && !supportsBot) {
@@ -63,16 +62,11 @@ function readRulesHint(flags: Map<string, string | boolean>): string {
   return flags.has('pairing-code') ? `\`${cmd}\` on the same paired host` : `\`${cmd}\``
 }
 
-async function callRuleRpc(
+async function callRuleRpc<Method extends 'settings.get' | 'workspaceCleanup.applyRules'>(
   client: HandlerContext['client'],
-  method: 'settings.get'
-): Promise<RuntimeRpcSuccess<SettingsReply>>
-async function callRuleRpc(
-  client: HandlerContext['client'],
-  method: 'workspaceCleanup.applyRules',
-  params: RpcSendParams<'workspaceCleanup.applyRules'>,
-  options: RuntimeCallOptions
-): Promise<RuntimeRpcSuccess<RpcResultByMethod['workspaceCleanup.applyRules']>>
+  method: Method,
+  ...rest: ParamsThen<RpcSendParams<Method>, [options?: RuntimeCallOptions]>
+): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>>
 async function callRuleRpc(
   client: HandlerContext['client'],
   method: 'settings.get' | 'workspaceCleanup.applyRules',

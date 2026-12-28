@@ -89,7 +89,11 @@ describe('multi-connector leave-thread RPC, authority, and leave-line delivery',
           runtime: {
             bots: { enabled: () => true },
             lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-            requireStore: () => store,
+            parts: {
+              host: {
+                requireStore: () => store
+              }
+            },
             getConnectorCloud: () => ({ cloudFeatures: () => new Set(cloudFeatures) }),
             getExternalConversationSeam: () => ({
               replyTarget: () => ({ key, turnId }),
