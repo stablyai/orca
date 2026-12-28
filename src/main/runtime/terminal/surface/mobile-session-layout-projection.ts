@@ -277,7 +277,7 @@ export function buildMaterializedHeadlessParentLayout(
   leafId: string,
   ptyId: string,
   existingLayout: TerminalLayoutSnapshot | undefined,
-  split?: { splitFromLeafId: string; direction: 'horizontal' | 'vertical' }
+  split?: { splitFromLeafId: string; direction: 'horizontal' | 'vertical'; equalize?: boolean }
 ): TerminalLayoutSnapshot {
   if (!existingLayout) {
     return {
@@ -293,7 +293,8 @@ export function buildMaterializedHeadlessParentLayout(
       leafId,
       ptyId,
       splitFromLeafId: split.splitFromLeafId,
-      direction: split.direction
+      direction: split.direction,
+      equalize: split.equalize
     })
   }
   const root = ensureLayoutLeaf(existingLayout.root, leafId)
