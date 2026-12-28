@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure parallel snapshots and import discovery, including cancellation
+run-name: Check snapshot and typecheck cancellation, daemon count reuse and timings
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Snapshot and discovery on one runner
+    name: Compare snapshots, CLI typechecking and daemon checks
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -27,7 +27,7 @@ jobs:
 
       - name: Fetch exact revisions
         run: |
-          git -c fetch.parallel=1 -c pack.threads=2 fetch --no-tags --depth=1 origin 1c725442b7b48c0a15d8fda9b622ac1edbde2906 b29b693614b43baf90fd61cf14029e9a8d322541
+          git -c fetch.parallel=1 -c pack.threads=2 fetch --no-tags --depth=1 origin 4477ee71cf00f0afb9d3ea3b1449adce483e9e30 6294a515d665c74755e4edf859d75ab85e034311
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
           echo "CPUS=$cpus" >> "$GITHUB_ENV"
       - uses: ./.github/actions/install-node-dependencies
@@ -84,21 +84,25 @@ jobs:
               return [json.loads(l) for l in (d/file).read_text().splitlines()]
           topic=sys.argv[1]
           results=rows('metrics')
-          digests=rows(topic+'-digests')
-          assert len({r['digest'] for r in digests})==1 and digests[0]['count']>1000
-          if topic=='snapshot':
-              kinds=['setup','read']
-              title='PR #88083 · Streaming snapshot'
-              note=f"All {digests[0]['count']:,} files matched in order and contents. Read includes setup and hashing. Setup measured separately twice per version."
+          if topic=='daemon':
+              kinds=['daemon']
+              title='PR #88283 · Daemon blocking-call analysis'
+              note='All ordered counts matched. The local mode enabled per-file reuse on this isolated runner. Cold starts with an empty cache, after is warm and ci uses ordinary CI behavior.'
+          elif topic=='cli':
+              kinds=['cli']
+              title='PR #88083 · Successful CLI typecheck'
+              note='Real typecheck of the CLI using pinned Bun on Node 24 with warm incremental data.'
           else:
-              kinds=['node','bun']
-              title='PR #88172 · Worker discovery'
-              note=f"Identical ordered assignments and patterns for {digests[0]['count']:,} files with {digests[0]['picked']:,} shareable. Includes listing paths and hashing results."
+              digests=rows('snapshot-digests')
+              assert len(digests)==2 and len({r['digest'] for r in digests})==1 and digests[0]['count']>1000
+              kinds=['setup','read']
+              title='PR #88083 · Parallel snapshot'
+              note=f"All {digests[0]['count']:,} files matched in order and contents. Read includes setup and hashing. Setup measured separately twice per version."
           lines=['### '+title,'',note,'','| Stage | Runs | Wall s | CPU s | Tree peak MiB | Max process RSS MiB |','|---|---:|---:|---:|---:|---:|']
           for kind in kinds:
-              for label in ['before','after']:
+              for label in (['before','cold','after','ci'] if kind=='daemon' else ['before','after']):
                   data=[r for r in results if r['kind']==kind and r['label']==label]
-                  assert len(data)==(1 if kind=='read' else 2)
+                  assert len(data)==(1 if kind=='read' or label in ('ci','cold') else 2)
                   t,c,m,rss=[mean(r[k] for r in data) for k in ['wall','cpu','pss','rss']]
                   lines.append(f'| {kind} {label} | {len(data)} | {t:.3f} | {c:.3f} | {m:.1f} | {rss:.1f} |')
           lines+=['','Averages on the same two CPUs. Tree peak sums proportional anonymous memory, swap and shared memory across the command and descendants every 15 ms. Max process RSS is the largest single process.','']
@@ -136,7 +140,7 @@ jobs:
           d=.tmp/compare
           f=config/scripts/static-analysis/tree-snapshot
           mkdir -p "$d"/{before,after}
-          revision=1c725442b7b48c0a15d8fda9b622ac1edbde2906
+          revision=4477ee71cf00f0afb9d3ea3b1449adce483e9e30
           git show "HEAD:$f/tree-snapshot-reader.mjs" > "$d/before/tree-snapshot-reader.mjs"
           git show "HEAD:$f/tree-snapshot.mjs" > "$d/before/tree-snapshot.mjs"
           git show "$revision:$f/tree-snapshot-reader.mjs" > "$d/after/tree-snapshot-reader.mjs"
@@ -148,132 +152,6 @@ jobs:
           for label in after before before after; do
             timeout 80s python3 "$d/meter.py" setup "$label" node "$d/snapshot.mjs" "$label"
           done
-          PROBE
-          cat > .tmp/compare/discovery.mjs <<'PROBE'
-          import { resolve } from 'node:path'
-          import { appendFileSync } from 'node:fs'
-          import { hash } from 'node:crypto'
-          const { listUnitTestFiles } = await import(resolve('config/scripts/test-runtime/sqlite-admission/vitest-sqlite-runtime-scan.mjs'))
-          const mod=await import(resolve('.tmp/compare',process.argv[2],'vitest-shared-worker-files.mjs'))
-          const aliases=['#shared','@renderer','@'].map(find=>({find,replacement:resolve(find==='#shared'?'src/shared':'src/renderer/src')}))
-          const files=listUnitTestFiles().sort()
-          const start=performance.now()
-          const picked=mod.filesSafeToShareWorker(process.cwd(), files, aliases)
-          console.log(process.version,process.argv[2], 'scan ms',Math.round(performance.now()-start))
-          const digest=hash('sha256', JSON.stringify([files,picked,mod.workerFilePatterns(picked)]))
-          appendFileSync('.tmp/compare/discovery-digests', JSON.stringify({count:files.length,picked:picked.length,digest})+'\n')
-          PROBE
-          cat > .tmp/compare/discover.sh <<'PROBE'
-          set -euo pipefail
-          d=.tmp/compare
-          f=config/scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs
-          mkdir -p "$d"/{before,after}
-          git show "HEAD:$f" > "$d/before/vitest-shared-worker-files.mjs"
-          git show "b29b693614b43baf90fd61cf14029e9a8d322541:$f" > "$d/after/vitest-shared-worker-files.mjs"
-          for runtime in node node_modules/.bin/bun; do
-            for label in before after after before; do
-              timeout 80s python3 "$d/meter.py" "${runtime##*/}" "$label" "$runtime" "$d/discovery.mjs" "$label"
-            done
-          done
-          node "$d/shared-test.mjs" "$d/after/vitest-shared-worker-files.mjs"
-          node "$d/reachability.mjs" "$d/after/vitest-shared-worker-files.mjs"
-          node "$d/safe-cycle.mjs" "$d/after/vitest-shared-worker-files.mjs"
-          PROBE
-          cat > .tmp/compare/shared-test.mjs <<'PROBE'
-          import fs from 'node:fs'
-          import { syncBuiltinESMExports } from 'node:module'
-          import assert from 'node:assert/strict'
-          import path from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          const root=fs.mkdtempSync(path.join(import.meta.dirname,'repeat-'))
-          const v="import { vi } from 'vitest';\n"
-          const write=(file,content)=>fs.writeFileSync(path.join(root,file),v+content)
-          try {
-           write('ok.ts','export const a = 1')
-           write('shared.ts',"import './ok'")
-           write('bad.ts','vi.resetModules()')
-           const files=[],wanted=[]
-           for(let i=0;i<15;i++){
-            const name='case'+i+'.ts'
-            files.push(name)
-            if (i>=12)wanted.push(name)
-            write(name,"import './shared'"+(i>=12?'':";import './bad'"))
-           }
-           let reads=0
-           const read=fs.readFileSync
-           fs.readFileSync=function(file,...args){
-            if(file===path.join(root,'shared.ts'))reads++
-            return read.call(this,file,...args)
-           }
-           syncBuiltinESMExports()
-           for(const name of process.argv.slice(2)){
-            const {filesSafeToShareWorker}=await import(pathToFileURL(path.resolve(name)).href)
-            reads=0
-            assert.deepEqual(filesSafeToShareWorker(root,files),wanted)
-            console.log(path.basename(name),'reads',reads)
-            if(!name.includes('release'))assert.equal(reads,1)
-           }
-          }finally{fs.rmSync(root,{recursive:true,force:true})}
-          PROBE
-          cat > .tmp/compare/safe-cycle.mjs <<'PROBE'
-          import fs from 'node:fs'
-          import { syncBuiltinESMExports } from 'node:module'
-          import assert from 'node:assert/strict'
-          import path from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          const root=fs.mkdtempSync(path.join(import.meta.dirname,'repeat-'))
-          const v="import { vi } from 'vitest';\n"
-          const write=(file,content)=>fs.writeFileSync(path.join(root,file),v+content)
-          try {
-           write('ok.ts',"import './shared'")
-           write('shared.ts',"import './ok'")
-           write('bad.ts','vi.resetModules()')
-           const files=[],wanted=[]
-           for(let i=0;i<15;i++){
-            const name='case'+i+'.ts'
-            files.push(name)
-            if (i>=12)wanted.push(name)
-            write(name,"import './shared'"+(i>=12?'':";import './bad'"))
-           }
-           let reads=0
-           const read=fs.readFileSync
-           fs.readFileSync=function(file,...args){
-            if(file===path.join(root,'shared.ts'))reads++
-            return read.call(this,file,...args)
-           }
-           syncBuiltinESMExports()
-           for(const name of process.argv.slice(2)){
-            const {filesSafeToShareWorker}=await import(pathToFileURL(path.resolve(name)).href)
-            reads=0
-            assert.deepEqual(filesSafeToShareWorker(root,files),wanted)
-            console.log(path.basename(name),'reads',reads)
-            assert.equal(reads,1)
-           }
-          }finally{fs.rmSync(root,{recursive:true,force:true})}
-          PROBE
-          cat > .tmp/compare/reachability.mjs <<'PROBE'
-          import { resolve, join } from 'node:path'
-          import { writeFileSync, mkdtempSync, rmSync } from 'node:fs'
-          import { deepStrictEqual } from 'node:assert'
-          const base=mkdtempSync(join(import.meta.dirname,'reach-'))
-          const {filesSafeToShareWorker}=await import(resolve(process.argv[2]))
-          const files=Array.from({length: 8},(_,i)=>'v'+i+'.ts')
-          let seed=10294
-          const random=()=>((seed=seed*16807%2147483647)/2147483647)
-          try {
-           for(let i=0;i<16;i++){
-            const graph=files.map((_,idx)=>files.map((_,j)=>j).filter(()=>random()<.24))
-            const isolated=files.map((_,idx)=>random()<.22)
-            for(const [idx,name] of files.entries())writeFileSync(join(base,name),"import { vi } from 'vitest'\n"+graph[idx].map(j=>"import './"+files[j]+"'\n").join('')+(isolated[idx]?'vi.resetModules()':''))
-            const answer=isolated.slice()
-            for(let step=0;step<files.length;step++)for(let i=0;i<files.length;i++)if(graph[i].some(j=>answer[j]))answer[i]=true
-            const allowed=files.filter((_,i)=>!answer[i])
-            for(const order of [files,[...files].reverse(),[...files.slice(3),...files.slice(0,3)]]){
-             deepStrictEqual(filesSafeToShareWorker(base,order),order.filter(f=>allowed.includes(f)))
-            }
-           }
-           console.log('PASS 16 eight-node directed graphs in three orders against iterative reachability')
-          }finally{rmSync(base,{recursive:true,force:true})}
           PROBE
           cat > .tmp/compare/fifo.cjs <<'PROBE'
           const {isMainThread}=require('node:worker_threads')
@@ -299,7 +177,7 @@ jobs:
            }
           }
           PROBE
-          cat > .tmp/compare/errors.cjs <<'PROBE'
+          cat > .tmp/compare/async-errors.cjs <<'PROBE'
           const { isMainThread, parentPort } = require('node:worker_threads')
           const fs=require('node:fs')
           const write=fs.writeFileSync, read=fs.readSync
@@ -323,6 +201,19 @@ jobs:
               return read.call(this,fd,buf,off,Math.min(len,93),pos)
            }
            if(process.env.FAIL_SNAPSHOT==='write')parentPort.postMessage=function(){throw Error('worker transfer failed')}
+          }
+          if (isMainThread) {
+           const create=fs.promises.open, save=fs.promises.writeFile
+           function diskFull(){throw Object.assign(Error('disk full'),{code:'ENOSPC'})}
+           fs.promises.open=async function(name,...args){
+             const handle=await create(name,...args)
+             if(process.env.FAIL_SNAPSHOT==='contents'&&String(name).endsWith('/contents'))handle.writeFile=async()=>diskFull()
+             return handle
+           }
+           fs.promises.writeFile=async function(name,...args){
+             if(process.env.FAIL_SNAPSHOT==='index'&&String(name).endsWith('/index.json'))diskFull()
+             return save(name,...args)
+           }
           }
           PROBE
           cat > .tmp/compare/errors.mjs <<'PROBE'
@@ -457,11 +348,14 @@ jobs:
           set -euo pipefail
           d=.tmp/compare
           l=config/scripts/typecheck/project-execution/typecheck-host-memory-lease.mjs
-          trap 'git restore --worktree -- "$l"' EXIT
-          git show "1c725442b7b48c0a15d8fda9b622ac1edbde2906:$l" >"$l"
-          timeout -k 3s 46s node --require "$PWD/$d/errors.cjs" "$d/errors.mjs" "$d/after/tree-snapshot.mjs"
-          timeout -k 3s 54s python3 "$d/native-hup.py" after
+          p=config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs
+          trap 'git restore --worktree -- "$l" "$p"' EXIT
+          for file in "$l" "$p"; do git show "4477ee71cf00f0afb9d3ea3b1449adce483e9e30:$file" >"$file"; done
+          timeout -k 3s 48s node --require "$PWD/$d/async-errors.cjs" "$d/errors.mjs" "$d/after/tree-snapshot.mjs"
+          timeout -k 3s 56s python3 "$d/native-hup.py" after
+          timeout -k 3s 54s python3 "$d/writes.py" after
           timeout -k 3s 43s python3 "$d/lease-child.py"
+          timeout -k 3s 46s python3 "$d/cli.py" verify
           PROBE
           cat > .tmp/compare/cold.mjs <<'PROBE'
           import {performance} from 'node:perf_hooks'
@@ -500,7 +394,7 @@ jobs:
               return vec.value&1
              finally:del start
           with tempfile.TemporaryDirectory(dir=d) as root:
-           paths=[Path(root,('%04d'%i)+'.ts') for i in range(1024)]
+           paths=[Path(root,('%04d'%i)+'.ts') for i in range(2048)]
            for i,p in enumerate(paths):
             with p.open('wb') as fd:
              fd.write(random.randbytes(4096))
@@ -509,10 +403,238 @@ jobs:
             hot=sum(map(evict,paths))
             initial=resource.getrusage(resource.RUSAGE_CHILDREN)
             t=time.monotonic()
-            elapsed=float(subprocess.check_output(['node',str(d/'cold.mjs'),before if name=='before' else after,root],text=True,timeout=40))
+            elapsed=float(subprocess.check_output(['node',str(d/'cold.mjs'),before if name=='before' else after,root],text=True,timeout=50))
             r=resource.getrusage(resource.RUSAGE_CHILDREN)
             cpu=round((r.ru_utime+r.ru_stime-initial.ru_utime-initial.ru_stime)*1000,1)
             print(name,len(paths)-hot,'of',len(paths),'pages cold, setup_ms',elapsed,'totalCPU_ms',cpu,'KiB_read',(r.ru_inblock-initial.ru_inblock)//2,flush=True)
+          PROBE
+          cat > .tmp/compare/writes.py <<'PROBE'
+          import tempfile, subprocess, sys, signal, os, time, fcntl, termios, array
+          from pathlib import Path
+          d=Path(__file__).parent
+          def run(test,name,sig):
+           with tempfile.TemporaryDirectory(dir=d) as base:
+            root=Path(base); pipe=root/'pipe'; marker=root/'writing'
+            (root/'test.ts').write_bytes(b'a'*131072);(root/'test.mjs').write_text('1')
+            os.mkfifo(pipe)
+            fd=os.open(pipe, os.O_RDONLY|os.O_NONBLOCK)
+            cap=fcntl.fcntl(fd,fcntl.F_SETPIPE_SZ,4096)
+            proc=subprocess.Popen(['node','--require',str(d/'slow-write.cjs'),str(d/'writes.mjs'),str(d/test/'tree-snapshot.mjs'),base],env=dict(os.environ,TMPDIR=base,DRAIN_PIPE=str(pipe),MARKER=str(marker),TARGET=name))
+            try:
+             start=time.monotonic()
+             size=array.array('i',[0])
+             while not marker.is_file() or size[0]==0:
+              assert time.monotonic()-start<7 and proc.poll()==None
+              fcntl.ioctl(fd,termios.FIONREAD,size)
+              time.sleep(.005)
+             mark=time.monotonic();proc.send_signal(sig)
+             try:rc=proc.wait(timeout=2.5)
+             except subprocess.TimeoutExpired:rc=None
+             ms=round((time.monotonic()-mark)*1000)
+             files=list(root.glob('orca-tree-snapshot-*'))
+             print(test,name,sig.name,'in pipe',size[0],'exit',rc,ms,'ms','residual',len(files),flush=True)
+             if test!='work':assert rc==-sig and not files
+            finally:
+             until=time.monotonic()+2
+             while proc.poll()==None and time.monotonic()<until:
+              try:os.read(fd,65536)
+              except BlockingIOError:pass
+              time.sleep(.002)
+             os.close(fd)
+             if proc.poll()==None:proc.kill();proc.wait()
+          for test in sys.argv[1:]:
+           for name in ['contents','index.json']:
+            for sig in ([signal.SIGTERM] if test=='work' else [signal.SIGTERM,signal.SIGINT,signal.SIGHUP]):
+             run(test,name,sig)
+          PROBE
+          cat > .tmp/compare/writes.mjs <<'PROBE'
+          import {resolve} from 'node:path'
+          const {createTreeSnapshot}=await import(resolve(process.argv[2]))
+          const n=process.env.TARGET==='contents'?1:1700
+          const name=process.env.TARGET==='contents'?'test.ts':'test.mjs'
+          await createTreeSnapshot(process.argv[3],Array(n).fill(name))
+          PROBE
+          cat > .tmp/compare/slow-write.cjs <<'PROBE'
+          const {isMainThread}=require('node:worker_threads')
+          if (isMainThread && process.env.DRAIN_PIPE) {
+           const fs=require('node:fs')
+           const create=fs.promises.open
+           const open=fs.openSync
+           const write=fs.writeFileSync
+           const writeFile=fs.promises.writeFile
+           const target=file=>typeof file==='string'&&file.endsWith('/'+process.env.TARGET)
+           const marker=()=>write(process.env.MARKER,'at write')
+           fs.openSync=function(path,...args){
+             if(target(path)){const fd=open(process.env.DRAIN_PIPE,'w');marker();return fd}
+             return open(path,...args)
+           }
+           fs.promises.open=async function(path, ...args){
+             if(target(path)){
+               const fd=await create(process.env.DRAIN_PIPE,'w')
+               marker()
+               return fd
+             }
+             return create(path,...args)
+           }
+           fs.writeFileSync=function(fn, ...args){
+            if(target(fn)){marker();return write(process.env.DRAIN_PIPE,...args)}
+            return write(fn,...args)
+           }
+           fs.promises.writeFile=async function(fn,...args){
+            if(target(fn)){marker();return writeFile(process.env.DRAIN_PIPE,...args)}
+            return writeFile(fn,...args)
+           }
+          }
+          PROBE
+          cat > .tmp/compare/cli-pre.cjs <<'PROBE'
+          const cp=require('node:child_process')
+          const {syncBuiltinESMExports}=require('node:module')
+          const original=cp.spawn
+          cp.spawn=function(exe,args,opts){
+           if (args?.includes('check') && args?.includes('config/tsconfig.cli.json')){
+            return original(process.execPath,['-e',`
+             const fs=require('node:fs')
+             if (process.env.FINISH==='bad')process.exit(7)
+             if (process.env.FINISH==='ok')process.exit(0)
+             fs.writeFileSync(process.env.READY,String(process.pid))
+             setTimeout(()=>process.exit(19),5000)
+            `],{...opts,env:process.env,timeout:6500})
+           }
+           return original.apply(this,arguments)
+          }
+          syncBuiltinESMExports()
+          PROBE
+          cat > .tmp/compare/cli.py <<'PROBE'
+          import os,sys,subprocess,tempfile,time,signal
+          from pathlib import Path
+          d=Path(__file__).parent
+          program='config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
+          for how in ['ok','bad',signal.SIGHUP,signal.SIGTERM,signal.SIGINT]:
+           with tempfile.TemporaryDirectory(dir=d) as base:
+            ready=Path(base,'ready');leases=Path(base,'lease')
+            env=dict(os.environ,READY=str(ready),ORCA_TYPECHECK_LEASE_DIR=str(leases),ORCA_TYPECHECK_SHARED_CACHE='0',FINISH=str(how),ORCA_TYPECHECK_HOST_COORDINATION='1',TMPDIR=base)
+            env.pop('CI',None)
+            with subprocess.Popen(['node','--require',str(d/'cli-pre.cjs'),program,'--compiler=bun','--project=config/tsconfig.cli.json','--bun-threads=2'],env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT) as proc:
+             start=time.monotonic()
+             if not isinstance(how,str):
+              while not ready.exists() and proc.poll()==None and time.monotonic()-start<7:time.sleep(.007)
+              if not ready.exists():print('spawn did not hook',proc.communicate(timeout=8)[0][:220]);sys.exit(2)
+              time.sleep(.016)
+              proc.send_signal(how)
+              expect=-how
+             else: expect=0 if how=='ok' else 1
+             out=proc.communicate(timeout=8)[0]
+             left=list(leases.glob('*'))
+             print(str(how) if isinstance(how,str) else how.name,'exit',proc.returncode,'expected',expect,'remaining',len(left),'diagnostic',out[:85],flush=True)
+             if len(sys.argv)>1:assert proc.returncode==expect and not left
+          PROBE
+          cat > .tmp/compare/cli.sh <<'PROBE'
+          set -euo pipefail
+          d=.tmp/compare
+          l=config/scripts/typecheck/project-execution/typecheck-host-memory-lease.mjs
+          p=config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs
+          trap 'git restore --worktree -- "$l" "$p"' EXIT
+          cmd=(node "$p" --compiler=bun --project=config/tsconfig.cli.json --bun-threads=2)
+          timeout 135s "${cmd[@]}"
+          for label in before after after before; do
+            if [ "$label" = before ]; then rev=HEAD; else rev=4477ee71cf00f0afb9d3ea3b1449adce483e9e30; fi
+            for file in "$l" "$p"; do git show "$rev:$file" >"$file"; done
+            timeout 135s python3 "$d/meter.py" cli "$label" "${cmd[@]}"
+          done
+          PROBE
+          cat > .tmp/compare/edge.mjs <<'PROBE'
+          import assert from 'node:assert/strict'
+          import { execFileSync } from 'node:child_process'
+          import { statSync, mkdirSync, mkdtempSync, writeFileSync, rmSync, readdirSync } from 'node:fs'
+          import { resolve, join } from 'node:path'
+          const {collectDaemonBlockingCallCounts: check}=await import(resolve('config/scripts/static-analysis/ratchets/runtime-lifecycle/check-daemon-blocking-call-ratchet.mjs'))
+          const parent=mkdtempSync(join(process.env.STUDY, 'daemon-edge-'))
+          const dir=join(parent,'A'), peer=join(parent,'B')
+          mkdirSync(dir)
+          const git=(...args)=>execFileSync('git',args,{cwd:dir,stdio:'pipe'})
+          const file='src/main/runtime/worker.ts'
+          const clean='export const counter = 10\n'
+          const blocked='import {execSync as call} from "node:child_process";call("whoami")\n'
+          function set(value){writeFileSync(join(dir,file),value)}
+          try{
+           git('init','-q')
+           mkdirSync(join(dir,'src/main/runtime'),{recursive:true})
+           set(clean)
+           git('add',file)
+           assert.deepEqual([...check(dir)],[])
+           const cache=join(dir,'.git/orca-cache/daemon-blocking-call-counts')
+           assert.equal(readdirSync(cache).length,1)
+           git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','fixture')
+           git('worktree','add','--detach','-q',peer,'HEAD')
+           const artifact=join(cache,readdirSync(cache)[0])
+           const stamp=()=>statSync(artifact,{bigint:true}).mtimeNs
+           const initial=stamp()
+           assert.deepEqual([...check(peer)],[])
+           assert.equal(stamp(),initial)
+           writeFileSync(join(peer,file),blocked)
+           assert.deepEqual([...check(peer)],[[file,1]])
+           const afterEdit=stamp()
+           assert.deepEqual([...check(dir)],[])
+           assert.equal(stamp(),afterEdit)
+           console.log('PASS second checkout shares results, private edits invalidate only their own inputs')
+           set(blocked)
+           assert.deepEqual([...check(dir)],[[file,1]])
+           assert.equal(stamp(),afterEdit)
+           set(blocked.replace('call("whoami")','noop("whoami")'))
+           assert.deepEqual([...check(dir)],[])
+           set(clean)
+           assert.deepEqual([...check(dir)],[])
+           set('const syntacticallyInvalid =\n')
+           assert.throws(()=>check(dir),/Cannot parse/)
+           set(blocked)
+           writeFileSync(join(cache,readdirSync(cache)[0]),'broken')
+           assert.deepEqual([...check(dir)],[[file,1]])
+           process.env.ORCA_FILE_COUNTS_CACHE='0'
+           assert.deepEqual([...check(dir)],[[file,1]])
+           rmSync(join(dir,file))
+           assert.deepEqual([...check(dir)],[])
+           console.log('change, restore, malformed input, corrupt cache, disabled cache, deletion passed')
+          }finally{rmSync(parent,{force:true,recursive:true})}
+          const {planChangedChecks}=await import(resolve('config/scripts/preflight/changed-checks/check-changed-selection.mjs'))
+          for (const file of ['config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs','config/scripts/static-analysis/clone-result-cache/analysis-signature.mjs','config/scripts/static-analysis/clone-result-cache/cached-file-counts.mjs','src/main/runtime/worker.ts']){
+            const plan=planChangedChecks([file],{scriptsDir:resolve('config/scripts'),listDirectory:()=>[]})
+            assert(plan.checks.some(({name})=>name==='daemon-blocking-call-ratchet'),file)
+          }
+          console.log('PASS preflight selects the daemon check for source, cache, signature and helper edits')
+          PROBE
+          cat > .tmp/compare/daemon.mjs <<'PROBE'
+          import {writeFileSync} from 'node:fs'
+          import {hash} from 'node:crypto'
+          import {resolve} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          const file='config/scripts/static-analysis/ratchets/runtime-lifecycle/check-daemon-blocking-call-ratchet.mjs'
+          const module=await import(pathToFileURL(resolve(file)).href)
+          const rows=[...module.collectDaemonBlockingCallCounts(process.cwd())]
+          const text=JSON.stringify(rows)
+          console.log('daemon',rows.length,rows.reduce((n,[,v])=>n+v,0),hash('sha256',text))
+          writeFileSync(process.argv[2],text)
+          PROBE
+          cat > .tmp/compare/daemon.sh <<'PROBE'
+          set -euo pipefail
+          d=.tmp/compare
+          f=config/scripts/static-analysis/ratchets/runtime-lifecycle/check-daemon-blocking-call-ratchet.mjs
+          m=config/scripts/preflight/changed-checks/check-changed-selection.mjs
+          rev=6294a515d665c74755e4edf859d75ab85e034311
+          trap 'git restore --worktree -- "$f" "$m"' EXIT
+          git show "$rev:$m" >"$m"
+          test ! -e .git/orca-cache/daemon-blocking-call-counts
+          for label in before cold after after before; do
+            if [ "$label" = before ]; then hash=HEAD; else hash=$rev;fi
+            git show "$hash:$f" >"$f"
+            timeout 50s python3 "$d/meter.py" daemon "$label" env -u CI node "$d/daemon.mjs" "$d/$label.json"
+            cmp "$d/before.json" "$d/$label.json"
+            if [ "$label" = cold ];then test -d .git/orca-cache/daemon-blocking-call-counts; fi
+          done
+          git show "$rev:$f" >"$f"
+          timeout 50s python3 "$d/meter.py" daemon ci node "$d/daemon.mjs" "$d/ci.json"
+          cmp "$d/before.json" "$d/ci.json"
+          du -sh .git/orca-cache/daemon-blocking-call-counts
+          timeout 35s env -u CI STUDY="$PWD/$d" node "$d/edge.mjs"
           PROBE
 
       - name: Compare ordered snapshot contents and memory
@@ -520,25 +642,31 @@ jobs:
           taskset -c "$CPUS" bash .tmp/compare/snap.sh
           python3 .tmp/compare/report.py snapshot
 
-      - name: Check import graphs and time discovery on Node and pinned Bun
+      - name: Compare the CLI typecheck on both revisions
         if: ${{ !cancelled() }}
         run: |
-          taskset -c "$CPUS" bash .tmp/compare/discover.sh
-          python3 .tmp/compare/report.py discovery
+          taskset -c "$CPUS" bash .tmp/compare/cli.sh
+          python3 .tmp/compare/report.py cli
 
-      - name: Test failed writes, blocked reads, worker exit and active child cleanup
+      - name: Check cached, cold and uncached daemon analysis and worktree invalidation
+        if: ${{ !cancelled() }}
+        run: |
+          taskset -c "$CPUS" bash .tmp/compare/daemon.sh
+          python3 .tmp/compare/report.py daemon
+
+      - name: Test failed and blocked writes, blocked reads, worker exit and active child cleanup
         if: ${{ !cancelled() }}
         run: |
           taskset -c "$CPUS" bash .tmp/compare/proofs.sh
 
-      - name: Compare reads of 1024 private synthetic files after per-file eviction
+      - name: Compare reads of 2048 private synthetic files after per-file eviction
         if: ${{ !cancelled() }}
         run: |
           d=.tmp/compare
           taskset -c "$CPUS" timeout 200s python3 "$d/uncached.py" "$d/before/tree-snapshot.mjs" "$d/after/tree-snapshot.mjs"
   platform:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Check Node 24 file and import semantics on ${{ matrix.os }}
+    name: Check Node 24 file semantics on ${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -555,22 +683,18 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             config/scripts/static-analysis/tree-snapshot
-            config/scripts/test-runtime/execution-policy
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Verify both tools with fixtures
+      - name: Check snapshot boundaries, order and truncation
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p .tmp/compare
-          f=config/scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs
-          git -c fetch.parallel=1 -c pack.threads=2 fetch --no-tags --depth=1 origin 1c725442b7b48c0a15d8fda9b622ac1edbde2906 b29b693614b43baf90fd61cf14029e9a8d322541
-          git show "HEAD:$f" >.tmp/compare/shared-before.mjs
-          git show "b29b693614b43baf90fd61cf14029e9a8d322541:$f" >.tmp/compare/after.mjs
+          git -c fetch.parallel=1 -c pack.threads=2 fetch --no-tags --depth=1 origin 4477ee71cf00f0afb9d3ea3b1449adce483e9e30
           for name in tree-snapshot.mjs tree-snapshot-reader.mjs tree-snapshot-source.mjs; do
-            git show "1c725442b7b48c0a15d8fda9b622ac1edbde2906:config/scripts/static-analysis/tree-snapshot/$name" >".tmp/compare/$name"
+            git show "4477ee71cf00f0afb9d3ea3b1449adce483e9e30:config/scripts/static-analysis/tree-snapshot/$name" >".tmp/compare/$name"
           done
           cat >.tmp/compare/snap-edge.mjs <<'PROBE'
           import assert from 'node:assert/strict'
@@ -600,82 +724,4 @@ jobs:
           assert.throws(()=>snap.read(['exact.mjs']),/Incomplete source snapshot/)
           console.log('PASS boundary, order, fallback, exact, missing, size, truncated')
           PROBE
-          cat >.tmp/compare/check-cycle.mjs <<'PROBE'
-          import fs from 'node:fs'
-          import assert from 'node:assert/strict'
-          import path from 'node:path'
-          const base=fs.mkdtempSync(path.join(import.meta.dirname,'worker-import-'))
-          const v = "import {vi} from 'vitest'\n"
-          const write=(file,content)=>fs.writeFileSync(path.join(base,file+'.ts'),v+content)
-          const files=['t1.ts','t2.ts','t3.ts','t4.ts']
-          const expected=['t3.ts','t4.ts']
-          try {
-           write('t1',"import './b'")
-           write('t2',"import './c'")
-           write('b',"import './c'; import './d'")
-           write('c',"import './b'")
-           write('d','vi.resetModules()')
-           write('t3',"import './x'")
-           write('t4',"import './y'")
-           write('x',"import './y'")
-           write('y',"import './x'")
-           for(const modFile of process.argv.slice(2)){
-            const {filesSafeToShareWorker} = await import('./after.mjs')
-            const outcomes=[]
-            for(const input of [files,files.slice().reverse(),files.slice(1).concat(files[0])]){
-             const result=filesSafeToShareWorker(base,input)
-             outcomes.push(result.join(','))
-             if(process.env.VERIFY)assert.deepEqual(result,input.filter(f=>expected.includes(f)))
-            }
-            console.log(path.basename(modFile),outcomes)
-           }
-          }finally{fs.rmSync(base,{recursive:true,force:true})}
-          PROBE
-          cat >.tmp/compare/shared-edges.mjs <<'PROBE'
-          import path from 'node:path'
-          import fs from 'node:fs'
-          import assert from 'node:assert/strict'
-          import * as before from './shared-before.mjs'
-          const after=await import('./after.mjs')
-          const base=fs.mkdtempSync(path.join(import.meta.dirname,'worker-routing-'))
-          const aliases=[{find:'#local',replacement:base}]
-          const write=(file,content)=>{fs.mkdirSync(path.dirname(path.join(base,file)),{recursive:true});fs.writeFileSync(path.join(base,file),content)}
-          const files=[],safe=[]
-          const sample=(file,source,share)=>{files.push(file);if(share)safe.push(file);write(file,source)}
-          const v="import { vi } from 'vitest';",leak="globalThis.broken = true"
-          try {
-           sample('root.ts',leak,false)
-           sample('uses-root.ts',"import './root'",true)
-           sample('uses-folder.ts',"import './folder'",false)
-           sample('uses-test-support.ts',"import './a-test-support'",false)
-           sample('uses-dir.ts',"import './node_modules'",true)
-           sample('uses-dep.ts',"import './node_modules/index'",true)
-           sample('uses-js.ts',"import './js.js'",false)
-           sample('uses-exact.ts',"import './prefer.js'",true)
-           sample('uses-aliased.ts',"import '#local/helper.cjs'",false)
-           sample('uses-cycle.ts',"import './cycle1'",true)
-           sample('direct-mock.ts',v+'vi.resetModules()',false)
-           sample('missing.ts',"import './gone'",true)
-           write('folder/index.ts',v+leak)
-           write('node_modules/index.ts',v+leak)
-           write('js.ts',v+leak)
-           write('helper.ts',v+leak)
-           write('prefer.js','')
-           write('prefer.ts',v+leak)
-           write('cycle1.ts',v+"import './cycle2'")
-           write('cycle2.ts',v+"import './cycle1'")
-           write('a-test-support.ts',"import './b.test-fixture'")
-           write('b.test-fixture.ts',leak)
-           for (const seq of [files,[...files].reverse(),[...files.slice(4),...files.slice(0,4)]]){
-            const wanted=seq.filter(f=>safe.includes(f))
-            for(const mod of [before,after])assert.deepEqual(mod.filesSafeToShareWorker(base,seq,aliases),wanted)
-           }
-           write('root.ts',v+leak)
-           assert.deepEqual(after.filesSafeToShareWorker(base,files,aliases),safe.filter(f=>f!=='uses-root.ts'))
-           console.log('12 routes in 3 orders, support fixture, JS fallback, aliases, dependency boundary, cycles, same-process edit passed')
-          }finally{fs.rmSync(base,{recursive:true,force:true})}
-          PROBE
-
           node .tmp/compare/snap-edge.mjs
-          node .tmp/compare/shared-edges.mjs
-          node .tmp/compare/check-cycle.mjs after.mjs
