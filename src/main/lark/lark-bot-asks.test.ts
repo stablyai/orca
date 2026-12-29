@@ -160,7 +160,7 @@ describe('another bot asking on Feishu/Lark', () => {
     }
     const lines = () => h.server.ops.filter((op) => JSON.stringify(op).includes('times in a row'))
     await vi.waitFor(() => expect(lines()).toHaveLength(1))
-    expect(JSON.stringify(lines())).toContain('Scout has asked me 6 times in a row')
+    expect(JSON.stringify(lines())).toContain('Another bot has asked me 6 times in a row')
     expect(JSON.stringify(lines())).not.toContain('<at')
     // The bot that stopped hears a person who tags only the other one, and says so once more later.
     await h.push(APP_SCOUT, {

@@ -1,7 +1,14 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
-import { LocalConnectorAdmission, localConnectorContextItem } from '../local-connectors/admission'
+import {
+  deletePrefixed,
+  LocalConnectorAdmission,
+  localConnectorContextItem,
+  type LocalConnectorContextLine
+} from '../local-connectors/admission'
+import { setNewest } from '../local-connectors/bot-asks'
 import { localSenderRole } from '../local-connectors/sender-role'
 import { botTelegramBots, type Bot } from '../../shared/bot-types'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
   addressesOther,
@@ -29,7 +36,10 @@ import {
 } from './telegram-message-claims'
 import type { TelegramUnaskedMessage } from './telegram-message-triggers'
 import { quotedTelegramContext, splitForwardedText } from './telegram-quoted-message'
-import type { TelegramRecentContext } from './telegram-recent-context'
+import {
+  TELEGRAM_RECENT_CONTEXT_MAX_CHARS,
+  type TelegramRecentContext
+} from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
 
 const DM_MAX_AGE_SEC = 86_400
@@ -42,6 +52,8 @@ const isTelegramGroup = ({ chat }: TelegramMessage): boolean =>
 
 export class TelegramRouter {
   private readonly admission: LocalConnectorAdmission
+  /** The request a stop refused, by the line that said so. */
+  private readonly refused = new Map<string, LocalConnectorContextLine>()
   private readonly privateTopics = new Map<string, { threadId: number; at: number }>()
 
   constructor(
@@ -102,6 +114,11 @@ export class TelegramRouter {
     return update.channel_post || !update.message
       ? IGNORE
       : this.routeMessage(botRef, bot, update.message, now)
+  }
+
+  clearBot(telegramBotId: string): void {
+    this.admission.clearAccount(telegramBotId)
+    deletePrefixed(this.refused, `${telegramBotId}:`)
   }
 
   release = (telegramBotId: string, update: TelegramUpdate): Promise<void> =>
@@ -228,6 +245,7 @@ export class TelegramRouter {
         author,
         text: text || null,
         hasContent: Boolean(rawText || hasMedia),
+        byChannel: Boolean(msg.sender_chat),
         mentioned: author.fromBot || isBotAddressed(msg, botId, botRef.botUsername),
         addressedToOther: isTopic && addressesOther(msg, botId, botRef.botUsername),
         // Each new message starts a chain of its own, so bots are capped by group and topic.
@@ -241,21 +259,28 @@ export class TelegramRouter {
       // Another bot's starts no automation, and isn't kept: a group on Who can ask lets its people
       // ask, not the bots in it.
       if (author.fromBot) {
-        if (decision.kind !== 'notice') {
-          return IGNORE
-        }
-        if (!bound) {
-          hear()
-        }
-        const { text: line, releaseNotice } = decision
-        return {
-          ...telegramTurnAwayNotice(botRef, msg, line, releaseNotice, topicId),
-          // Telegram would hand a reply to the other bot.
-          replyToMessageId: undefined,
-          // In its thread, so a reply to it goes on there.
-          sent: (id) =>
-            this.deps.stateStore.addMessageToThread(botId, g.externalId, [...g.itemIds, id], now)
-        }
+        return decision.kind === 'notice'
+          ? {
+              ...telegramTurnAwayNotice(
+                botRef,
+                msg,
+                decision.text,
+                decision.releaseNotice,
+                topicId
+              ),
+              // Telegram would hand a reply to the other bot.
+              replyToMessageId: undefined,
+              // A reply to the line goes on in its thread, and only that takes what was refused.
+              sent: (id) => {
+                setNewest(this.refused, `${botId}:${msg.chat.id}:${id}`, {
+                  userId: author.id,
+                  name: author.name,
+                  text: sliceAtCodeUnitLimit(text, TELEGRAM_RECENT_CONTEXT_MAX_CHARS)
+                })
+                return this.deps.stateStore.addMessageToThread(botId, g.externalId, id, now)
+              }
+            }
+          : IGNORE
       }
       // A paused bot keeps nothing, so no paused message reaches a later request's context.
       if (!bot.paused) {
@@ -300,12 +325,17 @@ export class TelegramRouter {
     }
     hear()
     await this.deps.stateStore.bindThread(botId, g.thread)
-    const quoted = quotedTelegramContext(
-      botRef,
-      bot,
-      msg,
-      decision.reopenedLeftThread ? null : bound
-    )
+    const line = `${botId}:${msg.chat.id}:${reply?.message_id}`
+    const refused = this.refused.get(line)
+    this.refused.delete(line)
+    const quoted = refused
+      ? [
+          localConnectorContextItem(
+            refused,
+            localSenderRole(bot, 'telegram', botId, null, refused.userId)
+          )
+        ]
+      : quotedTelegramContext(botRef, bot, msg, decision.reopenedLeftThread ? null : bound)
     // A quote never says how to download its files, so a message with files is handed over as well.
     const whole = !msg.quote && reply && !hasTelegramAttachments(reply)
     const recent =
@@ -323,12 +353,7 @@ export class TelegramRouter {
             whole && quoted.length > 0 ? reply.message_id : undefined
           )
         : []
-    const refused = decision
-      .takeTeammateContext()
-      .map((line) =>
-        localConnectorContextItem(line, localSenderRole(bot, 'telegram', botId, null, line.userId))
-      )
-    return { ...routed, context: [...recent, ...refused, ...quoted, ...own.forwarded] }
+    return { ...routed, context: [...recent, ...quoted, ...own.forwarded] }
   }
 
   /** Claims a message and records who sent it; null when nothing more is done with it. */

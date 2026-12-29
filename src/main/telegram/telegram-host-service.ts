@@ -127,7 +127,7 @@ export class TelegramHostService {
           } else if (d.kind === 'notice') {
             const client = this.clients.get(cred.telegramBotId)
             const sent = await client?.sendMessage(d).catch(() => null)
-            await (sent ? d.sent?.(sent.message_id) : d.unsent?.())
+            await (sent ? d.sent?.(sent.message_id).catch(() => undefined) : d.unsent?.())
           }
           if (d.kind !== 'ignore' && signal.aborted) {
             await this.router.release(cred.telegramBotId, update).catch(() => undefined)
@@ -310,6 +310,7 @@ export class TelegramHostService {
     this.recentContext.clearBot(telegramBotId)
     await this.replies.runWithDiscard(telegramBotId, async () => {
       await this.poller.stopBot(telegramBotId) // else a running handler rewrites purged state
+      this.router.clearBot(telegramBotId)
       await this.credentialStore.deleteBot(telegramBotId)
       await this.stateStore.purgeBot(telegramBotId).catch(() => {})
     })

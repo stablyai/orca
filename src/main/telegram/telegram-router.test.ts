@@ -301,7 +301,8 @@ describe('TelegramRouter', () => {
     expect(await quotedFrom(otherBot, -700)).toEqual([{ ...quoted, name: 'Pip', noAccess: true }])
   })
 
-  it('hears another bot only when it is listed and names this one, at most 6 times until a person speaks', async () => {
+  /** Scout in a group on its list, where it also takes Pip, a bot of someone else. */
+  function withPip() {
     const scoutId = SCOUT_CRED.telegramBotId
     const inScout = { source: 'telegram' as const, workspaceId: scoutId }
     const bot = makeBot('bot-scout', 'Scout', [
@@ -322,6 +323,35 @@ describe('TelegramRouter', () => {
       const message = { message_id: ++id, chat, from, date, text, ...(at === -1 ? {} : named) }
       return router.routeUpdate(SCOUT_CRED, { update_id: id, message: { ...message, ...extra } })
     }
+    // Pip asks until it is refused: Scout's line.
+    const untilStopped = async (text: string, extra = {}) => {
+      for (let i = 0; i < 6; i += 1) {
+        expect((await say(pip, `${name} and now?`, extra)).kind).toBe('message')
+      }
+      const line = await say(pip, `${name} ${text}`, extra)
+      return line.kind === 'notice' ? line : expect.fail(line.kind)
+    }
+    const lastId = () => id
+    return {
+      bot,
+      chat,
+      date,
+      lastId,
+      maya,
+      name,
+      pip,
+      recentContext,
+      say,
+      scout,
+      scoutId,
+      stateStore,
+      untilStopped
+    }
+  }
+
+  it('hears another bot only when it is listed and names this one, at most 6 times until a person speaks', async () => {
+    const { bot, chat, date, maya, name, pip, recentContext, say, scout, scoutId, stateStore } =
+      withPip()
     // An anonymous admin comes as one bot account that every group shares.
     await say({ id: 1087968824, is_bot: true, first_name: 'Group' }, `${name} hi`, {
       sender_chat: chat
@@ -350,39 +380,7 @@ describe('TelegramRouter', () => {
     expect(again.join()).toBe(`${'message,'.repeat(5)}notice,ignore,ignore`)
     const goOn = await say(maya, 'go on', underAnswer)
     expect(goOn).toMatchObject({ kind: 'message', context: [] })
-    const untilStopped = async (text: string) => {
-      for (let i = 0; i < 6; i += 1) {
-        expect((await say(pip, `${name} and now?`, underAnswer)).kind).toBe('message')
-      }
-      return say(pip, `${name} ${text}`, underAnswer)
-    }
-    const stop = await untilStopped('ship 2.4?')
-    expect(stop).toMatchObject({
-      kind: 'notice',
-      text: 'Pip has asked me 6 times in a row, so I stopped here. Reply to me and we go on.',
-      replyToMessageId: undefined
-    })
-    // A reply to that line goes on in the same chat, with what was refused.
-    await (stop.kind === 'notice' && stop.sent?.(91))
-    const underLine = { reply_to_message: { message_id: 91, chat, from: scout, date } }
-    expect(await say(maya, 'go on', underLine)).toMatchObject({
-      externalId: `telegram:${scoutId}:-1001:chain:102`,
-      context: [{ kind: 'earlier', userId: '700007', name: 'Pip', text: `${name} ship 2.4?` }]
-    })
-    // A line that could not be sent is said at the next request; a person who tags the other bot
-    // only starts the count again.
-    const unsent = await untilStopped('and 2.5?')
-    if (unsent.kind === 'notice') {
-      unsent.unsent?.()
-    }
-    const late = await say(pip, `${name} and 2.5?`, underAnswer)
-    expect(late.kind).toBe('notice')
-    expect((await say(maya, '@pip_bot carry on')).kind).toBe('ignore')
-    // Failing only now, the line doesn't take that back.
-    if (late.kind === 'notice') {
-      late.unsent?.()
-    }
-    expect((await say(pip, `${name} and 2.5?`, underAnswer)).kind).toBe('message')
+    expect((await say(pip, `${name} and now?`, underAnswer)).kind).toBe('message')
 
     expect((await say({ ...pip, id: 700008 }, `${name} hi`)).kind).toBe('ignore')
     // Off the list, what it wrote before is nobody's who may ask, though the group is allowed.
@@ -394,5 +392,60 @@ describe('TelegramRouter', () => {
     expect((await say(pip, `${name} hi`, { chat: { id: 700007, type: 'private' } })).kind).toBe(
       'ignore'
     )
+  })
+
+  it('says once that it stopped, also when the line may not have arrived', async () => {
+    const { name, pip, say, untilStopped } = withPip()
+    const line = await untilStopped('ship 2.4?')
+    expect(line).toMatchObject({
+      text: 'Another bot has asked me 6 times in a row, so I stopped here. Reply to me and we go on.',
+      // Telegram would hand a reply to Pip.
+      replyToMessageId: undefined
+    })
+    line.unsent?.()
+    expect((await say(pip, `${name} and 2.5?`)).kind).toBe('ignore')
+  })
+
+  it('goes on once a person writes to anyone there, not for a channel’s post or someone joining', async () => {
+    const { maya, name, pip, say, untilStopped } = withPip()
+    await untilStopped('ship 2.4?')
+    const channel = { id: -1009, type: 'channel' as const, title: 'News' }
+    await say({ id: 777000, is_bot: false, first_name: 'Telegram' }, 'We shipped', {
+      sender_chat: channel
+    })
+    expect((await say(pip, `${name} and 2.5?`)).kind).toBe('ignore')
+    await say({ id: 900001, is_bot: false, first_name: 'Nora' }, '', { text: undefined })
+    expect((await say(pip, `${name} and 2.5?`)).kind).toBe('ignore')
+    expect((await say(maya, '@pip_bot carry on')).kind).toBe('ignore')
+    await untilStopped('and 2.6?')
+  })
+
+  it('hands what it refused only to the reply to its line, once and cut short', async () => {
+    const { chat, date, lastId, maya, name, pip, say, scout, scoutId, untilStopped } = withPip()
+    await say(maya, `${name} work with Pip`)
+    const conversation = `telegram:${scoutId}:-1001:chain:${lastId()}`
+    const inChain = { reply_to_message: { message_id: lastId(), chat, from: scout, date } }
+    const long = `ship 2.4? ${'x'.repeat(5_000)}`
+    const line = await untilStopped(long, inChain)
+    const refused = { message_id: lastId(), chat, from: pip, date, text: 'ship 2.4?' }
+    await line.sent?.(9001)
+    const told = async (text: string, extra = {}) => {
+      const routed = await say(maya, text, extra)
+      return routed.kind === 'message'
+        ? routed.context.filter((item) => 'text' in item && item.text.includes('2.4'))
+        : expect.fail(routed.kind)
+    }
+    expect(await told('hm', inChain)).toEqual([])
+    expect(await told(`${name} hm`)).toEqual([])
+    // Its own words, as any message replied to; not a second time beside them.
+    expect(await told(`${name} hm`, { reply_to_message: refused })).toHaveLength(1)
+    const text = 'Another bot has asked me 6 times'
+    const underLine = { reply_to_message: { message_id: 9001, chat, from: scout, date, text } }
+    const goesOn = await say(maya, 'go on', underLine)
+    expect(goesOn).toMatchObject({ externalId: conversation })
+    expect(goesOn.kind === 'message' && goesOn.context).toEqual([
+      { kind: 'earlier', userId: '700007', name: 'Pip', text: `${name} ${long}`.slice(0, 2_000) }
+    ])
+    expect(await told('go on', underLine)).toEqual([])
   })
 })

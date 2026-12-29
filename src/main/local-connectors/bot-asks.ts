@@ -7,7 +7,10 @@ export const MAX_BOT_STARTS = 20
 export const BOT_START_WINDOW_MS = 5 * 60_000
 const MAX_KEYS = 2_000
 
-function setNewest<T>(map: Map<string, T>, key: string, value: T): void {
+/** Said once per stop, to everyone there. */
+export const BOT_LIMIT_TEXT = `Another bot has asked me ${MAX_BOT_ASKS_IN_A_ROW} times in a row, so I stopped here. Reply to me and we go on.`
+
+export function setNewest<T>(map: Map<string, T>, key: string, value: T): void {
   map.delete(key)
   map.set(key, value)
   if (map.size > MAX_KEYS) {
@@ -18,18 +21,14 @@ function setNewest<T>(map: Map<string, T>, key: string, value: T): void {
 const conversationKey = ({ accountId, place, conversationId }: InboundMessage): string =>
   `${accountId}:${conversationId ?? place.threadId ?? place.chatId}`
 
-/** Said once, to everyone there. The name is plain text: a tag in it would wake that bot. */
-export const botLimitText = (name: string): string =>
-  `${name.replace(/[@<>/]/g, '').trim() || 'Another bot'} has asked me ${MAX_BOT_ASKS_IN_A_ROW} times in a row, so I stopped here. Reply to me and we go on.`
-
 export class LocalBotAsks {
   // Each conversation's requests from bots since a person last asked there.
   private readonly inARow = new Map<string, number>()
   // When each bot last started new conversations in each chat, oldest first.
   private readonly starts = new Map<string, number[]>()
 
-  /** Whether a bot's request goes ahead; one that does is counted. `stopped` is the first one refused
-   *  since a person last asked. */
+  /** Whether a bot's request goes ahead; one that does is counted. 'stopped' is the first refused since
+   *  a person wrote. */
   take(msg: InboundMessage, now: number): 'taken' | 'refused' | 'stopped' {
     const outcome = this.count(msg, now)
     if (outcome !== 'taken') {
@@ -44,20 +43,12 @@ export class LocalBotAsks {
     return outcome
   }
 
-  /** Takes back that the stop was said, when the line could not be sent and nobody wrote meanwhile. */
-  unsaid(msg: InboundMessage): void {
-    const key = conversationKey(msg)
-    if ((this.inARow.get(key) ?? 0) > MAX_BOT_ASKS_IN_A_ROW) {
-      setNewest(this.inARow, key, MAX_BOT_ASKS_IN_A_ROW)
-    }
-  }
-
   private count(msg: InboundMessage, now: number): 'taken' | 'refused' | 'stopped' {
     const { accountId, place, author } = msg
     const conversation = conversationKey(msg)
     const count = this.inARow.get(conversation) ?? 0
     if (count >= MAX_BOT_ASKS_IN_A_ROW) {
-      setNewest(this.inARow, conversation, MAX_BOT_ASKS_IN_A_ROW + 1)
+      setNewest(this.inARow, conversation, count + 1)
       return count === MAX_BOT_ASKS_IN_A_ROW ? 'stopped' : 'refused'
     }
     if (!place.threadId) {
@@ -72,8 +63,12 @@ export class LocalBotAsks {
     return 'taken'
   }
 
-  personAsked(msg: InboundMessage): void {
-    this.inARow.delete(conversationKey(msg))
+  /** Whomever a person writes to there, the count starts again. */
+  personWrote(msg: InboundMessage, mayAsk: () => boolean): void {
+    const key = conversationKey(msg)
+    if (this.inARow.has(key) && mayAsk()) {
+      this.inARow.delete(key)
+    }
   }
 
   clear(prefix: string): void {
