@@ -305,6 +305,10 @@ export class AgentHookServer {
     this.parts.paneMove.transfer(...args)
   }
 
+  refilePane(...args: Args<'paneMove', 'refile'>): void {
+    this.parts.paneMove.refile(...args)
+  }
+
   /** Undoes the move `ptyId` made out of `physicalPaneKey`: its status and later posts land there again. */
   returnPaneAuthority(physicalPaneKey: string, ptyId: string): void {
     this.parts.paneMove.return(physicalPaneKey, ptyId)

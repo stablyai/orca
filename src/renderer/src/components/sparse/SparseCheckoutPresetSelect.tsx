@@ -434,6 +434,7 @@ export default function SparseCheckoutPresetSelect({
           onSave={() => void handleSaveDraft()}
           operationError={operationError}
           repoRootPath={repo?.path}
+          repoHostId={hostId}
           repoConnectionId={repo?.connectionId ?? undefined}
         />
       ) : null}

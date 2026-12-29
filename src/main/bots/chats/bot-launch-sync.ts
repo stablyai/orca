@@ -42,11 +42,13 @@ function excludedNonHomeRoots(
       .map((r) => (r && typeof r === 'object' ? Object.values(r)[0] : null))
       .filter((id): id is string => typeof id === 'string')
   )
-  const ownIds = runtime
-    .listAutomationsForScope()
+  const ownIds = runtime.parts.commands.automations
+    .listForScope()
     .automations.filter((a) => a.bot?.botId === botId && a.bot.runsIn === 'new' && a.bot.agentSetup)
     .map((a) => a.id)
-  for (const runs of ownIds.length ? runtime.listAutomationRunsByAutomation(ownIds).values() : []) {
+  for (const runs of ownIds.length
+    ? runtime.parts.commands.automations.listRunsByAutomation(ownIds).values()
+    : []) {
     for (const run of runs) {
       if (run.chatSessionId) {
         excluded.add(rootOf(run.chatSessionId))
