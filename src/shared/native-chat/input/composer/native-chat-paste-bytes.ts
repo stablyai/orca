@@ -18,7 +18,7 @@ export function isMultilineDraft(text: string): boolean {
 /** Write Enter separately from the framed body; see buildNativeChatPasteBytes. */
 export const NATIVE_CHAT_SUBMIT = SUBMIT
 
-/** Build sanitized body bytes, bracket-framed for multiline or long input, without submit.
+/** Frame tabs so agents read them as pasted text instead of Tab key presses.
  * Agent TUIs treat CR in the same PTY write as pasted body, leaving text unsent. Write NATIVE_CHAT_SUBMIT separately after a short delay,
  * matching orca-runtime writeTerminalAction Enter handling. */
 export function buildNativeChatPasteBytes(text: string): string {
@@ -26,6 +26,7 @@ export function buildNativeChatPasteBytes(text: string): string {
   const sanitized = sanitizeBracketedPasteText(text)
   if (
     isMultilineDraft(text) ||
+    text.includes('\t') ||
     getTerminalInputByteLength(sanitized) > UNFRAMED_AGENT_INPUT_MAX_BYTES
   ) {
     return wrapTerminalBracketedPasteText(text)
