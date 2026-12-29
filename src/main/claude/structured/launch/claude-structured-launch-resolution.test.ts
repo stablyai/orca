@@ -1,4 +1,5 @@
 import {
+  appendFileSync,
   existsSync,
   readFileSync,
   mkdirSync,
@@ -25,6 +26,8 @@ import {
 import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { findClaudeAccount } from '../../../claude-accounts/selection/runtime-selection'
 import { encodeClaudeProjectPaths } from '../../../ai-vault/scanners/claude/claude-project-dir-encoding'
+import { claudeNamingInvocation } from '../../conversation-naming/claude-naming-invocation'
+import { ClaudeConversationNaming } from '../../conversation-naming/claude-conversation-naming'
 import { copyClaudeConversation } from '../../transcripts/claude-conversation-copy'
 import * as transcript from '../../transcripts/claude-rewind-transcript'
 import { resolveClaudeLaunchPartFixture } from './claude-structured-launch-part.test-fixture'
@@ -331,6 +334,79 @@ it('carries Claude history to a copy and back without losing intervening turns',
     reason: 'launchPreparationFailed',
     message: expect.stringContaining('Could not copy Claude chat history.')
   })
+})
+
+function returningClaudeChat() {
+  const { root, configDir } = managedClaudeProfile()
+  const cwd = realpathSync(root)
+  const home = join(root, 'copy')
+  const id = '5cb2acdc-b8f7-42d0-a39f-296b59100b52'
+  const handle = claudeProviderHandle(id, 'leaf')
+  const record = {
+    ...agentSessionRecordFixture(agentSessionLeaseFixture()),
+    provider: 'claude',
+    providerHandleChain: [
+      { linkId: 'link', origin: 'created' as const, handle, mintedAtFence: 1, observedAt: 1 }
+    ],
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: configDir },
+    launchedAccount: {
+      fence: 2,
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: home },
+      copyHome: true as const
+    }
+  }
+  const file = (dir: string) => {
+    const bucket = join(dir, 'projects', encodeClaudeProjectPaths(cwd)[0])
+    mkdirSync(bucket, { recursive: true })
+    return join(bucket, `${id}.jsonl`)
+  }
+  const standard = file(configDir)
+  const copy = file(home)
+  const first = '{"type":"user","uuid":"first"}\n'
+  writeFileSync(standard, first)
+  writeFileSync(copy, first + '{"type":"assistant","uuid":"leaf"}\n')
+  const back = () => resolveClaudeLaunchPartFixture(record, { cwd, providerHandle: handle })
+  return { cwd, record, standard, copy, back }
+}
+
+it('keeps a rename at rest in the last launch folder and on the return trip', async () => {
+  const { cwd, record, standard, copy, back } = returningClaudeChat()
+  const naming = new ClaudeConversationNaming({
+    snapshot: claudeNamingInvocation(
+      {
+        store: {
+          selectWritableRecord: vi.fn(),
+          requireWritableRecord: vi.fn(),
+          pinLaunchDirectory: vi.fn()
+        },
+        resolveWorkspacePath: async () => cwd,
+        resolveBaseEnvironment: async () => ({}),
+        resolveAgentEnvironment: async () => ({})
+      },
+      () => [],
+      () => ({ command: 'claude', prefixArgs: [] })
+    )
+  })
+  await naming.accept({ record, name: 'Invoices', sequence: 1 })
+  expect(readFileSync(copy, 'utf8')).toContain('"customTitle":"Invoices"')
+  expect(readFileSync(standard, 'utf8')).not.toContain('Invoices')
+  await back()
+  expect(readFileSync(standard, 'utf8')).toContain('"agentName":"Invoices"')
+})
+
+it('ignores metadata from opening and closing standard Claude without sending a turn', async () => {
+  const { standard, copy, back } = returningClaudeChat()
+  appendFileSync(standard, '{"type":"mode"}\n{"type":"api-request-route"}\n{"type":"cost-state"}\n')
+  await back()
+  expect(readFileSync(standard, 'utf8')).toEqual(readFileSync(copy, 'utf8'))
+})
+
+it('leaves both transcripts intact when both folders gained a turn', async () => {
+  const { standard, copy, back } = returningClaudeChat()
+  appendFileSync(standard, '{"type":"mode"}\n{"type":"user","uuid":"other"}\n')
+  const before = [standard, copy].map((file) => readFileSync(file, 'utf8'))
+  await expect(back()).rejects.toThrow('different conversation history')
+  expect([standard, copy].map((file) => readFileSync(file, 'utf8'))).toEqual(before)
 })
 
 it('forks from the last Claude transcript into the agent copy folder', async () => {

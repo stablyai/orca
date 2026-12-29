@@ -1,27 +1,44 @@
 import { createReadStream } from 'node:fs'
-import { lstat, mkdir, open, realpath } from 'node:fs/promises'
+import { lstat, mkdir, realpath } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { errorMessage } from '#shared/errors/error-message'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import { splitTranscriptStreamLines } from '../../native-chat/transcript-streaming/transcript-stream-lines'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 
-// A return to an earlier folder may replace its shorter history, never an independent branch.
-async function checkPreviousTranscript(source: string, destination: string): Promise<void> {
-  const current = await open(source, 'r')
-  try {
-    for await (const chunk of createReadStream(destination)) {
-      if (!Buffer.isBuffer(chunk)) {
-        throw new Error('Could not read the destination conversation.')
+// Claude also appends metadata on exit, even when no turn was sent.
+async function* conversationRows(path: string) {
+  for await (const row of splitTranscriptStreamLines(createReadStream(path))) {
+    if (!row.line) {
+      continue
+    }
+    try {
+      const entry: unknown = JSON.parse(row.line)
+      if (entry && typeof entry === 'object' && !('uuid' in entry)) {
+        continue
       }
-      const bytes = Buffer.alloc(chunk.length)
-      const { bytesRead } = await current.read(bytes)
-      if (bytesRead !== chunk.length || !bytes.equals(chunk)) {
+    } catch {
+      // Keep unrecognised lines in the comparison so a damaged file cannot hide a branch.
+    }
+    yield row
+  }
+}
+
+async function checkPreviousTranscript(source: string, destination: string): Promise<void> {
+  const current = conversationRows(source)
+  try {
+    for await (const { line, terminated } of conversationRows(destination)) {
+      const next = await current.next()
+      if (
+        next.done ||
+        (terminated ? next.value.line !== line : !next.value.line.startsWith(line))
+      ) {
         throw new Error('The destination already has different conversation history.')
       }
     }
   } finally {
-    await current.close()
+    await current.return(undefined)
   }
 }
 

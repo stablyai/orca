@@ -11,6 +11,7 @@ import {
   resolveClaudeChildEnvSources,
   type ClaudeEnvDeps
 } from '../structured/launch/claude-structured-child-env'
+import { claudeLastLaunchedHome } from '../structured/launch/claude-structured-launch-home'
 import { claudeStructuredLaunchArgs } from '../structured/launch/claude-structured-launch-args'
 import {
   claudeConfigDirEnvPatch,
@@ -70,11 +71,12 @@ export function claudeNamingInvocation(
       })
       const { extraArgs } = claudeStructuredLaunchArgs(launchArgs, claudeChildHomePath(resolved))
       const env = claudeChildEnv(resolved, undefined, { runtimeOnPath: false })
-      const home = policy
+      const selectedHome = policy
         ? policy.provenance === 'system'
           ? env.CLAUDE_CONFIG_DIR?.trim() || systemHome || policy.configDir
           : policy.configDir
         : savedHome
+      const home = claudeLastLaunchedHome(record) ?? selectedHome
       if (policy) {
         applyClaudeLaunchPreparation(env, policy)
       }
