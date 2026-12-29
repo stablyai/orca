@@ -3,9 +3,13 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
+import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { WorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-records'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { interruptedLocalWorktreeRemovalJob } from '../removal/runtime-interrupted-local-worktree-removal'
 import { removeCompanionCheckout } from './companion-checkout-removal'
 import {
   assertCompanionMembersCleanForRemoval,
@@ -57,6 +61,49 @@ async function materializeApiCompanion() {
   }
   const markerStat = await fs.lstat(path.join(member.checkoutPath, '.git'))
   return { taskRoot, member, markerStat }
+}
+
+/** The state after a phone's delete removed the first checkout and refused at the companion. */
+async function phoneDeleteRetry(
+  taskRoot: string,
+  member: TaskFolderMemberCheckout,
+  purge: () => void
+) {
+  const repoPath = await createTempDir('orca-plain-anchor-')
+  initGitRepo(repoPath)
+  const repo = { id: 'repo', path: repoPath }
+  const record: WorktreeRemovalRecord = {
+    repoId: repo.id,
+    worktreeId: 'repo::web',
+    repoPath,
+    worktreePath: path.join(taskRoot, 'web'),
+    branch: 'feat/marker',
+    head: '',
+    force: true,
+    keepCompanionChanges: true,
+    deleteBranch: true,
+    requestedAt: 1
+  }
+  const meta = { taskFolderRoot: taskRoot, taskFolderMembers: [member] }
+  const store = {
+    getRepo: () => repo,
+    getRepos: () => [repo],
+    getSettings: () => ({}),
+    getWorktreeMeta: () => meta,
+    getWorktreeMetaForHost: () => meta,
+    setWorktreeMeta: (_target: unknown, updates: Partial<typeof meta>) =>
+      Object.assign(meta, updates)
+  } as unknown as RuntimeStore
+  return () =>
+    interruptedLocalWorktreeRemovalJob(record, {
+      store,
+      acquireWatcherRemoval: async () => ({ finish: async () => {} }),
+      closeWatchers: async () => {},
+      preservedBranchCleanup: { remember: () => {}, preserveHead: (result) => result ?? {} },
+      purge,
+      onRemoved: () => {},
+      publish: () => {}
+    }).run(new AbortController().signal)
 }
 
 async function createTempDir(prefix: string): Promise<string> {
@@ -471,6 +518,44 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
       /Failed to remove companion checkouts: api \(Checkout (marker )?identity mismatch/
     )
 
+    expect((await fs.lstat(member.checkoutPath)).isDirectory()).toBe(true)
+  })
+
+  it.each([
+    { name: 'on its branch', detach: false },
+    { name: 'without a branch', detach: true }
+  ])("a phone's delete retry keeps a companion's work $name", async ({ detach }) => {
+    const { taskRoot, member } = await materializeApiCompanion()
+    const { checkoutPath, sourcePath } = member
+    const draft = path.join(checkoutPath, 'draft.txt')
+    await fs.writeFile(draft, 'late\n')
+    const purge = vi.fn()
+    const retry = await phoneDeleteRetry(taskRoot, member, purge)
+
+    await expect(retry()).rejects.toThrow(/uncommitted changes: api/i)
+    expect(await fs.readFile(draft, 'utf8')).toBe('late\n')
+    expect(purge).not.toHaveBeenCalled()
+
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+    if (detach) {
+      git(checkoutPath, 'checkout', '-q', '--detach')
+    }
+    git(checkoutPath, 'add', '.')
+    git(checkoutPath, 'commit', '-qm', 'keep the draft')
+    const head = git(checkoutPath, 'rev-parse', 'HEAD')
+    await retry()
+    expect(purge).toHaveBeenCalledOnce()
+    await expect(fs.stat(checkoutPath)).rejects.toThrow(/ENOENT/)
+    expect(git(sourcePath, 'branch', '--format=%(objectname)', '--contains', head)).toBe(head)
+  })
+
+  it("a phone's delete retry finishes without touching a companion it cannot verify", async () => {
+    const { taskRoot, member } = await materializeApiCompanion()
+    const purge = vi.fn()
+    const retry = await phoneDeleteRetry(taskRoot, { ...member, gitMarkerInode: '1:1' }, purge)
+    await retry()
+    expect(purge).toHaveBeenCalledOnce()
     expect((await fs.lstat(member.checkoutPath)).isDirectory()).toBe(true)
   })
 

@@ -45,6 +45,10 @@ import {
   renameDirectoryToWorktreeTrash
 } from '../../../workspaces/removal/worktree-trash-rename'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
+import {
+  assertStoredWorktreeCompanionsClean,
+  cleanupStoredWorktreeCompanions
+} from '../task-folder/project-worktree-companion-cleanup'
 import type { RuntimeLocalWorktreeRemovalFinishArgs } from './runtime-registered-local-worktree-removal'
 
 /** The background job that finishes one interrupted removal on this host. */
@@ -172,6 +176,9 @@ async function finishInterruptedLocalWorktreeRemoval(
       ? await checkoutRegistrationAfterTrash(record, { ...localOptions, signal: args.stopSignal })
       : 'absent'
     if (registration === 'absent') {
+      if (record.keepCompanionChanges) {
+        await removeKeptCompanions(store, record, args.discardSubmoduleWork)
+      }
       await cleanupRemovedWorktreePushTarget(finishArgs)
       await args.finishRemoval(result, true, record.head)
     }
@@ -320,6 +327,36 @@ async function finishInterruptedLocalWorktreeRemoval(
     await gate.finish(removed)
   }
   return completeIfNotReplaced(result, true)
+}
+
+/** A phone's refused delete can leave other repositories' checkouts after this one is gone. */
+async function removeKeptCompanions(
+  store: RuntimeStore,
+  { worktreeId, worktreePath, force, deleteBranch }: WorktreeRemovalRecord,
+  discardSubmoduleWork: boolean
+): Promise<void> {
+  const hostId = LOCAL_EXECUTION_HOST_ID
+  try {
+    await cleanupStoredWorktreeCompanions(store, worktreeId, worktreePath, {
+      force,
+      discardSubmoduleWork,
+      keepCompanionChanges: true,
+      deleteBranch,
+      hostId
+    })
+  } catch (error) {
+    // Only unsaved changes refuse again; an unverifiable checkout stays on disk without blocking the delete forever.
+    await assertStoredWorktreeCompanionsClean(
+      store,
+      worktreeId,
+      worktreePath,
+      force,
+      hostId,
+      discardSubmoduleWork,
+      true
+    )
+    console.warn(`[worktrees] kept other checkouts of ${worktreePath}`, error)
+  }
 }
 
 export function localRemovalRepo(store: RuntimeStore, repoId: string) {
