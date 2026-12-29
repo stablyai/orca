@@ -1,16 +1,24 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import {
+  captureWorkspaceSelection,
+  isWorkspaceSelected
+} from '@/lib/workspace/ownership/active-workspace-host'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { workspaceRefForRenderer } from '@/lib/workspace/ownership/window-ownership-client'
+import { notifyBlockedFolderWorkspacePath } from '@/lib/workspace/paths/folder-workspace-path-status'
 import type { WindowRefusalCode } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
 import { drawWorkspaceFromNextFrame } from '@/runtime/workspace-layout/frames/workspace-layout-frame-drawn-workspaces'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { captureWorkspaceEmptiedReaction } from '@/lib/workspace/tabs/close/workspace-emptied-reaction'
 import { useAppStore } from '@/store/index'
+import { selectStartPageShown, shownStartPage } from '@/store/slices/ui/start-page-state'
 import type { AppState } from '@/store/types'
 import { isTabUnplacedByServerFrames } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
 import { chatPaneAddressTabId } from '#shared/agent-session/view/chat-pane-address'
@@ -19,6 +27,7 @@ import type { TabWorkspaceSpot } from '#shared/window-ownership/window-ownership
 import { WHOLE_TAB_KINDS } from '#shared/workspace-layout/commands/workspace-layout-whole-tab-move'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { blockedFolderWorkspace } from './folder-workspace-taking-tabs'
 import { moveEditorTabToWorkspace } from './move-editor-tab-to-workspace'
 import { noteTabSentToOtherWindow } from './tabs-sent-to-other-windows'
 
@@ -98,12 +107,14 @@ function sendWholeTab(
   })
 }
 
-/** Moves a tab to where it was let go and shows it there. */
+/** Moves a tab to where it was let go, or was sent from its menu, and shows it there. */
 export async function moveTabToWorkspace(
   worktreeId: string,
   tabId: string,
   spot: TabWorkspaceSpot,
-  inOtherWindow: boolean
+  inOtherWindow: boolean,
+  /** Raises the other window. A drag keeps this window's focus instead. */
+  focusOtherWindow = false
 ): Promise<boolean> {
   const state = useAppStore.getState()
   const tab = findTab(state, worktreeId, tabId)
@@ -112,6 +123,12 @@ export async function moveTabToWorkspace(
     return false
   }
   const workspace = { hostId: spot.hostId, workspaceKey: spot.workspaceKey }
+  const blocked = blockedFolderWorkspace(state, workspace)
+  if (blocked) {
+    notifyBlockedFolderWorkspacePath(blocked.status, blocked.folderPath)
+    return false
+  }
+  const isStillHere = watchForLeaving(state, spot.workspaceKey)
   drawWorkspaceFromNextFrame(workspace)
   const moved =
     tab.contentType === 'editor'
@@ -127,30 +144,65 @@ export async function moveTabToWorkspace(
       spot.workspaceKey
     )
   }
+  if (inOtherWindow || isStillHere()) {
+    showMovedTab(workspace, moved.tabId, inOtherWindow, focusOtherWindow)
+  }
+  // After the tab shows: a workspace that lost its last tab would show the start page in between.
   captureWorkspaceEmptiedReaction(worktreeId)()
-  // It was put on screen, so it shows there; the drag keeps this window's focus.
-  void showMovedTab(workspace, moved.tabId, inOtherWindow)
   return true
 }
 
-async function showMovedTab(
-  { hostId, workspaceKey }: WindowWorkspaceRef,
-  tabId: string,
-  inOtherWindow: boolean
-): Promise<void> {
-  const shown = await window.api?.ownership
-    ?.select(
-      { hostId, workspaceKey },
-      // The tab is all a workspace opened for it gets.
-      { focus: false, tabId, providesInitialSurface: true }
+/** False once the user went anywhere but the workspace the tab goes to. */
+function watchForLeaving(before: AppState, targetKey: string): () => boolean {
+  const selection = captureWorkspaceSelection(before)
+  const page = shownStartPage(before.startPages)?.id
+  return () => {
+    const now = useAppStore.getState()
+    return (
+      (now.activeWorktreeId === targetKey &&
+        now.activeView === 'terminal' &&
+        !selectStartPageShown(now)) ||
+      (isWorkspaceSelected(now, selection) &&
+        now.activeView === before.activeView &&
+        shownStartPage(now.startPages)?.id === page)
     )
-    .catch(() => null)
-  // A web client has no windows to ask.
-  if (!shown?.ok && !inOtherWindow) {
-    activateAndRevealWorkspace(workspaceKey, {
-      executionHostId: hostId,
+  }
+}
+
+function showMovedTab(
+  workspace: WindowWorkspaceRef,
+  tabId: string,
+  inOtherWindow: boolean,
+  focusOtherWindow: boolean
+): void {
+  const { hostId, workspaceKey } = workspace
+  const tab = findTab(useAppStore.getState(), workspaceKey, tabId)
+  if (inOtherWindow || !tab) {
+    // Another window draws it, a tab window of this workspace included.
+    void window.api?.ownership?.select(workspace, {
+      focus: inOtherWindow && focusOtherWindow,
+      tabId,
       providesInitialSurface: true
     })
-    useAppStore.getState().activateTab(tabId, { worktreeId: workspaceKey })
+    return
+  }
+  const opened = activateAndRevealWorkspace(workspaceKey, {
+    executionHostId: hostId,
+    // The tab is all a workspace opened for it gets.
+    providesInitialSurface: true
+  })
+  if (!opened) {
+    return
+  }
+  if (tab.contentType === 'agent-session') {
+    activateStructuredAgentSessionTab({ worktreeId: workspaceKey, tabId })
+    return
+  }
+  const { focusGroup, activateTab } = useAppStore.getState()
+  focusGroup(workspaceKey, tab.groupId)
+  activateTab(tabId, { worktreeId: workspaceKey })
+  if (tab.contentType === 'terminal') {
+    const layout = useAppStore.getState().terminalLayoutsByTabId[tab.entityId]
+    focusTerminalTabSurface(tab.entityId, layout?.activeLeafId)
   }
 }

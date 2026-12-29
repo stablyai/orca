@@ -23,23 +23,25 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 export type MoveTabToWorkspaceModalData = { worktreeId: string; tabId: string }
 
-function moveTo(worktreeId: string, tabId: string, workspaceKey: string): void {
-  // Tabs only go to workspaces on their own host.
-  const hostId = workspaceTabCanLeave(worktreeId, tabId)?.hostId
-  appStoreActions.closeModal()
-  if (hostId) {
-    const inOtherWindow = ownerWindowKeyOfWorkspace(workspaceKey, hostId) !== currentWindowKey()
-    void moveTabToWorkspace(worktreeId, tabId, { hostId, workspaceKey }, inOtherWindow)
-  }
-}
-
 export default function MoveTabToWorkspaceDialog(): React.JSX.Element {
   const t = useTranslate()
   const modalData = useAppStoreKey('modalData')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tab menu is the only opener of 'move-tab-to-workspace'.
   const { worktreeId, tabId } = modalData as MoveTabToWorkspaceModalData
-  const [targets] = useState(() => listTabMoveTargets(worktreeId, tabId))
+  const [{ from, targets }] = useState(() => ({
+    from: workspaceTabCanLeave(worktreeId, tabId),
+    targets: listTabMoveTargets(worktreeId, tabId)
+  }))
   const sharedNames = useMemo(() => sharedWorkspaceNames(targets), [targets])
+  const moveTo = (workspaceKey: string): void => {
+    appStoreActions.closeModal()
+    if (from) {
+      // Tabs only go to workspaces on their own host.
+      const { hostId } = from
+      const inOtherWindow = ownerWindowKeyOfWorkspace(workspaceKey, hostId) !== currentWindowKey()
+      void moveTabToWorkspace(worktreeId, tabId, { hostId, workspaceKey }, inOtherWindow, true)
+    }
+  }
   return (
     <Dialog open onOpenChange={(open) => !open && appStoreActions.closeModal()}>
       <DialogContent size="list" showCloseButton>
@@ -50,11 +52,7 @@ export default function MoveTabToWorkspaceDialog(): React.JSX.Element {
           </DialogDescription>
         </DialogHeader>
         <div className="overflow-hidden rounded-md border">
-          <WorkspaceComboboxList
-            worktrees={targets}
-            sharedNames={sharedNames}
-            onSelect={(workspaceKey) => moveTo(worktreeId, tabId, workspaceKey)}
-          />
+          <WorkspaceComboboxList worktrees={targets} sharedNames={sharedNames} onSelect={moveTo} />
         </div>
       </DialogContent>
     </Dialog>
