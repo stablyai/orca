@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../../../component-fixtures/component-fixture'
-import type { SharedBotHostView } from '../../../../../../../shared/bots/shared-bot-hosts'
-import { projectStructuredAgentSessionMessages } from '../../../conversation/projection/structured-agent-session-message-projection'
+import type { SharedBotHostView } from '../../../../../../../shared/bots/shared-with-me/shared-bot-hosts'
+import { projectStructuredAgentSessionMessages } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
 import { MessageRow } from '../../../messages/rows/NativeChatMessageRow'
 import { sharedBotHeldMessages } from './shared-bot-held-messages'
 

@@ -1,21 +1,25 @@
 import { useMemo } from 'react'
 import {
   canHidePoppedOut,
-  isProjectWindow,
-  isSingleWorkspaceWindow
+  isSecondaryAppWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { summarizeActiveWorkspaceFilters } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import { isRepoHidden } from '../../../../../../shared/project/catalog/hidden-projects'
-import { selectSidebarFilterState, sidebarWorkspaceRowFilters } from './sidebar-filter-actions'
+import {
+  selectSidebarFilterState,
+  sidebarWorkspaceRowFilters
+} from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
 
 export function useWorkspaceOptionsFilterBadge(): {
   hasAnyFilter: boolean
   activeFilterCount: number
+  /** Those that pick workspaces, without the project and host pickers. */
+  workspaceFilterCount: number
   showClearProjectFilter: boolean
 } {
-  const projectScoped = isProjectWindow() || isSingleWorkspaceWindow()
+  const projectScoped = isSecondaryAppWindow()
   const canHide = canHidePoppedOut()
   const filterState = useAppStore(selectSidebarFilterState)
   const repos = useAppStoreFields(['filterRepoIds', 'repos'], (s) =>
@@ -42,16 +46,19 @@ export function useWorkspaceOptionsFilterBadge(): {
     return { listedRepoIds, hiddenRepoIds }
   }, [repos])
   return useMemo(() => {
-    const { activeFilterCount, showClearProjectFilter } = summarizeActiveWorkspaceFilters(
-      sidebarWorkspaceRowFilters(filterState, { ignoreProjectAndHost: projectScoped }),
-      listedRepoIds,
-      (id) => hiddenRepoIds.has(id)
-    )
+    const summarize = (ignoreProjectAndHost: boolean) =>
+      summarizeActiveWorkspaceFilters(
+        sidebarWorkspaceRowFilters(filterState, { ignoreProjectAndHost }),
+        listedRepoIds,
+        (id) => hiddenRepoIds.has(id)
+      )
+    const { activeFilterCount, showClearProjectFilter } = summarize(projectScoped)
     const poppedOutCount = canHide && filterState.hidePoppedOutWorkspaces === true ? 1 : 0
     const totalActiveFilterCount = activeFilterCount + poppedOutCount
     return {
       hasAnyFilter: totalActiveFilterCount > 0,
       activeFilterCount: totalActiveFilterCount,
+      workspaceFilterCount: summarize(true).activeFilterCount + poppedOutCount,
       showClearProjectFilter: !projectScoped && showClearProjectFilter
     }
   }, [canHide, filterState, listedRepoIds, hiddenRepoIds, projectScoped])

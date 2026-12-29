@@ -1,9 +1,9 @@
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type {
   OrcadMigrationClientStatePayload,
   OrcadMigrationUiRoutingState
-} from '../../../../shared/orcad-migration/orcad-migration-client-state'
-import { serializeOrcadMigrationValue } from '../../../../shared/orcad-migration/orcad-migration-manifest'
+} from '#shared/orcad-migration/orcad-migration-client-state'
+import { serializeOrcadMigrationValue } from '#shared/orcad-migration/orcad-migration-manifest'
 
 export type PreparedOrcadMigrationClientState = {
   incoming: OrcadMigrationClientStatePayload | undefined

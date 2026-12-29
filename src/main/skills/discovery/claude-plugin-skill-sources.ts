@@ -2,8 +2,8 @@ import { basename, dirname, isAbsolute, join, relative, sep, type posix } from '
 import { stablePathId } from './skill-discovery-classification'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { readPluginMetadataFile, safePluginLabel } from './plugin-skill-metadata'
-import { parseJsonObject } from '../../../shared/workspace-setup/setup-script-import-parsers'
-import { skillSourceLabel } from '../../../shared/host-copy/host-copy'
+import { parseJsonObject } from '#shared/workspace-setup/setup-script-import-parsers'
+import { skillSourceLabel } from '#shared/host-copy/host-copy'
 
 export type SkillDiscoveryPathApi = Pick<
   typeof posix,
@@ -151,7 +151,7 @@ type ClaudePluginResolveArgs = {
   pathApi?: SkillDiscoveryPathApi
 }
 
-function resolveClaudePluginSkillInstalls(
+export function resolveClaudePluginSkillInstalls(
   args: ClaudePluginResolveArgs
 ): ClaudePluginSkillInstall[] {
   const pathApi = args.pathApi ?? defaultPathApi
@@ -192,10 +192,6 @@ function resolveClaudePluginSkillInstalls(
   return [...roots.values()]
 }
 
-export function resolveClaudePluginSkillSources(args: ClaudePluginResolveArgs): SkillScanRoot[] {
-  return resolveClaudePluginSkillInstalls(args).map(({ root }) => root)
-}
-
 type ClaudePluginDiscoveryArgs = { claudeConfigDir: string; cwd?: string; signal?: AbortSignal }
 
 export async function discoverClaudePluginSkillInstalls(
@@ -220,6 +216,16 @@ export async function discoverClaudePluginSkillSources(
 }
 
 /** Claude namespaces plugin skills by the manifest `name`, which may differ from the plugin id. */
+export function applyClaudePluginManifestContent(
+  root: SkillScanRoot,
+  manifest: string | null
+): SkillScanRoot {
+  const manifestName = parseJsonObject(manifest)?.name
+  return typeof manifestName === 'string' && manifestName
+    ? { ...root, pluginName: manifestName }
+    : root
+}
+
 export async function applyClaudePluginManifestNames(
   installs: readonly ClaudePluginSkillInstall[],
   signal?: AbortSignal
@@ -230,10 +236,7 @@ export async function applyClaudePluginManifestNames(
         join(installPath, '.claude-plugin', 'plugin.json'),
         signal
       )
-      const manifestName = parseJsonObject(manifest)?.name
-      return typeof manifestName === 'string' && manifestName
-        ? { ...root, pluginName: manifestName }
-        : root
+      return applyClaudePluginManifestContent(root, manifest)
     })
   )
 }

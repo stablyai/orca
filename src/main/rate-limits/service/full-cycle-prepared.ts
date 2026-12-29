@@ -5,7 +5,7 @@ import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accoun
 import type { NormalizedCodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
-export type FetchAllCyclePrepared = {
+export type FetchAllCyclePrepared = SiblingProviderFetches & {
   claudeTarget: NormalizedClaudeAccountSelectionTarget
   claudeGeneration: number
   claudeAuthPreparation: ClaudeRuntimeAuthPreparation | undefined
@@ -41,9 +41,13 @@ export type FetchAllCyclePrepared = {
     PromiseSettledResult<ProviderRateLimits>,
     PromiseSettledResult<ProviderRateLimits>
   ]
+}
+
+export type SiblingProviderFetches = {
   grokResultPromise: Promise<SettledProviderResult>
   geminiResultPromise: Promise<SettledProviderResult>
   kiroResultPromise: Promise<SettledProviderResult>
+  mistralVibeResultPromise: Promise<SettledProviderResult> | null
   cursorResultPromise: Promise<SettledProviderResult>
   zcodeResultPromise: Promise<SettledProviderResult>
 }

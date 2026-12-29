@@ -8,7 +8,6 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import '../structured-agent-session-launch-intent'
 import { StructuredAgentSessionOwnerUnresolvedError } from '../structured-agent-session-launch-errors'
 import {
   buildAgentLaunchRouteInput,
@@ -44,6 +43,7 @@ export type AgentLaunchSurface = 'chat' | 'terminal'
 export type AgentSessionLaunchRequest = AgentLaunchRouteArgs & {
   requestId: string
   requestedSurface?: AgentLaunchSurface
+  promptAttachments?: StructuredAgentLaunchOptions['promptAttachments']
   selectedExecutionHostId?: ExecutionHostId
   resumeFrom?: StructuredAgentSessionResumeSource
   forkFrom?: StructuredAgentSessionForkSource
@@ -305,6 +305,7 @@ export function planAgentSessionLaunch(
     ...(executionHostId ? { executionHostId } : {}),
     ...(request.workspace.worktreeId ? { worktreeId: request.workspace.worktreeId } : {}),
     ...(request.prompt !== undefined ? { prompt: request.prompt } : {}),
+    ...(request.promptAttachments?.length ? { promptAttachments: request.promptAttachments } : {}),
     ...(request.promptDelivery ? { promptDelivery: request.promptDelivery } : {}),
     ...(request.resumeFrom ? { resumeFrom: request.resumeFrom } : {}),
     ...(request.forkFrom ? { forkFrom: request.forkFrom } : {}),

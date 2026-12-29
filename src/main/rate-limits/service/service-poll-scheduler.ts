@@ -1,4 +1,5 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isNonRetryableScheduledFailure } from './service-claude-freshness'
 import {
   ACTIVE_FAILURE_REFETCH_MS,
   INDIVIDUALLY_REFRESHABLE_PROVIDERS,
@@ -35,7 +36,8 @@ export function collectActiveProviderStates(
     zcode: state.zcode,
     muse: state.muse,
     kiro: state.kiro,
-    deepseek: state.deepseek
+    deepseek: state.deepseek,
+    'mistral-vibe': state.mistralVibe
   }
   return Object.entries(byProvider)
     .filter(([provider]) => isProviderActive(provider as ActiveRateLimitProvider))
@@ -112,13 +114,7 @@ function isEligibleScheduledFailureRetry(
   if (isRetryAfterActive(limits) || shouldSkipAutomatedFetch(provider, limits)) {
     return false
   }
-  const kind = limits.usageMetadata?.failureKind
-  return (
-    kind !== 'missing-scope' &&
-    kind !== 'no-subscription' &&
-    kind !== 'usage-unavailable' &&
-    !(provider === 'kimi' && kind === 'delegated-refresh-required')
-  )
+  return !isNonRetryableScheduledFailure(provider, limits)
 }
 
 export function dueScheduledFailureRetryProviders(args: {
@@ -222,9 +218,10 @@ export class UsagePollScheduler {
     isStopped: () => boolean
     isWatched: () => boolean
     pollInterval: number
+    nextResetAt: (now: number) => number
     nextFailureRetryAt: (now: number) => number | null
     onRegularPoll: () => Promise<void>
-    onFailureRetry: () => Promise<void>
+    onOneOff: (retryDue: boolean) => Promise<void>
     resync: () => void
   }): void {
     if (!this.started || args.isStopped() || !args.isWatched()) {
@@ -248,8 +245,7 @@ export class UsagePollScheduler {
     }
     const regularDueAt = this.lastRegularPollAt + args.pollInterval
     const failureRetryAt = args.nextFailureRetryAt(now)
-    const targetAt =
-      failureRetryAt !== null && failureRetryAt < regularDueAt ? failureRetryAt : regularDueAt
+    const targetAt = Math.min(regularDueAt, failureRetryAt ?? Infinity, args.nextResetAt(now))
     if (this.timer && this.timerTargetAt === targetAt) {
       return
     }
@@ -265,9 +261,9 @@ export class UsagePollScheduler {
         const fireNow = Date.now()
         this.tickInFlight = true
         const run =
-          fireNow >= regularDueAt
+          fireNow >= this.lastRegularPollAt + args.pollInterval
             ? ((this.lastRegularPollAt = fireNow), args.onRegularPoll())
-            : args.onFailureRetry()
+            : args.onOneOff(failureRetryAt !== null && fireNow >= failureRetryAt)
         void run
           .catch(() => {})
           .finally(() => {

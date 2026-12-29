@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 import { resolveWorktreeOperationRoute } from '../../workspace/ownership/worktree-operation-route'
 
 const STORAGE_KEY = 'orca.quick-open-history.v1'
@@ -11,7 +12,15 @@ const EMPTY_HISTORY: readonly string[] = []
 const MAX_HISTORY_SCOPES = 64
 const MAX_HISTORY_FILES = 100
 let histories: Map<string, readonly string[]> | undefined
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
+
+// Another window saved: read its files again, or this window's next save would drop them.
+function onStorage({ key }: StorageEvent): void {
+  if (key === STORAGE_KEY) {
+    histories = undefined
+    listeners.notify()
+  }
+}
 
 function historyMap(): Map<string, readonly string[]> {
   if (histories) {
@@ -19,6 +28,7 @@ function historyMap(): Map<string, readonly string[]> {
   }
   histories = new Map()
   try {
+    window.addEventListener('storage', onStorage)
     const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
     if (Array.isArray(saved)) {
       for (const entry of saved.slice(-MAX_HISTORY_SCOPES)) {
@@ -60,14 +70,7 @@ export function useQuickOpenHistory(
 ): readonly string[] {
   const scope =
     worktreeId && root ? quickOpenHistoryScope(useAppStore.getState(), worktreeId, root) : null
-  return useSyncExternalStore(subscribeQuickOpenHistory, () => readQuickOpenHistory(scope))
-}
-
-function subscribeQuickOpenHistory(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
+  return useSyncExternalStore(listeners.subscribe, () => readQuickOpenHistory(scope))
 }
 
 export function recordQuickOpenFileVisit(state: AppState, file: OpenFile | undefined): void {
@@ -160,6 +163,6 @@ function saveHistories(map: Map<string, readonly string[]>): boolean {
   } catch {
     saved = false
   }
-  listeners.forEach((listener) => listener())
+  listeners.notify()
   return saved
 }

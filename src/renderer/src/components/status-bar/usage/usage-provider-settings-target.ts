@@ -23,15 +23,18 @@ export function getUsageProviderAccountsSectionId(
       return 'accounts-cursor'
     case 'copilot':
       return 'accounts-copilot'
-    case 'kimi':
-    case 'muse':
     case 'kiro':
-      // These CLIs keep their own credentials; Orca has no account settings for them.
+    case 'kimi':
+      // 두 CLI가 인증 정보를 관리하므로 앱에 별도 계정 설정이 없다.
       return null
+    case 'muse':
+      return 'accounts-muse'
     case 'zcode':
       return 'accounts-zcode'
     case 'deepseek':
       return 'accounts-deepseek'
+    case 'mistral-vibe':
+      return 'accounts-mistral-vibe'
   }
 }
 

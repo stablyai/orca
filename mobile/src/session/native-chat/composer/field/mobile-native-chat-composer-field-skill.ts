@@ -1,6 +1,7 @@
 import type { RefObject } from 'react'
 import type { TextInputProps, TextInputInstance } from 'react-native'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
+import type { ComposerRoomMention } from '../menus/MobileNativeChatComposerMenu'
 import type { MentionBots } from '../menus/use-mobile-native-chat-mention-bots'
 import type { MobileSelectionEvent } from '../../../../dictation/mobile-dictation-text-insertion'
 
@@ -10,7 +11,7 @@ export type MobileNativeChatComposerFieldProps = Omit<
 > & {
   value: string
   skillToken: string | null
-  onKeyboardSubmit?: (afterDraftInHold?: boolean) => boolean | void
+  onKeyboardSubmit?: () => void
   /** Accepts an active ghost prompt suggestion from a hardware keyboard (Tab / ArrowRight). */
   onAcceptSuggestion?: () => void
   /** The page's DOM paste event; native fields have none. */
@@ -27,6 +28,9 @@ export type MobileNativeChatComposerFieldProps = Omit<
   onBlur?: () => void
   /** The host's bots, whose current name and picture a picked bot's pill shows on the page. */
   mentionBots?: MentionBots
+  /** Attached photos; the page shows each `[Image #N]` naming one as a pill. */
+  imageCount?: number
+  roomMentions?: readonly ComposerRoomMention[]
   draftScopeKey?: string | null
 }
 

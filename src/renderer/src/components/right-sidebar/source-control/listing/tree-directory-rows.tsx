@@ -54,6 +54,11 @@ function SourceControlTreeDirectoryHeader({
   )
 }
 
+// A stable toggle must not retain the directory's original children and action paths.
+function directoryToggle(key: string, onToggle: (key: string) => void) {
+  return () => onToggle(key)
+}
+
 /** Require visible-descendant actionPaths; hide bulk actions when that scope is empty. */
 export const SourceControlTreeDirectoryRow = React.memo(function SourceControlTreeDirectoryRow({
   node,
@@ -86,7 +91,7 @@ export const SourceControlTreeDirectoryRow = React.memo(function SourceControlTr
     <SourceControlTreeDirectoryHeader
       node={node}
       isCollapsed={isCollapsed}
-      onToggle={() => onToggleDirectory(node.key)}
+      onToggle={directoryToggle(node.key, onToggleDirectory)}
     >
       {(canDiscard || canStage || canUnstage) && (
         <div className={SOURCE_CONTROL_ROW_ACTION_OVERLAY_CLASS}>

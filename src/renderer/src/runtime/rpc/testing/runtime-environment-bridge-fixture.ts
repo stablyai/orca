@@ -4,7 +4,7 @@ import type { Mock } from 'vitest'
 type RuntimeEnvironmentsBridge = Window['api']['runtimeEnvironments']
 
 /** The preload methods a test drives; anything left out is absent, as on an older preload. */
-export type RuntimeEnvironmentBridgeStub = { [Method in keyof RuntimeEnvironmentsBridge]?: unknown }
+type RuntimeEnvironmentBridgeStub = { [Method in keyof RuntimeEnvironmentsBridge]?: unknown }
 
 /** Frames stay `unknown` so tests can feed malformed or envelope-less responses to decoders. */
 export type RecordedRuntimeSubscriptionCallbacks = {
@@ -19,15 +19,7 @@ export function stubRuntimeEnvironmentBridge(bridge: RuntimeEnvironmentBridgeStu
   vi.stubGlobal('window', { api: { runtimeEnvironments: bridge } })
 }
 
-/** Every web browser create asks main for its placement, so a `call`-only bridge fails the create. */
-export function stubBrowserCreateRuntimeEnvironmentBridge(
-  call: unknown,
-  prepareBrowserClientHostPlacement: unknown = vi.fn().mockResolvedValue({ kind: 'server' })
-): void {
-  stubRuntimeEnvironmentBridge({ call, prepareBrowserClientHostPlacement })
-}
-
-export type RuntimeSubscriptionRecorder = {
+type RuntimeSubscriptionRecorder = {
   subscribe: Mock<
     (args: unknown, callbacks: RecordedRuntimeSubscriptionCallbacks) => Promise<unknown>
   >

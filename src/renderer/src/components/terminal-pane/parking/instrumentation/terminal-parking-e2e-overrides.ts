@@ -2,23 +2,11 @@ import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import {
   TERMINAL_TAB_COLD_PARK_DELAY_MS,
   type TerminalColdParkPolicyOverrides
-} from '../retention/terminal-hidden-view-parking'
-import '../output-watchers/terminal-parked-tab-watchers'
+} from '@/store/terminals/parking/terminal-hidden-view-parking'
 import { getParkedTerminalWatcherTabIds } from '../output-watchers/terminal-parked-watcher-registry'
 import { resolveTabScrollbackBuffers } from '../../snapshots/leaf-scrollback-resolution'
 import { useAppStore } from '@/store/index'
-
-export type TerminalWorktreeParkingDebugVerdict = {
-  worktreeId: string
-  forceParked: boolean
-  hasActivityTerminalPortal: boolean
-  hasPendingSpawnWork: boolean
-  hiddenSinceMs: number | null
-  isVisible: boolean
-  ordinaryParkingCovers: boolean
-  parkCooldownUntilMs: number | null
-  shouldMeasureHiddenWorktree: boolean
-}
+import type { TerminalWorktreeParkingDebugVerdict } from './terminal-parking-debug-verdict'
 
 let worktreeVerdicts: TerminalWorktreeParkingDebugVerdict[] = []
 

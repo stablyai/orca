@@ -10,6 +10,7 @@ import {
 } from '../../../../src/shared/new-workspace/smart-workspace-source-results'
 import type { JiraIssue, JiraSite, JiraSiteSelection } from '../../../../src/shared/jira/jira-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { parseGitLabIssueOrMRLink } from '../../../../src/shared/new-workspace/gitlab-links'
 import { fanOutSmartSearch, type SmartFanOutResult } from './smart-source-fan-out'
 import { lookupJiraIssueByUrl } from '../../tasks/providers/jira/jira-mobile-url-lookup'
 import type { MrStateFilter } from './mobile-composer-source-types'
@@ -19,6 +20,7 @@ import {
   lookupGitHubItemByOwnerRepo,
   lookupGitLabItemByPath,
   resolvePasteIntent,
+  type PasteIntent,
   type PasteRepoCandidate
 } from './smart-source-paste-intent'
 
@@ -69,6 +71,14 @@ type PasteResolved = {
 
 const EMPTY_PASTE: PasteResolved = { github: null, gitlab: null, jira: null }
 
+type SearchResult = PasteLookup & {
+  client: RpcClient
+  mode: SmartNameMode
+  repoId: string | null
+  query: string
+  fan: SmartFanOutResult
+}
+
 export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
   const {
     client,
@@ -86,12 +96,17 @@ export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
     jiraSites,
     repos
   } = args
-  const [fan, setFan] = useState<SmartFanOutResult>(EMPTY_FAN)
-  const [paste, setPaste] = useState<PasteResolved>(EMPTY_PASTE)
+  const [result, setResult] = useState<SearchResult | null>(null)
   const [loading, setLoading] = useState(false)
-  const [crossRepoPrompt, setCrossRepoPrompt] = useState<SmartCrossRepoPrompt | null>(null)
-  // Keep results during debounce, but clear on mode/repo switches before another provider’s rows can render.
-  const scopeRef = useRef('')
+  const intent = useMemo(() => resolvePasteIntent(query), [query])
+  // Search rows and notices hold while typing; a paste lookup or switch prompt only applies to its own query.
+  const scopeResult =
+    enabled && result?.client === client && result.mode === mode && result.repoId === repoId
+      ? result
+      : null
+  const fan = scopeResult?.fan ?? EMPTY_FAN
+  const queryResult = scopeResult?.query === query.trim() ? scopeResult : null
+  const paste = queryResult?.paste ?? EMPTY_PASTE
   const dismissedPasteRef = useRef<string>('')
   const repoSlugCacheRef = useRef<
     Map<string, { owner: string; repo: string; host?: string } | null>
@@ -99,19 +114,9 @@ export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
 
   useEffect(() => {
     if (!client || !enabled || mode === 'text') {
-      setFan(EMPTY_FAN)
-      setPaste(EMPTY_PASTE)
+      setResult(null)
       setLoading(false)
-      setCrossRepoPrompt(null)
       return
-    }
-    const scope = `${mode}:${repoId ?? ''}`
-    const scopeChanged = scopeRef.current !== scope
-    scopeRef.current = scope
-    if (scopeChanged) {
-      setFan(EMPTY_FAN)
-      setPaste(EMPTY_PASTE)
-      setCrossRepoPrompt(null)
     }
     setLoading(true)
     let stale = false
@@ -120,6 +125,7 @@ export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
         client,
         mode,
         query,
+        intent,
         repoId,
         githubAvailable,
         gitlabAvailable,
@@ -133,13 +139,11 @@ export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
         dismissedPasteRef,
         repoSlugCache: repoSlugCacheRef.current
       })
-        .then((result) => {
+        .then((next) => {
           if (stale) {
             return
           }
-          setFan(result.fan)
-          setPaste(result.paste)
-          setCrossRepoPrompt(result.crossRepoPrompt)
+          setResult({ ...next, client, mode, repoId, query: query.trim() })
           setLoading(false)
         })
         .catch(() => {
@@ -157,6 +161,7 @@ export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
     enabled,
     mode,
     query,
+    intent,
     repoId,
     githubAvailable,
     gitlabAvailable,
@@ -174,23 +179,27 @@ export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
       buildSmartWorkspaceSourceRows({
         branches: fan.branches,
         githubItems: paste.github ? [paste.github] : fan.githubItems,
+        // Exact GitHub and GitLab lookups follow transfers and renames, so only held search rows are filtered by URL.
+        githubUrlIntent: !paste.github && intent?.kind === 'github-link' ? intent.link : null,
         gitlabAvailable,
         gitlabItems: paste.gitlab ? [paste.gitlab] : fan.gitlabItems,
+        gitlabUrlIntent: paste.gitlab ? null : parseGitLabIssueOrMRLink(query),
         jiraIntent: isBlockingJiraUrlIntent(mode, query),
         jiraIssue: paste.jira,
         jiraIssues: fan.jiraIssues,
         linearAvailable,
         linearIssues: fan.linearIssues,
+        linearUrlIntentOwnsResults: true,
         mode,
         resultLimit: RESULT_LIMIT,
         value: query
       }),
-    [fan, gitlabAvailable, linearAvailable, mode, paste, query]
+    [fan, gitlabAvailable, intent, linearAvailable, mode, paste, query]
   )
 
   const dismissCrossRepoPrompt = useCallback(() => {
     dismissedPasteRef.current = query.trim()
-    setCrossRepoPrompt(null)
+    setResult((previous) => previous && { ...previous, crossRepoPrompt: null })
   }, [query])
 
   return {
@@ -199,7 +208,7 @@ export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
     error: fan.error,
     needsGitHubRemote: fan.needsGitHubRemote,
     emptyHint: getSmartWorkspaceEmptyHint(mode),
-    crossRepoPrompt,
+    crossRepoPrompt: queryResult?.crossRepoPrompt ?? null,
     dismissCrossRepoPrompt
   }
 }
@@ -231,7 +240,8 @@ async function resolvePastedItem(args: {
   if (intent.kind === 'github-link') {
     const matchingRepo = await findRepoMatchingSlugForPaste(
       client,
-      repos,
+      // The picked repo first: another clone of it carries the same slug.
+      [...repos].sort((a, b) => Number(b.id === repoId) - Number(a.id === repoId)),
       intent.link.slug,
       repoSlugCache
     )
@@ -265,6 +275,7 @@ async function runSmartSearch(args: {
   client: RpcClient
   mode: SmartNameMode
   query: string
+  intent: PasteIntent
   repoId: string | null
   githubAvailable: boolean
   gitlabAvailable: boolean
@@ -296,9 +307,7 @@ async function runSmartSearch(args: {
   }
 
   const intent =
-    mode === 'branches' || dismissedPasteRef.current === query.trim()
-      ? null
-      : resolvePasteIntent(query)
+    mode === 'branches' || dismissedPasteRef.current === query.trim() ? null : args.intent
   // Exact paste lookup and provider search use independent endpoints; run together to avoid a second round-trip delay.
   const [fan, pasteLookup] = await Promise.all([
     fanOutSmartSearch(args),

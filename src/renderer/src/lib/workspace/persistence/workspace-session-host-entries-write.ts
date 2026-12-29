@@ -31,6 +31,7 @@ import {
 } from './main-owned-session-saves'
 import type { TeammateViewFocusState } from './workspace-session-view-routing'
 import type { PersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import type { WslMovedProject } from '../../../../../shared/wsl-move/wsl-moved-project'
 import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
 export type HostPersistenceState = WorkspaceTabOwnerCatalog & {
@@ -51,6 +52,7 @@ export type HostPersistenceState = WorkspaceTabOwnerCatalog & {
    *  to their own partition instead of re-deriving an owner the read never agreed to. */
   contestedPrimaryHostBySessionKey?: Record<string, ExecutionHostId>
   activeWorkspaceKey?: WorkspaceKey | PersonWorkspaceKey | null
+  wslMovedProjects?: readonly WslMovedProject[]
 } & TeammateViewFocusState
 
 export type SessionApi = {
@@ -109,6 +111,7 @@ export function patchHostSlice(
   slice: WorkspaceSessionPatch,
   hostId: ExecutionHostId,
   acknowledged: AcknowledgedWorkspaceSessionEntries | undefined,
+  onSkipped?: () => void,
   prepareDiffPatch?: (patch: WorkspaceSessionEntriesPatch) => void
 ): Promise<void> {
   if (!acknowledged || !api.patchEntries) {
@@ -137,7 +140,7 @@ export function patchHostSlice(
     hostId,
     acknowledged,
     view,
-    undefined,
+    onSkipped,
     isWholeView
   )
 }

@@ -16,6 +16,7 @@ export const DEFAULT_STATUS_BAR_ITEMS: StatusBarItem[] = [
   'muse',
   'kiro',
   'deepseek',
+  'mistral-vibe',
   'ssh',
   'resource-usage',
   'ports',
@@ -35,6 +36,7 @@ const DEFAULT_ON_STATUS_BAR_ITEMS = [
   ['_museStatusBarDefaultAdded', 'muse'],
   ['_kiroStatusBarDefaultAdded', 'kiro'],
   ['_deepseekStatusBarDefaultAdded', 'deepseek'],
+  ['_mistralVibeStatusBarDefaultAdded', 'mistral-vibe'],
   ['_gitBlameStatusBarDefaultAdded', 'git-blame']
 ] as const satisfies readonly (readonly [keyof PersistedUIState, StatusBarItem])[]
 

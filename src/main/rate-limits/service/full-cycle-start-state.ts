@@ -45,6 +45,7 @@ export function buildFullCycleStartState(options: {
   geminiDisabled: boolean
   kiroDisabled: boolean
   cursorDisabled: boolean
+  mistralVibeSkipped: boolean
   zcodeSkipped: boolean
   zcodeMissingCredential: boolean
   zcodeConfigChanged: boolean
@@ -86,6 +87,7 @@ export function buildFullCycleStartState(options: {
     gemini: startSlot(options.geminiDisabled, 'gemini', previousState.gemini),
     kiro: startSlot(options.kiroDisabled, 'kiro', previousState.kiro),
     cursor: startSlot(options.cursorDisabled, 'cursor', previousState.cursor),
+    mistralVibe: startSlot(options.mistralVibeSkipped, 'mistral-vibe', previousState.mistralVibe),
     zcode: startSlot(
       options.zcodeSkipped,
       'zcode',

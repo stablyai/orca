@@ -11,17 +11,12 @@ export function isCodexUsageWaitingForCodex(p: UsageFailureSource): boolean {
   return p.provider === 'codex' && p.usageMetadata?.failureKind === 'delegated-refresh-required'
 }
 
+/** Muse reports nothing until its first use in a window; any weekly bar kept meanwhile is an earlier reading. */
+export function isMuseUsageNotReported(p: UsageFailureSource): boolean {
+  return p.provider === 'muse' && p.usageMetadata?.failureKind === 'usage-not-reported'
+}
+
 /** The CLI renews its own login on its next run, so the status bar shows calm text, not an alert. */
 export function isUsageWaitingForCli(p: UsageFailureSource): boolean {
   return isClaudeUsageWaitingForClaude(p) || isCodexUsageWaitingForCodex(p)
-}
-
-export function getDelegatedCliRefreshProvider(
-  p: UsageFailureSource
-): 'grok' | 'kimi' | 'kiro' | null {
-  if (p.usageMetadata?.failureKind !== 'delegated-refresh-required') {
-    return null
-  }
-  // 같은 오류를 앱에서 처리하는 Claude는 제외한다.
-  return p.provider === 'grok' || p.provider === 'kimi' || p.provider === 'kiro' ? p.provider : null
 }

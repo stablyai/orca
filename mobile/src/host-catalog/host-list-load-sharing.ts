@@ -1,4 +1,5 @@
 import type { HostCatalogEntry, HostProfile } from './host-profile'
+import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 export type HostListSnapshot = {
   catalog: HostCatalogEntry[]
@@ -10,6 +11,7 @@ let inflight: Promise<HostListSnapshot> | null = null
 let revision = 0
 // Last finished pass, so screens can seed titles synchronously; their own read still confirms it.
 let settled: HostListSnapshot | null = null
+const revisionListeners = createListenerSet()
 
 export function peekSettledHostList(): HostListSnapshot | null {
   return settled
@@ -18,6 +20,8 @@ export function peekSettledHostList(): HostListSnapshot | null {
 export function getHostListLoadRevision(): number {
   return revision
 }
+
+export const subscribeHostListLoadRevision = revisionListeners.subscribe
 
 export function shareHostListLoad(
   load: () => Promise<HostListSnapshot>
@@ -48,4 +52,5 @@ export function dropSharedHostListLoad(): void {
   revision += 1
   inflight = null
   settled = null
+  revisionListeners.notify()
 }

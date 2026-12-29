@@ -11,7 +11,12 @@ import {
 } from '../../agent-accounts/codex/codex-auth-errors'
 import type { UsageCopyTranslate } from './usage-copy-translate'
 import {
+  getDelegatedCliRefreshLabel,
   getDelegatedCliRefreshProvider,
+  getMuseUsageNotReportedLabel,
+  getMistralVibeRefreshMessage
+} from './delegated-cli-refresh-copy'
+import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex,
   isUsageWaitingForCli
@@ -24,6 +29,7 @@ export type UsageStatusCopySource = {
   usageMetadata?: Pick<UsageRateLimitMetadata, 'ownerNotSetUp' | 'unverifiableOwner'> & {
     failureKind?: string
     credentialSource?: string
+    refreshNeedsGhSetup?: boolean
   }
 }
 
@@ -72,10 +78,7 @@ const KIMI_SESSION_EXPIRED_KEYS: ReadonlySet<string> = new Set([
 ])
 
 /** Kimi's expired-session copy, which names where to run kimi (this computer or a WSL distro); null for other errors. */
-export function formatKimiSessionExpired(
-  p: UsageStatusCopySource,
-  t: UsageCopyTranslate
-): string | null {
+function formatKimiSessionExpired(p: UsageStatusCopySource, t: UsageCopyTranslate): string | null {
   if (p.provider !== 'kimi') {
     return null
   }
@@ -98,18 +101,18 @@ export function getProviderUsageStatusLabel(
   if (p.usageMetadata?.unverifiableOwner || isCodexUsageUnavailable(p)) {
     return t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')
   }
+  if (p.usageMetadata?.refreshNeedsGhSetup) {
+    return t('auto.components.status.bar.tooltip.copilot.cached.label', 'Cached usage')
+  }
   const delegatedCliProvider = getDelegatedCliRefreshProvider(p)
-  if (delegatedCliProvider === 'grok') {
-    return t('auto.components.status.bar.tooltip.e2c6a4f917', 'Run Grok to refresh')
-  }
-  if (delegatedCliProvider === 'kimi') {
-    return t('auto.components.status.bar.tooltip.f90b3d7a16', 'Run Kimi to refresh')
-  }
-  if (delegatedCliProvider === 'kiro') {
-    return t('auto.components.status.bar.tooltip.kiro.refresh.label', 'Run Kiro to refresh')
+  if (delegatedCliProvider) {
+    return getDelegatedCliRefreshLabel(delegatedCliProvider, t)
   }
   if (isCodexUsageWaitingForCodex(p)) {
     return t('auto.components.status.bar.tooltip.codex.waiting.label', 'Updates when Codex runs')
+  }
+  if (p.usageMetadata?.failureKind === 'usage-not-reported') {
+    return getMuseUsageNotReportedLabel(t)
   }
   if (p.provider === 'claude') {
     switch (p.usageMetadata?.failureKind) {
@@ -187,6 +190,7 @@ export function isUsageStatusNotice(p: UsageStatusCopySource): boolean {
   return (
     Boolean(p.usageMetadata?.ownerNotSetUp || p.usageMetadata?.unverifiableOwner) ||
     kind === 'no-subscription' ||
+    kind === 'usage-not-reported' ||
     isCodexUsageUnavailable(p) ||
     (p.provider === 'claude' && kind !== undefined && CLAUDE_NOTICE_FAILURE_KINDS.has(kind))
   )
@@ -207,6 +211,9 @@ export function getProviderUsageErrorMessage(
   if (p.usageMetadata?.unverifiableOwner) {
     return p.error
   }
+  if (p.usageMetadata?.refreshNeedsGhSetup) {
+    return formatRateLimitUserFacingError(p.error, t)
+  }
   const delegatedCliProvider = getDelegatedCliRefreshProvider(p)
   if (delegatedCliProvider === 'grok') {
     return t(
@@ -223,16 +230,19 @@ export function getProviderUsageErrorMessage(
       )
     )
   }
-  if (isCodexUsageWaitingForCodex(p)) {
-    return t(
-      'auto.components.status.bar.tooltip.codex.waiting.message',
-      'Codex usage updates the next time Codex runs.'
-    )
-  }
   if (delegatedCliProvider === 'kiro') {
     return t(
       'auto.components.status.bar.tooltip.kiro.refresh.message',
       'Run kiro-cli in a terminal on the computer running Orca and wait for it to start. If prompted, sign in, then retry usage.'
+    )
+  }
+  if (delegatedCliProvider === 'mistral-vibe') {
+    return getMistralVibeRefreshMessage(t)
+  }
+  if (isCodexUsageWaitingForCodex(p)) {
+    return t(
+      'auto.components.status.bar.tooltip.codex.waiting.message',
+      'Codex usage updates the next time Codex runs.'
     )
   }
   if (p.provider === 'cursor' && p.usageMetadata?.failureKind === 'stale-token') {
@@ -292,7 +302,8 @@ export function getProviderUsageErrorMessage(
   if (isCodexUsageSignInRequired(p) || isCodexUsageUnavailable(p)) {
     return getProviderUsageStatusLabel(p, t)
   }
-  if (isUsageRateLimitError(p)) {
+  // The entitlement verdict names the account state; generic auth copy would bury it.
+  if (isUsageRateLimitError(p) || p.usageMetadata?.failureKind === 'no-subscription') {
     return formatRateLimitUserFacingError(p.error, t) || p.error
   }
   if (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token') {
@@ -311,10 +322,6 @@ export function getProviderUsageErrorMessage(
           'auto.components.status.bar.tooltip.minimax.expired.cookie',
           'MiniMax session cookie expired. Replace it in Settings.'
         )
-  }
-  // The entitlement verdict names the account state; generic auth copy would bury it.
-  if (p.usageMetadata?.failureKind === 'no-subscription') {
-    return formatRateLimitUserFacingError(p.error, t) || p.error
   }
   if (isUsageAuthError(p.error)) {
     const name = getProviderDisplayName(p.provider)

@@ -1,5 +1,5 @@
-import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
-import type { DictationCleanupResult } from '../../../shared/speech/dictation/dictation-cleanup'
+import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-rest-protection'
+import type { DictationCleanupResult } from '#shared/speech/dictation/dictation-cleanup'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
@@ -13,15 +13,17 @@ import type {
   SpeechModelState,
   SpeechPendingEvent,
   SpeechTranscriptEvent
-} from '../../../shared/speech/speech-types'
+} from '#shared/speech/speech-types'
 import type { PreloadApi } from '../../api-types'
 
 // On-device sessions get a port to the speech process, so their audio skips main.
 const audioPorts = new Map<string, MessagePort>()
 
 export const speechApi = {
-  getCatalog: (): Promise<SpeechModelManifest[]> => ipcRenderer.invoke('speech:getCatalog'),
-  getModelStates: (): Promise<SpeechModelState[]> => ipcRenderer.invoke('speech:getModelStates'),
+  getCatalog: (options?: { recommend?: boolean }): Promise<SpeechModelManifest[]> =>
+    ipcRenderer.invoke('speech:getCatalog', options),
+  getModelStates: (request?: string | { setup: string }): Promise<SpeechModelState[]> =>
+    ipcRenderer.invoke('speech:getModelStates', request),
   getOpenAiApiKeyStatus: (): Promise<{
     configured: boolean
     protection: SecretAtRestProtection | null

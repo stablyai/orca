@@ -3,6 +3,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type { BotToolSignInStatus } from '../bot-tool-sign-in'
+import type { BotToolRevision } from '#shared/bot-tools'
 import { isFloatingWorkspaceId } from '../workspace/identity/floating-workspace-worktree'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../worktree/id'
@@ -62,10 +63,9 @@ export const MCP_SERVER_AGENTS = [
   'grok',
   'cursor',
   'droid',
-  'antigravity'
+  'antigravity',
+  'muse'
 ] as const
-export type McpServerAgent = (typeof MCP_SERVER_AGENTS)[number]
-
 /** Maps versioned agent ids to the canonical agent id stored in `agentsOff`. */
 export function normalizeMcpAgentId(agent: string): string {
   return agent === 'opencode2' ? 'opencode' : agent
@@ -74,8 +74,10 @@ export function normalizeMcpAgentId(agent: string): string {
 /** The agents whose terminal CLI reads only its own MCP file, so Orca keeps its servers there. */
 export const MCP_FILE_AGENTS = ['grok', 'cursor', 'droid', 'antigravity'] as const
 export type McpFileAgent = (typeof MCP_FILE_AGENTS)[number]
-/** Per agent, whether the user let Orca keep its servers in that agent's file. */
-export type McpAgentFiles = Record<McpFileAgent, boolean>
+/** Per agent, whether the user let Orca keep its servers in that agent's file. Hosts before v1.4.288 omit `antigravity`. */
+export type McpAgentFiles = Record<Exclude<McpFileAgent, 'antigravity'>, boolean> & {
+  antigravity?: boolean
+}
 
 /** Every file agent's answer from `allowed`. */
 export function mcpAgentFilesFrom(allowed: (agent: McpFileAgent) => boolean): McpAgentFiles {
@@ -123,6 +125,8 @@ export type McpServer = {
    * read this first.
    */
   keyMissing?: true
+  /** Absent from older hosts. */
+  revision?: BotToolRevision
   /** Agents it's off for; on for every other agent. */
   agentsOff: string[]
   workspaces: McpServerWorkspaces

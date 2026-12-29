@@ -1,10 +1,10 @@
 import {
   ORCHESTRATION_FEDERATION_RELEASE_ARCHIVE_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_AUTO_RELEASE_RUNTIME_CAPABILITY
-} from '../../../../shared/orchestration/orchestration-runtime-capabilities'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/orchestration/orchestration-runtime-capabilities'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { errorMessage } from '#shared/errors/error-message'
 import { getOrchestrationPeerCapabilityCache } from '../federation/orchestration-peer-capability-cache'
 import { OrchestrationError } from '../orchestration-error'
 import type { OrchestrationDb } from '../db/orchestration-db'
@@ -13,6 +13,7 @@ import type { WorkerTerminalReleaseRuntime } from '../terminal-authority/release
 import type { WorkerReleaseReceipt } from '../../rpc/methods/orchestration/worker/release/worker-release-completion'
 import { releaseUnknownRecovery } from '../../rpc/methods/orchestration/worker/release/worker-release-unknown-recovery'
 import type { resolvePinnedFederatedServer } from './pinned-federated-server'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 type RemoteReleaseReceipt = Omit<WorkerReleaseReceipt, 'archive'> & {
   archive?: WorkerReleaseReceipt['archive']
@@ -60,18 +61,18 @@ export async function resolveExecutionHostCapability(
     expectedRuntimeEpoch: args.federated.remote_runtime_epoch,
     capability,
     probe: () =>
-      args.runtime.callOrchestrationWorkerServer(
+      args.runtime.parts.orchestration.callOrchestrationWorkerServer(
         args.server.environmentId,
         'status.get',
         undefined,
         15_000,
         undefined,
         { expectedEnvironmentPairingRevision: args.server.pairingRevision }
-      ) as Promise<RuntimeStatus>
+      )
   })
-  args.runtime
+  args.runtime.parts.orchestration
     .getOrchestrationDb()
-    .updateFederatedDispatchRuntimeEpoch(args.dispatchId, resolved.runtimeEpoch)
+    .federatedDispatches.updateFederatedDispatchRuntimeEpoch(args.dispatchId, resolved.runtimeEpoch)
   return resolved
 }
 
@@ -87,7 +88,7 @@ export async function retainFederatedWorker(
     return null
   }
   const remote = parseRemoteReleaseReceipt(
-    await args.runtime.callOrchestrationWorkerServer(
+    await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
       args.server.environmentId,
       'orchestration.federationRetain',
       { dispatchId: args.dispatchId },
@@ -115,7 +116,9 @@ export async function releaseFederatedWorker(
   }
 ): Promise<WorkerReleaseReceipt & { remoteOutput?: unknown }> {
   const cache = getOrchestrationPeerCapabilityCache(args.runtime)
-  const homeWorker = args.runtime.getOrchestrationDb().getWorkerDispatch(args.dispatchId)
+  const homeWorker = args.runtime.parts.orchestration
+    .getOrchestrationDb()
+    .workerDispatches.getWorkerDispatch(args.dispatchId)
   const homeSettledState =
     homeWorker?.state === 'abandoned' || homeWorker?.state === 'stopped'
       ? homeWorker.state
@@ -140,7 +143,7 @@ export async function releaseFederatedWorker(
   let remote: RemoteReleaseReceipt
   try {
     remote = parseRemoteReleaseReceipt(
-      await args.runtime.callOrchestrationWorkerServer(
+      await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
         args.server.environmentId,
         'orchestration.federationRelease',
         homeSettledState
@@ -153,7 +156,7 @@ export async function releaseFederatedWorker(
       args.dispatchId
     )
   } catch (error) {
-    if (error instanceof OrchestrationError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_199)) {
       cache.remember(
         args.federated.peer_fingerprint,
         capability.runtimeEpoch,
@@ -167,7 +170,7 @@ export async function releaseFederatedWorker(
       state: 'release_unknown',
       processAction: 'none',
       archive: null,
-      lastError: error instanceof Error ? error.message : String(error),
+      lastError: errorMessage(error),
       recovery: `The execution host did not acknowledge release; reconnect before continuing. ${releaseUnknownRecovery(args.dispatchId)} Do not infer process exit.`
     }
   }
@@ -186,10 +189,13 @@ export async function releaseFederatedWorker(
   }
   try {
     // Converge the home projection idempotently without repeating a host-confirmed terminal close.
-    applyConfirmedFederatedReleaseHomeProjection(args.runtime.getOrchestrationDb(), args.dispatchId)
+    applyConfirmedFederatedReleaseHomeProjection(
+      args.runtime.parts.orchestration.getOrchestrationDb(),
+      args.dispatchId
+    )
     return receipt
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error)
+    const detail = errorMessage(error)
     return {
       ...receipt,
       lastError: `The execution host acknowledged ${remote.state}, but Orca could not apply the confirmed release to the home projection: ${detail}`,
@@ -223,11 +229,11 @@ export function applyConfirmedFederatedReleaseHomeProjection(
 ): void {
   db.db.exec('SAVEPOINT federated_release_home_projection')
   try {
-    const worker = db.getWorkerDispatch(dispatchId)
+    const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
     if (worker && (worker.agent_terminal_handle !== null || worker.stage !== 'released')) {
       // Keep the worker lifecycle state (ready/succeeded/failed) intact; release
       // is terminal cleanup, not a worker outcome.
-      db.transitionLifecycle({
+      db.lifecycle.transitionLifecycle({
         entity: 'worker',
         id: dispatchId,
         from: worker.state,
