@@ -35022,7 +35022,8 @@
         "settingUp": "セットアップ中",
         "reconnectAccount": "{{email}} を再接続",
         "chooseAccounts": "アカウントを選択…",
-        "accounts": "アカウント"
+        "accounts": "アカウント",
+        "whoNoteOwner": "{{name}} に質問できる人は誰でも、{{owner}} さんのメール、カレンダー、ファイルの閲覧や送信をボットに頼めます。"
       },
       "copied": "コピーしました。Google 管理者に送信してください。",
       "share": {
@@ -36056,6 +36057,11 @@
         "ask": "{{owner}} さんに、Microsoft に一度サインインするよう頼んでください。それまで {{name}} は Teams で回答できません。",
         "unnamed": "このボットのオーナーが Microsoft に一度サインインする必要があります。それまで {{name}} は Teams で回答できません。"
       }
+    },
+    "member": {
+      "askAdmin": "この操作は管理者のみが行えます。{{names}} に依頼してください。",
+      "adminOnly": "この操作は管理者のみが行えます。",
+      "teamPaused": "この Agent のコンピュータは現在チームを確認できません。確認できるようになると、また使えます。"
     }
   },
   "speechModelUpdate": {

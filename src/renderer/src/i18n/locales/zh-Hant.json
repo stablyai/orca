@@ -34822,7 +34822,8 @@
         "settingUp": "設定中",
         "reconnectAccount": "重新連線 {{email}}",
         "chooseAccounts": "選擇帳戶…",
-        "accounts": "帳戶"
+        "accounts": "帳戶",
+        "whoNoteOwner": "任何可以向 {{name}} 提問的人，都能讓它讀取和傳送 {{owner}} 的郵件、日曆和檔案。"
       },
       "copied": "已複製。請傳送給你的 Google 管理員。",
       "share": {
@@ -35878,6 +35879,11 @@
         "ask": "請讓 {{owner}} 登入一次 Microsoft。在此之前，{{name}} 無法在 Teams 中回答。",
         "unnamed": "這個 bot 的擁有者需要登入一次 Microsoft。在此之前，{{name}} 無法在 Teams 中回答。"
       }
+    },
+    "member": {
+      "askAdmin": "只有管理員可以執行此操作。請聯絡 {{names}}。",
+      "adminOnly": "只有管理員可以執行此操作。",
+      "teamPaused": "此代理程式所在的電腦目前無法核對你的團隊。恢復後，你就可以繼續使用它。"
     }
   },
   "plugins": {
