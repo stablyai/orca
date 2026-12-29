@@ -37277,6 +37277,7 @@
     "clearProject": "不关联项目",
     "startFrom": "基于",
     "whereSearch": "搜索工作区",
+    "recentPlaces": "最近",
     "namedPlace": "{{place}}“{{name}}”",
     "findSource": "搜索议题、PR 和分支",
     "findGroupSource": "搜索议题和 PR",
