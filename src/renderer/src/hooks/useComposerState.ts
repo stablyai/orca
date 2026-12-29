@@ -1,5 +1,7 @@
+import type { StartPageProjects } from '@/lib/workspace/creation/start-page-project-order'
 import type { RefObject } from 'react'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { ExecutionHostRegistryEntry } from '#shared/execution-host/execution-host-registry-entry'
 import type { QuickSubmitOptions } from './composer-state/submission/quick-creation-request'
 import { useComposerGroups } from './composer-state/use-composer-groups'
 import type { ComposerStateInput } from './composer-state/workspace-target/composer-target-store'
@@ -20,6 +22,7 @@ export type ComposerCardProps = ComposerCardSourceProps & ComposerCardActionProp
 
 export type UseComposerStateResult = {
   cardProps: ComposerCardProps
+  projectChips?: StartPageProjects
   composerRef: RefObject<HTMLDivElement | null>
   nameInputRef: RefObject<HTMLInputElement | null>
   submitQuick: (agent: TuiAgent | null, options?: QuickSubmitOptions) => Promise<void>
@@ -30,6 +33,11 @@ export type UseComposerStateResult = {
   /** Reads refs, so only from an effect or event. */
   readFilled: () => ComposerFilled
   hasStoppedForSetup: boolean
+  /** Every host this client knows, whichever project is selected. */
+  hosts: readonly ExecutionHostRegistryEntry[]
+  pendingProjectGroupId: string | null
+  awaitingProjectChoice: boolean
+  waitForProjectChoice: () => void
   selectAddedProjectGroup: (groupId: string) => boolean
   selectAddedProjectRepo: (repoId: string) => void
 }
@@ -39,6 +47,7 @@ export function useComposerState(options: ComposerStateInput): UseComposerStateR
   const { cardProps, createDisabled } = buildComposerCardProps(groups)
   return {
     cardProps,
+    projectChips: groups.composerTargetStore.projectChips,
     composerRef: groups.asyncComposerState.composerRef,
     nameInputRef: groups.asyncComposerState.nameInputRef,
     submitQuick: groups.quickSubmitAction.submitQuick,
@@ -51,6 +60,10 @@ export function useComposerState(options: ComposerStateInput): UseComposerStateR
     snapshotSource: composerSnapshotSource(groups),
     readFilled: () => readComposerFilled(groups),
     hasStoppedForSetup: groups.asyncComposerState.hasStoppedForSetup,
+    hosts: groups.composerTargetStore.hostOptions,
+    pendingProjectGroupId: groups.initialTargetState.pendingProjectGroupId,
+    awaitingProjectChoice: groups.initialTargetState.awaitingProjectChoice,
+    waitForProjectChoice: groups.initialTargetState.waitForProjectChoice,
     selectAddedProjectRepo: groups.branchStartPointActions.selectAddedProjectRepo,
     selectAddedProjectGroup: groups.projectTargetActions.selectAddedProjectGroup
   }

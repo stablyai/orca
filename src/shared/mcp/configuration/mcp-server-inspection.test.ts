@@ -57,4 +57,23 @@ describe('summarizeMcpServer', () => {
       NODE_ENV: 'production'
     })
   })
+
+  it('masks Google and Gemini API keys even under non-secret env key names', () => {
+    const googleKey = ['AIza', 'SyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q'].join('')
+    const summary = summarizeMcpServer('gemini-tools', {
+      command: 'npx',
+      env: {
+        GEMINI_KEY: googleKey,
+        MAPS_ENDPOINT: `https://maps.googleapis.com/maps/api/place?key=${googleKey}`,
+        GEMINI_MODEL: 'gemini-2.5-pro'
+      }
+    })
+
+    expect(summary.status).toBe('enabled')
+    expect(summary.env).toEqual({
+      GEMINI_KEY: '••••••••',
+      MAPS_ENDPOINT: '••••••••',
+      GEMINI_MODEL: 'gemini-2.5-pro'
+    })
+  })
 })

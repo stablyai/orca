@@ -39,6 +39,8 @@ export type PublishedPane = {
   terminalHandle?: string
   /** Rises on each pty bind, retire and rollback of the pane in this process (a same-id respawn too). */
   ptyGeneration?: number
+  /** `ptyId` when the pane brought it from another workspace. */
+  movedPtyId?: string
   title?: string
   /** Unsaved live terminal title; each view chooses its tab title from its focused pane. */
   liveTitle?: string
@@ -204,7 +206,7 @@ function publishTab(
       const leaf = workspace.leaves?.[leafId]
       return {
         leafId,
-        ...(leaf ? pickStoredFields(leaf, ['ptyId', 'ptyGeneration', 'title']) : {})
+        ...(leaf ? pickStoredFields(leaf, ['ptyId', 'ptyGeneration', 'movedPtyId', 'title']) : {})
       }
     })
     published.terminal = {
