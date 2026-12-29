@@ -105,20 +105,24 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
 })
 
 describe('buildBotSidebarTree folding finished workers', () => {
-  const ids = ['finished', 'crashed', 'failed', 'waiting', 'parent', 'unknown']
+  const ids = ['finished', 'crashed', 'failed', 'untitled', 'waiting', 'parent', 'unknown']
   const outcome = (settled: boolean, failed = false) => ({ settled, failed })
   const outcomes = {
     finished: outcome(true),
     crashed: outcome(false),
     failed: outcome(true, true),
+    untitled: outcome(true),
     waiting: outcome(false),
     parent: outcome(true),
     nested: outcome(false)
   }
   const workspaceTasks = botWorkspaceTasks(
-    Object.entries(outcomes).map(([id, state]) => ({
+    [
+      ...Object.entries(outcomes).map(([id, state]) => ({ id, at: 1, title: id, ...state })),
+      { id: 'untitled', at: 2, ...outcome(true, true) }
+    ].map((dispatch) => ({
       chatId: 'home',
-      dispatch: { id, chatId: 'home', at: 1, worktreeId: id, title: id, ...state }
+      dispatch: { ...dispatch, chatId: 'home', worktreeId: dispatch.id }
     }))
   )
 
@@ -139,7 +143,7 @@ describe('buildBotSidebarTree folding finished workers', () => {
 
   it('folds a single finished worker, never a crashed, failed, waiting or unknown one', () => {
     expect(linesAt(0)).toEqual({
-      lines: ['crashed', 'failed', 'parent', 'unknown', 'waiting'],
+      lines: ['crashed', 'failed', 'parent', 'unknown', 'untitled', 'waiting'],
       paging: { count: 1, olderHost: false }
     })
     expect(linesAt(1)).toEqual({ lines: ids.toSorted(), paging: null })
@@ -149,7 +153,7 @@ describe('buildBotSidebarTree folding finished workers', () => {
     const older = Object.fromEntries(ids.map((id) => [id, { title: id }]))
     expect(linesAt(0, older)).toEqual({
       lines: ['crashed', 'finished', 'waiting'],
-      paging: { count: 3, olderHost: true }
+      paging: { count: 4, olderHost: true }
     })
   })
 })

@@ -161,7 +161,7 @@ export type HostBotWorkerBranch = {
   isPinned: boolean
   lines: WorkspaceListItem[]
   /** Its lines' workspaces, `local` meaning the bot's own host, as its chat tree names them. */
-  workspaces: { id: string; hostId?: ExecutionHostId }[]
+  workspaces: { id: string; hostId?: ExecutionHostId; isPinned: boolean }[]
 }
 
 /** A bot's worker lines under its row, each worker followed by its own children. */
@@ -271,6 +271,7 @@ export function hostBotWorkerLines(args: {
           lines: lines.map(place),
           workspaces: lines.map(({ row }) => ({
             id: row.worktreeId,
+            isPinned: row.isPinned,
             ...(hostOf(row) === hostOf(args.homeRow) ? {} : { hostId: hostOf(row) })
           }))
         }

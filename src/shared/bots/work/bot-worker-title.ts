@@ -29,7 +29,8 @@ export function botWorkspaceTasks(
     }
     const host = botDispatchHost(dispatch)
     const key = botWorkspaceHostKey(host, worktreeId)
-    if (!dispatch.settled) {
+    // An untitled failure can't be the newest below, so it counts here.
+    if (!dispatch.settled || (dispatch.failed && !title)) {
       open.add(key)
     }
     if (!title) {

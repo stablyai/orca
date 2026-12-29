@@ -98,7 +98,7 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     lineLive?: BotLineLive
     workspaceTasks?: BotChatTreeRead['workspaceTasks']
     /** The line and every workspace nested under it: one not finished keeps the line. */
-    branchOf: (line: T) => readonly Pick<Worktree, 'id' | 'hostId'>[]
+    branchOf: (line: T) => readonly (Pick<Worktree, 'id' | 'hostId'> & { isPinned?: boolean })[]
   } & ({ activeLineId: string | null } | { activeLine: T | undefined })
 ): BotSidebarTree<T> {
   const lineLive = input.lineLive ?? EMPTY_LINE_LIVE
@@ -135,10 +135,9 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   const olderHost = tasks.every((task) => task.finished === undefined)
   const isFinished = (line: T): boolean =>
     !isActiveLine(line) &&
-    !line.isPinned &&
     input
       .branchOf(line)
-      .every((row) => !liveIds.has(row.id) && (olderHost || taskOf(row)?.finished))
+      .every((row) => !row.isPinned && !liveIds.has(row.id) && (olderHost || taskOf(row)?.finished))
   const chats = groups.map(({ chat, workspaces }): BotSidebarChatView<T> => {
     const foldable = workspaces.length > 0
     const open = foldable && input.foldOf(chat.chatId) === 'open'
