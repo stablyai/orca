@@ -24,7 +24,7 @@ import { sendGuestCdpCommand } from '../debugger/guest-cdp-command'
 import {
   answerBrowserJavaScriptDialog,
   getBrowserJavaScriptDialog,
-  onBrowserJavaScriptDialogOpened
+  watchBrowserJavaScriptDialogs
 } from '../../guest-lifecycle/prompts/browser-javascript-dialogs'
 import { waitForBrowserGuestLoad } from '../../guest-lifecycle/browser-guest-load'
 import { guestLoads } from '../../guest-lifecycle/browser-page-attach'
@@ -262,9 +262,17 @@ export async function startBrowserScreencast(
 
   dbg.on('message', handleMessage as never)
   // The owner names the asking frame and turns away a second frame's dialog before viewers see it.
-  const stopWatchingDialogs = onBrowserJavaScriptDialogOpened(webContents.id, (dialog) => {
-    if (!isClosed() && !isStopping()) {
-      options.onEvent?.(browserScreencastDialogEvent(dialog))
+  const stopWatchingDialogs = watchBrowserJavaScriptDialogs(webContents.id, {
+    opened: (dialog) => {
+      if (!isInactive()) {
+        options.onEvent?.(browserScreencastDialogEvent(dialog))
+      }
+    },
+    // CDP reports no close for a prompt(), which Chromium never opened.
+    closed: () => {
+      if (!isInactive()) {
+        options.onEvent?.({ type: 'dialogClosed' })
+      }
     }
   })
   dbg.on('detach', handleDetach as never)

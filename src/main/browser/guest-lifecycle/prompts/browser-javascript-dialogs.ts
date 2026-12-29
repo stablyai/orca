@@ -26,11 +26,25 @@ type OpenDialog = {
   callback: RunDialogCallback
 }
 
+type BrowserJavaScriptDialogWatcher = {
+  opened: (dialog: BrowserJavaScriptDialogPrompt) => void
+  closed?: () => void
+}
+
 const openDialogs = new Map<number, OpenDialog>()
-const openedListeners = new Map<number, Set<(dialog: BrowserJavaScriptDialogPrompt) => void>>()
+const dialogWatchers = new Map<number, Set<BrowserJavaScriptDialogWatcher>>()
 
 export function getBrowserJavaScriptDialog(guestId: number): BrowserJavaScriptDialogPrompt | null {
   return openDialogs.get(guestId)?.dialog ?? null
+}
+
+/** Before the page hears back: it may open its next dialog as soon as it does. */
+function releaseDialog({ guest }: OpenDialog, guestId: number): void {
+  openDialogs.delete(guestId)
+  closeBrowserPagePrompts(guest, 'javascript-dialog')
+  for (const watcher of dialogWatchers.get(guestId) ?? []) {
+    watcher.closed?.()
+  }
 }
 
 /** False when the page has no dialog open. */
@@ -42,28 +56,34 @@ export function answerBrowserJavaScriptDialog(
   if (!open) {
     return false
   }
-  openDialogs.delete(guestId)
-  closeBrowserPagePrompts(open.guest, 'javascript-dialog')
+  releaseDialog(open, guestId)
   open.callback(answer.accept, answer.accept ? answer.promptText : '')
   return true
 }
 
-export function onBrowserJavaScriptDialogOpened(
+export function watchBrowserJavaScriptDialogs(
   guestId: number,
-  listener: (dialog: BrowserJavaScriptDialogPrompt) => void
+  watcher: BrowserJavaScriptDialogWatcher
 ): () => void {
-  let listeners = openedListeners.get(guestId)
-  if (!listeners) {
-    listeners = new Set()
-    openedListeners.set(guestId, listeners)
+  let watchers = dialogWatchers.get(guestId)
+  if (!watchers) {
+    watchers = new Set()
+    dialogWatchers.set(guestId, watchers)
   }
-  listeners.add(listener)
+  watchers.add(watcher)
   return () => {
-    listeners.delete(listener)
-    if (listeners.size === 0 && openedListeners.get(guestId) === listeners) {
-      openedListeners.delete(guestId)
+    watchers.delete(watcher)
+    if (watchers.size === 0 && dialogWatchers.get(guestId) === watchers) {
+      dialogWatchers.delete(guestId)
     }
   }
+}
+
+export function onBrowserJavaScriptDialogOpened(
+  guestId: number,
+  opened: BrowserJavaScriptDialogWatcher['opened']
+): () => void {
+  return watchBrowserJavaScriptDialogs(guestId, { opened })
 }
 
 function parseAnswer(value: unknown): BrowserJavaScriptDialogAnswer | undefined {
@@ -99,8 +119,7 @@ export function installBrowserJavaScriptDialogs(
     if (!open) {
       return
     }
-    openDialogs.delete(guestId)
-    closeBrowserPagePrompts(guest, 'javascript-dialog')
+    releaseDialog(open, guestId)
     // Chromium has let go of its own dialogs, but a page in prompt() stays blocked until this reply.
     if (open.dialog.type === 'prompt') {
       open.callback(false, '')
@@ -138,14 +157,15 @@ export function installBrowserJavaScriptDialogs(
       }
     })
     flushStreamedBrowserClipboardCaptureOnDialog(guestId)
-    for (const listener of openedListeners.get(guestId) ?? []) {
-      listener(dialog)
+    for (const watcher of dialogWatchers.get(guestId) ?? []) {
+      watcher.opened(dialog)
     }
   }
 
   events.on('-run-dialog', onRunDialog)
   events.on('-cancel-dialogs', forget)
-  // As Chromium does for its own dialogs, which don't include a prompt: a new page ends the question of the old one.
+  // As Chromium does for its own dialogs, which don't include a prompt: a crash or a new page ends the old question.
+  guest.on('render-process-gone', forget)
   events.on('-ready-to-commit-navigation', ({ isMainFrame }: { isMainFrame: boolean }) => {
     if (isMainFrame) {
       forget()
