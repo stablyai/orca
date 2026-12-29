@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -650,6 +650,28 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     expect(await readFile(path.join(repo, 'app.txt'), 'utf8')).toBe('v1\n')
     expect(await readFile(path.join(nested, 'app.txt'), 'utf8')).toBe('feature-edit\n')
     expect(await readFile(path.join(nested, 'draft.txt'), 'utf8')).toBe('feature-draft\n')
+  })
+
+  it('keeps the only copy of an uncommitted draft after a case-only folder rename', async () => {
+    isolateProcessGitConfig()
+    const repo = await createTempRepo()
+    await git(repo, ['config', 'core.ignorecase', 'false'])
+    const original = path.join(repo, 'état')
+    const renamed = path.join(repo, 'État')
+    await mkdir(original)
+    await writeFile(path.join(original, 'draft.md'), 'uncommitted')
+    const ref = 'refs/orca/checkpoints/s1/case-rename'
+    await captureGitCheckpoint({ cwd: repo }, ref)
+
+    await rename(original, renamed)
+    await writeFile(path.join(renamed, 'new.md'), 'agent')
+    const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'case-rename')
+    expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup, capturedAtMs: 0 })).toBe(true)
+    await backup.cleanup()
+
+    expect(await readFile(path.join(original, 'draft.md'), 'utf8')).toBe('uncommitted')
+    expect(await pathExists(path.join(renamed, 'new.md'))).toBe(false)
+    expect((await readdir(repo)).filter((name) => name !== '.git')).toHaveLength(1)
   })
 
   it("keeps the untracked cache in a dirty submodule's index", async () => {

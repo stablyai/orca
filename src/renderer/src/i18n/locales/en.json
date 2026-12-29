@@ -25515,7 +25515,12 @@
       },
       "workerDock": {
         "commandOutputPending": "No output yet.",
+        "commandUnavailable": "Command unavailable",
         "copyCommand": "Copy command",
+        "copyFailed": "Couldn't copy",
+        "loadingCommand": "Loading command",
+        "output": "Output",
+        "preview": "Preview",
         "notNow": "Not now",
         "retry": "Retry",
         "dismiss": "Dismiss",
@@ -29468,6 +29473,9 @@
     }
   },
   "updates": {
+    "ready": {
+      "cliBusy": "Waiting for local agent CLI update to finish"
+    },
     "releaseNotReady": {
       "title": "No update yet"
     },
@@ -36882,8 +36890,7 @@
     "orcaFail": "Orca failed",
     "prep": "Preparing…",
     "ready": "Orca ready",
-    "readyTitle": "Orca v{{v}} ready",
-    "restart": "Restart"
+    "readyTitle": "Orca v{{v}} ready"
   },
   "agentOptions": {
     "modelDescription": {
