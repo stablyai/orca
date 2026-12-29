@@ -2793,10 +2793,13 @@
       "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
       "retry": "Réessayer",
       "unlinkTitle": "Dissocier {{name}} sur {{service}} ?",
+      "unlinkNoteTeams": "Les bots partagés avec vous ne sauront plus que c’est vous là-bas, et vos propres bots n’y répondront plus tant que vous ne vous reconnecterez pas à Microsoft.",
       "unlinkNoteWorkspace": "Les bots partagés avec vous ne vous reconnaîtront plus dans cet espace de travail.",
       "unlinkNote": "Les bots partagés avec vous ne vous reconnaîtront plus sur {{service}}.",
       "slackOff": "L’association avec Slack n’est pas encore disponible.",
-      "unlinkTitleIn": "Dissocier {{name}} dans {{workspace}} ?"
+      "unlinkTitleIn": "Dissocier {{name}} dans {{workspace}} ?",
+      "linkedOn": "Associé le {{date}}",
+      "unlinkTitleService": "Dissocier {{service}} ?"
     },
     "deleteAccount": {
       "groupTitle": "Compte Orca",
@@ -31181,6 +31184,8 @@
     "contactBot": "Bot",
     "reasoning": "Raisonnement",
     "openInTerminal": "Ouvrir dans le terminal",
+    "commandNotRunnable": "Commande impossible à exécuter",
+    "otherAgents": "Autres agents",
     "terminalIgnoresModel": "{{agent}} utilise son propre modèle dans le terminal. Votre choix s’applique aux chats.",
     "bots": "Bots",
     "models": "Modèles",

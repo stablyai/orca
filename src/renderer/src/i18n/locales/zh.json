@@ -2085,10 +2085,13 @@
       "unreachable": "无法连接到 Orca Cloud。请检查网络连接后重试。",
       "retry": "重试",
       "unlinkTitle": "要解除与 {{service}} 账户 {{name}} 的关联吗？",
+      "unlinkNoteTeams": "与你共享的机器人在那里将无法识别你，你自己的机器人也会停止在那里回复，直到你重新登录 Microsoft。",
       "unlinkNoteWorkspace": "在该工作区中，共享给你的 bots 将无法识别你的身份。",
       "unlinkNote": "在 {{service}} 上，共享给你的 bots 将无法识别你的身份。",
       "slackOff": "暂不支持关联 Slack。",
-      "unlinkTitleIn": "要解除与 {{workspace}} 中的账户 {{name}} 的关联吗？"
+      "unlinkTitleIn": "要解除与 {{workspace}} 中的账户 {{name}} 的关联吗？",
+      "linkedOn": "于 {{date}} 关联",
+      "unlinkTitleService": "要解除与 {{service}} 的关联吗？"
     },
     "deleteAccount": {
       "groupTitle": "Orca 账户",
@@ -30503,6 +30506,8 @@
     "contactBot": "Bot",
     "reasoning": "推理",
     "openInTerminal": "在终端中打开",
+    "commandNotRunnable": "无法运行命令",
+    "otherAgents": "其他智能体",
     "terminalIgnoresModel": "{{agent}} 在终端中使用自己的模型。你的选择仅适用于聊天。",
     "bots": "Bots",
     "models": "模型",
