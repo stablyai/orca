@@ -206,7 +206,10 @@ export function MobileTasksItemDetailContent({
     (actionItem.provider === 'gitlab' && actionItem.source.type === 'mr')
   // An issue's comments share the description's read, so an empty list beside an unread one is unconfirmed.
   const discussionUnread =
-    !isPullRequest && detailPayload.provider === 'github' && detailPayload.bodyUnavailable === true
+    (!isPullRequest &&
+      detailPayload.provider === 'github' &&
+      detailPayload.bodyUnavailable === true) ||
+    (detailPayload.provider === 'jira' && detailPayload.commentsLoaded === false)
   const facts = factRows(detailPayload, isPullRequest, openSubpage, t, colors)
   return (
     <>
@@ -243,12 +246,7 @@ export function MobileTasksItemDetailContent({
         {detailPayload.comments.length === 0 ? (
           discussionUnread ? null : (
             <Text style={legacyStyles.detailMuted}>
-              {detailPayload.provider === 'jira' && detailPayload.commentsLoaded === false
-                ? t(
-                    'pullRequest.commentsSection.commentsLoadFailedRetry',
-                    'Could not load comments.'
-                  )
-                : discussionSummary(t, detailPayload.comments.length)}
+              {discussionSummary(t, detailPayload.comments.length)}
             </Text>
           )
         ) : (
