@@ -117,6 +117,7 @@ export const AutomationCreate = lazyZodSchema(() =>
       prompt: requiredString('Missing automation prompt'),
       precheck: AutomationPrecheck,
       agentId: AutomationAgentId,
+      providers: z.array(AutomationAgentId).min(1).optional(),
       extraAgentArgs: ExtraAgentArgs,
       launchSetupPatch: AutomationLaunchSetupPatch.optional(),
       runContext: WorkspaceRunContext,
@@ -154,6 +155,13 @@ export const AutomationCreate = lazyZodSchema(() =>
           message: `Custom ACP agent "${value.agentId}" is only supported on bot automations.`
         })
       }
+      if (value.providers && new Set(value.providers).size !== value.providers.length) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['providers'],
+          message: 'Automation providers must be unique'
+        })
+      }
     })
 )
 
@@ -164,6 +172,7 @@ export const AutomationUpdateFields = lazyZodSchema(() =>
       prompt: OptionalString,
       precheck: AutomationPrecheck,
       agentId: AutomationAgentId.optional(),
+      providers: z.array(AutomationAgentId).min(1).optional(),
       extraAgentArgs: ExtraAgentArgs,
       launchSetupPatch: AutomationLaunchSetupPatch.optional(),
       runContext: WorkspaceRunContext,
@@ -186,7 +195,16 @@ export const AutomationUpdateFields = lazyZodSchema(() =>
       enabled: OptionalBoolean,
       missedRunGraceMinutes: OptionalPositiveInt
     })
-    .superRefine(refuseUnknownNamedZone)
+    .superRefine((value, ctx) => {
+      refuseUnknownNamedZone(value, ctx)
+      if (value.providers && new Set(value.providers).size !== value.providers.length) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['providers'],
+          message: 'Automation providers must be unique'
+        })
+      }
+    })
 )
 
 export const AutomationUpdate = lazyZodSchema(() =>

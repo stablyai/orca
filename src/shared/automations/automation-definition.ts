@@ -52,6 +52,8 @@ export type Automation = {
   /** Hosts before v1.4.36 omit it. */
   precheck?: AutomationPrecheck | null
   agentId: TuiAgent | BotAgent
+  /** Optional project-provider list; absent means the legacy single agentId. */
+  providers?: TuiAgent[]
   surface?: 'chat' | 'terminal'
   launchSetup?: AutomationLaunchSetup
   launchPreferences?: AutomationLaunchPreferences
@@ -117,6 +119,7 @@ export type AutomationCreateInput = {
   prompt: string
   precheck?: AutomationPrecheck | null
   agentId: TuiAgent | BotAgent
+  providers?: TuiAgent[]
   launchSetupPatch?: AutomationLaunchSetupPatch
   /** Empty or whitespace means no extras. */
   extraAgentArgs?: string
@@ -150,6 +153,7 @@ export type AutomationUpdateInput = { launchSetupPatch?: AutomationLaunchSetupPa
     | 'prompt'
     | 'precheck'
     | 'agentId'
+    | 'providers'
     | 'extraAgentArgs'
     | 'runContext'
     | 'sourceContext'
@@ -172,3 +176,9 @@ export type AutomationUpdateInput = { launchSetupPatch?: AutomationLaunchSetupPa
     | 'createdBy'
   >
 >
+
+export function automationProviders(
+  automation: Pick<Automation, 'agentId' | 'providers'>
+): TuiAgent[] {
+  return automation.providers?.length ? automation.providers : [automation.agentId as TuiAgent]
+}

@@ -98,7 +98,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'orca automations create --name "Stall investigator" --bot ranger --trigger "*/30 * * * *" --agent codex --model gpt-6.1-terra --effort high --results-to channel:C0123ABCD --prompt "Investigate stalls"',
       'orca automations create --name "Deploy pings" --bot ranger --prompt "Answer the deploy question" --on "slack.mentioned in=C0123ABCD contains=deploy"'
     ],
-    repeatableFlags: ['on'],
+    repeatableFlags: ['on', 'provider'],
     preserveMissingValueFlags: ['trigger', 'schedule']
   },
   {

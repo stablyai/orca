@@ -119,6 +119,7 @@ export function createAutomation(
     prompt: input.prompt,
     precheck: normalizeAutomationPrecheck(input.precheck),
     agentId: input.agentId,
+    ...(input.providers ? { providers: input.providers } : {}),
     ...(setup.surface ? { surface: setup.surface } : {}),
     ...(setup.launchPreferences !== undefined
       ? { launchPreferences: setup.launchPreferences }

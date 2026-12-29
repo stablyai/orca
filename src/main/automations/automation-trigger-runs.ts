@@ -1,5 +1,5 @@
 import type { StorePartsPick } from '../persistence/loading-store/store-parts'
-import type { Automation } from '../../shared/automations/automation-definition'
+import { automationProviders, type Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { runHasEvent, type AutomationRunEvent } from '../../shared/automation-event-triggers'
 import type { Store } from '../persistence/loading-store/store'
@@ -88,17 +88,32 @@ export async function runScheduledOccurrence(
 
   // Fold recurring refusals before creating rows so they do not evict real run history.
   const target = ctx.resolveTarget(automation)
-  const refusal = await ctx.describeRefusal(target, automation, 'scheduled')
-  // Once WSL owns the schedule, avoid churning skips on the retained local copy.
-  if (refusal?.errorCode === 'wslMoveOwnedByHost') {
+  const providers = automationProviders(automation)
+  if (providers.length === 1) {
+    const refusal = await ctx.describeRefusal(target, automation, 'scheduled')
+    if (refusal?.errorCode === 'wslMoveOwnedByHost') {
+      await ctx.runs.advanceNextRun(automation.id, now)
+      return
+    }
+    if (refusal && (await ctx.runs.repeatSkip(automation.id, refusal.error, scheduledFor))) {
+      await ctx.runs.advanceNextRun(automation.id, now)
+      return
+    }
+  }
+  const runnable: Automation[] = []
+  if (providers.length === 1) {
+    runnable.push(automation)
+  } else {
+    for (const provider of providers) {
+      const providerAutomation = { ...automation, agentId: provider }
+      const refusal = await ctx.describeRefusal(target, providerAutomation, 'scheduled')
+      if (!refusal) runnable.push(providerAutomation)
+    }
+  }
+  if (runnable.length === 0) {
     await ctx.runs.advanceNextRun(automation.id, now)
     return
   }
-  if (refusal && (await ctx.runs.repeatSkip(automation.id, refusal.error, scheduledFor))) {
-    await ctx.runs.advanceNextRun(automation.id, now)
-    return
-  }
-
   // At most one scheduled run waits behind one still starting; later slots fold into one skip.
   if (scheduledRunQueued(ctx.store, automation.id, scheduledFor)) {
     await recordQueuedSkip(ctx.runs, automation, scheduledFor)
@@ -106,8 +121,14 @@ export async function runScheduledOccurrence(
     return
   }
 
-  const run = await ctx.runs.createRun(automation, scheduledFor)
-  ctx.launch(automation, run, target, () => ctx.runs.advanceNextRun(automation.id, now))
+  let remaining = runnable.length
+  for (const providerAutomation of runnable) {
+    const run = await ctx.runs.createRun(providerAutomation, scheduledFor)
+    ctx.launch(providerAutomation, run, target, async () => {
+      remaining -= 1
+      if (remaining === 0) await ctx.runs.advanceNextRun(automation.id, now)
+    })
+  }
 }
 
 /** Retries an occurrence whose agent failed to start, while it is still the latest and within Grace. */

@@ -123,6 +123,7 @@ export function createAutomationRun(
   const existing = (operations.state.automationRuns ?? []).find(
     (run) =>
       run.automationId === automation.id &&
+      (run.provider ?? automation.agentId) === automation.agentId &&
       run.trigger === trigger &&
       (rerun
         ? run.rerun?.originalRunId === rerun.originalRunId &&
@@ -144,6 +145,7 @@ export function createAutomationRun(
   const run: AutomationRun = {
     id,
     automationId: automation.id,
+    ...(typeof automation.agentId === 'string' ? { provider: automation.agentId } : {}),
     runNumber,
     runContext: automation.runContext ?? null,
     sourceContext: automation.sourceContext ?? null,

@@ -2,6 +2,7 @@ import type { SetupTrustMismatch } from '../../worktree/create-types'
 import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/task-source-context'
 import type { AutomationRunEvent } from '../../automation-event-triggers'
 import type { AutomationTriggeredBy } from '../../bots/access/bot-acts-for'
+import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { AUTOMATION_RUN_FAILURE_COPY } from './automation-run-failure-copy'
 
 export type AutomationRunStatus =
@@ -147,6 +148,8 @@ export type AutomationRunStarter = {
 export type AutomationRun = {
   id: string
   automationId: string
+  /** Provider used by this run when one schedule targets multiple providers. */
+  provider?: TuiAgent
   runContext?: WorkspaceRunContext | null
   sourceContext?: TaskSourceContext | null
   title: string

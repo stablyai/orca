@@ -14,7 +14,8 @@ import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
   getPresentStringFlag,
-  getRequiredStringFlag
+  getRequiredStringFlag,
+  getRepeatedStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
@@ -78,6 +79,23 @@ export function getProviderFlag(flags: Map<string, string | boolean>): TuiAgent 
     throw new RuntimeClientError('invalid_argument', `Unknown provider: ${provider}`)
   }
   return provider
+}
+
+export function getProviderFlags(flags: Map<string, string | boolean>): TuiAgent[] {
+  const raw = getRepeatedStringFlag(flags, 'provider').flatMap((value) => value.split(','))
+  const providers = raw.map((provider) => provider.trim()).filter(Boolean)
+  if (providers.length === 0) {
+    throw new RuntimeClientError('invalid_argument', 'Missing required --provider')
+  }
+  if (new Set(providers).size !== providers.length) {
+    throw new RuntimeClientError('invalid_argument', '--provider values must be unique')
+  }
+  for (const provider of providers) {
+    if (!isTuiAgent(provider)) {
+      throw new RuntimeClientError('invalid_argument', `Unknown provider: ${provider}`)
+    }
+  }
+  return providers as TuiAgent[]
 }
 
 export function getOptionalProviderFlag(
