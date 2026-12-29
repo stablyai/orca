@@ -17,6 +17,8 @@ import {
   confirmReversals,
   shareReversal,
   recordFolderClick,
+  rememberSavedFolds,
+  type FoldCommit,
   settledFolderClicks,
   settleFolderClicks,
   recentCompletions
@@ -111,6 +113,13 @@ function publish(restarting = false, settled: Finished[] = []): boolean {
   }
 }
 
+export function retainBotFolderFolds(commit: FoldCommit): void {
+  const settled = rememberSavedFolds(sent, commit)
+  if (settled.length) {
+    publish(false, settled)
+  }
+}
+
 export function shareBotFolderFolds(
   folders: readonly BotFolder[],
   toggles: ReadonlyMap<string, { folded: boolean; clickedAt?: number }>,
@@ -138,19 +147,7 @@ export function shareBotFolderFolds(
       })
     }
   }
-  const settled: Finished[] = []
-  for (const entry of sent) {
-    const finished = settleFolderClicks(entry, toggles)
-    if (finished.length) {
-      settled.push({
-        transfer: entry.transfer,
-        finished,
-        settled: entry.settled,
-        branches: entry.branches,
-        pending: [...(entry.manual ?? []), ...(entry.handoff?.choices.map(({ id }) => id) ?? [])]
-      })
-    }
-  }
+  const settled = settleFolderClicks(sent, toggles)
   live = choices.length ? { members: botFolderMembers(folders), choices } : undefined
   if (publish(false, settled)) {
     confirmReversals(choices, toggles)

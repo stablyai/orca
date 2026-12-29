@@ -14,6 +14,7 @@ import {
 } from './bot-folder-clicks'
 import {
   receivingBotFolderOrigins,
+  retainBotFolderFolds,
   shareBotFolderFolds,
   stopReceivingBotFolds,
   withdrawBotFolderHandoff
@@ -222,13 +223,17 @@ export function saveFolders(
     if (edited === before) {
       return false
     }
-    const next = withFoldHistory(raw, before, edited, foldedAt)
+    const committedAt = performance.timeOrigin + performance.now()
+    const next = withFoldHistory(raw, before, edited, foldedAt, committedAt)
     if (next.folders.length || next.loose.length) {
       localStorage.setItem(key, JSON.stringify(next))
     } else {
       localStorage.removeItem(key)
     }
     onWrite?.()
+    if (foldedAt === undefined && next.recentFolds?.length) {
+      retainBotFolderFolds({ folders: next.folders, history: next.recentFolds, committedAt })
+    }
     notifyBotFolders(raw)
     return true
   }
@@ -446,22 +451,19 @@ export function unfoldBotFolder(
     return opensPins
   }
   let invalidated = false
-  void saveFolders(
-    (layout) => {
-      const path = displayedFolderPath(layout.folders, entryId)
-      if (
-        !current() ||
-        path.length !== original.length ||
-        path.some(({ id }, index) => id !== original[index]?.id)
-      ) {
-        invalidated = true
-        expectedFolder?.onFailure()
-        return layout
-      }
-      return unfoldBotFolders(layout, path)
-    },
-    { foldedAt: performance.timeOrigin + performance.now() }
-  ).then((saved) => {
+  void saveFolders((layout) => {
+    const path = displayedFolderPath(layout.folders, entryId)
+    if (
+      !current() ||
+      path.length !== original.length ||
+      path.some(({ id }, index) => id !== original[index]?.id)
+    ) {
+      invalidated = true
+      expectedFolder?.onFailure()
+      return layout
+    }
+    return unfoldBotFolders(layout, path)
+  }).then((saved) => {
     if (
       !saved &&
       !invalidated &&
