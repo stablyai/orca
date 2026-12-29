@@ -108,7 +108,7 @@ export function initializeNotchAgentStatus(): void {
     source: {
       getStatusSnapshot: () => {
         const runtime = state.core.runtime
-        const name = runtime?.orchestrationSenderNames.agentRowNamer()
+        const name = runtime?.parts.mail.orchestrationSenderNames.agentRowNamer()
         const local = agentHookServer.getStatusSnapshot().map((row) => ({
           ...row,
           title:
@@ -117,7 +117,7 @@ export function initializeNotchAgentStatus(): void {
               worktreeId: row.worktreeId,
               tabId: row.tabId ?? parsePaneKey(row.paneKey)?.tabId,
               ptyId: row.terminalHandle
-                ? (runtime?.getTerminalPtyIdForHandle(row.terminalHandle) ?? undefined)
+                ? (runtime?.parts.records.getTerminalPtyIdForHandle(row.terminalHandle) ?? undefined)
                 : undefined,
               agentType: row.agentType ?? null,
               providerSessionId: row.providerSession?.id

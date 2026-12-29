@@ -1,4 +1,13 @@
-import { existsSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { getConflictResolutions } from '#shared/source-control/listing/source-control-entry-actions'
@@ -53,6 +62,30 @@ describe('resolveConflict on a real merge conflict', () => {
       expect(git('ls-files', '--unmerged', '--', path)).toBe('')
       expect(git('ls-files', '--stage', '--', path) !== '').toBe(kept)
       expect(existsSync(join(repoPath, path))).toBe(kept)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'keep_deletion leaves the moved copy when a symlink replaced the folder',
+    async () => {
+      const { repoPath, git, write } = createConflictingRebaseRepo(tempPaths)
+      for (const branch of ['main', 'feature']) {
+        git('checkout', '--quiet', branch)
+        mkdirSync(join(repoPath, 'skills'), { recursive: true })
+        write('skills/review.md', `${branch}\n`)
+        git('add', 'skills')
+        git('commit', '--quiet', '-m', `${branch} skill`)
+      }
+      expect(() => git('merge', 'main')).toThrow()
+      renameSync(join(repoPath, 'skills'), join(repoPath, 'shared'))
+      symlinkSync('shared', join(repoPath, 'skills'))
+      write('shared/review.md', 'merged by hand\n')
+
+      await resolveConflict(repoPath, 'skills/review.md', 'keep_deletion')
+
+      expect(git('ls-files', '--stage', '--', 'skills/review.md')).toBe('')
+      expect(existsSync(join(repoPath, 'shared/review.md'))).toBe(true)
+      expect(readFileSync(join(repoPath, 'shared/review.md'), 'utf8')).toBe('merged by hand\n')
     }
   )
 

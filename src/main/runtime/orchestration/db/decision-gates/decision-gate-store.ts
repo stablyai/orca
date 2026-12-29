@@ -97,12 +97,15 @@ export class DecisionGateStore extends OrchestrationStore {
           )
           .run(id, runId, gate.taskId, gate.question, optionsJson)
         this.orchestration.dispatchCompletion.completeActiveDispatchesForTask(gate.taskId)
-        transitionLifecycleWithDb(this.db, {
-          entity: 'task',
-          id: gate.taskId,
-          from: task.status,
-          to: 'blocked'
-        })
+        // Finished work stays finished: blocking it would let the answer reopen it.
+        if (task.status !== 'completed') {
+          transitionLifecycleWithDb(this.db, {
+            entity: 'task',
+            id: gate.taskId,
+            from: task.status,
+            to: 'blocked'
+          })
+        }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DECISION_GATE_COLUMN_LIST names every DecisionGateRow column.
         const created = this.db
           .prepare(`SELECT ${DECISION_GATE_COLUMN_LIST} FROM decision_gates WHERE id = ?`)

@@ -1,11 +1,13 @@
 import {
   isSshReconnectOwnedTerminalError,
   shouldOfferDaemonRestart,
+  isUnansweringDaemonError,
   isExplainedTerminalError,
   isRemoteTerminalClosedError,
   isPaneOwnerRecoveryError,
   isPaneOwnerUnaskedDaemonError,
   isFolderWorkspacePathOnlyError,
+  isHostIdleStoppedText,
   humanizeTerminalError
 } from './terminal-error-display'
 import { useEffect, useState } from 'react'
@@ -66,11 +68,14 @@ export function TerminalErrorToast({
     isSshSignInRequiredTerminalError(error) ||
     isSshReconnectOwnedTerminalError(error)
   // A host waiting on the user's Connect is a host state too: no issue link, and Connect fixes it.
-  const hostState = sshState || onConnectHost !== undefined
+  const hostState = sshState || onConnectHost !== undefined || isHostIdleStoppedText(error)
   // Why: the client's OS and shell describe neither the host nor its shell, and the renderer knows neither.
   const showClientEnvironment = paneOnClient && !hostState
   const paneOwnerUnverified = isPaneOwnerRecoveryError(error)
-  const showDaemonRestart = !hostState && onRestartDaemon && shouldOfferDaemonRestart(error)
+  const showDaemonRestart =
+    !hostState &&
+    onRestartDaemon &&
+    (shouldOfferDaemonRestart(error) || (paneOnClient && isUnansweringDaemonError(error)))
   // Restart cannot recover a session after its owning daemon exits.
   const showIssueLink =
     !hostState &&

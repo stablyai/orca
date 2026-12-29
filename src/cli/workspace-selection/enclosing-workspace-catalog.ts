@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { createCwdContainment, isOnCallerFilesystem } from './caller-cwd-containment'
 import { getCallerExecutionHostId } from './caller-host-worktree-selection'
 import { resolveQualifiedFolderWorkspaceResult } from '../../shared/folder-workspaces/folder-workspace-execution-host'
@@ -5,14 +6,13 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { CatalogRow } from './workspace-catalog-row'
 import type { RuntimeClient } from '../runtime/client'
-import { RuntimeClientError } from '../runtime/connection/types'
 
 /** An older Orca without the folder catalog keeps its repo-backed rows; any other failure is real. */
 async function readOptional<TResult>(read: Promise<TResult>): Promise<TResult | undefined> {
   try {
     return await read
   } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_61)) {
       return undefined
     }
     throw error

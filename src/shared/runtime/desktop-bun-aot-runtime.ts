@@ -96,7 +96,8 @@ export function resolveStagedHelperBunAotRuntimePath(helper: BunAotStagedHelper)
 
 export const DAEMON_JIT_HELPERS: Partial<Record<NodeJS.Platform, BunAotStagedHelper>> = {
   linux: 'linux-daemon-v4',
-  darwin: 'macos-daemon-v4',
+  // Falling back to Node is slow on Intel, so it ramps apart.
+  darwin: process.arch === 'x64' ? 'macos-daemon-v5-x64' : 'macos-daemon-v5',
   win32: 'windows-daemon-v4'
 }
 

@@ -77,9 +77,10 @@ function oldestKeptRow(buffer: string, lastRow: number): number {
 async function restoreAtWidth(
   input: string,
   cols: number,
-  rows = 4
+  rows = 4,
+  sourceCols = 5
 ): Promise<{ lines: string[]; active: IBuffer }> {
-  const saved = await captureBuffer([[1, () => input]], { cols: 5, rows, scrollback: 100 })
+  const saved = await captureBuffer([[1, () => input]], { cols: sourceCols, rows, scrollback: 100 })
   const restored = new Terminal({ cols, rows, allowProposedApi: true })
   terminals.push(restored)
   restored.loadAddon(new Unicode11Addon())
@@ -104,6 +105,23 @@ describe('captureTerminalShutdownLayout at a pending wrap', () => {
     }
   )
 
+  it.each([
+    { input: '\x1b[2;1H1234\x1b[HABCDE', cols: 4, text: 'ABCDE1234' },
+    { input: '\x1b[2;1H123\x1b[HABC界', cols: 4, text: 'ABC界123' },
+    { input: '\x1b[2;1H1234567\x1b[HABCDE', cols: 6, text: 'ABCDE1234567' },
+    { input: '\x1b[2;1H1\x1b[2;4H2\x1b[HABCDE', cols: 4, text: 'ABCDE12' },
+    { input: '\x1b[?1049h\x1b[2;1HVWXYZ\r\n12345\x1b[H╭───╮', cols: 6, text: '╭───╮VWXYZ12345' }
+  ])('keeps $text across a change to $cols columns', async ({ input, cols, text }) => {
+    const { lines } = await restoreAtWidth(input, cols)
+    expect(lines.join('').replaceAll(' ', '')).toBe(text)
+  })
+
+  it('preserves the last digit above a nearly full padding row when narrowing', async () => {
+    const input = `\x1b[2;1H${'b'.repeat(99)}7\x1b[3;1H${' '.repeat(99)}\x1b[H${'a'.repeat(99)}E`
+    const { lines } = await restoreAtWidth(input, 80, 6, 100)
+    expect(lines[3]).toBe('bbbbbbbbbbbbbbbbbbb7')
+  })
+
   it('keeps the edge when forcing a wrap erases the end of its own row', async () => {
     const { lines } = await restoreAtWidth(
       '123456\r\n12345\x1b[2;1H\x1b[X\x1b[H\x1b[41mABCDE\x1b[m',
@@ -119,6 +137,17 @@ describe('captureTerminalShutdownLayout at a pending wrap', () => {
     )
     expect(lines[0]).toBe('ABCDE')
   })
+
+  it.each([
+    { input: '\x1b[4;1H111112\x1b[H\x1b[44mabcdeX\x1b[K\x1b[0m\x1b[3;1HqrstX', text: 'abcdeX' },
+    { input: '\x1b[4;1H111112\x1b[Habcdef\x1b[m\u0301\x1b[3;1Hqrstf\u0301', text: 'abcdef\u0301' }
+  ])(
+    'keeps $text above the cursor when wider replay joins the rows below it',
+    async ({ input, text }) => {
+      const { lines } = await restoreAtWidth(input, 6, 6)
+      expect(lines[0]).toBe(text)
+    }
+  )
 
   it('keeps a matching character that repairs an erase farther down the screen', async () => {
     const { lines } = await restoreAtWidth(

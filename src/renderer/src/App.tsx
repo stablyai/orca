@@ -1,4 +1,5 @@
 import { useNotchRevealBridge } from './components/notch/useNotchRevealBridge'
+import { MemberRefusalLine } from '@/components/bots/member-refusal-line'
 import { PluginUpdateReviewHost } from './components/plugins/dialogs/PluginUpdateReviewHost'
 import { useCallback, useEffect, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
@@ -221,6 +222,7 @@ function App(): React.JSX.Element {
             <PluginUpdateReviewHost />
           </>
         )}
+        <MemberRefusalLine />
         {createPortal(
           <Toaster closeButton toastOptions={{ className: 'font-sans text-sm' }} />,
           document.body
