@@ -34,6 +34,8 @@ export type DiffViewerProps = {
   largeDiffRenderLimit?: LargeDiffRenderLimit
   // Render-limited IPC bodies are blank placeholders, never saveable drafts.
   largeDiffSaveContentAvailable?: boolean
+  /** Open file whose git blame the Modified side shows; omitted shows none. */
+  blameFileId?: string
   /** Dispose the synthetic Monaco model pair on unmount for transient dialogs not owned by openFiles. */
   disposeModelsOnUnmount?: boolean
 }

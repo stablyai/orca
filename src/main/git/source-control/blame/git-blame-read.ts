@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { basename, dirname, join, resolve } from 'node:path'
+import { stat } from 'node:fs/promises'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
 import { parseGitBlameIncremental } from '../../../../shared/git/blame/git-blame-incremental-parser'
 import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
@@ -19,6 +20,7 @@ import { readTrackedLetterCase } from '../tracked-letter-case'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import { exitedWithCode1 } from '#shared/git/branches/git-optional-stdout'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
@@ -149,8 +151,7 @@ async function readShallowBoundary(
 }
 
 /**
- * Blame `filePath` as committed at HEAD. Git runs from the file's own directory so it finds the
- * repo that owns the file, which may be a child repo of a folder workspace.
+ * Blame `filePath` as committed at HEAD, preserving nested repo discovery for existing directories.
  */
 export async function getBlame(
   worktreePath: string,
@@ -158,22 +159,28 @@ export async function getBlame(
   options: GitRuntimeOptions = {},
   knownHeadOid?: string
 ): Promise<GitBlameResult> {
-  const fileDir = join(worktreePath, dirname(filePath))
-  const head = await resolveHead(fileDir, options)
+  const absolutePath = join(worktreePath, filePath)
+  const fileDir = dirname(absolutePath)
+  // A staged rename can leave the source directory in HEAD only.
+  const fileDirMissing =
+    fileDir !== worktreePath &&
+    (await stat(fileDir).then((entry) => !entry.isDirectory(), isDefinitiveAbsence))
+  const cwd = fileDirMissing ? worktreePath : fileDir
+  const head = await resolveHead(cwd, options)
   if (!head) {
     return UNAVAILABLE
   }
   const inputOptions = {
     ...options,
-    wslDistro: wslDistroForCommand(fileDir, options.wslDistro) ?? undefined
+    wslDistro: wslDistroForCommand(cwd, options.wslDistro) ?? undefined
   }
   const repoRoot = resolveWorktreeHostPath(head.root, inputOptions)
   const readInputs = (blameDir: string) =>
     Promise.all([
       readAttributionInputs(repoRoot, blameDir, inputOptions),
-      head.shallow ? readShallowBoundary(fileDir, head.commonDir, inputOptions) : ''
+      head.shallow ? readShallowBoundary(cwd, head.commonDir, inputOptions) : ''
     ])
-  const [{ ignore: ignoreIdentity, mailmap }, boundary] = await readInputs(fileDir)
+  const [{ ignore: ignoreIdentity, mailmap }, boundary] = await readInputs(cwd)
   // Never share a token or in-flight read for an unverifiable shallow history.
   const committedBaseline = head.shallow
     ? `${head.oid}+shallow:${boundary ?? randomUUID()}`
@@ -188,18 +195,18 @@ export async function getBlame(
   if (baseline === knownHeadOid) {
     return { kind: 'unchanged' }
   }
-  const fileName = basename(filePath)
-  const repoPath = `${head.prefix}${fileName}`
+  const blamePath = relative(cwd, absolutePath).split(sep).join('/')
+  const repoPath = `${head.prefix}${blamePath}`
   const key = `${head.commonDir}\0${baseline}\0${repoPath}`
   const cached = blameCache.get(key)
   if (cached) {
     return cached
   }
   return blameReadDedupe.run(key, async () => {
-    const read = (cwd: string, name: string, path: string): Promise<GitBlameResult> =>
-      readBlame(cwd, name, path, head.oid, options, ignoreIdentity === '')
-    let blameDir = fileDir
-    let result = await read(blameDir, fileName, repoPath)
+    const read = (readCwd: string, name: string, path: string): Promise<GitBlameResult> =>
+      readBlame(readCwd, name, path, head.oid, options, ignoreIdentity === '')
+    let blameDir = cwd
+    let result = await read(blameDir, blamePath, repoPath)
     if (result.kind === 'untracked' && repoRoot) {
       const trackedPath = await readTrackedLetterCase(repoRoot, repoPath, inputOptions)
       if (trackedPath !== null) {
@@ -284,7 +291,7 @@ function withoutGlobalGitConfig(): NodeJS.ProcessEnv {
 
 async function runBlame(
   fileDir: string,
-  fileName: string,
+  blamePath: string,
   oid: string,
   options: GitRuntimeOptions,
   ignoreRevisionsDisabled: boolean,
@@ -303,7 +310,7 @@ async function runBlame(
         ...(ignoreRevisionsDisabled ? ['--ignore-revs-file', ''] : []),
         oid,
         '--',
-        fileName
+        blamePath
       ],
       {
         ...gitReadOptionsForWorktree(fileDir, options),
@@ -319,7 +326,7 @@ async function runBlame(
     // ignore file therefore still needs the existing retry without global config.
     const stderr = readGitCommandFailureStderr(error) ?? ''
     if (!withoutGlobalConfig && stderr.includes('could not open object name list')) {
-      return runBlame(fileDir, fileName, oid, options, ignoreRevisionsDisabled, true)
+      return runBlame(fileDir, blamePath, oid, options, ignoreRevisionsDisabled, true)
     }
     return null
   }
@@ -327,7 +334,7 @@ async function runBlame(
 
 async function readBlame(
   fileDir: string,
-  fileName: string,
+  blamePath: string,
   repoPath: string,
   oid: string,
   options: GitRuntimeOptions,
@@ -339,7 +346,7 @@ async function readBlame(
   const blobRead = readGitBlobAtOidPath(fileDir, oid, repoPath, readOptions, { mode: 'raw' })
   const [blob, blameOutput] = await Promise.all([
     blobRead,
-    runBlame(fileDir, fileName, oid, readOptions, ignoreRevisionsDisabled)
+    runBlame(fileDir, blamePath, oid, readOptions, ignoreRevisionsDisabled)
   ])
 
   if (blob.tooLarge || blameOutput === 'too-large') {
