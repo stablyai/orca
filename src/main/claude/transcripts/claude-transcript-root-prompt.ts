@@ -1,3 +1,4 @@
+import { isImageSourceRecord } from '../../native-chat/transcript-decoding/transcript-record-blocks'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
 import { readClaudeMessageEnvelope } from '../structured/journal/claude-structured-item-translation'
 
@@ -16,5 +17,8 @@ export function isClaudeTranscriptRootPrompt(row: Record<string, unknown>): bool
     envelope,
     String(row.sessionId)
   )
-  return !ignored && (internalTurnStart || decoded?.role === 'user')
+  // The decoder keeps image paths for rendering, but they belong to the preceding prompt.
+  const imageCompanion =
+    envelope?.isInjectedUserTurn && decoded && isImageSourceRecord(decoded.blocks)
+  return !ignored && (internalTurnStart || (decoded?.role === 'user' && !imageCompanion))
 }

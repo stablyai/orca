@@ -463,6 +463,31 @@ it('refuses an advance whose delivery turn takes it past the history item limit'
   expect((await advanceWith(4_085, later)).approved).toBe(false)
 })
 
+it('includes the reply after an image source in a fork and stops at the next real prompt', () => {
+  const sessionId = TEST_PROVIDER
+  const source = { role: 'user', content: '[Image: source: /a.png]' }
+  const entries = [
+    { type: 'user', sessionId, uuid: 'u1', message: { role: 'user', content: 'Describe this' } },
+    { type: 'user', sessionId, uuid: 'src', parentUuid: 'u1', isMeta: true, message: source },
+    {
+      type: 'assistant',
+      sessionId,
+      uuid: 'a1',
+      parentUuid: 'src',
+      message: { role: 'assistant', content: 'A circle' }
+    },
+    { type: 'user', sessionId, uuid: 'u2', parentUuid: 'a1', message: source }
+  ]
+  expect(
+    claudeConversationForkBoundary(entries, {
+      selectedItemId: 'item',
+      rootMessage: { sessionId, uuid: 'u1' },
+      throughMessage: { sessionId, uuid: 'a1' },
+      settled: true
+    })
+  ).toBe('a1')
+})
+
 it('leaves the fork point and usage proof where they were when a later row has a delivery origin', () => {
   const rows = [
     claudePrompt('u1', null, 10, 'Ask'),
