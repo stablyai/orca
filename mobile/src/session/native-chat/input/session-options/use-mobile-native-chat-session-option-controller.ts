@@ -74,7 +74,7 @@ export function useMobileNativeChatSessionOptionController(args: {
     appliesOnAttach?: boolean
     heldPick?: boolean
     harnessSwitch?: MobileStructuredHarnessSwitch
-    setOption: (id: string, value: SessionOptionValue) => Promise<boolean>
+    setOption: MobileNativeChatSessionOptionsController['setOption']
     invokeAction: (id: string) => Promise<boolean>
   }
   toggleTabChatView: (tabId: string) => void
@@ -129,12 +129,13 @@ export function useMobileNativeChatSessionOptionController(args: {
         supportsMobileModelDiscovery(agent, catalog),
       eager: isAuthoritativeListing(catalog)
     })
+  const scopeKey = mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId)
   const sessionOptions = useMobileNativeChatSessionOptions({
     discoveredModels,
     modelSwitchCommand: reportedStatus?.modelSwitchCommand,
     agent: activeChatStructured ? null : agent,
     appliedSessionOptions: args.appliedSessionOptions,
-    scopeKey: mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId),
+    scopeKey,
     reportedModel: reportedStatus?.model ?? null,
     reportedEffort: reportedStatus?.providerSession?.effort,
     reportingSessionId: reportedStatus?.providerSession?.id,
@@ -204,6 +205,7 @@ export function useMobileNativeChatSessionOptionController(args: {
         ? structuredController
           ? {
               controller: structuredController,
+              scopeKey,
               ...(structured.harnessSwitch
                 ? {
                     harnessSwitch: structured.harnessSwitch,
@@ -227,6 +229,7 @@ export function useMobileNativeChatSessionOptionController(args: {
       args.hostCapabilities,
       client,
       hostId,
+      scopeKey,
       structured.harnessSwitch,
       structuredController,
       terminalController,

@@ -146,9 +146,9 @@ async function chat(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: leaving reads only these runtime fields.
       {
         runtime: {
-          bots: { enabled: () => true },
           lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
           parts: {
+            bots: { records: { enabled: () => true } },
             host: {
               requireStore: () => store
             }

@@ -1,6 +1,7 @@
 import { AutomaticWorkResumeParams } from '#shared/rpc-contract/terminal/terminal-daemon-params'
 import { defineMethod } from '../../core'
 import { AUTOMATIC_WORK_RESUME_UNSUPPORTED } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // `automaticWork: null` means no gate to report or resume, unless `terminalHostPredatesResume`.
 export const AUTOMATIC_WORK_METHODS = [
@@ -10,7 +11,10 @@ export const AUTOMATIC_WORK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async (_params, { runtime }) => {
+    handler: async (
+      _params,
+      { runtime }
+    ): Promise<RpcResultByMethod['runtime.automaticWork.status']> => {
       const status = await runtime.parts.usageLimits.getAutomaticWorkStatus()
       return { automaticWork: status === AUTOMATIC_WORK_RESUME_UNSUPPORTED ? null : status }
     }
@@ -21,7 +25,10 @@ export const AUTOMATIC_WORK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: AutomaticWorkResumeParams,
-    handler: async (params, { runtime }) => {
+    handler: async (
+      params,
+      { runtime }
+    ): Promise<RpcResultByMethod['runtime.automaticWork.resume']> => {
       // The CLI requests an immediate resume without a displayed preview. Pin it before startup too.
       const status = params.daemonNonce
         ? params

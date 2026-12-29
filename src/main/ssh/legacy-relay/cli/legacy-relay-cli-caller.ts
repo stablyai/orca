@@ -66,7 +66,7 @@ export function resolveLegacyRelayCliCaller(
     throw new Error(LEGACY_RELAY_CLI_UNVERIFIED)
   }
   // A handle this runtime hosts elsewhere belongs to that terminal, never to a relay pane.
-  const hostedPane = runtime.getTerminalPaneKey(handle)
+  const hostedPane = runtime.parts.records.getTerminalPaneKey(handle)
   if (hostedPane && !isEquivalentPaneKey(hostedPane, paneKey)) {
     throw new Error(LEGACY_RELAY_CLI_UNVERIFIED)
   }
