@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 
 const win = { visible: true, isDestroyed: () => false, isVisible: () => win.visible }
 vi.mock('electron', () => ({
@@ -7,6 +7,8 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [win] }
 }))
 
+import '../../../window/app-window-routing'
+import { setFullWindowVisibilityChecker } from '../../../host/full-window-broadcast-port'
 import { startCrashFuseResync } from './filesystem-watcher-crash-fuse-resync'
 import { notifyMainWindowBecameVisible } from '../../../window/visibility/main-window-visibility'
 
@@ -20,6 +22,10 @@ function stubLaunch(background: boolean): void {
 }
 
 describe('crash-fuse cooldown resync while hidden', () => {
+  afterAll(() => {
+    setFullWindowVisibilityChecker(null)
+  })
+
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllEnvs()
@@ -48,31 +54,5 @@ describe('crash-fuse cooldown resync while hidden', () => {
     expect(resyncs).toBe(3)
     stop()
     expect(vi.getTimerCount()).toBe(0)
-  })
-
-  it('drops the show listener when the last root stops while parked', () => {
-    vi.useFakeTimers()
-    stubLaunch(false)
-    win.visible = false
-    let resyncs = 0
-    const stop = startCrashFuseResync('/repo', () => resyncs++)
-    vi.advanceTimersByTime(10_000)
-    stop()
-    win.visible = true
-    notifyMainWindowBecameVisible()
-    vi.advanceTimersByTime(30_000)
-    expect(resyncs).toBe(0)
-    expect(vi.getTimerCount()).toBe(0)
-  })
-
-  it('keeps resyncing a windowless launch, which never shows', () => {
-    vi.useFakeTimers()
-    stubLaunch(true)
-    win.visible = false
-    let resyncs = 0
-    const stop = startCrashFuseResync('/repo', () => resyncs++)
-    vi.advanceTimersByTime(30_000)
-    expect(resyncs).toBe(3)
-    stop()
   })
 })

@@ -1,17 +1,25 @@
 import type {
   ManagedPane,
   ManagedPaneInternal,
+  PaneCloseOptions,
   PaneManagerOptions,
   PaneSplitOptions,
   PaneStyleOptions
 } from '../pane-manager-types'
+import { isFocusInsideOrUnclaimed } from '../pane-focus/pane-overlay-focus'
 import type { DragReorderCallbacks } from './pane-drag-reorder'
 import { updateMultiPaneState } from './pane-drag-reorder'
 import { promoteSibling, removeDividers, wrapInSplit } from './pane-tree-ops'
 import { captureScrollState } from '../terminal-scroll/pane-scroll-snapshot'
-import { findPaneChildren } from './pane-tree-equalization'
+import {
+  equalizePaneSplitSizes,
+  findPaneChildren,
+  findSameAxisRunRoot,
+  getSplitDirection
+} from './pane-tree-equalization'
+import { preparePaneMotion } from './pane-split-motion'
 import { safeFit } from '../terminal-fit/pane-fit'
-import { applyDividerStyles, applyPaneOpacity } from './pane-divider'
+import { applyActivePaneStyles } from './pane-divider'
 import { disposePane, openTerminal } from '../pane-lifecycle'
 import { disposeWebgl } from '../terminal-rendering/pane-webgl-renderer'
 import {
@@ -62,6 +70,12 @@ export function splitManagedPane(args: SplitManagedPaneArgs): ManagedPane | null
   if (!parent) {
     return null
   }
+  if (
+    (args.sourceContainer || args.opts?.equalize !== undefined) &&
+    args.managerOptions.animatePaneChanges?.()
+  ) {
+    preparePaneMotion(args.root, existingContainer, args.direction)
+  }
   const newPane = args.createPaneInternal(args.opts?.leafId)
   const isVertical = args.direction === 'vertical'
   const divider = args.createDivider(isVertical)
@@ -70,19 +84,26 @@ export function splitManagedPane(args: SplitManagedPaneArgs): ManagedPane | null
   const activate = args.opts?.activate !== false
   const focusedBefore = activate ? null : document.activeElement
 
-  wrapInSplit(existingContainer, newPane.container, isVertical, divider, {
-    ratio: args.opts?.ratio,
-    newPaneFirst: args.newPaneFirst
-  })
+  const wrapExisting = (): void => {
+    wrapInSplit(existingContainer, newPane.container, isVertical, divider, {
+      ratio: args.opts?.ratio,
+      newPaneFirst: args.newPaneFirst
+    })
+    const split = newPane.container.parentElement
+    if (args.opts?.equalize && split) {
+      equalizePaneSplitSizes(findSameAxisRunRoot(split), args.direction)
+    }
+  }
+  // The new split copies the existing pane's flex, which zoom overrides.
+  if (args.managerOptions.restructureWhileUnzoomed) {
+    args.managerOptions.restructureWhileUnzoomed(wrapExisting)
+  } else {
+    wrapExisting()
+  }
   if (activate) {
     args.setActivePaneId(newPane.id)
-  } else if (
-    focusedBefore instanceof HTMLElement &&
-    focusedBefore.isConnected &&
-    document.activeElement !== focusedBefore
-  ) {
-    // Reparenting the source pane drops its focus; give the user's keyboard back.
-    focusedBefore.focus({ preventScroll: true })
+  } else {
+    restoreFocusDroppedByMove(focusedBefore)
   }
   openSplitPane(args, newPane, existing.leafId, activate)
 
@@ -97,6 +118,17 @@ export function splitManagedPane(args: SplitManagedPaneArgs): ManagedPane | null
   }
 
   return toPublicPane(newPane)
+}
+
+/** Reparenting a pane drops its focus; give the user's keyboard back. */
+function restoreFocusDroppedByMove(focusedBefore: Element | null): void {
+  if (
+    focusedBefore instanceof HTMLElement &&
+    focusedBefore.isConnected &&
+    document.activeElement !== focusedBefore
+  ) {
+    focusedBefore.focus({ preventScroll: true })
+  }
 }
 
 function prepareMovedPanesForSplit(
@@ -162,12 +194,11 @@ function openSplitPane(
     ligatures: args.managerOptions.terminalLigaturesEnabled?.(),
     inlineImages: args.managerOptions.terminalInlineImagesEnabled?.()
   })
-  applyPaneOpacity(
+  applyActivePaneStyles(
     args.panes.values(),
     activate ? newPane.id : args.activePaneId,
     args.styleOptions
   )
-  applyDividerStyles(args.root, args.styleOptions)
   if (activate) {
     newPane.terminal.focus()
   }
@@ -187,7 +218,7 @@ function openSplitPane(
   args.managerOptions.onLayoutChanged?.()
 }
 
-type CloseManagedPaneArgs = {
+type CloseManagedPaneArgs = PaneCloseOptions & {
   paneId: number
   activePaneId: number | null
   panes: Map<number, ManagedPaneInternal>
@@ -211,17 +242,44 @@ function teardownManagedPane(
   const successor =
     args.activePaneId === args.paneId ? findClosedPaneSuccessor(pane.container, args.panes) : null
   args.releasePaneIdentity(args.paneId)
-  removePaneContainer(args, pane)
+  const focusedBefore = document.activeElement
+  // A move can already have focused the destination in another visible group.
+  const focusSuccessor =
+    reason === 'detach'
+      ? pane.container.contains(focusedBefore)
+      : args.closedByUser === true || isFocusInsideOrUnclaimed(pane.container)
+  const parent = pane.container.parentElement
+  if (
+    reason === 'close' &&
+    parent?.classList.contains('pane-split') &&
+    args.managerOptions.animatePaneChanges?.()
+  ) {
+    preparePaneMotion(args.root, pane.container, getSplitDirection(parent), 'close')
+  }
+  const restructure = (): void =>
+    removePaneContainer(
+      args,
+      pane,
+      reason === 'close' && (args.equalize ?? args.managerOptions.equalizeOnPaneClose?.())
+    )
+  const wrapRestructure = args.managerOptions.restructureWhileUnzoomed
+  if (wrapRestructure) {
+    wrapRestructure(restructure)
+  } else {
+    restructure()
+  }
+  restoreFocusDroppedByMove(focusedBefore)
   if (reason === 'close') {
     // Closed UUID leaves never recur; detach/retire transfers ownership and must preserve scroll intent.
     releaseTerminalScrollIntentKey(closedLeafId)
   }
-  const nextActivePaneId = activateReplacementPane(args, successor)
-  applyPaneOpacity(args.panes.values(), nextActivePaneId, args.styleOptions)
+  const nextActivePaneId = activateReplacementPane(args, successor, focusSuccessor)
+  applyActivePaneStyles(args.panes.values(), nextActivePaneId, args.styleOptions)
+  // Split headers reserve space from .has-multiple-panes, so it must settle before the one fit.
+  updateMultiPaneState(args.getDragCallbacks())
   for (const p of args.panes.values()) {
     safeFit(p)
   }
-  updateMultiPaneState(args.getDragCallbacks())
   args.managerOptions.onPaneClosed?.(args.paneId, {
     paneId: args.paneId,
     leafId: closedLeafId,
@@ -251,7 +309,11 @@ export function retireManagedPanePreservingPty(args: CloseManagedPaneArgs): bool
   return true
 }
 
-function removePaneContainer(args: CloseManagedPaneArgs, pane: ManagedPaneInternal): void {
+function removePaneContainer(
+  args: CloseManagedPaneArgs,
+  pane: ManagedPaneInternal,
+  equalize = false
+): void {
   const paneContainer = pane.container
   const parent = paneContainer.parentElement
   disposePane(pane, args.panes)
@@ -263,7 +325,11 @@ function removePaneContainer(args: CloseManagedPaneArgs, pane: ManagedPaneIntern
     const sibling = siblings.find((c) => c !== paneContainer) ?? null
     paneContainer.remove()
     removeDividers(parent)
+    const run = equalize ? findSameAxisRunRoot(parent) : null
     promoteSibling(sibling, parent, args.root)
+    if (run) {
+      equalizePaneSplitSizes(run === parent ? sibling : run, getSplitDirection(parent))
+    }
   } else {
     paneContainer.remove()
   }
@@ -271,7 +337,8 @@ function removePaneContainer(args: CloseManagedPaneArgs, pane: ManagedPaneIntern
 
 function activateReplacementPane(
   args: CloseManagedPaneArgs,
-  successor: ManagedPaneInternal | null
+  successor: ManagedPaneInternal | null,
+  focus: boolean
 ): number | null {
   if (args.activePaneId !== args.paneId) {
     return args.activePaneId
@@ -280,6 +347,8 @@ function activateReplacementPane(
     successor && args.panes.has(successor.id) ? successor : args.panes.values().next().value
   const nextActivePaneId = next?.id ?? null
   args.setActivePaneId(nextActivePaneId)
-  next?.terminal.focus()
+  if (focus) {
+    next?.terminal.focus()
+  }
   return nextActivePaneId
 }

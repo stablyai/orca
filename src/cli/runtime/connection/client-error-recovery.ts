@@ -1,4 +1,30 @@
-import { RuntimeClientError, RuntimeRpcFailureError } from './types'
+import { RuntimeClientError, RuntimeConnectionLostError, RuntimeRpcFailureError } from './types'
+
+/** True when the wait ended without a reply, so the host may still be running the request. */
+export function isReplyLost(error: unknown): error is RuntimeClientError {
+  return (
+    !isRequestUnsent(error) &&
+    (error instanceof RuntimeConnectionLostError ||
+      (error instanceof RuntimeClientError && error.code === 'runtime_timeout'))
+  )
+}
+
+/** The same failure in other words, so a refusal stays a refusal and a lost connection a lost connection. */
+export function rewordClientError(
+  error: RuntimeClientError,
+  message: string,
+  data: unknown
+): RuntimeClientError {
+  if (error instanceof RuntimeRpcFailureError) {
+    return new RuntimeRpcFailureError({
+      ...error.response,
+      error: { ...error.response.error, message, data }
+    })
+  }
+  return error instanceof RuntimeConnectionLostError
+    ? new RuntimeConnectionLostError(error.code, message, data)
+    : new RuntimeClientError(error.code, message, data)
+}
 
 export function attachMutationRecovery(
   error: unknown,
@@ -19,32 +45,25 @@ export function attachMutationRecovery(
     ...(originalCommand ? { originalCommand } : {}),
     ...(unsent ? { requestSent: false } : {})
   }
-  if (error instanceof RuntimeRpcFailureError) {
-    return new RuntimeRpcFailureError({
-      ...error.response,
-      error: {
-        ...error.response.error,
-        message: `${error.message} Orchestration mutation request ID: ${requestId}.`,
-        data
-      }
-    })
-  }
-  return new RuntimeClientError(
-    error.code,
+  return rewordClientError(
+    error,
     `${error.message} Orchestration mutation request ID: ${requestId}.`,
     data
   )
 }
 
-/** True when this invocation never sent the request. */
-export function isRequestUnsent(error: unknown): boolean {
-  const data: unknown = error instanceof RuntimeClientError ? error.data : undefined
+export function isRequestUnsentData(data: unknown): data is Record<string, unknown> {
   return (
     typeof data === 'object' && data !== null && 'requestSent' in data && data.requestSent === false
   )
 }
 
-function hasNoEffects(data: unknown): boolean {
+/** True when this invocation never sent the request. */
+export function isRequestUnsent(error: unknown): boolean {
+  return error instanceof RuntimeClientError && isRequestUnsentData(error.data)
+}
+
+export function hasNoEffects(data: unknown): boolean {
   return (
     typeof data === 'object' &&
     data !== null &&

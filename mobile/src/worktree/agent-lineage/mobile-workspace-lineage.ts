@@ -1,5 +1,4 @@
 import {
-  buildWorktreeOccurrencePlan,
   getExpandedWorktreeOccurrences,
   type WorktreeOccurrencePlan
 } from '../../../../src/shared/sidebar-list/lineage/worktree-occurrence-plan'
@@ -22,11 +21,12 @@ import {
   type WorktreeHostContextOf
 } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
+import { getWorktreeLineageGroupKey } from '../../../../src/shared/sidebar-list/sections/group-keys'
 
 type WorktreeLineageIdentitySource = Pick<Worktree, 'worktreeId' | 'hostId'>
 
 export function getMobileWorkspaceLineageGroupKey(worktree: WorktreeLineageIdentitySource): string {
-  return `workspace-lineage:${encodeURIComponent(getWorktreeRowIdentity(worktree))}`
+  return getWorktreeLineageGroupKey({ id: worktree.worktreeId, hostId: worktree.hostId })
 }
 
 /** The row fields lineage reads; a caller may resolve over a projection of its rows. */
@@ -64,6 +64,12 @@ function hasValidLineageParent(worktree: MobileLineageRow, parent: MobileLineage
 export type MobileLineageStores = {
   ownInstallationId: string | undefined
   servers: readonly Pick<MobileRelayHost, 'hostId' | 'installationId'>[]
+}
+
+/** One computer's rows and stores, in a list that spans computers: lineage never crosses scopes. */
+export type MobileLineageScope = {
+  key: string
+  stores: MobileLineageStores
 }
 
 type ResolutionRow<Row extends MobileLineageRow = MobileLineageRow> = {
@@ -132,26 +138,44 @@ export function getMobileWorkspaceLineageChildren<Row extends MobileLineageRow>(
   stores?: MobileLineageStores,
   filterRepoIds: readonly string[] = [],
   /** A host's own folder record for a row that does not report its folder parent itself. */
-  folderRecordOf?: (row: Row) => WorkspaceLineageEdge | undefined
+  folderRecordOf?: (row: Row) => WorkspaceLineageEdge | undefined,
+  scopeOf?: (row: Row) => MobileLineageScope | undefined
 ): Map<string, Row[]> {
-  const rows = getResolutionRows(listed)
+  const groups = new Map<string, { rows: Row[]; stores: MobileLineageStores | undefined }>()
+  for (const row of listed) {
+    const scope = scopeOf?.(row)
+    const key = scope?.key ?? ''
+    const group = groups.get(key)
+    if (group) {
+      group.rows.push(row)
+    } else {
+      groups.set(key, { rows: [row], stores: scope?.stores ?? stores })
+    }
+  }
   // The shared policy: worktree parent, then folder workspace, then another store. The phone trusts
   // an older host's edge without instance ids and keeps its loops, as it always has.
-  const resolved = resolveLineageParentsByPolicy(rows, {
-    sameStoreParentOf: (row) => {
-      const parentId = row.worktree.parentWorktreeId
-      const parent = parentId
-        ? rows.get(getWorktreeRowIdentity({ worktreeId: parentId, hostId: row.worktree.hostId }))
-        : undefined
-      return parent && parent !== row && hasValidLineageParent(row.worktree, parent.worktree)
-        ? parent
-        : undefined
-    },
-    crossStoreLineage: getCrossStoreView(rows, stores),
-    folderRecordOf: (row) => readFolderEdge(row.worktree) ?? folderRecordOf?.(row.worktree),
-    keepSameStoreCycles: true
+  const resolved = [...groups.values()].flatMap((group) => {
+    const rows = getResolutionRows(group.rows)
+    return [
+      ...resolveLineageParentsByPolicy(rows, {
+        sameStoreParentOf: (row) => {
+          const parentId = row.worktree.parentWorktreeId
+          const parent = parentId
+            ? rows.get(
+                getWorktreeRowIdentity({ worktreeId: parentId, hostId: row.worktree.hostId })
+              )
+            : undefined
+          return parent && parent !== row && hasValidLineageParent(row.worktree, parent.worktree)
+            ? parent
+            : undefined
+        },
+        crossStoreLineage: getCrossStoreView(rows, group.stores),
+        folderRecordOf: (row) => readFolderEdge(row.worktree) ?? folderRecordOf?.(row.worktree),
+        keepSameStoreCycles: true
+      })
+    ]
   })
-  const parentByChild = new Map([...resolved].map(([child, parent]) => [child, parent.worktree]))
+  const parentByChild = new Map(resolved.map(([child, parent]) => [child, parent.worktree]))
   const shown = (row: Row): boolean =>
     filterRepoIds.length === 0 || filterRepoIds.includes(row.repoId)
   const childrenByParentId = new Map<string, Row[]>()
@@ -195,20 +219,4 @@ export function getMobileOccurrenceRows(
       showProjectName: occurrence.showProjectName
     }
   }))
-}
-
-export function applyMobileWorkspaceLineage(
-  worktrees: readonly Worktree[],
-  collapsedGroups: ReadonlySet<string> = new Set()
-): WorkspaceListItem[] {
-  const plan = buildWorktreeOccurrencePlan({
-    rows: worktrees,
-    childrenByParentIdentity: getMobileWorkspaceLineageChildren(worktrees),
-    identityOf: getWorktreeRowIdentity,
-    isPinned: () => false,
-    duplicatePinned: false,
-    sectionsOf: () => [{ key: 'all', items: worktrees }],
-    projectIdOf: (worktree) => worktree.repoId
-  })
-  return getMobileOccurrenceRows(plan, 'all', collapsedGroups)
 }

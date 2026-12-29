@@ -19,6 +19,8 @@ export type DocPreviewGrantRequest = {
   root: string
   entryRelativePath: string
   browserPageId: string
+  /** Opened by a person's gesture, so reads may wake an idle relayed WSL host. */
+  wake?: boolean
 }
 
 export type DocPreviewApi = {

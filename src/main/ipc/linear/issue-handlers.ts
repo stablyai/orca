@@ -1,10 +1,9 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { getIssue, searchIssues } from '../../linear/issues/linear-issue-lookups'
 import { listIssues, type LinearListFilter } from '../../linear/issues/linear-issue-listing'
 import { createIssue, updateIssue } from '../../linear/issues/linear-issue-mutations'
 import { addIssueComment, getIssueComments } from '../../linear/issues/linear-issue-comments'
-import { normalizeWorkspaceId, normalizeWorkspaceSelection } from './ipc-args'
+import { normalizeIdList, normalizeWorkspaceId, normalizeWorkspaceSelection } from './ipc-args'
 import { clampLinearIssueListLimit } from '../../../shared/linear/issue-read-limits'
 import { optionalParsedLinearIssueAttributeFilter } from '../../../shared/linear/issue-attribute-filter'
 import type { LinearIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
@@ -12,7 +11,7 @@ import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-
 
 const VALID_FILTERS = new Set<LinearListFilter>(['assigned', 'created', 'all', 'completed'])
 
-export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'linear:searchIssues',
     async (
@@ -36,6 +35,7 @@ export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar = ipcMain): 
         limit?: number
         workspaceId?: LinearWorkspaceSelection
         attributeFilter?: unknown
+        teamIds?: unknown
       }
     ) => {
       const filter = VALID_FILTERS.has(args?.filter as LinearListFilter)
@@ -48,7 +48,8 @@ export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar = ipcMain): 
           ? optionalParsedLinearIssueAttributeFilter(args.attributeFilter)
           : undefined
       return listIssues(filter, limit, normalizeWorkspaceSelection(args?.workspaceId), {
-        attributeFilter
+        attributeFilter,
+        teamIds: normalizeIdList(args?.teamIds, 'team IDs')
       })
     }
   )
@@ -147,8 +148,11 @@ export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar = ipcMain): 
         return { ok: false, error: 'Estimate must be a non-negative integer' }
       }
       if (
-        u.labelIds !== undefined &&
-        (!Array.isArray(u.labelIds) || !u.labelIds.every((id: unknown) => typeof id === 'string'))
+        [u.labelIds, u.addedLabelIds, u.removedLabelIds].some(
+          (ids) =>
+            ids !== undefined &&
+            (!Array.isArray(ids) || !ids.every((id: unknown) => typeof id === 'string'))
+        )
       ) {
         return { ok: false, error: 'Label IDs must be an array of strings' }
       }

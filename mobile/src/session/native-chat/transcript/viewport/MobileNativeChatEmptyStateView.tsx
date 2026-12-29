@@ -1,17 +1,30 @@
 import type { ReactNode } from 'react'
 import type { NativeChatEmptyStateCopy } from '../../../../../../src/shared/native-chat/native-chat-empty-state'
+import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { MobileStateView } from '../../../../components/feedback/MobileStateView'
 
-/** The app's state view for a chat with nothing to show: a title, and one sentence when it helps. */
+// The state view's icon size, so the agent's mark stands where its icon would.
+const AGENT_MARK_SIZE = 28
+
+/** The app's state view for a chat with nothing to show: who it is with, a title, and one
+ *  sentence when it helps. */
 export function MobileNativeChatEmptyStateView({
   copy,
   picture
 }: {
-  copy: NativeChatEmptyStateCopy
-  /** Who the chat is with, above its title. */
+  /** With an agent, its mark sits above the title. */
+  copy: NativeChatEmptyStateCopy & { agent?: string }
+  /** Who the chat is with, drawn by the caller (a group's faces). */
   picture?: ReactNode
 }) {
+  const { agent } = copy
   return (
-    <MobileStateView iconElement={picture} title={copy.title} message={copy.subtitle || null} />
+    <MobileStateView
+      iconElement={
+        picture ?? (agent ? <MobileAgentIcon agentId={agent} size={AGENT_MARK_SIZE} /> : undefined)
+      }
+      title={copy.title}
+      message={copy.subtitle || null}
+    />
   )
 }

@@ -15,6 +15,7 @@ export type NativeChatReplyRevealTracker = {
   rowKeys: readonly string[]
   loadedMessageIds: ReadonlySet<string> | null
   known: Set<string>
+  heldDrawnCount?: number
 }
 
 export function createNativeChatReplyRevealTracker(): NativeChatReplyRevealTracker {
@@ -26,30 +27,65 @@ export function createNativeChatReplyRevealTracker(): NativeChatReplyRevealTrack
   }
 }
 
+/** A tracker held for one transcript scope, replaced when a reused surface shows another one. */
+export type ScopedNativeChatReplyRevealTracker = {
+  scopeKey: string
+  tracker: NativeChatReplyRevealTracker
+}
+
+export function createScopedNativeChatReplyRevealTracker(
+  scopeKey: string
+): ScopedNativeChatReplyRevealTracker {
+  return { scopeKey, tracker: createNativeChatReplyRevealTracker() }
+}
+
+/** Starts fresh when the scope changes, so another transcript's rows cannot begin this one's tail. */
+export function nativeChatReplyRevealTrackerFor(
+  held: ScopedNativeChatReplyRevealTracker,
+  scopeKey: string
+): NativeChatReplyRevealTracker {
+  if (held.scopeKey !== scopeKey) {
+    held.scopeKey = scopeKey
+    held.tracker = createNativeChatReplyRevealTracker()
+  }
+  return held.tracker
+}
+
 /** Update once per row/message change during render so first paint sees correct reveal state; idempotent. */
 export function trackNativeChatReplyRows(
   state: NativeChatReplyRevealTracker,
   rowKeys: readonly string[],
-  loadedMessageIds: ReadonlySet<string>
+  // Null means the loaded IDs match the row keys exactly.
+  loadedMessageIds: ReadonlySet<string> | null,
+  heldDrawnCount = 0
 ): NativeChatReplyReveals {
-  if (state.rowKeys !== rowKeys || state.loadedMessageIds !== loadedMessageIds) {
-    const present = new Set(rowKeys)
+  const caughtUp = state.heldDrawnCount !== undefined && state.heldDrawnCount !== heldDrawnCount
+  if (state.rowKeys !== rowKeys || state.loadedMessageIds !== loadedMessageIds || caughtUp) {
     const lastKey = rowKeys.at(-1)
     const { begun, drawn } = state.reveals
+    const loaded = loadedMessageIds ?? new Set(rowKeys)
     // Progress belongs to the row that made it: a later row carrying the key starts its own.
-    for (const key of [...begun, ...drawn.keys()]) {
-      if (!present.has(key)) {
+    // A reply can be both begun and drawn. Build an index only for more than two lookups.
+    const present =
+      loadedMessageIds === null ? loaded : begun.size + drawn.size > 2 ? new Set(rowKeys) : null
+    for (const key of begun) {
+      if (present ? !present.has(key) : !rowKeys.includes(key)) {
         begun.delete(key)
+      }
+    }
+    for (const key of drawn.keys()) {
+      if (present ? !present.has(key) : !rowKeys.includes(key)) {
         drawn.delete(key)
       }
     }
     // Remember loaded rows across section collapse/reopen so returning history cannot begin a new reveal.
-    if (lastKey !== undefined && !state.known.has(lastKey) && state.known.size > 0) {
+    // Rows arriving on a held-drawn catch-up pass also start fully shown instead of pacing from char 0.
+    if (!caughtUp && lastKey !== undefined && !state.known.has(lastKey) && state.known.size > 0) {
       begun.add(lastKey)
     }
     // Only message rows reveal, and only loaded ones can return, so nothing else is kept.
     for (const key of state.known) {
-      if (!loadedMessageIds.has(key)) {
+      if (!loaded.has(key)) {
         state.known.delete(key)
       }
     }
@@ -58,6 +94,9 @@ export function trackNativeChatReplyRows(
     }
     state.rowKeys = rowKeys
     state.loadedMessageIds = loadedMessageIds
+    state.heldDrawnCount = heldDrawnCount
+  } else if (state.heldDrawnCount === undefined) {
+    state.heldDrawnCount = heldDrawnCount
   }
   return state.reveals
 }

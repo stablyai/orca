@@ -1,4 +1,5 @@
 import { redactEphemeralVmRecipeDiagnosticText } from '../../remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostic-redaction'
+import { ellipsizeCodeUnits, sliceTailAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 export type EnvironmentSetupFailureContext = {
   /** The step that failed, in the words the user saw (for example "Provision VM"). */
@@ -55,13 +56,13 @@ function logTail(log: string | undefined): string {
   }
   // Redact before cutting: a cut inside a URL would hide its scheme from the redactor.
   const tail = redact(log.trimEnd()).split(/\r?\n/).slice(-MAX_LOG_LINES).join('\n')
-  return tail.length > MAX_LOG_CHARS ? tail.slice(-MAX_LOG_CHARS) : tail
+  return sliceTailAtCodeUnitLimit(tail, MAX_LOG_CHARS)
 }
 
 /** Inline text stays one bounded, redacted line so it cannot pose as prompt structure. */
 function oneLine(text: string): string {
   const flat = redact(text).replace(/\s+/g, ' ').trim()
-  return flat.length > MAX_ERROR_CHARS ? `${flat.slice(0, MAX_ERROR_CHARS)}…` : flat
+  return ellipsizeCodeUnits(flat, MAX_ERROR_CHARS)
 }
 
 function redact(text: string): string {

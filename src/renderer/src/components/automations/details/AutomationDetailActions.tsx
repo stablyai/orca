@@ -8,6 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { preloadAutomationsEditorDialog } from '../LazyAutomationsPageEditorDialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type { AutomationTargetAvailability } from '../hosts/automation-target-availability-types'
@@ -67,7 +68,14 @@ export function AutomationDetailActions({
             <ToggleIcon className="size-4" />
             {toggleLabel}
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => onEdit(automation)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onPointerEnter={preloadAutomationsEditorDialog}
+            onFocus={preloadAutomationsEditorDialog}
+            onClick={() => onEdit(automation)}
+          >
             <Pencil className="size-4" />
             {editLabel}
           </Button>
@@ -100,7 +108,13 @@ export function AutomationDetailActions({
           </TooltipContent>
         ) : null}
       </Tooltip>
-      <DropdownMenu>
+      <DropdownMenu
+        onOpenChange={(open) => {
+          if (open) {
+            preloadAutomationsEditorDialog()
+          }
+        }}
+      >
         <Tooltip>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>

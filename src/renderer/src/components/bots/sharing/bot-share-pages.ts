@@ -1,11 +1,11 @@
 // The Share dialog's pages and what each page reads and changes.
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotShareCandidateSummary } from '../../../../../shared/bots/bot-package'
+import type { BotShareCandidateSummary } from '../../../../../shared/bots/sharing/bot-package'
 
 type BotShareAvailableSkills = BotShareCandidateSummary['available']['skills']
-import type { BotShareFlagSpot } from '../../../../../shared/bots/bot-share-flag-spots'
+import type { BotShareFlagSpot } from '../../../../../shared/bots/sharing/bot-share-flag-spots'
 import type { BotShareSelection } from './bot-share-rpc'
-import { pickedSkillNames } from '../../../../../shared/bots/bot-share-skill-picks'
+import { pickedSkillNames } from '../../../../../shared/bots/sharing/bot-share-skill-picks'
 
 export type BotShareList =
   | 'skills'

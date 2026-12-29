@@ -1,12 +1,23 @@
+import { isBrowserEngineSidecarLaunch } from '../../rpc/callers/browser-engine-sidecar-launch'
 import type { BrowserCommandTargetParams } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 import { clampOptionalNumber } from '../screencast/browser-screencast-budget'
 import type { BrowserMouseModifier } from '../../../browser/cdp/input/cdp-pointer-targets'
 import { BrowserError } from '../../../browser/browser-error'
+import type { StreamedBrowserClipboardCaptureOption } from '../../../browser/guest-lifecycle/input/browser-streamed-clipboard-rpc'
+
+type PointerReportOptions = { skipPointerEffects?: true }
+
+function reportPointerEffects(params: PointerReportOptions): boolean {
+  return !params.skipPointerEffects || !isBrowserEngineSidecarLaunch()
+}
 
 type BrowserMouseButtonParams = {
   button?: string
   modifiers?: BrowserMouseModifier[]
+  x?: number
+  y?: number
+  captureClipboard?: StreamedBrowserClipboardCaptureOption
 } & BrowserCommandTargetParams
 
 export class RuntimeBrowserPointerInput {
@@ -27,19 +38,33 @@ export class RuntimeBrowserPointerInput {
   }
 
   async browserMouseMove(
-    params: { x: number; y: number } & BrowserCommandTargetParams
+    params: { x: number; y: number } & BrowserCommandTargetParams & PointerReportOptions
   ): Promise<unknown> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     return this.targets
       .requireAgentBrowserBridge()
-      .mouseMove(params.x, params.y, target.worktreeId, target.browserPageId)
+      .mouseMove(
+        params.x,
+        params.y,
+        target.worktreeId,
+        target.browserPageId,
+        reportPointerEffects(params)
+      )
   }
 
   async browserMouseDown(params: BrowserMouseButtonParams): Promise<unknown> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     return this.targets
       .requireAgentBrowserBridge()
-      .mouseDown(params.button, target.worktreeId, target.browserPageId, params.modifiers)
+      .mouseDown(
+        params.button,
+        target.worktreeId,
+        target.browserPageId,
+        params.modifiers,
+        params.x,
+        params.y,
+        params.captureClipboard
+      )
   }
 
   async browserMouseClick(
@@ -50,6 +75,7 @@ export class RuntimeBrowserPointerInput {
       radius?: number
       modifiers?: BrowserMouseModifier[]
       fileChooserRefusal?: 1
+      captureClipboard?: StreamedBrowserClipboardCaptureOption
     } & BrowserCommandTargetParams
   ): Promise<unknown> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
@@ -63,7 +89,8 @@ export class RuntimeBrowserPointerInput {
           target.worktreeId,
           target.browserPageId,
           clampOptionalNumber(params.radius, 0, 64),
-          params.modifiers
+          params.modifiers,
+          params.captureClipboard
         )
     } catch (error) {
       // Only phones send a radius; shipped ones replay a failed tap as a press, clicking the page twice.
@@ -94,18 +121,37 @@ export class RuntimeBrowserPointerInput {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     return this.targets
       .requireAgentBrowserBridge()
-      .mouseUp(params.button, target.worktreeId, target.browserPageId, params.modifiers)
+      .mouseUp(
+        params.button,
+        target.worktreeId,
+        target.browserPageId,
+        params.modifiers,
+        params.x,
+        params.y,
+        params.captureClipboard
+      )
   }
 
   async browserMouseWheel(
     params: {
       dy: number
       dx?: number
-    } & BrowserCommandTargetParams
+      x?: number
+      y?: number
+    } & BrowserCommandTargetParams &
+      PointerReportOptions
   ): Promise<unknown> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     return this.targets
       .requireAgentBrowserBridge()
-      .mouseWheel(params.dy, params.dx, target.worktreeId, target.browserPageId)
+      .mouseWheel(
+        params.dy,
+        params.dx,
+        target.worktreeId,
+        target.browserPageId,
+        params.x,
+        params.y,
+        reportPointerEffects(params)
+      )
   }
 }

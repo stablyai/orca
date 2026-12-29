@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { OrcaUninstallStep } from '../../../../../../shared/uninstall/orca-uninstall-types'
 import { cn } from '@/lib/class-names'
-import { getOrcaUninstallStepStates } from './orca-uninstall-plan-state'
+import { getOrcaUninstallStepStates } from '../../../../../../shared/uninstall/orca-uninstall-steps'
 import {
   getOrcaUninstallSlotKind,
   OrcaUninstallStatusIcon,
@@ -82,13 +82,16 @@ export function ExpandableRow({
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50'
       )}
     >
-      <ChevronRight
-        className={cn(
-          'size-3.5 text-muted-foreground transition-transform',
-          expanded && 'rotate-90'
-        )}
-      />
-      <span className="flex min-w-0 flex-wrap items-center gap-2">{label}</span>
+      <span className="col-span-2 flex min-w-0 flex-wrap items-center gap-1.5">
+        {label}
+        <ChevronRight
+          aria-hidden="true"
+          className={cn(
+            'size-3.5 shrink-0 text-muted-foreground transition-transform',
+            expanded && 'rotate-90'
+          )}
+        />
+      </span>
       {slot}
     </button>
   )

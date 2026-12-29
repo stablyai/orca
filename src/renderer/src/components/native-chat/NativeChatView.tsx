@@ -1,4 +1,4 @@
-import { BotChatRoom } from '../bots/use-bot-chat-composer-room'
+import { BotChatRoom } from '../bots/chats/use-bot-chat-composer-room'
 import { NativeChatSessionGate } from './host-access/NativeChatSessionGate'
 import { NativeChatStructuredSession } from './NativeChatStructuredSession'
 import { NativeChatResolvedView } from './NativeChatResolvedView'
@@ -15,7 +15,6 @@ export default function NativeChatView(props: NativeChatViewProps): React.JSX.El
     <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
       {props.mode === 'structured' ? (
         <NativeChatTabTranscriptScope
-          key={props.sessionId}
           tabId={props.tabId}
           isVisible={props.isVisible}
           sessionId={props.sessionId}

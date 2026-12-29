@@ -9,6 +9,10 @@ import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-quali
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { fingerprintString } from '../../../shared/text/string-fingerprint'
+import {
+  getIndexedWorktreeIdentityAliases,
+  getIndexedWorktreeMetaIdsForRepoPrefix
+} from '../loading-store/worktree-metadata/worktree-meta-structure-index'
 
 const LOCAL_HOST_IDENTITY_PREFIX = `${LOCAL_EXECUTION_HOST_ID}|`
 
@@ -90,6 +94,22 @@ export function indexMetadataAliasesForWorktreeIds(
   if (!aliases || worktreeIds.size === 0) {
     return indexed
   }
+  const aliasIndex = getIndexedWorktreeIdentityAliases(aliases)
+  if (aliasIndex !== null) {
+    for (const worktreeId of worktreeIds) {
+      if (repoPrefix !== undefined && !worktreeId.startsWith(repoPrefix)) {
+        continue
+      }
+      const entries = aliasIndex.byWorktreeId
+        .get(worktreeId)
+        ?.filter((alias) => Object.hasOwn(aliases, alias))
+        .map((alias): MetadataAliasEntry => [alias, aliases[alias]!])
+      if (entries?.length) {
+        indexed.set(worktreeId, entries)
+      }
+    }
+    return indexed
+  }
   for (const alias in aliases) {
     if (!Object.hasOwn(aliases, alias)) {
       continue
@@ -146,23 +166,28 @@ export function captureNativeLocalWorktreeMetadataScanExpectation(
   const repoPrefix = canMatchRepoId ? `${repo.id}${WORKTREE_ID_SEPARATOR}` : undefined
   if (repoPrefix !== undefined) {
     const worktreeMeta = state.worktreeMeta
-    for (const worktreeId in worktreeMeta) {
-      if (!Object.hasOwn(worktreeMeta, worktreeId) || !worktreeId.startsWith(repoPrefix)) {
+    const metaIds = getIndexedWorktreeMetaIdsForRepoPrefix(worktreeMeta, repo.id)
+    for (const worktreeId of metaIds ?? Object.keys(worktreeMeta)) {
+      if (metaIds === null && !worktreeId.startsWith(repoPrefix)) {
         continue
       }
-      const meta = worktreeMeta[worktreeId]!
-      if (!meta.hostId || meta.hostId === LOCAL_EXECUTION_HOST_ID) {
+      const meta = worktreeMeta[worktreeId]
+      if (meta && (!meta.hostId || meta.hostId === LOCAL_EXECUTION_HOST_ID)) {
         candidateIds.add(worktreeId)
       }
     }
     const aliases = state.worktreeIdentityAliases
     if (aliases) {
-      const localRepoPrefix = `${LOCAL_HOST_IDENTITY_PREFIX}${repoPrefix}`
-      for (const alias in aliases) {
-        if (!Object.hasOwn(aliases, alias) || !alias.startsWith(localRepoPrefix)) {
-          continue
+      const aliasIndex = getIndexedWorktreeIdentityAliases(aliases)
+      const localAliases = aliasIndex
+        ? (aliasIndex.byHostRepoPrefix.get(`${LOCAL_HOST_IDENTITY_PREFIX}${repo.id}`) ?? [])
+        : Object.keys(aliases).filter((alias) =>
+            alias.startsWith(`${LOCAL_HOST_IDENTITY_PREFIX}${repoPrefix}`)
+          )
+      for (const alias of localAliases) {
+        if (Object.hasOwn(aliases, alias)) {
+          candidateIds.add(alias.slice(LOCAL_HOST_IDENTITY_PREFIX.length))
         }
-        candidateIds.add(alias.slice(LOCAL_HOST_IDENTITY_PREFIX.length))
       }
     }
   }

@@ -2,7 +2,8 @@ import React from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
-import type { StatusPillTone } from './workspace-cleanup-candidate-row-data'
+
+type StatusPillTone = 'neutral' | 'ready' | 'review' | 'destructive'
 
 export function WorkspaceCleanupMetadataChip({
   icon: Icon,

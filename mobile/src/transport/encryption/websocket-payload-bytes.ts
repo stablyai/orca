@@ -5,7 +5,7 @@ export function receiveBinaryAsBase64(socket: WebSocket): WebSocket {
   return Object.assign(socket, { orcaBinaryAsBase64: true })
 }
 
-export async function websocketPayloadToUint8(value: unknown): Promise<Uint8Array | null> {
+export function websocketPayloadToUint8Sync(value: unknown): Uint8Array | null | undefined {
   if (isBase64Binary(value)) {
     return decodeMobileCanonicalBase64(value.base64)
   }
@@ -14,6 +14,21 @@ export async function websocketPayloadToUint8(value: unknown): Promise<Uint8Arra
   }
   if (value instanceof ArrayBuffer) {
     return new Uint8Array(value)
+  }
+  return undefined
+}
+
+export function websocketPayloadToUint8SyncOrAsync(
+  value: unknown
+): Uint8Array | null | Promise<Uint8Array | null> {
+  const sync = websocketPayloadToUint8Sync(value)
+  return sync !== undefined ? sync : websocketPayloadToUint8(value)
+}
+
+export async function websocketPayloadToUint8(value: unknown): Promise<Uint8Array | null> {
+  const sync = websocketPayloadToUint8Sync(value)
+  if (sync !== undefined) {
+    return sync
   }
   if (value && typeof value === 'object' && 'arrayBuffer' in value) {
     const blob = value as { arrayBuffer: () => Promise<ArrayBuffer> }

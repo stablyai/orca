@@ -1,5 +1,11 @@
-export function splitPathForDisplay(path: string): { prefix: string; fileName: string } {
-  const separatorIndex = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+import { isPosixAbsolutePath } from '../../../../../../shared/file-access/cross-platform-path'
+
+export function splitPathForDisplay(
+  path: string,
+  pathFlavor: 'posix' | 'windows' = isPosixAbsolutePath(path) ? 'posix' : 'windows'
+): { prefix: string; fileName: string } {
+  const slash = path.lastIndexOf('/')
+  const separatorIndex = pathFlavor === 'posix' ? slash : Math.max(slash, path.lastIndexOf('\\'))
   if (separatorIndex < 0) {
     return { prefix: '', fileName: path }
   }

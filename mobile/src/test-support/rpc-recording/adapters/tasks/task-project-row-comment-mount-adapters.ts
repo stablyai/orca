@@ -1,7 +1,8 @@
 import type * as UseMobileTasksProjectThreadReplyActionsModule from '../../../../tasks/project-board/use-mobile-tasks-project-thread-reply-actions'
-import type * as UseMobileTasksProjectWorkspaceCommentActionsModule from '../../../../tasks/project-board/use-mobile-tasks-project-workspace-comment-actions'
+import type * as UseMobileTasksProjectItemCommentActionsModule from '../../../../tasks/project-board/use-mobile-tasks-project-item-comment-actions'
 import { hookMount, performHookAction } from '../../react-mounting/hook-mount'
 import { observableModel, projectObservable } from '../../react-mounting/observable-model'
+import { stubOpenProjectRow } from '../../react-mounting/open-project-row-model'
 import type {
   MountAdapter,
   MountContext,
@@ -123,6 +124,7 @@ function mountModelHook<Actions>(
   spec: ModelHookSpec<Actions>
 ): MountedOperation {
   const model = observableModel(context, { client: context.client, ...spec.fixture })
+  stubOpenProjectRow(model)
   let actions!: Actions
   const hook = hookMount(() => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder supplies every member the hook reads.
@@ -206,14 +208,13 @@ export function taskProjectRowCommentMountAdapters(
       mountModelHook(context, {
         useHook: (model) =>
           modules
-            .load<typeof UseMobileTasksProjectWorkspaceCommentActionsModule>(
-              'mobile/src/tasks/project-board/use-mobile-tasks-project-workspace-comment-actions.tsx'
+            .load<typeof UseMobileTasksProjectItemCommentActionsModule>(
+              'mobile/src/tasks/project-board/use-mobile-tasks-project-item-comment-actions.tsx'
             )
-            .useMobileTasksProjectWorkspaceCommentActions(model),
+            .useMobileTasksProjectItemCommentActions(model),
         fixture: {
           ...boardFixture,
           projectRowItem: row,
-          openWorkspaceCreate: () => {},
           projectCommentDraft: 'a project comment',
           projectEditingCommentDraft: 'an edited comment',
           projectEditingCommentId: '501',

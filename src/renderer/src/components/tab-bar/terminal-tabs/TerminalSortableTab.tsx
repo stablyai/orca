@@ -7,6 +7,10 @@ type TerminalSortableTabProps = Omit<SortableTabProps, 'tab' | 'agent'> & { tab:
 
 /** A terminal pane can change agents, so its identity is inferred from live pane signals. */
 export default function TerminalSortableTab(props: TerminalSortableTabProps): React.JSX.Element {
-  const agent = useTabAgent(props.tab)
+  const signalTab =
+    props.signalTitle !== undefined && props.signalTitle !== props.tab.title
+      ? { ...props.tab, title: props.signalTitle }
+      : props.tab
+  const agent = useTabAgent(signalTab)
   return <SortableTab {...props} agent={agent} />
 }

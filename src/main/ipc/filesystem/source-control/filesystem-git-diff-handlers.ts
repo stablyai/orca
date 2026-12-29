@@ -1,4 +1,7 @@
-import { ipcMain } from 'electron'
+import {
+  getGitDiffEncodingOptions,
+  type GitDiffEncodingOptions
+} from '../../../../shared/git/diff/git-diff-encoding'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import { getBranchDiff } from '../../../git/source-control/comparisons/branch-diff'
@@ -14,7 +17,7 @@ import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
 
 export function registerFilesystemGitDiffHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store } = context
   ipc.handle(
@@ -31,6 +34,7 @@ export function registerFilesystemGitDiffHandlers(
         }
         filePath: string
         oldPath?: string
+        encoding?: GitDiffEncodingOptions
         connectionId?: string
         /** Showing the diff tab or its Retry: a user act that may start a stopped WSL distro. */
         wakeWslDistro?: boolean
@@ -52,7 +56,14 @@ export function registerFilesystemGitDiffHandlers(
                 ? validateGitRelativeFilePath(worktreePath, args.oldPath)
                 : undefined
             },
-            { ...gitOptions, admissionTier: 'interactive' }
+            {
+              ...gitOptions,
+              admissionTier: 'interactive',
+              ...getGitDiffEncodingOptions(
+                args.encoding?.fileEncoding,
+                args.encoding?.guessFileEncoding
+              )
+            }
           )
       )
     }
@@ -68,6 +79,7 @@ export function registerFilesystemGitDiffHandlers(
         parentOid?: string | null
         filePath: string
         oldPath?: string
+        encoding?: GitDiffEncodingOptions
         connectionId?: string
         /** Showing the diff tab or its Retry: a user act that may start a stopped WSL distro. */
         wakeWslDistro?: boolean
@@ -91,7 +103,14 @@ export function registerFilesystemGitDiffHandlers(
                 ? validateGitRelativeFilePath(worktreePath, args.oldPath)
                 : undefined
             },
-            { ...gitOptions, admissionTier: 'interactive' }
+            {
+              ...gitOptions,
+              admissionTier: 'interactive',
+              ...getGitDiffEncodingOptions(
+                args.encoding?.fileEncoding,
+                args.encoding?.guessFileEncoding
+              )
+            }
           )
       )
     }

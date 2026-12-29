@@ -1,12 +1,13 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
-import { useAppStore } from '../../../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { ClaudeOAuthUsageSetting } from './claude-oauth-usage-setting'
+import { appStoreActions } from '@/store/actions'
 
 function UsageSettingFixture(): React.JSX.Element | null {
-  const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
   if (!settings) {
     return null
   }
@@ -35,8 +36,6 @@ export const narrow = defineFixture({ ...off, width: 360 })
 export const infoTooltip = defineFixture({
   ...on,
   interact: (frame) => {
-    frame
-      .querySelector<HTMLButtonElement>('button[aria-label="About Claude usage polling"]')
-      ?.focus()
+    frame.querySelector<HTMLButtonElement>('button[data-slot="tooltip-trigger"]')?.focus()
   }
 })

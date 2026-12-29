@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { storageCapacityErrorCode } from '../../../../shared/errors/storage-capacity-error'
 import {
   ProfileStateDocumentCorruptionError,
@@ -29,6 +30,39 @@ export function closedProfileStateWriterError(): ProfileStateWriterError {
     'Profile state writer is closing',
     'known-failure'
   )
+}
+
+const MISSING_WORKER_BUNDLE_CODES = new Set([
+  'ENOENT',
+  'ENOTDIR',
+  'MODULE_NOT_FOUND',
+  'ERR_MODULE_NOT_FOUND',
+  'ERR_WORKER_PATH'
+])
+
+/** True only when spawning the writer worker failed during init because its script disappeared on disk (e.g. app.asar replaced). */
+export function isMissingWorkerBundleError(error: unknown): boolean {
+  if (
+    !(error instanceof ProfileStateWriterError) ||
+    error.outcome !== 'known-failure' ||
+    (error.code !== 'profile-state-writer-exit' &&
+      error.code !== 'profile-state-writer-unavailable')
+  ) {
+    return false
+  }
+  let current: unknown = error.cause
+  for (let depth = 0; depth < 6 && current !== undefined && current !== null; depth += 1) {
+    if (
+      typeof current === 'object' &&
+      'code' in current &&
+      typeof current.code === 'string' &&
+      MISSING_WORKER_BUNDLE_CODES.has(current.code)
+    ) {
+      return true
+    }
+    current = current instanceof Error ? current.cause : undefined
+  }
+  return false
 }
 
 export function profileStateWriterFailureOutcome(error: unknown): ProfileStateWriterFailureOutcome {
@@ -97,7 +131,8 @@ export function decodeProfileStateWriterError(data: ProfileStateWriterErrorData)
     if (
       data.code === 'unreadable' ||
       data.code === 'identity-mismatch' ||
-      data.code === 'invalid-profile-id'
+      data.code === 'invalid-profile-id' ||
+      data.code === 'wal-shm-unsupported'
     ) {
       return new ProfileStateDatabaseOpenError(
         data.code,
@@ -119,7 +154,7 @@ function encodeOpenErrorCause(cause: unknown): ProfileStateWriterErrorData['caus
   const errcode =
     'errcode' in cause && typeof cause.errcode === 'number' ? cause.errcode : undefined
   return {
-    message: cause.message.slice(0, 500),
+    message: sliceAtCodeUnitLimit(cause.message, 500),
     ...(code ? { code } : {}),
     ...(errcode !== undefined ? { errcode } : {})
   }

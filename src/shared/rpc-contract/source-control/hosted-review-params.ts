@@ -3,10 +3,17 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalBoolean, requiredString } from '../rpc-param-primitives'
 import { OptionalGitAdmissionTier } from './git-admission-tier-params'
 
+export const HostedReviewDetectProvider = lazyZodSchema(() =>
+  z.object({
+    repo: requiredString('Missing repo selector')
+  })
+)
+
 export const HostedReviewForBranch = lazyZodSchema(() =>
   z.object({
     repo: requiredString('Missing repo selector'),
     branch: requiredString('Missing branch'),
+    taskFolderWorktreeId: z.string().min(1).optional(),
     force: z.boolean().optional(),
     userRefresh: z.boolean().optional(),
     reportReadOutcome: z.boolean().optional(),
@@ -19,7 +26,9 @@ export const HostedReviewForBranch = lazyZodSchema(() =>
     linkedGitLabMR: z.number().int().positive().nullable().optional(),
     linkedBitbucketPR: z.number().int().positive().nullable().optional(),
     linkedAzureDevOpsPR: z.number().int().positive().nullable().optional(),
-    linkedGiteaPR: z.number().int().positive().nullable().optional()
+    linkedGiteaPR: z.number().int().positive().nullable().optional(),
+    /** A user's Refresh, which may start a stopped WSL distro; older hosts drop it. */
+    wakeWslDistro: OptionalBoolean
   })
 )
 
@@ -41,7 +50,9 @@ export const HostedReviewCreationEligibility = lazyZodSchema(() =>
     linkedGiteaPR: z.number().int().positive().nullable().optional(),
     currentHeadOid: z.string().nullable().optional(),
     /** The user's Create PR; older hosts drop it. */
-    wakeWslDistro: OptionalBoolean
+    wakeWslDistro: OptionalBoolean,
+    /** Answer with the repo's review template as `body`; older hosts drop it. */
+    includeTemplate: OptionalBoolean
   })
 )
 

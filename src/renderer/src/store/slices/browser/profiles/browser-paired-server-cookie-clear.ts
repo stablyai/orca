@@ -1,7 +1,6 @@
-import type { BrowserProfileClearDefaultCookiesResult } from '../../../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { BrowserSliceGet } from '../browser-slice-contract'
+import type { AppStoreGet } from '../../../types'
 
 const CLEAR_TIMEOUT_MS = 15_000
 
@@ -10,7 +9,7 @@ const CLEAR_TIMEOUT_MS = 15_000
  * lands) and the server's for streamed pages, phones and agents. Clearing it signs out of both.
  */
 export async function clearPairedServerProfileCookies(
-  get: BrowserSliceGet,
+  get: AppStoreGet,
   hostId: ExecutionHostId,
   environmentId: string,
   profileId: string,
@@ -28,7 +27,7 @@ export async function clearPairedServerProfileCookies(
   const clearServer = async (): Promise<boolean> => {
     if (!anyProfile) {
       return (
-        await callRuntimeRpc<BrowserProfileClearDefaultCookiesResult>(
+        await callRuntimeRpc(
           { kind: 'environment', environmentId },
           'browser.profileClearDefaultCookies',
           undefined,
@@ -46,7 +45,7 @@ export async function clearPairedServerProfileCookies(
       return false
     }
     return (
-      await callRuntimeRpc<BrowserProfileClearDefaultCookiesResult>(
+      await callRuntimeRpc(
         { kind: 'environment', environmentId },
         'browser.profileClearCookies',
         { profileId, executorRuntimeId: listing.executorRuntimeId },

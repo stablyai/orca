@@ -4,7 +4,7 @@ import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/
 import type { GitBranchLineTotal } from '../../../../../../shared/git/status/git-status-types'
 import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { PrimaryAction } from '../review/source-control-primary-action-types'
+import type { PrimaryAction } from '@/lib/source-control/actions/source-control-primary-action-types'
 import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import {
   HostedReviewToolbarLink,
@@ -17,7 +17,8 @@ import {
   type SourceControlPanelActions
 } from './header-overflow-menu'
 import { useSourceControlHeaderActionsSlot } from './header-actions-slot'
-import { useSourceControlScope } from './worktree-scope'
+import { useIsSourceControlCard } from './worktree-scope'
+import { SourceControlViewModeToggle } from './view-mode-toggle'
 import {
   SourceControlFilterRow,
   SourceControlFilterToggle,
@@ -28,8 +29,6 @@ import {
 type SourceControlHeaderToolbarProps = SourceControlFileFilterProps & {
   visibleCreatePrHeaderAction: PrimaryAction | null
   hostedReview: HostedReviewInfo | null
-  isCreatePrIntentInFlight: boolean
-  isCreatingPr: boolean
   onCreatePrHeaderClick: () => void
   onOpenHostedReviewInChecks: () => void
   suppressedGitHubPRNumber: number | null
@@ -42,6 +41,7 @@ type SourceControlHeaderToolbarProps = SourceControlFileFilterProps & {
   headDisplay?: WorktreeGitIdentityDisplay | null
   branchLineTotal?: GitBranchLineTotal | null
   operationRow?: React.ReactNode
+  compareFailureShownBelow?: boolean
   /** Labeled Git Graph button; null where the context has no Git history (folders). */
   graphControl?: React.ReactNode
   /** The file-list header carries filter, Graph and overflow, so the panel header has no tool row. */
@@ -55,8 +55,6 @@ export function SourceControlHeaderToolbar({
   onFilterExpandedChange,
   visibleCreatePrHeaderAction,
   hostedReview,
-  isCreatePrIntentInFlight,
-  isCreatingPr,
   onCreatePrHeaderClick,
   onOpenHostedReviewInChecks,
   suppressedGitHubPRNumber,
@@ -69,10 +67,11 @@ export function SourceControlHeaderToolbar({
   headControl,
   branchLineTotal,
   operationRow,
+  compareFailureShownBelow,
   graphControl,
   toolsInFileListHeader
 }: SourceControlHeaderToolbarProps): React.JSX.Element | null {
-  const embedded = useSourceControlScope() !== null
+  const embedded = useIsSourceControlCard()
   const actionsSlot = useSourceControlHeaderActionsSlot()
   const { toggleRef, onCollapsed } = useSourceControlFilterToggleFocus()
   const filterProps = { filterQuery, filterExpanded, onFilterQueryChange, onFilterExpandedChange }
@@ -88,12 +87,7 @@ export function SourceControlHeaderToolbar({
       onRelink={onRelinkSuppressedGitHubPR}
     />
   ) : visibleCreatePrHeaderAction ? (
-    <CreatePrHeaderButton
-      action={visibleCreatePrHeaderAction}
-      isCreatePrIntentInFlight={isCreatePrIntentInFlight}
-      isCreatingPr={isCreatingPr}
-      onClick={onCreatePrHeaderClick}
-    />
+    <CreatePrHeaderButton action={visibleCreatePrHeaderAction} onClick={onCreatePrHeaderClick} />
   ) : null
 
   const branchContext = (
@@ -105,6 +99,8 @@ export function SourceControlHeaderToolbar({
       branchLineTotal={branchLineTotal}
       reviewControl={reviewControl}
       operationRow={operationRow}
+      compareFailureShownBelow={compareFailureShownBelow}
+      onChangeBaseRef={panelActions.onChangeBaseRef}
       onRetry={onRefreshBranchCompare}
     />
   )
@@ -118,6 +114,7 @@ export function SourceControlHeaderToolbar({
               <>
                 {graphControl}
                 <SourceControlFilterToggle {...filterProps} embedded ref={toggleRef} />
+                <SourceControlViewModeToggle panelActions={panelActions} />
                 <SourceControlHeaderOverflowMenu panelActions={panelActions} />
               </>,
               actionsSlot
@@ -125,7 +122,7 @@ export function SourceControlHeaderToolbar({
           : null}
         <SourceControlHeaderBlock>
           {filterExpanded ? (
-            <div className="mb-1.5 flex min-w-0 items-center gap-1.5 border-b border-border pb-1.5">
+            <div className="mb-1.5 flex min-w-0 items-center">
               <SourceControlFilterRow {...filterProps} onCollapsed={onCollapsed} />
             </div>
           ) : null}
@@ -153,6 +150,7 @@ export function SourceControlHeaderToolbar({
             <span className="min-w-0 flex-1" aria-hidden="true" />
             {graphControl}
             <SourceControlFilterToggle {...filterProps} embedded={false} ref={toggleRef} />
+            <SourceControlViewModeToggle panelActions={panelActions} className="size-7" />
             <SourceControlHeaderOverflowMenu panelActions={panelActions} />
           </>
         )}
@@ -162,13 +160,10 @@ export function SourceControlHeaderToolbar({
   )
 }
 
-/** Renders its block only when a child has content, so an empty header leaves no bordered strip. */
+/** Renders its block only when a child has content, so an empty header leaves no padded strip. */
 function SourceControlHeaderBlock({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
-    <div
-      className="flex flex-col border-b border-border px-3 py-1 empty:hidden"
-      data-testid="source-control-header"
-    >
+    <div className="flex flex-col px-3 py-1 empty:hidden" data-testid="source-control-header">
       {children}
     </div>
   )

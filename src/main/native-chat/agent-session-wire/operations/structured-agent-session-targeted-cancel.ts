@@ -7,7 +7,11 @@ import { agentSessionFailureWords } from '../../../../shared/agent-session/failu
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionCancelResult } from '../../../../shared/agent-session/agent-session-wire'
 import { validatePendingPrompt } from './structured-agent-session-prompt-state'
-import { acceptStopTarget } from './structured-agent-session-stop-acceptance'
+import { refuseUnlessWriterAdmitted } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { isPrimaryCommandRoster } from '../../../../shared/agent-session/view/structured-session-background-tasks-view'
+import type { CancelRequest } from './structured-agent-session-mutation-plans'
+import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
+import { acceptStopTarget, stopFailedRefusal } from './structured-agent-session-stop-acceptance'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   noteStructuredAgentSessionStopUnconfirmed,
@@ -22,19 +26,59 @@ import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-se
 
 export async function runTargetedCancel(
   ctx: AgentSessionTurnContext,
-  params: StructuredAgentSessionBackgroundStopInput & {
-    clientOperationId: string
-    turnId?: string
-    scope?: 'background-tasks'
-    prompt?: { itemId: string; expectedRevision: number }
-  }
+  params: CancelRequest &
+    StructuredAgentSessionBackgroundStopInput & {
+      clientOperationId: string
+      commandContext?: StructuredAgentSessionMutationContext
+    }
 ): Promise<TurnOutcome<AgentSessionCancelResult>> {
-  const named = params.turnId !== undefined ? { turnId: params.turnId } : {}
-  const { clientOperationId, prompt } = params
   if (params.scope) {
+    const named = params.turnId !== undefined ? { turnId: params.turnId } : {}
+    const owner = params.commandContext?.sessions.get(ctx.sessionId)?.child
+    const commandsCurrent = (views: ReturnType<NonNullable<typeof params.childWork>>) => {
+      const host = params.commandContext
+      const fence = params.envelope.expectedRuntimeFence
+      if (!host || !owner || !fence || fence !== ctx.fence || ctx.agent !== 'codex') {
+        return false
+      }
+      const session = host.sessions.get(ctx.sessionId)
+      const record = host.deps.store.selectWritableRecord(ctx.sessionId)
+      const stops = ctx.adapter.backgroundTaskStops?.(ctx.sessionId)
+      return (
+        session?.child === owner &&
+        owner.phase === 'ready' &&
+        !owner.close &&
+        owner.fence === fence &&
+        session.params.provider === 'codex' &&
+        record.kind === 'writable' &&
+        record.record.provider === 'codex' &&
+        record.record.lease.runtimeFence === fence &&
+        !refuseUnlessWriterAdmitted(record.record.lease) &&
+        stops?.supportsTaskStop &&
+        stops.supportsStopAll &&
+        isPrimaryCommandRoster(views?.filter((child) => child.membership !== 'settled'))
+      )
+    }
+    if (params.commandsOnly && !(await atRest(ctx))) {
+      return { ok: false, refusal: stopFailedRefusal(ctx) }
+    }
     const children = params.childWork?.()
+    if (params.commandsOnly && !commandsCurrent(children)) {
+      return { ok: false, refusal: stopFailedRefusal(ctx) }
+    }
     const targets = agentChildWorkStopTargets(children, params.taskId)
     const capturedStops = params.captureStops?.(targets)
+    const complete = () => {
+      try {
+        return capturedStops?.completeCommands() === true
+      } catch {
+        // An unreadable handle index must never authorize an untargeted Stop.
+        return false
+      }
+    }
+    if (params.commandsOnly && !complete()) {
+      return { ok: false, refusal: stopFailedRefusal(ctx) }
+    }
     const unreadable = params.childWork !== undefined && children === undefined
     const initialUnlisted = params.unlisted?.present() ?? false
     if (targets.length === 0 && !unreadable && !(initialUnlisted && (await atRest(ctx)))) {
@@ -44,8 +88,16 @@ export async function runTargetedCancel(
     if (!accepted.ok) {
       return accepted
     }
+    if (
+      params.commandsOnly &&
+      (!(await atRest(ctx)) || !commandsCurrent(params.childWork?.()) || !complete())
+    ) {
+      await noteBackgroundStopFailed(ctx, params.clientOperationId, 'all')
+      return { ok: true, value: { ...named, cancelled: false } }
+    }
     const cancelled = await stopCapturedBackgroundTasks(ctx, {
-      operationId: clientOperationId,
+      operationId: params.clientOperationId,
+      commandsOnly: params.commandsOnly,
       work: {
         targets,
         ...(capturedStops ? { targetCurrent: capturedStops.current } : {}),
@@ -60,6 +112,14 @@ export async function runTargetedCancel(
     })
     return { ok: true, value: { ...named, cancelled } }
   }
+  return cancelPendingPrompt(ctx, params)
+}
+
+async function cancelPendingPrompt(
+  ctx: AgentSessionTurnContext,
+  { clientOperationId, prompt, turnId }: CancelRequest & { clientOperationId: string }
+): Promise<TurnOutcome<AgentSessionCancelResult>> {
+  const named = turnId !== undefined ? { turnId } : {}
   const pending = prompt ? await validatePendingPrompt(ctx, prompt) : undefined
   if (!pending || pending.ok) {
     const accepted = await acceptStopTarget(ctx)
@@ -81,7 +141,7 @@ export async function runTargetedCancel(
           : null
       await noteStructuredAgentSessionStopUnconfirmed(
         ctx,
-        { turnId: params.turnId ?? raisedTurnId, operationId: clientOperationId },
+        { turnId: turnId ?? raisedTurnId, operationId: clientOperationId },
         error
       )
     }
@@ -98,6 +158,7 @@ async function stopCapturedBackgroundTasks(
   ctx: AgentSessionTurnContext,
   stop: {
     operationId: string
+    commandsOnly?: true
     work: Parameters<typeof stopStructuredAgentSessionBackgroundWork>[1]
     backgroundStop: 'task' | 'all'
   }
@@ -115,18 +176,26 @@ async function stopCapturedBackgroundTasks(
     )
     return false
   }
-  if (result.stillRunning) {
-    const words = agentSessionFailureWords(
-      agentSessionFailureFact('backgroundTaskNotStopped', { backgroundStop: stop.backgroundStop }),
-      { surface: 'row' }
-    )
-    await writeStructuredAgentSessionStopNote(
-      ctx,
-      stop.operationId,
-      { kind: 'status', ...words },
-      AGENT_JOURNAL_THREAD_SCOPE
-    )
+  if (result.stillRunning || (stop.commandsOnly && !result.cancelled)) {
+    await noteBackgroundStopFailed(ctx, stop.operationId, stop.backgroundStop)
     return false
   }
   return result.cancelled
+}
+
+async function noteBackgroundStopFailed(
+  ctx: AgentSessionTurnContext,
+  operationId: string,
+  backgroundStop: 'task' | 'all'
+): Promise<void> {
+  const words = agentSessionFailureWords(
+    agentSessionFailureFact('backgroundTaskNotStopped', { backgroundStop }),
+    { surface: 'row' }
+  )
+  await writeStructuredAgentSessionStopNote(
+    ctx,
+    operationId,
+    { kind: 'status', ...words },
+    AGENT_JOURNAL_THREAD_SCOPE
+  )
 }

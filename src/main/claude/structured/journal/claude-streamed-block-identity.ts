@@ -1,6 +1,6 @@
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 
 // Stream and final frames have different UUIDs; reconcile by message.id and block order to avoid duplicate rows.
 
@@ -9,15 +9,13 @@ export type ClaudeStreamedTextDelta = {
   text: string
   /** Carry producer scope with deltas because checkpoint writes have no envelope. */
   parentToolUseId: string | null
-  /** Host time of block start, or first delta if absent; text may arrive seconds later. */
-  startedAt: number
 }
 
 export type StreamedBlock = {
-  identity: AgentJournalItemIdentity
-  startedAt: number
+  /** Absent when another message carries the block's message id: the final keeps its own row. */
+  identity?: AgentJournalItemIdentity
   index: number
-  /** A relay continuation's own row, which its final frame retires (see `reconcile`). */
+  /** The streamed row its final frame retires (see `reconcile`). */
   retired?: AgentJournalItemIdentity
 }
 
@@ -25,10 +23,16 @@ export type StreamedBlock = {
 export const CLAUDE_RELAY_CONTINUATION_KEY = 'orca_relay_continuation'
 
 /** `blank` holds the tail of a text block's whitespace until visible text shows. */
-type OpenBlock = StreamedBlock & { awaited: boolean; blank: string }
+type OpenBlock = StreamedBlock & {
+  identity: AgentJournalItemIdentity
+  awaited: boolean
+  blank: string
+}
 
 type StreamedMessage = {
   messageId: string | null
+  /** An earlier message in this stream carried `messageId`, so its blocks take frame ids. */
+  reused: boolean
   /** The message's start was cut from a replay: it streams under a continuation id. */
   continuation: boolean
   stopped: boolean
@@ -38,7 +42,7 @@ type StreamedMessage = {
 }
 
 export type ClaudeStreamedBlockRegistry = {
-  observe: (frame: Record<string, unknown>, observedAt: number) => ClaudeStreamedTextDelta | null
+  observe: (frame: Record<string, unknown>) => ClaudeStreamedTextDelta | null
   reconcile: (frame: {
     sessionId: string
     parentToolUseId: string | null
@@ -77,6 +81,19 @@ export function createClaudeStreamedBlockRegistry(
     string,
     { messageId: string; place: (row: AgentJournalItemIdentity) => void }
   >()
+  // Some gateways give every message one id, so a second message under an id is another message.
+  const opened = new Set<string>()
+  /** Block indexes by message id, for each source block a continuation took. */
+  const moved = new Map<string, Set<number>>()
+  const claimSourceBlock = (messageId: string, index: number): boolean => {
+    if (opened.has(messageId) || moved.get(messageId)?.has(index)) {
+      return false
+    }
+    const blocks = moved.get(messageId) ?? new Set<number>()
+    blocks.add(index)
+    moved.set(messageId, blocks)
+    return true
+  }
 
   const messageFor = (scope: string, frame: Record<string, unknown>): StreamedMessage => {
     let streamed = messages.get(scope)
@@ -84,6 +101,7 @@ export function createClaudeStreamedBlockRegistry(
       const continuation = claudeText(frame[CLAUDE_RELAY_CONTINUATION_KEY])
       streamed = {
         messageId: continuation,
+        reused: false,
         continuation: continuation !== null,
         stopped: false,
         blocks: new Map(),
@@ -98,15 +116,17 @@ export function createClaudeStreamedBlockRegistry(
     streamed: StreamedMessage,
     sessionId: string,
     index: number,
-    uuid: string,
-    startedAt: number
+    uuid: string
   ): OpenBlock => {
     const identity: AgentJournalItemIdentity = {
       provider: 'claude',
       sessionId,
-      uuid: streamed.messageId ? claudeSourceBlockId(streamed.messageId, index) : uuid
+      uuid:
+        streamed.messageId && !streamed.reused
+          ? claudeSourceBlockId(streamed.messageId, index)
+          : uuid
     }
-    const block = { identity, startedAt, index, awaited: false, blank: '' }
+    const block = { identity, index, awaited: false, blank: '' }
     streamed.blocks.set(index, block)
     return block
   }
@@ -130,7 +150,7 @@ export function createClaudeStreamedBlockRegistry(
   }
 
   return {
-    observe: (frame, observedAt) => {
+    observe: (frame) => {
       const event = claudeRecord(frame.event)
       const sessionId = claudeText(frame.session_id)
       const uuid = claudeText(frame.uuid)
@@ -140,13 +160,18 @@ export function createClaudeStreamedBlockRegistry(
       const parentToolUseId = claudeText(frame.parent_tool_use_id)
       const scope = scopeKey(sessionId, parentToolUseId)
       if (event.type === 'message_start') {
+        const messageId = claudeText(claudeRecord(event.message)?.id)
         messages.set(scope, {
-          messageId: claudeText(claudeRecord(event.message)?.id),
+          messageId,
+          reused: messageId !== null && (opened.has(messageId) || moved.has(messageId)),
           continuation: false,
           stopped: false,
           blocks: new Map(),
           awaitingFinal: []
         })
+        if (messageId) {
+          opened.add(messageId)
+        }
         return null
       }
       if (event.type === 'message_stop') {
@@ -166,11 +191,9 @@ export function createClaudeStreamedBlockRegistry(
           return null
         }
         const streamed = messageFor(scope, frame)
-        const started = mint(streamed, sessionId, index, uuid, observedAt)
+        const started = mint(streamed, sessionId, index, uuid)
         const text = shownText(streamed, started, claudeText(block[blockType]) ?? '')
-        return text
-          ? { identity: started.identity, startedAt: started.startedAt, text, parentToolUseId }
-          : null
+        return text ? { identity: started.identity, text, parentToolUseId } : null
       }
       if (event.type !== 'content_block_delta') {
         return null
@@ -181,37 +204,37 @@ export function createClaudeStreamedBlockRegistry(
         return null
       }
       const streamed = messageFor(scope, frame)
-      const started =
-        streamed.blocks.get(index) ?? mint(streamed, sessionId, index, uuid, observedAt)
+      const started = streamed.blocks.get(index) ?? mint(streamed, sessionId, index, uuid)
       const shown = shownText(streamed, started, text)
-      return shown
-        ? { identity: started.identity, startedAt: started.startedAt, text: shown, parentToolUseId }
-        : null
+      return shown ? { identity: started.identity, text: shown, parentToolUseId } : null
     },
     reconcile: (frame) => {
       const scope = scopeKey(frame.sessionId, frame.parentToolUseId)
       const streamed = messages.get(scope)
       // A continuation's final names the real message: it goes on the row saved before the cut.
-      const moved = streamed?.continuation === true && frame.messageId !== null
+      const continued = streamed?.continuation === true && frame.messageId !== null
       if (
         !streamed ||
-        (!moved && frame.messageId && streamed.messageId && frame.messageId !== streamed.messageId)
+        (!continued &&
+          frame.messageId &&
+          streamed.messageId &&
+          frame.messageId !== streamed.messageId)
       ) {
         return null
       }
       const shifted = streamed.awaitingFinal.shift() ?? null
-      const block =
-        moved && shifted && frame.messageId
-          ? {
-              ...shifted,
-              identity: {
-                provider: 'claude' as const,
-                sessionId: frame.sessionId,
-                uuid: claudeSourceBlockId(frame.messageId, shifted.index)
-              },
-              retired: shifted.identity
-            }
-          : shifted
+      let block: StreamedBlock | null = shifted
+      if (shifted && frame.messageId && (continued || streamed.reused)) {
+        const { index } = shifted
+        block = { index, retired: shifted.identity }
+        if (continued && claimSourceBlock(frame.messageId, index)) {
+          block.identity = {
+            provider: 'claude',
+            sessionId: frame.sessionId,
+            uuid: claudeSourceBlockId(frame.messageId, index)
+          }
+        }
+      }
       if (
         streamed.awaitingFinal.length === 0 &&
         (streamed.messageId === null || streamed.stopped)
@@ -238,6 +261,9 @@ export function createClaudeStreamedBlockRegistry(
         unplaced.delete(scope)
       }
       if (!held || event.type !== 'content_block_stop' || typeof event.index !== 'number') {
+        return false
+      }
+      if (!claimSourceBlock(held.messageId, event.index)) {
         return false
       }
       held.place({

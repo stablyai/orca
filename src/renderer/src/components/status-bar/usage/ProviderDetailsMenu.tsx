@@ -1,4 +1,4 @@
-import React, { useRef } from 'react'
+import React, { createContext, useContext } from 'react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,14 +8,27 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useAppStore } from '../../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { ProviderPanel } from './provider-usage-panel'
+import { UsageRefreshButton } from './UsageRefreshButton'
+import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderIdentityCard } from '../accounts/ProviderIdentityCard'
 import { UsageDisplayToggle } from './usage-meter'
 import { ProviderLetterBadge, ProviderSegment } from './StatusBarProviderSegment'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
+import { useUsageAfterReset } from './useResetCountdownClock'
+import { canRefreshProviderUsage } from './usage-row-actions'
+import { appStoreActions } from '@/store/actions'
+import { isUsageDialogTarget, useStatusBarMenuFocusHandoff } from './status-bar-menu-handoff'
+
+export type UsageProviderRefresh = {
+  onRefreshProvider: (provider: ProviderRateLimits['provider']) => void
+  isProviderRefreshing: (provider: ProviderRateLimits['provider']) => boolean
+}
+
+export const UsageProviderRefreshContext = createContext<UsageProviderRefresh | null>(null)
 
 export function ProviderDetailsMenu({
   provider,
@@ -32,6 +45,7 @@ export function ProviderDetailsMenu({
   panelFooter,
   usageSignInHint,
   accountStatus,
+  dialog,
   variant = 'default'
 }: {
   provider: ProviderRateLimits | null
@@ -49,13 +63,17 @@ export function ProviderDetailsMenu({
   accountStatus?: React.ReactNode
   panelFooter?: React.ReactNode
   usageSignInHint?: string
+  /** Rendered outside the submenu content so a confirmation opened from the row stays mounted. */
+  dialog?: React.ReactNode
   variant?: 'default' | 'account'
 }): React.JSX.Element {
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const usagePercentageDisplay = normalizeUsagePercentageDisplay(
-    useAppStore((s) => s.usagePercentageDisplay)
+    useAppStoreKey('usagePercentageDisplay')
   )
   const menuFocusHandoff = useStatusBarMenuFocusHandoff()
+  const refreshContext = useContext(UsageProviderRefreshContext)
+  const { limits: chipLimits } = useUsageAfterReset(asSubmenu ? null : provider)
 
   const handleOpenChange = (nextOpen: boolean): void => {
     if (nextOpen) {
@@ -64,6 +82,17 @@ export function ProviderDetailsMenu({
     }
     onOpenChange?.(nextOpen)
   }
+
+  const providerRefresh =
+    provider &&
+    refreshContext &&
+    canRefreshProviderUsage(provider.provider) &&
+    !provider.usageMetadata?.unverifiableOwner &&
+    !provider.usageMetadata?.ownerNotSetUp
+      ? () => refreshContext.onRefreshProvider(provider.provider)
+      : undefined
+  const isRefreshing =
+    provider && refreshContext ? refreshContext.isProviderRefreshing(provider.provider) : false
 
   const panelBody = (
     <>
@@ -78,6 +107,8 @@ export function ProviderDetailsMenu({
               usageSignInHint={usageSignInHint}
               statusContent={accountStatus}
               usagePercentageDisplay={usagePercentageDisplay}
+              onRefresh={providerRefresh}
+              isRefreshing={isRefreshing}
               inMenu
             />
           ) : (
@@ -85,6 +116,15 @@ export function ProviderDetailsMenu({
               p={provider}
               usagePercentageDisplay={usagePercentageDisplay}
               headerAction={<UsageDisplayToggle asMenuItem />}
+              refreshButton={
+                providerRefresh ? (
+                  <UsageRefreshButton
+                    providerName={getProviderDisplayName(provider.provider)}
+                    isRefreshing={isRefreshing}
+                    onRefresh={providerRefresh}
+                  />
+                ) : undefined
+              }
             />
           )}
         </div>
@@ -109,10 +149,16 @@ export function ProviderDetailsMenu({
           {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
           collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
           scrollable
-          className="w-[440px] max-w-[calc(100vw-1rem)]"
+          className="w-[440px] max-w-(--radix-dropdown-menu-content-available-width)"
+          onInteractOutside={(event) => {
+            if (isUsageDialogTarget(event.target)) {
+              event.preventDefault()
+            }
+          }}
         >
           {panelBody}
         </DropdownMenuSubContent>
+        {dialog}
       </DropdownMenuSub>
     )
   }
@@ -126,10 +172,10 @@ export function ProviderDetailsMenu({
             className="inline-flex items-center cursor-pointer rounded px-1 py-0.5 hover:bg-accent/70"
             aria-label={ariaLabel}
           >
-            {!provider ? null : iconOnly ? (
-              <ProviderLetterBadge p={provider} />
+            {!chipLimits ? null : iconOnly ? (
+              <ProviderLetterBadge p={chipLimits} />
             ) : (
-              <ProviderSegment p={provider} display={usagePercentageDisplay} />
+              <ProviderSegment p={chipLimits} display={usagePercentageDisplay} />
             )}
           </button>
         )}
@@ -140,35 +186,23 @@ export function ProviderDetailsMenu({
         align="start"
         sideOffset={8}
         className="w-[440px] max-w-[calc(100vw-1rem)]"
-        onPointerDownOutside={menuFocusHandoff.onPointerDownOutside}
+        onInteractOutside={(event) => {
+          if (isUsageDialogTarget(event.target)) {
+            event.preventDefault()
+          }
+        }}
+        onPointerDownOutside={(event) => {
+          if (isUsageDialogTarget(event.target)) {
+            event.preventDefault()
+            return
+          }
+          menuFocusHandoff.onPointerDownOutside()
+        }}
         onCloseAutoFocus={menuFocusHandoff.onCloseAutoFocus}
       >
         {panelBody}
       </DropdownMenuContent>
+      {dialog}
     </DropdownMenu>
   )
-}
-
-export function useStatusBarMenuFocusHandoff(): {
-  reset: () => void
-  onPointerDownOutside: () => void
-  onCloseAutoFocus: (event: Event) => void
-} {
-  const skipCloseAutoFocusRef = useRef(false)
-  return {
-    reset: () => {
-      skipCloseAutoFocusRef.current = false
-    },
-    onPointerDownOutside: () => {
-      skipCloseAutoFocusRef.current = true
-    },
-    onCloseAutoFocus: (event) => {
-      if (!skipCloseAutoFocusRef.current) {
-        return
-      }
-      skipCloseAutoFocusRef.current = false
-      // Why: Radix trigger restoration steals the first click from surfaces such as xterm.
-      event.preventDefault()
-    }
-  }
 }

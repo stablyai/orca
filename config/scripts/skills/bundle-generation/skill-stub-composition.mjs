@@ -1,5 +1,5 @@
 // Keep executable resolution and command-discovery guidance consistent across stubs.
-const SHARED_STUB_SOURCE = 'skill-stubs/_shared/cli-resolution.md'
+const SHARED_STUB_SOURCE = 'src/cli/skills/stubs/_shared/cli-resolution.md'
 const BLOCK_DEFINITION_PATTERN = /^<!-- block: (?<id>[a-z][a-z0-9-]*) -->$/u
 // `shared-omit` takes a block's place for a stub whose own text replaces it.
 const INSERTION_MARKER_PATTERN = /^<!-- shared(?<omit>-omit)?: (?<id>\S+) -->$/u

@@ -42,7 +42,7 @@ export function RuntimeSshAccessDialog({
           <DialogDescription>
             {t(
               'auto.components.settings.serverList.sshDialogDescription',
-              'Use this when the server isn’t reachable directly. Orca opens a tunnel through an SSH host.'
+              'Tunnel through an SSH host if you can’t reach the server directly.'
             )}
           </DialogDescription>
         </DialogHeader>

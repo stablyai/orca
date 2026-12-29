@@ -5,6 +5,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { useGitHubTaskProjectTable } from '@/lib/work-items/github/useGitHubTaskItems'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { projectViewCacheKey, projectViewSourceScope } from '@/store/github/cache/cache-identity'
 import type {
   GitHubProjectSettings,
@@ -16,7 +17,8 @@ import type {
 } from '../../../../../shared/github/projects/project-result-types'
 import {
   githubProjectHost,
-  githubProjectIdentityKey
+  githubProjectIdentityKey,
+  type GitHubProjectIdentity
 } from '../../../../../shared/github/projects/project-identity'
 import type { ResolvedProjectSelection } from '../picker/project-picker-selection'
 import { listProjectViewsForRuntime } from '../picker/project-picker-runtime'
@@ -28,23 +30,35 @@ import {
   type CachedVisibleProjectTable
 } from './project-visible-table-cache'
 import { useRepoSlugIndex } from '@/lib/workspace/catalog/repo-slug-index'
+import { appStoreActions } from '@/store/actions'
+
+export function projectViewQueryKey(
+  sourceScope: string,
+  project: GitHubProjectIdentity,
+  viewId: string
+): string {
+  return `${sourceScope}:${githubProjectIdentityKey(project)}:${viewId}`
+}
 
 export function useProjectViewTable(
   selectedRepoIds: ReadonlySet<string>,
   sourceTarget: RuntimeClientTarget
 ) {
-  const settings = useAppStore((state) => state.settings)
-  const projectViewCache = useAppStore((state) => state.projectViewCache)
-  const fetchProjectViewTable = useAppStore((state) => state.fetchProjectViewTable)
+  const settings = useAppStoreKey('settings')
+  const projectViewCache = useAppStoreKey('projectViewCache')
+  const fetchProjectViewTable = appStoreActions.fetchProjectViewTable
   const activeProject = settings?.githubProjects?.activeProject ?? null
   const lastViewByProject = settings?.githubProjects?.lastViewByProject ?? {}
   const { lookupSlugMatches, ready: slugIndexReady } = useRepoSlugIndex()
   const mountedRef = useMountedRef()
   const sourceScope = projectViewSourceScope(sourceTarget)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<{ error: GitHubProjectViewError; totalCount?: number } | null>(
-    null
-  )
+  // Keyed by view: this hook stays mounted while the source host or view changes under a running fetch.
+  const [loadingKey, setLoadingKey] = useState<string | null>(null)
+  const [keyedError, setKeyedError] = useState<{
+    key: string | null
+    error: GitHubProjectViewError
+    totalCount?: number
+  } | null>(null)
   const [viewListByProject, setViewListByProject] = useState<
     Record<string, GitHubProjectViewSummary[]>
   >({})
@@ -55,8 +69,19 @@ export function useProjectViewTable(
   const doFetch = useCallback(
     async (selection: ResolvedProjectSelection, force = false, queryOverride?: string) => {
       const runId = ++fetchRunIdRef.current
-      setLoading(true)
-      setError(null)
+      const key = selection.viewId
+        ? projectViewCacheKey(
+            selection.ownerType,
+            selection.owner,
+            selection.projectNumber,
+            selection.viewId,
+            queryOverride,
+            sourceScope,
+            selection.host
+          )
+        : null
+      setLoadingKey(key)
+      setKeyedError(null)
       try {
         const result: GetProjectViewTableResult = await fetchProjectViewTable(
           sourceTarget,
@@ -74,21 +99,21 @@ export function useProjectViewTable(
           return
         }
         if (!result.ok) {
-          setError({ error: result.error, totalCount: result.totalCount })
+          setKeyedError({ key, error: result.error, totalCount: result.totalCount })
         }
       } finally {
         if (mountedRef.current && fetchRunIdRef.current === runId) {
-          setLoading(false)
+          setLoadingKey(null)
         }
       }
     },
-    [fetchProjectViewTable, mountedRef, sourceTarget]
+    [fetchProjectViewTable, mountedRef, sourceScope, sourceTarget]
   )
 
   const projectIdentity = activeProject ? githubProjectIdentityKey(activeProject) : null
   const viewId = projectIdentity ? lastViewByProject[projectIdentity]?.viewId : undefined
   const currentProjectViewKey =
-    projectIdentity && viewId ? `${sourceScope}:${projectIdentity}:${viewId}` : null
+    activeProject && viewId ? projectViewQueryKey(sourceScope, activeProject, viewId) : null
   const currentAppliedOverride = currentProjectViewKey
     ? appliedQueryByView[currentProjectViewKey]
     : undefined
@@ -104,13 +129,17 @@ export function useProjectViewTable(
           activeProject.host
         )
       : null
+  const loading = currentCacheKey !== null && loadingKey === currentCacheKey
+  const error = keyedError?.key === currentCacheKey ? keyedError : null
   const table = useGitHubTaskProjectTable(
     currentCacheKey ? (projectViewCache[currentCacheKey]?.data ?? null) : null,
     sourceTarget
   )
 
+  // A failed load also writes to the cache, so depending on the cache itself would refetch forever.
+  const hasCachedTable = Boolean(currentCacheKey && projectViewCache[currentCacheKey]?.data)
   useEffect(() => {
-    if (!activeProject || !viewId || !currentCacheKey || projectViewCache[currentCacheKey]?.data) {
+    if (!activeProject || !viewId || !currentCacheKey || hasCachedTable) {
       return
     }
     void doFetch(
@@ -124,7 +153,7 @@ export function useProjectViewTable(
       false,
       currentAppliedOverride
     )
-  }, [activeProject, currentAppliedOverride, currentCacheKey, doFetch, projectViewCache, viewId])
+  }, [activeProject, currentAppliedOverride, currentCacheKey, doFetch, hasCachedTable, viewId])
 
   useEffect(() => {
     if (!activeProject) {
@@ -228,15 +257,19 @@ export function useProjectViewTable(
           }
         }
       })
-      await doFetch({
-        owner: activeProject.owner,
-        ownerType: activeProject.ownerType,
-        projectNumber: activeProject.number,
-        host: githubProjectHost(activeProject.host),
-        viewId: nextViewId
-      })
+      await doFetch(
+        {
+          owner: activeProject.owner,
+          ownerType: activeProject.ownerType,
+          projectNumber: activeProject.number,
+          host: githubProjectHost(activeProject.host),
+          viewId: nextViewId
+        },
+        false,
+        appliedQueryByView[projectViewQueryKey(sourceScope, activeProject, nextViewId)]
+      )
     },
-    [activeProject, doFetch, viewId]
+    [activeProject, appliedQueryByView, doFetch, sourceScope, viewId]
   )
 
   return {

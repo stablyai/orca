@@ -11,9 +11,21 @@ const MARKER_MAX_LENGTH = 96
 const LAUNCH_WINDOW_BYTES = 64 * 1024
 
 /** `sh -c` keeps its PID across `exec`, so the marker names the login shell that follows. The
- *  start identity matches the hook capture's Linux form (`<boot_id>:<starttime>`). */
-export const WSL_GUEST_ROOT_MARKER_COMMAND =
-  '{ _orca_root=$(awk \'NR==1{b=$0;next}{print b":"$22}\' /proc/sys/kernel/random/boot_id /proc/$$/stat 2>/dev/null) && printf \'\\033]777;orca-wsl-root:%s:%s\\007\' "$$" "$_orca_root"; true; }'
+ *  start identity matches the hook capture's Linux form (`<boot_id>:<starttime>`): starttime is
+ *  field 22, counted after the last ") " since comm may hold spaces and parens. Builtins only:
+ *  minimal distros ship no awk (#65477), and a function keeps the shell's own arguments.
+ *  `procRoot` is a test seam. */
+export function wslGuestRootMarkerCommand(procRoot = '/proc'): string {
+  return (
+    '{ _orca_root_start() { _orca_start=${20-}; }; _orca_start=; ' +
+    `IFS= read -r _orca_boot < ${procRoot}/sys/kernel/random/boot_id && ` +
+    `IFS= read -r _orca_stat < ${procRoot}/$$/stat && _orca_root_start \${_orca_stat##*") "} && ` +
+    '[ -n "$_orca_start" ] && ' +
+    'printf \'\\033]777;orca-wsl-root:%s:%s:%s\\007\' "$$" "$_orca_boot" "$_orca_start"; true; } 2>/dev/null'
+  )
+}
+
+export const WSL_GUEST_ROOT_MARKER_COMMAND = wslGuestRootMarkerCommand()
 
 /** Watch a WSL pane's first output for its root marker; never rewrites the stream. */
 export function createWslGuestRootObserver(

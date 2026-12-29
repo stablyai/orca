@@ -1,13 +1,19 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { FitAddon } from '@xterm/addon-fit'
+import { StableCellFitAddon } from '@/lib/pane-manager/terminal-fit/terminal-stable-cell-fit-addon'
 import { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useEffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/use-effective-mac-option-as-alt'
 import { composeActiveTerminalTheme } from '@/components/terminal-pane/appearance/terminal-appearance'
-import { resolveEffectiveTerminalAppearance } from '@/lib/terminal/appearance/terminal-theme'
+import {
+  resolveAppearanceMinimumContrastRatio,
+  resolveEffectiveTerminalAppearance,
+  terminalSettingsUnderForcedColors,
+  type EffectiveTerminalAppearance
+} from '@/lib/terminal/appearance/terminal-theme'
+import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
+import type { ForcedColorsPalette } from '@/lib/terminal/appearance/forced-colors-terminal-theme'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
-import { resolveTerminalMinimumContrastRatio } from '../../../../shared/terminal-themes/terminal-contrast-correction'
 import { syncPreviewTerminalLigatures } from '@/components/standalone-terminal/rendering/preview-terminal-ligatures'
 import {
   buildPreviewAppearanceOptions,
@@ -22,6 +28,7 @@ import type {
   PlainSshTerminalEvent,
   PlainSshTerminalOpenResult
 } from '../../../../shared/terminal/runtime/plain-ssh-terminal'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export type PlainSshTerminalPhase =
   | { kind: 'opening' }
@@ -63,17 +70,38 @@ export function plainSshOpenFailureText(
   }
 }
 
+type PlainSshThemeColors = {
+  theme: ITheme | null
+  appearance: Pick<EffectiveTerminalAppearance, 'mode' | 'forcedColors'>
+  minimumContrastRatio: number
+}
+
 function resolveThemeColors(
   settings: GlobalSettings | null,
-  systemPrefersDark: boolean
-): { theme: ITheme | null; mode: 'dark' | 'light' } {
+  systemPrefersDark: boolean,
+  forcedColors: ForcedColorsPalette | null
+): PlainSshThemeColors {
   if (!settings) {
-    return { theme: null, mode: 'dark' }
+    const appearance = { mode: 'dark', forcedColors: false } as const
+    return {
+      theme: null,
+      appearance,
+      minimumContrastRatio: resolveAppearanceMinimumContrastRatio(appearance, undefined, undefined)
+    }
   }
-  const appearance = resolveEffectiveTerminalAppearance(settings, systemPrefersDark)
+  const appearance = resolveEffectiveTerminalAppearance(settings, systemPrefersDark, forcedColors)
+  const theme = composeActiveTerminalTheme(
+    appearance.theme,
+    terminalSettingsUnderForcedColors(settings, appearance)
+  )
   return {
-    theme: composeActiveTerminalTheme(appearance.theme, settings),
-    mode: appearance.mode
+    theme,
+    appearance,
+    minimumContrastRatio: resolveAppearanceMinimumContrastRatio(
+      appearance,
+      theme?.background,
+      settings.terminalMinimumContrastRatio
+    )
   }
 }
 
@@ -89,22 +117,25 @@ export function PlainSshTerminalView({
 }): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const terminalRef = useRef<Terminal | null>(null)
-  const fitRef = useRef<FitAddon | null>(null)
-  const settings = useAppStore((s) => s.settings)
+  const fitRef = useRef<StableCellFitAddon | null>(null)
+  const settings = useAppStoreKey('settings')
   const terminalFontLoadKey = usePluginFontLoadKey(settings?.terminalFontFamily)
   const systemPrefersDark = useSystemPrefersDark()
+  const forcedColors = useForcedColorsPalette()
   const macOptionAsAlt = useEffectiveMacOptionAsAlt(settings?.terminalMacOptionAsAlt)
   // Why refs: keys and appearance read live values; a remount would hang up the SSH session.
   const settingsRef = useRef(settings)
   const systemPrefersDarkRef = useRef(systemPrefersDark)
+  const forcedColorsRef = useRef(forcedColors)
   const macOptionAsAltRef = useRef(macOptionAsAlt)
   const onPhaseRef = useRef(onPhase)
   useLayoutEffect(() => {
     settingsRef.current = settings
     systemPrefersDarkRef.current = systemPrefersDark
+    forcedColorsRef.current = forcedColors
     macOptionAsAltRef.current = macOptionAsAlt
     onPhaseRef.current = onPhase
-  }, [settings, systemPrefersDark, macOptionAsAlt, onPhase])
+  }, [settings, systemPrefersDark, forcedColors, macOptionAsAlt, onPhase])
 
   useEffect(() => {
     const container = containerRef.current
@@ -113,7 +144,11 @@ export function PlainSshTerminalView({
       return
     }
     const mountSettings = settingsRef.current
-    const { theme, mode } = resolveThemeColors(mountSettings, systemPrefersDarkRef.current)
+    const { theme, appearance } = resolveThemeColors(
+      mountSettings,
+      systemPrefersDarkRef.current,
+      forcedColorsRef.current
+    )
     const kittyKeyboardModes = new TerminalKittyKeyboardModeTracker({ kittyKeyboard: true })
     let sessionId: string | null = null
     const standalone = openStandaloneTerminal({
@@ -123,7 +158,7 @@ export function PlainSshTerminalView({
         terminalInput: null,
         macOptionIsMeta: macOptionAsAltRef.current === 'true',
         theme,
-        themeMode: mode,
+        appearance,
         cols: 80,
         rows: 24,
         scrollback: SCROLLBACK_ROWS
@@ -154,11 +189,13 @@ export function PlainSshTerminalView({
       return
     }
     const { terminal } = standalone
-    const fit = new FitAddon()
+    const fit = new StableCellFitAddon()
     terminal.loadAddon(fit)
     terminalRef.current = terminal
     fitRef.current = fit
-    fit.fit()
+    if (container.offsetWidth > 0 && container.offsetHeight > 0 && fit.proposeDimensions()) {
+      fit.fit()
+    }
 
     let phase: 'opening' | 'open' | 'done' = 'opening'
     let disposed = false
@@ -253,7 +290,7 @@ export function PlainSshTerminalView({
         if (!disposed) {
           finish({
             kind: 'failed',
-            message: error instanceof Error ? error.message : String(error)
+            message: errorMessage(error)
           })
         }
       })
@@ -262,14 +299,29 @@ export function PlainSshTerminalView({
         api.resize({ sessionId, cols, rows })
       }
     })
+    let pendingFitRafId: number | null = null
     const observer = new ResizeObserver(() => {
-      if (container.offsetWidth > 0 && container.offsetHeight > 0) {
-        fit.fit()
+      if (pendingFitRafId !== null) {
+        return
       }
+      pendingFitRafId = requestAnimationFrame(() => {
+        pendingFitRafId = null
+        if (disposed || container.offsetWidth <= 0 || container.offsetHeight <= 0) {
+          return
+        }
+        const proposed = fit.proposeDimensions()
+        if (proposed && (proposed.cols !== terminal.cols || proposed.rows !== terminal.rows)) {
+          terminal.resize(proposed.cols, proposed.rows)
+        }
+      })
     })
     observer.observe(container)
     return () => {
       disposed = true
+      if (pendingFitRafId !== null) {
+        cancelAnimationFrame(pendingFitRafId)
+        pendingFitRafId = null
+      }
       observer.disconnect()
       resizeListener.dispose()
       unsubscribe()
@@ -288,15 +340,19 @@ export function PlainSshTerminalView({
     if (!terminal) {
       return
     }
-    const { theme, mode } = resolveThemeColors(settings, systemPrefersDark)
+    const { theme, appearance, minimumContrastRatio } = resolveThemeColors(
+      settings,
+      systemPrefersDark,
+      forcedColors
+    )
     Object.assign(terminal.options, {
-      ...buildPreviewAppearanceOptions(settings, macOptionAsAlt === 'true'),
+      ...buildPreviewAppearanceOptions(
+        settings,
+        macOptionAsAlt === 'true',
+        appearance.forcedColors
+      ),
       theme: theme ?? undefined,
-      minimumContrastRatio: resolveTerminalMinimumContrastRatio(
-        theme?.background,
-        mode,
-        settings?.terminalMinimumContrastRatio
-      )
+      minimumContrastRatio
     })
     syncPreviewTerminalLigatures(terminal, settings)
     // Why the guard: a minimized panel measures 0x0, and fitting would shrink the remote pty to 2x1.
@@ -304,20 +360,26 @@ export function PlainSshTerminalView({
     if (!hidden && container && container.offsetWidth > 0 && container.offsetHeight > 0) {
       fitRef.current?.fit()
     }
-  }, [settings, terminalFontLoadKey, systemPrefersDark, macOptionAsAlt, hidden])
+  }, [settings, terminalFontLoadKey, systemPrefersDark, forcedColors, macOptionAsAlt, hidden])
 
   useEffect(() => {
     if (!hidden) {
-      fitRef.current?.fit()
       terminalRef.current?.focus()
     }
   }, [hidden])
 
   // Why the theme's background: fit leaves a remainder of pixels beside the grid that must not show the card.
-  const themeBackground = resolveThemeColors(settings, systemPrefersDark).theme?.background
+  const { theme: backgroundTheme, appearance: backgroundAppearance } = resolveThemeColors(
+    settings,
+    systemPrefersDark,
+    forcedColors
+  )
+  const themeBackground = backgroundTheme?.background
   // Avoid double-painting xterm transparency; use allowTransparency’s setting test because rgba can still be opaque.
   const translucent =
-    settings?.terminalBackgroundOpacity !== undefined && settings.terminalBackgroundOpacity < 1
+    !backgroundAppearance.forcedColors &&
+    settings?.terminalBackgroundOpacity !== undefined &&
+    settings.terminalBackgroundOpacity < 1
   const background = translucent ? undefined : themeBackground
   return (
     <div

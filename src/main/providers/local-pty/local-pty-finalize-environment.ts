@@ -1,13 +1,11 @@
 import { win32 as pathWin32 } from 'node:path'
 import { shouldUseShellReadyStartupDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import { expandWindowsPathEnvironmentVariables } from '../../../shared/shell/launch/windows-environment-expansion'
+import { boundWindowsPathEnv } from '../../../shared/shell/launch/windows-path-budget'
 import { dropInheritedOrcaFishHistory } from '../../pty/history/fish-history-session'
 import { dropIncoherentCondaActivationEnv } from '../../pty/shell-startup/conda-activation-env'
 import { stripLegacyTerminalShimEnv } from '../../pty/shell-startup/legacy-terminal-shim-dir'
-import {
-  POWERLEVEL10K_WIZARD_DISABLE_ENV,
-  seedPowerlevel10kWizardEnv
-} from '../../pty/shell-startup/powerlevel10k-wizard-env'
+import { seedStartupPromptSuppressionEnv } from '../../pty/shell-startup/shell-startup-prompt-suppression-env'
 import {
   POSIX_SHELL_STARTUP_COMMAND_ENV,
   supportsPosixShellStartupCommand
@@ -22,12 +20,12 @@ import {
 } from '../../pty/history/terminal-history'
 import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import { dropInheritedOrcaHistFile } from '../../pty/history/worktree-history-file-path'
-import { promoteAgentTeamsShimPath } from './local-pty-launch-context'
 import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import { getShellLaunchConfig } from './local-pty-shell-ready'
 import { finalizeWindowsLocalPtySpawnEnvironment } from './local-pty-windows-spawn-environment'
 import type { PtySpawnOptions } from '../pty/provider-contract'
+import { promoteAgentTeamsShimPath } from '../../pty/environment/agent-teams-shim-path'
 
 export function finalizeLocalPtySpawnEnvironment(args: {
   spawn: PtySpawnOptions
@@ -39,14 +37,11 @@ export function finalizeLocalPtySpawnEnvironment(args: {
   if (process.platform === 'win32') {
     finalizeWindowsLocalPtySpawnEnvironment({ spawn, plan, env })
   }
-  seedPowerlevel10kWizardEnv(env, { envToDelete: spawn.envToDelete })
-  if (
-    env[POWERLEVEL10K_WIZARD_DISABLE_ENV] !== undefined &&
-    process.platform === 'win32' &&
-    pathWin32.basename(plan.shellPath).toLowerCase() === 'wsl.exe'
-  ) {
-    addWslEnvKeys(env, [POWERLEVEL10K_WIZARD_DISABLE_ENV])
-  }
+  seedStartupPromptSuppressionEnv(env, {
+    hasStartupCommand: Boolean(spawn.command),
+    shellPath: plan.shellPath,
+    envToDelete: spawn.envToDelete
+  })
   const requestedEnv = spawn.env
   expandWindowsPathEnvironmentVariables(env)
   promoteAgentTeamsShimPath(
@@ -55,12 +50,16 @@ export function finalizeLocalPtySpawnEnvironment(args: {
   )
   // Requested PATH is promoted after the host scrub, so strip legacy shims again.
   stripLegacyTerminalShimEnv(env, process.platform)
+  boundWindowsPathEnv(env, { pathPrefix: env.ORCA_WINDOWS_CLI_PATH_PREFIX })
   // envToDelete can remove CONDA_PREFIX after scrubbing; drop its now-incoherent sentinel.
   dropIncoherentCondaActivationEnv(env, process.platform)
 
   // Scope history per workspace to avoid sharing a global shell history.
   const worktreeId = spawn.worktreeId
-  const historyEnabled = worktreeId && (getOptions().isHistoryEnabled?.() ?? true)
+  const historyEnabled =
+    worktreeId &&
+    spawn.historyIsolationEnabled !== false &&
+    (getOptions().isHistoryEnabled?.() ?? true)
   // WSL launches wsl.exe outside, but history targets the inner bash shell.
   const isWslTerminal =
     Boolean(plan.wslInfo || plan.worktreeWslContext || plan.preferredWslContext) ||

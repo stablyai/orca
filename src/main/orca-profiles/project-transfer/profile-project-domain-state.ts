@@ -1,9 +1,7 @@
-import { ProfileStateLegacyDocumentRefresh } from '../../persistence/profile-state/document-parts/profile-state-legacy-document-refresh'
 import {
   openProfileStateDatabase,
   openProfileStateDatabaseReadOnly
 } from '../../persistence/profile-state/database/profile-state-database'
-import '../../persistence/profile-state/documents/profile-state-documents'
 import { readProfileStateDocuments } from '../../persistence/profile-state/documents/profile-state-document-reader'
 import { readProfileStateRevision } from '../../persistence/profile-state/database/profile-state-revision'
 import type { ProfileStateParsedDocument } from '../../persistence/profile-state/documents/profile-state-document-validation'
@@ -78,8 +76,6 @@ export function writeProfileProjectDomainChanges(
     if (!result.changed || result.revision !== changes.expectedRevision + 1) {
       throw new Error('Profile domain transfer did not commit its expected revision')
     }
-    // This profile may not be running; keep the copy older builds read current too.
-    new ProfileStateLegacyDocumentRefresh().refresh(opened.db)
   } finally {
     opened.db.close()
   }

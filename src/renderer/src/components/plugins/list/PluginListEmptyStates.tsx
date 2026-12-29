@@ -1,4 +1,5 @@
-import { Blocks, ChevronLeft, Loader2, PackageCheck, SearchX } from 'lucide-react'
+import { SettingsSubpageHeading } from '@/components/settings/navigation/SettingsBackButton'
+import { Blocks, Loader2, PackageCheck, SearchX } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { PluginCatalogEmptyState } from './PluginCatalogEmptyState'
@@ -56,10 +57,11 @@ export function PluginPageMissing({
   const t = useTranslate()
   return (
     <div>
-      <Button variant="ghost" size="xs" className="-ml-2" onClick={onBack}>
-        <ChevronLeft />
-        {t('auto.components.settings.PluginDetailPage.back', 'Plugins')}
-      </Button>
+      <SettingsSubpageHeading
+        title={t('auto.components.settings.PluginDetailPage.back', 'Plugins')}
+        label={t('auto.components.settings.PluginDetailPage.backToPlugin', 'Back')}
+        onBack={onBack}
+      />
       {loading ? (
         <Loader2 className="mx-auto mt-10 size-4 animate-spin text-muted-foreground" />
       ) : (

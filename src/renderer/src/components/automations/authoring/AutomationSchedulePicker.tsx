@@ -69,11 +69,13 @@ const NO_SCHEDULE = 'none'
 const ON_EVENTS = 'events'
 
 export function AutomationSchedulePicker({
+  attempted = false,
   draft,
   validateAdvancedSchedule = isValidAutomationSchedule,
   onDraftChange,
   onSetUpEvents
 }: {
+  attempted?: boolean
   draft: AutomationDraft
   validateAdvancedSchedule?: (schedule: string) => boolean
   onDraftChange: (updater: (current: AutomationDraft) => AutomationDraft) => void
@@ -84,6 +86,7 @@ export function AutomationSchedulePicker({
   const intlLocale = useIntlLocale()
   const customSchedule = draft.customSchedule.trim()
   const hasEvents = Boolean(draft.savedBotAutomation?.on.length)
+  const dayLabel = t('auto.components.automations.AutomationSchedulePicker.6b914c5fbb', 'Day')
   const weekdayNames = getUiWeekdayNames(intlLocale)
   // Match save validation: an untouched legacy cadence is not new input and must not show a strict-validation error.
   const acceptsSchedule = (schedule: string): boolean =>
@@ -93,7 +96,9 @@ export function AutomationSchedulePicker({
       validate: validateAdvancedSchedule
     })
   const customScheduleInvalid =
-    draft.preset === 'custom' && customSchedule.length > 0 && !acceptsSchedule(customSchedule)
+    draft.preset === 'custom' &&
+    (attempted || customSchedule.length > 0) &&
+    !acceptsSchedule(customSchedule)
 
   const setTime = (time: string): void => {
     onDraftChange((current) => ({
@@ -162,16 +167,17 @@ export function AutomationSchedulePicker({
       ) : (
         <>
           {draft.preset === 'weekly' ? (
-            <Field
-              label={t('auto.components.automations.AutomationSchedulePicker.6b914c5fbb', 'Day')}
-            >
+            <Field label={dayLabel}>
               <Select
                 value={draft.dayOfWeek}
                 onValueChange={(dayOfWeek) =>
                   onDraftChange((current) => ({ ...current, dayOfWeek, scheduleWarning: null }))
                 }
               >
-                <SelectTrigger className={cn('w-full min-w-0', FIELD_CONTROL_CLASS)}>
+                <SelectTrigger
+                  aria-label={dayLabel}
+                  className={cn('w-full min-w-0', FIELD_CONTROL_CLASS)}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent position="popper">

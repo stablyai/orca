@@ -17,6 +17,15 @@ export function ownItemCount(items: readonly AgentJournalRenderItem[]): number {
 // Live commits trim only past the limits by this margin, so most appends keep every row's position for incremental projection.
 export const LIVE_TRIM_SLACK_OWN_ITEMS = 128
 
+/** Whether trimming to `(ownLimit, cap)` would drop at least one row. */
+export function hasExcessRetainedItems(
+  items: readonly AgentJournalRenderItem[],
+  ownLimit: number,
+  cap: number
+): boolean {
+  return retainedStart(items, ownLimit, cap) > 0
+}
+
 /** Trim only through an own row; paged-in child rows at the head survive until an own row pushes them out. */
 export function trimRetainedItems(
   items: AgentJournalRenderItem[],
@@ -44,21 +53,69 @@ function retainedStart(
     }
     own += 1
     if (own > ownLimit) {
-      return index + 1
+      return wholeSequenceStart(items, index + 1)
     }
   }
-  return start
+  return wholeSequenceStart(items, start)
+}
+
+// Why: older pages are read before the oldest kept sequence, so a sequence cut in half could never be read back.
+function wholeSequenceStart(items: readonly AgentJournalRenderItem[], start: number): number {
+  if (start === 0 || start >= items.length) {
+    return start
+  }
+  const cut = items[start - 1]!.sequence
+  let next = start
+  while (next < items.length && items[next]!.sequence === cut) {
+    next += 1
+  }
+  if (next < items.length) {
+    return next
+  }
+  // One sequence fills the whole window: keep it whole rather than empty the transcript.
+  let back = start
+  while (back > 0 && items[back - 1]!.sequence === cut) {
+    back -= 1
+  }
+  return back
 }
 
 const MAX_RETAINED_SUBMISSIONS = 256
 
+export type HistoryPageOrder = 'stale' | 'current'
+
+// A split batch can publish a dispatch before its cursor advances. A page cannot undo that progress.
+function wouldRewindDispatch(prior: AgentJournalSubmission, next: AgentJournalSubmission): boolean {
+  if (next.dispatchState === 'accepted' || next.dispatchState === 'rejected') {
+    return false
+  }
+  if (prior.dispatchState === 'accepted' || prior.dispatchState === 'rejected') {
+    return true
+  }
+  if (prior.fence !== next.fence) {
+    return prior.fence > next.fence
+  }
+  if ((prior.handedOverAt === undefined) !== (next.handedOverAt === undefined)) {
+    return next.handedOverAt === undefined
+  }
+  return (
+    prior.dispatchState === 'unknown' &&
+    (next.dispatchState === 'pending' || (prior.recovered === true && !next.recovered))
+  )
+}
+
 export function mergeSubmissions(
   current: readonly AgentJournalSubmission[],
   incoming: readonly AgentJournalSubmission[],
-  items: readonly AgentJournalRenderItem[]
+  items: readonly AgentJournalRenderItem[],
+  pageOrder?: HistoryPageOrder
 ): AgentJournalSubmission[] {
   const byId = new Map(current.map((submission) => [submission.clientMessageId, submission]))
   for (const submission of incoming) {
+    const prior = pageOrder && byId.get(submission.clientMessageId)
+    if (prior && (pageOrder === 'stale' || wouldRewindDispatch(prior, submission))) {
+      continue
+    }
     byId.set(submission.clientMessageId, submission)
   }
   const sorted = [...byId.values()].sort((left, right) => left.submittedAt - right.submittedAt)

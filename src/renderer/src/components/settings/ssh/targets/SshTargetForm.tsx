@@ -1,3 +1,5 @@
+import { buildSshTargetSavePayload, type SshTargetSavePayload } from './ssh-target-save-payload'
+import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
 import { useEffect, useRef, useState } from 'react'
 import { FileKey } from 'lucide-react'
 import { Button } from '../../../ui/button'
@@ -13,11 +15,14 @@ import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { SshHostAdvancedFields } from '../../../ssh-host-form/SshHostAdvancedFields'
 import {
-  applyParsedSshHostInput,
   hasAdvancedConnectionValues,
   isSshTargetFormDirty,
   type EditingTarget
 } from '../../../ssh-host-form/ssh-target-draft'
+import {
+  applySshHostInput,
+  shouldRevealPastedJumpHost
+} from '../../../ssh-host-form/pasted-ssh-command'
 import { useTranslate } from '@/i18n/use-translate'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
@@ -27,7 +32,7 @@ type SshTargetFormProps = {
   form: EditingTarget
   saving: boolean
   onFormChange: (updater: (prev: EditingTarget) => EditingTarget) => void
-  onSave: () => void
+  onSave: (payload: SshTargetSavePayload) => void
   onOpenChange: (open: boolean) => void
 }
 
@@ -80,6 +85,10 @@ export function SshTargetForm({
     setAdvancedOpen(hasAdvancedConnectionValues(formRef.current))
   }, [open, editingId])
 
+  const [attempted, setAttempted] = useSubmitAttempt(open)
+  const result = attempted ? buildSshTargetSavePayload(form) : null
+  const hostError = useFieldError(result && !result.ok && result.field === 'host' && result.error)
+  const portError = useFieldError(result && !result.ok && result.field === 'port' && result.error)
   const isEditing = editingId != null
   const editingLabel = form.label.trim()
   const endpointSummary = editingEndpointSummary(form)
@@ -99,6 +108,7 @@ export function SshTargetForm({
         onInteractOutside={guardOutsideDismiss}
       >
         <form
+          noValidate
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(e) => {
             e.preventDefault()
@@ -106,7 +116,12 @@ export function SshTargetForm({
             if (saving) {
               return
             }
-            onSave()
+            const next = buildSshTargetSavePayload(form, baselineRef.current)
+            if (!next.ok) {
+              setAttempted(true)
+              return
+            }
+            onSave(next.payload)
           }}
         >
           <DialogHeader className="shrink-0 gap-1.5 border-b border-border/60 px-6 pt-6 pr-12 pb-4 text-left">
@@ -165,15 +180,22 @@ export function SshTargetForm({
                 </Label>
                 <Input
                   id="ssh-target-host"
+                  {...hostError.props}
                   value={form.host}
                   autoFocus
                   onChange={(e) => onFormChange((f) => ({ ...f, host: e.target.value }))}
-                  onBlur={() => onFormChange(applyParsedSshHostInput)}
+                  onBlur={(e) => {
+                    onFormChange(applySshHostInput)
+                    if (shouldRevealPastedJumpHost(form, e.relatedTarget)) {
+                      setAdvancedOpen(true)
+                    }
+                  }}
                   placeholder={t(
                     'auto.components.settings.SshTargetForm.2ee9bcd2e8',
                     'server, deploy@server:2222, ssh://server'
                   )}
                 />
+                {hostError.hint}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="ssh-target-username">
@@ -193,12 +215,14 @@ export function SshTargetForm({
                 <Input
                   id="ssh-target-port"
                   type="number"
+                  {...portError.props}
                   value={form.port}
                   onChange={(e) => onFormChange((f) => ({ ...f, port: e.target.value }))}
                   placeholder="22"
                   min={1}
                   max={65535}
                 />
+                {portError.hint}
               </div>
               <div className="col-span-2 space-y-1.5">
                 <Label htmlFor="ssh-target-identity" className="flex items-center gap-1.5">
@@ -224,6 +248,8 @@ export function SshTargetForm({
               <SshHostAdvancedFields
                 offerProxyConnectionReuse
                 offerReconnectOnLaunch
+                targetId={editingId}
+                onOpenRoutingSettings={() => onOpenChange(false)}
                 open={advancedOpen}
                 onOpenChange={setAdvancedOpen}
                 form={form}

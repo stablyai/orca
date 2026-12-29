@@ -3,6 +3,7 @@ import { recomputeOn } from '../../../hooks/recompute-on'
 import { nativeChatQueueFollowUps } from '../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
+  BOT_FOLLOW_UPS_PREFERENCE,
   mobileNativeChatHostPreference,
   QUEUE_FOLLOW_UPS_PREFERENCE
 } from './mobile-native-chat-host-preference'
@@ -14,8 +15,13 @@ export function useMobileNativeChatQueueFollowUps(
   connected: boolean,
   sessionId: string | null,
   pairedHostClient: RpcClient | null,
-  active: boolean
+  active: boolean,
+  botChat = false
 ): boolean {
+  const botValue = useMobileBotQueueFollowUps(
+    botChat && sessionId ? (pairedHostClient ?? client) : null,
+    active
+  )
   const preference = client
     ? mobileNativeChatHostPreference(client, QUEUE_FOLLOW_UPS_PREFERENCE)
     : null
@@ -40,5 +46,24 @@ export function useMobileNativeChatQueueFollowUps(
   // Both stores read the combined value, so only a change to what Send uses re-renders.
   const pairedSnapshot = useSyncExternalStore(subscribePaired, getSnapshot, defaultSnapshot)
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, defaultSnapshot)
-  return recomputeOn([pairedSnapshot], () => snapshot)
+  return botValue ?? recomputeOn([pairedSnapshot], () => snapshot)
+}
+
+export function useMobileBotQueueFollowUps(
+  botHost: RpcClient | null,
+  active: boolean
+): boolean | null {
+  const botPreference = botHost
+    ? mobileNativeChatHostPreference(botHost, BOT_FOLLOW_UPS_PREFERENCE)
+    : null
+  const subscribeBot = useCallback(
+    (listener: () => void) =>
+      botPreference && active ? botPreference.subscribe(listener) : () => {},
+    [botPreference, active]
+  )
+  return useSyncExternalStore(
+    subscribeBot,
+    () => botPreference?.getReportedSnapshot() ?? null,
+    () => null
+  )
 }

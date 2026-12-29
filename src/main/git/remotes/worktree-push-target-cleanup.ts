@@ -1,70 +1,116 @@
 // Prune unused fork remotes after removal; reconciliation reuses these ownership and usage predicates.
 
+import type { OptionalStorePartsPick } from '../../persistence/loading-store/store-parts'
+import { isQuietGitControlFlowExit } from '../command-runner/host-routing/git-command-resolution'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import type { WorktreePushTargetRow } from '../../persistence/loading-store/worktree-metadata/worktree-host-meta-projection'
 import type { Store } from '../../persistence/loading-store/store'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { GitPushTarget } from '../../../shared/worktree/types'
-import { parseGitHubOwnerRepo } from '../../github/repositories/github-remote-identity-parsing'
+import { parseGitHubRemoteIdentity } from '../../github/repositories/github-remote-identity-parsing'
+import { githubRepoIdentityKey } from '../../../shared/github/repositories/repository-identity-key'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { iterateProcessOutputLines } from '../../../shared/process-observation/process-output-field-scanner'
 
 export type GitRemoteExec = (
   args: string[],
-  cwd: string
+  cwd: string,
+  canDispatch?: () => boolean
 ) => Promise<{ stdout: string; stderr?: string }>
 export type WorktreePushTargetStore = Pick<Store, 'getAllWorktreeMeta'> &
-  Partial<Pick<Store, 'setWorktreeMeta' | 'getRepos' | 'getAllWorktreeMetaForHost'>>
+  Partial<Pick<Store, 'setWorktreeMeta' | 'getRepos' | 'getAllWorktreeMetaForHost'>> &
+  OptionalStorePartsPick<{ metadata: 'getWorktreePushTargetAliases' }>
 
 export function sameGitHubRemoteUrl(left: string, right: string): boolean {
   if (left === right) {
     return true
   }
-  const parsedLeft = parseGitHubOwnerRepo(left)
-  const parsedRight = parseGitHubOwnerRepo(right)
+  const parsedLeft = parseGitHubRemoteIdentity(left)
+  const parsedRight = parseGitHubRemoteIdentity(right)
   return Boolean(
     parsedLeft &&
     parsedRight &&
-    parsedLeft.owner.toLowerCase() === parsedRight.owner.toLowerCase() &&
-    parsedLeft.repo.toLowerCase() === parsedRight.repo.toLowerCase()
+    githubRepoIdentityKey(parsedLeft) === githubRepoIdentityKey(parsedRight)
   )
 }
 
-export type WorktreeMetaReferencingRemote = { worktreeId: string; meta: WorktreeMeta }
+export function referencesPushTargetRemote(
+  other: GitPushTarget,
+  target: Pick<GitPushTarget, 'remoteName' | 'remoteUrl'>
+): boolean {
+  return (
+    other.remoteName === target.remoteName ||
+    (typeof other.remoteUrl === 'string' &&
+      typeof target.remoteUrl === 'string' &&
+      sameGitHubRemoteUrl(other.remoteUrl, target.remoteUrl))
+  )
+}
 
-export function findWorktreeMetaReferencingRemote(
+export function listRepoPushTargets(
   store: WorktreePushTargetStore,
   repoId: string,
-  target: Pick<GitPushTarget, 'remoteName' | 'remoteUrl'>
-): WorktreeMetaReferencingRemote[] {
-  return Object.entries(store.getAllWorktreeMeta())
-    .filter(([worktreeId, meta]) => {
-      // Remotes are repo-local; another repo's metadata must not retain this fork remote.
-      if (getRepoIdFromWorktreeId(worktreeId) !== repoId || !meta.pushTarget) {
-        return false
+  hostId: ExecutionHostId
+): WorktreePushTargetRow[] {
+  const all = store.getAllWorktreeMeta()
+  const found = store.parts?.metadata?.getWorktreePushTargetAliases?.(hostId, repoId) ?? []
+  if (!store.parts?.metadata?.getWorktreePushTargetAliases && store.getAllWorktreeMetaForHost) {
+    const scoped = store.getAllWorktreeMetaForHost(hostId, repoId)
+    for (const [worktreeId, meta] of Object.entries(scoped)) {
+      if (
+        meta.pushTarget &&
+        meta !== all[worktreeId] &&
+        getRepoIdFromWorktreeId(worktreeId) === repoId &&
+        (!meta.hostId || meta.hostId === hostId)
+      ) {
+        found.push({ worktreeId, meta, alias: true })
       }
-      const otherRemoteUrl = meta.pushTarget.remoteUrl
-      const targetRemoteUrl = target.remoteUrl
-      return (
-        meta.pushTarget.remoteName === target.remoteName ||
-        (typeof otherRemoteUrl === 'string' &&
-          typeof targetRemoteUrl === 'string' &&
-          sameGitHubRemoteUrl(otherRemoteUrl, targetRemoteUrl))
-      )
-    })
-    .map(([worktreeId, meta]) => ({ worktreeId, meta }))
+    }
+  }
+  for (const worktreeId in all) {
+    const meta = all[worktreeId]
+    if (
+      meta?.pushTarget &&
+      Object.hasOwn(all, worktreeId) &&
+      getRepoIdFromWorktreeId(worktreeId) === repoId
+    ) {
+      found.push({ worktreeId, meta })
+    }
+  }
+  return found
 }
 
-function isPushTargetUsedByAnotherWorktree(
-  store: WorktreePushTargetStore,
-  removedWorktreeId: string,
-  target: GitPushTarget
-): boolean {
-  const removedRepoId = getRepoIdFromWorktreeId(removedWorktreeId)
-  return findWorktreeMetaReferencingRemote(store, removedRepoId, target).some(
-    ({ worktreeId }) => worktreeId !== removedWorktreeId
-  )
-}
+type BranchRemoteConfigEntry = { branchName: string; value: string }
 
-export type BranchConfigMatch = { branchName: string }
+export async function listBranchRemoteConfig(
+  execGit: GitRemoteExec,
+  repoPath: string
+): Promise<BranchRemoteConfigEntry[]> {
+  let stdout: string
+  try {
+    ;({ stdout } = await execGit(
+      ['config', '--get-regexp', '^branch\\..*\\.(remote|pushRemote)$'],
+      repoPath
+    ))
+  } catch (error) {
+    // An empty match exits 1. Other failures cannot establish that a remote is unused.
+    if (isQuietGitControlFlowExit(error)) {
+      return []
+    }
+    throw error
+  }
+  const entries: BranchRemoteConfigEntry[] = []
+  // Avoid line-array allocation for potentially large Git config output.
+  for (const line of iterateProcessOutputLines(stdout)) {
+    const parsed = parseBranchRemoteConfigLine(line)
+    if (parsed) {
+      entries.push(parsed)
+    }
+  }
+  return entries
+}
 
 export async function hasBranchConfigUsingRemote(
   execGit: GitRemoteExec,
@@ -72,34 +118,16 @@ export async function hasBranchConfigUsingRemote(
   target: Pick<GitPushTarget, 'remoteName' | 'remoteUrl'>,
   options: { requireExistingBranch?: boolean } = {}
 ): Promise<boolean> {
-  let stdout: string
-  try {
-    ;({ stdout } = await execGit(
-      ['config', '--get-regexp', '^branch\\..*\\.(remote|pushRemote)$'],
-      repoPath
-    ))
-  } catch {
-    return false
-  }
-  const matches: BranchConfigMatch[] = []
-  // Avoid line-array allocation for potentially large Git config output.
-  for (const line of iterateProcessOutputLines(stdout)) {
-    const parsed = parseBranchRemoteConfigLine(line)
-    if (parsed && (parsed.value === target.remoteName || parsed.value === target.remoteUrl)) {
-      matches.push({ branchName: parsed.branchName })
-    }
-  }
-  if (matches.length === 0) {
+  const branchNames = (await listBranchRemoteConfig(execGit, repoPath))
+    .filter(({ value }) => value === target.remoteName || value === target.remoteUrl)
+    .map(({ branchName }) => branchName)
+  if (branchNames.length === 0) {
     return false
   }
   if (!options.requireExistingBranch) {
     return true
   }
-  return branchesExist(
-    execGit,
-    repoPath,
-    matches.map((match) => match.branchName)
-  )
+  return branchesExist(execGit, repoPath, branchNames)
 }
 
 async function branchesExist(
@@ -107,19 +135,16 @@ async function branchesExist(
   repoPath: string,
   branchNames: string[]
 ): Promise<boolean> {
-  try {
-    const { stdout } = await execGit(
-      ['for-each-ref', '--format=%(refname:short)', 'refs/heads/'],
-      repoPath
-    )
-    const existingBranches = new Set(iterateProcessOutputLines(stdout))
-    return branchNames.some((branchName) => existingBranches.has(branchName))
-  } catch {
-    return false
-  }
+  const { stdout } = await execGit(
+    // :short prints `heads/<b>` when a tag shares the name; lstrip keeps the bare branch name.
+    ['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads/'],
+    repoPath
+  )
+  const existingBranches = new Set(iterateProcessOutputLines(stdout))
+  return branchNames.some((branchName) => existingBranches.has(branchName))
 }
 
-function parseBranchRemoteConfigLine(line: string): { branchName: string; value: string } | null {
+function parseBranchRemoteConfigLine(line: string): BranchRemoteConfigEntry | null {
   let index = 0
   while (index < line.length && isBranchConfigSeparator(line.charCodeAt(index))) {
     index += 1
@@ -159,8 +184,9 @@ function extractBranchNameFromConfigKey(key: string): string | null {
   if (lastDot <= 0) {
     return null
   }
+  // Git prints variable names lowercased (`pushremote`); the branch subsection keeps its case.
   const suffix = rest.slice(lastDot + 1)
-  if (suffix !== 'remote' && suffix !== 'pushRemote') {
+  if (suffix !== 'remote' && suffix !== 'pushremote') {
     return null
   }
   return rest.slice(0, lastDot)
@@ -171,14 +197,14 @@ function isBranchConfigSeparator(code: number): boolean {
 }
 
 // Deferred materialization may omit store flags; read the repo-local Orca-created marker too.
-async function remoteHasOrcaProvenance(
+export async function remoteHasOrcaProvenance(
   execGit: GitRemoteExec,
   repoPath: string,
   remoteName: string
 ): Promise<boolean> {
   try {
     const { stdout } = await execGit(
-      ['config', '--get', `remote.${remoteName}.orca-created`],
+      ['config', '--local', '--get', `remote.${remoteName}.orca-created`],
       repoPath
     )
     return stdout.trim() === 'true'
@@ -187,23 +213,71 @@ async function remoteHasOrcaProvenance(
   }
 }
 
+export async function removeUnusedRemote(
+  execGit: GitRemoteExec,
+  repoPath: string,
+  name: string,
+  unused: () => boolean
+): Promise<boolean> {
+  if (!unused()) {
+    return false
+  }
+  try {
+    // A new owner may register while Git admission or the spawn worker is pending.
+    await execGit(['remote', 'remove', name], repoPath, unused)
+    return true
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      return false
+    }
+    throw error
+  }
+}
+
 export async function cleanupUnusedWorktreePushTargetRemoteWithExec(
   repoPath: string,
   removedWorktreeId: string,
-  target: GitPushTarget | undefined,
+  removed: Pick<WorktreeMeta, 'instanceId' | 'pushTarget'> | undefined,
   store: WorktreePushTargetStore,
-  execGit: GitRemoteExec
+  execGit: GitRemoteExec,
+  preservedBranchHostId?: ExecutionHostId
 ): Promise<void> {
-  if (!target?.remoteUrl || target.remoteName === 'origin' || target.remoteName === 'upstream') {
+  const target = removed?.pushTarget
+  if (
+    !removed ||
+    !target?.remoteUrl ||
+    target.remoteName === 'origin' ||
+    target.remoteName === 'upstream'
+  ) {
+    return
+  }
+  const hostId = preservedBranchHostId ?? LOCAL_EXECUTION_HOST_ID
+  const repoId = getRepoIdFromWorktreeId(removedWorktreeId)
+  // Only the original checkout can ignore its own push target. A deferred retry has no exemption.
+  const claimed = () =>
+    listRepoPushTargets(store, repoId, hostId).some(({ worktreeId, meta }) => {
+      if (worktreeId === removedWorktreeId) {
+        if (meta.hostId && meta.hostId !== hostId) {
+          return false
+        }
+        if (
+          !preservedBranchHostId &&
+          (removed.instanceId
+            ? meta.instanceId === removed.instanceId
+            : !meta.instanceId && meta.pushTarget === target)
+        ) {
+          return false
+        }
+      }
+      return meta.pushTarget && referencesPushTargetRemote(meta.pushTarget, target)
+    })
+  if (claimed()) {
     return
   }
   if (
     !target.remoteCreated &&
     !(await remoteHasOrcaProvenance(execGit, repoPath, target.remoteName))
   ) {
-    return
-  }
-  if (isPushTargetUsedByAnotherWorktree(store, removedWorktreeId, target)) {
     return
   }
   if (await hasBranchConfigUsingRemote(execGit, repoPath, target)) {
@@ -218,9 +292,7 @@ export async function cleanupUnusedWorktreePushTargetRemoteWithExec(
   } catch {
     return
   }
-  if (!sameGitHubRemoteUrl(configuredRemoteUrl, target.remoteUrl)) {
-    return
+  if (sameGitHubRemoteUrl(configuredRemoteUrl, target.remoteUrl)) {
+    await removeUnusedRemote(execGit, repoPath, target.remoteName, () => !claimed())
   }
-
-  await execGit(['remote', 'remove', target.remoteName], repoPath)
 }

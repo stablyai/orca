@@ -82,3 +82,10 @@ export function deliverPulledPtyModelRestoreMarkers(
     dispatchPtyModelRestoreNeeded(event)
   }
 }
+
+// The retired port can lose queued bytes even when the backend sequence keeps advancing.
+export function restorePtyModelsAfterPortReplacement(): void {
+  for (const id of Array.from(ptyModelRestoreNeededHandlers.keys())) {
+    dispatchPtyModelRestoreNeeded({ id, reason: 'delivery-heal' })
+  }
+}

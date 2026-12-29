@@ -12,6 +12,7 @@ const IMAGE_ATTACHMENT_AGENTS: ReadonlySet<string> = new Set<string>([
   'claude',
   'openclaude',
   'codex',
+  'gemini',
   'cursor',
   'copilot',
   'droid',
@@ -31,6 +32,11 @@ export function formatNativeChatFileReference(filePath: string): string {
   if (!/[\s@]/.test(filePath) && !/^["']/.test(filePath)) {
     return `@${filePath}`
   }
+  return quoteNativeChatFileReference(filePath)
+}
+
+/** Quoted even without need, so text written against it is not read as part of the path. */
+export function quoteNativeChatFileReference(filePath: string): string {
   if (!filePath.includes('"')) {
     return `@"${filePath}"`
   }

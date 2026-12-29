@@ -1,5 +1,7 @@
 import { translate, type Translate } from '../../i18n/mobile-i18n'
+import { userOpenKey } from '../../query/user-open-intent'
 import { formatCommitTime } from './mobile-commit-time'
+import { formatEventTime } from '../../i18n/event-time-format'
 import type {
   MobileGitHistoryBranchRange,
   MobileGitHistoryItem,
@@ -49,19 +51,23 @@ export type MobileGitHistoryPageRequest = {
   skip: number
 }
 
+/** The key a tap opening Commits (or a route pushed to it) notes, so the list's first read may start a stopped WSL distro. */
+export const gitHistoryOpenKey = (worktreeId: string) => userOpenKey('git-history', worktreeId)
+
 export async function fetchMobileGitHistory(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
-  page?: MobileGitHistoryPageRequest
+  page?: MobileGitHistoryPageRequest,
+  /** A user act (opening the list, Refresh, Retry) may start a stopped WSL distro. */
+  wakeWslDistro = false
 ): Promise<MobileGitHistoryResult> {
-  const params = page
-    ? {
-        worktree: `id:${worktreeId}`,
-        limit: MOBILE_GIT_HISTORY_PAGE_SIZE,
-        skip: page.skip,
-        ...(page.baseRef ? { baseRef: page.baseRef, branchOnly: true } : {})
-      }
-    : { worktree: `id:${worktreeId}`, limit: MOBILE_GIT_HISTORY_PAGE_SIZE }
+  const params = {
+    worktree: `id:${worktreeId}`,
+    limit: MOBILE_GIT_HISTORY_PAGE_SIZE,
+    ...(page ? { skip: page.skip } : {}),
+    ...(page?.baseRef ? { baseRef: page.baseRef, branchOnly: true } : {}),
+    ...(wakeWslDistro ? { wakeWslDistro: true } : {})
+  }
   // Transport rejection must escape as its original error object.
   const reply = await gitHistoryRead.request(client, params)
   try {
@@ -79,6 +85,7 @@ export async function fetchMobileGitHistory(
 export type MobileGitHistoryPages = {
   items: MobileGitHistoryItem[]
   branch: MobileGitHistoryBranchRange | undefined
+  headRevision: string | undefined
   hasMore: boolean
   // Older hosts ignore skip and would repeat page one.
   canPage: boolean
@@ -97,10 +104,33 @@ export function appendMobileGitHistoryPage(
   return {
     items: previous ? [...previous.items, ...fresh] : result.items,
     branch: result.branch ?? previous?.branch,
+    headRevision: result.currentRef?.revision,
     hasMore: canPage && result.hasMore === true,
     canPage,
     nextSkip: (result.skip ?? 0) + result.items.length
   }
+}
+
+/** An offset belongs to the HEAD and base revisions that produced the loaded rows. */
+export async function readNextMobileGitHistoryPage(
+  pages: MobileGitHistoryPages,
+  readPage: (skip: number) => Promise<MobileGitHistoryResult>,
+  isCurrent: () => boolean
+): Promise<MobileGitHistoryPages | null> {
+  const result = await readPage(pages.nextSkip)
+  if (!isCurrent()) {
+    return null
+  }
+  const sameBase = pages.branch?.baseRef.revision === result.branch?.baseRef.revision
+  if (sameBase && pages.headRevision === result.currentRef?.revision) {
+    return appendMobileGitHistoryPage(pages, result)
+  }
+  const first = await readPage(0)
+  // New commits on top of the old HEAD leave the loaded rows valid, so keep the user's place.
+  const onlyAdvanced = sameBase && first.items.some((item) => item.id === pages.headRevision)
+  return onlyAdvanced
+    ? appendMobileGitHistoryPage(pages, result)
+    : appendMobileGitHistoryPage(null, first)
 }
 
 export type MobileCommitListRow = MobileCommitRow & {
@@ -197,13 +227,7 @@ export function buildMobileCommitDetail(
             coAuthors: coAuthors.join(', ')
           })
         : author,
-    date:
-      item.timestamp == null
-        ? ''
-        : new Date(item.timestamp).toLocaleString(intlLocale, {
-            dateStyle: 'medium',
-            timeStyle: 'short'
-          })
+    date: item.timestamp == null ? '' : formatEventTime(item.timestamp, intlLocale)
   }
 }
 

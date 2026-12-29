@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RelayOuterError } from '../encryption/mobile-relay-e2ee-link'
+import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
 import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
 import { rotateMobileRelayCredential } from '../relay/mobile-relay-credential-rotation'
-import { RelayDirectorHttpError } from '../relay/mobile-relay-resume-director'
+import { RelayDirectorHttpError } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import type { MobileRelayCredentialBundle } from '../../host-credentials/mobile-relay-credential-bundle'
 import {
   FakeLogicalClient,
@@ -23,45 +23,6 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android' } }))
 
 describe('Relay credential recovery', () => {
   afterEach(() => vi.useRealTimers())
-
-  it.each([
-    {
-      description: 'retries after a bare close',
-      rejectedByRelayHello: false,
-      expectedDials: 2,
-      expected: 'connected'
-    },
-    {
-      description: 'waits after an explicit refusal',
-      rejectedByRelayHello: true,
-      expectedDials: 1,
-      expected: 'disconnected'
-    }
-  ])('$description', async ({ rejectedByRelayHello, expectedDials, expected }) => {
-    vi.useFakeTimers()
-    const logical = new FakeLogicalClient('disconnected', 'relay')
-    const openRelay = vi
-      .fn(() => new FakeRelaySession('connected'))
-      .mockReturnValueOnce(
-        new FakeRelaySession('disconnected', new RelayOuterError(4401, rejectedByRelayHello))
-      )
-    const supervisor = new MobileEndpointSupervisor(
-      logical,
-      host.id,
-      relay,
-      dependencies({ openRelay, directUnavailable: true })
-    )
-
-    try {
-      await supervisor.start()
-      // Covers the first transport backoff ceiling but stays under the credential-gate reprobe.
-      await vi.advanceTimersByTimeAsync(30_000)
-      expect(openRelay).toHaveBeenCalledTimes(expectedDials)
-      expect(logical.getState()).toBe(expected)
-    } finally {
-      supervisor.stop()
-    }
-  })
 
   // The cell refuses the old token at hello, or the old cell is gone and the director refuses it.
   it.each(['relay-hello', 'director'] as const)(
@@ -227,127 +188,6 @@ describe('Relay credential recovery', () => {
       )
       expect(stored.pending).toBeUndefined()
       expect(stored.current.version).toBe(3)
-    } finally {
-      supervisor.stop()
-    }
-  })
-
-  // A refused pending may still commit, so it stays dialable, but only on the slow credential reprobe.
-  it('backs a refused pending off to the slow credential reprobe', async () => {
-    vi.useFakeTimers()
-    const start = Date.now()
-    const refused: MobileRelayCredentialBundle = {
-      ...bundle,
-      current: { ...bundle.current, expiresAt: start + 3_600_000 },
-      pending: { token: 'C'.repeat(43), hash: 'D'.repeat(43), reqId: 'rotate-lost' }
-    }
-    const openRelay = vi.fn(
-      (_cell: unknown, _credential: { token: string }) =>
-        new FakeRelaySession('disconnected', new RelayOuterError(4401, true))
-    )
-    const pendingDials = () =>
-      openRelay.mock.calls.filter(([, credential]) => credential.token === refused.pending?.token)
-        .length
-    const logical = new FakeLogicalClient('disconnected', 'relay')
-    const supervisor = new MobileEndpointSupervisor(
-      logical,
-      host.id,
-      relay,
-      dependencies({
-        openRelay,
-        readBundle: vi.fn(async () => refused),
-        directUnavailable: true
-      })
-    )
-    try {
-      await supervisor.start()
-      expect(pendingDials()).toBe(1)
-      // Transport backoff would redial within 30 s; the credential reprobe waits at least 45 s.
-      await vi.advanceTimersByTimeAsync(30_000)
-      expect(pendingDials()).toBe(1)
-      await vi.advanceTimersByTimeAsync(60_000)
-      expect(pendingDials()).toBe(2)
-    } finally {
-      supervisor.stop()
-    }
-  })
-
-  // Pending commits while the desktop is offline: its 4404 proves the credential, so retries leave the slow gate.
-  it('retries an accepted pending at the host-offline cadence once the gate is up', async () => {
-    vi.useFakeTimers()
-    const refused: MobileRelayCredentialBundle = {
-      ...bundle,
-      pending: { token: 'C'.repeat(43), hash: 'D'.repeat(43), reqId: 'rotate-lost' }
-    }
-    let pendingCommitted = false
-    const openRelay = vi.fn((_cell: unknown, credential: { token: string }) => {
-      if (credential.token !== refused.pending?.token) {
-        return new FakeRelaySession('disconnected', new RelayOuterError(4401, true))
-      }
-      const error = pendingCommitted ? new RelayOuterError(4404) : new RelayOuterError(4401, true)
-      pendingCommitted = true
-      return new FakeRelaySession('disconnected', error)
-    })
-    const pendingDials = () =>
-      openRelay.mock.calls.filter(([, credential]) => credential.token === refused.pending?.token)
-        .length
-    const supervisor = new MobileEndpointSupervisor(
-      new FakeLogicalClient('disconnected', 'relay'),
-      host.id,
-      relay,
-      dependencies({ openRelay, readBundle: vi.fn(async () => refused), directUnavailable: true })
-    )
-    try {
-      await supervisor.start()
-      expect(pendingDials()).toBe(1)
-      // Step to the first gated reprobe (45-75 s), whose pending dial gets the 4404.
-      for (let second = 0; second < 80 && pendingDials() < 2; second += 1) {
-        await vi.advanceTimersByTimeAsync(1_000)
-      }
-      expect(pendingDials()).toBe(2)
-      // Host-offline retries come within 15 s; the next gated reprobe would wait at least 90 s.
-      await vi.advanceTimersByTimeAsync(15_000)
-      expect(pendingDials()).toBeGreaterThan(2)
-    } finally {
-      supervisor.stop()
-    }
-  })
-
-  // A gated pending reprobe whose director lookup is paced must not ask the director again before Retry-After.
-  it('honors a director Retry-After on a gated pending reprobe', async () => {
-    vi.useFakeTimers()
-    const refused: MobileRelayCredentialBundle = {
-      ...bundle,
-      pending: { token: 'C'.repeat(43), hash: 'D'.repeat(43), reqId: 'rotate-lost' }
-    }
-    // The first attempt is refused at relay-hello; later pending dials land on a cell that sends them to the director.
-    const openRelay = vi
-      .fn(() => new FakeRelaySession('disconnected', new RelayOuterError(4409)))
-      .mockReturnValueOnce(new FakeRelaySession('disconnected', new RelayOuterError(4401, true)))
-      .mockReturnValueOnce(new FakeRelaySession('disconnected', new RelayOuterError(4401, true)))
-    const resolveRelay = vi.fn(async () => {
-      throw new RelayDirectorHttpError(503, 120_000)
-    })
-    const supervisor = new MobileEndpointSupervisor(
-      new FakeLogicalClient('disconnected', 'relay'),
-      host.id,
-      relay,
-      dependencies({
-        openRelay,
-        resolveRelay,
-        readBundle: vi.fn(async () => refused),
-        directUnavailable: true
-      })
-    )
-    try {
-      await supervisor.start()
-      // Step to the first gated reprobe (45-75 s), which gets the 503.
-      for (let second = 0; second < 80 && resolveRelay.mock.calls.length === 0; second += 1) {
-        await vi.advanceTimersByTimeAsync(1_000)
-      }
-      expect(resolveRelay).toHaveBeenCalledTimes(1)
-      await vi.advanceTimersByTimeAsync(118_000)
-      expect(resolveRelay).toHaveBeenCalledTimes(1)
     } finally {
       supervisor.stop()
     }

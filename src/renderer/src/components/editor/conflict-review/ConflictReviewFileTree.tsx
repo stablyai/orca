@@ -26,6 +26,8 @@ const CONFLICT_REVIEW_FILE_PADDING_PX = 20
 // Status badges need one extra pixel beyond the directory rows’ 24px height.
 export const CONFLICT_REVIEW_ROW_HEIGHT_PX = 25
 
+const getConflictRowKey = (node: ConflictReviewTreeNode): string => node.key
+
 function buildConflictReviewRows(
   entries: readonly ConflictReviewTreeEntry[],
   collapsedDirectoryKeys: ReadonlySet<string>
@@ -108,7 +110,7 @@ export function ConflictReviewFileTree({
             rows={rows}
             scrollElement={listScrollElement}
             estimateRowHeightPx={CONFLICT_REVIEW_ROW_HEIGHT_PX}
-            getRowKey={(node) => node.key}
+            getRowKey={getConflictRowKey}
             renderRow={(node) => (
               <ConflictReviewFileTreeRow
                 key={node.key}

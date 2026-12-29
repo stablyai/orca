@@ -1,3 +1,4 @@
+import { workerSettings } from '../../../shared/orchestration/workers/worker-settings'
 import { renderOrchestrationArgv, type OrchestrationAgentView } from '../agent-view'
 import type { WorkerListRunScope } from './worker-list-run-scope'
 import { isActionableOrchestrationFleetAttention } from '../../../shared/orchestration/fleet/orchestration-fleet-attention'
@@ -11,13 +12,15 @@ import type {
   WorkerListResult,
   WorkerProjection,
   WorkerShowResult
-} from './worker-view-results'
+} from '#shared/orchestration/workers/orchestration-worker-view-results'
 
 type WorkerShowFields = {
+  settings?: ReturnType<typeof workerSettings>
   dispatchId: string
   taskId?: string
   runId?: string
   followUpOf?: string
+  followedBy?: string
   state: string
   stage: string
   liveness?: string
@@ -53,8 +56,10 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
       taskId: value.dispatch?.taskId,
       runId: value.dispatch?.runId ?? value.projection?.runId,
       followUpOf: value.dispatch?.followUpOf ?? undefined,
+      followedBy: value.dispatch?.followedBy ?? undefined,
       state: value.worker.state,
       stage: value.worker.stage,
+      settings: workerSettings(value.worker.startOptions),
       liveness: livenessField(value.projection),
       activity: knownActivity(value.projection),
       lastActivity: lastActivity(value.projection),
@@ -105,6 +110,8 @@ type WorkerListRow = {
   state: string
   outcome?: string
   liveness?: string
+  /** Set only for a working worker whose model has gone silent. */
+  stalled?: string
   agent?: string
   terminal?: string
   terminalState?: string
@@ -139,6 +146,7 @@ export const WORKER_LIST_VIEW: OrchestrationAgentView<ScopedWorkerList, WorkerLi
             ? projection.outcome
             : undefined,
         liveness: projection?.liveness.verdict,
+        stalled: modelWaitText(projection),
         agent: projection?.provider
           ? `${projection.provider.id}${projection.provider.model ? `/${projection.provider.model}` : ''}`
           : undefined,
@@ -198,7 +206,10 @@ function workerListWarnings(value: WorkerListResult): string[] {
 function actionableAttention(
   projection: WorkerProjection | null | undefined
 ): string[] | undefined {
-  return nonEmpty(projection?.attention?.categories.filter(isActionableOrchestrationFleetAttention))
+  const attention = projection?.attention
+  return attention?.requiresAction === false
+    ? undefined
+    : nonEmpty(attention?.categories.filter(isActionableOrchestrationFleetAttention))
 }
 
 function nonEmpty<T>(values: T[] | undefined): T[] | undefined {
@@ -219,7 +230,7 @@ function livenessField(projection: WorkerProjection | null | undefined): string 
   return liveness?.detail ? `${liveness.verdict} (${liveness.detail})` : liveness?.verdict
 }
 
-/** Only a live worker's activity is known; a finished turn is an idle agent, not finished work. A turn
+/** Only a live or idle-stopped worker's activity is known; a finished turn is an idle agent, not finished work. A turn
  *  its own background tasks hold open is named for them, as last seen, even once its status is stale. */
 function knownActivity(projection: WorkerProjection | null | undefined): string | undefined {
   const wait = projection?.stage.backgroundWait
@@ -227,21 +238,40 @@ function knownActivity(projection: WorkerProjection | null | undefined): string 
     const [command, ...more] = wait.commands
     return `waiting on its background task${command ? ` \`${command}\`` : ''}${more.length ? ` (and ${more.length} more)` : ''}${sinceIso(wait.since)}`
   }
-  if (projection?.liveness.verdict !== 'live' || projection.stage.activity === 'unknown') {
+  const stalled = modelWaitText(projection)
+  if (stalled) {
+    return `working, but ${stalled}`
+  }
+  if (!projection || projection.stage.activity === 'unknown') {
     return undefined
   }
   return projection.stage.activity === 'done' ? 'idle' : projection.stage.activity
 }
 
+/** A non-exited working worker whose model has sent nothing past the model-wait limit. */
+export function modelWaitText(projection: WorkerProjection | null | undefined): string | undefined {
+  const wait = projection?.liveness.verdict !== 'exited' ? projection?.stage.modelWait : undefined
+  if (!wait) {
+    return undefined
+  }
+  const after = wait.toolReturnedAt === undefined ? '' : ' after its last tool call returned'
+  return `no model output${sinceIso(wait.since)}${after}`
+}
+
 function lastActivity(projection: WorkerProjection | null | undefined): string | undefined {
-  const at = projection?.evidence?.lastObservedAt
-  return knownActivity(projection) && typeof at === 'number'
-    ? formatPrCommentRelativeTime(new Date(at).toISOString(), Date.now())
-    : undefined
+  // A stalled worker's last activity is the start of its silence, not its last status change.
+  const at = projection?.stage.modelWait?.since ?? projection?.evidence?.lastObservedAt
+  const iso = typeof at === 'number' ? isoTime(at) : undefined
+  return iso && knownActivity(projection) ? formatPrCommentRelativeTime(iso, Date.now()) : undefined
+}
+
+function sinceIso(since: number): string {
+  const iso = isoTime(since)
+  return iso ? ` since ${iso}` : ''
 }
 
 /** A relayed copy may carry a time no date can hold. */
-function sinceIso(since: number): string {
-  const date = new Date(since)
-  return Number.isFinite(date.getTime()) ? ` since ${date.toISOString()}` : ''
+function isoTime(at: number): string | undefined {
+  const date = new Date(at)
+  return Number.isFinite(date.getTime()) ? date.toISOString() : undefined
 }

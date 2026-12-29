@@ -28,7 +28,9 @@ export function antigravityAlternativeLabel(
     case 'agent-platform':
       return t('components.native-chat.antigravityAuth.useGcloudLogin', 'Use your gcloud login')
     case 'oauth-personal':
-      return t('components.native-chat.antigravityAuth.useGoogle', 'Use your Google sign-in')
+      return option.gateway
+        ? t('components.native-chat.antigravityAuth.useGateway', 'Use configured gateway')
+        : t('components.native-chat.antigravityAuth.useGoogle', 'Use your Google sign-in')
   }
 }
 
@@ -47,10 +49,15 @@ export function antigravityAlternativeHint(
         project: option.project
       })
     case 'oauth-personal':
-      return t(
-        'components.native-chat.antigravityAuth.googleFound',
-        'You signed in with Google on this host before'
-      )
+      return option.gateway
+        ? t(
+            'components.native-chat.antigravityAuth.gatewayFound',
+            'Configured for Antigravity on this host'
+          )
+        : t(
+            'components.native-chat.antigravityAuth.googleFound',
+            'You signed in with Google on this host before'
+          )
   }
 }
 
@@ -77,10 +84,12 @@ export function antigravityAlternativeQuestion(
         { project: option.project }
       )
     case 'oauth-personal':
-      return t(
-        'components.native-chat.antigravityAuth.askGoogle',
-        'Use your Google sign-in instead?'
-      )
+      return option.gateway
+        ? t(
+            'components.native-chat.antigravityAuth.askGateway',
+            'Use the configured Antigravity gateway instead?'
+          )
+        : t('components.native-chat.antigravityAuth.askGoogle', 'Use your Google sign-in instead?')
   }
 }
 

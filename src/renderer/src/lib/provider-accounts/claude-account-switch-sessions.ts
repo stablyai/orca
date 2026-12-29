@@ -1,12 +1,9 @@
 import { useAppStore } from '@/store/index'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type {
-  ClaudeAccountSelectResult,
-  ClaudeHostRunningSessionsMove
-} from '../../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { claudeAccountSwitchCopy } from './account-switch-copy'
 import {
   announceHostMove,
   announceRestart,
@@ -17,12 +14,15 @@ import {
 } from './claude-account-switch-toasts'
 import { getClaudeAccountLabel } from './claude-account-label'
 import {
-  createAccountSwitchPromptStore,
-  currentPtyIds,
-  pickedSwitchSessions,
-  type AccountSwitchPrompt,
-  type AccountSwitchPromptAnswer
-} from './account-switch-prompt'
+  applySmartSwitchSessions,
+  restartSessionsWithoutUnsentText
+} from './account-switch-smart-sessions'
+import {
+  claudeAccountSwitchPromptStore,
+  queueClaudeRestarts,
+  readClaudeRunningSessionsPolicy,
+  type ClaudeAccountSwitchPromptSessions
+} from './claude-account-switch-prompt'
 import { moveUnheldClaudeSessions } from './claude-account-switch-unheld-sessions'
 import {
   claudeLaunchAccountId,
@@ -30,27 +30,22 @@ import {
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import {
   findClaudeSwitchSessions,
-  findQueuedClaudeRestartsOnAccount,
-  type ClaudeSessionMoveCandidate,
-  type ClaudeSwitchSessions
+  findQueuedClaudeRestartsOnAccount
 } from '../agent-session/accounts/claude/claude-session-account-move'
 
-export type ClaudeAccountSwitchPromptSessions = {
-  onAccount: ClaudeSessionMoveCandidate[]
-  elsewhere: (ClaudeSessionMoveCandidate & { accountLabel: string })[]
-  cantMove: ClaudeSwitchSessions['cantMove']
-}
+export {
+  answerClaudeAccountSwitchPrompt,
+  getClaudeAccountSwitchPrompt,
+  readClaudeRunningSessionsPolicy,
+  subscribeClaudeAccountSwitchPrompt,
+  type ClaudeAccountSwitchPrompt,
+  type ClaudeAccountSwitchPromptSessions
+} from './claude-account-switch-prompt'
 
-export type ClaudeAccountSwitchPrompt = Omit<AccountSwitchPrompt, 'sessions'> & {
-  sessions: ClaudeAccountSwitchPromptSessions
-}
-
+const HELD_TOAST_ID = 'claude-account-switch-held'
 let switchGeneration = 0
 const hostAskGenerationByOwner = new Map<string, number>()
-const promptStore = createAccountSwitchPromptStore<ClaudeAccountSwitchPrompt>()
-const setPrompt = promptStore.set
-export const getClaudeAccountSwitchPrompt = promptStore.get
-export const subscribeClaudeAccountSwitchPrompt = promptStore.subscribe
+const setPrompt = claudeAccountSwitchPromptStore.set
 
 function hostOwnerKey(owner: RuntimeClientTarget): string {
   return owner.kind === 'local' ? 'local' : `environment:${owner.environmentId}`
@@ -67,28 +62,6 @@ function nextHostAskGeneration(ownerKey: string): number {
   return next
 }
 
-function queueClaudeRestarts(ptyIds: string[]): void {
-  useAppStore.getState().queuePaneAccountRestarts(ptyIds, 'claude')
-}
-
-/** Answers the open dialog. "Don't ask again" only turns restarts on, as native chat's resume prompt does. */
-export const answerClaudeAccountSwitchPrompt: AccountSwitchPromptAnswer = (
-  answer,
-  options = {}
-) => {
-  const request = promptStore.get()
-  if (!request) {
-    return
-  }
-  setPrompt(null)
-  if (answer === 'restart') {
-    queueClaudeRestarts(currentPtyIds(pickedSwitchSessions(request.sessions, options.ptyIds)))
-  }
-  if (options.dontAskAgain) {
-    void useAppStore.getState().updateSettings({ claudeAccountSwitchRunningSessions: 'restart' })
-  }
-}
-
 export type ClaudeAccountSnapshot = {
   state: ClaudeHostFolders
   accountId: string | null
@@ -102,6 +75,9 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
   after: ClaudeAccountSnapshot
   /** Switched from a phone or the CLI, where no one can answer a dialog on this computer. */
   madeElsewhere?: true
+  /** With `madeElsewhere`: the terminals that may have unsent text, and when main read them. */
+  unsentPtyIds?: readonly string[]
+  promptsReadAt?: number
   /** What a server did with its own running sessions; absent from older servers. */
   hostMove?: ClaudeHostRunningSessionsMove
 }): Promise<'show-confirmation' | 'handled'> {
@@ -120,7 +96,7 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
           return undefined
         }
         // Answers the Ask the server left open; it does nothing once a later switch has replaced it.
-        const reply = await callRuntimeRpc<ClaudeAccountSelectResult>(
+        const reply = await callRuntimeRpc(
           owner,
           'accounts.selectClaude',
           {
@@ -144,6 +120,7 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
   const generation = ++switchGeneration
   const ownerGeneration = nextHostAskGeneration(ownerKey)
   setPrompt(null)
+  dismissHostAskToast(HELD_TOAST_ID)
   // Why the new list: main read its folders and logins as it applied the switch.
   const host = args.after.state
   // Why: an accepted restart relaunches on whatever is selected when it runs, so it outlives switches.
@@ -260,24 +237,37 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
     }
     return announceHostMove(hostMove, before, after, restartUnheld, toastId)
   }
-  if (policy === 'restart') {
+  const listed = sessions.elsewhere.length + sessions.cantMove.length
+  const review = listed > 0 ? () => openReview() : undefined
+  if (policy === 'restart' && !args.madeElsewhere) {
     queueClaudeRestarts(sessions.onAccount.map((candidate) => candidate.ptyId))
-    const listed = sessions.elsewhere.length + sessions.cantMove.length
     const restarting = sessions.onAccount.length + (hostMove?.restarting ?? 0)
     // The host's terminals have no rows here, so Review lists only this window's.
-    const review = listed > 0 ? () => openReview() : undefined
     announceRestart(restarting, nextAccountLabel, listed + (hostMove?.notMoved ?? 0), review)
     return 'handled'
   }
-  setPrompt({ id: generation, sessions, ...labels })
-  announceHostMove(hostMove, before, after, restartUnheld, toastId)
+  const move = {
+    copy: claudeAccountSwitchCopy(),
+    sessions: sessions.onAccount,
+    ...labels,
+    extraRestarting: hostMove?.restarting ?? 0,
+    otherNotMoved: listed + (hostMove?.notMoved ?? 0),
+    review,
+    toastId: HELD_TOAST_ID,
+    isCurrent: () => generation === switchGeneration,
+    queueRestarts: queueClaudeRestarts
+  }
+  if (args.madeElsewhere) {
+    restartSessionsWithoutUnsentText({
+      ...move,
+      unsentPtyIds: args.unsentPtyIds ?? [],
+      promptsReadAt: args.promptsReadAt
+    })
+  } else {
+    applySmartSwitchSessions(move)
+  }
+  if (hostMove?.canRestart) {
+    announceHostMove(hostMove, before, after, restartUnheld, toastId)
+  }
   return 'handled'
-}
-
-export function readClaudeRunningSessionsPolicy(
-  madeElsewhere?: true
-): ClaudeAccountSwitchRunningSessions {
-  const policy = useAppStore.getState().settings?.claudeAccountSwitchRunningSessions ?? 'ask'
-  // Why: no one at the phone sees a dialog here.
-  return policy === 'ask' && madeElsewhere ? 'restart' : policy
 }

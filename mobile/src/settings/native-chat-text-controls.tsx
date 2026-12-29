@@ -11,7 +11,6 @@ import {
 } from '../session/native-chat/preferences/native-chat-text-settings'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-// Shared by Chat UI settings and the session's Text size sheet, so both edit the same way.
 
 export function nativeChatLineSpacingSegments(
   t: Translate

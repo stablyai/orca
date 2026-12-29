@@ -5,13 +5,21 @@ import {
   readAgentSessionOrcaStop,
   type AgentSessionOrcaStopCause
 } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
+import type { AgentSessionLatestTurn } from '../../../agent-session/agent-session-wire'
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
-import type { AgentJournalRenderItem } from '../../../agent-session/journal/agent-session-journal-types'
+import { readWholeAgentSessionFailureFact } from '../../../agent-session/failures/agent-session-failure'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnLifecycle } from '../../../agent-session/journal/agent-journal-turn-lifecycle'
 import {
   agentJournalCardReturnedItemIds,
   type AgentJournalCardSubmission
 } from '../../../agent-session/requests/agent-session-queued-submission'
+import { agentJournalSubmissionKey } from '../../../agent-session/journal/agent-session-journal-item-key'
 import { STALE_SESSION_ROW_PREFIX } from '../../../agent-session/lifecycle/stopping/agent-session-stop-row-identity'
+import { isStructuredAgentSessionCommandTurnId } from '../../../agent-session/view/structured-agent-session-command-turn-identity'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
@@ -24,10 +32,15 @@ import {
   commandTurnsOf,
   type AgentJournalBodyLookup
 } from '../../../agent-session/requests/structured-agent-session-command-entry'
+import { isCrossProviderHarnessSwitchStatus } from '../../../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import {
   isStructuredAgentSessionNonRequestRow,
   type StructuredAgentSessionLatestRequest
 } from '../../../agent-session/requests/structured-agent-session-latest-request'
+import {
+  isStructuredAgentSessionWakeNoticeRow,
+  isStructuredAgentSessionWakeTurn
+} from '../../../agent-session/requests/structured-agent-session-wake-turn'
 
 // Dedupe shutdown rows by stopped child; preserve the legacy prefix so older clients add no duplicate notice.
 export function orcaShutdownRowClientMessageId(
@@ -49,27 +62,72 @@ export type NativeChatOrcaStopCut = {
   cause: AgentSessionOrcaStopCause
 }
 
-/** Latest root turn only if no later request or in-flight send exists; steers, conversation commands and sends a queued card took back do not count as new requests. */
+export function refusedUsageLimitContinue(
+  send: Pick<AgentJournalSubmission, 'origin' | 'dispatchState' | 'handoverRecorded' | 'rejection'>
+): boolean {
+  // Only a host continuation positively refused before delivery can leave the old cut open.
+  if (send.origin !== 'host' || send.dispatchState !== 'rejected' || !send.handoverRecorded) {
+    return false
+  }
+  const failure = readWholeAgentSessionFailureFact(send.rejection)
+  return (
+    (failure?.kind === 'notDelivered' || failure?.kind === 'accountSwitchInProgress') &&
+    failure.neverReachedAgent === true &&
+    failure.refusal?.code === 'agent_session_operation_invalid' &&
+    failure.refusal.details?.reason === 'continuationSuperseded'
+  )
+}
+
+/** Latest root turn only if no later request or in-flight send exists; steers, conversation commands and sends a queued card took back do not count as new requests.
+ *  When `ignoreUnconfirmedPending` is true, pending/unknown write-ahead submissions do not supersede
+ *  the turn until confirmed accepted or a newer turn appears in the journal. */
 export function latestNativeChatTurnSinceRequest(
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalCardSubmission[],
   /** With an indexed body read, only the turns this scan reaches are checked, not all history. */
   bodyOf?: AgentJournalBodyLookup,
   /** Each row the scan passes before it reaches the turn, newest first. */
-  onPassed?: (item: AgentJournalRenderItem) => void
+  onPassed?: (item: AgentJournalRenderItem) => void,
+  options?: {
+    ignoreUnconfirmedPending?: boolean
+    /** A conversation command (e.g. /compact) counts as a request and its turn as the latest
+     *  turn; only steers are skipped. */
+    countCommandTurns?: boolean
+    /** The host's newest turn record: a long turn's own row can predate the loaded tail. */
+    latestTurn?: AgentSessionLatestTurn | null
+  }
 ): { turnItem: AgentJournalRenderItem; verdict: AgentTurnOutcome | null } | null {
-  if (submissions.some((submission) => submission.dispatchState === 'pending')) {
+  const ignoreUnconfirmedPending = options?.ignoreUnconfirmedPending === true
+  if (
+    !ignoreUnconfirmedPending &&
+    submissions.some((submission) => submission.dispatchState === 'pending')
+  ) {
     return null
   }
-  const commandTurns = commandTurnsOf(items, bodyOf)
-  const returnedToCard = agentJournalCardReturnedItemIds(submissions)
+  const commandTurns = options?.countCommandTurns ? null : commandTurnsOf(items, bodyOf)
+  const ignoredSubmissionIds = agentJournalCardReturnedItemIds(submissions)
+  for (const submission of submissions) {
+    if (
+      refusedUsageLimitContinue(submission) ||
+      (ignoreUnconfirmedPending &&
+        (submission.dispatchState === 'pending' || submission.dispatchState === 'unknown'))
+    ) {
+      ignoredSubmissionIds.add(agentJournalSubmissionKey(submission.clientMessageId))
+    }
+  }
+  let workedTurns: ReturnType<typeof workedTurnsAfter> | undefined
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]!
     onPassed?.(item)
+    if (isCrossProviderHarnessSwitchStatus(item.body)) {
+      return null
+    }
     if (
       !isRootAgentJournalItem(item) ||
-      isStructuredAgentSessionNonRequestRow(item, commandTurns) ||
-      returnedToCard.has(item.itemId)
+      (commandTurns === null
+        ? isSteerRow(item)
+        : isStructuredAgentSessionNonRequestRow(item, commandTurns)) ||
+      ignoredSubmissionIds.has(item.itemId)
     ) {
       continue
     }
@@ -77,14 +135,66 @@ export function latestNativeChatTurnSinceRequest(
       return null
     }
     const turn = readAgentJournalTurn(item.body)
-    if (turn) {
-      return {
-        turnItem: item,
-        verdict: agentTurnVerdict({ state: turn.state, outcome: readAgentJournalTurnOutcome(turn) })
+    if (!turn) {
+      continue
+    }
+    // A wake turn holding only its task's notices answers nothing, as the host's cuts read it.
+    if (isStructuredAgentSessionWakeTurn(item.itemId, turn)) {
+      workedTurns ??= workedTurnsAfter(items)
+      if (!workedTurns.has(item.itemId, index)) {
+        continue
       }
     }
+    return turnWithVerdict(item, turn)
   }
-  return null
+  // No request or turn row in the tail, so every loaded row is newer than the host's latest turn.
+  // Its command entry is off the tail too, so only its turn id can mark it as a command turn.
+  const unloaded = options?.latestTurn
+  if (
+    !unloaded ||
+    (commandTurns !== null && isStructuredAgentSessionCommandTurnId(unloaded.turn.turnId))
+  ) {
+    return null
+  }
+  const { itemId, observedAt, turn } = unloaded
+  return turnWithVerdict(
+    { itemId, revision: 0, sequence: 0, observedAt, body: { kind: 'turn', ...turn } },
+    turn
+  )
+}
+
+/** Turns with agent work in the rows after a turn row, which hold its rows. Built only once the
+ *  scan reaches a wake turn and grown as it moves back, so a run of wake turns stays linear. */
+function workedTurnsAfter(items: readonly AgentJournalRenderItem[]) {
+  const worked = new Set<string>()
+  let from = items.length
+  return {
+    has(turnItemId: string, turnIndex: number): boolean {
+      for (; from > turnIndex + 1; from -= 1) {
+        const row = items[from - 1]!
+        if (row.turnScope?.kind === 'turn' && !isStructuredAgentSessionWakeNoticeRow(row)) {
+          worked.add(row.turnScope.turnItemId)
+        }
+      }
+      return worked.has(turnItemId)
+    }
+  }
+}
+
+function turnWithVerdict(
+  turnItem: AgentJournalRenderItem,
+  turn: AgentJournalTurnLifecycle
+): { turnItem: AgentJournalRenderItem; verdict: AgentTurnOutcome | null } {
+  return {
+    turnItem,
+    verdict: agentTurnVerdict({ state: turn.state, outcome: readAgentJournalTurnOutcome(turn) })
+  }
+}
+
+function isSteerRow(item: AgentJournalRenderItem): boolean {
+  return (
+    item.body.kind === 'message' && item.body.role === 'user' && item.turnScope?.kind === 'turn'
+  )
 }
 
 export function findInNativeChatTurn<T>(
@@ -105,17 +215,24 @@ export function findInNativeChatTurn<T>(
 export function latestNativeChatOrcaStopCut(
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalCardSubmission[],
-  bodyOf?: AgentJournalBodyLookup
+  bodyOf?: AgentJournalBodyLookup,
+  latestTurn?: AgentSessionLatestTurn | null
 ): NativeChatOrcaStopCut | null {
   // A turn's rows follow its turn row, so the one scan that finds the turn passes its stop row.
   const causes = new Map<string, AgentSessionOrcaStopCause>()
-  const latest = latestNativeChatTurnSinceRequest(items, submissions, bodyOf, (item) => {
-    const cause = item.turnScope?.kind === 'turn' ? orcaStopCauseOfRow(item) : null
-    // Newest first, so the last write is the turn's first stop row, as the SQL reader picks.
-    if (cause && item.turnScope?.kind === 'turn') {
-      causes.set(item.turnScope.turnItemId, cause)
-    }
-  })
+  const latest = latestNativeChatTurnSinceRequest(
+    items,
+    submissions,
+    bodyOf,
+    (item) => {
+      const cause = item.turnScope?.kind === 'turn' ? orcaStopCauseOfRow(item) : null
+      // Newest first, so the last write is the turn's first stop row, as the SQL reader picks.
+      if (cause && item.turnScope?.kind === 'turn') {
+        causes.set(item.turnScope.turnItemId, cause)
+      }
+    },
+    { latestTurn }
+  )
   if (!latest || latest.verdict !== 'interruption') {
     return null
   }

@@ -51,12 +51,16 @@ export class PlacementLoadBand {
   // whose transaction retries counts again, which only spreads harder.
   pick<T extends LoadBandCandidate>(sorted: readonly T[], now: number): T | undefined {
     const least = sorted[0]
-    if (!least) return undefined
+    if (!least) {
+      return undefined
+    }
     const recent = new Map(
       sorted.map((candidate) => [candidate.cellId, this.recentIntake(candidate.cellId, now)])
     )
     let poolIntake = 0
-    for (const count of recent.values()) poolIntake += count
+    for (const count of recent.values()) {
+      poolIntake += count
+    }
     const budget = Math.max(PLACEMENT_INTAKE_FLOOR, PLACEMENT_INTAKE_SHARE * poolIntake)
     const withinBudget = sorted.filter((candidate) => (recent.get(candidate.cellId) ?? 0) < budget)
     const pool = withinBudget.length > 0 ? withinBudget : [least]
@@ -81,12 +85,18 @@ export class PlacementLoadBand {
     this.summaryStartedAt ??= now
     const summary = this.summary
     summary.picks += 1
-    if (pick.skipped) summary.budgetSkips += 1
-    if (pick.fallback) summary.fallbacks += 1
+    if (pick.skipped) {
+      summary.budgetSkips += 1
+    }
+    if (pick.fallback) {
+      summary.fallbacks += 1
+    }
     summary.bandSizeTotal += pick.bandSize
     summary.bandSizeMax = Math.max(summary.bandSizeMax, pick.bandSize)
     summary.picksByCell[pick.cellId] = (summary.picksByCell[pick.cellId] ?? 0) + 1
-    if (now - this.summaryStartedAt < PLACEMENT_LOAD_BAND_SUMMARY_MS) return
+    if (now - this.summaryStartedAt < PLACEMENT_LOAD_BAND_SUMMARY_MS) {
+      return
+    }
     this.log(
       JSON.stringify({
         event: 'orca_relay_placement_load_band',
@@ -100,18 +110,29 @@ export class PlacementLoadBand {
 
   private recentIntake(cellId: string, now: number): number {
     const times = this.intake.get(cellId)
-    if (!times) return 0
+    if (!times) {
+      return 0
+    }
     const cutoff = now - PLACEMENT_INTAKE_WINDOW_MS
     let expired = 0
-    while (expired < times.length && times[expired]! <= cutoff) expired += 1
-    if (expired > 0) times.splice(0, expired)
-    if (times.length === 0) this.intake.delete(cellId)
+    while (expired < times.length && times[expired]! <= cutoff) {
+      expired += 1
+    }
+    if (expired > 0) {
+      times.splice(0, expired)
+    }
+    if (times.length === 0) {
+      this.intake.delete(cellId)
+    }
     return times.length
   }
 
   private record(cellId: string, now: number): void {
     const times = this.intake.get(cellId)
-    if (times) times.push(now)
-    else this.intake.set(cellId, [now])
+    if (times) {
+      times.push(now)
+    } else {
+      this.intake.set(cellId, [now])
+    }
   }
 }

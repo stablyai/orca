@@ -1,5 +1,6 @@
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isAgentSessionConversationName } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
 import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -23,13 +24,20 @@ export function resolveStructuredChatTabName(
 ): StructuredChatTabName {
   const owner = structuredAgentSessionOwnerForTab(state, tab)
   const target = structuredAgentSessionTargetForHost(owner)
-  const name = target
-    ? structuredChatShownName(getStructuredAgentSessionStatusFeed(target), tab.entityId)
-    : undefined
+  const feed = target ? getStructuredAgentSessionStatusFeed(target) : null
+  const note = feed?.getNamingSnapshot().get(tab.entityId)
+  const name = feed ? structuredChatShownName(feed, tab.entityId) : undefined
+  const conversationName = isAgentSessionConversationName(name) ? name : null
   return {
     owner,
     sessionId: tab.entityId,
-    savedName: tab.customLabel?.trim() || (isAgentSessionConversationName(name) ? name : null)
+    savedName:
+      structuredChatDisplayName(
+        tab.customLabel,
+        conversationName,
+        '',
+        note?.conversationNameSource
+      ) || null
   }
 }
 

@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import {
+  RUNTIME_RPC_CALL_IN_PARTS_METHOD,
   RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
+  RUNTIME_RPC_REPLY_IN_PARTS_CODE,
   RUNTIME_RPC_REPLY_STAGED_CODE,
   RUNTIME_RPC_MAX_STAGED_REPLY_BYTES,
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
   RUNTIME_RPC_STAGED_REPLY_PART_CHARS,
+  RuntimeRpcCallInPartsParamsSchema,
   RuntimeRpcReadStagedReplyParamsSchema,
   type RuntimeRpcStagedReplyHandle
 } from '../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
@@ -16,7 +19,67 @@ const MAX_STAGED_BYTES = 2 * RUNTIME_RPC_MAX_STAGED_REPLY_BYTES
 // A client reads parts back to back; an abandoned reply is dropped after this idle time.
 const STAGED_REPLY_IDLE_MS = 60_000
 
-type StagedReply = { deviceId: string; text: string; bytes: number; timer: NodeJS.Timeout }
+// A page reads one list at a time; a few concurrent readers fit, and a caller that never reads can't pile replies up.
+const MAX_CALLER_READ_REPLIES_PER_DEVICE = 4
+
+/** The socket a request arrived on. Only its identity is used: its close frees what its caller was reading. */
+export type CallerSocket = { readonly readyState: number }
+
+export type StagedReply = {
+  deviceId: string
+  text: string
+  bytes: number
+  timer: NodeJS.Timeout
+  callerSocket?: CallerSocket
+  callerRead?: true
+}
+
+type ReplyStager = (response: string, bytes: number) => RpcResponse | null
+
+export type AdmittedRpcRequest = {
+  request: RpcRequest
+  /** The request as a relay forwards it to a server: the wrapped request, never the wrapper. */
+  rawMessage: string
+  stager: (
+    clientCapabilities: readonly RuntimeCapability[] | undefined,
+    delegatedMobile: boolean,
+    signal: AbortSignal | undefined,
+    /** The socket that asked; its close frees a reply the caller was reading. */
+    socket: CallerSocket | undefined
+  ) => ReplyStager | undefined
+}
+
+/** The request an `rpc.callInParts` request wraps; null for any other request, 'invalid' for a malformed one. */
+export function wrappedCallInPartsRequest(request: RpcRequest): RpcRequest | 'invalid' | null {
+  if (request.method !== RUNTIME_RPC_CALL_IN_PARTS_METHOD) {
+    return null
+  }
+  const wrapped = RuntimeRpcCallInPartsParamsSchema.safeParse(request.params)
+  if (
+    !wrapped.success ||
+    wrapped.data.method === RUNTIME_RPC_CALL_IN_PARTS_METHOD ||
+    wrapped.data.method === RUNTIME_RPC_READ_STAGED_REPLY_METHOD
+  ) {
+    return 'invalid'
+  }
+  // Why: everything after this sees an ordinary request, so routing, permissions and relays apply to the wrapped method.
+  const { params: _wrapper, ...envelope } = request
+  return {
+    ...envelope,
+    method: wrapped.data.method,
+    ...(wrapped.data.params === undefined ? {} : { params: wrapped.data.params })
+  }
+}
+
+/** Delegated phones arrive via a desktop relay that intercepts rpc.readStagedReply locally; never stage for them. */
+export function effectiveStagedReplyCapabilities(
+  capabilities: readonly RuntimeCapability[] | undefined,
+  delegatedMobile: boolean
+): readonly RuntimeCapability[] | undefined {
+  return delegatedMobile && capabilities
+    ? capabilities.filter((capability) => capability !== RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
+    : capabilities
+}
 
 /** Replies too large for one frame, held until the paired device that asked reads them in parts. */
 export class RuntimeRpcStagedReplies {
@@ -25,14 +88,41 @@ export class RuntimeRpcStagedReplies {
 
   constructor(private readonly runtimeId: () => string) {}
 
-  stage(deviceId: string, text: string, bytes: number): RuntimeRpcStagedReplyHandle | null {
-    if (bytes > RUNTIME_RPC_MAX_STAGED_REPLY_BYTES || this.stagedBytes + bytes > MAX_STAGED_BYTES) {
+  stage(
+    deviceId: string,
+    text: string,
+    bytes: number,
+    /** Given for a reply its caller reads itself, with the socket that asked. */
+    caller?: { socket: CallerSocket | undefined }
+  ): RuntimeRpcStagedReplyHandle | null {
+    if (bytes > RUNTIME_RPC_MAX_STAGED_REPLY_BYTES) {
       return null
     }
+    const displaced = caller ? this.displacedByCallerRead(deviceId) : []
+    const freed = displaced.reduce((sum, [, reply]) => sum + reply.bytes, 0)
+    // Checked first: a reply that still would not fit must not cost the device one it is reading.
+    if (this.stagedBytes - freed + bytes > MAX_STAGED_BYTES) {
+      return null
+    }
+    for (const [replyId] of displaced) {
+      this.drop(replyId)
+    }
     const replyId = randomUUID()
-    this.replies.set(replyId, { deviceId, text, bytes, timer: this.expiry(replyId) })
+    this.replies.set(replyId, {
+      deviceId,
+      text,
+      bytes,
+      timer: this.expiry(replyId),
+      ...(caller ? { callerRead: true as const } : {}),
+      ...(caller?.socket ? { callerSocket: caller.socket } : {})
+    })
     this.stagedBytes += bytes
-    return { replyId, length: text.length }
+    const partOffsets = computeStagedReplyPartOffsets(text)
+    return {
+      replyId,
+      length: text.length,
+      ...(partOffsets.length > 1 ? { partOffsets } : {})
+    }
   }
 
   /** The part at `offset`, or null when this device has no such reply; the last part frees it. */
@@ -51,8 +141,75 @@ export class RuntimeRpcStagedReplies {
       this.drop(replyId)
     } else {
       reply.timer.refresh()
+      // Keep the map in least-recently-read order, so room is made from the reply longest untouched.
+      this.replies.delete(replyId)
+      this.replies.set(replyId, reply)
     }
     return part
+  }
+
+  /**
+   * For a request sent through `rpc.callInParts`: keeps an oversize reply whatever the socket
+   * advertises and answers `reply_in_parts`, a code no app version reads on the caller's behalf.
+   */
+  callerReadStager(
+    requestId: string,
+    deviceId: string,
+    socket: CallerSocket | undefined,
+    signal: AbortSignal | undefined
+  ): ReplyStager {
+    return (response, bytes) => {
+      const handle = signal?.aborted ? null : this.stage(deviceId, response, bytes, { socket })
+      return handle
+        ? errorResponse(
+            requestId,
+            this.meta(),
+            RUNTIME_RPC_REPLY_IN_PARTS_CODE,
+            `The result is too large for one reply; read it with ${RUNTIME_RPC_READ_STAGED_REPLY_METHOD}.`,
+            handle
+          )
+        : null
+    }
+  }
+
+  /** Frees what a closed socket's caller was reading: it restarts the request on its next socket. */
+  dropSocket(socket: CallerSocket): void {
+    for (const [replyId, reply] of this.replies) {
+      if (reply.callerSocket === socket) {
+        this.drop(replyId)
+      }
+    }
+  }
+
+  /**
+   * Answers a part read, or a malformed `rpc.callInParts`, itself (null). Otherwise the request to
+   * run, which for `rpc.callInParts` is the one it wraps, and how its reply is kept if oversize.
+   */
+  admit(
+    request: RpcRequest,
+    rawMessage: string,
+    deviceId: string,
+    reply: (response: string) => void
+  ): AdmittedRpcRequest | null {
+    if (this.answerRead(request, deviceId, reply)) {
+      return null
+    }
+    const wrapped = wrappedCallInPartsRequest(request)
+    if (wrapped === 'invalid') {
+      const message = 'Invalid request to run in parts'
+      reply(JSON.stringify(errorResponse(request.id, this.meta(), 'invalid_argument', message)))
+      return null
+    }
+    const admitted = wrapped ?? request
+    return {
+      request: admitted,
+      rawMessage: wrapped ? JSON.stringify(wrapped) : rawMessage,
+      stager: (clientCapabilities, delegatedMobile, signal, socket) =>
+        // A delegated phone's part reads stop at its desktop, so its reply is never kept here.
+        wrapped && !delegatedMobile
+          ? this.callerReadStager(admitted.id, deviceId, socket, signal)
+          : this.stagerFor(clientCapabilities, admitted.id, deviceId, signal)
+    }
   }
 
   /** For a client that reads parts: keeps an oversize reply and answers `reply_staged` naming it. */
@@ -62,7 +219,7 @@ export class RuntimeRpcStagedReplies {
     deviceId: string,
     // A caller whose socket closed can't read parts, so its reply isn't kept.
     signal: AbortSignal | undefined
-  ): ((response: string, bytes: number) => RpcResponse | null) | undefined {
+  ): ReplyStager | undefined {
     if (!clientCapabilities?.includes(RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)) {
       return undefined
     }
@@ -102,6 +259,15 @@ export class RuntimeRpcStagedReplies {
     return true
   }
 
+  /** The device's replies longest unread that one more would push past its cap. */
+  private displacedByCallerRead(deviceId: string): [string, StagedReply][] {
+    const held = [...this.replies].filter(
+      ([, reply]) => reply.callerRead && reply.deviceId === deviceId
+    )
+    const excess = held.length - (MAX_CALLER_READ_REPLIES_PER_DEVICE - 1)
+    return held.slice(0, Math.max(0, excess))
+  }
+
   private meta(): RpcEnvelopeMeta {
     return { runtimeId: this.runtimeId() }
   }
@@ -120,6 +286,23 @@ export class RuntimeRpcStagedReplies {
       this.stagedBytes -= reply.bytes
     }
   }
+}
+
+function computeStagedReplyPartOffsets(text: string): number[] {
+  const offsets: number[] = []
+  let offset = 0
+  while (offset < text.length) {
+    offsets.push(offset)
+    let end = Math.min(offset + RUNTIME_RPC_STAGED_REPLY_PART_CHARS, text.length)
+    if (end < text.length && isHighSurrogate(text.charCodeAt(end - 1))) {
+      end -= 1
+    }
+    if (end <= offset) {
+      break
+    }
+    offset = end
+  }
+  return offsets
 }
 
 function isHighSurrogate(code: number): boolean {

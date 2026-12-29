@@ -1,6 +1,7 @@
 import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
-import type { LinearClient } from '@linear/sdk'
+import type { LinearClient } from '../requests/linear-sdk'
 import type { LinearIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
@@ -80,7 +81,7 @@ export async function createIssue(
       await clearToken(entry.workspace.id)
       throw error
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     return { ok: false, error: message }
   } finally {
     release()
@@ -165,6 +166,17 @@ async function getCreatedIssueRecord(
   return mapRawIssueWriteRecord(record)
 }
 
+function linearLabelChange({
+  labelIds,
+  addedLabelIds,
+  removedLabelIds
+}: LinearIssueUpdate): Pick<LinearIssueUpdate, 'labelIds' | 'addedLabelIds' | 'removedLabelIds'> {
+  // labelIds replaces the full set and Linear refuses it beside added/removed ids, which keep concurrent edits.
+  return addedLabelIds?.length || removedLabelIds?.length
+    ? { addedLabelIds, removedLabelIds }
+    : { labelIds }
+}
+
 export async function updateIssue(
   id: string,
   updates: LinearIssueUpdate,
@@ -177,9 +189,6 @@ export async function updateIssue(
 
   await acquire()
   try {
-    // labelIds replaces the full set; concurrent label edits between caller read and write can be lost.
-    const resolvedLabelIds = updates.labelIds
-
     const payload: Record<string, unknown> = {}
     if (updates.stateId !== undefined) {
       payload.stateId = updates.stateId
@@ -202,9 +211,7 @@ export async function updateIssue(
     if (updates.dueDate !== undefined) {
       payload.dueDate = updates.dueDate
     }
-    if (resolvedLabelIds !== undefined) {
-      payload.labelIds = resolvedLabelIds
-    }
+    Object.assign(payload, linearLabelChange(updates))
     if (updates.projectId !== undefined) {
       payload.projectId = updates.projectId
     }
@@ -222,7 +229,7 @@ export async function updateIssue(
       await clearToken(entry.workspace.id)
       throw error
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     return { ok: false, error: message }
   } finally {
     release()
@@ -266,9 +273,7 @@ export async function updateIssueForAgent(
       if (updates.dueDate !== undefined) {
         payload.dueDate = updates.dueDate
       }
-      if (updates.labelIds !== undefined) {
-        payload.labelIds = updates.labelIds
-      }
+      Object.assign(payload, linearLabelChange(updates))
       if (updates.projectId !== undefined) {
         payload.projectId = updates.projectId
       }

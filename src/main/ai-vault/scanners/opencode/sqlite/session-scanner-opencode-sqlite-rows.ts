@@ -1,7 +1,8 @@
 import type { SqliteRow } from '../../../../sqlite/sqlite-statement'
 import type { SQLOutputValue } from 'node:sqlite'
+import type { OpenCodeSessionTokens } from '../../../../opencode-usage/opencode-usage-row-queries'
 
-type SessionRow = {
+type SessionRow = OpenCodeSessionTokens & {
   id: string
   title: string | null
   directory: string | null
@@ -9,10 +10,6 @@ type SessionRow = {
   time_updated: number
   model_json: string | null
   agent: string | null
-  tokens_input: number
-  tokens_output: number
-  tokens_reasoning: number
-  tokens_cache_read: number
   cost: number
   message_count: number
 }
@@ -40,6 +37,7 @@ export function readSessionRow(row: SqliteRow | undefined): SessionRow | null {
     tokens_output: count(row.tokens_output),
     tokens_reasoning: count(row.tokens_reasoning),
     tokens_cache_read: count(row.tokens_cache_read),
+    tokens_cache_write: count(row.tokens_cache_write),
     cost: count(row.cost),
     message_count: count(row.message_count)
   }

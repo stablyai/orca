@@ -39,22 +39,6 @@ export async function collectHostMemory(): Promise<HostMemory> {
   }
 }
 
-export function fallbackHostMemory(): HostMemory {
-  const total = nonNegativeNumber(os.totalmem())
-  const free = Math.min(total, nonNegativeNumber(os.freemem()))
-  const used = Math.max(0, total - free)
-  return {
-    totalMemory: total,
-    freeMemory: free,
-    availableMemory: free,
-    availableMemorySource: 'free-memory',
-    usedMemory: used,
-    memoryUsagePercent: total > 0 ? (used / total) * 100 : 0,
-    cpuCoreCount: Math.max(1, os.cpus().length),
-    loadAverage1m: nonNegativeNumber(os.loadavg()[0])
-  }
-}
-
 export function parseDarwinAvailableMemory(stdout: string, total: number): number | null {
   const match = /System-wide memory free percentage:\s*(\d+)%/.exec(stdout)
   const percentage = Number.parseInt(match?.[1] ?? '', 10)

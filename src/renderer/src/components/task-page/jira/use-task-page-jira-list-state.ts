@@ -1,10 +1,10 @@
+import type { TaskPageGroups } from '../task-page-groups'
 import { useTaskPageJiraQuickFilters } from './filters/use-task-page-jira-quick-filters'
 import type { JiraStatusCatalogItem } from './filters/task-page-jira-status-catalog'
 import { useTaskPageJiraSavedFilters } from './filters/use-task-page-jira-saved-filters'
 import { useTaskPageJiraFavouriteFilters } from './filters/use-task-page-jira-favourite-filters'
 import type { JiraFavouriteFilter } from '../../../../../shared/jira/jira-favourite-filters'
 import type { JiraSavedFilter } from '../../../../../shared/jira/jira-saved-filters'
-import type { TaskPageLinearViewStateModel } from '../linear/use-task-page-linear-view-state'
 import { useState, useMemo, useEffect, useCallback, type SetStateAction } from 'react'
 import type {
   JiraIssue,
@@ -41,14 +41,16 @@ import { useEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/pr
 import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
 const EMPTY_JIRA_PRIORITIES: JiraPrioritiesBySite = new Map()
 
-export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
-  const {
-    jiraConnected,
-    selectedJiraSiteId,
-    taskSource,
-    jiraTaskSourceContext,
-    accountBackedTaskSourceHostId
-  } = model
+export function useTaskPageJiraListState(
+  groups: Pick<
+    TaskPageGroups,
+    'providerStatus' | 'accountScope' | 'sourceState' | 'sourceHosts' | 'resumeState'
+  >
+) {
+  const { jiraConnected } = groups.providerStatus
+  const { selectedJiraSiteId } = groups.accountScope
+  const { taskSource } = groups.sourceState
+  const { jiraTaskSourceContext, accountBackedTaskSourceHostId } = groups.sourceHosts
   const owner = useMemo(
     () =>
       ipcOrRuntimeTargetForHostId(jiraTaskSourceContext?.hostId ?? accountBackedTaskSourceHostId),
@@ -66,7 +68,7 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
     setJiraLinkedView(enabled)
     saveJiraLinkedView(enabled)
   }, [])
-  const favourites = useTaskPageJiraFavouriteFilters(model)
+  const favourites = useTaskPageJiraFavouriteFilters(groups)
   const { clearJiraFavouriteFilter } = favourites
   const setJiraSearchInput = useCallback(
     (value: SetStateAction<string>) => {
@@ -82,7 +84,7 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
     },
     [setJiraSearchInput]
   )
-  const savedFilters = useTaskPageJiraSavedFilters(model, setSavedFilterQuery)
+  const savedFilters = useTaskPageJiraSavedFilters(groups, setSavedFilterQuery)
   const applyJiraSavedFilter = (filter: JiraSavedFilter) => {
     clearJiraFavouriteFilter()
     return savedFilters.applyJiraSavedFilter(filter)
@@ -93,7 +95,7 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
       setAppliedJiraSearch('')
       setJiraHasWorkspace(false)
     })
-  const quickFilters = useTaskPageJiraQuickFilters(model)
+  const quickFilters = useTaskPageJiraQuickFilters(groups)
   const [jiraStatusCatalog, setJiraStatusCatalog] = useState<{
     scopeKey: string
     items: JiraStatusCatalogItem[]
@@ -202,50 +204,48 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
     },
     [jiraOrderBy]
   )
-  return Object.assign(model, {
-    jiraHasWorkspace,
-    setJiraHasWorkspace,
-    ...savedFilters,
-    ...favourites,
-    applyJiraSavedFilter,
-    applyJiraFavouriteFilter,
-    ...quickFilters,
-    jiraStatusCatalog,
-    setJiraStatusCatalog,
-    jiraIssues,
-    setJiraIssues,
-    jiraLoading,
-    setJiraLoading,
-    jiraError,
-    setJiraError,
-    jiraErrorDetailsOpen,
-    setJiraErrorDetailsOpen,
-    jiraJqlRejection,
-    setJiraJqlRejection,
-    jiraSearchInput,
-    setJiraSearchInput,
-    appliedJiraSearch,
-    setAppliedJiraSearch,
-    activeJiraPreset,
-    setActiveJiraPreset,
-    jiraViewMode,
-    setJiraViewMode,
-    jiraCurrentSprint,
-    setJiraCurrentSprint,
-    jiraRefreshNonce,
-    setJiraRefreshNonce,
-    jiraProjectStatusOrder,
-    setJiraProjectStatusOrder,
-    jiraOrderBy,
-    setJiraOrderBy,
-    jiraOrderDirection,
-    setJiraOrderDirection,
-    jiraPrioritiesBySite,
-    jiraPrioritySiteIdsKey,
-    handleJiraSort,
-    jiraColumnIds,
-    jiraColumns,
-    toggleJiraColumn
-  })
+  return {
+    jiraSavedFilterState: { ...savedFilters, applyJiraSavedFilter },
+    jiraFavouriteState: { ...favourites, applyJiraFavouriteFilter },
+    jiraQuickFilterState: { ...quickFilters, jiraStatusCatalog, setJiraStatusCatalog },
+    jiraSearch: {
+      jiraHasWorkspace,
+      setJiraHasWorkspace,
+      jiraSearchInput,
+      setJiraSearchInput,
+      appliedJiraSearch,
+      setAppliedJiraSearch,
+      activeJiraPreset,
+      setActiveJiraPreset,
+      jiraCurrentSprint,
+      setJiraCurrentSprint
+    },
+    jiraView: {
+      jiraViewMode,
+      setJiraViewMode,
+      jiraOrderBy,
+      jiraOrderDirection,
+      jiraPrioritiesBySite,
+      handleJiraSort,
+      jiraColumnIds,
+      jiraColumns,
+      toggleJiraColumn,
+      jiraProjectStatusOrder,
+      setJiraProjectStatusOrder
+    },
+    jiraLoad: {
+      jiraIssues,
+      setJiraIssues,
+      jiraLoading,
+      setJiraLoading,
+      jiraError,
+      setJiraError,
+      jiraErrorDetailsOpen,
+      setJiraErrorDetailsOpen,
+      jiraJqlRejection,
+      setJiraJqlRejection,
+      jiraRefreshNonce,
+      setJiraRefreshNonce
+    }
+  }
 }
-export type TaskPageJiraListStateModel = ReturnType<typeof useTaskPageJiraListState>

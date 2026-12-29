@@ -1,7 +1,7 @@
-import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
+import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
 import type { TerminalModes } from './terminal-modes'
-import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
-import type { RuntimeTerminalProjection } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { TerminalOwner } from '#shared/terminal/pty/lifecycle/terminal-owner'
+import type { RuntimeTerminalProjection } from '#shared/terminal/runtime/runtime-terminal-contracts'
 
 export type TerminalSnapshotReadOptions = {
   scrollbackRows?: number
@@ -28,6 +28,8 @@ export type TerminalSnapshot = {
   outputSequence?: number
   /** Ordered shell lifecycle evidence captured at this snapshot boundary. */
   terminalOwner?: TerminalOwner
+  /** Cursor move applied between the cold seed and the live process’s first output. */
+  historySeedShellPosition?: string
 }
 
 export type TerminalVisibleProjectionSnapshot = Pick<

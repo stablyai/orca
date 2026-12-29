@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { triggerError, triggerSuccess } from '../../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { launchAgentWithPrompt, promptedLaunchNotice } from './pr-ai-triage-launch'
 import type { LaunchedAgentOpens } from '../../../session/agent-launch/launched-agent-opener'
@@ -90,6 +90,7 @@ export function useMobilePrAiTriage(input: Input) {
       inFlightRef.current = true
       setBusyKey(key)
       setNotice(key, NO_LAUNCH_NOTICE)
+      triggerSelection()
       try {
         const prompt = await buildPrompt()
         const result = await launchAgentWithPrompt({
@@ -100,9 +101,7 @@ export function useMobilePrAiTriage(input: Input) {
           ...TRIAGE_LAUNCH[key]
         })
         const notice = promptedLaunchNotice(result, workspaceLabel)
-        if (notice.succeeded) {
-          triggerSuccess()
-        } else {
+        if (!notice.succeeded) {
           triggerError()
         }
         setNotice(key, {

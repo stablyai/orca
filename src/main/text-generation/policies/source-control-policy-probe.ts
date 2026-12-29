@@ -1,8 +1,8 @@
 import { StringDecoder } from 'node:string_decoder'
-import type { GenerationArgument } from '../../../shared/source-control/ai/generation/generation-argument'
-import { abortSignalReason } from '../../../shared/concurrency/abort-signal-reason'
-import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
-import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
+import type { GenerationArgument } from '#shared/source-control/ai/generation/generation-argument'
+import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
+import { mergeCommandEnvironment } from '#shared/shell/launch/command-environment'
+import type { CommitMessagePlan } from '#shared/source-control/ai/generation/commit-message-plan'
 import { killSourceControlAgentProcess } from '../execution/source-control-agent-termination'
 import { MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES } from '../execution/source-control-generation-limits'
 import type {

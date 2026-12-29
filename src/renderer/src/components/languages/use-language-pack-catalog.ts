@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { create } from 'zustand'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { catalogLanguagePacks, type CatalogLanguagePack } from './language-pack-options'
 

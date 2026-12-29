@@ -3,7 +3,7 @@ import { buildCrewSnapshot } from './crew-party-snapshot'
 import { admitCrewWake, crewIdentityMoved, type CrewWakeSkips } from './crew-wake-admission'
 import type { CrewReadDependencies } from './crew-read-dependencies'
 import { CrewStatusPanes } from './crew-status-panes'
-import type { OrchestrationCrewSnapshot } from '../../../../shared/orchestration/orchestration-crew'
+import type { OrchestrationCrewSnapshot } from '#shared/orchestration/orchestration-crew'
 import type { CrewHostDerivation } from './crew-host-derivation'
 import {
   applyCrewAssignmentPatches,
@@ -115,7 +115,6 @@ export class CrewReadModel {
   /** `party` routes wakes: a change no row of that party shows does not wake it. */
   subscribe = (listener: () => void, party?: string): (() => void) => {
     // Kept past a hide only for the departed party whose rows filtered wakes since; anyone else reads fresh.
-    // When no relevance filtered wakes (e.g. a retained unfiltered one-shot host), the host is already current.
     let restartWatch = false
     if (this.listeners.size === 0) {
       restartWatch = this.resetScopedHostIfUncovered(party, 'first-subscribe')
@@ -152,17 +151,21 @@ export class CrewReadModel {
   ): boolean {
     const hasScopedState =
       this.departed.size > 0 || this.partyRelevance.size > 0 || this.relevance !== undefined
-    if (!hasScopedState || isCoveredByDepartedParty(this.departed, this.partyRelevance, party)) {
+    if (hasScopedState && isCoveredByDepartedParty(this.departed, this.partyRelevance, party)) {
       return false
     }
-    this.partyRelevance.clear()
-    this.departed.clear()
-    this.relevance = this.identity = undefined
-    if (this.host) {
+    if (hasScopedState) {
+      this.partyRelevance.clear()
+      this.departed.clear()
+      this.relevance = this.identity = undefined
+    }
+    // A first subscribe narrows an unfiltered one-shot host too: it cached other parties' rows, and
+    // once this listener's rows filter wakes nothing would keep those current.
+    if (this.host && (hasScopedState || forced)) {
       this.dirty.add('topology')
       this.forced = forced ?? this.forced
     }
-    return true
+    return hasScopedState
   }
 
   private ensureWatch(restart = false): void {

@@ -6,7 +6,6 @@ import { useStructuredSessionSelectionReads } from './use-structured-session-sel
 import { applyRuntimePermissionReport } from '../../../../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { useStructuredAgentSessionPermissionStatus } from '../../status/structured-agent-session-status-hooks'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { AgentSessionOptionsResult } from '../../../../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { usesInstalledAgentModelCatalog } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
@@ -26,9 +25,11 @@ import {
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { recomputeOn } from '@/lib/recompute-on'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { onProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { createStructuredAgentSessionOptionsReadOwner } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-read-owner'
 
-import { firstFrameOptionState } from './structured-agent-session-option-first-frame'
+import { firstFrameOptionState } from '@/lib/agent-session/options/structured-agent-session-option-first-frame'
 
 /** The picker's option state for one session: seeded, kept across its fences, re-read each turn. */
 export function useStructuredAgentSessionOptionState(args: {
@@ -92,13 +93,14 @@ export function useStructuredAgentSessionOptionState(args: {
       acceptedSupport && acceptedSupport.sessionId !== null
         ? {
             sessionId: acceptedSupport.sessionId,
-            commands: acceptedSupport.result.conversationCommands ?? [],
+            commands: acceptedSupport.result.conversationCommands,
             compactInstructions: acceptedSupport.result.compactInstructions === true,
             accountUsage: acceptedSupport.result.accountUsage,
             threadGoal: acceptedSupport.result.threadGoal,
             reportedThreadGoal: acceptedSupport.result.reportedThreadGoal,
             contextUsage: acceptedSupport.result.contextUsage,
             acceptsImages: acceptedSupport.result.acceptsImages,
+            steering: acceptedSupport.result.steering,
             canSwitchAccount: acceptedSupport.result.canSwitchAccount === true,
             canSwitchAntigravityAccount:
               acceptedSupport.result.canSwitchAntigravityAccount === true,
@@ -159,12 +161,7 @@ export function useStructuredAgentSessionOptionState(args: {
         isCurrent: () => isCurrentContext() && controller.isCurrent(),
         request: () =>
           controller.request((options) =>
-            callStructuredAgentSession<AgentSessionOptionsResult>(
-              target,
-              'agentSession.options',
-              { sessionId },
-              options
-            )
+            callStructuredAgentSession(target, 'agentSession.options', { sessionId }, options)
           )
       }),
     [
@@ -199,6 +196,16 @@ export function useStructuredAgentSessionOptionState(args: {
       rereadOptions()
     }
   }, [contextRefresh, rereadOptions])
+  const orderHostId = getRuntimeTargetHostId(target)
+  const watchesRemoteOrder =
+    target.kind === 'environment' && (agent === 'claude' || agent === 'codex')
+  useEffect(
+    () =>
+      watchesRemoteOrder
+        ? onProviderAccountOrderChanged(() => rereadOptions(), orderHostId)
+        : undefined,
+    [watchesRemoteOrder, orderHostId, rereadOptions]
+  )
   useStructuredSessionSelectionReads({
     controller,
     target,

@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useWorkerAutoClose } from '@/runtime/agent-orchestration/worker-auto-close'
 import { useTranslate } from '@/i18n/use-translate'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
@@ -20,7 +21,7 @@ export function WorkerAutoCloseBanner({
   isVisible: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const environmentId = useAppStore((state) =>
+  const environmentId = useAppStoreFields(workspaceOwnerKeys, (state) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
   )
   const target = useMemo(

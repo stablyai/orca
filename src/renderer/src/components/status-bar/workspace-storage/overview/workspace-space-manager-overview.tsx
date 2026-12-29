@@ -32,7 +32,7 @@ export function WorkspaceSpaceManagerOverview({
     scanError,
     setInspectedWorktreeId,
     setTreemapZoomWorktreeId,
-    sourceRows,
+    displayRows,
     zoomedWorktree
   } = model
   if (!analysis && !isScanning) {
@@ -50,7 +50,9 @@ export function WorkspaceSpaceManagerOverview({
             'Scan your workspaces to compare sizes, inspect their largest folders, and review space you can reclaim.'
           )}
         </p>
-        {scanError ? <p className="mt-4 max-w-md text-sm text-destructive">{scanError}</p> : null}
+        {scanError ? (
+          <p className="mt-4 max-w-md text-sm text-destructive wrap-anywhere">{scanError}</p>
+        ) : null}
         <Button variant="default" size="sm" onClick={refresh} className="mt-6">
           <RefreshCw className="size-4" />
           {t('workspaceSpace.empty.scan', 'Scan workspaces')}
@@ -192,7 +194,7 @@ export function WorkspaceSpaceManagerOverview({
       {hasRows || isInitialScan ? (
         <div className="grid min-h-0 grid-cols-[minmax(0,1.4fr)_minmax(16rem,0.6fr)] gap-2.5">
           <WorkspaceSpaceTreemap
-            rows={sourceRows}
+            rows={displayRows}
             isScanning={isInitialScan}
             selectedWorktreeId={
               inspectedWorktree ? getWorkspaceSpaceWorktreeIdentity(inspectedWorktree) : null

@@ -56,7 +56,7 @@ export function MobileOnboardingPage({
         )}
         <Text style={styles.title}>
           {isSessionView
-            ? t('onboarding.onboardingPage.sessionViewTitle', 'How should sessions open?')
+            ? t('onboarding.onboardingPage.sessionViewTitle', 'How should threads open?')
             : t(
                 'onboarding.onboardingPage.notificationsTitle',
                 'Don’t miss when an agent needs you'
@@ -66,7 +66,7 @@ export function MobileOnboardingPage({
           {isSessionView
             ? t(
                 'onboarding.onboardingPage.sessionViewLine',
-                'You can change this any time in Settings → Chat UI.'
+                'You can change this any time in Settings → Chat.'
               )
             : t(
                 'onboarding.onboardingPage.notificationsLine',
@@ -108,7 +108,7 @@ function SessionViewChoices({
   return (
     <>
       <SheetPrimaryButton
-        label={t('onboarding.onboardingPage.useChatUi', 'Use Chat UI')}
+        label={t('onboarding.onboardingPage.useChatUi', 'Use chat')}
         busy={busyChoice === 'chat'}
         disabled={disabled}
         onPress={() => onChoice('chat')}
@@ -117,7 +117,7 @@ function SessionViewChoices({
         label={t('onboarding.onboardingPage.keepTerminal', 'Keep terminal')}
         accessibilityLabel={t(
           'onboarding.onboardingPage.openInTerminal',
-          'Open sessions in the terminal'
+          'Open threads in the terminal'
         )}
         busy={busyChoice === 'terminal'}
         disabled={disabled}

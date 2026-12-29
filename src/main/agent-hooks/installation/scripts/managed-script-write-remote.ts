@@ -6,6 +6,7 @@ import {
   rename,
   unlink,
   chmod,
+  getRemoteFileModeOrDefault,
   mkdirpRemote,
   dirnamePosix
 } from '../remote/hook-sftp-operations'
@@ -21,7 +22,10 @@ export async function writeManagedScriptRemote(
   try {
     const existing = await readFile(sftp, remotePath)
     if (existing === content) {
-      await chmod(sftp, remotePath, 0o755)
+      // chmod bumps ctime, so only repair the mode when it is actually wrong.
+      if ((await getRemoteFileModeOrDefault(sftp, remotePath, 0)) !== 0o755) {
+        await chmod(sftp, remotePath, 0o755)
+      }
       return
     }
   } catch {

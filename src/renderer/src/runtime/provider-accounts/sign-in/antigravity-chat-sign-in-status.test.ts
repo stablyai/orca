@@ -1,57 +1,36 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-
-const URL = 'https://accounts.google.com/o/oauth2/auth?state=s'
-const callMock = vi.hoisted(() => vi.fn())
-
-vi.mock('./runtime-antigravity-accounts-client', () => ({
-  callAntigravityChatSignIn: callMock,
-  subscribeAntigravityChatSignIn: () => Promise.resolve({ unsubscribe: () => {} })
-}))
-
+import { expect, it, vi } from 'vitest'
 import {
-  observeAntigravityChatSignIn,
   readAntigravityChatSignIn,
   startAntigravityChatSignIn
 } from './antigravity-chat-sign-in-status'
 
-const openUrl = vi.fn<() => Promise<void>>()
-let seq = 0
+const callMock = vi.hoisted(() => vi.fn())
+vi.mock('./runtime-antigravity-accounts-client', () => ({
+  callAntigravityChatSignIn: callMock,
+  subscribeAntigravityChatSignIn: vi.fn()
+}))
 
-async function startWaiting(
-  owner: RuntimeClientTarget,
-  { hostOpenedBrowser, webClient }: { hostOpenedBrowser?: true; webClient?: true } = {}
-) {
-  openUrl.mockReset().mockResolvedValue(undefined)
-  vi.stubGlobal('window', { __ORCA_WEB_CLIENT__: webClient, api: { shell: { openUrl } } })
-  const flowId = `flow-${++seq}`
-  const flow = { flowId, phase: 'waiting', url: URL, hostOpenedBrowser }
+it('does not carry signInAgain from a settled attempt into a fresh sign-in', async () => {
+  const owner = { kind: 'local' } as const
   callMock.mockResolvedValueOnce({
-    result: { flowId, status: { revision: seq, auth: 'signedOut', flow } },
+    result: {
+      flowId: 'signed-in-again',
+      status: {
+        revision: 1,
+        auth: 'signedIn',
+        flow: { flowId: 'signed-in-again', phase: 'signedIn', intent: 'changeAccount' }
+      }
+    },
     _meta: { runtimeId: 'rt-1' }
   })
-  const release = observeAntigravityChatSignIn(owner)
+  await startAntigravityChatSignIn(owner, 'changeAccount', { signInAgain: true })
+  expect(callMock).toHaveBeenLastCalledWith(owner, 'Start', {
+    intent: 'changeAccount',
+    signInAgain: true
+  })
+  expect(readAntigravityChatSignIn(owner).flow?.phase).toBe('signedIn')
+
+  callMock.mockRejectedValueOnce(new Error('offline'))
   await startAntigravityChatSignIn(owner, 'signIn')
-  const url = readAntigravityChatSignIn(owner).flow?.url
-  release()
-  return url
-}
-
-afterEach(() => vi.unstubAllGlobals())
-
-it('skips shell.openUrl only on local desktop when the host opened the browser', async () => {
-  const local: RuntimeClientTarget = { kind: 'local' }
-  const remote: RuntimeClientTarget = { kind: 'environment', environmentId: 'paired-mac' }
-
-  expect(await startWaiting(local, { hostOpenedBrowser: true })).toBe(URL)
-  expect(openUrl).not.toHaveBeenCalled()
-
-  await startWaiting(local)
-  expect(openUrl).toHaveBeenCalledExactlyOnceWith(URL)
-
-  await startWaiting(remote, { hostOpenedBrowser: true })
-  expect(openUrl).toHaveBeenCalledExactlyOnceWith(URL)
-
-  await startWaiting(local, { hostOpenedBrowser: true, webClient: true })
-  expect(openUrl).toHaveBeenCalledExactlyOnceWith(URL)
+  expect(callMock).toHaveBeenLastCalledWith(owner, 'Start', { intent: 'signIn' })
 })

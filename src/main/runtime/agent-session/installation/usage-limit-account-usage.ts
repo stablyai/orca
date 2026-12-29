@@ -3,24 +3,40 @@ import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
+import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
+import * as cdCodec from '../../../../shared/agent-accounts/account-cooldown-codec'
+import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { usageSignedOutAt } from '../../../../shared/agent-usage/rate-limits/usage-sign-out'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
+import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
+import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
+import {
+  createAccountRecoveryDeps,
+  type AccountRecoveryOptions
+} from './account-recovery-turn-feed'
+import {
+  continuesAfterUsageLimit,
+  lowerSwitchFloorForCut
+} from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
-import { CLAUDE_AUTH_ENV_VARS } from '../../../claude-accounts/runtime-auth/environment'
+import {
+  CLAUDE_NON_SUBSCRIPTION_ENV,
+  isNonSubscriptionEnvInUse
+} from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
+import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
+import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
+import { agyUsageLimitAccounts } from '../../../antigravity/accounts/agy-usage-limit-accounts'
+import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 
 type AccountUsageReader = NonNullable<
   NonNullable<StructuredAgentSessionHostDeps['usageLimitAutoContinue']>['accountUsage']
 >
-
-/** Billing that bypasses the account's subscription windows, so its reading says nothing. */
-const CLAUDE_NON_SUBSCRIPTION_ENV = [
-  ...CLAUDE_AUTH_ENV_VARS,
-  'ANTHROPIC_BASE_URL',
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX'
-]
 
 /** Orca's managed account behind a reading; a different login in the same home changes it. Null
  *  for System Default, where nothing on main names the login a reading saw. */
@@ -132,8 +148,10 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
           ...(deps.processEnvironment ? { processEnvironment: deps.processEnvironment } : {})
         })
         const env = await environment.resolveAgentEnvironment('claude')
-        if (CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => env[name]?.trim())) {
-          return { scope: JSON.stringify([home, 'non-subscription']) }
+        if (
+          CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => isNonSubscriptionEnvInUse(name, env[name]))
+        ) {
+          return { scope: JSON.stringify([home, 'non-subscription']), nonSubscription: true }
         }
       }
       const scope = JSON.stringify([home, 'subscription'])
@@ -153,6 +171,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
         scope,
         account: {
           key: JSON.stringify([home, identity]),
+          redeemedAt: reading.redeemedAt,
           // Only while the reading still comes from the source this attribution saw.
           read: () =>
             service.usageReadingAccount(provider) === reading
@@ -162,6 +181,145 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
             service.requestUsageReading(provider, notWithinMs === undefined ? {} : { notWithinMs })
         }
       }
+    }
+  }
+}
+/** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
+export function withSavedAccounts(
+  sources: ReturnType<typeof usageLimitAccountSources>,
+  readAntigravityChatAuth: () => unknown
+) {
+  const { witness, ...accounts } = agyUsageLimitAccounts(readAntigravityChatAuth, {
+    onDirectLoginChanged: () => restartIdleAgyChats({ runtime: 'host' })
+  })
+  return {
+    ...sources,
+    ...accounts,
+    accountWitness: (provider: string) => sources.accountWitness(provider) + witness(provider)
+  }
+}
+
+type SwitchRateLimits = Pick<
+  RateLimitService,
+  'cachedAccountUsage' | 'cachedAntigravityAccounts' | 'cachedUsageRevision'
+>
+const isSwitchProvider = (p: string): p is 'claude' | 'codex' | 'antigravity' =>
+  p === 'claude' || p === 'codex' || p === 'antigravity'
+export function earliestOtherCoolingDownAccountResetAt(
+  p: string,
+  s: Partial<AccountSwitchSettings>,
+  now: number,
+  rl?:
+    | (Pick<SwitchRateLimits, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> &
+        Partial<Pick<SwitchRateLimits, 'cachedUsageRevision'>>)
+    | null,
+  model?: string,
+  freshness?: { staleAt: number },
+  sourceId?: string | null
+): number | undefined {
+  if (s.automaticAccountSwitching !== true || !isSwitchProvider(p)) {
+    return undefined
+  }
+  const paused = readPausedAccountIds(s, p)
+  const demand = demandEval.deriveAccountQuotaDemand({ provider: p, model })
+  const rev = rl?.cachedUsageRevision?.()
+  const obs = p === 'antigravity' ? undefined : rl?.cachedAccountUsage(p, true)
+  const eff = effectiveProviderCooldowns(
+    s,
+    p,
+    rl,
+    now,
+    rl ? { service: rl, revision: rev, observations: obs } : undefined
+  )
+  const cd = cdCodec.indexProviderCooldowns(p, eff)
+  type RLArg = Parameters<typeof demandEval.evaluatePayerDemand>[1]
+  const check = (id: string, r: RLArg, auth?: { lastAuthenticatedAt: number }) => {
+    const payers = [cdCodec.hostCooldownPayer(p, id)]
+    const o = { payers, cd, staleMs: STALE_THRESHOLD_MS, retainStale: p !== 'antigravity', auth }
+    const v = demandEval.evaluatePayerDemand(demand, r, now, o)
+    if (freshness && v.freshUntil !== undefined) {
+      freshness.staleAt = Math.min(freshness.staleAt, v.freshUntil - 1)
+    }
+    return v
+  }
+  if (p === 'antigravity') {
+    const agy = rl?.cachedAntigravityAccounts() ?? []
+    const c = (id: string) => cdCodec.canonicalCooldownPayerId(p, id)
+    const sc = typeof sourceId === 'string' ? c(sourceId) : sourceId
+    const isSrc = (a: (typeof agy)[number]) =>
+      sourceId !== undefined ? c(a.accountId) === sc : Boolean(a.selected ?? a.active)
+    const ok = (a: (typeof agy)[number]) => !isSrc(a) && !paused.has(a.accountId)
+    const vs = agy.length > 1 ? agy.filter(ok).map((a) => check(a.accountId, a.rateLimits)) : []
+    return demandEval.earliestViablePayerResetAt(vs, now)
+  }
+  const activeId = sourceId !== undefined ? sourceId : hostSelectionId(p, s)
+  const roster = (p === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts) ?? []
+  const vs = roster.flatMap((a) => {
+    if (a.id === activeId || switchDestinationBlock(a, paused)) {
+      return []
+    }
+    const r =
+      obs && getObservedAccountUsage(obs, { accountId: a.id, runtime: 'host', wslDistro: null })
+    const out = Math.max(a.signedOutAt ?? -Infinity, (r && usageSignedOutAt(r)) ?? -Infinity)
+    return out >= a.lastAuthenticatedAt ? [] : [check(a.id, r, a)]
+  })
+  return demandEval.earliestViablePayerResetAt(vs, now)
+}
+
+export function usageLimitAutoContinueSwitchDeps(
+  settings: () => Partial<AccountSwitchSettings>,
+  rateLimits: () => (SwitchRateLimits & Partial<Pick<RateLimitService, 'onUsageRevision'>>) | null,
+  updateSettings?: (patch: Partial<GlobalSettings>) => void,
+  recovery?: AccountRecoveryOptions
+) {
+  type CE = { s: unknown; rl: unknown; rev: number; until: number; val?: number }
+  const cache = new Map<string, CE>()
+  return {
+    isEnabled: () => continuesAfterUsageLimit(settings()),
+    manualSwitchAt: (provider: string) =>
+      isSwitchProvider(provider) ? (settings().automaticAccountSwitchFloors?.[provider] ?? 0) : 0,
+    isAutomaticAccountSwitchingOn: () => settings().automaticAccountSwitching === true,
+    ...createAccountRecoveryDeps(settings, rateLimits, updateSettings, recovery),
+    allowSwitchForCut: (provider: string | undefined, turnEndedAt?: number) => {
+      const floors = provider
+        ? lowerSwitchFloorForCut(provider, settings(), turnEndedAt)
+        : undefined
+      if (floors) {
+        updateSettings?.({ automaticAccountSwitchFloors: floors })
+      }
+    },
+    earliestSwitchResetAt: (
+      rec: { provider: string; options?: { model?: string } } & {
+        location?: { executionHostId?: string; wslDistro?: string | null }
+        launchedAccount?: { accountId?: string | null }
+      },
+      now: number,
+      at?: number
+    ) => {
+      const [s, p] = [settings(), rec.provider]
+      if (s.automaticAccountSwitching !== true || !isSwitchProvider(p)) {
+        return undefined
+      }
+      if (at !== undefined && at <= automaticAccountSwitchAfter(s, p)) {
+        return undefined
+      }
+      const [rl, m, srcId] = [rateLimits(), rec.options?.model, rec.launchedAccount?.accountId]
+      const rev = rl?.cachedUsageRevision() ?? 0
+      const rawSrc = srcId ?? (p === 'antigravity' ? '' : (hostSelectionId(p, s) ?? ''))
+      const src = rawSrc ? cdCodec.canonicalCooldownPayerId(p, rawSrc) : ''
+      const d = demandEval.deriveAccountQuotaDemand({ provider: p, model: m })
+      const key = `${rec.location?.executionHostId ?? 'local'}:${rec.location?.wslDistro ?? 'host'}|${src}|${d.provider}:${d.scope}`
+      const hit = cache.get(key)
+      if (hit && hit.s === s && hit.rl === rl && hit.rev === rev && now < hit.until) {
+        return hit.val
+      }
+      const fresh = { staleAt: Number.POSITIVE_INFINITY }
+      const val = earliestOtherCoolingDownAccountResetAt(p, s, now, rl, m, fresh, srcId)
+      if (cache.size >= 64) {
+        cache.clear()
+      }
+      cache.set(key, { s, rl, rev, until: Math.min(val ?? now + 10_000, fresh.staleAt), val })
+      return val
     }
   }
 }

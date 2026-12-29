@@ -12,23 +12,38 @@ import {
   getLinearAgentSkillNavInstallStatus
 } from '@/components/settings/navigation/agent-skill-nav-install-status'
 import { getProjectHostSetupProjectionFromState } from '../../../store/projects/project-host-setup-selector'
-import { getSettingsSectionSearchEntries, rankSettingsSearchItems } from '../search/settings-search'
+import {
+  getSettingsSectionSearchEntries,
+  rankSettingsSearchItems,
+  type SettingsSearchEntry
+} from '../search/settings-search'
 import { deriveNeededSectionIds } from '../page/settings-load-performance'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROW_PRESETS as SCROLLBACK_PRESETS_ROWS } from '../../../../../shared/terminal/replay/terminal-scrollback-policy'
 import type { SettingsStoreModel } from '../page/use-settings-store-model'
 import type { SettingsInteractionController } from '../page/use-settings-interaction-controller'
 import { hasReadyVoiceModel } from './settings-navigation-foundations'
 import { buildSettingsSearchResults } from './settings-search-results'
+import { getRepoForkParent } from '../../../../../shared/project/host-setup/repo-fork-parent'
 import { getGeneralWorkspaceSearchDescriptors } from '../general/general-search'
 import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-search'
 import { GENERAL_SUB_PAGE_ENTRY_ANCHORS } from '../general/general-setting-anchors'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { createSettingsProjectHeaderRepoLookup } from './settings-project-tree'
+import { useSettingsProjectTree } from './use-settings-project-tree'
+import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
+import { buildSettingsPageNavGroups, buildSettingsPageRows } from './settings-pages'
+import { useActivePageSectionIds } from './use-active-page-section-ids'
+
+const EMPTY_SECTION_SEARCH_ENTRIES: SettingsSearchEntry[] = []
 
 export function useSettingsNavigationModel(
   model: SettingsStoreModel,
-  interactions: SettingsInteractionController
+  interactions: SettingsInteractionController,
+  sidebarAppearanceInSettings: boolean
 ) {
+  const t = useTranslate()
   // Unrelated settings mutations must not recompute scrollback mode.
   if (model.settings?.terminalScrollbackRows !== model.prevScrollbackRows) {
     model.setPrevScrollbackRows(model.settings?.terminalScrollbackRows)
@@ -54,7 +69,8 @@ export function useSettingsNavigationModel(
   const baseNavSections = useSettingsNavigationMetadata(
     model.settingsHostScope.target,
     true,
-    model.optInOnlyExperimentRows
+    model.optInOnlyExperimentRows,
+    sidebarAppearanceInSettings
   )
   const { installed: orchestrationSkillInstalled, loading: orchestrationSkillLoading } =
     model.orchestrationSkill
@@ -153,16 +169,25 @@ export function useSettingsNavigationModel(
       section.id === 'general' ? generalAnchorByTitle.get(entry.title) : undefined
     )
   }, [navSections])
-  const getSectionSearchEntries = (sectionId: string) => {
-    const section = navSectionById.get(sectionId)
-    return section ? getSettingsSectionSearchEntries(section) : []
-  }
+  const sectionSearchEntriesById = useMemo(
+    () =>
+      new Map(
+        navSections.map(
+          (section) => [section.id, getSettingsSectionSearchEntries(section)] as const
+        )
+      ),
+    [navSections]
+  )
+  const getSectionSearchEntries = useCallback(
+    (sectionId: string) => sectionSearchEntriesById.get(sectionId) ?? EMPTY_SECTION_SEARCH_ENTRIES,
+    [sectionSearchEntriesById]
+  )
 
   const visibleNavSections = useMemo(() => {
     const rankedSections = rankSettingsSearchItems(
       model.settingsSearchQuery,
       navSections,
-      getSettingsSectionSearchEntries
+      (section) => sectionSearchEntriesById.get(section.id) ?? EMPTY_SECTION_SEARCH_ENTRIES
     ).map(({ item }) => item)
     const visible = [...rankedSections]
     for (const [id, dirty] of [
@@ -181,6 +206,7 @@ export function useSettingsNavigationModel(
     model.hasUnsavedChatPromptChanges,
     navSectionById,
     navSections,
+    sectionSearchEntriesById,
     model.settingsSearchQuery
   ])
   const visibleSectionIds = useMemo(
@@ -203,18 +229,29 @@ export function useSettingsNavigationModel(
     }
     return nextProjectByRepoId
   }, [model.projectHostSetups, model.projects, model.repos])
+  // Pages come from every section, not the search-filtered list, so membership never shifts while typing.
+  const pageRows = useMemo(
+    () =>
+      buildSettingsPageRows(
+        navSections.filter((section) => section.group !== 'repositories'),
+        t
+      ),
+    [navSections, t]
+  )
+  const pageNavGroups = useMemo(() => buildSettingsPageNavGroups(pageRows, t), [pageRows, t])
+  const activePageSectionIds = useActivePageSectionIds(model, pageRows)
   const neededSectionIds = useMemo(
     () =>
       deriveNeededSectionIds({
         navSectionIds: navSections.map((section) => section.id),
         mountedSectionIds: model.mountedSectionIds,
-        activeSectionId: model.activeSectionId,
+        activeSectionIds: activePageSectionIds,
         pendingSectionId: interactions.pendingNavSectionRef.current,
         query: model.settingsSearchQuery,
         visibleSectionIds
       }),
     [
-      model.activeSectionId,
+      activePageSectionIds,
       model.mountedSectionIds,
       interactions.pendingNavSectionRef,
       navSections,
@@ -223,10 +260,45 @@ export function useSettingsNavigationModel(
     ]
   )
 
+  const projectNavSections = useMemo<SettingsProjectNavSection[]>(() => {
+    const projectBySection = new Map(
+      model.settingsProjectList.map((project) => [`repo-${project.representativeRepoId}`, project])
+    )
+    const getHeaderRepo = createSettingsProjectHeaderRepoLookup(model.repos)
+    return navSections.flatMap((section) => {
+      const project =
+        section.group === 'repositories' ? projectBySection.get(section.id) : undefined
+      if (!project) {
+        return []
+      }
+      const repo = getHeaderRepo(project)
+      return [
+        {
+          ...section,
+          badgeColor: repo?.badgeColor,
+          repoIcon: repo?.repoIcon,
+          upstream: getRepoForkParent(repo),
+          project
+        }
+      ]
+    })
+  }, [model.repos, model.settingsProjectList, navSections])
+  const projectTree = useSettingsProjectTree({
+    repoSections: projectNavSections,
+    repos: model.repos,
+    hookSettingsGroups: model.hookSettingsGroups
+  })
+
   return {
+    sidebarAppearanceInSettings,
     applyTheme,
     displayedGitUsername,
     navSections,
+    pageRows,
+    pageNavGroups,
+    activePageSectionIds,
+    projectNavSections,
+    projectTree,
     getSectionSearchEntries,
     searchCandidates,
     visibleNavSections,

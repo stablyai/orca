@@ -58,6 +58,8 @@ export function claudeAccountSwitchCopy(t: Translate = translate): AccountSwitch
           return t('accounts.claude.switchSessions.reasonUnknownAccount', 'Account unknown')
         case 'no-session':
           return t('accounts.claude.switchSessions.reasonNoSession', "Can't resume")
+        case 'hooks-off':
+          return t('accounts.claude.switchSessions.reasonHooksOff', 'Claude status hooks are off')
         case 'shared-session':
           return t(
             'accounts.claude.switchSessions.reasonSharedSession',
@@ -103,13 +105,10 @@ export function claudeAccountSwitchCopy(t: Translate = translate): AccountSwitch
             '{{count}} Claude sessions may still be on {{previous}}. Restart them manually to switch.',
             { count, previous }
           ),
-    settingTitle: t(
-      'accounts.claude.switchSessions.settingTitle',
-      'When you switch accounts while Claude is running in terminals'
-    ),
+    settingTitle: t('accounts.claude.switchSessions.settingTitle', 'Running Claude terminals'),
     settingDescription: t(
       'accounts.claude.switchSessions.settingDescription',
-      'Restarting continues each terminal conversation on the new account. Busy sessions stop their current work.'
+      'Idle sessions resume on the new account. You can restart busy sessions manually.'
     ),
     updateFailed: t(
       'auto.components.settings.AccountsPane.2743cdc0af',
@@ -224,11 +223,11 @@ export function antigravityAccountSwitchCopy(t: Translate = translate): AccountS
           ),
     settingTitle: t(
       'accounts.antigravity.switchSessions.settingTitle',
-      'When you switch accounts while agy is running in terminals'
+      'Running Antigravity terminals'
     ),
     settingDescription: t(
       'accounts.antigravity.switchSessions.settingDescription',
-      "Restarting continues each terminal conversation on the new account, or starts a new one when Orca doesn't know it. Busy sessions stop their current work."
+      'Idle sessions with saved chats resume on the new account. Other sessions keep running until you restart them.'
     ),
     updateFailed: t('accounts.antigravity.switchFailedToast', 'Antigravity account update failed.')
   }

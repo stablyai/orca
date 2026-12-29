@@ -1,5 +1,8 @@
 // Plain-text "Copy error" for a usage-limit row, bounded so a huge provider frame can't flood the clipboard.
 
+import type { Translate } from '@/i18n/use-translate'
+import type { NativeChatTextBlock } from '../../../../../shared/native-chat/native-chat-types'
+
 /** Upper bound on the copied text, in UTF-16 code units (JavaScript string length). */
 export const USAGE_LIMIT_COPY_CAP = 64_000
 
@@ -116,4 +119,41 @@ export function usageLimitCopyText(input: UsageLimitCopyInput): string {
     clip(head, headShare).text,
     copyNote
   )
+}
+
+/** What copying a usage-limit notice copies: its sentence, detail and provider frame. */
+export function usageLimitNoticeCopyText(
+  block: NativeChatTextBlock,
+  sentence: string,
+  detail: string | undefined,
+  t: Translate
+): string {
+  const frame = block.providerFrame
+  return usageLimitCopyText({
+    sentence,
+    detail,
+    ...(frame
+      ? {
+          frame: {
+            provider: frame.provider,
+            summary: frame.kind,
+            head: frame.payload.head,
+            ...(frame.payload.truncated
+              ? {
+                  truncatedNote: t(
+                    'components.native-chat.notices.truncatedResponse',
+                    'Provider response truncated (original size: {{bytes}} bytes).',
+                    { bytes: frame.payload.byteLength }
+                  )
+                }
+              : {})
+          }
+        }
+      : {}),
+    copyNote: t(
+      'components.native-chat.usageLimitActions.copyTruncated',
+      'Copied text was shortened to fit {{count}} characters.',
+      { count: USAGE_LIMIT_COPY_CAP }
+    )
+  })
 }

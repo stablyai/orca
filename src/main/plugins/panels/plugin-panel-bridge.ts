@@ -7,7 +7,10 @@ import type { PluginEventName } from '../../../shared/plugins/manifest/plugin-ma
 import { PLUGIN_EVENT_PAYLOAD_SCHEMAS } from '../../../shared/plugins/events/plugin-events'
 import {
   createPanelMessageBudget,
-  structuredCloneMessageBytes,
+  measureStructuredCloneMessage,
+  STRUCTURED_CLONE_MAX_DEPTH,
+  STRUCTURED_CLONE_MAX_OBJECTS,
+  type StructuredCloneRefusal,
   type PanelMessageBudget
 } from '../../../shared/plugins/frames/plugin-panel-message-budget'
 import {
@@ -24,6 +27,7 @@ import { normalizePluginErrorCode } from '../../../shared/plugins/frames/plugin-
 import type { PluginJsonValue } from '../../../shared/plugins/workers/plugin-host-api'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const PLUGIN_JSON_VALUE = lazyZodSchema(() => z.json())
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
@@ -156,7 +160,7 @@ export class PluginPanelBridge {
     try {
       worker = await this.deps.ensureWorker(plugin)
     } catch (error) {
-      throw new PluginHostCallError('unavailable', errorText(error))
+      throw new PluginHostCallError('unavailable', errorMessage(error))
     }
     let output: unknown
     try {
@@ -170,13 +174,15 @@ export class PluginPanelBridge {
     } catch (error) {
       const code =
         typeof error === 'object' && error !== null && 'code' in error ? error.code : null
-      throw new PluginHostCallError(normalizePluginErrorCode(code), errorText(error))
+      throw new PluginHostCallError(normalizePluginErrorCode(code), errorMessage(error))
     }
-    if (
-      structuredCloneMessageBytes(output ?? null, PLUGIN_PANEL_RESULT_MAX_BYTES) >
-      PLUGIN_PANEL_RESULT_MAX_BYTES
-    ) {
-      throw new PluginHostCallError('too_large', `${request.name} answered with more than 1 MiB`)
+    const answer = measureStructuredCloneMessage(output ?? null, PLUGIN_PANEL_RESULT_MAX_BYTES)
+    if (answer.refusal) {
+      const reason = panelRefusalReason(answer.refusal)
+      const message = reason
+        ? `${request.name} answer ${reason}`
+        : `${request.name} answered with more than ${PLUGIN_PANEL_RESULT_MAX_BYTES / 1024 / 1024} MiB`
+      throw new PluginHostCallError('too_large', message)
     }
     const json = PLUGIN_JSON_VALUE.safeParse(output ?? null)
     if (!json.success) {
@@ -191,12 +197,14 @@ export class PluginPanelBridge {
   /** `orca.panels.post`: dropped (and logged) past the plugin's size and rate budget. */
   onWorkerPost(pluginKey: string, post: PluginWorkerPanelPost): void {
     const budget = this.postBudget(pluginKey)
-    const bytes = structuredCloneMessageBytes(post.payload ?? null, PLUGIN_PANEL_POST_MAX_BYTES)
-    const refusal = budget.admit(this.deps.now?.() ?? Date.now(), bytes)
+    const size = measureStructuredCloneMessage(post.payload ?? null, PLUGIN_PANEL_POST_MAX_BYTES)
+    const refusal = budget.admit(this.deps.now?.() ?? Date.now(), size.bytes)
     if (refusal) {
-      this.deps.log(pluginKey)(
-        `orca.panels.post("${post.event}") dropped: ${refusal === 'oversized' ? 'payload over 256 KiB' : 'too many posts'}`
-      )
+      const reason =
+        refusal === 'rate_limited'
+          ? 'too many posts'
+          : `payload ${panelRefusalReason(size.refusal) ?? `over ${PLUGIN_PANEL_POST_MAX_BYTES / 1024} KiB`}`
+      this.deps.log(pluginKey)(`orca.panels.post("${post.event}") dropped: ${reason}`)
       return
     }
     const push: PluginPanelPush = {
@@ -275,6 +283,16 @@ export class PluginPanelBridge {
   }
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+function panelRefusalReason(reason: StructuredCloneRefusal | null): string | null {
+  switch (reason) {
+    case 'objects':
+      return `has more than ${STRUCTURED_CLONE_MAX_OBJECTS.toLocaleString('en-US')} objects`
+    case 'depth':
+      return `exceeds ${STRUCTURED_CLONE_MAX_DEPTH} levels of nesting`
+    case 'unsupported':
+      return 'contains an unsupported value'
+    case 'bytes':
+    case null:
+      return null
+  }
 }

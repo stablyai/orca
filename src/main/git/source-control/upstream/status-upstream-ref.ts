@@ -1,4 +1,4 @@
-import { isSafeGitRefName } from '../../../../shared/git/status/git-status-upstream-ref'
+import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
 
 type GitStatusUpstreamRefExec = (
   args: string[],
@@ -35,6 +35,9 @@ export async function resolveGitStatusUpstreamRef(
   }
   if (fields[2] === upstreamName) {
     return exactRefFromOutput(fields[1])
+  }
+  if (!upstreamName || upstreamName.startsWith('-')) {
+    return undefined
   }
   try {
     const effective = await execGit(

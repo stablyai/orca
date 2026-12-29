@@ -1,0 +1,19 @@
+id: no-inline-error-message
+valid:
+  - const text = errorMessage(error)
+  - "const text = error instanceof Error ? error.message : 'Unknown error'"
+  - 'const text = error instanceof Error ? error.message : String(other)'
+  - 'const text = settled.reason instanceof Error ? settled.reason.message : String(settled.reason)'
+invalid:
+  - 'const text = error instanceof Error ? error.message : String(error)'
+  - 'log(`failed: ${err instanceof Error ? err.message : String(err)}`)'
+---
+id: no-inline-error-message-tsx
+valid:
+  - const text = errorMessage(error)
+  - "const text = error instanceof Error ? error.message : 'Unknown error'"
+  - 'const text = error instanceof Error ? error.message : String(other)'
+  - 'const text = settled.reason instanceof Error ? settled.reason.message : String(settled.reason)'
+invalid:
+  - 'const text = error instanceof Error ? error.message : String(error)'
+  - 'log(`failed: ${err instanceof Error ? err.message : String(err)}`)'

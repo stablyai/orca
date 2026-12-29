@@ -66,7 +66,7 @@ export type GitHistoryOptions = {
   baseRef?: string | null
   /** List only commits on HEAD that baseRef lacks, with statistics and pushed state. */
   branchOnly?: boolean
-  /** With branchOnly: list the commits only; `branch` names the base without range counts. */
+  /** With branchOnly: list the commits only; `branch` names the base without range counts or upstream state. */
   branchListOnly?: boolean
   skip?: number
 }
@@ -93,6 +93,7 @@ export type GitHistoryResult = {
   currentRef?: GitHistoryItemRef
   remoteRef?: GitHistoryItemRef
   baseRef?: GitHistoryItemRef
+  /** Upstream comparison; mergeBase is unset and both flags false for refs and branchListOnly pages. */
   mergeBase?: string
   hasIncomingChanges: boolean
   hasOutgoingChanges: boolean

@@ -16,7 +16,7 @@ export type PaneForegroundAgentEntry = {
   routingTrusted?: boolean
   /** True after exit/input evidence revokes routing until provider confirmation. */
   routingRevoked?: boolean
-  /** Pending revalidation retains only Shift+Enter bytes; Ctrl+Enter intentionally uses plain CR fallback that submits either way. */
+  /** Pending revalidation retains previously trusted CSI-u routing (Shift+Enter and Ctrl+Enter) while process confirmation is in flight. */
   routingConfirmationPending?: boolean
   /** True once the foreground is proven back at the shell (OSC 133;D) —
    *  process-grade launched-agent exit evidence, independent of titles. */
@@ -92,6 +92,20 @@ export const createPaneForegroundAgentSlice: StateCreator<
     })
   }
 })
+
+/** Foreground identity for tab precedence; launch records are excluded because they can outlive their process. */
+export function foregroundProcessAgent(
+  entry: PaneForegroundAgentEntry | undefined
+): TerminalAgent | null {
+  return entry?.agentEvidence === 'launch-record' ? null : (entry?.agent ?? null)
+}
+
+/** Daemon reattach launch identity; tab precedence ranks it below completed hooks and launch intent. */
+export function reattachLaunchRecordAgent(
+  entry: PaneForegroundAgentEntry | undefined
+): TerminalAgent | null {
+  return entry?.agentEvidence === 'launch-record' ? entry.agent : null
+}
 
 export function buildPaneForegroundAgentTabPrefixClearPatch(
   entries: Record<string, PaneForegroundAgentEntry>,

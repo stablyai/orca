@@ -1,37 +1,37 @@
+import { forgetPendingBrowserMute } from '../audio/browser-audio-actions'
 import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
-import type {
-  BrowserSlice,
-  BrowserSliceGet,
-  BrowserSliceSet,
-  RemoteBrowserPageHandle
-} from '../browser-slice-contract'
+import type { BrowserSlice, RemoteBrowserPageHandle } from '../browser-slice-contract'
 import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { findWorkspace } from '../pages/browser-page-records'
 import { pickNeighbor } from '../../tabs/tab-selection-history'
 import { getRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
-import { getFallbackTabTypeForWorktree, isLocalBrowserPageOwner } from '../hosts/browser-host-state'
+import {
+  getFallbackTabTypeForWorktree,
+  isDesktopActiveTrackedBrowserPage
+} from '../hosts/browser-host-state'
 import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remote-close'
 import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
 import { destroyWorkspaceWebviews } from './browser-webview-cleanup'
 import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import { landOnEmptiedWorktree } from '../../tabs/tabs-empty-workspace'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { pairedDesktopBrowserTabIds } from '@/store/workspace-layout/frames/paired-desktop-browser-tabs'
 import { forgetDesktopCreatedServerTab } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
 import {
   forgetBrowserAgentPage,
   forgetBrowserAgentWorktree
-} from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
+} from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import {
   closeBrowserTabThroughLayoutOwner,
   withDrawnBrowserPages,
   type DrawnBrowserTab
 } from '../tabs/browser-tab-close-through-layout-owner'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserCloseActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'closeBrowserTab' | 'shutdownWorktreeBrowsers'> {
   return {
     closeBrowserTab: (tabId, options) => {
@@ -64,22 +64,12 @@ export function createBrowserCloseActions(
             return current
           }
 
+          forgetPendingBrowserMute(tabId)
           const closedPages = s.browserPagesByWorkspace[tabId] ?? []
           for (const page of closedPages) {
             discardKagiPrivateInitialNavigation(page.id)
           }
-          const nextBrowserPagesByWorkspace = { ...s.browserPagesByWorkspace }
-          delete nextBrowserPagesByWorkspace[tabId]
-          const nextBrowserAnnotationsByPageId = { ...s.browserAnnotationsByPageId }
-          const nextBrowserAnnotationMarkerIdsByPageId = { ...s.browserAnnotationMarkerIdsByPageId }
-          const nextBrowserCertificateFailuresByPageId = {
-            ...s.browserCertificateFailuresByPageId
-          }
-          for (const page of closedPages) {
-            delete nextBrowserAnnotationsByPageId[page.id]
-            delete nextBrowserAnnotationMarkerIdsByPageId[page.id]
-            delete nextBrowserCertificateFailuresByPageId[page.id]
-          }
+          const nextBrowserPagesByWorkspace = omitRecordKeys(s.browserPagesByWorkspace, [tabId])
           docPageIdsToRelease = closedPages
             .filter((page) => page.docLocation)
             .map((page) => page.id)
@@ -89,9 +79,10 @@ export function createBrowserCloseActions(
                 const handle = s.remoteBrowserPageHandlesByPageId[page.id]
                 return handle ? [{ worktreeId: page.worktreeId, handle }] : []
               })
+          const closedPageIds = closedPages.map((page) => page.id)
           const nextRemoteBrowserPageHandlesByPageId = copyBrowserPageHandles(
             s.remoteBrowserPageHandlesByPageId,
-            closedPages.map((page) => page.id)
+            closedPageIds
           )
           for (const page of closedPages) {
             delete nextRemoteBrowserPageHandlesByPageId[page.id]
@@ -165,7 +156,6 @@ export function createBrowserCloseActions(
           delete nextRecentlyClosedBrowserPagesByWorkspace[tabId]
 
           // Omit only closed IDs; avoid rebuilding every pending entry and preserve no-op identity.
-          const closedPageIds = closedPages.map((page) => page.id)
           const nextPendingAddressBarFocusByPageId = omitRecordKeys(
             s.pendingAddressBarFocusByPageId,
             closedPageIds
@@ -192,10 +182,17 @@ export function createBrowserCloseActions(
             recentlyClosedTabKindsByWorktree: nextRecentlyClosedTabKindsByWorktree,
             recentlyClosedBrowserPagesByWorkspace: nextRecentlyClosedBrowserPagesByWorkspace,
             remoteBrowserPageHandlesByPageId: nextRemoteBrowserPageHandlesByPageId,
-            browserCertificateFailuresByPageId: nextBrowserCertificateFailuresByPageId,
+            browserCertificateFailuresByPageId: omitRecordKeys(
+              s.browserCertificateFailuresByPageId,
+              closedPageIds
+            ),
+            browserAudiblePageIds: omitRecordKeys(s.browserAudiblePageIds, closedPageIds),
             browserAudioMutedTabIds: omitRecordKeys(s.browserAudioMutedTabIds, [tabId]),
-            browserAnnotationsByPageId: nextBrowserAnnotationsByPageId,
-            browserAnnotationMarkerIdsByPageId: nextBrowserAnnotationMarkerIdsByPageId
+            browserAnnotationsByPageId: omitRecordKeys(s.browserAnnotationsByPageId, closedPageIds),
+            browserAnnotationMarkerIdsByPageId: omitRecordKeys(
+              s.browserAnnotationMarkerIdsByPageId,
+              closedPageIds
+            )
           }
         })
 
@@ -243,9 +240,10 @@ export function createBrowserCloseActions(
             : undefined
           if (
             activeWorkspace?.activePageId &&
-            isLocalBrowserPageOwner(
+            isDesktopActiveTrackedBrowserPage(
               state,
               activeBrowserWorktreeIdToNotify,
+              activeWorkspace.activePageId,
               activePage?.browserRuntimeEnvironmentId
             ) &&
             typeof window !== 'undefined' &&
@@ -257,12 +255,9 @@ export function createBrowserCloseActions(
           }
         }
       }
-      // Switch point: main closes the tab first; today's close then runs over the tab as drawn.
-      const owningWorktreeId = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? findWorkspace(get().browserTabsByWorktree, tabId)?.worktreeId
-        : undefined
+      // Main closes the tab first; today's close then runs over the tab as drawn.
+      const owningWorktreeId = findWorkspace(get().browserTabsByWorktree, tabId)?.worktreeId
       if (
-        ORCA_LAYOUT_OWNER_IS_MAIN &&
         closeBrowserTabThroughLayoutOwner(
           get,
           tabId,
@@ -283,7 +278,12 @@ export function createBrowserCloseActions(
     },
 
     shutdownWorktreeBrowsers: (worktreeId, options) => {
-      const workspaces = get().browserTabsByWorktree[worktreeId] ?? []
+      const kept = options?.keepPairedDesktopTabs
+        ? pairedDesktopBrowserTabIds(get(), worktreeId)
+        : new Set<string>()
+      const workspaces = (get().browserTabsByWorktree[worktreeId] ?? []).filter(
+        (tab) => !kept.has(tab.id)
+      )
       // Why: snapshot before the loop — closeBrowserTab empties the array, so set() below couldn't recompute hadBrowserTabs.
       const hadBrowserTabs = workspaces.length > 0
       for (const workspace of workspaces) {
@@ -297,14 +297,18 @@ export function createBrowserCloseActions(
       forgetBrowserAgentWorktree(worktreeId)
       set((s) => {
         const removedWorktreeIds = [worktreeId]
-        const nextBrowserTabsByWorktree = omitRecordKeys(
-          s.browserTabsByWorktree,
-          removedWorktreeIds
+        const keptTabs = (s.browserTabsByWorktree[worktreeId] ?? []).filter((tab) =>
+          kept.has(tab.id)
         )
-        const nextActiveBrowserTabIdByWorktree = omitRecordKeys(
-          s.activeBrowserTabIdByWorktree,
-          removedWorktreeIds
+        const nextBrowserTabsByWorktree =
+          keptTabs.length > 0
+            ? { ...s.browserTabsByWorktree, [worktreeId]: keptTabs }
+            : omitRecordKeys(s.browserTabsByWorktree, removedWorktreeIds)
+        const nextActiveBrowserTabIdByWorktree = kept.has(
+          s.activeBrowserTabIdByWorktree[worktreeId] ?? ''
         )
+          ? s.activeBrowserTabIdByWorktree
+          : omitRecordKeys(s.activeBrowserTabIdByWorktree, removedWorktreeIds)
         // Why: reset the global browser surface only when the shut-down worktree is the active one AND had tabs.
         const shouldResetGlobalBrowser = s.activeWorktreeId === worktreeId && hadBrowserTabs
         return {

@@ -4,7 +4,7 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import { getDropFolderParentsInState } from '@/components/sidebar/workspace-actions/parenting/use-eligible-folder-parents'
 import { isCrossStoreParent } from '@/store/slices/worktrees/metadata/cross-store-parent-ref'
 import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { isHome } from '../../../../../shared/bots/bot-homes'
+import { isHome } from '../../../../../shared/bots/workspaces/bot-homes'
 import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { Worktree } from '../../../../../shared/worktree/types'

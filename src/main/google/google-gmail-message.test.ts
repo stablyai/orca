@@ -1,47 +1,163 @@
 import { describe, expect, it } from 'vitest'
-import { bodyText, type Part } from './google-gmail-message'
+import { attachmentsOf, bodyParts, type Part } from './google-gmail-message'
 
-const text = (mimeType: string, value: string, filename?: string): Part => ({
+const text = (mimeType: string, partId: string, contentId?: string): Part => ({
   mimeType,
-  ...(filename ? { filename } : {}),
-  body: { data: Buffer.from(value, 'utf-8').toString('base64url') }
+  partId,
+  body: { data: 'eA' },
+  ...(contentId ? { headers: [{ name: 'Content-ID', value: contentId }] } : {})
+})
+const plain = (partId: string, contentId?: string) => text('text/plain', partId, contentId)
+const html = (partId: string, contentId?: string) => text('text/html', partId, contentId)
+const emptyPlain: Part = { ...plain('empty'), body: { size: 0, data: '' } }
+const blankPlain: Part = { ...plain('blank'), body: { data: 'DQo' } }
+const emptyHtml: Part = { ...html('empty-html', '<empty@x>'), body: { size: 0 } }
+const storedPlain: Part = { ...plain('stored'), body: { attachmentId: 'a' } }
+const image: Part = { mimeType: 'image/png', partId: 'image' }
+const file: Part = { ...html('file'), filename: 'report.html' }
+const unnamedFile = (part: Part): Part => ({
+  ...part,
+  headers: [{ name: 'Content-Disposition', value: 'attachment' }]
+})
+const group = (subtype: string, ...parts: Part[]): Part => ({
+  mimeType: `multipart/${subtype}`,
+  parts
+})
+const related = (contentType: string, ...parts: Part[]): Part => ({
+  ...group('related', ...parts),
+  headers: [{ name: 'Content-Type', value: contentType }]
+})
+const version = group('alternative', plain('first'), html('first-html'))
+
+describe('bodyParts', () => {
+  it.each<[string, Part, string[]]>([
+    [
+      'keeps an HTML-only section after an alternative',
+      group('mixed', version, file, html('second')),
+      ['first', 'second']
+    ],
+    [
+      'keeps an HTML-only section before an alternative',
+      group('mixed', group('related', html('zero'), image), version),
+      ['zero', 'first']
+    ],
+    [
+      'keeps a section inside a signed message',
+      group('signed', group('mixed', version, html('second')), {
+        mimeType: 'application/pgp-signature'
+      }),
+      ['first', 'second']
+    ],
+    [
+      'shows bare plain and HTML siblings once',
+      group('mixed', plain('first'), html('first-html')),
+      ['first']
+    ],
+    [
+      'shows plain beside related HTML once',
+      group('mixed', plain('first'), group('related', html('first-html'), image)),
+      ['first']
+    ],
+    [
+      'does not count a plain attachment as a version',
+      group('mixed', html('only'), { ...plain('log'), filename: 'log.txt' }),
+      ['only']
+    ],
+    [
+      'shows the HTML version when the plain one is empty',
+      group('alternative', emptyPlain, html('only')),
+      ['only']
+    ],
+    [
+      'shows HTML when the decoded plain version is only a line break',
+      group('alternative', blankPlain, html('body')),
+      ['body']
+    ],
+    [
+      'keeps the whitespace of a plain draft instead of substituting a related resource',
+      related('multipart/related', blankPlain, html('resource')),
+      ['blank']
+    ],
+    [
+      'keeps an HTML-only section beside an empty plain part',
+      group('mixed', emptyPlain, version, html('second')),
+      ['first', 'second']
+    ],
+    [
+      'prefers plain text that Gmail stores separately',
+      group('alternative', storedPlain, html('stored-html')),
+      ['stored']
+    ],
+    [
+      'prefers plain over HTML split around an attachment',
+      group('alternative', plain('first'), group('mixed', html('a'), file, html('b'))),
+      ['first']
+    ],
+    [
+      'reads the first related part, not its text resources',
+      group('related', html('root'), plain('resource')),
+      ['root']
+    ],
+    [
+      'reads the related part that start names',
+      related(
+        'multipart/related; boundary=b; start-info="x"; start="<root@x>"',
+        plain('resource', '<resource@x>'),
+        html('root', '<root@x>')
+      ),
+      ['root']
+    ],
+    [
+      'reads the first related text when the root has none',
+      related('multipart/related; start=<missing>', image, html('body')),
+      ['body']
+    ],
+    [
+      'ignores start inside another quoted parameter',
+      related(
+        'multipart/related; start-info="text/html;start=<resource@x>;v=1"; start="<root@x>"',
+        plain('root', '<root@x>'),
+        html('resource', '<resource@x>')
+      ),
+      ['root']
+    ],
+    [
+      'skips an empty HTML part when no part is the named root',
+      related('multipart/related; start=<missing>', image, emptyHtml, html('body')),
+      ['body']
+    ],
+    [
+      'keeps a named root that is empty',
+      related('multipart/related; start="<empty@x>"', html('resource'), emptyHtml),
+      ['empty-html']
+    ],
+    [
+      'leaves out an unnamed attachment',
+      group('mixed', version, unnamedFile(html('report'))),
+      ['first']
+    ],
+    [
+      'does not let an unnamed plain attachment hide the HTML body',
+      group('mixed', html('only'), unnamedFile(plain('log'))),
+      ['only']
+    ],
+    [
+      'shows an unnamed attachment that is the only text',
+      group('mixed', image, unnamedFile(html('only'))),
+      ['only']
+    ]
+  ])('%s', (_name, message, expected) => {
+    expect(bodyParts(message).map((part) => part.partId)).toEqual(expected)
+  })
 })
 
-// A sender whose plain part is a stub and whose content is only in the HTML part.
-const STUB_PLAIN = 'Your report is in the HTML version of this email.'
-const HTML = '<p>3 players:</p><ul><li>Ana &amp; Bo</li><li>Cy</li></ul>'
-const mixed: Part = {
-  mimeType: 'multipart/mixed',
-  parts: [
-    {
-      mimeType: 'multipart/alternative',
-      parts: [text('text/plain', STUB_PLAIN), text('text/html', HTML)]
-    },
-    text('text/html', '<p>attached page</p>', 'page.html')
-  ]
-}
-
-describe('bodyText', () => {
-  it('keeps the plain part by default and reads the HTML part on request', () => {
-    expect(bodyText(mixed)).toBe(STUB_PLAIN)
-    expect(bodyText(mixed, 'plain')).toBe(STUB_PLAIN)
-    expect(bodyText(mixed, 'html-text')).toBe('3 players:\n- Ana & Bo\n- Cy')
-    expect(bodyText(mixed, 'html')).toBe(HTML)
-  })
-
-  it('falls back to the part that has text', () => {
-    const plainOnly = text('text/plain', 'just text')
-    const imageOnlyHtml: Part = {
-      mimeType: 'multipart/alternative',
-      parts: [text('text/plain', 'just text'), text('text/html', '<img src="cid:logo">')]
-    }
-    const htmlOnly = text('text/html', '<b>only</b> html')
-    for (const format of ['plain', 'html-text', 'html'] as const) {
-      expect(bodyText(plainOnly, format)).toBe('just text')
-    }
-    expect(bodyText(imageOnlyHtml, 'html-text')).toBe('just text')
-    expect(bodyText(htmlOnly, 'plain')).toBe('only html')
-    expect(bodyText(htmlOnly, 'html-text')).toBe('only html')
-    expect(bodyText(htmlOnly, 'html')).toBe('<b>only</b> html')
+describe('attachmentsOf', () => {
+  // Saving a draft again keeps only its body text and the attachments listed here.
+  it('lists an unnamed attachment only when the body leaves it out', () => {
+    const names = (payload: Part) =>
+      attachmentsOf({ id: 'm', threadId: 't', payload }).map((file) => file.name)
+    const report = unnamedFile(html('report'))
+    expect(names(group('mixed', version, file, report))).toEqual(['report.html', 'noname'])
+    expect(names(group('mixed', image, report))).toEqual([])
   })
 })

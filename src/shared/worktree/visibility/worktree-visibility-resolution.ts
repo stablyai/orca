@@ -14,7 +14,14 @@ import type { Worktree, WorktreeOwnership } from '../types'
 export function shouldShowWorktree(args: {
   worktree: Pick<Worktree, 'path'>
   ownership: WorktreeOwnership
-  repo: Repo
+  repo: Pick<
+    Repo,
+    | 'externalWorktreeVisibility'
+    | 'agentWorktreeVisibility'
+    | 'customWorktreeVisibilitySources'
+    | 'worktreeVisibilitySourcePreferences'
+    | 'forgottenWorktreePaths'
+  >
   isLegacyRepoForVisibility: boolean
   isSelectedCheckout: boolean
   visibilityDefaults?: GlobalSettings['worktreeVisibilityDefaults']
@@ -30,6 +37,14 @@ export function shouldShowWorktree(args: {
     })
   ) {
     return true
+  }
+  // Removed from Orca with its files kept: an import or a re-create brings it back.
+  if (
+    isExplicitlyImportedExternalWorktreePath(args.worktree.path, {
+      importedExternalWorktreePaths: args.repo.forgottenWorktreePaths
+    })
+  ) {
+    return false
   }
   if (args.visibilitySource) {
     return (

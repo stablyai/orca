@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { MobileSessionItemLink } from '../../../mobile-session-item-target'
 import {
@@ -5,8 +6,9 @@ import {
   actionableStructuredPrompts,
   actionableStructuredQuestion
 } from './mobile-structured-actionable-prompt'
+import { useRetireStructuredPromptDrafts } from './mobile-native-chat-prompt-drafts'
 
-export function mobileStructuredLinkedPrompts(
+function mobileStructuredLinkedPrompts(
   state: StructuredAgentSessionState,
   link: MobileSessionItemLink | undefined,
   sessionId: string | null
@@ -30,4 +32,17 @@ export function mobileStructuredLinkedPrompts(
           }
         : null
   }
+}
+
+/** The prompts the chat shows; drafts of prompts that are gone are dropped with them. */
+export function useMobileStructuredLinkedPrompts(
+  { state, savedAt }: { state: StructuredAgentSessionState; savedAt: number | null },
+  { itemLink, sessionId }: { itemLink?: MobileSessionItemLink; sessionId: string | null },
+  sessionKey: string
+) {
+  useRetireStructuredPromptDrafts(sessionKey, state, savedAt)
+  return useMemo(
+    () => mobileStructuredLinkedPrompts(state, itemLink, sessionId),
+    [state, itemLink, sessionId]
+  )
 }

@@ -1,5 +1,12 @@
 // Desktop uses renderer geometry while phones watch passively; phone uses its owner viewport and suppresses desktop fit.
-// See docs/mobile-terminal-layout-state-machine.md.
+export type TerminalResizeEvent = {
+  cols: number
+  rows: number
+  displayMode: string
+  reason: string
+  seq?: number
+}
+
 export type PtyLayoutTarget =
   | { kind: 'desktop'; cols: number; rows: number }
   | { kind: 'phone'; cols: number; rows: number; ownerClientId: string }
@@ -20,6 +27,26 @@ export type LayoutQueueEntry = {
   running: Promise<ApplyLayoutResult> | null
   pending: {
     target: PtyLayoutTarget
+    modeChoice?: symbol
     waiters: ((r: ApplyLayoutResult) => void)[]
   }[]
+}
+
+export type PendingRestoreTimer = { timer: ReturnType<typeof setTimeout>; clientId: string }
+
+export type PendingSoftLeaverEntry = {
+  reportFocusLost?: () => void
+  clientId: string
+  timer: ReturnType<typeof setTimeout>
+  record: {
+    presenceOwner?: AbortSignal
+    reportFocusLost?: () => void
+    clientId: string
+    viewport: { cols: number; rows: number } | null
+    wasResizedToPhone: boolean
+    previousCols: number | null
+    previousRows: number | null
+    subscribedAt: number
+    lastActedAt: number
+  }
 }

@@ -43,7 +43,7 @@ function Fixture({ count, baseline = false, offset = 0, paired = false }: Fixtur
                   <span
                     data-baseline=""
                     onAnimationStart={anchorBaseline}
-                    className={`spinner-benchmark-baseline block rounded-full border-2 border-yellow-500 border-t-transparent ${size}`}
+                    className={`spinner-benchmark-baseline block shrink-0 rounded-full border-solid border-agent-working-text/25 border-t-agent-working-text ${size === 'size-2' ? 'size-[12px] border-[1.75px]' : 'size-[10px] border-[1.5px]'}`}
                   />
                 </span>
               ) : (

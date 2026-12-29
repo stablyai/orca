@@ -1,59 +1,49 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useEffect, useCallback } from 'react'
 import {
-  currentSoftKeyboardHeight,
+  measuredSoftKeyboardHeight,
   subscribeSoftKeyboard
 } from '../../../platform/keyboard/keyboard-occlusion'
 import { useTerminalViewportRefit } from '../../viewport/terminal-viewport-refit'
 import { removeCustomKey, type CustomKey } from '../../key-input/terminal-custom-keys'
 import { useWorkspaceExecutionHost } from '../../../navigation/workspace-execution-host'
 import { writeLastVisitedWorktree } from '../../../worktree/navigation/last-visited-worktree-by-host'
-import type { MobileSessionLifecycleModel } from '../../../session/use-mobile-session-lifecycle'
 
-export type MobileSessionKeyboardScope = Pick<
-  MobileSessionLifecycleModel,
-  | 'activeHandleRef'
-  | 'visibleTerminalHandlesRef'
-  | 'terminalPaneViewportsRef'
-  | 'clientRef'
-  | 'connState'
-  | 'deviceTokenRef'
-  | 'hostId'
-  | 'setCustomKeys'
-  | 'showNativeChatRef'
-  | 'subscribeToTerminal'
-  | 'terminalFrameRef'
-  | 'terminalRefs'
-  | 'terminals'
-  | 'terminalTextScale'
-  | 'terminalFontStyle'
-  | 'unsubscribeTerminal'
-  | 'viewportMeasuredRef'
-  | 'viewportRef'
-  | 'worktreeId'
->
-
-export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope) {
+export function useMobileSessionKeyboardState(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'terminalState'
+    | 'terminalPreferences'
+    | 'keyPreferences'
+    | 'connectionRefs'
+    | 'panes'
+    | 'streams'
+    | 'selection'
+    | 'nativeChat'
+    | 'subscriptions'
+    | 'terminalSubscriber'
+  >
+) {
+  const { hostId, worktreeId } = scope.route
+  const { connState } = scope.connection
+  const { terminals } = scope.terminalState
+  const { terminalTextScale, terminalFontStyle } = scope.terminalPreferences
+  const { setCustomKeys } = scope.keyPreferences
+  const { deviceTokenRef, clientRef } = scope.connectionRefs
   const {
-    hostId,
-    worktreeId,
-    connState,
-    terminals,
-    terminalTextScale,
-    terminalFontStyle,
-    setCustomKeys,
-    deviceTokenRef,
-    clientRef,
     viewportRef,
     viewportMeasuredRef,
-    terminalRefs,
-    activeHandleRef,
     visibleTerminalHandlesRef,
     terminalPaneViewportsRef,
-    terminalFrameRef,
-    showNativeChatRef,
-    unsubscribeTerminal,
-    subscribeToTerminal
-  } = scope
+    terminalFrameRef
+  } = scope.panes
+  const { terminalRefs, terminalUnsubsRef } = scope.streams
+  const { activeHandleRef } = scope.selection
+  const { showNativeChatRef } = scope.nativeChat
+  const { unsubscribeTerminal } = scope.subscriptions
+  const { subscribeToTerminal } = scope.terminalSubscriber
   const {
     notifyTerminalFrameHeight,
     notifyTerminalFrameWidth,
@@ -64,6 +54,7 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
     visibleTerminalHandlesRef,
     terminalPaneViewportsRef,
     terminalRefs,
+    terminalUnsubsRef,
     terminalFrameRef,
     viewportRef,
     viewportMeasuredRef,
@@ -79,7 +70,7 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
 
   // Use the keyboard seam because web Keyboard emits nothing; visibility goes out with the event, before the lift renders, so refits defer while it opens.
   useEffect(() => {
-    notifyKeyboardVisibility(currentSoftKeyboardHeight() > 0)
+    notifyKeyboardVisibility((measuredSoftKeyboardHeight() ?? 0) > 0)
     return subscribeSoftKeyboard(
       () => notifyKeyboardVisibility(true),
       () => notifyKeyboardVisibility(false)
@@ -108,6 +99,3 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
     handleDeleteCustomKey
   }
 }
-
-export type MobileSessionKeyboardStateModel = MobileSessionLifecycleModel &
-  ReturnType<typeof useMobileSessionKeyboardState>

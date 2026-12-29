@@ -1,4 +1,4 @@
-// Share Windows/guest relay paths, methods and exit codes (docs/agent-status-over-wsl.md, STA-1515).
+// Share Windows/guest relay paths, methods and exit codes (STA-1515).
 
 /** Guest-side install dir for the relay bundle, relative to `$HOME`. */
 export const WSL_HOOK_RELAY_DIR = '.orca-wsl/hook-relay'
@@ -21,6 +21,8 @@ export const WSL_HOOK_FS_METHODS = {
   readFile: 'wslfs.readFile',
   writeFile: 'wslfs.writeFile',
   stat: 'wslfs.stat',
+  lstat: 'wslfs.lstat',
+  realpath: 'wslfs.realpath',
   rename: 'wslfs.rename',
   unlink: 'wslfs.unlink',
   chmod: 'wslfs.chmod',
@@ -36,6 +38,8 @@ export type WslFsFailure = {
   fileCapacity?: { observedBytes: number; maxBytes: number }
 }
 export type WslFsResult<T extends object = object> = ({ ok: true } & T) | WslFsFailure
+
+export type WslFsStat = { mode: number; uid: number; gid: number }
 
 /** Restart-stable per-instance endpoint directory. Rewrite the same file so surviving agents discover fresh port/token values. */
 export function wslHookRelayEndpointDir(guestHome: string, instanceKey: string): string {

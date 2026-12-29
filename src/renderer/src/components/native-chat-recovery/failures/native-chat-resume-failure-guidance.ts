@@ -7,7 +7,7 @@ import { readAgentSessionRefusalDetails } from '../../../../../shared/agent-sess
 /** Offer retry only for recoverable refusals; newer chat work or a standing provider refusal requires continuing in the chat.
  * Each text is a one-line reason beside the row's own action buttons, so it names the cause, not the fix. */
 
-export type ResumeFailureAction = 'open' | 'retry' | 'dismiss'
+type ResumeFailureAction = 'open' | 'retry' | 'dismiss'
 
 export type ResumeFailureGuidance = {
   text: string
@@ -43,6 +43,15 @@ export function resumeFailureGuidance(
     (guidance.primary === 'retry' || guidance.secondary === 'retry')
     ? { text: manualContinuationText(t), primary: 'open', secondary: 'dismiss' }
     : guidance
+}
+
+/** Whether Retry is offered for this failure: the rule the resume toast and the status bar use. */
+export function resumeFailureRetryable(failure: GuidedFailure): boolean {
+  const guidance = resumeFailureGuidance(failure)
+  return (
+    resumeFailureSelectable(failure) &&
+    (guidance.primary === 'retry' || guidance.secondary === 'retry')
+  )
 }
 
 function manualContinuationText(t: Translate = translate): string {

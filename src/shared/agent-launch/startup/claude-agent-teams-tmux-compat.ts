@@ -1,3 +1,7 @@
+import { claudeResumeFolderLaunch, isClaudeLaunchWord } from './claude-resume-folder'
+import { isPlainShellWord } from '../../shell/launch/shell-argument-quoting'
+import { quoteStartupArg } from './tui-agent-startup-shell'
+
 export type ClaudeAgentTeamsMode = 'off' | 'in-process' | 'native-panes-shim'
 
 /** Where Orca's agent-teams launch points its synthetic TMUX; no tmux server listens there. */
@@ -63,6 +67,7 @@ export function parseTmuxArgs(
     }
     if (!arg.startsWith('-') || arg === '-' || arg.startsWith('--')) {
       positional.push(arg)
+      pastTerminator = true
       continue
     }
 
@@ -100,6 +105,32 @@ export function tmuxValue(parsed: ParsedTmuxArgs, flag: string): string | undefi
   return parsed.values.get(flag)?.at(-1)
 }
 
+const TMUX_ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
+const RESERVED_TMUX_ENV_KEYS = new Set(['TMUX', 'TMUX_PANE', 'PATH'])
+
+/** Parses repeated tmux `-e KEY=VALUE` flags while protecting Orca's shim wiring keys. */
+export function parseTmuxEnvOverrides(
+  entries: readonly string[] | undefined
+): Record<string, string> {
+  const overrides: Record<string, string> = {}
+  for (const entry of entries ?? []) {
+    const eq = entry.indexOf('=')
+    if (eq <= 0) {
+      continue
+    }
+    const key = entry.slice(0, eq)
+    if (!TMUX_ENV_KEY_RE.test(key)) {
+      continue
+    }
+    const upper = key.toUpperCase()
+    if (RESERVED_TMUX_ENV_KEYS.has(upper) || upper.startsWith('ORCA_AGENT_TEAMS_')) {
+      continue
+    }
+    overrides[key] = entry.slice(eq + 1)
+  }
+  return overrides
+}
+
 export function renderTmuxFormat(
   format: string | undefined,
   context: Record<string, string>,
@@ -112,8 +143,12 @@ export function renderTmuxFormat(
   for (const [key, value] of Object.entries(context)) {
     rendered = rendered.replaceAll(`#{${key}}`, value)
   }
-  rendered = rendered.replace(TMUX_FORMAT_VAR_RE, '').trim()
-  return rendered || fallback
+  rendered = rendered.replace(TMUX_FORMAT_VAR_RE, '')
+  const trimmed = rendered.trim()
+  if (!trimmed) {
+    return fallback
+  }
+  return format.includes('\t') ? rendered : trimmed
 }
 
 export function tmuxSendKeysText(tokens: string[], literal: boolean): string {
@@ -125,6 +160,16 @@ export function tmuxSendKeysText(tokens: string[], literal: boolean): string {
     result += tmuxSpecialKeyText(token) ?? token
   }
   return result
+}
+
+/** One argument is a shell command; several are tmux's direct (argv) form, so keep their boundaries. */
+export function tmuxPaneCommand(positional: readonly string[], platform: NodeJS.Platform): string {
+  if (platform === 'win32' || positional.length < 2) {
+    return positional.join(' ')
+  }
+  return positional
+    .map((arg) => (isPlainShellWord(arg) ? arg : quoteStartupArg(arg, 'posix')))
+    .join(' ')
 }
 
 function tmuxSpecialKeyText(token: string): string | null {
@@ -158,28 +203,38 @@ function tmuxSpecialKeyText(token: string): string | null {
   }
 }
 
+/** Where the launch starts behind the folder assignments a resume in its conversation's own Claude
+ *  folder carries; 0 otherwise, so any other leading word still keeps a command indirect. */
+function claudeLaunchStart(command: string): number {
+  const launch = claudeResumeFolderLaunch(command, 'posix')
+  return launch?.firstWordIndex === 0 ? launch.claudeStart : 0
+}
+
 export function isDirectClaudeCommand(command: string | undefined): boolean {
   const trimmed = command?.trim() ?? ''
-  if (!trimmed) {
+  const launch = trimmed.slice(claudeLaunchStart(trimmed))
+  if (!launch) {
     return false
   }
-  if (/[;&|<>`]/.test(trimmed)) {
+  if (/[;&|<>`]/.test(launch)) {
     return false
   }
-  const first = trimmed.match(/^\S+/)?.[0] ?? ''
-  return first === 'claude' || first.endsWith('/claude')
+  const first = launch.match(/^\S+/)?.[0] ?? ''
+  return isClaudeLaunchWord(first)
+}
+
+function addClaudeTeammateMode(command: string, mode: 'auto' | 'in-process'): string {
+  if (/(^|\s)--teammate-mode(?:\s|=|$)/.test(command)) {
+    return command
+  }
+  const start = claudeLaunchStart(command)
+  return `${command.slice(0, start)}${command.slice(start).replace(/^(\S+)/, `$1 --teammate-mode ${mode}`)}`
 }
 
 export function addClaudeTeammateModeAuto(command: string): string {
-  if (/(^|\s)--teammate-mode(?:\s|=|$)/.test(command)) {
-    return command
-  }
-  return command.replace(/^(\S+)/, '$1 --teammate-mode auto')
+  return addClaudeTeammateMode(command, 'auto')
 }
 
 export function addClaudeTeammateModeInProcess(command: string): string {
-  if (/(^|\s)--teammate-mode(?:\s|=|$)/.test(command)) {
-    return command
-  }
-  return command.replace(/^(\S+)/, '$1 --teammate-mode in-process')
+  return addClaudeTeammateMode(command, 'in-process')
 }

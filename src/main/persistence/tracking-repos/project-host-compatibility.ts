@@ -43,8 +43,10 @@ export function isRepoBackedProjectHostSetup(
   return repoId.length > 0 && (currentRepoIds.has(repoId) || setup.id === repoId)
 }
 
-function projectHostKey(setup: Pick<ProjectHostSetup, 'projectId' | 'hostId'>): string {
-  return `${setup.projectId}\u0000${setup.hostId}`
+function projectHostKey(
+  setup: Pick<ProjectHostSetup, 'projectId' | 'memberId' | 'hostId'>
+): string {
+  return `${setup.projectId}\u0000${setup.memberId ?? ''}\u0000${setup.hostId}`
 }
 
 export function mergeProjectHostSetupCompatibilityState(
@@ -73,12 +75,14 @@ export function mergeProjectHostSetupCompatibilityState(
       const remappedProjectId = succession.remappedProjectIds.get(setup.projectId)
       return remappedProjectId ? { ...setup, projectId: remappedProjectId } : setup
     })
-    // After remap, drop placeholders shadowed by ready projections for the same project/host.
+    // After remap, drop placeholders shadowed by ready projections for the same project/member/host.
     .filter((setup) => !projectedHosts.has(projectHostKey(setup)))
   const independentProjectIds = new Set(independentSetups.map((setup) => setup.projectId))
   const independentProjects = (state.projects ?? [])
     .filter(
-      (project) => independentProjectIds.has(project.id) && !projectedProjectIds.has(project.id)
+      (project) =>
+        (project.isStandalone === true || independentProjectIds.has(project.id)) &&
+        !projectedProjectIds.has(project.id)
     )
     .map((project) => ({
       ...project,

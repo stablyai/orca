@@ -6,18 +6,18 @@ import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ArrowUp, Check, CornerDownLeft, Loader2 } from 'lucide-react'
 import { isDictationPillShown } from './dictation-session-machine'
 import { dictationSeparators } from '../../../../shared/speech/dictation/dictation-transcript-spacing'
 import { CLOUD_DICTATION_MAX_SECONDS } from '../../../../shared/rpc-contract/speech/speech-params'
 import { dispatchDictationControl } from './dictation-control-events'
-import { DictationGrapes } from './DictationGrapes'
 import { useDictationMeter } from './dictation-meter-store'
 import type { DictationPillAnchor } from './dictation-pill-anchor'
 import { DictationPillCloseButton, DictationPillFailure } from './DictationPillFailure'
 import { DictationPillShell } from './DictationPillShell'
 import { DictationSetupPill } from './DictationSetupPill'
+import { DictationWaveform } from './DictationWaveform'
 import { loadSpeechCatalog } from './speech-model-update-check'
 import type { SpeechModelUpdateTarget } from './speech-model-update-target'
 import type { DictationFailureKind } from './dictation-toasts'
@@ -57,7 +57,7 @@ export function DictationIndicator({
   onSetupClose,
   ...props
 }: DictationIndicatorProps & DictationSetupProps) {
-  const dictationState = useAppStore((state) => state.dictationState)
+  const dictationState = useAppStoreKey('dictationState')
   if (isDictationPillShown(dictationState)) {
     return <DictationPill {...props} />
   }
@@ -84,7 +84,7 @@ export function DictationPillElapsed({
       aria-hidden
       className={cn(
         'w-9 shrink-0 text-right text-xs tabular-nums text-muted-foreground',
-        warning && 'text-status-warning'
+        warning && 'text-status-warning-text'
       )}
     >
       {formatElapsed(seconds)}
@@ -115,7 +115,7 @@ function useElapsedSeconds(running: boolean): number {
 
 // The paired web client has no catalog; its host caps itself.
 function useIsCloudModel(): boolean {
-  const modelId = useAppStore((state) => state.settings?.voice?.sttModel)
+  const modelId = useAppStoreKey('settings', (settings) => settings?.voice?.sttModel)
   const [cloud, setCloud] = useState(false)
   useEffect(() => {
     let current = true
@@ -145,7 +145,15 @@ function useDelayedFlag(on: boolean, delayMs: number): boolean {
 }
 
 // Only this re-renders per meter tick, not the whole pill.
-function DictationPillMeter({ recording, status }: { recording: boolean; status: string }) {
+function DictationPillMeter({
+  recording,
+  fills,
+  status
+}: {
+  recording: boolean
+  fills: boolean
+  status: string
+}) {
   const t = useTranslate()
   const meter = useDictationMeter()
   const clipping = recording && meter.isClipping
@@ -156,12 +164,41 @@ function DictationPillMeter({ recording, status }: { recording: boolean; status:
           ? t('auto.components.dictation.DictationIndicator.4977162383', 'Too loud')
           : status}
       </span>
-      <DictationGrapes
-        level={meter.level}
+      <DictationPillWaveform
+        level={meter.rawLevel}
         active={recording}
+        fills={fills}
         className={cn(clipping && 'text-destructive')}
       />
     </>
+  )
+}
+
+/** Fills the pill until there is something to read, then makes room for it. */
+export function DictationPillWaveform({
+  level,
+  active,
+  paused,
+  fills,
+  className
+}: {
+  level: number
+  active: boolean
+  paused?: boolean
+  fills: boolean
+  className?: string
+}) {
+  return (
+    <DictationWaveform
+      level={level}
+      active={active}
+      paused={paused}
+      className={cn(
+        'basis-16 transition-[flex-grow] duration-200 ease-out motion-reduce:transition-none',
+        fills ? 'grow' : 'grow-0',
+        className
+      )}
+    />
   )
 }
 
@@ -205,7 +242,7 @@ export function DictationPillWords({
   )
 }
 
-export function DictationPillStatus({ label }: { label: string }) {
+function DictationPillStatus({ label }: { label: string }) {
   return (
     <span aria-hidden className="min-w-0 flex-1 truncate text-muted-foreground">
       {label}
@@ -248,9 +285,12 @@ export function DictationPillFinishButton({
 
 function DictationPill({ captureLive, anchor, failure, queued, cleanup }: DictationIndicatorProps) {
   const t = useTranslate()
-  const dictationState = useAppStore((state) => state.dictationState)
-  const liveText = useAppStore((state) => state.liveText)
-  const isHoldMode = useAppStore((state) => state.settings?.voice?.dictationMode === 'hold')
+  const dictationState = useAppStoreKey('dictationState')
+  const liveText = useAppStoreKey('liveText')
+  const isHoldMode = useAppStoreKey(
+    'settings',
+    (settings) => settings?.voice?.dictationMode === 'hold'
+  )
   const cloudModel = useIsCloudModel()
 
   const finishing = dictationState === 'stopping'
@@ -263,6 +303,7 @@ function DictationPill({ captureLive, anchor, failure, queued, cleanup }: Dictat
   const { committed, speechPending } = liveText
   const tentative = liveText.tentative.trim()
   const { cleaning } = cleanup
+  const hasWords = !cleaning && Boolean(committed || tentative)
   // While cleaning up, the pill says so; the queued send shows again once the text lands.
   const queuedStatus = cleaning
     ? null
@@ -285,6 +326,7 @@ function DictationPill({ captureLive, anchor, failure, queued, cleanup }: Dictat
   const announced = nearCloudLimit
     ? `${status} ${t('auto.components.dictation.DictationIndicator.oneMinuteLeft', 'One minute left.')}`
     : (queuedStatus ?? status)
+  const waveformFills = !finishing && !cleaning && !queuedStatus && !hasWords
   const cancelLabel = cleaning
     ? t('components.dictation.DictationIndicator.skipCleanup', 'Skip cleanup')
     : t('auto.components.dictation.DictationIndicator.cancel', 'Cancel')
@@ -297,11 +339,11 @@ function DictationPill({ captureLive, anchor, failure, queued, cleanup }: Dictat
       className={cn(failedKind && 'border-destructive/40')}
     >
       {failedKind ? (
-        <DictationPillFailure kind={failedKind} />
+        <DictationPillFailure kind={failedKind} anchor={anchor} />
       ) : (
         <>
           <DictationPillCloseButton label={cancelLabel} />
-          <DictationPillMeter recording={recording} status={announced} />
+          <DictationPillMeter recording={recording} fills={waveformFills} status={announced} />
           {queuedStatus ? (
             <span
               aria-hidden
@@ -314,13 +356,13 @@ function DictationPill({ captureLive, anchor, failure, queued, cleanup }: Dictat
               )}
               <span className="truncate">{queuedStatus}</span>
             </span>
-          ) : !cleaning && (committed || tentative || speechPending) ? (
+          ) : hasWords ? (
             <DictationPillWords
               committed={committed}
               tentative={tentative}
               speechPending={speechPending}
             />
-          ) : (
+          ) : waveformFills ? null : (
             <DictationPillStatus label={status} />
           )}
           <DictationPillElapsed seconds={seconds} warning={nearCloudLimit} />

@@ -5,7 +5,7 @@ import { WORKER_SETTLED_STATES } from '../../../../orchestration/terminal-author
 import {
   PeerRunCancelParams,
   type PeerRunCancelResult
-} from '../../../../../../shared/orchestration/remote-owned-wire'
+} from '#shared/orchestration/remote-owned-wire'
 import type { z } from 'zod'
 import { stopWorkerAndHelpers } from '../worker/worker-stop'
 
@@ -14,6 +14,8 @@ export const ORCHESTRATION_PEER_RUN_METHODS = [
     name: 'orchestration.peerRunCancel',
     access: { kind: 'writes', targets: {} },
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PeerRunCancelParams,
     /** The paired Orca reset its Run: close it here, then run the ordinary stop on each live worker. */
     handler: async (_params, { runtime, orchestrationCaller }) => {
@@ -24,10 +26,10 @@ export const ORCHESTRATION_PEER_RUN_METHODS = [
           { effectsApplied: false }
         )
       }
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const runId = orchestrationCaller.peerRun.run_id
       // Committed before any stop, so nothing more starts in it while the stops run.
-      db.closePeerRun(runId)
+      db.peerRuns.closePeerRun(runId)
       for (const dispatchId of liveWorkerDispatchIds(db, runId)) {
         // Each stop's own outcome stays on its Dispatch; the count below is the answer.
         await stopWorkerAndHelpers(runtime, dispatchId, undefined).catch(() => undefined)

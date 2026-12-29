@@ -1,18 +1,23 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import '@/lib/workspace/ownership/connection-context'
-import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
+import { useAppStoreWithHostStatusesWhen } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import {
+  getConnectionIdForWorktreeCopy,
+  getConnectionIdFromState
+} from '@/lib/workspace/ownership/connection-owner-resolution'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
-import '@/store/slices/ssh/runtime-environment-ssh'
 import {
   selectRuntimeAwareSshConnectionGeneration,
   selectRuntimeAwareSshStatus
 } from '@/store/slices/ssh/runtime-environment-ssh-selectors'
 import { isConnectingSshStatus } from '@/ssh/ssh-connection-recoverability'
 import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import { isRuntimeOwnedSshTargetId } from '../../../../../shared/execution-host/execution-host'
+import {
+  isRuntimeOwnedSshTargetId,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { getOrcadSshDeployment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
@@ -114,20 +119,32 @@ export function resolveWorktreeHostConnection(
 /**
  * The one reading of a worktree's SSH host that every pane shares, derived from the
  * published SSH state. Panes must not re-derive status or reconnect identity themselves.
+ * `executionHostId` names one host's copy, since ids repeat across same-path twins.
  */
 export function selectWorktreeHostConnectionPhase(
   state: AppState,
   statuses: RuntimeStatuses,
-  worktreeId: string | null
+  worktreeId: string | null,
+  executionHostId?: ExecutionHostId | null
 ): WorktreeHostConnection {
   if (!worktreeId) {
     return LOCAL_HOST_CONNECTION
   }
+  if (!executionHostId) {
+    return resolveWorktreeHostConnection(
+      state,
+      statuses,
+      worktreeId,
+      getConnectionIdFromState(state, worktreeId)
+    )
+  }
+  const host = parseExecutionHostId(executionHostId)
   return resolveWorktreeHostConnection(
     state,
     statuses,
     worktreeId,
-    getConnectionIdFromState(state, worktreeId)
+    getConnectionIdForWorktreeCopy(state, worktreeId, executionHostId),
+    host?.kind === 'runtime' ? host.environmentId : null
   )
 }
 
@@ -171,13 +188,18 @@ export function resolveBrowserRouteHostConnection(
 
 export function useWorktreeHostConnection(
   worktreeId: string | null,
-  browserRouteTargetId?: string | null
+  {
+    browserRouteTargetId,
+    executionHostId
+  }: { browserRouteTargetId?: string | null; executionHostId?: ExecutionHostId | null } = {}
 ): WorktreeHostConnection {
-  return useAppStoreWithHostStatuses(
+  return useAppStoreWithHostStatusesWhen(
+    browserRouteTargetId !== null,
     (state, statuses) =>
       browserRouteTargetId === undefined
-        ? selectWorktreeHostConnectionPhase(state, statuses, worktreeId)
+        ? selectWorktreeHostConnectionPhase(state, statuses, worktreeId, executionHostId)
         : resolveBrowserRouteHostConnection(state, statuses, worktreeId, browserRouteTargetId),
+    LOCAL_HOST_CONNECTION,
     shallow
   )
 }

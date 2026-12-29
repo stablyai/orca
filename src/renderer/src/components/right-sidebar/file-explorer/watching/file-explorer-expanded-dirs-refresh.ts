@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
-import type { DirCache } from '../tree/file-explorer-types'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerDirLoadTracker } from '../tree/file-explorer-dir-load-tracker'
 import { fileExplorerListingToDirCache } from '../tree/file-explorer-dir-pages'
 import {
@@ -31,6 +31,10 @@ export type RefreshFileExplorerExpandedDirsParams = {
   maxConcurrentReads: number
   /** Called per dir whose fresh listing was committed, so callers can clear a staleness mark. */
   onDirCommitted?: (dirPath: string) => void
+  /** False stops queued reads; the refresh then reports not all dirs committed. */
+  canStartRead?: () => boolean
+  /** Holds the reads, already owned and marked loading, until this settles. */
+  startAfter?: Promise<unknown>
 }
 
 /** Refreshes directories with bounded concurrency and load-token ownership, preserving cached children on read failure. */
@@ -42,7 +46,9 @@ export async function refreshFileExplorerExpandedDirs({
   updateLoadingDirPaths,
   readDirectory,
   maxConcurrentReads,
-  onDirCommitted
+  onDirCommitted,
+  canStartRead,
+  startAfter
 }: RefreshFileExplorerExpandedDirsParams): Promise<boolean> {
   if (dirs.length === 0) {
     return true
@@ -150,13 +156,16 @@ export async function refreshFileExplorerExpandedDirs({
   }
 
   try {
+    if (startAfter) {
+      await startAfter
+    }
     await forEachWithConcurrency(uniqueDirs, maxConcurrentReads, async ({ dirPath, depth }) => {
       if (stopped) {
         return
       }
       const loadToken = loadTokens.get(dirPath)!
       // A superseding load owns this dir now; do not spend a round trip on a result we must drop.
-      if (!dirLoadTracker.isCurrent(loadToken)) {
+      if (!dirLoadTracker.isCurrent(loadToken) || canStartRead?.() === false) {
         settleRead()
         return
       }
@@ -179,6 +188,9 @@ export async function refreshFileExplorerExpandedDirs({
   } finally {
     // Clear every remaining owned mark, including reads skipped after supersession or commit failure.
     clearOwnedLoadingMarks(uniqueDirPaths)
+    for (const token of loadTokens.values()) {
+      dirLoadTracker.finish(token)
+    }
   }
 
   return committedDirs === uniqueDirs.length

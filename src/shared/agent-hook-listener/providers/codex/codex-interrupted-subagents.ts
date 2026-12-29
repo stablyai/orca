@@ -1,5 +1,8 @@
 import type { JsonRecord } from './codex-rollout-jsonl-format'
-import { upsertCodexSubagent, type CodexSubagentRoster } from './codex-subagent-roster'
+import {
+  upsertCodexSubagentFromParentActivity,
+  type CodexSubagentRoster
+} from './codex-subagent-roster'
 import type {
   CodexSubagentTranscriptState,
   TrackedTranscriptSubagent
@@ -74,10 +77,10 @@ export function keepCodexSubagentHidden(
   }
   if (records && childTurnState(records, true) === 'running') {
     tracked.hiddenSince = undefined
-    upsertCodexSubagent(
+    upsertCodexSubagentFromParentActivity(
       roster,
       id,
-      { description: tracked.description, state: 'working' },
+      { description: tracked.description, occurredAt: tracked.startedAt },
       tracked.startedAt
     )
     return false

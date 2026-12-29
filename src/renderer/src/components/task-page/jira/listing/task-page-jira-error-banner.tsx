@@ -34,12 +34,12 @@ export function TaskPageJiraErrorBanner({
                   size="xs"
                   className="-ml-1 mt-1 h-6 px-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
                 >
-                  {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
                   {t('auto.components.TaskPage.40eaf2c27c', 'Details')}
+                  {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
                 </Button>
               </CollapsibleTrigger>
               <CollapsibleContent>
-                <div className="mt-1 rounded-md border border-destructive/20 bg-background/80 px-2 py-1.5 font-mono text-xs text-foreground">
+                <div className="mt-1 rounded-md border border-destructive/20 bg-background/80 px-2 py-1.5 font-mono text-xs text-foreground wrap-anywhere">
                   {error.details}
                 </div>
               </CollapsibleContent>

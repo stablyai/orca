@@ -20,7 +20,8 @@ export const RelayHelloSchema = z.union([
     .object({
       ok: z.literal(true),
       credentialKind: z.literal('invite'),
-      leaseExpiresAt: EpochMsSchema
+      leaseExpiresAt: EpochMsSchema,
+      e2eeHelloForwarded: z.boolean().optional()
     })
     .strict(),
   z
@@ -31,7 +32,8 @@ export const RelayHelloSchema = z.union([
       acceptedCredentialVersion: z.number().int().positive(),
       acceptedAs: z.enum(['current', 'grace']),
       resumeExpiresAt: EpochMsSchema,
-      graceExpiresAt: EpochMsSchema.optional()
+      graceExpiresAt: EpochMsSchema.optional(),
+      e2eeHelloForwarded: z.boolean().optional()
     })
     .strict()
 ])

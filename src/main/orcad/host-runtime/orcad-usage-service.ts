@@ -64,7 +64,10 @@ export function installOrcadUsageService(
     worktrees.dispose()
     await worktrees.flush()
   })
-  provideHostUsageAnalytics(async (call) => (await start()).invoke(call.method, call.params, false))
+  provideHostUsageAnalytics(
+    async (call) => (await start()).invoke(call.method, call.params, false),
+    () => userDataPath
+  )
   const automationClient = (provider: keyof OrcadUsageClients): AutomationUsageClient => ({
     getAutomationRunUsage: async (input) => {
       const usage = await start()

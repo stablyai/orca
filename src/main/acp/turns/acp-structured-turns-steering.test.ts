@@ -1,77 +1,69 @@
 import { expect, it, vi } from 'vitest'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
+import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import { AcpStructuredTurns } from './acp-structured-turns'
-
-it('injects mail when journal backpressure releases the already running prompt turn', async () => {
-  let blocked = true
-  const lane = new AcpStructuredLane({
-    sink: {
-      tryAppendTransition: () =>
-        blocked ? { accepted: false, reason: 'backpressure' } : { accepted: true }
-    },
+const antigravityLane = (onInputAccepted = (_id: string) => {}, onAgentTurnEnded?: () => void) =>
+  new AcpStructuredLane({
+    sink: { tryAppendTransition: () => ({ accepted: true }) },
     sessionId: 'chat',
-    providerSessionId: 'omp-session',
-    agent: 'omp',
-    agentName: 'OMP',
+    providerSessionId: 'agy-session',
+    agent: 'antigravity',
+    agentName: 'Antigravity',
     generation: 'generation',
-    dialect: OMP_ACP_DIALECT,
+    dialect: ANTIGRAVITY_ACP_DIALECT,
     logger: createStructuredAgentSessionLogger(),
-    onInputAccepted: (id) => turns.accept(id),
-    onFailed: (reason) => {
-      throw new Error(reason)
-    }
+    onInputAccepted,
+    onAgentTurnEnded,
+    onFailed: expect.unreachable
   })
+
+it('keeps held steers off a recycling child even on a late reply and withdraws them as notDelivered', async () => {
+  vi.useFakeTimers()
+  const lane = antigravityLane((id) => turns.accept(id))
   const first = Promise.withResolvers<{ stopReason: 'end_turn' }>()
   const prompt = vi.fn(() => first.promise)
-  const cancel = vi.fn(async () => {})
-  const requestExtension = vi.fn(async () => ({ outcome: 'injected' }))
   const settle = vi.fn()
+  const onCancelTimeout = vi.fn()
   const turns = new AcpStructuredTurns({
-    connection: { prompt, cancel, requestExtension },
+    connection: {
+      prompt,
+      cancel: () => Promise.reject(new Error('broken pipe')),
+      requestExtension: async () => ({})
+    },
     lane,
-    steeringSessionId: 'omp-session',
     withdrawRequests: () => {},
-    agentName: 'OMP',
-    now: () => 3,
+    withdrawPromptRequests: () => {},
+    agentName: 'Antigravity',
+    now: () => 10,
     settle,
-    sessionLost: (error) => {
-      throw error
-    }
+    sessionLost: () => expect.unreachable(),
+    cancelGraceMs: 4_000,
+    onCancelTimeout
   })
   try {
-    turns.dispatch(
-      { clientMessageId: 'work', requestedAt: 1, prompt: [{ type: 'text', text: 'Keep working' }] },
-      'cancel'
-    )
-    const text = 'Use the new instructions'
-    turns.dispatch(
-      { clientMessageId: 'mail', requestedAt: 2, prompt: [{ type: 'text', text }] },
-      'mail'
-    )
-    expect(prompt).toHaveBeenCalledTimes(1)
-    expect(requestExtension).not.toHaveBeenCalled()
-
-    blocked = false
-    lane.retry()
-    await vi.waitFor(() =>
-      expect(settle).toHaveBeenCalledWith(
-        expect.objectContaining({
-          clientMessageId: 'mail',
-          answeredInTurn: { via: 'steer', turn: lane.promptTurnIdentity('work') }
-        })
-      )
-    )
-    expect(requestExtension).toHaveBeenCalledExactlyOnceWith('_session/steering', {
-      sessionId: 'omp-session',
-      prompt: [{ type: 'text', text }]
-    })
-    expect(cancel).not.toHaveBeenCalled()
-    expect(prompt).toHaveBeenCalledTimes(1)
-  } finally {
+    turns.dispatch({ clientMessageId: 'turn-1', requestedAt: 1, prompt: [] }, 'cancel')
+    turns.dispatch({ clientMessageId: 'steer-1', requestedAt: 2, prompt: [] }, 'cancel')
+    await vi.advanceTimersByTimeAsync(3_999)
+    expect(onCancelTimeout).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(onCancelTimeout).toHaveBeenCalledTimes(1)
+    // A late reply during recycle must not dispatch held steers onto the dying child.
     first.resolve({ stopReason: 'end_turn' })
-    await first.promise
+    await Promise.resolve()
+    expect(prompt).toHaveBeenCalledTimes(1)
+    expect(settle).not.toHaveBeenCalledWith(expect.objectContaining({ clientMessageId: 'steer-1' }))
+    turns.end('closed after cancel timeout')
+    expect(settle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clientMessageId: 'steer-1',
+        state: 'rejected',
+        rejection: expect.objectContaining({ kind: 'notDelivered', neverReachedAgent: true })
+      })
+    )
+  } finally {
+    vi.useRealTimers()
+    first.resolve({ stopReason: 'end_turn' })
     lane.dispose()
   }
 })

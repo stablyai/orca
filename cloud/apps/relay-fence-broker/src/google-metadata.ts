@@ -5,7 +5,9 @@ async function metadataText(path: string, fetcher: typeof fetch): Promise<string
   const response = await fetcher(`${METADATA_ROOT}/${path}`, {
     headers: { 'Metadata-Flavor': 'Google' }
   })
-  if (!response.ok) throw new Error(`metadata request failed: ${response.status}`)
+  if (!response.ok) {
+    throw new Error(`metadata request failed: ${response.status}`)
+  }
   return await response.text()
 }
 
@@ -19,9 +21,7 @@ export async function metadataAccessToken(fetcher: typeof fetch = fetch): Promis
   return body.access_token
 }
 
-export async function metadataServiceAccountEmail(
-  fetcher: typeof fetch = fetch
-): Promise<string> {
+export async function metadataServiceAccountEmail(fetcher: typeof fetch = fetch): Promise<string> {
   const email = (await metadataText('email', fetcher)).trim()
   if (!/^[^@\s]+@[^@\s]+\.gserviceaccount\.com$/.test(email)) {
     throw new Error('metadata service account email is invalid')

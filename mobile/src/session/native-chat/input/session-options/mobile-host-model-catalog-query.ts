@@ -58,7 +58,7 @@ export function useHostModelCatalogCache(args: {
     { hostId: hostId ?? '', client },
     { exec },
     { agent: agent ?? '' },
-    { enabled: preload && !!hostId && !!agent }
+    { enabled: preload && !!hostId && !!agent, notifyOnChangeProps: [] }
   )
   return useMemo(() => {
     if (!hostId || !agent) {

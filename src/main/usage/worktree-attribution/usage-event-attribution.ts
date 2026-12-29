@@ -1,5 +1,5 @@
 import { getLocalUsageDay } from '../reporting/range-query/usage-calendar-range'
-import { normalizeComparablePath } from './usage-path-comparison'
+import { defaultUsageProjectLabel, normalizeComparablePath } from './usage-path-comparison'
 import type { UsageWorktreeResolver } from './usage-worktree-resolver'
 
 export type UnattributedUsageEvent = {
@@ -13,14 +13,6 @@ export type UsageEventAttribution = {
   projectLabel: string
   repoId: string | null
   worktreeId: string | null
-}
-
-function defaultProjectLabel(cwd: string | null): string {
-  if (!cwd) {
-    return 'Unknown location'
-  }
-  const parts = cwd.replace(/\\/g, '/').split('/').filter(Boolean)
-  return parts.length >= 2 ? parts.slice(-2).join('/') : (parts.at(-1) ?? cwd)
 }
 
 export function attributeUsageEvent<T extends UnattributedUsageEvent>(
@@ -40,7 +32,7 @@ export function attributeUsageEvent<T extends UnattributedUsageEvent>(
       : event.cwd
         ? `cwd:${normalizeComparablePath(event.cwd)}`
         : 'unscoped',
-    projectLabel: worktree?.displayName ?? defaultProjectLabel(event.cwd),
+    projectLabel: worktree?.displayName ?? defaultUsageProjectLabel(event.cwd),
     repoId: worktree?.repoId ?? null,
     worktreeId: worktree?.worktreeId ?? null
   }

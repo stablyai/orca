@@ -1,9 +1,9 @@
 import type WebSocket from 'ws'
 import type { OrcaCloudAuthConfig } from '../../../orca-profiles/cloud-auth/profile-cloud-auth-config'
-import type { MobileRelayStatusPublisher } from '../../../../shared/remote-runtime/relay/mobile-relay-status'
+import type { MobileRelayStatusPublisher } from '#shared/remote-runtime/relay/mobile-relay-status'
 import type { E2EEKeypair } from '../../rpc/server/pairing/e2ee-keypair'
 import type { MobileSocketWiring } from '../../rpc/mobile/mobile-socket-wiring'
-import type { RelayHostCloseReason } from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
+import type { RelayHostCloseReason } from '#shared/remote-runtime/relay/relay-host-close-reason'
 import type { RelayRegion } from '../region-selection/relay-region-probe'
 import type {
   RelayRegionDecision,
@@ -29,8 +29,7 @@ export type RelaySessionBrokerOptions = {
   appVersion: string
   mobileSocketWiring: MobileSocketWiring
   isCurrent: () => boolean
-  /** `authOrigin`: refresh the session through this director-provided origin, not the auth base. */
-  refreshAccessToken: (authOrigin?: string) => Promise<RelayAccessTokenRefresh>
+  refreshAccessToken: (rejectedAccessToken?: string) => Promise<RelayAccessTokenRefresh>
   /** The broker gave up on token refresh and closed; its owner should reconcile now, not at a tick. */
   onSelfClose?: () => void
   resolvePreferredRegion?: () => Promise<RelayRegion | undefined>
@@ -40,7 +39,7 @@ export type RelaySessionBrokerOptions = {
   onStatus: MobileRelayStatusPublisher
   fetch?: typeof globalThis.fetch
   createControlSocket?: (url: string, relayJwt: string) => WebSocket
-  createDataSocket?: (url: string) => WebSocket
+  createDataSocket?: (url: string, headers?: Record<string, string>) => WebSocket
   random?: () => number
   now?: () => number
 }

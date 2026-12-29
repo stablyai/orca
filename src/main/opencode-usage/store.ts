@@ -17,16 +17,20 @@ import type {
   OpenCodeUsageSession
 } from './types'
 import { getDefaultState, normalizePersistedState } from './persisted-state-normalization'
+import type { UsageTodayTotals } from '../usage/provider-lifecycle/usage-provider-store-contract'
+import { formatLocalDay } from '../usage/reporting/range-query/usage-calendar-range'
 import {
-  filterDailyAggregatesByScopeAndRange,
-  filterSessionsByScopeAndRange
-} from './scope-range-filter'
+  dailyRowsOn,
+  filterUsageDaily,
+  filterUsageSessions
+} from '../usage/reporting/range-query/usage-scope-filters'
 import {
+  addCost,
   buildOpenCodeUsageBreakdownRows,
   buildOpenCodeUsageDailyPoints,
-  buildOpenCodeUsageRecentSessions,
   buildOpenCodeUsageSummary
 } from './snapshot-rollups'
+import { buildScopedUsageRecentSessions } from '../usage/rollups/scoped-recent-session-rows'
 import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'
 import {
   scanOpenCodeUsageDatabasesViaWorker,
@@ -91,6 +95,24 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
     )
   }
 
+  /** Today's spend for the status bar: reads only today's day-sorted rows, never sessions. */
+  async getTodayTotals(): Promise<UsageTodayTotals | null> {
+    await this.refresh(false)
+    // Tracking may turn off while the refresh scan runs.
+    if (!this.state.scanState.enabled) {
+      return null
+    }
+    const day = formatLocalDay(new Date())
+    let tokens = 0
+    let estimatedCostUsd: number | null = null
+    for (const row of dailyRowsOn(this.state.dailyAggregates, day)) {
+      tokens += row.totalTokens
+      estimatedCostUsd = addCost(estimatedCostUsd, row.estimatedCostUsd)
+    }
+    // OpenCode records each message's cost itself, so no row is unpriced by Orca.
+    return { day, tokens, estimatedCostUsd, hasUnpricedModels: false }
+  }
+
   async getDaily(
     scope: OpenCodeUsageScope,
     range: OpenCodeUsageRange
@@ -122,6 +144,7 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
   ): OpenCodeUsageBreakdownRow[] {
     return buildOpenCodeUsageBreakdownRows(
       kind,
+      scope,
       this.getFilteredDaily(scope, range),
       this.getFilteredSessions(scope, range)
     )
@@ -141,20 +164,20 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
     range: OpenCodeUsageRange,
     limit = 10
   ): OpenCodeUsageSessionRow[] {
-    return buildOpenCodeUsageRecentSessions(this.getFilteredSessions(scope, range), limit)
+    return buildScopedUsageRecentSessions(scope, this.getFilteredSessions(scope, range), limit)
   }
 
   private getFilteredDaily(
     scope: OpenCodeUsageScope,
     range: OpenCodeUsageRange
   ): OpenCodeUsageDailyAggregate[] {
-    return filterDailyAggregatesByScopeAndRange(this.state.dailyAggregates, scope, range)
+    return filterUsageDaily(this.state.dailyAggregates, scope, range)
   }
 
   private getFilteredSessions(
     scope: OpenCodeUsageScope,
     range: OpenCodeUsageRange
   ): OpenCodeUsageSession[] {
-    return filterSessionsByScopeAndRange(this.state.sessions, scope, range)
+    return filterUsageSessions(this.state.sessions, scope, range)
   }
 }

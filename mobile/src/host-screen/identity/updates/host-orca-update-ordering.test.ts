@@ -5,16 +5,24 @@ import {
   downloadHostOrcaUpdate,
   readHostOrcaUpdate,
   readHostOrcaUpdateState,
+  recheckHostOrcaUpdate,
   refreshHostOrcaRestartImpact,
-  restartHostOrcaUpdate,
-  settleHostOrcaUpdate
+  restartHostOrcaUpdate
 } from './host-orca-update'
 
 type FakeHost = {
   appVersion: string
   runtimeId: string
-  status: { state: string; version?: string }
+  status: {
+    state: string
+    version?: string
+    failurePhase?: 'download' | 'install'
+    message?: string
+    delayedUpdate?: { version: string; releasedAt: string; availableAt: string; delayDays: number }
+  }
   ssh: string[]
+  support: { installMode: string; automatic: boolean; reason: string; manualOnly?: boolean }
+  lastInstallParams?: unknown
   /** Keeps one method's reply back until released; `reached` once it was asked. */
   hold: { method: string; release: Promise<void>; reached: boolean } | null
 }
@@ -26,6 +34,7 @@ function computer(hostId: string) {
     runtimeId: 'r1',
     status: { state: 'available', version: '2.0.0' },
     ssh: [],
+    support: { installMode: 'interactive', automatic: true, reason: 'available' },
     hold: null
   }
   const answer = (method: string): unknown => {
@@ -39,12 +48,14 @@ function computer(hostId: string) {
       const plainSshTerminals = host.ssh.map((targetId) => ({ targetId, label: targetId }))
       return { chats: [], terminalPtyIds: [], plainSshTerminals }
     }
-    const { appVersion, runtimeId, status } = host
-    const support = { installMode: 'interactive', automatic: true, reason: 'available' }
+    const { appVersion, runtimeId, support, status } = host
     return { appVersion, runtimeId, support, status }
   }
   const client = {
-    sendRequest: async (method: string) => {
+    sendRequest: async (method: string, params?: unknown) => {
+      if (method === 'updater.install') {
+        host.lastInstallParams = params
+      }
       // The host answers as it stands when asked, however late the reply arrives.
       const result = answer(method)
       const hold = host.hold
@@ -85,18 +96,6 @@ const sshShown = (hostId: string) => {
 }
 
 describe('Orca update store: the newest answer wins', () => {
-  it('closing a finished sheet keeps a newer version a later read showed', async () => {
-    const { host, rpc, connections } = computer('h-close')
-    await readHostOrcaUpdate(rpc, 'h-close')
-    await downloadHostOrcaUpdate(connections, 'h-close', 'Mac')
-    await restartHostOrcaUpdate(connections, 'h-close')
-    // Another client moves the computer on while the "Updated" sheet is still open.
-    Object.assign(host, { appVersion: '3.0.0', runtimeId: 'r3', status: { state: 'idle' } })
-    await readHostOrcaUpdate(rpc, 'h-close')
-    settleHostOrcaUpdate('h-close')
-    expect(readHostOrcaUpdateState('h-close').snapshot?.appVersion).toBe('3.0.0')
-  })
-
   it("a late Restart recheck never replaces a newer sheet refresh's list", async () => {
     const { host, rpc, connections } = computer('h-impact')
     await readHostOrcaUpdate(rpc, 'h-impact')
@@ -111,5 +110,47 @@ describe('Orca update store: the newest answer wins', () => {
     release()
     await restart
     expect(sshShown('h-impact')).toEqual(['a', 'b'])
+  })
+
+  it('refuses stale Download, Retry, and Restart after restart and recovers via recheck', async () => {
+    const { host, rpc, connections } = computer('h-stale')
+    const calls: string[] = []
+    const send = rpc.sendRequest
+    rpc.sendRequest = async (method: string, params?: unknown) => {
+      calls.push(method)
+      return send(method, params)
+    }
+    const entryOf = (id: string) => readHostOrcaUpdateState(id).entry
+
+    await readHostOrcaUpdate(rpc, 'h-stale')
+    host.runtimeId = 'r2'
+    calls.length = 0
+    await downloadHostOrcaUpdate(connections, 'h-stale', 'Mac')
+    expect(entryOf('h-stale')?.error).toBe('remote_update_runtime_changed')
+    expect(calls).toEqual(['updater.getStatus'])
+
+    calls.length = 0
+    await downloadHostOrcaUpdate(connections, 'h-stale', 'Mac')
+    expect(entryOf('h-stale')?.error).toBe('remote_update_runtime_changed')
+    expect(calls).toEqual(['updater.getStatus'])
+
+    // Check again on an idle restarted host settles to current without reusing r1.
+    host.status = { state: 'idle' }
+    await recheckHostOrcaUpdate(connections, 'h-stale', 'Mac')
+    expect(entryOf('h-stale')).toMatchObject({ phase: 'current', runtimeId: 'r2' })
+
+    const { host: h2, rpc: rpc2, connections: c2 } = computer('h-stale-restart')
+    await readHostOrcaUpdate(rpc2, 'h-stale-restart')
+    await downloadHostOrcaUpdate(c2, 'h-stale-restart', 'Mac')
+    h2.runtimeId = 'r2'
+    await restartHostOrcaUpdate(c2, 'h-stale-restart')
+    expect(entryOf('h-stale-restart')?.error).toBe('remote_update_runtime_changed')
+    expect(h2.lastInstallParams).toBeUndefined()
+
+    // Check again when restarted host offers an update clears stale entry so Download can proceed.
+    h2.status = { state: 'available', version: '2.0.0' }
+    await recheckHostOrcaUpdate(c2, 'h-stale-restart', 'Mac')
+    expect(entryOf('h-stale-restart')).toBeNull()
+    expect(readHostOrcaUpdateState('h-stale-restart').snapshot?.runtimeId).toBe('r2')
   })
 })

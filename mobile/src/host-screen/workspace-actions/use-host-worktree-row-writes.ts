@@ -76,13 +76,14 @@ export function useHostWorktreeRowWrites(args: {
   )
 
   const setWorktreeUnread = useCallback(
-    (item: Worktree, unread: boolean) =>
+    /** `arrival`: opening the workspace reads its flag, as arriving on the desktop does, and leaves its agents' alerts alone. */
+    (item: Worktree, unread: boolean, cause: 'mark' | 'arrival' = 'mark') =>
       write(item, { unread }, { unread: item.unread }, async (client) => {
         const reply = await worktreeReadStateWrite.request(client, {
           worktree: `id:${item.worktreeId}`,
           isUnread: unread,
           // As desktop's Mark Read: the agents' alerts are read too.
-          ...(unread ? {} : { acknowledgeAttention: true })
+          ...(unread || cause === 'arrival' ? {} : { acknowledgeAttention: true })
         })
         return worktreeReadStateWrite.interpret(reply).accepted
       }),

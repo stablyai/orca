@@ -96,7 +96,7 @@ function PlainSshTerminalCard({ panel }: { panel: PlainSshPanel }): React.JSX.El
           <X />
         </HeaderIconButton>
       </header>
-      <p className="border-b border-border bg-muted px-3 py-1.5 text-xs text-status-warning">
+      <p className="border-b border-border bg-muted px-3 py-1.5 text-xs text-status-warning-text">
         {plainSshUnmanagedNotice(t)}
       </p>
       {message ? (

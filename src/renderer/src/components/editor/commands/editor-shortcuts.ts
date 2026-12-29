@@ -4,6 +4,12 @@ import { useAppStore } from '@/store/index'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
 
+export {
+  installMonacoDiffHistoryBindings,
+  installMonacoEditorHistoryBindings,
+  registerDiffNavigationContexts
+} from './editor-navigation-shortcuts'
+
 export function editorShortcutMatches(
   actionId: KeybindingActionId,
   event: KeyboardEvent | ReactKeyboardEvent
@@ -30,7 +36,7 @@ export function installEditorSaveShortcut(target: HTMLElement, onSave: () => voi
   return () => target.removeEventListener('keydown', handleKeyDown, true)
 }
 
-export function installEditorFindShortcut(target: HTMLElement, onFind: () => void): () => void {
+function installEditorFindShortcut(target: HTMLElement, onFind: () => void): () => void {
   const handleKeyDown = (event: KeyboardEvent): void => {
     if (!editorShortcutMatches('editor.find', event)) {
       return

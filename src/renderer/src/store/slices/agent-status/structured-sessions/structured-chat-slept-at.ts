@@ -51,16 +51,31 @@ export const hasAwakeStructuredChat = createStructuredChatPresenceSelector(
   (sleptAt) => typeof sleptAt !== 'number'
 )
 
-export function withStructuredChatSleptAt(
-  current: StructuredChatSleptAtByPaneKey,
-  paneKey: string,
+export type StructuredChatSleptAtWrite = {
+  paneKey: string
   sleptAt: number | null | undefined
+}
+
+export function applyStructuredChatSleptAtWrites(
+  current: StructuredChatSleptAtByPaneKey,
+  writes: readonly StructuredChatSleptAtWrite[]
 ): StructuredChatSleptAtByPaneKey {
-  if (current[paneKey] === sleptAt) {
-    return current
+  let draft: Record<string, number | null> | null = null
+  for (const write of writes) {
+    const target = draft ?? current
+    if (target[write.paneKey] === write.sleptAt) {
+      continue
+    }
+    if (!draft) {
+      draft = { ...current }
+    }
+    if (write.sleptAt === undefined) {
+      delete draft[write.paneKey]
+    } else {
+      draft[write.paneKey] = write.sleptAt
+    }
   }
-  const { [paneKey]: _previous, ...rest } = current
-  return sleptAt === undefined ? rest : { ...rest, [paneKey]: sleptAt }
+  return draft ?? current
 }
 
 export const createStructuredChatSleptAtSlice: StateCreator<

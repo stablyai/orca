@@ -4,13 +4,21 @@ import { translate } from '@/i18n/i18n'
 import { NativeChatAgentReference } from './native-chat-agent-reference'
 import { nativeChatPromptPills } from './native-chat-prompt-document'
 import { NativeChatSideChat } from './native-chat-side-chat-node'
+import { NativeChatSource } from './native-chat-source-node'
 import { NativeChatUnkernedRunDecorations } from './native-chat-unkerned-run-decorations'
 import { NativeChatHardBreakParagraphs } from './native-chat-hard-break-paragraphs'
+import { NativeChatImeCommitSelection } from './native-chat-ime-commit-selection'
+import { NativeChatComposerMarkdown } from './markdown/native-chat-composer-markdown'
+import { NativeChatComposerUndoGroups } from './markdown/native-chat-composer-undo-groups'
 
-/** The composer's plain-text schema: paragraphs, hard breaks and the pills only Orca inserts. */
+/** The composer's plain-text schema: paragraphs, hard breaks and the pills only Orca inserts;
+ *  Markdown is styled over it, never parsed into it. */
 export function nativeChatPromptExtensions(): Extensions {
   return [
     StarterKit.configure({
+      paragraph: {
+        HTMLAttributes: { dir: 'auto' }
+      },
       blockquote: false,
       bold: false,
       bulletList: false,
@@ -30,11 +38,15 @@ export function nativeChatPromptExtensions(): Extensions {
     }),
     NativeChatAgentReference,
     ...nativeChatPromptPills,
+    NativeChatSource,
     NativeChatSideChat.configure({
       placeholder: () =>
         translate('components.native-chat.sideChat.placeholder', 'Ask a side question')
     }),
     NativeChatUnkernedRunDecorations,
-    NativeChatHardBreakParagraphs
+    NativeChatHardBreakParagraphs,
+    NativeChatImeCommitSelection,
+    NativeChatComposerMarkdown,
+    NativeChatComposerUndoGroups
   ]
 }

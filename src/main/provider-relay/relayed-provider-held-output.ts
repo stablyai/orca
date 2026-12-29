@@ -1,8 +1,10 @@
 /** Output held while a chat reopens stays under this; past it the oldest half is let go. */
 const HELD_MAX_CHARS = 64 * 1024 * 1024
+/** Yield between slices to bound the main thread's work handing output to a flowing reader. */
+const RELEASE_SLICE_CHARS = 64 * 1024
 
-/** `seq` null is a held request; `line` '' only advances the cursor. */
-export type HeldOutputLine = { seq: number | null; line: string }
+/** `seq` null is a held request, `request` its pending seq; `line` '' only advances the cursor. */
+export type HeldOutputLine = { seq: number | null; line: string; request?: number }
 
 /**
  * A reopen that never finishes can't grow main's memory for good: past the cap the oldest held
@@ -35,7 +37,7 @@ export function cutHeldOutput(
     : { held: [...kept, { seq: through, line: '' }, ...held.slice(at)], chars: left, through }
 }
 
-/** Output held until the chat is ready, handed on in order by `next()`. */
+/** Output held until the chat is ready, handed on in order by `drain()`. */
 export class RelayedProviderHeldOutput {
   private lines: HeldOutputLine[] = []
   private releasedTo = 0
@@ -45,7 +47,7 @@ export class RelayedProviderHeldOutput {
 
   holdRequest(pendingSeq: number, line: string): void {
     this.pending.add(pendingSeq)
-    this.lines.push({ seq: null, line })
+    this.lines.push({ seq: null, line, request: pendingSeq })
   }
 
   /** A line, or (`line` '') only the cursor; past the cap the oldest goes, through the seq returned. */
@@ -60,12 +62,24 @@ export class RelayedProviderHeldOutput {
     return cut?.through ?? null
   }
 
-  next(): HeldOutputLine | undefined {
-    return this.lines[this.releasedTo++]
-  }
-
-  get more(): boolean {
-    return this.releasedTo < this.lines.length
+  drain(push: (seq: number | null, line: string) => void, done: () => void): void {
+    const slice = () => {
+      let chars = 0
+      while (this.releasedTo < this.lines.length) {
+        const { seq, line, request } = this.lines[this.releasedTo++]!
+        if (request !== undefined) {
+          this.pending.delete(request)
+        }
+        push(seq, line)
+        chars += line.length + 1
+        if (chars >= RELEASE_SLICE_CHARS && this.releasedTo < this.lines.length) {
+          setImmediate(slice)
+          return
+        }
+      }
+      done()
+    }
+    slice()
   }
 
   /** Drops everything held; returns the requests never handed on, to be asked again. */

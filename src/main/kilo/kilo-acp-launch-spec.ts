@@ -7,7 +7,18 @@ import {
   OPENCODE_MODEL_LISTING_ARGS,
   parseOpenCodeModelListing
 } from '../opencode/model-launch/opencode-model-catalog-listing'
+import {
+  openCodeUserConfigFiles,
+  type OpenCodeConfigLayout
+} from '../opencode/model-launch/opencode-model-config-files'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { openCodeForkSessionHistory } from '../opencode/transcripts/opencode-session-history'
+
+const KILO_CONFIG_LAYOUT: OpenCodeConfigLayout = {
+  app: 'kilo',
+  names: ['kilo.jsonc', 'kilo.json', 'opencode.jsonc', 'opencode.json'],
+  homeFolders: ['.kilocode', '.kilo']
+}
 
 // An OpenCode 1.x fork under KILO_* names; sign-in and sessions live in `<XDG_DATA_HOME>/kilo`.
 export const KILO_LAUNCH_SPEC: AcpLaunchSpec = {
@@ -32,14 +43,11 @@ export const KILO_LAUNCH_SPEC: AcpLaunchSpec = {
     parse: parseOpenCodeModelListing,
     listingNamesConfiguredModel: false
   },
+  // Project config is left out: one listing serves every folder, so it must not follow any one.
+  modelConfigFiles: (input) => openCodeUserConfigFiles(input, KILO_CONFIG_LAYOUT),
   // Read again at every start, so a reopened conversation takes the current ones.
   instructions: deliverKiloInstructions,
   compaction: true,
   transcriptImport: null,
-  // Session History does not read Kilo's store, so no row links a chat to its terminal sessions.
-  sessionHistory: {
-    rowAgents: [],
-    rowSessionId: (link) => link.handle.nativeId,
-    parseResumeArgs: () => null
-  }
+  sessionHistory: openCodeForkSessionHistory('kilo')
 }

@@ -25,6 +25,8 @@ import type { WslHostDistro } from '../../../../../shared/remote-runtime/wsl-hos
 
 type RunTargetComboboxProps = {
   hostOptions: readonly RunTargetHostOption[]
+  /** Names the list where the field has no label of its own. */
+  heading?: string
   selectedHostId: string | null
   recipes?: readonly EphemeralVmRecipeOption[]
   recipeValue?: string | null
@@ -40,14 +42,18 @@ type RunTargetComboboxProps = {
   emptyMessage?: string
   /** The chosen host's name loses its middle rather than its end when it doesn't fit. */
   truncateMiddle?: boolean
+  disabled?: boolean
 }
 
 const ROOT_ATTRIBUTE = 'data-run-target-combobox-root'
 const NO_RECIPES: readonly EphemeralVmRecipeOption[] = []
 
 /** Match project-picker navigation; Connect must not select its host, and recipe/Add host rows open nested lists. */
+const NON_DEFAULT_RUN_TARGET_KEYS: ReadonlySet<string> = new Set([RUN_TARGET_MANAGE_HOSTS_KEY])
+
 export default function RunTargetCombobox({
   hostOptions,
+  heading,
   selectedHostId,
   recipes = NO_RECIPES,
   recipeValue = null,
@@ -60,7 +66,8 @@ export default function RunTargetCombobox({
   fieldName,
   errorId,
   emptyMessage,
-  truncateMiddle
+  truncateMiddle,
+  disabled = false
 }: RunTargetComboboxProps): React.JSX.Element {
   const t = useTranslate()
   const [submenu, setSubmenu] = useState<'recipes' | 'add-host' | 'add-host-keyboard' | null>(null)
@@ -75,7 +82,9 @@ export default function RunTargetCombobox({
       ),
     [hasAddHost, hasManageHosts, hostOptions, recipes]
   )
-  const combobox = useTypeAheadCombobox(deriveRowKeys)
+  const combobox = useTypeAheadCombobox(deriveRowKeys, {
+    nonDefaultKeys: NON_DEFAULT_RUN_TARGET_KEYS
+  })
   const { query, setQuery, open, setOpen, armedKey, arm, moveArm, inputRef, listId, setListNode } =
     combobox
 
@@ -85,7 +94,7 @@ export default function RunTargetCombobox({
   )
   const selectedHost = hostOptions.find((option) => option.id === selectedHostId) ?? null
   const selectedRecipe = recipes.find((recipe) => recipe.id === recipeValue) ?? null
-  const armedRow = rows.find((row) => row.key === armedKey) ?? rows[0] ?? null
+  const armedRow = armedKey === null ? null : (rows.find((row) => row.key === armedKey) ?? null)
   const committed = query.length === 0 && (selectedRecipe !== null || selectedHost !== null)
 
   // Closing also drops any open submenu, which the shared hook doesn't know about.
@@ -98,11 +107,11 @@ export default function RunTargetCombobox({
   }, [combobox, onOpenChange, open])
 
   const openPicker = useCallback((): void => {
-    if (!open) {
+    if (!disabled && !open) {
       setOpen(true)
       onOpenChange?.(true)
     }
-  }, [onOpenChange, open, setOpen])
+  }, [disabled, onOpenChange, open, setOpen])
 
   const selectHost = useCallback(
     (option: RunTargetHostOption): void => {
@@ -157,7 +166,16 @@ export default function RunTargetCombobox({
         setSubmenu(null)
         return
       }
-      if ((event.key === 'Enter' || event.key === 'ArrowRight') && open) {
+      if (
+        event.key === 'ArrowRight' &&
+        open &&
+        (armedRow?.kind === 'recipes' || armedRow?.kind === 'add-host')
+      ) {
+        event.preventDefault()
+        activate(armedRow.key)
+        return
+      }
+      if (event.key === 'Enter' && open) {
         event.preventDefault()
         activate(armedRow?.key ?? null)
         return
@@ -194,17 +212,20 @@ export default function RunTargetCombobox({
     : (selectedHost?.detail ?? '')
 
   return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
+    <Popover open={open && !disabled} onOpenChange={handleOpenChange}>
       <RunTargetField
         fieldName={fieldName}
         errorId={errorId}
         query={query}
         onQueryChange={(value) => {
+          if (disabled) {
+            return
+          }
           setQuery(value)
           openPicker()
           setSubmenu(null)
         }}
-        open={open}
+        open={open && !disabled}
         onOpenRequest={openPicker}
         onToggle={() => handleOpenChange(!open)}
         committed={committed}
@@ -218,6 +239,7 @@ export default function RunTargetCombobox({
         inputRef={inputRef}
         onKeyDown={handleKeyDown}
         truncateMiddle={truncateMiddle}
+        disabled={disabled}
       />
       <PopoverContent
         align="start"
@@ -252,6 +274,11 @@ export default function RunTargetCombobox({
             role="presentation"
             className="max-h-72 min-h-0 flex-1 overflow-y-auto p-1 scrollbar-sleek"
           >
+            {heading ? (
+              <div aria-hidden="true" className="px-2.5 pt-1.5 pb-1 text-xs text-muted-foreground">
+                {heading}
+              </div>
+            ) : null}
             {rows.filter((row) => row.kind !== 'add-host' && row.kind !== 'manage-hosts').length ===
             0 ? (
               <p className="flex h-9 items-center justify-center px-2.5 text-[13px] leading-4 text-muted-foreground">

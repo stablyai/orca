@@ -53,6 +53,7 @@ export type RequestActiveTerminalPaneCloseDetail = {
 
 export type CloseTerminalPaneDetail = {
   tabId: string
+  equalize?: boolean
   /** Who asked, for when the pane is its tab's last and the whole tab closes. */
   lastPaneCloseReason: TerminalTabCloseIntent
   paneRuntimeId?: number
@@ -82,4 +83,6 @@ export type WakeHibernatedAgentsWorktreeDetail = {
   paneKey?: string
   /** Collect provider-session claims from panes consuming/latching wake so generic resume cannot launch those sessions twice. */
   wokenClaimKeys?: Set<string>
+  /** Whole-workspace browsing claims host-deferred panes without retrying paused or capacity-held spawns. */
+  skipDeferredRetry?: boolean
 }

@@ -21,5 +21,11 @@ export const DICTATION_CLEANUP_ERROR_COPY = {
       'sourceControl.textGeneration.errors.agentCannotGenerateDictationCleanup',
       'Agent "{{agent}}" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command.',
       values
+    ),
+  claudeCliCannotRunToolFree: (values: CopyValues) =>
+    translate(
+      'sourceControl.textGeneration.errors.claudeCliCannotRunToolFree',
+      'Claude Code needs an update.',
+      values
     )
 }

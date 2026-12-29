@@ -31,11 +31,10 @@ export function writeNativeChatSessionOptionCache(
   )
 }
 
-export function seedNativeChatAppliedSessionOptions(
-  scopeKey: string,
+export function nativeChatAppliedSessionOptionRecord(
   agent: AgentType,
-  values: Record<string, SessionOptionValue> | null | undefined
-): void {
+  values: Readonly<Record<string, SessionOptionValue>> | null | undefined
+): NativeChatSessionOptionRecord | null {
   const modelId = typeof values?.model === 'string' ? values.model : null
   // A launch naming no model applies only its model-independent options.
   const withoutModel = modelId
@@ -54,7 +53,18 @@ export function seedNativeChatAppliedSessionOptions(
   } else if (Object.keys(modelValues).length > 0) {
     record.valuesWithoutModel = modelValues
   } else {
-    return
+    return null
   }
-  writeNativeChatSessionOptionCache(scopeKey, record)
+  return record
+}
+
+export function seedNativeChatAppliedSessionOptions(
+  scopeKey: string,
+  agent: AgentType,
+  values: Record<string, SessionOptionValue> | null | undefined
+): void {
+  const record = nativeChatAppliedSessionOptionRecord(agent, values)
+  if (record) {
+    writeNativeChatSessionOptionCache(scopeKey, record)
+  }
 }

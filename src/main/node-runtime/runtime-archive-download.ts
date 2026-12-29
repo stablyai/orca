@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto'
 import { open, rm } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { getTarProgram, getZipExtractorCommand } from '../../shared/archives/zip-extractor-command'
+import { writeAll } from '#shared/archives/archive-file-write'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { getTarProgram, getZipExtractorCommand } from '#shared/archives/zip-extractor-command'
 import type { MainHttpClient } from '../network/http-client'
 import { isRetryableDownloadError, type HttpStatusError } from '../network/transient-download-error'
 import type { PinnedRuntimeArchive, PinnedRuntimeExecutable } from './pinned-runtime-materializer'
@@ -73,7 +74,9 @@ export async function downloadVerifiedArchive(
   retryDelaysMs: readonly number[] = RUNTIME_ARCHIVE_RETRY_DELAYS_MS,
   /** Restart from zero on each attempt. */
   onBytes?: (bytes: number) => void,
-  connectTimeoutMs?: number
+  connectTimeoutMs?: number,
+  /** The size the server declared, once each attempt is answered; null when it named none. */
+  onTotalBytes?: (bytes: number | null) => void
 ): Promise<void> {
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -83,7 +86,8 @@ export async function downloadVerifiedArchive(
         fetcher,
         signal,
         onBytes,
-        connectTimeoutMs
+        connectTimeoutMs,
+        onTotalBytes
       )
       return
     } catch (error) {
@@ -108,7 +112,8 @@ async function downloadVerifiedArchiveOnce(
   fetcher: MainHttpClient['fetch'],
   signal?: AbortSignal,
   onBytes?: (bytes: number) => void,
-  connectTimeoutMs?: number
+  connectTimeoutMs?: number,
+  onTotalBytes?: (bytes: number | null) => void
 ): Promise<void> {
   const { label, url } = archive
   const [algorithm, expected] =
@@ -153,6 +158,7 @@ async function downloadVerifiedArchiveOnce(
       await response.body.cancel().catch(() => undefined)
       throw new ReleaseMismatchError(`${label} download exceeded the archive size limit`)
     }
+    onTotalBytes?.(encoding === 'identity' && declaredLength > 0 ? declaredLength : null)
     const handle = await open(destination, 'wx', 0o600).catch(async (error) => {
       await response.body?.cancel().catch(() => undefined)
       throw error
@@ -197,19 +203,5 @@ async function downloadVerifiedArchiveOnce(
     throw downloadError
   } finally {
     clearTimeout(stallTimer)
-  }
-}
-
-export async function writeAll(
-  handle: Awaited<ReturnType<typeof open>>,
-  bytes: Uint8Array
-): Promise<void> {
-  let offset = 0
-  while (offset < bytes.byteLength) {
-    const { bytesWritten } = await handle.write(bytes, offset, bytes.byteLength - offset)
-    if (bytesWritten === 0) {
-      throw new Error('Runtime archive write made no progress')
-    }
-    offset += bytesWritten
   }
 }

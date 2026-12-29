@@ -1,18 +1,18 @@
 import {
   type OrcadMigrationManifest,
   serializeOrcadMigrationValue
-} from '../../../../../shared/orcad-migration/orcad-migration-manifest'
-import { requireOrcadMigrationSshSource } from '../../../../../shared/orcad-migration/orcad-migration-source-kind'
-import { parsePersistedAutomationHostFilter } from '../../../../../shared/automations/ownership/automation-host-filter'
-import { hostStableKey } from '../../../../../shared/automations/ownership/automation-owner-key'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { composeWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import type { OrcadMigrationClientStatePayload } from '../../../../../shared/orcad-migration/orcad-migration-client-state'
-import type { PersistedState } from '../../../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/orcad-migration/orcad-migration-manifest'
+import { requireOrcadMigrationSshSource } from '#shared/orcad-migration/orcad-migration-source-kind'
+import { parsePersistedAutomationHostFilter } from '#shared/automations/ownership/automation-host-filter'
+import { hostStableKey } from '#shared/automations/ownership/automation-owner-key'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { OrcadMigrationClientStatePayload } from '#shared/orcad-migration/orcad-migration-client-state'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   MAX_CLIENT_HOSTED_BROWSER_CLOSE_INTENTS,
   type ClientHostedBrowserCloseIntent
-} from '../../../../../shared/workspace-session/client-hosted-browser-close-intent'
+} from '#shared/workspace-session/client-hosted-browser-close-intent'
 import {
   createOrcadMigrationSourceScope,
   orcadMigrationOwnerMatchesScope,
@@ -122,7 +122,10 @@ function subtractCloseIntents(
     })
     next[destinationEnvironmentId] = destinationEntries
   }
-  state.workspaceSession.clientHostedBrowserCloseIntentsByEnvironment = next
+  state.workspaceSession = {
+    ...state.workspaceSession,
+    clientHostedBrowserCloseIntentsByEnvironment: next
+  }
 }
 
 function rewriteDesktopUiForDestination(

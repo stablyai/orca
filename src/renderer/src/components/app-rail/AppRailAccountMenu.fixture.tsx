@@ -6,6 +6,7 @@ import type { OrcaProfileAuthStatus } from '../../../../shared/orca-profiles/orc
 import { AppRailAccountMenu } from './AppRailAccountMenu'
 import { AppRail } from './AppRail'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 
 const SIGNED_OUT: OrcaProfileAuthStatus = {
@@ -158,7 +159,7 @@ const SettingsPage = React.lazy(() => import('../settings/Settings'))
 
 /** The rail next to the page area, mounting the real Settings page the way the app shell does. */
 function RailWithPage(): React.JSX.Element {
-  const activeView = useAppStore((s) => s.activeView)
+  const activeView = useAppStoreKey('activeView')
   return (
     <div className="flex" style={{ height: 640 }}>
       <div className="flex w-10 shrink-0 flex-col">

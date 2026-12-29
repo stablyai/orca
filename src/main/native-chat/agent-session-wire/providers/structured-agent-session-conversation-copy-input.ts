@@ -1,6 +1,19 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import type { NativeCopyCoverage } from '../../agent-session-journal/context-epochs/journal-history-origin'
+
+export type CopyStructuredAgentSessionConversation = (
+  input: StructuredAgentSessionConversationCopyInput
+) => Promise<
+  AiVaultConversationCopy & {
+    resumeCursor?: string
+    coverage?: NativeCopyCoverage
+    /** The source's live scheduled tasks were left out of the copy. */
+    sourceKeepsSchedules?: true
+  }
+>
 
 export type StructuredAgentSessionConversationCopyInput = {
   record?: AgentSessionRecord
@@ -15,6 +28,8 @@ export type StructuredAgentSessionConversationCopyInput = {
   title?: string
   signal?: AbortSignal
   identity: AgentSessionJournalIdentity
+  /** Destination chat session ID when forking into a new Orca chat; absent for CLI copies. */
+  targetSessionId?: string
   providerSessionId: string
   accountHome: AgentSessionAccountHome
 }

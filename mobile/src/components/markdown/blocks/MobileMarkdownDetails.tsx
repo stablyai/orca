@@ -30,10 +30,10 @@ export function MobileMarkdownDetails({
         accessibilityRole="button"
         accessibilityState={{ expanded }}
       >
+        <Text style={[summaryStyle, styles.detailsSummaryText]}>{summary}</Text>
         <DisclosureChevron expanded={expanded} collapsedDeg={0} expandedDeg={90}>
           <ChevronRight size={14} color={colors.textSecondary} strokeWidth={2.2} />
         </DisclosureChevron>
-        <Text style={[summaryStyle, styles.detailsSummaryText]}>{summary}</Text>
       </Pressable>
       {expanded ? <View style={styles.detailsBody}>{children}</View> : null}
     </View>

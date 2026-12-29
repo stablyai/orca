@@ -30,8 +30,6 @@ function AgentLists({ short = false }: { short?: boolean }): React.JSX.Element {
     defaultEnv: {},
     isDetected: agent === moving ? false : detected,
     isEnabled: agent === moving ? firstEnabled : true,
-    defaultMark: null,
-    isSavedDefault: false,
     cmdOverride: agent === moving ? command : undefined,
     argsOverride: '',
     envOverride: {},
@@ -53,7 +51,6 @@ function AgentLists({ short = false }: { short?: boolean }): React.JSX.Element {
             onSelect: () => {}
           }
         : undefined,
-    onSetDefault: () => {},
     onSetEnabled: () => {},
     onSaveOverride: async (value: string) => {
       if (deferSave) {

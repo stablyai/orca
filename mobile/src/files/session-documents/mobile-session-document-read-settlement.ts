@@ -1,4 +1,4 @@
-import type { MobileFileMedia } from '../media/mobile-file-media'
+import { mobileFileMediaIdentityKey, type MobileFileMedia } from '../media/mobile-file-media'
 import type { MobileDiffLine } from '../../source-control/review/diff-state/mobile-diff-lines'
 import type { FileDocState, MarkdownDocState, ReadyFileDocState } from './session-document-state'
 
@@ -57,6 +57,22 @@ export function commitDocumentRead<Doc extends { status: string }>(
   const next = new Map(prev)
   next.set(tabId, settled)
   return next
+}
+
+export function dropClosedDocuments<Doc extends FileDocState | MarkdownDocState>(
+  prev: Map<string, Doc>,
+  tabs: ReadonlyMap<string, { type: string }>,
+  type: 'file' | 'markdown'
+): Map<string, Doc> {
+  let next: Map<string, Doc> | undefined
+  for (const [id, doc] of prev) {
+    if (tabs.get(id)?.type === type || ('isDirty' in doc && (doc.isDirty || doc.saving))) {
+      continue
+    }
+    next ??= new Map(prev)
+    next.delete(id)
+  }
+  return next ?? prev
 }
 
 /** Edits and saves made during a reread win; unchanged content and metadata keep the view. */
@@ -164,11 +180,7 @@ function readyFileDocsMatch(current: ReadyFileDocState, next: FileDocState): boo
 }
 
 function sameMedia(current: MobileFileMedia, next: MobileFileMedia): boolean {
-  return (
-    current.worktreeId === next.worktreeId &&
-    current.relativePath === next.relativePath &&
-    current.mimeType === next.mimeType
-  )
+  return mobileFileMediaIdentityKey(current) === mobileFileMediaIdentityKey(next)
 }
 
 function sameDiffLines(

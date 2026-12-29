@@ -1,4 +1,7 @@
 import { useNavigation } from 'expo-router'
+import { replaceBotRequest } from '../session-pane-intent'
+import { useContext } from 'react'
+import { WorkspacePeerContext } from '../../navigation/workspace-peer-route'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { HOST_SESSION_ROUTE } from '../../navigation/host-stack-navigation'
 import { stringifyRouteHref } from '../../navigation/route-href'
@@ -12,17 +15,18 @@ export type LaunchedAgentOpens = Readonly<{
   paneKey: string | null
 }>
 
-type StackEntry = Readonly<{ name: string; params?: object }>
+type StackEntry = Readonly<{ key?: string; name: string; params?: object }>
 
 // Raw ids, as the host names them and as a stack entry's params hold them: Expo's parser decodes each path segment once, so they are compared as-is and never decoded again.
 type SessionIdentity = Readonly<{
   hostId: string
   worktreeId: string
   executionHost: ExecutionHostId | undefined
+  expectedPeerFingerprint?: string
 }>
 
 export type LaunchedAgentOpenPlan =
-  | { kind: 'set-params' }
+  | { kind: 'set-params'; params: Readonly<Record<string, string>> }
   | { kind: 'dismiss-to'; href: string }
   | { kind: 'shell'; href: string }
   | { kind: 'push'; href: string }
@@ -30,7 +34,7 @@ export type LaunchedAgentOpenPlan =
 
 const SESSION_PATHNAME = '/h/[hostId]/session/[worktreeId]'
 
-function stringParams(entry: StackEntry): Record<string, string> {
+export function stringParams(entry: StackEntry): Record<string, string> {
   return Object.fromEntries(
     Object.entries(entry.params ?? {}).filter(
       (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== ''
@@ -38,12 +42,13 @@ function stringParams(entry: StackEntry): Record<string, string> {
   )
 }
 
-function showsSession(entry: StackEntry, session: SessionIdentity): boolean {
+export function showsSession(entry: StackEntry, session: SessionIdentity): boolean {
   const params = stringParams(entry)
   return (
     params.hostId === session.hostId &&
     params.worktreeId === session.worktreeId &&
-    (params.executionHost ?? '') === (session.executionHost ?? '')
+    (params.executionHost ?? '') === (session.executionHost ?? '') &&
+    (params.expectedPeerFingerprint ?? '') === (session.expectedPeerFingerprint ?? '')
   )
 }
 
@@ -65,13 +70,15 @@ export function planLaunchedAgentOpen(args: {
   )
   const entry = stack[nearest]
   if (entry && showsSession(entry, session)) {
+    const params = stringParams(entry)
+    const next = replaceBotRequest(params.expectedBotRuntimeId, { paneKey })
     return nearest === current
-      ? { kind: 'set-params' }
+      ? { kind: 'set-params', params: next }
       : {
           kind: 'dismiss-to',
           href: stringifyRouteHref({
             pathname: SESSION_PATHNAME,
-            params: { ...stringParams(entry), paneKey }
+            params: { ...params, ...next }
           })
         }
   }
@@ -90,20 +97,30 @@ export function planLaunchedAgentOpen(args: {
   return { kind: shellReturns ? 'shell' : 'push', href }
 }
 
-type StackNavigation = {
-  getState: () => { index?: number; routeNames?: readonly string[]; routes: readonly StackEntry[] }
+export type StackNavigation = {
+  getState: () => {
+    key?: string
+    index?: number
+    routeNames?: readonly string[]
+    routes: readonly StackEntry[]
+  }
   getParent: () => StackNavigation | undefined
 }
 
 // The host stack is the navigator that declares the session screen; a nested navigator's state would hide it.
-function hostStackOf(navigation: StackNavigation | undefined): {
+export function hostStackOf(navigation: StackNavigation | undefined): {
+  key?: string
   stack: readonly StackEntry[]
   current: number
 } {
   for (let level = navigation; level; level = level.getParent()) {
     const state = level.getState()
     if (state.routeNames?.includes(HOST_SESSION_ROUTE)) {
-      return { stack: state.routes, current: state.index ?? state.routes.length - 1 }
+      return {
+        key: state.key,
+        stack: state.routes,
+        current: state.index ?? state.routes.length - 1
+      }
     }
   }
   return { stack: [], current: -1 }
@@ -115,6 +132,7 @@ function useLaunchedAgentPlanner() {
   const router = useWorkspaceRouteHandoff()
   const shell = useShellSessionHandoff()
   const executionHost = useWorkspaceExecutionHost()
+  const peer = useContext(WorkspacePeerContext)
   const plan = (opens: LaunchedAgentOpens, paneKey: string): LaunchedAgentOpenPlan => {
     const host = hostStackOf(navigation)
     // This screen's own entry holds the raw host id; useLocalSearchParams would decode it a second time.
@@ -124,15 +142,20 @@ function useLaunchedAgentPlanner() {
       ? { kind: 'none' }
       : planLaunchedAgentOpen({
           ...host,
-          session: { hostId, worktreeId: opens.worktreeId, executionHost },
+          session: {
+            hostId,
+            worktreeId: opens.worktreeId,
+            executionHost,
+            expectedPeerFingerprint: peer?.expectedPeerFingerprint
+          },
           paneKey,
           shellReturns: shell && shell.returns()
         })
   }
-  const run = (step: LaunchedAgentOpenPlan, paneKey: string) => {
+  const run = (step: LaunchedAgentOpenPlan) => {
     switch (step.kind) {
       case 'set-params':
-        return router.setParams({ paneKey })
+        return router.setParams(step.params)
       case 'dismiss-to':
         return router.dismissTo(step.href)
       case 'shell':
@@ -153,7 +176,7 @@ export function useLaunchedAgentOpener(opens: LaunchedAgentOpens | null): (() =>
   if (!opens || !paneKey || plan(opens, paneKey).kind === 'none') {
     return null
   }
-  return () => run(plan(opens, paneKey), paneKey)
+  return () => run(plan(opens, paneKey))
 }
 
 /** Opens a pane known only after a launch returns; false when there is no pane or no clean way to it. */
@@ -165,7 +188,7 @@ export function useOpenLaunchedAgent(): (opens: LaunchedAgentOpens) => boolean {
     if (!paneKey || !step || step.kind === 'none') {
       return false
     }
-    run(step, paneKey)
+    run(step)
     return true
   }
 }

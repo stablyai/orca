@@ -50,6 +50,15 @@ function webRuntimeAuthFailureMessage(reason: WebRuntimeAuthFailureReason): stri
   }
 }
 
+/** A plain Error, since some views show String(error), which prints a subclass's name. */
+export function createWebRuntimeTransportError(
+  code: 'remote_runtime_unavailable' | 'runtime_timeout',
+  message: string,
+  data?: { requestSent: false }
+): Error {
+  return Object.assign(new Error(message), { code, ...(data ? { data } : {}) })
+}
+
 export function isWebRuntimeUnauthorizedError(
   error: unknown
 ): error is Error & { code: 'unauthorized' } {

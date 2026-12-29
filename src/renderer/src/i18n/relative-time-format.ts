@@ -1,20 +1,35 @@
+import { relativeWordFitsCalendar } from '#shared/time-format/relative-word-calendar-fit'
 import { getIntlLocale } from './i18n'
 
 // Relative-time words follow the UI language; resolve plugin tags through getIntlLocale and cache per locale for live switches.
-let cached: { locale: string; formatter: Intl.RelativeTimeFormat } | null = null
+const cached = new Map<'auto' | 'always', { locale: string; formatter: Intl.RelativeTimeFormat }>()
 
 export function getUiRelativeTimeFormatter(
-  intlLocale: string = getIntlLocale()
+  intlLocale: string = getIntlLocale(),
+  numeric: 'auto' | 'always' = 'auto'
 ): Intl.RelativeTimeFormat {
   const locale = intlLocale
-  if (!cached || cached.locale !== locale) {
-    cached = { locale, formatter: new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }) }
+  let entry = cached.get(numeric)
+  if (entry?.locale !== locale) {
+    entry = { locale, formatter: new Intl.RelativeTimeFormat(locale, { numeric }) }
+    cached.set(numeric, entry)
   }
-  return cached.formatter
+  return entry.formatter
 }
 
-export function formatUiRelativeTime(diffMs: number, intlLocale?: string): string {
+// Rolls days up into months and years so an old date reads "3 months ago", not "95 days ago".
+// `now` is the time `diffMs` was measured from; pass it when that isn't the current time.
+export function formatUiRelativeTime(
+  diffMs: number,
+  intlLocale?: string,
+  now: number = Date.now()
+): string {
   const formatter = getUiRelativeTimeFormatter(intlLocale)
+  // "yesterday" and "last month" only when the calendar agrees, else "1 day ago" and "1 month ago".
+  const formatDate = (value: number, unit: 'day' | 'month' | 'year'): string =>
+    relativeWordFitsCalendar(now + diffMs, now, value, unit)
+      ? formatter.format(value, unit)
+      : getUiRelativeTimeFormatter(intlLocale, 'always').format(value, unit)
   const diffMinutes = Math.round(diffMs / 60_000)
   if (Math.abs(diffMinutes) < 60) {
     return formatter.format(diffMinutes, 'minute')
@@ -23,20 +38,15 @@ export function formatUiRelativeTime(diffMs: number, intlLocale?: string): strin
   if (Math.abs(diffHours) < 24) {
     return formatter.format(diffHours, 'hour')
   }
-  return formatter.format(Math.round(diffHours / 24), 'day')
-}
-
-// Like formatUiRelativeTime, but rolls days up into months and years ("3 months ago").
-export function formatUiCoarseRelativeTime(diffMs: number, intlLocale?: string): string {
-  const diffDays = diffMs / 86_400_000
+  const diffDays = Math.round(diffHours / 24)
   if (Math.abs(diffDays) < 30) {
-    return formatUiRelativeTime(diffMs, intlLocale)
+    return formatDate(diffDays, 'day')
   }
-  const formatter = getUiRelativeTimeFormatter(intlLocale)
-  if (Math.abs(diffDays) < 365) {
-    return formatter.format(Math.round(diffDays / 30), 'month')
+  const diffMonths = Math.round(diffDays / 30)
+  if (Math.abs(diffMonths) < 12) {
+    return formatDate(diffMonths, 'month')
   }
-  return formatter.format(Math.round(diffDays / 365), 'year')
+  return formatDate(Math.round(diffDays / 365), 'year')
 }
 
 export function formatUiRelativeTimeFromDate(
@@ -86,4 +96,20 @@ export function formatUiNarrowDuration(
     narrowDurationCache.set(key, formatter)
   }
   return formatter.format(value)
+}
+
+// Compact duration rolled up to the largest whole unit ("30s", "2m", "1h", "1d").
+export function formatUiNarrowDurationFromSeconds(seconds: number, intlLocale?: string): string {
+  if (seconds < 60) {
+    return formatUiNarrowDuration(seconds, 'second', intlLocale)
+  }
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) {
+    return formatUiNarrowDuration(minutes, 'minute', intlLocale)
+  }
+  const hours = Math.round(seconds / 3600)
+  if (hours < 24) {
+    return formatUiNarrowDuration(hours, 'hour', intlLocale)
+  }
+  return formatUiNarrowDuration(Math.round(seconds / 86400), 'day', intlLocale)
 }

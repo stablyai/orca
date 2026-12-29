@@ -1,10 +1,12 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
-import { PixelRatio } from 'react-native'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { BrowserScreencastFrameMetadata } from './browser-screencast-protocol'
-import { buildMobileBrowserScreencastRequest } from './browser-screencast-request'
 import type { MobileBrowserViewMode } from './browser-screencast-request-parameters'
+import {
+  useSettledBrowserScreencastRequest,
+  type SettledBrowserViewport
+} from './use-settled-browser-screencast-request'
 import {
   MAX_ZOOM,
   MIN_ZOOM,
@@ -26,9 +28,12 @@ import {
   type ScreencastEvent
 } from './mobile-browser-stream-events'
 import { createBrowserFramePacer } from './browser-frame-pacer'
+import { createBrowserScreencastAckScheduler } from './browser-screencast-ack-scheduler'
 import { useMobileBrowserRequest } from '../page-interaction/use-mobile-browser-request'
+import { notePositionedWheelSupport } from '../page-interaction/use-mobile-browser-wheel-queue'
 
 type MobileBrowserStreamArgs = {
+  addressFocusedRef: { current: boolean }
   binaryScreencastGranted: boolean
   browserViewMode: MobileBrowserViewMode
   busyRef: { current: boolean }
@@ -42,6 +47,7 @@ type MobileBrowserStreamArgs = {
   lastStreamCacheKeyRef: { current: string | null }
   lastZoomResetUrlRef: { current: string }
   layout: BrowserTouchLayout | null
+  settledViewport: SettledBrowserViewport
   resetBrowserZoomState: () => void
   screencastSupported: boolean | null
   setAddressValue: Dispatch<SetStateAction<string>>
@@ -63,6 +69,7 @@ type MobileBrowserStreamArgs = {
 
 export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
   const {
+    addressFocusedRef,
     binaryScreencastGranted,
     browserViewMode,
     busyRef,
@@ -75,6 +82,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     lastStreamCacheKeyRef,
     lastZoomResetUrlRef,
     layout,
+    settledViewport,
     resetBrowserZoomState,
     screencastSupported,
     setAddressValue,
@@ -124,10 +132,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     })
   )
 
-  const streamRequest = useMemo(
-    () => buildMobileBrowserScreencastRequest(layout, PixelRatio.get(), browserViewMode),
-    [browserViewMode, layout]
-  )
+  const streamRequest = useSettledBrowserScreencastRequest(settledViewport, browserViewMode)
 
   const frameGeometry = useMemo(
     () => computeBrowserFrameGeometry(layout, frameMetadata),
@@ -220,16 +225,22 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
       }
     }
     const worktree = `id:${worktreeId}`
-    // Set once `ready` echoes frameAck; hosts that strip the opt-in never get an ack.
-    let ackSubscriptionId: string | null = null
+    const ackScheduler = createBrowserScreencastAckScheduler({
+      client,
+      worktree,
+      isCurrent: () => streamGenerationRef.current === generation
+    })
     const unsubscribe = client.subscribe(
       'browser.screencast',
       {
         worktree,
         page: tab.browserPageId,
         ...streamRequest,
+        ...(streamRequest.mobile ? { fitMobileViewport: true } : {}),
         frameAck: 1,
+        positionedWheel: 1,
         ...(pagePromptsSupported ? { pagePrompts: 1 } : {}),
+        clipboardWrites: 1,
         downloads: 1
       },
       (payload) => {
@@ -238,12 +249,16 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
         }
         const ready = readScreencastReady(payload)
         if (ready) {
-          ackSubscriptionId = ready.frameAck === true ? ready.subscriptionId : null
+          ackScheduler.setSubscriptionId(ready.frameAck === true ? ready.subscriptionId : null)
+          if (ready.positionedWheel) {
+            notePositionedWheelSupport(client)
+          }
         }
         if (handlePageEvent(payload)) {
           return
         }
         handleBrowserScreencastEvent({
+          addressFocusedRef,
           busyRef,
           clearStartupTimer,
           event: payload as ScreencastEvent,
@@ -265,24 +280,17 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
             timedOut = false
             setStreamStopped(null)
           }
-          if (ackSubscriptionId) {
-            // Cumulative, so a frame the shell dropped is covered by the next one's ack.
-            void client
-              .sendRequest('browser.screencast.ack', {
-                worktree,
-                subscriptionId: ackSubscriptionId,
-                seq: frame.seq
-              })
-              .catch(() => {})
-          }
           if (cacheKey) {
-            framePacer.push(frame, cacheKey)
+            framePacer.push(frame, cacheKey, ackScheduler.ack)
+          } else {
+            ackScheduler.ack(frame.seq)
           }
         }
       }
     )
     return () => {
       clearStartupTimer()
+      ackScheduler.dispose()
       framePacer.reset()
       unsubscribe()
     }
@@ -303,8 +311,8 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     worktreeId
   ])
 
-  // Why: only mounts the layers; the pacer re-points them natively, which a re-render must not undo.
-  const renderedFrameSource = frameUri ? { uri: frameUri } : null
+  // Why: only mounts the layers; memoized so parent re-renders never hand Image a fresh source object pointing at frame #0.
+  const renderedFrameSource = useMemo(() => (frameUri ? { uri: frameUri } : null), [frameUri])
 
   return {
     frameGeometry,

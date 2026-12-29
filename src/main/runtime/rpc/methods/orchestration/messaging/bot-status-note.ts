@@ -3,19 +3,19 @@
 import {
   BOT_ITEM_OPEN_STATUSES,
   isOpenBotItemStatus
-} from '../../../../../../shared/bots/bot-items'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
+} from '../../../../../../shared/bots/items/bot-items'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import type { OrchestrationPartyIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
-import { botRequestRefusal, botNotFound } from '../../../../../bots/bot-request-policy'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
+import { botRequestRefusal, botNotFound } from '../../../../../bots/requests/bot-request-policy'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotItemRecord } from '../../../../../bots/bot-items-schema'
-import type { BotItemsRemote } from '../../../../../bots/bot-items-ops'
+import type { BotItemRecord } from '../../../../../bots/items/bot-items-schema'
+import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RpcContext } from '../../../core'
 import { assertNoWaitingAsk, itemUidOfRequest } from './bot-status-waiting-ask'
-import { resolveItem } from '../../bots-items-write-support'
+import { resolveItem } from '../../bots/items/write-support'
 import {
   creatorSession,
   refuse,
@@ -37,7 +37,7 @@ type StatusMail = { subject: string; body?: string; item?: string; images?: read
 const CANDIDATES_SHOWN = 6
 
 const STATUS_FILES_REFUSAL =
-  'A status is recorded on an item, which takes no files this way. Nothing was sent. Attach them with `orca bot item comment <n> --text "..." --file <path>`.'
+  "A status is recorded on an item, which takes no files this way. Nothing was sent. Attach them with `orca bot item comment <n> --text '...' --file <path>`."
 
 /** Whether a bot's own status send (not an item comment, paired mail or a group room's) is recorded
  *  instead of sent. */
@@ -65,10 +65,11 @@ export async function recordedStatusSender(
     return null
   }
   // Which chat is a bot's is read from the session host, so it is up before the sender is placed.
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   const sessionId =
-    creatorSession(runtime.getOrchestrationDb(), sender).sessionId ?? callerSessionId
-  const bot = sessionId ? botOfSession(runtime.bots, sessionId) : null
+    creatorSession(runtime.parts.orchestration.getOrchestrationDb(), sender).sessionId ??
+    callerSessionId
+  const bot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
   return bot && isRecordedStatus(mail, sessionId) ? bot : null
 }
 
@@ -94,34 +95,43 @@ export async function statusNoteInstead(
   },
   acting: ActingSender,
   receiving: ReceivingBot
-): Promise<{ receipt: unknown; nudge: () => void } | null> {
+): Promise<{ receipt: BotStatusNoteReceipt; nudge: () => void } | null> {
   const { runtime } = context
   const { bot, sessionId } = acting
   if (!bot || !sessionId || !isRecordedStatus(mail, sessionId)) {
     return null
   }
-  const target = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
+  const target = runtime.parts.bots.records.list().find((entry) => entry.id === receiving.bot.id)
   const refusal = target
     ? botRequestRefusal({
-        enabled: runtime.bots.enabled(),
+        enabled: runtime.parts.bots.records.enabled(),
         target,
         senderBotId: bot.id,
         toOtherChat: toOtherChat(receiving, sessionId),
         type: 'status',
         fromWorker: acting.worker !== undefined
       })
-    : botNotFound(receiving.bot.name, runtime.bots.list())
+    : botNotFound(receiving.bot.name, runtime.parts.bots.records.list())
   if (refusal || !target) {
-    return refuse(refusal ?? botNotFound(receiving.bot.name, runtime.bots.list()))
+    return refuse(refusal ?? botNotFound(receiving.bot.name, runtime.parts.bots.records.list()))
   }
-  // Cross-bot only: a bot's own chats ask each other all day, and a relay between them is a handoff.
-  if (target.id !== bot.id) {
+  const sameBot = target.id === bot.id
+  const askerSessionId = sameBot ? (receiving.chat ?? target.chatSessionId) : null
+  // Only the creator can reply to an ask (reply-follow-up), so asks hold its status, never its worker's.
+  if (!acting.worker && (!sameBot || askerSessionId)) {
     const store = runtime.botItems.store()
     const named = mail.params.item
       ? await resolveItem(store, mail.params.item).catch(() => null)
       : null
-    const asker = { id: target.id, name: target.name }
-    await assertNoWaitingAsk(runtime.getOrchestrationDb(), store, asker, bot.id, sessionId, named)
+    const asker = { id: target.id, name: target.name, sessionId: askerSessionId }
+    await assertNoWaitingAsk(
+      runtime.parts.orchestration.getOrchestrationDb(),
+      store,
+      asker,
+      bot.id,
+      sessionId,
+      named
+    )
   }
   const receipt = await recordBotStatusNote(runtime, { ...acting, bot, sessionId }, target, {
     ...mail.params,
@@ -144,7 +154,8 @@ async function recordBotStatusNote(
   const item = await statusItem(runtime, store, acting, mail.item)
   const text = `Status from ${acting.bot.name} for ${target.name}: ${mail.subject}${mail.body?.trim() ? `\n\n${mail.body}` : ''}`
   await store.orcaComment(item.uid, text, 'bot-status')
-  const owner = runtime.bots.list().find((bot) => bot.id === item.ownerBotId)?.name ?? 'its bot'
+  const owner =
+    runtime.parts.bots.records.list().find((bot) => bot.id === item.ownerBotId)?.name ?? 'its bot'
   const n = item.number
   // The bot's own other chat is the reader there, not the bot by name.
   const reader = target.id === acting.bot.id ? 'your other chat' : target.name
@@ -226,7 +237,7 @@ function pickOne(open: OpenItems): BotItemRecord {
   if (items.length === 0) {
     throw new OrchestrationError(
       'invalid_argument',
-      "No open item to record this status on, so nothing was sent. If the other bot needs to act, use --type question or --type handoff; if it is waiting on your answer, reply to its message with `orca orchestration reply --id <msg>`; otherwise there is nothing to send, so tell your owner that, and don't make an item to hold it or offer to send it as a message."
+      "No open item to record this status on, so nothing was sent. If the other bot needs to act, use --type question or --type handoff; if it is waiting on your answer, reply to its message with `orca orchestration reply --id <msg>`; to record status on your own item, pass --item <n> or run `orca bot item comment <n> --text '...'`; otherwise there is nothing to send, so tell your owner that, and don't make an item to hold it or offer to send it as a message."
     )
   }
   throw new OrchestrationError(
