@@ -32,7 +32,8 @@ import { pluginWorkspaceRuntimeHost } from './plugin-wsl-host-workspace-id'
 
 const api = PLUGIN_HOST_API
 const DEFAULT_READ_LINES = 200
-const CREATED_WSL_WORKSPACE_LIST_TIMEOUT_MS = 2_000
+export const CREATED_WSL_WORKSPACE_LIST_TIMEOUT_MS = 2_000
+const OPENED_WSL_WORKSPACE_LIST_TIMEOUT_MS = 5_000
 
 // The parts of each runtime answer a host method reads; anything else is dropped.
 const folderUpdateAnswer = lazyZodSchema(() =>
@@ -89,17 +90,13 @@ async function runningWslHosts({ wslHosts }: PluginHostServices) {
 export async function openPluginWslHostWorkspace(
   ctx: PluginHostMethodContext,
   workspaceId: string,
-  waitUntilListed = false
+  waitUntilListedMs = 0
 ): Promise<void> {
   const wslHosts = await runningWslHosts(ctx.services)
   ctx.scope.assertActive()
   const actions = renderer(ctx.services)
-  if (waitUntilListed) {
-    await actions.waitForWslHostWorkspace(
-      workspaceId,
-      wslHosts,
-      CREATED_WSL_WORKSPACE_LIST_TIMEOUT_MS
-    )
+  if (waitUntilListedMs > 0) {
+    await actions.waitForWslHostWorkspace(workspaceId, wslHosts, waitUntilListedMs)
     // Approval may have been revoked while this window learned about the new workspace.
     ctx.scope.assertActive()
   }
@@ -164,7 +161,7 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     const hostWorkspaceId = await wslHostWorkspaceId(ctx, workspaceId)
     if (hostWorkspaceId) {
       // The runtime lists none of a WSL host's workspaces; Orca's window shows them.
-      await openPluginWslHostWorkspace(ctx, hostWorkspaceId)
+      await openPluginWslHostWorkspace(ctx, hostWorkspaceId, OPENED_WSL_WORKSPACE_LIST_TIMEOUT_MS)
       return { opened: true as const }
     }
     const scope = parseWorkspaceKey(workspaceId)

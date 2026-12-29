@@ -327,6 +327,10 @@ it('creates, lists and opens one WSL workspace by its canonical instance identit
       audit: input.audit
     })
   ).resolves.toEqual({ ok: true, value: { opened: true } })
+  expect(waited).toEqual([
+    'identity:wt2:runtime%3Awsl%253Aorca-lab:instance-1',
+    'identity:wt2:runtime%3Awsl%253Aorca-lab:instance-1'
+  ])
   expect(opened).toEqual([
     'identity:wt2:runtime%3Awsl%253Aorca-lab:instance-1',
     'identity:wt2:runtime%3Awsl%253Aorca-lab:instance-1'

@@ -41,7 +41,9 @@ async function ask(body: PluginViewRequestBody): Promise<void> {
   })
   if (!reply.ok) {
     const unavailable =
-      reply.code === PLUGIN_VIEW_NO_WORKSPACE_CODE || reply.code === 'action_unavailable'
+      reply.code === PLUGIN_VIEW_NO_WORKSPACE_CODE ||
+      reply.code === 'workspace_not_found' ||
+      reply.code === 'action_unavailable'
     throw new PluginHostCallError(unavailable ? 'unavailable' : 'action_failed', reply.message)
   }
 }

@@ -27,7 +27,10 @@ import {
   resolvePluginRuntimeProject,
   type PluginRuntimeProjectTarget
 } from './plugin-host-runtime-project-create'
-import { openPluginWslHostWorkspace } from './plugin-host-workspace-method-bindings'
+import {
+  CREATED_WSL_WORKSPACE_LIST_TIMEOUT_MS,
+  openPluginWslHostWorkspace
+} from './plugin-host-workspace-method-bindings'
 
 const api = PLUGIN_HOST_API
 
@@ -212,19 +215,21 @@ async function showCreatedWslWorkspace(
   if (!open || !('environmentId' in project) || !isWslOrcadEnvironmentId(project.environmentId)) {
     return
   }
-  await openPluginWslHostWorkspace(ctx, workspaceId, true).catch((error: unknown) => {
-    const known = error instanceof PluginHostCallError
-    const message = known
-      ? error.message.replace(/\.\s*$/, '')
-      : 'Orca could not show the workspace'
-    throw new PluginHostCallError(
-      known ? error.code : 'action_failed',
-      `${message}; the workspace was created: ${workspaceId}`,
-      known ? error.retryAfterMs : undefined,
-      known ? error.detail : undefined,
-      { cause: error }
-    )
-  })
+  await openPluginWslHostWorkspace(ctx, workspaceId, CREATED_WSL_WORKSPACE_LIST_TIMEOUT_MS).catch(
+    (error: unknown) => {
+      const known = error instanceof PluginHostCallError
+      const message = known
+        ? error.message.replace(/\.\s*$/, '')
+        : 'Orca could not show the workspace'
+      throw new PluginHostCallError(
+        known ? error.code : 'action_failed',
+        `${message}; the workspace was created: ${workspaceId}`,
+        known ? error.retryAfterMs : undefined,
+        known ? error.detail : undefined,
+        { cause: error }
+      )
+    }
+  )
 }
 
 /** Whether a worktree is the one a create named `name` makes: it shows that name, or its folder
