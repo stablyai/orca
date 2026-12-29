@@ -218,6 +218,8 @@ async function captureOnce(
     }
     const keptIndex =
       captureIndex !== undefined &&
+      // Without commits, an index is only worth keeping once a capture ran out of time.
+      (headExists || options.indexOnly || previousTree !== undefined) &&
       (await link(tempIndexPath, keptIndexPath).then(
         () => true,
         () => false
