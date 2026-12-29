@@ -50,7 +50,8 @@ export function WorkspaceTabDragLayer({
         <div className="contents">
           {/* Unmount DragOverlay on drop to skip dnd-kit's extra animation commits. */}
           {dragSplit.activeDrag ? (
-            <DragOverlay dropAnimation={null}>
+            // The place under the pointer is hit-tested; the wrapper must not be what is hit.
+            <DragOverlay className="pointer-events-none" dropAnimation={null}>
               <TabDragPreview nodeRef={dragSplit.setTabPreviewNode} drag={dragSplit.activeDrag} />
             </DragOverlay>
           ) : null}
