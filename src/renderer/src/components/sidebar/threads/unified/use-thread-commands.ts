@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo } from 'react'
 import { toast } from 'sonner'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { terminalTreeHasLeaf } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
@@ -81,32 +81,21 @@ function watchReopen(closing?: SavedThread) {
 export function useThreadCommands(owner: Owner) {
   const t = useTranslate()
   const { profile } = owner
-  const latest = useRef<Owner | null>(null)
-  useLayoutEffect(() => {
-    latest.current = owner
-    return () => {
-      latest.current = null
-    }
-  }, [owner])
-  return useMemo(() => {
-    const current = () => {
-      const value = latest.current
-      return value &&
-        value.profile === profile &&
-        value.history.ready &&
-        useAppStore.getState().activeOrcaProfileId === profile
-        ? value
-        : null
-    }
-    return threadCommands(current, profile, t)
-  }, [profile, t])
+  const commands = useMemo(() => threadCommands(profile, t), [profile, t])
+  useLayoutEffect(() => commands.attach(owner), [commands, owner])
+  return commands.actions
 }
 
-function threadCommands(
-  current: () => Owner | null,
-  profile: Owner['profile'],
-  t: Translate
-): UnifiedThreadActions {
+function threadCommands(profile: Owner['profile'], t: Translate) {
+  let latest: Owner | null = null
+  function attach(owner: Owner) {
+    latest = owner
+    return () => {
+      latest = null
+    }
+  }
+  const current = () =>
+    latest?.history.ready && useAppStore.getState().activeOrcaProfileId === profile ? latest : null
   const pending = new Map<string, PendingArchive>()
   const failed = () => {
     toast.error(t('threads.doneError', 'Could not save the thread status.'))
@@ -244,7 +233,7 @@ function threadCommands(
       pending.delete(record.key)
     }
   }
-  return {
+  const actions: UnifiedThreadActions = {
     open(thread) {
       const owner = current()
       const row = owner?.history.records.get(thread.paneKey)
@@ -259,4 +248,5 @@ function threadCommands(
     archive: (paneKey, options) => void archive(paneKey, options),
     undo: (choice, before, reopen) => void undo(choice, before, reopen)
   }
+  return { actions, attach }
 }

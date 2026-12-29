@@ -43,9 +43,10 @@ export function useThreadHistory(
   keepOpenThreads = false,
   directHosts?: DirectHosts
 ) {
-  const { profile, persistent, history, setHistory, ready, writer } = useProfileHistory()
+  const state = useProfileHistory()
+  const { profile, persistent, history, setHistory, ready, writer } = state
+  const { saving, replace, choose } = useHistoryWrites(state)
   const { active, excluded, workers } = useActiveThreadRecords(live, workerThreads, keepOpenThreads)
-  const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
   const base = history.profile === profile ? history.rows : empty
   const recent = history.profile === profile ? (history.live ?? empty) : empty
   const retry = useSyncExternalStore(
@@ -324,6 +325,89 @@ export function useThreadHistory(
     })
     void writer?.write(updates, removed)
   }, [opened, closed, departing, migrated, profile, writer, ready, setHistory])
+  async function setDone(paneKey: string, done: boolean) {
+    const record = records.get(paneKey)
+    if (record && !saving.has(record.key)) {
+      return choose(record, done)
+    }
+    return undefined
+  }
+  function currentChoice(choice: SavedThread, before: SavedThread) {
+    // An in-memory write can resolve before React has published the new snapshot.
+    const open = opened.records.get(choice.boundPane ?? choice.pane)
+    if (open === before || closed.records.get(`history:${choice.key}`) === before) {
+      return choice
+    }
+    // Folding the sidebar can remove a live terminal from both lists while Undo is visible.
+    const other = directHosts && otherRouteKey(choice, directHosts)
+    if (open && matchesDoneChoice(open, choice, other)) {
+      return open
+    }
+    for (const key of [choice.key, other]) {
+      if (!key) {
+        continue
+      }
+      const row =
+        open?.key === key
+          ? open
+          : (closed.records.get(`history:${key}`) ?? recent.get(key) ?? migrated.rows.get(key))
+      if (row) {
+        return matchesDoneChoice(row, choice, other) ? row : undefined
+      }
+    }
+    if (!choice.tabOnly && !choice.chat && !choice.provider) {
+      // A provisional pane may have both acquired its provider ID and closed since Done.
+      for (const row of combinedRows(history).values()) {
+        if (matchesDoneChoice(row, choice, other)) {
+          return row
+        }
+      }
+    }
+    return undefined
+  }
+  async function undoDone(choice: SavedThread, before: SavedThread) {
+    const row = currentChoice(choice, before)
+    return row && choose(row, false)
+  }
+  function reopened(row: SavedThread) {
+    if (row.chat) {
+      return !!findChatTab(row, store.structuredTabs)
+    }
+    const other = directHosts && otherRouteKey(row, directHosts)
+    for (const active of opened.records.values()) {
+      if (active.pane !== row.pane && (active.key === row.key || active.key === other)) {
+        return true
+      }
+    }
+    return false
+  }
+  return {
+    workers,
+    openRecords: opened.records,
+    listed: opened.listed,
+    threads: opened.threads,
+    terminals: opened.terminals,
+    doneThreads,
+    closed,
+    records,
+    ready,
+    replace,
+    canEdit: (key: string) => (!persistent || !!writer) && !saving.has(key),
+    setDone,
+    currentChoice,
+    undoDone,
+    reopened
+  }
+}
+
+function useHistoryWrites({
+  profile,
+  persistent,
+  ready,
+  writer,
+  setHistory
+}: ReturnType<typeof useProfileHistory>) {
+  const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
   async function replace(record: SavedThread, marker: SavedThread | null) {
     setHistory((previous) => {
       if (previous.profile !== profile) {
@@ -398,77 +482,5 @@ export function useThreadHistory(
     }
     return row
   }
-  async function setDone(paneKey: string, done: boolean) {
-    const record = records.get(paneKey)
-    if (record && !saving.has(record.key)) {
-      return choose(record, done)
-    }
-    return undefined
-  }
-  function currentChoice(choice: SavedThread, before: SavedThread) {
-    // An in-memory write can resolve before React has published the new snapshot.
-    const open = opened.records.get(choice.boundPane ?? choice.pane)
-    if (open === before || closed.records.get(`history:${choice.key}`) === before) {
-      return choice
-    }
-    // Folding the sidebar can remove a live terminal from both lists while Undo is visible.
-    const other = directHosts && otherRouteKey(choice, directHosts)
-    if (open && matchesDoneChoice(open, choice, other)) {
-      return open
-    }
-    for (const key of [choice.key, other]) {
-      if (!key) {
-        continue
-      }
-      const row =
-        open?.key === key
-          ? open
-          : (closed.records.get(`history:${key}`) ?? recent.get(key) ?? migrated.rows.get(key))
-      if (row) {
-        return matchesDoneChoice(row, choice, other) ? row : undefined
-      }
-    }
-    if (!choice.tabOnly && !choice.chat && !choice.provider) {
-      // A provisional pane may have both acquired its provider ID and closed since Done.
-      for (const row of combinedRows(history).values()) {
-        if (matchesDoneChoice(row, choice, other)) {
-          return row
-        }
-      }
-    }
-    return undefined
-  }
-  async function undoDone(choice: SavedThread, before: SavedThread) {
-    const row = currentChoice(choice, before)
-    return row && choose(row, false)
-  }
-  function reopened(row: SavedThread) {
-    if (row.chat) {
-      return !!findChatTab(row, store.structuredTabs)
-    }
-    const other = directHosts && otherRouteKey(row, directHosts)
-    for (const active of opened.records.values()) {
-      if (active.pane !== row.pane && (active.key === row.key || active.key === other)) {
-        return true
-      }
-    }
-    return false
-  }
-  return {
-    workers,
-    openRecords: opened.records,
-    listed: opened.listed,
-    threads: opened.threads,
-    terminals: opened.terminals,
-    doneThreads,
-    closed,
-    records,
-    ready,
-    replace,
-    canEdit: (key: string) => (!persistent || !!writer) && !saving.has(key),
-    setDone,
-    currentChoice,
-    undoDone,
-    reopened
-  }
+  return { saving, replace, choose }
 }

@@ -7,6 +7,7 @@ import { resolveTerminalTabTitle } from '#shared/workspace-layout/tab-groups/tab
 import type { Worktree } from '#shared/worktree/types'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { shallow } from '@/store/shallow'
+import type { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
 import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { ActivityThreadSnapshot } from '../../../activity/threads/activity-thread-projection'
 import type { SidebarThread } from '../thread-record'
@@ -103,6 +104,21 @@ export function createPlainTerminalSelector(options: TerminalOptions) {
   }
 }
 
+// The only title in a split can belong to a sibling of the launch.
+function launchPane(
+  tab: SidebarThread['tab'],
+  titlePane: string | null | undefined,
+  projection: AgentStatusProjection
+) {
+  const reserved = tab.agentLaunchPane?.leafId
+  if (reserved) {
+    return isTerminalLeafId(reserved) ? makePaneKey(tab.id, reserved) : undefined
+  }
+  return titlePane && !projection.tabBar().nativeChatTabWideFallbackUnsafeTabsById[tab.id]
+    ? titlePane
+    : undefined
+}
+
 function plainTerminalThreads(
   store: ActivityThreadSnapshot['storeData'],
   isBotWorkspace: (workspace: Worktree) => boolean,
@@ -148,16 +164,9 @@ function plainTerminalThreads(
         continue
       }
       if (tab.launchAgent) {
-        // The only title in a split can belong to a sibling of the launch.
-        const reserved = tab.agentLaunchPane?.leafId
-        if (reserved && isTerminalLeafId(reserved)) {
-          titlePanes.set(`launch-${tab.id}`, makePaneKey(tab.id, reserved))
-        } else if (
-          titlePane &&
-          !reserved &&
-          !projection.tabBar().nativeChatTabWideFallbackUnsafeTabsById[tab.id]
-        ) {
-          titlePanes.set(`launch-${tab.id}`, titlePane)
+        const pane = launchPane(tab, titlePane, projection)
+        if (pane) {
+          titlePanes.set(`launch-${tab.id}`, pane)
         }
         continue
       }
