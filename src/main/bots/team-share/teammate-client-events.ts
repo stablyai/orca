@@ -77,6 +77,10 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
     const wired = { ...event, worktreeId: toWireWorkspaceId(event.worktreeId) }
     return hasEither(sets, wired.worktreeId) ? wired : null
   },
+  agentHeldForUnsentText: (event, sets) => {
+    const wired = { ...event, worktreeId: toWireWorkspaceId(event.worktreeId) }
+    return hasEither(sets, wired.worktreeId) ? wired : null
+  },
   terminalSideEffects: (event, sets) => {
     const filed = event.batch.worktreeId ?? ptyWorkspaceOf(event.batch.ptyId)
     const wired = filed

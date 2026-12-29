@@ -1,3 +1,4 @@
+import { announceHeldTerminal } from '@/lib/provider-accounts/restart-typing-hold'
 import { hostAgentAvailabilityChanged } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
 import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/runtime/workspace-cleanup/workspace-cleanup-run-finished-window-event'
@@ -9,6 +10,9 @@ import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/e
 import { noteRemoteAgentOrchestrationChanged } from '@/runtime/agent-orchestration/remote-agent-orchestration'
 import { noteRemoteActivityMarksChanged } from '@/runtime/activity-marks/activity-mark-host-reads'
 import { wakeSessionMirrorsForAgentAttention } from '@/runtime/web-session-tabs-sync/subscriptions/session-mirror-attention-wake'
+import { directHostByRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-direct-hosts'
+import { useAppStore } from '@/store/index'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { relistOnRelayHostsChanged } from './relayed-wsl-host-client-events'
 
 /** Routes a server's events that renderer pages and catalogs follow: window events, change notes,
@@ -56,9 +60,22 @@ export function emitRuntimeClientWindowEvent(
     wakeSessionMirrorsForAgentAttention(environmentId)
     return true
   }
+  if (event.type === 'agentHeldForUnsentText') {
+    // A WSL host paired directly and through its Windows machine sends it on both routes.
+    if (!isRelayedCopyOfDirectHost(environmentId)) {
+      announceHeldTerminal(event)
+    }
+    return true
+  }
   if (event.type === 'workspaceCleanupRunFinished') {
     emitWorkspaceCleanupRunFinishedWindowEvent({ environmentId, run: event.run })
     return true
   }
   return relistOnRelayHostsChanged(environmentId, event)
+}
+
+function isRelayedCopyOfDirectHost(environmentId: string): boolean {
+  return directHostByRelayedWslHost(useAppStore.getState(), readRuntimeStatuses()).has(
+    toRuntimeExecutionHostId(environmentId)
+  )
 }

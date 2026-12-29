@@ -299,6 +299,9 @@ describe('a workspace teammate on a shared agent', () => {
         type: 'terminalSideEffects',
         batch: { ptyId: 'p3', seq: 1, facts: [{ kind: 'bell' }], worktreeId: WORKER }
       },
+      { type: 'agentHeldForUnsentText', agent: 'claude', worktreeId: HOME },
+      { type: 'agentHeldForUnsentText', agent: 'claude', worktreeId: OWNERS },
+      { type: 'agentHeldForUnsentText', agent: 'claude', worktreeId: WORKER },
       { type: 'activateWorktree', repoId: 'repo-agent', worktreeId: WORKER },
       { type: 'settingsChanged', keys: ['theme'] },
       { type: 'botsChanged', botIds: ['bot-other'] }
@@ -307,9 +310,10 @@ describe('a workspace teammate on a shared agent', () => {
     expect((await clientEvents(TEAMMATE, events)).map(summarize)).toEqual([
       'worktreesChanged:repo-agent',
       `pullRequestChanged:${WORKER}`,
-      `terminalSideEffects:${WORKER}`
+      `terminalSideEffects:${WORKER}`,
+      `agentHeldForUnsentText:${WORKER}`
     ])
-    expect(await clientEvents(OWNER, events)).toHaveLength(10)
+    expect(await clientEvents(OWNER, events)).toHaveLength(13)
   })
 })
 
