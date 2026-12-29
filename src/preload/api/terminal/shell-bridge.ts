@@ -3,6 +3,8 @@ import { ipcRenderer } from 'electron'
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
+  ShellOpenExternalTerminalRequest,
+  ShellOpenExternalTerminalResult,
   ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '../../../shared/shell/opening/shell-open-types'
@@ -29,6 +31,11 @@ export const shellApi = {
     request: ShellOpenExternalEditorRequest
   ): Promise<ShellOpenExternalEditorResult> =>
     ipcRenderer.invoke('shell:openInExternalEditor', request),
+
+  openInExternalTerminal: (
+    request: ShellOpenExternalTerminalRequest
+  ): Promise<ShellOpenExternalTerminalResult> =>
+    ipcRenderer.invoke('shell:openInExternalTerminal', request),
 
   openUrl: (url: string): Promise<void> => ipcRenderer.invoke('shell:openUrl', url),
 

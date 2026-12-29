@@ -29,6 +29,16 @@ import type { IpcHandleListener } from '../lazy-ipc-group'
 import { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { Store } from '../../persistence/loading-store/store'
+import {
+  loadNoWslMoves,
+  MOVED_REPO_PATH,
+  seedRecordedWslMove
+} from '../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
+import { wslMoveJournalDirectory } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
+import { loadWslMoveFence } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { lastKnownWslMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import { createStoreShellCorePort } from '../shell/shell-core-port'
+import { resolveExternalTerminalDirectory } from '../../workspaces/authorized-roots/external-terminal-directory'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
 import { registerClipboardHandlers } from '../../window/clipboard/clipboard-ipc-handlers'
 import { createBackendWindowHostBridge } from '../../window/ownership/backend-window-host-bridge'
@@ -239,6 +249,77 @@ afterEach(async () => {
 })
 
 describe('desktop:core path authorization, attachments, and backend-death cancellation', () => {
+  it('checks both project and cwd at terminal launch when the WSL move journal is unreadable', async () => {
+    const journal = wslMoveJournalDirectory(tempRoot)
+    await fs.mkdir(journal)
+    await fs.writeFile(join(journal, 'corrupt.json'), '{')
+    const local = 'C:/work/project'
+    const store = Object.assign(createWorkspaceStore(tempRoot), {
+      getRepo: (id: string) => ({ path: id === 'project' ? local : MOVED_REPO_PATH })
+    })
+    const core = createStoreShellCorePort(store)
+    const previous = lastKnownWslMappedDrives.get('C')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      lastKnownWslMappedDrives.set('C', { share: null, at: 0 })
+      loadWslMoveFence(tempRoot)
+      expect(core.canLaunchExternalTerminal?.('project::C:/work/project', local)).toBe(true)
+      expect(core.canLaunchExternalTerminal?.('wsl::C:/work/project', local)).toBe(false)
+      expect(core.canLaunchExternalTerminal?.('project::C:/work/project', MOVED_REPO_PATH)).toBe(
+        false
+      )
+    } finally {
+      warn.mockRestore()
+      if (previous) {
+        lastKnownWslMappedDrives.set('C', previous)
+      } else {
+        lastKnownWslMappedDrives.delete('C')
+      }
+      loadNoWslMoves()()
+    }
+  })
+
+  it('only resolves registered local workspace directories for an external terminal', async () => {
+    const directory = join(tempRoot, "Alice's workspace")
+    const file = join(tempRoot, 'note.txt')
+    await fs.mkdir(directory)
+    await fs.writeFile(file, 'note')
+    const repos = [
+      { id: 'project', kind: 'folder', path: directory },
+      { id: 'remote', kind: 'folder', path: directory, connectionId: 'ssh' },
+      { id: 'file', kind: 'folder', path: file }
+    ]
+    const store = Object.assign(createWorkspaceStore(tempRoot), {
+      getRepos: () => repos,
+      getRepoForHost: (id: string) => repos.find((repo) => repo.id === id),
+      peekWorktreeMetaForHost: () => undefined
+    })
+    const pair = createCoreCallsPair(store)
+    try {
+      const resolve = pair.coreCalls.resolveExternalTerminalDirectory
+      expect(await resolve(`project::${directory}`)).toBe(directory)
+      expect(await resolve(`project::${tempRoot}`)).toBeNull()
+      expect(await resolve(`remote::${directory}`)).toBeNull()
+      expect(await resolve(`file::${file}`)).toBeNull()
+    } finally {
+      pair.dispose()
+    }
+
+    const pending = resolveExternalTerminalDirectory(store, `project::${directory}`)
+    const move = await seedRecordedWslMove({
+      kind: 'repo',
+      id: 'project',
+      displayName: 'project',
+      path: directory,
+      distro: 'Ubuntu'
+    })
+    try {
+      expect(await pending).toBeNull()
+    } finally {
+      move.cleanup()
+    }
+  })
+
   it('allows workspace paths, preserves exact denial text outside the workspace, blocks renderer lane, and fails closed when the backend dies', async () => {
     const workspaceDir = join(tempRoot, 'workspace')
     const outsideDir = join(tempRoot, 'outside')

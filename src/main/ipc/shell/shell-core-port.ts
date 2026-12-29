@@ -1,23 +1,27 @@
-import { resolve } from 'node:path'
-import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
 import { extractUncShareHost, normalizeUncHostKey } from '../../../shared/file-access/unc-host'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { OpenInApplication } from '../../../shared/ui-chrome/ui-chrome-types'
+import type { ExternalTerminalMode } from '#shared/terminal/external-terminal-settings'
 import {
   isDeviceNamespacePath,
   isNetworkSharePath
 } from '../../filesystem/access/automatic-load-path-text'
-import { getAllowedRoots } from '../../filesystem/access/filesystem-allowed-roots'
+import { permitStoreShellNetworkPaths } from '../../filesystem/access/shell-network-paths'
 import {
-  approveUncHostForSession,
-  isApprovedUncHost
-} from '../../filesystem/access/unc-host-approval'
+  externalTerminalBlockedByMove,
+  resolveExternalTerminalDirectory
+} from '../../workspaces/authorized-roots/external-terminal-directory'
+import { approveUncHostForSession } from '../../filesystem/access/unc-host-approval'
 import { usesWindowsPaths } from '../../filesystem/windows-entry-name'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 
 export type ShellCorePort = {
   getOpenInApplications(): readonly OpenInApplication[] | undefined
+  getExternalTerminalMode?(): ExternalTerminalMode | undefined
+  getExternalTerminalCommand?(): string | undefined
+  resolveExternalTerminalDirectory?(workspaceId: string): Promise<string | null>
+  canLaunchExternalTerminal?(workspaceId: string, directory: string): boolean | Promise<boolean>
   permitNetworkPaths(paths: readonly string[]): Promise<readonly boolean[]>
   getSshTarget(connectionId: string): Promise<SshTarget | undefined> | SshTarget | undefined
   approveUncHost(hostKey: string, persist: boolean): Promise<boolean> | boolean
@@ -30,30 +34,13 @@ type ShellHandlerStore = Pick<Store, 'getSshTarget' | 'getSettings'> &
 export function createStoreShellCorePort(store: ShellHandlerStore): ShellCorePort {
   return {
     getOpenInApplications: () => store.getSettings().openInApplications,
-    permitNetworkPaths: async (paths) => {
-      const allowedUncHosts = store.getSettings().allowedUncHosts
-      let roots: readonly string[] | undefined
-      const results: boolean[] = []
-      for (const filePath of paths) {
-        if (isDeviceNamespacePath(filePath)) {
-          results.push(false)
-          continue
-        }
-        if (!isNetworkSharePath(filePath)) {
-          results.push(true)
-          continue
-        }
-        const host = extractUncShareHost(filePath)
-        if (host && isApprovedUncHost(host, allowedUncHosts)) {
-          results.push(true)
-          continue
-        }
-        roots ??= await getAllowedRoots(store)
-        const resolvedTarget = resolve(filePath)
-        results.push(roots.some((root) => isPathInsideOrEqual(root, resolvedTarget)))
-      }
-      return results
-    },
+    getExternalTerminalMode: () => store.getSettings().externalTerminalMode,
+    getExternalTerminalCommand: () => store.getSettings().externalTerminalCommand,
+    resolveExternalTerminalDirectory: (workspaceId) =>
+      resolveExternalTerminalDirectory(store, workspaceId),
+    canLaunchExternalTerminal: (workspaceId, directory) =>
+      !externalTerminalBlockedByMove(store, workspaceId, directory),
+    permitNetworkPaths: (paths) => permitStoreShellNetworkPaths(store, paths),
     getSshTarget: (connectionId) => store.getSshTarget(connectionId),
     approveUncHost: (rawHost, persist) => {
       const hostKey = normalizeUncHostKey(rawHost)

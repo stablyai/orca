@@ -5,6 +5,7 @@ import {
 import {
   ApproveUncHostResultSchema,
   AuthorizeLocalPathResultSchema,
+  ExternalTerminalDirectorySchema,
   GetSshTargetResultSchema,
   PermitShellNetworkPathsResultSchema,
   StoreLocalChatAttachmentResultSchema,
@@ -21,6 +22,7 @@ import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type BackendDesktopCoreClient = {
   authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
+  resolveExternalTerminalDirectory(workspaceId: string): Promise<string | null>
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
   prepareRestart(): Promise<void>
@@ -52,6 +54,11 @@ export function createBackendDesktopCoreCalls(
         throw new Error('Access denied: backend did not authorize the path.')
       }
       return parsed.data
+    },
+
+    async resolveExternalTerminalDirectory(workspaceId) {
+      const raw = await invoke({ call: 'resolveExternalTerminalDirectory', args: { workspaceId } })
+      return ExternalTerminalDirectorySchema.parse(raw)
     },
 
     async storeLocalChatAttachment(name, bytes) {

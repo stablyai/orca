@@ -1360,6 +1360,30 @@
         "stopAllOlderHosts": "Stop all on older hosts",
         "stopOlderHostsDescription": "Force-quits every listed session on an older terminal host and its agents, including ones with an open tab. Any unsaved work is lost. This can’t be undone.",
         "stopOlderHostsTitle": "Stop all sessions on older hosts?"
+      },
+      "externalApp": {
+        "modeBuiltin": "Orca (built-in)",
+        "modeExternal": "External app",
+        "commandLabel": "Command template",
+        "help": "Use {{placeholder}} where the workspace folder should be inserted. External terminals do not get Orca shell integration (wrappers, agent hooks, or injected environment). Agents, automations, CLI launches, and remote workspaces stay built-in.",
+        "commandRequired": "Enter a command template or switch back to Orca (built-in).",
+        "title": "Open new terminals in",
+        "description": "Choose whether New Terminal opens in Orca or launches an external terminal app.",
+        "kw": {
+          "external": "external terminal",
+          "ghostty": "ghostty",
+          "iterm": "iterm2",
+          "wezterm": "wezterm",
+          "alacritty": "alacritty",
+          "kitty": "kitty",
+          "windowsTerminal": "windows terminal",
+          "cwd": "cwd"
+        },
+        "launchFailedFallback": "Could not open the external terminal app. Opening a built-in terminal instead.",
+        "requested": "Sent a request to the external terminal app.",
+        "unconfirmed": "Could not confirm that the external terminal opened.",
+        "openBuiltIn": "Open in Orca",
+        "launchFailed": "Could not open the external terminal app."
       }
     },
     "appearance": {

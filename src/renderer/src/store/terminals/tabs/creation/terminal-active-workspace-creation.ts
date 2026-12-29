@@ -7,6 +7,7 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { workspaceEditorFiles } from '../../../slices/editor/tabs/workspace-editor-files'
+import { openTerminalWithExternalPreference } from './external-terminal-open'
 import type { TerminalSlice } from '../../terminal-state'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -15,10 +16,10 @@ export function createActiveWorkspaceTerminalActions(
   get: AppStoreGet
 ): Pick<TerminalSlice, 'openNewTerminalTabInActiveWorkspace'> {
   return {
-    openNewTerminalTabInActiveWorkspace: async (groupId) => {
+    openNewTerminalTabInActiveWorkspace: async (groupId, options) => {
       const worktreeId = get().activeWorktreeId
       if (worktreeId) {
-        await openNewTerminalTabInWorkspace(get, worktreeId, groupId)
+        await openNewTerminalTabInWorkspace(get, worktreeId, groupId, options)
       }
     }
   }
@@ -31,12 +32,13 @@ export async function openNewTerminalTabInWorkspace(
   options: {
     split?: TabSplitTarget
     shell?: string
+    allowExternalTerminal?: boolean
     command?: string
     /** Told once a terminal opened, so a refused one leaves the caller its command. */
     onOpened?: () => void
   } = {}
 ): Promise<void> {
-  const { split, shell, command, onOpened } = options
+  const { split, shell, command, onOpened, allowExternalTerminal } = options
   const state = get()
   const workspaceScope = parseWorkspaceKey(worktreeId)
   const worktreeRoute =
@@ -91,29 +93,39 @@ export async function openNewTerminalTabInWorkspace(
   if (isWebClientLocation() && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID) {
     return
   }
-  const terminal = get().createTab(
-    worktreeId,
-    groupId,
-    shell,
-    split || command
-      ? { ...(split ? { split } : {}), ...(command ? { pendingStartup: { command } } : {}) }
-      : undefined
-  )
-  // Main-first creation selects and focuses once main's frame draws the tab.
-  if (!(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)) {
-    const pending = pendingCreatedTab(terminal.id)
-    if (
-      onOpened &&
-      pending &&
-      (await pending.settled) !== 'dropped' &&
-      get().tabsByWorktree[worktreeId]?.some((tab) => tab.id === terminal.id)
-    ) {
-      onOpened()
+  const openLocalTerminalTab = (targetGroupId: string | undefined, activate: boolean) => {
+    const terminal = get().createTab(worktreeId, targetGroupId, shell, {
+      split,
+      activate,
+      ...(command ? { pendingStartup: { command } } : {})
+    })
+    if (!activate) {
+      return undefined
     }
-    return
+    // Main-first creation selects and focuses once main's frame draws the tab.
+    if (!get().tabsByWorktree[worktreeId]?.some((tab) => tab.id === terminal.id)) {
+      return pendingCreatedTab(terminal.id)
+    }
+    onOpened?.()
+    selectLocalTerminalTab(get, worktreeId, terminal.id)
+    return undefined
   }
-  onOpened?.()
-  get().setActiveTab(terminal.id)
+  if (allowExternalTerminal && !split && !shell && !command && !onOpened) {
+    return openTerminalWithExternalPreference(get, worktreeId, groupId, openLocalTerminalTab)
+  }
+  const pending = openLocalTerminalTab(groupId, true)
+  if (
+    onOpened &&
+    pending &&
+    (await pending.settled) !== 'dropped' &&
+    get().tabsByWorktree[worktreeId]?.some((tab) => tab.id === pending.tabId)
+  ) {
+    onOpened()
+  }
+}
+
+function selectLocalTerminalTab(get: AppStoreGet, worktreeId: string, terminalId: string): void {
+  get().setActiveTab(terminalId)
   get().setActiveTabType('terminal', worktreeId)
   const latest = get()
   const currentTerminals = latest.tabsByWorktree[worktreeId] ?? []
@@ -136,6 +148,6 @@ export async function openNewTerminalTabInWorkspace(
     }
   }
   // Why: Cmd+J shares the titlebar-button creation path, so append the new terminal after mixed editor/browser tabs, not first.
-  get().setTabBarOrder(worktreeId, [...base.filter((id) => id !== terminal.id), terminal.id])
-  focusTerminalTabSurface(terminal.id)
+  get().setTabBarOrder(worktreeId, [...base.filter((id) => id !== terminalId), terminalId])
+  focusTerminalTabSurface(terminalId)
 }

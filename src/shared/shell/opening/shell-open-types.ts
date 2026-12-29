@@ -13,6 +13,16 @@ export type ShellOpenExternalEditorRequest = {
   ownerHostId: ExecutionHostId
 }
 
+export type ShellOpenExternalTerminalRequest = {
+  workspaceId: string
+}
+
+export type ExternalTerminalHandoff = 'accepted' | 'running'
+
+export type ShellOpenExternalTerminalResult =
+  | { ok: true; handoff: ExternalTerminalHandoff }
+  | { ok: false; reason: ShellOpenLocalPathFailureReason }
+
 export type ShellOpenPathFailureReason =
   | 'not-absolute'
   | 'not-found'

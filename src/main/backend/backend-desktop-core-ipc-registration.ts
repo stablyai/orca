@@ -60,13 +60,18 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         })
         return true
       }
+      if (req.call === 'resolveExternalTerminalDirectory') {
+        const { resolveExternalTerminalDirectory } =
+          await import('../workspaces/authorized-roots/external-terminal-directory')
+        if (disposed) {
+          throw new Error('Backend desktop core calls are disposed.')
+        }
+        return resolveExternalTerminalDirectory(store, req.args.workspaceId)
+      }
       if (req.call === 'permitShellNetworkPaths') {
-        const { createStoreShellCorePort, permitShellNetworkPaths } =
-          await import('../ipc/shell/shell-core-port')
-        const allowed = await permitShellNetworkPaths(
-          req.args.paths,
-          createStoreShellCorePort(store)
-        )
+        const { permitStoreShellNetworkPaths } =
+          await import('../filesystem/access/shell-network-paths')
+        const allowed = await permitStoreShellNetworkPaths(store, req.args.paths)
         if (disposed) {
           throw new Error('Backend desktop core calls are disposed.')
         }

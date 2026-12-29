@@ -4,6 +4,8 @@ import type { ShellPathExistence } from '../../../shared/file-access/path-existe
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
+  ShellOpenExternalTerminalRequest,
+  ShellOpenExternalTerminalResult,
   ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '../../../shared/shell/opening/shell-open-types'
@@ -23,6 +25,9 @@ export type ShellApi = {
   openInExternalEditor: (
     request: ShellOpenExternalEditorRequest
   ) => Promise<ShellOpenExternalEditorResult>
+  openInExternalTerminal?: (
+    request: ShellOpenExternalTerminalRequest
+  ) => Promise<ShellOpenExternalTerminalResult>
   openUrl: (url: string) => Promise<void>
   /** Desktop only: hands a validated mailto: URL to the mail app. */
   openMailto?: (url: string) => Promise<void>

@@ -82,6 +82,10 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
     }),
     z.object({ call: z.literal('prepareRestart') }),
     z.object({
+      call: z.literal('resolveExternalTerminalDirectory'),
+      args: z.object({ workspaceId: z.string().min(1) })
+    }),
+    z.object({
       call: z.literal('permitShellNetworkPaths'),
       args: z.object({ paths: z.array(z.string()).max(PATH_EXISTENCE_BATCH_MAX) })
     }),
@@ -102,6 +106,8 @@ export type BackendDesktopCoreCall = z.infer<typeof BackendDesktopCoreCallSchema
 
 export const AuthorizeLocalPathResultSchema = lazyZodSchema(() => z.string().min(1))
 export type AuthorizeLocalPathResult = z.infer<typeof AuthorizeLocalPathResultSchema>
+
+export const ExternalTerminalDirectorySchema = lazyZodSchema(() => z.string().min(1).nullable())
 
 export const StoreLocalChatAttachmentResultSchema = lazyZodSchema(() =>
   z.string().min(1).nullable()

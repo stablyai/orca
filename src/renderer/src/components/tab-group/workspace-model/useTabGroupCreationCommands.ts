@@ -111,7 +111,9 @@ export function useTabGroupCreationCommands({
       await openNewMarkdownInActiveWorkspace(groupId)
     },
     newTerminalTab: () => {
-      void openNewTerminalTabInWorkspace(useAppStore.getState, worktreeId, groupId)
+      void openNewTerminalTabInWorkspace(useAppStore.getState, worktreeId, groupId, {
+        allowExternalTerminal: true
+      })
     },
     newTerminalWithShell: (shellOverride: string) => {
       void openNewTerminalTabInWorkspace(useAppStore.getState, worktreeId, groupId, {

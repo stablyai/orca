@@ -7,6 +7,8 @@ import { basename, extname, posix, win32 } from 'node:path'
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
+  ShellOpenExternalTerminalRequest,
+  ShellOpenExternalTerminalResult,
   ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '../../../shared/shell/opening/shell-open-types'
@@ -21,6 +23,10 @@ import {
   launchExternalEditor,
   resolveExternalEditorLaunchSpec
 } from '../../external-editors/external-editor-launch'
+import {
+  launchExternalTerminal,
+  resolveExternalTerminalLaunchSpec
+} from '../../external-editors/external-terminal-launch'
 import { resolveRemoteSshEditorLaunchSpec } from '../../external-editors/remote-ssh-editor-launch'
 import { resolveOpenInEditorCommand } from '../../external-editors/open-in-editor-command'
 import {
@@ -99,6 +105,40 @@ async function openInExternalEditor(
   }
 }
 
+async function openInExternalTerminal(
+  core: ShellCorePort,
+  request: ShellOpenExternalTerminalRequest
+): Promise<ShellOpenExternalTerminalResult> {
+  if (core.getExternalTerminalMode?.() !== 'external' || typeof request?.workspaceId !== 'string') {
+    return { ok: false, reason: 'launch-failed' }
+  }
+  const command = core.getExternalTerminalCommand?.()?.trim() ?? ''
+  if (!command) {
+    return { ok: false, reason: 'launch-failed' }
+  }
+  try {
+    const directory = await core.resolveExternalTerminalDirectory?.(request.workspaceId)
+    if (!directory) {
+      return { ok: false, reason: 'not-found' }
+    }
+    const launchSpec = await resolveExternalTerminalLaunchSpec(command, directory)
+    if (!launchSpec) {
+      return { ok: false, reason: 'launch-failed' }
+    }
+    const allowed = core.canLaunchExternalTerminal?.(request.workspaceId, directory)
+    if (
+      (typeof allowed === 'boolean' ? allowed : await allowed) !== true ||
+      core.getExternalTerminalMode() !== 'external' ||
+      core.getExternalTerminalCommand?.()?.trim() !== command
+    ) {
+      return { ok: false, reason: 'launch-failed' }
+    }
+    return { ok: true, handoff: await launchExternalTerminal(launchSpec) }
+  } catch {
+    return { ok: false, reason: 'launch-failed' }
+  }
+}
+
 /**
  * Open a linked file with the OS default app unless that would run it. Launchable binaries and
  * bundles are revealed; launchable text (scripts) opens only in a known editor and is
@@ -160,6 +200,12 @@ export function registerShellHandlers(
     'shell:openInExternalEditor',
     (_event, request: ShellOpenExternalEditorRequest): Promise<ShellOpenExternalEditorResult> =>
       openInExternalEditor(core, request, listRuntimeEnvironments)
+  )
+
+  ipc.handle(
+    'shell:openInExternalTerminal',
+    (_event, request: ShellOpenExternalTerminalRequest): Promise<ShellOpenExternalTerminalResult> =>
+      openInExternalTerminal(core, request)
   )
 
   registerForwardedUrlOpenHandler(ipc)

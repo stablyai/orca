@@ -21,6 +21,10 @@ import {
   syncLegacyMatchTerminalSidebar
 } from '../../../../shared/plugins/appearance/plugin-theme-settings'
 import { normalizeTerminalDefaultShell } from '../../../../shared/shell/launch/terminal-default-shell'
+import {
+  normalizeExternalTerminalCommand,
+  normalizeExternalTerminalMode
+} from '#shared/terminal/external-terminal-settings'
 import { projectSourceControlAiToLegacyCommitMessageAi } from '../../../../shared/source-control/ai/settings/source-control-ai-legacy-projection'
 import { normalizeNativeChatShellEnvironmentVariables } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { publishedLegacyChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
@@ -186,6 +190,10 @@ export function normalizeLoadedGlobalSettings(
     floatingTerminalCwdMigratedToAppWorkspace: true,
     terminalScrollbackRows: migratedTerminalScrollback.rows,
     terminalDefaultShell: normalizeTerminalDefaultShell(parsed.settings?.terminalDefaultShell),
+    externalTerminalMode: normalizeExternalTerminalMode(parsed.settings?.externalTerminalMode),
+    externalTerminalCommand: normalizeExternalTerminalCommand(
+      parsed.settings?.externalTerminalCommand
+    ),
     ...loadTerminalQuickCommands(parsed.settings ?? {}),
     newTabMenuLayout: normalizeNewTabMenuLayout(parsed.settings?.newTabMenuLayout),
     floatingTerminalNewTabMenuLayout: normalizeNewTabMenuLayout(
