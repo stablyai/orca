@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure preflight package checks and repairs
+run-name: Measure preflight package checks on Windows with a file URL
 on:
   workflow_dispatch:
 
@@ -16,12 +16,6 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - os: ubuntu-24.04-arm
-            order: head-first
-          - os: ubuntu-24.04
-            order: parent-first
-          - os: macos-15
-            order: parent-first
           - os: windows-2022
             order: head-first
     timeout-minutes: 20
@@ -224,7 +218,7 @@ jobs:
            const t=performance.now()
            call(root)
            const elapsed=performance.now()-t
-           const {PACKAGES,hashPackageInputs,isPackageBuildCurrent}=await import(resolve(script))
+           const {PACKAGES,hashPackageInputs,isPackageBuildCurrent}=await import(pathToFileURL(resolve(script)).href)
            const rows=PACKAGES.map(p=>{
             const folder=resolve(p.dir)
             const inputs=hashPackageInputs(folder,p)
