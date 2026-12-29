@@ -1,4 +1,9 @@
 import {
+  parseConversationReferenceUri,
+  withoutConversationReferenceInstructions
+} from '../../../../../shared/conversation-reference'
+import { NativeChatConversationReference } from '../NativeChatConversationReference'
+import {
   Children,
   cloneElement,
   isValidElement,
@@ -290,6 +295,14 @@ function createNativeChatImageExtension(
           <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />
         ),
       a: (props) => {
+        if (props.href && parseConversationReferenceUri(props.href)) {
+          return (
+            <NativeChatConversationReference
+              uri={props.href}
+              title={Children.toArray(props.children).join('')}
+            />
+          )
+        }
         const renderAnchor = (children: ReactNode): ReactNode => {
           const anchor =
             typeof Anchor === 'function' ? (
@@ -397,7 +410,7 @@ export function NativeChatMarkdown({
   const shownContent =
     visualExtension && streaming
       ? withoutPendingNativeChatVisualDirectiveTail(cardContent)
-      : cardContent
+      : withoutConversationReferenceInstructions(cardContent)
   const shown = useNativeChatInsightQuotes(shownContent, contentGrowing, fadeFrom)
   const codeBlockContext = useMemo(
     () => ({ rowKey, growing: contentGrowing }),

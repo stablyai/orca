@@ -9,6 +9,12 @@ import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import type { AiVaultSessionResumePreparation } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 
+const CONVERSATION_REFERENCE_IPC_CHANNELS = [
+  'conversation:createReference',
+  'conversation:retargetReference',
+  'conversation:read'
+] as const
+
 export const AI_VAULT_IPC_CHANNELS = [
   'aiVault:listSessions',
   'aiVault:resolveSessionTitles',
@@ -49,6 +55,12 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
     if (!window.isDestroyed()) {
       window.webContents.send('aiVault:windowFocused')
     }
+  })
+
+  // Conversation references are dropped into composers before any history list opens.
+  registerLazyIpcHandleGroup(CONVERSATION_REFERENCE_IPC_CHANNELS, async (ipc) => {
+    const { registerConversationReferenceHandlers } = await import('./conversation-reference')
+    registerConversationReferenceHandlers(ipc, options.ensureStructuredSessionOwnership)
   })
 
   registerLazyIpcHandleGroup(AI_VAULT_IPC_CHANNELS, async (ipc) => {

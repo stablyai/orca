@@ -10,6 +10,7 @@ import {
   type ChatAttachmentSpan
 } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { withoutConversationReferenceInstructions } from '../../../../../../shared/conversation-reference'
 import type {
   NativeChatComposerDraftImage,
   NativeChatComposerDraftOwner
@@ -89,7 +90,10 @@ function seedPromptFileReferences(
 }
 
 export function structuredAgentSessionMessageText(body: AgentJournalMessageItem): string {
-  return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+  // A returned message comes back as the person wrote it, without the reference reading note.
+  return withoutConversationReferenceInstructions(
+    body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+  )
 }
 
 type ReturnedSend = {

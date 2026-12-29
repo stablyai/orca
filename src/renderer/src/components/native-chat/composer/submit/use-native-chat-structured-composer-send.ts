@@ -19,6 +19,7 @@ import {
   promptSkillRefs
 } from '../editor/native-chat-prompt-document'
 import { useCallback, useRef } from 'react'
+import { withConversationReferenceInstructions } from '../../../../../../shared/conversation-reference'
 import { completeNativeChatStructuredUserAction } from './native-chat-structured-user-action'
 import { parseAgentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
@@ -255,7 +256,7 @@ export function useNativeChatStructuredComposerSend({
       }
       return dispatchNativeChatStructuredComposerText(
         structuredTransport,
-        text,
+        withConversationReferenceInstructions(text),
         attachments,
         promptSkillRefs(submission.draft?.document),
         {

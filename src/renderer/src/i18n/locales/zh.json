@@ -24518,6 +24518,32 @@
       "movedProjectChat": {
         "text": "此项目已移到 {{distro}} 主机，因此新聊天会在那里开始",
         "open": "在那里新建聊天"
+      },
+      "conversationReference": {
+        "source": "引用的对话",
+        "remove": "移除对话引用",
+        "differentHost": "当前智能体无法访问该对话所在的主机，请在来源主机上打开聊天后引用。",
+        "loading": "正在读取对话",
+        "retry": "重试",
+        "more": "继续读取",
+        "drag": "拖入输入框引用此对话",
+        "copy": "复制对话引用",
+        "reference": "引用对话",
+        "addedToDraft": "对话引用已加入原本目标聊天的草稿。",
+        "draftSaveFailed": "对话引用未能保存到目标草稿。",
+        "unavailable": "无法引用此对话。",
+        "noComposer": "请先打开一个聊天，再把此对话引用到它的输入框。",
+        "ambiguousComposer": "请先点击要引用此对话的聊天输入框，然后重试。",
+        "composerUnavailable": "当前打开的聊天暂时无法输入消息。",
+        "user": "用户",
+        "assistant": "助手",
+        "tool": "工具",
+        "empty": "此对话没有可读取的文字。",
+        "snapshot": "快照：截至第 {{count}} 条",
+        "liveShort": "实时",
+        "liveNote": "跟随对话：agent 读的时候它是什么样就读到什么。",
+        "pinNow": "固定在现在这一刻",
+        "followLive": "改为跟随对话最新内容"
       }
     },
     "tab": {

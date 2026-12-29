@@ -44,6 +44,7 @@ import {
   answerNativeChatCommandInComposer,
   type NativeChatLocalCommandAnswer
 } from '../../session/options/terminal/use-native-chat-local-command-answer'
+import { withConversationReferenceInstructions } from '../../../../../../shared/conversation-reference'
 
 /** How a terminal chat delivers a send: slash-like text alone is typed as a command; anything with images is a message. */
 export function nativeChatPtySendRoute(
@@ -118,6 +119,7 @@ export function useNativeChatPtyComposerSend(args: {
       if (reply) {
         text = withNativeChatReplyContext(text, reply, formatAgentTypeLabel(args.agent))
       }
+      text = withConversationReferenceInstructions(text)
       const { sendOptions: launchSendOptions } = resolveNativeChatLaunchDraftSend({
         launchDraft: args.launchDraft,
         launchDraftResolved: args.launchDraftResolved,

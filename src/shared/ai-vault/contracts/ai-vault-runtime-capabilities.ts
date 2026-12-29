@@ -1,4 +1,5 @@
 import { AI_VAULT_CHAT_FORK_SOURCE_CAPABILITY } from '../resume/ai-vault-resume-preparation'
+import { CONVERSATION_REFERENCE_CAPABILITY } from '../../conversation-reference'
 
 // aiVault.listSessions is unconditional, so getStatus advertises this statically rather than as a runtime-dependent capability.
 export const AI_VAULT_RUNTIME_CAPABILITY = 'aiVault.v1' as const
@@ -17,6 +18,7 @@ export const AI_VAULT_SESSION_HANDOFF_RUNTIME_CAPABILITY = 'aiVault.session-hand
 export const AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY = 'aiVault.chat-rows.v1' as const
 
 export const AI_VAULT_RUNTIME_CAPABILITIES = [
+  CONVERSATION_REFERENCE_CAPABILITY,
   AI_VAULT_RUNTIME_CAPABILITY,
   AI_VAULT_SESSION_TITLES_RUNTIME_CAPABILITY,
   AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY,

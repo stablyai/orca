@@ -12,6 +12,11 @@ import {
   botMentionText,
   promptDocument
 } from '../../../../../shared/native-chat/input/composer/dom/bot-mention'
+import {
+  CONVERSATION_REFERENCE_NODE,
+  conversationReferenceToken,
+  splitConversationReferences
+} from '../../../../../shared/conversation-reference'
 
 export const SKILL_NODE = 'nativeChatSkill'
 export const IMAGE_REFERENCE_NODE = 'nativeChatImageReference'
@@ -79,20 +84,38 @@ export function openingPromptContent(document: JSONContent | undefined, text: st
     : promptTextContent(text)
 }
 
+function promptLineContent(line: string): JSONContent[] {
+  return splitImageReferences(line).flatMap((part) =>
+    typeof part === 'string'
+      ? part
+          .split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
+          .flatMap((piece, index): JSONContent[] =>
+            piece === ''
+              ? []
+              : index % 2 === 1
+                ? [{ type: FILE_REFERENCE_NODE, attrs: { token: piece, path: '' } }]
+                : botMentionContent(piece)
+          )
+      : [{ type: IMAGE_REFERENCE_NODE, attrs: { attachmentId: part.attachmentId } }]
+  )
+}
+
 export function promptTextContent(text: string): JSONContent {
   return promptDocument(text, (line) =>
-    splitImageReferences(line).flatMap((part) =>
-      typeof part === 'string'
-        ? part
-            .split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
-            .flatMap((piece, index): JSONContent[] =>
-              piece === ''
-                ? []
-                : index % 2 === 1
-                  ? [{ type: FILE_REFERENCE_NODE, attrs: { token: piece, path: '' } }]
-                  : botMentionContent(piece)
-            )
-        : [{ type: IMAGE_REFERENCE_NODE, attrs: { attachmentId: part.attachmentId } }]
+    // A conversation link in restored or pasted text comes back as its reference pill.
+    splitConversationReferences(line).flatMap((reference) =>
+      typeof reference === 'string'
+        ? promptLineContent(reference)
+        : [
+            {
+              type: CONVERSATION_REFERENCE_NODE,
+              attrs: {
+                uri: reference.uri,
+                title: reference.title,
+                token: conversationReferenceToken(reference)
+              }
+            }
+          ]
     )
   )
 }

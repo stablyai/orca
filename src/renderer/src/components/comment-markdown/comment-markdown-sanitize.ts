@@ -1,3 +1,4 @@
+import { parseConversationReferenceUri } from '../../../../shared/conversation-reference'
 import { defaultUrlTransform, type Options as MarkdownOptions } from 'react-markdown'
 import { jiraImageReference } from '../../../../shared/jira/jira-attachment-image'
 
@@ -16,6 +17,10 @@ export function isTrustedCompactImageSrc(src: string | undefined): src is string
 type UrlTransform = NonNullable<MarkdownOptions['urlTransform']>
 
 export const commentMarkdownUrlTransform: UrlTransform = (value, key, node) => {
+  // A conversation reference opens in Orca, never a browser; the chat draws it as a pill.
+  if (key === 'href' && parseConversationReferenceUri(value)) {
+    return value
+  }
   if (key === 'src' && node?.tagName === 'img' && isTrustedCompactImageSrc(value)) {
     return value
   }
