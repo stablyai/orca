@@ -2,16 +2,14 @@ import ExpoModulesCore
 import WebKit
 
 /// React Native's handle on one document: it lays the WebView out and owns the back-edge swipe.
-final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink,
-  UIGestureRecognizerDelegate {
+final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink {
   let onLoadState = EventDispatcher()
   let onBridgeMessage = EventDispatcher()
   let onExternalNavigation = EventDispatcher()
   let onBackEdgeSwipe = EventDispatcher()
   let onInteractiveKeyboardDragChange = EventDispatcher()
 
-  // The page's own Back: the stack's swipe is off while the page claims Back, and a strip overlay would eat taps.
-  private let backEdgePan = UIPanGestureRecognizer()
+  private let backEdgeSwipe = MobileWebShellBackEdgeSwipe()
   private let interactiveKeyboardDismiss = MobileWebShellInteractiveKeyboardDismiss()
   private let statusBarTap = MobileWebShellStatusBarTap()
   /// Taken on the first prop commit, not in init: the session id says whether a spare was booted for it.
@@ -35,14 +33,15 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink,
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
-    backEdgePan.isEnabled = false
-    backEdgePan.addTarget(self, action: #selector(handleBackEdgePan(_:)))
-    backEdgePan.delegate = self
-    addGestureRecognizer(backEdgePan)
+    addGestureRecognizer(backEdgeSwipe.pan)
+    backEdgeSwipe.onCommit = { [weak self] in self?.onBackEdgeSwipe() }
+    backEdgeSwipe.post = { [weak self] frame, ran in
+      self?.document?.postHostFrame(frame, ran: ran) == true
+    }
     interactiveKeyboardDismiss.onDragActiveChange = { [weak self] active in
       self?.onInteractiveKeyboardDragChange(["active": active])
     }
-    interactiveKeyboardDismiss.install(in: self, backEdgePan: backEdgePan)
+    interactiveKeyboardDismiss.install(in: self, backEdgePan: backEdgeSwipe.pan)
     statusBarTap.onTap = { [weak self] in self?.document?.statusBarTapped() }
     statusBarTap.install(in: self)
   }
@@ -58,38 +57,22 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink,
       webView.leadingAnchor.constraint(equalTo: leadingAnchor),
       webView.trailingAnchor.constraint(equalTo: trailingAnchor)
     ])
-    webView.scrollView.panGestureRecognizer.require(toFail: backEdgePan)
+    webView.scrollView.panGestureRecognizer.require(toFail: backEdgeSwipe.pan)
     interactiveKeyboardDismiss.attach(webView: webView)
     return document
   }
 
   func setBackEdgeSwipe(_ value: Bool) {
-    backEdgePan.isEnabled = value
+    backEdgeSwipe.pan.isEnabled = value
+  }
+
+  /// The page follows the swipe and goes Back itself.
+  func setBackSwipeProgress(_ value: Bool) {
+    backEdgeSwipe.streams = value
   }
 
   func setChatDismissZone(_ value: [String: Double]?) {
     interactiveKeyboardDismiss.setDismissZone(value)
-  }
-
-  /// Only touches that start at the shell's left edge; a landscape safe area insets it from the screen's.
-  func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-    recognizer !== backEdgePan || touch.location(in: self).x <= 20
-  }
-
-  override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-    guard recognizer === backEdgePan else { return super.gestureRecognizerShouldBegin(recognizer) }
-    let velocity = backEdgePan.velocity(in: self)
-    return velocity.x > abs(velocity.y)
-  }
-
-  /// Commit like the stack's own swipe: past half the width, or a rightward flick.
-  @objc private func handleBackEdgePan(_ pan: UIPanGestureRecognizer) {
-    guard pan.state == .ended else { return }
-    let travel = pan.translation(in: self).x
-    let speed = pan.velocity(in: self).x
-    if speed > 300 || (speed > -300 && travel > bounds.width / 2) {
-      onBackEdgeSwipe()
-    }
   }
 
   func setGenerationDirectory(_ value: String) {
