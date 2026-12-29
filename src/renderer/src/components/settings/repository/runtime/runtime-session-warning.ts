@@ -1,7 +1,7 @@
 // The live-terminal and active-task warning shown before a project's runtime changes.
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { ProjectRuntimeSessionSummary } from './repository-runtime-session-summary'
+import type { ProjectRuntimeSessionSummary } from '@/lib/workspace/activity/repository-runtime-session-summary'
 
 export function hasActiveRuntimeSessions(summary?: ProjectRuntimeSessionSummary): boolean {
   return (summary?.liveTerminalCount ?? 0) > 0 || (summary?.activeTaskCount ?? 0) > 0

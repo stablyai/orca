@@ -1,11 +1,16 @@
 import { useState } from 'react'
+import { Box } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   getProjectHostSetupSelectionKey,
   type NeedsSetupProjectHostOption,
   type ProjectHostSetupOption
 } from '@/lib/workspace/creation/project-host-setup-options'
 import { syncSshConfigTargetsPassively } from '@/runtime/hosts/ssh/ssh-config-passive-sync'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import RunTargetCombobox from './RunTargetCombobox'
 import { ConnectHostButton, NeedsSetupHostIcon, SetLocationButton } from './RunTargetRowActions'
 import type { EphemeralVmRecipeOption, RunTargetHostOption } from './run-target-options'
@@ -24,6 +29,7 @@ export default function WorkspaceRunTargetCombobox({
   onHostChange,
   onConnectHost,
   onSetLocation,
+  onNewContainer,
   ...picker
 }: {
   hostOptions: readonly ProjectHostSetupOption[]
@@ -33,6 +39,7 @@ export default function WorkspaceRunTargetCombobox({
   onHostChange?: (setupId: string) => void
   onConnectHost?: (option: NeedsSetupProjectHostOption) => Promise<void> | void
   onSetLocation?: (option: NeedsSetupProjectHostOption) => void
+  onNewContainer?: () => void
   recipes: readonly EphemeralVmRecipeOption[]
   recipeValue: string | null
   onRecipeChange?: (recipeId: string | null) => void
@@ -41,6 +48,7 @@ export default function WorkspaceRunTargetCombobox({
   onAddWslDistro?: (distro: WslHostDistro) => void
   onManageHosts?: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const [connectingHosts, setConnectingHosts] = useState<ReadonlySet<ExecutionHostId>>(
     () => new Set()
   )
@@ -112,6 +120,21 @@ export default function WorkspaceRunTargetCombobox({
           : undefined
     }
   })
+  if (onNewContainer) {
+    options.push({
+      id: 'new-container',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      label: t('containerHost.newContainer', 'New container'),
+      detail: t(
+        'containerHost.newContainerDetail',
+        'Runs this project in a Linux container that sees only the files of this project.'
+      ),
+      available: false,
+      group: 'ready',
+      icon: <Box className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />,
+      onSelect: onNewContainer
+    })
+  }
 
   return (
     <RunTargetCombobox

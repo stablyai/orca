@@ -37862,5 +37862,23 @@
     "loadingChecks": "Loading checks",
     "noChecksYet": "No checks yet",
     "openOnProvider": "Open on {{provider}}"
+  },
+  "containerHost": {
+    "confirmTitle": "Run {{name}} in a container?",
+    "confirmDescription": "Open tabs, chat history, workspace details and project settings do not move. Your files, branches and worktrees stay. Agents in the container can change the files of this project and use the internet.",
+    "move": "Run in container",
+    "moved": "{{name}} runs in a container now.",
+    "failed": "Could not run the project in a container",
+    "title": "Sandbox",
+    "label": "Linux container",
+    "closeTerminals": "Close the terminals of this project first.",
+    "description": "Git, terminals and agents of this project run in a container that sees only the files of this project. The first start takes a few minutes.",
+    "moving": "Starting container…",
+    "addFailed": "Orca could not add {{path}} to the container.",
+    "terminalOpened": "A terminal of this project was opened. Close it and try again.",
+    "stillLocal": "The container works, but the project still runs on this Mac too. Remove it from this Mac in the project settings.",
+    "composerMoving": "Starting the container. The first start takes a few minutes. Then you can create the workspace.",
+    "newContainer": "New container",
+    "newContainerDetail": "Runs this project in a Linux container that sees only the files of this project."
   }
 }

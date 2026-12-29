@@ -45,6 +45,7 @@ type ComposerRunTargetProps = Pick<
   handleAddWslDistro?: (distro: string) => void
   handleConnectRunTargetHost: (option: NeedsSetupProjectHostOption) => Promise<void>
   handleSetLocation: (option: NeedsSetupProjectHostOption) => void
+  onNewContainer?: () => void
 }
 
 type NewWorkspaceComposerProjectSectionProps = ComposerRunTargetProps &
@@ -369,6 +370,7 @@ export function ComposerRunTarget({
   onManageHosts = openManageHostsSettings,
   handleConnectRunTargetHost,
   handleSetLocation,
+  onNewContainer,
   startPage
 }: ComposerRunTargetProps): React.JSX.Element {
   const t = useTranslate()
@@ -390,6 +392,7 @@ export function ComposerRunTarget({
       onManageHosts={onManageHosts}
       onConnectHost={handleConnectRunTargetHost}
       onSetLocation={handleSetLocation}
+      onNewContainer={onNewContainer}
     />
   )
 }

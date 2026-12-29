@@ -31,6 +31,6 @@ export function isHostsSubPageUnavailable(args: {
     args.activeCheckout.hostId,
     args.activeCheckout.id
   )
-  // The hub and search only open this page on a Windows host, so the checkout alone decides here.
+  // The hub and search only open this page on a Windows or container host, so the checkout alone decides here.
   return repo !== undefined && !showsProjectRuntimeSetting(repo, true)
 }

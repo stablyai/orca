@@ -47,13 +47,10 @@ export function registerRuntimeEnvironmentRemoveHandler(
       }
       // A closed gate leaves persisted WSL hosts untouched on disk.
       assertWslHostReachable(environment)
-      const ownedRemoval = removeThroughOwningService(environment)
-      if (ownedRemoval) {
+      const serverStop = await removeThroughOwningService(environment)
+      if (serverStop) {
         // A WSL host whose server Remove couldn't prove stopped stays listed; say so.
-        return ownedRemoval.then((serverStop) => ({
-          removed: redactRuntimeEnvironment(environment),
-          serverStop
-        }))
+        return { removed: redactRuntimeEnvironment(environment), serverStop }
       }
       const redundantManagedRemoval = await removeRedundantManagedPairing(
         getUserDataPath(),

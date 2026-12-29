@@ -1,0 +1,53 @@
+---
+title: Project Sandbox
+description: Run git, terminals and agents of one project in a Linux container on your Mac.
+keywords: ['sandbox', 'container', 'isolation', 'macos']
+---
+
+import { Callout } from '@/components/docs/prose'
+
+Orca can run a project in a Linux container on your Mac. Git, terminals and agents of the project then run in the container. They see the files of the project, but not your home folder, your SSH keys or your other projects.
+
+<Callout title="Requirements">
+  You need a Mac with Apple silicon and Apple's [`container`](https://github.com/apple/container)
+  tool. The project must be one git repo.
+</Callout>
+
+## Run a project in a container
+
+1. Close the terminals of the project.
+2. Open the project settings, then **Hosts & runtime**.
+3. In **Sandbox**, click **Run in container**.
+
+You can also do this when you create a workspace. In **Run on**, select **New container**.
+
+The first start takes a few minutes, because Orca builds the container image. The project then moves to a new server in **Settings → Remote hosts**.
+
+Your files, branches and worktrees stay in the same folders. Open tabs, chat history, workspace details and project settings do not move.
+
+Sign in to your agents again in a terminal of the project. For GitHub, run `gh auth login` there.
+
+## What the container can access
+
+- **Files:** the repo of the project and its worktrees. New worktrees go in one folder for this container.
+- **Network:** the full internet. An agent can upload your code.
+- **Sign-ins:** only the accounts that you sign in to in the container.
+
+<Callout title="Do not run git in this repo on your Mac">
+  An agent can change the git settings and hooks of the repo. If you run git in the same folder on
+  your Mac, a hook from an agent can run on your Mac.
+</Callout>
+
+## Start, stop and remove
+
+The container keeps running when you quit Orca, so agents continue. After a restart of the Mac, Orca starts the container again. If the container does not start, Orca shows the server as offline. It does not run the project on your Mac instead.
+
+Orca updates the server in the container at the next start of a stopped container. Tools that an agent installed outside `/root` are lost then.
+
+To stop using the container, remove its server in **Settings → Remote hosts**. Then add the folder to Orca again. The container's data volume stays, with your sign-ins and chats. `container volume list` shows it.
+
+## Limits
+
+- The container does not see a file change that you make in an app on your Mac until Orca reads the file again.
+- Xcode projects do not build in a Linux container.
+- Projects with more than one repository or folder cannot run in a container.

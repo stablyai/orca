@@ -68,7 +68,12 @@ export function useTargetChangeActions(
   const handleRepoChange = useCallback(
     (
       value: string,
-      options: { preserveStartFrom?: boolean; forceResetStartFrom?: boolean } = {}
+      options: {
+        preserveStartFrom?: boolean
+        forceResetStartFrom?: boolean
+        /** The project moved, so the host the user picked before does not have it anymore. */
+        resetHost?: boolean
+      } = {}
     ): void => {
       setProjectError(null)
       if (value === repoId && !options.forceResetStartFrom) {
@@ -109,7 +114,7 @@ export function useTargetChangeActions(
         ? getLinearLinkedWorkItemBranchName(linkedWorkItem)
         : undefined
       setRepoId(value)
-      if (!options.preserveStartFrom) {
+      if (!options.preserveStartFrom || options.resetHost) {
         setSelectedProjectHostSetupOverrideId(null)
         setSelectedProjectHostSetupOverrideHostId(null)
       }

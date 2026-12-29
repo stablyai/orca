@@ -10,7 +10,7 @@ import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-
 import { getRepoKindLabel, isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
 // oxfmt-ignore
-import { getRepoExecutionHostId, type ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useShallow } from '@/store/shallow'
 import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import { RepositoryHooksSection } from './hooks/RepositoryHooksSection'
@@ -35,12 +35,13 @@ import { ProjectSettingsSubpageView } from './project/ProjectSettingsSubpageView
 import { RepositoryIdentitySearchRows } from './RepositoryIdentitySearchRows'
 import { useCopiedOrcaYamlTemplate } from './use-copied-orca-yaml-template'
 import { RepositoryWorkspaceCleanupSection } from './workspace-cleanup/RepositoryWorkspaceCleanupSection'
-import { getProjectRuntimeSessionSummary } from './runtime/repository-runtime-session-summary'
+import { getProjectRuntimeSessionSummary } from '@/lib/workspace/activity/repository-runtime-session-summary'
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
 import {
   RepositoryFormatterSection,
   getRepositoryFormatterSearchEntry
 } from './RepositoryFormatterSection'
+import { useContainerHostsAvailable } from '@/runtime/hosts/container/use-container-hosts-available'
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_WSL_DISTROS: string[] = []
@@ -106,6 +107,12 @@ export function RepositoryPane({
       updateRepo(repoId, updates, { hostId: selectedHostId }),
     [updateRepo, selectedHostId]
   )
+  const containerHostsAvailable = useContainerHostsAvailable()
+  const canRunInContainer =
+    containerHostsAvailable &&
+    project !== null &&
+    !isFolder &&
+    selectedHostId === LOCAL_EXECUTION_HOST_ID
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const settings = useAppStoreKey('settings')
   const worktreeVisibilityDefaultsByHost = useAppStoreKey('worktreeVisibilityDefaultsByHost')
@@ -329,7 +336,7 @@ export function RepositoryPane({
             project={project}
             yamlHooks={yamlHooks}
             hooksSupported={hooksSupported}
-            isLocalWindowsProject={isLocalWindowsProject}
+            showsHostsPage={isLocalWindowsProject || canRunInContainer}
             onOpenSubpage={setActiveSubpage}
             removeSection={removeSection}
           />
@@ -347,6 +354,7 @@ export function RepositoryPane({
           settings={settings}
           repoOwnerSettings={repoOwnerSettings}
           isLocalWindowsProject={isLocalWindowsProject}
+          canRunInContainer={canRunInContainer}
           wslAvailable={wslAvailable}
           wslDistros={wslDistros}
           wslCapabilitiesLoading={wslCapabilitiesLoading}

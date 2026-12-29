@@ -30,5 +30,12 @@ export async function registerRuntimeHostHandlers(
       )
     )
   }
+  if (process.platform === 'darwin') {
+    tasks.push(
+      import('../../container-host/container-host-service').then(({ startContainerHosts }) =>
+        startContainerHosts()
+      )
+    )
+  }
   await Promise.all(tasks)
 }

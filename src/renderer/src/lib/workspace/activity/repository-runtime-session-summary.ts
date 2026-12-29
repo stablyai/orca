@@ -1,4 +1,4 @@
-import type { AppState } from '../../../../store/types'
+import type { AppState } from '@/store/types'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { getTabIdToWorktreeId } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 

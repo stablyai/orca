@@ -1,0 +1,48 @@
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { useContainerHostsAvailable } from '@/runtime/hosts/container/use-container-hosts-available'
+import { useMoveProjectToContainer } from '@/runtime/hosts/container/use-move-project-to-container'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
+
+/** The "New container" row of Run on: it moves the selected project, then selects it there. */
+export function useNewContainerRunTarget({
+  noProjectRunOn,
+  selectedRepoIsGit,
+  selectedRepoProjectId,
+  projectHostSetupOptions,
+  onRepoChange,
+  onNestedDialogOpenChange
+}: NewWorkspaceComposerCardProps): { moving: boolean; onNewContainer?: () => void } {
+  const available = useContainerHostsAvailable()
+  const projects = useAppStoreKey('projects')
+  const { moving, move } = useMoveProjectToContainer()
+  // The list of repos changes during the move, so an older handler does not know the new repo.
+  const selectRepo = useLatestHandler((repoId: string) =>
+    onRepoChange(repoId, { preserveStartFrom: true, resetHost: true })
+  )
+  const project = projects.find((entry) => entry.id === selectedRepoProjectId)
+  const isLocal = projectHostSetupOptions?.some(
+    (option) => option.kind === 'ready' && option.hostId === LOCAL_EXECUTION_HOST_ID
+  )
+  if (
+    !available ||
+    noProjectRunOn ||
+    !project ||
+    !selectedRepoIsGit ||
+    !isLocal ||
+    (project.members?.length ?? 0) > 1
+  ) {
+    return { moving }
+  }
+  const onNewContainer = async (): Promise<void> => {
+    // Also blocks the keyboard shortcut that creates the workspace.
+    onNestedDialogOpenChange?.(true)
+    const repoId = await move(project)
+    onNestedDialogOpenChange?.(false)
+    if (repoId) {
+      selectRepo(repoId)
+    }
+  }
+  return { moving, onNewContainer: () => void onNewContainer() }
+}
