@@ -1,7 +1,10 @@
 // Durable host-clock lifecycle endpoints/provider durations keep settled timing identical on desktop/mobile without client clocks.
 
 import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item-key'
-import { automaticSwitchMovedTurnItemIds } from '../journal/automatic-switch-note'
+import {
+  automaticSwitchMovedTurnItemIds,
+  automaticSwitchMoveNoteKind
+} from '../journal/automatic-switch-note'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission,
@@ -78,6 +81,57 @@ type StructuredAgentJournalTurns = {
   byTurnId: ReadonlyMap<string, StructuredAgentTurnTiming | null>
 }
 
+/** Orca's automatic continue is a host send with no person, agent or queued-card provenance. */
+function startedByPerson(
+  anchor: string,
+  submissionsByKey: ReadonlyMap<string, AgentJournalSubmission>
+): boolean {
+  const opener = submissionsByKey.get(anchor)
+  return (
+    opener === undefined ||
+    opener.source !== undefined ||
+    opener.origin !== 'host' ||
+    opener.queuedMessageId !== undefined
+  )
+}
+
+/** An onward hop note still names the first cut's turn, so fold the automatic turn that failed since the previous move. */
+function foldOnwardAutomaticSwitchTurns(
+  items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalSubmission[],
+  anchors: ReadonlyMap<string, string>,
+  movedTurns: Set<string>
+): void {
+  let submissionsByKey: Map<string, AgentJournalSubmission> | undefined
+  let previousMove = -1
+  for (let index = 0; index < items.length; index += 1) {
+    const kind = automaticSwitchMoveNoteKind(items[index])
+    if (kind === null) {
+      continue
+    }
+    if (kind === 'onward' && previousMove !== -1) {
+      submissionsByKey ??= new Map(
+        submissions.map((submission) => [
+          agentJournalSubmissionKey(submission.clientMessageId),
+          submission
+        ])
+      )
+      for (let between = previousMove + 1; between < index; between += 1) {
+        const candidate = items[between]
+        const anchor = anchors.get(candidate.itemId)
+        if (
+          anchor !== undefined &&
+          readAgentJournalTurn(candidate.body) &&
+          !startedByPerson(anchor, submissionsByKey)
+        ) {
+          movedTurns.add(candidate.itemId)
+        }
+      }
+    }
+    previousMove = index
+  }
+}
+
 function readStructuredAgentJournalTurns(
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalSubmission[],
@@ -86,7 +140,8 @@ function readStructuredAgentJournalTurns(
   const anchors = structuredAgentTurnAnchors(items, submissions, latestTurn)
   const byAnchor = new Map<string, StructuredAgentTurnTiming | null>()
   const byTurnId = new Map<string, StructuredAgentTurnTiming | null>()
-  const movedTurns = automaticSwitchMovedTurnItemIds(items)
+  const movedTurns = new Set(automaticSwitchMovedTurnItemIds(items))
+  foldOnwardAutomaticSwitchTurns(items, submissions, anchors, movedTurns)
   const place = (
     { itemId }: { itemId: string },
     turn: AgentJournalTurnLifecycle,

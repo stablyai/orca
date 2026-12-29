@@ -41,9 +41,32 @@ export function readAutomaticSwitchMove(
 const ONWARD_HOP_SUFFIX = /:[1-9]\d*$/
 
 /** Onward switches append `:<hop>`, which pushes the id past every turn key's fixed part count. */
+function hasOnwardHop(named: string): boolean {
+  return !parseAgentJournalItemKey(named) && ONWARD_HOP_SUFFIX.test(named)
+}
+
 function automaticSwitchNoteTurnItemId(clientMessageId: string): string {
   const named = clientMessageId.slice(AUTOMATIC_SWITCH_NOTE_PREFIX.length)
   return parseAgentJournalItemKey(named) ? named : named.replace(ONWARD_HOP_SUFFIX, '')
+}
+
+/** Whether an Orca automatic-switch note reports a move, and whether it is an onward hop. */
+export function automaticSwitchMoveNoteKind(
+  item: AgentJournalRenderItem
+): 'first' | 'onward' | null {
+  if (item.body.kind !== 'status' || !readAutomaticSwitchMove(item.itemId, item.body.text)) {
+    return null
+  }
+  const identity = parseAgentJournalItemKey(item.itemId)
+  if (
+    identity?.provider !== 'orca' ||
+    !identity.clientMessageId.startsWith(AUTOMATIC_SWITCH_NOTE_PREFIX)
+  ) {
+    return null
+  }
+  return hasOnwardHop(identity.clientMessageId.slice(AUTOMATIC_SWITCH_NOTE_PREFIX.length))
+    ? 'onward'
+    : 'first'
 }
 
 /** Turn item IDs whose usage-limit failure was folded into an automatic-switch move note. */
