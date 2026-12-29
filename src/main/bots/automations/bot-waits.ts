@@ -9,6 +9,7 @@ import {
   type ItemWaitEnded
 } from '#shared/automations/item-wait-events'
 import type { AutomationOnceEffects } from '../../automations/automation-trigger-runs'
+import type { RuntimeAutomationCommands } from '../../runtime/integrations/automations/runtime-automation-commands'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appendOrcaChatCard } from '../../runtime/orca-chat-card'
 import { runtimeBotChats } from '../chats/bot-chat-session'
@@ -48,10 +49,14 @@ export function runtimeBotWaits(runtime: OrcaRuntimeService): AutomationOnceEffe
 }
 
 /** The runtime calls ending a wait makes. */
-export type WaitEndRuntime = Pick<
-  OrcaRuntimeService,
-  'showAutomation' | 'listAutomationRuns' | 'removeEndedWait'
-> & { parts: { bots: { botItems: { waitEnded: (ended: ItemWaitEnded) => Promise<void> } } } }
+export type WaitEndRuntime = {
+  parts: {
+    commands: {
+      automations: Pick<RuntimeAutomationCommands, 'show' | 'listRuns' | 'removeEndedWait'>
+    }
+    bots: { botItems: { waitEnded: (ended: ItemWaitEnded) => Promise<void> } }
+  }
+}
 
 /** Deletes an ended wait, then records on its items how it ended. */
 export function waitEndEffects(
@@ -61,7 +66,7 @@ export function waitEndEffects(
   return {
     expire: async (automation) => {
       await expiredCard(automation)
-      const result = await runtime.removeEndedWait(automation.id)
+      const result = await runtime.parts.commands.automations.removeEndedWait(automation.id)
       if (result.removed) {
         await runtime.parts.bots.botItems.waitEnded({
           ...itemWaitFacts(automation),
@@ -72,7 +77,7 @@ export function waitEndEffects(
     remove: async (automationId) => {
       // Read first: the delete drops the wait's runs with it.
       const ended = waitEndedByRun(runtime, automationId)
-      const result = await runtime.removeEndedWait(automationId)
+      const result = await runtime.parts.commands.automations.removeEndedWait(automationId)
       if (ended && result.removed) {
         await runtime.parts.bots.botItems.waitEnded(ended)
       }
@@ -85,8 +90,8 @@ export function waitEndEffects(
 function waitEndedByRun(runtime: WaitEndRuntime, automationId: string): ItemWaitEnded | null {
   try {
     return itemWaitEndedByRun(
-      runtime.showAutomation(automationId),
-      runtime.listAutomationRuns(automationId)
+      runtime.parts.commands.automations.show(automationId),
+      runtime.parts.commands.automations.listRuns(automationId)
     )
   } catch {
     return null
