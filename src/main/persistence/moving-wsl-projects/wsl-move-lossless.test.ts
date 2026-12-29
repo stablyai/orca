@@ -47,6 +47,7 @@ afterEach(async () => {
 
 /** Every known loss. A new entry needs a reason; a fixed one must go. */
 const KNOWN_GAPS = {
+  'projects > 0 > config > secretDeclarations': 'A required one would stop chats that work today.',
   'projects > 0 > configUpdatedAt': 'Stamped by the host.',
   'projects > 0 > shortCode': 'Not moved; no screen reads it.',
   'projects > 0 > updatedAt': 'Stamped by the host.',
@@ -77,7 +78,7 @@ const CONFIG: ProjectConfig = {
   disabledSkills: { deploy: true },
   instructionsPath: 'AGENTS.md',
   agentDefaults: { agent: 'codex' },
-  secretDeclarations: [{ name: 'TOKEN', required: false }]
+  secretDeclarations: [{ name: 'TOKEN', required: true }]
 }
 
 function openStore(side: 'desktop' | 'host', profile: Partial<PersistedState> = {}): Store {
@@ -289,7 +290,8 @@ it('gives a WSL host the settings of the projects moved to it, once, and no agen
     })
   )
   expect(context.env).toEqual({ API_URL: 'http://localhost:9', WINDOWS_OUT: 'C:\\out' })
-  expect(context.project?.config).toEqual(CONFIG)
+  const { secretDeclarations: _, ...given } = CONFIG
+  expect(context.project?.config).toEqual(given)
 
   host.updateProject(context.project!.id, { config: { envVars: {} } })
   await copy()

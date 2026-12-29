@@ -47,8 +47,10 @@ export async function copyMovedProjectConfigToWslHost(
     .filter((move) => move.destinationEnvironmentId === environmentId)
     .flatMap((move) =>
       wslMoveCutoverScope(move).repoIds.flatMap((repoId) => {
-        const config = projects.find((row) => row.sourceRepoIds.includes(repoId))?.config
-        return config ? [{ repoId, config }] : []
+        // Settings marks every secret required, and the host would refuse chats until it has a value.
+        const { secretDeclarations: _, ...config } =
+          projects.find((row) => row.sourceRepoIds.includes(repoId))?.config ?? {}
+        return Object.keys(config).length > 0 ? [{ repoId, config }] : []
       })
     )
   if (owed.length === 0) {
