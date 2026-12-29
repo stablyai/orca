@@ -57,14 +57,18 @@ afterEach(() => {
 it('preserves each member session provider across bot agent changes, legacy reads, turns, and new threads', async () => {
   let bot: Bot = makeTestBot({ id: 'bot-a', name: 'Scout', agent: 'antigravity', hostId: 'local' })
   const { groups, store } = setup({
-    bots: {
-      enabled: () => true,
-      assertEnabled: () => {},
-      list: () => [bot],
-      createGroupHome: async (name: string) => ({
-        folder: name.toLowerCase(),
-        folderWorkspaceId: `folder:${name.toLowerCase()}`
-      })
+    parts: {
+      bots: {
+        records: {
+          enabled: () => true,
+          assertEnabled: () => {},
+          list: () => [bot],
+          createGroupHome: async (name: string) => ({
+            folder: name.toLowerCase(),
+            folderWorkspaceId: `folder:${name.toLowerCase()}`
+          })
+        }
+      }
     },
     notifyBotGroupsChanged: () => {}
   })
