@@ -44,6 +44,8 @@ type Overrides = {
   machineIdentity?: string | null
   dataRootIsOnLocalDisk?: boolean
   onRootDevice?: boolean
+  /** Nonce of the lock whose holder's own socket was proven dead. */
+  provenDead?: string
 }
 
 function acquire(root: string, overrides: Overrides = {}) {
@@ -63,6 +65,7 @@ function acquire(root: string, overrides: Overrides = {}) {
     enforcePrivateDataRoot: false,
     wslHostOrcad: () => overrides.wslHostOrcad ?? true,
     dataRootOnRootDevice: () => overrides.onRootDevice ?? true,
+    reclaimConfirmed: (record) => record.nonce === overrides.provenDead,
     pidNamespaceView: (own, namespace) => {
       seen.push([own, namespace])
       return overrides.view ?? 'ended'
@@ -117,6 +120,32 @@ describe('orcad instance lock from an ended WSL distro instance', () => {
     const lockPath = join(root, ORCAD_LOCK_FILE_NAME)
     writeFileSync(lockPath, JSON.stringify(previousInstance))
     expect(() => acquire(root, overrides)).toThrow(
+      expect.objectContaining({ code: 'orcad_instance_lock_holder_unverifiable' })
+    )
+    expect(readOrcadInstanceLockRecord(lockPath)?.nonce).toBe('previous-instance')
+  })
+})
+
+describe('orcad instance lock of a killed container, its socket proven dead', () => {
+  const container = { wslHostOrcad: false, provenDead: 'previous-instance' }
+
+  it('is taken although its PID names a process here that cannot be read (hidepid)', () => {
+    const root = makeRoot()
+    const lockPath = join(root, ORCAD_LOCK_FILE_NAME)
+    writeFileSync(lockPath, JSON.stringify(previousInstance))
+    const { lock } = acquire(root, container)
+    expect(readOrcadInstanceLockRecord(lockPath)?.nonce).toBe(lock.record.nonce)
+    lock.release()
+  })
+
+  it.each([
+    ['the proof was for a lock since replaced', { provenDead: 'earlier-lock' }],
+    ['the lock names another machine', { machineIdentity: 'machine-b' }]
+  ])('is kept when %s', (_why, overrides) => {
+    const root = makeRoot()
+    const lockPath = join(root, ORCAD_LOCK_FILE_NAME)
+    writeFileSync(lockPath, JSON.stringify(previousInstance))
+    expect(() => acquire(root, { ...container, ...overrides })).toThrow(
       expect.objectContaining({ code: 'orcad_instance_lock_holder_unverifiable' })
     )
     expect(readOrcadInstanceLockRecord(lockPath)?.nonce).toBe('previous-instance')

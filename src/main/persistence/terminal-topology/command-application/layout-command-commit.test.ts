@@ -4,6 +4,11 @@ import {
   toSshExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import {
+  isPtyOwnedByWorktree,
+  readMovedPtysFrom,
+  workspaceOfPtyId
+} from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import { getDefaultUIState } from '#shared/orca-profiles/constants'
 import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
 import {
@@ -92,6 +97,51 @@ describe('commitLayoutCommand', () => {
     move.rollback?.()
     expect(state.workspaceSession).toBe(before)
     expect(state.ui.activityClearedAtByPaneKey).toEqual({ [sourceKey]: 10 })
+  })
+
+  it('saves a terminal moved to another workspace as that workspace’s, so removing the old one spares it', () => {
+    const [from, to] = [key(3), key(4)]
+    const pane = leaf(3)
+    const ptyId = `${from}@@aaaaaaaa`
+    const before = fleet()
+    before.terminalLayoutsByTabId.t3!.ptyIdsByLeafId = { [pane]: ptyId }
+    const state: TerminalTopologyCommitContext['state'] = {
+      workspaceSession: deepFreeze(before),
+      workspaceSessionsByHostId: {},
+      ui: getDefaultUIState(),
+      sshRemotePtyLeases: []
+    }
+    const move = (workspace: string, toWorkspace: string) =>
+      commitLayoutCommand(
+        [LOCAL_EXECUTION_HOST_ID],
+        {
+          type: 'moveTabToWorkspace',
+          workspace,
+          toWorkspace,
+          tabs: [{ tabId: 't3', newTabId: 't3', newEntityId: 't3' }]
+        },
+        {
+          state,
+          hostIds: () => [LOCAL_EXECUTION_HOST_ID],
+          getSession: () => state.workspaceSession,
+          markDirty: () => {}
+        }
+      )
+    readMovedPtysFrom(() => [state.workspaceSession])
+    try {
+      expect(workspaceOfPtyId(ptyId)).toBe(from)
+      const moved = move(from, to)
+      expect(moved.value.ok).toBe(true)
+      expect(state.workspaceSession.terminalLayoutsByTabId.t3?.ptyIdsByLeafId).toEqual({
+        [pane]: ptyId
+      })
+      expect(workspaceOfPtyId(ptyId)).toBe(to)
+      expect(isPtyOwnedByWorktree(ptyId, from)).toBe(false)
+      moved.rollback?.()
+      expect(workspaceOfPtyId(ptyId)).toBe(from)
+    } finally {
+      readMovedPtysFrom(() => [])
+    }
   })
 })
 
