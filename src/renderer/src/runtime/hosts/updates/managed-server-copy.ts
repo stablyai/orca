@@ -172,6 +172,8 @@ const UNVERIFIABLE_CODES = new Set([
   'orcad_update_terminal_census_unavailable',
   'orcad_update_daemon_protocol_unverifiable',
   'orcad_incumbent_identity_unverifiable',
+  'orcad_managed_stop_readiness_unverifiable',
+  'orcad_managed_stop_instance_unverifiable',
   'orcad_candidate_preflight_unanswered',
   'orcad_rollback_active_identity_unverifiable',
   'orcad_rollback_census_unavailable',

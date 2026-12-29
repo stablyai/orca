@@ -258,7 +258,7 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
         ?.externalConversations ?? [],
     chatTabs: async (workspaceId) => runtime.parts.chats.listChatSessionTabs(workspaceId),
     statusRows: () => runtime.parts.host.getAgentStatusSnapshotFn?.() ?? [],
-    orchestrationByPaneKey: () => runtime.agentOrchestrationByPaneKey(),
+    orchestrationByPaneKey: () => runtime.parts.bots.agentOrchestrationByPaneKey(),
     pairedHandedAgents: (bot) => readPairedHandedAgents(runtime, bot),
     agentNamer: () => {
       const name = runtime.parts.mail.orchestrationSenderNames.agentRowNamer()
@@ -284,16 +284,16 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
     // Before the record store opens, the index would keep a base with no chats.
     automationChats: (inputs) =>
       recordedAutomationChatNames(
-        readAgentSessionRecordStore() ? runtime.botChatTreeIndex : null,
+        readAgentSessionRecordStore() ? runtime.parts.bots.botChatTreeIndex : null,
         inputs
       ),
     upNext: (bot) => {
       const now = Date.now()
-      const state = runtime.lookAround.get(bot.id)
+      const state = runtime.parts.bots.lookAround.get(bot.id)
       const selected = selectedSavedAccount(bot.agent)
       const nextAt = lookAroundNextAt(bot, state, now, selected)
       const dueNow = !bot.paused && lookAroundDueAt(bot, state, now, false, selected) !== null
-      return lookAroundUpNext(runtime.lookAround, bot, now, nextAt, dueNow)
+      return lookAroundUpNext(runtime.parts.bots.lookAround, bot, now, nextAt, dueNow)
     },
     automations: () => runtime.listAutomationsForScope().automations,
     automationRuns: (automationIds) => runtime.listAutomationRunsByAutomation(automationIds),

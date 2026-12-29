@@ -65,7 +65,7 @@ async function withTeams<T>(
   } = {}
 ): Promise<BotSlackResult<T>> {
   context.runtime.parts.bots.records.assertEnabled()
-  const cloud = context.runtime.getConnectorCloud()
+  const cloud = context.runtime.parts.bots.getConnectorCloud()
   const account = cloud?.signedInAccount() ?? null
   if (!cloud || account === null) {
     return { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.signedOut }

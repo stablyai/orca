@@ -102,7 +102,17 @@ describe('orca bot chats close', () => {
     const beforeTabGoes: { run?: () => Promise<unknown> } = {}
     const runtime = asRuntime({
       parts: {
-        bots: { records: { list: () => bots, assertEnabled: () => {} } },
+        bots: {
+          lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+          getExternalConversationSeam: () => ({
+            linkForSession: (id: string) => (linked.has(id) ? { sessionId: id } : undefined)
+          }),
+          botItems: {
+            itemWrites: new BotItemWriteRevisions(),
+            existingStore: async () => asyncItemsRemote(store)
+          },
+          records: { list: () => bots, assertEnabled: () => {} }
+        },
         records: {
           teammateOfTerminalHandle: (handle: string) =>
             handle === 'mate-terminal' ? { botId: 'bot-2100', accountId: 'acct-mate' } : null
@@ -141,15 +151,7 @@ describe('orca bot chats close', () => {
         }
       },
       listAutomations: () => automations,
-      listAutomationRuns: () => [],
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      getExternalConversationSeam: () => ({
-        linkForSession: (id: string) => (linked.has(id) ? { sessionId: id } : undefined)
-      }),
-      botItems: {
-        itemWrites: new BotItemWriteRevisions(),
-        existingStore: async () => asyncItemsRemote(store)
-      }
+      listAutomationRuns: () => []
     })
     /** Runs the command from `from` (else the owner's own terminal): each chat's status or reason. */
     const close = async (chatIds: string[], from?: OrcaSessionId, terminalHandle?: string) => {

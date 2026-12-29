@@ -1,4 +1,5 @@
 import type { DetailCommentRenderersModel } from '../item-detail/use-mobile-tasks-detail-comment-renderers'
+import type { ProjectBoard } from './use-project-board'
 import type { PickerOption } from '../../components/sheets/PickerModal'
 import { View } from 'react-native'
 import { useMemo } from 'react'
@@ -46,7 +47,26 @@ function repoCountLabel(count: number, t: Translate): string {
     : t('tasks.pickerProjection.repos_other', '{{count}} repos', { count })
 }
 
-export function useMobileTasksPickerProjection(model: DetailCommentRenderersModel) {
+export function useMobileTasksPickerProjection(
+  model: DetailCommentRenderersModel,
+  board: Pick<
+    ProjectBoard,
+    | 'githubProjectAvailableSummaryFields'
+    | 'githubProjectSortOverride'
+    | 'githubProjectSummaryFields'
+    | 'githubProjectTable'
+    | 'githubProjectViews'
+    | 'pendingGitHubProjectViewSelection'
+  >
+) {
+  const {
+    githubProjectAvailableSummaryFields,
+    githubProjectSortOverride,
+    githubProjectSummaryFields,
+    githubProjectTable,
+    githubProjectViews,
+    pendingGitHubProjectViewSelection
+  } = board
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const colorScheme = useMobileColorScheme()
@@ -54,18 +74,12 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     createRepoId,
     createSource,
     createTeamId,
-    githubProjectAvailableSummaryFields,
-    githubProjectSortOverride,
-    githubProjectSummaryFields,
-    githubProjectTable,
-    githubProjectViews,
     githubRepoSlugCache,
     githubRepoSources,
     hostedRepos,
     items,
     jiraConnection,
     linearTeams,
-    pendingGitHubProjectViewSelection,
     provider,
     githubHasMorePages,
     githubPages,
