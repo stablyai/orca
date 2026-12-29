@@ -14,6 +14,7 @@ import {
 } from '../../../rpc/methods/orchestration/worker/release/worker-release.test-fixture'
 import { OrchestrationError } from '../../orchestration-error'
 import { UnsentRequestError } from '../unsent-request-error'
+import { ensureMutationReceiptCapacity } from '../../db/mutation-receipts/mutation-receipt-capacity'
 import { getRemotePlacement } from '../../db/remote-owned/remote-placement-hold'
 import { settleRemoteAttemptHere } from '../../db/remote-owned/remote-placements'
 import { sendResult } from '../federation-send-interrupt-capability'
@@ -243,8 +244,14 @@ it('frees a Task whose lost retry the server never took, and refuses that retry 
   expect(await abandon(dispatchId, 'request_unanswered')).toMatchObject({ ok: false })
   expect(taskStatus(taskId)).toBe('dispatched')
 
+  // Nor does a taken key alone: the server may have forgotten that it started the retry.
   replies = ['answered']
+  expect(await abandon(dispatchId, 'request_half_answered')).toMatchObject({ ok: false })
+  expect(taskStatus(taskId)).toBe('dispatched')
+
+  replies = ['answered', 'answered', 'answered']
   expect(await abandon(dispatchId, 'request_abandon')).toMatchObject({ ok: true })
+  expect(replies).toEqual([])
   expect(taskStatus(taskId)).toBe('blocked')
 
   replies = ['answered']
@@ -255,10 +262,18 @@ it('frees a Task whose lost retry the server never took, and refuses that retry 
   expect(await retry('request_again')).toMatchObject({ state: 'ready', taskId })
 })
 
-it('adopts a lost retry the server did start instead of freeing its Task for another', async () => {
+it.each([
+  ['still holds', false],
+  ['has pruned', true]
+])('adopts a lost retry whose receipt the server %s', async (_receipt, pruned) => {
   const { taskId, dispatchId, retry } = await endedAttempt()
   vi.mocked(server.runtime.parts.launches.createTerminal).mockClear()
   await loseRetry(retry('request_lost'), ['lost'])
+  if (pruned) {
+    server.db.db.exec(`UPDATE mutation_receipts SET updated_at = datetime('now', '-31 days')`)
+    ensureMutationReceiptCapacity(server.db.db)
+    expect(server.db.db.prepare('SELECT 1 FROM mutation_receipts').all()).toEqual([])
+  }
 
   replies = ['answered', 'answered', 'answered']
   expect(await abandon(dispatchId, 'request_abandon')).toMatchObject({ ok: true })

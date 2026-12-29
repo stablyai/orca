@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { oweRemoteDispatchStop, remoteStopKey } from '../../db/remote-owned/remote-dispatch-records'
+import {
+  oweRemoteDispatchStop,
+  remoteStopKey,
+  type RemoteDispatchRow
+} from '../../db/remote-owned/remote-dispatch-records'
 import type { RemoteRunLinkRow } from '../../db/remote-owned/remote-run-links'
 import {
   retireNeverSentReservation,
@@ -26,6 +30,9 @@ const StartRequest = lazyZodSchema(() =>
 const NamedDispatch = lazyZodSchema(() => z.object({ dispatchId: z.string().min(1) }))
 // The receipt of a start still running there.
 const AcceptedStart = lazyZodSchema(() => z.object({ accepted: NamedDispatch }))
+const LatestDispatch = lazyZodSchema(() =>
+  z.object({ dispatch: z.object({ id: z.string().min(1) }) })
+)
 
 /** A stop is owed until the server proves it; the ordinary stop answers when it can, and the pull loop resends otherwise. */
 export async function stopRemoteWorker(
@@ -72,25 +79,39 @@ type CallServer = (
   forward?: RemoteForwardKey
 ) => Promise<unknown>
 
+type AbandonedAttempt = Pick<RemoteDispatchRow, 'dispatch_id' | 'task_id'>
+
 /**
  * What became of a lost retry of `dispatch`: the Dispatch the server started for it, 'never', or
- * undefined when still unknown. The abandon goes out under the retry's own key: the server takes a
- * key once, so its answer proves the retry never starts there, even if it arrives later, and a
- * mismatch proves the server already took it.
+ * undefined when still unknown. The abandon goes out under the retry's own key: a mismatch proves
+ * the server already took it, and an answer that it cannot start there from now on. The server
+ * forgets old keys, so the Task's latest Dispatch there tells whether it had started before.
  */
 async function askAboutLostRetry(
   callServer: CallServer,
-  dispatch: string,
+  { dispatch_id: dispatch, task_id: task }: AbandonedAttempt,
   key: string
 ): Promise<StartedDispatch | 'never' | undefined> {
   try {
     await callServer('orchestration.workerAbandon', { dispatch }, { key, requestId: key })
-    return 'never'
   } catch (error) {
     if (!(error instanceof OrchestrationError && error.code === 'request_mismatch')) {
       throw error
     }
+    return askAboutTakenRetry(callServer, key)
   }
+  const latest = LatestDispatch.safeParse(await callServer('orchestration.dispatchShow', { task }))
+    .data?.dispatch.id
+  if (latest === dispatch) {
+    return 'never'
+  }
+  return latest ? { dispatchId: latest } : undefined
+}
+
+async function askAboutTakenRetry(
+  callServer: CallServer,
+  key: string
+): Promise<StartedDispatch | undefined> {
   const request = StartRequest.safeParse(
     await callServer('orchestration.requestShow', { request: key })
   )
@@ -109,10 +130,11 @@ async function askAboutLostRetry(
 export async function abandonRemoteWorker(
   runtime: OrcaRuntimeService,
   link: RemoteRunLinkRow,
-  { dispatch_id: dispatchId, task_id: taskId }: { dispatch_id: string; task_id: string },
+  attempt: AbandonedAttempt,
   forward: RemoteForwardKey | undefined,
   callServer: CallServer
 ): Promise<unknown> {
+  const { dispatch_id: dispatchId, task_id: taskId } = attempt
   const db = runtime.parts.orchestration.getOrchestrationDb()
   let retry = retireNeverSentReservation(db, taskId, dispatchId)
   if (retry && isRemoteStartBeingSent(db, retry.request_key)) {
@@ -123,7 +145,7 @@ export async function abandonRemoteWorker(
   let unanswered: unknown
   try {
     if (retry) {
-      const outcome = await askAboutLostRetry(callServer, dispatchId, retry.request_key)
+      const outcome = await askAboutLostRetry(callServer, attempt, retry.request_key)
       if (outcome) {
         settleLostRemoteRetry(db, retry, outcome)
       }
