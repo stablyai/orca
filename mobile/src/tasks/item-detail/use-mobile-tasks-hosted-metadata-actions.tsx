@@ -137,7 +137,8 @@ export function useMobileTasksHostedMetadataActions<
             : translate(
                 'tasks.itemActions.updateGitHubPullRequestFailed',
                 'Failed to update GitHub pull request'
-              )
+              ),
+          item
         )
       } finally {
         finish()
@@ -286,7 +287,8 @@ export function useMobileTasksHostedMetadataActions<
         setError(
           err instanceof Error
             ? err.message
-            : translate('tasks.itemActions.updateGitLabItemFailed', 'Failed to update GitLab item')
+            : translate('tasks.itemActions.updateGitLabItemFailed', 'Failed to update GitLab item'),
+          item
         )
       } finally {
         finish()
