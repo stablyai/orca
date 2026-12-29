@@ -4859,6 +4859,7 @@
         "d3d0998b7d": "Nuevo issue de GitHub",
         "6244a02f46": "Abrir en Linear",
         "606a85c774": "Abierto",
+        "openAction": "Abrir",
         "592a55611b": "Prueba a seleccionar más equipos o actualizar; los filtros de equipo se aplican al conjunto de issues obtenido actualmente.",
         "618107fab3": "No hay issues obtenidos que coincidan con los equipos seleccionados",
         "903c7af49f": "No se encontraron issues de Linear",
@@ -11670,7 +11671,7 @@
           "2e5ea3f11b": "Blanco brillante",
           "b1dce93161": "Primer plano de selección",
           "e3e70efcec": "Texto del cursor",
-          "a649973dd3": "Ocultar cursor al escribir",
+          "a649973dd3": "Ocultar puntero del mouse al escribir",
           "93e2bff3ed": "Verde brillante",
           "c863ae6b57": "Rojo brillante",
           "5bea0a1ca1": "ANSI normal",
@@ -12639,7 +12640,7 @@
             "visibility": "visibilidad",
             "sidebar": "barra lateral",
             "5250cf0e48": "fijar, alfiler",
-            "running_terminal": "en ejecución",
+            "running_terminal": "en ejecución, correr",
             "command": "comando",
             "confirm": "confirmar",
             "omp": "OMP",
@@ -13509,7 +13510,7 @@
             "e3dae5017c": "Ligaduras de fuente",
             "c1794a43d7": "Altura de línea",
             "7fabc609fa": "Peso de fuente",
-            "9d81f938fd": "Ocultar cursor al escribir",
+            "9d81f938fd": "Ocultar puntero del mouse al escribir",
             "a5e5d2bca5": "Anulaciones de color",
             "cfdaed8dae": "Relleno horizontal",
             "6e795fc619": "Opacidad del panel inactivo",
@@ -16148,7 +16149,7 @@
           "terminalInlineImages": "Imágenes en línea",
           "terminalLineHeight": "Altura de línea",
           "terminalMinimumContrastRatio": "Contraste de color",
-          "terminalMouseHideWhileTyping": "Ocultar cursor al escribir",
+          "terminalMouseHideWhileTyping": "Ocultar puntero del mouse al escribir",
           "terminalPaddingX": "Relleno horizontal",
           "terminalPaddingY": "Relleno vertical",
           "terminalScrollOnUserInput": "Desplazar al final al escribir",
@@ -22513,7 +22514,10 @@
         "autoPermissionUnavailable": "{{agent}} no ofrece Aprobar por mí en este equipo o con esta cuenta. Elige otro permiso y vuelve a enviar tu mensaje.",
         "conversationOpenElsewhere": "Otra ventana, terminal o chat de Codex tiene abierta esta conversación. Ciérrala allí e inténtalo de nuevo.",
         "conversationHeldByOrcaServer": "El servidor de Codex propio de Orca aún tiene abierta esta conversación. Cierra tus otros chats de Codex, espera unos dos minutos e inténtalo de nuevo.",
-        "sessionBackendChanged": "Antigravity ahora tiene la sesión iniciada de otra forma, así que este chat continúa en una conversación nueva que incluye sus mensajes anteriores.",
+        "sessionSignInChanged": "Cambió la configuración de inicio de sesión, así que este chat continúa en una nueva conversación de Antigravity.",
+        "sessionModels": "Los modelos disponibles en Antigravity no coincidían con la conversación anterior de este chat, así que el chat continúa en una nueva.",
+        "sessionUnreadable": "Orca no pudo leer el registro guardado de esta conversación de Antigravity, así que el chat continúa en una nueva.",
+        "sessionBackendChanged": "Este chat continúa en una nueva conversación de Antigravity.",
         "sessionReplacedForMcpServers": "Es posible que la configuración de los servidores MCP de la conversación guardada esté desactualizada, por lo que este chat continúa en una nueva conversación con los mensajes anteriores.",
         "sessionRestoredWithHistory": "{{agent}} no pudo reabrir su sesión anterior, así que este chat continúa en una conversación nueva que incluye sus mensajes anteriores.",
         "agentSwitchUnavailable": "{{targetAgent}} no está disponible en el equipo donde se ejecuta este chat, así que el chat sigue con {{agent}}. Instala {{targetAgent}} en ese equipo o elige otro agente.",
@@ -23637,6 +23641,7 @@
         "unavailableFolderChanged": "Orca no puede confirmar que esta letra de unidad siga apuntando a la carpeta en la que se tomó la instantánea.",
         "unavailableExpired": "La instantánea de archivos de este mensaje ya no está disponible.",
         "filesRestoreFailedAfterRewind": "El chat se rebobinó, pero no se pudieron restaurar los archivos del espacio de trabajo. Se conservaron los cambios en el disco.",
+        "filesKeptAfterRewind": "Se conservaron algunos archivos porque Orca no pudo determinar si ya existían antes de este mensaje.",
         "filesPartlyRestored": "El chat se rebobinó, pero es posible que los archivos de {{folder}} solo se hayan restaurado en parte. Se conservó una copia de seguridad de tus archivos anteriores en {{backupDir}}.",
         "filesRestorePartialAfterRewind": "El chat se rebobinó, pero la restauración y reversión de los archivos del espacio de trabajo no terminaron limpiamente. Se conservó una copia de seguridad de tus archivos anteriores en el disco."
       },
@@ -25340,6 +25345,9 @@
         "balance": "equilibrar",
         "equalizeSplitsFailed": "No se pudo desactivar la igualación de las divisiones de terminal.",
         "equalizeSplitsNotice": "Las divisiones de terminal ahora comparten el espacio por igual.",
+        "equalizeSplitsNoticeBody": "Orca reequilibra toda la fila o columna cuando divides o cierras un panel.",
+        "equalizeSplitsDiagram": "Un panel ocupaba la mitad del espacio y dos ocupaban un cuarto cada uno. Ahora cada panel recibe un tercio.",
+        "settingsLink": "Ajustes › Terminal",
         "turnOff": "Desactivar",
         "copyTrimsGutterDescription": "Elimina solo los espacios iniciales compartidos por todas las líneas seleccionadas.",
         "copyOnSelectDescription": "Copia automáticamente el texto seleccionado en terminales y chats.",
@@ -31564,6 +31572,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} está en pausa",
     "runFailures": {
       "botProviderErrorNotSaved": "El turno del bot falló, pero esta ejecución no guardó el error del proveedor. El chat original puede contener más detalles.",
       "providerDetail": "Error: {{detail}}",
@@ -32400,7 +32409,8 @@
       "addAnotherServer": "Agregar otro servidor",
       "telegram": "Chatea con el bot desde grupos de Telegram, temas de foros y mensajes directos.",
       "lark": "Chatea con el bot desde grupos y mensajes directos de Feishu o Lark.",
-      "title": "Conectores"
+      "title": "Conectores",
+      "teams": "Chatea con el asistente desde canales, hilos y mensajes directos de Microsoft Teams."
     },
     "files": {
       "tab": "Archivos"
@@ -33618,7 +33628,8 @@
         "intercom": "Busca conversaciones, contactos y artículos",
         "discord": "Canales, hilos y mensajes directos",
         "telegram": "Grupos, temas y mensajes directos",
-        "lark": "Grupos, hilos y mensajes directos"
+        "lark": "Grupos, hilos y mensajes directos",
+        "teams": "Canales, hilos y mensajes directos"
       },
       "composioLine": {
         "outlook": "Correo, calendario y contactos",
@@ -35393,7 +35404,8 @@
       "webhooksHostChat": "Los webhooks necesitan que {{host}} tenga la sesión iniciada en Orca Cloud. Lo crearé cuando la tenga.",
       "eventsHostChat": "Los eventos de {{source}} necesitan que {{host}} tenga la sesión iniciada en Orca Cloud. Guardaré esta regla cuando la tenga.",
       "webhooksNotReaching": "Orca Cloud no consigue conectarse con {{name}}, así que aún no puede crear webhooks.",
-      "discord": "Discord se conecta a través de Orca Cloud. Inicia sesión en Orca para continuar."
+      "discord": "Discord se conecta a través de Orca Cloud. Inicia sesión en Orca para continuar.",
+      "teams": "Microsoft Teams se conecta a través de Orca Cloud. Inicia sesión en Orca para continuar."
     },
     "tabs": {
       "homeDetail": "Inicio: el chat principal del bot. Su memoria, automatizaciones y solicitudes de otras personas llegan aquí.",
@@ -35503,7 +35515,7 @@
       "toolNameTakenByCodexStdio": "Codex ya tiene una herramienta llamada {{name}}. Cambia el nombre de la herramienta {{name}} de este bot.",
       "toolNotUpdated": "La herramienta no se actualizó.",
       "toolSignInAddressIncomplete": "Pega la dirección completa en la que terminó la página de inicio de sesión.",
-      "toolSignInAddressWrong": "Esa no es la dirección en la que termina este inicio de sesión. Vuelve a empezar con Conectar, inicia sesión y pega la dirección que muestra tu navegador.",
+      "toolSignInAddressWrong": "Esa dirección no corresponde a este inicio de sesión. Pega la última dirección que mostró el navegador después de iniciar sesión o vuelve a iniciar sesión.",
       "toolSignInEnded": "El inicio de sesión ya había terminado o caducado. Vuelve a empezar con Conectar.",
       "toolNotFound": "Este bot no tiene ninguna herramienta llamada {{name}}.",
       "toolNeedsNoSignIn": "{{name}} usa sus valores guardados y no necesita iniciar sesión.",
@@ -36512,6 +36524,93 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Solo este chat",
       "defaultStays": "El agente predeterminado de {{name}} sigue siendo {{agent}}. Cámbialo en el Home Chat para modificarlo."
+    },
+    "teams": {
+      "setup": {
+        "checking": "Comprobando Teams…",
+        "continue": "Continuar con Microsoft",
+        "signedInAt": "sesión iniciada en {{company}}",
+        "title": "Conectar Microsoft Teams",
+        "close": "Cerrar",
+        "retry": "Reintentar",
+        "details": "Detalles",
+        "waiting": "Termina de iniciar sesión en Microsoft en tu navegador…",
+        "nothingNew": "Aún no hay novedades de Teams."
+      },
+      "problem": {
+        "signInNext": "Usa tu cuenta de trabajo. Si ya lo hiciste, quizá tu administrador limitó Orca a ciertas personas: pídele que te añada.",
+        "notTheMaker": "Otra persona empezó a configurar {{name}} en {{company}}.",
+        "notTheMakerUnnamed": "Otra persona de tu empresa empezó a configurar {{name}}.",
+        "notTheMakerNext": "Microsoft solo deja terminar a esa persona. Pídeselo o inicia sesión con la cuenta con la que empezaste.",
+        "anotherAccount": "Usar otra cuenta",
+        "signIn": "El inicio de sesión en Microsoft no terminó.",
+        "blocked": "{{name}} se bloqueó o se quitó en Teams en {{company}}.",
+        "blockedUnnamed": "{{name}} se bloqueó o se quitó en Teams.",
+        "blockedNext": "Solo tu administrador de Teams puede volver a permitirlo.",
+        "blockedMessage": "Vuelve a permitir el asistente {{name}} en el centro de administración de Teams, en Administrar aplicaciones.",
+        "broken": "La identidad de {{name}} en {{company}} ya no existe o ya no confía en Orca.",
+        "brokenUnnamed": "La identidad de {{name}} en Microsoft ya no existe o ya no confía en Orca.",
+        "brokenNext": "Alguien la cambió en Microsoft Entra. Configura {{name}} de nuevo para arreglarlo.",
+        "setUpAgain": "Configurar de nuevo",
+        "failed": "Microsoft no respondió mientras se creaba {{name}}.",
+        "failedNext": "No se ha perdido nada. Vuelve a intentarlo para continuar desde ahí. Si sigue fallando, desconecta y configura {{name}} de nuevo."
+      },
+      "prepare": {
+        "seen": "Así lo ve la gente en Teams.",
+        "check": "Comprueba primero el nombre y la imagen. Cambiarlos después requiere otra vez a tu administrador de Teams."
+      },
+      "done": {
+        "title": "{{name}} está en Teams",
+        "at": "en {{company}}",
+        "tryIt": "Menciona a @{{name}} en cualquier canal en el que esté",
+        "example": "@{{name}} resume este hilo",
+        "direct": "En un mensaje directo no hace falta mencionarlo.",
+        "open": "Abrir Teams",
+        "finish": "Listo"
+      },
+      "admin": {
+        "comeBack": "Puedes cerrar esta ventana y volver aquí cuando lo haya hecho.",
+        "message": "Mensaje para tu administrador",
+        "copy": "Copiar mensaje"
+      },
+      "consent": {
+        "ask": "Un administrador de Microsoft de {{company}} tiene que permitir Orca una vez, para todos.",
+        "askUnnamed": "Un administrador de Microsoft de tu empresa tiene que permitir Orca una vez, para todos.",
+        "message": "Orca es una aplicación para asistentes de IA. Me gustaría tener el mío, {{name}}, en nuestro Teams.\nPermite Orca una vez para nuestra empresa: {{link}}\nAsí Orca puede preparar asistentes para su aprobación, pero no leer mensajes."
+      },
+      "allowed": {
+        "signIn": "Orca está permitido en {{company}}. Inicia sesión una vez más para crear {{name}}.",
+        "signInUnnamed": "Tu empresa permite Orca. Inicia sesión una vez más para crear {{name}}."
+      },
+      "making": "Creando {{name}} en Teams…",
+      "review": {
+        "waiting": "Esperando a tu administrador de Teams…",
+        "message": "Publica el asistente {{name}} para Microsoft Teams: {{link}}\nSi nuestra empresa bloquea las aplicaciones nuevas, ponlo también a disposición de la gente.\nSolo lee mensajes en los equipos y chats a los que se añade."
+      },
+      "upload": {
+        "send": "{{company}} no acepta aplicaciones directamente de las personas. Envía este archivo a tu administrador de Teams, que lo sube en Administrar aplicaciones.",
+        "sendUnnamed": "Tu empresa no acepta aplicaciones directamente de las personas. Envía este archivo a tu administrador de Teams, que lo sube en Administrar aplicaciones.",
+        "message": "Sube la aplicación adjunta, el asistente {{name}}, en el centro de administración de Teams, en Administrar aplicaciones.\nDespués publícala para que la gente pueda añadirla.\nSolo lee mensajes en los equipos y chats a los que se añade."
+      },
+      "published": {
+        "add": "{{name}} está publicado. Añádelo a un equipo o escríbele directamente.",
+        "cantAdd": "¿No lo encuentras o no puedes añadirlo? Tu administrador de Teams tiene que poner {{name}} a disposición de la gente, y en algunas empresas solo el propietario de un equipo puede añadir aplicaciones."
+      },
+      "openInTeams": "Abrir en Teams",
+      "unknown": "Orca no puede comprobar {{name}} en Teams.",
+      "file": {
+        "failed": "No se pudo guardar el archivo. Vuelve a intentarlo.",
+        "save": "Guardar archivo"
+      },
+      "errors": {
+        "off": "Microsoft Teams no está disponible para esta cuenta de Orca.",
+        "unanswered": "Microsoft no respondió. Vuelve a intentarlo.",
+        "rateLimited": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
+        "signedOut": "Inicia sesión en Orca Cloud para conectar Microsoft Teams.",
+        "unreachable": "No se pudo conectar con Orca Cloud. Revisa tu conexión y vuelve a intentarlo.",
+        "unknownBot": "Orca Cloud no conoce este asistente. Inténtalo de nuevo en un minuto.",
+        "otherHost": "Este asistente pertenece a otro ordenador. Conéctalo allí."
+      }
     }
   },
   "plugins": {

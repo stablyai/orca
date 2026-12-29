@@ -9,6 +9,7 @@ import {
   SpeechModelDelete,
   SpeechSetupRead
 } from '../../../../../shared/rpc-contract/speech/speech-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const SPEECH_METHODS = [
   defineMethod({
@@ -68,7 +69,8 @@ export const SPEECH_METHODS = [
     share: 'not-shared',
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: DictationChunk,
-    handler: (params, { runtime, clientId }) => runtime.feedMobileDictation({ ...params, clientId })
+    handler: (params, { runtime, clientId }): RpcResultByMethod['speech.dictation.chunk'] =>
+      runtime.feedMobileDictation({ ...params, clientId })
   }),
   defineMethod({
     name: 'speech.dictation.finish',
@@ -76,7 +78,10 @@ export const SPEECH_METHODS = [
     share: 'not-shared',
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: DictationHandle,
-    handler: async (params, { runtime, clientId }) =>
+    handler: async (
+      params,
+      { runtime, clientId }
+    ): Promise<RpcResultByMethod['speech.dictation.finish']> =>
       runtime.finishMobileDictation({ ...params, clientId })
   }),
   defineMethod({

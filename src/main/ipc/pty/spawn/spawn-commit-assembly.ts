@@ -142,7 +142,11 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
     )
   }
   if (state.args.tabId && state.metadataLeafId) {
-    runtime?.continueSavedPaneLineCursors?.(result.id, state.args.tabId, state.metadataLeafId)
+    runtime?.parts.records.continueSavedPaneLineCursors(
+      result.id,
+      state.args.tabId,
+      state.metadataLeafId
+    )
   }
   reportRuntimeResumeOutcome({
     args: state.args,
@@ -158,13 +162,13 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
   ) {
     // Saving the binding shows the pane, so a reader would issue it a handle that registration replaces.
     // A name already in use waits for the save: a discarded process must not end its Dispatch.
-    runtime.registerPreAllocatedHandleForPty(result.id, input.preAllocatedHandle)
+    runtime.parts.records.registerPreAllocatedHandleForPty(result.id, input.preAllocatedHandle)
   }
   if (input.paneBinding) {
     // A command can exit while its binding saves: its run must already read as this fresh start.
     // Publication records it again; the same incarnation makes that a no-op.
     if (result.incarnationId) {
-      runtime?.noteTerminalSpawnCommit?.(
+      runtime?.parts.records.noteTerminalSpawnCommit(
         { ...result, spawnRequestedAt: state.spawnRequestedAt },
         input.expectedSourceBinding
       )
@@ -266,8 +270,8 @@ async function commitAdoptedAgentSession(
   if (rejectedRegistration) {
     return rejectedRegistration
   }
-  runtime?.noteTerminalSpawnCommit?.(result, input.expectedSourceBinding)
-  runtime?.registerPreAllocatedHandleForPty(result.id, surface.terminalHandle)
+  runtime?.parts.records.noteTerminalSpawnCommit(result, input.expectedSourceBinding)
+  runtime?.parts.records.registerPreAllocatedHandleForPty(result.id, surface.terminalHandle)
   state.deps.options?.onCodexHomePtySpawned?.({
     id: result.id,
     codexHomePath: state.selectedCodexHomePath,
