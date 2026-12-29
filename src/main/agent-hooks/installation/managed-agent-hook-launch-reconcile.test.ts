@@ -109,6 +109,15 @@ it('parses the executable and arguments forwarded through a launcher before gran
   expect(parse('npm exec @openai/codex -- exec query')).toBeUndefined()
   expect(parse('npm exec -- @openai/codex -- exec')?.agent).toBe('codex')
   expect(parse('gh copilot -- -i login')?.agent).toBe('copilot')
+  expect(parse('gh copilot suggest "list files"')).toBeUndefined()
+  expect(parse('gh copilot alias -- bash')).toBeUndefined()
+  expect(parse('gh copilot -- -- explain ls')).toBeUndefined()
+  expect(parse('gh copilot -- -spquery')).toBeUndefined()
+  expect(parse('gh copilot -- -si explain')?.agent).toBe('copilot')
+  expect(parse('copilot --headless')).toBeUndefined()
+  expect(parse('copilot --allow-tool read write --name explain --interactive suggest')?.agent).toBe(
+    'copilot'
+  )
   expect(
     terminalHookLaunch('copilot', 'gh copilot -- -p query', {}, 'wsl.exe', () => ({
       agentCmdOverrides: { copilot: 'gh copilot' }

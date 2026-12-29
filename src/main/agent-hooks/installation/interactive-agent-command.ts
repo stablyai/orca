@@ -1,5 +1,9 @@
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { AGENT_PROMPT_FLAGS } from '#shared/agent-launch/catalog/agent-prompt-flags'
+import {
+  COPILOT_LAUNCH_VALUE_OPTIONS,
+  COPILOT_VARIADIC
+} from '#shared/agent-launch/permissions/copilot-launch-option-names'
 import { GROK_LAUNCH_VALUE_OPTIONS } from '#shared/agent-launch/permissions/grok-launch-option-names'
 import { OMP_LAUNCH_VALUE_OPTIONS } from '#shared/agent-launch/permissions/omp-launch-option-names'
 import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
@@ -26,6 +30,8 @@ const OPEN_CODE_TOOLS =
   )
 // These CLIs reserve positional arguments before `--` for commands, paths or one-shot queries.
 const INTERACTIVE_SUBCOMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
+  // Copilot takes interactive prompts via -i. Bare words include the old gh copilot utilities.
+  copilot: [],
   devin: [],
   zcode: ['tui'],
   jcode: ['connect', 'self-dev', 'selfdev', 'repl'],
@@ -75,10 +81,6 @@ const NON_INTERACTIVE_COMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
   kiro: 'agent crew diagnostic help integrations issue login logout mcp powers profile settings update whoami'.split(
     ' '
   ),
-  copilot:
-    'app completion config help init instruction login lsp mcp memories plugin sandbox sessions skill update version workflow'.split(
-      ' '
-    ),
   amp: 'login logout account completions config mcp tools plugins skill usage update version profile spaces sync add-chatgpt-sub'.split(
     ' '
   ),
@@ -147,7 +149,14 @@ const COMMAND_VALUE_OPTIONS: Partial<Record<TuiAgent, readonly string[]>> = {
   opencode2: OPEN_CODE_VALUES,
   'mimo-code': OPEN_CODE_VALUES,
   omp: OMP_LAUNCH_VALUE_OPTIONS,
-  copilot: ['--model', '--agent', '--resume', '-r', '-C', '--name', '-n'],
+  copilot: [
+    ...COPILOT_LAUNCH_VALUE_OPTIONS,
+    ...(
+      '-i --interactive -C --name -n --resume -r --session-id --connect --share --bash-env --mouse ' +
+      '--dynamic-retrieval --extension-preload --extension-sdk-path ' +
+      '--mcp-github-auth --output-format --stream --usage-output-file --worktree'
+    ).split(' ')
+  ],
   pi: ['--mode'],
   grok: [
     ...GROK_LAUNCH_VALUE_OPTIONS,
@@ -226,12 +235,21 @@ function isAgentToolCommand(
       }
       return interactive ? !interactive.includes(arg) : !!excluded?.includes(arg)
     }
+    if (agent === 'copilot' && COPILOT_VARIADIC.some((flag) => flag === arg)) {
+      while (i + 1 < args.length && !args[i + 1].startsWith('-')) {
+        i++
+      }
+      continue
+    }
     if (
       required.includes(arg) ||
       (COMMAND_VALUE_OPTIONS[agent]?.includes(arg) && !args[i + 1]?.startsWith('-'))
     ) {
       i++
     }
+  }
+  if (agent === 'copilot') {
+    return afterSeparator !== undefined || args.at(-1) === '-i' || args.at(-1) === '--interactive'
   }
   // After --, Claude still dispatches auth and MCP, but treats job controls as prompts.
   return (
@@ -285,7 +303,17 @@ const NON_INTERACTIVE_FLAGS: Partial<Record<TuiAgent, readonly string[]>> = {
   grok: ['-v', '-p', '--single', '--prompt-file', '--prompt-json'],
   antigravity: ['--prompt', '--hub', '-hub'],
   cursor: ['-v', '-p'],
-  copilot: ['-v', '-p', '--prompt'],
+  copilot: [
+    '-v',
+    '-p',
+    '--prompt',
+    '--server',
+    '--headless',
+    '--decision',
+    '--choice',
+    '--attachment',
+    '--trust-folder'
+  ],
   kimi: ['-p', '--prompt'],
   gemini: GEMINI_FLAGS,
   'qwen-code': [...GEMINI_FLAGS, '--bare', '--safe-mode'],
@@ -349,6 +377,12 @@ function hermesStartsChat(args: readonly string[]): boolean {
 
 export function isInteractiveHookCommand(agent: TuiAgent, invocation: readonly string[]): boolean {
   const words = [...invocation]
+  if (agent === 'copilot') {
+    // Copilot packs silent mode with the next flag, including -sp (print) and -si (interactive).
+    for (let i = 1; i < words.length; i++) {
+      words[i] = words[i].replace(/^-s+(?=[Chinprv])/, '-')
+    }
+  }
   maskOptionValues(agent, words)
   const args = agentArgOptionTokens(words.slice(1))
   const flags = [
