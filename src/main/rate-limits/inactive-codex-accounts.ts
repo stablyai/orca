@@ -31,7 +31,11 @@ export function resolveInactiveCodexAccounts(
     account: CodexManagedAccount
   ) => ResolvedCodexManagedHome | Promise<ResolvedCodexManagedHome>
 ): InactiveCodexAccountInfo[] {
-  const shownId = getSelectedCodexAccountIdForTarget(settings, shown)
+  // Without a distro name the selection can fall back to another distro's account, so leave none out.
+  const shownId =
+    shown.runtime === 'wsl' && shown.wslDistro === null
+      ? null
+      : getSelectedCodexAccountIdForTarget(settings, shown)
   const inactive = settings.codexManagedAccounts
     .filter((account) => account.id !== shownId)
     .map((account) => ({
