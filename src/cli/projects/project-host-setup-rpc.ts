@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
@@ -34,7 +35,7 @@ export async function callProjectHostSetup(
       ? await client.call<unknown>(method)
       : await client.call<unknown>(method, params)
   } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_68)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'This Orca server does not support project host setup yet. Update Orca on the server and try again.'

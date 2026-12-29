@@ -86,7 +86,8 @@ export function useQuickCreationExecution(
       const prepared = await prepareQuickSubmit(
         smartGitHubResolution,
         requestedAgent,
-        workspaceNameSeed
+        workspaceNameSeed,
+        handoff
       )
 
       if (!prepared) {
