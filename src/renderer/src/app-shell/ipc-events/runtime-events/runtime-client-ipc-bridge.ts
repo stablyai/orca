@@ -19,7 +19,7 @@ import {
   applyRuntimeEnvironmentSshStateChanged,
   hydrateRuntimeEnvironmentSshState
 } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
-import { subscribeRuntimeClientEvents } from '@/runtime/rpc/subscriptions/runtime-client-events'
+import { subscribeRuntimeClientEvents } from '@/app-shell/ipc-events/runtime-events/runtime-client-events'
 import { hostsBrowserPagesFor } from '@/runtime/browser/client-hosting/browser-client-host-request-answer'
 import { toClientPaneKey } from '@/runtime/activity-marks/activity-mark-client-pane-key'
 import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'

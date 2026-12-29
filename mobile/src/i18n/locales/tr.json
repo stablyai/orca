@@ -2990,7 +2990,6 @@
       "emptyState": "Dosya bulunamadı",
       "loadFailed": "Dosyalar yüklenemedi",
       "title": "Dosyalar",
-      "truncatedList": "{{worktreeLabel}} - İlk 5000 dosya gösteriliyor",
       "loading": "Dosyalar yükleniyor…",
       "searching": "Aranıyor…",
       "searchPlaceholder": "Dosyalarda ara",
@@ -10138,6 +10137,10 @@
       },
       "telegram": {
         "message": "Bir Telegram mesajı geldiğinde"
+      },
+      "teams": {
+        "mentioned": "Microsoft Teams’te sizden bahsedildiğinde",
+        "message": "Bir Microsoft Teams mesajı geldiğinde"
       }
     },
     "chatStartFailed": "Sohbet başlatılamadı",
@@ -10244,6 +10247,13 @@
         "groupsHeading": "{{service}} grupları",
         "peopleIn": "{{org}} içindeki kişiler",
         "noMatchWithGroups": "“{{query}}” ile eşleşen grup veya kişi bulunamadı"
+      }
+    },
+    "teams": {
+      "whoCanAsk": {
+        "place": "{{name}} ekipleri",
+        "notYet": "Teams’te {{name}} asistanına kimlerin soru sorabileceğini seçmek için önce kurulumu tamamlayın.",
+        "noMatchDetail": "Yalnızca {{name}} ile ortak olduğunuz bir ekipteki kişiler eklenebilir. Diğer herkes size sormasını söyleyen özel bir not alır."
       }
     }
   },

@@ -64,6 +64,12 @@ export function wslMoveRefusalMessage(
           'Orca lost contact with the move. Open this dialog again to see where it stands.'
         )
       }
+      if (refusal.detail === 'not-main-window') {
+        return t(
+          'wslMove.refusal.notMainWindow',
+          'Moves to a WSL host start in Orca’s main window. If this project is open in its own window, move it back there first.'
+        )
+      }
       return t(
         'wslMove.refusal.unavailable',
         'Moving projects to a WSL host is not available in this window.'

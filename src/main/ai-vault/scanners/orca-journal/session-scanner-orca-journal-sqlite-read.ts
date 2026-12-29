@@ -7,7 +7,7 @@ import { buildOrcaJournalSessionPath } from '../../../../shared/ai-vault/session
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { timedSqliteStatement } from '../../../native-chat/agent-session-journal/sql-reader/journal-read-snapshot-span'
 import type SyncDatabase from '../../../sqlite/sync-database'
-import { tableExists } from '../../../opencode-usage/schema-helpers'
+import { tableExists } from '../../../sqlite/sqlite-schema-probes'
 import { asRecord } from '../../parsing/session-record-fields'
 import {
   createAccumulator,
@@ -247,7 +247,7 @@ export function populatePreviewMetadata(args: PreviewMetadataArgs): void {
     let promptCaptured = !args.fullFirstUserPrompt
     for (const joined of openingUserPrompts(args, floorClause)) {
       if (!promptCaptured) {
-        accumulator.firstUserPrompt = extractFullFirstUserPromptText(joined)
+        accumulator.firstUserPrompt = extractFullFirstUserPromptText(joined, accumulator.agent)
         promptCaptured = true
       }
       // A prompt whose text normalizes away (harness markup) must not end the title search.

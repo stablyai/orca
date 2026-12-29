@@ -28,7 +28,7 @@ export function requestPipelineTrust(
   runtime: OrcaRuntimeService,
   event: Extract<RuntimeClientEvent, { type: 'pipelineTrustRequested' }>
 ): void {
-  runtime.parts.window.notifier?.pipelineTrustRequested?.(event)
+  runtime.parts.window.notifier?.pipelineTrustRequested(event)
   runtime.parts.events.emitClientEvent(event)
 }
 

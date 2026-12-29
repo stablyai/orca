@@ -19,6 +19,7 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink,
   private var generationDirectory = ""
   private var sessionId = ""
   private var bridgeEnabled = false
+  private var appPage = false
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
@@ -103,9 +104,14 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink,
     bridgeEnabled = value
   }
 
+  func setAppPage(_ value: Bool) {
+    appPage = value
+  }
+
   func propsDidUpdate() {
     let document = self.document ?? hostDocument()
     self.document = document
+    document.isAppPage = appPage
     document.apply(
       generationDirectory: generationDirectory,
       sessionId: sessionId,

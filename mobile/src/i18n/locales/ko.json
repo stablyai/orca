@@ -3058,7 +3058,6 @@
       "inFiles": "파일 내용",
       "loadFailed": "파일을 불러올 수 없습니다.",
       "title": "파일",
-      "truncatedList": "{{worktreeLabel}} - 처음 5000개 표시",
       "newEntry": "새로 만들기",
       "add": "추가"
     },
@@ -9834,6 +9833,10 @@
       },
       "telegram": {
         "message": "Telegram 메시지가 올 때"
+      },
+      "teams": {
+        "mentioned": "Microsoft Teams에서 나를 멘션할 때",
+        "message": "Microsoft Teams 메시지가 올 때"
       }
     },
     "chatStartFailed": "채팅을 시작하지 못했습니다",
@@ -10400,6 +10403,13 @@
         "groupsHeading": "{{service}} 그룹",
         "peopleIn": "{{org}}의 사람",
         "noMatchWithGroups": "“{{query}}”에 일치하는 그룹이나 사람이 없습니다"
+      }
+    },
+    "teams": {
+      "whoCanAsk": {
+        "place": "{{name}}의 팀",
+        "notYet": "Teams에서 {{name}}에게 요청할 수 있는 사람을 고르려면 먼저 설정을 완료하세요.",
+        "noMatchDetail": "{{name}}와(과) 함께 속한 팀의 사람만 추가할 수 있습니다. 그 외 사람은 나에게 문의하라는 비공개 메시지를 받습니다."
       }
     }
   },
