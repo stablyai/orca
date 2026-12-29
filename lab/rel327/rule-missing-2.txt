@@ -1,0 +1,25 @@
+SECOND PACKAGED PROOF FOR #93699. Written before its cases and before any run of it. The first proof (rule-missing.txt, run 52621023352) stays recorded as NOT MET.
+DECIDED: one reinstall per SSH connection stays. It cannot loop, and a second loss on the same connection is rare.
+BUILD: the same packages as in the first proof (commit 511d66564d5, version 1.4.328-hourly.202612291200).
+JOBS: 4. Node x64 and arm64 (cases 1 to 4), Bun x64 and arm64 (case 5). Fresh host in a container with two shells, a running counter, an agent in a terminal and a chat. Nobody clicks unless the case says so.
+FRESH CONNECTION: disconnect and connect by hand before cases 1 to 5, proven by a new login in the host's SSH log.
+IN EVERY CASE: same shells, the counter without a hole, the chat's messages kept and a new answer comes, the same daemon process, one server and one daemon.
+
+NODE
+ 1. Server files deleted, server killed. A Node server answers by itself within 5 minutes after exactly one reinstall; the folder is not made again in the next 3 minutes.
+ 2. Whole folder deleted, server killed. The same must hold.
+ 3. ~/.orca-remote cannot be read for 2 minutes after the kill, nothing is missing. By itself within 5 minutes after access is back Node serves from the same folder (same inode). No reinstall.
+    Every file of the slot is compared by inode, mode, size and SHA-256, before, during and after; none may be missing or different. The files of the Node runtime store are compared the same way, without its own dot files.
+    Left out, because the server or its start writes them: orcad.log, .orcad-pid, .orcad-pid-machine, .orcad-readiness, .orcad-launch-ssh-session, .install-lock*, .orcad-compile-cache/. New files are listed.
+    Nothing is counted against Bun: no crash and no failure in the host's record.
+ 4. DOCUMENTED LIMIT, second loss on one connection. The whole folder is deleted twice, each time with a kill. The first loss is repaired by itself as in case 2.
+    After the second: for 5 minutes no reinstall and no upload, and no file appears in the slot's folder. The host may stay without a server. What the card says is recorded and is not judged.
+    Then disconnect and connect by hand: Node answers within 5 minutes and everything of the user is there; the folder is not made again in the next 3 minutes.
+BUN
+ 5. Second loss on one connection. The whole folder of the Bun server is deleted twice, each time with a kill. The first loss is repaired by itself, back on Bun, with one reinstall and the published program.
+    After the second: the host ends on Node by itself within 5 minutes. No second reinstall, no upload, and no file appears in the Bun slot's folder until 3 minutes after Node answers. The reason that the app logs is the missing program, not the number of crashes.
+
+HOW IT IS SEEN: a reinstall is the app's own log line "installing them again". An upload is what the host's network card receives: after the second loss it must stay below half of what the first repair received. The slot's folder is listed five times a second.
+THE MEASURES PROVE THEMSELVES in the first loss: there the log line must come once, the listing must show files and the host must have received at least 2 MB.
+VOID, neither pass nor fail: files not really gone, server not really killed, folder still readable, the measures not proven, or a new login between the first loss and the end of the watch after the second. Only a void case may run again, with the cause written here first.
+A failed case blocks. Judged once.
