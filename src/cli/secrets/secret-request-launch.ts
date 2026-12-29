@@ -125,9 +125,14 @@ export async function runWithSecret(
     })
     return { closed, finish }
   })
+  let exited = false
   // Ctrl+C already reaches the child through the terminal's process group; Orca waits for its exit.
   const onSigint = (): void => {}
+  // Once the command is gone only its output is left, so SIGTERM stops waiting on a stuck reader.
   const onSigterm = (): void => {
+    if (exited) {
+      process.exit(128 + constants.signals.SIGTERM)
+    }
     child.kill('SIGTERM')
   }
   process.on('SIGINT', onSigint)
@@ -139,6 +144,7 @@ export async function runWithSecret(
         resolve(exitCode ?? (signal ? 128 + (constants.signals[signal] ?? 0) : 1))
       )
     })
+    exited = true
     let graceTimer: ReturnType<typeof setTimeout> | undefined
     await Promise.race([
       Promise.all(drains.map(({ closed }) => closed)),
