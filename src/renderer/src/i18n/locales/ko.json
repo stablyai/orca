@@ -28894,6 +28894,11 @@
     },
     "inputAriaLabel": "터미널 입력",
     "close": {
+      "workerTitle": "이 워커를 중지할까요?",
+      "workerSplit": "이 탭에 워커가 있습니다 · 창을 하나씩 닫아 주세요",
+      "workerGroup": "이 창에 워커가 있습니다 · 탭을 하나씩 닫아 주세요",
+      "workerBulk": "고정된 탭과 워커 터미널은 열린 상태로 유지됩니다.",
+      "workerOnly": "워커 터미널은 열린 상태로 유지됩니다",
       "queuedTitle": "이 탭들에서 진행 중인 작업을 중지할까요?",
       "stopAll": "탭 {{total}}개 모두 중지",
       "chat": "채팅"

@@ -28474,6 +28474,11 @@
     },
     "inputAriaLabel": "終端機輸入",
     "close": {
+      "workerTitle": "停止這個工作者？",
+      "workerSplit": "此分頁有工作者 · 請逐一關閉窗格",
+      "workerGroup": "此窗格有工作者 · 請逐一關閉分頁",
+      "workerBulk": "已釘選的分頁和工作者終端機將保持開啟。",
+      "workerOnly": "工作者終端機保持開啟",
       "queuedTitle": "要停止這些分頁中的工作嗎？",
       "stopAll": "停止全部 {{total}} 個分頁",
       "chat": "聊天"

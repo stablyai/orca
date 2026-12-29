@@ -1,3 +1,4 @@
+import { workerCloseDecision } from '@/lib/agent-session/resume/history/cli-chat-resume-worker-guard'
 import { captureTerminalPaneNoticeRetirement } from '../../mounting/terminal-pane-notice-retirement'
 import { useTerminalSelectionSearch } from '../../search/use-terminal-selection-search'
 import { useCallback, useEffect, useRef } from 'react'
@@ -171,6 +172,28 @@ export function useTerminalPaneCloseActions({
         useAppStore.getState
       )
       const ptyId = transport?.getPtyId() ?? pending?.ptyId
+      const manager = managerRef.current
+      const leafId = manager?.getLeafId(paneId)
+      const isWorker = () => leafId && workerCloseDecision(useAppStore.getState(), tabId, leafId)
+      const askWorker = (): void => {
+        confirmedCloseRef.current = () => {
+          if (
+            manager &&
+            manager === managerRef.current &&
+            manager.getLeafId(paneId) === leafId &&
+            paneTransportsRef.current.get(paneId) === transport &&
+            manager.getPanes().length > 1 &&
+            (!pending || pending.isCurrent())
+          ) {
+            executeClosePane(paneId, 'user')
+          }
+        }
+        setPendingCloseConfirmation({ paneId, copyKind: 'worker' })
+      }
+      if (isWorker()) {
+        askWorker()
+        return
+      }
       if (!ptyId) {
         executeClosePane(paneId, 'user')
         return
@@ -178,6 +201,10 @@ export function useTerminalPaneCloseActions({
       const settings = useAppStore.getState().settings
       const close = (): void => {
         if (!pending || pending.isCurrent()) {
+          if (isWorker()) {
+            askWorker()
+            return
+          }
           executeClosePane(paneId, 'user')
         }
       }

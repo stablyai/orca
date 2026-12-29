@@ -28920,6 +28920,11 @@
     },
     "inputAriaLabel": "终端输入",
     "close": {
+      "workerTitle": "停止这个工作者？",
+      "workerSplit": "此标签页有工作者 · 请逐个关闭窗格",
+      "workerGroup": "此窗格有工作者 · 请逐个关闭标签页",
+      "workerBulk": "固定的标签页和工作者终端将保持打开。",
+      "workerOnly": "工作者终端保持打开",
       "queuedTitle": "要停止这些标签页中的工作吗？",
       "stopAll": "停止全部 {{total}} 个标签页",
       "chat": "聊天"

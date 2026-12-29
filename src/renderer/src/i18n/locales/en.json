@@ -28505,6 +28505,11 @@
     },
     "inputAriaLabel": "Terminal input",
     "close": {
+      "workerTitle": "Stop this worker?",
+      "workerSplit": "This tab has a worker · close its panes one at a time",
+      "workerGroup": "This pane has a worker · close its tabs one at a time",
+      "workerBulk": "Pinned tabs and worker terminals will stay open.",
+      "workerOnly": "Worker terminals stay open",
       "queuedTitle": "Stop work in these tabs?",
       "stopAll": "Stop all {{total}} tabs",
       "chat": "Chat"

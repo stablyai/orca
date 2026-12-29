@@ -1,3 +1,7 @@
+import { workerCloseDecision } from '@/lib/agent-session/resume/history/cli-chat-resume-worker-guard'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { useCallback } from 'react'
 import { useAppStore } from '../../../store/index'
 import { captureWorkspaceEmptiedReaction } from '../../../lib/workspace/tabs/close/workspace-emptied-reaction'
@@ -22,7 +26,7 @@ export function useTabGroupCloseScopeCommands({
   const closeEmptyGroup = appStoreActions.closeEmptyGroup
   const confirmBulkClose = useBulkTabCloseConfirmation()
   const selectTabIds = useCallback(
-    (scope: BulkTabCloseScope, itemId?: string): string[] => {
+    (scope: BulkTabCloseScope, itemId?: string, include?: (tab: Tab) => boolean): string[] => {
       const state = useAppStore.getState()
       const group = (state.groupsByWorktree[worktreeId] ?? []).find(
         (candidate) => candidate.id === groupId
@@ -38,28 +42,48 @@ export function useTabGroupCloseScopeCommands({
           .filter((tab) => isEditorTabContentType(tab.contentType) && !tab.isPinned)
           .map((tab) => tab.id)
       }
-      if (itemId === undefined || !tabs.some((tab) => tab.id === itemId)) {
+      if (!include || itemId === undefined || !tabs.some((tab) => tab.id === itemId)) {
         return []
       }
       if (scope === 'others') {
-        return tabs.filter((tab) => tab.id !== itemId && !tab.isPinned).map((tab) => tab.id)
+        return tabs
+          .filter((tab) => tab.id !== itemId && !tab.isPinned && include(tab))
+          .map((tab) => tab.id)
       }
       // Left and right of a tab as the bar draws them, with a bot's pinned Home first wherever it is stored.
+      const byId = new Map(tabs.map((tab) => [tab.id, tab]))
       return directionalCloseIds(
         displayedTabOrder(group.tabOrder, tabs, worktreeId),
         tabs,
         itemId,
         scope
-      )
+      ).filter((id) => include(byId.get(id)!))
     },
     [groupId, worktreeId]
   )
 
   const closeGroup = useCallback(() => {
     const whenEmptied = captureWorkspaceEmptiedReaction(worktreeId)
-    const items = [...(useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? [])].filter(
+    const state = useAppStore.getState()
+    const items = (state.unifiedTabsByWorktree[worktreeId] ?? []).filter(
       (item) => item.groupId === groupId
     )
+    if (
+      items.some(
+        (item) =>
+          item.contentType === 'terminal' &&
+          workerCloseDecision(state, item.entityId, undefined, item.executionHostId)
+      )
+    ) {
+      toast.info(
+        translate(
+          'terminal.close.workerGroup',
+          'This pane has a worker · close its tabs one at a time'
+        ),
+        { id: 'worker-group-close' }
+      )
+      return
+    }
     for (const item of items) {
       closeItem(item.id, { skipEmptyCheck: true })
     }
@@ -83,14 +107,14 @@ export function useTabGroupCloseScopeCommands({
   const closeOthers = useCallback(
     (itemId: string) => {
       // Why: store closeOtherTabs strands dirty files if the save dialog is cancelled; route via closeMany to stay dirty-aware.
-      confirmBulkClose('others', () => selectTabIds('others', itemId), closeMany)
+      confirmBulkClose('others', (include) => selectTabIds('others', itemId, include), closeMany)
     },
     [closeMany, confirmBulkClose, selectTabIds]
   )
 
   const closeInDirection = useCallback(
     (itemId: string, direction: 'left' | 'right') => {
-      confirmBulkClose(direction, () => selectTabIds(direction, itemId), closeMany)
+      confirmBulkClose(direction, (include) => selectTabIds(direction, itemId, include), closeMany)
     },
     [closeMany, confirmBulkClose, selectTabIds]
   )

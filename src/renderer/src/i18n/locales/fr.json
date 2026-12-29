@@ -29439,6 +29439,11 @@
     },
     "inputAriaLabel": "Saisie du terminal",
     "close": {
+      "workerTitle": "Arrêter ce worker ?",
+      "workerSplit": "Cet onglet contient un worker · Fermez ses volets un par un",
+      "workerGroup": "Ce volet contient un worker · Fermez ses onglets un par un",
+      "workerBulk": "Les onglets épinglés et les terminaux des workers resteront ouverts.",
+      "workerOnly": "Les terminaux des workers restent ouverts",
       "queuedTitle": "Arrêter le travail en cours dans ces onglets ?",
       "stopAll": "Tout arrêter ({{total}})",
       "chat": "Chat"

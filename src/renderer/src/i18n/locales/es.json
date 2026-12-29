@@ -29001,6 +29001,11 @@
     },
     "inputAriaLabel": "Entrada de terminal",
     "close": {
+      "workerTitle": "¿Detener a este trabajador?",
+      "workerSplit": "Hay un trabajador en esta pestaña · Cierra los paneles de uno en uno",
+      "workerGroup": "Hay un trabajador en este panel · Cierra las pestañas de una en una",
+      "workerBulk": "Las pestañas fijadas y los terminales de trabajadores seguirán abiertos.",
+      "workerOnly": "Los terminales de trabajadores siguen abiertos",
       "queuedTitle": "¿Detener el trabajo en estas pestañas?",
       "stopAll": "Detener las {{total}}",
       "chat": "Chat"
