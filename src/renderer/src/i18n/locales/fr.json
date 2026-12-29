@@ -3143,6 +3143,22 @@
           "terminal": "terminal"
         }
       },
+      "animationOffload": {
+        "copy": "Les indicateurs et pulsations continuent de bouger sans réveiller toute la fenêtre à chaque image. Cela consomme moins de CPU et de batterie pendant que les agents travaillent. Redémarrez pour appliquer.",
+        "killSwitched": "Mises en pause par Orca pour tous les utilisateurs en raison d’un problème connu.",
+        "paused": "Mises en pause pour cette version après des plantages graphiques. Désactivez-les puis réactivez-les pour réessayer.",
+        "active": "Actives dans cette session.",
+        "restartBanner": "Redémarrez Orca pour appliquer la modification.",
+        "restartNow": "Redémarrer maintenant",
+        "title": "Animations natives",
+        "description": "Consomme moins de CPU et de batterie pour les indicateurs et autres animations de chargement.",
+        "kw": {
+          "spinner": "indicateur",
+          "animation": "animation",
+          "battery": "batterie",
+          "cpu": "cpu"
+        }
+      },
       "unifiedSidebar": {
         "title": "Barre latérale unifiée",
         "description": "Les fils et les espaces de travail partagent une même liste dans la barre latérale, et Nouveau ouvre une page d’accueil au lieu de la boîte de dialogue de création. Remplace la section Fils. L’historique des fils reste sur cet ordinateur.",
@@ -30555,6 +30571,11 @@
       "title": "Redémarrer Orca en mode graphique sécurisé ?",
       "message": "Le processus graphique d'Orca a planté à plusieurs reprises.",
       "detail": "Le mode graphique sécurisé désactive l'accélération matérielle et WebGL pour cette version d'Orca. Les terminaux et le contenu 3D peuvent s'afficher plus lentement. « Continuer l'exécution » ne modifie pas les réglages graphiques."
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "Redémarrer",
+      "title": "Redémarrer Orca sans les animations natives ?",
+      "detail": "Les animations natives sont expérimentales et peuvent être la cause du problème. Elles restent désactivées au prochain démarrage jusqu’à ce qu’Orca soit mis à jour ou que vous les réactiviez dans les Paramètres."
     }
   },
   "profileState": {
