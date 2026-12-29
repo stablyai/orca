@@ -12,6 +12,7 @@ import { ConnectorTryIt } from '../connectors/ConnectorTryIt'
 import { TEAMS_ADMIN_APPS_URL, TEAMS_URL } from './bot-teams-copy'
 import {
   TeamsAdminMessage,
+  TeamsConsentMessage,
   TeamsProblem,
   TeamsProgressLine,
   TeamsSaveFileButton
@@ -227,18 +228,7 @@ export function TeamsCompanyStep({
                   'A Microsoft admin of your company has to allow Orca once, for everyone there.'
                 )}
           </p>
-          {actionUrl ? (
-            <TeamsAdminMessage
-              link={actionUrl}
-              text={(link) =>
-                t(
-                  'bots.teams.consent.message',
-                  'Orca is an app for AI assistants. I’d like mine, {{name}}, in our Teams.\nPlease allow Orca once for our company: {{link}}\nOrca can then set up assistants for approval, but not read messages.',
-                  { name, link }
-                )
-              }
-            />
-          ) : null}
+          {actionUrl ? <TeamsConsentMessage name={name} link={actionUrl} /> : null}
           {comeBack}
           <DialogFooter>{closeButton}</DialogFooter>
         </>
