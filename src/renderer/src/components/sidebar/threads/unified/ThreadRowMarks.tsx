@@ -2,6 +2,7 @@ import { Terminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import type { SidebarThread } from '../thread-record'
+import { ThreadOfflineMark } from './ThreadWslMarks'
 import { ThreadReviewMark } from './ThreadReviewMark'
 
 export function ThreadAgentIcon({ thread }: { thread: SidebarThread }): React.JSX.Element {
@@ -12,17 +13,21 @@ export function ThreadAgentIcon({ thread }: { thread: SidebarThread }): React.JS
   )
 }
 
-/** The pull request of a thread's workspace, then the thread's agent. */
+/** Whether the thread is offline, the pull request of a thread's workspace, then the thread's agent. */
 export function ThreadRowMarks({
   thread,
+  offline,
   view
 }: {
   thread: SidebarThread
+  /** The ended WSL bridge left it offline, and no heading above says so. */
+  offline: boolean
   view: UnifiedSidebarView
 }): React.JSX.Element {
   const { repo, worktree } = thread
   return (
     <>
+      {offline ? <ThreadOfflineMark worktree={worktree} repo={repo} /> : null}
       {view.reviews && repo && worktree.branch ? (
         <ThreadReviewMark worktree={worktree} repo={repo} />
       ) : null}
