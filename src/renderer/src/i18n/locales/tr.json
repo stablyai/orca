@@ -34256,11 +34256,11 @@
         "toHost": "Hesap, {{host}} üzerinde oturum açılmış Orca hesabı {{email}} ile bağlanacak."
       },
       "owner": {
-        "title": "Slack hesabınız",
-        "notLinked": "Bağlı değil. {{name}} sizi {{place}} içinde tanımıyor.",
-        "onComputer": "Bağlı değil. Bilgisayarınızda bağlayın.",
+        "onComputer": "Slack’i bilgisayarınızda bağlayın",
         "theirs": "{{owner}} adlı kişinin Slack hesabı henüz bağlı değil.",
-        "unnamed": "Bot sahibinin Slack hesabı henüz bağlı değil."
+        "unnamed": "Bot sahibinin Slack hesabı henüz bağlı değil.",
+        "line": "{{name}} sizi {{place}} içinde henüz tanımıyor",
+        "button": "Slack hesabını bağla"
       }
     },
     "whoCanAsk": {

@@ -35649,11 +35649,11 @@
         "toHost": "Il sera associé à {{email}}, le compte Orca auquel {{host}} est connecté."
       },
       "owner": {
-        "title": "Votre compte Slack",
-        "notLinked": "Non associé. {{name}} ne vous reconnaît pas dans {{place}}.",
-        "onComputer": "Non associé. Associez-le sur votre ordinateur.",
+        "onComputer": "Associez Slack sur votre ordinateur",
         "theirs": "Le compte Slack de {{owner}} n’est pas encore associé.",
-        "unnamed": "Le compte Slack du propriétaire n’est pas encore associé."
+        "unnamed": "Le compte Slack du propriétaire n’est pas encore associé.",
+        "line": "{{name}} ne vous reconnaît pas encore dans {{place}}",
+        "button": "Associer le compte Slack"
       }
     },
     "whoCanAsk": {

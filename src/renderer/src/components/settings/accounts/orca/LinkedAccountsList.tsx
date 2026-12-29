@@ -22,13 +22,14 @@ import {
   type ConnectorLink,
   type ConnectorLinkSource
 } from '../../../../../../shared/connectors/connector-links-contract'
-import { LinkedAccountRow } from './LinkedAccountRow'
 
 /** One service's sign-in trip: `null` where this window can't start one; `canLink` false where the
  *  host's cloud has no sign-in for the service. */
 export type LinkedAccountsTrip = { waiting: boolean; error: string | null; canLink: boolean } | null
 
 type Trips = Readonly<Partial<Record<ConnectorLinkSource, LinkedAccountsTrip>>>
+
+const ROW = 'flex items-center gap-3 py-3'
 
 function serviceLabel(source: ConnectorLinkSource): string {
   return BOT_CONNECTORS.find((entry) => entry.id === source)?.label ?? source
@@ -145,62 +146,64 @@ function LinkedAccountsSourceRows({
   return (
     <>
       {links.map((link) => (
-        <LinkedAccountRow
-          key={`${link.workspaceId}\0${link.userId}`}
-          source={source}
-          title={shownLinkName(link)}
-          note={
-            isNamelessTeams(link)
-              ? [
-                  link.workspaceName,
-                  t('settings.linkedAccounts.linkedOn', 'Linked {{date}}', {
-                    date: new Date(link.linkedAt).toLocaleString(intlLocale, {
-                      dateStyle: 'medium',
-                      timeStyle: 'short'
+        <div key={`${link.workspaceId}\0${link.userId}`} data-settings-row="" className={ROW}>
+          <BotAppBrandLogo app={{ id: source }} />
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="truncate text-sm font-medium">{shownLinkName(link)}</p>
+            <p className="truncate text-xs text-muted-foreground">
+              {isNamelessTeams(link)
+                ? [
+                    link.workspaceName,
+                    t('settings.linkedAccounts.linkedOn', 'Linked {{date}}', {
+                      date: new Date(link.linkedAt).toLocaleString(intlLocale, {
+                        dateStyle: 'medium',
+                        timeStyle: 'short'
+                      })
                     })
-                  })
-                ]
-                  .filter(Boolean)
-                  .join(' · ')
-              : link.workspaceName
-                ? `${label} · ${link.workspaceName}`
-                : label
-          }
-        >
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : link.workspaceName
+                  ? `${label} · ${link.workspaceName}`
+                  : label}
+            </p>
+          </div>
           <UnlinkButton link={link} label={label} onUnlink={onUnlink} />
-        </LinkedAccountRow>
+        </div>
       ))}
       {trip?.waiting ? (
-        <LinkedAccountRow
-          source={source}
-          title={label}
-          note={
-            <span className="flex items-center gap-1.5">
+        <div data-settings-row="" className={ROW}>
+          <BotAppBrandLogo app={{ id: source }} />
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="truncate text-sm font-medium">{label}</p>
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <Loader2 className="size-3 shrink-0 animate-spin" aria-hidden />
               <span className="truncate">
                 {t('settings.linkedAccounts.waiting', 'Waiting for {{service}}…', {
                   service: label
                 })}
               </span>
-            </span>
-          }
-        >
+            </p>
+          </div>
           <Button size="sm" variant="muted-field-icon" onClick={() => onCancel(source)}>
             {t('settings.linkedAccounts.cancel', 'Cancel')}
           </Button>
-        </LinkedAccountRow>
+        </div>
       ) : links.length === 0 ? (
-        <LinkedAccountRow
-          source={source}
-          title={label}
-          note={t('settings.linkedAccounts.none', 'Not linked')}
-        >
+        <div data-settings-row="" className={ROW}>
+          <BotAppBrandLogo app={{ id: source }} />
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="truncate text-sm font-medium">{label}</p>
+            <p className="truncate text-xs text-muted-foreground">
+              {t('settings.linkedAccounts.none', 'Not linked')}
+            </p>
+          </div>
           {canStartLink(trip) ? (
             <Button size="sm" variant="outline" onClick={() => onLink(source)}>
               {t('settings.linkedAccounts.link', 'Link')}
             </Button>
           ) : null}
-        </LinkedAccountRow>
+        </div>
       ) : null}
       {trip?.error ? (
         <p role="alert" className="pb-3 pl-11 text-xs text-destructive">

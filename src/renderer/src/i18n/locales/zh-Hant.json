@@ -33587,11 +33587,11 @@
         "toHost": "它會連結到 {{host}} 所登入的 Orca 帳戶 {{email}}。"
       },
       "owner": {
-        "title": "你的 Slack 帳戶",
-        "notLinked": "未連結。{{name}} 在 {{place}} 中不認得你。",
-        "onComputer": "未連結。請在電腦上連結。",
+        "onComputer": "請在電腦上連結 Slack",
         "theirs": "{{owner}} 的 Slack 帳戶尚未連結。",
-        "unnamed": "擁有者的 Slack 帳戶尚未連結。"
+        "unnamed": "擁有者的 Slack 帳戶尚未連結。",
+        "line": "{{name}} 在 {{place}} 中還不認得你",
+        "button": "連結 Slack 帳戶"
       }
     },
     "automations": {

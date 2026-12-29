@@ -33530,11 +33530,11 @@
         "toHost": "Es wird mit {{email}} verknüpft, dem Orca-Konto, mit dem {{host}} angemeldet ist."
       },
       "owner": {
-        "title": "Dein Slack-Konto",
-        "notLinked": "Nicht verknüpft. {{name}} kennt dich in {{place}} nicht.",
-        "onComputer": "Nicht verknüpft. Verknüpfe es auf deinem Computer.",
+        "onComputer": "Verknüpfe Slack auf deinem Computer",
         "theirs": "Das Slack-Konto von {{owner}} ist noch nicht verknüpft.",
-        "unnamed": "Das Slack-Konto des Eigentümers ist noch nicht verknüpft."
+        "unnamed": "Das Slack-Konto des Eigentümers ist noch nicht verknüpft.",
+        "line": "{{name}} erkennt dich in {{place}} noch nicht",
+        "button": "Slack-Konto verknüpfen"
       }
     },
     "whoCanAsk": {

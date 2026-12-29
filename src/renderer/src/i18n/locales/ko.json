@@ -33790,11 +33790,11 @@
         "toHost": "{{host}}이(가) 로그인한 Orca 계정 {{email}}에 연결됩니다."
       },
       "owner": {
-        "title": "내 Slack 계정",
-        "notLinked": "연결되지 않음. {{name}}이(가) {{place}}에서 나를 알아볼 수 없습니다.",
-        "onComputer": "연결되지 않음. 컴퓨터에서 연결하세요.",
+        "onComputer": "컴퓨터에서 Slack을 연결하세요",
         "theirs": "{{owner}} 님의 Slack 계정이 아직 연결되지 않았습니다.",
-        "unnamed": "소유자의 Slack 계정이 아직 연결되지 않았습니다."
+        "unnamed": "소유자의 Slack 계정이 아직 연결되지 않았습니다.",
+        "line": "{{name}}이(가) 아직 {{place}}에서 나를 알아보지 못합니다",
+        "button": "Slack 계정 연결"
       }
     },
     "whoCanAsk": {

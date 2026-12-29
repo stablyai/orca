@@ -34992,11 +34992,11 @@
         "toHost": "它会关联到 {{host}} 所登录的 Orca 账户 {{email}}。"
       },
       "owner": {
-        "title": "你的 Slack 账户",
-        "notLinked": "未关联。{{name}} 在 {{place}} 中认不出你。",
-        "onComputer": "未关联。请在电脑上关联。",
+        "onComputer": "请在电脑上关联 Slack",
         "theirs": "{{owner}} 的 Slack 账户尚未关联。",
-        "unnamed": "所有者的 Slack 账户尚未关联。"
+        "unnamed": "所有者的 Slack 账户尚未关联。",
+        "line": "{{name}} 在 {{place}} 中还认不出你",
+        "button": "关联 Slack 账户"
       }
     },
     "page": {

@@ -1,6 +1,5 @@
 import React from 'react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { LinkedAccountRow } from '@/components/settings/accounts/orca/LinkedAccountRow'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '#shared/bot-types'
@@ -8,7 +7,7 @@ import type { ConnectorBotSlackState } from '#shared/connector-bot-slack-contrac
 import { openSlackSignIn } from '../connectors/account-link-open'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
 
-/** While the bot doesn't know its owner in a workspace: Settings' "not linked" row, or a line for a teammate. */
+/** While the bot doesn't know its owner in a workspace: a button to link their account, or a line for a teammate. */
 export function SlackOwnerNote({
   bot,
   slack,
@@ -38,18 +37,20 @@ export function SlackOwnerNote({
               : t('bots.slack.owner.unnamed', 'The owner’s Slack account is not linked yet.')}
           </p>
         ) : (
-          <LinkedAccountRow
-            title={t('bots.slack.owner.title', 'Your Slack account')}
-            note={
-              web
-                ? t('bots.slack.owner.onComputer', 'Not linked. Link it on your computer.')
-                : t(
-                    'bots.slack.owner.notLinked',
-                    'Not linked. {{name}} doesn’t know you in {{place}}.',
-                    { name, place }
-                  )
-            }
-          >
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="min-w-0 grow space-y-0.5 [overflow-wrap:anywhere]">
+              <p className="text-sm font-medium">
+                {t('bots.slack.owner.line', '{{name}} doesn’t recognize you in {{place}} yet', {
+                  name,
+                  place
+                })}
+              </p>
+              {web ? (
+                <p className="text-xs text-muted-foreground">
+                  {t('bots.slack.owner.onComputer', 'Link Slack on your computer')}
+                </p>
+              ) : null}
+            </div>
             {web ? null : (
               <Button
                 size="sm"
@@ -59,10 +60,10 @@ export function SlackOwnerNote({
                   openSlackSignIn(bot.hostId, { id: slack.teamId, name: place })
                 }}
               >
-                {t('settings.linkedAccounts.link', 'Link')}
+                {t('bots.slack.owner.button', 'Link Slack account')}
               </Button>
             )}
-          </LinkedAccountRow>
+          </div>
         )}
       </BotConnectorSection>
     </div>

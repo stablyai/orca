@@ -32102,11 +32102,11 @@
         "toHost": "It will be linked to {{email}}, the Orca account {{host}} is signed in to."
       },
       "owner": {
-        "title": "Your Slack account",
-        "notLinked": "Not linked. {{name}} doesn’t know you in {{place}}.",
-        "onComputer": "Not linked. Link it on your computer.",
+        "onComputer": "Link Slack on your computer",
         "theirs": "{{owner}}’s Slack account is not linked yet.",
-        "unnamed": "The owner’s Slack account is not linked yet."
+        "unnamed": "The owner’s Slack account is not linked yet.",
+        "line": "{{name}} doesn’t recognize you in {{place}} yet",
+        "button": "Link Slack account"
       }
     },
     "whoCanAsk": {

@@ -34246,11 +34246,11 @@
         "toHost": "Ela será vinculada a {{email}}, a conta do Orca em que {{host}} está conectado."
       },
       "owner": {
-        "title": "Sua conta do Slack",
-        "notLinked": "Não vinculada. {{name}} não reconhece você em {{place}}.",
-        "onComputer": "Não vinculada. Vincule-a no seu computador.",
+        "onComputer": "Vincule o Slack no seu computador",
         "theirs": "A conta do Slack de {{owner}} ainda não está vinculada.",
-        "unnamed": "A conta do Slack do proprietário ainda não está vinculada."
+        "unnamed": "A conta do Slack do proprietário ainda não está vinculada.",
+        "line": "{{name}} ainda não reconhece você em {{place}}",
+        "button": "Vincular conta do Slack"
       }
     },
     "groups": {

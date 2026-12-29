@@ -33829,11 +33829,11 @@
         "toHost": "{{host}} がサインインしている Orca アカウント {{email}} と連携されます。"
       },
       "owner": {
-        "title": "あなたの Slack アカウント",
-        "notLinked": "未連携。{{name}} は {{place}} であなたを認識できません。",
-        "onComputer": "未連携。パソコンで連携してください。",
+        "onComputer": "パソコンで Slack を連携してください",
         "theirs": "{{owner}} さんの Slack アカウントはまだ連携されていません。",
-        "unnamed": "オーナーの Slack アカウントはまだ連携されていません。"
+        "unnamed": "オーナーの Slack アカウントはまだ連携されていません。",
+        "line": "{{name}} はまだ {{place}} であなたを認識できません",
+        "button": "Slack アカウントを連携"
       }
     },
     "whoCanAsk": {

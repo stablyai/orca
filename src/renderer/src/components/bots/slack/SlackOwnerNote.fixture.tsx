@@ -118,7 +118,9 @@ const signIn = (source: 'slack' | 'teams', trip?: Trip, fromPage = false) =>
       </>
     ),
     interact: async () => {
-      await (fromPage ? clickWhenShown(named('Link')) : openAccountLink(source, 'sealed'))
+      await (fromPage
+        ? clickWhenShown(named('Link Slack account'))
+        : openAccountLink(source, 'sealed'))
       await settle(300)
       if (fromPage) {
         await clickWhenShown(named('Cancel'))
