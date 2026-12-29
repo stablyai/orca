@@ -22,7 +22,7 @@ const RELATIVE_FILE = /^(?:\\[\p{L}\p{N}_.-]+){2,}\.[\p{L}\p{N}]+/u
 const RELATIVE_NAME =
   /^(?:\.?[\p{L}\p{N}][\p{L}\p{N}_.-]*|(__?)[\p{L}\p{N}][\p{L}\p{N}_.-]*(?<!_)\1)$/u
 const RELATIVE_ROOT =
-  /(?:^|[[\s"'(*~])[\p{L}\p{N}][\p{L}\p{N}_.-]*(?:\/[\p{L}\p{N}][\p{L}\p{N}_.-]*)*$/u
+  /(?:^|[[\s"'(*~])(?:\.{1,2}\/)*[\p{L}\p{N}][\p{L}\p{N}_.-]*(?:\/[\p{L}\p{N}][\p{L}\p{N}_.-]*)*$/u
 
 export function isRelativeWindowsName(name: string): boolean {
   return RELATIVE_NAME.test(name)

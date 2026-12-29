@@ -290,6 +290,9 @@ describe('a team Member', () => {
     expect(await inOwnersView('bots.chat.reset', { botId: TEAMMATE.botId })).toMatchObject(
       refusedAsMember
     )
+    expect(
+      await mate.call('bots.chat.reset', { botId: TEAMMATE.botId }, { accountId: OTHER.accountId })
+    ).toMatchObject(refusedAsMember)
     expect(ownersHome()).toBe(before)
     expect(
       await inOwnersView('session.tabs.close', { worktree, tabId: `agent-session:${O}` })
@@ -356,6 +359,24 @@ describe('a team Member', () => {
       }
     }
   )
+
+  it('makes Slack hand-offs for a link one after the other, so the later is the newest', async () => {
+    const r = await rig()
+    await saveTeam(r, team('admin'))
+    const mate = await matesComputer(r)
+    const first = Promise.withResolvers<object>()
+    const call = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue({ ok: false })
+    const cloud = { call, withConnection: (run: () => unknown) => run() }
+    Reflect.set(r.runtime.parts.bots, 'getConnectorCloud', () => cloud)
+    const handOff = () => mate.call('bots.slack.handOff', { botId: TEAMMATE.botId, teamId: 'T1' })
+    const both = [handOff(), handOff()]
+    await vi.waitFor(() => expect(call).toHaveBeenCalled())
+    await new Promise((settled) => setImmediate(settled))
+    expect(call).toHaveBeenCalledTimes(1)
+    first.resolve({ ok: false })
+    await Promise.all(both)
+    expect(call).toHaveBeenCalledTimes(2)
+  })
 
   it('saves no Lark app once made one while its key is being checked', async () => {
     const r = await rig()
@@ -468,6 +489,10 @@ describe('a team Member', () => {
     const refusal = await mate.call('bots.list')
     expect(refusal).toMatchObject(paused)
     expect(isBotTeamPausedRefusal(!refusal.ok && refusal.error.data)).toBe(true)
+    // An upload the pause cut off is still given up, so nothing of it stays behind.
+    expect(
+      await mate.call('agentSessionAttachment.uploadAbort', { uploadId: 'upload-1' })
+    ).not.toMatchObject(paused)
     await saveTeam(r, { ...team('admin'), notOnItSince: NOW })
     expect(await mate.call('bots.list')).toMatchObject(paused)
     await saveTeam(r, team('admin'))
