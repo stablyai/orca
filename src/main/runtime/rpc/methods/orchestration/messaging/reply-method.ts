@@ -3,11 +3,14 @@ import { resolveTerminalAgentRecipient, type TerminalAgentRecipient } from './se
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { resolveBareOrchestrationRecipient } from './recipient-routing'
+import { resolveBareOrchestrationRecipient, resolveReplyRecipient } from './recipient-routing'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
-import { deliverQuestionAnswer } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
+import {
+  deliverQuestionAnswer,
+  questionAnswerWaitHandle
+} from '../../../../orchestration/mailbox/questions/question-answer-delivery'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import {
@@ -40,6 +43,7 @@ import {
 } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import { readMessageSenderDispatch } from '../../../../orchestration/db/messages/message-sender-dispatch'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { orcaSessionIdOrHandle } from '../../../../orchestration/addressing/orchestration-party'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
 import {
@@ -78,9 +82,9 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     { orchestrationCaller, runtime, recordMutationReceipt, orchestrationMutation, signal },
     access
   ) => {
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const { original } = access
-    const answerWithHold = <T>(
+    const answerWithHold = <T extends { message: { to_handle: string } }>(
       receipt: T,
       question: { message_id: string; dispatch_id: string; run_id: string },
       duplicate: boolean,
@@ -90,20 +94,26 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         return recordReceiptBeforeNudge(
           recordMutationReceipt,
           receipt,
-          () => runtime.ensureOrchestrationFederationRelay(question.run_id),
+          () => runtime.parts.orchestration.ensureOrchestrationFederationRelay(question.run_id),
           { kind: 'federation', runId: question.run_id }
         )
       }
+      const target = receipt.message.to_handle
       const recorded = recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () => {
-        const taken = deliverQuestionAnswer(runtime, question)
+        const taken = deliverQuestionAnswer(runtime, question, target)
         if (continuesWorker) {
-          continueUnreadWorkerMail(runtime, db, question.dispatch_id)
+          const resume = () => continueUnreadWorkerMail(runtime, db, question.dispatch_id)
+          // A woken ask reads the answer first; only one cancelled meanwhile leaves it unread.
+          if (taken === 'ask') {
+            setImmediate(resume)
+          } else {
+            resume()
+          }
         }
         return taken
       })
       const taken = recorded.nudge()
-      const target = `dispatch:${question.dispatch_id}`
-      return withDeliveryHoldWarning(recorded.receipt, runtime, db, target, taken || duplicate)
+      return withDeliveryHoldWarning(recorded.receipt, runtime, db, target, !!taken || duplicate)
     }
     if (access.kind === 'helper') {
       const { question, answerer } = access
@@ -117,7 +127,9 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
           orchestrationCallerIdentity(runtime, {
             handle: params.from ?? '',
             session: orchestrationCaller,
-            paneKey: orchestrationCaller ? undefined : runtime.getTerminalPaneKey(params.from ?? '')
+            paneKey: orchestrationCaller
+              ? undefined
+              : runtime.parts.records.getTerminalPaneKey(params.from ?? '')
           })
         ),
         body: params.body
@@ -127,7 +139,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         question: answered.question,
         duplicate: answered.duplicate
       }
-      return answerWithHold(receipt, question, answered.duplicate)
+      return answerWithHold(receipt, question, answered.duplicate, answered.continuesWorker)
     }
     if (access.kind === 'addressee') {
       const { question, addressee } = access
@@ -135,6 +147,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         messageId: question.message_id,
         runId: question.run_id,
         addressee,
+        asker: finishedAskerMailbox(runtime, db, question.message_id),
         body: params.body
       })
       const receipt = {
@@ -156,7 +169,9 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
           orchestrationCallerIdentity(runtime, {
             handle: params.from ?? '',
             session: orchestrationCaller,
-            paneKey: orchestrationCaller ? undefined : runtime.getTerminalPaneKey(params.from ?? '')
+            paneKey: orchestrationCaller
+              ? undefined
+              : runtime.parts.records.getTerminalPaneKey(params.from ?? '')
           })
         ),
         body: params.body
@@ -233,7 +248,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       : await prepareGroupMailBinding(runtime, inGroup ? orchestrationCaller : undefined)
     const senderDispatchId = db.dispatchLookup.getActiveDispatchForIdentity(
       replyFrom,
-      runtime.getTerminalPaneKey(replyFrom) ?? undefined
+      runtime.parts.records.getTerminalPaneKey(replyFrom) ?? undefined
     )?.id
     // Read before the reply is stored, so a reply to one's own mail never counts as newer mail.
     const supersededWarning = supersededReplyWarning(db, original)
@@ -279,6 +294,30 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   }
 })
 
+/** The finished worker's own chat, as its new work came: nothing reads its old Dispatch any more. */
+function finishedAskerMailbox(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  questionId: string
+): { to: string; runId: string | undefined } | undefined {
+  const question = db.questions.getQuestion(questionId)
+  if (
+    question?.status !== 'pending' ||
+    runtime.parts.mail.hasMessageWaiterFor(questionAnswerWaitHandle(question), 'status')
+  ) {
+    return undefined
+  }
+  const asker = db.dispatches.getDispatchContextById(question.dispatch_id)?.assignee_handle
+  return resolveReplyRecipient({
+    runtime,
+    db,
+    originalFrom: orcaSessionIdOrHandle(asker ?? question.asker_handle, db),
+    originalRunId: undefined,
+    // Only a chat's question is addressed to another chat.
+    terminalRecipient: null
+  })
+}
+
 /** Throws `dispatch_inactive` when that Dispatch's worker has finished. */
 type RefuseFinished = (
   dispatchId: string | undefined,
@@ -316,7 +355,10 @@ function refuseNewlyLegacyAttachedSender(
   const from = original.from_handle
   // Cheap first for a terminal handle; a session address names its terminal only through the resolver.
   const session = from.startsWith(ORCA_SESSION_ADDRESS_PREFIX) || isOrcaSessionId(from)
-  if (!session && !legacyAttachmentRefusal(db, from, runtime.getLiveTerminalPaneKey(from))) {
+  if (
+    !session &&
+    !legacyAttachmentRefusal(db, from, runtime.parts.records.getLiveTerminalPaneKey(from))
+  ) {
     return
   }
   const current = resolveBareOrchestrationRecipient({

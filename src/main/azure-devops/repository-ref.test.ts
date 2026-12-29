@@ -71,6 +71,15 @@ it('parses Azure DevOps SCP SSH remotes with spaces in project or repository nam
   expect(parseAzureDevOpsRepoRef('git@ssh.dev.azure.com:v3/acme/My Project/Web App.git')).toEqual(
     spacedCloudRef
   )
+  expect(parseAzureDevOpsRepoRef('git@[ssh.dev.azure.com:22]:v3/acme/My Project/Web App')).toEqual(
+    spacedCloudRef
+  )
+  expect(
+    await resolveAzureDevOpsRepoRef('git@[ADO-Work:22]:v3/acme/My Project/Web App', {
+      repoPath: '/repo',
+      wslDistro: 'Ubuntu'
+    })
+  ).toEqual(spacedCloudRef)
   expect(
     parseAzureDevOpsRepoRef('acme@vs-ssh.visualstudio.com:v3/acme/My Project/Web App')
   ).toEqual({

@@ -86,7 +86,12 @@ export async function sendClientAsk(args: {
   }
   const caller = peerMailLocalCaller({ ...args, from: params.from })
   const groupMailBinding = prepareGroupMailBinding(runtime, args.orchestrationCaller)
-  const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, { to })
+  const { askers, recordAsk } = await peerMailSendingAskers(
+    runtime,
+    args.orchestrationCaller,
+    caller,
+    { to }
+  )
   const cardFor = (
     computer: { installationId: string; computer: string },
     bots?: readonly { id: string; name: string }[]
@@ -119,7 +124,7 @@ export async function sendClientAsk(args: {
     { installationId: client.installationId, computer: client.name },
     client.bots
   )
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const environmentId = clientEnvironmentId(client.deviceId, client.installationId)
   const conversation = db.peerMail.openHomePeerMailConversation({
     environmentId,
@@ -142,6 +147,7 @@ export async function sendClientAsk(args: {
   }
   const bindGroupMail = await groupMailBinding
   bindGroupMail(id)
+  const forgetAsk = recordAsk(id, type.data, conversation.conversation_id)
   if (type.data === 'question') {
     // Kept until its answer or notice comes back, so an ended pairing can tell the asker none will;
     // recorded first, as `send --on` does, and forgotten if the queue refuses it.
@@ -163,6 +169,7 @@ export async function sendClientAsk(args: {
     })
   } catch (error) {
     forgetPeerQuestionOut(db, id)
+    forgetAsk()
     card.refused(error)
     throw error
   }

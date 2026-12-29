@@ -135,7 +135,7 @@
     },
     {
       "file": "src/browser/screencast/browser-screencast-request.web.ts",
-      "reason": "Not an RN Web API gap but a transport one that exists only in the page: a screencast frame crosses the bridge as one message under BRIDGE_MAX_MESSAGE_BYTES, and a phone's mobile view at the native device scale factor produces a worst-case JPEG larger than that. This file budgets the mobile view's area against the cap, the envelope it measures rather than names, and one worst-case bytes-per-pixel constant. Web view mode is untouched, because a letterboxed desktop viewport is not an area the page can predict."
+      "reason": "Every frame crosses the WebView bridge in one message. For pane-sized phone and tablet views, the page reserves space for the envelope and base64 encoding, caps live image dimensions and tells the host how many JPEG bytes a sharper still may use. A letterboxed desktop tab retains its host viewport."
     },
     {
       "file": "src/terminal/session/streaming/terminal-snapshot-byte-budget.web.ts",
