@@ -4,6 +4,7 @@ import type { ProjectMember } from '../../../../../../shared/project/project-typ
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTranslate } from '@/i18n/use-translate'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
@@ -16,7 +17,10 @@ type ProjectMemberCardProps = {
   cannotRemove: boolean
   saving: boolean
   onRemove: () => void
-  onUpdateDefaults?: (updates: { defaultRemote?: string; defaultBaseBranch?: string }) => void
+  onUpdateDefaults?: (updates: {
+    defaultRemote?: string
+    defaultBaseBranch?: string
+  }) => Promise<unknown>
 }
 
 type RecognizedRemote = {
@@ -95,7 +99,7 @@ export function ProjectMemberCard({
     setBaseBranchDraft(member.defaultBaseBranch ?? '')
   }
   const remote = recognizeGitRemote(remoteCanonicalKey)
-  const commitDefaults = (): void => {
+  const commitDefaults = async (): Promise<void> => {
     if (!onUpdateDefaults) {
       return
     }
@@ -104,8 +108,9 @@ export function ProjectMemberCard({
     if (nextRemote === member.defaultRemote && nextBase === member.defaultBaseBranch) {
       return
     }
-    onUpdateDefaults({ defaultRemote: nextRemote, defaultBaseBranch: nextBase })
+    await onUpdateDefaults({ defaultRemote: nextRemote, defaultBaseBranch: nextBase })
   }
+  useSaveBeforeWindowClose(`${remoteDraft}\0${baseBranchDraft}`, commitDefaults)
   const removeDisabledReason = isAnchor
     ? t(
         'settings.project.members.anchorRemoveDisabled',
@@ -194,7 +199,7 @@ export function ProjectMemberCard({
                   type="text"
                   value={remoteDraft}
                   onChange={(event) => setRemoteDraft(event.target.value)}
-                  onBlur={commitDefaults}
+                  onBlur={() => void commitDefaults()}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && !isImeOwnedKeyboardEvent(event)) {
                       event.currentTarget.blur()
@@ -212,7 +217,7 @@ export function ProjectMemberCard({
                   type="text"
                   value={baseBranchDraft}
                   onChange={(event) => setBaseBranchDraft(event.target.value)}
-                  onBlur={commitDefaults}
+                  onBlur={() => void commitDefaults()}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && !isImeOwnedKeyboardEvent(event)) {
                       event.currentTarget.blur()
