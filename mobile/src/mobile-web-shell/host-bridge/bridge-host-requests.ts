@@ -60,7 +60,7 @@ export class BridgeHostRequests {
     return true
   }
 
-  // Pass on the exact argument count. Fence native requests here; native subscriptions are fenced separately in handleSubscribe.
+  // Fence native requests here; native subscriptions are fenced separately in handleSubscribe.
   private forward(message: RequestMessage, record: PendingRequest): Promise<RpcResponse> {
     const { client } = this.deps
     if (isBridgeNativeMethod(message.method)) {
@@ -82,12 +82,7 @@ export class BridgeHostRequests {
     if (message.method === 'status.get' && params === undefined && message.envelope === undefined) {
       return sendHostStatusRead(client, options)
     }
-    if (options !== undefined) {
-      return client.sendRequest(message.method, params, options)
-    }
-    return 'params' in message
-      ? client.sendRequest(message.method, params)
-      : client.sendRequest(message.method)
+    return client.sendRequest(message.method, params, options)
   }
 
   private async forwardExact(

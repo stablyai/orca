@@ -11,12 +11,23 @@ import type {
   LayoutCommandRunOptions,
   WindowLayoutCommand
 } from '../terminal/layout/runtime-layout-apply'
+import type { WorkspaceChatRecords } from '../session-tabs/chat/workspace-chat-records'
 import type { WorkspaceLayoutsDeps } from './workspace-layouts-contract'
 
 type WorkspaceMove = CommandOf<'moveTabToWorkspace'>
 
 export function wholeTabMoveOf(command: WindowLayoutCommand): WorkspaceMove | null {
   return command.type === 'moveTabToWorkspace' && movesWholeTab(command) ? command : null
+}
+
+export function workspaceTakesTabs(
+  { catalog, window }: Pick<WorkspaceLayoutsDeps, 'catalog' | 'window'>,
+  workspace: string
+): boolean {
+  return (
+    Boolean(catalog.worktreeCatalog.fromId(workspace)) &&
+    !window.windowOwnership.isArchivedWorkspace(catalog.resolveWorkspaceIdentity(workspace))
+  )
 }
 
 export type SavedTabReads = {
@@ -26,12 +37,34 @@ export type SavedTabReads = {
 
 /** A person's move of a running tab: what runs in it changes workspace with its layout, or neither does. */
 export class TabWorkspaceMoves {
+  /** The last move of each chat: a second one must see where the first left it. */
+  private readonly movingChats = new Map<string, Promise<unknown>>()
+
   constructor(
     private readonly deps: WorkspaceLayoutsDeps,
     private readonly layouts: SavedTabReads
   ) {}
 
-  async apply(
+  apply(...move: Parameters<TabWorkspaceMoves['move']>): Promise<LayoutApplyReply> {
+    const [{ workspace, tabs }] = move
+    const tab = this.layouts.tabOf(workspace, tabs[0]!.tabId)
+    if (tab?.kind !== 'agent-session') {
+      return this.move(...move)
+    }
+    const chat = tab.entityId
+    const moved = (this.movingChats.get(chat) ?? Promise.resolve()).then(() => this.move(...move))
+    const settled = moved
+      .catch(() => {})
+      .then(() => {
+        if (this.movingChats.get(chat) === settled) {
+          this.movingChats.delete(chat)
+        }
+      })
+    this.movingChats.set(chat, settled)
+    return moved
+  }
+
+  private async move(
     command: WorkspaceMove,
     run: LayoutCommandRunOptions | undefined,
     write: (command: WorkspaceMove, run: LayoutCommandRunOptions) => Promise<LayoutApplyReply>
@@ -47,16 +80,19 @@ export class TabWorkspaceMoves {
       return { ok: false, code: refusal }
     }
     const chat = tab.kind === 'agent-session' ? tab.entityId : null
-    if (chat) {
-      const moved = await this.moveChat(chat, from, to)
-      if (moved !== 'moved') {
-        return { ok: false, code: moved === 'busy' ? 'tab_busy' : 'other_partition' }
-      }
-    }
     let refused: LayoutRefusalCode | null = null
     // A write can fail and still keep the new layout, so only its own undo says it went back.
     let landed = false
+    let recorded: Awaited<ReturnType<TabWorkspaceMoves['moveChat']>> | null = null
     try {
+      // A write that throws may still have moved the record.
+      const onWriting = () => {
+        recorded = 'moved'
+      }
+      recorded = chat ? await this.moveChat(chat, from, to, onWriting) : 'already-there'
+      if (recorded === 'busy' || recorded === 'elsewhere') {
+        return { ok: false, code: recorded === 'busy' ? 'tab_busy' : 'other_partition' }
+      }
       const reply = await write(this.placed(command, tab), {
         ...run,
         admit: (partitions) => {
@@ -75,7 +111,7 @@ export class TabWorkspaceMoves {
       })
       return refused ? { ok: false, code: refused } : reply
     } finally {
-      if (!landed && chat) {
+      if (!landed && chat && recorded === 'moved') {
         await this.moveChat(chat, to, from).catch((error: unknown) =>
           console.warn('[layout] a chat that did not move kept its new workspace:', error)
         )
@@ -88,8 +124,7 @@ export class TabWorkspaceMoves {
     tab: LayoutTab
   ): LayoutRefusalCode | null {
     const { catalog, records, restarts, sessions, window } = this.deps
-    const target = catalog.resolveWorkspaceIdentity(to)
-    if (!catalog.worktreeCatalog.fromId(to) || window.windowOwnership.isArchivedWorkspace(target)) {
+    if (!workspaceTakesTabs(this.deps, to)) {
       return 'workspace_not_found'
     }
     if (window.windowOwnership.isBotHomeTab(catalog.resolveWorkspaceIdentity(from), tab)) {
@@ -118,8 +153,8 @@ export class TabWorkspaceMoves {
       : placed
   }
 
-  private moveChat(sessionId: string, from: string, to: string) {
-    return this.deps.chats().workspaceChatRecords.moveChat(sessionId, from, to)
+  private moveChat(...move: Parameters<WorkspaceChatRecords['moveChat']>) {
+    return this.deps.chats().workspaceChatRecords.moveChat(...move)
   }
 
   private owners(): Parameters<typeof rehomeMovedPanes>[0] {

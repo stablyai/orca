@@ -2,6 +2,7 @@ import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-sign
 import { isAbsolute, posix, win32 } from 'node:path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   expandHomeArgs,
   isSpawnableCommand,
@@ -168,16 +169,17 @@ function finalizeOverride(
 }
 
 function finalizeStockCommand(
-  agent: TuiAgent,
+  agent: string,
   command: string,
   resolved: string | null,
   options: CommandOptions
 ): StructuredAgentCommand {
   // The user's own install wins; Orca's copy serves hosts that have none (and precedes desktop-app fallbacks).
   const managed =
-    resolved === null ||
-    !isAbsolute(resolved) ||
-    (agent === 'codex' && isCodexAppFallback(resolved, options.pathEnv, options.platform))
+    isTuiAgent(agent) &&
+    (resolved === null ||
+      !isAbsolute(resolved) ||
+      (agent === 'codex' && isCodexAppFallback(resolved, options.pathEnv, options.platform)))
       ? managedAgentCommandFor(agent)
       : null
   if (managed) {
@@ -194,12 +196,12 @@ function finalizeStockCommand(
 
 /** Read live settings on every lookup; invalid explicit commands must refuse instead of launching stock CLI. */
 export function resolveStructuredAgentCommand(
-  agent: TuiAgent,
+  agent: string,
   settings: CommandSettings,
   options: CommandOptions = {},
   stock: { command?: string; resolve?: typeof resolveCliCommand } = {}
 ): StructuredAgentCommand {
-  if (!hasExplicitTuiLaunchCommand(settings, agent)) {
+  if (!isTuiAgent(agent) || !hasExplicitTuiLaunchCommand(settings, agent)) {
     // WSL PATH may contain drive-mounted Windows shims after native entries.
     const command = stock.command ?? agent
     const resolved = resolveGuestNativeProgram(command, options, stock.resolve)
@@ -210,12 +212,12 @@ export function resolveStructuredAgentCommand(
 
 /** Async counterpart to resolveStructuredAgentCommand, keeping PATH stats off the main thread. */
 export async function resolveStructuredAgentCommandAsync(
-  agent: TuiAgent,
+  agent: string,
   settings: CommandSettings,
   options: CommandOptions = {},
   stock: { command?: string; resolve?: typeof resolveCliCommandAsync } = {}
 ): Promise<StructuredAgentCommand> {
-  if (!hasExplicitTuiLaunchCommand(settings, agent)) {
+  if (!isTuiAgent(agent) || !hasExplicitTuiLaunchCommand(settings, agent)) {
     const command = stock.command ?? agent
     const resolved = await resolveGuestNativeProgramAsync(
       command,

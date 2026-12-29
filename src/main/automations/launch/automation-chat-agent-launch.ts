@@ -20,6 +20,7 @@ import {
 } from './automation-agent-run-result'
 import { automationRunOperationId, AUTOMATION_AGENT_CALLER } from './automation-run-operation'
 import { createAutomationDispatchToken } from '../ownership/dispatch-tokens'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import {
@@ -109,6 +110,10 @@ async function launchChat(
   request: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch> {
   const { automation, run, target, gate } = request
+  if (!isTuiAgent(automation.agentId)) {
+    throw new Error(`Unsupported automation agent "${automation.agentId}".`)
+  }
+  const agent = automation.agentId
   let published: AutomationChatAgentLaunch | undefined
   if (automation.reuseSession && automation.workspaceId) {
     const reused = await runUnattendedLaunch(() => reuseAutomationChat(runtime, request))
@@ -117,22 +122,22 @@ async function launchChat(
     }
   }
   const setup = automationCanonicalLaunchSetup(automation)
-  const views = automationLaunchInputs(automation.agentId, setup)
+  const views = automationLaunchInputs(agent, setup)
   const operationId = automationRunOperationId(run, 'fresh-launch')
   gate.check()
   try {
     const result = await runUnattendedLaunch(() =>
       launchAgentOnHost(
         {
-          agent: automation.agentId,
+          agent,
           operationId,
           surface: 'chat',
           ...(views.chatSessionOptions !== undefined
             ? {
                 sessionOptions: terminalFallbackOptions(
-                  automation.agentId,
+                  agent,
                   // Not from chatSessionOptions: a chat may lack a mode the terminal has (Cursor's Auto).
-                  automationArgumentChoices(automation.agentId, setup.agentArgs ?? '').sourceChoices
+                  automationArgumentChoices(agent, setup.agentArgs ?? '').sourceChoices
                     .permissionMode ?? setup.launchPreferences?.permissionMode,
                   runtime.parts.host.requireStore().getSettings()
                 ),
