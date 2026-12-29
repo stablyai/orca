@@ -139,13 +139,11 @@ export function toIncoming(parts: Message[], me: User): Incoming | undefined {
     sentAt: first!.date * 1000,
     text,
     files,
-    forwarded: passedOn.length
-      ? passedOn.map((part) => ({
-          sender: part.via_bot ? toPerson(part.via_bot) : originOf(part.forward_origin),
-          text: readable(part),
-          files: filesOf(part)
-        }))
-      : undefined,
+    forwarded: passedOn.map((part) => ({
+      sender: part.via_bot ? toPerson(part.via_bot) : originOf(part.forward_origin),
+      text: readable(part),
+      files: filesOf(part)
+    })),
     addressed: isForMe ? 'me' : isForOthers ? 'others' : 'nobody',
     replyTo
   }

@@ -40,9 +40,9 @@ export default function activate(orca: OrcaWorkerApi) {
           buttons: { max: 20 },
           files: { maxBytes: MOST_FILE_BYTES }
         },
-        send: (post, signal) => answer(chat, post.chat, () => send(api, post, signal), true),
+        send: (post, signal) => answer(chat, () => send(api, post, signal)),
         edit: (place, { text, buttons }, signal) =>
-          answer(chat, place.chat, () =>
+          answer(chat, () =>
             withHtml(toHtml(text), (words) =>
               api.call(
                 'editMessageText',
@@ -53,7 +53,7 @@ export default function activate(orca: OrcaWorkerApi) {
             )
           ),
         remove: (place, signal) =>
-          answer(chat, place.chat, () => api.call('deleteMessage', at(place), { signal })),
+          answer(chat, () => api.call('deleteMessage', at(place), { signal })),
         busy(place, on, signal) {
           const key = `${place.chat}/${place.message}`
           clearInterval(typing.get(key))
@@ -71,13 +71,13 @@ export default function activate(orca: OrcaWorkerApi) {
             void type()
           }
           const reaction = on ? [{ type: 'emoji', emoji: '👀' }] : []
-          return answer(chat, place.chat, () =>
+          return answer(chat, () =>
             api.call('setMessageReaction', { ...at(place), reaction }, { signal })
           )
         },
         async download(file, signal) {
           let isWhole = false
-          const result = await answer(chat, file.at.chat, async () => {
+          const result = await answer(chat, async () => {
             isWhole = await api.download(file, signal)
           })
           return result.kind === 'done' && !isWhole ? { kind: 'never', why: 'too-long' } : result
@@ -162,12 +162,7 @@ async function sendFile(
 }
 
 /** What became of a call, in the words of Orca. */
-async function answer<T>(
-  chat: Chat,
-  room: string,
-  call: () => Promise<T>,
-  isPost = false
-): Promise<Result<T>> {
+async function answer<T>(chat: Chat, call: () => Promise<T>): Promise<Result<T>> {
   try {
     return { ...(await call()), kind: 'done' }
   } catch (error) {
@@ -178,9 +173,7 @@ async function answer<T>(
       return { kind: 'unknown' }
     }
     if (error.movedTo) {
-      await moved(chat, room, error.movedTo)
-      // The posts of before are not there.
-      return isPost ? { kind: 'later', afterMs: 0 } : { kind: 'never', why: 'gone' }
+      return { kind: 'moved', to: String(error.movedTo) }
     }
     if (isSignedOut(error)) {
       await signedOut(chat)
@@ -201,9 +194,6 @@ async function answer<T>(
     }
   }
 }
-
-const moved = async (chat: Chat, from: string, to: number, name?: string): Promise<void> =>
-  chat.chatChanged?.({ what: 'moved', from, chat: { id: String(to), kind: 'group', name } })
 
 /** Passes on what people write and press, and tells Telegram which of it Orca has. */
 class Reader {
@@ -269,7 +259,9 @@ class Reader {
     }
     const { chat, migrate_to_chat_id: to, migrate_from_chat_id: from } = message
     if (to || from) {
-      return moved(this.chat, String(from ?? chat.id), to ?? chat.id, chat.title)
+      const place = { id: String(to ?? chat.id), kind: 'group' as const, name: chat.title }
+      const change = { what: 'moved' as const, from: String(from ?? chat.id), chat: place }
+      return this.chat.chatChanged?.(change) ?? Promise.resolve()
     }
     if (message.text === '/start' && chat.type === 'private') {
       // Orca has no word for this, so the plugin greets by itself.
