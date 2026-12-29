@@ -185,9 +185,12 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
   params: BotConnectors,
   handler: async ({ callerSessionId }, context): Promise<BotConnectorsView> => {
     const { runtime, pairedDeviceId } = context
-    runtime.bots.assertEnabled()
+    runtime.parts.bots.records.assertEnabled()
     // A session id names a chat only on its own host.
-    const bot = pairedDeviceId === undefined ? botOfSession(runtime.bots, callerSessionId) : null
+    const bot =
+      pairedDeviceId === undefined
+        ? botOfSession(runtime.parts.bots.records, callerSessionId)
+        : null
     if (!bot) {
       throw new InvalidArgumentError("Run this from a bot's chat.")
     }

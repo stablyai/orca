@@ -8,6 +8,7 @@ import {
   IssueComment,
   UpdateIssue
 } from '../../../../../../shared/rpc-contract/github/github-issue-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const GITHUB_ISSUE_METHODS = [
   defineMethod({
@@ -16,7 +17,7 @@ export const GITHUB_ISSUE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: UploadGitHubAttachment,
-    handler: (params, ctx) =>
+    handler: (params, ctx): Promise<RpcResultByMethod['github.uploadAttachment']> =>
       ctx.runtime.uploadGitHubAttachment(
         params,
         claimClipboardImageUpload(params.uploadId, ctx),

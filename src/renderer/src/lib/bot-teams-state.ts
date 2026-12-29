@@ -64,9 +64,8 @@ function noteAnswer(hostId: ExecutionHostId, question: number, view: TeamsOffer)
     return
   }
   answered.set(hostId, question)
-  if (offer.read(hostId) !== view) {
-    offer.learn(hostId, view)
-  }
+  // Also when nothing changes: it ends an older question about the offer that is still out.
+  offer.learn(hostId, view)
 }
 
 /** On, as far as an answer about one bot tells: only the offer says whether a teammate may set one up. */

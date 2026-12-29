@@ -91,21 +91,20 @@ afterEach(async () => {
 })
 
 function call(name: string, params: object, callerScope?: object): Promise<unknown> {
+  const records = {
+    assertEnabled: () => {},
+    list: () => [bot],
+    update: async (_id: string, edit: (now: Bot) => BotHostUpdates | null) => {
+      const updates = edit(bot)
+      bot = updates ? stampBotLinkOwners(bot, applyBotUpdates(bot, updates), () => account) : bot
+    }
+  }
   const runtime = {
     notifyConnectorStatusChanged: () => void told++,
     getConnectorCloud: () => cloud,
-    bots: {
-      assertEnabled: () => {},
-      list: () => [bot],
-      update: async (_id: string, edit: (now: Bot) => BotHostUpdates | null) => {
-        const updates = edit(bot)
-        bot = updates ? stampBotLinkOwners(bot, applyBotUpdates(bot, updates), () => account) : bot
-      }
-    }
+    parts: { bots: { records } }
   }
-  const method = [...BOT_TEAMS_METHODS, ...BOT_CONNECT_METHODS].find(
-    (entry) => entry.name === name
-  )!
+  const method = [...BOT_TEAMS_METHODS, ...BOT_CONNECT_METHODS].find((m) => m.name === name)!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method's own parse.
   const parsed = method.params!.parse(params) as never
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the methods read only this much of the context.

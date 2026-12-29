@@ -1,6 +1,7 @@
 // Whether Teams still shows a bot's old name: asked when its page or list opens and on a rename, never in a loop.
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { botTeamsCalls } from '@/lib/bot-connector-host-calls'
+import { BotConnectorPageShown, BotConnectorRowKey } from '@/lib/bots/settings/bot-connector-page'
 import { askOfTeams } from '@/lib/bot-teams-state'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '#shared/bot-types'
@@ -33,6 +34,8 @@ export function useTeamsName(
   const key = wasOldKey(bot, companyId)
   const [answer, setAnswer] = useState<{ of: string; shown: TeamsNameShown } | null>(null)
   const of = `${key} ${name}`
+  // The card stays mounted between its row and its page: opening either asks again.
+  const onPage = useContext(BotConnectorPageShown) === useContext(BotConnectorRowKey)
   useEffect(() => {
     if (!asking) {
       return undefined
@@ -46,7 +49,7 @@ export function useTeamsName(
       }
     )
     return () => void (gone = true)
-  }, [asking, hostId, botId, companyId, key, of])
+  }, [asking, hostId, botId, companyId, key, of, onPage])
   return {
     shown: asking && answer?.of === of ? answer.shown : null,
     read: () => {
