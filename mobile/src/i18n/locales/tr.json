@@ -3303,7 +3303,7 @@
       "allBots": "Tüm botlar",
       "viewAll": "Tümünü görüntüle",
       "viewAllNeedsYou": "{{title}}: tümünü görüntüle, {{asks}}, {{bots}}",
-      "searchNeedsYou": "İlginizi bekleyenlerde ara"
+      "searchNeedsYou": "Sizi bekleyenlerde ara"
     },
     "computers": {
       "pairComputer": "Bir bilgisayar eşleştir"
