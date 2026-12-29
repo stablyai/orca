@@ -91,7 +91,7 @@ export default function WebConnect({
     const client = new WebRuntimeClient(pairedRuntimeConnectionFromOffer(parsedOffer))
     pendingClient.current = client
     try {
-      const response = await client.call('status.get', undefined, { timeoutMs: 15_000 })
+      const response = await client.call('status.get', undefined, { totalTimeoutMs: 15_000 })
       // A reply can arrive after Keep or Clear has dismissed this attempt.
       if (pendingClient.current !== client) {
         return
