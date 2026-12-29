@@ -5,7 +5,7 @@ const p = () => app.page
 export const env = {}
 export const id = (h) => env[h]
 export async function cards() {
-  for (const n of ['Dismiss update', 'Dismiss tip', 'Got it', 'Skip']) {
+  for (const n of ['Dismiss update', 'Dismiss tip', 'Got it', 'Skip', 'Not now']) {
     const b = p().getByRole('button', { name: n, exact: true }).first()
     if (await b.isVisible().catch(() => false)) {
       await b.click({ timeout: 2000 }).catch(() => {})
@@ -37,10 +37,13 @@ export async function openSettings(search) {
       .isVisible()
       .catch(() => false))
   ) {
-    await p()
-      .getByRole('button', { name: /^(Settings|Account)$/ })
-      .first()
-      .click()
+    // A card can come up over the button at any moment; a user closes it.
+    for (let i = 0; i < 5; i++) {
+      await cards()
+      const open = p().getByRole('button', { name: /^(Settings|Account)$/ }).first()
+      if (await open.click({ timeout: 3000 }).then(() => true, () => false)) break
+      must(i < 4, 'the settings button stays covered')
+    }
     const mi = p()
       .getByRole('menuitem', { name: /^Settings/ })
       .first()
