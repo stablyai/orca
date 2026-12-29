@@ -1,7 +1,10 @@
+import { useState } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
 import type { NewWorkspaceComposerCardProps } from '../new-workspace/composer/new-workspace-composer-card-props'
 import { CONTACTS, REPO, SHOT } from './start-page-fixture-data'
+import type { StartPageHostUpdate } from '@/lib/workspace/creation/start-page-host-update'
 
 import {
   FRAME,
@@ -77,6 +80,22 @@ export const lastWorkspaceOpen = defineFixture({
     </div>
   ),
   interact: () => openWhere()
+})
+export const asksDefaultPlace = defineFixture({
+  ...FRAME,
+  store: {
+    ...FRAME.store,
+    settings: { ...getDefaultSettings(''), experimentalUnifiedSidebar: true }
+  },
+  render: () => (
+    <div className="min-h-[460px]">
+      <StartPage />
+    </div>
+  ),
+  interact: () =>
+    openWhere(() =>
+      document.querySelector<HTMLElement>('[cmdk-item][data-value="last-workspace"]')?.click()
+    )
 })
 export const manyWorkspacesOpen = defineFixture({
   ...FRAME,
@@ -202,11 +221,16 @@ export const agentInTerminal = defineFixture({
 })
 export const agentInTerminalTooltip = defineFixture({
   ...FRAME,
+  width: 332,
   render: () => <StartPage {...IN_TERMINAL} />,
   interact: async () => {
-    document
-      .querySelector('[data-agent-launch-picker-trigger] [data-slot="tooltip-trigger"]')
-      ?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
+    const badge = document.querySelector(
+      '[data-agent-launch-picker-trigger] [data-composer-compact-icon] [data-slot="tooltip-trigger"]'
+    )
+    if (!badge?.getClientRects().length) {
+      throw new Error('Compact terminal badge is missing or hidden')
+    }
+    badge.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
     await new Promise((resolve) => setTimeout(resolve, 900))
   }
 })
@@ -310,4 +334,127 @@ export const withGroup = defineFixture({
       page={{ startsThread: true, source: null }}
     />
   )
+})
+
+const oldHost = (
+  need: StartPageHostUpdate['need'],
+  entry: Partial<NonNullable<StartPageHostUpdate['entry']>>
+): Partial<React.ComponentProps<typeof StartPage>> => ({
+  initialTask: TASK,
+  ...ON_BUILD_BOX,
+  page: {
+    showsHost: true,
+    hostUpdate: {
+      hostName: 'build-box',
+      need,
+      checking: false,
+      running: ['downloading', 'restarting'].includes(entry.phase ?? ''),
+      onUpdate: noop,
+      entry: {
+        environmentId: 'fixture-box',
+        name: 'build-box',
+        phase: 'available',
+        currentVersion: '1.4.102',
+        targetVersion: '1.4.327',
+        progress: null,
+        runtimeId: null,
+        liveTabCount: 0,
+        liveLeafCount: 0,
+        support: { installMode: 'interactive', automatic: true, reason: 'available' },
+        error: null,
+        ...entry
+      }
+    }
+  }
+})
+export const oldHostUpdate = defineFixture({
+  ...FRAME,
+  render: () => <StartPage {...oldHost('start', { liveLeafCount: 2 })} createDisabled />
+})
+export const oldHostNarrow = defineFixture({
+  ...FRAME,
+  width: 332,
+  render: () => <StartPage {...oldHost('start', { liveLeafCount: 2 })} createDisabled />
+})
+export const oldHostSplit = defineFixture({
+  ...FRAME,
+  width: 660,
+  render: () => <StartPage {...oldHost('start', { liveLeafCount: 2 })} createDisabled />
+})
+function SendingAfterUpdate(): React.JSX.Element {
+  const [running, setRunning] = useState(false)
+  const { page, ...card } = oldHost('start', running ? { phase: 'downloading', progress: 42 } : {})
+  const hostUpdate = page?.hostUpdate && {
+    ...page.hostUpdate,
+    running,
+    onUpdate: () => setRunning(true)
+  }
+  return <StartPage {...card} page={{ ...page, hostUpdate }} createDisabled />
+}
+export const oldHostSending = defineFixture({
+  ...FRAME,
+  render: () => <SendingAfterUpdate />,
+  interact: async () => {
+    document.querySelector<HTMLElement>('[data-size="round-label"]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 400))
+  }
+})
+export const oldHostUpdating = defineFixture({
+  ...FRAME,
+  render: () => (
+    <StartPage {...oldHost('start', { phase: 'downloading', progress: 42 })} createDisabled />
+  )
+})
+const openPanel = (label: string) => async (): Promise<void> => {
+  ;[...document.querySelectorAll('button')].find((button) => button.textContent === label)?.click()
+  await new Promise((resolve) => setTimeout(resolve, 300))
+}
+export const oldHostFailed = defineFixture({
+  ...FRAME,
+  render: () => (
+    <div className="min-h-[460px]">
+      <StartPage
+        {...oldHost('start', {
+          phase: 'failed',
+          error: 'The server did not reconnect on the updated version.'
+        })}
+        createDisabled
+      />
+    </div>
+  ),
+  interact: openPanel('Update by hand')
+})
+export const oldHostManual = defineFixture({
+  ...FRAME,
+  render: () => (
+    <div className="min-h-[460px]">
+      <StartPage
+        {...oldHost('start', {
+          phase: 'manual',
+          targetVersion: null,
+          isLinuxOrcad: true,
+          support: {
+            installMode: 'unsupported-headless-serve',
+            automatic: false,
+            reason: 'manual-service-update-required'
+          }
+        })}
+        createDisabled
+      />
+    </div>
+  ),
+  interact: openPanel('Show steps')
+})
+export const oldHostChat = defineFixture({
+  ...FRAME,
+  render: () => <StartPage {...oldHost('chat', {})} />
+})
+export const oldHostChatConfirm = defineFixture({
+  ...FRAME,
+  render: () => (
+    <div className="min-h-[420px]">
+      <StartPage {...oldHost('chat', { liveLeafCount: 3 })} />
+    </div>
+  ),
+  interact: openPanel('Update…')
 })

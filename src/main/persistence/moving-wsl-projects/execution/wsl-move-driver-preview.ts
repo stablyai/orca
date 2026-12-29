@@ -34,7 +34,7 @@ async function previewUnscoped(
   options: { settleInterrupted?: WslMoveInterruptedSettle }
 ): Promise<WslMovePreview> {
   if (!options.settleInterrupted) {
-    return namingEachWhenNoneMoves(() => previewRetryingTransientHost(deps, request))
+    return namingEachWhenNoneMoves(() => previewRetryingTransientHost(deps, request, false))
   }
   // Settling writes the journal and asks the host, so it holds the distro's run like a move.
   const running = claimWslMoveRun(request.distro)
@@ -42,7 +42,7 @@ async function previewUnscoped(
     return refusal(wslMoveClaimRefusal(request.distro))
   }
   try {
-    return await previewPrepared(deps, request, options.settleInterrupted)
+    return await previewRetryingTransientHost(deps, request, options.settleInterrupted)
   } finally {
     releaseWslMoveRun(request.distro, running)
   }
@@ -69,15 +69,17 @@ async function namingEachWhenNoneMoves(
 }
 
 /**
- * A host still coming up (or a distro slow under load) drops its first call; the preview writes
- * nothing, so one retry after a pause beats sending the user to "Check again".
+ * A host still coming up (or a distro slow under load) drops its first call. One retry after a pause
+ * beats sending the user to "Check again", or Orca's own move to wait until the user is away again.
+ * Settling an earlier move is safe to repeat: it goes by what the journal and the host say by then.
  */
 async function previewRetryingTransientHost(
   deps: WslMoveDriverDeps,
-  request: WslMoveRequest
+  request: WslMoveRequest,
+  settleInterrupted: WslMoveInterruptedSettle | false
 ): Promise<WslMovePreview> {
   try {
-    return await previewPrepared(deps, request, false)
+    return await previewPrepared(deps, request, settleInterrupted)
   } catch (error) {
     if (
       !(error instanceof RemoteRuntimeClientError) ||
@@ -87,7 +89,7 @@ async function previewRetryingTransientHost(
     }
     console.warn('[wsl-move] The host dropped the preview; retrying once:', error.code)
     await (deps.quiesce.wait ?? sleep)(WSL_MOVE_PREVIEW_RETRY_MS)
-    return await previewPrepared(deps, request, false)
+    return await previewPrepared(deps, request, settleInterrupted)
   }
 }
 

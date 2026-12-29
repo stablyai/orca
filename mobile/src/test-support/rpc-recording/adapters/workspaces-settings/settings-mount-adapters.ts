@@ -188,6 +188,9 @@ export function settingsMountAdapters(
         requestedTaskSource: undefined,
         resetGitHubItemsState: () => context.effect('reset-items', null),
         closeOrcaYamlTrustPrompt: () => context.effect('orcaYamlTrustPrompt', null),
+        closeBoardPickers: () => context.effect('close-board-pickers', null),
+        clearProjectRowDetail: () => context.effect('clear-project-row-detail', null),
+        closeProjectRow: () => context.effect('close-project-row', null),
         closeWorkspaceCreation: () => context.effect('reset-workspace', null),
         visibleProviders: ['github']
       })
@@ -197,7 +200,9 @@ export function settingsMountAdapters(
         // oxlint-disable typescript/consistent-type-assertions -- SAFETY: the recorder supplies only the members the hook reads.
         useHydration(
           model as unknown as Parameters<typeof useHydration>[0],
-          model as unknown as Parameters<typeof useHydration>[1]
+          model as unknown as Parameters<typeof useHydration>[1],
+          model as unknown as Parameters<typeof useHydration>[2],
+          model as unknown as Parameters<typeof useHydration>[3]
         )
         // oxlint-enable typescript/consistent-type-assertions
       })

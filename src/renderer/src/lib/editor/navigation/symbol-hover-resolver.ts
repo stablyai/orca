@@ -108,8 +108,9 @@ export function extractDeclarationSnippet(
       bounded.endsWith(',') ||
       bounded.endsWith('=') ||
       bounded.endsWith('|') ||
-      (closedGenericOnLine &&
-        (bounded.endsWith('&') || HEADER_CLAUSE.test(sourceText.slice(pos, pos + 64))))
+      (closedGenericOnLine && bounded.endsWith('&')) ||
+      ((closedGenericOnLine || (family === 'rust' && i === 0 && /\bfn\s/.test(bounded))) &&
+        HEADER_CLAUSE.test(sourceText.slice(pos, pos + 64)))
     const closesHeader =
       !hasOpenGeneric &&
       countOpenParens(sigLines.join('\n'), family) === 0 &&
