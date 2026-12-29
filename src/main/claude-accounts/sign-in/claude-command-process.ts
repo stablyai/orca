@@ -11,11 +11,13 @@ import {
 } from '#shared/shell/wsl/wsl-login-shell-command'
 import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import { resolveClaudeCommand } from '../../codex-cli/command'
+import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 import {
   isSpawnEnoent,
   isWindowsOnlyAgentCommand,
   windowsOnlyCliMessage
 } from '../../codex-cli/windows-only-agent-cli'
+import { applyClaudeEnvPatch } from '../runtime-auth/environment'
 import { resolveWslExecutablePath } from '../../wsl/execution/wsl-executable-path'
 import { terminateClaudeProcess } from './claude-login-process-termination'
 import { stripInheritedAgentSessionEnv } from '#shared/agent-launch/startup/parent-agent-session-env'
@@ -36,6 +38,16 @@ export type { ClaudeCommandConfig, ClaudeCommandOptions }
 const MAX_COMMAND_OUTPUT_CHARS = 4_000
 const CLAUDE_AUTH_DENIED_PATTERN =
   /\baccess_denied\b|authorization (?:request )?(?:was )?denied|sign-?in (?:was )?denied|login (?:was )?denied/i
+
+// A cut can split a URL or key, which redaction would then miss; drop that partial word.
+function keepOutputTail(text: string): string {
+  if (text.length <= MAX_COMMAND_OUTPUT_CHARS) {
+    return text
+  }
+  const cutIndex = text.length - MAX_COMMAND_OUTPUT_CHARS
+  const tail = text.slice(cutIndex)
+  return /\s/.test(text[cutIndex - 1]) ? tail : tail.replace(/^\S+/, '')
+}
 
 export async function runClaudeCommandProcess(
   args: string[],
@@ -58,6 +70,14 @@ export async function runClaudeCommandProcess(
   if (options?.signal?.aborted) {
     throw new Error('Claude sign-in was cancelled.')
   }
+  // A packaged app merges only PATH from the login shell; sign-in needs the profile's other variables.
+  const baseEnv =
+    process.platform !== 'win32' && configDir.linuxPath === null && configDir.wslDistro === null
+      ? await resolveLoginShellEnvironment({ refreshAfterMs: 10_000 })
+      : process.env
+  if (options?.signal?.aborted) {
+    throw new Error('Claude sign-in was cancelled.')
+  }
   return new Promise((resolvePromise, rejectPromise) => {
     // WSL launches never need the host binary, so resolve it lazily.
     let cachedHostClaudeCommand: string | null = null
@@ -77,6 +97,7 @@ export async function runClaudeCommandProcess(
       ? buildWindowsHostInteractiveLoginSpawn(hostClaudeCommand(), args)
       : null
     const spawnConfig = resolveClaudeInvocation(
+      baseEnv,
       args,
       configDir,
       interactiveLogin,
@@ -109,6 +130,7 @@ export async function runClaudeCommandProcess(
     const completionEvent = completesOnExit ? 'exit' : 'close'
     let settled = false
     let output = ''
+    let errorOutput = ''
     let timeout: ReturnType<typeof setTimeout> | null = null
     let terminationPending = false
 
@@ -120,6 +142,7 @@ export async function runClaudeCommandProcess(
       stdout?.off('data', appendOutput)
       stdout?.off('data', forwardStdout)
       stderr?.off('data', appendOutput)
+      stderr?.off('data', appendErrorOutput)
       child.off('error', onError)
       child.off(completionEvent, onDone)
       options?.signal?.removeEventListener('abort', onAbort)
@@ -149,10 +172,7 @@ export async function runClaudeCommandProcess(
     }
     const forwardStdout = (chunk: Buffer): void => options?.onStdout?.(chunk.toString())
     const appendOutput = (chunk: Buffer): void => {
-      output = `${output}${chunk.toString()}`
-      if (output.length > MAX_COMMAND_OUTPUT_CHARS) {
-        output = output.slice(-MAX_COMMAND_OUTPUT_CHARS)
-      }
+      output = keepOutputTail(`${output}${chunk.toString()}`)
       if (CLAUDE_AUTH_DENIED_PATTERN.test(output)) {
         killChild(() =>
           settle(() =>
@@ -162,6 +182,9 @@ export async function runClaudeCommandProcess(
           )
         )
       }
+    }
+    const appendErrorOutput = (chunk: Buffer): void => {
+      errorOutput = keepOutputTail(`${errorOutput}${chunk.toString()}`)
     }
     const onAbort = (): void => {
       killChild(() => settle(() => rejectPromise(new Error('Claude sign-in was cancelled.'))))
@@ -212,13 +235,17 @@ export async function runClaudeCommandProcess(
           resolvePromise(output)
           return
         }
-        rejectPromise(
-          formatClaudeCommandExitError({
-            output,
-            code,
-            missingCli: Boolean(interactiveLogin && hostClaudeCommand() === 'claude')
-          })
+        const failure = formatClaudeCommandExitError({
+          output,
+          stderr: errorOutput,
+          code,
+          missingCli: Boolean(interactiveLogin && hostClaudeCommand() === 'claude')
+        })
+        console.warn(
+          '[claude-accounts] Claude sign-in command failed:',
+          `exit ${code}: ${failure.message}`
         )
+        rejectPromise(failure)
       })
     }
 
@@ -233,6 +260,7 @@ export async function runClaudeCommandProcess(
     }, timeoutMs)
     stdout?.on('data', appendOutput)
     stderr?.on('data', appendOutput)
+    stderr?.on('data', appendErrorOutput)
     if (options?.onStdout) {
       stdout?.on('data', forwardStdout)
     }
@@ -266,6 +294,7 @@ type ClaudeSpawnConfig = {
 }
 
 function resolveClaudeInvocation(
+  baseEnv: NodeJS.ProcessEnv,
   args: string[],
   configDir: ClaudeCommandConfig,
   interactiveLogin: WindowsHostInteractiveLoginSpawn | null,
@@ -273,8 +302,17 @@ function resolveClaudeInvocation(
   browser: string | undefined,
   networkProxySettings: NetworkProxySettings | undefined
 ): ClaudeSpawnConfig {
-  const inheritedEnv = { ...process.env }
+  const inheritedEnv = { ...baseEnv }
   stripInheritedAgentSessionEnv(inheritedEnv)
+  // An inherited Claude login would stand in for the account being signed in.
+  applyClaudeEnvPatch(inheritedEnv, {}, { stripAuthEnv: true, platform: process.platform })
+  // With a refresh token, Claude redeems it instead of opening the browser.
+  for (const key of Object.keys(inheritedEnv)) {
+    const normalized = process.platform === 'win32' ? key.toUpperCase() : key
+    if (normalized === 'CLAUDE_CODE_OAUTH_REFRESH_TOKEN') {
+      delete inheritedEnv[key]
+    }
+  }
   const loginEnv = (overrides: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
     overlayEnvironmentVariables(inheritedEnv, overrides, process.platform)
   return interactiveLogin

@@ -2,21 +2,24 @@ import { EventEmitter } from 'node:events'
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CLAUDE_CLI_NOT_FOUND_MESSAGE,
   CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE
 } from '#shared/agent-accounts/claude/claude-sign-in-link'
 import { readClaudeFolderLoginAsync } from './claude-account-folder'
 
-const { spawnProcess, resolveClaudeCommand, readExitCode } = vi.hoisted(() => ({
-  spawnProcess: vi.fn(),
-  resolveClaudeCommand: vi.fn(),
-  readExitCode: vi.fn<() => Promise<number | null>>()
-}))
+const { spawnProcess, resolveClaudeCommand, readExitCode, resolveLoginShellEnvironment } =
+  vi.hoisted(() => ({
+    spawnProcess: vi.fn(),
+    resolveClaudeCommand: vi.fn(),
+    readExitCode: vi.fn<() => Promise<number | null>>(),
+    resolveLoginShellEnvironment: vi.fn<() => Promise<NodeJS.ProcessEnv>>()
+  }))
 
 vi.mock('@orca/process-host', () => ({ spawnProcess }))
 vi.mock('../../codex-cli/command', () => ({ resolveClaudeCommand }))
+vi.mock('../../shell-environment/login-shell-environment', () => ({ resolveLoginShellEnvironment }))
 vi.mock('../../providers/shell-launch/windows/windows-interactive-login-spawn', () => ({
   buildWindowsHostInteractiveLoginSpawn: () => ({
     command: 'cmd.exe',
@@ -126,30 +129,125 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
   )
 })
 
-describe('runClaudeCommandProcess macOS and Linux start failure', () => {
+function createPipedChild() {
+  return Object.assign(new EventEmitter(), {
+    stdout: new EventEmitter(),
+    stderr: new EventEmitter()
+  })
+}
+
+function runMacLogin(): Promise<string> {
+  return runClaudeCommandProcess(
+    ['auth', 'login', '--claudeai'],
+    { windowsPath: '/config', linuxPath: null, wslDistro: null },
+    60_000
+  )
+}
+
+describe('runClaudeCommandProcess macOS and Linux host sign-in', () => {
+  beforeEach(() => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
+    resolveClaudeCommand.mockReturnValue('claude')
+    resolveLoginShellEnvironment.mockResolvedValue({})
+  })
+
   afterEach(() => {
     Object.defineProperty(process, 'platform', platform)
+    vi.restoreAllMocks()
   })
 
   it('says the CLI was not found when bare claude cannot be spawned', async () => {
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
-    resolveClaudeCommand.mockReturnValue('claude')
     spawnProcess.mockImplementationOnce(() => {
-      const child = Object.assign(new EventEmitter(), {
-        stdout: new EventEmitter(),
-        stderr: new EventEmitter()
-      })
+      const child = createPipedChild()
       const error = Object.assign(new Error('spawn claude ENOENT'), { code: 'ENOENT' })
       queueMicrotask(() => child.emit('error', error))
       return child
     })
 
-    await expect(
-      runClaudeCommandProcess(
-        ['auth', 'login', '--claudeai'],
-        { windowsPath: '/config', linuxPath: null, wslDistro: null },
-        60_000
-      )
-    ).rejects.toThrow(CLAUDE_CLI_NOT_FOUND_MESSAGE)
+    await expect(runMacLogin()).rejects.toThrow(CLAUDE_CLI_NOT_FOUND_MESSAGE)
+  })
+
+  it('passes login shell variables without their Claude logins, under Orca settings', async () => {
+    resolveLoginShellEnvironment.mockResolvedValue({
+      PROFILE_ONLY_VARIABLE: 'from-profile',
+      CLAUDE_CODE_OAUTH_TOKEN: 'profile-token',
+      CLAUDE_CODE_OAUTH_REFRESH_TOKEN: 'profile-refresh-token',
+      ANTHROPIC_API_KEY: 'profile-api-key',
+      CLAUDE_CONFIG_DIR: '/profile/claude'
+    })
+    spawnProcess.mockImplementationOnce(() => {
+      const child = createPipedChild()
+      queueMicrotask(() => child.emit('close', 0))
+      return child
+    })
+
+    await runMacLogin()
+
+    const { env } = spawnProcess.mock.lastCall![0]
+    expect(env).toMatchObject({
+      PROFILE_ONLY_VARIABLE: 'from-profile',
+      CLAUDE_CONFIG_DIR: '/config'
+    })
+    expect(env).not.toHaveProperty('CLAUDE_CODE_OAUTH_TOKEN')
+    expect(env).not.toHaveProperty('CLAUDE_CODE_OAUTH_REFRESH_TOKEN')
+    expect(env).not.toHaveProperty('ANTHROPIC_API_KEY')
+  })
+
+  it('reports the stderr reason of a failed sign-in without URL queries or tokens', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    spawnProcess.mockImplementationOnce(() => {
+      const child = createPipedChild()
+      queueMicrotask(() => {
+        child.stdout.emit(
+          'data',
+          Buffer.from('Visit: https://claude.ai/oauth/authorize?state=prompt-state\n')
+        )
+        child.stderr.emit(
+          'data',
+          Buffer.from(
+            "Couldn't log in: https://claude.ai/oauth/token?code=secret-code via http://localhost:1/callback#code=secret-frag refused sk-ant-oat01-secret_value\n"
+          )
+        )
+        child.emit('close', 1)
+      })
+      return child
+    })
+    const message =
+      "Claude command failed: Couldn't log in: https://claude.ai/oauth/token?… via http://localhost:1/callback#… refused [redacted]"
+
+    await expect(runMacLogin()).rejects.toHaveProperty('message', message)
+    expect(warn.mock.calls).toEqual([
+      ['[claude-accounts] Claude sign-in command failed:', `exit 1: ${message}`]
+    ])
+  })
+
+  it('drops a sign-in URL that the output limit cuts inside its query', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const query = 'state=split-secret\n'
+    const reason = "\nCouldn't log in: refused\n"
+    // The last 4,000 characters start at `state=`, past the scheme that redaction looks for.
+    const padding = '. '.repeat(2_000).slice(0, 4_000 - query.length - reason.length)
+    spawnProcess.mockImplementationOnce(() => {
+      const child = createPipedChild()
+      queueMicrotask(() => {
+        child.stderr.emit(
+          'data',
+          Buffer.from(`Visit: https://claude.ai/oauth/authorize?${query}${padding}${reason}`)
+        )
+        child.emit('close', 1)
+      })
+      return child
+    })
+
+    const failure: Error = await runMacLogin().then(
+      () => new Error('sign-in succeeded'),
+      (error: Error) => error
+    )
+
+    expect(failure.message).toContain("Couldn't log in: refused")
+    expect(failure.message).not.toContain('split-secret')
+    expect(warn.mock.calls).toEqual([
+      ['[claude-accounts] Claude sign-in command failed:', `exit 1: ${failure.message}`]
+    ])
   })
 })

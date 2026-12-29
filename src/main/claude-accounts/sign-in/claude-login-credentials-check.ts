@@ -5,6 +5,7 @@ import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absenc
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { buildConfiguredProxyEnv, type NetworkProxySettings } from '#shared/network/network-proxy'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { claudeStateLogin, type ClaudeFolderLogin } from './claude-account-folder'
@@ -157,12 +158,23 @@ export async function resolveClaudeUnknownExitError(
   return new Error(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE)
 }
 
+/** CLI output carries sign-in URLs and can echo keys; neither belongs in an error or a log. */
+export function redactClaudeCommandOutput(text: string): string {
+  return stripAnsiEscapeSequences(text)
+    .replace(/(https?:\/\/[^\s?#]+)([?#])\S*/gi, '$1$2…')
+    .replace(/\bsk-ant-[A-Za-z0-9_-]+/g, '[redacted]')
+}
+
 export function formatClaudeCommandExitError(args: {
   output: string
+  stderr?: string
   code: number | null
   missingCli: boolean
 }): Error {
-  const trimmedOutput = args.output.trim()
+  // stderr holds the reason; the merged output leads with the sign-in prompt.
+  const trimmedOutput =
+    redactClaudeCommandOutput(args.stderr ?? '').trim() ||
+    redactClaudeCommandOutput(args.output).trim()
   if (trimmedOutput) {
     return new Error(`Claude command failed: ${trimmedOutput}`)
   }
