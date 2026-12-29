@@ -235,7 +235,23 @@ export function addressesOther(msg: TelegramMessage, botId: string, username: st
 
 export function stripMention(text: string, username: string) {
   const esc = username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return text.replace(new RegExp(`(^|\\s)@${esc}(?=\\s|$|[.,!?:;])`, 'gi'), '$1').trim()
+  // The lookbehind leaves a link that contains the bot name unchanged.
+  const mentionRe = new RegExp(`(^|[^a-z0-9_/])(?<!://\\S*)@${esc}(?=$|[^a-z0-9_])`, 'gi')
+  return text.replace(mentionRe, '$1').trim()
+}
+
+/** Whether a message's text says anything but the assistant's own name. */
+export function hasWordsOfItsOwn(
+  msg: TelegramMessage,
+  { telegramBotId, botUsername }: Pick<TelegramBotRef, 'telegramBotId' | 'botUsername'>
+): boolean {
+  let text = msg.text ?? msg.caption ?? ''
+  for (const { type, user, offset, length } of msg.entities ?? msg.caption_entities ?? []) {
+    if (type === 'text_mention' && String(user?.id) === telegramBotId) {
+      text = text.slice(0, offset) + ' '.repeat(length) + text.slice(offset + length)
+    }
+  }
+  return Boolean(stripMention(text, botUsername))
 }
 
 export function parseTelegramCallbackDecision(

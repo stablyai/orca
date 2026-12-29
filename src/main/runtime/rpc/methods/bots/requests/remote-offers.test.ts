@@ -94,7 +94,7 @@ function host(role: 'source' | 'destination', filesystem = localBotHomeFilesyste
     slackIconsRoot: () => join(dir, 'bot-slack-icons'),
     filesystem
   })
-  Object.assign(runtime.parts.bots, { bots })
+  Object.assign(runtime.parts.bots, { records: bots })
   const dispatcher = new RpcDispatcher({
     runtime,
     methods: [...BOT_REMOTE_OFFER_METHODS, BOT_CREATE_METHOD]

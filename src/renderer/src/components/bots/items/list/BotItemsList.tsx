@@ -123,15 +123,18 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
     return () => viewport.attach(null, null)
   }, [viewport, panelScroller])
 
+  // What each group lists, so a range takes no item behind a fold or Show more.
+  const shownByGroup = useRef(new Map<BotItemGroupId, readonly BotItem[]>())
   const select = useLatestHandler((item: BotItem, on: boolean, range: boolean): void => {
+    const shown = BOT_ITEM_GROUP_IDS.flatMap((id) => shownByGroup.current.get(id) ?? [])
+    const from = anchor ? shown.findIndex((entry) => entry.uid === anchor) : -1
+    const to = shown.findIndex((entry) => entry.uid === item.uid)
+    const uids =
+      range && from !== -1 && to !== -1
+        ? shown.slice(Math.min(from, to), Math.max(from, to) + 1).map((entry) => entry.uid)
+        : [item.uid]
     setSelected((current) => {
       const next = new Set(current)
-      const from = anchor ? ordered.findIndex((entry) => entry.uid === anchor) : -1
-      const to = ordered.findIndex((entry) => entry.uid === item.uid)
-      const uids =
-        range && from >= 0
-          ? ordered.slice(Math.min(from, to), Math.max(from, to) + 1).map((entry) => entry.uid)
-          : [item.uid]
       uids.forEach((uid) => (on ? next.add(uid) : next.delete(uid)))
       return next
     })
@@ -193,6 +196,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
           snoozing={snoozing}
           viewport={viewport}
           listRef={listRef}
+          shownByGroup={shownByGroup}
           enterTargetUid={enterTargetUid}
           onCancelAll={id === 'stale' ? () => move(groups.stale, 'canceled', staleReason) : null}
           staleReason={staleReason}
@@ -240,12 +244,14 @@ function BotItemGroup({
   focusFallback,
   viewport,
   listRef,
+  shownByGroup,
   searchMatches = null,
   enterTargetUid = null
 }: BotItemsListProps & {
   id: BotItemGroupId
   viewport: BotItemsViewport
   listRef: React.RefObject<HTMLDivElement | null>
+  shownByGroup: React.RefObject<Map<BotItemGroupId, readonly BotItem[]>>
   owner: ListOwner
   selected: ReadonlySet<string>
   onSelect: (item: BotItem, on: boolean, range: boolean) => void
@@ -304,6 +310,13 @@ function BotItemGroup({
       open && !useNeedsYouSection ? (listed === items.length ? items : items.slice(0, listed)) : [],
     [open, useNeedsYouSection, items, listed]
   )
+  useLayoutEffect(() => {
+    if (!useNeedsYouSection) {
+      shownByGroup.current.set(id, open ? shownItems : [])
+    } else if (!open) {
+      shownByGroup.current.set(id, [])
+    }
+  }, [useNeedsYouSection, shownByGroup, id, open, shownItems])
   const section = useRef<HTMLElement | null>(null)
   useEmptySearchGroupFocus(section, listRef, searching, present)
   const unfold = useLatestHandler(() => setOpen(true))
@@ -397,6 +410,7 @@ function BotItemGroup({
             offline={offline}
             expansion={{ open: expanded, onOpenChange: setExpanded }}
             focusFallback={focusFallback}
+            onShownItems={(shown) => shownByGroup.current.set(id, open ? shown : [])}
           />
         </div>
       ) : open ? (

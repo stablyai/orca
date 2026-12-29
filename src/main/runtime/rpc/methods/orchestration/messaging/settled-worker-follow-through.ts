@@ -81,12 +81,12 @@ async function continueUnreadMail(
   }
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (worker && isEndedByStop(worker)) {
-    bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
+    bounceStoppedWorkerUnreadMail(runtime.parts.mail, db, dispatchId)
     return
   }
   if (
     worker?.runtime_epoch &&
-    worker.runtime_epoch !== runtime.getRuntimeId() &&
+    worker.runtime_epoch !== runtime.parts.host.getRuntimeId() &&
     (worker.state === 'starting' || failedWorkerChatAttachment(worker))
   ) {
     if (worker.agent_terminal_handle) {
@@ -201,7 +201,7 @@ export function passHeldWorkerMail(
   const lineageMailboxes = [...seen].map((id) => `dispatch:${id}`)
   const custody = custodyOf(db, followUpId)
   if (custody === 'starting') {
-    runtime.withdrawStaleChatMail(lineageMailboxes)
+    runtime.parts.mail.withdrawStaleChatMail(lineageMailboxes)
     // A start still waiting on its agent settles later, in the background: pass the mail on then.
     afterWorkerStartWait(followUpId, 'held-mail', () => passHeldWorkerMail(runtime, db, followUpId))
     return
@@ -226,7 +226,7 @@ export function passHeldWorkerMail(
           true
         )
         for (const type of custody === 'failed' ? [] : page.types) {
-          runtime.notifyMessageArrived(`dispatch:${followUpId}`, type)
+          runtime.parts.mail.notifyMessageArrived(`dispatch:${followUpId}`, type)
         }
       } while (page.hasMore)
     }
@@ -239,10 +239,10 @@ export function passHeldWorkerMail(
     // A follow-up that already finished holds this mail as any finished worker does.
     markUnreadFollowUpMail(db, followUpId)
   }
-  runtime.withdrawStaleChatMail(lineageMailboxes)
+  runtime.parts.mail.withdrawStaleChatMail(lineageMailboxes)
   if (custody === 'ready') {
     // Its Task is in: a chat's moved mail follows it, each message whole.
-    runtime.deliverPendingMessagesForHandle(`dispatch:${followUpId}`)
+    runtime.parts.mail.deliverPendingMessagesForHandle(`dispatch:${followUpId}`)
   }
   if (custody === 'reported') {
     continueUnreadWorkerMail(runtime, db, followUpId)
@@ -276,7 +276,7 @@ function noticeUnreadMailNotContinued(
       }),
       payload: { dispatchId, reason }
     },
-    (handle, type) => runtime.notifyMessageArrived(handle, type)
+    (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type)
   )
 }
 

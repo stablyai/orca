@@ -18,6 +18,21 @@ describe('identifierShadowTerms', () => {
     expect(identifierShadowTerms('Hello World Parser Server')).toEqual([])
   })
 
+  it('keeps plural acronyms whole inside a longer token', () => {
+    expect(identifierShadowTerms('docs/URLs.md')).toEqual(['docs', 'urls', 'md'])
+    expect(identifierShadowTerms('getURLs userIDs SDKsList')).toEqual([
+      'geturls',
+      'get',
+      'urls',
+      'userids',
+      'user',
+      'ids',
+      'sdkslist',
+      'sdks',
+      'list'
+    ])
+  })
+
   it('keeps existing camelCase, all-caps, and separator splitting behavior', () => {
     expect(identifierShadowTerms('XMLHttpRequest')).toEqual([
       'xmlhttprequest',
