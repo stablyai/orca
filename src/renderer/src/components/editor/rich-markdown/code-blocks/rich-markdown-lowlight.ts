@@ -196,6 +196,9 @@ function resolveCodeBlockContentElement(nodeDom: Node | null): HTMLElement | nul
   )
 }
 
+// Every span slows opening and typing: in a 555 KB note, 64 KB of colored code adds about 0.1 s to opening, 256 KB 0.7 s or more.
+const FALLBACK_MAX_HIGHLIGHTED_CODE = 65_536
+
 /** Recreates the highlight view when accessibility switches between CSS.highlights and span decorations. */
 function restartWhenAccessibilityChanges(
   key: PluginKey<DecorationSet>,
@@ -224,6 +227,10 @@ function createRichMarkdownHighlightPlugin({
 }: HighlightOptions & { name: string }): Plugin<DecorationSet> {
   const key = new PluginKey<DecorationSet>('richMarkdownHighlight')
   let initializedWithHighlights = false
+  const fallbackOptions: HighlightOptions = {
+    ...options,
+    maxHighlightedCode: Math.min(options.maxHighlightedCode, FALLBACK_MAX_HIGHLIGHTED_CODE)
+  }
   return new Plugin<DecorationSet>({
     key,
     state: {
@@ -232,13 +239,13 @@ function createRichMarkdownHighlightPlugin({
           return DecorationSet.empty
         }
         initializedWithHighlights = isPierreHighlightsReady()
-        return createDecorations(doc, name, options)
+        return createDecorations(doc, name, fallbackOptions)
       },
       apply: (transaction, decorationSet) => {
         if (supportsMarkdownCodeCssHighlights()) {
           return DecorationSet.empty
         }
-        return updateDecorations(transaction, decorationSet, name, options, key)
+        return updateDecorations(transaction, decorationSet, name, fallbackOptions, key)
       }
     },
     view: restartWhenAccessibilityChanges(key, (editorView) => {
