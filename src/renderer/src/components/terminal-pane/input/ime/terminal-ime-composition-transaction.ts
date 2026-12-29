@@ -70,7 +70,8 @@ export function installTerminalImeCompositionTransaction(args: {
   }
   const onCompositionEnd = (event: Event): void => {
     const endData = event instanceof CompositionEvent ? event.data : ''
-    acceptedText = endData
+    // xterm still sends a preedit left in the field when the end event carries no data.
+    acceptedText = endData || (textareaValue(event) === startValue + preedit ? preedit : '')
     // The preedit left the field without committing anything, so its text is still owed.
     awaitingLateCommit =
       composing &&
