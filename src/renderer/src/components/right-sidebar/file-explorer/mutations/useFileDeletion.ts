@@ -13,13 +13,14 @@ import {
   settleDeletionEditors
 } from './file-explorer-deletion-editors'
 import {
-  confirmRemoteDelete,
+  confirmPermanentDelete,
   fileDeleteFailedMessage,
   getFileDeleteErrorMessage,
   isLocalDeleteNode,
   isWslDeleteNode,
   mixedBatchDeleteDescription,
-  needsRemoteDeleteConfirmation
+  needsRemoteDeleteConfirmation,
+  permanentBatchDeleteDescription
 } from './file-explorer-delete-classification'
 import {
   commitFileExplorerOp,
@@ -103,7 +104,7 @@ export function useFileDeletion({
             const isWslDelete =
               options.skipConfirmation !== 'not-needed' && isWslDeleteNode(node, isWindows)
             if ((isRemote || isWslDelete) && !options.skipConfirmation) {
-              const confirmed = await confirmRemoteDelete(confirm, node)
+              const confirmed = await confirmPermanentDelete(confirm, node, isWslDelete)
               if (!confirmed) {
                 return false
               }
@@ -260,9 +261,8 @@ export function useFileDeletion({
       const hasLocalDelete = roots.some(
         (node) => isLocalDeleteNode(node) && !isWslDeleteNode(node, isWindows)
       )
-      const needsConfirmation = roots.some(
-        (node) => needsRemoteDeleteConfirmation(node) || isWslDeleteNode(node, isWindows)
-      )
+      const hasWslDelete = roots.some((node) => isWslDeleteNode(node, isWindows))
+      const needsConfirmation = hasWslDelete || roots.some(needsRemoteDeleteConfirmation)
       const started = startFileExplorerOp()
       awaitUndoAfterFileOperation()
       // Clear selection after the whole batch so concurrent completions cannot restore stale partial sets.
@@ -291,10 +291,7 @@ export function useFileDeletion({
                       }
                     ),
                 !hasLocalDelete
-                  ? translate(
-                      'auto.components.right.sidebar.useFileDeletion.dd029aa5cd',
-                      'This permanently deletes the selected items and any directory contents on the remote host. This cannot be undone.'
-                    )
+                  ? permanentBatchDeleteDescription(hasWslDelete)
                   : mixedBatchDeleteDescription(isWindows)
               ].join('\n'),
               confirmLabel: translate(

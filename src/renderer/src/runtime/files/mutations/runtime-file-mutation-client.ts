@@ -258,7 +258,7 @@ export async function deleteRuntimePath(
   )
 }
 
-/** Removes what Orca itself made and nobody filled: to the Trash, or for good where WSL has none. */
+/** For an Undo the user asked for: to the Trash, or for good where WSL has none. */
 export async function discardRuntimePath(
   context: RuntimeFileOperationArgs,
   targetPath: string,

@@ -1,7 +1,8 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   createRuntimePath,
-  discardRuntimePath,
+  deleteRuntimePath,
   writeRuntimeFile
 } from '../../../runtime/files/mutations/runtime-file-mutation-client'
 import { runtimePathExists } from '../../../runtime/files/metadata/runtime-file-metadata-client'
@@ -123,7 +124,10 @@ export async function createUntitledMarkdownFile(
           assertCurrent()
           // Why: recovered text must never cost a file that replaced ours; a template leftover may go.
           if (!recovered && !options.isCurrentRequest) {
-            await discardRuntimePath(context, filePath).catch(() => undefined)
+            // Nobody asked for this delete: a mapped drive's refusal leaves the file.
+            await deleteRuntimePath(context, filePath, false, {
+              permanent: isWslUncPath(filePath)
+            }).catch(() => undefined)
           }
           throw error
         }

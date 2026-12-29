@@ -1,5 +1,6 @@
 import type { AppState } from '../../../types'
 import type { OpenFile } from '../types/open-file'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { mayShareEditorBackingFile } from '../file-ids/editor-file-ids'
 import { findFirstIndexedWorktree } from '../../../../lib/workspace/ownership/worktree-runtime-owner-index'
 import { getEditorFileOperationContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
@@ -41,7 +42,7 @@ export function deleteUntouchedUntitledFile(getState: () => AppState, file: Open
     () => import('@/runtime/files/mutations/runtime-file-mutation-client'),
     { reloadKey: 'untitled-file-cleanup', canRecover: () => false }
   )
-    .then(async ({ discardRuntimePath, deleteRuntimeRelativePath }) => {
+    .then(async ({ deleteRuntimePath, deleteRuntimeRelativePath }) => {
       if (!pairing.isCurrent() || hasRetainedView()) {
         return
       }
@@ -51,7 +52,10 @@ export function deleteUntouchedUntitledFile(getState: () => AppState, file: Open
       }
       const deletedRemotely = await deleteRuntimeRelativePath(guarded, file.relativePath)
       if (!deletedRemotely && !owningRuntimeEnvironmentId && !hasRetainedView()) {
-        await discardRuntimePath(guarded, file.filePath)
+        // Nobody asked for this delete: a mapped drive's refusal leaves the file.
+        await deleteRuntimePath(guarded, file.filePath, false, {
+          permanent: isWslUncPath(file.filePath)
+        })
       }
     })
     .catch(() => {})
