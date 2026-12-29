@@ -9,9 +9,6 @@ import {
 } from '../../composer/delivery/use-mobile-structured-sends'
 import { useMobileStructuredQueuedMessageControls } from './use-mobile-structured-queued-message-controls'
 import type * as QueueBatch from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
-import type { MobileAgentSessionWriteFields } from '../../agent-session/mobile-structured-agent-session-rpc'
-
-type SendAllFields = MobileAgentSessionWriteFields<'agentSession.queuedMessagesSendAll'>
 
 // Counts offers built, payloads built and cache releases at the shared offer's boundary.
 const counts = vi.hoisted(() => ({ offers: 0, builds: 0, clears: 0 }))
@@ -131,10 +128,10 @@ it('sends the paused online queue using host capability, membership and one retr
     submissions: [],
     appendComposerText: undefined,
     onSendError: () => {},
-    mutate: async (method, fingerprintMethod, fields, _show, operationId) => {
+    mutate: async (method, fingerprintMethod, fields: { batch?: unknown }, _show, operationId) => {
       expect(method).toBe('agentSession.queuedMessagesSendAll')
       expect(fingerprintMethod).toBe(method)
-      sent.push({ batch: (fields as SendAllFields).batch, operationId })
+      sent.push({ batch: fields.batch, operationId })
       return { status: 'unknown' }
     }
   }
@@ -199,8 +196,8 @@ function liveArgs(sent: unknown[]): Args {
     batchWorking: true,
     agentWorking: true,
     chatAgent: 'claude',
-    mutate: async (_method, _fingerprint, fields) => {
-      sent.push((fields as SendAllFields).batch)
+    mutate: async (_method, _fingerprint, fields: { batch?: unknown }) => {
+      sent.push(fields.batch)
       return { status: 'rejected' }
     }
   }
