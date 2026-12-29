@@ -102,34 +102,26 @@ async function searchWithInclude(search: TimedTextSearch): Promise<SearchResult>
   const { options, rootPath, signal } = search
   throwIfSignalAborted(signal)
   const includePattern = options.includePattern ?? ''
-  const folder = singleIncludeFolderSegments(includePattern)
-  // rg lets an include --glob override .gitignore but not a path argument. It follows a link named as a path, so only a real folder qualifies.
-  const target =
-    folder &&
-    (await waitForPromiseWithSignal(
-      withTimeout(realIncludeFolder(rootPath, folder), FOLDER_CHECK_TIMEOUT_MS, null),
-      signal
-    ))
+  const byExtension = options.includeSkipsIgnored ? fileExtensionIncludes(includePattern) : null
+  const folder = byExtension?.folder ?? singleIncludeFolderSegments(includePattern)
+  // rg lets an include glob override .gitignore. Path and type filters respect it, but an explicit path would follow a link.
+  const target = folder
+    ? await waitForPromiseWithSignal(
+        withTimeout(realIncludeFolder(rootPath, folder), FOLDER_CHECK_TIMEOUT_MS, null),
+        signal
+      )
+    : byExtension
+      ? '.'
+      : null
   throwIfSignalAborted(signal)
   if (target) {
     const result = await runRipgrepProcess(search, target, {
       ...options,
-      includePattern: undefined
+      includePattern: byExtension?.negations,
+      includeNameGlobs: byExtension?.nameGlobs
     })
     // Find in Folder writes `/**`; a typed path still finds git-ignored files when nothing else matches.
-    if (isFinal(result, search) || includePattern.trim().endsWith('/**')) {
-      return result
-    }
-  }
-  const byExtension = options.includeSkipsIgnored ? fileExtensionIncludes(includePattern) : null
-  if (byExtension) {
-    const { nameGlobs, negations } = byExtension
-    const result = await runRipgrepProcess(search, '.', {
-      ...options,
-      includePattern: negations,
-      includeNameGlobs: nameGlobs
-    })
-    if (isFinal(result, search)) {
+    if (isFinal(result, search) || (!byExtension && includePattern.trim().endsWith('/**'))) {
       return result
     }
   }

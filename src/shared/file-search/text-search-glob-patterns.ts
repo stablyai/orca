@@ -126,11 +126,16 @@ export function isFileExtensionGlob(glob: string): boolean {
   return /^(?:\*\*\/)?\*\.[\w.{},-]+$/.test(glob)
 }
 
-/** Splits an include made only of file extensions from its trailing `!` globs, else null. */
+/** File extensions with trailing exclusions, or one recursive extension glob inside a plain folder. */
 export function fileExtensionIncludes(
   includePattern: string
-): { nameGlobs: string[]; negations: string } | null {
+): { nameGlobs: string[]; negations: string; folder?: string[] } | null {
   const patterns = splitSearchGlobPatterns(includePattern, 'rg')
+  const scoped = patterns.length === 1 && /^(.+\/\*\*)\/([^/]+)$/s.exec(patterns[0])
+  if (scoped && isFileExtensionGlob(scoped[2])) {
+    const folder = singleIncludeFolderSegments(scoped[1])
+    return folder ? { folder, nameGlobs: [scoped[2]], negations: '' } : null
+  }
   const firstNegation = patterns.findIndex((glob) => glob.startsWith('!'))
   const end = firstNegation === -1 ? patterns.length : firstNegation
   const extensions = patterns.slice(0, end)
