@@ -166,6 +166,12 @@ const rows = (
   })
 
 export const detailed = rows({}, 280)
+export const detailedNewLoader = defineFixture({
+  ...detailed,
+  store: {
+    settings: { ...getDefaultSettings('/home/test'), experimentalNewAgentLoader: true }
+  }
+})
 export const detailedNarrow = rows({}, 212)
 export const flat = rows({ threadGroupBy: 'none' }, 280)
 export const withoutProjectName = rows({ projectName: false }, 212)
