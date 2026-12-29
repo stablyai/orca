@@ -1,6 +1,10 @@
 /** A WSL host that is up but can't take its distro's move keeps the bridge online, as a failed setup does. */
 import type { WslMoveStoppedReason } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
 import type { WslMoveBlocker, WslMoveBlockerKind } from '#shared/wsl-move/wsl-move-driver-types'
+import {
+  type WslBridgeHoldDetails,
+  wslMoveUnverifiableReasons
+} from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import type {
   WslMoveOrchestratorRecord,
@@ -58,10 +62,16 @@ function blockedReasons({ kind, ids, waitingIds = [] }: WslMoveBlocker): WslMove
 export function wslMoveOpenWorkReasons(
   blockers: readonly WslMoveBlocker[]
 ): WslMoveStoppedReason[] {
-  // Only Wait is offered for that one.
-  const lasting = blockers.filter(({ actions }) => actions.some((action) => action !== 'wait'))
-  return [...new Set(lasting.flatMap(blockedReasons))]
+  return [...new Set(lastingBlockers(blockers).flatMap(blockedReasons))]
 }
+
+export function wslMoveOpenWorkDetails(blockers: readonly WslMoveBlocker[]): WslBridgeHoldDetails {
+  return { unverifiable: wslMoveUnverifiableReasons(lastingBlockers(blockers)) }
+}
+
+/** Only Wait is offered for a terminal that is still starting. */
+const lastingBlockers = (blockers: readonly WslMoveBlocker[]): WslMoveBlocker[] =>
+  blockers.filter(({ actions }) => actions.some((action) => action !== 'wait'))
 
 /**
  * Orca doesn't try this distro until the user acts: they answered its prompt or removed its host, a
@@ -133,7 +143,7 @@ function noteStoppedMoves(records: ReadonlyMap<string, WslMoveOrchestratorRecord
     } else if (state.kind === 'deferred') {
       const reasons = wslMoveOpenWorkReasons(state.blockers)
       if (reasons.length > 0) {
-        void noteWslMoveOpenWork(distro, reasons)
+        void noteWslMoveOpenWork(distro, reasons, false, wslMoveOpenWorkDetails(state.blockers))
       }
     }
     if (state.kind === 'parked' && (state.stateLost || state.cause === 'not-asked')) {
