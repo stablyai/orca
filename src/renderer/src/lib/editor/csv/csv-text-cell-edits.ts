@@ -87,19 +87,33 @@ export function editCsvTextCells(
   const result = parts.join('')
   // The .tsv extension fixes the separator even when the same text in a .csv would switch.
   const tabPath = document.delimiter === '\t' ? document.filePath : ''
-  const otherDelimiter = document.delimiter === ',' ? ';' : ','
   if (bytes >= CSV_PAGED_PREVIEW_BYTES) {
     return result
   }
 
-  const addsOtherDelimiter = ([row, values]: [number, string[]]): boolean =>
+  const possibleOtherDelimiters = [',', ';', '\t'].filter(
+    (delimiter) => delimiter !== document.delimiter
+  )
+  const addsDelimiter = (
+    [row, values]: [number, string[]],
+    delimiters: readonly string[]
+  ): boolean =>
     values.some(
-      (value, column) => value !== document.rows[row]![column] && value.includes(otherDelimiter)
+      (value, column) =>
+        value !== document.rows[row]![column] &&
+        delimiters.some((delimiter) => value.includes(delimiter))
     )
-  if (
-    !entries.some(addsOtherDelimiter) ||
-    detectCsvDelimiter(tabPath, result) === document.delimiter
-  ) {
+  if (!entries.some((entry) => addsDelimiter(entry, possibleOtherDelimiters))) {
+    return result
+  }
+  const otherDelimiter = detectCsvDelimiter(tabPath, result)
+  if (otherDelimiter === document.delimiter) {
+    return result
+  }
+  const detectedOther = [otherDelimiter]
+  const addsOtherDelimiter = (entry: [number, string[]]): boolean =>
+    addsDelimiter(entry, detectedOther)
+  if (!entries.some(addsOtherDelimiter)) {
     return result
   }
 
