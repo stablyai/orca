@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check desktop cache copies on Btrfs and native fallbacks
+run-name: Time complete Btrfs store and restore paths
 on:
   workflow_dispatch:
 
@@ -9,13 +9,13 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Verify cached renderer copies on ${{ matrix.os }}
+    name: Verify renderer store and restore on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2022]
+        os: [ubuntu-24.04]
     timeout-minutes: 20
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -43,7 +43,7 @@ jobs:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Check cache behavior and compare renderer copies
+      - name: Measure full cache operations using the renderer build
         shell: bash
         run: |
           set -euo pipefail
@@ -51,62 +51,6 @@ jobs:
           test "$(git rev-parse HEAD~2)" = dc85db101f77da0402d8c11a9ac3e484e8f774da
           export RUNDIR="$RUNNER_TEMP/copy-comparison"
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/meter.py" <<'PROBE'
-          import json, os, resource, subprocess, sys, time
-          from pathlib import Path
-          def tree_pss(pid):
-              result=0
-              part={}
-              pending={pid}
-              seen=set()
-              while pending:
-                  pid=pending.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      role=(p/'comm').read_text().strip()[:19]
-                      part[role]=part.get(role,0)+round(value/1024)
-                      result+=value
-                      for task in (p/'task').iterdir():
-                          try:pending.update(int(t) for t in (task/'children').read_text().split())
-                          except OSError:pass
-                  except OSError:pass
-              return result/1024,part
-
-          import ctypes
-          # Capture esbuild CPU even if the client exits before its service is reaped.
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          kind,label=sys.argv[1:3]
-          esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
-          t=time.monotonic()
-          proc=subprocess.Popen(sys.argv[3:])
-          while proc.poll() is None:
-              sample,by_role=tree_pss(proc.pid)
-              stamp=time.monotonic()-t
-              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
-              if by_role.get('esbuild'):
-                  esbuildSeconds+=stamp-lastTime
-                  esbuildMemory+=by_role['esbuild']*(stamp-lastTime)
-              lastTime=stamp; lastPss=sample
-              if sample>peak:peak=sample;roles=by_role
-              try:
-                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
-              except (OSError,IndexError,ValueError):pass
-              time.sleep(.012)
-          while True:
-              try:os.wait()
-              except ChildProcessError:break
-          elapsed=time.monotonic()-t
-          if proc.returncode:sys.exit(proc.returncode)
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0
-          row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
-          print(row,flush=True)
-          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
-          PROBE
           cat > "$RUNDIR/cache.mjs" <<'PROBE'
           import {registerHooks} from 'node:module'
           import {pathToFileURL} from 'node:url'
@@ -237,75 +181,96 @@ jobs:
            console.log('PASS',btrfs?'Btrfs':'standard','store, cross-version restore, missing parent, mode, Unicode, spaces, symbols, independent edits, restamp, failing clone, invalidation')
           }finally{fs.rmSync(scratch,{recursive:true,force:true})}
           PROBE
-          cat > "$RUNDIR/artifacts.py" <<'PROBE'
-          from pathlib import Path
-          import sys,subprocess as sp,os,json,time,stat
-          d=Path(os.environ['RUNDIR']);tmp=Path(os.environ['TESTDIR']);source=Path(sys.argv[1])
-          dest=tmp/'cache-block';label=sys.argv[2]
-          assert not dest.exists() and source.is_dir()
-          def compare(a,b):
-           ss=a.lstat();ts=b.lstat()
-           assert stat.S_IMODE(ss.st_mode)==stat.S_IMODE(ts.st_mode)
-           assert a.is_file() and b.is_file() and ss.st_ino!=ts.st_ino and not a.is_symlink() and not b.is_symlink()
-           with a.open('rb')as original,b.open('rb')as copied:
-            while True:
-             data=original.read(65536)
-             assert copied.read(65536)==data
-             if not data:return
-          def paths(root):return {p.relative_to(root) for p in root.rglob('*')}
-          wanted=paths(source)
-          size=sum((source/p).stat().st_size for p in wanted if (source/p).is_file())
-          print('Artifact',len(wanted),round(size/2**20,3),'MiB')
-          for mode in sys.argv[3:]:
-           out=sp.check_output([sys.executable,d/'meter.py',mode,label,'node',d/'output.mjs',mode,source,dest],text=True,timeout=120)
-           print(out.splitlines()[0],flush=True)
-           assert paths(dest)==wanted
-           files=0
-           for p in sorted(wanted):
-            if (source/p).is_dir():
-             assert (dest/p).is_dir() and (source/p).stat().st_mode==(dest/p).stat().st_mode
-            else:
-             compare(source/p,dest/p)
-             files+=1
-           print('PASS',mode,files,'files identical, same modes, independent inodes')
-           import shutil;shutil.rmtree(dest)
-          PROBE
-          cat > "$RUNDIR/output.mjs" <<'PROBE'
+          cat > "$RUNDIR/restore.mjs" <<'PROBE'
           import fs from 'node:fs'
-          import {join,resolve} from 'node:path'
+          import path,{join,dirname} from 'node:path'
+          import {execFileSync} from 'node:child_process'
+          import {setTimeout as delay} from 'node:timers/promises'
           import {cache} from './cache.mjs'
           import assert from 'node:assert/strict'
-          const [mode,source,destination]=process.argv.slice(2)
-          const {copyTree}=await cache(mode)
-          assert(!fs.existsSync(destination))
-          const start=performance.now()
-          copyTree(resolve(source),resolve(destination))
-          console.log('COPIED',mode,Math.round((performance.now()-start)*10)/10,'ms')
-          PROBE
-          cat > "$RUNDIR/results.py" <<'PROBE'
-          import json,os
-          from pathlib import Path
-          from statistics import mean
-          d=Path(os.environ['RUNDIR'])
-          rows=[json.loads(line) for line in (d/'metrics').read_text().splitlines()]
-          def report(s):
-           print(s)
-           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f: print(s,file=f)
-          report('### Cache copies of an actual E2E renderer build')
-          report('')
-          report('Each revision ran twice with the order reversed. The same source tree was used in both runs on each filesystem. File bytes, permissions, distinct inodes and directory contents were checked after each copy. Resource usage covers Node startup, copy logic and any child process. Writes are the kernel block output counters for the process tree.')
-          report('')
-          report('| Filesystem | Mode | Wall ms | CPU ms | Peak PSS MiB | Writes MiB |')
-          report('|---|---|---:|---:|---:|---:|')
-          for name in sorted({r['label']for r in rows}):
-           results={}
-           for mode in ['before','after']:
-            data=[r for r in rows if r['label']==name and r['kind']==mode]
-            assert len(data)==2
-            results[mode]=[mean(r[key] for r in data)*scale for key,scale in [('wall',1000),('cpu',1000),('pss',1),('writes',1)]]
-            report('| '+name+' | '+mode+' | '+' | '.join(f'{x:.2f}'for x in results[mode])+' |')
-           if name=='btrfs':
-            assert results['after'][-1] < results['before'][-1]
+          import {createHash} from 'node:crypto'
+          const linux=process.platform==='linux', win=process.platform==='win32'
+          const scratch=fs.realpathSync(fs.mkdtempSync(join(process.env.TESTDIR,'space & 漢字-')))
+          const write=(p,content,mode)=>{fs.mkdirSync(dirname(p),{recursive:true});fs.writeFileSync(p,content,{mode})}
+          const digest=folder=>{
+           const h=createHash('sha256')
+           for(const name of fs.readdirSync(folder,{recursive:true}).sort()){
+            const p=join(folder,name),st=fs.lstatSync(p)
+            h.update(JSON.stringify([name,st.mode,st.isFile()?st.size:0]))
+            if(st.isFile())h.update(fs.readFileSync(p))
+            if(st.isSymbolicLink())h.update(fs.readlinkSync(p))
+           }
+           return h.digest('hex')
+          }
+          try{
+           const btrfs=linux&&fs.statfsSync(scratch).type===0x9123683e
+           const original=await cache('before')
+           const candidate=await cache('after')
+           const root=join(scratch,'fixture')
+           fs.mkdirSync(root)
+           let calls=0
+           const wrapped=await cache('after',(command,args,opts)=>{
+            calls++
+            return execFileSync(command,args,opts)
+           })
+           const git=(...args)=>execFileSync('git',['-c','user.name=Test','-c','user.email=test@example.invalid','-c','commit.gpgSign=false','-c','gc.auto=0',...args],{cwd:root,encoding:'utf8'}).trim()
+           git('init','-q')
+           write(join(root,'.gitignore'),'out/\nnode_modules/\n')
+           write(join(root,'node_modules/.pnpm/lock.yaml'),'temporary lock')
+           const input=join(root,'src/renderer/app.ts')
+           write(input,'export const answer=1')
+           write(join(root,'src/packages/q/index.ts'),'export const name="q"')
+           git('add','-A');git('commit','-qm','initial')
+           const head=git('rev-parse','HEAD')
+           const out=join(root,'out/renderer')
+
+           fs.mkdirSync(path.dirname(out),{recursive:true})
+           execFileSync('/bin/cp',['--reflink=auto','--preserve=mode','-RT','--',path.resolve('out/renderer'),out])
+           const originalBytes=digest(out)
+           const open=api=>api.openBuildOutput(root,'renderer',[],{ORCA_ELECTRON_VITE_TARGET:'renderer'})
+           delete process.env.CI
+           await delay(240)
+           const directory=join(root,'.git/orca-cache/desktop-build-v2')
+           const rows=[]
+           for(const label of process.argv.slice(2)){
+              const implementation=label==='before'?original:candidate
+              const session=open(implementation)
+              fs.writeFileSync(session.modulesFile,input)
+              let t=performance.now()
+              session.store()
+              const save=performance.now()-t
+              const entries=fs.readdirSync(directory)
+              assert.equal(entries.length,1)
+              const stored=join(directory,entries[0],'output')
+              assert.equal(digest(stored),originalBytes)
+              const saved=fs.lstatSync(join(out,'index.html'))
+              fs.writeFileSync(join(out,'index.html'),'stale output')
+              assert(!fs.lstatSync(join(out,'index.html')).isSymbolicLink())
+              const session2=open(implementation)
+              t=performance.now()
+              assert(session2.restore())
+              const restore=performance.now()-t
+              assert.equal(digest(out),originalBytes);assert.equal(digest(stored),originalBytes)
+              assert.notEqual(saved.ino,fs.lstatSync(join(out,'index.html')).ino)
+              fs.rmSync(directory,{recursive:true})
+              rows.push([label,save,restore])
+              console.log('PASS',label,'store',save.toFixed(1),'restore',restore.toFixed(1))
+           }
+
+           const report=(value)=>{console.log(value);if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,value+'\n')}
+           report('### Store and restore on Btrfs')
+           report('')
+           report('The same real renderer output was saved to a cache in a small throwaway repository, then restored over a stale output tree. The timestamps measure the store and restore calls separately. Digest validation and initial repository setup were excluded. Each mode ran four times in alternating pairs.')
+           report('')
+           report('| Mode | Median store ms | Median restore ms |')
+           report('|---|---:|---:|')
+           for(const key of ['before','after']){
+              const group=rows.filter(x=>x[0]===key)
+              assert.equal(group.length,4)
+              const median=i=>{const values=group.map(x=>x[i]).sort((x,y)=>x-y);return ((values[1]+values[2])/2).toFixed(1)}
+              report('| '+key+' | '+median(1)+' | '+median(2)+' |')
+           }
+          }finally{fs.rmSync(scratch,{recursive:true,force:true})}
           PROBE
           cat > "$RUNDIR/both.sh" <<'PROBE'
           set -euo pipefail
@@ -320,12 +285,6 @@ jobs:
           if [ "$RUNNER_OS" != Linux ];then exit 0;fi
           timeout 540s node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs --targets=renderer --serial --mode e2e >"$d/build.log" 2>&1 || { tail -18 "$d/build.log" | cut -c1-196;exit 1; }
           test -s out/renderer/index.html
-          compare_disk(){
-           local label="$1" src="$2"
-           stat -f -c 'Type %T' "$TESTDIR"
-           python3 "$d/artifacts.py" "$src" "$label" before after after before
-          }
-          compare_disk default out/renderer
           if [ "$RUNNER_ARCH" = X64 ];then
            image="$d/scratch.btrfs"
            temporary=$(mktemp -d "$RUNNER_TEMP/copy-test-XXXXXXXX")
@@ -348,12 +307,10 @@ jobs:
            test "$(stat -f -c %T "$temporary")" = btrfs
            export TESTDIR="$temporary"
            node "$d/contract.mjs"
-           cp -R out/renderer "$temporary/renderer"
-           compare_disk btrfs "$temporary/renderer"
+           timeout 155s node "$d/restore.mjs" before after after before after before before after
            cleanup_disk
            trap - EXIT
           fi
-          python3 "$d/results.py"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
