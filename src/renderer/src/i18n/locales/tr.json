@@ -36808,8 +36808,7 @@
     "orcaFail": "Orca güncellenemedi",
     "prep": "Hazırlanıyor…",
     "ready": "Orca hazır",
-    "readyTitle": "Orca v{{v}} hazır",
-    "restart": "Yeniden başlat"
+    "readyTitle": "Orca v{{v}} hazır"
   },
   "window": {
     "workspaceHeader": {
