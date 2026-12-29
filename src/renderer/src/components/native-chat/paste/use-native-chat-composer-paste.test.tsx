@@ -233,7 +233,7 @@ it.each([
         structuredSession: {
           sessionId: scope,
           runtimeEnvironmentId: 'paired',
-          ...launchPromptFileStaging('paired', scope)
+          ...launchPromptFileStaging('paired', scope, 'paired-workspace')
         },
         disabled: false,
         attachResolvedPaths,

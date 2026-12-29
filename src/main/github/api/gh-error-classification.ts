@@ -88,13 +88,21 @@ export function classifyListPrsError(stderr: string): ClassifiedError {
   return { type: c.type, message: `Failed to load pull requests: ${stderr.trim()}` }
 }
 
+// GitHub also answers 403 for a single run it won't restart: still going, over a month old.
+const REFUSED_RUN_PATTERN = /^gh: (.+) \(HTTP 403\)$/m
+const NO_ACCESS_PATTERN = /admin rights|permission|access|scope/i
+
 // Preserve classification while naming the rerun operation.
 export function classifyRerunChecksError(stderr: string): ClassifiedError {
   const c = classifyGhError(stderr)
   const trimmed = stderr.trim()
   switch (c.type) {
-    case 'permission_denied':
-      return classified(c.type, 'github.rerunPermissionDenied')
+    case 'permission_denied': {
+      const refusal = REFUSED_RUN_PATTERN.exec(stderr)?.[1]
+      return refusal && !NO_ACCESS_PATTERN.test(stderr)
+        ? classified('validation_error', 'github.rerunRejected', refusal)
+        : classified(c.type, 'github.rerunPermissionDenied')
+    }
     case 'not_found':
       return classified(c.type, 'github.rerunTargetNotFound')
     case 'validation_error':

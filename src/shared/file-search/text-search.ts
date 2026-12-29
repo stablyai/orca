@@ -67,14 +67,18 @@ function excludeFolderGlobs(prefixes: readonly string[], otherArgs: readonly str
   )
 }
 
-/** Use target . or one root-relative folder, with cwd at the search root so anchored globs match root-relative paths. */
-export function buildRgArgs(query: string, target: string, opts: SearchOptionsLike): string[] {
+/** Search . or root-relative folders with cwd at the search root so anchored globs match root-relative paths. */
+export function buildRgArgs(
+  query: string,
+  targets: readonly string[],
+  opts: SearchOptionsLike
+): string[] {
   const { modeArgs, pattern } = ripgrepPatternArgs(query, opts.useRegex)
   const nameGlobs = opts.includeNameGlobs ?? []
   const globs = [
     ...toRgIncludeGlobs(opts.includePattern ?? ''),
     // rg never checks the folder it is told to search, or its parents, against excludes, so name what is under them too.
-    ...toRgExcludeGlobs(opts.excludePattern ?? '', target !== '.')
+    ...toRgExcludeGlobs(opts.excludePattern ?? '', targets[0] !== '.')
   ].flatMap((glob) => ['--glob', glob])
   const filters = [
     ...nameGlobs.flatMap((glob) => ['--type-add', `orca:${glob}`]),
@@ -103,7 +107,7 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     '!{.git,.jj}',
     '--',
     pattern,
-    target
+    ...targets
   ]
   return args
 }
