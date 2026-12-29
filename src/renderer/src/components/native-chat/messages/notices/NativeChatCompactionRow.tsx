@@ -20,7 +20,10 @@ export function NativeChatCompactionRow({
   state?: NativeChatCompactionRowState
 }): React.JSX.Element {
   const failed = state === 'failed'
-  const rule = failed ? 'to-destructive/40' : 'to-foreground/25 dark:to-foreground/15'
+  const rule = cn(
+    'h-px w-7 shrink-0 from-transparent @max-3xs/compaction:hidden',
+    failed ? 'to-destructive/40' : 'to-foreground/25 dark:to-foreground/15'
+  )
   const Icon = failed ? AlertCircle : Minimize2
   return (
     <div
@@ -28,30 +31,30 @@ export function NativeChatCompactionRow({
       aria-label={sizes ? `${label} · ${sizes}` : label}
       title={detail}
       className={cn(
-        'flex items-center justify-center gap-2.5 py-3 text-sm',
+        '@container/compaction flex items-center justify-center gap-2.5 py-3 text-sm',
         failed ? 'text-destructive' : 'text-chat-foreground-faint'
       )}
     >
-      <span
-        aria-hidden
-        className={cn('h-px w-7 shrink-0 bg-linear-to-r from-transparent rtl:bg-linear-to-l', rule)}
-      />
+      <span aria-hidden className={cn('bg-linear-to-r rtl:bg-linear-to-l', rule)} />
       <span className="inline-flex min-w-0 items-center gap-1.5">
         <Icon aria-hidden className="size-3.5 shrink-0" />
         <span
           className={cn(
-            failed ? 'text-pretty break-words' : 'truncate',
+            'min-w-0 [overflow-wrap:anywhere]',
+            failed ? 'text-pretty' : 'text-center text-balance',
             state === 'running' && 'shimmer shimmer-steps-30 motion-reduce:animate-none'
           )}
         >
           {label}
-          {sizes ? <span className="tabular-nums"> · {sizes}</span> : null}
+          {sizes ? (
+            <span className="tabular-nums @max-md/compaction:block">
+              <span className="@max-md/compaction:hidden"> · </span>
+              {sizes}
+            </span>
+          ) : null}
         </span>
       </span>
-      <span
-        aria-hidden
-        className={cn('h-px w-7 shrink-0 bg-linear-to-l from-transparent rtl:bg-linear-to-r', rule)}
-      />
+      <span aria-hidden className={cn('bg-linear-to-l rtl:bg-linear-to-r', rule)} />
     </div>
   )
 }
