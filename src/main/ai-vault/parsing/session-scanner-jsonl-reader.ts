@@ -47,7 +47,7 @@ export type JsonlPrefixCheckpoints = {
 export async function consumeCompleteJsonlLines(args: {
   path: string
   start: number
-  /** Inclusive raw-file byte bound (for compressed snapshots whose cursor is fixed to stat size). */
+  /** Inclusive raw-file byte bound. An empty snapshot ends before the start offset. */
   end?: number
   onLine: (line: string) => void
   drain?: () => Promise<void>
@@ -62,7 +62,7 @@ export async function consumeCompleteJsonlLines(args: {
   signal?: AbortSignal
 }): Promise<JsonlReadResult> {
   throwIfAiVaultScanCancelled(args.signal)
-  if (args.shouldStop?.()) {
+  if ((args.end !== undefined && args.end < args.start) || args.shouldStop?.()) {
     return {
       consumedThrough: args.start,
       trailingPartialLine: null,

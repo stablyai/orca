@@ -126,10 +126,10 @@ export async function readResumableTranscript(
   try {
     // Archives are covered through their compressed size, which search cursors compare to stat size.
     const coveredThrough = archived ? (file.sizeBytes ?? 0) : null
-    const rawEnd =
-      compressedFrameResume && typeof file.sizeBytes === 'number' && file.sizeBytes > startOffset
-        ? file.sizeBytes - 1
-        : undefined
+    const bounded = archived
+      ? compressedFrameResume && (file.sizeBytes ?? 0) > startOffset
+      : args.candidate.limitToStatSize
+    const rawEnd = bounded && file.sizeBytes !== undefined ? file.sizeBytes - 1 : undefined
     const readResult = await consumeCompleteJsonlLines({
       path: file.path,
       start: startOffset,
