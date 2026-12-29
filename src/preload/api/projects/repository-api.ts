@@ -8,6 +8,7 @@ import type {
 } from '../../../shared/git/clone/clone-target-check'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
+import type { SetupAgentStartupPolicy } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type {
   NestedRepoScanResult,
   ProjectGroup,
@@ -55,7 +56,7 @@ export type RepositoryApi = {
     path: string
     kind?: 'git' | 'folder'
     displayName?: string
-  }) => Promise<{ repo: Repo } | { error: string }>
+  }) => Promise<{ repo: Repo; alreadyExisted?: boolean } | { error: string }>
   removeForHost: (args: { repoId: string; hostId: string }) => Promise<void>
   reorder: (args: { orderedIds: string[] }) => Promise<{ status: 'applied' | 'rejected' }>
   reorderForHost: (args: {
@@ -98,6 +99,7 @@ export type RepositoryApi = {
       ghAccount?: GhAccountBinding | null
       workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
       browserProfileId?: string | null
+      setupAgentStartupPolicy?: SetupAgentStartupPolicy
       importedExternalWorktreePathsBase?: string[]
       forgottenWorktreePathsRestore?: string[]
     }
