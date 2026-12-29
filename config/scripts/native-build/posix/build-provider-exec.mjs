@@ -44,7 +44,7 @@ const SLOT_GLIBC_FLOORS = {
 
 /** `darwin-<arch>`, desktop `linux-<arch>`, or a server slot `linux-<arch>-<libc>`. */
 function parseProviderExecTarget(target) {
-  const match = /^(darwin|linux)-(x64|arm64)(?:-(glibc|glibc217|musl))?$/.exec(target ?? '')
+  const match = /^(darwin|linux)-(x64|arm64|riscv64)(?:-(glibc|glibc217|musl))?$/.exec(target ?? '')
   if (!match || (match[1] === 'darwin' && match[3])) {
     throw new Error(`Unsupported provider exec target: ${target}`)
   }

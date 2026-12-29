@@ -2,6 +2,7 @@
 import {
   COMPAT_SERVER_TARGET_BASES,
   isCompatServerTarget,
+  isNodeRuntimeTarget,
   pinnedNodeRuntimeAsset,
   type CompatServerTarget,
   type NodeRuntimeTarget,
@@ -33,17 +34,21 @@ export function isGlibcBelow(version: GlibcVersion, floor: GlibcVersion): boolea
   )
 }
 
-/** Null when no runtime serves the host; an unreadable glibc keeps the host target. */
+/** Null when no runtime serves the host (an unpinned arch/libc pair, or glibc below every floor); an unreadable glibc keeps the host target. */
 export function pinnedRuntimeTargetForHost(facts: {
-  target: ServerTarget
+  target: string
   glibc: GlibcVersion | null
 }): NodeRuntimeTarget | null {
   const { glibc } = facts
+  if (!isNodeRuntimeTarget(facts.target)) {
+    return null
+  }
+  const target = facts.target
   if (glibc === null || !isGlibcBelow(glibc, PINNED_NODE_GLIBC_FLOOR)) {
-    return facts.target
+    return target
   }
   const compat = COMPAT_NODE_RUNTIMES.find(
-    (runtime) => runtime.hostTarget === facts.target && !isGlibcBelow(glibc, runtime.glibcFloor)
+    (runtime) => runtime.hostTarget === target && !isGlibcBelow(glibc, runtime.glibcFloor)
   )
   return compat?.runtimeTarget ?? null
 }

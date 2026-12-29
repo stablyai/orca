@@ -24,7 +24,11 @@ import { ensureRustupTarget } from './rustup-target.mjs'
 const TARGETS = {
   darwin: { arm64: 'aarch64-apple-darwin', x64: 'x86_64-apple-darwin' },
   win32: { x64: 'x86_64-pc-windows-msvc', arm64: 'aarch64-pc-windows-msvc' },
-  linux: { x64: 'x86_64-unknown-linux-gnu', arm64: 'aarch64-unknown-linux-gnu' }
+  linux: {
+    x64: 'x86_64-unknown-linux-gnu',
+    arm64: 'aarch64-unknown-linux-gnu',
+    riscv64: 'riscv64gc-unknown-linux-gnu'
+  }
 }
 
 const LINUX_MUSL_TARGETS = {
@@ -164,11 +168,14 @@ function resolveGlibcFloorProfile(floorName = 'desktop') {
   if (floorName === 'compat') {
     return glibcVerification.COMPAT_SLOT_GLIBC_FLOOR
   }
+  if (floorName === 'riscv64') {
+    return glibcVerification.RISCV64_SLOT_GLIBC_FLOOR
+  }
   if (floorName === 'desktop') {
     return glibcVerification.DESKTOP_GLIBC_FLOOR
   }
   throw new Error(
-    `Unknown --glibc-floor value '${floorName}' (expected desktop, server, or compat)`
+    `Unknown --glibc-floor value '${floorName}' (expected desktop, server, compat, or riscv64)`
   )
 }
 

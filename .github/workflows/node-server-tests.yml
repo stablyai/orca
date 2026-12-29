@@ -1051,6 +1051,76 @@ jobs:
           retention-days: 7
           overwrite: true
 
+  # No hosted runner and no npm prebuild exist for riscv64, so its slot is cross-built from Ubuntu's
+  # gcc-riscv64-linux-gnu (glibc 2.35 sysroot) on x86_64; the floor gate then checks the 2.38 the pinned
+  # riscv64 Node itself needs. Runtime proof is on hardware (docs/riscv64/orcad-riscv64-adaptation.md).
+  linux_riscv64_cross:
+    needs: [changes]
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: node-server-linux_riscv64_cross-${{ github.event_name == 'push' && !inputs.build_template && inputs.ref == '' && github.ref || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'push' && !inputs.build_template && inputs.ref == '' }}
+    if: >-
+      ${{ !cancelled() &&
+      needs.changes.outputs.should_run != 'false' &&
+      needs.changes.outputs.qualification != 'false' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+      - name: Install the riscv64 GCC cross toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            binutils-riscv64-linux-gnu gcc-riscv64-linux-gnu g++-riscv64-linux-gnu libc6-riscv64-cross
+      - name: Install Rust toolchain for the riscv64 terminal host
+        run: |
+          set -euo pipefail
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          (cd native && rustup toolchain install) || true
+      # Older source tags predate the cross script; their templates have no riscv64 target either.
+      - name: Cross-build the linux-riscv64-glibc slot
+        if: hashFiles('config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds-cross.mjs') != ''
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds-cross.mjs --target linux-riscv64-glibc
+      - name: Gate the linux-riscv64-glibc slot entry
+        if: hashFiles('config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds-cross.mjs') != ''
+        run: pnpm build:orcad-prebuilds --require-slots linux-riscv64-glibc
+      - name: Keep the riscv64 slot for the desktop template
+        if: inputs.build_template && hashFiles('config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds-cross.mjs') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: orcad-prebuild-riscv64
+          path: out/orcad-prebuilds/
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+      # npm publishes no @parcel/watcher-linux-riscv64-glibc, so the template stages this cross-built addon.
+      - name: Keep the cross-built riscv64 watcher addon for the desktop template
+        if: inputs.build_template && hashFiles('config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds-cross.mjs') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: orcad-watcher-riscv64
+          path: out/.orcad-watchers/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
   # Design D2: the desktop ships every target's addons, merged from the lanes that qualified them.
   # Depend directly on every qualification lane via needs: instead of polling the GitHub API for ~8m
   # (which burned idle runner minutes and hit installation rate limits during busy hours).
@@ -1062,13 +1132,15 @@ jobs:
       - linux_glibc_floor
       - linux_glibc217_compat
       - linux_musl
+      - linux_riscv64_cross
     if: >-
       ${{ !cancelled() && inputs.build_template &&
       needs.persistence.result == 'success' &&
       needs.mobile_web_bundle.result == 'success' &&
       needs.linux_glibc_floor.result == 'success' &&
       needs.linux_glibc217_compat.result == 'success' &&
-      needs.linux_musl.result == 'success' }}
+      needs.linux_musl.result == 'success' &&
+      needs.linux_riscv64_cross.result == 'success' }}
     permissions:
       contents: read
       actions: read
@@ -1102,6 +1174,12 @@ jobs:
         with:
           pattern: orcad-prebuild-*
           path: ${{ runner.temp }}/orcad-prebuild-lanes
+      - name: Collect the cross-built riscv64 watcher addon
+        if: hashFiles('config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds-cross.mjs') != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: orcad-watcher-riscv64
+          path: out/.orcad-watchers
       - name: Collect the Windows process-table addons
         uses: actions/download-artifact@v8
         with:

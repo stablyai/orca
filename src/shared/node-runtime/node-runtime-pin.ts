@@ -5,6 +5,7 @@ export const SERVER_TARGETS = [
   'darwin-arm64',
   'darwin-x64',
   'linux-arm64-glibc',
+  'linux-riscv64-glibc',
   'linux-x64-glibc',
   'linux-arm64-musl',
   'linux-x64-musl',
@@ -95,6 +96,13 @@ export const NODE_RUNTIME_ASSETS: Record<ServerTarget, NodeRuntimeAsset> = {
     archiveSha256: '261af2af250dfd7e9f25cf151d1b2713a0adf8f10a9ad116c4947f68627affe8',
     executableSha256: '8f9c2a55879e9705cb285b6cdd649d95df642c6720f052cb30f300d2677da99f',
     executableSize: 123446736
+  },
+  'linux-riscv64-glibc': {
+    source: 'unofficial',
+    archive: 'node-v24.22.3-linux-riscv64.tar.gz',
+    archiveSha256: 'f4df5216d9710686c07d8cc0c1c5700e2e9974d8050154627b99958569157115',
+    executableSha256: '9c8c8df394272c2ad69becb08c1e2028b271cd35b450ed98ca3c67c1fa1c68d0',
+    executableSize: 116929464
   },
   'linux-x64-glibc': {
     source: 'official',

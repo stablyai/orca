@@ -2,8 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   isNodeRuntimeTarget,
-  type NodeRuntimeTarget,
-  type ServerTarget
+  type NodeRuntimeTarget
 } from '../../../shared/node-runtime/node-runtime-pin'
 import { ORCAD_SERVER_TARGET_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import type { RemoteInstallTransport } from './remote-install-transport'
@@ -12,7 +11,8 @@ import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 
 type OrcadDeploymentTargetFacts = {
-  target: ServerTarget
+  /** `linux-<arch>-<libc>` or `<os>-<arch>`; a host arch/libc pair may have no pinned runtime. */
+  target: string
   /** The host's glibc, when the libc probe printed one; null on musl and non-Linux hosts. */
   glibc: GlibcVersion | null
 }

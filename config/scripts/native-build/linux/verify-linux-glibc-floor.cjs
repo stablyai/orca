@@ -43,6 +43,15 @@ const COMPAT_SLOT_GLIBC_FLOOR = glibcFloorProfile(
   [1, 3, 7]
 )
 
+// riscv64 slots: the unofficial riscv64 Node itself needs GLIBC_2.38 / GLIBCXX_3.4.32, so no host below this
+// floor can run the runtime; older riscv64 ports (glibc 2.35-2.36) are unreachable regardless of slot bytes.
+const RISCV64_SLOT_GLIBC_FLOOR = glibcFloorProfile(
+  'glibc 2.38 (Ubuntu 24.04 / Debian 13 riscv64, libstdc++ GLIBCXX_3.4.32)',
+  [2, 38],
+  [3, 4, 32],
+  [1, 3, 13]
+)
+
 // VER_FLG_WEAK needs may resolve null and use fallback; they must not raise required floor.
 const VER_FLG_WEAK = 0x2
 
@@ -122,10 +131,13 @@ function findFloorViolations(needs, glibcFloor = DESKTOP_GLIBC_FLOOR) {
 
 // Ubuntu20.04 keeps openpty/forkpty in libutil until glibc2.34 merge: require DT_NEEDED even when newer libc compat aliases satisfy link-time floor.
 // Pins node-pty’s -l:libutil.so.1; omit pthread_sigmask because Node/Electron already loads libpthread.
+// riscv64 is the exception: its glibc port (2.27) always exported openpty/forkpty from libc and its libutil.so.1
+// has neither, so a terminal host linked there resolves them without a libutil dependency on every glibc release.
 const RELOCATED_SYMBOL_PROVIDERS = Object.freeze({
   openpty: 'libutil.so.1',
   forkpty: 'libutil.so.1'
 })
+const ARCHS_WITH_PTY_SYMBOLS_IN_LIBC = new Set(['riscv64'])
 
 // Require providing DSO in DT_NEEDED for relocated imports that newer build host could resolve from libc alias.
 function findMissingProviderDeps(importedSymbols, neededLibraries) {
@@ -139,8 +151,8 @@ function findMissingProviderDeps(importedSymbols, neededLibraries) {
 }
 
 // ELF e_machine values for the Linux slices we package. Names match electron-builder's Arch enum.
-const ELF_MACHINE_BY_ARCH = Object.freeze({ x64: 0x3e, arm64: 0xb7 })
-const ARCH_BY_ELF_MACHINE = Object.freeze({ 0x3e: 'x64', 0xb7: 'arm64' })
+const ELF_MACHINE_BY_ARCH = Object.freeze({ x64: 0x3e, arm64: 0xb7, riscv64: 0xf3 })
+const ARCH_BY_ELF_MACHINE = Object.freeze({ 0x3e: 'x64', 0xb7: 'arm64', 0xf3: 'riscv64' })
 
 // Read little-endian ELF machine separately: cross-build can ship host-arch addon whose symbol floors pass but target cannot load.
 function readElfMachine(filePath) {
@@ -166,8 +178,14 @@ function readElfMachine(filePath) {
 }
 
 // Arch tokens that appear in vendored per-architecture package/directory names.
-const ARCH_TOKEN_PATTERN = /(?:^|[^a-z0-9])(arm64|aarch64|x64|x86_64)(?:[^a-z0-9]|$)/i
-const ARCH_BY_TOKEN = Object.freeze({ arm64: 'arm64', aarch64: 'arm64', x64: 'x64', x86_64: 'x64' })
+const ARCH_TOKEN_PATTERN = /(?:^|[^a-z0-9])(arm64|aarch64|x64|x86_64|riscv64)(?:[^a-z0-9]|$)/i
+const ARCH_BY_TOKEN = Object.freeze({
+  arm64: 'arm64',
+  aarch64: 'arm64',
+  x64: 'x64',
+  x86_64: 'x64',
+  riscv64: 'riscv64'
+})
 
 // Judge multi-arch vendored binaries by declared path architecture; valid arm64 watcher may intentionally ship inside x64 slice.
 function declaredArchFromPath(filePath) {
@@ -404,6 +422,7 @@ function verifyLinuxGlibcFloor(rootDir, options = {}) {
     const providerViolations =
       !isStatic &&
       !isMuslTarget &&
+      !ARCHS_WITH_PTY_SYMBOLS_IN_LIBC.has(targetArch) &&
       Object.values(RELOCATED_SYMBOL_PROVIDERS).some((library) => !neededLibraries.has(library))
         ? findMissingProviderDeps(readImportedSymbols(filePath, objdumpPath), neededLibraries)
         : []
@@ -453,6 +472,7 @@ module.exports = {
   DESKTOP_GLIBC_FLOOR,
   SERVER_SLOT_GLIBC_FLOOR,
   COMPAT_SLOT_GLIBC_FLOOR,
+  RISCV64_SLOT_GLIBC_FLOOR,
   RELOCATED_SYMBOL_PROVIDERS,
   parseGlibcVersion,
   compareGlibcVersions,
