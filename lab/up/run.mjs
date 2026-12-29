@@ -3,6 +3,7 @@ import * as fs from 'node:fs'
 import { join } from 'node:path'
 import * as L from './lib.mjs'
 import { dump } from './inside.mjs'
+import { readTrace } from './trace.mjs'
 const { say, sleep, j, need, until, alive, WIN, Orca } = L,
   { OLD, NEW, OUT } = process.env
 const [round, ...kinds] = process.argv.slice(2)
@@ -248,8 +249,8 @@ const dbErrors = (o) =>
   ].slice(0, 20)
 async function session(spec) {
   // q-<kind>: the same up to the check of the fast terminal, and each start is equally cold.
-  const quick = spec.startsWith('q-'),
-    kind = spec.replace('q-', '')
+  const quick = /^[qt]-/.test(spec),
+    kind = spec.replace(/^[qt]-/, '')
   const id = `${round}-${spec}`,
     r = {
       id,
@@ -295,11 +296,15 @@ async function session(spec) {
     upgrade: [OLD, NEW],
     reverse: [NEW, OLD],
     newnew: [NEW, NEW],
-    prev: [process.env.PREV, OLD]
+    prev: [process.env.PREV, OLD],
+    before: [OLD, process.env.BEFORE],
+    beforerev: [process.env.BEFORE, OLD]
   }[kind]
   const o = new Orca(L.newProfile(id)),
     T = {},
     C = { replies: 0 }
+  // t-<kind>: the same with a record of what the service and the app sent; never counted.
+  o.trace = spec.startsWith('t-')
   let before
   L.sh(process.execPath, [join(L.HERE, 'sessions.mjs'), join(o.ud, 'home'), '7', '1'])
   try {
@@ -492,6 +497,11 @@ async function session(spec) {
       return n.lines
     })
     if (quick) {
+      if (o.trace) {
+        const t = await readTrace(o.app)
+        fs.writeFileSync(join(OUT, `${id}-trace.json`), JSON.stringify(t))
+        say('TRACE', id, t?.length ?? 'none')
+      }
       return
     }
     await step('the old contents are there', async () => {

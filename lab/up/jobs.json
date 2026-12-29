@@ -1,10 +1,45 @@
 {
-  "note": "arm64 Mac, the switch alone, without emptying the disk cache",
+  "note": "deciding run on Linux, and traced sessions that are not counted",
   "jobs": [
     {
-      "os": "macos-15",
-      "rounds": "801 802 803 804 805 806 807 808 809 810 811 812",
-      "kinds": "q-control q-upgrade q-prev"
+      "os": "ubuntu-24.04",
+      "rounds": "1001 1002 1003 1004 1005 1006 1007 1008 1009 1010 1011 1012",
+      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "1101 1102 1103 1104 1105 1106 1107 1108 1109 1110 1111 1112",
+      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "1201 1202 1203 1204 1205 1206 1207 1208 1209 1210 1211 1212",
+      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "1301 1302 1303 1304 1305 1306 1307 1308 1309 1310 1311 1312",
+      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "1401 1402 1403 1404 1405 1406 1407 1408 1409 1410 1411 1412",
+      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "1501 1502 1503 1504 1505 1506 1507 1508 1509 1510 1511 1512",
+      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "1601 1602 1603 1604 1605 1606 1607 1608 1609 1610 1611 1612",
+      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "1901 1902 1903 1904 1905 1906 1907 1908 1909 1910 1911 1912 1913 1914 1915 1916 1917 1918 1919 1920 1921 1922 1923 1924 1925",
+      "kinds": "t-upgrade t-control"
     }
   ]
 }

@@ -60,3 +60,21 @@ Result of 52455838425: upgrade is not above prev on Linux (11 and 9 of 42) or on
 42, 1 of 8). The Mac's sessions emptied the disk cache, so its starts were over twice as slow as in the counted rounds, where 4 of 5
 upgrades repeated lines. Rounds 801 to 812 therefore leave the cache alone. Joined with the counted rounds 1 to 5: upgrade above
 control and prev together with p < 0.05 is BLOCKING on the arm64 Mac; otherwise it is an existing fault there too.
+
+# Deciding runs (committed before any of their sessions)
+
+Earlier results are known, so they don't count here; they are only shown beside these. The comparison is with prev, the published
+update 1.4.324 -> 1.4.326. Each session is one sample: did a numbered line repeat or go missing in the fast terminal?
+
+- BLOCKING on a system if upgrade (1.4.326 -> NEW) or reverse (NEW -> 1.4.326) has a higher rate than prev and the lower end of the
+  one-sided 95% interval of the difference (Newcombe, from Wilson intervals) is above zero. A missing line that prev lacks: BLOCKING.
+- If the rate is higher by 5 points or more but the interval holds zero, the sessions are doubled once and joined. There is no third
+  run: if it is still not clear, the result is "no difference shown", with the size that could have been missed.
+- Linux: 84 sessions of each kind. An observed excess of about 12 points is needed; a true one of about 18 is found 4 times in 5 (doubled: 8 and 13).
+- arm64 Mac: 40 of each of prev, upgrade, reverse. About 20 observed, 28 true. Doubled: 14 and 20.
+- Lines repeated per event are compared too (median, largest). They don't decide by themselves, but a median more than twice prev's
+  is reported next to the verdict.
+- Separating arms on Linux: before (1.4.326 -> 1.4.327-hourly.202612282301, commit c10de6a259d2) and beforerev (the other way). Of the
+  terminal and service sources only #90505 differs from NEW, besides a change to the xterm build. upgrade against before and reverse
+  against beforerev, by the same interval, tell whether #90505 raises the rate. This explains a result; it doesn't change the verdict.
+- Rounds from 1900 are traced, which changes the timing. They only show which side sends the lines twice.

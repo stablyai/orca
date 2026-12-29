@@ -9,6 +9,7 @@ env:
   {
     OLD: 1.4.326,
     PREV: 1.4.324,
+    BEFORE: 1.4.327-hourly.202612282301,
     NEW: 1.4.327-hourly.202612290002,
     ORCA_TELEMETRY_DISABLED: '1',
     DO_NOT_TRACK: '1'
@@ -27,7 +28,7 @@ jobs:
     strategy: { fail-fast: false, matrix: { job: '${{ fromJSON(needs.plan.outputs.jobs) }}' } }
     name: ${{ matrix.job.os }} ${{ matrix.job.rounds }}
     runs-on: ${{ matrix.job.os }}
-    timeout-minutes: 200
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab/up, persist-credentials: false }
@@ -40,8 +41,8 @@ jobs:
           set -euo pipefail
           if [ "$RUNNER_OS" = Windows ]; then L=/c/lb; echo 'LAB=C:\lb' >> "$GITHUB_ENV"; echo 'OUT=C:\lb\out' >> "$GITHUB_ENV"; else L=/tmp/lb; echo "LAB=$L" >> "$GITHUB_ENV"; echo "OUT=$L/out" >> "$GITHUB_ENV"; fi
           mkdir -p $L/out $L/p $L/tool
-          for v in $OLD $NEW $PREV; do
-            R=stablyai/orca; [ $v = $NEW ] && R=stablyai/orca-hourly; D=$L/dl/$v; mkdir -p $D
+          for v in $OLD $NEW $PREV $BEFORE; do
+            R=stablyai/orca; case $v in *hourly*) R=stablyai/orca-hourly ;; esac; D=$L/dl/$v; mkdir -p $D
             case $RUNNER_OS in
               Windows) gh release download v$v -R $R -p orca-windows-setup.exe -D $D ;;
               macOS) S=$([ $RUNNER_ARCH = ARM64 ] && echo -arm64 || true); gh release download v$v -R $R -p "Orca-$v$S-mac.zip" -O $D/app.zip; ditto -x -k $D/app.zip $D ;;
@@ -56,7 +57,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox rsync $LAB/dl/$OLD/app.deb > $OUT/apt.log 2>&1
-          sudo mkdir -p /pkg; for v in $OLD $NEW $PREV; do sudo dpkg-deb -x $LAB/dl/$v/app.deb /tmp/x; sudo mv /tmp/x/opt/Orca /pkg/$v; sudo rm -rf /tmp/x; sudo chown root:root /pkg/$v/chrome-sandbox; sudo chmod 4755 /pkg/$v/chrome-sandbox; done
+          sudo mkdir -p /pkg; for v in $OLD $NEW $PREV $BEFORE; do sudo dpkg-deb -x $LAB/dl/$v/app.deb /tmp/x; sudo mv /tmp/x/opt/Orca /pkg/$v; sudo rm -rf /tmp/x; sudo chown root:root /pkg/$v/chrome-sandbox; sudo chmod 4755 /pkg/$v/chrome-sandbox; done
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           (Xvfb :99 -screen 0 1600x1000x24 > /dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox > /dev/null 2>&1 &); echo DISPLAY=:99 >> "$GITHUB_ENV"
       - name: Run

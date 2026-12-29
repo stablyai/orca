@@ -5,6 +5,7 @@ import * as fs from 'node:fs'
 import { createConnection } from 'node:net'
 import { join, delimiter } from 'node:path'
 import { _electron as electron } from 'playwright'
+import { startTrace } from './trace.mjs'
 if (!process.env.GITHUB_ACTIONS) {
   process.exit(9)
 }
@@ -239,6 +240,9 @@ export class Orca {
       env,
       cwd: home
     })
+    if (this.trace) {
+      await startTrace(this.app)
+    }
     for (const s of ['stdout', 'stderr']) {
       this.app.process()[s]?.on('data', (d) => (this.log += d))
     }
