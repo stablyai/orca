@@ -197,7 +197,7 @@ export async function deliverRemoteAsks(
   }
   try {
     const group = groups.store.get(message.groupId)
-    const machine = groups.runtime.readMachineName()
+    const machine = groups.runtime.parts.host.readMachineName()
     await Promise.all(
       [...Map.groupBy(asks, (ask) => ask.environmentId)].map(
         async ([environmentId, computerAsks]) => {

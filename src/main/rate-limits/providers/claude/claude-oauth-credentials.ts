@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { waitForSharedKeychainRead } from '../../../macos-keychain/generic-password'
+import { waitForClaudeKeychainRead } from '../../../claude-accounts/runtime-auth/keychain-approval-reads'
 import { readActiveClaudeKeychainCredentialsStrict } from '../../../claude-accounts/runtime-auth/keychain'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import { readUserClaudeConfigDir } from '../../../claude-accounts/profiles/claude-profile-paths'
@@ -204,7 +204,7 @@ export async function readClaudeOAuthCredentials(
 ): Promise<ClaudeOAuthCredentialReadResult> {
   const keychain =
     process.platform === 'darwin'
-      ? await waitForSharedKeychainRead((signal) =>
+      ? await waitForClaudeKeychainRead((signal) =>
           readClaudeKeychainCredentials(signal, options)
         ).catch(keychainUnavailable)
       : emptyClaudeOAuthCredentialReadResult()

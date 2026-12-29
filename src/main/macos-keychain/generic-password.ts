@@ -39,15 +39,12 @@ function startReadDeadline(timeoutMs: number, onTimeout: (error: Error) => void)
 
 /** Stops this caller's wait without killing the `security` process behind a shared read. */
 export function waitForSharedKeychainRead<T>(
-  lookup: (signal: AbortSignal) => Promise<T>
+  read: Promise<T>,
+  timeoutMs = KEYCHAIN_COMMAND_TIMEOUT_MS
 ): Promise<T> {
   return new Promise((resolve, reject) => {
-    const controller = new AbortController()
-    const cancelDeadline = startReadDeadline(KEYCHAIN_COMMAND_TIMEOUT_MS, (error) => {
-      controller.abort(error)
-      reject(error)
-    })
-    void lookup(controller.signal).then(resolve, reject).finally(cancelDeadline)
+    const cancelDeadline = startReadDeadline(timeoutMs, reject)
+    void read.then(resolve, reject).finally(cancelDeadline)
   })
 }
 

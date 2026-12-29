@@ -31,7 +31,8 @@ export function wireRecipeWorkspaceRemoval(
         {
           force: params.force === true,
           runHooks: params.runHooks === true,
-          allowFailedArchiveHook: params.allowFailedArchiveHook === true
+          allowFailedArchiveHook: params.allowFailedArchiveHook === true,
+          keepCompanionChanges: params.keepCompanionChanges === true
         },
         (orderDestroy) =>
           removeRecipeWorkspace(
@@ -41,7 +42,7 @@ export function wireRecipeWorkspaceRemoval(
               call: (environmentId, method, payload) =>
                 callRuntimeEnvironment(
                   getRuntimeEnvironmentRegistryRoot(),
-                  `id:${environmentId}`,
+                  environmentId,
                   method,
                   payload,
                   RECIPE_REMOVAL_REQUEST_TIMEOUT_MS

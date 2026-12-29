@@ -1,4 +1,7 @@
-import { readKeychainPassword } from '../../macos-keychain/generic-password'
+import {
+  readKeychainPassword,
+  waitForSharedKeychainRead
+} from '../../macos-keychain/generic-password'
 
 export const APPROVAL_TIMEOUT_MS = 60_000
 const QUIET_MS = 10 * 60_000
@@ -51,6 +54,14 @@ export function trackRead(service: string, account: string, result: Promise<stri
 
 function start(service: string, account: string): Read {
   return trackRead(service, account, readKeychainPassword(service, account, APPROVAL_TIMEOUT_MS))
+}
+
+// Stop further alias and fallback lookups when the caller leaves, without ending the shared read.
+export function waitForClaudeKeychainRead<T>(
+  lookup: (signal: AbortSignal) => Promise<T>
+): Promise<T> {
+  const controller = new AbortController()
+  return waitForSharedKeychainRead(lookup(controller.signal)).finally(() => controller.abort())
 }
 
 export function readInBackground(

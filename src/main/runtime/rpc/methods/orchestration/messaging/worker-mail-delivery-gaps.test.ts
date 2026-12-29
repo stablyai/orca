@@ -38,7 +38,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
       creator: { kind: 'terminal', handle: 'term_coord', paneKey: harness.coordinatorPaneKey },
       maxDepth: 5,
       startOptions: { agent: 'codex' },
-      runtimeEpoch: s.runtime.getRuntimeId()
+      runtimeEpoch: s.runtime.parts.host.getRuntimeId()
     })
     if (ready) {
       s.db.workerDispatches.markWorkerDispatchReady(dispatch.id)
@@ -150,7 +150,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     const notify = (h: string, t: string) => s.runtime.parts.mail.notifyMessageArrived(h, t)
     const stopped = makeWorker(s, 'stopped worker')
     queueMail(s, stopped.id, 'Urgent redirect')
-    s.db.workerStops.beginWorkerStop(stopped.id, s.runtime.getRuntimeId())
+    s.db.workerStops.beginWorkerStop(stopped.id, s.runtime.parts.host.getRuntimeId())
     s.db.workerStops.settleWorkerStop(stopped.id)
     continueAllUnreadWorkerMail(s.runtime, s.db)
     continueAllUnreadWorkerMail(s.runtime, s.db)
@@ -170,7 +170,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     }
     observeWorkerEnd(
       s.db,
-      s.runtime.getRuntimeId(),
+      s.runtime.parts.host.getRuntimeId(),
       s.db.dispatches.getDispatchContextById(exiting.id)!,
       exitInfo,
       {

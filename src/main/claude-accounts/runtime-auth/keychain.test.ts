@@ -8,10 +8,10 @@ import {
   readActiveClaudeKeychainCredentialsStrict,
   writeActiveClaudeKeychainCredentials
 } from './keychain'
-import { waitForSharedKeychainRead } from '../../macos-keychain/generic-password'
+import { waitForClaudeKeychainRead } from './keychain-approval-reads'
 
 const pollKeychain = (dir: string, batch = false) =>
-  waitForSharedKeychainRead((signal) =>
+  waitForClaudeKeychainRead((signal) =>
     readActiveClaudeKeychainCredentialsStrict(dir, signal, batch)
   )
 const keychainTest = it.runIf(
