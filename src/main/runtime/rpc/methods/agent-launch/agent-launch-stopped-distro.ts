@@ -50,6 +50,12 @@ async function existingWorkspacePlaces(
   if (scope.connectionId || reuseTerminal) {
     return places
   }
+  // Deciding between chat and terminal can run the agent's program in this folder.
+  for (const { path, wslDistro } of places) {
+    if (await blockedWslDistroForPath(path, wslDistro)) {
+      return places
+    }
+  }
   const store = runtime.parts.host.requireStore()
   const { pty } = resolveAgentLaunchRuntime(store, scope, undefined, agent)
   if (!isWslShellName(pty.shellOverride)) {
