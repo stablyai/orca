@@ -31,7 +31,7 @@ export type WslMoveSessionTabs = Pick<
 
 /** One look inside the running distro: its Git's worktrees, and where it mounts the drives asked for. */
 export type WslGuestWorktrees = {
-  worktrees: readonly { path: string; exists: boolean; locked?: true }[]
+  worktrees: readonly { path: string; exists: boolean }[]
   /** By upper-case letter; a drive the distro doesn't mount is absent. */
   mounts: ReadonlyMap<string, string>
 }

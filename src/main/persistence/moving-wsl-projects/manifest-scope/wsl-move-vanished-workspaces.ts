@@ -1,5 +1,5 @@
 /**
- * Workspaces gone from the distro: their folder is missing, and Git doesn't list it as there. Only
+ * Workspaces gone from the distro: their folder is missing, and Git no longer lists it. Only
  * a move that is too large leaves their saved rows on this computer. Whatever can't be read moves.
  */
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
@@ -33,9 +33,9 @@ export async function withVanishedWslMoveWorkspacesStaying(
     return null
   }
   const moving = new Set(plan.repoIds)
-  const repos = deps
-    .readCatalog()
-    .repos.filter((repo) => moving.has(repo.id) && isLocalWslMoveRow(repo) && !isFolderRepo(repo))
+  const catalog = deps.readCatalog()
+  const movingRepos = catalog.repos.filter((repo) => moving.has(repo.id) && isLocalWslMoveRow(repo))
+  const repos = movingRepos.filter((repo) => !isFolderRepo(repo))
   const toLinux = (path: string): string | null =>
     wslMoveSourcePathToLinux(path, plan.distro, plan.mappedDrives)
   const savedIds = Map.groupBy(
@@ -60,10 +60,9 @@ export async function withVanishedWslMoveWorkspacesStaying(
     if (!guest) {
       return []
     }
-    const kept = new Set(
-      guest.worktrees.filter((row) => row.exists || row.locked).map((row) => row.path)
-    )
-    return candidates.filter(({ linuxPath }) => !kept.has(linuxPath))
+    // Also one Git lists as missing: its worktree can be on a disk that isn't mounted now.
+    const listed = new Set(guest.worktrees.map((row) => row.path))
+    return candidates.filter(({ linuxPath }) => !listed.has(linuxPath))
   })
   const asked = unlisted.flat()
   if (asked.length === 0) {
@@ -76,7 +75,23 @@ export async function withVanishedWslMoveWorkspacesStaying(
       asked.map(({ linuxPath }) => linuxPath)
     )
     .catch(() => null)
-  const gone = present ? asked.filter(({ linuxPath }) => !present.has(linuxPath)) : []
+  const missing = present ? asked.filter(({ linuxPath }) => !present.has(linuxPath)) : []
+  // The move names what stays by path alone, so a path anything else moving uses must travel.
+  const movingFolders = new Set(plan.folderWorkspaceIds)
+  const keyOf = (repoId: string | undefined, linuxPath: string | null) => `${repoId}\0${linuxPath}`
+  const missingKeys = new Set(missing.map((row) => keyOf(row.repoId, row.linuxPath)))
+  const used = new Set([
+    ...movingRepos.map((repo) => toLinux(repo.path)),
+    ...catalog.folderWorkspaces
+      .filter((folder) => movingFolders.has(folder.id))
+      .map((folder) => toLinux(folder.folderPath)),
+    ...plan.repoIds.flatMap((repoId) =>
+      (savedIds.get(repoId) ?? [])
+        .map((id) => toLinux(splitWorktreeIdForFilesystem(id)?.worktreePath ?? ''))
+        .filter((path) => !missingKeys.has(keyOf(repoId, path)))
+    )
+  ])
+  const gone = missing.filter(({ linuxPath }) => !used.has(linuxPath))
   const count = gone.flatMap(({ spellings }) => spellings).length
   if (gone.length === 0 || count + (plan.unmovedPaths?.length ?? 0) > MAX_UNMOVED_PATHS) {
     return null

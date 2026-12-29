@@ -522,12 +522,23 @@ describe('a planned move whose saved state can not all be exported', () => {
   })
 
   it('leaves only vanished workspaces here when the move is too large, never one still needed', async () => {
-    const { state, run } = setup(['a', 'b'])
+    const { state, run } = setup(['a', 'b'], ['folder'])
     const id = (repo: string, name: string) =>
       `${repo}::${root(`trees/${name}`).replace('/', '\\')}`
-    const names = ['gone', 'archived', 'locked', 'edited', 'scheduled', 'there', 'listed']
-    const saved = [...names.map((name) => id('a', name)), id('b', 'unread')]
-    const note = 'n'.repeat(96_000)
+    const names = [
+      'gone',
+      'archived',
+      'missing',
+      'edited',
+      'scheduled',
+      'there',
+      'listed',
+      'shared',
+      'folder'
+    ]
+    const saved = [...names.map((name) => id('a', name)), id('b', 'unread'), id('b', 'shared')]
+    state.folderWorkspaces[0].folderPath = root('trees\\folder')
+    const note = 'n'.repeat(70_000)
     for (const worktreeId of saved) {
       state.worktreeMeta[worktreeId] = {
         displayName: worktreeId,
@@ -563,7 +574,7 @@ describe('a planned move whose saved state can not all be exported', () => {
             ? null
             : {
                 worktrees: [
-                  { path: '/home/dev/trees/locked', exists: false, locked: true as const },
+                  { path: '/home/dev/trees/missing', exists: false },
                   { path: '/home/dev/trees/listed', exists: true }
                 ],
                 mounts: new Map<string, string>()
@@ -590,10 +601,13 @@ describe('a planned move whose saved state can not all be exported', () => {
     expect(sent?.sort()).toEqual(
       [
         ...names.slice(1).map((name) => `a::/home/dev/trees/${name}`),
+        'b::/home/dev/trees/shared',
         'b::/home/dev/trees/unread'
       ].sort()
     )
-    expect(asked.sort()).toEqual(['/home/dev/trees/gone', '/home/dev/trees/there'])
+    expect(asked.sort()).toEqual(
+      ['gone', 'folder', 'shared', 'there'].map((name) => `/home/dev/trees/${name}`).sort()
+    )
 
     // One that fits asks nothing and leaves nothing.
     asked.length = 0
