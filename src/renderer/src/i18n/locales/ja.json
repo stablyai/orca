@@ -2088,7 +2088,9 @@
       "unlinkNoteWorkspace": "共有されたボットが、そのワークスペース内で本人を識別できなくなります。",
       "unlinkNote": "共有されたボットが、{{service}} 上で本人を識別できなくなります。",
       "slackOff": "Slack の連携はまだ利用できません。",
-      "unlinkTitleIn": "{{workspace}} の {{name}} との連携を解除しますか？"
+      "unlinkTitleIn": "{{workspace}} の {{name}} との連携を解除しますか？",
+      "linkedOn": "{{date}} に連携",
+      "unlinkTitleService": "{{service}} の連携を解除しますか？"
     },
     "deleteAccount": {
       "groupTitle": "Orca アカウント",

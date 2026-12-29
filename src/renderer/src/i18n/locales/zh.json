@@ -2088,7 +2088,9 @@
       "unlinkNoteWorkspace": "在该工作区中，共享给你的 bots 将无法识别你的身份。",
       "unlinkNote": "在 {{service}} 上，共享给你的 bots 将无法识别你的身份。",
       "slackOff": "暂不支持关联 Slack。",
-      "unlinkTitleIn": "要解除与 {{workspace}} 中的账户 {{name}} 的关联吗？"
+      "unlinkTitleIn": "要解除与 {{workspace}} 中的账户 {{name}} 的关联吗？",
+      "linkedOn": "于 {{date}} 关联",
+      "unlinkTitleService": "要解除与 {{service}} 的关联吗？"
     },
     "deleteAccount": {
       "groupTitle": "Orca 账户",

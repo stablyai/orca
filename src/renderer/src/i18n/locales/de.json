@@ -3244,7 +3244,9 @@
       "unlinkNoteWorkspace": "Mit dir geteilte Bots erkennen dich in diesem Arbeitsbereich dann nicht mehr.",
       "unlinkNote": "Mit dir geteilte Bots erkennen dich auf {{service}} dann nicht mehr.",
       "slackOff": "Das Verknüpfen von Slack ist noch nicht verfügbar.",
-      "unlinkTitleIn": "Verknüpfung mit {{name}} in {{workspace}} aufheben?"
+      "unlinkTitleIn": "Verknüpfung mit {{name}} in {{workspace}} aufheben?",
+      "linkedOn": "Verknüpft am {{date}}",
+      "unlinkTitleService": "Verknüpfung mit {{service}} aufheben?"
     },
     "deleteAccount": {
       "groupTitle": "Orca-Konto",

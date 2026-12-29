@@ -2136,7 +2136,9 @@
       "unlinkNoteWorkspace": "Los bots compartidos contigo no sabrán que eres tú en ese espacio de trabajo.",
       "unlinkNote": "Los bots compartidos contigo no sabrán que eres tú en {{service}}.",
       "slackOff": "La vinculación con Slack aún no está disponible.",
-      "unlinkTitleIn": "¿Desvincular {{name}} en {{workspace}}?"
+      "unlinkTitleIn": "¿Desvincular {{name}} en {{workspace}}?",
+      "linkedOn": "Vinculada el {{date}}",
+      "unlinkTitleService": "¿Desvincular {{service}}?"
     },
     "deleteAccount": {
       "groupTitle": "Cuenta de Orca",

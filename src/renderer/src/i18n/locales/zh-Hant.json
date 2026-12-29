@@ -3243,7 +3243,9 @@
       "unlinkNoteWorkspace": "其他人分享給你的 bots 將無法在該工作區中辨識你的身分。",
       "unlinkNote": "其他人分享給你的 bots 將無法在 {{service}} 上辨識你的身分。",
       "slackOff": "目前尚未支援連結 Slack。",
-      "unlinkTitleIn": "要取消連結 {{workspace}} 中的 {{name}} 嗎？"
+      "unlinkTitleIn": "要取消連結 {{workspace}} 中的 {{name}} 嗎？",
+      "linkedOn": "於 {{date}} 連結",
+      "unlinkTitleService": "要取消連結 {{service}} 嗎？"
     },
     "deleteAccount": {
       "groupTitle": "Orca 帳戶",

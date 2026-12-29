@@ -97,6 +97,21 @@ export const severalPerService = defineFixture({
   render: () => list([...SLACK_LINKS, ...LINKS])
 })
 
+const TEAMS_LINK: ConnectorLink = {
+  source: 'teams',
+  workspaceId: '11111111-1111-4111-8111-111111111111',
+  workspaceName: '',
+  userId: '22222222-2222-4222-8222-222222222222',
+  name: '',
+  linkedAt: Date.UTC(2026, 2, 4, 12)
+}
+
+export const teamsUnlink = defineFixture({
+  width: 720,
+  render: () => list([...LINKS, TEAMS_LINK]),
+  interact: (frame) => buttonNamed(frame, 'Unlink', 3).click()
+})
+
 export const linking = defineFixture({
   width: 720,
   render: () =>

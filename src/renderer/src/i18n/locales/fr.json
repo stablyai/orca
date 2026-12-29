@@ -2796,7 +2796,9 @@
       "unlinkNoteWorkspace": "Les bots partagés avec vous ne vous reconnaîtront plus dans cet espace de travail.",
       "unlinkNote": "Les bots partagés avec vous ne vous reconnaîtront plus sur {{service}}.",
       "slackOff": "L’association avec Slack n’est pas encore disponible.",
-      "unlinkTitleIn": "Dissocier {{name}} dans {{workspace}} ?"
+      "unlinkTitleIn": "Dissocier {{name}} dans {{workspace}} ?",
+      "linkedOn": "Associé le {{date}}",
+      "unlinkTitleService": "Dissocier {{service}} ?"
     },
     "deleteAccount": {
       "groupTitle": "Compte Orca",

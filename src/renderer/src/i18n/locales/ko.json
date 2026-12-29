@@ -2066,7 +2066,9 @@
       "unlinkNoteWorkspace": "공유받은 봇이 해당 워크스페이스에서 사용자를 인식하지 못하게 됩니다.",
       "unlinkNote": "공유받은 봇이 {{service}}에서 사용자를 인식하지 못하게 됩니다.",
       "slackOff": "Slack 연결은 아직 사용할 수 없습니다.",
-      "unlinkTitleIn": "{{workspace}}에서 {{name}} 연결을 해제할까요?"
+      "unlinkTitleIn": "{{workspace}}에서 {{name}} 연결을 해제할까요?",
+      "linkedOn": "{{date}}에 연결됨",
+      "unlinkTitleService": "{{service}} 연결을 해제할까요?"
     },
     "deleteAccount": {
       "groupTitle": "Orca 계정",

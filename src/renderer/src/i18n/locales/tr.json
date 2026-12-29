@@ -3244,7 +3244,9 @@
       "unlinkNoteWorkspace": "Sizinle paylaşılan botlar, o çalışma alanında sizin olduğunuzu anlayamaz.",
       "unlinkNote": "Sizinle paylaşılan botlar, {{service}} üzerinde sizin olduğunuzu anlayamaz.",
       "slackOff": "Slack bağlantısı henüz kullanılamıyor.",
-      "unlinkTitleIn": "{{workspace}} içindeki {{name}} bağlantısı kesilsin mi?"
+      "unlinkTitleIn": "{{workspace}} içindeki {{name}} bağlantısı kesilsin mi?",
+      "linkedOn": "{{date}} tarihinde bağlandı",
+      "unlinkTitleService": "{{service}} bağlantısı kesilsin mi?"
     },
     "deleteAccount": {
       "groupTitle": "Orca hesabı",

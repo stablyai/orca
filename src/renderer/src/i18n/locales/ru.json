@@ -3042,7 +3042,9 @@
       "unlinkTitle": "Отвязать {{name}} в {{service}}?",
       "unlinkTitleIn": "Отвязать {{name}} в рабочем пространстве {{workspace}}?",
       "unreachable": "Не удалось подключиться к Orca Cloud. Проверьте подключение и повторите попытку.",
-      "waiting": "Ожидание ответа от {{service}}…"
+      "waiting": "Ожидание ответа от {{service}}…",
+      "linkedOn": "Связано {{date}}",
+      "unlinkTitleService": "Отвязать {{service}}?"
     },
     "shareSkills": {
       "teamDisabled": "Ваша команда запретила делиться навыками.",

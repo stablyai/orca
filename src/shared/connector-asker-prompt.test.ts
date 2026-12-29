@@ -53,6 +53,21 @@ it('labels quoted context with sender name, isolates it in quoted spans, and hid
   ).toEqual([{ type: 'text', text: 'Can you check this?' }])
 })
 
+it('names people in Teams with the id the cloud tags them by', () => {
+  const [ada, bo] = ['1', '2'].map((digit) => `${digit.repeat(8)}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`)
+  const { text } = connectorAskerPrompt('teams', {
+    userId: ada!,
+    name: 'Ada',
+    role: 'owner',
+    place: { kind: 'channel', id: '19:design' },
+    text: 'Tell Bo.',
+    context: [{ kind: 'earlier', userId: bo!, name: 'Bo', text: 'Done?' }, { kind: 'more' }]
+  })
+  expect(text).toContain(`from Ada (<@${ada}>) (your owner)]`)
+  expect(text).toContain(`from Bo (<@${bo}>) `)
+  expect(text).toContain('older messages are not available]')
+})
+
 it('names a Discord channel, thread or DM as orca discord read takes it', () => {
   const cases: [string, string][] = [
     [

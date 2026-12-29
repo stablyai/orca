@@ -113,7 +113,11 @@ function LinkedAccountsSection({
     github: useTrip(hostId, 'github', hostName),
     linear: useTrip(hostId, 'linear', hostName),
     discord:
-      rawDiscordTrip && !discordLinkAllowed ? { ...rawDiscordTrip, canLink: false } : rawDiscordTrip
+      rawDiscordTrip && !discordLinkAllowed
+        ? { ...rawDiscordTrip, canLink: false }
+        : rawDiscordTrip,
+    // Linked by pressing "It's me" in Teams, never from here.
+    teams: null
   } satisfies Record<ConnectorLinkSource, LinkedAccountsTrip>
 
   if (view.status === 'off' || view.status === 'loading') {
@@ -136,6 +140,9 @@ function LinkedAccountsSection({
 
   // A second account of a service lets the person pick another one there.
   const link = (source: ConnectorLinkSource): void => {
+    if (source === 'teams') {
+      return
+    }
     const another = view.links.some((entry) => entry.source === source)
     void startConnectorConnect(hostId, source, {
       switchAccount: another,
