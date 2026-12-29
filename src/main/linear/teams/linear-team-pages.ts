@@ -5,6 +5,7 @@ import type {
   LinearWorkflowState
 } from '../../../shared/linear/workspace-types'
 import { buildLinearTeamUrl } from '../../../shared/linear/links'
+import { compareLinearWorkflowStates } from '#shared/linear/status-section-order'
 import type { LinearClientForWorkspace } from '../accounts/linear-account-client'
 
 const TEAM_PAGE_SIZE = 100
@@ -74,7 +75,7 @@ export async function fetchAllTeamStates(
       position: s.position,
       ...(s.isDefault ? { isDefault: true } : {})
     }))
-    .sort((a, b) => a.position - b.position)
+    .sort(compareLinearWorkflowStates)
 }
 
 export async function fetchAllTeamLabels(
