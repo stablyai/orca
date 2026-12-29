@@ -66,7 +66,11 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: WorkspaceCleanupPreviewParams,
     handler: async (params, { runtime }) =>
-      (await ensureWorkspaceCleanupRunner(runtime)).preview(params.rules, params.repoOverride)
+      (await ensureWorkspaceCleanupRunner(runtime)).preview(
+        params.rules,
+        params.repoOverride,
+        params.explain
+      )
   }),
   defineMethod({
     name: 'workspaceCleanup.runNow',

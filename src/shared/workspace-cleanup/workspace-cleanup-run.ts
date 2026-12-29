@@ -2,6 +2,7 @@ import type { ExecutionHostId } from '../execution-host/execution-host'
 import type {
   WorkspaceCleanupEvaluation,
   WorkspaceCleanupKeepCause,
+  WorkspaceCleanupRuleChecks,
   WorkspaceCleanupRuleReason,
   WorkspaceCleanupWaiting
 } from './workspace-cleanup-evaluation'
@@ -110,6 +111,7 @@ export type WorkspaceCleanupApplyResult =
 export type WorkspaceCleanupPreviewRow = WorkspaceCleanupWorkspaceRef &
   WorkspaceCleanupRowDetails & {
     evaluation: WorkspaceCleanupEvaluation
+    ruleChecks?: WorkspaceCleanupRuleChecks
     sizeBytes?: number
     /** Shared folder group key when pinning this workspace also holds sibling preview rows. */
     folderKey?: string

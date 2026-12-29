@@ -87,6 +87,7 @@ function formatRunRowWhy(row: WorkspaceCleanupRunRow): string {
 export function formatWorkspaceCleanupPreview(preview: WorkspaceCleanupPreview): string {
   const watched = preview.rows.filter(
     (row) =>
+      row.ruleChecks !== undefined ||
       row.evaluation.action !== 'keep' ||
       !WORKSPACE_CLEANUP_UNWATCHED_CAUSES.has(row.evaluation.cause)
   )
@@ -100,7 +101,17 @@ export function formatWorkspaceCleanupPreview(preview: WorkspaceCleanupPreview):
   const removing = watched.filter((row) => row.evaluation.action !== 'keep').length
   const table = formatTable(
     ['WORKSPACE', 'PROJECT', 'ACTION', 'WHY'],
-    watched.map((row) => [...workspaceCells(row), row.evaluation.action, formatWhy(row.evaluation)])
+    watched.flatMap((row) => [
+      [...workspaceCells(row), row.evaluation.action, formatWhy(row.evaluation)],
+      ...Object.entries(row.ruleChecks ?? {}).map(([rule, result]) => [
+        `  - ${rule}`,
+        '',
+        '',
+        typeof result === 'string'
+          ? result.replaceAll('-', ' ').replace(/\bhead\b/, 'HEAD')
+          : formatWorkspaceCleanupKeepCause('waiting', result.waiting)
+      ])
+    ])
   )
   return `Would remove ${removing}, keep ${watched.length - removing}.\n\n${table}`
 }

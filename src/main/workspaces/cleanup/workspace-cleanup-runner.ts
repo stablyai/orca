@@ -6,6 +6,7 @@ import {
   type WorkspaceCleanupRepoOverride,
   type WorkspaceCleanupRules
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { explainWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { errorMessage } from '../../../shared/errors/error-message'
 import type {
   WorkspaceCleanupApplyResult,
@@ -130,7 +131,8 @@ export class WorkspaceCleanupRunner {
   /** What a run would do now, removing nothing; `rules` previews global rules and `repoOverride` previews one project's policy. */
   async preview(
     rules?: unknown,
-    repoOverride?: { repoId: string; policy: unknown }
+    repoOverride?: { repoId: string; policy: unknown },
+    explain = false
   ): Promise<WorkspaceCleanupPreview> {
     const input = resolveWorkspaceCleanupPreviewInput(this.deps.store, rules, repoOverride)
     const evaluatedAt = Date.now()
@@ -144,7 +146,18 @@ export class WorkspaceCleanupRunner {
         ...(workspace.folderSiblings.length > 1
           ? { folderKey: workspace.localFolderKey ?? workspace.folderSiblings[0] }
           : {}),
-        evaluation
+        evaluation,
+        ...(explain && evaluation.action === 'keep'
+          ? {
+              ruleChecks: explainWorkspaceCleanupRules(
+                workspace.input,
+                workspace.policy,
+                evaluatedAt,
+                ref.branch,
+                evaluation.cause
+              )
+            }
+          : {})
       }))
     }
   }

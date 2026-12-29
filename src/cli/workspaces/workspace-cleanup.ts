@@ -49,6 +49,17 @@ async function callWorkspaceCleanup(
         'This Orca host does not support workspace cleanup commands yet. Update Orca on that host.'
       )
     }
+    if (
+      method === 'workspaceCleanup.preview' &&
+      error instanceof RuntimeClientError &&
+      error.code === 'invalid_argument' &&
+      /unrecognized key.*explain/i.test(error.message)
+    ) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'Update Orca on the host to see individual cleanup rules, or omit --explain.'
+      )
+    }
     if (isReplyLost(error) && method === 'workspaceCleanup.runNow') {
       const reason =
         error.code === 'runtime_timeout' ? 'Timed out waiting for the cleanup run.' : error.message
@@ -65,9 +76,13 @@ async function callWorkspaceCleanup(
 }
 
 export const WORKSPACE_CLEANUP_HANDLERS: Record<string, CommandHandler> = {
-  'workspace cleanup preview': async ({ client, json }) => {
+  'workspace cleanup preview': async ({ client, flags, json }) => {
     printResult(
-      await callWorkspaceCleanup(client, 'workspaceCleanup.preview'),
+      await callWorkspaceCleanup(
+        client,
+        'workspaceCleanup.preview',
+        flags.get('explain') === true ? { explain: true } : undefined
+      ),
       json,
       formatWorkspaceCleanupPreview
     )
