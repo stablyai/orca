@@ -1,3 +1,4 @@
+import { acceptSavedBrowserTabs } from '../../browser/extensions/tabs-and-windows/backend-saved-browser-tabs'
 import { routeWslHostSend } from './backend-wsl-signals'
 export { forwardFocusAndWslSignalsToBackend } from './backend-wsl-signals'
 import { readDesktopMetrics } from './backend-resource-view'
@@ -327,6 +328,10 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'jiraGrant') {
     onJiraGrants?.(parsed.grants)
+    return null
+  }
+  if (parsed.op === 'savedBrowserTabs') {
+    acceptSavedBrowserTabs(parsed)
     return null
   }
   if (parsed.op === 'appMetrics') {

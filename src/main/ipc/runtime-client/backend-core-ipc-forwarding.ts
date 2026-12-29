@@ -1,3 +1,5 @@
+import { noteWindowSessionSaveUnchangedIfLoaded } from '../../browser/extensions/browser-extension-runtime-hooks'
+import { unloadedPageIds } from '../../browser/extensions/tabs-and-windows/browser-extension-unloaded-pages'
 import { WSL_HOST_HANDLER_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
 import { STAR_NAG_IPC_CHANNELS } from '#shared/feature-education/star-nag/star-nag-channels'
 import { admitResourceView } from './backend-resource-view'
@@ -230,6 +232,16 @@ export function createBackendCoreIpcForwarder(
         controller.signal,
         provision && { dispatch: provision }
       )
+      if (channel === 'session:patch' || channel === 'session:patch-entries') {
+        const status =
+          result && typeof result === 'object' && 'status' in result ? result.status : result
+        if (unloadedPageIds.size && (status === 'unchanged' || status === 'applied')) {
+          noteWindowSessionSaveUnchangedIfLoaded(typeof args[1] === 'string' ? args[1] : null)
+        }
+        if (channel === 'session:patch') {
+          return
+        }
+      }
       if (channel === 'aiVault:getScanProgress' && typeof args[0] === 'string') {
         options.noteAiVaultScanProgress?.(args[0], result !== null && result !== undefined)
       }

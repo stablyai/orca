@@ -1,3 +1,5 @@
+import { watchSavedBrowserTabs } from './backend-saved-browser-tabs'
+import type { SavedBrowserTabs } from '#shared/backend/backend-saved-browser-tabs'
 import { registerBackendDesktopGroups } from './backend-desktop-groups-ipc-registration'
 import { BACKEND_DESKTOP_CORE_CHANNEL } from '#shared/backend/backend-control-lane'
 import {
@@ -20,6 +22,7 @@ import type { BackendExposedCoreServices } from './core-runtime'
 
 export type BackendDesktopCoreCallsDeps = {
   readonly registrar: IpcHandleRegistrar & { removeHandler?(channel: string): void }
+  readonly notifyHost?: (snapshot: SavedBrowserTabs) => Promise<void>
   readonly store: Store
   readonly runtime: OrcaRuntimeService
   readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome' | 'plugins'>
@@ -42,6 +45,7 @@ type BackendDesktopCoreResult =
 export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDeps): () => void {
   const { registrar, store, runtime, services } = deps
   const disposeGroups = registerBackendDesktopGroups(deps)
+  let stopWatching: (() => void) | undefined
   let disposed = false
 
   registrar.handle(
@@ -170,6 +174,14 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
       if (req.call === 'listLocalSshTargetIds') {
         return store.getSshTargets().map((target) => target.id)
       }
+      if (req.call === 'watchSavedBrowserTabs') {
+        stopWatching?.()
+        stopWatching =
+          req.generation === null || !deps.notifyHost
+            ? undefined
+            : watchSavedBrowserTabs(store, req.generation, deps.notifyHost)
+        return true
+      }
       if (req.call === 'getBrowserStartupState') {
         return collectBackendBrowserStartupState(store)
       }
@@ -215,6 +227,7 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
       return
     }
     disposed = true
+    stopWatching?.()
     disposeGroups()
     registrar.removeHandler?.(BACKEND_DESKTOP_CORE_CHANNEL)
   }

@@ -60,7 +60,8 @@ export function registerSessionHandlers(
   store: Store,
   runtime: OrcaRuntimeService,
   ipc: IpcHandleRegistrar,
-  resolveSender: SessionSenderResolver = defaultMainSessionSender
+  resolveSender: SessionSenderResolver = defaultMainSessionSender,
+  reportPatchStatus = false
 ): void {
   // Why: renderer saves would change a fenced host's frozen source partition, or write back what a
   // WSL move rewrote under this window before main reloads it.
@@ -245,6 +246,7 @@ export function registerSessionHandlers(
         sender,
         rejectedForeign
       })
+      return reportPatchStatus ? result.status : undefined
     }
   )
 

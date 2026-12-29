@@ -47,6 +47,7 @@ export type BackendDesktopCoreClient = {
   getSshTarget(connectionId: string): Promise<GetSshTargetResult>
   approveUncHost(host: string, persist: boolean): Promise<ApproveUncHostResult>
   listLocalSshTargetIds(): Promise<ListLocalSshTargetIdsResult>
+  watchSavedBrowserTabs(generation: number | null): Promise<void>
   getBrowserStartupState(): Promise<BrowserStartupStateResult>
   canStopAllSessions(): Promise<boolean>
   confirmNoDaemonSessionsRemain(): Promise<boolean>
@@ -174,6 +175,9 @@ export function createBackendDesktopCoreCalls(
       return parsed.data
     },
 
+    async watchSavedBrowserTabs(generation) {
+      await invoke({ call: 'watchSavedBrowserTabs', generation })
+    },
     async getBrowserStartupState() {
       const raw = await invoke({ call: 'getBrowserStartupState' })
       const parsed = BrowserStartupStateResultSchema.safeParse(raw)

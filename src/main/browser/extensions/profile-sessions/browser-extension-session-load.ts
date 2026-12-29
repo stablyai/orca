@@ -1,3 +1,4 @@
+import { beginSavedBrowserTabLoad } from '../tabs-and-windows/backend-saved-browser-tabs'
 import type { InstalledBrowserExtension } from '#shared/browser/extensions/browser-extension-types'
 import { getBrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
 import { getBrowserExtensionProfileStateStore } from '../profile-storage/browser-extension-profile-state-store'
@@ -58,11 +59,19 @@ export async function loadBrowserExtensionIntoSession(
   throwIfBrowserExtensionStorageAwaitingRestart(sess, prepared.extensionId)
   const reregisters = await refreshWorkerRegistration(sess, profileId, prepared)
   throwIfBrowserExtensionLoadCancelled(load)
+  const watch = beginSavedBrowserTabLoad(sess)
+  if (watch) {
+    await watch.ready
+  }
   const registered =
     reregisters && prepared.hasWorker ? whenWorkerRegistered(sess, prepared.extensionId) : null
-  const result = await sess.extensions.loadExtension(prepared.directory, {
-    allowFileAccess: false
-  })
+  let result: Electron.Extension
+  try {
+    throwIfBrowserExtensionLoadCancelled(load)
+    result = await sess.extensions.loadExtension(prepared.directory, { allowFileAccess: false })
+  } finally {
+    watch?.finish()
+  }
   noteBrowserExtensionStorageOpened(sess, result.id)
   if (result.id !== prepared.extensionId) {
     removeBrowserExtensionFromSession(sess, result.id)
