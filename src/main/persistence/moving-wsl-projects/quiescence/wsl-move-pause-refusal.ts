@@ -62,6 +62,9 @@ export function wslMoveQuiesceRefusal(
     code: 'wsl_move_pause_failed',
     detail: quiesced.detail ? `${quiesced.reason}: ${quiesced.detail}` : quiesced.reason,
     pauseReason: quiescePauseReason(quiesced),
+    ...(quiesced.missingWorkspaceReason
+      ? { missingWorkspaceReason: quiesced.missingWorkspaceReason }
+      : {}),
     ...(quiesced.otherDaemon ? { otherDaemon: quiesced.otherDaemon } : {}),
     ...(quiesced.terminalNames?.length ? { terminalNames: quiesced.terminalNames } : {}),
     ...(quiesced.windowTitle ? { windowTitle: quiesced.windowTitle } : {}),

@@ -4,6 +4,7 @@ import type { NativeChatSettledTurn, NativeChatSettledTurns } from './native-cha
 import { isNoiseMessage } from '../messages/native-chat-noise'
 import { isNativeChatProviderTurnStart } from './native-chat-provider-turn-start'
 import { shouldShowNativeChatWorking } from '../streaming/native-chat-working-suppression'
+import { isCodexScriptItemId } from '../../tools/native-chat-codex-script-rows'
 
 /** shown prompts have a card in this pane; unshown prompts require input in the agent’s terminal. */
 export type NativeChatAwaitingInput = 'shown' | 'unshown'
@@ -122,6 +123,10 @@ function nativeChatTranscriptSettledTurns(
   const settled = new Map<string, NativeChatSettledTurn>()
   let turn: { id: string; startedAt: number | null; endedAt: number | null } | null = null
   for (const message of messages) {
+    // A background command can end long after its turn.
+    if (isCodexScriptItemId(message.id)) {
+      continue
+    }
     // A harness notice is user-role but draws no row, so it neither starts nor extends a turn.
     if (!opensTerminalTurn(message)) {
       const agentRow =

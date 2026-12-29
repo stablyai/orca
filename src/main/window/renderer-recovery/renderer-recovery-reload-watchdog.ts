@@ -3,6 +3,8 @@ import { app } from 'electron'
 import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
 import { mainWindowLoadErrorCode } from './main-window-load-error-code'
 import type {
+  DeferredLaunch,
+  RecoveryExhaustionCause,
   RecoveryPromptSubject,
   RecoveryReload,
   RecoveryReloadSeed,
@@ -33,7 +35,11 @@ export function createRendererRecoveryReloadWatchdog(
   // Retain timed-out loads so a late success can disarm the prompt's Reload.
   let latest: RecoveryReload | null = null
   // Keep one prompt until answered; native message boxes cannot be dismissed programmatically.
-  let prompt: RecoveryPromptSubject | null = null
+  let prompt: {
+    subject: RecoveryPromptSubject
+    cause: RecoveryExhaustionCause
+    launch?: DeferredLaunch
+  } | null = null
   let documentLanded = false
   let timer: ReturnType<typeof setTimeout> | null = null
 
@@ -144,12 +150,13 @@ export function createRendererRecoveryReloadWatchdog(
   }
 
   const retryFrom = ({ details, recentRecoveryCount }: RecoveryPromptSubject): void => {
+    const deferredLaunch = prompt?.launch?.current() === true
     prompt = null
     // A late recovery makes the prompt's Reload unnecessary.
     if (documentLanded) {
       return
     }
-    start({ attempt: 1, details, recentRecoveryCount }, 'manual-retry')
+    start({ attempt: 1, details, recentRecoveryCount, deferredLaunch }, 'manual-retry')
   }
 
   const escalate: RendererRecoveryReloadWatchdog['escalate'] = (subject, cause, lowCommit) => {
@@ -158,7 +165,7 @@ export function createRendererRecoveryReloadWatchdog(
     if (prompt) {
       return
     }
-    prompt = subject
+    prompt = { subject, cause }
     opts?.onRendererRecoveryExhausted?.({
       details: subject.details,
       webContentsId: rendererWebContentsId,
@@ -169,8 +176,11 @@ export function createRendererRecoveryReloadWatchdog(
       // Watch manual retries too, so another stall can offer recovery again.
       retry: () => retryFrom(subject),
       dismiss: () => {
-        if (prompt === subject) {
+        if (prompt?.subject === subject) {
+          // A failed dialog can leave a launch waiting. Manual Reload already cleared the prompt.
+          const { launch } = prompt
           prompt = null
+          launch?.resume()
         }
       }
     })
@@ -196,14 +206,21 @@ export function createRendererRecoveryReloadWatchdog(
     armTimer(latest)
   }
 
+  // Only a blank manual retry inherits launch grace. A committed failure still waits for an OOM.
+  const needsLaunchGrace = (reload: RecoveryReload): boolean =>
+    policy.isWindowsLaunch(reload) ||
+    (reload.deferredLaunch === true && reload.milestone === 'none')
+
   const retryBlocked = (reload: RecoveryReload): boolean =>
-    prompt !== null || isRecoveryPending() || (policy.isWindowsLaunch(reload) && !canRetryLaunch())
+    prompt !== null || isRecoveryPending() || (needsLaunchGrace(reload) && !canRetryLaunch())
 
   const retryBlank = ({ attempt, details, recentRecoveryCount }: RecoveryReload): void =>
     start({ attempt: attempt + 1, details, recentRecoveryCount }, 'automatic')
 
   const waitForExitRecovery = (reload: RecoveryReload): void => {
-    reload.exitRecovery = policy.exitWaitState(reload)
+    if (!reload.exitRecovery || reload.exitRecovery === 'followup') {
+      reload.exitRecovery = 'waiting'
+    }
     rendererWebContents.on('did-start-navigation', onRetryNavigation)
     const check = (): void => {
       if (latest !== reload || isRecoveryTargetGone() || prompt) {
@@ -221,7 +238,7 @@ export function createRendererRecoveryReloadWatchdog(
           return
         }
         // A manual reload can veto the retry, then expire without starting navigation.
-        const remaining = policy.remainingMacVetoTime(reload, timeoutMs())
+        const remaining = policy.remainingRetryVetoTime(reload, timeoutMs())
         if (remaining > 0) {
           armExitCheck(check, Math.min(remaining, policy.RECOVERY_RECHECK_MS))
           return
@@ -238,7 +255,7 @@ export function createRendererRecoveryReloadWatchdog(
       allowExitDispatch()
     } else {
       // After a main thread stall an expired timer can run ahead of the queued renderer exit.
-      armExitCheck(allowExitDispatch, withinBudget(policy.COMMITTED_EXIT_WAIT_MS))
+      armExitCheck(allowExitDispatch, withinBudget(policy.RENDERER_EXIT_WAIT_MS))
     }
   }
 
@@ -270,6 +287,8 @@ export function createRendererRecoveryReloadWatchdog(
     }
     if (policy.shouldWaitForRendererExit(reload, errorCode, rendererWebContents)) {
       if (policy.canRetryBlank(reload)) {
+        // A blank followup still gets its retry if no exit arrives.
+        reload.exitRecovery = 'retry'
         // A native replacement inherits the blank retry's PTY protection and deadline.
         opts?.onBeforeRecoveryReload?.(rendererWebContentsId, 'pending-retry')
         reload.capAt = Date.now() + timeoutMs() * RENDERER_RECOVERY_LOAD_CAP_FACTOR
@@ -279,7 +298,7 @@ export function createRendererRecoveryReloadWatchdog(
     }
     // Restart only loads with no document; preserve progress until the user chooses Reload.
     if (policy.canRetryBlank(reload)) {
-      if (policy.isWindowsLaunch(reload) && errorCode === 'ERR_FAILED') {
+      if (needsLaunchGrace(reload) && errorCode === 'ERR_FAILED') {
         rendererWebContents.on('did-start-navigation', onRetryNavigation)
         timer = setTimeout(() => {
           clearTimer()
@@ -319,6 +338,15 @@ export function createRendererRecoveryReloadWatchdog(
   rendererWebContents.on('did-fail-load', onDidFailLoad)
 
   return {
+    deferLaunchForLowCommitPrompt: (launch) => {
+      if (prompt?.cause !== 'low-commit' || !opts?.onRendererRecoveryExhausted) {
+        return false
+      }
+      prompt.launch = launch
+      // The renderer died again, so a late success no longer makes Reload redundant.
+      documentLanded = false
+      return true
+    },
     issue: (details, recentRecoveryCount, trigger = 'automatic') =>
       start({ attempt: 1, details, recentRecoveryCount }, trigger),
     escalate,

@@ -266,12 +266,7 @@ function HookPages(
       const reply = await send(client)
       if (!reply.ok) {
         props.showToast(
-          webhookErrorMessage(
-            webhookReplyErrorCode(reply.error.code),
-            botName,
-            t,
-            hostUpdate.message
-          )
+          webhookErrorMessage(webhookReplyErrorCode(reply.error), botName, t, hostUpdate.message)
         )
         return null
       }
