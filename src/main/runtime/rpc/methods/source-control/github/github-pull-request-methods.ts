@@ -19,22 +19,22 @@ export const GITHUB_PULL_REQUEST_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: PrForBranch,
     handler: async (params, { runtime, clientKind, signal }) =>
-      runtime.getRepoPRForBranch(
-        params.repo,
-        params.branch,
-        params.linkedPRNumber,
-        params.fallbackPRNumber,
-        params.acceptMergedFallbackPR,
-        params.currentHeadOid,
-        params.reason,
-        params.userRefresh,
+      runtime.getRepoPRForBranch({
+        repoSelector: params.repo,
+        branch: params.branch,
+        linkedPRNumber: params.linkedPRNumber,
+        fallbackPRNumber: params.fallbackPRNumber,
+        acceptMergedFallbackPR: params.acceptMergedFallbackPR,
+        currentHeadOid: params.currentHeadOid,
+        reason: params.reason,
+        userRefresh: params.userRefresh,
         clientKind,
         signal,
-        params.acceptRevalidationOnly,
-        params.selected,
-        params.linkedPRUrl,
-        params.wakeWslDistro === true
-      )
+        acceptRevalidationOnly: params.acceptRevalidationOnly,
+        selected: params.selected,
+        linkedPRUrl: params.linkedPRUrl,
+        wakeWslDistro: params.wakeWslDistro === true
+      })
   }),
   defineMethod({
     name: 'github.prChecks',

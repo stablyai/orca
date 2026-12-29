@@ -18,7 +18,7 @@ import {
   type BotGroupSearchHit
 } from '#shared/bots/groups/bot-group-room-marks'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
-import { blankMarkdown } from '#shared/markdown/blank-markdown'
+import { readMarkdownProse } from '#shared/markdown/blank-markdown'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
 import { botGroupMessageSummary } from './bot-group-attachments'
@@ -44,7 +44,7 @@ export async function postAsGroupBot(
   /** The post is a scheduled one going out, so its id is its own: false once it was removed. */
   stillScheduled?: () => boolean
 ): Promise<BotGroupMessage> {
-  const prose = await blankMarkdown(text)
+  const { prose, linkData } = await readMarkdownProse(text)
   const { message, stored } = await runKeyedSerializedOperation(
     groups.queues,
     place.groupId,
@@ -76,7 +76,7 @@ export async function postAsGroupBot(
           (member) =>
             member.botId === botId && (member.stoppedThroughSequence ?? 0) < request.sequence
         )
-      const named = botGroupReplyMentions(prose, room, bots, actor.id).filter(({ id }) =>
+      const named = botGroupReplyMentions(prose, room, bots, actor.id, linkData).filter(({ id }) =>
         listening(id)
       )
       // A post that asks no one opens no member's chat.
