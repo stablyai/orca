@@ -3,7 +3,12 @@ import type { Bot } from '#shared/bot-types'
 import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
 import { escapeRegex } from '#shared/text/regex-escaping'
 import type { OwnerPlaceTarget } from '../local-connectors/admission'
-import type { TelegramCallbackQuery, TelegramChatType, TelegramMessage } from './telegram-api-types'
+import type {
+  TelegramCallbackQuery,
+  TelegramChatType,
+  TelegramMessage,
+  TelegramMessageEntity
+} from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
 
 export const telegramReplyAccount = (id: string): string => `telegram:${id}`
@@ -183,6 +188,27 @@ export function getRealReply(msg: TelegramMessage) {
   return forumRoot ? undefined : r
 }
 
+export function botUsernameMatches(
+  text: string,
+  entities: readonly TelegramMessageEntity[],
+  username: string,
+  mode: 'address' | 'strip'
+) {
+  // A command addresses the bot but stays in the text, as do usernames inside links.
+  const prefix = mode === 'address' ? '(?:(?<!\\S)/[a-z0-9_]+)?' : '(?<!://\\S*)'
+  const pattern = new RegExp(`(?<![a-z0-9_/])${prefix}@${escapeRegex(username)}(?![a-z0-9_])`, 'gi')
+  const code = entities.filter(({ type }) => type === 'code' || type === 'pre')
+  const matches = []
+  for (const match of text.matchAll(pattern)) {
+    const at = match.index
+    const end = at + match[0].length
+    if (!code.some(({ offset, length }) => at < offset + length && end > offset)) {
+      matches.push({ at, end })
+    }
+  }
+  return matches
+}
+
 export function isBotAddressed(msg: TelegramMessage, botId: string, username: string) {
   if (String(getRealReply(msg)?.from?.id ?? '') === botId) {
     return true
@@ -191,19 +217,18 @@ export function isBotAddressed(msg: TelegramMessage, botId: string, username: st
   if (msg.forward_origin) {
     return false
   }
-  const text = msg.text ?? msg.caption ?? ''
   const target = `@${username.toLowerCase()}`
-  const byEnt = (msg.entities ?? msg.caption_entities ?? []).some((e) => {
-    const s = text.slice(e.offset, e.offset + e.length).toLowerCase()
-    return (
-      (e.type === 'mention' && s === target) || (e.type === 'bot_command' && s.endsWith(target))
-    )
+  return (msg.album ?? [msg]).some((item) => {
+    const text = item.text ?? item.caption ?? ''
+    const entities = item.entities ?? item.caption_entities ?? []
+    const byEnt = entities.some((e) => {
+      const s = text.slice(e.offset, e.offset + e.length).toLowerCase()
+      return (
+        (e.type === 'mention' && s === target) || (e.type === 'bot_command' && s.endsWith(target))
+      )
+    })
+    return byEnt || botUsernameMatches(text, entities, username, 'address').length > 0
   })
-  // `/@bot` is a link path; a real mention after a slash has its own entity.
-  const mentionRe = new RegExp(
-    `(?:^|[^a-z0-9_/]|(?<!\\S)/[a-z0-9_]+)${escapeRegex(target)}(?![a-z0-9_])`
-  )
-  return byEnt || mentionRe.test(text.toLowerCase())
 }
 
 export function addressesOther(msg: TelegramMessage, botId: string, username: string) {
@@ -214,13 +239,25 @@ export function addressesOther(msg: TelegramMessage, botId: string, username: st
   if (msg.forward_origin) {
     return false
   }
-  const text = msg.text ?? msg.caption ?? ''
+  const item = msg.album?.find((m) => m.caption?.trim()) ?? msg
+  const text = item.text ?? item.caption ?? ''
+  const entities = item.entities ?? item.caption_entities
   const trimmed = text.trimStart()
+  const offset = text.length - trimmed.length
   let target = /^@(\w+)/.exec(trimmed)?.[1]
+  if (
+    target &&
+    entities?.some(
+      (e) =>
+        (e.type === 'code' || e.type === 'pre') &&
+        e.offset <= offset &&
+        offset < e.offset + e.length
+    )
+  ) {
+    return false
+  }
   if (trimmed.startsWith('/')) {
-    const entities = msg.entities ?? msg.caption_entities
     if (entities) {
-      const offset = text.length - trimmed.length
       const command = entities.find((e) => e.type === 'bot_command' && e.offset === offset)
       if (!command) {
         return false
@@ -233,11 +270,15 @@ export function addressesOther(msg: TelegramMessage, botId: string, username: st
   return Boolean(target && target.toLowerCase() !== username.toLowerCase())
 }
 
-export function stripMention(text: string, username: string) {
-  const esc = username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  // The lookbehind leaves a link that contains the bot name unchanged.
-  const mentionRe = new RegExp(`(^|[^a-z0-9_/])(?<!://\\S*)@${esc}(?=$|[^a-z0-9_])`, 'gi')
-  return text.replace(mentionRe, '$1').trim()
+export function stripMention(
+  text: string,
+  username: string,
+  entities: readonly TelegramMessageEntity[] = []
+) {
+  for (const { at, end } of botUsernameMatches(text, entities, username, 'strip').toReversed()) {
+    text = text.slice(0, at) + text.slice(end)
+  }
+  return text.trim()
 }
 
 /** Whether a message's text says anything but the assistant's own name. */
@@ -245,13 +286,16 @@ export function hasWordsOfItsOwn(
   msg: TelegramMessage,
   { telegramBotId, botUsername }: Pick<TelegramBotRef, 'telegramBotId' | 'botUsername'>
 ): boolean {
-  let text = msg.text ?? msg.caption ?? ''
-  for (const { type, user, offset, length } of msg.entities ?? msg.caption_entities ?? []) {
-    if (type === 'text_mention' && String(user?.id) === telegramBotId) {
-      text = text.slice(0, offset) + ' '.repeat(length) + text.slice(offset + length)
+  return (msg.album ?? [msg]).some((item) => {
+    let text = item.text ?? item.caption ?? ''
+    const entities = item.entities ?? item.caption_entities ?? []
+    for (const { type, user, offset, length } of entities) {
+      if (type === 'text_mention' && String(user?.id) === telegramBotId) {
+        text = text.slice(0, offset) + ' '.repeat(length) + text.slice(offset + length)
+      }
     }
-  }
-  return Boolean(stripMention(text, botUsername))
+    return Boolean(stripMention(text, botUsername, entities))
+  })
 }
 
 export function parseTelegramCallbackDecision(

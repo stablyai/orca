@@ -1,7 +1,7 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
 import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { localSenderRole } from '../local-connectors/sender-role'
-import { botTelegramBots, type Bot } from '../../shared/bot-types'
+import { botTelegramBots, type Bot } from '#shared/bot-types'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
   addressesOther,
@@ -9,7 +9,6 @@ import {
   getRealReply,
   isBotAddressed,
   parseTelegramCallbackDecision,
-  stripMention,
   telegramConversationExternalId,
   telegramGreetingNotice,
   telegramGroupBinding,
@@ -261,7 +260,7 @@ export class TelegramRouter {
     }
     const own = splitForwardedText(msg, text)
     if (!msg.forward_origin) {
-      own.text = stripMention(text, botRef.botUsername) || (hasMedia ? '' : text)
+      own.text = telegramTextWithLinks(msg, botRef.botUsername) || (hasMedia ? '' : text)
     }
     const routed: TelegramRoutedMessage = {
       kind: 'message',
