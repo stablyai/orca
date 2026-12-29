@@ -25,7 +25,7 @@ import { rewriteGoogleSetupWaitingCard } from '../../../../../google/google-setu
 import { requireSetupPageInAgentWorkspace } from '../../../../../google/google-setup-page-binding'
 import type { GoogleSetupWrite } from '../../../../../../shared/rpc-contract/google-setup-params'
 import type { z } from 'zod'
-import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../../../core'
 import { sameBotHome } from '../../../../../../shared/bots/chats/bot-home-of'
 import {
@@ -43,7 +43,7 @@ export class OwnerCardRefusedError extends InvalidArgumentError {}
 /** A bot's change refused for want of the owner (`isOwnerRefusal`): their card goes back to the
  *  bottom of the chat. */
 export async function ownerCardOnRefusal<T>(
-  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } },
+  runtime: OrcaRuntimeService,
   botId: string,
   act: () => T | Promise<T>,
   isOwnerRefusal: (error: unknown) => boolean = () => true
