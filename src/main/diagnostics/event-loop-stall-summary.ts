@@ -24,6 +24,10 @@ export type EventLoopStallWindow = {
   uncountedMaxGapMs: number
   /** Most main-thread CPU within one idle tick: a stall there shows up only here unless it overlapped the tick. */
   idleTickMaxCpuMs: number
+  /** Lowest process RSS seen on any tick in the window: tiny next to committed memory points at trimmed, paged-out pages. */
+  minRssBytes?: number
+  /** Process RSS on the tick whose gap was worst. */
+  rssBytesAtMaxGap?: number
   /** For a worst gap of LONG_GAP_MS or more: when it began, on the tick clock. */
   longGapStartedAtMs?: number
   /** The longest synchronous disk call main entered during that gap, when one was recorded. */
@@ -139,7 +143,8 @@ function recheckWorstGap(window: OpenWindow, power: PowerReading): void {
 }
 
 function closedWindow(window: OpenWindow, endMs: number): EventLoopStallWindow {
-  const { longGapStartedAtMs, longGapSyncCall, maxGapWallDriftMs } = window
+  const { longGapStartedAtMs, longGapSyncCall, maxGapWallDriftMs, minRssBytes, rssBytesAtMaxGap } =
+    window
   const { maxGapSleepOverlap, suspendsSinceLastTick } = window
   return {
     windowMs: Math.round(endMs - window.startedAtMs),
@@ -150,6 +155,8 @@ function closedWindow(window: OpenWindow, endMs: number): EventLoopStallWindow {
     cpuMs: Math.round(window.cpuMs),
     uncountedMaxGapMs: Math.round(window.uncountedMaxGapMs),
     idleTickMaxCpuMs: Math.round(window.idleTickMaxCpuMs),
+    ...(minRssBytes === undefined ? {} : { minRssBytes }),
+    ...(rssBytesAtMaxGap === undefined ? {} : { rssBytesAtMaxGap }),
     ...(longGapStartedAtMs === undefined ? {} : { longGapStartedAtMs }),
     ...(longGapSyncCall ? { longGapSyncCall } : {}),
     ...(maxGapWallDriftMs === undefined
@@ -160,14 +167,14 @@ function closedWindow(window: OpenWindow, endMs: number): EventLoopStallWindow {
   }
 }
 
-/** Timer drift per tick, given the time and the process's cumulative CPU ms at each tick; tick returns the delay to the next one. */
+/** Timer drift per tick, given the time, the process's cumulative CPU ms and its RSS at each tick; tick returns the delay to the next one. */
 export function createEventLoopStallSummary(
   startedAt: number,
   options: EventLoopStallSummaryOptions,
   report: (window: EventLoopStallWindow, now: number) => void,
   startedWallAt?: number
 ): {
-  tick: (now: number, cpuMs?: number, wallNow?: number) => number
+  tick: (now: number, cpuMs?: number, wallNow?: number, rssBytes?: number) => number
   pause: () => void
   resume: (now: number, cpuMs?: number, wallNow?: number) => void
 } {
@@ -187,7 +194,12 @@ export function createEventLoopStallSummary(
     options.onWindowReset?.()
   }
 
-  const measureGap = (gap: TimerGap, cpuMs: number, reading: PowerReading | null): void => {
+  const measureGap = (
+    gap: TimerGap,
+    cpuMs: number,
+    reading: PowerReading | null,
+    rssBytes?: number
+  ): void => {
     const elapsedMs = gap.endMs - gap.startMs
     const gapMs = elapsedMs - intervalMs
     // Elapsed, not gap: a long idle tick must not shrink a missed sleep under the cap.
@@ -203,6 +215,9 @@ export function createEventLoopStallSummary(
     if (gapMs > window.maxGapMs) {
       window.maxGapMs = gapMs
       window.maxGapCpuMs = cpuMs
+      if (rssBytes !== undefined) {
+        window.rssBytesAtMaxGap = rssBytes
+      }
       describeWorstGap(window, gap, reading)
       if (gapMs >= LONG_GAP_MS) {
         // The previous tick reset the record to calls running past this tick's due time.
@@ -240,7 +255,7 @@ export function createEventLoopStallSummary(
   // The first tick measures a gap too: only calls running past its due time count.
   syncCalls?.reset(startedAt + intervalMs)
   return {
-    tick: (now, cpuMs = 0, wallNow) => {
+    tick: (now, cpuMs = 0, wallNow, rssBytes) => {
       const reading = power
         ? { suspendCount: power.suspendCount(), timestamps: power.timestamps() }
         : null
@@ -255,6 +270,13 @@ export function createEventLoopStallSummary(
           report(closedWindow(window, heldSinceMs), heldSinceMs)
           startNextWindow(heldSinceMs)
         }
+      }
+
+      if (
+        rssBytes !== undefined &&
+        (window.minRssBytes === undefined || rssBytes < window.minRssBytes)
+      ) {
+        window.minRssBytes = rssBytes
       }
 
       const elapsedMs = now - lastTick
@@ -273,7 +295,7 @@ export function createEventLoopStallSummary(
               : wallNow - lastWallMs - elapsedMs,
           suspends: reading ? Math.max(0, reading.suspendCount - lastSuspendCount) : 0
         }
-        measureGap(gap, tickCpuMs, reading)
+        measureGap(gap, tickCpuMs, reading, rssBytes)
       }
 
       if (tickCpuMs >= elapsedMs * BUSY_CPU_SHARE || elapsedMs - intervalMs >= reportableMaxGapMs) {
