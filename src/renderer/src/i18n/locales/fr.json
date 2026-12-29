@@ -20674,8 +20674,6 @@
           "912e136cd9": "Envoyer",
           "a743da52ff": "Développer les détails",
           "a41fb5376e": "Réduire les détails",
-          "5ae84475cc": "Ignorer",
-          "b06e13fcf7": "Rejeter l'agent",
           "0272969e28": "Envoyer à cet agent",
           "justNow": "à l’instant",
           "timeAgo": "il y a {{duration}}",
@@ -24137,7 +24135,6 @@
         "paused": "Objectif suspendu",
         "blocked": "Objectif bloqué",
         "limited": "Objectif limité",
-        "attachmentsUnsupported": "Supprimez les pièces jointes avant de définir un objectif.",
         "checks_one": "{{count}} vérification",
         "checks_other": "{{count}} vérifications",
         "checks_many": "{{count}} vérifications",
@@ -27343,6 +27340,12 @@
         "addedCount_other": "{{count}} fichiers ajoutés",
         "moreFailures": "…et {{count}} de plus",
         "addedCount_many": "{{count}} fichiers ajoutés"
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "Fermer",
+        "closeAgent": "Fermer l'agent"
       }
     }
   },
@@ -31178,6 +31181,7 @@
     "contactBot": "Bot",
     "reasoning": "Raisonnement",
     "openInTerminal": "Ouvrir dans le terminal",
+    "terminalIgnoresModel": "{{agent}} utilise son propre modèle dans le terminal. Votre choix s’applique aux chats.",
     "bots": "Bots",
     "models": "Modèles",
     "searchBotsAndModels": "Rechercher des bots et des modèles",

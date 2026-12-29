@@ -1131,7 +1131,6 @@
       "clear": "清除目標",
       "expand": "顯示完整目標",
       "collapse": "隱藏完整目標",
-      "attachmentsUnsupported": "在設定目標之前刪除附件。",
       "pause": "暫停",
       "resume": "繼續",
       "checks_one": "{{count}} 次檢查",
