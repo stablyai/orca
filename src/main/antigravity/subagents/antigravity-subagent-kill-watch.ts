@@ -140,6 +140,7 @@ export class SubagentKillWatch {
   private handleEvent(kind: 'subagents' | 'parent', filename: string | null): void {
     if (kind === 'parent') {
       if (filename === null && this.subagentsTried) {
+        this.markSweepAll()
         return
       }
       const parentWatch = this.watcher

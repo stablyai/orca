@@ -167,11 +167,10 @@ export function startShallowDirectoryWatcher(
   const refreshBinding = async (parent: string, fileNames: Set<string>): Promise<void> => {
     const identity = await directoryIdentity(parent)
     if (identity === null && !relativePaths) {
-      await stat(rootPath).catch((error: unknown) => {
-        if (isDefinitiveAbsence(error)) {
-          reportError(new Error(WATCHER_ROOT_DELETED))
-        }
-      })
+      const isGone = await stat(rootPath).then((entry) => !entry.isDirectory(), isDefinitiveAbsence)
+      if (isGone) {
+        reportError(new Error(WATCHER_ROOT_DELETED))
+      }
     }
     if (disposed || identity === null) {
       return
