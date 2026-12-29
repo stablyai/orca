@@ -1,7 +1,7 @@
 import { powerMonitor } from 'electron'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { GPU_PROCESS_CRASH_REASONS } from '#shared/telemetry/schemas/telemetry-animation-offload-event-schemas'
-import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
+import type { Store } from '../persistence/loading-store/store'
 import { animationOffloadState } from '../startup/animation-offload/animation-offload-launch-state'
 import { runAfterFirstWindowShown } from '../startup/main-window/first-window-deferral'
 import { cpuPercentagesBetween, snapshotCpu, type CpuSnapshot } from './app-cpu-usage'
@@ -26,7 +26,7 @@ function readCpu(): CpuSnapshot {
 
 /** A CPU row for the first half hour of a launch and for the time before a toggle, from sampled installs and everyone who uses or tries the setting. */
 export function startAnimationOffloadTelemetry(
-  store: Pick<NativeSettingsProjection, 'getSettings' | 'onSettingsChanged'>
+  store: Pick<Store, 'getSettings' | 'onSettingsChanged'>
 ): void {
   let start: CpuSnapshot | null = null
   let windowEnd: NodeJS.Timeout | undefined
