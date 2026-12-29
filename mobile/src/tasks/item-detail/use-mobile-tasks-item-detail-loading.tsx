@@ -181,16 +181,15 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
           }
           const refreshed = (task: Extract<TaskItem, { provider: 'gitlab' }>) =>
             refreshedGitLabTask(task, details.item ?? {}, checksSummary, hydratedStatus)
+          // Two GitLab servers can give the same id to different merge requests.
+          const isSame = ({ source }: Extract<TaskItem, { provider: 'gitlab' }>) =>
+            source.id === actionItem.source.id && source.url === actionItem.source.url
           hydrateActionItem((current) =>
-            current?.provider === 'gitlab' && current.source.id === actionItem.source.id
-              ? refreshed(current)
-              : current
+            current?.provider === 'gitlab' && isSame(current) ? refreshed(current) : current
           )
           setItems((rows) =>
             updateRows(rows, (row) =>
-              row.provider === 'gitlab' && row.source.id === actionItem.source.id
-                ? refreshed(row)
-                : row
+              row.provider === 'gitlab' && isSame(row) ? refreshed(row) : row
             )
           )
         }
