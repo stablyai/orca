@@ -10,8 +10,11 @@ import { claudeProfileMarkerPath } from '../claude-profile-paths'
 import { hasClaudeCredential } from '../setup/claude-profile-copied-address'
 import { wslClaudeProfile } from './claude-profile-wsl-paths'
 
+/** Throws unless the distro runs right now. */
+export type RequireRunning = () => Promise<void>
+
 /** Past the lease: the user may just have stopped the distro, and a step would boot it. */
-export function requireRunningNow(distro: string): () => Promise<void> {
+export function requireRunningNow(distro: string): RequireRunning {
   return () => assertWslUncPathRunning('', distro, { fresh: true })
 }
 
@@ -90,6 +93,7 @@ export class WslAddressChecks {
     if (await lstat(toWindowsWslPath(marker, distro)).catch(() => null)) {
       return 'done'
     }
+    await requireRunning()
     await lstat(toWindowsWslPath(claudeProfileMarkerPath(profile), distro))
     const settings = this.settings()
     const account = findClaudeAccount(settings, id)
