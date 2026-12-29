@@ -13,6 +13,7 @@ import {
   main as verifyCatalog,
   reportRawElementTranslationViolations
 } from './verify-localization-catalog.mjs'
+import { reportNewHashedKeys } from './verify-localization-catalog-hashed-keys.mjs'
 import {
   collectKeyLiterals,
   compareExtraction,
@@ -117,24 +118,28 @@ export function collectExtractionProblems(references, englishCatalog, keyEvidenc
   }
 }
 
-// A locale that translates a plural family must supply each of its CLDR categories, or counts fall back to English.
-export function collectIncompletePluralFamilies(englishEntries, localeEntries, locale) {
-  const categories = new Intl.PluralRules(locale).resolvedOptions().pluralCategories
+function pluralFamilies(entries) {
   const families = new Set()
-  for (const key of englishEntries.keys()) {
+  for (const key of entries.keys()) {
     const plural = PLURAL_SUFFIX_RE.exec(key)
     if (plural) {
       families.add(plural[1])
     }
   }
+  return families
+}
+
+// A locale that translates a plural family must supply each of its CLDR categories, or counts fall back to English.
+export function collectIncompletePluralFamilies(englishEntries, localeEntries, locale) {
+  const categories = new Intl.PluralRules(locale).resolvedOptions().pluralCategories
+  const supplied = pluralFamilies(localeEntries)
   const incomplete = []
-  for (const family of families) {
-    const supplied = [...localeEntries.keys()].some(
-      (key) => PLURAL_SUFFIX_RE.exec(key)?.[1] === family
-    )
-    const translated = categories.filter((category) => localeEntries.has(`${family}_${category}`))
-    if (supplied && translated.length < categories.length) {
-      const missing = categories.filter((category) => !localeEntries.has(`${family}_${category}`))
+  for (const family of pluralFamilies(englishEntries)) {
+    if (!supplied.has(family)) {
+      continue
+    }
+    const missing = categories.filter((category) => !localeEntries.has(`${family}_${category}`))
+    if (missing.length > 0) {
       incomplete.push(`${family}: missing ${missing.map((category) => `_${category}`).join(', ')}`)
     }
   }
@@ -385,6 +390,8 @@ export async function main(root = process.cwd(), argv = process.argv.slice(2)) {
     references
   )
 
+  const hashedKeysExit = reportNewHashedKeys(root, SURFACE)
+
   const problems = []
   const supportedLocales = await readSupportedUiLocales(root)
   const englishCatalog = await readJson(root, path.join(SURFACE.localesDir, 'en.json'))
@@ -441,7 +448,7 @@ export async function main(root = process.cwd(), argv = process.argv.slice(2)) {
   for (const problem of problems) {
     console.error(`${problem}\n`)
   }
-  if (problems.length === 0 && catalogExit === 0 && runtimeExit === 0) {
+  if (problems.length === 0 && catalogExit + runtimeExit + hashedKeysExit === 0) {
     console.log(
       `Mobile localization verified: ${references.length} call sites, ${englishEntries.size} English entries.`
     )

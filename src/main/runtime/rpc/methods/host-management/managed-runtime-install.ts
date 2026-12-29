@@ -7,7 +7,7 @@ import {
 } from '../../../../../shared/rpc-contract/host-management/managed-runtime-install-params'
 import { ACP_LAUNCH_SPECS, acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
 import type { AcpLaunchSpec, ManagedCopySettings } from '../../../../acp/launch/acp-launch-contract'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { findHostProgram, resolveAcpLaunchCommand } from '../../../../acp/launch/acp-launch-command'
@@ -45,6 +45,7 @@ import { noteManagedReleasesRead, provideManagedAgentDetection } from './managed
 import { hasExplicitTuiLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { agentSessionInstallCommand } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { removeTree } from '../../../../../shared/file-write/windows-transient-lock-removal'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const installations = new Map<string, ManagedRuntimeInstallation>()
 const revisionClocks = new Map<string, RevisionClock>()
@@ -105,13 +106,13 @@ function noRuntimeError(agent: string): Error {
 
 function managedRuntimeUpdatePolicy(
   runtime: OrcaRuntimeService,
-  agent: TuiAgent,
+  agent: string,
   spec?: AcpLaunchSpec
 ) {
   const allows = (
     settings: ManagedCopySettings & Partial<Pick<GlobalSettings, 'disabledTuiAgents'>>
   ): boolean =>
-    isTuiAgentEnabled(agent, settings.disabledTuiAgents) &&
+    (!isTuiAgent(agent) || isTuiAgentEnabled(agent, settings.disabledTuiAgents)) &&
     spec?.managedRuntimeUpdatesAllowed?.(settings) !== false
   return {
     updatesEnabled: () => allows(runtime.parts.host.requireStore().getSettings()),
@@ -332,7 +333,10 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedRuntimeAgentParams,
-    handler: async ({ agent, program }, { runtime }) => {
+    handler: async (
+      { agent, program },
+      { runtime }
+    ): Promise<RpcResultByMethod['managedRuntime.install']> => {
       const installation = selectedInstallation(agent, runtime, program)
       installation.install()
       return installation.status()
@@ -343,7 +347,10 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedRuntimeCancelParams,
-    handler: async ({ agent, operationId }, { runtime }) => {
+    handler: async (
+      { agent, operationId },
+      { runtime }
+    ): Promise<RpcResultByMethod['managedRuntime.cancel']> => {
       // The outcome once the run has unwound: `cancelled`, or `succeeded` if it had committed.
       const running = installationPrograms(agent)
         .map((program) => installationOf(agent, program, runtime))
@@ -356,7 +363,10 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
     ...notShared('host-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedRuntimeAgentParams,
-    handler: async ({ agent, program }, { runtime }) => {
+    handler: async (
+      { agent, program },
+      { runtime }
+    ): Promise<RpcResultByMethod['managedRuntime.remove']> => {
       // An older client names a program this host no longer has; removing another would surprise.
       if (program && !installationPrograms(agent).includes(program)) {
         throw new Error('That runtime is no longer used on this host.')

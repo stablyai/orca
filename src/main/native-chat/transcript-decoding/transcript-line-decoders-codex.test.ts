@@ -9,6 +9,30 @@ function responseItem(payload: Record<string, unknown>): string {
   return JSON.stringify({ type: 'response_item', timestamp: '2026-01-01T00:00:00Z', payload })
 }
 
+it('keeps the completed Codex plan once beside its model-only response', () => {
+  const lines = [
+    JSON.stringify({
+      type: 'event_msg',
+      payload: {
+        type: 'item_completed',
+        item: { type: 'Plan', id: 'p1', text: '# Plan\n\nRun it.' }
+      }
+    }),
+    responseItem({
+      type: 'message',
+      role: 'assistant',
+      content: [{ type: 'output_text', text: '<proposed_plan># Plan\n\nRun it.</proposed_plan>' }]
+    })
+  ]
+  expect(lines.flatMap((line) => decodeCodexTranscriptLine(line, 'fallback') ?? [])).toMatchObject([
+    {
+      id: 'p1',
+      role: 'system',
+      blocks: [{ type: 'text', presentation: 'plan-document', text: '# Plan\n\nRun it.' }]
+    }
+  ])
+})
+
 describe('Codex standalone generated images', () => {
   const PNG = 'iVBORw0KGgo='
   const completed = (item: Record<string, unknown>) =>
@@ -107,6 +131,24 @@ describe('Codex legacy prompts with attached images', () => {
       expect(visibleNativeChatPendingSends([pending], decoded)).toEqual([])
     }
   )
+})
+
+it('reads a direct Codex command exit from the result header, never from stdout', () => {
+  const header = (code: number) =>
+    `Chunk ID: a3126f\nWall time: 0.0000 seconds\nProcess exited with code ${code}\nOriginal token count: 3\nOutput:\n`
+  const result = (output: string) =>
+    decodeCodexTranscriptLine(
+      responseItem({ type: 'function_call_output', call_id: 'cmd', output }),
+      'id'
+    )?.blocks[0]
+  const failure = `${header(7)}FAILED-7\n`
+  expect(result(failure)).toEqual({
+    type: 'tool-result',
+    callId: 'cmd',
+    output: failure,
+    isError: true
+  })
+  expect(result(header(0) + failure)).not.toHaveProperty('isError')
 })
 
 describe('Codex tools run from a script', () => {

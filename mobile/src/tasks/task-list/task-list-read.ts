@@ -131,11 +131,15 @@ export async function readTaskListRows(
   if (provider === 'linear') {
     const normalizedQuery = appliedQuery.trim()
     const workspaceId = input.selectedLinearWorkspaceId ?? undefined
+    const teamIds = linearTeamIdsForHost(input)
+    const filter = input.linearFilter
     const issues = normalizedQuery
       ? linearIssueSearchRead.interpret(
           await linearIssueSearchRead.request(client, {
             query: normalizedQuery,
             limit: LINEAR_LIMIT,
+            ...(filter === 'open' || filter === 'completed' ? { filter } : {}),
+            ...(teamIds ? { teamIds } : {}),
             workspaceId
           })
         )

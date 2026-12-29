@@ -16,7 +16,10 @@ export const STRUCTURED_AGENT_SESSION_MOD_PANE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     // What a Claude Code mod draws; phones ask where the host advertises agent-session.mod-panes.phone.v1.
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: false }
+    },
     params: AgentSessionModPanesSubscribeParams,
     handler: async ({ sessionId, reader }, ctx, emit) => {
       const host = await requireInstalledStructuredHost(ctx, sessionId)
@@ -46,7 +49,10 @@ export const STRUCTURED_AGENT_SESSION_MOD_PANE_METHODS = [
     name: 'agentSession.modPane',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', member: false }
+    },
     params: AgentSessionModPaneParams,
     handler: async ({ sessionId, operation }, ctx): Promise<AgentSessionModPaneResult> => {
       const host = await requireInstalledStructuredHost(ctx, sessionId)

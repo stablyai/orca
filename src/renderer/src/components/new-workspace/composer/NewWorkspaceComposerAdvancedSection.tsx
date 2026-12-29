@@ -1,7 +1,7 @@
 import React, { useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { WorkspaceSetupSection } from '../setup/WorkspaceSetupSection'
 import { selectWorkspaceSetupCopy } from '../setup/workspace-setup-section-model'
 import {
@@ -76,6 +76,7 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   | 'repoId'
   | 'sparsePresets'
   | 'sparseSelectedPresetId'
+  | 'sparseSelectedPresetName'
   | 'onSparseSelectPreset'
   | 'canUseSparseCheckout'
 > & {
@@ -131,6 +132,7 @@ export function NewWorkspaceComposerAdvancedSection({
   repoId,
   sparsePresets,
   sparseSelectedPresetId,
+  sparseSelectedPresetName,
   onSparseSelectPreset,
   canUseSparseCheckout,
   flat = false
@@ -300,7 +302,9 @@ export function NewWorkspaceComposerAdvancedSection({
                           )}
                         </span>
                         <div className="flex min-w-0 items-center">
-                          <React.Suspense fallback={null}>
+                          <React.Suspense
+                            fallback={<div className="h-7 w-full" aria-hidden="true" />}
+                          >
                             <LazyComposerParentWorktreePicker
                               repoId={repoId}
                               executionHostId={selectedRepoExecutionHostId}
@@ -356,7 +360,9 @@ export function NewWorkspaceComposerAdvancedSection({
                           {t('auto.components.NewWorkspaceComposerCard.checkout', 'Checkout')}
                         </span>
                         <div className="flex min-w-0 flex-col">
-                          <React.Suspense fallback={null}>
+                          <React.Suspense
+                            fallback={<div className="h-7 w-full" aria-hidden="true" />}
+                          >
                             <LazySparseCheckoutPresetSelect
                               key={`${repoId}:${selectedRepoExecutionHostId ?? ''}`}
                               repoId={repoId}
@@ -367,10 +373,10 @@ export function NewWorkspaceComposerAdvancedSection({
                               onDraftStateChange={onSparseDraftStateChange}
                               presets={sparsePresets}
                               selectedPresetId={sparseSelectedPresetId}
+                              selectedPresetName={sparseSelectedPresetName}
                               onSelectPreset={onSparseSelectPreset}
                               disabled={!canUseSparseCheckout}
                               labelId={checkoutLabelId}
-                              compact
                             />
                           </React.Suspense>
                         </div>
