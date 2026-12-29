@@ -40,6 +40,8 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
     params: TerminalRestartAgent,
     handler: async (params, { runtime }): Promise<{ restart: PaneAgentRestartResult }> => {
       const paneKey = runtime.parts.records.getLiveTerminalPaneKey(params.terminal)
+      // Read before awaiting: a pane that got a new terminal meanwhile is not restarted again.
+      const ptyId = runtime.parts.records.resolveLiveLeafForHandle(params.terminal)?.ptyId
       // The user's own Resume or Start new replaces any automatic resume still waiting to run.
       await runtime.parts.restarts.cancelChatAgentAutoRestart({ terminal: params.terminal })
       if (!paneKey) {
@@ -73,7 +75,7 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
           {
             channel: 'terminal:requestPaneAgentRestart',
             replyChannel: 'terminal:paneAgentRestartReply',
-            payload: { paneKey, ...request },
+            payload: { paneKey, ...(ptyId ? { ptyId } : {}), ...request },
             timeoutMs: PANE_AGENT_RESTART_TIMEOUT_MS,
             timeoutMessage: 'Agent restart timed out'
           }
