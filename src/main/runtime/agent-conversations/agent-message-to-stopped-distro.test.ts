@@ -9,6 +9,7 @@ import {
 import type * as DistroCatalog from '../../wsl/discovery/distro-catalog'
 import { resolveRunningWslDistros } from '../../wsl/discovery/wsl-running-distro-cache'
 import { RpcDispatcher } from '../rpc/dispatcher'
+import type { OrchestrationSessionCaller } from '../orchestration/addressing/orchestration-caller-identity'
 import { AGENT_CONVERSATION_METHODS } from '../rpc/methods/agent-conversations/agent-conversation-methods'
 import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
 import { CHAT } from './agent-conversation-send-wait-turns.test-fixture'
@@ -111,4 +112,54 @@ it('keeps a Task ready when its chat’s distro is stopped', async () => {
   await current.settleAccepted(current.dispatch.mock.calls[0]![0].clientMessageId, 'item-1')
   await dispatched
   expect(db.tasks.getTask(task.id)?.status).toBe('dispatched')
+})
+
+const agentCaller: OrchestrationSessionCaller = {
+  sessionId: CHAT,
+  orcaSessionId: CHAT,
+  address: ADDRESS,
+  terminalHandle: null,
+  paneKey: null,
+  workspaceId: HOST_TEST_LOCATION.workspaceId
+}
+
+it.each([
+  { worktree: 'existing', distro: 'worker-existing' },
+  { worktree: 'new-top-level', distro: 'worker-new' }
+])('starts no agent’s worker in a stopped distro ($worktree worktree)', async (target) => {
+  const { db, ctx, runtime } = await chatIn(target.distro)
+  const path = `\\\\wsl.localhost\\${target.distro}\\home\\dev\\repo`
+  const { catalog, host, workspaceCreation } = runtime.parts
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
+  const place = { id: `repo::${path}`, repoId: 'repo', path } as never
+  vi.spyOn(catalog, 'showManagedTerminalWorkspace').mockResolvedValue(place)
+  vi.spyOn(runtime, 'showRepo').mockResolvedValue(place)
+  vi.spyOn(host, 'requireStore').mockReturnValue(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
+    { getSettings: () => ({ workspaceDir: 'C:\\work' }), getProjects: () => [] } as never
+  )
+  const create = vi.spyOn(workspaceCreation, 'createManagedWorktree')
+  const run = db.runs.createRun({
+    objective: 'Work',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: CHAT
+  })
+  const task = db.tasks.createTask({ spec: 'inspect a file', runId: run.id })
+  const start = h.call(
+    'orchestration.workerStart',
+    {
+      run: run.id,
+      task: task.id,
+      from: ADDRESS,
+      agent: 'codex',
+      ...(target.worktree === 'existing'
+        ? { worktree: `id:repo::${path}` }
+        : { worktree: target.worktree, repo: 'id:repo' })
+    },
+    { ...ctx, orchestrationCaller: agentCaller }
+  )
+  await expect(start).rejects.toThrow(`WSL distro ${target.distro}, which is not running`)
+  expect(db.tasks.getTask(task.id)?.status).toBe('ready')
+  expect(create).not.toHaveBeenCalled()
 })
