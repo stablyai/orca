@@ -47,7 +47,7 @@ export type CodexLeaseRequestOwner = {
   unclaim: (threadId: string) => void
   /** Re-checks the server's backlog now that this chat waits on a reply. */
   noteWaiting: () => void
-  abandon: (threadId: string) => void
+  abandon: (threadId: string, deleteFork?: boolean) => void
 }
 
 function withLeaseTag(
@@ -97,7 +97,8 @@ export async function sendCodexLeaseRequest(
         method,
         -32600,
         `codex app-server ${method} failed: ${detail}`,
-        detail
+        detail,
+        { orcaOwnedWriter: true }
       )
     }
     resumedNewly = !owner.threads.has(resumed)
@@ -137,7 +138,7 @@ export async function sendCodexLeaseRequest(
               owner.resumedThreads.add(threadId)
             }
           } else {
-            owner.abandon(threadId)
+            owner.abandon(threadId, method === 'thread/fork')
           }
         }
         if (CARRIES_HISTORY.has(method) && owner.open && !callerGone) {

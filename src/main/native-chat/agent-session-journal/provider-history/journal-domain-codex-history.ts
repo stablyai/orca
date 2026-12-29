@@ -14,6 +14,7 @@ import { readJournalDomainEntity } from '../chat-reads/journal-domain-entity-rea
 
 export type CodexHistoryRead = {
   threadId: string
+  lineageThreadIds?: readonly string[]
   helper: boolean
   helperCards: boolean
   savedSpawns?: boolean
@@ -57,31 +58,99 @@ function cards({ db, prefix }: JournalSqlScope) {
 }
 
 const visible = 'session_id=? AND epoch=? AND hidden=0'
-const candidates = `SELECT rowid FROM journal_items INDEXED BY journal_items_codex_turn
-    WHERE ${visible} AND codex_thread_id=? AND codex_turn_id IS NOT NULL
+const candidatesSql = (threadPlaceholders: string) =>
+  `SELECT rowid FROM journal_items INDEXED BY journal_items_codex_turn
+    WHERE ${visible} AND codex_thread_id IN (${threadPlaceholders}) AND codex_turn_id IS NOT NULL
     UNION SELECT rowid FROM journal_items INDEXED BY journal_items_named_turn WHERE ${visible} AND turn_id IS NOT NULL
     UNION SELECT rowid FROM journal_items INDEXED BY journal_items_unsettled WHERE ${visible} AND (lifecycle_state IN ('running','pending') OR live_work=1)
     UNION SELECT rowid FROM journal_items INDEXED BY journal_items_kind WHERE ${visible} AND kind='status'
     UNION SELECT rowid FROM journal_items INDEXED BY journal_items_user_message WHERE ${visible} AND kind='message' AND message_role='user'`
 
 /** A fork can inherit a parent's turn; its opener names the parent rollout. */
-function isImportedTurn(threadId: string, key: string, turnId: string, opener: string): boolean {
-  const imported = (itemId: string) => {
-    const id = parseAgentJournalItemKey(itemId)
-    return id?.provider === 'legacy' && id.agent === 'codex' && id.sessionId === threadId
-      ? id.recordId
-      : undefined
-  }
-  return (
-    imported(key) === `turn-lifecycle:${turnId}` &&
-    imported(opener)?.startsWith(`${threadId}:`) === true
+function importedTurnThread(
+  lineage: ReadonlySet<string>,
+  key: string,
+  turnId: string,
+  opener: string
+): string | undefined {
+  const id = parseAgentJournalItemKey(key)
+  const open = parseAgentJournalItemKey(opener)
+  return id?.provider === 'legacy' &&
+    id.agent === 'codex' &&
+    lineage.has(id.sessionId) &&
+    id.recordId === `turn-lifecycle:${turnId}` &&
+    open?.provider === 'legacy' &&
+    open.agent === 'codex' &&
+    open.sessionId === id.sessionId &&
+    open.recordId.startsWith(`${id.sessionId}:`)
+    ? id.sessionId
+    : undefined
+}
+
+function hasLegacyCodexRows(scope: JournalSqlScope, lineageList: readonly string[]): boolean {
+  const query = scope.db.prepare(
+    `SELECT 1 FROM journal_items WHERE ${visible} AND root=1 AND item_id>=? AND item_id<? AND kind IN ('message','tool-call') LIMIT 1`
   )
+  return lineageList.some((id) => {
+    const legacy = agentJournalItemKey({
+      provider: 'legacy',
+      agent: 'codex',
+      sessionId: id,
+      recordId: ''
+    })
+    return !!query.get(...scope.prefix, legacy, `${legacy.slice(0, -1)};`)
+  })
+}
+
+function matchCodexLineageOrigin(
+  rawOrigin: Parameters<typeof usableJournalHistoryOrigin>[0],
+  lineage: ReadonlySet<string>
+) {
+  const origin = usableJournalHistoryOrigin(rawOrigin)
+  const importedAt =
+    origin?.kind === 'legacy_import' &&
+    origin.providerHandle.kind === 'codex' &&
+    lineage.has(origin.providerHandle.threadId)
+      ? origin.importedAt
+      : null
+  const copy =
+    origin?.kind === 'native_copy' &&
+    origin.unit === 'codex-turn' &&
+    origin.agent === 'codex' &&
+    origin.providerHandle.kind === 'codex' &&
+    lineage.has(origin.providerHandle.threadId)
+      ? origin
+      : null
+  return { importedAt, copy }
+}
+
+function recordLineageTurnThread(
+  turnThreads: Map<string, string>,
+  helper: boolean,
+  headThreadId: string,
+  turnId: string,
+  sourceThreadId: string
+): void {
+  if (!helper && sourceThreadId !== headThreadId) {
+    turnThreads.set(turnId, sourceThreadId)
+  }
 }
 
 export function readJournalDomainCodexHistory(
   scope: JournalSqlScope,
-  { threadId, helper, helperCards, savedSpawns, workingHelpers, blocked }: CodexHistoryRead
+  {
+    threadId,
+    lineageThreadIds,
+    helper,
+    helperCards,
+    savedSpawns,
+    workingHelpers,
+    blocked
+  }: CodexHistoryRead
 ): CodexHistoryJournalView {
+  const lineage = helper ? new Set([threadId]) : new Set([threadId, ...(lineageThreadIds ?? [])])
+  const lineageList = [...lineage]
+  const turnThreads = new Map<string, string>()
   const { db, prefix, epoch } = scope
   const presence = readJournalDomainEntity(scope, { kind: 'has-items' })
   if (presence.kind !== 'has-items') {
@@ -124,10 +193,10 @@ export function readJournalDomainCodexHistory(
       : null
   const source = helper
     ? `INDEXED BY journal_items_producer_attempt WHERE ${visible} AND producer_agent_id=?`
-    : `WHERE rowid IN (${candidates}) AND root=1`
+    : `WHERE rowid IN (${candidatesSql(lineageList.map(() => '?').join(','))}) AND root=1`
   const args = helper
     ? [...prefix, threadId]
-    : [...prefix, threadId, ...prefix, ...prefix, ...prefix, ...prefix]
+    : [...prefix, ...lineageList, ...prefix, ...prefix, ...prefix, ...prefix]
   for (const row of db
     .prepare(`SELECT item_id,sequence,sequence_index,kind,message_role,turn_id,turn_item_id,
     lifecycle_state,codex_turn_id,codex_thread_id,
@@ -163,8 +232,9 @@ export function readJournalDomainCodexHistory(
     }
     let turnId: string | null = null
     if (row.codex_turn_id !== null) {
-      if (row.codex_thread_id === threadId) {
+      if (typeof row.codex_thread_id === 'string' && lineage.has(row.codex_thread_id)) {
         turnId = String(row.codex_turn_id)
+        recordLineageTurnThread(turnThreads, helper, threadId, turnId, row.codex_thread_id)
       }
     } else if (row.provider_turn) {
       turnId = String(row.provider_turn)
@@ -193,11 +263,13 @@ export function readJournalDomainCodexHistory(
     }
     if (row.kind === 'turn') {
       turnOfRow.set(itemId, turnId)
-      if (
-        typeof row.unended_opener === 'string' &&
-        isImportedTurn(threadId, itemId, turnId, row.unended_opener)
-      ) {
+      const importedFrom =
+        typeof row.unended_opener === 'string'
+          ? importedTurnThread(lineage, itemId, turnId, row.unended_opener)
+          : undefined
+      if (importedFrom !== undefined) {
         unfinishedImport = turnId
+        recordLineageTurnThread(turnThreads, helper, threadId, turnId, importedFrom)
       }
       if (!helper && recovery && typeof row.spawned === 'string') {
         const children: { id: string; label: string | null }[] = JSON.parse(row.spawned)
@@ -247,17 +319,7 @@ export function readJournalDomainCodexHistory(
     throw new Error('invalid-history-metadata')
   }
   const rawOrigin = metadata.historyOrigin
-  const legacy = agentJournalItemKey({
-    provider: 'legacy',
-    agent: 'codex',
-    sessionId: threadId,
-    recordId: ''
-  })
-  const hasLegacy = !!db
-    .prepare(
-      `SELECT 1 FROM journal_items WHERE ${visible} AND root=1 AND item_id>=? AND item_id<? AND kind IN ('message','tool-call') LIMIT 1`
-    )
-    .get(...prefix, legacy, `${legacy.slice(0, -1)};`)
+  const hasLegacy = hasLegacyCodexRows(scope, lineageList)
   const captured: string[] = []
   const unresolvedIds = new Set<string>()
   const accepted = db
@@ -273,10 +335,16 @@ export function readJournalDomainCodexHistory(
   )
   for (const row of accepted) {
     nativePromptKeys.add(agentJournalSubmissionKey(String(row.message_id)))
-    if (row.codex_thread_id === threadId && row.sequence !== null) {
+    if (
+      typeof row.codex_thread_id === 'string' &&
+      lineage.has(row.codex_thread_id) &&
+      row.sequence !== null
+    ) {
       const position = { sequence: Number(row.sequence), index: Number(row.sequence_index) }
       nativePos = newer(nativePos, position)
-      note(String(row.codex_turn_id), position)
+      const acceptedTurnId = String(row.codex_turn_id)
+      recordLineageTurnThread(turnThreads, false, threadId, acceptedTurnId, row.codex_thread_id)
+      note(acceptedTurnId, position)
     }
   }
   for (const row of db
@@ -289,25 +357,12 @@ export function readJournalDomainCodexHistory(
       unresolvedIds.add(String(row.message_id))
     }
   }
-  const origin = usableJournalHistoryOrigin(rawOrigin)
-  const importedAt =
-    origin?.kind === 'legacy_import' &&
-    origin.providerHandle.kind === 'codex' &&
-    origin.providerHandle.threadId === threadId
-      ? origin.importedAt
-      : null
-  const copy =
-    origin?.kind === 'native_copy' &&
-    origin.unit === 'codex-turn' &&
-    origin.agent === 'codex' &&
-    origin.providerHandle.kind === 'codex' &&
-    origin.providerHandle.threadId === threadId
-      ? origin
-      : null
+  const { importedAt, copy } = matchCodexLineageOrigin(rawOrigin, lineage)
   return {
     ...helperState,
     helperQueue: recovery?.queue,
     ...(copy ? { covered: nativeCopyIds(copy) } : {}),
+    ...(turnThreads.size ? { turnThreads } : {}),
     origin: rawOrigin,
     epoch,
     nativePromptKeys: new Set([...nativePromptKeys, ...captured.sort()]),

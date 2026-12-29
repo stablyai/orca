@@ -9,6 +9,7 @@ import {
 import {
   agentSessionProviderHandleKey,
   agentSessionProviderHandleRoot,
+  CODEX_STRUCTURED_HANDLE_NAMESPACE,
   decodePersistedAgentSessionProviderHandle,
   encodePersistedAgentSessionProviderHandle,
   isAgentSessionProviderHandle,
@@ -102,6 +103,26 @@ export function agentSessionProviderHandleChainHead(
   chain: AgentSessionProviderHandleChain
 ): AgentSessionProviderHandleLink | null {
   return chain.at(-1) ?? null
+}
+
+/** Codex thread IDs in the active conversation lineage back to its created/adopted root. */
+export function activeCodexLineageThreadIds(chain: AgentSessionProviderHandleChain): string[] {
+  const ids: string[] = []
+  const seen = new Set<string>()
+  for (let i = chain.length - 1; i >= 0; i -= 1) {
+    const link = chain[i]!
+    if (!isAgentSessionProviderHandleInNamespace(link.handle, CODEX_STRUCTURED_HANDLE_NAMESPACE)) {
+      break
+    }
+    if (!seen.has(link.handle.nativeId)) {
+      seen.add(link.handle.nativeId)
+      ids.push(link.handle.nativeId)
+    }
+    if (link.origin === 'created' || link.origin === 'adopted') {
+      break
+    }
+  }
+  return ids
 }
 
 export function findAgentSessionProviderHandleLink(

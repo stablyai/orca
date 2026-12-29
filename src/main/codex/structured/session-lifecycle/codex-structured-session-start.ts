@@ -43,6 +43,7 @@ import {
 import { readCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
 import * as codexFreshness from '../launch/codex-launched-cli-freshness'
 import { runWhileSettlingKeptCodexSession } from '../launch/codex-auth-retirement'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import * as sessionState from './codex-structured-session-state'
 import type { CodexStructuredSessionTeardown } from './codex-structured-session-teardown'
 
@@ -63,6 +64,55 @@ type CodexOpenContext = {
   setPrimaryThreadId: (threadId: string) => void
   forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
   unbindReadingControl?: () => void
+}
+
+function codexSessionHeldByOther(
+  sessions: Map<string, sessionState.CodexSession>,
+  acquisitions: sessionState.CodexAcquisitionRegistry,
+  attempt: sessionState.CodexAcquisitionAttempt,
+  resumeThreadId: string | null
+): boolean {
+  if (resumeThreadId === null) {
+    return false
+  }
+  for (const s of sessions.values()) {
+    if (!s.ended && s.threadId === resumeThreadId) {
+      return true
+    }
+  }
+  return acquisitions.holdsThread?.(resumeThreadId, attempt) === true
+}
+
+function codexSessionRolloutHome(launch: sessionState.CodexStructuredLaunch): string {
+  return launch.codexHome || launch.env?.CODEX_HOME || getSystemCodexHomePath()
+}
+
+function codexSessionLineageIds(
+  threadId: string,
+  priorThreadIds: readonly string[] | undefined,
+  forkedFromThreadId: string | undefined
+): string[] | undefined {
+  const ids = [
+    ...new Set([
+      threadId,
+      ...(priorThreadIds ?? []),
+      ...(forkedFromThreadId ? [forkedFromThreadId] : [])
+    ])
+  ]
+  return ids.length > 1 ? ids : undefined
+}
+
+function codexOpenedLinkOrigin(
+  opened: { supersededThreadId?: string; forkedFromThreadId?: string },
+  resumeThreadId: string | null
+) {
+  if (opened.supersededThreadId) {
+    return { resumed: false as const, supersedesThreadId: opened.supersededThreadId }
+  }
+  if (opened.forkedFromThreadId) {
+    return { resumed: false as const, forkedFromThreadId: opened.forkedFromThreadId }
+  }
+  return { resumed: resumeThreadId !== null }
 }
 
 /** The host owns the open promise and closes the spawned child if this rejects. */
@@ -106,10 +156,14 @@ export async function openCodexStructuredSession(
     ...launch.commandEnv,
     ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
   }
+  attempt.resumeThreadId = launch.resumeThreadId
+  const heldByOtherSession = () =>
+    codexSessionHeldByOther(sessions, acquisitions, attempt, launch.resumeThreadId)
+  const rolloutHome = codexSessionRolloutHome(launch)
   const opened = await wait(
     codexBotTools.openCodexThreadFitted(
       connection,
-      { ...prepared.launch, commandEnv },
+      { ...prepared.launch, commandEnv, heldByOtherSession, rolloutHome },
       { timeoutMs: deps.requestTimeoutMs ?? null, signal: openInput.signal },
       log
     )
@@ -129,6 +183,11 @@ export async function openCodexStructuredSession(
     assertCurrent: current,
     ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {})
   })
+  const lineageThreadIds = codexSessionLineageIds(
+    threadId,
+    launch.priorThreadIds,
+    opened.forkedFromThreadId
+  )
   if (
     !keptRunning &&
     translator &&
@@ -137,6 +196,7 @@ export async function openCodexStructuredSession(
   ) {
     await waitForPromiseWithSignal(
       catchUp(input.events, threadId, {
+        ...(lineageThreadIds ? { lineageThreadIds } : {}),
         returnedTurns,
         paginate: opened.historyMode === 'paginated' || returnedTurns.length === 0,
         liveTurns: rebuilt,
@@ -297,9 +357,7 @@ export async function openCodexStructuredSession(
     link: codexProviderHandleLink({
       threadId,
       ...(suffix ? { codexRolloutSuffix: suffix } : {}),
-      ...(opened.supersededThreadId
-        ? { resumed: false, supersedesThreadId: opened.supersededThreadId }
-        : { resumed: launch.resumeThreadId !== null }),
+      ...codexOpenedLinkOrigin(opened, launch.resumeThreadId),
       fence: input.fence,
       linkId: deps.mintLinkId?.(),
       observedAt: deps.now?.() ?? Date.now()

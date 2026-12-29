@@ -1,4 +1,7 @@
-import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import {
+  activeCodexLineageThreadIds,
+  agentSessionProviderHandleChainHead
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   savedRewindKeys,
@@ -50,6 +53,7 @@ export async function rewindJournalCut(
 ): Promise<{ alreadyReplaced: boolean; cut: StructuredRewindCut | null }> {
   const alreadyReplaced = (await journal.reads.cursor()).epoch !== rewind.expectedEpoch
   const head = record && agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
+  const lineageIds = record ? activeCodexLineageThreadIds(record.providerHandleChain) : []
   const cut =
     alreadyReplaced || !record || (!head && !rewind.portable)
       ? null
@@ -57,6 +61,7 @@ export async function rewindJournalCut(
           itemId: rewind.itemId,
           provider: record.provider,
           nativeId: head?.nativeId ?? '',
+          ...(lineageIds.length > 1 ? { lineageIds } : {}),
           portable: rewind.portable
         })
   return { alreadyReplaced, cut }

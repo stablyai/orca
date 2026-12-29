@@ -163,8 +163,8 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   heldByOther = (threadId: string): boolean => this.host.router.heldByOther(threadId, this)
   unclaim = (threadId: string): void => this.host.router.unclaim(threadId, this)
 
-  abandon(threadId: string): void {
-    void this.host.abandon(threadId, this)
+  abandon(threadId: string, deleteFork = false): void {
+    void this.host.abandon(threadId, this, deleteFork)
   }
 
   notify(method: string, params?: Record<string, unknown>): void {

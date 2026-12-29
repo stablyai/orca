@@ -46,6 +46,8 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   cwd: string
   codexHome: string | null
   resumeThreadId: string | null
+  /** Codex thread IDs in the active conversation lineage before this start. */
+  priorThreadIds?: readonly string[]
   /** Replace an unsaved thread created by this session; never supersede a proven resume. */
   supersedeIfUnsaved?: boolean
   permissionPolicy?: CodexStructuredPermissionPolicy
@@ -274,6 +276,7 @@ export type CodexAcquisitionAttempt = {
   readonly freshness: CodexCliFreshnessSnapshot
   auth?: CodexSessionAuthState
   acquisitionGeneration?: string
+  resumeThreadId?: string | null
   open?: StructuredAgentSessionProviderOpen
   dispose?: () => void
   cancelled: boolean
@@ -317,6 +320,15 @@ export class CodexAcquisitionRegistry {
 
   get(sessionId: string): CodexAcquisitionAttempt | undefined {
     return this.attempts.get(sessionId)
+  }
+
+  holdsThread(threadId: string, except: CodexAcquisitionAttempt): boolean {
+    for (const attempt of this.attempts.values()) {
+      if (attempt !== except && !attempt.cancelled && attempt.resumeThreadId === threadId) {
+        return true
+      }
+    }
+    return false
   }
 
   deleteIfCurrent(sessionId: string, attempt: CodexAcquisitionAttempt): void {

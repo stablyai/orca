@@ -1,3 +1,6 @@
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { openCodexThread } from '../threads/codex-structured-thread-open'
@@ -163,5 +166,327 @@ describe('a native chat Codex start with a bot’s tools', () => {
         params: { threadId: 'thread-old', developerInstructions: 'You are Pip.' }
       }
     ])
+  })
+})
+
+describe('external active writer lock recovery via thread/fork', () => {
+  const SOURCE_ID = '01a2c274-a19c-71b3-86b0-11d290a4eced'
+  const FORK_ID = '01a2c274-bbbb-71b3-86b0-11d290a4eced'
+  const SUFFIX = `2026/12/29/rollout-2026-12-29T12-00-00-${SOURCE_ID}.jsonl`
+
+  const activeWriterError = (orcaOwnedWriter = false) =>
+    new CodexAppServerRequestError(
+      'thread/resume',
+      -32600,
+      `codex app-server thread/resume failed: thread ${SOURCE_ID} already has an active writer`,
+      `thread ${SOURCE_ID} already has an active writer`,
+      orcaOwnedWriter ? { orcaOwnedWriter: true } : undefined
+    )
+
+  async function withRollout(
+    lines: readonly string[],
+    run: (home: string, path: string) => Promise<void>
+  ) {
+    const home = await mkdtemp(join(tmpdir(), 'codex-ext-lock-'))
+    const path = join(home, 'sessions', ...SUFFIX.split('/'))
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, `${lines.join('\n')}\n`, 'utf8')
+    try {
+      await run(home, path)
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  }
+
+  it('forks an idle externally locked thread preserving model, provider and reasoning effort', async () => {
+    const settled = [
+      JSON.stringify({ type: 'event_msg', payload: { type: 'task_started', turn_id: 'turn-1' } }),
+      JSON.stringify({ type: 'event_msg', payload: { type: 'task_complete', turn_id: 'turn-1' } })
+    ]
+    await withRollout(settled, async (home, rolloutPath) => {
+      const server = codexAppServer({}, false, (method) => {
+        if (method === 'thread/resume') {
+          throw activeWriterError(false)
+        }
+        if (method === 'thread/read') {
+          return {
+            thread: {
+              id: SOURCE_ID,
+              path: rolloutPath,
+              model: 'gpt-5-custom',
+              modelProvider: 'custom',
+              reasoningEffort: 'low'
+            }
+          }
+        }
+        if (method === 'thread/turns/list') {
+          return { data: [{ id: 'turn-1', status: 'completed' }], nextCursor: null }
+        }
+        if (method === 'thread/fork') {
+          return {
+            thread: { id: FORK_ID, path: rolloutPath.replace(SOURCE_ID, FORK_ID), turns: [] },
+            model: 'gpt-5-custom',
+            reasoningEffort: 'low',
+            serviceTier: null
+          }
+        }
+        return undefined
+      })
+      const opened = await openCodexThread(
+        server.connection,
+        { cwd: '/work', resumeThreadId: SOURCE_ID, rolloutHome: home },
+        null
+      )
+      expect(opened.threadId).toBe(FORK_ID)
+      expect(opened.forkedFromThreadId).toBe(SOURCE_ID)
+      expect(server.calls.find((c) => c.method === 'thread/fork')?.params).toMatchObject({
+        threadId: SOURCE_ID,
+        model: 'gpt-5-custom',
+        modelProvider: 'custom',
+        config: { model_reasoning_effort: 'low' },
+        excludeTurns: true,
+        threadSource: 'user'
+      })
+    })
+  })
+
+  it('refuses without forking when the external writer is mid-turn (reported as interrupted by Codex)', async () => {
+    const running = [
+      JSON.stringify({ type: 'event_msg', payload: { type: 'task_started', turn_id: 'turn-2' } })
+    ]
+    await withRollout(running, async (home, rolloutPath) => {
+      const server = codexAppServer({}, false, (method) => {
+        if (method === 'thread/resume') {
+          throw activeWriterError(false)
+        }
+        if (method === 'thread/read') {
+          return { thread: { id: SOURCE_ID, path: rolloutPath } }
+        }
+        if (method === 'thread/turns/list') {
+          return { data: [{ id: 'turn-2', status: 'interrupted' }], nextCursor: null }
+        }
+        return undefined
+      })
+      await expect(
+        openCodexThread(
+          server.connection,
+          { cwd: '/work', resumeThreadId: SOURCE_ID, rolloutHome: home },
+          null
+        )
+      ).rejects.toMatchObject({ reason: 'conversationOpenElsewhere' })
+      expect(server.calls.some((c) => c.method === 'thread/fork')).toBe(false)
+    })
+  })
+
+  it('deletes only the empty fork and refuses if an external turn starts between pre-check and fork', async () => {
+    const settled = [
+      JSON.stringify({ type: 'event_msg', payload: { type: 'task_started', turn_id: 'turn-1' } }),
+      JSON.stringify({ type: 'event_msg', payload: { type: 'task_complete', turn_id: 'turn-1' } })
+    ]
+    await withRollout(settled, async (home, rolloutPath) => {
+      const server = codexAppServer({}, false, async (method) => {
+        if (method === 'thread/resume') {
+          throw activeWriterError(false)
+        }
+        if (method === 'thread/read') {
+          return { thread: { id: SOURCE_ID, path: rolloutPath } }
+        }
+        if (method === 'thread/turns/list') {
+          return { data: [{ id: 'turn-1', status: 'completed' }], nextCursor: null }
+        }
+        if (method === 'thread/fork') {
+          await appendFile(
+            rolloutPath,
+            `${JSON.stringify({ type: 'event_msg', payload: { type: 'task_started', turn_id: 'turn-2' } })}\n`
+          )
+          return { thread: { id: FORK_ID, turns: [] }, model: 'gpt', serviceTier: null }
+        }
+        return {}
+      })
+      await expect(
+        openCodexThread(
+          server.connection,
+          { cwd: '/work', resumeThreadId: SOURCE_ID, rolloutHome: home },
+          null
+        )
+      ).rejects.toMatchObject({ reason: 'conversationOpenElsewhere' })
+      expect(server.calls.filter((c) => c.method === 'thread/unsubscribe')).toMatchObject([
+        { params: { threadId: FORK_ID } }
+      ])
+      expect(server.calls.filter((c) => c.method === 'thread/delete')).toMatchObject([
+        { params: { threadId: FORK_ID } }
+      ])
+    })
+  })
+
+  it('never forks when the active writer belongs to another Orca chat', async () => {
+    const settled = [
+      JSON.stringify({ type: 'event_msg', payload: { type: 'task_complete', turn_id: 'turn-1' } })
+    ]
+    await withRollout(settled, async (home, rolloutPath) => {
+      for (const mode of ['shared', 'separate'] as const) {
+        const server = codexAppServer({}, false, (method) => {
+          if (method === 'thread/resume') {
+            throw activeWriterError(mode === 'shared')
+          }
+          if (method === 'thread/read') {
+            return { thread: { id: SOURCE_ID, path: rolloutPath } }
+          }
+          return undefined
+        })
+        await expect(
+          openCodexThread(
+            server.connection,
+            {
+              cwd: '/work',
+              resumeThreadId: SOURCE_ID,
+              rolloutHome: home,
+              heldByOtherSession: mode === 'separate'
+            },
+            null
+          )
+        ).rejects.toMatchObject({ reason: 'conversationOpenElsewhere' })
+        expect(server.calls.some((c) => c.method === 'thread/fork')).toBe(false)
+      }
+    })
+  })
+
+  it('refuses without forking on truncated rollout lines, active thread metadata, or missing turn status', async () => {
+    const truncated = [
+      JSON.stringify({ type: 'event_msg', payload: { type: 'task_complete', turn_id: 'turn-1' } }),
+      '{"type":"event_msg","payload":{"type":"task_star'
+    ]
+    await withRollout(truncated, async (home, rolloutPath) => {
+      const server = codexAppServer({}, false, (method) => {
+        if (method === 'thread/resume') {
+          throw activeWriterError(false)
+        }
+        if (method === 'thread/read') {
+          return { thread: { id: SOURCE_ID, path: rolloutPath } }
+        }
+        if (method === 'thread/turns/list') {
+          return { data: [{ id: 'turn-1', status: 'completed' }], nextCursor: null }
+        }
+        return undefined
+      })
+      await expect(
+        openCodexThread(
+          server.connection,
+          { cwd: '/work', resumeThreadId: SOURCE_ID, rolloutHome: home },
+          null
+        )
+      ).rejects.toMatchObject({ reason: 'conversationOpenElsewhere' })
+      expect(server.calls.some((c) => c.method === 'thread/fork')).toBe(false)
+    })
+
+    const settled = [
+      JSON.stringify({ type: 'event_msg', payload: { type: 'task_complete', turn_id: 'turn-1' } })
+    ]
+    await withRollout(settled, async (home, rolloutPath) => {
+      for (const variant of ['active', 'missing-status'] as const) {
+        const server = codexAppServer({}, false, (method) => {
+          if (method === 'thread/resume') {
+            throw activeWriterError(false)
+          }
+          if (method === 'thread/read') {
+            return {
+              thread: {
+                id: SOURCE_ID,
+                path: rolloutPath,
+                ...(variant === 'active' ? { status: { type: 'active' } } : {})
+              }
+            }
+          }
+          if (method === 'thread/turns/list') {
+            return {
+              data: [
+                variant === 'active' ? { id: 'turn-1', status: 'completed' } : { id: 'turn-1' }
+              ],
+              nextCursor: null
+            }
+          }
+          return undefined
+        })
+        await expect(
+          openCodexThread(
+            server.connection,
+            { cwd: '/work', resumeThreadId: SOURCE_ID, rolloutHome: home },
+            null
+          )
+        ).rejects.toMatchObject({ reason: 'conversationOpenElsewhere' })
+        expect(server.calls.some((c) => c.method === 'thread/fork')).toBe(false)
+      }
+    })
+  })
+
+  it('deletes the empty fork and refuses when source switches rollout segments or another Orca session acquires it mid-fork', async () => {
+    const settled = [
+      JSON.stringify({ type: 'event_msg', payload: { type: 'task_complete', turn_id: 'turn-1' } })
+    ]
+    const REVERTED_SUFFIX = `2026/12/29/rollout-2026-12-29T12-05-00-${SOURCE_ID}_01a2c274-cccc-71b3-86b0-11d290a4eced.jsonl`
+    await withRollout(settled, async (home, rolloutPath) => {
+      const revertedPath = join(home, 'sessions', ...REVERTED_SUFFIX.split('/'))
+      await writeFile(revertedPath, `${settled.join('\n')}\n`, 'utf8')
+      let forked = false
+      const server = codexAppServer({}, false, (method) => {
+        if (method === 'thread/resume') {
+          throw activeWriterError(false)
+        }
+        if (method === 'thread/read') {
+          return { thread: { id: SOURCE_ID, path: forked ? revertedPath : rolloutPath } }
+        }
+        if (method === 'thread/turns/list') {
+          return { data: [{ id: 'turn-1', status: 'completed' }], nextCursor: null }
+        }
+        if (method === 'thread/fork') {
+          forked = true
+          return { thread: { id: FORK_ID, turns: [] }, model: 'gpt', serviceTier: null }
+        }
+        return {}
+      })
+      await expect(
+        openCodexThread(
+          server.connection,
+          { cwd: '/work', resumeThreadId: SOURCE_ID, rolloutHome: home },
+          null
+        )
+      ).rejects.toMatchObject({ reason: 'conversationOpenElsewhere' })
+      expect(server.calls.filter((c) => c.method === 'thread/delete')).toMatchObject([
+        { params: { threadId: FORK_ID } }
+      ])
+
+      let acquiredByPeer = false
+      const peerServer = codexAppServer({}, false, (method) => {
+        if (method === 'thread/resume') {
+          throw activeWriterError(false)
+        }
+        if (method === 'thread/read') {
+          return { thread: { id: SOURCE_ID, path: rolloutPath } }
+        }
+        if (method === 'thread/turns/list') {
+          return { data: [{ id: 'turn-1', status: 'completed' }], nextCursor: null }
+        }
+        if (method === 'thread/fork') {
+          acquiredByPeer = true
+          return { thread: { id: FORK_ID, turns: [] }, model: 'gpt', serviceTier: null }
+        }
+        return {}
+      })
+      await expect(
+        openCodexThread(
+          peerServer.connection,
+          {
+            cwd: '/work',
+            resumeThreadId: SOURCE_ID,
+            rolloutHome: home,
+            heldByOtherSession: () => acquiredByPeer
+          },
+          null
+        )
+      ).rejects.toMatchObject({ reason: 'conversationOpenElsewhere' })
+      expect(peerServer.calls.filter((c) => c.method === 'thread/delete')).toMatchObject([
+        { params: { threadId: FORK_ID } }
+      ])
+    })
   })
 })

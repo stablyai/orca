@@ -1,5 +1,8 @@
 import { usableJournalHistoryOrigin } from '../../agent-session-journal/context-epochs/journal-history-origin'
-import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import {
+  activeCodexLineageThreadIds,
+  agentSessionProviderHandleChainHead
+} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'
 import type {
   AgentSessionRewindParams,
@@ -146,12 +149,14 @@ export async function rewindStructuredAgentSession(
             return rewindRefusal('invalid-target')
           }
           const head = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
+          const lineageIds = activeCodexLineageThreadIds(record.providerHandleChain)
           const cut =
             head || portable
               ? await structuredRewindCut(ctx.journal, {
                   itemId: params.itemId,
                   provider: record.provider,
                   nativeId: head?.nativeId ?? '',
+                  ...(lineageIds.length > 1 ? { lineageIds } : {}),
                   portable
                 })
               : null

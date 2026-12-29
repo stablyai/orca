@@ -46,7 +46,11 @@ export type CodexSharedLeaseHost = {
   readonly router: Pick<Router, 'heldByOther' | 'heldThreads' | 'unclaim' | 'openSettled'>
   /** A thread that opened after its chat left: nobody will use it, so the server lets it go.
    *  Resolves whether Codex confirmed it. */
-  abandon: (threadId: string, lease: CodexSharedServerLease) => Promise<boolean>
+  abandon: (
+    threadId: string,
+    lease: CodexSharedServerLease,
+    deleteFork?: boolean
+  ) => Promise<boolean>
   /** Settles once no chat leaving the server is still cleaning up this thread. */
   threadReleased: (threadId: string) => Promise<void>
   /** Bounds a thread open or turn/start so an unanswered request retires the server. */
