@@ -118,7 +118,7 @@ export async function initialSlackSetupStep(
       : { kind: 'token', reconnect: false, error: null }
   }
   const target = resume ?? teamId
-  const left = target === undefined ? null : slackOrcaStart(state, target, bot.id)
+  const left = target === undefined ? null : slackOrcaStart(state, target)
   if (left) {
     return left
   }

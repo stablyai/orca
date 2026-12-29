@@ -11,6 +11,7 @@ import { readBotSlack, refreshBotSlack, slackReturnUrl } from '@/lib/bot-slack-s
 import type { Bot } from '../../../../../shared/bot-types'
 import { CONNECT_ACCOUNT_CHANGED } from '../../../../../shared/connectors/connector-cloud-contract'
 import {
+  onePressAtATime,
   settleSlackSetup,
   slackOrcaOpened,
   type SlackOrcaStep
@@ -48,6 +49,7 @@ export function useBotSlackSetup(
   useBots()
   const hostName = useBotHostLabel(bot.hostId)
   const [step, setStep] = useState<BotSlackSetupStep>({ kind: 'checking' })
+  const [press] = useState(onePressAtATime)
   // A dismissed or replaced dialog never opens Slack when a slow answer lands.
   const mounted = useRef<SetupMount | null>(null)
   useLayoutEffect(() => {
@@ -117,11 +119,9 @@ export function useBotSlackSetup(
         open &&
         step.link !== null &&
         (await openConnectorPageByDefault('cloud', bot, step.link.authorizeUrl, { signal }))
-      // Also for a dialog closed meanwhile, so the next one waits for Slack.
-      const next = open ? slackOrcaOpened(bot.id, step, opened) : step
       await refreshBotSlack(bot)
       if (mounted.current === mount) {
-        setStep(next)
+        setStep(open ? slackOrcaOpened(step, opened) : step)
       }
     },
     [bot]
@@ -156,7 +156,6 @@ export function useBotSlackSetup(
             ? host.setUpAppForAccount({ ...args, expectedAccountId: sharedAccountId })
             : host.setUpApp(args),
         {
-          botId: bot.id,
           before,
           orca,
           current: () => mounted.current === mount,
@@ -308,9 +307,11 @@ export function useBotSlackSetup(
       return
     }
     // A link works once and Slack doesn't say how it went, so a second press gets a fresh one.
-    void (step.link && step.link.expiresAt > Date.now()
-      ? showOrca(step, mount, true)
-      : setUp(step.teamId, mount, { orca: step }))
+    void press(() =>
+      step.link && step.link.expiresAt > Date.now()
+        ? showOrca(step, mount, true)
+        : setUp(step.teamId, mount, { orca: step })
+    )
   }
 
   // A bot refresh can replace the object; only the dialog mount starts another read.
@@ -335,10 +336,10 @@ export function useBotSlackSetup(
     desktopTeamNames,
     view,
     retry: start,
-    setUp: (setupTeam: string, sharedAccountId?: string, press?: SlackSetUpOptions['press']) =>
-      setUp(setupTeam, mounted.current, { sharedAccountId, press }),
+    setUp: (setupTeam: string, sharedAccountId?: string, admin?: SlackSetUpOptions['press']) =>
+      press(() => setUp(setupTeam, mounted.current, { sharedAccountId, press: admin })),
     connectOnly: (setupTeam: string, sharedAccountId?: string) =>
-      setUp(setupTeam, mounted.current, { sharedAccountId, only: true }),
+      press(() => setUp(setupTeam, mounted.current, { sharedAccountId, only: true })),
     continueInSlack,
     handOff: (handOffTeam: string) => handOff(handOffTeam, mounted.current),
     submitToken,

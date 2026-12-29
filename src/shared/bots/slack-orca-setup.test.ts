@@ -1,8 +1,10 @@
 // Which screen a setup waiting for Orca's approval gets. "You only do this once" must never be told to
-// someone who approves Orca again, and a Cancel in Slack reaches Orca only as `adding`.
+// someone who approves Orca again, a Cancel in Slack reaches Orca only as `adding`, and a second approval
+// at the same time ends the first one's link.
 import { expect, it } from 'vitest'
 import type { ConnectorBotSlackStateResponse } from '../connector-bot-slack-contract'
 import {
+  onePressAtATime,
   settleSlackSetup,
   slackOrcaOpened,
   slackOrcaShown,
@@ -16,12 +18,13 @@ const slack = (...viaOrca: Place[]): ConnectorBotSlackStateResponse => ({
   teams: [],
   viaOrca
 })
+const waiting = slack({ teamId: 'T1', step: 'waiting' })
 
-async function asked(botId: string, before: ConnectorBotSlackStateResponse | null, unasked?: true) {
+async function asked(before: ConnectorBotSlackStateResponse | null, unasked?: true) {
   const result = await settleSlackSetup(
     'T1',
     async () => ({ ok: true, value: { state: 'allow', ...link } }),
-    { botId, before, unasked, current: () => true, onAdding: () => {} }
+    { before, unasked, current: () => true, onAdding: () => {} }
   )
   if (!result || !('step' in result) || result.step.kind !== 'orca') {
     throw new Error('expected the step for Orca’s approval')
@@ -29,56 +32,44 @@ async function asked(botId: string, before: ConnectorBotSlackStateResponse | nul
   return result.step
 }
 
-it('says "only once" only where Orca is in none of their workspaces', async () => {
-  expect((await asked('new', { state: 'not_created' })).screen).toBe('first')
+it('says "only once" only while Orca is in none of their workspaces', async () => {
+  const first = await asked({ state: 'not_created' })
+  expect(first.screen).toBe('first')
+  expect(slackOrcaShown(first, waiting)).toBe(first)
+  const elsewhere = slack({ teamId: 'T1', step: 'waiting' }, { teamId: 'T2', step: 'ready' })
+  expect(slackOrcaShown(first, elsewhere)).toEqual({ ...first, screen: 'unopened' })
   for (const before of [
     null,
+    waiting,
     slack({ teamId: 'T1', step: 'allow' }),
     slack({ teamId: 'T1', step: 'ready' }),
-    slack({ teamId: 'T1', step: 'waiting' }),
     slack({ teamId: 'T2', step: 'ready' })
   ]) {
-    expect((await asked('new', before)).screen).toBe('unopened')
+    expect((await asked(before)).screen).toBe('unopened')
   }
 })
 
-it('tells a cancelled approval from a key that ended', async () => {
+it('says once that an approval was cancelled, also when the newest state isn’t read', async () => {
   const cancelled = slack({ teamId: 'T1', step: 'adding' })
-  expect((await asked('back', cancelled, true)).screen).toBe('declined')
-  expect((await asked('back', slack({ teamId: 'T1', step: 'ready' }), true)).screen).toBe(
-    'unopened'
-  )
+  const declined = await asked(cancelled, true)
+  expect(declined.screen).toBe('declined')
+  // `adding` here would ask for another link, again and again.
+  expect(slackOrcaShown(declined, cancelled)).toBe(declined)
+  expect((await asked(slack({ teamId: 'T1', step: 'ready' }), true)).screen).toBe('unopened')
 })
 
 it('waits for Slack only once its page was opened', async () => {
-  const waiting = slack({ teamId: 'T1', step: 'waiting' })
-  const first = await asked('left', { state: 'not_created' })
-  expect(slackOrcaOpened('left', first, false)).toEqual(first)
-  expect(slackOrcaStart(waiting, 'T1', 'left')).toMatchObject({ screen: 'first', link: null })
-  const again = await asked('left', waiting)
-  expect(again.screen).toBe('first')
-  const elsewhere = slack({ teamId: 'T1', step: 'waiting' }, { teamId: 'T2', step: 'ready' })
-  expect(slackOrcaStart(elsewhere, 'T1', 'left')).toMatchObject({ screen: 'unopened' })
-  expect(slackOrcaShown(first, elsewhere)).toEqual({ ...first, screen: 'unopened' })
-  expect(slackOrcaOpened('left', again, true)).toMatchObject({ screen: 'waiting', link: null })
-  expect(slackOrcaStart(waiting, 'T1', 'left')).toMatchObject({ screen: 'waiting' })
+  const first = await asked({ state: 'not_created' })
+  expect(slackOrcaOpened(first, false)).toBe(first)
+  expect(slackOrcaOpened(first, true)).toMatchObject({ screen: 'waiting', link: null })
+  expect(slackOrcaStart(waiting, 'T1')).toMatchObject({ screen: 'unopened', link: null })
 })
 
-it('lets no late answer of an older attempt undo a newer one', async () => {
-  const waiting = slack({ teamId: 'T1', step: 'waiting' })
-  // Nothing says that Slack's page was opened, as after a restart.
-  expect(slackOrcaStart(waiting, 'T1', 'late')).toMatchObject({ screen: 'unopened' })
-  let answer = (): void => {}
-  const older = settleSlackSetup(
-    'T1',
-    () =>
-      new Promise((resolve) => {
-        answer = () => resolve({ ok: true, value: { state: 'allow', ...link } })
-      }),
-    { botId: 'late', before: { state: 'not_created' }, current: () => true, onAdding: () => {} }
-  )
-  slackOrcaOpened('late', await asked('late', waiting), true)
-  answer()
-  await older
-  expect(slackOrcaStart(waiting, 'T1', 'late')).toMatchObject({ screen: 'waiting' })
+it('starts no second approval while one is under way', async () => {
+  const press = onePressAtATime()
+  const started: string[] = []
+  const start = (name: string) => press(async () => void started.push(name))
+  await Promise.all([start('continue'), start('continue again'), start('connect only')])
+  await start('later')
+  expect(started).toEqual(['continue', 'later'])
 })

@@ -3,6 +3,7 @@
 // to Orca Cloud, not the computer, so the phone finishes it and watches the bot's state for the install.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  onePressAtATime,
   settleSlackSetup,
   slackOrcaOpened,
   slackOrcaShown,
@@ -71,6 +72,7 @@ export function usePhoneSlackSetup(props: {
 } {
   const { client, botId, slack, hostName, t } = props
   const [step, setStep] = useState<PhoneSlackSetupStep>({ kind: 'checking' })
+  const [press] = useState(onePressAtATime)
   // A page left behind never goes on when a slow answer lands.
   const alive = useRef(true)
   useEffect(() => {
@@ -90,7 +92,7 @@ export function usePhoneSlackSetup(props: {
     if (alive.current && orca.link) {
       setStep({ ...orca, busy: true })
       const opened = await openExternalLink(orca.link.authorizeUrl)
-      show(slackOrcaOpened(botId, orca, opened))
+      show(slackOrcaOpened(orca, opened))
     }
   }
 
@@ -118,7 +120,6 @@ export function usePhoneSlackSetup(props: {
             slackSetUpApp.interpret
           ),
         {
-          botId,
           before,
           orca,
           current: () => alive.current,
@@ -189,7 +190,7 @@ export function usePhoneSlackSetup(props: {
       )
       return
     }
-    const orca = props.teamId ? slackOrcaStart(view.slack, props.teamId, botId) : null
+    const orca = props.teamId ? slackOrcaStart(view.slack, props.teamId) : null
     if (orca?.kind === 'adding') {
       return void setUp(orca.teamId, { unasked: true, read: view.slack })
     }
@@ -229,7 +230,7 @@ export function usePhoneSlackSetup(props: {
           ? show({ kind: 'prepare', teamId: props.teamId, update: false })
           : chooseWorkspace()
     }
-  }, [slack, botId, props.teamId, props.inSlack, props.knownTeams, setUp])
+  }, [slack, props.teamId, props.inSlack, props.knownTeams, setUp])
 
   // Once per open: a re-read must not reset a step the owner has reached.
   const started = useRef(false)
@@ -273,11 +274,11 @@ export function usePhoneSlackSetup(props: {
       return
     }
     // A link works once and Slack doesn't say how it went, so a second press gets a fresh one.
-    if (step.link && step.link.expiresAt > Date.now()) {
-      void showOpened(step)
-    } else {
-      void setUp(step.teamId, { orca: step })
-    }
+    void press(() =>
+      step.link && step.link.expiresAt > Date.now()
+        ? showOpened(step)
+        : setUp(step.teamId, { orca: step })
+    )
   }
 
   // Watches for the install while Slack's page is open: every 3 s for 10 minutes, and on return to the app.
@@ -336,8 +337,8 @@ export function usePhoneSlackSetup(props: {
   return {
     step: shown,
     retry: () => void start(),
-    setUp: (teamId, press) => void setUp(teamId, { press }),
-    connectOnly: (teamId) => void setUp(teamId, { only: true }),
+    setUp: (teamId, admin) => void press(() => setUp(teamId, { press: admin })),
+    connectOnly: (teamId) => void press(() => setUp(teamId, { only: true })),
     continueInSlack,
     pasteToken: () => show({ kind: 'token', reconnect: false, error: null }),
     submitToken: (token) => void submitToken(token),
