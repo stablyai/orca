@@ -53,12 +53,16 @@ function recordAccountCatalogAnswer(
   const queryKey = hostQueryKey(hostId, hostModelCatalogQuery.family, { exec }, { agent })
   const held = queryClient.getQueryData<HostModelCatalogSnapshot | null>(queryKey) ?? undefined
   const next = withHostModelCatalogAnswer(held, null, catalog)
-  if ((next ?? null) === (held ?? null)) {
-    return
+  const changed = (next ?? null) !== (held ?? null)
+  if (changed) {
+    queryClient.setQueryData<HostModelCatalogSnapshot | null>(queryKey, next ?? null)
   }
-  queryClient.setQueryData<HostModelCatalogSnapshot | null>(queryKey, next ?? null)
-  // A saved-only preload sent before this live answer is older; cancelling it keeps the fresher list.
-  if (next?.account && queryClient.isFetching({ queryKey, exact: true }) > 0) {
+  // A saved-only preload sent before this live answer is older; cancel it on any definitive answer
+  // (including one that retires the catalog) or when a provisional answer populates an empty cache.
+  if (
+    (!catalog.listingInProgress || (changed && Boolean(next?.account))) &&
+    queryClient.isFetching({ queryKey, exact: true }) > 0
+  ) {
     void queryClient.cancelQueries({ queryKey, exact: true }, { silent: true })
   }
 }
@@ -223,11 +227,10 @@ export function useHostModelCatalogs(args: {
   return useMemo(
     () =>
       lists.map((list, index) => {
+        // Keep the demanded agent pending until its live demand settles so a stale cached catalog
+        // cannot drop a saved model pick before the refreshed listing arrives.
         const waitingForDemand =
-          demanding &&
-          demanded !== undefined &&
-          normalizedAgents[index] === demanded &&
-          list.catalog.origin === 'unknown'
+          demanding && demanded !== undefined && normalizedAgents[index] === demanded
         return savedOnly === undefined || waitingForDemand ? { ...list, pending: true } : list
       }),
     [demanded, demanding, lists, normalizedAgents, savedOnly]
