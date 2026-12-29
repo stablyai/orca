@@ -24803,7 +24803,7 @@
         "afterStartOnly": "This option is only available after the session starts.",
         "valueRequired": "This option requires a value.",
         "toggleValueKnown": "This option has a known value; choose On or Off instead.",
-        "unsentTerminalText": "The terminal has unsent text that this would erase. Send or clear it first.",
+        "unsentTerminalText": "The terminal has unsent text that this would erase. Send or clear it, then try again.",
         "unreadableTerminalInput": "This change could erase unsent text in the terminal. Make the change in the terminal instead."
       },
       "composerErrors": {

@@ -23857,7 +23857,7 @@
         "afterStartOnly": "Esta opción solo está disponible después de iniciar la sesión.",
         "valueRequired": "Esta opción requiere un valor.",
         "toggleValueKnown": "Esta opción tiene un valor conocido; elige «Activado» o «Desactivado».",
-        "unsentTerminalText": "El terminal tiene texto sin enviar que se borraría. Envíalo o bórralo primero.",
+        "unsentTerminalText": "El terminal tiene texto sin enviar que se borraría. Envíalo o bórralo y vuelve a intentarlo.",
         "unreadableTerminalInput": "Este cambio podría borrar texto sin enviar en el terminal. Haz el cambio en el terminal."
       },
       "composerErrors": {

@@ -26076,7 +26076,7 @@
         "afterStartOnly": "Esta opção só está disponível após o início da sessão.",
         "valueRequired": "Esta opção exige um valor.",
         "toggleValueKnown": "Esta opção tem um valor conhecido; escolha Ativado ou Desativado.",
-        "unsentTerminalText": "O terminal tem texto não enviado que seria apagado. Envie-o ou apague-o primeiro.",
+        "unsentTerminalText": "O terminal tem texto não enviado que seria apagado. Envie-o ou apague-o e tente novamente.",
         "unreadableTerminalInput": "Esta alteração pode apagar texto não enviado no terminal. Faça a alteração no terminal."
       },
       "composerErrors": {

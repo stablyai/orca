@@ -24788,8 +24788,8 @@
         "afterStartOnly": "Diese Option ist erst nach dem Start der Sitzung verfügbar.",
         "valueRequired": "Diese Option benötigt einen Wert.",
         "toggleValueKnown": "Der Wert dieser Option ist bekannt; stattdessen „Ein“ oder „Aus“ auswählen.",
-        "unsentTerminalText": "Im Terminal steht nicht gesendeter Text, der dabei gelöscht würde. Senden oder löschen Sie ihn zuerst.",
-        "unreadableTerminalInput": "Diese Änderung könnte nicht gesendeten Text im Terminal löschen. Nehmen Sie die Änderung stattdessen im Terminal vor."
+        "unsentTerminalText": "Im Terminal steht nicht gesendeter Text, der dabei gelöscht würde. Senden oder löschen Sie ihn und versuchen Sie es erneut.",
+        "unreadableTerminalInput": "Diese Änderung könnte nicht gesendeten Text im Terminal löschen. Nehmen Sie die Änderung direkt im Terminal vor."
       },
       "composerErrors": {
         "goalObjectiveMissing": "Das Ziel nach /goal beschreiben.",
