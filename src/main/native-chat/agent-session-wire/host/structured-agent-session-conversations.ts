@@ -32,6 +32,7 @@ export class StructuredAgentSessionConversations extends Map<
   StructuredAgentSessionHostSession
 > {
   private readonly observers = new Map<string, Set<{ observer: PublicationObserver }>>()
+  private readonly queueObservers = new Set<(sessionId: string) => void>()
   private readonly attachments = new Map<
     string,
     { journal: AgentSessionJournal; release: () => void }
@@ -90,6 +91,7 @@ export class StructuredAgentSessionConversations extends Map<
     }
     this.attachments.get(sessionId)?.release()
     let queued = false
+    let queueChanged = false
     let inputChanged = false
     let operational = false
     const source = {
@@ -134,13 +136,16 @@ export class StructuredAgentSessionConversations extends Map<
         }
       }
       inputChanged ||= commit.inputChanged
+      const rows = commit.publication
+      queueChanged ||= Boolean(rows?.cards.length || rows?.placements?.length || rows?.resetPrompts)
       if (queued) {
         return
       }
       queued = true
       queueMicrotask(() => {
         queued = false
-        const batch = { inputChanged, operational }
+        const batch = { inputChanged, operational, queueChanged }
+        queueChanged = false
         inputChanged = false
         operational = false
         if (!current()) {
@@ -154,6 +159,15 @@ export class StructuredAgentSessionConversations extends Map<
             sessionId,
             error
           })
+        }
+        if (batch.queueChanged) {
+          for (const observer of this.queueObservers) {
+            try {
+              observer(sessionId)
+            } catch (error) {
+              this.delivery.logger.warn('queue listener failed', { scope: 'queue', error })
+            }
+          }
         }
       })
     })
@@ -195,6 +209,11 @@ export class StructuredAgentSessionConversations extends Map<
   /** Terminal turn rows of each commit, delivered after COMMIT and before its publication callbacks. */
   observeSettledTurns: StructuredAgentSessionSettledTurnRoutes['observe'] = (...args) =>
     this.settledTurns.observe(...args)
+
+  observeQueueChanges = (listener: (sessionId: string) => void): (() => void) => {
+    this.queueObservers.add(listener)
+    return () => this.queueObservers.delete(listener)
+  }
 
   /** Saved Claude facts for one acquisition of this exact journal, kept current across replacements. */
   snapshotSource: StructuredAgentSessionSnapshotRoutes['observe'] = (...args) =>
@@ -288,6 +307,7 @@ export class StructuredAgentSessionConversations extends Map<
       return
     }
     this.ended = true
+    this.queueObservers.clear()
     for (const id of this.observers.keys()) {
       this.publish(id, 'end')
     }

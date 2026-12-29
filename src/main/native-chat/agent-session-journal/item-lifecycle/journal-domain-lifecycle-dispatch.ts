@@ -81,6 +81,7 @@ export function applyJournalDomainLifecycleDispatches(
           returnedRejection: dispatch.rejection,
           consumedAs: null,
           queuedAt: { epoch: target.epoch, sequence: attempt.submission.acceptedSequence ?? 0 },
+          enqueuedAt: savedAt,
           deliveryMode: 'queue' as const,
           unattended: !attempt.admittedPersonal,
           ...(!(

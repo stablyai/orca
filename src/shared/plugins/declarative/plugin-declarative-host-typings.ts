@@ -2,6 +2,7 @@ import {
   renderPluginEventPayloadMembers,
   renderPluginHostMethodMembers
 } from '../authoring/plugin-host-typings'
+import { PLUGIN_FRAME_EVENT_NAMES } from '../contributions/plugin-event-contribution'
 
 /** Markers around the generated region of resources/plugins/declarative/orca.d.ts. */
 export const ORCA_HOST_TYPINGS_BEGIN = '  // <generated: host methods, from plugin-host-api.ts>'
@@ -16,7 +17,7 @@ export function renderOrcaHostTypings(): string {
     '  }',
     '  /** Workspace and agent events `on(event)` delivers, with the read capability of their domain. */',
     '  export type PluginEvents = {',
-    `${renderPluginEventPayloadMembers('    ').trimEnd()}`,
+    `${renderPluginEventPayloadMembers('    ', PLUGIN_FRAME_EVENT_NAMES).trimEnd()}`,
     '  }',
     ORCA_HOST_TYPINGS_END
   ].join('\n')

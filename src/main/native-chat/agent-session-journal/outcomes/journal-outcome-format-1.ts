@@ -279,6 +279,7 @@ type StoredIn<F> = F extends 'items'
           | 'steerIntoTurnItemId'
           | 'steerWithRunningTurnOptions'
           | 'followsChatModel'
+          | 'enqueuedAt'
           | 'sentAt'
         >
       ]

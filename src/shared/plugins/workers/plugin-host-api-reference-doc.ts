@@ -77,7 +77,7 @@ export function renderPluginHostApiReference(): string {
     '| --- | --- | --- | --- | --- | --- |',
     ...specs.map(
       (spec) =>
-        `| [\`${spec.name}\`](#${spec.name.replace('.', '').toLowerCase()}) | ${capabilityCell(spec)} | ${spec.surfaces.join(', ')} | ${spec.mutation ? 'yes' : 'no'} | ${version(spec.since)}${Object.entries(
+        `| [\`${spec.name}\`](#${spec.name.replaceAll('.', '').toLowerCase()}) | ${capabilityCell(spec)} | ${spec.surfaces.join(', ')} | ${spec.mutation ? 'yes' : 'no'} | ${version(spec.since)}${Object.entries(
           spec.paramsSince ?? {}
         )
           .map(([param, minor]) => ` (\`${param}\`: ${version(minor)})`)
@@ -123,7 +123,7 @@ export function renderPluginHostApiReference(): string {
     '',
     '## Events',
     '',
-    "A worker receives the events its manifest lists in `contributes.events` through `orca.events.on(event, handler)`, which returns `{ dispose() }`. Each needs `main`, the `trusted-worker` profile and its domain's capability (`workspace:read` or `agent:read`; editor events need none). `orca plugin types` writes the payloads as `PluginEvents` in `orca/host`.",
+    "A worker receives the events its manifest lists in `contributes.events` through `orca.events.on(event, handler)`, which returns `{ dispose() }`. Each needs `main`, the `trusted-worker` profile and its domain's capability (`workspace:read`, `agent:read` or `queue:read`). Editor events need no capability. Only workers receive `chat.queue.changed`. `orca plugin types` writes the payloads as `PluginEvents` in `orca/host`.",
     '',
     '| Event | Payload | Summary |',
     '| --- | --- | --- |',

@@ -61,6 +61,8 @@ export type QueuedMessageRow = {
   /** Where the journal stood when it was queued: a Stop's pause holds only cards queued before
    *  it. Null on cards from builds before it was recorded, which read as queued before any Stop. */
   queuedAt: AgentJournalCursor | null
+  /** Unix milliseconds at enqueue, only in the domain database. Older cards lack this field. */
+  enqueuedAt?: number
   /** Clock time it was queued; absent on older cards. */
   sentAt?: number
   options?: AgentSessionExecutionOptions

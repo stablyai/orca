@@ -115,6 +115,7 @@ export function PluginAccessSection({
             <DetailRow
               key={capability.kind}
               icon={<Check />}
+              wrap={capability.kind === 'queue:read'}
               title={pluginCapabilityDescription(capability.kind, capability.description, t)}
             />
           ))}

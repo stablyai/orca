@@ -1,14 +1,16 @@
 import { PLUGIN_EVENT_PAYLOAD_SCHEMAS, PLUGIN_EVENT_SUMMARIES } from '../events/plugin-events'
 import { PLUGIN_HOOK_NAMES } from '../contributions/plugin-hook-contribution'
 import { PLUGIN_HOOK_SPECS } from '../events/plugin-hook-payloads'
-import { PLUGIN_ERROR_CODES } from '../frames/plugin-protocol'
+import { PLUGIN_ERROR_CODES, type PluginSurface } from '../frames/plugin-protocol'
 import { PLUGIN_EVENT_NAMES } from '../manifest/plugin-manifest'
 import { PLUGIN_HOST_API_MAJOR } from '../workers/plugin-host-api-major'
 import {
   PLUGIN_HOST_API,
   PLUGIN_HOST_API_MINOR,
   PLUGIN_STABLE_HOST_METHOD_NAMES,
-  pluginHostMethodsFor
+  pluginHostMethodsFor,
+  type PluginHostMethodName,
+  type PluginHostMethodSpec
 } from '../workers/plugin-host-api'
 import { zodTypeText, type SchemaTypeTextOptions } from '../workers/plugin-schema-type-text'
 
@@ -29,6 +31,24 @@ function docComment(indent: string, text: string): string {
   return `${indent}/** ${text.replaceAll('*/', '*\\/')} */\n`
 }
 
+function hostMethodForTyping(
+  name: PluginHostMethodName,
+  surface?: PluginSurface
+): PluginHostMethodSpec {
+  if (name !== 'agents.list' || surface === undefined || surface === 'worker') {
+    return PLUGIN_HOST_API[name]
+  }
+  // Frames may list agents, but only workers can request or receive queue addresses.
+  const spec = PLUGIN_HOST_API[name]
+  return {
+    ...spec,
+    params: spec.params.unwrap().omit({ includeQueueIds: true }).optional(),
+    result: spec.result.extend({
+      agents: spec.result.shape.agents.element.omit({ orcaSessionId: true }).array()
+    })
+  }
+}
+
 /**
  * Members of a `HostMethods` type literal, one per host method:
  * `{ params; result; surfaces }`, with `params` including `undefined` when it may be omitted.
@@ -38,7 +58,7 @@ function docComment(indent: string, text: string): string {
 export function renderPluginHostMethodMembers(
   indent = '',
   options: {
-    surface?: Parameters<typeof pluginHostMethodsFor>[0]
+    surface?: PluginSurface
     /** One line per method, without `surfaces`: for a module already scoped to one surface. */
     compact?: boolean
   } = {}
@@ -49,7 +69,7 @@ export function renderPluginHostMethodMembers(
       : pluginHostMethodsFor(options.surface)
   return names
     .map((name) => {
-      const spec = PLUGIN_HOST_API[name]
+      const spec = hostMethodForTyping(name, options.surface)
       const params = zodTypeText(spec.params, 'input', HOST_TYPE_TEXT)
       const optional = spec.params.safeParse(undefined).success
       const paramsText = `${params}${optional ? ' | undefined' : ''}`
@@ -80,11 +100,16 @@ export function renderPluginHostMethodMembers(
 }
 
 /** Members of a `PluginEvents` type literal: event name → payload a worker handler receives. */
-export function renderPluginEventPayloadMembers(indent = ''): string {
-  return PLUGIN_EVENT_NAMES.map((name) => {
-    const payload = zodTypeText(PLUGIN_EVENT_PAYLOAD_SCHEMAS[name], 'output', HOST_TYPE_TEXT)
-    return `${docComment(indent, PLUGIN_EVENT_SUMMARIES[name])}${indent}${JSON.stringify(name)}: ${payload}\n`
-  }).join('')
+export function renderPluginEventPayloadMembers(
+  indent = '',
+  names: readonly (typeof PLUGIN_EVENT_NAMES)[number][] = PLUGIN_EVENT_NAMES
+): string {
+  return names
+    .map((name) => {
+      const payload = zodTypeText(PLUGIN_EVENT_PAYLOAD_SCHEMAS[name], 'output', HOST_TYPE_TEXT)
+      return `${docComment(indent, PLUGIN_EVENT_SUMMARIES[name])}${indent}${JSON.stringify(name)}: ${payload}\n`
+    })
+    .join('')
 }
 
 /** Members of a `PluginHooks` type literal: hook name → the event a handler gets and what it
@@ -105,6 +130,8 @@ export function renderPluginHostTypings(): string {
 // Host API ${version(PLUGIN_HOST_API_MINOR)} types shared by frames (\`window.orca\`) and workers (\`activate(orca)\`).
 
 declare module 'orca/host' {
+  import type { HostMethods as PanelHostMethods } from 'orca'
+
   // Why from 'orca': authors declare \`PluginRequests\` and \`PluginPanelEvents\` there once, and
   // workers, frames and components panels all read the same contract.
   export type {
@@ -143,14 +170,17 @@ ${renderPluginHostMethodMembers('    ')}  }
   export type HostMethodFor<S extends HostSurface> = {
     [M in HostMethodName]: S extends HostMethods[M]['surfaces'] ? M : never
   }[HostMethodName]
-  export type HostParams<M extends HostMethodName> = HostMethods[M]['params']
-  export type HostResult<M extends HostMethodName> = HostMethods[M]['result']
-  export type HostCallArgs<M extends HostMethodName> = undefined extends HostParams<M>
-    ? [params?: HostParams<M>, options?: HostCallOptions]
-    : [params: HostParams<M>, options?: HostCallOptions]
+  type SurfaceMethod<M extends HostMethodName, S extends HostSurface> = S extends 'worker'
+    ? HostMethods[M]
+    : M extends keyof PanelHostMethods ? PanelHostMethods[M] : HostMethods[M]
+  export type HostParams<M extends HostMethodName, S extends HostSurface = 'worker'> = SurfaceMethod<M, S>['params']
+  export type HostResult<M extends HostMethodName, S extends HostSurface = 'worker'> = SurfaceMethod<M, S>['result']
+  export type HostCallArgs<M extends HostMethodName, S extends HostSurface = 'worker'> = undefined extends HostParams<M, S>
+    ? [params?: HostParams<M, S>, options?: HostCallOptions]
+    : [params: HostParams<M, S>, options?: HostCallOptions]
   export type HostApi<S extends HostSurface> = {
     /** Rejects with a {@link HostCallError}. */
-    call<M extends HostMethodFor<S>>(method: M, ...args: HostCallArgs<M>): Promise<HostResult<M>>
+    call<M extends HostMethodFor<S>>(method: M, ...args: HostCallArgs<M, S>): Promise<HostResult<M, S>>
     /** Synchronous: whether this Orca offers \`method\` on this surface. */
     has(method: string): boolean
   }

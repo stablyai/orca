@@ -138,6 +138,7 @@ export function applyJournalDomainQueueCommand(
         returnedRejection: null,
         consumedAs: null,
         queuedAt: cursor,
+        enqueuedAt: savedAt,
         sentAt: savedAt,
         ...(options ? { options } : {}),
         ...(options && input.optionsAgent ? { optionsAgent: input.optionsAgent } : {}),

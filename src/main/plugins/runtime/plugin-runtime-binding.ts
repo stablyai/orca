@@ -17,6 +17,11 @@ import { installPluginResidentWorkerWarmer } from '../workers/worker-admission/p
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { CrewActivityPart } from '../../runtime/orchestration/crew/crew-activity-part'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
+import {
+  pluginQueueIdForAgent,
+  readPluginChatQueue,
+  watchPluginChatQueues
+} from './plugin-chat-queue'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { AgentWorkersPart } from '../../runtime/orchestration/workers/agent-workers-part'
@@ -145,7 +150,10 @@ export function bindPluginRuntime(
     statuses,
     pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
   )
+  delegate.listChatQueue = (id) => readPluginChatQueue(runtime, id)
+  delegate.queueIdForAgent = (row) => pluginQueueIdForAgent(runtime, row)
   service.setRuntimeDelegate(delegate)
+  registerCleanup?.(watchPluginChatQueues(runtime, service))
   installPluginHookRunner(service, runtime.parts.records)
   const stopOpenedTerminalPruning = installPluginOpenedTerminalPruning(service)
   registerCleanup?.(stopOpenedTerminalPruning)
