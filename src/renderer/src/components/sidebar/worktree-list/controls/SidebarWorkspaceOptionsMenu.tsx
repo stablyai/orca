@@ -4,8 +4,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectWorkspaceListAutoHidden } from '@/lib/workspace/sidebar-visibility/workspace-list-auto-hide'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
+import { finishLauncherIntro, useLauncherIntro } from '../../unified-intro/launcher-intro'
 import { SidebarOptionsPopover } from './SidebarOptionsPopover'
 import { useWorkspaceOptionsFilterBadge } from './use-workspace-options-filter-badge'
 import { WorkspaceOptionsMenuItems } from './workspace-options-menu-items'
@@ -16,6 +18,14 @@ const LazyWorktreeCardsKeptHintContent = lazy(
       default: module.WorktreeCardsKeptHintContent
     })),
   { reloadKey: 'worktree-cards-kept-hint-content' }
+)
+
+const LazyThreadsViewHint = lazy(
+  () =>
+    import('../../unified-intro/ThreadsViewHint').then((module) => ({
+      default: module.ThreadsViewHint
+    })),
+  { reloadKey: 'threads-view-hint' }
 )
 
 const dismissKeptHint = (): void => useAppStore.getState().setWorktreeCardsIntroKeptHintOpen(false)
@@ -41,6 +51,18 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
   const activeFilterCount = badge.activeFilterCount - (threadListOnly ? workspaceFilterCount : 0)
   const hasAnyFilter = activeFilterCount > 0
   const keptHintOpen = useAppStoreKey('worktreeCardsIntroKeptHintOpen')
+  const introducing = useLauncherIntro((state) => state.open)
+  const unified = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalUnifiedSidebar === true
+  )
+  // An open hint would keep an auto-hidden list out.
+  const listAutoHidden = useAppStoreFields(
+    ['settings', 'sidebarOpen'],
+    selectWorkspaceListAutoHidden
+  )
+  const threadsHintOpen =
+    introducing && unified && !threadListOnly && !keptHintOpen && !listAutoHidden
 
   const workspaceOptions = t(
     'auto.components.sidebar.SidebarWorkspaceOptionsMenu.9919ae1082',
@@ -83,13 +105,14 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
       preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
       onMenuOpenChange={onMenuOpenChange}
       hint={{
-        open: keptHintOpen,
-        onDismiss: dismissKeptHint,
-        content: keptHintOpen ? (
+        open: keptHintOpen || threadsHintOpen,
+        onDismiss: threadsHintOpen ? finishLauncherIntro : dismissKeptHint,
+        content: (
           <Suspense fallback={null}>
-            <LazyWorktreeCardsKeptHintContent />
+            {keptHintOpen ? <LazyWorktreeCardsKeptHintContent /> : null}
+            {threadsHintOpen ? <LazyThreadsViewHint /> : null}
           </Suspense>
-        ) : null
+        )
       }}
     >
       <WorkspaceOptionsMenuItems

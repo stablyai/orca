@@ -78,13 +78,13 @@ export default function CsvViewer({
   const result = useMemo(() => {
     try {
       return {
-        parsed: parseCsvTextDocument(content, delimiter),
+        parsed: parseCsvTextDocument(content, delimiter, filePath),
         error: null
       }
     } catch (error) {
       return { parsed: null, error }
     }
-  }, [content, delimiter])
+  }, [content, delimiter, filePath])
   const [filter, setFilter] = useState(() => csvViewStateCache.get(viewStateKey)?.filter ?? '')
   const [sort, setSort] = useState<CsvInspectionSort | null>(
     () => csvViewStateCache.get(viewStateKey)?.sort ?? null

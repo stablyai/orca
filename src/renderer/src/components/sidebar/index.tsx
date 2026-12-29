@@ -31,7 +31,7 @@ import { AgentDashboardSidebarHost, MainSidebarBotsSection } from './sidebar-laz
 import { LoadingMarker, SidebarLoadingBoundary } from './SidebarLoadingStatus'
 import { SidebarActivityBody, ThreadsSection } from './sidebar-activity-body'
 import { ThreadRowsVisible } from './threads/unified/unified-threads-store'
-import { ThreadListSection, UnifiedThreads, showsThreadListOnly } from './threads/unified/sections'
+import { ThreadListSection, showsThreadListOnly } from './threads/unified/sections'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
 import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
 import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/StalledTerminalDaemonBanner'
@@ -268,7 +268,6 @@ function Sidebar({
 
   return (
     <TooltipProvider>
-      {unified ? <UnifiedThreads visible={projectsVisible} onOpen={closeWorkspaceBoard} /> : null}
       {/* Why: the handle lives outside the clipped sidebar so its outer half isn't cut off. */}
       <div className="relative flex min-h-0 flex-shrink-0 scrollbar-sleek-parent">
         <div

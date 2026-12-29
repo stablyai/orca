@@ -3,6 +3,7 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useOrcaWindowForegroundFocused } from '@/attention/use-orca-window-foreground-focused'
 import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
+import { useUnifiedIntroShowing } from '../unified-intro/launcher-intro'
 
 export const WORKSPACE_BOARD_MOVED_HINT_STORAGE_KEY = 'orca.workspaceBoardMovedHintSeen.v1'
 export const WORKSPACE_BOARD_MOVED_HINT_DURATION_MS = 12000
@@ -34,7 +35,7 @@ function writeHintSeen(): void {
 
 export type WorkspaceBoardMovedHint = {
   showing: boolean
-  /** False while the workspace list and its board button auto-hide or a rail page (e.g. Tasks) hides them. */
+  /** False while the workspace list and its board button auto-hide, a rail page (e.g. Tasks) hides them, or another intro is up. */
   listVisible: boolean
   /** Showing or still fading out: the board's own hover label must stay unmounted. */
   labelSuppressed: boolean
@@ -52,7 +53,9 @@ export function useWorkspaceBoardMovedHint(): WorkspaceBoardMovedHint {
   const persistedUIReady = useAppStoreKey('persistedUIReady')
   const boardUsedBeforeLaunch = useAppStoreKey('workspaceBoardUsedBeforeLaunch')
   const windowFocused = useOrcaWindowForegroundFocused(phase === 'idle')
-  const listVisible = useAppStore(selectWorkspaceListOpen)
+  const introShowing = useUnifiedIntroShowing()
+  // The Unified sidebar intro goes first; two one-time bubbles at once read as one.
+  const listVisible = useAppStore(selectWorkspaceListOpen) && !introShowing
 
   React.useEffect(() => {
     phaseRef.current = phase
