@@ -184,14 +184,14 @@ async function launchDesktopMode(
   // Restore filters and secondary openers were registered before launch; drop claims for any window that did not open.
   void appWindowList
     .restoreSecondaryWindowsAfterPrimary(win, {
-      prepareRestore: () => state.core.runtime?.windowOwnership.claimsReady,
+      prepareRestore: () => state.core.runtime?.parts.window.windowOwnership.claimsReady,
       onComplete: async () => {
-        await state.core.runtime?.windowOwnership.finishRestore()
+        await state.core.runtime?.parts.window.windowOwnership.finishRestore()
       }
     })
     .catch((error) => {
       console.warn('[window-list] Secondary window restore failed:', error)
-      void state.core.runtime?.windowOwnership.finishRestore()
+      void state.core.runtime?.parts.window.windowOwnership.finishRestore()
     })
   chatJournalHostServing()
   if (!runtimeRpcStartResult.ok) {
@@ -272,7 +272,7 @@ export async function initializeMainProcessRuntimeLaunch(
     installProcessWindowOwnershipAdapter(runtime)
     // Subscribe synchronously and start the async read off the primary window's critical path.
     beginSavedWindowRestore(
-      runtime,
+      runtime.parts.window.windowOwnership,
       state.activeOrcaProfile.profileDirectory,
       app.getPath('userData')
     )

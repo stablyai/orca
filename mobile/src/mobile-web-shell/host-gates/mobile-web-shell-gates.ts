@@ -33,7 +33,11 @@ export type MobileWebShellGateVerdict =
   | { readonly kind: 'wall'; readonly verdict: MobileWebShellBlockedVerdict }
   | { readonly kind: 'open' }
 
-export function gateVerdict(gates: MobileWebShellGates): MobileWebShellGateVerdict {
+/** `page` is the one being opened or shown, when there is one. */
+export function gateVerdict(
+  gates: MobileWebShellGates,
+  page: Pick<MobileWebBundleCompatManifest, 'heldByApp'> | null = null
+): MobileWebShellGateVerdict {
   if (gates.reachability === 'connecting') {
     return { kind: 'dialling' }
   }
@@ -46,6 +50,9 @@ export function gateVerdict(gates: MobileWebShellGates): MobileWebShellGateVerdi
   // Empty capabilities after unreadable status do not prove missing bundle support; return a recoverable failure that readable status can reopen.
   if (!gates.statusReadable) {
     return { kind: 'status-unreadable' }
+  }
+  if (page?.heldByApp === true) {
+    return { kind: 'open' }
   }
   const verdict = evaluateMobileWebBundleCompat({
     hostCapabilities: gates.hostCapabilities,
@@ -103,7 +110,7 @@ export function documentMayTalk(
   compat: MobileWebBundleCompatManifest,
   gates: MobileWebShellGates
 ): boolean {
-  const verdict = gateVerdict(gates)
+  const verdict = gateVerdict(gates, compat)
   return verdict.kind === 'open' && cachedGenerationWall(verdict, gates, compat) === null
 }
 

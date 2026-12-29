@@ -1,13 +1,12 @@
 import { registerMarkdownLookbehindTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
 import { guardMarkdownDirectiveTokenizer } from '../../markdown/source-scanning/markdown-directive-tokenizer'
-import { decodeHtmlEntities, type AnyExtension, type Editor } from '@tiptap/core'
+import type { AnyExtension, Editor } from '@tiptap/core'
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
 import { translate } from '@/i18n/i18n'
 import {
   detailsBodyHtmlToMarkdown,
-  escapeDetailsHtml,
   extractDetailsSummaryHtml,
   isEditableDetailsHtmlBlock,
   matchDetailsHtmlBlock,
@@ -17,6 +16,7 @@ import {
   type DetailsHtmlToken,
   type ToggleHeadingVariant
 } from './details-markdown-html'
+import { readDetailsSummary, renderDetailsSummary, summarySource } from './details-summary-markdown'
 import { createOrcaDetailsNodeView } from './rich-markdown-details-node-view'
 import { encodeEdgeSpaces } from '../schema/rich-markdown-prose-entities'
 
@@ -256,17 +256,18 @@ const OrcaDetails = Details.extend({
         return undefined
       }
 
-      const summary = decodeHtmlEntities(summaryHtml.content.trim())
       const body = detailsBlock.inner.slice(summaryHtml.rawLength)
 
-      return {
+      const details: DetailsHtmlToken = {
         type: 'details',
         raw: detailsBlock.raw,
         block: true,
         attributes: parseDetailsAttributes(detailsBlock.openingAttributes),
-        summaryTokens: lexer.inlineTokens(summary),
+        summaryHtml: summaryHtml.content,
+        summaryTokens: readDetailsSummary(summaryHtml.content, (text) => lexer.inlineTokens(text)),
         bodyTokens: lexer.blockTokens(detailsBodyHtmlToMarkdown(body))
-      } as DetailsHtmlToken
+      }
+      return details
     }
   },
   parseMarkdown: (token, helpers) => {
@@ -275,10 +276,11 @@ const OrcaDetails = Details.extend({
       return []
     }
 
+    const title = helpers.parseInline(detailsToken.summaryTokens ?? [])
     const summary = helpers.createNode(
       'detailsSummary',
-      {},
-      helpers.parseInline(detailsToken.summaryTokens ?? [])
+      { sourceKey: summarySource(detailsToken.summaryHtml, title) },
+      title
     )
     const body = helpers.parseChildren(detailsToken.bodyTokens ?? [])
     const content = helpers.createNode(
@@ -292,9 +294,7 @@ const OrcaDetails = Details.extend({
   renderMarkdown: (node, helpers) => {
     const summary = node.content?.find((child) => child.type === 'detailsSummary')
     const content = node.content?.find((child) => child.type === 'detailsContent')
-    const summaryText = encodeEdgeSpaces(
-      escapeDetailsHtml(decodeHtmlEntities(helpers.renderChildren(summary?.content ?? [], '')))
-    )
+    const summaryText = renderDetailsSummary(summary, helpers)
     const body = encodeEdgeSpaces(helpers.renderChildren(content?.content ?? [], '\n\n')).trim()
 
     return `${renderDetailsOpeningTag(node.attrs)}\n<summary>${summaryText}</summary>\n\n${body}\n\n</details>`
@@ -302,6 +302,9 @@ const OrcaDetails = Details.extend({
 })
 
 const OrcaDetailsSummary = DetailsSummary.extend({
+  addAttributes: () => ({
+    sourceKey: { default: {}, rendered: false, parseHTML: () => null }
+  }),
   markdownTokenizer: guardMarkdownDirectiveTokenizer(
     DetailsSummary.config.markdownTokenizer,
     'detailsSummary'

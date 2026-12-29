@@ -52,7 +52,9 @@ function decodeHtmlEntity(entity: string, strict: boolean): string {
   if (body[0] !== '#') {
     return (
       NAMED_HTML_ENTITIES.get(body) ??
-      (strict ? MARKDOWN_NAMES.get(body) : NAMED_HTML_ENTITIES.get(body.toLowerCase())) ??
+      (strict
+        ? MARKDOWN_NAMES.get(body)
+        : (NAMED_HTML_ENTITIES.get(body.toLowerCase()) ?? MARKDOWN_NAMES.get(body))) ??
       entity
     )
   }
@@ -81,9 +83,11 @@ function decodeHtmlEntity(entity: string, strict: boolean): string {
     : String.fromCodePoint(c)
 }
 
-/** Decodes numeric references and the common named entities; any other entity stays literal. */
+/** Decodes numeric references and HTML 4 names; any other entity stays literal. */
 export function decodeHtmlEntities(text: string): string {
   return text.includes('&')
-    ? text.replace(/&(?:#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity) => decodeHtmlEntity(entity, false))
+    ? text.replace(/&(?:#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (entity) =>
+        decodeHtmlEntity(entity, false)
+      )
     : text
 }

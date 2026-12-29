@@ -89,10 +89,29 @@ export type AgentStatusEntry = {
   structuredHostOwned?: true
   /** State entry time stays fixed while tool/prompt pings advance updatedAt. */
   stateStartedAt: number
+  /** See AgentStatusPayload. */
+  attentionTurnAt?: number
   /** `updatedAt` of the write that switched into `state`; see AgentStateHistoryEntry.observedAt. */
   stateObservedAt?: number
   /** Host-stamped lead turn opening; older hosts/writers without turn clocks fall back to stateStartedAt. */
   turnStartedAt?: number
+  /** When a person last sent a message, which may join a running turn. Zero means no personal sends. */
+  personSentAt?: number
+  /** Paired clients receive only the digest of an unstamped interaction key. */
+  promptInteractionDigest?: string
+  /** A tool update can omit the working turn's prompt without starting another turn. */
+  workingPromptDigest?: string
+  /** The host can see a submission while the client still owns the displayed terminal state. */
+  mirroredSubmission?: {
+    sentAt?: number
+    promptId?: string
+    promptAt?: number
+    promptInteractionId?: string
+  }
+  /** Outstanding structured chat questions and approvals, including async questions. */
+  pendingPromptIds?: readonly string[]
+  /** The interrupted turn's key or the host's fault timestamp, even while a question is pending. */
+  turnFaultId?: string | number
   /** The host's turn-end stamp; see `AgentStatusIpcPayload.turnEndedAt`. */
   turnEndedAt?: number
   /** How the host identified that end; see `TurnEndDisposition`. */
@@ -205,6 +224,9 @@ export type AgentStatusPayload = {
    *  `stateStartedAt` stays pinned for that whole working run, so this is the per-turn identity.
    *  Present on the gated `working` row and that turn's later all-clear `done`. Event-only — not stored on AgentStatusEntry. */
   turnCompletedAt?: number
+  /** On a `done` where only a bot's quiet turns followed the shown reply: that reply's turn end, which unread is
+   *  judged by through `agentAttentionTurnAt`. Absent otherwise, and from older hosts. */
+  attentionTurnAt?: number
   /** Live in-process children of the reporting session. See AgentStatusEntry. */
   subagents?: AgentSubagentSnapshot[]
   /** While the lead's turn is over and only its background shells keep the row `working`: what they run. */
@@ -250,6 +272,7 @@ export function pickParsedAgentStatusPayload(
     ...(row.sessionBoundary !== undefined ? { sessionBoundary: row.sessionBoundary } : {}),
     ...(row.hasEarlierTurns ? { hasEarlierTurns: row.hasEarlierTurns } : {}),
     ...(row.turnCompletedAt !== undefined ? { turnCompletedAt: row.turnCompletedAt } : {}),
+    ...(row.attentionTurnAt !== undefined ? { attentionTurnAt: row.attentionTurnAt } : {}),
     ...(row.subagents !== undefined ? { subagents: row.subagents } : {}),
     ...(row.backgroundCommands !== undefined ? { backgroundCommands: row.backgroundCommands } : {}),
     ...(row.mainAgent !== undefined ? { mainAgent: row.mainAgent } : {}),
@@ -392,6 +415,12 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
       ? { hasEarlierTurns: true as const }
       : {}),
     turnCompletedAt: normalizeTurnCompletedAtField(obj.turnCompletedAt, state),
+    ...(state === 'done' &&
+    typeof obj.attentionTurnAt === 'number' &&
+    Number.isFinite(obj.attentionTurnAt) &&
+    obj.attentionTurnAt > 0
+      ? { attentionTurnAt: obj.attentionTurnAt }
+      : {}),
     subagents: normalizeAgentSubagentsField(obj.subagents),
     backgroundCommands: normalizeBackgroundCommandsField(obj.backgroundCommands, state),
     mainAgent: normalizeMainAgentStatusField(obj.mainAgent),
