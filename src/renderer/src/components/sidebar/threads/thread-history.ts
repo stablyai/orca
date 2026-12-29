@@ -271,12 +271,12 @@ export function useThreadHistory(
     }
     return undefined
   }
-  async function undoDone(choice: SavedThread, before: SavedThread) {
+  async function undoDone(choice: SavedThread, before: SavedThread, undoneAt: number) {
     const row = currentChoice(choice, before)
     if (!row) {
       return
     }
-    if (before.snoozedUntil !== undefined && before.snoozedUntil > Date.now()) {
+    if (before.snoozedUntil !== undefined && before.snoozedUntil > undoneAt) {
       const restored = snoozeChoice(row, snoozeAfterMessage(before, row))
       return choose(row, restored, undefined, !opened.records.has(row.boundPane ?? row.pane))
     }

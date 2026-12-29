@@ -126,7 +126,7 @@ function threadCommands(profile: Owner['profile'], t: Translate) {
     }
     const intent = reopen && watchReopen()
     try {
-      const restored = await owner.history.undoDone(choice, before)
+      const restored = await owner.history.undoDone(choice, before, Date.now())
       const live = current()
       if (
         restored &&
