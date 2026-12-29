@@ -184,7 +184,10 @@ function assertCoreStartupIsolated(
       )
     }
     for (const dep of collectChunkClosure(root, byFileName, false)) {
-      if (/^packed-backend-lazy-(misc|workspace|remote|vault-usage|wsl-ipc)$/.test(dep.name)) {
+      if (
+        dep.name === 'packed-workers-pdf' ||
+        /^packed-backend-lazy-(misc|workspace|remote|vault-usage|wsl-ipc)$/.test(dep.name)
+      ) {
         throw new Error(
           `[main-chunk-budget-guard] Core startup statically imports ${describeImport(root, dep, byFileName, getModuleInfo)} before first use. ${CORE_STARTUP_HINT}`
         )
