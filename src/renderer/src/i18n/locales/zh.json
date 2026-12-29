@@ -6388,7 +6388,7 @@
             "splitTerminal": "拆分终端"
           },
           "TerminalTabLeadingIcon": {
-            "7ab2964bea": "未读的智能体完成通知"
+            "7ab2964bea": "未读的智能体完成"
           },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "主机不可用",
@@ -8262,7 +8262,7 @@
           "5bfd5c8779": "关闭安装脚本",
           "ignoresSharedSetup": "此仓库会忽略共享的 <yaml>orca.yaml</yaml> 设置脚本。请添加本地命令，或在“设置”中更改来源",
           "reviewSetupScript": "查看设置脚本",
-          "7275f674cc": "已检测的设置脚本",
+          "7275f674cc": "已检测的设置",
           "detectedFromSource": "从 <file>{{source}}</file> 中检测到",
           "foundSetupScriptIn": "在 <file>{{source}}</file> 中发现了设置脚本"
         },
@@ -26406,10 +26406,10 @@
       "openExternally": "在外部打开",
       "proceedUnsafe": "仍然继续(不安全)",
       "connecting": "正在连接…",
-      "certificateChallengeExpired": "此证书审批已过期。请重新加载页面，发起新的审批请求。",
-      "certificateChallengeChanged": "证书请求已更改。请重新加载页面并查看新的警告。",
-      "certificateChallengeUnavailable": "此证书请求已不可用。请重新加载页面以发起新的证书请求。",
-      "certificateProceedFailed": "Orca 无法批准此证书请求。请重新加载页面，然后再试。",
+      "certificateChallengeExpired": "此证书审批已过期，请重试该页面以请求新的审批",
+      "certificateChallengeChanged": "证书请求已更改，请重试该页面并查看新的警告",
+      "certificateChallengeUnavailable": "此证书请求已不可用，请重试该页面以重新请求",
+      "certificateProceedFailed": "Orca 无法批准此证书请求，请重试该页面后再试",
       "sshRoutedHint": "此页面通过工作区的 SSH 主机浏览——该主机可能已断开连接或无法访问此网站",
       "recheckSshRoute": "运行连接检查",
       "notRunningTitle": "{{host}} 上还没有运行任何服务",
@@ -26950,7 +26950,7 @@
       "toast": {
         "refreshed_other": "已从 {{source}} 刷新 {{count}} 个网站",
         "keptChanged_other": "保留了 {{count}} 个在 Orca 中已更改的网站：{{sites}}",
-        "moreSites": "{{sites}} 及另外 {{count}} 个网站",
+        "moreSites": "{{sites}} 等另外 {{count}} 个",
         "refreshTheseToo": "一并刷新",
         "upToDate": "已是最新",
         "sourceMissingTitle": "未找到 {{source}}",
