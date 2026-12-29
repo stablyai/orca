@@ -8,6 +8,7 @@ import {
 import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-setup-projection'
 import { normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import type { Repo } from '#shared/repository/repo-types'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 import { withoutWin32Namespace } from '../../../../filesystem/win32-namespaced-project-path'
 import { cloneUrlFromForgePage } from '../../../../git/repositories/cloning/repo-clone-path'
 import { findGitRepoRootOfTypedFolder } from '../../../../git/repositories/discovery/enclosing-git-repo'
@@ -65,10 +66,12 @@ async function newProjectPlaces(
 ): Promise<StartPlace[]> {
   const store = runtime.parts.host.requireStore()
   const { folder, saved } = await admitProjectFolder(store, withoutWin32Namespace(path))
+  const source = cloneUrl === undefined ? null : cloneSourceFolder(cloneUrl.trim())
+  const read = source === null ? [] : [{ path: source, wslDistro: undefined }]
   if (saved) {
-    return []
+    return read
   }
-  const opened = { path: folder, wslDistro: undefined }
+  const opened = [...read, { path: folder, wslDistro: undefined }]
   const isKnown = (known: string): boolean =>
     store
       .getRepos()
@@ -77,13 +80,13 @@ async function newProjectPlaces(
       )
   const clone = cloneUrl !== undefined
   // Neither gets a worktree folder. A blocked folder must not be read below.
-  if (kind === 'folder' || (!clone && isKnown(folder)) || (await blockedWslDistroForPath(folder))) {
-    return [opened]
+  if (kind === 'folder' || (!clone && isKnown(folder)) || (await anyBlocked(opened))) {
+    return opened
   }
   // A folder inside a repository adds the repository.
   const root = clone ? folder : ((await findGitRepoRootOfTypedFolder(folder)) ?? folder)
   if (!clone && isKnown(root)) {
-    return [opened]
+    return opened
   }
   // It is saved under its own remote's project first, then linked to the named one.
   const own = clone
@@ -92,7 +95,29 @@ async function newProjectPlaces(
   const joins = [await own, ...(projectId ? [projectId] : [])]
   const links = clone ? [] : await worktreeLinks(root)
   const roots = await Promise.all(joins.map((id) => worktreeFolderPlace(store, root, id, links)))
-  return [opened, ...roots]
+  return [...opened, ...roots]
+}
+
+async function anyBlocked(places: StartPlace[]): Promise<boolean> {
+  for (const { path } of places) {
+    if (await blockedWslDistroForPath(path)) {
+      return true
+    }
+  }
+  return false
+}
+
+/** The folder Git for Windows opens for a clone from a path or a `file://` address; null for a server. */
+function cloneSourceFolder(url: string): string | null {
+  const address = /^file:\/\/(.*)$/i.exec(url)?.[1]
+  if (address === undefined) {
+    return /^(?:[A-Za-z]:|[\\/]{2})/.test(url) ? url : null
+  }
+  const path = decodeURIComponentOrOriginal(address)
+  if (/^\/?[A-Za-z]:/.test(path)) {
+    return path.replace(/^\//, '')
+  }
+  return /^[\\/]/.test(path) ? path : `//${path}`
 }
 
 /** A folder joins the project that already has its remote, and that project's runtime. */

@@ -343,6 +343,16 @@ it.each([
       ]
     }
   },
+  ...[
+    { distro: 'source-share', url: '\\\\wsl.localhost\\source-share\\home\\dev\\app' },
+    { distro: 'source-slashes', url: '//wsl$/source-slashes/home/dev/app' },
+    { distro: 'source-file', url: 'file://wsl.localhost/source-file/home/dev/app' },
+    { distro: 'source-file-4', url: 'file:////wsl.localhost/source%2Dfile-4/home/dev/app' }
+  ].map(({ distro, url }) => ({
+    method: 'projectHostSetup.clone',
+    distro,
+    params: { projectId: 'p', hostId: 'local', url, destination: 'C:\\code' }
+  })),
   { method: 'worktree.rm', distro: 'remove-worktree', params: {} },
   {
     method: 'folderWorkspace.delete',
