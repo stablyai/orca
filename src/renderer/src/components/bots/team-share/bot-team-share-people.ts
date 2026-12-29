@@ -1,6 +1,7 @@
 // What the Share dialog draws: the Orca people the agent is shared with, and what the Add field found.
 // Slack and GitHub people are Who can ask's, not the Share dialog's.
 import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
+import type { useTranslate } from '@/i18n/use-translate'
 import {
   BotShareEmailSchema,
   normalizeShareEmail,
@@ -23,6 +24,8 @@ export type TeamSharePerson =
       kind: 'invite'
       key: string
       email: string
+      /** The invite email went out; else only Resend sends it. */
+      emailed: boolean
     }
 
 /** What the Add field offers: an invite for a typed email; the host links it to their Orca account. */
@@ -36,6 +39,19 @@ export type TeamShareOwner = {
 /** Asked and not in yet, or declined: nothing to take back, so removing them needs no confirm. */
 export function teamSharePersonWaiting(person: TeamSharePerson): boolean {
   return person.kind === 'invite' || (person.answer ?? 'accepted') !== 'accepted'
+}
+
+/** Where someone not in yet stands, the same on every list of people. */
+export function teamShareWaitingStatus(
+  person: TeamSharePerson,
+  t: ReturnType<typeof useTranslate>
+): string {
+  if (person.kind === 'account' && person.answer === 'declined') {
+    return t('bots.teamShare.declined', 'Declined')
+  }
+  return person.kind === 'invite' && !person.emailed
+    ? t('bots.teamShare.emailNotSent', 'Email not sent')
+    : t('bots.teamShare.invited', 'Invited')
 }
 
 export function teamSharePersonName(person: TeamSharePerson): string {
@@ -58,7 +74,12 @@ export function teamSharePeople(shares: readonly BotShare[] | undefined): TeamSh
                 ? 'accepted'
                 : 'pending'
         }
-      : { kind: 'invite', key: share.shareId, email: share.email }
+      : {
+          kind: 'invite',
+          key: share.shareId,
+          email: share.email,
+          emailed: share.emailedAt !== undefined
+        }
   )
 }
 

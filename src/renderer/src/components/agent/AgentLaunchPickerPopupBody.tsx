@@ -25,6 +25,8 @@ export type AgentLaunchPickerPopupBodyProps = {
   browseOnTab: DropdownProps['browseOnTab']
   variant: DropdownProps['variant']
   modelPicker?: boolean
+  /** The host has yet to say which agents it has. */
+  loading?: boolean
   initialQuery: string
   /** Keeps what is typed before the agents are known, for the picker that replaces this menu. */
   onPendingQueryChange?: (query: string) => void
@@ -76,6 +78,7 @@ export default function AgentLaunchPickerPopupBody(
         value={value}
         draftScope={draftScope}
         disabled={disabled}
+        loading={props.loading}
         initialQuery={initialQuery}
         searchInputRef={searchInputRef}
         choices={choices?.map(closing)}
