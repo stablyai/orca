@@ -5,6 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useTranslate } from '@/i18n/use-translate'
 import { useNativeChatPickerFocusReturn } from '../focus/native-chat-picker-focus-return'
 import { useNativeChatShownChat } from '../../pane/ownership/use-native-chat-shown-chat'
+import { NativeChatFoldedControlsContext } from './native-chat-folded-controls'
 
 export type NativeChatComposerControl = {
   id: string
@@ -12,9 +13,24 @@ export type NativeChatComposerControl = {
   /** Lower priorities give way first, negative ones before any label; absent pins a control beside Send. */
   priority?: number
   overflow?: (close: () => void) => ReactNode
+  /** Id of a control whose own menu takes this one in, so the row doesn't grow a second menu button. */
+  foldsInto?: string
 }
 
 type Layout = { compact: boolean; hidden: string[]; terminal: boolean }
+
+/** Hidden controls whose host is still in the row and lists them in its own menu. */
+function foldedIntoHost(controls: NativeChatComposerControl[], hidden: string[]): string[] {
+  return controls
+    .filter(
+      ({ id, foldsInto }) =>
+        foldsInto !== undefined &&
+        hidden.includes(id) &&
+        !hidden.includes(foldsInto) &&
+        controls.some((host) => host.id === foldsInto)
+    )
+    .map((item) => item.id)
+}
 
 export function NativeChatComposerToolbar({
   left,
@@ -61,7 +77,7 @@ export function NativeChatComposerToolbar({
         items.filter((item) => !hidden.includes(item.id))
       const leading = shown(left)
       const trailing = shown(right)
-      const more = hidden.length > 0 || open
+      const more = hidden.length > foldedIntoHost(controls, hidden).length || open
       return (
         [...leading, ...trailing].reduce((sum, item) => sum + (widths.get(item.id) ?? 0), 0) +
         primaryWidth +
@@ -188,7 +204,11 @@ export function NativeChatComposerToolbar({
       </div>
     )
   }
-  const more = layout.hidden.length > 0 || open
+  const folded = foldedIntoHost(controls, layout.hidden)
+  const overflowing = controls.filter(
+    (item) => layout.hidden.includes(item.id) && !folded.includes(item.id)
+  )
+  const more = overflowing.length > 0 || open
   return (
     <div
       ref={root}
@@ -197,7 +217,9 @@ export function NativeChatComposerToolbar({
       className="group/toolbar flex w-full items-center justify-between gap-2 text-chat-foreground-faint data-[terminal=true]:flex-wrap data-[terminal=true]:justify-end data-[terminal=true]:[&_[data-composer-primary-label]]:hidden data-[terminal=true]:[&_[data-composer-primary-icon]]:block data-[terminal=false]:[&_[data-composer-primary-icon]]:hidden data-[compact=true]:[&_[data-composer-label]]:invisible data-[compact=true]:[&_[data-composer-label]]:absolute data-[compact=true]:[&_[data-composer-label]]:w-max data-[compact=true]:[&_[data-composer-compact-icon]]:block data-[compact=false]:[&_[data-composer-compact-icon]]:hidden"
     >
       <div className="flex shrink-0 items-center gap-0.5 group-data-[terminal=true]/toolbar:contents">
-        {left.map(renderControl)}
+        <NativeChatFoldedControlsContext value={folded}>
+          {left.map(renderControl)}
+        </NativeChatFoldedControlsContext>
         <Popover
           open={open}
           onOpenChange={(value) => {
@@ -234,17 +256,15 @@ export function NativeChatComposerToolbar({
             onCloseAutoFocus={focusReturn.onCloseAutoFocus}
           >
             <div className="flex flex-col gap-2">
-              {controls
-                .filter((item) => layout.hidden.includes(item.id))
-                .map((item) => (
-                  <div key={item.id} className="flex items-center">
-                    {item.overflow?.(() => {
-                      focusReturn.notePick()
-                      menuControls.current = []
-                      setMenu({ open: false, shownChat })
-                    }) ?? item.content}
-                  </div>
-                ))}
+              {overflowing.map((item) => (
+                <div key={item.id} className="flex items-center">
+                  {item.overflow?.(() => {
+                    focusReturn.notePick()
+                    menuControls.current = []
+                    setMenu({ open: false, shownChat })
+                  }) ?? item.content}
+                </div>
+              ))}
             </div>
           </PopoverContent>
         </Popover>

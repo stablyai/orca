@@ -60,6 +60,25 @@ export const nestedLists = defineFixture({
   render: () => <Composer initialValue={NESTED_LISTS} />
 })
 
+const openFormatting = async (frame: HTMLElement): Promise<void> => {
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  frame
+    .querySelector<HTMLButtonElement>('button[aria-label="More formatting"]')
+    ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await new Promise((resolve) => setTimeout(resolve, 200))
+}
+
+/** A row too narrow for the lists: they lead the formatting menu, and there is one "…". */
+export const foldedGroups = defineFixture({
+  width: 330,
+  render: () => (
+    <div className="pt-[560px]">
+      <Composer initialValue="" />
+    </div>
+  ),
+  interact: openFormatting
+})
+
 /** A heading, links, a quote, tasks and a table, in the narrowest composer width. */
 export const tableQuoteLink = defineFixture({
   width: 320,

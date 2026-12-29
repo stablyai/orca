@@ -12,7 +12,7 @@ import {
   Trash2,
   Undo2
 } from 'lucide-react'
-import { useState, type RefObject } from 'react'
+import { Fragment, useContext, useState, type RefObject } from 'react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,6 +26,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { NativeChatFoldedControlsContext } from '../controls/native-chat-folded-controls'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import {
   headingLevelAt,
@@ -41,6 +42,11 @@ import {
 } from './native-chat-markdown-toolbar-actions'
 import { NativeChatMarkdownTableGrid } from './NativeChatMarkdownTableGrid'
 import { NativeChatMarkdownToolbarButton } from './NativeChatMarkdownToolbarButton'
+import {
+  MARKDOWN_ITEM_GROUPS,
+  markdownControlId,
+  useNativeChatMarkdownItems
+} from './use-native-chat-markdown-items'
 
 type TableCommand = Extract<MarkdownFormatCommand, `table${string}`>
 
@@ -72,7 +78,7 @@ function readContext(input: NativeChatComposerInput | null): MenuContext {
   }
 }
 
-/** The formatting commands behind the toolbar's "…" button. */
+/** The formatting commands behind the toolbar's "…" button, led by the groups the row has no room for. */
 export function NativeChatMarkdownMoreMenu({
   inputRef,
   disabled
@@ -81,6 +87,8 @@ export function NativeChatMarkdownMoreMenu({
   disabled: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const items = useNativeChatMarkdownItems()
+  const folded = useContext(NativeChatFoldedControlsContext)
   const [context, setContext] = useState<MenuContext>(() => readContext(null))
   const apply = (command: MarkdownFormatCommand): void =>
     applyMarkdownCommand(inputRef.current, command)
@@ -138,6 +146,19 @@ export function NativeChatMarkdownMoreMenu({
         align="start"
         onCloseAutoFocus={(event) => returnFocusToComposer(event, inputRef)}
       >
+        {MARKDOWN_ITEM_GROUPS.filter((group) => folded.includes(markdownControlId(group))).map(
+          (group) => (
+            <Fragment key={group}>
+              {items[group].map(({ command, icon: Icon, label }) => (
+                <DropdownMenuItem key={command} onSelect={() => apply(command)}>
+                  <Icon />
+                  {label}
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuSeparator />
+            </Fragment>
+          )
+        )}
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <Heading />

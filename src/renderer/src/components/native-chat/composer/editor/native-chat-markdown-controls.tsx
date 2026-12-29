@@ -5,8 +5,10 @@ import {
   NativeChatMarkdownToolbarGroup,
   type NativeChatMarkdownToolbarGroupId
 } from './NativeChatMarkdownToolbar'
+import { markdownControlId } from './use-native-chat-markdown-items'
 
-// Every other composer control has a priority of 0 or more, so formatting folds into the menu first.
+// Every other composer control has a priority of 0 or more, so formatting folds first. Its groups fold
+// into the insert group's "…" menu, which goes last.
 const GROUPS: readonly { group: NativeChatMarkdownToolbarGroupId; priority: number }[] = [
   { group: 'text', priority: -2 },
   { group: 'lists', priority: -4 },
@@ -20,8 +22,9 @@ export function nativeChatMarkdownControls(
   disabled: boolean
 ): NativeChatComposerControl[] {
   return GROUPS.map(({ group, priority }) => ({
-    id: `markdown-${group}`,
+    id: markdownControlId(group),
     priority,
+    foldsInto: group === 'insert' ? undefined : markdownControlId('insert'),
     content: (
       <NativeChatMarkdownToolbarGroup
         group={group}

@@ -1,27 +1,16 @@
-import {
-  Bold,
-  Italic,
-  Link,
-  List,
-  ListOrdered,
-  ListTodo,
-  Quote,
-  SquareCode,
-  Strikethrough,
-  type LucideIcon
-} from 'lucide-react'
 import type { RefObject } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
-import type { MarkdownFormatCommand } from './native-chat-markdown-format'
 import { applyMarkdownCommand } from './native-chat-markdown-toolbar-actions'
 import { NativeChatMarkdownEmojiButton } from './NativeChatMarkdownEmojiButton'
 import { NativeChatMarkdownMoreMenu } from './NativeChatMarkdownMoreMenu'
 import { NativeChatMarkdownToolbarButton } from './NativeChatMarkdownToolbarButton'
+import {
+  useNativeChatMarkdownItems,
+  type NativeChatMarkdownItemGroupId
+} from './use-native-chat-markdown-items'
 
-type ToolbarItem = { command: MarkdownFormatCommand; icon: LucideIcon; label: string }
-
-export type NativeChatMarkdownToolbarGroupId = 'text' | 'lists' | 'blocks' | 'insert'
+export type NativeChatMarkdownToolbarGroupId = NativeChatMarkdownItemGroupId | 'insert'
 
 /** One group of formatting buttons in the composer's bottom row; the message stays Markdown source. */
 export function NativeChatMarkdownToolbarGroup({
@@ -39,45 +28,8 @@ export function NativeChatMarkdownToolbarGroup({
   onApplied?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const item = (command: MarkdownFormatCommand, icon: LucideIcon, label: string): ToolbarItem => ({
-    command,
-    icon,
-    label
-  })
+  const items = useNativeChatMarkdownItems()
   const formatting = t('components.native-chat.markdownToolbar.label', 'Formatting')
-  const items: Record<Exclude<NativeChatMarkdownToolbarGroupId, 'insert'>, ToolbarItem[]> = {
-    text: [
-      item('bold', Bold, t('components.native-chat.markdownToolbar.bold', 'Bold')),
-      item('italic', Italic, t('components.native-chat.markdownToolbar.italic', 'Italic')),
-      item(
-        'strike',
-        Strikethrough,
-        t('components.native-chat.markdownToolbar.strike', 'Strikethrough')
-      )
-    ],
-    lists: [
-      item(
-        'bulletList',
-        List,
-        t('components.native-chat.markdownToolbar.bulletList', 'Bulleted list')
-      ),
-      item(
-        'numberedList',
-        ListOrdered,
-        t('components.native-chat.markdownToolbar.numberedList', 'Numbered list')
-      ),
-      item('taskList', ListTodo, t('components.native-chat.markdownToolbar.taskList', 'Task list'))
-    ],
-    blocks: [
-      item('quote', Quote, t('components.native-chat.markdownToolbar.quote', 'Quote')),
-      item('link', Link, t('components.native-chat.markdownToolbar.link', 'Link')),
-      item(
-        'codeBlock',
-        SquareCode,
-        t('components.native-chat.markdownToolbar.codeBlock', 'Code block')
-      )
-    ]
-  }
 
   return (
     <div role="group" aria-label={formatting} className="flex shrink-0 items-center gap-0.5">
