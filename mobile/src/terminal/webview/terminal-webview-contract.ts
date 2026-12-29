@@ -1,4 +1,5 @@
 import type { TerminalFontStyle } from '../preferences/terminal-font-style'
+import type { ImportedTerminalFont } from '../fonts/imported-terminal-font'
 import type { ParsedFileLinkLocation } from '../../../../src/shared/file-links/file-link-location'
 import type { RuntimeMobileTerminalTheme } from '../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { TerminalOscLinkRange } from '../../../../src/shared/terminal/links/terminal-osc-link-ranges'
@@ -104,6 +105,8 @@ export type TerminalWebViewProps = {
   textScale?: number
   // Font, line spacing and weight; a change keeps the grid and reports a new cell box for native to refit.
   fontStyle?: TerminalFontStyle
+  // The user's imported font file, drawn ahead of `fontStyle`'s font; null draws that font alone.
+  importedFont?: ImportedTerminalFont | null
   // Only initially shown views build pre-ready engines, limiting WebGL context use.
   shownAtMount?: boolean
   interactionActive?: boolean

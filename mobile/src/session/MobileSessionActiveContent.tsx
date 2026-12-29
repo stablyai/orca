@@ -56,7 +56,8 @@ export function MobileSessionActiveContent(props: {
   const { hostId, worktreeId } = controller.route
   const { client } = controller.connection
   const { terminals } = controller.terminalState
-  const { terminalTextScale, terminalFontStyle } = controller.terminalPreferences
+  const { terminalTextScale, terminalFontStyle, importedTerminalFont } =
+    controller.terminalPreferences
   const { commitPinchedTextScale } = controller.preferenceFocus
   const { activeHandle } = controller.tabState
   const {
@@ -299,6 +300,7 @@ export function MobileSessionActiveContent(props: {
               hostSettings={controller.hostSettings.terminalHostSettings}
               textScale={terminalTextScale}
               fontStyle={terminalFontStyle}
+              importedFont={importedTerminalFont}
               onTextScaleChange={commitPinchedTextScale}
               onRef={setTerminalWebViewRef}
               onDocumentReleased={releaseTerminalDocument}

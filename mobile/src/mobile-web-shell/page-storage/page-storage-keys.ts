@@ -28,6 +28,8 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'orca:newAgentSurface',
   'orca:terminalTextScale',
   'orca:terminalFontStyle',
+  /** The imported font file's choice, so an open terminal follows an import or a removal. */
+  'orca:terminalFont',
   'orca:terminalAutocompleteEnabled',
   'orca:terminalLinkOpenMode',
   /** Chat text size, font and spacing, so an open chat follows Settings too. */
@@ -63,6 +65,8 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:terminalSplitLayout',
   /** Terminal font, line spacing and weight. */
   'orca:terminalFontStyle',
+  /** Which imported font file the terminal draws first; the file itself comes over `native.font.read`. */
+  'orca:terminalFont',
   /** Chat text size, font and spacing; a pinch in a chat saves here. */
   'orca:nativeChatText',
   /** The New Tab sheet's Chat or CLI pick. */
@@ -95,6 +99,7 @@ export const PAGE_STORAGE_EXACT_KEYS = [
 export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:terminalSplitLayout',
   'orca:terminalFontStyle',
+  'orca:terminalFont',
   'orca:nativeChatText',
   'orca:newAgentSurface',
   'orca:usagePercentageDisplay',

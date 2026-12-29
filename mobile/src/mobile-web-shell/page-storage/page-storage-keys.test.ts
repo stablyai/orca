@@ -116,6 +116,12 @@ describe('persisted browser view mode storage key', () => {
     expect(pageReadsStorageKey('orca:browserViewModes', null)).toBe(false)
     expect(pageReadsStorageKey('orca:browserViewModes', ['orca:browserViewModes'])).toBe(true)
   })
+
+  it('sends the imported terminal font only to a page that names it, which an older page would refuse', () => {
+    expect(isPageStorageKeyForRoute('orca:terminalFont', 'host-1', SESSION_ROUTE)).toBe(true)
+    expect(pageReadsStorageKey('orca:terminalFont', null)).toBe(false)
+    expect(pageReadsStorageKey('orca:terminalFont', ['orca:terminalFont'])).toBe(true)
+  })
 })
 
 describe('what init may carry', () => {

@@ -15,6 +15,7 @@ import { startTapDispatch, stopTapDispatch } from './surface-input/tap-dispatch'
 import { stopTerminalInit } from './engine/terminal-init'
 import { stopDocumentPredictiveEcho } from './engine/predictive-echo'
 import { startTextScaling } from './viewport/text-scaling'
+import { stopImportedTerminalFont } from './viewport/imported-font-face'
 import { stopViewportTransform } from './viewport/viewport-transform'
 import { startWebglRecovery, stopWebglRecovery } from './engine/webgl-recovery'
 import type { TerminalDocumentScope } from './document-scope'
@@ -69,6 +70,7 @@ export function stopTerminalDocument(scope: TerminalDocumentScope) {
   stopHostNotify(scope)
   stopDocumentPredictiveEcho(scope)
   stopTerminalInit(scope)
+  stopImportedTerminalFont(scope)
   stopWebglRecovery(scope)
   stopFitScale(scope)
   stopViewportTransform(scope)

@@ -1,4 +1,5 @@
 import type { TerminalFontStyle } from '../preferences/terminal-font-style'
+import type { ImportedTerminalFont } from '../fonts/imported-terminal-font'
 import type {
   PredictiveEchoMode,
   PredictiveEchoStyle
@@ -46,6 +47,7 @@ export type TerminalWebViewCommand =
     } & Partial<TerminalHostSettings>)
   | { type: 'set-font-scale'; id?: number; fontScale: number }
   | { type: 'set-font-style'; id?: number; fontStyle: TerminalFontStyle; fontFaceCss?: string }
+  | { type: 'set-imported-font'; id?: number; font: ImportedTerminalFont | null }
   | { type: 'resize'; id?: number; cols: number; rows: number; frame: TerminalFrame | null }
   | { type: 'reflow'; id?: number; cols: number; rows: number; frame: TerminalFrame | null }
   | { type: 'clear'; id?: number }

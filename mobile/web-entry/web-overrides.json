@@ -260,6 +260,10 @@
     {
       "file": "src/platform/accessibility/accessibility-announcer.web.ts",
       "reason": "React Native Web's announceForAccessibility is a no-op and VoiceOver in the shell's WebView doesn't read the page's live regions, so the page asks the shell to announce through native.a11y.announce; without it, the caller keeps its live region."
+    },
+    {
+      "file": "src/platform/terminal-fonts/imported-terminal-font-files.web.ts",
+      "reason": "The imported terminal font is a file in the phone app's own document directory, which the page cannot open: expo-file-system and expo-document-picker have no web build that reaches it. The native file reads the stored copy directly. This one asks the shell for it through native.font.read, a range at a time under the reply cap, and joins the base64 into the same data URL; on a shell without the verb it answers null and the terminal keeps its picked font. Picking and removing a file stay in the phone app's own Settings, so here they are inert and the row is hidden."
     }
   ]
 }

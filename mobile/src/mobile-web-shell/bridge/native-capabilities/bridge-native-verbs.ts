@@ -18,7 +18,8 @@ import {
   mediaNameParamsSchema,
   mediaNameResultSchema,
   mediaSkippedParamsSchema,
-  mediaSkippedResultSchema
+  mediaSkippedResultSchema,
+  BRIDGE_MEDIA_READ_MAX_BYTES
 } from './bridge-media-verbs'
 import { imageParamsSchema, imageResultSchema } from './bridge-image-verbs'
 import {
@@ -45,6 +46,7 @@ import {
   PDF_MIME_TYPE
 } from '../../../files/media/mobile-file-media'
 import { BRIDGE_MAX_EXTERNAL_LINK_CHARS } from '../protocol/bridge-caps'
+import { IMPORTED_TERMINAL_FONT_FILE_NAME_PATTERN } from '../../../terminal/fonts/imported-terminal-font'
 
 // Fence native-prefixed requests on-device; desktop allowlist refusal alone would hide leaked forwarding and depend on desktop version.
 // Native replies use existing frames/in-flight caps without runtime _meta; adding a verb needs a table row and handler, never a new frame kind.
@@ -71,6 +73,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   BRIDGE_STORE_VERB,
   'native.a11y.announce',
   'native.link.open',
+  'native.font.read',
   BRIDGE_SHARED_AGENTS_VERB,
   BRIDGE_DIRECT_PAIRINGS_VERB
 ] as const
@@ -197,6 +200,19 @@ export const linkOpenParamsSchema = z.strictObject({
 })
 export const linkOpenResultSchema = z.strictObject({ opened: z.boolean() })
 
+/** The media read's range: it fits a reply frame and is a multiple of three, so the page joins each chunk's base64 without decoding. */
+export const BRIDGE_TERMINAL_FONT_CHUNK_BYTES = BRIDGE_MEDIA_READ_MAX_BYTES
+
+// The imported terminal font, a range at a time; only a file name this app writes names one.
+export const terminalFontReadParamsSchema = z.strictObject({
+  fileName: z.string().regex(IMPORTED_TERMINAL_FONT_FILE_NAME_PATTERN),
+  offset: z.number().int().min(0)
+})
+export const terminalFontReadResultSchema = z.strictObject({
+  size: z.number().int().min(0),
+  base64: z.string()
+})
+
 export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNativeVerbSpec>> = {
   'native.clipboard.write': {
     params: clipboardWriteParamsSchema,
@@ -281,6 +297,10 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
   'native.link.open': {
     params: linkOpenParamsSchema,
     result: linkOpenResultSchema
+  },
+  'native.font.read': {
+    params: terminalFontReadParamsSchema,
+    result: terminalFontReadResultSchema
   },
   [BRIDGE_SHARED_AGENTS_VERB]: {
     params: sharedAgentsParamsSchema,

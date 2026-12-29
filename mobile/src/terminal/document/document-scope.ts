@@ -78,6 +78,10 @@ export type TerminalDocumentState = {
   terminalFontStyle: TerminalFontStyle
   // Settles once the picked bundled face is drawn with; the first fit waits for it.
   terminalFontLoad: Promise<void> | null
+  // The imported face this document draws first; a bumped request drops a slower, older load.
+  importedFontId: string | null
+  importedFontFamily: string | null
+  importedFontRequest: number
   firstDataPending: boolean
   reportedCellBox: TerminalLaidOutCellBox | null
   activeAltScreenSnapshot: boolean
@@ -212,6 +216,9 @@ function createTerminalDocumentState(): TerminalDocumentState {
     terminalFontFamily: '',
     terminalFontStyle: DEFAULT_TERMINAL_FONT_STYLE,
     terminalFontLoad: null,
+    importedFontId: null,
+    importedFontFamily: null,
+    importedFontRequest: 0,
     firstDataPending: false,
     reportedCellBox: null,
     activeAltScreenSnapshot: false,

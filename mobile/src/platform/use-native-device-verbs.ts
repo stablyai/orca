@@ -18,6 +18,7 @@ import { nativeSpeechDeviceEngine } from './speech/native-speech-device'
 import { serveNativeClipboardVerb } from './clipboard/native-clipboard'
 import { serveNativeAnnounceVerb } from './accessibility/native-accessibility-announce'
 import { serveNativeLinkOpenVerb } from './external-links/native-link-open-verb'
+import { serveNativeTerminalFontVerb } from './terminal-fonts/native-terminal-font-verb'
 import { createNativeMediaVerbServer } from './media-picking/native-media'
 import { discardStagedMedia, nativeMediaDeviceDeps } from './media-picking/native-media-device'
 import { recomputeOn } from '../hooks/recompute-on'
@@ -75,6 +76,9 @@ export function useNativeDeviceVerbs(
       }
       if (verb === 'native.link.open') {
         return serveNativeLinkOpenVerb(params)
+      }
+      if (verb === 'native.font.read') {
+        return serveNativeTerminalFontVerb(params)
       }
       if (verb === BRIDGE_DIRECT_PAIRINGS_VERB) {
         return Promise.resolve({ installationIds: directPairingInstallationIds(hostId) })

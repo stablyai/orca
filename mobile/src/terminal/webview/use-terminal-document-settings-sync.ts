@@ -6,6 +6,7 @@ import {
 } from '../../../../src/shared/terminal/predictive-echo/settings'
 import { useTerminalPredictiveEchoSettings } from '../preferences/use-terminal-predictive-echo-settings'
 import type { TerminalFontStyle } from '../preferences/terminal-font-style'
+import type { ImportedTerminalFont } from '../fonts/imported-terminal-font'
 import type {
   TerminalChromeColors,
   TerminalHostSettings,
@@ -36,6 +37,7 @@ export function useTerminalDocumentSettingsSync(args: {
   interactionActive: boolean
   textScale: number
   fontStyle: TerminalFontStyle
+  importedFont: ImportedTerminalFont | null
   isWebReadyRef: RefObject<boolean>
   sendToDocument: (msg: TerminalWebViewCommand) => number
 }) {
@@ -46,6 +48,7 @@ export function useTerminalDocumentSettingsSync(args: {
     interactionActive,
     textScale,
     fontStyle,
+    importedFont,
     isWebReadyRef,
     sendToDocument
   } = args
@@ -81,6 +84,24 @@ export function useTerminalDocumentSettingsSync(args: {
       sendToDocument({ type: 'set-interaction-active', active: interactionActive })
     }
   }, [isWebReadyRef, sendToDocument, interactionActive])
+
+  // The file is megabytes: it crosses once per document load, not queued and not on every readiness ping.
+  const syncedImportedFontIdRef = useRef<string | null>(null)
+  const syncImportedFont = useCallback(
+    (font: ImportedTerminalFont | null) => {
+      const id = font?.id ?? null
+      if (id !== syncedImportedFontIdRef.current) {
+        syncedImportedFontIdRef.current = id
+        sendToDocument({ type: 'set-imported-font', font })
+      }
+    },
+    [sendToDocument]
+  )
+  useEffect(() => {
+    if (isWebReadyRef.current) {
+      syncImportedFont(importedFont)
+    }
+  }, [isWebReadyRef, importedFont, syncImportedFont])
 
   const { mode, style } = useTerminalPredictiveEchoSettings()
   const echoRef = useRef({ mode, style })
@@ -129,13 +150,17 @@ export function useTerminalDocumentSettingsSync(args: {
       sendToDocument({ type: 'set-chrome', chrome: terminalChromeColors() })
       if (reloaded) {
         resetSyncedPredictiveEcho()
+        syncedImportedFontIdRef.current = null
       }
       syncPredictiveEcho(echoRef.current.mode, echoRef.current.style)
+      syncImportedFont(importedFont)
     },
     [
+      importedFont,
       interactionActive,
       resetSyncedPredictiveEcho,
       sendToDocument,
+      syncImportedFont,
       syncPredictiveEcho,
       terminalTheme
     ]

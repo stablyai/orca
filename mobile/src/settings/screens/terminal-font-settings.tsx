@@ -13,6 +13,11 @@ import {
 } from '../../terminal/preferences/settings/TerminalFontSettings'
 import { TerminalFontPreview } from '../../terminal/preferences/settings/TerminalFontPreview'
 import {
+  ImportedTerminalFontPicker,
+  ImportedTerminalFontSection,
+  useImportedTerminalFontSetting
+} from '../../terminal/preferences/settings/ImportedTerminalFontSettings'
+import {
   SettingsScreen,
   SettingsSection,
   settingsScreenStylesSheet
@@ -25,6 +30,8 @@ export default function TerminalFontSettingsScreen() {
   const router = useRouteHandoff()
   const fontSettings = useTerminalFontSettings()
   const [fontPickerOpen, setFontPickerOpen] = useState(false)
+  const importedFont = useImportedTerminalFontSetting()
+  const [fontFilePickerOpen, setFontFilePickerOpen] = useState(false)
   const window = useWindowDimensions()
 
   // The slider's gesture needs a root here, as Chat settings has.
@@ -34,11 +41,18 @@ export default function TerminalFontSettingsScreen() {
         title={t('app.terminalSettings.fontAndSize', 'Font and size')}
         onBack={() => router.back()}
         overlays={
-          <TerminalFontPicker
-            visible={fontPickerOpen}
-            settings={fontSettings}
-            onClose={() => setFontPickerOpen(false)}
-          />
+          <>
+            <TerminalFontPicker
+              visible={fontPickerOpen}
+              settings={fontSettings}
+              onClose={() => setFontPickerOpen(false)}
+            />
+            <ImportedTerminalFontPicker
+              visible={fontFilePickerOpen}
+              setting={importedFont}
+              onClose={() => setFontFilePickerOpen(false)}
+            />
+          </>
         }
       >
         <View style={styles.preview}>
@@ -53,11 +67,18 @@ export default function TerminalFontSettingsScreen() {
           settings={fontSettings}
           onOpenFontPicker={() => setFontPickerOpen(true)}
         />
+        <ImportedTerminalFontSection
+          setting={importedFont}
+          onOpenPicker={() => setFontFilePickerOpen(true)}
+        />
         <SettingsSection>
           <ListRow
             key="reset"
             title={t('app.terminalSettings.resetFont', 'Reset font settings')}
-            onPress={fontSettings.reset}
+            onPress={() => {
+              fontSettings.reset()
+              importedFont.clear()
+            }}
           />
         </SettingsSection>
       </SettingsScreen>
