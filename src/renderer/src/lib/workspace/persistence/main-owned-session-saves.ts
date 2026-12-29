@@ -138,7 +138,12 @@ function buildMainOwnedEntriesResult(
     prevWindowState
       ? (prevWorkspaces, prevIndex) => {
           const scopedPrev = isInitialSeeded
-            ? filterInitialSeededWorkspaces(prevWorkspaces, windowState, changedVisitWorkspaces)
+            ? filterInitialSeededWorkspaces(
+                prevWorkspaces,
+                windowState,
+                changedVisitWorkspaces,
+                changed
+              )
             : prevWorkspaces
           if (scopedPrev.size > 0) {
             previousView =
@@ -152,7 +157,7 @@ function buildMainOwnedEntriesResult(
   // were never in the window's slice and must not emit empty view records that would clear main's views.
   const workspaces =
     isInitialSeeded && rawWorkspaces
-      ? filterInitialSeededWorkspaces(rawWorkspaces, windowState, changedVisitWorkspaces)
+      ? filterInitialSeededWorkspaces(rawWorkspaces, windowState, changedVisitWorkspaces, changed)
       : rawWorkspaces
   const rawView =
     workspaces?.size === 0

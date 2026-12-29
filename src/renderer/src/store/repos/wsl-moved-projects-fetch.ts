@@ -10,7 +10,7 @@ import type { AppStoreGet, AppStoreSet } from '../types'
 const QUICK_RETRY_DELAYS_MS = [250, 1_000]
 const LATER_RETRY_DELAY_MS = 5_000
 
-/** Set while the last read failed; ends its timer and focus listener. */
+/** Set from a failed read until a later one has shown the kept chats; ends the timer and focus listener. */
 let stopRetrying: (() => void) | null = null
 
 export async function fetchWslMovedProjects(set: AppStoreSet, get: AppStoreGet): Promise<void> {
@@ -18,26 +18,33 @@ export async function fetchWslMovedProjects(set: AppStoreSet, get: AppStoreGet):
   if (typeof list !== 'function') {
     return
   }
-  let projects: WslMovedProject[]
   try {
-    projects = await readWithQuickRetries(list)
+    const projects = await readWithQuickRetries(list)
+    if (!stopRetrying) {
+      publish(projects, set, get)
+      return
+    }
+    const { startupSessionHydrated, showKeptWslMovedChats } =
+      await import('./wsl-moved-kept-chats-restore')
+    // Startup read the session without this list, so it must not hydrate that read with it.
+    await startupSessionHydrated()
+    publish(projects, set, get)
+    await showKeptWslMovedChats(get)
+    stopRetrying?.()
+    stopRetrying = null
   } catch (error) {
-    console.warn('[wsl-move] Could not list moved projects:', error)
+    console.warn('[wsl-move] Could not list moved projects or show their chats:', error)
     stopRetrying ??= retryLater(() => void get().fetchWslMovedProjects())
-    return
   }
+}
+
+function publish(projects: WslMovedProject[], set: AppStoreSet, get: AppStoreGet): void {
   set((state) =>
     sameWslMovedProjects(state.wslMovedProjects, projects) ? state : { wslMovedProjects: projects }
   )
   // Desktop only: a web client's list is always empty, and its prune would drop the desktop's keys.
   if (!isWebClientLocation()) {
     get().retainHiddenWslMovedProjects(projects)
-  }
-  if (stopRetrying) {
-    stopRetrying()
-    stopRetrying = null
-    const { showKeptWslMovedChats } = await import('./wsl-moved-kept-chats-restore')
-    await showKeptWslMovedChats(get)
   }
 }
 

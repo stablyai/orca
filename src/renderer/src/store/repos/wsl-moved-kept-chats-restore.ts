@@ -8,8 +8,11 @@ import { movedProjectForKey } from './wsl-moved-projects'
 
 /** Draws the saved chats of moved repos that startup left out. A workspace with tabs drawn is left alone. */
 export async function showKeptWslMovedChats(get: AppStoreGet): Promise<void> {
-  await startupSessionHydrated()
-  const session = withoutWslMovedLocalRows(await window.api.session.get(), get().wslMovedProjects)
+  const session = withoutWslMovedLocalRows(
+    // A read to look only: confirming it would end main's guard of workspaces still moving in here.
+    await window.api.session.get(LOCAL_EXECUTION_HOST_ID, { deferHydrationConfirm: true }),
+    get().wslMovedProjects
+  )
   const { wslMovedProjects, unifiedTabsByWorktree, hydrateTabsSession } = get()
   const keys = Object.entries(session.unifiedTabs ?? {}).flatMap(([key, tabs]) =>
     tabs.length > 0 &&
@@ -24,7 +27,7 @@ export async function showKeptWslMovedChats(get: AppStoreGet): Promise<void> {
   }
 }
 
-function startupSessionHydrated(): Promise<void> {
+export function startupSessionHydrated(): Promise<void> {
   return new Promise((resolve) => {
     if (useAppStore.getState().startupSessionHydrated) {
       resolve()
