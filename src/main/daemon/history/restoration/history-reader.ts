@@ -55,7 +55,9 @@ type ColdRestoreDetectionOptions = {
   continueLogReplay?: IncrementalLogReplayContinuation
 }
 
-export class TerminalHistoryLockedError extends Error {}
+export class TerminalHistoryLockedError extends Error {
+  readonly code = 'EBUSY'
+}
 
 export class HistoryReader {
   private basePath: string

@@ -6,15 +6,16 @@ import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { DaemonPtyCheckpointPersistence } from './daemon-pty-checkpoint-persistence'
 import type { CheckpointSessionQueue } from './daemon-checkpoint-session-queue'
 import { type CheckpointAdmission, MAX_CONCURRENT_CHECKPOINTS } from './daemon-checkpoint-admission'
+import type { HistoryManager } from '../../history/storage/history-manager'
 import type { CheckpointNeeds } from './daemon-checkpoint-needs'
 
 const CHECKPOINT_INTERVAL_MS = 5_000
 const PERIODIC_CHECKPOINT_DEADLINE_MS = 15_000
-const FINAL_RETRY_DELAY_MS = 750
+const QUIT_RETRY_DELAY_MS = 750
 
 type CheckpointSchedulerParts = {
   client: Pick<DaemonClient, 'protocolVersion'>
-  historyManager: object | null
+  historyManager: Pick<HistoryManager, 'hasFailedWrite'> | null
   sessions: Pick<DaemonPtySessions, 'active'>
   needs: CheckpointNeeds
   admission: CheckpointAdmission
@@ -160,6 +161,14 @@ export class DaemonPtyCheckpointScheduler {
   // Final disconnect snapshots preserve scanner state because daemon PTYs remain alive for reattach.
   async checkpointAllSessions(): Promise<void> {
     const completed = await this.checkpointSessions(this.parts.sessions.active, { final: true })
+    const refused = [...this.parts.sessions.active].filter((sessionId) =>
+      this.parts.historyManager?.hasFailedWrite(sessionId)
+    )
+    if (refused.length > 0) {
+      await delay(QUIT_RETRY_DELAY_MS)
+      const saved = await this.checkpointSessions(refused, { final: true })
+      saved.forEach((sessionId) => completed.add(sessionId))
+    }
     for (const sessionId of completed) {
       this.parts.needs.dirty.delete(sessionId)
     }
@@ -173,20 +182,7 @@ export class DaemonPtyCheckpointScheduler {
     if (!this.parts.historyManager) {
       return completed
     }
-    const deferred = await this.checkpointPass(Array.from(sessionIds), opts, completed)
-    if (opts?.final && deferred.length > 0) {
-      await delay(FINAL_RETRY_DELAY_MS)
-      await this.checkpointPass(deferred, opts, completed)
-    }
-    return completed
-  }
-
-  private async checkpointPass(
-    ids: string[],
-    opts: { final?: boolean; teardown?: boolean } | undefined,
-    completed: Set<string>
-  ): Promise<string[]> {
-    const deferred: string[] = []
+    const ids = Array.from(sessionIds)
     let nextIndex = 0
 
     const checkpointNext = async (): Promise<void> => {
@@ -213,8 +209,6 @@ export class DaemonPtyCheckpointScheduler {
             // Deferred sessions stay dirty for later checkpoint retries.
             if (result === 'done') {
               completed.add(sessionId)
-            } else {
-              deferred.push(sessionId)
             }
           })
           .catch((err) => console.warn('[history] checkpoint failed:', sessionId, err))
@@ -228,7 +222,7 @@ export class DaemonPtyCheckpointScheduler {
       () => checkpointNext()
     )
     await Promise.all(workers)
-    return deferred
+    return completed
   }
 
   private async checkpointSession(

@@ -7,7 +7,9 @@ export class FinalCheckpointWaitExpiredError extends Error {
 
 export class FinalCheckpointNotWrittenError extends Error {
   constructor(sessionId: string) {
-    super(`Final history checkpoint could not be written to disk: ${sessionId}`)
+    super(
+      `Final history checkpoint could not be written (terminal_history_not_written): ${sessionId}`
+    )
     this.name = 'FinalCheckpointNotWrittenError'
   }
 }

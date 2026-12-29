@@ -99,7 +99,7 @@ export class TerminalHistorySessionWriter {
       const projectedBytes = Math.max(this.logBytes ?? 0, LOG_HEADER_BYTES) + batch.length
       if (
         projectedBytes > LOG_MAX_BYTES ||
-        !(await retryWindowsFileOperationAsync(() => this.appendToLog(batch)))
+        !(await this.retryFirstFailure(() => this.appendToLog(batch)))
       ) {
         return 'needs-checkpoint'
       }
@@ -111,6 +111,11 @@ export class TerminalHistorySessionWriter {
     }
     this.dropKept()
     return (this.logBytes ?? 0) > LOG_CHECKPOINT_DUE_BYTES ? 'checkpoint-due' : 'ok'
+  }
+
+  /** A tab that already failed is tried at every save; quick retries on top would hold up a quit. */
+  private retryFirstFailure<T>(operation: () => Promise<T>): Promise<T> {
+    return this.lastWriteFailed ? operation() : retryWindowsFileOperationAsync(operation)
   }
 
   /** False when the log is no longer the one this writer wrote. */
@@ -149,7 +154,7 @@ export class TerminalHistorySessionWriter {
 
   /** What a save must add to the files; null when only the live screen can replace them. */
   async outputMissingFromFiles(): Promise<KeptOutputBatch[] | null> {
-    if (this.logTorn && !(await retryWindowsFileOperationAsync(() => this.cutTornLog()))) {
+    if (this.logTorn && !(await this.retryFirstFailure(() => this.cutTornLog()))) {
       return null
     }
     return this.kept

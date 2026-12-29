@@ -105,7 +105,8 @@ export class HistoryManager {
       throw new Error('terminal_history_recovery_already_frozen')
     }
 
-    this.releaseWriter(sessionId)
+    const writer = this.writers.get(sessionId)
+    this.writers.delete(sessionId)
     const handle: HistoryRecoveryFreeze = {
       sessionId,
       token: randomUUID()
@@ -114,6 +115,10 @@ export class HistoryManager {
     this.recoveryFreezes.hold(sessionId, activeFreeze)
     try {
       await this.mutations.wait(sessionId)
+      // Output a failed save still holds is in no other place; the freeze keeps new writers out meanwhile.
+      if (writer?.hasFailedWrite && this.recoveryFreezes.get(sessionId) === activeFreeze) {
+        await this.mutations.track(sessionId, writer.appendIncrements(0, [])).catch(() => {})
+      }
       activeFreeze.fingerprint = fingerprintTerminalHistorySession(this.basePath, sessionId)
       return handle
     } catch (err) {
@@ -202,20 +207,11 @@ export class HistoryManager {
 
   suspendSession(sessionId: string, recoveryFreeze?: HistoryRecoveryFreeze): void {
     // Stop checkpoints from overwriting the only valid recovered scrollback.
-    this.releaseWriter(sessionId)
+    this.writers.delete(sessionId)
     if (recoveryFreeze) {
       this.abandonRecoveryFreeze(recoveryFreeze)
     }
     this.disabledSessions.delete(sessionId)
-  }
-
-  /** Output a failed save still holds is in no other place, so it gets one last try. */
-  private releaseWriter(sessionId: string): void {
-    const writer = this.writers.get(sessionId)
-    this.writers.delete(sessionId)
-    if (writer?.hasFailedWrite) {
-      void this.mutations.track(sessionId, writer.appendIncrements(0, [])).catch(() => {})
-    }
   }
 
   /** checkpoint-due appended but wants compaction; needs-checkpoint (log full) appended nothing. */

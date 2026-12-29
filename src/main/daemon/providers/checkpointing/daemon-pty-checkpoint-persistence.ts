@@ -1,3 +1,4 @@
+import { retryWindowsFileOperationAsync } from '#shared/file-write/windows-retry-file-operations'
 import { foldDurableHistorySnapshot } from './daemon-durable-history-snapshot'
 import { foldOnSleptScreen, sleptScreenAfter } from './daemon-slept-screen-fold'
 import type { CheckpointNeeds } from './daemon-checkpoint-needs'
@@ -337,7 +338,7 @@ export class DaemonPtyCheckpointPersistence {
     const proveContinuity =
       requireContinuityProof && !(isFirstTake && this.parts.needs.seeded.has(sessionId))
     try {
-      return await foldDurableHistorySnapshot({
+      const fold = {
         historyReader: this.parts.historyReader,
         sessionId,
         liveSnapshot,
@@ -346,7 +347,10 @@ export class DaemonPtyCheckpointPersistence {
         requiredPreviousPendingOutputSeq: proveContinuity ? firstSeq - 1 : undefined,
         wslDistro: this.parts.sessions.wslDistros.get(sessionId),
         resizeModel: this.parts.historyManager?.hostingResizeModel()
-      })
+      }
+      return this.parts.historyManager?.hasFailedWrite(sessionId)
+        ? await foldDurableHistorySnapshot(fold)
+        : await retryWindowsFileOperationAsync(() => foldDurableHistorySnapshot(fold))
     } catch (error) {
       if (error instanceof TerminalHistoryLockedError) {
         throw error
