@@ -20,7 +20,7 @@ import {
   listTrackedIndexEntries,
   removeIntentToAddEntries
 } from './intent-to-add-discard'
-import { findNestedWorktreeRefusals } from './nested-worktree-discard-guard'
+import { findUntrackedDiscardRefusals } from './nested-worktree-discard-guard'
 import { guardTrackedRestore } from './tracked-restore-guard'
 
 const DISCARD_WRITE = ['restore', '--worktree'] as const
@@ -60,7 +60,7 @@ export async function discardChanges(
       return
     }
 
-    const [refusal] = await findNestedWorktreeRefusals(worktreePath, [filePath], options)
+    const [refusal] = await findUntrackedDiscardRefusals(worktreePath, [filePath], options)
     if (refusal) {
       throw new Error(refusal.reason)
     }
@@ -88,14 +88,25 @@ async function cleanUntrackedPaths(
   filePaths: readonly string[],
   options: GitRuntimeOptions = {}
 ): Promise<void> {
-  // Git pathspecs avoid recursive deletion through symlinked parents; empty chunks must never invoke clean.
-  const commands = bulkPathspecCommands(['clean', '-ffdx', '--'], filePaths, worktreePath, options)
+  // A file can become a folder even after the last stat. Exclude its descendants in Git itself.
+  const commands = bulkPathspecCommands(
+    ['clean', '-ffdx', '--'],
+    filePaths,
+    worktreePath,
+    options,
+    (filePath) => {
+      const spec = literalPathspec(filePath, worktreePath, options)
+      return filePath.endsWith('/')
+        ? spec
+        : [spec, `:(exclude,literal)${gitReportedPath(filePath, worktreePath, options)}/`]
+    }
+  )
   for (const args of commands) {
     await gitExecFileAsync(args, { ...gitOptionsForWorktree(worktreePath, options) })
   }
 }
 
-/** Discard every path except folders holding a worktree of this repository, which are reported as refused. */
+/** Report refused untracked folders while discarding the other selected paths. */
 export async function bulkDiscardChanges(
   worktreePath: string,
   filePaths: string[],
@@ -123,7 +134,7 @@ export async function bulkDiscardChanges(
         ? await listIntentToAddPaths(worktreePath, intentToAddCandidates, options)
         : new Set<string>()
     const restorePaths = trackedPaths.filter((filePath) => !intentToAddPaths.has(filePath))
-    const refused = await findNestedWorktreeRefusals(
+    const refused = await findUntrackedDiscardRefusals(
       worktreePath,
       [...requestedUntracked, ...intentToAddPaths],
       options
