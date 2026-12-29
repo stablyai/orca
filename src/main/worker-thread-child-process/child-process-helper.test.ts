@@ -1,6 +1,8 @@
 import { on } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
+import { createRuntimePipeTransport } from '#shared/runtime/runtime-ipc-pipes'
 import { Worker } from 'node:worker_threads'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { launchCopiesPageTables } from './child-process-helper'
@@ -215,4 +217,15 @@ it('drops a late send between IPC children on the same launcher thread', async (
   } finally {
     await worker.terminate()
   }
+})
+
+it('reads a split UTF-8 IPC frame and the next frame in the same chunk', () => {
+  const input = new PassThrough()
+  const messages: unknown[] = []
+  const transport = createRuntimePipeTransport(input, new PassThrough())
+  transport.onMessage((message) => messages.push(message))
+  const bytes = Buffer.from('{"text":"🙂"}\n{"id":2}\n')
+  input.write(bytes.subarray(0, 11))
+  input.end(bytes.subarray(11))
+  expect(messages).toEqual([{ text: '🙂' }, { id: 2 }])
 })

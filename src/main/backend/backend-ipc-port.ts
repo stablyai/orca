@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import type { ChildProcess } from 'node:child_process'
 import process from 'node:process'
+import type { createRuntimePipeTransport } from '#shared/runtime/runtime-ipc-pipes'
 import { decodeStructuredValue, encodeStructuredValue } from '#shared/runtime/structured-json-codec'
 import { errorMessage } from '#shared/errors/error-message'
 import type { BackendNativePort } from './backend-message-port'
@@ -109,26 +110,43 @@ function createVirtualNativePort(
   }
 }
 
-/** Child-side `process.parentPort` adapter over Node/Bun `child_process` IPC. */
-export function createBackendChildIpcParent(): BackendParentChannel | undefined {
+type ChildTransport = ReturnType<typeof createRuntimePipeTransport>
+
+function processTransport(): ChildTransport | undefined {
   if (typeof process.send !== 'function') {
+    return undefined
+  }
+  return {
+    get connected() {
+      return process.connected
+    },
+    send: (message) => process.send?.(message),
+    onMessage: (listener) => process.on('message', listener),
+    onDisconnect: (listener) => process.on('disconnect', listener)
+  }
+}
+
+export function createBackendChildIpcParent(
+  transport = processTransport()
+): BackendParentChannel | undefined {
+  if (!transport) {
     return undefined
   }
   const emitter = new EventEmitter()
   const ports = new Map<number, ReturnType<typeof createVirtualNativePort>>()
   const sendEnvelope = (envelope: BackendIpcEnvelope): void => {
-    if (process.connected && typeof process.send === 'function') {
+    if (transport.connected) {
       try {
-        process.send(encodeEnvelope(envelope))
+        transport.send(encodeEnvelope(envelope))
       } catch (error) {
-        if (process.connected) {
+        if (transport.connected) {
           console.warn('[backend-ipc-port] failed to send child IPC envelope:', errorMessage(error))
         }
       }
     }
   }
 
-  process.on('message', (raw: unknown) => {
+  transport.onMessage((raw: unknown) => {
     if (!isBackendIpcEnvelope(raw)) {
       return
     }
@@ -152,7 +170,7 @@ export function createBackendChildIpcParent(): BackendParentChannel | undefined 
     }
   })
 
-  process.on('disconnect', () => {
+  transport.onDisconnect(() => {
     for (const entry of ports.values()) {
       entry.closeRemote()
     }

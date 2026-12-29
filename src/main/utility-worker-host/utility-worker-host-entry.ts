@@ -1,3 +1,4 @@
+import { createRuntimePipeTransport, RUNTIME_IPC_PIPES } from '#shared/runtime/runtime-ipc-pipes'
 import { basename } from 'node:path'
 import type { Worker } from 'node:worker_threads'
 import { stringifyStructuredJson } from '#shared/runtime/structured-json-codec'
@@ -10,7 +11,8 @@ import { resolveBundledBunAotWorkerPath } from '../worker-threads/worker-thread-
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import {
   setUtilityWorkerHostLoadedToken,
-  setWorkerLargeSendLog
+  setWorkerLargeSendLog,
+  redirectUtilityWorkerConsole
 } from '../worker-threads/worker-send-ledger'
 import {
   UTILITY_WORKER_RELAY_EXPIRED,
@@ -42,10 +44,15 @@ type UtilityParentPort = {
 }
 // Electron sets process.parentPort; Bun AOT (`orca-runtime`) talks over child_process IPC.
 const isIpcParent = !process.parentPort
+const pipes = isIpcParent && process.argv[2] === RUNTIME_IPC_PIPES
+if (pipes) {
+  redirectUtilityWorkerConsole()
+}
+const transport = pipes ? createRuntimePipeTransport(process.stdin, process.stdout) : undefined
 const parent: UtilityParentPort | undefined =
   process.parentPort ??
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBackendChildIpcParent implements UtilityParentPort over multiplexed IPC.
-  (createBackendChildIpcParent() as UtilityParentPort | undefined)
+  (createBackendChildIpcParent(transport) as UtilityParentPort | undefined)
 if (!parent) {
   throw new Error('The worker host must run as an Electron utility process or IPC child')
 }
@@ -263,6 +270,7 @@ if (isIpcParent) {
       }
     )
   }
+  transport?.onDisconnect(() => shutdownHost('SIGTERM'))
   process.on('SIGTERM', () => shutdownHost('SIGTERM'))
   process.on('SIGINT', () => shutdownHost('SIGINT'))
 }

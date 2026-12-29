@@ -40,7 +40,7 @@ if (parentPort) {
   installWorkerSendLedger('orca-child-process-spawner')
 }
 if (parentPort && workerData === 'runtime-ipc') {
-  serveRuntimeIpc(parentPort)
+  void serveRuntimeIpc(parentPort)
 } else {
   serveWorkerThreadChildProcesses(parentPort ?? helperProcessPort())
 }

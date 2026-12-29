@@ -1,4 +1,6 @@
 import { spawnProcess } from '@orca/process-host'
+import { createRuntimePipeTransport, RUNTIME_IPC_PIPES } from '#shared/runtime/runtime-ipc-pipes'
+import type { WindowsKillOnCloseJob } from '../windows/windows-kill-on-close-job'
 import type { MessagePort } from 'node:worker_threads'
 import { boundWorkerChildOutputAfterExit } from './worker-thread-bounded-output-drain'
 import type { WorkerThreadChildErrorPayload } from './worker-thread-child-process-protocol'
@@ -21,15 +23,19 @@ export type RuntimeIpcEvent =
   | { type: 'stderr'; chunk: Uint8Array }
   | { type: 'spawn'; pid: number; creationMs: number }
   | { type: 'message'; message: unknown }
-  | { type: 'error'; error: WorkerThreadChildErrorPayload }
+  | { type: 'error'; error: WorkerThreadChildErrorPayload; jobRefused?: boolean }
   | { type: 'exit'; code: number | null; signal: NodeJS.Signals | null; creationMs?: number }
 
+// Keep the kill-on-close handle rooted across launches for the life of this thread.
+let job: WindowsKillOnCloseJob | null = null
+
 // A ChildProcess and its IPC handle stay on the thread that called spawn.
-export function serveRuntimeIpc(port: MessagePort): void {
+export async function serveRuntimeIpc(port: MessagePort): Promise<void> {
+  const { WindowsKillOnCloseJob } = await import('../windows/windows-kill-on-close-job.js')
   let handle: ((request: RuntimeIpcRequest) => void) | undefined
   port.on('message', (request: RuntimeIpcRequest | ({ type: 'launch' } & RuntimeIpcLaunch)) => {
     if (request.type === 'launch') {
-      handle ??= launchChild(port, request, () => {
+      handle ??= launchChild(port, request, WindowsKillOnCloseJob.create, () => {
         handle = undefined
         port.postMessage({ type: 'idle' })
       })
@@ -39,18 +45,37 @@ export function serveRuntimeIpc(port: MessagePort): void {
   })
 }
 
-function launchChild(port: MessagePort, launch: RuntimeIpcLaunch, idle: () => void) {
+function launchChild(
+  port: MessagePort,
+  launch: RuntimeIpcLaunch,
+  createJob: typeof WindowsKillOnCloseJob.create,
+  idle: () => void
+) {
   let activePort: MessagePort | undefined = port
   const post = (event: RuntimeIpcEvent): void => activePort?.postMessage(event)
   const reportError = (error: unknown): void =>
     post({ type: 'error', error: toErrorPayload(error) })
+  const pipes = launch.args.includes(RUNTIME_IPC_PIPES)
   const spawnStartedAt = performance.now()
   let child
   try {
-    child = spawnProcess(launch)
+    if (pipes) {
+      job ??= createJob()
+      if (!job) {
+        throw new Error('ERR_WINDOWS_JOB_CREATE_FAILED')
+      }
+      child = job.spawnContained({ ...launch, stdio: ['pipe', 'pipe', 'pipe'] })
+    } else {
+      child = spawnProcess(launch)
+    }
   } catch (error) {
     const creationMs = performance.now() - spawnStartedAt
-    reportError(error)
+    const failure = toErrorPayload(error)
+    post({
+      type: 'error',
+      error: failure,
+      jobRefused: pipes && (!job || (error instanceof Error && 'jobRefused' in error))
+    })
     post({ type: 'exit', code: null, signal: null, creationMs })
     idle()
     return
@@ -59,19 +84,44 @@ function launchChild(port: MessagePort, launch: RuntimeIpcLaunch, idle: () => vo
   if (child.pid !== undefined) {
     post({ type: 'spawn', pid: child.pid, creationMs })
   }
+  let stopped = false
   const stop = (): void => {
-    child.kill()
+    if (!stopped) {
+      stopped = true
+      child.kill()
+    }
   }
   process.once('exit', stop)
   boundWorkerChildOutputAfterExit(child)
-  child.stderr?.on('error', reportError).on('data', (chunk: Buffer) => {
+  const fail = (error?: Error): void => {
+    if (!stopped) {
+      if (error) {
+        reportError(error)
+      }
+      stop()
+    }
+  }
+  child.stderr?.on('error', pipes ? fail : reportError).on('data', (chunk: Buffer) => {
     post({ type: 'stderr', chunk })
     child.stderr?.pause()
   })
-  child.on('error', reportError)
-  child.on('message', (message) => post({ type: 'message', message }))
+  const receive = (message: unknown): void => post({ type: 'message', message })
+  const transport =
+    pipes && child.stdout && child.stdin
+      ? createRuntimePipeTransport(child.stdout, child.stdin)
+      : undefined
+  child.on('error', pipes ? fail : reportError)
+  if (transport) {
+    transport.onDisconnect(fail)
+    transport.onMessage(receive)
+  } else {
+    child.on('message', receive)
+  }
   // A descendant can keep stderr open after the supervised PID is gone.
-  child.once('exit', (code, signal) => post({ type: 'exit', code, signal }))
+  child.once('exit', (code, signal) => {
+    stopped = true
+    post({ type: 'exit', code, signal })
+  })
   child.once('close', () => {
     if (child.pid === undefined) {
       post({ type: 'exit', code: null, signal: null, creationMs })
@@ -85,6 +135,8 @@ function launchChild(port: MessagePort, launch: RuntimeIpcLaunch, idle: () => vo
       child.stderr?.resume()
     } else if (request.type === 'kill') {
       stop()
+    } else if (transport && !stopped) {
+      transport.send(request.message)
     } else if (child.connected) {
       try {
         child.send(request.message)

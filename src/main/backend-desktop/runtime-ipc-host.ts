@@ -3,6 +3,8 @@ import { EventEmitter } from 'node:events'
 import { dirname } from 'node:path'
 import { PassThrough } from 'node:stream'
 import type { Worker } from 'node:worker_threads'
+import { RUNTIME_IPC_PIPES } from '#shared/runtime/runtime-ipc-pipes'
+import { windowsJobObjectApi } from '../windows/windows-job-object'
 import { errorMessage } from '#shared/errors/error-message'
 import { desktopAppResourcesPathEnv } from '#shared/runtime/desktop-bun-aot-runtime'
 import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
@@ -26,6 +28,13 @@ export class RuntimeIpcLaunchError extends Error {
   ) {
     super(errorMessage(cause), { cause })
   }
+}
+
+let useJobLauncher: boolean | undefined
+
+function disableJobLauncher(reason: string): void {
+  useJobLauncher = false
+  console.warn('[runtime-ipc] Falling back to main-thread launches:', reason)
 }
 
 let spareThread: Worker | undefined
@@ -110,6 +119,9 @@ class RuntimeIpcChild extends EventEmitter {
           this.emit('message', event.message)
           break
         case 'error':
+          if (event.jobRefused) {
+            disableJobLauncher(event.error.message)
+          }
           this.emit('error', toWorkerChildError(event.error))
           break
         case 'exit':
@@ -167,8 +179,17 @@ export function launchRuntimeIpcHost(
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     env
   }
-  if (process.platform === 'win32' && !workerDisabled()) {
-    return createBackendParentIpcBridge(new RuntimeIpcChild(launch, keepThread))
+  if (entry === 'utility-worker-host-entry' && process.platform === 'win32' && !workerDisabled()) {
+    if (useJobLauncher === undefined) {
+      useJobLauncher = typeof windowsJobObjectApi()?.spawnSuspendedWithJobList === 'function'
+      if (!useJobLauncher) {
+        disableJobLauncher('ERR_WINDOWS_JOB_EXPORT_UNAVAILABLE')
+      }
+    }
+    if (useJobLauncher) {
+      launch.args.push(RUNTIME_IPC_PIPES)
+      return createBackendParentIpcBridge(new RuntimeIpcChild(launch, keepThread))
+    }
   }
   const startedAt = performance.now()
   let child
