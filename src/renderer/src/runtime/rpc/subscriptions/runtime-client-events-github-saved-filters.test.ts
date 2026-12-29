@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { onGitHubSavedFiltersChanged } from '@/lib/github-saved-filters-changed'
-import { tagRuntimeSubscriptionReplayResponse } from '../../../../../shared/remote-runtime/rpc/runtime-subscription-replay'
+import { tagRuntimeSubscriptionReplayResponse } from '#shared/remote-runtime/rpc/runtime-subscription-replay'
 import { subscribeRuntimeClientEvents } from './runtime-client-events'
 
 const streams = vi.hoisted(

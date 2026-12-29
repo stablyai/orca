@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
 import { RuntimeClientSettingsController } from './runtime-client-settings'
 

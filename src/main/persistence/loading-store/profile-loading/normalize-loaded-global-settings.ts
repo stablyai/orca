@@ -45,7 +45,7 @@ import { isTaskViewPresetId } from '../../../../shared/work-items/task-preset-qu
 import { normalizeAllowedUncHosts } from '../../../../shared/file-access/unc-host'
 import { normalizePausedAccounts } from '../../../../shared/settings/paused-accounts'
 import { normalizeWorkspaceDirHistory } from '../../../../shared/worktree/paths/orca-workspace-layout'
-import { normalizeGitHubSavedFilters } from '../../../../shared/work-items/github-saved-filters'
+import { normalizeGitHubSavedFilters } from '#shared/work-items/github-saved-filters'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,

@@ -3,7 +3,7 @@ import {
   assertCurrentGitHubSavedFilters,
   normalizeGitHubSavedFilters,
   type GitHubSavedFilter
-} from '../../../shared/work-items/github-saved-filters'
+} from '#shared/work-items/github-saved-filters'
 
 type SavedFiltersStore = {
   getSettings: () => { githubSavedFilters?: unknown }

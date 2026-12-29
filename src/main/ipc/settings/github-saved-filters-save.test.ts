@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { ProfileStateSqliteAuthority } from '../../persistence/profile-state/profile-state-sqlite-authority'
-import { SettingsUpdate } from '../../../shared/rpc-contract/client-ui/client-settings-params'
+import { SettingsUpdate } from '#shared/rpc-contract/client-ui/client-settings-params'
 import { saveGitHubSavedFilters } from './github-saved-filters-save'
 
 const previous = [{ id: 'a', name: 'Open', query: 'is:open' }]

@@ -1,4 +1,4 @@
-import { assertCurrentGitHubSavedFilters } from '../../../../../shared/work-items/github-saved-filters'
+import { assertCurrentGitHubSavedFilters } from '#shared/work-items/github-saved-filters'
 import { onGitHubSavedFiltersChanged } from '@/lib/github-saved-filters-changed'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'

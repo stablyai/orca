@@ -6,8 +6,8 @@ import { TaskPageSavedQueryFilters } from '@/components/task-page/saved-filters/
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { scopeGitHubTaskSearch } from '../../../../../../shared/work-items/task-github-search'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { scopeGitHubTaskSearch } from '#shared/work-items/task-github-search'
 import {
   MAX_GITHUB_SAVED_FILTER_NAME_LENGTH,
   MAX_GITHUB_SAVED_FILTER_QUERY_LENGTH,
@@ -17,7 +17,7 @@ import {
   replaceGitHubSavedFilter,
   upsertGitHubSavedFilter,
   type GitHubSavedFilter
-} from '../../../../../../shared/work-items/github-saved-filters'
+} from '#shared/work-items/github-saved-filters'
 
 const GITHUB_SAVED_FILTER_LIMITS = {
   maxFilters: MAX_GITHUB_SAVED_FILTERS,

@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { normalizeGitHubSavedFilters } from '../../../../../shared/work-items/github-saved-filters'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { normalizeGitHubSavedFilters } from '#shared/work-items/github-saved-filters'
 import type { StoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
 import {
   requireActiveEnvironmentOrNull,

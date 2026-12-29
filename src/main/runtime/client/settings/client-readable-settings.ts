@@ -5,7 +5,7 @@ import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control
 import { normalizeSourceControlGroupOrder } from '../../../../shared/source-control/listing/source-control-group-order'
 import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../shared/terminal/input/terminal-word-separator'
 import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
-import { normalizeGitHubSavedFilters } from '../../../../shared/work-items/github-saved-filters'
+import { normalizeGitHubSavedFilters } from '#shared/work-items/github-saved-filters'
 import { TASK_PROVIDERS } from '../../../../shared/work-items/task-providers'
 
 type ClientReadableSetting<K extends keyof GlobalSettings> = {
