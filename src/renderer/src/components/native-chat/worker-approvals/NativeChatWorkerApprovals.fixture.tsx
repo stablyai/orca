@@ -1,4 +1,4 @@
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { NativeChatQuestionCard } from '../prompts/NativeChatQuestionCard'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { NativeChatMessageList } from '../NativeChatMessageList'

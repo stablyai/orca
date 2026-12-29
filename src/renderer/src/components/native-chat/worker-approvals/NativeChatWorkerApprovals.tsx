@@ -77,20 +77,11 @@ export function NativeChatWorkerApprovalReceipt({
   )
 }
 
-/** Workers' prompts pinned above the composer, oldest first: open ones as cards, and ones only the
- *  worker's terminal can answer as their receipt. A card here never takes focus or cancels the chat's turn. */
-export function NativeChatWorkerApprovalStack({
-  approvals: liveApprovals,
-  target,
-  isVisible = true
-}: {
-  approvals: readonly NativeChatWorkerApproval[]
-  target: RuntimeClientTarget
-  /** A hidden pane's countdown stands still; it shows the time again once visible. */
-  isVisible?: boolean
-}): React.JSX.Element | null {
+function useWorkerApprovalAnnouncement(
+  liveApprovals: readonly NativeChatWorkerApproval[],
+  colors: boolean
+) {
   const t = useTranslate()
-  const colors = useApprovalColors()
   const seenPrompts = useRef(new Set<string>())
   const [announcement, setAnnouncement] = useState<{ id: string; text: string } | null>(null)
   useEffect(() => {
@@ -119,6 +110,24 @@ export function NativeChatWorkerApprovalStack({
       })
     }
   }, [colors, liveApprovals, t])
+  return announcement
+}
+
+/** Workers' prompts pinned above the composer, oldest first: open ones as cards, and ones only the
+ *  worker's terminal can answer as their receipt. A card here never takes focus or cancels the chat's turn. */
+export function NativeChatWorkerApprovalStack({
+  approvals: liveApprovals,
+  target,
+  isVisible = true
+}: {
+  approvals: readonly NativeChatWorkerApproval[]
+  target: RuntimeClientTarget
+  /** A hidden pane's countdown stands still; it shows the time again once visible. */
+  isVisible?: boolean
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const colors = useApprovalColors()
+  const announcement = useWorkerApprovalAnnouncement(liveApprovals, colors)
   const approvals = useWorkerDockStructuralValue(liveApprovals)
   const root = useRef<HTMLDivElement>(null)
   const [short, setShort] = useState(false)
@@ -378,12 +387,12 @@ export function NativeChatWorkerApprovalStack({
             }
           }}
         >
-          <DialogContent surface="security" scrollable className={color(selectedEntry)}>
+          <DialogContent surface="security" scrollable>
             <DialogHeader className="sr-only">
               <DialogTitle>{selectedEntry.approval.summary.title}</DialogTitle>
               <DialogDescription>{selectedEntry.worker.label}</DialogDescription>
             </DialogHeader>
-            {card(selectedEntry)}
+            <div className={color(selectedEntry)}>{card(selectedEntry)}</div>
           </DialogContent>
         </Dialog>
       ) : null}
