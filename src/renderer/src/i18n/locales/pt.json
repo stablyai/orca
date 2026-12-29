@@ -33255,6 +33255,7 @@
         "adding": "Adicionando {{app}}…"
       },
       "line": {
+        "suno-cn": "Crie músicas, letras e vídeos musicais com IA",
         "vercel": "Verifique implantações e leia os logs delas",
         "sentry": "Investigue erros e os eventos por trás deles",
         "datadog": "Pesquise logs, métricas e monitores",

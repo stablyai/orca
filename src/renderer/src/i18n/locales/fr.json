@@ -33362,6 +33362,7 @@
       "accessNotAllowed": "L’accès n’a pas été autorisé.",
       "signInExpired": "La connexion a expiré.",
       "line": {
+        "suno-cn": "Écrire des chansons, des paroles et des clips musicaux avec IA",
         "vercel": "Vérifiez les déploiements et lisez leurs journaux",
         "sentry": "Examinez les erreurs et les événements qui les causent",
         "datadog": "Recherchez dans les journaux, les métriques et les moniteurs",

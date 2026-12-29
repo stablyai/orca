@@ -34230,6 +34230,7 @@
         "design": "Design"
       },
       "line": {
+        "suno-cn": "Write songs, lyrics and AI music videos",
         "github": "Mentions and events on issues and PRs",
         "slack": "Messages and mentions",
         "linear": "Assigned issues and mentions",

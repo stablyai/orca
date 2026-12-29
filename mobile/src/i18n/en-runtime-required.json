@@ -396,6 +396,7 @@
         "posthog": "Query product analytics and feature flags",
         "sentry": "Look into errors and the events behind them",
         "stripe": "Look up payments, customers and subscriptions",
+        "suno-cn": "Write songs, lyrics and AI music videos",
         "supabase": "Query databases and manage projects",
         "todoist": "Add, sort and complete tasks",
         "vercel": "Check deployments and read their logs",

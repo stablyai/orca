@@ -8900,6 +8900,7 @@
     },
     "apps": {
       "line": {
+        "suno-cn": "Write songs, lyrics and AI music videos",
         "slack": "Messages and mentions",
         "github": "Mentions and events on issues and PRs",
         "linear": "Assigned issues and mentions",

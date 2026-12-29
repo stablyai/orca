@@ -9698,6 +9698,7 @@
     },
     "apps": {
       "line": {
+        "suno-cn": "Escribe canciones, letras y videos musicales con IA",
         "vercel": "Revisa despliegues y lee sus registros",
         "sentry": "Investiga errores y los eventos que los causan",
         "datadog": "Busca registros, métricas y monitores",

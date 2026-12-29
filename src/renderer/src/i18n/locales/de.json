@@ -32746,6 +32746,7 @@
       "accessNotAllowed": "Der Zugriff wurde nicht erlaubt.",
       "signInExpired": "Die Anmeldung ist abgelaufen.",
       "line": {
+        "suno-cn": "Songs, Songtexte und KI-Musikvideos schreiben",
         "vercel": "Deployments prüfen und ihre Logs lesen",
         "sentry": "Fehler und die Ereignisse dahinter untersuchen",
         "datadog": "Logs, Metriken und Monitore durchsuchen",
