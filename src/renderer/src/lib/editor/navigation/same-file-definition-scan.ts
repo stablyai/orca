@@ -144,10 +144,13 @@ export async function scanSameFileDefinitions(
         /^(?:type|namespace)_identifier$/.test(
           findNameNodeAtCursor(tree, symbolName, lineNumber, column)?.type ?? ''
         )
-      const definitionNodes = captures.definitionNodes.filter(
+      const definitionNodes = keepReachablePrivateNames(
+        captures.definitionNodes,
+        lineNumber,
+        column
+      ).filter(
         (node) =>
           (!nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)) &&
-          !isPrivateNameOfOtherClass(node, lineNumber, column) &&
           !(isCppType && isNestedCppFunctionName(node))
       )
       const needsReceiver = scopeTypes
@@ -272,11 +275,25 @@ function isLocalToFunctionOutside(
   return false
 }
 
-/** A `#name` is visible only inside the class that declares it. */
-function isPrivateNameOfOtherClass(nameNode: Node, lineNumber: number, column: number): boolean {
-  const classBody =
-    nameNode.type === 'private_property_identifier' ? nameNode.parent?.parent : undefined
-  return Boolean(classBody && !isCursorInsideSite(lineNumber, column, nodeToSite(classBody)))
+/** A `#name` means the one in the innermost class around the cursor that declares it. */
+function keepReachablePrivateNames(nameNodes: Node[], lineNumber: number, column: number): Node[] {
+  const classBodyOf = (node: Node) =>
+    node.type === 'private_property_identifier' ? node.parent?.parent : null
+  let innermost: Node | null = null
+  for (const node of nameNodes) {
+    const classBody = classBodyOf(node)
+    if (
+      classBody &&
+      isCursorInsideSite(lineNumber, column, nodeToSite(classBody)) &&
+      (!innermost || classBody.startIndex > innermost.startIndex)
+    ) {
+      innermost = classBody
+    }
+  }
+  return nameNodes.filter((node) => {
+    const classBody = classBodyOf(node)
+    return !classBody || classBody.id === innermost?.id
+  })
 }
 
 /** The editor's word at the cursor leaves out the `#` of a private class member. */

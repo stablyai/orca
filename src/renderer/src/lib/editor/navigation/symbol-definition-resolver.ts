@@ -209,7 +209,7 @@ export async function resolveSymbolDefinitions(
     return sameFile.ownDeclTargets.length > 0 ? [sameFile.ownDeclTargets[0]] : null
   }
 
-  // `this.#save()` never means a public `save`. A `#save` in a string or comment finds nothing here and goes on as a plain word.
+  // `this.#save()` means the private member, not a public `save`. An undeclared `#save` goes on as a plain word.
   const privateName = grammar.family === 'ecmascript' ? privateNameAtCursor(request) : null
   if (privateName) {
     const privateResult = pickSameFileResult(
