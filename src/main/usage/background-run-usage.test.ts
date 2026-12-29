@@ -10,6 +10,7 @@ import { scanClaudeUsageFiles } from '../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../codex-usage/scanner'
 import { resolveCodexAutomationRunUsage } from '../codex-usage/codex-automation-run-attribution'
 import { recordCodexBackgroundUsage } from './background-run-usage'
+import { codexOpenCodeTokenDays } from './reporting/token-usage/agent-token-usage'
 
 // The scans read the home folder, some of it at import: it must never be the real one.
 const root = await vi.hoisted(async () => {
@@ -329,3 +330,69 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     expect(withoutFolders).toEqual([100, 280])
   }
 )
+
+it('separates Codex cacheWriteTokens from uncached input and keeps cache reads intact', () => {
+  expect(
+    codexOpenCodeTokenDays([
+      {
+        day: '2026-12-26',
+        model: 'gpt-5-codex',
+        projectKey: 'r',
+        projectLabel: 'Release notes',
+        repoId: 'r',
+        worktreeId: 'r::release-notes',
+        eventCount: 1,
+        inputTokens: 1000,
+        cachedInputTokens: 200,
+        cacheWriteTokens: 300,
+        outputTokens: 100,
+        reasoningOutputTokens: 0,
+        totalTokens: 1100,
+        hasInferredPricing: false,
+        longContextInputTokens: 0,
+        longContextCachedInputTokens: 0,
+        longContextCacheWriteTokens: 0,
+        longContextOutputTokens: 0
+      }
+    ])
+  ).toEqual([
+    {
+      day: '2026-12-26',
+      input_tokens: 500,
+      output_tokens: 100,
+      cached_input_tokens: 200,
+      cache_write_input_tokens: 300
+    }
+  ])
+})
+
+it('separates OpenCode cacheWriteInputTokens out of cachedInputTokens', () => {
+  expect(
+    codexOpenCodeTokenDays([
+      {
+        day: '2026-12-26',
+        model: 'anthropic/claude-sonnet-4',
+        projectKey: 'r',
+        projectLabel: 'Release notes',
+        repoId: 'r',
+        worktreeId: 'r::release-notes',
+        eventCount: 1,
+        inputTokens: 1000,
+        cachedInputTokens: 500,
+        cacheWriteInputTokens: 300,
+        outputTokens: 100,
+        reasoningOutputTokens: 0,
+        totalTokens: 1100,
+        estimatedCostUsd: null
+      }
+    ])
+  ).toEqual([
+    {
+      day: '2026-12-26',
+      input_tokens: 500,
+      output_tokens: 100,
+      cached_input_tokens: 200,
+      cache_write_input_tokens: 300
+    }
+  ])
+})
