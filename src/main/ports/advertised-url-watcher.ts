@@ -221,10 +221,10 @@ export class AdvertisedUrlWatcher {
     const entry = this.cache.get(cacheKey(worktreeId, port))
     if (entry && currentListenerPid !== undefined) {
       if (entry.pendingReprintAt !== undefined) {
-        const sameListener =
-          entry.validatedListenerPid !== undefined &&
-          entry.validatedListenerPid === currentListenerPid
-        if (!sameListener && !mayHavePrintedPendingReprint(entry, listener)) {
+        if (
+          entry.validatedListenerPid === undefined &&
+          !mayHavePrintedPendingReprint(entry, listener)
+        ) {
           this.invalidate(worktreeId, port)
           return undefined
         }
