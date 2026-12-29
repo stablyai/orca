@@ -33,6 +33,7 @@ type Props = {
   onLaunch: (command: TerminalQuickCommand) => boolean
 }
 
+type EditorDraft = QuickCommandDraft & { initial: QuickCommandDraft }
 type SheetView = 'list' | 'editor' | 'agent' | 'delete'
 
 export function QuickCommandsSheet({
@@ -54,7 +55,7 @@ export function QuickCommandsSheet({
   const targetHostId = normalizeExecutionHostId(executionHostId) ?? LOCAL_EXECUTION_HOST_ID
   const [view, setView] = useState<SheetView>('list')
   const [query, setQuery] = useState('')
-  const [draft, setDraft] = useState<QuickCommandDraft | null>(null)
+  const [draft, setDraft] = useState<EditorDraft | null>(null)
   const [deleting, setDeleting] = useState<TerminalQuickCommand | null>(null)
   const [saving, setSaving] = useState(false)
   const saveOwnerRef = useRef<symbol | null>(null)
@@ -111,11 +112,10 @@ export function QuickCommandsSheet({
     draftRevisionRef.current += 1
     editorGenerationRef.current += 1
     sentCommandIdRef.current = null
-    setDraft(
-      command
-        ? quickCommandToDraft(command)
-        : createEmptyQuickCommandDraft(repoId ? { type: 'repo', repoId } : { type: 'global' })
-    )
+    const initial = command
+      ? quickCommandToDraft(command)
+      : createEmptyQuickCommandDraft(repoId ? { type: 'repo', repoId } : { type: 'global' })
+    setDraft({ ...initial, initial })
     setView('editor')
   }
 
@@ -157,7 +157,8 @@ export function QuickCommandsSheet({
         setView('list')
         setDraft(null)
       } else if (ok && editorGenerationRef.current === savedEditor) {
-        setDraft((current) => (current ? { ...current, id: built.id } : current))
+        const initial = quickCommandToDraft(built)
+        setDraft((current) => (current ? { ...current, id: built.id, initial } : current))
       }
     } finally {
       if (saveOwnerRef.current === saveOwner) {
@@ -182,8 +183,14 @@ export function QuickCommandsSheet({
     setDraft(null)
   }
 
+  const hasUnsavedText =
+    draft &&
+    (['label', 'command', 'prompt'] as const).some(
+      (field) => draft[field].trimEnd() !== draft.initial[field].trimEnd()
+    )
+
   return (
-    <BottomDrawer visible={visible} onClose={onClose}>
+    <BottomDrawer visible={visible} dismissible={!hasUnsavedText} onClose={onClose}>
       {/* Validation scans the whole prompt, so a hidden sheet skips it. */}
       {visible && view === 'editor' && draft ? (
         <SheetHeader

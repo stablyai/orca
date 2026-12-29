@@ -5,9 +5,13 @@ import { analysisSignature } from '../clone-result-cache/analysis-signature.mjs'
 import { openCloneResultCache } from '../clone-result-cache/clone-result-cache.mjs'
 import {
   collectProcessHostSources,
-  main as checkProcessHostImports
+  main as checkProcessHostImports,
+  mayImportProcessHost
 } from './check-process-host-imports.mjs'
-import { main as checkCompatBoundaryImports } from './check-compat-boundary-imports.mjs'
+import {
+  main as checkCompatBoundaryImports,
+  compatSourceFilter
+} from './check-compat-boundary-imports.mjs'
 import { collectModuleSpecifiers } from '../module-requests/static-module-specifiers.mjs'
 
 const SPECIFIERS_MODULE = fileURLToPath(
@@ -18,7 +22,11 @@ export function main(
   root = process.cwd(),
   { collectSources = collectProcessHostSources, parseSpecifiers = collectModuleSpecifiers } = {}
 ) {
-  const sources = collectSources(root)
+  const mayImportCompat = compatSourceFilter()
+  const sources = collectSources(
+    root,
+    (file, text) => mayImportProcessHost(file, text) || mayImportCompat(file, text)
+  )
   const cache = openCloneResultCache(root, {
     name: 'module-specifiers-v1',
     disableVariable: 'ORCA_MODULE_SPECIFIERS_CACHE',

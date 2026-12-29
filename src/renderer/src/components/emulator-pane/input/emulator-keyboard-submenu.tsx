@@ -1,3 +1,5 @@
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useRef, useState, type RefObject } from 'react'
 import { Keyboard } from 'lucide-react'
 import { toast } from 'sonner'
@@ -58,10 +60,13 @@ export function EmulatorKeyboardSubmenu({
     let connected: boolean | null = null
     try {
       const target = await emulatorHostTarget(worktreeId, EMULATOR_KEYBOARD_CONTROLS_CAPABILITY)
-      const result = await callRuntimeRpc<{ hardwareKeyboard: boolean | null }>(
+      const result = await callRuntimeRpc<RpcResultByMethod['emulator.keyboard']>(
         target,
         'emulator.keyboard',
-        { action, device: deviceId, worktree: worktreeId },
+        { action, device: deviceId, worktree: worktreeId } satisfies RpcSendParamsExcept<
+          'emulator.keyboard',
+          'device'
+        >,
         { timeoutMs: KEYBOARD_TIMEOUT_MS }
       )
       connected = result.hardwareKeyboard

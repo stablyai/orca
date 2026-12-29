@@ -1,6 +1,10 @@
 import { MobileSlackMirrorItem } from '../slack-mirror/MobileSlackMirrorItem'
 import { getNativeChatAgentProfile } from '../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
-import { recordMobileNativeChatSkillPick } from './drafts/mobile-native-chat-draft-store'
+import {
+  recordMobileNativeChatSkillPick,
+  useMobileNativeChatComposerDraftUnsaved
+} from './drafts/mobile-native-chat-draft-store'
+import { MobileNativeChatDraftUnsavedLine } from './drafts/MobileNativeChatDraftUnsavedLine'
 import { useMobileNativeChatComposerDictation } from './dictation/use-mobile-native-chat-composer-dictation'
 import {
   pruneMobileNativeChatDraftSkills,
@@ -192,8 +196,9 @@ export function MobileNativeChatComposer({
   const filesUploading = files.some((file) => file.path === null)
   const micLive = micActive || micStarting === true || micProcessing === true
   // An attachment alone is a valid send (desktop parity), so it rides even with no text.
+  // Saving an emptied edit deletes its message.
   const canSend =
-    (value.trim().length > 0 || attachmentCount > 0) &&
+    (editSession !== undefined || value.trim().length > 0 || attachmentCount > 0) &&
     !disabled &&
     !sendDisabled &&
     !sending &&
@@ -252,6 +257,10 @@ export function MobileNativeChatComposer({
     />
   ) : null
   const dictationFailed = useMobileNativeChatDictationFailed()
+  const draftUnsaved = useMobileNativeChatComposerDraftUnsaved(
+    draftScopeKey,
+    !editSession && !readOnly
+  )
   const composerIdle =
     !editSession &&
     value === '' &&
@@ -264,6 +273,7 @@ export function MobileNativeChatComposer({
     composerIdle &&
     !focused &&
     !dictationFailed &&
+    !draftUnsaved &&
     pickerState[0] == null &&
     !mobileNativeChatContextNearLimit(modes.context.usage)
   const collapse = useMobileNativeChatComposerCollapse(collapsed)
@@ -307,6 +317,7 @@ export function MobileNativeChatComposer({
             onLayout={collapse.onContentLayout}
           >
             {collapsed ? null : <MobileNativeChatContextLimitLine {...modes.context} />}
+            {collapsed || !draftUnsaved ? null : <MobileNativeChatDraftUnsavedLine />}
             <MobileNativeChatComposerAttachments
               {...{ images: attachments, files, imageSource }}
               onRemoveImage={readOnly || editSession?.locked ? undefined : onRemoveAttachment}
@@ -316,9 +327,10 @@ export function MobileNativeChatComposer({
               {collapsed && editable ? <InputFocusBackdrop inputRef={fieldRef} /> : null}
               <MobileNativeChatComposerPromptSuggestionSurface
                 ref={fieldRef}
-                {...{ collapsed, fieldPlaceholder, mentionBots, draftScopeKey }}
+                {...{ collapsed, fieldPlaceholder, mentionBots, draftScopeKey, onWebPaste }}
                 promptSuggestion={composerPromptSuggestion}
                 onAcceptSuggestion={menu.acceptSuggestion}
+                roomMentions={roomMentions}
                 value={menu.display.text}
                 skillToken={menu.skillToken}
                 onChangeText={menu.onFieldChange}
@@ -339,7 +351,6 @@ export function MobileNativeChatComposer({
                   }
                 }}
                 {...fieldFocusProps}
-                onWebPaste={onWebPaste}
                 // Controlled only transiently right after an autocomplete insert.
                 selection={menu.pendingSelection ?? undefined}
                 dictationPreview={shownDictationPreview(dictation.preview)}

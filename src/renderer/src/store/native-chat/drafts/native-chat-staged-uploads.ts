@@ -117,8 +117,19 @@ async function startUploadsForOwner(
   const uploader =
     await import('@/store/native-chat/attachments/native-chat-session-attachment-upload')
   await failure.loadNativeChatStagedUploadHostWait()
+  // A restarted host can reject a runtime id the ready snapshot still carries. Recheck once
+  // per retry batch, keeping the same session and pairing. A regained host just verified itself.
+  const { scope } = current()
+  const recheck = paths.some((path) => {
+    const prior = uploadStates.get(path)
+    return (
+      failure.failedForTarget(prior, scope, owner) &&
+      !prior.unreachable &&
+      prior.retryable !== false
+    )
+  })
   const [prepared, distroFor] = await Promise.all([
-    uploader.prepareNativeChatSessionAttachmentUpload(owner),
+    uploader.prepareNativeChatSessionAttachmentUpload(owner, { recheck }),
     stagedUploadDistroFor(paths)
   ])
   if (!prepared.ok) {

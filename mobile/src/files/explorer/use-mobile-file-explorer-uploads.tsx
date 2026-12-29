@@ -42,8 +42,7 @@ export function useMobileFileExplorerUploads(args: {
   /** The panel's scope, which its rows read uploads under. */
   scope: string
   target: ExplorerTarget
-  /** False for an older host's whole-tree listing, whose host predates phone uploads. */
-  pagedListing: boolean
+  rootListed: boolean
   setExpanded: Dispatch<SetStateAction<Set<string>>>
   showToast: (message: string) => void
 }) {
@@ -56,7 +55,7 @@ export function useMobileFileExplorerUploads(args: {
   const uploads = useUploadRows(scope)
 
   const startUpload =
-    client && pickStagedFiles && hostTakesUploads && args.pagedListing
+    client && pickStagedFiles && hostTakesUploads && args.rootListed
       ? async (parent: string) => {
           let files
           try {
