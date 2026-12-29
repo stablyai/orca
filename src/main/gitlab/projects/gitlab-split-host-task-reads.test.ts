@@ -19,6 +19,7 @@ import {
   fetchMRReviewers
 } from '../merge-requests/mr-reviewers-and-approvals'
 import { retryJob } from '../pipelines/pipeline-job-mutations'
+import { GitLabIncompletePaginationError } from '../requests/gitlab-paginated-list'
 import { getWorkItemDetails } from '../work-items/work-item-details'
 import { _resetKnownHostsCache, getGlabKnownHosts } from './gitlab-known-host-probe'
 import { getProjectRef } from './gitlab-project-ref-resolution'
@@ -257,6 +258,131 @@ it('sends merge request review reads and writes to the verified API host', async
     `api projects/demo%2Fsample/merge_requests/43/approval_state @${apiHost}`,
     `api projects/demo%2Fsample/merge_requests/43/diffs @${apiHost}`
   ])
+})
+
+function mrFiles(length: number): { new_path: string }[] {
+  return Array.from({ length }, (_, index) => ({ new_path: `file-${index + 1}.ts` }))
+}
+
+const mrChanges = mrFiles(101)
+
+it.each(['standard', 'small', 'legacy'])('keeps MR files beyond 100 on %s hosts', async (host) => {
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+    const url = new URL(args.at(-1) ?? '', 'https://gitlab.example')
+    if (url.pathname.endsWith('/changes')) {
+      return { stdout: JSON.stringify({ changes: mrChanges }), stderr: '' }
+    }
+    if (host === 'legacy') {
+      throw new Error('HTTP 404')
+    }
+    const size = Number(url.searchParams.get('per_page'))
+    if (host === 'small' && size > 20) {
+      throw new Error('HTTP 400 invalid per_page')
+    }
+    const page = Number(url.searchParams.get('page') ?? 1)
+    const rows = mrChanges.slice((page - 1) * size, page * size)
+    return { stdout: JSON.stringify(rows), stderr: '' }
+  })
+
+  const files = await fetchMRFiles(repoPath, { host, path: 'team/app' }, 43)
+  expect(files.slice(99).map((file) => file.path)).toEqual(['file-100.ts', 'file-101.ts'])
+})
+
+it.each(['X-Next-Page', 'X-Total-Pages', 'X-Total', 'X-Per-Page'] as const)(
+  'uses %s when the host caps MR diff pages at 20 files',
+  async (header) => {
+    const changes = mrFiles(201)
+    vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+      const url = new URL(args.at(-1) ?? '', 'https://gitlab.example')
+      const page = Number(url.searchParams.get('page'))
+      const values = {
+        'X-Next-Page': page < 11 ? page + 1 : '',
+        'X-Total-Pages': 11,
+        'X-Total': 201,
+        'X-Per-Page': 20
+      }
+      const headers = args.includes('-i')
+        ? `HTTP/2 200 OK\r\n${header}: ${values[header]}\r\n\r\n`
+        : ''
+      const body = JSON.stringify(changes.slice((page - 1) * 20, page * 20))
+      return { stdout: headers + body, stderr: '' }
+    })
+    const files = await fetchMRFiles(repoPath, { host: 'clamped.example', path: 'team/app' }, 43)
+    expect(files).toHaveLength(201)
+    expect(files.at(-1)?.path).toBe('file-201.ts')
+  }
+)
+
+it('stops on a full final MR diff page with X-Per-Page and X-Total-Pages', async () => {
+  const headers = 'HTTP/2 200 OK\r\nX-Per-Page: 100\r\nX-Total-Pages: 1\r\nX-Next-Page: \r\n\r\n'
+  vi.mocked(glabExecFileAsync)
+    .mockResolvedValueOnce({ stdout: `${headers}${JSON.stringify(mrFiles(100))}`, stderr: '' })
+    .mockRejectedValue(new Error('HTTP 404'))
+
+  const files = await fetchMRFiles(repoPath, { host: 'full.example', path: 'team/app' }, 43)
+  expect(files).toHaveLength(100)
+})
+
+it('keeps the MR file count when only the first diff page sends X-Total', async () => {
+  const changes = mrFiles(201)
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+    const url = new URL(args.at(-1) ?? '', 'https://gitlab.example')
+    const page = Number(url.searchParams.get('page'))
+    const headers = page === 1 ? 'HTTP/2 200 OK\r\nX-Total: 201\r\n\r\n' : ''
+    const body = JSON.stringify(changes.slice((page - 1) * 20, page * 20))
+    return { stdout: headers + body, stderr: '' }
+  })
+
+  const files = await fetchMRFiles(repoPath, { host: 'first-total.example', path: 'team/app' }, 43)
+  expect(files).toHaveLength(201)
+  expect(files.at(-1)?.path).toBe('file-201.ts')
+})
+
+it('distinguishes exactly 1000 MR files from overflow without pagination headers', async () => {
+  const changes = mrFiles(1000)
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+    const url = new URL(args.at(-1) ?? '', 'https://gitlab.example')
+    const page = Number(url.searchParams.get('page'))
+    return { stdout: JSON.stringify(changes.slice((page - 1) * 100, page * 100)), stderr: '' }
+  })
+  const project = { host: 'boundary.example', path: 'team/app' }
+  const files = await fetchMRFiles(repoPath, project, 43)
+  expect(files).toHaveLength(1000)
+  expect(files.at(-1)?.path).toBe('file-1000.ts')
+  changes.push({ new_path: 'overflow.ts' })
+  await expect(fetchMRFiles(repoPath, project, 43)).rejects.toThrow(/1000/)
+})
+
+it('rejects non-sequential X-Next-Page instead of skipping MR diff pages', async () => {
+  vi.mocked(glabExecFileAsync).mockResolvedValueOnce({
+    stdout: `HTTP/2 200 OK\r\nX-Next-Page: 3\r\nX-Total: 59\r\n\r\n${JSON.stringify(mrFiles(20))}`,
+    stderr: ''
+  })
+  await expect(
+    fetchMRFiles(repoPath, { host: 'skipped.example', path: 'team/app' }, 43)
+  ).rejects.toBeInstanceOf(GitLabIncompletePaginationError)
+})
+
+it('rejects incomplete MR files when a later diff page returns 404', async () => {
+  vi.mocked(glabExecFileAsync)
+    .mockResolvedValueOnce({ stdout: JSON.stringify(mrChanges.slice(0, 100)), stderr: '' })
+    .mockRejectedValueOnce(new Error('HTTP 404'))
+    .mockResolvedValue({ stdout: '{"changes":[]}', stderr: '' })
+  await expect(
+    fetchMRFiles(repoPath, { host: 'paged.example', path: 'team/app' }, 43)
+  ).rejects.toBeInstanceOf(GitLabIncompletePaginationError)
+})
+
+it('rejects incomplete MR files when legacy changes overflow', async () => {
+  vi.mocked(glabExecFileAsync)
+    .mockRejectedValueOnce(new Error('HTTP 404'))
+    .mockResolvedValueOnce({
+      stdout: JSON.stringify({ changes: mrChanges, overflow: true }),
+      stderr: ''
+    })
+  await expect(
+    fetchMRFiles(repoPath, { host: 'legacy.example', path: 'team/app' }, 43)
+  ).rejects.toThrow(/incomplete/i)
 })
 
 it('leaves a host without an ssh_host to cwd inference, which knows its port', async () => {
