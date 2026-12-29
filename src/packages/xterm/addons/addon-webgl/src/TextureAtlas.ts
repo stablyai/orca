@@ -32,11 +32,8 @@ const NULL_RASTERIZED_GLYPH: IRasterizedGlyph = {
 
 const TMP_CANVAS_GLYPH_PADDING = 2;
 
-/** Same blocks as Orca's RTL character joiner. The surrogates cover U+10800-10FFF and U+1E800-1EFFF. */
-const STARTS_WITH_RTL = /^[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\uD802\uD803\uD83A\uD83B]/;
-
-// Orca: Devanagari to Sinhala, whose joined phrases are fitted to their cells.
-const CONTAINS_INDIC = /[\u0900-\u0DFF]/;
+/** Orca: same blocks as its RTL and Indic character joiner. The surrogates cover U+10800-10FFF and U+1E800-1EFFF. */
+const STARTS_WITH_JOINED_SCRIPT = /^[\u0590-\u0DFF\uFB1D-\uFDFF\uFE70-\uFEFF\uD802\uD803\uD83A\uD83B]/;
 
 const enum Constants {
   /**
@@ -734,7 +731,7 @@ export class TextureAtlas implements ITextureAtlas {
 
     // RTL text starts at its right edge, so letters wider than a cell would push the start of a
     // joined run out of its cells. Canvas squeezes the whole run to this width, keeping letters joined.
-    const maxTextWidth = chars.length > 1 && STARTS_WITH_RTL.test(chars) ? chWidth * this._config.deviceCellWidth : undefined;
+    const maxTextWidth = chars.length > 1 && STARTS_WITH_JOINED_SCRIPT.test(chars) ? chWidth * this._config.deviceCellWidth : undefined;
 
     // Draw underline
     if (underline) {
@@ -887,12 +884,7 @@ export class TextureAtlas implements ITextureAtlas {
             this._tmpCtx.clip(clipRegion);
             this._tmpCtx.lineWidth = this._config.devicePixelRatio * 3;
             this._tmpCtx.strokeStyle = backgroundColor.css;
-            // Orca: outline Indic phrases at their fitted positions, as they are filled below.
-            if (chWidth > 1 && CONTAINS_INDIC.test(chars)) {
-              this._drawIndicText(chars, chWidth * this._config.deviceCellWidth, padding, true);
-            } else {
-              this._tmpCtx.strokeText(chars, padding, padding + this._config.deviceCharHeight, maxTextWidth);
-            }
+            this._tmpCtx.strokeText(chars, padding, padding + this._config.deviceCharHeight, maxTextWidth);
             this._tmpCtx.restore();
           }
         }
@@ -913,11 +905,7 @@ export class TextureAtlas implements ITextureAtlas {
 
     // Draw the character
     if (!customGlyph) {
-      if (chWidth > 1 && CONTAINS_INDIC.test(chars)) {
-        this._drawIndicText(chars, chWidth * this._config.deviceCellWidth, padding, false);
-      } else {
-        this._tmpCtx.fillText(chars, padding, padding + this._config.deviceCharHeight, maxTextWidth);
-      }
+      this._tmpCtx.fillText(chars, padding, padding + this._config.deviceCharHeight, maxTextWidth);
     }
 
     // If this character is underscore and beyond the cell bounds, shift it up until it is visible
@@ -1124,35 +1112,6 @@ export class TextureAtlas implements ITextureAtlas {
     activePage.version = ++AtlasPage.nextVersion;
 
     return rasterizedGlyph;
-  }
-
-  // Orca: condense a joined Indic phrase wider than its cells; widen the spaces of a narrower one.
-  private _drawIndicText(text: string, cellsWidth: number, padding: number, stroke: boolean): void {
-    const draw = (part: string, x: number, y: number, maxWidth?: number): void => {
-      if (stroke) {
-        this._tmpCtx.strokeText(part, x, y, maxWidth);
-      } else {
-        this._tmpCtx.fillText(part, x, y, maxWidth);
-      }
-    };
-    const y = padding + this._config.deviceCharHeight;
-    const textWidth = this._tmpCtx.measureText(text).width;
-    const words = text.split(' ');
-    if (textWidth >= cellsWidth || words.length === 1) {
-      draw(text, padding, y, cellsWidth);
-      return;
-    }
-    // At most half a cell per space, so words still read as one phrase; any rest stays at the end.
-    const spare = Math.min((cellsWidth - textWidth) / (words.length - 1), this._config.deviceCellWidth / 2);
-    const spaceWidth = this._tmpCtx.measureText(' ').width + spare;
-    let x = padding;
-    for (const word of words) {
-      if (word) {
-        draw(word, x, y);
-        x += this._tmpCtx.measureText(word).width;
-      }
-      x += spaceWidth;
-    }
   }
 
   /**

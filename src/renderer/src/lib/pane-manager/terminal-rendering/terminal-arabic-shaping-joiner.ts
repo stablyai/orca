@@ -1,5 +1,5 @@
 import type { Terminal } from '@xterm/xterm'
-import { findIndicPhraseRanges } from './terminal-indic-phrase-ranges'
+import { findIndicClusterRanges } from './terminal-indic-cluster-ranges'
 
 type ArabicShapingTerminal = Pick<Terminal, 'registerCharacterJoiner' | 'deregisterCharacterJoiner'>
 
@@ -152,10 +152,10 @@ export function findRtlJoinRanges(text: string): [number, number][] {
   return ranges
 }
 
-// Share lazy registration/WebGL gating with Indic phrases; RTL and Indic ranges never overlap.
+// Share lazy registration/WebGL gating with Indic clusters; RTL and Indic ranges never overlap.
 function findShapingJoinRanges(text: string): [number, number][] {
   const ranges = findRtlJoinRanges(text)
-  const indicRanges = findIndicPhraseRanges(text)
+  const indicRanges = findIndicClusterRanges(text)
   return indicRanges.length === 0 ? ranges : [...ranges, ...indicRanges].sort((a, b) => a[0] - b[0])
 }
 
@@ -268,7 +268,7 @@ export function ensureArabicShapingJoinerForText(
   // Only the DOM renderer needs joins for flags and skin tones.
   if (
     !containsStrongRtlText(scanText) &&
-    findIndicPhraseRanges(scanText).length === 0 &&
+    findIndicClusterRanges(scanText).length === 0 &&
     (state.isShapingActive() || !EMOJI_PART.test(scanText))
   ) {
     return

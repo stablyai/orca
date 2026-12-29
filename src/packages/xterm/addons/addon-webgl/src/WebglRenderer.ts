@@ -538,20 +538,8 @@ export class WebglRenderer extends Disposable implements IRenderer {
           // Similarly, if the cursor is in the ligature, don't join it.
           isValidJoinRange &&= !isCursorRow || cursorX < range[0] || cursorX >= range[1];
           if (!isValidJoinRange) {
-            // Orca: retry the words of a rejected phrase, so only the words under the cursor or a
-            // selection edge lose shaping.
-            const words = this._findJoinableWords(line, range, row, isCursorRow ? cursorX : -1);
-            if (words.length === 0) {
-              skipJoinedCheckUntilX = range[1];
-            } else {
-              joinedRanges.unshift(...words);
-              if (joinedRanges[0][0] === x) {
-                range = joinedRanges.shift()!;
-                isValidJoinRange = true;
-              }
-            }
-          }
-          if (isValidJoinRange) {
+            skipJoinedCheckUntilX = range[1];
+          } else {
             isJoined = true;
 
             // We already know the exact start and end column of the joined range,
@@ -717,29 +705,6 @@ export class WebglRenderer extends Disposable implements IRenderer {
 
   private _updateTextBlinkState(): void {
     this._textBlinkStateManager.setNeedsBlinkInViewport(this._rowHasBlinkingCellsCount > 0);
-  }
-
-  // Orca: the space-separated words of a joined range that share one selection state and miss the cursor.
-  private _findJoinableWords(line: IBufferLine, range: [number, number], row: number, cursorX: number): [number, number][] {
-    const words: [number, number][] = [];
-    let start = range[0];
-    for (let x = range[0]; x <= range[1]; x++) {
-      if (x < range[1] && line.getString(x) !== ' ') {
-        continue;
-      }
-      if (x - start > 1 && (cursorX < start || cursorX >= x)) {
-        const selected = this._model.selection.isCellSelected(this._terminal, start, row);
-        let uniform = true;
-        for (let i = start + 1; i < x && uniform; i++) {
-          uniform = selected === this._model.selection.isCellSelected(this._terminal, i, row);
-        }
-        if (uniform) {
-          words.push([start, x]);
-        }
-      }
-      start = x + 1;
-    }
-    return words;
   }
 
   /**
