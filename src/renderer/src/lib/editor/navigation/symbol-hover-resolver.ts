@@ -1,7 +1,12 @@
 import { areSameFilePaths } from './definition-candidate-ranking'
 import { extractPrecedingDocComment } from './hover-doc-comment'
 import { extractPythonDocstring } from './hover-python-docstring'
-import { countOpenParens, findSignatureHeaderBounds, stripNonCode } from './hover-signature-parens'
+import {
+  blankNonCode,
+  countOpenParens,
+  findSignatureHeaderBounds,
+  stripNonCode
+} from './hover-signature-parens'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import { resolveGrammarForFile, type LanguageFamilyId } from './language-grammar-registry'
 import {
@@ -38,17 +43,18 @@ const HEADER_CLAUSE: Partial<Record<LanguageFamilyId, RegExp>> = {
   csharp: WHERE_CLAUSE
 }
 const HEADER_END = /[;{}]$/
+const LEADING_ATTRIBUTES = /^\s*(?:(?:#?\[[^\]]*\]|@[\w.]+(?:\([^)]*\))?)\s*)+/
 const SINGLE_LINE_CLAUSE_HEADER: Partial<Record<LanguageFamilyId, RegExp>> = {
   ecmascript: /^[ \t]*(?:(?:export|default|declare|abstract)\s+)*(?:class(?:\s|$)|interface\s)/,
   java: /^[ \t]*(?:(?:public|protected|private|abstract|static|final|sealed|non-sealed|strictfp)\s+)*(?:class|interface|enum|record)\s/,
   php: /^[ \t]*(?:(?:abstract|final|readonly)\s+)*(?:class|interface|enum)\s/,
-  rust: /^[ \t]*(?:#\[[^\]]*\]\s*)*(?:(?:pub(?:\([^)]*\))?|default|const|async|unsafe|extern)\s+)*(?:fn|struct|enum|trait|type|union)\s/,
+  rust: /^[ \t]*(?:(?:pub(?:\([^)]*\))?|default|const|async|unsafe|extern)\s+)*(?:fn|struct|enum|trait|type|union)\s/,
   csharp:
     /^[ \t]*(?:(?:public|private|protected|internal|static|abstract|sealed|partial|readonly|ref|unsafe|new|file)\s+)*(?:class|struct|interface|record|delegate)\s/
 }
 const CSHARP_NON_DECLARATION =
   /^(?:return|throw|yield|await|from|join|let|var|const|case|if|while|for|foreach|switch|catch)\b/
-const CSHARP_GENERIC_METHOD_NAME = /[ \t][A-Za-z_@][\w.@]*<[A-Za-z_@][\w,\s@]*>$/
+const CSHARP_GENERIC_METHOD_NAME = /[ \t][\p{L}_@][\p{L}\p{N}_.@]*<[\p{L}\p{N}_,\s@[\]]+>$/u
 // Why: in C-family and JS/TS files `#` starts a directive or a private field, never a comment.
 const HASH_COMMENT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
   'python',
@@ -134,7 +140,7 @@ export function extractDeclarationSnippet(
     const closesHeader =
       !hasOpenGeneric &&
       countOpenParens(sigLines.join('\n'), family) === 0 &&
-      (bounded.endsWith('{') ||
+      (stripNonCode(bounded, family).trimEnd().endsWith('{') ||
         bounded.endsWith(';') ||
         bounded.endsWith(':') ||
         bounded.endsWith('=>') ||
@@ -206,8 +212,8 @@ function hasFollowingHeaderClause(
   if (!clause || nextPos >= sourceText.length) {
     return false
   }
-  const code = stripNonCode(line, family).trimEnd()
-  if (HEADER_END.test(code)) {
+  const code = stripNonCode(line, family).trimEnd().replace(LEADING_ATTRIBUTES, '')
+  if (HEADER_END.test(code) || code.lastIndexOf('{') > code.lastIndexOf('}')) {
     return false
   }
   if (
@@ -217,7 +223,8 @@ function hasFollowingHeaderClause(
   ) {
     return false
   }
-  return clause.test(sourceText.slice(nextPos, nextPos + 64))
+  const withNextLine = `${line}\n${sourceText.slice(nextPos, nextPos + 64)}`
+  return clause.test(blankNonCode(withNextLine, family).slice(line.length + 1))
 }
 
 function dedentLines(lines: readonly string[]): string[] {
