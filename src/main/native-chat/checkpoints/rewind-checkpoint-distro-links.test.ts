@@ -76,6 +76,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     },
     rm: async (file: string, options: { force: boolean }) => {
       await refuseLink(file)
+      const below = await actual.readdir(file, { recursive: true }).catch(() => [])
+      await Promise.all(below.map((entry) => refuseLink(path.join(file, entry))))
       return actual.rm(file, options)
     }
   }
@@ -181,6 +183,20 @@ describe.skipIf(!hasGnuTools)('Linux links that the agent or the user made', () 
       'user-link'
     ])
     expect(git('status', '--porcelain').toString()).toBe('?? user-link\n')
+  })
+
+  it('leaves no backup behind after it moved a folder with links away', async () => {
+    const { repo, capture, rewind } = await createChat()
+    await capture()
+    await mkdir(path.join(repo, 'new'))
+    await writeFile(path.join(repo, 'new', 'a.txt'), 'agent\n')
+    await symlink('a.txt', path.join(repo, 'new', 'link'))
+
+    await expect(rewind()).resolves.toEqual({ ok: true })
+    share.root = null
+    expect((await readdir(repo)).toSorted()).toEqual(['.git', 'committed-link', 'tracked.txt'])
+    const inGit = await readdir(path.join(repo, '.git'))
+    expect(inGit.filter((name) => name.startsWith('orca-rewind-backup'))).toEqual([])
   })
 
   it('puts links and a file in place of a link back when the rewind fails', async () => {

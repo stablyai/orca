@@ -15,7 +15,12 @@ import {
   snapshotDirectoryTree,
   snapshotPolicyFilesForPath
 } from './git-checkpoint-file-identity'
-import { readDistroLinks, removeDistroLinks } from './git-checkpoint-distro-links'
+import {
+  readDistroLinks,
+  removeDistroFolder,
+  removeDistroLinks
+} from './git-checkpoint-distro-links'
+import { distroPathOf } from './git-checkpoint-path-containment'
 import {
   rollbackBackupEntries,
   type BackupEntry,
@@ -387,6 +392,15 @@ export class RawWorkspaceBackup {
   }
 
   async cleanup(): Promise<void> {
-    await rm(this.backupDir, { recursive: true, force: true }).catch(() => {})
+    const { backupDir } = this
+    await rm(backupDir, { recursive: true, force: true }).catch(() => {})
+    const isLeft = () =>
+      lstat(backupDir).then(
+        () => true,
+        (error: unknown) => !isDefinitiveAbsence(error)
+      )
+    if (distroPathOf(backupDir) && (await isLeft())) {
+      await removeDistroFolder(backupDir).catch(() => {})
+    }
   }
 }

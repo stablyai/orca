@@ -162,3 +162,8 @@ export async function createDistroLinks(links: readonly DistroLinkAt[]): Promise
     )
   }
 }
+
+/** Windows can't remove a folder that holds Linux links. */
+export async function removeDistroFolder(hostPath: string): Promise<void> {
+  await runInDistro('rm -rf -- "$1"', [{ hostPath }])
+}

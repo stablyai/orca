@@ -17,7 +17,10 @@ export const CHECKPOINT_INDEX_CONFIG = [
   '-c',
   'splitIndex.sharedIndexExpire=never',
   '-c',
-  'core.ignorestat=false'
+  'core.ignorestat=false',
+  // With the cache, Git warns about a folder it can't open only once.
+  '-c',
+  'core.untrackedCache=false'
 ] as const
 
 export const CHECKPOINT_IDENTITY_ENV: NodeJS.ProcessEnv = CHECKPOINT_IDENTITY_GIT_ENV
