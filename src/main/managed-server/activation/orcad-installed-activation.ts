@@ -291,9 +291,14 @@ export async function activateInstalledOrcad(
             orcadCandidateLaunchFailureCode(launchError),
             // A guard refusal says which check refused; its connect-again advice is for launches.
             launchError instanceof OrcadLaunchBlockedError
-              ? `The candidate did not start because ${describeOrcadLaunchCheck(launchError.reason)} (launch check ${launchError.reason}).${incumbent || launchError.retry ? '' : leftoverFilesAdvice(launchError.reason, launchError, options.host.os)}`
+              ? `The candidate did not start because ${describeOrcadLaunchCheck(launchError.reason)} (launch check ${launchError.reason}).`
               : `The candidate failed while starting: ${errorMessage(launchError)}`
           ]
+    // Last on its line: it ends with a command to copy.
+    const cleanUp =
+      launchError instanceof OrcadLaunchBlockedError && !incumbent && !launchError.retry
+        ? leftoverFilesAdvice(launchError.reason, launchError, options.host.os)
+        : ''
     let incumbentServing = false
     const restored = await restoreAfterRejectedCandidate(options, lock, {
       launchedDir: orcadSlotDir(options, transaction.candidateVersion),
@@ -310,7 +315,7 @@ export async function activateInstalledOrcad(
     })
     const located =
       `${reason} Candidate stderr is at ` +
-      `${joinRemotePath(options.host, remoteDir, ORCAD_LOG_FILENAME)}. ${restored}`
+      `${joinRemotePath(options.host, remoteDir, ORCAD_LOG_FILENAME)}. ${restored}${cleanUp}`
     const explained = await withOrcadLogTail(options, remoteDir, located)
     if (
       incumbentServing &&
