@@ -248,7 +248,9 @@ export function applyRewindCheckpointStorage(
            folder_target=excluded.folder_target,
            workspace_clock_ms=excluded.workspace_clock_ms,
            status=excluded.status,
-           captured_at=excluded.captured_at`
+           captured_at=excluded.captured_at
+         -- Deleted while its capture ran: finishing must not bring it back.
+         WHERE NOT (status='deleting' AND excluded.status IN ('ready', 'error'))`
       ).run(
         row.sessionId,
         row.itemId,

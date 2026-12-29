@@ -200,6 +200,7 @@ export function useSidebarRevealRequests(args: {
       revealWorktreeInSidebar(currentSidebarWorktreeId, {
         behavior: 'smooth',
         highlight: true,
+        unfoldSection: true,
         beginRename: (detail as { beginRename?: boolean } | undefined)?.beginRename === true,
         executionHostId: currentSidebarExecutionHostId ?? undefined
       })

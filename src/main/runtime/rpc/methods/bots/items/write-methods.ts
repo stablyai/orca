@@ -1,5 +1,4 @@
 // `bots.items.*` writes: only from a bot's own chat on this host, authored by that bot.
-import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import {
   BotItemsAdd,
   BotItemsCancel,
@@ -9,7 +8,6 @@ import {
   BotItemsSet
 } from '../../../../../../shared/rpc-contract/bots-items-params'
 
-import { botItemAskAdvice } from '../../../../../../shared/bots/items/bot-item-ask-advice'
 import {
   dispatchStarterBotId,
   linksOutsideLinkedChains
@@ -45,6 +43,7 @@ import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 import { closingChatActsFor } from './close-acts-for'
 import { checkBotItemCloseGuard } from './close-guard'
 import { shouldSuppressSlackOriginAsk } from '../../orchestration/messaging/bot-turn-origin'
+import { withNeedsYouTip } from './needs-you-tip'
 import {
   lostItemOf,
   parseWritableItemLink,
@@ -161,18 +160,10 @@ const SET = defineMethod({
         (error: unknown) => console.warn('[bots] could not close finished task chat', error)
       )
     }
-    // A tip back to the bot when its ask may be hard to read; the ask is already posted as written.
     const wrote = outcome.asked || Boolean(comment?.trim()) || ask !== undefined
-    const { needsYouTip: tip } = botWorkChoiceTexts(
-      context.runtime.bots.workChoices(writer.bot)
-    ).questions
-    const advice =
-      status === 'needs_you' && result.eventId !== null && !result.advice && wrote
-        ? tip
-          ? { codes: [], tip }
-          : botItemAskAdvice({ comment, ask })
-        : null
-    return advice ? { ...result, advice } : result
+    return status === 'needs_you'
+      ? withNeedsYouTip(context, writer, result, { comment, ask, wrote })
+      : result
   }
 })
 
@@ -280,7 +271,7 @@ const LINK = defineMethod({
     const startedBy: Record<string, string | null> =
       item.ownerBotId === writer.bot.id
         ? {}
-        : startersOf(db, requested, context.runtime.bots.list())
+        : startersOf(db, requested, context.runtime.parts.bots.records.list())
     // Every worker named is checked, one already linked too, so a mixed call fails whole.
     assertBotItemAttach(item, writer.actor, requested, (id) => startedBy[id] ?? null)
     // A step of a follow-up chain the item already links is that worker again: no second link.

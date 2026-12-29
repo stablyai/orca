@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router'
 import {
   lazy,
   Suspense,
@@ -12,6 +11,7 @@ import {
 import { closeSwipedRow } from '../../components/list/SwipeRowActions'
 import { HostStatusGatesContext } from '../../components/host-connection/host-protocol-gates-context'
 import type { HostRowSheets, RowPress } from '../../host-screen/host-screen-view'
+import { useRouteHandoff } from '../../navigation/route-handoff'
 import { runAfterInteractions } from '../../platform/after-interactions'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { useHostStatusGates } from '../../transport/connection/host-status-gates'
@@ -83,7 +83,7 @@ function ComputerRowSheets(
 ) {
   const { asked, onAnswered, onOpenChange } = props
   const { hostId } = props.press
-  const router = useRouter()
+  const router = useRouteHandoff()
   const { client, state: connState } = useHostClient(hostId)
   const gates = useHostStatusGates({ hostId, client, connState })
   const blocked = gates.compatVerdict.kind === 'blocked'

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { AgentMailPart } from '../../mailbox/agent-mail-part'
 import { OrchestrationError } from '../../orchestration-error'
@@ -15,8 +15,9 @@ import {
 } from '../../db/remote-owned/remote-run-links'
 import { pairedRuntimeConnectionIdentity } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 
-export type RemoteOwnedRuntime = Pick<OrcaRuntimeService, 'readMachineName' | 'getRuntimeId'> & {
+export type RemoteOwnedRuntime = {
   parts: {
+    host: Pick<RuntimeHostPart, 'readMachineName' | 'getRuntimeId'>
     orchestration: Pick<
       RuntimeOrchestrationPart,
       | 'getOrchestrationDb'
@@ -132,7 +133,7 @@ export async function callRemoteOwnedServer(
         : {
             runId: link.run_id,
             conversationId: link.conversation_id,
-            label: runtime.readMachineName(),
+            label: runtime.parts.host.readMachineName(),
             ...(coordinatorApprovalsEnabled ? { coordinatorApprovalsEnabled: true } : {})
           }
     },
