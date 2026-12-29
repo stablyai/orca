@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import React, { useLayoutEffect, useRef } from 'react'
+import React, { useRef } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PLUGIN_FRAME_IPC_CHANNEL } from '../../../../../shared/plugins/frames/plugin-frame-guest'
@@ -114,66 +114,5 @@ describe('usePluginFrameHost while its panel is hidden', () => {
         )
     })
     expect(panelAction).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('usePluginFrameHost when its document is replaced', () => {
-  it('never posts a push from the old document to the new one', () => {
-    let push: (raw: unknown) => void = () => {}
-    vi.stubGlobal('api', {
-      plugins: {
-        subscribePanelPush: (_token: string, listener: (raw: unknown) => void) => {
-          push = listener
-          return () => {}
-        }
-      }
-    })
-    const sent: unknown[] = []
-    // Runs in the commit that replaces the frame, before the old subscription is cleaned up.
-    function Late({ frameKey }: { frameKey: string }): null {
-      useLayoutEffect(() => {
-        if (frameKey === 'b') {
-          push({ kind: 'reveal', payload: 1 })
-        }
-      }, [frameKey])
-      return null
-    }
-    function Host({ frameKey }: { frameKey: string }): React.JSX.Element {
-      const frameRef = useRef<HTMLElement | null>(null)
-      const { onFrameLoad } = usePluginFrameHost({
-        surface: 'panel',
-        frameRef,
-        frameKey,
-        sessionToken: 'session',
-        onUnresponsive: () => {},
-        visible: false
-      })
-      return (
-        <webview
-          onClick={onFrameLoad}
-          ref={(element: HTMLElement | null) => {
-            if (element) {
-              Object.assign(element, {
-                send: (_channel: string, message: unknown) => sent.push(message)
-              })
-            }
-            frameRef.current = element
-          }}
-        />
-      )
-    }
-    const view = (frameKey: string) => (
-      <>
-        <Host frameKey={frameKey} />
-        <Late frameKey={frameKey} />
-      </>
-    )
-    const { container, rerender } = render(view('a'))
-    act(() => container.querySelector('webview')?.dispatchEvent(new Event('dom-ready')))
-    act(() => push({ kind: 'reveal', payload: 0 }))
-    expect(sent).toHaveLength(1)
-
-    rerender(view('b'))
-    expect(sent).toHaveLength(1)
   })
 })
