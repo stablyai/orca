@@ -1,3 +1,6 @@
+import { mkdtempDisposableSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { serialize } from 'node:v8'
 import { describe, expect, it } from 'vitest'
 import Database from '../../../sqlite/sync-database'
@@ -15,7 +18,7 @@ import type { JournalSqlPointRead } from '../journal-sql-point-read-types'
 import { journalSqlFailure, restoreJournalSqlFailure } from '../journal-sql-failure'
 import type { JournalHistoryItem } from './journal-history-items'
 import { readJournalDomainHistoryPage } from './journal-domain-history-page'
-import { applyJournalSqlMaintenance } from '../journal-sql-maintenance'
+import { compactKimiReasoningPage } from '../maintenance/journal-kimi-reasoning-compaction'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
@@ -46,8 +49,12 @@ const turn = (itemId: string, userItemId: string): Row => ({
 })
 const inTurn = (turnItemId: string): AgentJournalTurnScope => ({ kind: 'turn', turnItemId })
 
-function openDb(rows: readonly Row[], hidden: readonly Row[] = []): Database.Database {
-  const db = new Database(':memory:')
+function openDb(
+  rows: readonly Row[],
+  hidden: readonly Row[] = [],
+  filename = ':memory:'
+): Database.Database {
+  const db = new Database(filename)
   migrateJournalDomainSchema(db)
   db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
     VALUES('chat','workspace','epoch',?,1)`).run(rows.length + hidden.length + 1)
@@ -272,7 +279,7 @@ function openSequencedDb(rows: readonly SequencedRow[]): Database.Database {
 }
 
 describe('history window crossing sequence groups', () => {
-  it('keeps legacy Kimi reasoning in order across retries and resets cursors inside a folded step', () => {
+  it('resumes a paged Kimi step after reopening without losing text or merging retries', () => {
     const key = (recordId: string) =>
       agentJournalItemKey({ provider: 'legacy', agent: 'kimi', sessionId: 'chat', recordId })
     const turnItemId = key('turn-lifecycle:p:k:prompt')
@@ -283,7 +290,8 @@ describe('history window crossing sequence groups', () => {
       turnScope: inTurn(turnItemId),
       body: { kind: 'message', role: 'reasoning', blocks: [{ type: 'text', text }] }
     })
-    const db = openDb([
+    const text = '0123456789abcdefghijklmnopqrstuvwxyz思考'
+    const rows: Row[] = [
       user('u'),
       {
         itemId: turnItemId,
@@ -293,28 +301,41 @@ describe('history window crossing sequence groups', () => {
           turnId: 'p:k:prompt',
           state: 'completed',
           userItemId: 'u',
-          completedAt: 20
+          completedAt: 50
         }
       },
-      thought('relay:r-1:15:thought_1_2_9', 'first '),
-      thought('relay:r-1:16:thought_1_2_10', '思考'),
-      thought('relay:r-1:17:thought_1_2_1_0', 'retry'),
-      thought('relay:r-1:18:thought_1_2_1_1', ' again'),
-      thought('relay:r-1:19:thought_1_3_0', 'next')
-    ])
+      ...Array.from(text, (char, i) => thought(`relay:r-1:${i + 1}:thought_1_2_${i}`, char)),
+      thought('relay:r-1:39:thought_1_2_1_0', 'retry'),
+      thought('relay:r-1:40:thought_1_2_1_1', ' again'),
+      thought('relay:r-1:41:thought_1_3_0', 'next')
+    ]
+    using dir = mkdtempDisposableSync(join(tmpdir(), 'orca-kimi-step-'))
+    const filename = join(dir.path, 'journal.db')
+    let db = openDb(rows, [], filename)
     try {
-      const page = () =>
+      const hydrate = () =>
         readJournalDomainHistoryPage(db, { sessionId: 'chat', direction: 'hydrate' }).page
-      const before = page()
-      runJournalTransaction(db, () =>
-        applyJournalSqlMaintenance(db, { kind: 'kimi-reasoning-compaction' })
-      )
+      expect(runJournalTransaction(db, compactKimiReasoningPage).more).toBe(true)
+      expect(hydrate().items.length).toBeLessThan(rows.length)
+      const partial = readJournalDomainHistoryPage(db, {
+        sessionId: 'chat',
+        direction: 'tail',
+        limit: 4
+      }).page
+      expect(partial.items[0]?.body).toMatchObject({ blocks: [{ type: 'text', text: '考' }] })
+      db.close()
+      db = new Database(filename)
+      let more = true
+      for (let i = 0; more && i < text.length; i++) {
+        more = runJournalTransaction(db, compactKimiReasoningPage).more
+      }
+      expect(more).toBe(false)
       expect(
-        page()
+        hydrate()
           .items.slice(2)
           .map(({ body }) => body.kind === 'message' && body.blocks)
       ).toEqual([
-        [{ type: 'text', text: 'first 思考' }],
+        [{ type: 'text', text }],
         [{ type: 'text', text: 'retry again' }],
         [{ type: 'text', text: 'next' }]
       ])
@@ -322,14 +343,14 @@ describe('history window crossing sequence groups', () => {
         readJournalDomainHistoryPage(db, {
           sessionId: 'chat',
           direction: 'before',
-          cursor: { epoch: 'epoch', sequence: 4 }
+          cursor: partial.window.nextCursor
         })
       ).toMatchObject({ ok: false, reset: 'cursor_compacted' })
       expect(
         readJournalDomainHistoryPage(db, {
           sessionId: 'chat',
           direction: 'after',
-          cursor: before.liveCursor
+          cursor: partial.liveCursor
         })
       ).toMatchObject({ ok: false, reset: 'cursor_compacted' })
     } finally {
