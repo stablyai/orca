@@ -143,6 +143,25 @@ function ContextUsageRowList({
   )
 }
 
+function contextUsageRingColor(filled: number): string {
+  if (filled > 85) {
+    return 'text-destructive'
+  }
+  if (filled > 35) {
+    return 'text-chat-warning'
+  }
+  return filled > 0 ? 'text-status-success' : 'text-foreground'
+}
+
+function formatContextPercent(percentage: number): string {
+  const rounded = Math.round(percentage * 10) / 10
+  if (contextUsageRingColor(rounded) === contextUsageRingColor(percentage)) {
+    return String(rounded)
+  }
+  const precise = Math.round(percentage * 100) / 100
+  return precise === rounded ? `>${rounded}` : String(precise)
+}
+
 /** Composer ring for context-window usage; hover, click, tap, or Enter shows the provider's breakdown. */
 export function NativeChatContextUsageRing({
   usage
@@ -150,8 +169,8 @@ export function NativeChatContextUsageRing({
   usage: NativeChatContextUsageSummary
 }): React.JSX.Element {
   const t = useTranslate()
-  const { filled, critical, tokens } = contextUsageRingReadout(usage)
-  const percent = String(Math.round(usage.percentage * 10) / 10)
+  const { filled, tokens } = contextUsageRingReadout(usage)
+  const percent = formatContextPercent(usage.percentage)
   const label = tokens
     ? t(
         'components.native-chat.contextUsage.label',
@@ -189,10 +208,7 @@ export function NativeChatContextUsageRing({
             aria-expanded={open}
             data-native-chat-context-usage={usage.percentage}
             data-native-chat-context-usage-estimated={usage.estimated ? 'true' : undefined}
-            className={cn(
-              'flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11',
-              critical && 'text-destructive'
-            )}
+            className="flex size-7 items-center justify-center rounded-md outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11"
             // A read-only readout: clicking it must not pull focus out of the composer.
             onMouseDown={(event) => event.preventDefault()}
             onClick={(event) => {
@@ -206,7 +222,7 @@ export function NativeChatContextUsageRing({
               height={RING_SIZE}
               viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
               aria-hidden="true"
-              className="-rotate-90"
+              className={cn('-rotate-90', contextUsageRingColor(filled))}
             >
               <circle
                 cx={RING_SIZE / 2}
@@ -215,7 +231,7 @@ export function NativeChatContextUsageRing({
                 fill="none"
                 stroke="currentColor"
                 strokeWidth={RING_STROKE}
-                className="opacity-25"
+                className={filled === 0 ? 'opacity-50' : 'opacity-25'}
               />
               <circle
                 cx={RING_SIZE / 2}
