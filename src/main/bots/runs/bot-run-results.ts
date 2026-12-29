@@ -107,6 +107,7 @@ export type BotRunResult = {
   /** The conversation the run went to. */
   sessionId: string
   isOpen?: () => boolean
+  signal?: AbortSignal
   ended: BotTurnEnd
 }
 
@@ -214,6 +215,8 @@ export async function deliverBotRunResult(
   if (takesBotResultNote(target)) {
     if (ended.markedBotReply && canSkipFinishedNote(result)) {
       const skip = await resultNote.markerInProse(ended.markedBotReply)
+      // A stopped observer leaves the run for restart. Only a withdrawn launch is final.
+      result.signal?.throwIfAborted()
       if (result.isOpen && !result.isOpen()) {
         return { status: 'dispatch_failed', error: new AutomationLaunchWithdrawnError().message }
       }

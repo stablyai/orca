@@ -84,14 +84,15 @@ function makeResult(overrides?: {
 }
 
 describe('deliverBotRunResult status table', () => {
+  const target = {
+    botId: BOT.id,
+    runsIn: 'new',
+    resultsTo: 'chat',
+    skipNoteOnNoReply: true
+  } as const
+
   it('keeps a marked summary in history without silencing a separate answer or example', async () => {
     const h = harness()
-    const target = {
-      botId: BOT.id,
-      runsIn: 'new',
-      resultsTo: 'chat',
-      skipNoteOnNoReply: true
-    } as const
     const deliver = async (...texts: string[]) => {
       const items = texts.map<AgentJournalRenderItem>((text, sequence) => ({
         itemId: `reply-${sequence}`,
@@ -123,6 +124,26 @@ describe('deliverBotRunResult status table', () => {
       'The service is down.',
       'Example:\n```text\nNO_REPLY'
     ])
+  })
+
+  it('keeps a run resumable on shutdown but fails a launch withdrawn during marker parsing', async () => {
+    const h = harness()
+    const message = 'Example:\n~~~text\nNO_REPLY'
+    const result = makeResult({
+      automation: { bot: target },
+      target,
+      ended: { outcome: 'success', message, markedBotReply: message }
+    })
+    const shutdown = new AbortController()
+    const observed = deliverBotRunResult(h.deps, { ...result, signal: shutdown.signal })
+    shutdown.abort()
+    await expect(observed).rejects.toBe(shutdown.signal.reason)
+
+    const gate = createAutomationLaunchGate(() => true)
+    const launched = deliverBotRunResult(h.deps, { ...result, isOpen: gate.open })
+    gate.withdraw()
+    expect(await launched).toMatchObject({ status: 'dispatch_failed' })
+    expect(h.notes).toEqual([])
   })
 
   const triggers = [{ id: 'hook-1', source: 'webhook', event: 'call', rev: 0 }]
