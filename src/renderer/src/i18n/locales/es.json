@@ -1534,7 +1534,12 @@
       "signInFailedDetail": "Tu navegador la abrió de todos modos. Inicia sesión allí para continuar."
     },
     "mobile": {
-      "teamDisabledRelay": "Tu equipo desactivó Orca Relay. Usa LAN."
+      "teamDisabledRelay": "Tu equipo desactivó Orca Relay. Usa LAN.",
+      "viewsBanner": {
+        "title": "Los hilos llegarán pronto al móvil",
+        "body": "Los espacios de trabajo y los bots ya funcionan en el móvil. Los hilos llegarán en la próxima actualización de la app.",
+        "eta": "Previsto: {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "Tu equipo desactivó Computer Use."
@@ -28675,7 +28680,23 @@
       "filter": "Filtro",
       "doneThreads": "Hilos marcados como hechos",
       "plainTerminals": "Terminales simples",
-      "closedThreads": "Hilos cerrados"
+      "closedThreads": "Hilos cerrados",
+      "intro": {
+        "title": "Empieza donde quieras, sigue todo en Hilos",
+        "body": "Escribe una tarea y elige dónde ejecutarla. La nueva vista Hilos muestra los chats de todos tus espacios de trabajo.",
+        "task": "Corregir el error del pago",
+        "workspace": "checkout-fix",
+        "otherTask": "Mostrar la cantidad del carrito",
+        "otherWorkspace": "cart-badge",
+        "threadsTitle": "Novedad: vista Hilos",
+        "threadsBody": "Todos tus chats en una sola lista.",
+        "seeThreads": "Mostrar hilos",
+        "backTitle": "Vuelve atrás cuando quieras",
+        "settingPath": "Ajustes › Experimental › Barra lateral unificada",
+        "close": "Cerrar",
+        "failed": "No se pudo guardar la nueva barra lateral. Inténtalo de nuevo.",
+        "laterTitle": "Prueba la vista Hilos cuando quieras"
+      }
     }
   },
   "rendererRecovery": {
@@ -37716,6 +37737,7 @@
     "openElsewhere": "Este espacio de trabajo está abierto en otra ventana. Inicia el hilo allí.",
     "loading": "Espera a que se cargue la configuración y vuelve a intentarlo.",
     "host": "Los hilos sin proyecto no están disponibles en este host. Empieza en un espacio de trabajo abierto.",
+    "hostPending": "Espera a que Orca verifique este host y vuelve a intentarlo.",
     "homeError": "No se pudo iniciar un hilo sin proyecto.",
     "noAgent": "Para iniciar un hilo, elige un agente predeterminado disponible en Ajustes.",
     "moved": "El host del espacio de trabajo ha cambiado. Vuelve a intentarlo.",
@@ -37728,6 +37750,29 @@
     "status": "Indicador de estado",
     "limited": "Limitado",
     "unconfirmed": "Sin confirmar",
+    "snooze": {
+      "until": "Posponer hasta",
+      "time": "Hora",
+      "pickLater": "Elige una hora posterior",
+      "untilTime": "Posponer hasta {{time}}",
+      "action": "Posponer hilo",
+      "menu": "Posponer",
+      "pick": "Elegir hora…",
+      "forHours_one": "{{count}} hora",
+      "forHours_other": "{{count}} horas",
+      "forHours_many": "{{count}} horas",
+      "tomorrow": "Mañana",
+      "nextWeek": "La próxima semana",
+      "now": "ahora",
+      "inMinutes": "en {{minutes}} min",
+      "inHours": "en {{hours}} h",
+      "inDays": "en {{days}} d",
+      "wake": "Reactivar hilo",
+      "woke": "Reactivado",
+      "section": "Pospuestos",
+      "wokeFrom": "Reactivado tras posponerse",
+      "quarterHour": "15 minutos"
+    },
     "newChat": "Nuevo chat",
     "options": "Opciones de hilos",
     "optionsActiveFilters_one": "Opciones de hilos ({{count}} filtro activo)",
@@ -38008,6 +38053,10 @@
     "showClosedIssues": "Mostrar issues cerrados",
     "showClosedPullRequests": "Mostrar fusionados y cerrados",
     "noTypedSources": "Aún no hay issues ni pull requests",
+    "hostNeedsProject": "Necesita un proyecto",
+    "hostChanged": "Este host cambió. Vuelve a elegir un host antes de enviar.",
+    "chooseDraftHost": "Elige un host para este borrador antes de enviarlo.",
+    "hostUnavailable": "Este host no está disponible. Elige otro host.",
     "hostUpdate": {
       "updateAndSend": "Actualizar y enviar",
       "updateAndStart": "Actualizar e iniciar",
