@@ -138,7 +138,9 @@ export type BotChatsScope = 'active' | 'archived'
 /** The Chats tab's chosen list and the chats it shows. */
 export function useBotChatArchiveScope(
   chats: readonly BotChatTreeChat[],
-  bot: { hostId: string; id: string; folderWorkspaceId: string }
+  bot: { hostId: string; id: string; folderWorkspaceId: string },
+  /** A chat with a send still waiting to land stays in Active. */
+  held: (chat: BotChatTreeChat) => boolean
 ): [BotChatsScope, (scope: BotChatsScope) => void, BotChatTreeChat[]] {
   const [scope, setScope] = useState<BotChatsScope>('active')
   const archive = useBotChatArchive()
@@ -147,9 +149,11 @@ export function useBotChatArchiveScope(
   const listed = useMemo(
     () =>
       chats.filter(
-        (chat) => isBotChatArchived(archive, hostId, botId, chat, auto) === (scope === 'archived')
+        (chat) =>
+          (!held(chat) && isBotChatArchived(archive, hostId, botId, chat, auto)) ===
+          (scope === 'archived')
       ),
-    [chats, archive, auto, hostId, botId, scope]
+    [chats, archive, auto, hostId, botId, scope, held]
   )
   return [scope, setScope, listed]
 }

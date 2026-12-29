@@ -157,7 +157,6 @@ export function BotChatsTab({
   const fold = (chatId: string, open: boolean, limit: number): void =>
     setWorkers((current) => new Map(current).set(chatId, { open, limit }))
   const { hostId, id: botId } = bot
-  const [chatScope, setChatScope, listedChats] = useBotChatArchiveScope(chats, bot)
   // The host narrows to the pick before its limit, so a person's matches aren't crowded out. Its own
   // pick object: `pick` is handed on below, which keeps the compiler from memoizing `ask`.
   const person = botChatPickParam(botPersonPick(entries, picked))
@@ -177,6 +176,7 @@ export function BotChatsTab({
   const heldSends = useSharedBotHosts().flatMap((host) => host.held)
   const held = ({ chatId }: { chatId: string }): boolean =>
     heldSends.some((send) => send.sessionId === chatId && send.state !== 'delivered')
+  const [chatScope, setChatScope, listedChats] = useBotChatArchiveScope(chats, bot, held)
   const { found, older, lastStep, onlyHome, noMatch, searchFailed, moreMatches, noneFromPick } =
     botChatListView(listedChats, { steps, query, search, pick, held })
   const searchLabel = own

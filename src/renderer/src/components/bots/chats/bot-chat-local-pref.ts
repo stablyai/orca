@@ -78,9 +78,13 @@ export function createBotChatLocalPref<T>(
       }
     },
     write(next) {
+      // A failed write is not shown as saved: the next write builds on storage, which would drop it.
       try {
         window.localStorage.setItem(key, JSON.stringify(next))
-      } catch {}
+      } catch (error) {
+        console.error(`Failed to save ${key}:`, error)
+        return
+      }
       publish(next)
     }
   }

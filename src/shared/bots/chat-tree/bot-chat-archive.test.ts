@@ -11,7 +11,7 @@ import {
   type BotChatArchive,
   type BotChatAutoArchiveView
 } from './bot-chat-archive'
-import { botChatFoldKey, type BotChatTreeChat } from './bot-chat-tree'
+import { botChatFoldKey, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
 
 function chat(chatId: string, extra: Partial<BotChatTreeChat> = {}): BotChatTreeChat {
   const running = extra.running ?? []
@@ -62,6 +62,7 @@ describe('bot chat archive', () => {
 
   it.each([
     ['home', chat('home', { origin: 'home' })],
+    ["another person's home", chat('their-home', { homeOf: 'Sam' })],
     ['replying', chat('replying', { live: 'replying' })],
     ['needs you', chat('needs-you', { live: 'needs-you' })],
     ['unread', chat('unread', { unread: true })],
@@ -202,6 +203,7 @@ describe('bot chat auto-archive', () => {
 
   it.each([
     ['home', chat('home', { origin: 'home', lastActiveAt: 0 })],
+    ["another person's home", chat('their-home', { homeOf: 'Sam', lastActiveAt: 0 })],
     ['replying', chat('replying', { live: 'replying', lastActiveAt: 0 })],
     ['needs you', chat('needs-you', { live: 'needs-you', lastActiveAt: 0 })],
     [
@@ -250,6 +252,33 @@ describe('bot chat auto-archive', () => {
     const active = { ...target, lastActiveAt: 2 * HOUR - MINUTE }
     expect(isBotChatArchived({}, 'host-a', 'bot-a', active, view)).toBe(false)
     expect(isBotChatArchived({}, 'host-a', 'bot-a', active, autoView(HOUR, 3 * HOUR))).toBe(true)
+  })
+
+  it('waits a full idle window after its last worker settles', () => {
+    const settledAt = 2 * HOUR
+    const worker = (extra: Partial<BotChatTreeWorker>): BotChatTreeWorker => ({
+      key: 'w',
+      title: 'worker',
+      state: 'done',
+      startedAt: 0,
+      settledAt,
+      ...extra
+    })
+    const target = chat('worked', { lastActiveAt: 0, finished: [worker({})] })
+
+    expect(isBotChatArchived({}, 'host-a', 'bot-a', target, autoView(HOUR, settledAt))).toBe(false)
+    expect(
+      isBotChatArchived({}, 'host-a', 'bot-a', target, autoView(HOUR, settledAt + HOUR - 1))
+    ).toBe(false)
+    expect(isBotChatArchived({}, 'host-a', 'bot-a', target, autoView(HOUR, settledAt + HOUR))).toBe(
+      true
+    )
+    // A stand-in completion time dates nothing.
+    const undated = chat('undated', {
+      lastActiveAt: 0,
+      finished: [worker({ settledUndated: true })]
+    })
+    expect(isBotChatArchived({}, 'host-a', 'bot-a', undated, autoView(HOUR, settledAt))).toBe(true)
   })
 
   it('keeps a restored chat in Active for a full idle window after the restore', () => {

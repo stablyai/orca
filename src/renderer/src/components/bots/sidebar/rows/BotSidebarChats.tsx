@@ -149,13 +149,26 @@ export function BotSidebarChats({
   const front = useBotHomeFrontTab(bot.folderWorkspaceId)
   const archive = useBotChatArchive()
   const auto = useBotChatAutoArchiveViewWith(bot.hostId, front)
-  const visibleChats = useMemo(
-    () =>
-      view.chats.filter(
-        (chatView) => !isBotChatArchived(archive, bot.hostId, bot.id, chatView.chat, auto)
-      ),
-    [view.chats, archive, auto, bot.hostId, bot.id]
-  )
+  // An archived chat's row leaves, but the open workspace under it stays listed with the strays.
+  const { visibleChats, stray } = useMemo(() => {
+    const kept: BotSidebarChatView<Worktree>[] = []
+    const displaced: Worktree[] = []
+    for (const chatView of view.chats) {
+      if (!isBotChatArchived(archive, bot.hostId, bot.id, chatView.chat, auto)) {
+        kept.push(chatView)
+        continue
+      }
+      for (const line of chatView.lines) {
+        if (line.id === activeLine?.id && !view.stray.includes(line)) {
+          displaced.push(line)
+        }
+      }
+    }
+    return {
+      visibleChats: kept,
+      stray: displaced.length > 0 ? [...view.stray, ...displaced] : view.stray
+    }
+  }, [view.chats, view.stray, archive, auto, bot.hostId, bot.id, activeLine?.id])
   // The older chat whose row (or portaled menu, through React's tree) holds focus, so Hide can take
   // focus first; checked against the chats listed as older now, so a row that lifted out never counts.
   const focusedOlderChat = useRef<string | null>(null)
@@ -236,9 +249,9 @@ export function BotSidebarChats({
   const visibleRootWorkers = useMemo(
     () =>
       onShortcutWorkersChange
-        ? [...recent.flatMap((chatView) => (chatView.open ? chatView.lines : [])), ...view.stray]
+        ? [...recent.flatMap((chatView) => (chatView.open ? chatView.lines : [])), ...stray]
         : null,
-    [onShortcutWorkersChange, recent, view.stray]
+    [onShortcutWorkersChange, recent, stray]
   )
   useBotExpandedShortcutWorkersReport(
     onShortcutWorkersChange,
@@ -289,7 +302,7 @@ export function BotSidebarChats({
     ...(older.length > 0 && showOlder ? older.map((chatView) => chatRow(chatView, true)) : [])
   ]
 
-  if (rows.length === 0 && view.stray.length === 0) {
+  if (rows.length === 0 && stray.length === 0) {
     return null
   }
 
@@ -297,10 +310,10 @@ export function BotSidebarChats({
     // `contents`, so the rows stay the parent's flex children; it only watches the pointer and focus.
     <div ref={holdRef} className="contents" {...holdHandlers}>
       {rows}
-      {view.stray.length > 0 ? (
+      {stray.length > 0 ? (
         <div className="-ml-1 flex flex-col gap-1">
           <AttachedWorktreeCards
-            roots={view.stray}
+            roots={stray}
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
             compactLine
             lineOwnerHostId={bot.hostId}

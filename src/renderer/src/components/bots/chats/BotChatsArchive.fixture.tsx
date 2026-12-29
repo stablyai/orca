@@ -1,11 +1,11 @@
-import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { BotPanelFrame } from '../../../component-fixtures/BotPanelFrame'
+import { defineFixture } from '@/component-fixtures/component-fixture'
+import { BotPanelFrame } from '@/component-fixtures/BotPanelFrame'
 import {
   botPanelPage,
   fixtureChat,
   fixtureCos,
   stubBotPanel
-} from '../../../component-fixtures/fixture-bot-panel'
+} from '@/component-fixtures/fixture-bot-panel'
 import type { BotActivity } from '#shared/bots/work/bot-activity-model'
 import { botChatFoldKey } from '#shared/bots/chat-tree/bot-chat-tree'
 

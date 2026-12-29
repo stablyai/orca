@@ -4,7 +4,13 @@ import { botChatFoldKey, type BotChatTreeChat } from './bot-chat-tree'
 export type BotChatArchive = Readonly<Record<string, number>>
 
 function isFinishedBotChat(chat: BotChatTreeChat): boolean {
-  return chat.origin !== 'home' && !chat.run && chat.live === 'idle' && chat.runningTotal === 0
+  return (
+    chat.origin !== 'home' &&
+    chat.homeOf === undefined &&
+    !chat.run &&
+    chat.live === 'idle' &&
+    chat.runningTotal === 0
+  )
 }
 
 export function canArchiveBotChat(chat: BotChatTreeChat): boolean {
@@ -49,7 +55,11 @@ function isAutoArchived(auto: BotChatAutoArchiveView, key: string, chat: BotChat
   if (onScreen && (chat.chatId === onScreen || chat.liveSessionId === onScreen)) {
     return false
   }
-  const since = Math.max(chat.lastActiveAt, auto.restored[key] ?? 0)
+  // A worker settling does not move the chat's lastActiveAt, so its own dated finish counts as activity.
+  const settled = chat.finished.map((worker) =>
+    worker.settledUndated ? 0 : (worker.settledAt ?? 0)
+  )
+  const since = Math.max(chat.lastActiveAt, auto.restored[key] ?? 0, ...settled)
   return auto.now - since >= auto.idleMs
 }
 
