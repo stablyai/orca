@@ -1,0 +1,47 @@
+PASS RULE for the published Bun server files of v1.4.327 (x64 and arm64). Written before any test ran.
+Later changes are only added at the end, with the reason and what had been seen by then.
+
+WHAT RUNS
+  The published, unchanged 1.4.327 .deb, and 1.4.326 for hosts and apps before the update. Public policy values, plus
+  linux-server-v2 and linux-server-arm64-v2 at rolloutPercent 0 in the test's own profile, and the opt-in switch.
+  The app fetches the published Bun file itself, from the release. Exception: the download-fault cases use a local copy.
+  Own HOME, env -i style environment, telemetry off, stub agents, made-up data. x64 on ubuntu-24.04, arm64 on
+  ubuntu-24.04-arm, both native. The terminal daemon stays on Node.
+  node arm = the same steps on the same build with no entry for the two keys.
+
+A session counts only if /proc on the host shows the server that the step is about, and for Bun if the sha256 of the
+running program is the published one. "Green" proves nothing by itself: every step reads its fact from the host.
+
+A. FILES  sha256 of each file = release digest = .sha256 file; VERSION: standalone-bun, right target, 1.4.327.
+
+B. BEHAVIOUR, each architecture by itself. A step must pass on Bun.
+   1 fresh host: Node first, Bun prepared beside it, switch at the next connect.
+   2 host updated from 1.4.326's Node server, with live terminals, a chat in the middle of an answer and an agent
+     running in a terminal: same shell and agent processes, counter lines without a hole, chat complete, once.
+   3 Node -> Bun -> Node (switch turned off) -> Bun -> back to the 1.4.326 app -> 1.4.327 again: same as 2 each time.
+     Exactly one server and one daemon after each move.
+   4 faults: one crash (kill -9): serves again by itself. Repeated crashes, a hang while serving, a hang or crash at
+     start, a damaged or missing program on the host: ends on Node by itself or at the next connect. A slot that was
+     repaired counts as good only if its program has the published sha256 again.
+     Damaged, cut or missing download: the host stays on Node and works, nothing damaged is installed.
+     After every fault: same shells, no hole in the counter, chat readable, no second server.
+   5 unsupported: glibc below 2.28, musl, too little disk space (before the upload, and running out during it): same
+     server as today or the same refusal as the node arm, no Bun slot, terminal works.
+   6 terminals, chat, git, files, search, port forwarding, 60 s network drop, reboot, closing and opening the app.
+
+   BLOCKS: a lost terminal, chat or line; a leftover process; a failed fallback. One proven case is enough.
+   Not a block, but reported: a step that fails the same way on the node arm of the same architecture ("same as today").
+   A lost line that the node arm loses as well is judged only by C.
+   A failure of the test itself (runner, driver, network) must be shown to be one; it is listed and the job is run again.
+   The same step failing twice on Bun and not on node counts as Bun's, whatever I think the reason is.
+
+C. HEAVY OUTPUT  Lost or repeated lines are known today on Node (#89021 and #91471 are not in this release).
+   Per architecture 2 jobs; each: one runner, sessions node bun bun node, 60 floods of a million lines a session.
+   Bun is blocked if floods with a fault (missing, repeated or changed line, or frozen), or floods still wrong 5 s later,
+   are clearly more than node's: Fisher one-sided p < 0.05 over both jobs. Counts are shown per job. All 480 must be judged.
+
+D. NUMBERS, reported and not a gate: server and daemon memory (Pss) after 60 s idle and after the work, first connect,
+   connect that switches, later connects, time until the Bun server is ready beside Node. Bun and node from the same
+   kind of job; connect times from the same runner where both exist.
+
+VERDICT per architecture: GO if A, B and C hold. Otherwise NO, with the case. Everything not run is listed as unproven.
