@@ -318,6 +318,7 @@ function TreeRow(props: {
     ? item.relativePath.slice(item.folderChain[0].lastIndexOf('/') + 1)
     : item.name
   const isDirectory = item.kind === 'directory'
+  const isLinkedFolder = isDirectory && item.isSymlink === true
   const { status, ignored } = decorate(item.relativePath, isDirectory)
   const isImage = item.kind === 'binary' && classifyMobileArtifact(item.relativePath) === 'image'
   const isVideo =
@@ -354,9 +355,13 @@ function TreeRow(props: {
         }
       }}
       accessibilityLabel={
-        isDirectory
-          ? t('files.fileExplorerRow.openFolder', 'Open folder {{name}}', { name: displayName })
-          : t('files.fileExplorerRow.previewFile', 'Preview file {{name}}', { name: item.name })
+        isLinkedFolder
+          ? t('files.fileExplorerRow.openLinkedFolder', 'Open linked folder {{name}}', {
+              name: displayName
+            })
+          : isDirectory
+            ? t('files.fileExplorerRow.openFolder', 'Open folder {{name}}', { name: displayName })
+            : t('files.fileExplorerRow.previewFile', 'Preview file {{name}}', { name: item.name })
       }
     >
       <View style={styles.iconSlot}>
@@ -386,6 +391,7 @@ function TreeRow(props: {
       {item.entryCount !== undefined ? (
         <Text style={styles.entryCount}>{formatCount(item.entryCount, locale)}</Text>
       ) : null}
+      {isLinkedFolder ? <Link size={13} color={colors.textMuted} /> : null}
       {status ? (
         <Text style={[styles.statusLetter, { color: treeStatusColor(status, colors) }]}>
           {STATUS_LABELS[status]}
