@@ -2,6 +2,7 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getEnvironmentStorePath } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import type { Store } from '../../../persistence/loading-store/store'
+import { watchForPathAvailability } from '../../../filesystem/path-availability-watch'
 import { watchFileAcrossReplacement } from '../../../filesystem/watcher-process/native-subscriptions/rebinding-file-watch'
 
 type PreferenceStore = Pick<Store, 'getSettings' | 'updateSettings'>
@@ -74,6 +75,7 @@ type SharedRegistryWatch = {
   watch: ReturnType<typeof watchFileAcrossReplacement>
   sweep: ReturnType<typeof setInterval>
   listeners: Set<() => void>
+  stopWaitingForCreation: () => void
 }
 
 const sharedRegistryWatches = new Map<string, SharedRegistryWatch>()
@@ -90,9 +92,30 @@ export function watchRuntimeEnvironmentRegistry(
   let shared = sharedRegistryWatches.get(key)
   if (!shared) {
     const listeners = new Set<() => void>()
+    let stopWaiting: (() => void) | undefined
+    const stopWaitingForCreation = (): void => {
+      stopWaiting?.()
+      stopWaiting = undefined
+    }
+    // A missing registry has no inode to watch. Listen for its creation in the parent directory.
+    const waitForCreation = (): void => {
+      stopWaiting ??= watchForPathAvailability(
+        storePath,
+        () => {
+          stopWaiting = undefined
+          void watch.refresh()
+        },
+        (stats) => stats.isFile()
+      )
+    }
     const watch = watchFileAcrossReplacement(
       storePath,
-      () => {
+      (change) => {
+        if (change === 'delete') {
+          waitForCreation()
+        } else {
+          stopWaitingForCreation()
+        }
         for (const listener of listeners) {
           listener()
         }
@@ -100,9 +123,12 @@ export function watchRuntimeEnvironmentRegistry(
       (error) => console.warn(`[runtime-environments] ${owner} watch failed:`, error),
       options
     )
+    if (!watch.isBound()) {
+      waitForCreation()
+    }
     const sweep = setInterval(() => void watch.refresh(), REGISTRY_REBIND_SWEEP_MS)
     sweep.unref?.()
-    shared = { watch, sweep, listeners }
+    shared = { watch, sweep, listeners, stopWaitingForCreation }
     sharedRegistryWatches.set(key, shared)
   }
   const listener = (): void => {
@@ -123,6 +149,7 @@ export function watchRuntimeEnvironmentRegistry(
     if (shared.listeners.size === 0 && sharedRegistryWatches.get(key) === shared) {
       sharedRegistryWatches.delete(key)
       clearInterval(shared.sweep)
+      shared.stopWaitingForCreation()
       void shared.watch.close()
     }
   }
