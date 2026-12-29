@@ -16,6 +16,7 @@ import { closedThread } from './closed-thread'
 import {
   closedDeadline,
   completionDeadline,
+  inheritProjectedDone,
   type SavedThread,
   type SidebarThread
 } from './thread-record'
@@ -216,6 +217,8 @@ export function useClosedThreads(
       // A protected pane may only be out of reach, so its Done is not saved: it returns as it was.
       if (completionDeadline(row) <= due) {
         updates.push(record)
+      } else if (record !== row) {
+        inheritProjectedDone(row, record)
       }
       const closed = closedThread(row, worktree, catalog)
       records.set(closed.paneKey, record)

@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
-import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { selectFolderAncestorsByIdentity } from '@/store/slices/worktrees/metadata/folder-ancestors-by-identity'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { isBotHome } from '#shared/bots/workspaces/bot-homes'
@@ -12,10 +12,9 @@ import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identit
 import type { Worktree } from '#shared/worktree/types'
 
 /** Tells whether a workspace is a bot's or bot group's home, or was made under a bot's home. */
-export function useBotWorkspaceCheck(): (workspace: Worktree) => boolean {
+export function useBotWorkspaceCheck(statuses: RuntimeStatuses): (workspace: Worktree) => boolean {
   const bots = useBots()
   const groups = useBotGroups()
-  const statuses = useRuntimeStatusByEnvironmentId()
   const ancestors = useAppStoreFields(
     [
       'worktreesByRepo',

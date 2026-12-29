@@ -3,7 +3,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { appStoreActions } from '@/store/actions'
+import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { THREAD_HOME_GROUP_PREFIX } from '../../../../../shared/folder-workspaces/thread-home'
 import { BOTS_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
@@ -13,10 +15,11 @@ import { SidebarSectionHeader } from '../SidebarSectionHeader'
 import { sidebarThreads, workerThread } from './sidebar-threads'
 import { NewThreadButton, ThreadDestinationPicker } from './ThreadDestinationPicker'
 import { ThreadDisplayMenu } from './ThreadDisplayMenu'
-import { useThreadHistory } from './thread-history'
+import { useThreadHistory, type SidebarThread } from './thread-history'
 import { ThreadList } from './ThreadList'
 import { ThreadRow } from './ThreadRow'
 import { useBotWorkspaceCheck } from './use-bot-workspace-check'
+import { useClosedThreadDisplay } from './use-closed-thread-display'
 import { useDeleteThread } from './use-delete-thread'
 import { useFrontThreadKeys } from './use-front-thread-keys'
 import { useThreadMoveFocus } from './use-thread-move-focus'
@@ -46,7 +49,8 @@ export default function SidebarThreads({
   const folded = useAppStoreKey('collapsedGroups', (groups) => !standalone && groups.has(FOLD_KEY))
   const { allThreads, storeData } = useAllAgentPaneThreads({ inbox: true })
   const frontKeys = useFrontThreadKeys(visible && !folded)
-  const isBotWorkspace = useBotWorkspaceCheck()
+  const statuses = useRuntimeStatusByEnvironmentId()
+  const isBotWorkspace = useBotWorkspaceCheck(statuses)
   const names = useStructuredChatTabNames()
   const live = useMemo(
     () =>
@@ -65,6 +69,7 @@ export default function SidebarThreads({
   )
   const history = useThreadHistory(live, storeData, isBotWorkspace, workers)
   const { threads, doneThreads } = history
+  const closed = useClosedThreadDisplay(history.closed, storeData, statuses, visible && !folded)
   const { listRef, restoreFocusAfterMove } = useThreadMoveFocus(threads, doneThreads)
   const toggleFold = useCallback(() => appStoreActions.toggleCollapsedGroup(FOLD_KEY), [])
   const { busy, launch, open, cancelReopen } = useThreadOpening({
@@ -77,6 +82,14 @@ export default function SidebarThreads({
   })
   const { deleting, deleteThread } = useDeleteThread(history, cancelReopen)
   const setDone = useLatestHandler(history.setDone)
+  const reopen = useLatestHandler((thread: SidebarThread, onError: () => void) => {
+    const record = history.records.get(thread.paneKey)
+    const clearDone =
+      record?.done || record?.archived
+        ? () => void history.clearDoneAfterOpen(record).catch(onError)
+        : undefined
+    open(thread, clearDone)
+  })
   const deleteRow = useLatestHandler(deleteThread)
   const selectedKey =
     frontKeys.launch && history.records.get(frontKeys.launch) ? frontKeys.launch : frontKeys.pane
@@ -131,7 +144,7 @@ export default function SidebarThreads({
       {!folded && history.ready && (
         <ThreadList
           listRef={listRef}
-          closed={history.closed}
+          closed={closed}
           threads={threads}
           doneThreads={doneThreads}
           selectedKey={selectedKey}
@@ -139,6 +152,10 @@ export default function SidebarThreads({
             const record = history.records.get(thread.paneKey)
             const groupId = projectGroupIdFromRepoId(thread.worktree.repoId)
             const home = groupId?.startsWith(THREAD_HOME_GROUP_PREFIX)
+            const completed = Boolean(record?.done || record?.archived)
+            const filtered = closed.isClosed(thread)
+            const reopenTab =
+              filtered && !!(record?.chat || (record?.provider && isAiVaultAgent(record.agent)))
             const editable = Boolean(
               record && history.canEdit(record.key) && deleting !== record.key
             )
@@ -148,11 +165,14 @@ export default function SidebarThreads({
                 thread={thread}
                 home={Boolean(home)}
                 selected={selectedKey === thread.paneKey}
-                done={Boolean(record?.done || record?.archived)}
+                done={completed || filtered}
                 editable={editable}
-                canToggle={editable && !record?.pendingClose}
+                canToggle={
+                  editable && !record?.pendingClose && (!filtered || completed || reopenTab)
+                }
                 deleteDisabled={!!deleting}
                 open={open}
+                reopen={reopenTab ? reopen : undefined}
                 setDone={setDone}
                 deleteThread={deleteRow}
                 onKeyboardMove={restoreFocusAfterMove}
