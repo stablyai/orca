@@ -9,7 +9,8 @@ import {
 import { randomUUID } from 'node:crypto'
 import type {
   Automation,
-  AutomationCreateInput
+  AutomationCreateInput,
+  SentAutomation
 } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -148,7 +149,7 @@ export function createAutomation(
     missedRunGraceMinutes: input.missedRunGraceMinutes ?? 720,
     createdAt: now,
     updatedAt: now
-  }
+  } satisfies SentAutomation
   applyAutomationSetupTrust(automation, input)
   assertAutomationExtraAgentArgs(automation)
   settleAutomationTriggers(automation)

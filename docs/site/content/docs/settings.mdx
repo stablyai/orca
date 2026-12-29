@@ -45,26 +45,26 @@ If you go back to an Orca version without the settings file, it starts from your
 | **Cmd+click** (macOS) / **Ctrl+click** (Windows/Linux) | Latest **perf**-tagged prerelease                                                                                                              |
 | **Option+click** (macOS only)                          | Pick a **validated local macOS build** (compatibility-checked). Failures surface as “Could Not Use Local Build” with **Choose Another Build**. |
 
-- **Open in menu** — choose apps on the worktree **Open in** menu. VS Code / Insiders, Cursor, and Zed enable **Remote SSH** open for SSH worktrees; other editors remain local-path only.
+- **Open in apps** — choose apps on the worktree **Open in** menu. VS Code / Insiders, Cursor, and Zed enable **Remote SSH** open for SSH worktrees; other editors remain local-path only.
 - **UI zoom** — per-install UI scale.
-- **Default new-worktree name** — custom prefix or marine creatures.
 - **Default host for new worktrees** — choose **Automatic** or a saved local, SSH, WSL, or Remote Orca Server host. Orca preselects it in **Run on** when that project is set up on the host; choose **Automatic** to keep selecting the host for each workspace.
 - **Format on save** — off by default. Enable it and configure a formatter and include patterns for each project. See [Monaco editor → Format on save](/docs/editing/monaco#format-on-save).
 - **Default Markdown view** — choose how Markdown files open. See [Rich markdown editor](/docs/editing/markdown).
+- **Editor font family** — opt-in (empty = follow terminal font; set a value to override file editors and diffs only).
 - **Wrap lines in the editor** — default wrap for file editors (on by default). Toggle from a file tab's **⋯** menu or `Alt+Z`. Separate from **Wrap lines in diffs**.
-- **Insert Final Newline** — add a missing line break when saving a non-empty file from the code editor; off by default.
-- **End of Line** — line ending for new files and files with no line breaks yet: Auto (follows the system that runs the file's workspace: LF for Linux, macOS, and WSL, CRLF for Windows), LF, or CRLF. Files with line breaks keep theirs.
-- **Reuse a preview tab when browsing files** — on by default. Turn it off to open each single-clicked file in its own tab instead of replacing the current preview tab.
-- **Collapse Unchanged Regions** — fold long unchanged bands in single-file diffs while keeping a little surrounding context visible. Expand a band when you need the full file; **View all changes** keeps its own collapsed layout.
+- **Minimap** — editor minimap toggle.
+- **Insert final newline** — add a missing line break when saving a non-empty file from the code editor; off by default.
+- **Line endings** — line ending for new files and files with no line breaks yet: Auto (follows the system that runs the file's workspace: LF for Linux, macOS, and WSL, CRLF for Windows), LF, or CRLF. Files with line breaks keep theirs.
+- **Preview tabs** — on by default. Turn it off to open each single-clicked file in its own tab instead of replacing the current preview tab.
+- **Collapse unchanged lines** — fold long unchanged bands in single-file diffs while keeping a little surrounding context visible. Expand a band when you need the full file; **View all changes** keeps its own collapsed layout.
 
 ## Appearance
 
 - **Sidebar sections** — show or hide Projects, Bots, and Threads. Threads is experimental and off by default; at least one section must remain visible. Drag the Threads section or a long Bots list to give it more room.
 - Theme, accent color, density. Search the theme pickers by name. Installed plugins can add app and terminal themes to the theme pickers; an app theme may offer its terminal colors too.
-- Font family for UI; editor font is opt-in (empty = follow terminal font; set a value to override file editors and diffs only).
-- Editor minimap toggle.
+- **Interface font** — font family for the UI.
 - **Minimize to tray on close** — on Windows and Linux, keep Orca running in the system tray when you close its window. On Linux, if Orca cannot confirm a tray host, it minimizes the window instead.
-- Status bar toggles, including **Resource Manager** (CPU/memory/sessions, daemon controls, workspace disk scans; when your projects live on a paired Orca server, it lists that server's processes under the server's name).
+- Status bar toggles, including **Resource manager** (CPU/memory/sessions, daemon controls, workspace disk scans; when your projects live on a paired Orca server, it lists that server's processes under the server's name).
 - **Usage percentages** — show provider limits as **% used** or **% remaining** on the status-bar roster. The roster defaults to a shorter **Compact** view unless you already chose one; **Detailed** is still available from the same selector.
 - App Icon — cycle between Classic, Watercolor, and Blue for the icon shown in the Dock and window switcher.
 - **Language** — primary Interface control. Switch between System (follows the OS), English, 中文（简体）, 繁體中文（台灣）, 한국어, 日本語, Español, Français, Português (Brasil), Русский, Türkçe, or Deutsch. Settings search also matches native words for “language” (语言 / 語言 / 언어 / 言語 / Idioma / Langue / Язык / Dil / Sprache) so you can find Language while the UI is still in English.
@@ -86,7 +86,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - Default base ref resolver.
 - Commit signing options.
 - Editor for external git tools.
-- Auto-Rename Branch From Work — rename Orca-generated creature branches after an agent starts work.
+- **Automatically rename branches and worktrees** — rename Orca-generated creature branches after an agent starts work.
 - **GitHub API budget** — remaining REST (core), Search, and GraphQL quota from the local `gh` CLI. Useful when PR checks or Tasks stop refreshing; see [Troubleshooting GitHub errors](/docs/github-errors) if the numbers look fine but GitHub still rate-limits live calls.
 
 ## Terminal
@@ -98,7 +98,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - JIS Yen (¥) to Backslash (\\) for macOS Japanese keyboards.
 - **Terminal shell / Default shell** — choose the default shell for new local terminal tabs (blank = system default; Windows also offers PowerShell, Command Prompt, and WSL when available). For a custom Unix shell, open **Advanced → Shell arguments / Custom args** to keep **-l (default)** or enter replacement arguments one per line (empty = no arguments). See [startup files and argument limits](/docs/terminal#macos-and-linux-shell).
 - **Predict typing in remote terminals** — opt in to show predicted typing on remote terminals before the host echoes it. Choose Auto or Always, optionally override the mode per host, and set the predicted text style. See [Predictive typing](/docs/terminal#predictive-typing-on-remote-terminals).
-- **Running terminal limit** — set a limit per computer under **Advanced**. The default is half the system terminal limit, up to 4096, or 256 when Orca cannot read the system limit. Changing it does not close running terminals. After updating, open a new terminal to use the new terminal host; older remote servers must update before their limit can be changed.
+- **Maximum running terminals** — set a limit per computer under **Advanced**. The default is half the system terminal limit, up to 4096, or 256 when Orca cannot read the system limit. Changing it does not close running terminals. After updating, open a new terminal to use the new terminal host; older remote servers must update before their limit can be changed.
 - **Allow clipboard writes (OSC 52)** — **on by default**. Lets Zellij, tmux, Neovim, fzf, Grok (and similar) write the system clipboard over the PTY, including over SSH. Turn off if you prefer the older lockdown.
 
 ## Quick Commands
@@ -140,6 +140,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 
 - Profiles (see [Browser-use profiles](/docs/browser/profiles)).
 - **Password manager** — enable saved logins, manage or import them; see [Password manager](/docs/browser/overview#password-manager).
+- **Extensions** — enable Chrome Web Store extensions in local browser profiles. See [Per-worktree browser → Chrome extensions](/docs/browser/overview#chrome-extensions).
 - Default Zoom — zoom level applied to newly opened browser tabs (per-tab adjustments via Cmd-wheel are remembered separately).
 - Design Mode defaults.
 - Devtools opt-in.
@@ -234,7 +235,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - Repo icons for the sidebar: choose an icon, full searchable emoji picker, uploaded image, website favicon, or GitHub avatar, then pick a preset or custom hex badge color.
 - Source Control AI overrides for commit messages, pull request details, and branch names. See [AI action recipes](/docs/review/commit-push#per-repo-ai-action-recipes).
 - **MCP servers** — turn each of the host's servers on or off for this repo, and see the servers the repo's own `.mcp.json` defines. See [MCP servers](/docs/agents/mcp-servers#in-a-repository-and-for-bots).
-- **Worktree Shared Paths** — gitignored paths to materialize from the primary checkout into each new worktree (APFS clone-copy on macOS when possible, otherwise symlink). Complements repo-checked-in `worktree.sharedDirectories` in `orca.yaml` and `.worktreeinclude` (see [Worktrees](/docs/model/worktrees)).
+- **Worktree shared paths** — gitignored paths to materialize from the primary checkout into each new worktree (APFS clone-copy on macOS when possible, otherwise symlink). Complements repo-checked-in `worktree.sharedDirectories` in `orca.yaml` and `.worktreeinclude` (see [Worktrees](/docs/model/worktrees)).
 
 ## Floating Workspace
 
@@ -250,11 +251,11 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 
 ## Experimental
 
-- [Activity Page](/docs/activity) — Slack-style worktree feed for agent events.
+- **Unified sidebar** — opt in to show threads and workspaces in one list. **New** opens a start page where you can start a chat without first choosing a project. This replaces the separate Threads section and is off by default.
+- [Activity Center](/docs/activity) — Slack-style worktree feed for agent events.
 - Compact worktree cards — hide redundant second lines in the sidebar while the layout is still experimental.
 - [Agent hibernation](/docs/agents/hibernation) — pause idle background agents and auto-resume them on reopen.
 - **Agent Dashboard** — no longer offered to new users; the switch appears here only if you already turned it on. Kanban of Needs You / Working / Done agents (optional Idle), with search and project/workspace/PR filters; open in-window or as a pop-out. **Show idle agents** lives on the dashboard board settings control, not here. See [Agents & sessions](/docs/model/agents-sessions#agent-dashboard).
-- **Browser extensions** — enable Chrome Web Store extensions in local browser profiles after a restart. See [Per-worktree browser → Chrome extensions](/docs/browser/overview#chrome-extensions).
 - **Cloud VM** — show setup controls and workspace **Run on** targets for repo-owned, on-demand environments (cloud sandboxes, VMs, or local Docker). Setup guide and recipe install live under this experimental toggle. See [Ways to run Orca](/docs/ways-to-run#4-cloud-vms-per-workspace-environments).
 - Features not yet stable — behavior may change.
 

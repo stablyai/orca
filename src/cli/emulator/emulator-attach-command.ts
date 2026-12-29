@@ -24,8 +24,8 @@ export async function attachEmulator({ flags, client, cwd, json }: HandlerContex
     { device, worktree, focus, gpu: gpuFlag?.gpu, ...(await getAttachSplitParam(flags, client)) },
     { timeoutMs: EMULATOR_ATTACH_RPC_TIMEOUT_MS, preflightRuntimeId: gpuFlag?.preflightRuntimeId }
   )
-  printResult(res, json, (r: unknown) => {
-    const result = r as EmulatorAttachResult
+  printResult(res, json, (r) => {
+    const result: EmulatorAttachResult = r
     const info = result.info ?? result
     const udid = info?.deviceUdid || device || 'default emulator'
     const stream = info?.streamUrl
