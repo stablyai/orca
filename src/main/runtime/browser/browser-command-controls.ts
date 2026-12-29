@@ -65,13 +65,13 @@ export function createBrowserCommandControls(
       getDriver: (browserPageId) => browserDrivers.get(browserPageId),
       setDriver: (browserPageId, next) => browserDrivers.set(browserPageId, next),
       notifyRemoteViewersChanged: (browserPageId, hasRemoteViewers) =>
-        window.notifier?.browserRemoteViewersChanged?.(browserPageId, hasRemoteViewers)
+        window.notifier?.browserRemoteViewersChanged(browserPageId, hasRemoteViewers)
     },
     emulatorHost: createEmulatorHost(deps, owner)
   })
   const browserDrivers = new RuntimeBrowserDriverController({
     notifyChanged: (browserPageId, next) =>
-      window.notifier?.browserDriverChanged?.(browserPageId, next),
+      window.notifier?.browserDriverChanged(browserPageId, next),
     screencasts: edgeCommands
   })
   return { edgeCommands, browserDrivers, browserRpcRouting: createRpcRouting(deps, owner) }
