@@ -48,7 +48,10 @@ import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-ins
 import { onWslHostUserAction } from '../../wsl/host-lifecycle/wsl-host-user-actions'
 import { mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToMainWindow } from '../../window/app-window-routing'
-import { isDistroInUse } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use'
+import {
+  hasUnmovedWslProject,
+  isDistroInUse
+} from '../../persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use'
 import {
   answerWslMoveSleptPanes,
   noteWslMoveSleptPanesAnswerer,
@@ -66,6 +69,7 @@ import { checkWslMovedDistro } from './wsl-move-distro-identity'
 import { runWslMoveNotingPause } from './wsl-move-orchestrator-paused-start'
 import { wslMoveAutoMovesBridgeProjectsFor } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
 import {
+  checkEveryWslMoveDistro,
   currentWslMoveOrchestrator,
   noteWslMoveProjectOpened,
   startWslMoveOrchestratorWithHostService
@@ -114,6 +118,10 @@ function createOrchestrator(
       await isDistroInUse(store, userDataPath, distro, () =>
         wslMoveDistroMappedDrivesLastKnown(store, distro, check)
       ),
+    hasUnmovedProject: (distro) => {
+      const drives = wslMoveDistroMappedDrivesLastKnown(store, distro)
+      return hasUnmovedWslProject(store, distro, drives === 'unverifiable' ? [] : drives)
+    },
     mayHaveWork: async (distro) => {
       const mayHaveWork = await mayHaveLocalWslMoveWork(store, userDataPath, distro)
       if (!mayHaveWork) {
@@ -293,6 +301,9 @@ export function registerWslMoveOrchestrator(
       store.onSettingsChanged((updates) => {
         if ('experimentalWslHosts' in updates && wslMoveAutoStartsEnabled(store.getSettings())) {
           created.resumeWaits()
+          if (mainWindowWebContents()) {
+            checkEveryWslMoveDistro()
+          }
         }
       })
       followWslMovedHostHealth(app.getPath('userData'))
