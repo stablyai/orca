@@ -146,6 +146,19 @@ describe('profile index store', () => {
     expect(first.profiles.slice(-2).map((profile) => profile.name)).toEqual(['Second', 'First'])
   })
 
+  it.each([
+    ['中文配置', '中'],
+    ['élan', 'É'],
+    ['𠮷野家', '𠮷'],
+    ['work', 'W'],
+    ['---', 'P']
+  ])('derives local profile avatar initial for %s as %s', async (name, expectedInitial) => {
+    const store = await loadProfileIndexStore()
+    const created = await store.createLocalOrcaProfile({ name }, testState.dir)
+
+    expect(created.profile.avatar.initials).toBe(expectedInitial)
+  })
+
   it('supersedes a sign-in still in flight before the switch is published', async () => {
     const { createLocalOrcaProfile, setActiveOrcaProfile } = await loadProfileIndexStore()
     const attempts = await import('./cloud-auth/profile-cloud-connect-attempts')

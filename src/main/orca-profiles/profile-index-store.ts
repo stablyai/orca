@@ -37,6 +37,7 @@ import { profileStateJsonExportPaths } from '../persistence/profile-state/legacy
 import { hasProfileStateAuthorityMarker } from '../persistence/profile-state/database/profile-state-authority-marker'
 import { profileStateDatabaseBackups } from '../persistence/profile-state/backup/profile-state-backup-path'
 import { normalizeProfileIndex, sanitizeProfileName } from './profile-index-schema'
+import { avatarInitialFor } from '../../shared/text/avatar-initial'
 
 export type ActiveOrcaProfileState = {
   index: OrcaProfileIndex
@@ -273,9 +274,7 @@ export async function createLocalOrcaProfile(
     name,
     avatar: {
       kind: 'initials',
-      initials: (
-        name.match(/[A-Za-z0-9]/)?.[0] ?? DEFAULT_LOCAL_ORCA_PROFILE_NAME[0]
-      ).toUpperCase(),
+      initials: (avatarInitialFor(name) ?? DEFAULT_LOCAL_ORCA_PROFILE_NAME[0]).toUpperCase(),
       color: 'neutral'
     },
     kind: 'local',

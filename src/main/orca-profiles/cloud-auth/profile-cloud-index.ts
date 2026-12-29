@@ -7,6 +7,7 @@ import type {
   OrcaProfileListState,
   OrcaProfileSummary
 } from '../../../shared/orca-profiles/orca-profiles'
+import { avatarInitialFor } from '../../../shared/text/avatar-initial'
 import { sanitizeProfileName } from '../profile-index-schema'
 import { loadOrCreateProfileIndex, writeProfileIndex } from '../profile-index-store'
 import { retainAgentCliLock, hasPendingAgentCliLock } from './profile-agent-cli-lock'
@@ -23,7 +24,7 @@ export type CreateCloudLinkedOrcaProfileRecordResult = OrcaProfileListState & {
 }
 
 function profileInitial(name: string): string {
-  return (name.match(/[A-Za-z0-9]/)?.[0] ?? 'C').toUpperCase()
+  return (avatarInitialFor(name) ?? 'C').toUpperCase()
 }
 
 function withAgentCliLock(
