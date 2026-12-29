@@ -83,7 +83,14 @@ export class BotTeamEveryone {
       paused: on !== undefined && shareRoles.isPaused(botId),
       teamShareIds: shares
         .filter((share) => isTeamShareId(share.shareId) && !('declinedAt' in share))
-        .map((share) => share.shareId)
+        .map((share) => share.shareId),
+      memberShareIds: shares.flatMap((share) =>
+        share.kind === 'account' &&
+        !isTeamShareId(share.shareId) &&
+        shareRoles.roleOf({ botId, accountId: share.accountId }) === 'member'
+          ? [share.shareId]
+          : []
+      )
     }
   }
 

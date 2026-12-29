@@ -363,6 +363,10 @@ describe('Everyone on the team', () => {
     r.state.answer = listOf(MAYA, member('zoe'))
     await host.everyone.set('scout', SEEN)
     expect(host.access('zoe')).toBe('member')
+    expect(await host.everyone.view('scout', false)).toMatchObject({
+      memberShareIds: ['hand-zoe'],
+      teamShareIds: []
+    })
     await host.everyone.set('scout', null)
     expect([host.access('zoe'), r.state.bots[0]!.shares]).toEqual(['full', before])
   })
