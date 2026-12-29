@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare first matches over a series of release tags
+run-name: Compare inputs and time for all desktop target cache keys
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare release searches on ${{ matrix.os }}
+    name: Compare desktop cache inputs on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -39,197 +39,298 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 107acceb99ac413800362202c4973b749c95e722
-          fetch-depth: 3
+          ref: 72f94dcf21bc224e91fc5b08fd06d79697677a89
+          fetch-depth: 2
 
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
           package-manager-cache: false
-      - uses: ./.github/actions/setup-pnpm
-      - name: Verify release search and measure the developer CLI
-        env:
-          RUNDIR: ${{ runner.temp }}/compat-search
-          PYTHONUTF8: '1'
+      - name: Check dirty trees, cache restores, matching keys and cost
         shell: bash
+        env:
+          RUNDIR: ${{ runner.temp }}/desktop-keys
+          PYTHONUTF8: '1'
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 107acceb99ac413800362202c4973b749c95e722
-          test "$(git rev-parse HEAD~2)" = 198d3c3ed829304e6b1a33fea43854f5dc807c1c
-          test "$(git diff --name-only HEAD~2 HEAD | wc -l)" -eq 2
-          mkdir -p "$RUNDIR"
-          cat > "$RUNNER_TEMP/search.py" <<'SEARCH'
-          import json, os, shutil, statistics, subprocess as sp, sys, time
+          test "$(git rev-parse HEAD)" = 72f94dcf21bc224e91fc5b08fd06d79697677a89
+          test "$(git rev-parse HEAD^)" = c84dddfa56e135cd1f33c3065d289d0a2d744dc0
+          f=config/scripts/desktop-build/execution/build-output-cache.mjs
+          test "$(git diff --name-only HEAD^ HEAD)" = "$f"
+          mkdir -p "$RUNDIR" node_modules/.pnpm
+          cp pnpm-lock.yaml node_modules/.pnpm/lock.yaml
+          git show "HEAD^:$f" >"$RUNDIR/before.mjs"
+          cp "$f" "$RUNDIR/after.mjs"
+          cat > "$RUNDIR/check.py" <<'PROGRAM'
           from pathlib import Path
+          import subprocess as sp,sys,os,statistics,collections,json,shutil
           if os.name!='nt':import resource
-          root=Path.cwd()
-          work=Path(os.environ['RUNDIR']).resolve()
-          sample=work/'sample'
-          sample.mkdir()
-          script=Path('config/scripts/static-analysis/compat-tags/find-release-text.mjs')
-          assert json.loads((root/'package.json').read_text())['scripts']['compat:find']=='node '+script.as_posix()
-          base_env=os.environ.copy()
-          for k in list(base_env):
-           if k.startswith('GIT_CONFIG_VALUE_')or k.startswith('GIT_CONFIG_KEY_')or k in ['GIT_CONFIG_COUNT','GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE','GIT_ALTERNATE_OBJECT_DIRECTORIES','FORCE_COLOR']:del base_env[k]
-          base_env.update(NO_COLOR='1',ORCA_BACKGROUND_LAUNCH='1',LC_ALL='C')
-          for i,(k,v) in enumerate([('grep.threads','2'),('color.grep','always'),('grep.column','true'),('grep.lineNumber','true'),('grep.patternType','extended'),('column.tag','always'),('tag.sort','-version:refname'),('core.autocrlf','false'),('core.preloadindex','false'),('user.name','Orca local fixture'),('user.email','benchmark@localhost'),('commit.gpgsign','false'),('tag.gpgsign','false')]):
-           base_env['GIT_CONFIG_KEY_'+str(i)]=k;base_env['GIT_CONFIG_VALUE_'+str(i)]=v
-          base_env['GIT_CONFIG_COUNT']=str(i+1)
-          def run(cmd,cwd=sample,valid=(0,),env=base_env,data=None):
-           p=sp.run([str(x)for x in cmd],cwd=cwd,capture_output=True,env=env,input=data,timeout=45)
-           if p.returncode not in valid:
-            print(cmd[:4],p.returncode,p.stderr.decode(errors='replace')[-450:]);raise RuntimeError('command failed')
-           return p
-          def git(*args,cwd=sample,env=base_env,data=None):return run(['git',*args],cwd=cwd,env=env,data=data).stdout.decode().strip()
-          def init(dst):
-           git('init','--quiet',cwd=dst)
-           (dst/script).parent.mkdir(parents=True,exist_ok=True)
-           shutil.copyfile(root/script,dst/script)
-           pkg=json.loads((root/'package.json').read_text())
-           (dst/'package.json').write_text(json.dumps({'name':'release-fixture','private':True,'packageManager':pkg['packageManager'],'scripts':{'compat:find':pkg['scripts']['compat:find']}}))
-          def cli(*args,cwd=sample,ok=True,env=base_env,pnpm=False):
-           cmd=['node',script] if not pnpm else [shutil.which('pnpm'),'--silent','compat:find']
-           p=run([*cmd,*args],cwd=cwd,valid=((0,)if ok else(1,)),env=env)
-           return p.stdout.decode().replace('\r\n','\n').splitlines(),p.stderr.decode().strip()
-          init(sample)
-          location='src/compat [literal]'
-          file=location+'/quoted file.ts'
-          (sample/location).mkdir(parents=True)
-          (sample/'src/compat l').mkdir()
-          (sample/'src/compat l/leak.ts').write_text('must not match\n')
-          items=['alpha.beta','alpha','alpha.beta','constant','$literal[1]','-dash','桃子','removed','must not match','late','older','other release','end']
-          for n in range(21):
-           if n==4:continue
-           lines=['alphaXbeta' if n==1 else 'none','alpha.beta' if n>=2 else 'none','constant'if n>=10 else 'none','桃子 $literal[1] -dash' if n==12 else '', 'removed' if n in (3,15)else '','late' if n==20 else '', 'older'if n==0 else '', 'end'if n==20 else '']
-           (sample/file).write_bytes('\r\n'.join(lines).encode())
-           git('add','--','src');git('commit','-q','--allow-empty','-m','fixture')
-           if n==8:git('tag','-a','v9.1.8','-m','annotated stable')
-           else:git('tag','v9.1.'+str(n))
-          (sample/file).write_text('late\nother release\n')
-          git('add','--','src');git('commit','-q','-m','other')
-          for name in ['v9.1.0-rc.1','v9.1.01','v9.10.0','v9.1.1-preview','v9.1.0+metadata']:git('tag',name)
-          git('branch','v9.1.0')
-          expect=[]
-          for key,hint in zip(dict.fromkeys(items),[(2,2),(1,1),(10,3),(12,4),(12,4),(12,4),(3,5),None,(20,6),(0,7),None,(20,8)],strict=True):
-           dest='no local match' if not hint else f'v9.1.{hint[0]}:{file}:{hint[1]}'
-           expect.append(key+'\t'+dest)
-          actual,notice=cli('v9.1',location,*items)
-          assert actual==expect,(actual,expect)
-          assert 'gaps' in notice and '20 local tags' in notice,notice
-          assert 'gaps'not in cli('v9.10',location,'late')[1]
-          assert cli('v9.1',location.replace('/',os.sep),'constant')[0]==[expect[2]]
-          for args in [(),('v9.1',),('v9.1',location),('v9.1',location,''),('v9.1',location,'a\nb'),('v9.1',location,'a\rb'),('v9.2',location,'alpha'),('--all',location,'alpha'),('v9.1.*',location,'alpha')]:
-           rows,err=cli(*args,ok=False)
-           assert not rows and err
-          assert cli('v9.1',location,'constant','alpha.beta',pnpm=True)[0]==[expect[2],expect[0]]
-          print('PASS pnpm, release ordering across batches, overlapping literals, removal, non-ASCII, no final newline, scope, column and color settings, gaps, no tags and invalid requests',flush=True)
-          for scope in ['.', './', 'src', './src/', './src/../src', './'+file, './'+location,location+'/']:
-           assert cli('v9.1',scope,'alpha.beta')[0]==[expect[0]],scope
-          for scope in ['../src',str(sample/'src')]:
-           assert not cli('v9.1',scope,'alpha.beta',ok=False)[0]
-          (sample/'.gitattributes').write_text('*.ts -diff\n')
-          assert cli('v9.1',location,'alpha.beta')[0]==[expect[0]]
-          (sample/file).write_bytes(b'other \xff\n')
-          git('add','--',file);git('commit','-q','-m','invalid encoding')
-          git('tag','v9.3.0')
-          rows,notice=cli('v9.3',location,'other','\ufffd',ok=False)
-          assert not rows and ('utf' in notice.lower() or 'encod' in notice.lower()),notice
-          (sample/file).write_bytes('other \ufffd\n'.encode())
-          git('add','--',file);git('commit','-q','-m','literal replacement')
-          git('tag','v9.3.1')
-          assert cli('v9.3',location,'\ufffd')[0]==['\ufffd\tv9.3.1:'+file+':1']
-          # The missing object only exists as an ID. A local-only promisor remote should never be asked.
-          oid=git('hash-object','--stdin',data=b'never created in this repository\n')
-          missing=git('mktree','--missing',data=('100644 blob '+oid+'\twanted.ts\n').encode())
-          commit=git('commit-tree',missing,'-m','incomplete')
-          git('tag','v9.4.0',commit)
-          git('remote','add','origin',str(work/'unused-local-remote'))
-          git('config','remote.origin.promisor','true')
-          git('config','remote.origin.partialclonefilter','blob:none')
-          tracefile=work/'commands.jsonl'
-          rows,why=cli('v9.4','.','want',env={**base_env,'GIT_TRACE2_EVENT':str(tracefile)},ok=False)
-          assert not rows and why
-          calls=[e.get('argv') for e in map(json.loads,tracefile.read_text().splitlines())if e.get('event')=='child_start']
-          assert not any('fetch'in (v or []) for v in calls),calls
-          print('PASS relative and root scopes, literal -diff sources, strict UTF-8 and missing blobs without lazy fetch',flush=True)
-          # Compare a small series over the same real RPC tree, without fetching any history.
-          refwork=work/'lookup'
-          refwork.mkdir()
-          init(refwork)
-          env={**base_env,'GIT_ALTERNATE_OBJECT_DIRECTORIES':str((root/git('rev-parse','--git-path','objects',cwd=root)).resolve())}
-          def ref(*args,data=None):return git(*args,cwd=refwork,env=env,data=data)
-          path='src/main/runtime/rpc'
-          series='v8.6'
-          refs=[]
-          actual=os.environ.get('LIVE_TAGS')=='1'
-          if actual:
-           series='v1.4'
-           for i in [0,3,61,102,153,193,210,241,265,277,300,324]:
-            full='refs/tags/'+series+'.'+str(i)
-            obj=git('rev-parse',full,cwd=root)
-            ref('update-ref',full,obj)
-            refs.append(full)
-           terms=['accounts.list','bots.roster','agentSession.cancel','bots.avatar.slackIcon.upload','bot.group.list','workspace.list','worktree.list','bots.delete','browser.screenshot','bots.activity','agentSession.missingProbe','never.shipped']
-          else:
-           tree=git('rev-parse','HEAD:'+path,cwd=root)
-           ref('read-tree','--prefix='+path+'/',tree)
-           terms=['accounts.list','browser.screenshot']+['release.sample.'+str(i)for i in range(3,11)]+['release.unknown','never.shipped']
-           for i in range(12):
-            # Repeated names, plus a unique label to keep all tags distinct.
-            source=('// '+str(i)+'\n'+''.join("name: '"+k+"',\n" for k in terms[2:min(i,10)])).encode()
-            obj=ref('hash-object','-w','--stdin',data=source)
-            ref('update-index','--add','--cacheinfo','100644',obj,path+'/release-probe.ts')
-            commit=ref('commit-tree',ref('write-tree'),'-m','single release '+str(i))
-            full='refs/tags/'+series+'.'+str(i)
-            ref('update-ref',full,commit);refs.append(full)
-          terms=["name: '"+k+"'" for k in terms]
+          p=Path(os.environ['RUNDIR']).resolve()
+          os.environ['TESTDIR']=str(p);os.environ['RUNDIR']=str(p)
+          os.environ.pop('CI',None)
+          os.environ['GIT_CONFIG_COUNT']='1';os.environ['GIT_CONFIG_KEY_0']='core.preloadIndex';os.environ['GIT_CONFIG_VALUE_0']='false'
+          f='config/scripts/desktop-build/execution/build-output-cache.mjs'
+          assert Path(f).read_bytes()==(p/'after.mjs').read_bytes()
+          for name in ['inputs','contract']:
+           sp.run(['node',p/(name+'.mjs')],check=True,timeout=76)
           def cpu():
            if os.name=='nt':return 0
            r=resource.getrusage(resource.RUSAGE_CHILDREN);return r.ru_utime+r.ru_stime
-          def measure(mode):
-           t=time.monotonic();start=cpu()
-           if mode=='loop':
-            answer={};calls=0
-            for name in terms:
-             for full in refs:
-              p=run(['git','grep','--no-color','-aFq','-e',name,full,'--',path],cwd=refwork,env=env,valid=(0,1));calls+=1
-              if p.returncode==0:
-               answer[name]=full[len('refs/tags/'):];break
-             else:answer[name]='no local match'
-            result=answer
-           else:
-            output,notice=cli(series,path,*terms,cwd=refwork,env=env,pnpm=mode=='pnpm')
-            assert '12 local tags'in notice,notice
-            entries=dict(x.split('\t',1)for x in output)
-            result={name:val.split(':',1)[0]for name,val in entries.items()}
-            calls=2
-           elapsed=time.monotonic()-t;usage=cpu()-start
-           print(mode,'search and tag calls',calls,'wall',round(elapsed,3),'CPU',round(usage,3)if os.name!='nt'else 'n/a','matched',sum(x!='no local match' for x in result.values()),flush=True)
-           if mode!='loop':
-            for name,val in entries.items():
-             if val=='no local match':continue
-             version,file,line=val.split(':')
-             assert version in [x[len('refs/tags/'):] for x in refs] and file.startswith(path+'/')
-             blob=ref('cat-file','blob','refs/tags/'+version+':'+file)
-             assert name in blob.splitlines()[int(line)-1],(name,val)
-           return result,elapsed,usage,calls
-          order=['loop','node','pnpm']
-          if os.environ.get('PAIR')=='head-first': order.reverse()
-          samples={mode:measure(mode) for mode in order}
-          assert samples['loop'][0]==samples['node'][0]==samples['pnpm'][0]
-          assert 4<=sum(x!='no local match'for x in samples['loop'][0].values())<=10
-          print('PASS all first local tags and all matching source lines on',len(refs),'tags',len(terms),'queries')
-          if os.environ.get('GITHUB_STEP_SUMMARY'):
-           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:
-            print('### Twelve literal queries across twelve release tags\n\nEach synthetic release contains the actual checked-out RPC subtree plus one changing file. Each first match agrees with the individual Git searches. We verified each line against its tagged blob. CPU time is unavailable on Windows.\n\n| Version | Git calls | Wall s | CPU s |\n|---|---:|---:|---:|',file=f)
-            for k in ['loop','node','pnpm']:
-             _,w,c,n=samples[k];print(f'| {k} | {n} | {w:.3f} | '+(f'{c:.3f}'if os.name!='nt'else 'n/a')+' |',file=f)
-          SEARCH
+          order=['before','after']
+          if os.environ.get('PAIR')=='head-first':order.reverse()
+          allruns=collections.defaultdict(list)
+          results={}
+          for rep in range(2):
+           for target in ['main','preload','renderer']:
+            for label in order:
+             a=cpu()
+             raw=sp.check_output(['node',p/'measure.mjs',label,target,'2'],text=True,timeout=34)
+             t=cpu()-a
+             vals=list(map(json.loads,raw.splitlines()))
+             assert len(vals)==2
+             for row in vals:
+              assert results.setdefault(target,row['key'])==row['key']
+             allruns[label].append([sum(r['wall']for r in vals),sum(r['cpu']for r in vals),t*1000,vals[-1]['rss']])
+           order.reverse()
+          print('PASS 12 snapshots each, full keys identical in both orders')
+          for kind in ['before','after']:
+           rows=allruns[kind]
+           print('Result',kind,'per snapshot ms wall, JS process, CPU including Git (unavailable on Windows), peak RSS MiB',*[round(statistics.mean(seq)/(2 if i<3 else 1),2)for i,seq in enumerate(zip(*rows))])
+          PROGRAM
+          cat > "$RUNDIR/measure.mjs" <<'PROGRAM'
+          import {registerHooks} from 'node:module'
+          import {pathToFileURL} from 'node:url'
+          import {join,resolve}from'node:path'
+          import {createHash}from'node:crypto'
+          import {readFileSync}from'node:fs'
+          import assert from 'node:assert/strict'
+          const file='config/scripts/desktop-build/execution/build-output-cache.mjs'
+          const dir=process.env.RUNDIR
+          export async function load(name){
+           const url=pathToFileURL(resolve(file)).href+'?mode='+name
+           const stage=registerHooks({load(u,ctx,next){
+             if(u!==url)return next(u,ctx)
+             const source=readFileSync(join(dir,name+'.mjs'),'utf8')
+             return {source:source+'\nexport {snapshot,readInputs,isInput}',shortCircuit:true,format:'module'}
+           }})
+           try{return await import(url)}finally{stage.deregister()}
+          }
+          if(process.argv[2]){
+           const label=process.argv[2],which=process.argv[3]
+           const {snapshot}=await load(label)
+           const root=process.cwd()
+           for(let i=0;i<Number(process.argv[4]||1);i++){
+            const cpu=process.cpuUsage(),t=performance.now()
+            const {key,inputs}=snapshot(root,which,[],{})
+            const elapsed=performance.now()-t,usage=process.cpuUsage(cpu)
+            console.log(JSON.stringify({label,which,i,n:inputs.size,key,wall:Math.round(elapsed),cpu:Math.round((usage.user+usage.system)/1000),rss:Math.round(process.resourceUsage().maxRSS/1024)}))
+           }
+          }
+          PROGRAM
+          cat > "$RUNDIR/contract.mjs" <<'PROGRAM'
+          import fs from 'node:fs'
+          import path,{join,dirname} from 'node:path'
+          import {execFileSync} from 'node:child_process'
+          import {setTimeout as delay} from 'node:timers/promises'
+          import {cache} from './cache.mjs'
+          import assert from 'node:assert/strict'
+          import {createHash} from 'node:crypto'
+          const linux=process.platform==='linux', win=process.platform==='win32'
+          const scratch=fs.realpathSync(fs.mkdtempSync(join(process.env.TESTDIR,'space & 漢字-')))
+          const write=(p,content,mode)=>{fs.mkdirSync(dirname(p),{recursive:true});fs.writeFileSync(p,content,{mode})}
+          const digest=folder=>{
+           const h=createHash('sha256')
+           for(const name of fs.readdirSync(folder,{recursive:true}).sort()){
+            const p=join(folder,name),st=fs.lstatSync(p)
+            h.update(JSON.stringify([name,st.mode,st.isFile()?st.size:0]))
+            if(st.isFile())h.update(fs.readFileSync(p))
+            if(st.isSymbolicLink())h.update(fs.readlinkSync(p))
+           }
+           return h.digest('hex')
+          }
+          try{
+           const btrfs=linux&&fs.statfsSync(scratch).type===0x9123683e
+           const original=await cache('before')
+           const candidate=await cache('after')
+           const root=join(scratch,'fixture')
+           fs.mkdirSync(root)
+           let calls=0
+           const wrapped=await cache('after',(command,args,opts)=>{
+            calls++
+            return execFileSync(command,args,opts)
+           })
+           const git=(...args)=>execFileSync('git',['-c','user.name=Test','-c','user.email=test@example.invalid','-c','commit.gpgSign=false','-c','gc.auto=0',...args],{cwd:root,encoding:'utf8'}).trim()
+           git('init','-q')
+           write(join(root,'.gitignore'),'out/\nnode_modules/\n')
+           write(join(root,'node_modules/.pnpm/lock.yaml'),'temporary lock')
+           const input=join(root,'src/renderer/app.ts')
+           write(input,'export const answer=1')
+           write(join(root,'src/packages/q/index.ts'),'export const name="q"')
+           git('add','-A');git('commit','-qm','initial')
+           const head=git('rev-parse','HEAD')
+           const out=join(root,'out/renderer')
+           const buildFile=join(out,'nested & 旋/boot.js')
+           write(buildFile,head+'\n'+head+'\n',0o755)
+           write(join(out,'binary'),Buffer.from([0,255,34,11,2,91]))
+           fs.mkdirSync(join(out,'empty'))
+           const originalBytes=digest(out)
+           const open=api=>api.openBuildOutput(root,'renderer',[],{ORCA_ELECTRON_VITE_TARGET:'renderer'})
+           assert.equal(candidate.openBuildOutput(root,'renderer',[],{CI:'true'}),null)
+           delete process.env.CI
+           await delay(240)
+           const store=open(wrapped)
+           fs.writeFileSync(store.modulesFile,input)
+           store.store()
+           const directory=join(root,'.git/orca-cache/desktop-build-v2')
+           const entries=fs.readdirSync(directory)
+           assert.equal(entries.length,1)
+           const stored=join(directory,entries[0],'output')
+           assert.equal(digest(stored),originalBytes)
+           fs.rmSync(join(root,'out'),{recursive:true})
+           assert(open(original).restore())
+           assert.equal(digest(out),originalBytes)
+           fs.rmSync(join(root,'out'),{recursive:true})
+           assert(open(wrapped).restore())
+           assert.equal(digest(out),originalBytes)
+           assert.equal(calls,btrfs?2:0)
+           fs.writeFileSync(buildFile,'modified')
+           write(join(out,'orphan'),'x')
+           assert.equal(digest(stored),originalBytes)
+           assert(open(candidate).restore())
+           assert.equal(digest(out),originalBytes)
+           git('commit','-qm','new head','--allow-empty')
+           const changed=git('rev-parse','HEAD')
+           assert.notEqual(changed,head)
+           assert(open(candidate).restore())
+           assert.equal(fs.readFileSync(buildFile,'utf8'),changed+'\n'+changed+'\n')
+           assert.equal(digest(stored),originalBytes)
+           write(input,'export const answer=2')
+           assert.equal(open(candidate).restore(),false)
+           const source=join(scratch,'links'),oldCopy=join(scratch,'old'),newCopy=join(scratch,'new')
+           write(join(source,'target'),'store')
+           if(!win){
+            fs.symlinkSync('target',join(source,'sym'))
+            fs.symlinkSync('dangling',join(source,'broken'))
+            fs.mkdirSync(join(source,'dir'))
+            fs.symlinkSync('dir',join(source,'link-directory'))
+           }
+           original.copyTree(source,oldCopy)
+           wrapped.copyTree(source,newCopy)
+           assert.equal(digest(oldCopy),digest(newCopy))
+           assert.equal(calls,btrfs?2:0)
+           if(btrfs) {
+            let attempted=false
+            const fault=await cache('after',(_p,args)=>{
+             attempted=true
+             const dest=args.at(-1)
+             write(join(dest,'partial'),'not a complete copy')
+             throw new Error('unsupported clone')
+            })
+            const retried=join(scratch,'fallback')
+            fault.copyTree(stored,retried)
+            assert(attempted);assert.equal(digest(retried),originalBytes)
+           }
+           console.log('PASS',btrfs?'Btrfs':'standard','store, cross-version restore, missing parent, mode, Unicode, spaces, symbols, independent edits, restamp, failing clone, invalidation')
+          }finally{fs.rmSync(scratch,{recursive:true,force:true})}
+          PROGRAM
+          cat > "$RUNDIR/cache.mjs" <<'PROGRAM'
+          import {registerHooks} from 'node:module'
+          import {pathToFileURL} from 'node:url'
+          import {join,resolve}from'node:path'
+          import {readFileSync}from'node:fs'
+          import assert from 'node:assert/strict'
+          const filename='config/scripts/desktop-build/execution/build-output-cache.mjs'
+          export async function cache(which,cp){
+           const url=pathToFileURL(resolve(filename)).href+'?view='+which+Math.random()
+           const hooks=registerHooks({load(u,context,next){
+             if(u!==url)return next(u,context)
+             let source=readFileSync(join(process.env.RUNDIR,which+'.mjs'),'utf8')
+             if(cp){
+              globalThis.probeCopy=cp
+              const edited=source.replace("execFileSync('/bin/cp',","globalThis.probeCopy('/bin/cp',")
+              assert.notEqual(source,edited)
+              source=edited
+             }
+             return {source:source+'\nexport {copyTree}',shortCircuit:true,format:'module'}
+           }})
+           try{return await import(url)}
+           finally{hooks.deregister()}
+          }
+          PROGRAM
+          cat > "$RUNDIR/inputs.mjs" <<'PROGRAM'
+          import {execFileSync} from 'node:child_process'
+          import {join,dirname} from 'node:path'
+          import {setTimeout as delay} from 'node:timers/promises'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          import {load} from './measure.mjs'
+          const before=await load('before'),after=await load('after')
+          const targets=['main','preload','renderer']
+          const root=fs.realpathSync(fs.mkdtempSync(join(process.env.TESTDIR,'inputs & 旋 ')))
+          const git=(...args)=>execFileSync('git',['-c','user.name=Test','-c','user.email=test@example.invalid','-c','commit.gpgSign=false','-c','core.autocrlf=false','-c','gc.auto=0', ...args],{cwd:root,encoding:'utf8',windowsHide:true,timeout:18000}).trim()
+          const write=(f,text)=>{const p=join(root,f);fs.mkdirSync(dirname(p),{recursive:true});fs.writeFileSync(p,text)}
+          const compare=q=>{
+           for(const t of targets){
+            const a=before.snapshot(q,t,[],{}),b=after.snapshot(q,t,[],{})
+            assert.equal(a.key,b.key)
+            assert.equal(a.inputs.size,b.inputs.size)
+            for(const [k,v] of a.inputs)assert.equal(b.inputs.get(k),v,k)
+            if(q!==root)console.log('PASS',t,a.inputs.size,'paths, every identity and full cache key')
+           }
+          }
+          try{
+           git('init','-q')
+           write('.gitignore','out/\nnode_modules/\n.env*\n')
+           write('node_modules/.pnpm/lock.yaml','fixture')
+           write('src/renderer/src/ui.ts','hello')
+           write('src/packages/example/index.ts','export{}')
+           write('src/main/main.ts','main')
+           write('src/shared/common.ts','export const a=1')
+           write('src/shared/common.test.ts','source')
+           write('docs/not relevant.md','docs')
+           write('src/preload/汉字 [literal].ts','hi')
+           write('.env.local','a')
+           git('add','-A');git('commit','-qm','base')
+           compare(root)
+           write('src/shared/common.ts','export const a=2')
+           write('src/packages/example/index.ts','new workspace')
+           git('add','--','src/packages')
+           fs.unlinkSync(join(root,'src/main/main.ts'))
+           write('src/shared/new file.ts','staged')
+           git('add','-N','src/shared/new file.ts')
+           write('src/renderer/other.ts','untracked')
+           compare(root)
+           git('add','-A');git('commit','-qm','edit')
+           compare(root)
+           if(process.platform!=='win32'){
+             const p='src/shared/horizontal\tseparator.ts',r='src/shared/line\nbreak.ts'
+             write(p,'a');write(r,'b')
+             git('add','--',p,r)
+             git('commit','-qm','unusual paths')
+             const ref=after.snapshot(root,'renderer',[],{})
+             for(const path of [p,r])assert.equal(ref.inputs.get(path),git('rev-parse','HEAD:'+path))
+             assert(!ref.inputs.has(p.split('\t')[0]))
+             assert(!before.snapshot(root,'renderer',[],{}).inputs.has(p))
+             const open=()=>after.openBuildOutput(root,'renderer',[],{})
+             await delay(170)
+             write('out/renderer/bundle.js','from first build')
+             const entry=open()
+             fs.writeFileSync(entry.modulesFile,join(root,p))
+             entry.store()
+             assert(open().restore())
+             write(p,'changed')
+             assert.equal(open().restore(),false)
+             console.log('PASS tracked tab and newline, restore and changed input miss')
+           }
+           compare(process.cwd())
+           console.log('PASS staged, unstaged, intent to add, untracked, deleted, environment, Unicode, spaces, literal path and workspace inputs')
+          }finally{fs.rmSync(root,{recursive:true,force:true})}
+          PROGRAM
           if [[ "$RUNNER_OS" = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 440s taskset -c "$cpus" python3 "$RUNNER_TEMP/search.py"
+            timeout 440s taskset -c "$cpus" python3 "$RUNDIR/check.py"
           elif [[ "$RUNNER_OS" = Windows ]];then
-            python "$RUNNER_TEMP/search.py"
+            python "$RUNDIR/check.py"
           else
-            python3 "$RUNNER_TEMP/search.py"
+            python3 "$RUNDIR/check.py"
           fi
