@@ -29,10 +29,10 @@ export function useThreadListRows(
   view: UnifiedSidebarView
 ) {
   const t = useTranslate()
-  const { active, snoozed, archived, workspaces, currentWorkspace, repoMap, present } = list
+  const { active, snoozed, archived, workspaces, shownWorkspaces, repoMap, present } = list
   const { hostIds, projectFilter, records, folded, repos, projectGroups, emptyRepoIds } = list
   const { threadGroupBy } = view
-  const lanes = useThreadListLanes(threadGroupBy, repoMap, active, currentWorkspace)
+  const lanes = useThreadListLanes(threadGroupBy, repoMap, active, shownWorkspaces)
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
   const toggleMore = (key: string): void =>
     setOpened((keys) => {
@@ -135,7 +135,7 @@ export function useThreadListRows(
             opened,
             uncapped: options?.uncapped,
             frontKey,
-            currentWorkspace
+            shownWorkspaces
           }),
         opened,
         openMore
@@ -156,7 +156,7 @@ export function useThreadListRows(
       opened,
       openMore,
       frontKey,
-      currentWorkspace
+      shownWorkspaces
     ]
   )
   const rows = useMemo(() => build(folded), [build, folded])

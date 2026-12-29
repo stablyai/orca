@@ -319,3 +319,17 @@ it('redacts bare JWTs in crash reports and secret checks without touching lookal
   expect(redactSecretLike(prose)).toBe(prose)
   expect(sanitizeCrashReportString(prose)).toBe(prose)
 })
+
+it('redacts Linear API keys without touching lookalikes', () => {
+  const key = ['lin_api', 'a1B2c3D4e5F6g7H8i9J0'.repeat(2)].join('_')
+  const text = `linear sync failed with ${key}.`
+  const expected = 'linear sync failed with [redacted-secret].'
+  expect(containsSecretLike(text)).toBe(true)
+  expect(redactSecretLike(text)).toBe(expected)
+  expect(sanitizeCrashReportString(text)).toBe(expected)
+  expect(sanitizeCrashReportString(expected)).toBe(expected)
+
+  const prose = `lin_api_key lin_api_short123 my${key} ${key}-suffix`
+  expect(containsSecretLike(prose)).toBe(false)
+  expect(redactSecretLike(prose)).toBe(prose)
+})
