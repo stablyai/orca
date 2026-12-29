@@ -100,8 +100,8 @@ export const BOT_HOST_COPY_METHODS = [
       let made: { id: string | null; name: string }
       let on: string | null = null
       if (!to || to === COORDINATOR_HOST_ID) {
-        runtime.bots.assertEnabled()
-        const bot = await runtime.bots.create(params)
+        runtime.parts.bots.records.assertEnabled()
+        const bot = await runtime.parts.bots.records.create(params)
         sendBotFirstTurn(runtime, bot)
         made = bot
       } else {

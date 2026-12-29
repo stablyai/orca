@@ -9,7 +9,8 @@ export function fleetAutomationLaunchers(runtime: OrcaRuntimeService, store: Sto
     runtime,
     botOf: (automation) =>
       automation.bot
-        ? (runtime.bots.list().find((bot) => bot.id === automation.bot?.botId) ?? null)
+        ? (runtime.parts.bots.records.list().find((bot) => bot.id === automation.bot?.botId) ??
+          null)
         : null,
     start: async (request) =>
       (await import('./automation-fleet-start')).startFleetRun(runtime, request),
