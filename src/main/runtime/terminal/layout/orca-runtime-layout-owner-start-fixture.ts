@@ -133,7 +133,7 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
     getForegroundProcess: async () => null
   })
   const renameTerminal = vi.fn<RuntimeNotifier['renameTerminal']>()
-  runtime.setNotifier({
+  runtime.parts.window.setNotifier({
     worktreesChanged: vi.fn(),
     reposChanged: vi.fn(),
     activateWorktree: vi.fn(),

@@ -1,3 +1,4 @@
+import { canonicalExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   NativeChatComposerDraft,
   StoredNativeChatComposerDraft,
@@ -97,6 +98,26 @@ export function readNativeChatComposerDraft(
   scopeKey: string
 ): NativeChatComposerDraft & Pick<StoredNativeChatComposerDraft, 'owner'> {
   return records.get(currentDraftScope(scopeKey)) ?? EMPTY_DRAFT
+}
+
+export function readNativeChatComposerTargetSelection(
+  scopeKey: string,
+  hostId: string | null
+): NativeChatComposerTargetSelection | undefined {
+  const { targetSelection, owner } = readNativeChatComposerDraft(scopeKey)
+  if (!targetSelection) {
+    return undefined
+  }
+  // Older drafts may name the underlying SSH workspace instead of the runtime serving the chat.
+  const legacy = owner?.executionHostId
+  const pickedOn = targetSelection.pickedOnHost ?? (legacy?.startsWith('ssh:') ? undefined : legacy)
+  if (!pickedOn || pickedOn === hostId) {
+    return targetSelection
+  }
+  return (canonicalExecutionHostId(pickedOn) ?? pickedOn) ===
+    (canonicalExecutionHostId(hostId) ?? hostId)
+    ? targetSelection
+    : undefined
 }
 
 export function finishNativeChatComposerSubmission(
