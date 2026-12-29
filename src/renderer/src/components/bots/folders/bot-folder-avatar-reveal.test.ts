@@ -103,10 +103,7 @@ function arrive(folds: WindowFolds, target: 'new' | 'empty' | 'partial', here = 
     { hydrated: target !== 'new' }
   )
   const snapshot = { claims: [{ windowKey, claims }], ownerByWorkspace: Object.fromEntries(owners) }
-  applyOwnershipSnapshot({
-    ...snapshot,
-    foldsByWindow: { main: folds }
-  })
+  applyOwnershipSnapshot({ ...snapshot, foldsByWindow: { main: folds } })
   applyOwnershipSnapshot(snapshot)
   expect(useAppStore.getState().collapsedGroups.has('bot-folder:destination')).toBe(true)
   return readBotFolderEntryFolded(botKey, 'source')
@@ -353,13 +350,9 @@ function captureMove(saved: boolean, pending?: boolean): WindowFolds {
   }
 }
 
-function publishDeparture({ botFolderHandoffId, pendingBotFolderFolds }: WindowFolds): void {
-  snapshotBotFolderHandoff(
-    botFolderHandoffId,
-    new Set(['source']),
-    workspaces,
-    pendingBotFolderFolds
-  )
+function publishDeparture(move: WindowFolds): void {
+  const { botFolderHandoffId: id, pendingBotFolderFolds: pending } = move
+  snapshotBotFolderHandoff(id, new Set(['source']), workspaces, pending)
 }
 
 it('keeps a failed departure rolled back when a later click saves the same fold', async () => {
@@ -423,30 +416,38 @@ it.each([
 )
 
 it.each([
-  { journal: true, order: 'before' },
-  { journal: false, order: 'before' },
-  { journal: false, order: 'after' }
+  { journal: true, order: 'before', reveal: false },
+  { journal: false, order: 'before', reveal: false },
+  { journal: false, order: 'after', reveal: false },
+  { journal: true, order: 'before', reveal: true },
+  { journal: true, order: 'after', reveal: true },
+  { journal: false, order: 'after', reveal: true }
 ])(
-  'ignores a later click when main handles the move $order that click (journal=$journal)',
-  async ({ journal, order }) => {
-    const { folder } = mainWindow(false)
+  'keeps the departure fold when main sees the move $order a click (journal=$journal, reveal=$reveal)',
+  async ({ journal, order, reveal }) => {
+    mainWindow(reveal)
     if (!journal) {
       rejectWrites()
     }
     const finish = deferSaves()
-    const moving = captureMove(false)
+    const moving = captureMove(reveal)
     if (order === 'before') {
       publishDeparture(moving)
     }
-    toggleBotFolder(folder)
+    if (reveal) {
+      unfoldBotFolder('runtime:other/reviewer', () => true)
+      await finish()
+      expect(readBotFolders()[0]?.folded).toBe(false)
+    }
+    toggleBotFolder(readBotFolders()[0]!)
     await finish()
     if (order === 'after') {
       publishDeparture(moving)
     }
     expect(readBotFolders()[0]?.folded).toBe(true)
-    arrive(moving, 'empty')
+    expect(arrive(moving, 'empty')).toBe(reveal)
     await waitForDeparture()
-    expect(readBotFolderEntryFolded(botKey, 'source')).toBe(false)
+    expect(readBotFolderEntryFolded(botKey, 'source')).toBe(reveal)
     expect(receivingBotFolderOrigins()).toEqual([])
   }
 )

@@ -9,6 +9,7 @@ type Click = {
   id: string
   branch: string
   before: boolean
+  preceding: SavedClick[]
   folded: boolean
   clickedAt: number
   finishedAt?: number
@@ -75,11 +76,13 @@ export function startFolderClick(
   id: string,
   before: boolean,
   folders: readonly BotFolder[],
-  previous?: { folded: boolean; queue: symbol }
+  previous?: { folded: boolean; queue: symbol },
+  raw: string | null = null
 ) {
   const click = {
     id,
     branch: botFolderBranch(folders, id),
+    preceding: savedClicks(raw).filter(([folder]) => folder === id),
     before,
     folded: !(previous?.folded ?? before),
     queue: previous?.queue ?? Symbol(),
@@ -189,7 +192,7 @@ export function capturedFolderClicks(
   return captured
 }
 
-// With no pending click at departure, the first later click must leave the old fold behind.
+// A reveal may have already opened this folder between the move and the first later click.
 function preserveEarlierFolds(entry: Departure, clicks: Iterable<Click>): string[] {
   const done: string[] = []
   const untouched = untouchedFolders.get(entry)
@@ -199,7 +202,8 @@ function preserveEarlierFolds(entry: Departure, clicks: Iterable<Click>): string
   const at = Number(entry.transfer.split(':')[2])
   for (const click of clicks) {
     if (click.clickedAt > at && untouched.delete(click.id)) {
-      recordFolderClick(entry, click, click.before)
+      const first = click.preceding.find(([, changedAt]) => changedAt > at)
+      recordFolderClick(entry, click, first?.[2] ?? click.before)
       done.push(click.id)
     }
   }
