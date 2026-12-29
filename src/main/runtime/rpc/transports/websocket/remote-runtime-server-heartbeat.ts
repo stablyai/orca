@@ -1,6 +1,6 @@
 import type { WebSocket } from 'ws'
 import { startSpan } from '../../../../observability/tracer'
-import { REMOTE_RUNTIME_HOST_MISSED_PROBE_LIMIT as MISSED_PROBE_LIMIT } from '../../../../../shared/remote-runtime/remote-runtime-socket-liveness'
+import { REMOTE_RUNTIME_HOST_MISSED_PROBE_LIMIT as MISSED_PROBE_LIMIT } from '#shared/remote-runtime/remote-runtime-socket-liveness'
 
 export class RemoteRuntimeServerHeartbeat {
   private timer: ReturnType<typeof setInterval> | null = null

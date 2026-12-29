@@ -20,6 +20,8 @@ export type RemoteRuntimeSocketLivenessOptions = {
 export const REMOTE_RUNTIME_SOCKET_RESUME_PROBE_DEADLINE_MS = 8_000
 // Why: inbound data this recent suggests the path survived; the regular keepalive still covers a miss.
 export const REMOTE_RUNTIME_SOCKET_RESUME_PROBE_RECENT_ACTIVITY_MS = 3_000
+// Why: past the host reap window only a host that slept with the client can still answer, and it is local.
+export const REMOTE_RUNTIME_SOCKET_REAPED_PROBE_DEADLINE_MS = 2_000
 
 /** Why the monitor gave up: the regular keepalive window, one a wake/online probe started, or silence the host has already reaped. */
 export type RemoteRuntimeSocketDeathCause =
@@ -114,27 +116,20 @@ export function startRemoteRuntimeSocketLiveness(args: {
     activeMonitors.delete(monitor)
   }
 
-  // Why: after a suspend the host has closed a socket this silent; probing it only delays the reconnect.
-  // Only an OS resume probe calls this: a late tick alone cannot tell a suspend from a forward clock step.
-  function declareDeadIfHostReaped(atMs: number): boolean {
-    if (atMs - (lastActivityAt ?? startedAt) < REMOTE_RUNTIME_HOST_REAP_SILENCE_MS) {
-      return false
-    }
-    stop()
-    args.onDead('silent_past_host_reap')
-    return true
-  }
-
   function probeNow(deadlineMs = REMOTE_RUNTIME_SOCKET_RESUME_PROBE_DEADLINE_MS): void {
     if (stopped) {
       return
     }
     const probedAt = now()
-    if (declareDeadIfHostReaped(probedAt) || resumeProbeTimer !== null) {
+    if (resumeProbeTimer !== null) {
       return
     }
+    // Only a resume probe checks this: a late keepalive tick cannot tell a suspend from a forward clock step.
+    const silentPastHostReap =
+      probedAt - (lastActivityAt ?? startedAt) >= REMOTE_RUNTIME_HOST_REAP_SILENCE_MS
     const sinceActivityMs = lastActivityAt === null ? null : probedAt - lastActivityAt
     if (
+      !silentPastHostReap &&
       sinceActivityMs !== null &&
       sinceActivityMs >= 0 &&
       sinceActivityMs < REMOTE_RUNTIME_SOCKET_RESUME_PROBE_RECENT_ACTIVITY_MS
@@ -150,6 +145,19 @@ export function startRemoteRuntimeSocketLiveness(args: {
     }
     // Why: the probe restarts the keepalive window, so an older unanswered ping cannot cut it short.
     probeSentAt = probedAt
+    // Why: a remote host has already closed a socket this silent, but one that slept with the client counted no misses and answers at once.
+    if (silentPastHostReap) {
+      armResumeProbeTimer(
+        probedAt,
+        REMOTE_RUNTIME_SOCKET_REAPED_PROBE_DEADLINE_MS,
+        deadlineMs,
+        () => {
+          stop()
+          args.onDead('silent_past_host_reap')
+        }
+      )
+      return
+    }
     const deathDelayMs = Math.max(livenessTimeoutMs - deadlineMs, deadlineMs)
     armResumeProbeTimer(probedAt, deadlineMs, deadlineMs, () => {
       // Why: a missed resume probe is suspect, not dead; a second ping covers a first one lost mid-reroute.

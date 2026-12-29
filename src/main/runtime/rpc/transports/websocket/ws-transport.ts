@@ -16,7 +16,7 @@ import { RemoteRuntimeServerHeartbeat } from './remote-runtime-server-heartbeat'
 import { assertPortNotShadowingListener } from './shadowed-port-probe'
 import { REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import { REMOTE_RUNTIME_HOST_HEARTBEAT_INTERVAL_MS } from '../../../../../shared/remote-runtime/remote-runtime-socket-liveness'
+import { REMOTE_RUNTIME_HOST_HEARTBEAT_INTERVAL_MS } from '#shared/remote-runtime/remote-runtime-socket-liveness'
 import {
   classifyNetworkSource,
   normalizeSourceAddress,
