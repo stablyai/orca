@@ -95,6 +95,7 @@ describe('buildEnvironmentSetupAgentPrompt', () => {
           'token_type: bearer\naccess_token: next-line-tail',
           'TOKEN: Bearer password: same-line-tail',
           'TOKEN: Bearer x-api-key: hyphen-name-tail',
+          'x-api-key:\npassword: after-unset-key-tail',
           'done'
         ].join('\n')
       }
@@ -106,6 +107,7 @@ describe('buildEnvironmentSetupAgentPrompt', () => {
     expect(prompt).not.toContain('next-line-tail')
     expect(prompt).not.toContain('same-line-tail')
     expect(prompt).not.toContain('hyphen-name-tail')
+    expect(prompt).not.toContain('after-unset-key-tail')
     expect(prompt).toContain('done')
   })
 })

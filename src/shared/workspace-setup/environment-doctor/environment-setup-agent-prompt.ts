@@ -16,7 +16,8 @@ const MAX_ERROR_CHARS = 500
 const SAFE_RECIPE_ID = /^[A-Za-z0-9._-]{1,128}$/
 // Unquoted secrets common in provisioning output; the shared redactor covers URLs and JSON fields.
 const BEARER_TOKEN = /\b(authorization\s*:\s*(?:bearer|token|basic)\s+)\S+/gi
-const SECRET_NAME = String.raw`[A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|API[_-]KEY|ACCESS_KEY)[A-Z0-9_]*\s*[=:]`
+// `api-key:` with nothing after it is an unset key; the next line can name another secret.
+const SECRET_NAME = String.raw`[A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|API_KEY|API-KEY(?=[A-Z0-9_]*[^\S\r\n]*[=:][^\S\r\n]*\S)|ACCESS_KEY)[A-Z0-9_]*\s*[=:]`
 // A Bearer value stops short of a word that names the next secret, so that one is matched too.
 const SECRET_ASSIGNMENT = new RegExp(
   String.raw`\b(${SECRET_NAME}\s*)("[^"]*"|'[^']*'|-----BEGIN [A-Z ]+-----[\s\S]*?(?:-----END [A-Z ]+-----|$)|bearer[^\S\r\n]+(?!\S*?\b${SECRET_NAME})\S+|\S+)`,
