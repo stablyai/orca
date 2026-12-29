@@ -68,14 +68,7 @@ function accountDeps({
   return {
     resolveStructuredAgentLaunchAccountHome: (record, purpose) =>
       structuredAccountHomes.resolveForRecord(record, purpose),
-    // Codex's launch prepares its selected account again, so here it's only read: prepared once.
-    resolveStructuredAgentSwitchAccountHome: (agent, record, permissionMode) =>
-      structuredAccountHomes.resolve(agent, agent === 'codex' ? 'read' : 'launch', {
-        worktree: `id:${record.location.workspaceId}`,
-        location: record.location,
-        launchDirectory: record.launchDirectory,
-        ...(permissionMode ? { permissionMode } : {})
-      }),
+    resolveStructuredAgentSwitchAccountHome: structuredAccountHomes.resolveForSwitch,
     prepareLaunchAccountHome: (...args) => structuredAccountHomes.prepareForRecord(...args),
     prepareSelectedCodexHomeForChat: () => selectedCodexHomeForChat.prepare(),
     codexSystemDefaultHomeSelected: () => structuredAccountHomes.codexSystemDefaultSelected(),

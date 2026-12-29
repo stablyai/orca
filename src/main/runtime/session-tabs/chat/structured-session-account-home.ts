@@ -1,3 +1,4 @@
+import { agentCopyForAgent, applyAgentCopyById } from '#shared/agent-launch/catalog/agent-copies'
 import * as codexLaunch from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
 import type { TargetAccount } from '../../agent-session/launch/structured-agent-account-route'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -41,6 +42,14 @@ export type StructuredAgentAccountHomesHost = {
 /** Which account home a structured chat of this host launches, reads or lists models under. */
 export class StructuredAgentAccountHomes {
   constructor(private readonly host: StructuredAgentAccountHomesHost) {}
+
+  private launchEnv(agent: StructuredAgentId, agentCopy?: string) {
+    const settings = this.host.requireStore().getSettings()
+    return this.host.launchEnv(
+      agent,
+      applyAgentCopyById(settings, agentCopyForAgent(agentCopy, agent))
+    )
+  }
 
   /** Resolve account home through this host's agent registration; null means unregistered and create refuses. */
   resolverFor(
@@ -116,7 +125,7 @@ export class StructuredAgentAccountHomes {
     if (!metadata) {
       return null
     }
-    const launchEnv = this.host.launchEnv(provider, this.host.requireStore().getSettings())
+    const launchEnv = this.launchEnv(provider, record.agentCopy)
     if (!beforeFirstTurn && !(await metadata.launchFollowsSelection?.(launchEnv))) {
       return null
     }
@@ -157,7 +166,7 @@ export class StructuredAgentAccountHomes {
   ): Promise<AgentSessionAccountHome | codexAccount.CodexPreparedLaunchAccount | null> {
     const { provider, location } = record
     const metadata = structuredAgentRuntimeMetadata(provider)
-    const overlay = this.host.launchEnv(provider, this.host.requireStore().getSettings())
+    const overlay = this.launchEnv(provider, record.agentCopy)
     if (!(await metadata?.launchFollowsSelection?.(overlay))) {
       return null
     }
@@ -170,7 +179,7 @@ export class StructuredAgentAccountHomes {
       provider === 'codex' && location.wslDistro === null
         ? normalizeCodexRuntimeSelection(this.host.requireStore().getSettings()).host
         : undefined
-    const launchEnv = this.host.launchEnv(provider, this.host.requireStore().getSettings())
+    const launchEnv = this.launchEnv(provider, record.agentCopy)
     const home = (await prepare?.({ launchEnv, location })) ?? null
     if (named) {
       return named.prepared(home)
@@ -182,11 +191,26 @@ export class StructuredAgentAccountHomes {
     return codexAccount.classifyPreparedCodexLaunchAccount(home, hostIdBefore, settings)
   }
 
+  // Codex prepares its selected account on launch, so a switch only reads it.
+  readonly resolveForSwitch: accountHome.SwitchAccountHomeResolver = (
+    agent,
+    record,
+    permissionMode
+  ) =>
+    this.resolve(agent, agent === 'codex' ? 'read' : 'launch', {
+      agentCopy: record.agentCopy,
+      worktree: `id:${record.location.workspaceId}`,
+      location: record.location,
+      launchDirectory: record.launchDirectory,
+      ...(permissionMode ? { permissionMode } : {})
+    })
+
   /** Resolve account home through this host's agent registration when reading catalogs or switching harnesses. */
   async resolve(
     agent: StructuredAgentId,
     purpose: 'read' | 'catalog' | 'launch' = 'read',
     scope?: {
+      agentCopy?: string
       worktree?: string
       location?: AgentSessionRecord['location'] | null
       launchDirectory?: string
@@ -207,7 +231,7 @@ export class StructuredAgentAccountHomes {
     }
     // Read and catalog lookups still await the initial host account push (null = no agent prep).
     await this.host.getAccounts().prepareHostAgentLaunch(purpose === 'launch' ? agent : null)
-    const launchEnv = this.host.launchEnv(agent, this.host.requireStore().getSettings())
+    const launchEnv = this.launchEnv(agent, scope?.agentCopy)
     return resolveAccountHome(
       { launchEnv, location: scope?.location ?? null },
       scope?.permissionMode

@@ -1,7 +1,64 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { aId, auth, fixture, read, target } from './named-codex-launch-home.test-fixture'
+import { getRuntimeCodexHomePath, testState } from '../runtime-home-service-test-harness'
+import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
+import { structuredAgentLaunchEnv } from '../../../runtime/agent-session/environment/structured-agent-launch-env'
+import { partialRuntimeStore } from '../../../runtime/construction/test-context/runtime-store-partial-fixture'
+
+it('keeps a Codex copy on the desktop mirror until a managed account is selected', async () => {
+  const { desktop, store, b } = await fixture(false)
+  const { StructuredAgentAccountHomes } =
+    await import('../../../runtime/session-tabs/chat/structured-session-account-home')
+  vi.stubEnv('CODEX_HOME', '')
+  const agentCopy = 'codex.work'
+  store.updateSettings({
+    agentWorkspaceTrustEnabled: false,
+    activeCodexManagedAccountId: null,
+    activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} },
+    agentCopies: [
+      {
+        id: agentCopy,
+        name: 'Work',
+        agent: 'codex',
+        env: { CODEX_HOME: join(testState.fakeHomeDir, 'copy') }
+      }
+    ]
+  })
+  const runtimeStore = partialRuntimeStore({ getSettings: store.getSettings })
+  const homes = new StructuredAgentAccountHomes({
+    requireStore: () => runtimeStore,
+    launchEnv: (agent, settings) => structuredAgentLaunchEnv(agent, settings, {}),
+    resolveWorktreePath: async () => testState.fakeHomeDir,
+    getAccounts: () => ({
+      prepareHostAgentLaunch: async () => {},
+      getClaudeConfigDirectory: () => null
+    }),
+    getCodexLaunchPreparer: () => desktop.prepareCodexStructuredLaunch,
+    getCodexLaunchHomeReader: () => desktop.resolveCodexStructuredLaunchHome
+  })
+  const accountHome = { variable: 'CODEX_HOME', path: getRuntimeCodexHomePath() }
+  const record = agentSessionRecordFixture({
+    sessionId: 'chat',
+    provider: 'codex',
+    agentCopy,
+    accountHome
+  })
+  expect(await homes.prepareForRecord(record, testState.fakeHomeDir)).toMatchObject({
+    home: accountHome
+  })
+  expect(await homes.resolveForRecord(record)).toEqual(accountHome)
+  store.updateSettings({
+    activeCodexManagedAccountId: 'B',
+    activeCodexManagedAccountIdsByRuntime: { host: 'B', wsl: {} }
+  })
+  expect(await homes.prepareForRecord(record, testState.fakeHomeDir)).toMatchObject({
+    home: { variable: 'CODEX_HOME', path: b },
+    route: 'managed',
+    accountId: 'B'
+  })
+})
 
 it('refuses a lost attempt, a replaced login, a foreign marker and a missing home without falling back', async () => {
   const { a, b, desktop, store } = await fixture(false)
