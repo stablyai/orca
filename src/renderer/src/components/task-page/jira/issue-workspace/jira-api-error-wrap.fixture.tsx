@@ -65,7 +65,7 @@ export const commentsPanel = defineFixture({
       setLabelsDraft={() => {}}
       handleSaveTitle={() => {}}
       handleSaveLabels={() => {}}
-      pendingField={null}
+      pendingFields={new Set()}
       comments={[]}
       commentsError={JIRA_SCOPE_ERROR}
       commentsLoading={false}
