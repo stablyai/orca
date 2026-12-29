@@ -156,7 +156,9 @@ export class WslCliInstaller {
         ? `${ready.commandPath} exists but is not managed by Orca.`
         : bridgeConflict
           ? `${ready.bridgePath} exists but is not managed by Orca.`
-          : `${ready.commandPath} points to a different Orca launcher.`
+          : currentTarget === ready.launcherPath
+            ? `${ready.commandPath} needs an update to work with this version of Orca.`
+            : `${ready.commandPath} points to a different Orca launcher.`
     })
   }
 

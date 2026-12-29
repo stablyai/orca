@@ -9,7 +9,7 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import { withSavedStrandedDrafts } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
-import { showPaneWithCaret } from './moved-in-pane-caret'
+import { showPaneWithCaret } from '@/lib/workspace/ownership/moved-in-pane-caret'
 import type { MovedInRuntimeWorkspace } from '@/runtime/window-ownership/window-ownership-move-in-detection'
 
 type RehydrationStore = {

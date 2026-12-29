@@ -2,7 +2,7 @@ import { githubTaskKey, taskItemIdentity } from '../item-detail/github-task-iden
 import { translate } from '../../i18n/mobile-i18n'
 import type { TaskPaginationActionsModel } from './use-mobile-tasks-task-pagination-actions'
 import { clearMobileTaskCopyFeedbackTimer } from '../screen/mobile-task-copy-feedback-timer'
-import { useCallback, useLayoutEffect, useEffect } from 'react'
+import { useCallback, useLayoutEffect, useEffect, useState } from 'react'
 import {
   linearComposerTeamListRead,
   linearTeamStateListRead
@@ -36,6 +36,10 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     clearMobileTaskCopyFeedbackTimer(copiedLinkResetTimerRef)
   }, [])
 
+  const [createTeamsRead, setCreateTeamsRead] = useState<'loading' | 'failed' | 'done'>('done')
+  const [createTeamsAttempt, setCreateTeamsAttempt] = useState(0)
+  const retryCreateTeams = useCallback(() => setCreateTeamsAttempt((attempt) => attempt + 1), [])
+
   useEffect(() => {
     if (!tasksSupported || !taskStateHydrated || !showCreateTask) {
       return
@@ -49,6 +53,7 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
       return
     }
     let stale = false
+    setCreateTeamsRead('loading')
     void linearComposerTeamListRead
       .request(client)
       .then((response) => {
@@ -56,27 +61,33 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
           return
         }
         const accepted = linearComposerTeamListRead.interpret(response)
+        // A failed read keeps the teams the screen already has.
+        setCreateTeamsRead(accepted.accepted ? 'done' : 'failed')
         if (accepted.accepted) {
           const teams = accepted.value
           setLinearTeams(teams)
           setCreateTeamId((current) =>
             current && teams.some((team) => team.id === current) ? current : (teams[0]?.id ?? null)
           )
-        } else {
-          setLinearTeams([])
-          setCreateTeamId(null)
         }
       })
       .catch(() => {
         if (!stale) {
-          setLinearTeams([])
-          setCreateTeamId(null)
+          setCreateTeamsRead('failed')
         }
       })
     return () => {
       stale = true
     }
-  }, [client, createSource, hostedRepos, showCreateTask, taskStateHydrated, tasksSupported])
+  }, [
+    client,
+    createSource,
+    createTeamsAttempt,
+    hostedRepos,
+    showCreateTask,
+    taskStateHydrated,
+    tasksSupported
+  ])
 
   const linearMetadataKey = linearMetadataItem?.key ?? null
   useEffect(() => {
@@ -133,7 +144,9 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
       : model.detailPayload
   return {
     ...model,
+    createTeamsRead,
     detailPayload,
+    retryCreateTeams,
     setItems: model.patchTaskItems,
     setTaskCopyFeedbackRootRef
   }

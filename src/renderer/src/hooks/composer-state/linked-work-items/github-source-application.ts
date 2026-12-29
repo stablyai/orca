@@ -30,7 +30,7 @@ export function useGitHubSourceApplication(
   const { branchAutoNameRef, lastAutoNameRef } = groups.asyncComposerState
 
   const applyLinkedWorkItem = useCallback(
-    (item: GitHubWorkItem, options: { preserveBranchNameOverride?: boolean } = {}): void => {
+    (item: GitHubWorkItem): void => {
       const identity = resolveGitHubWorkItemIdentity(item)
       const normalizedItem: GitHubWorkItem = {
         ...item,
@@ -67,11 +67,9 @@ export function useGitHubSourceApplication(
         setName(suggestedName)
         lastAutoNameRef.current = suggestedName
       }
-      if (!options.preserveBranchNameOverride) {
-        setBranchNameOverride(undefined)
-        setBranchNameOverridePreservesNameEdits(false)
-        branchAutoNameRef.current = ''
-      }
+      setBranchNameOverride(undefined)
+      setBranchNameOverridePreservesNameEdits(false)
+      branchAutoNameRef.current = ''
     },
     [
       name,

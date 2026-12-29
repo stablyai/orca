@@ -122,6 +122,8 @@ export type TabsSlice = {
       discardUnsavedDraft?: boolean
       /** Skip layout-owner closeTabs for local-only cleanup of unowned placeholders. */
       localOnly?: true
+      /** The close passed the pin guard, so a remote host need not refuse the pin. */
+      pinConfirmed?: boolean
     }
   ) => { closedTabId: string; wasLastTab: boolean; worktreeId: string } | null
   reorderUnifiedTabs: (
