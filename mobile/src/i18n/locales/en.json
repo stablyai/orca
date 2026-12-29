@@ -8924,6 +8924,7 @@
         "todoist": "Add, sort and complete tasks",
         "zapier": "Run actions in the apps you set up in Zapier",
         "granola": "Search meeting notes and transcripts",
+        "fish-voice-agents": "Manage voice agents and review call metrics",
         "intercom": "Search conversations, contacts and articles"
       },
       "webhooks": {

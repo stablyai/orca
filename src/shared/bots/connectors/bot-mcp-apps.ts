@@ -308,5 +308,13 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     signIn: 'browser',
     category: 'sales',
     composio: ['intercom']
+  },
+  {
+    id: 'fish-voice-agents',
+    name: 'Fish Audio',
+    line: 'Manage voice agents and review call metrics',
+    url: 'https://api.fish.audio/mcp/voice-agents',
+    signIn: 'browser',
+    category: 'sales'
   }
 ]

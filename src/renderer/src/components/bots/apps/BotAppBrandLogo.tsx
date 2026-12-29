@@ -8,6 +8,7 @@ import cloudflareLogo from '@/assets/connector-brands/cloudflare.svg'
 import context7Logo from '@/assets/connector-brands/context7.svg'
 import datadogLogo from '@/assets/connector-brands/datadog.svg'
 import datadogDarkLogo from '@/assets/connector-brands/datadog-dark.svg'
+import fishAudioLogo from '@/assets/connector-brands/fish-audio.png'
 import gitlabLogo from '@/assets/connector-brands/gitlab.svg'
 import googleLogo from '@/assets/connector-brands/google.svg'
 import granolaLogo from '@/assets/connector-brands/granola.svg'
@@ -84,6 +85,7 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   todoist: { logo: todoistLogo },
   zapier: { logo: zapierLogo },
   granola: { logo: granolaLogo, darkLogo: granolaDarkLogo },
+  'fish-voice-agents': { logo: fishAudioLogo },
   intercom: { logo: intercomLogo, whiteMark: true },
   playwright: { logo: playwrightLogo }
 }
