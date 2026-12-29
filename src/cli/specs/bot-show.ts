@@ -9,7 +9,7 @@ export const BOT_SHOW_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca bot show --bot <name> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'bot'],
     notes: [
-      'Set the fallback with `orca bot set --bot <name> --fallback <shared|none|agent[:model[@effort]],…>`. The shared list is edited in Orca Settings.'
+      'Set the fallback with `orca bot set --bot <name> --fallback <shared|none|agent[:model[@effort]],…>`. The shared Bot chats list is edited in Orca Settings > Agents.'
     ]
   }
 ]
