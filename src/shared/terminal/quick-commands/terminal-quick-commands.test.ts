@@ -247,6 +247,11 @@ it.each<[string, string[], string]>([
     'default text of a variable',
     ["printf '[%s]' \"${missing:-first", 'second}"', 'ls'],
     'printf \'[%s]\' "${missing:-first\nsecond}"; ls'
+  ],
+  [
+    'escaped backslash before a closing quote',
+    ["printf '%s' 'first", "second' '\\\\'", 'ls'],
+    "printf '%s' 'first\nsecond' '\\\\'; ls"
   ]
 ])('keeps the line breaks of quoted text for a bracketed paste: %s', (_name, lines, expected) => {
   const { command } = flattenTerminalQuickCommand(
