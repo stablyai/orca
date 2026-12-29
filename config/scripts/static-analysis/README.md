@@ -77,6 +77,12 @@ list and no `--prune`:
 React Compiler would run differently, outside the hand-kept
 [`react-compiler-uncompiled-files.txt`](../../react-compiler-uncompiled-files.txt).
 
+This one names its few exceptions in the script, each with its reason:
+
+| Check                                                                   | Forbids                                                                                                                                                         | Do this instead                           |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| [`area-direction`](process-boundaries/check-area-direction-ratchet.mjs) | imports against the allowed directions between `src/shared`, `src/main`, `src/preload`, `src/renderer`, `src/cli`, `src/packages` and `mobile/`, types included | move what both sides need to `src/shared` |
+
 ## Compared with the base
 
 These have no list. Each fails when a change makes the number in its row go up:
