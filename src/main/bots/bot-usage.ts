@@ -109,7 +109,8 @@ export async function readBotUsage(
     subjects.push({
       sessionId,
       chatId: build.rootOf(sessionId),
-      kind: record && isBotBackgroundRun(runtime.parts.bots.lookAround, record) ? 'background' : 'chat'
+      kind:
+        record && isBotBackgroundRun(runtime.parts.bots.lookAround, record) ? 'background' : 'chat'
     })
   }
   const ownership = readBotUsageOwnership(
@@ -220,7 +221,8 @@ export async function readBotUsage(
     from,
     to,
     hostScope: 'selected-host-native',
-    hostInstallationId: getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())?.installationId ?? null,
+    hostInstallationId:
+      getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())?.installationId ?? null,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     dayBasis: 'persisted-host-calendar-day',
     aggregationTimezone: null,
