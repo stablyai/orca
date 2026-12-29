@@ -93,7 +93,6 @@ function useComposerLaunch(
     cardProps,
     composerRef,
     submitQuick,
-    isSetupChanged,
     createDisabled: formDisabled,
     prompt,
     nameInputRef,
@@ -187,8 +186,8 @@ function useComposerLaunch(
         !canPinProjectHostSetup(projectHostSetups, projectHostSetupId, hostId)
           ? { initialWorkspaceTarget: undefined }
           : {}),
-        // Run was meant for the script the form showed.
-        ...(resume.resumed?.choices?.setupDecision === 'run' && isSetupChanged()
+        // A start page keeps Run, but the script or policy may have changed since.
+        ...(resume.resumed?.choices?.setupDecision === 'run'
           ? {
               resumed: {
                 ...resume.resumed,
@@ -239,7 +238,6 @@ function useComposerLaunch(
     readPickerInputs,
     readCreateOptions,
     isSubmissionCancelled,
-    isSetupChanged,
     readResume
   ])
   const submission = useCreateAfterEmojiShortcodes(

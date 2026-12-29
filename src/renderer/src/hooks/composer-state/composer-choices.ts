@@ -71,7 +71,7 @@ export function composerSnapshotSource(
   const identity = groups.workspaceIdentityState
   const decision = isProjectGroupTarget
     ? groups.groupSetup.decision
-    : (groups.setupScript.keptDecision ?? pickedSetup(groups.setupScript))
+    : (groups.setupScript.keptDecision ?? pickedSkip(groups.setupScript))
   return {
     choices: {
       note: note || undefined,
@@ -102,12 +102,9 @@ export function composerSnapshotSource(
   }
 }
 
-/** The dialog keeps its Run/Skip only while it is open; the default is not a choice. */
-function pickedSetup({
-  decision,
-  defaultDecision
-}: ComposerGroups['setupScript']): 'run' | 'skip' | null {
-  return decision === defaultDecision ? null : decision
+/** A picked Skip. Never Run: it was meant for the script and policy the user saw then. */
+function pickedSkip({ decision, defaultDecision }: ComposerGroups['setupScript']): 'skip' | null {
+  return decision === 'skip' && defaultDecision !== 'skip' ? 'skip' : null
 }
 
 export function readComposerFilled(

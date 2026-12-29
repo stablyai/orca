@@ -18,7 +18,7 @@ import { useAppStore } from '@/store/index'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 
 type CheckPhase = 'background' | 'submit'
-type KeptChoice = { repoId: string; decision: 'run' | 'skip'; setupKey?: string | null }
+type KeptChoice = { repoId: string; decision: 'run' | 'skip' }
 
 /** The selected repo's setup script: what its host answered, and whether this workspace runs it. */
 export function useSetupScript({
@@ -47,7 +47,9 @@ export function useSetupScript({
   const [answer, setAnswer] = useState<{ repoKey: string; hooks: OrcaHooks | null } | null>(null)
   const [decision, setDecision] = useState<'run' | 'skip' | null>(null)
   const [keptChoice, setKeptChoice] = useState(initialChoice)
-  const keptDecision = keptChoice?.repoId === repoId ? keptChoice.decision : null
+  const keptDecision = keepsChoice && keptChoice?.repoId === repoId ? keptChoice.decision : null
+  /** The Skip a reopened dialog starts with, until its user picks. */
+  const reopenedChoiceRef = useRef(keepsChoice ? null : initialChoice)
   const pendingCheckRef = useRef<{ key: string; promise: Promise<HookCheckResult> } | null>(null)
 
   const repoKey = enabled && executionHostId ? JSON.stringify([executionHostId, repoId]) : null
@@ -137,29 +139,22 @@ export function useSetupScript({
     runtimeEnvironmentId // null until settings arrive
   ])
 
-  // A reopened dialog's choice was made for the script its first answer shows.
-  const isSettled = setupKey !== null && support !== 'pending' && !isCheckPending
-  if (!keepsChoice && keptChoice && isSettled) {
-    if (keptChoice.setupKey === undefined) {
-      setKeptChoice({ ...keptChoice, setupKey })
-    } else if (keptChoice.setupKey !== setupKey) {
-      setKeptChoice(null)
-    }
-  }
-
   // A new script or policy drops a choice that is not kept, also when the default stays the same.
   useEffect(() => {
-    setDecision(keptDecision ?? defaultDecision)
-  }, [keptDecision, defaultDecision, setupKey, shouldWaitForSetupCheck])
+    const reopened = reopenedChoiceRef.current
+    setDecision(keptDecision ?? (reopened?.repoId === repoId ? reopened.decision : defaultDecision))
+  }, [keptDecision, defaultDecision, repoId, setupKey, shouldWaitForSetupCheck])
 
   const chooseDecision = useCallback(
     (choice: 'run' | 'skip'): void => {
       setDecision(choice)
-      if (keepsChoice || keptDecision) {
-        setKeptChoice({ repoId, decision: choice, setupKey: isSettled ? setupKey : undefined })
+      if (keepsChoice) {
+        setKeptChoice({ repoId, decision: choice })
+      } else {
+        reopenedChoiceRef.current = null
       }
     },
-    [isSettled, keepsChoice, keptDecision, repoId, setupKey]
+    [keepsChoice, repoId]
   )
 
   const needsChoice = requiresExplicitSetupChoice && !decision
