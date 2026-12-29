@@ -131,8 +131,8 @@ export function buildThreadListRows(
     /** Ignore `capThreads` so reveal can locate rows behind "Show more". */
     uncapped?: boolean
     frontKey: string | undefined
-    /** The workspace you are in, when it has no thread. */
-    currentWorkspace: Worktree | undefined
+    /** Of the workspaces without a thread, those that get a row of their own. */
+    shownWorkspaces: ReadonlySet<Worktree>
     present?: (row: SidebarThread) => SidebarThread
     live: ReadonlyMap<string, SidebarThread>
     arranged: ReturnType<typeof arrangeThreadListProjects> | null
@@ -160,10 +160,11 @@ export function buildThreadListRows(
       addLine({ kind: 'pending', key: `pending:${creation.creationId}`, ...creation })
     }
   }
-  const addCurrentWorkspace = (workspaces: readonly Worktree[]): void => {
-    const worktree = args.currentWorkspace
-    if (worktree && workspaces.includes(worktree)) {
-      addLine({ kind: 'workspace', key: workspaceRowKey(worktree), worktree })
+  const addWorkspaces = (workspaces: readonly Worktree[]): void => {
+    for (const worktree of workspaces) {
+      if (args.shownWorkspaces.has(worktree)) {
+        addLine({ kind: 'workspace', key: workspaceRowKey(worktree), worktree })
+      }
     }
   }
   const addHeader = (header: Omit<ThreadListHeader, 'kind'>): void => {
@@ -199,7 +200,7 @@ export function buildThreadListRows(
     }
     addPending(pending)
     addCappedThreads(ordered, `${heading.key}:more`)
-    addCurrentWorkspace(workspaces)
+    addWorkspaces(workspaces)
     return true
   }
 
@@ -211,22 +212,23 @@ export function buildThreadListRows(
     const threadsByLane = groupedBy(threads, (thread) =>
       lanes.keyOf(thread.worktree, current(thread))
     )
-    const { currentWorkspace } = args
-    const currentLane = currentWorkspace && lanes.keyOf(currentWorkspace)
+    const workspacesByLane = groupedBy([...args.shownWorkspaces], (worktree) =>
+      lanes.keyOf(worktree)
+    )
     for (const heading of lanes.headings) {
       const own = threadsByLane.get(heading.key) ?? []
-      const workspaces = currentWorkspace && currentLane === heading.key ? [currentWorkspace] : []
+      const workspaces = workspacesByLane.get(heading.key) ?? []
       if (own.length > 0 || workspaces.length > 0) {
         addGroup(heading, { threads: own, workspaces })
       }
     }
   } else if (!args.arranged) {
     addThreads(threads.map(current))
-    addCurrentWorkspace(args.workspaces)
+    addWorkspaces(args.workspaces)
   } else {
     const { noProject, walk } = args.arranged
     addCappedThreads(noProject.threads, NO_PROJECT_MORE_KEY)
-    addCurrentWorkspace(noProject.workspaces)
+    addWorkspaces(noProject.workspaces)
     walk(addGroup)
   }
   /** Whether its threads show. */

@@ -273,7 +273,7 @@ function Threads({
             worktree={row.worktree}
             repo={repoOf(row.worktree)}
             namesHomeHosts={namesHomeHosts}
-            selected={marksCurrent}
+            selected={marksCurrent && row.worktree === currentWorkspace}
             revealed={row.key === revealedKey}
             ungrouped={!byProject}
           />
