@@ -244,10 +244,13 @@ export function botRequestView(
         : answerStaysOnCard(record)
           ? `${sender}'s conversation, where your owner reads it`
           : askedInPairedChatApp(record)
-            ? `${sender}'s conversation, which gives the result once, as its final message, where it was asked`
+            ? `${sender}'s conversation, which passes it on where it was asked`
             : `${sender}'s conversation, which passes it on to ${origin.for}`
   }
 }
+
+// A fact, not an instruction: how the asking chat shows the answer. The asker may be a teammate.
+const FOLDED_ANSWER = 'The asker sees this answer only as a folded line until they open it.'
 
 /** The sender's receipt line once the request is sent. */
 export function botRequestSentNext(record: BotRequestRecord, questionLinked = false): string {
@@ -263,7 +266,7 @@ export function botRequestSentNext(record: BotRequestRecord, questionLinked = fa
   if (record.purpose === 'question' || questionLinked) {
     return `${
       answerStaysOnCard(record)
-        ? `${bot} answers you by mail, which wakes you; then finish the job with its answer and give the result here. The full answer is on its card.`
+        ? `${bot} answers you by mail, which wakes you. ${FOLDED_ANSWER}`
         : `${bot} answers you by mail, which wakes you; then finish the job with its answer.`
     } ${BOT_REQUEST_UNREAD_NOTE}`
   }
@@ -271,13 +274,10 @@ export function botRequestSentNext(record: BotRequestRecord, questionLinked = fa
     return `${bot} has it in its mail and answers in this thread itself. Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
   }
   return answerStaysOnCard(record)
-    ? `${bot} has it in its mail; its answer comes back to you by mail and shows on its own card here. Say in one line that ${bot} has it, and give the result here once it answers. ${BOT_REQUEST_UNREAD_NOTE}`
+    ? `${bot} has it in its mail; its answer comes back to you by mail. ${FOLDED_ANSWER} Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
     : `${bot} has it in its mail; its answer comes back to you by mail, and you pass it on. Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
 }
 
-// The card is folded, so the bot says the result; whoever asked in that chat may be a teammate.
-const GIVE_RESULT =
-  "give the result here in at most two short sentences, including where it conflicts with your own work. The full answer is on its card, so don't paste it."
 const ONLY_WHATS_NEW =
   "Write only what the room doesn't say: what you do next with it, or where it conflicts with your own work, in one line; with nothing new, just do the next step."
 
@@ -296,17 +296,17 @@ export function botAnswerView(
       : `${inRoom} ${ONLY_WHATS_NEW}`
     : record.purpose === 'question'
       ? owners
-        ? `Finish the job with this answer, then ${GIVE_RESULT}`
+        ? FOLDED_ANSWER
         : 'Finish the job with this answer.'
       : posted
         ? `${record.toBotName} already posted its answer where it was asked, so don't post it again; stay silent with ${BOT_QUIET_MARKER}.`
         : owners
-          ? `Do your next step with this answer, if you have one, then ${GIVE_RESULT}`
+          ? FOLDED_ANSWER
           : record.answersRequest
             ? "Check which request this result belongs to. If it answers an outstanding question from another chat, use orca orchestration reply --id <original-question-id> --body '<answer>'. A final chat message alone does not answer agent mail."
             : askedInPairedChatApp(record)
               ? // No names: a long list passes the paired computer's line limit, which drops the answer.
-                'Give the result once, as your final message, where it was asked.'
+                'Pass this answer on as your final message.'
               : `Pass this answer on to ${askersOf(record)} as your final message.`
   return { from: record.toBotName, answers: `your ${record.purpose}`, next }
 }
