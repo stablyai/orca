@@ -4,6 +4,7 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-
 const WEBHOOK_NOTES = [
   'A bot automation\'s webhook is made with `orca automations create --bot <name> --on "webhook.call ..."`; `orca automations trigger-options --bot <name>` lists its filters.',
   "No command prints a webhook's URL or key. Your owner copies the URL with Copy URL on the automation's card in Orca.",
+  "Your owner can set up a signature while the automation is paused. In the bot's Connectors tab, open Webhooks and look under Checks for that automation.",
   'In --json, signatureCheck says whether a signature check is set up. signatureValid false on the last call never means a failed check: it only means no signature was checked for the recorded call.'
 ]
 
