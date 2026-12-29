@@ -41,6 +41,15 @@ function formatCatalog(catalog: PipelineListCatalog): string {
   )
 }
 
+/** Same fatal decoding as the repository reader, so a file the catalog refuses never validates here. */
+function decodePipelineFile(buffer: Uint8Array): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer)
+  } catch {
+    throw new Error('Pipeline file is not valid UTF-8')
+  }
+}
+
 export const PIPELINE_HANDLERS: Record<string, CommandHandler> = {
   'pipeline list': async (context) => {
     const response = await context.client.call<PipelineListCatalog>(
@@ -69,7 +78,7 @@ export const PIPELINE_HANDLERS: Record<string, CommandHandler> = {
         MAX_ORCA_YAML_BYTES,
         { regularFileOnly: true }
       )
-      const validation = validatePipeline(buffer.toString('utf8'))
+      const validation = validatePipeline(decodePipelineFile(buffer))
       printResult(
         {
           id: randomUUID(),
