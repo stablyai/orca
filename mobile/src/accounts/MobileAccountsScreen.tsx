@@ -245,7 +245,11 @@ export function MobileAccountsScreen() {
             }
             accessory={busyAccountId === `${provider}:default` ? spinner : undefined}
             selected={activeAccountId === null}
-            onPress={switchBlocked ? undefined : () => void selectAccount(provider, null)}
+            onPress={
+              switchBlocked || activeAccountId === null
+                ? undefined
+                : () => void selectAccount(provider, null)
+            }
           />
           {accounts.orderedAccounts[provider].map((account) => {
             const isActive = activeAccountId === account.id
