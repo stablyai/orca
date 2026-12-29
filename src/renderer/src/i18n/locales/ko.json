@@ -30871,7 +30871,11 @@
       "finishedEarlierMove": "Orca가 {{distro}} 호스트로의 이전 이동을 마쳤습니다. 남은 프로젝트를 지금 이동하려면 '다시 확인'을 선택하세요.",
       "distroReplacedOrImported": "Orca가 마지막으로 사용한 이후 {{distro}}이(가) 교체 또는 복원되었거나 다시 가져온 배포판입니다. 원하는 배포판이라면 '호스트로 이동'을 선택해 프로젝트를 그곳으로 옮기세요. 원하지 않으면 Orca에서 호스트를 제거하세요. 배포판 안의 내용은 삭제되지 않습니다.",
       "autoLeftBehindNotice": "일부 {{distro}} 프로젝트가 이 컴퓨터에 남아 있습니다.",
-      "distroReplacedWindowNotSaved": "아무것도 이동되지 않았습니다. 호스트로 이동을 다시 시도하기 전에 모든 창의 저장되지 않은 변경 사항을 확인하고 각 버전의 복사본을 보관하세요."
+      "distroReplacedWindowNotSaved": "아무것도 이동되지 않았습니다. 호스트로 이동을 다시 시도하기 전에 모든 창의 저장되지 않은 변경 사항을 확인하고 각 버전의 복사본을 보관하세요.",
+      "autoMovedNoticeChats_one": "열려 있는 채팅은 이 컴퓨터에 그대로 있습니다. 사이드바의 ‘WSL 호스트로 이동됨’ 아래에서 찾을 수 있습니다.",
+      "showChats_one": "채팅 표시",
+      "autoMovedNoticeChats_other": "열려 있는 채팅은 이 컴퓨터에 그대로 있습니다. 사이드바의 ‘WSL 호스트로 이동됨’ 아래에서 찾을 수 있습니다.",
+      "showChats_other": "채팅 표시"
     },
     "bridgePrompt": {
       "label": "프로젝트를 {{distro}} 호스트로 이동",

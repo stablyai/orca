@@ -29984,7 +29984,11 @@
       "autoMovedNoticeSkipped_other": "{{count}} Projekte blieben auf diesem Computer, weil ihr Ordner bereits ein Projekt auf dem WSL-Host ist. Entferne die Kopie, die du nicht brauchst. Um stattdessen die Kopie auf diesem Computer zu behalten, entferne zuerst das Projekt auf dem {{distro}}-Host und verwende dann „Projekte verschieben“ für diesen Host in den Einstellungen.",
       "autoMovedNoticeSkippedNamed_one": "{{count}} Projekt blieb auf diesem Computer, weil sein Ordner bereits ein Projekt auf dem WSL-Host ist: {{names}}. Entferne die Kopie, die du nicht brauchst. Um stattdessen die Kopie auf diesem Computer zu behalten, entferne zuerst das Projekt auf dem {{distro}}-Host und verwende dann „Projekte verschieben“ für diesen Host in den Einstellungen.",
       "autoMovedNoticeSkippedNamed_other": "{{count}} Projekte blieben auf diesem Computer, weil ihr Ordner bereits ein Projekt auf dem WSL-Host ist: {{names}}. Entferne die Kopie, die du nicht brauchst. Um stattdessen die Kopie auf diesem Computer zu behalten, entferne zuerst das Projekt auf dem {{distro}}-Host und verwende dann „Projekte verschieben“ für diesen Host in den Einstellungen.",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} und {{others}} weitere"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} und {{others}} weitere",
+      "autoMovedNoticeChats_one": "Dein offener Chat ist weiterhin auf diesem Computer. Du findest ihn in der Seitenleiste unter „Auf WSL-Hosts verschoben“.",
+      "showChats_one": "Chat anzeigen",
+      "autoMovedNoticeChats_other": "Deine offenen Chats sind weiterhin auf diesem Computer. Du findest sie in der Seitenleiste unter „Auf WSL-Hosts verschoben“.",
+      "showChats_other": "Chats anzeigen"
     },
     "bridgePrompt": {
       "label": "Projekte auf den Host {{distro}} verschieben",
