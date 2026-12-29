@@ -12,11 +12,13 @@ import { resolveLoginShellEnvironment } from '../../shell-environment/login-shel
 import { runWslClaudeStagingScript } from '../profiles/wsl/claude-profile-wsl-router'
 import type { ClaudeAccountFolder } from '../runtime-auth-service'
 import {
-  deleteActiveClaudeKeychainCredentials,
   readClaudeKeychainCredentialsAllSpellings,
-  snapshotClaudeKeychainCredentials,
-  writeActiveClaudeKeychainCredentials
+  snapshotClaudeKeychainCredentials
 } from '../runtime-auth/keychain'
+import {
+  deleteActiveClaudeKeychainCredentials,
+  writeActiveClaudeKeychainCredentials
+} from '../runtime-auth/keychain-mutations'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 const CREDENTIALS_FILE = '.credentials.json'

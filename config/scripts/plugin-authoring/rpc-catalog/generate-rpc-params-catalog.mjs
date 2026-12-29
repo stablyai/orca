@@ -12,10 +12,13 @@ import {
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import process from 'node:process'
-import * as esbuild from 'esbuild'
+import { resolvePinnedBunExecutable } from '../../tool-invocation/pinned-bun-executable.mjs'
 import { resolveOxcCliInvocation } from '../../tool-invocation/oxc-cli-invocation.mjs'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 
+// The catalog includes every method, even those behind a dark switch.
+const SIDEBAR_INPUTS = 'main'
+const BUN_FLAGS = ['--no-env-file', '--no-install']
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../..', '..')
 const SHARED_DIR = path.join(REPO_ROOT, 'src', 'shared')
 const CONTRACT_DIR = path.join(SHARED_DIR, 'rpc-contract')
@@ -45,7 +48,7 @@ function isProductionModule(file) {
 }
 
 function indexableModules() {
-  // Exclude tests or catalog’s CJS bundle requires Vitest and throws.
+  // Loading tests also loads Vitest outside its runner.
   const modules = new Set(
     globSync('**/*.ts', { cwd: CONTRACT_DIR })
       .filter(isProductionModule)
@@ -88,8 +91,18 @@ const EMPTY_CALLERS_OUTPUT = {
   }
 }
 
-// Bundle once so registry and schema exports share object identities.
+// A single loader preserves schema object identity. Bun loads only modules registration executes.
 async function loadRegistryAndSchemas(modules) {
+  if (typeof Bun !== 'undefined') {
+    Bun.plugin(EMPTY_CALLERS_OUTPUT)
+    globalThis.ORCA_SIDEBAR_INPUTS = SIDEBAR_INPUTS
+    const load = createRequire(import.meta.url)
+    const { loadAllRpcMethods } = load(REGISTRY_ENTRY)
+    const schemas = Object.fromEntries(modules.map((file) => [repoPath(file), load(file)]))
+    return readRegistry(loadAllRpcMethods, schemas)
+  }
+
+  const esbuild = await import('esbuild')
   const buildDir = scratchDir('rpc-params-catalog-')
   try {
     const entry = path.join(buildDir, 'entry.ts')
@@ -114,19 +127,21 @@ async function loadRegistryAndSchemas(modules) {
       outfile,
       logLevel: 'error',
       packages: 'external',
-      // Why: the catalog types every method a build can register, every dark switch's included.
-      define: { ORCA_SIDEBAR_INPUTS: '"main"' },
+      define: { ORCA_SIDEBAR_INPUTS: JSON.stringify(SIDEBAR_INPUTS) },
       plugins: [EMPTY_CALLERS_OUTPUT]
     })
     const loaded = createRequire(import.meta.url)(outfile)
-    return {
-      methods: (await loaded.loadAllRpcMethods()).toSorted((left, right) =>
-        left.name < right.name ? -1 : 1
-      ),
-      schemaModules: loaded.SCHEMA_MODULES
-    }
+    return await readRegistry(loaded.loadAllRpcMethods, loaded.SCHEMA_MODULES)
   } finally {
     rmSync(buildDir, { recursive: true, force: true })
+  }
+}
+
+async function readRegistry(loadAllRpcMethods, schemaModules) {
+  const methods = await loadAllRpcMethods()
+  return {
+    methods: methods.toSorted((left, right) => (left.name < right.name ? -1 : 1)),
+    schemaModules
   }
 }
 
@@ -243,17 +258,49 @@ export type RpcParams<Method extends RpcMethodName> =
 `
 }
 
+// Teammate methods from before team Members, all refused to them. Never raise it.
+const UNDECIDED_FOR_MEMBERS = 538
+
 function renderDeclaredCallers({ methods }) {
   // The type check asks for `callers` too; a cast could still leave a method out, and refused, in silence.
   const undeclared = methods.filter((method) => !method.callers)
   if (undeclared.length > 0) {
     throw new Error(`Declare \`callers\` on: ${undeclared.map(({ name }) => name).join(', ')}`)
   }
-  const entries = methods.map(({ name, callers }) => `  '${name}': ${JSON.stringify(callers)}`)
+  const undecided = methods.filter(
+    ({ callers }) => callers.teammate?.class && callers.teammate.member === undefined
+  )
+  if (undecided.length !== UNDECIDED_FOR_MEMBERS) {
+    throw new Error(
+      `${undecided.length} methods teammates may call don't say whether a team Member may (expected ${UNDECIDED_FOR_MEMBERS}). ` +
+        'On a new one, set `member: true` or `member: false` in its `callers.teammate`; `false` when it changes the agent or reaches the computer. If you removed or decided one, lower UNDECIDED_FOR_MEMBERS.'
+    )
+  }
+  // Intern repeated caller policies so Bun AOT allocates each unique policy object once at startup.
+  const counts = new Map()
+  for (const { callers } of methods) {
+    const key = JSON.stringify(callers)
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  const sharedNames = new Map()
+  const declarations = []
+  let sharedIndex = 0
+  for (const [key, count] of counts) {
+    if (count > 1) {
+      const name = `CALLERS_${sharedIndex++}`
+      sharedNames.set(key, name)
+      declarations.push(`const ${name}: RpcMethodCallers = ${key}`)
+    }
+  }
+  const entries = methods.map(({ name, callers }) => {
+    const key = JSON.stringify(callers)
+    return `  '${name}': ${sharedNames.get(key) ?? key}`
+  })
+  const sharedSection = declarations.length > 0 ? `\n${declarations.join('\n')}\n` : ''
   return `// GENERATED by config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs. Do not edit;
 // run \`pnpm run generate:rpc-params-catalog\`.
 import type { RpcMethodCallers } from './rpc-method-callers'
-
+${sharedSection}
 // Why: a call is admitted by name before its lazy method loads, so the declarations are read from here.
 export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = {
 ${entries.join(',\n')}
@@ -268,7 +315,8 @@ function formatted(source) {
     const file = path.join(buildDir, 'generated.ts')
     writeFileSync(file, source)
     const { command, prefixArgs } = resolveOxcCliInvocation('oxfmt', 'oxfmt', REPO_ROOT)
-    execFileSync(command, [...prefixArgs, '--write', file], {
+    const flags = typeof Bun === 'undefined' ? [] : BUN_FLAGS
+    execFileSync(command, [...flags, ...prefixArgs, '--write', file], {
       stdio: 'ignore',
       windowsHide: true
     })
@@ -298,11 +346,32 @@ function writeOrCheck(outputPath, source, check) {
   console.log(`wrote ${repoPath(outputPath)}`)
 }
 
-async function main() {
-  const check = process.argv.includes('--check')
+async function renderCatalogs() {
   const registry = await loadRegistryAndSchemas(indexableModules())
-  writeOrCheck(OUTPUT_PATH, renderParamsCatalog(registry), check)
-  writeOrCheck(CALLERS_OUTPUT_PATH, renderDeclaredCallers(registry), check)
+  return { params: renderParamsCatalog(registry), callers: renderDeclaredCallers(registry) }
 }
 
-await main()
+function renderWithBun(bun) {
+  // Only the parent may write tracked files, even if it exits while the registry loads.
+  const text = execFileSync(
+    bun,
+    [...BUN_FLAGS, '--conditions=orca-source', import.meta.filename, '--render'],
+    {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'inherit'],
+      windowsHide: true,
+      maxBuffer: 16 * 1024 * 1024
+    }
+  )
+  return JSON.parse(text)
+}
+
+if (process.argv[2] === '--render') {
+  process.stdout.write(JSON.stringify(await renderCatalogs()))
+} else {
+  const check = process.argv.includes('--check')
+  const bun = typeof Bun === 'undefined' && resolvePinnedBunExecutable(REPO_ROOT)
+  const { params, callers } = bun ? renderWithBun(bun) : await renderCatalogs()
+  writeOrCheck(OUTPUT_PATH, params, check)
+  writeOrCheck(CALLERS_OUTPUT_PATH, callers, check)
+}

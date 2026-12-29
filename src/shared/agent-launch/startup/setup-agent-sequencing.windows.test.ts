@@ -102,7 +102,7 @@ it.skipIf(process.platform !== 'win32').each([
         expect(argv).toEqual([marker, prompt])
       }
     } finally {
-      await rm(root, { recursive: true, force: true })
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
     }
   }
 )
@@ -157,7 +157,7 @@ it.skipIf(process.platform !== 'win32')(
       expect(presetResult.code, JSON.stringify(presetResult)).toBe(0)
       expect((await readFile(marker, 'utf8')).trim()).toBe('[0][/foo;/bar][]')
     } finally {
-      await rm(root, { recursive: true, force: true })
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
     }
   }
 )

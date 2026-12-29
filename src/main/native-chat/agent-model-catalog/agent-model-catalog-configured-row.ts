@@ -14,6 +14,10 @@ export type AgentModelCatalogConfiguredDefault = {
   sameModelIds?: string[]
   effort?: string
   at: number
+  /** A settings-backed choice can coexist with later chat inventory. */
+  fromDiscovery?: true
+  /** For chat-learned defaults, the discovery stamp may predate this choice. */
+  inputStamp?: string
 }
 
 /** The listed row a configured model runs: an exact row first, else the row a configured alias
