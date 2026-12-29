@@ -86,6 +86,25 @@ it.each([
   { typed: "s='hi'", formatted: 's = "hi";', at: [1, 7, 1, 7], result: 's = "hi"X;\nend' },
   { typed: "s='hi'", formatted: 's = "hi";', at: [1, 3, 1, 7], result: 's = X;\nend' },
   { typed: "s='hi'", formatted: 's = "hi";', at: [1, 7, 1, 3], result: 's = X;\nend' },
+  {
+    typed: 'a || b && c',
+    formatted: 'a || (b && c)',
+    at: [1, 1, 1, 6],
+    result: 'X(b && c)\nend'
+  },
+  {
+    typed: 'a || b && c',
+    formatted: 'a || (b && c)',
+    at: [1, 6, 1, 1],
+    result: 'X(b && c)\nend'
+  },
+  {
+    typed: 'const n = 1',
+    formatted: 'const n = 1;',
+    at: [1, 8, 1, 12],
+    result: 'const nX;\nend'
+  },
+  { typed: '  if(a) {', formatted: '  if (a) {', at: [1, 1, 2, 4], result: 'X' },
   { typed: ' foo', formatted: '    foo', at: [1, 2, 1, 2], result: '    Xfoo\nend' },
   { typed: 'x = 1', formatted: 'x = 2\ny = 5', at: [1, 1, 1, 6], result: 'X\ny = 5\nend' },
   { typed: 'x = 1', formatted: 'x = 2\ny = 5', at: [1, 1, 2, 1], result: 'Xy = 5\nend' },

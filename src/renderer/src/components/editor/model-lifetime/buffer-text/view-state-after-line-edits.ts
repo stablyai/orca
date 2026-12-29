@@ -7,7 +7,8 @@ export type LinesHunk = { oldStart: number; oldCount: number; newLines: string[]
 type TextRange = { start: number; end: number }
 /** A word or symbol of the old line and what became of it; undefined when it was removed. */
 type FollowedWord = TextRange & { moved: TextRange | undefined }
-type RewrittenLine = { text: string; words: FollowedWord[] }
+type RewrittenLine = { oldText: string; text: string; words: FollowedWord[] }
+type SelectionEdge = 'start' | 'end' | 'caret'
 type LineEdits = {
   oldLines: string[]
   hunks: LinesHunk[]
@@ -36,20 +37,19 @@ function viewStateAfterLineEdits(
 ): editor.ICodeEditorViewState {
   const { oldLines, hunks } = edits
   const followsWords = viewState.cursorState.length <= MAX_CARETS_FOLLOWING_WORDS
-  const afterEdits = (position: IPosition, startsSelection: boolean): IPosition =>
+  const afterEdits = (position: IPosition, edge: SelectionEdge): IPosition =>
     followsWords
-      ? positionAfterEdits(position, startsSelection, edits)
+      ? positionAfterEdits(position, edge, edits)
       : { lineNumber: lineAfterEdits(position.lineNumber, hunks), column: position.column }
   const followText = (position: IPosition, other: IPosition): IPosition => {
     const { lineNumber, column } = position
+    const order = lineNumber - other.lineNumber || column - other.column
     // Selected whole lines stay whole, so only a selection ending within a line starts at its word.
-    const startsSelection =
-      other.column > 1 &&
-      (lineNumber < other.lineNumber || (lineNumber === other.lineNumber && column < other.column))
-    const followed = afterEdits(position, startsSelection)
+    const startsSelection = order < 0 && other.column > 1
+    const followed = afterEdits(position, startsSelection ? 'start' : order > 0 ? 'end' : 'caret')
     if (startsSelection) {
       // Once all its words are removed, a selection is empty and takes in no other text.
-      const end = afterEdits(other, false)
+      const end = afterEdits(other, 'end')
       return end.lineNumber < followed.lineNumber ||
         (end.lineNumber === followed.lineNumber && end.column < followed.column)
         ? end
@@ -64,7 +64,7 @@ function viewStateAfterLineEdits(
       // A hidden tab's saved selection can lie past the end of the text.
       column: (oldLines.at(lineNumber - 2)?.length ?? 0) + 1
     }
-    const above = afterEdits(endOfLineAbove, false)
+    const above = afterEdits(endOfLineAbove, 'end')
     return { lineNumber: Math.min(followed.lineNumber, above.lineNumber + 1), column }
   }
   const { firstPosition, firstPositionDeltaTop } = viewState.viewState
@@ -105,15 +105,15 @@ function lineAfterEdits(line: number, hunks: LinesHunk[]): number {
 
 /**
  * A caret in a rewritten line stays after the same word, so a formatted save does not move typing.
- * The start of a selection stays before its first word, so the selection takes in no added text.
+ * A selection keeps its first and last word and the spaces beside them, and takes in no text added there.
  */
 function positionAfterEdits(
   { lineNumber, column }: IPosition,
-  startsSelection: boolean,
+  edge: SelectionEdge,
   edits: LineEdits
 ): IPosition {
   const kept = { lineNumber: lineAfterEdits(lineNumber, edits.hunks), column }
-  if (column === 1 && !startsSelection) {
+  if (column === 1 && edge !== 'start') {
     return kept
   }
   if (!edits.rewrittenLines.has(lineNumber)) {
@@ -123,7 +123,7 @@ function positionAfterEdits(
   if (!rewritten) {
     return kept
   }
-  const offset = offsetAfterRewrite(rewritten, column - 1, startsSelection)
+  const offset = offsetAfterRewrite(rewritten, column - 1, edge)
   const before = rewritten.text.slice(0, offset).split('\n')
   return { lineNumber: kept.lineNumber + before.length - 1, column: before.at(-1)!.length + 1 }
 }
@@ -152,7 +152,7 @@ function rewrittenLine(index: number, edits: LineEdits): RewrittenLine | undefin
     return undefined
   }
   const words = followedWords(oldText, text)
-  return words && { text, words }
+  return words && { oldText, text, words }
 }
 
 /** Compares words without the spaces around them, since a formatter moves those freely. */
@@ -203,19 +203,37 @@ const MAX_CHANGED_WORDS = 100
 
 /** The place behind the same word in the new text, or before it for the start of a selection. */
 function offsetAfterRewrite(
-  { text, words }: RewrittenLine,
+  { oldText, text, words }: RewrittenLine,
   offset: number,
-  startsSelection: boolean
+  edge: SelectionEdge
 ): number {
-  const next = words.find(({ end, moved }) =>
-    startsSelection ? moved && end > offset : end >= offset
-  )
-  if (next?.moved && (startsSelection || next.start <= offset)) {
-    return Math.min(next.moved.start + Math.max(offset - next.start, 0), next.moved.end)
+  if (edge === 'start') {
+    const first = words.find(({ end, moved }) => moved && end > offset)
+    if (first?.moved) {
+      if (offset >= first.start) {
+        return Math.min(first.moved.start + offset - first.start, first.moved.end)
+      }
+      const before = text.slice(0, first.moved.start)
+      if (offset === 0 && !before.trim()) {
+        return 0
+      }
+      const selectedSpaces = spacesAtEnd(oldText.slice(offset, first.start))
+      return first.moved.start - Math.min(selectedSpaces, spacesAtEnd(before))
+    }
+  }
+  const next = words.find(({ end }) => end >= offset)
+  // A word right behind the end of a selection is not part of it.
+  if (next?.moved && (edge === 'end' ? next.start < offset : next.start <= offset)) {
+    return Math.min(next.moved.start + offset - next.start, next.moved.end)
   }
   const previous = words.findLast(({ end, moved }) => moved && end <= offset)
   const behind = previous?.moved?.end ?? 0
   // Added text such as `;` stays behind the caret, and so does a line break.
   const spaces = text.slice(behind).search(/[^ \t]|$/)
   return behind + Math.min(offset - (previous?.end ?? 0), spaces)
+}
+
+function spacesAtEnd(text: string): number {
+  const line = text.slice(text.lastIndexOf('\n') + 1)
+  return line.length - line.trimEnd().length
 }
