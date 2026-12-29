@@ -60,6 +60,23 @@ afterEach(() => {
   }
 })
 
+it('checks the repository folder for a GitLab README anchor', async () => {
+  // Why: the #fragment used to become part of the folder name, so an existing clone was missed.
+  const root = mkdtempSync(join(tmpdir(), 'orca-saved-clone-target-'))
+  roots.push(root)
+  const path = join(root, 'cli')
+  mkdirSync(path)
+  writeFileSync(join(path, 'README.md'), '# CLI\n')
+
+  await expect(
+    checkCloneTarget(
+      { url: 'https://gitlab.com/gitlab-org/cli#installation', destination: root },
+      () => undefined,
+      LOCAL_EXECUTION_HOST_ID
+    )
+  ).resolves.toMatchObject({ status: 'taken', folderName: 'cli', reason: 'not-empty' })
+})
+
 describe('reuseSavedCloneTarget', () => {
   it('reuses a finished clone of the same repo spelled differently', async () => {
     const project = saved(checkout('git@github.com:stablyai/orca.git'))
