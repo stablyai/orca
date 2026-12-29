@@ -1,3 +1,4 @@
+import { ComposerAgentCopyChoice } from './ComposerAgentCopyChoice'
 import { quickWorkspacePickSurface } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import React, { type ComponentProps } from 'react'
@@ -24,6 +25,7 @@ const NO_CONTACTS: readonly AgentPickerChoice[] = []
 export function ComposerAgentPicker({
   quickAgent,
   agentCopy,
+  onAgentCopyChange,
   agentSurfaceRows,
   detectedAgentIds,
   disabledTuiAgents,
@@ -46,6 +48,7 @@ export function ComposerAgentPicker({
   NewWorkspaceComposerCardProps,
   | 'quickAgent'
   | 'agentCopy'
+  | 'onAgentCopyChange'
   | 'agentSurfaceRows'
   | 'agentPickerDraft'
   | 'agentSetupDisabled'
@@ -189,6 +192,13 @@ export function ComposerAgentPicker({
   return inline ? (
     <div ref={field} className="flex min-w-0">
       {picker}
+      {!contact && quickAgent && onAgentCopyChange ? (
+        <ComposerAgentCopyChoice
+          agent={quickAgent}
+          value={agentCopy ?? null}
+          onChange={onAgentCopyChange}
+        />
+      ) : null}
     </div>
   ) : (
     picker

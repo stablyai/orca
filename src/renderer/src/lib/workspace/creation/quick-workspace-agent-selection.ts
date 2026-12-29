@@ -105,9 +105,9 @@ export function quickWorkspacePickerInputs(
 
 /** The composer's launch inputs starting `copyId`, a named copy of the picked agent, on either surface. */
 export function withQuickWorkspaceAgentCopy(
-  inputs: { launchInputs?: AgentLaunchInputViews; legacyLaunchInputs?: AgentLaunchInputViews },
+  inputs: ReturnType<typeof quickWorkspacePickerInputs>,
   copyId: string | null | undefined
-): { launchInputs?: AgentLaunchInputViews; legacyLaunchInputs?: AgentLaunchInputViews } {
+): ReturnType<typeof quickWorkspacePickerInputs> {
   if (!copyId) {
     return inputs
   }

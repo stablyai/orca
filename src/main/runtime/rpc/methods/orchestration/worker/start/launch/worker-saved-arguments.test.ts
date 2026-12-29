@@ -37,7 +37,7 @@ it("names a copy's own saved Arguments, not its base agent's", () => {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the function reads only the settings store.
   const runtime = {
-    requireStore: () => ({ getSettings: () => settings })
+    parts: { host: { requireStore: () => ({ getSettings: () => settings }) } }
   } as unknown as OrcaRuntimeService
   const names = (agentCopy?: string) =>
     appliedSavedArguments({

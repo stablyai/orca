@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -75,6 +76,7 @@ async function botChatLaunchArgs(
         }
       : {}),
     resolveLinkedSkills: async () => ({
+      codeWork: BOT_WORK_CHOICE_DEFAULTS.codeWork,
       root: {
         skillsRoot: join(root, 'linked/skills'),
         pluginDir: join(root, 'linked'),

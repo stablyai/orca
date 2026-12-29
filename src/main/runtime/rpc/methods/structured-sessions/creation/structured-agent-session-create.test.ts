@@ -29,8 +29,12 @@ function forkArgs(agentCopy?: string): PrepareArgs & { copied: string[] } {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only what a fork's prepare reads.
   return {
     runtime: {
-      requireStore: () => ({ getSettings: () => settings }),
-      resolveStructuredAgentSessionCreateIntent: resolve
+      parts: {
+        host: { requireStore: () => ({ getSettings: () => settings }) },
+        chatHost: {
+          resolveStructuredAgentSessionCreateIntent: resolve
+        }
+      }
     },
     ensureHost: vi.fn(async () => host),
     envelope: { sessionId: 'new', clientOperationId: 'op-1', payloadFingerprint: 'fp' },

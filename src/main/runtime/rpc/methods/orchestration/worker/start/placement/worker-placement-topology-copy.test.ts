@@ -38,7 +38,7 @@ function startWorker(
     agentCopies: [copy],
     ...permissions
   }
-  const runtime = { requireStore: () => ({ getSettings: () => settings }) }
+  const runtime = { parts: { host: { requireStore: () => ({ getSettings: () => settings }) } } }
   return createStructuredWorkerSessionForWorktree({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the structured seed path reads only the settings store; the session create is mocked.
     runtime: runtime as unknown as OrcaRuntimeService,

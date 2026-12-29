@@ -19,8 +19,13 @@ function request(surface: 'chat' | 'terminal') {
       surface
     },
     runtime: {
-      resolveOrchestrationWorkerServer: async () => ({ name: 'box', environmentId: 'env-1' }),
-      callOrchestrationWorkerServer: callServer
+      parts: {
+        bots: { records: { list: () => [] } },
+        orchestration: {
+          resolveOrchestrationWorkerServer: async () => ({ name: 'box', environmentId: 'env-1' }),
+          callOrchestrationWorkerServer: callServer
+        }
+      }
     },
     db: {},
     bindRunId,

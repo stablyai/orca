@@ -19,7 +19,6 @@ import {
   PROPERTY_KEY_CLASS,
   PROPERTY_ROW_CLASS
 } from '../new-workspace/composer/composer-property-row-classes'
-import { ComposerAgentCopyChoice } from '../new-workspace/composer/ComposerAgentCopyChoice'
 import { ComposerAgentPicker } from '../new-workspace/composer/ComposerAgentPicker'
 import { NativeChatComposerPrimaryButton } from '../native-chat/composer/controls/NativeChatComposerPrimaryButton'
 import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
@@ -290,13 +289,6 @@ export function StartPageComposer({
         contacts={contactChoices}
         contact={picture}
       />
-      {!contact && quickAgent && props.onAgentCopyChange ? (
-        <ComposerAgentCopyChoice
-          agent={quickAgent}
-          value={props.agentCopy ?? null}
-          onChange={props.onAgentCopyChange}
-        />
-      ) : null}
     </div>,
     pickerElement
   )

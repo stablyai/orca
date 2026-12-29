@@ -76,25 +76,26 @@ async function createdOptions(
     }
   }
   const runtime = {
-    requireStore: () => ({ getSettings: () => settings }),
-    ensureStructuredAgentSessionHost: vi.fn(async () => {}),
-    resolveStructuredAgentSessionCreateIntent: vi.fn(async ({ envelope, agent }) => ({
-      envelope: { ...envelope, expectedRuntimeFence: null, payloadFingerprint: '' },
-      provider: agent,
-      agent,
-      runtimeKind: 'native' as const,
-      location: { ...record.location, workspaceId: 'repo::wt' },
-      accountHome: record.accountHome,
-      options: structuredLaunchSeedOptions(settings, agent)
-    })),
     parts: {
+      host: { requireStore: () => ({ getSettings: () => settings }) },
+      chatHost: {
+        ensureStructuredAgentSessionHost: vi.fn(async () => {}),
+        resolveStructuredAgentSessionCreateIntent: vi.fn(async ({ envelope, agent }) => ({
+          envelope: { ...envelope, expectedRuntimeFence: null, payloadFingerprint: '' },
+          provider: agent,
+          agent,
+          runtimeKind: 'native' as const,
+          location: { ...record.location, workspaceId: 'repo::wt' },
+          accountHome: record.accountHome,
+          options: structuredLaunchSeedOptions(settings, agent)
+        }))
+      },
       chats: {
         publishStructuredAgentSessionTab: vi.fn(async () => {}),
         teammateChatList: () => null
-      }
-    },
-    // No agent's Home holds this workspace: the create stamps no one and lands in the host's list.
-    bots: { list: () => [] }
+      },
+      bots: { records: { list: () => [] } }
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub ends launch at host create.
   setStructuredAgentSessionHost(host as never)
