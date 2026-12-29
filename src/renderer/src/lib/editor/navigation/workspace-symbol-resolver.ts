@@ -204,12 +204,13 @@ async function findSymbolsInFiles(
 ): Promise<ScoredSymbolHit[]> {
   const escapedQuery = escapeRegex(query)
   const name = `[\\w$]*${escapedQuery}[\\w$]*`
+  const canMatchPythonAssignment = /^\p{XID_Continue}+$/u.test(query)
   const patterns = new Map<LanguageFamilyId, RegExp>()
   const getPattern = (family: LanguageFamilyId): RegExp => {
     let pattern = patterns.get(family)
     if (!pattern) {
       const sources = [
-        family === 'python' && /^\p{XID_Continue}+$/u.test(query)
+        family === 'python' && canMatchPythonAssignment
           ? buildPythonAssignmentPattern(
               `(?=[_\\p{XID_Start}])\\p{XID_Continue}*${escapedQuery}\\p{XID_Continue}*`
             )
@@ -237,7 +238,11 @@ async function findSymbolsInFiles(
         const declaration = getPattern(grammar.family).exec(m.lineContent)
         if (declaration) {
           const declaredName = declaration.slice(1).find(Boolean) ?? ''
-          fileScore = Math.max(fileScore, scoreWorkspaceSymbolMatch(declaredName, query))
+          const matchScore = scoreWorkspaceSymbolMatch(declaredName, query)
+          const isPythonAssignment =
+            grammar.family === 'python' && canMatchPythonAssignment && declaration[1] !== undefined
+          // Repeated assignments like `router = APIRouter()` must not push keyword declarations out of the parse slots.
+          fileScore = Math.max(fileScore, isPythonAssignment ? matchScore / 10 : matchScore)
         } else if (DECLARATION_LINE_HINT.test(m.lineContent)) {
           fileScore = Math.max(fileScore, 20)
         }

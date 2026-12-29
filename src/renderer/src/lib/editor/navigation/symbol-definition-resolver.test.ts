@@ -562,6 +562,15 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
   }
   const assignment = { name: 'API_URL', relativePath: 'settings.py', line: 1, column: 1 }
   expect(pythonHits).toMatchObject([[assignment], [assignment]])
+
+  for (let index = 0; index < 32; index++) {
+    files[`/repo/routes/route${index}.py`] = 'router = APIRouter()\n'
+  }
+  files['/repo/routing.py'] = 'class Router:\n    pass\n'
+  const routerHits = await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'router' }, host)
+  expect(routerHits).toContainEqual(
+    expect.objectContaining({ name: 'Router', relativePath: 'routing.py', line: 1 })
+  )
 })
 
 it('resolves a Go package qualifier through imports and scope instead of the caller package', async () => {
