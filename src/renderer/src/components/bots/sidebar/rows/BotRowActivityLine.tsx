@@ -22,7 +22,7 @@ import { chatPaneKey } from '../../../../../../shared/agent-session/view/structu
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { agentVerdictDisplayMark } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { agentVerdictDisplayMark } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { formatWaitTime } from '../../automations/bot-wait-copy'
 import { CONNECTOR_SOURCE_ICONS } from '../../../native-chat/NativeChatConnectorAskerTag'

@@ -78,11 +78,13 @@ function usePreviewMount(
 }
 
 /** Heights measured in one style are wrong in the other, and rows out of view keep theirs. Measures
- *  them again and keeps the top row in place. */
+ *  them again and keeps the top row in place. `carry` takes each row's old height, less what the
+ *  row itself lost, so an unfolded bot keeps its lines' height until it is measured. */
 function useRowHeightChange(
   virtualizer: ReturnType<typeof useSidebarRowsVirtualizer<Element>>['virtualizer'],
   rowHeight: number,
-  rowsRef: React.RefObject<HTMLDivElement | null>
+  rowsRef: React.RefObject<HTMLDivElement | null>,
+  carry: (heights: ReadonlyMap<React.Key, number>) => void
 ): void {
   const measuredFor = useRef(rowHeight)
   const kept = useRef<{ index: number; within: number } | null>(null)
@@ -114,6 +116,11 @@ function useRowHeightChange(
           within: (inRow * rowHeight) / oldHeight + within - inRow
         }
       }
+      carry(
+        new Map(
+          virtualizer.measurementsCache.map(({ key, size }) => [key, size + rowHeight - oldHeight])
+        )
+      )
       virtualizer.measure()
       return
     }
@@ -193,11 +200,13 @@ export function BotSidebarVirtualRows<
     (index: number) => getLiftableRowKey(entries[index]!.id, lifted),
     [entries, lifted]
   )
+  const carriedHeights = useRef<ReadonlyMap<React.Key, number>>(new Map())
   const { virtualizer, totalSize, virtualRows } = useSidebarRowsVirtualizer<Element>({
     count: entries.length,
     getScrollElement: getList,
     getItemKey,
-    estimateSize: (index) => lifted.get(entries[index]!.id) ?? rowHeight,
+    estimateSize: (index) =>
+      lifted.get(entries[index]!.id) ?? carriedHeights.current.get(getItemKey(index)) ?? rowHeight,
     initialRect: { width: 0, height: rowHeight },
     overscan: 6,
     rangeExtractor,
@@ -205,7 +214,9 @@ export function BotSidebarVirtualRows<
     observeElementOffset: observeListOffset,
     measureElement: measureVirtualRowRetainingHiddenSize
   })
-  useRowHeightChange(virtualizer, rowHeight, rowsRef)
+  useRowHeightChange(virtualizer, rowHeight, rowsRef, (heights) => {
+    carriedHeights.current = heights
+  })
   useLiftedRowsScroll({
     lifted,
     virtualizer,
