@@ -84,6 +84,16 @@ async function runningWslHosts({ wslHosts }: PluginHostServices) {
   return (await wslHosts?.list().catch(() => null)) ?? null
 }
 
+/** Shows a WSL workspace in the caller's desktop window, after rechecking its approval. */
+export async function openPluginWslHostWorkspace(
+  ctx: PluginHostMethodContext,
+  workspaceId: string
+): Promise<void> {
+  const wslHosts = await runningWslHosts(ctx.services)
+  ctx.scope.assertActive()
+  await renderer(ctx.services).openWslHostWorkspace(workspaceId, wslHosts)
+}
+
 /** The id of a WSL host's workspace, also for one from before its project moved there; else null. */
 async function wslHostWorkspaceId(
   ctx: PluginHostMethodContext,
@@ -142,9 +152,7 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     const hostWorkspaceId = await wslHostWorkspaceId(ctx, workspaceId)
     if (hostWorkspaceId) {
       // The runtime lists none of a WSL host's workspaces; Orca's window shows them.
-      const wslHosts = await runningWslHosts(ctx.services)
-      ctx.scope.assertActive()
-      await renderer(ctx.services).openWslHostWorkspace(hostWorkspaceId, wslHosts)
+      await openPluginWslHostWorkspace(ctx, hostWorkspaceId)
       return { opened: true as const }
     }
     const scope = parseWorkspaceKey(workspaceId)

@@ -232,6 +232,7 @@ it('creates, lists and opens one WSL workspace by its canonical instance identit
     ok: true,
     value: { workspaceId: 'identity:wt2:runtime%3Awsl%253Aorca-lab:instance-1' }
   })
+  expect(opened).toEqual(['identity:wt2:runtime%3Awsl%253Aorca-lab:instance-1'])
 
   const listing = await executePluginHostCall({
     pluginId: input.pluginId,
@@ -282,7 +283,10 @@ it('creates, lists and opens one WSL workspace by its canonical instance identit
       audit: input.audit
     })
   ).resolves.toEqual({ ok: true, value: { opened: true } })
-  expect(opened).toEqual(['identity:wt2:runtime%3Awsl%253Aorca-lab:instance-1'])
+  expect(opened).toEqual([
+    'identity:wt2:runtime%3Awsl%253Aorca-lab:instance-1',
+    'identity:wt2:runtime%3Awsl%253Aorca-lab:instance-1'
+  ])
   expect(effects.map(({ environmentId, method }) => [environmentId, method])).toEqual([
     ['wsl:orca-lab', 'repo.list'],
     ['wsl:orca-lab', 'worktree.list'],
@@ -298,6 +302,7 @@ it('creates, lists and opens one WSL workspace by its canonical instance identit
 
 it('returns a WSL agent workspace by instance without exposing its terminal handle', async () => {
   let launchParams: unknown
+  const opened: string[] = []
   const paired: PluginPairedRuntimeHosts = {
     list: async () => [],
     call: async () => ({ repos: [] }),
@@ -333,7 +338,20 @@ it('returns a WSL agent workspace by instance without exposing its terminal hand
     },
     surface: 'worker',
     grantedCapabilities: ['workspace:create', 'agent:launch'],
-    services: unusedServices({ pairedRuntimes: paired }),
+    services: unusedServices({
+      pairedRuntimes: paired,
+      wslHosts: {
+        list: async () => [{ environmentId: 'wsl:orca-lab', running: true }],
+        movedTo: async () => null,
+        call: async () => ({})
+      },
+      renderer: {
+        openFile: async () => {},
+        runAction: async () => {},
+        openFolderWorkspace: async () => {},
+        openWslHostWorkspace: async (workspaceId) => void opened.push(workspaceId)
+      }
+    }),
     audit: { record: async () => {} }
   })
 
@@ -348,6 +366,7 @@ it('returns a WSL agent workspace by instance without exposing its terminal hand
     presentation: 'focused'
   })
   expect(JSON.stringify(outcome)).not.toContain('local-collision')
+  expect(opened).toEqual(['identity:wt2:runtime%3Awsl%253Aorca-lab:agent-instance'])
 })
 
 it('reports an offline selected host as retryably unavailable', async () => {

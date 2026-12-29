@@ -27,6 +27,7 @@ import {
   resolvePluginRuntimeProject,
   type PluginRuntimeProjectTarget
 } from './plugin-host-runtime-project-create'
+import { openPluginWslHostWorkspace } from './plugin-host-workspace-method-bindings'
 
 const api = PLUGIN_HOST_API
 
@@ -154,7 +155,9 @@ export const PLUGIN_WORKSPACE_CREATE_HANDLERS = {
           }
         )
       )
-      return { workspaceId: projectListedId(project, worktree) }
+      const workspaceId = projectListedId(project, worktree)
+      await showCreatedWslWorkspace(ctx, project, workspaceId, open)
+      return { workspaceId }
     }
     // The agent starts after setup, in the terminal setup ran in, as `orca worktree create
     // --agent` does; the prompt rides its launch.
@@ -180,7 +183,9 @@ export const PLUGIN_WORKSPACE_CREATE_HANDLERS = {
         const { worktree } = worktreeShowAnswer.parse(
           await call('worktree.show', { worktree: `id:${launched.worktreeId}` })
         )
-        return { workspaceId: projectListedId(project, worktree) }
+        const workspaceId = projectListedId(project, worktree)
+        await showCreatedWslWorkspace(ctx, project, workspaceId, open)
+        return { workspaceId }
       }
       return {
         workspaceId: composeWorktreeHostIdentity(project.hostId, launched.worktreeId)
@@ -196,6 +201,28 @@ export const PLUGIN_WORKSPACE_CREATE_HANDLERS = {
   }),
   ...PLUGIN_AGENT_RESUME_HANDLERS
 } satisfies Record<string, BoundPluginHostMethod>
+
+/** WSL lives behind a paired runtime, but its workspace is displayed by this desktop window. */
+async function showCreatedWslWorkspace(
+  ctx: PluginHostMethodContext,
+  project: WorkspaceCreateProject,
+  workspaceId: string,
+  open: boolean
+): Promise<void> {
+  if (!open || !('environmentId' in project) || !isWslOrcadEnvironmentId(project.environmentId)) {
+    return
+  }
+  await openPluginWslHostWorkspace(ctx, workspaceId).catch((error: unknown) => {
+    const known = error instanceof PluginHostCallError
+    throw new PluginHostCallError(
+      known ? error.code : 'action_failed',
+      `${known ? error.message : 'Orca could not show the workspace'}; the workspace was created: ${workspaceId}`,
+      known ? error.retryAfterMs : undefined,
+      known ? error.detail : undefined,
+      { cause: error }
+    )
+  })
+}
 
 /** Whether a worktree is the one a create named `name` makes: it shows that name, or its folder
  *  is that name, or that name with the `-N` Orca adds when the name is taken. */
