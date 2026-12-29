@@ -112,7 +112,8 @@ export function useWorkspaceDeleteLoss(args: {
   if (status.isPending || ignored.isPending) {
     return { kind: 'checking' }
   }
-  if (status.data?.kind !== 'ready' || status.data.status.readError) {
+  // A failed refresh keeps the last good payload; that old count is no longer evidence the workspace is clean.
+  if (status.isError || status.data?.kind !== 'ready' || status.data.status.readError) {
     return { kind: 'unchecked' }
   }
   return {
