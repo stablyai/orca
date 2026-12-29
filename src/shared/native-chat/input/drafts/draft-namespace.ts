@@ -3,6 +3,7 @@ export const STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX = 'agent-session:'
 export const BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX = 'bot-item-comment:'
 export const BOT_GROUP_DRAFT_SCOPE_PREFIX = 'bot-group:'
 export const COMMIT_MESSAGE_DRAFT_SCOPE_PREFIX = 'commit-message:'
+export const REVIEW_TEXT_DRAFT_SCOPE_PREFIX = 'review-text:'
 
 /** What is typed on a start page, before there is a chat to own it. */
 export const START_PAGE_DRAFT_SCOPE_PREFIX = 'start-page:'
@@ -18,6 +19,7 @@ const reservedTabIds = new Set(
     BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
     BOT_GROUP_DRAFT_SCOPE_PREFIX,
     COMMIT_MESSAGE_DRAFT_SCOPE_PREFIX,
+    REVIEW_TEXT_DRAFT_SCOPE_PREFIX,
     START_PAGE_DRAFT_SCOPE_PREFIX,
     EDIT_DRAFT_SCOPE_PREFIX,
     SETUP_DRAFT_SCOPE_PREFIX,
