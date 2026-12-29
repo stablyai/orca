@@ -1,10 +1,19 @@
-// xterm gives spacing vowel signs their own cells for wcwidth-compatible TUI alignment. Join a word's cells for browser shaping without changing that count; the WebGL atlas fits the word to them.
+// xterm gives spacing vowel signs their own cells for wcwidth-compatible TUI alignment. Join cluster cells for browser shaping without changing that count.
 
 const INDIC_SCAN_FLOOR = 0x0900
 const INDIC_SCAN_CEILING = 0x0dff
 
-// A letter, then everything up to the next space, punctuation or other script. A mark with no letter before it keeps its own cell.
-const INDIC_WORD = /(?=\p{L})[\u0900-\u0DFF][\u0900-\u0DFF\p{M}\u200C\u200D]+/gu
+// Why: Tamil pulli (U+0BCD) is omitted because it renders as a visible dot, so Tamil never forms conjuncts.
+const VIRAMAS = '\\u094D\\u09CD\\u0A4D\\u0ACD\\u0B4D\\u0C4D\\u0CCD\\u0D4D\\u0DCA'
+
+// Base letter, then marks/joiners, or a letter that follows a virama (+ optional ZWJ) as a conjunct.
+// Malayalam virama + ZWJ is a legacy chillu, which ends its cluster instead of joining the next letter.
+const INDIC_CLUSTER = new RegExp(
+  `(?=\\p{L})[\\u0900-\\u0DFF](?:[\\p{M}\\u200C\\u200D]|(?<=[${VIRAMAS}]\\u200D?)(?<!\\u0D4D\\u200D)(?=\\p{L})[\\u0900-\\u0DFF])*`,
+  'gu'
+)
+// Mn-only clusters (e.g. কু) already render in their single base cell.
+const SPANS_MULTIPLE_CELLS = new RegExp(`\\p{Mc}|[${VIRAMAS}]\\u200D?\\p{L}`, 'u')
 
 export function containsIndicScriptText(text: string): boolean {
   for (let index = 0; index < text.length; index++) {
@@ -16,15 +25,17 @@ export function containsIndicScriptText(text: string): boolean {
   return false
 }
 
-/** Character-joiner handler: [start, end) ranges of Indic words, never spanning a space so columns stay aligned. */
+/** Character-joiner handler: [start, end) ranges of Indic clusters that occupy more than one cell. */
 export function findIndicClusterRanges(text: string): [number, number][] {
   // Allocate fresh ranges because xterm merges other joiners’ results into them in place.
   const ranges: [number, number][] = []
   if (!containsIndicScriptText(text)) {
     return ranges
   }
-  for (const match of text.matchAll(INDIC_WORD)) {
-    ranges.push([match.index, match.index + match[0].length])
+  for (const match of text.matchAll(INDIC_CLUSTER)) {
+    if (match[0].length > 1 && SPANS_MULTIPLE_CELLS.test(match[0])) {
+      ranges.push([match.index, match.index + match[0].length])
+    }
   }
   return ranges
 }

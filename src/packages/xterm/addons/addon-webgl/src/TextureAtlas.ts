@@ -32,8 +32,10 @@ const NULL_RASTERIZED_GLYPH: IRasterizedGlyph = {
 
 const TMP_CANVAS_GLYPH_PADDING = 2;
 
-/** Orca: same blocks as its RTL and Indic character joiner. The surrogates cover U+10800-10FFF and U+1E800-1EFFF. */
-const STARTS_WITH_JOINED_SCRIPT = /^[\u0590-\u0DFF\uFB1D-\uFDFF\uFE70-\uFEFF\uD802\uD803\uD83A\uD83B]/;
+/** Same blocks as Orca's RTL character joiner. The surrogates cover U+10800-10FFF and U+1E800-1EFFF. */
+const STARTS_WITH_RTL = /^[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\uD802\uD803\uD83A\uD83B]/;
+/** Orca: Devanagari to Sinhala. */
+const STARTS_WITH_INDIC = /^[\u0900-\u0DFF]/;
 
 const enum Constants {
   /**
@@ -731,7 +733,8 @@ export class TextureAtlas implements ITextureAtlas {
 
     // RTL text starts at its right edge, so letters wider than a cell would push the start of a
     // joined run out of its cells. Canvas squeezes the whole run to this width, keeping letters joined.
-    const maxTextWidth = chars.length > 1 && STARTS_WITH_JOINED_SCRIPT.test(chars) ? chWidth * this._config.deviceCellWidth : undefined;
+    // Orca: Indic letters are often wider than their cells even alone, so single ones are squeezed too.
+    const maxTextWidth = (chars.length > 1 && STARTS_WITH_RTL.test(chars)) || STARTS_WITH_INDIC.test(chars) ? chWidth * this._config.deviceCellWidth : undefined;
 
     // Draw underline
     if (underline) {
