@@ -3615,6 +3615,16 @@
           "projects": "Projekte",
           "archive": "archivieren"
         }
+      },
+      "newAgentLoader": {
+        "title": "Neue Agent-Ladeanzeige",
+        "description": "Zeigt bewegte Punkte statt eines drehenden Rings, während ein Agent arbeitet.",
+        "kw": {
+          "loader": "Ladeanzeige",
+          "spinner": "Spinner",
+          "animation": "Animation",
+          "working": "arbeitet"
+        }
       }
     },
     "recoverServer": {

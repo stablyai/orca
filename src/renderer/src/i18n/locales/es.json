@@ -2512,6 +2512,16 @@
           "projects": "proyectos",
           "archive": "archivar"
         }
+      },
+      "newAgentLoader": {
+        "title": "Nuevo indicador de agente",
+        "description": "Muestra puntos en movimiento en lugar de un anillo giratorio mientras un agente trabaja.",
+        "kw": {
+          "loader": "indicador",
+          "spinner": "spinner",
+          "animation": "animación",
+          "working": "trabajando"
+        }
       }
     },
     "recoverServer": {

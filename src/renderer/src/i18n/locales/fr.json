@@ -3172,6 +3172,16 @@
           "projects": "projets",
           "archive": "archiver"
         }
+      },
+      "newAgentLoader": {
+        "title": "Nouvel indicateur d’agent",
+        "description": "Affiche des points animés au lieu d’un anneau qui tourne pendant qu’un agent travaille.",
+        "kw": {
+          "loader": "indicateur",
+          "spinner": "spinner",
+          "animation": "animation",
+          "working": "en cours"
+        }
       }
     },
     "recoverServer": {

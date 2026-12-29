@@ -18,6 +18,7 @@ import { BunAotRuntimeExperimentalSetting } from './BunAotRuntimeExperimentalSet
 import { AnimationOffloadExperimentalSetting } from './AnimationOffloadExperimentalSetting'
 import { AgentHibernationExperimentalSetting } from './AgentHibernationExperimentalSetting'
 import { PetExperimentalSetting } from './PetExperimentalSetting'
+import { NewAgentLoaderExperimentalSetting } from './NewAgentLoaderExperimentalSetting'
 import { UnifiedSidebarExperimentalSetting } from './UnifiedSidebarExperimentalSetting'
 import { SharedCodexServersExperimentalSetting } from './SharedCodexServersExperimentalSetting'
 import { HostExperimentalSetting } from './HostExperimentalSetting'
@@ -52,6 +53,9 @@ export function ExperimentalPane({
   const showUnifiedSidebar = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().unifiedSidebar
   ])
+  const showNewAgentLoader = matchesSettingsSearch(searchQuery, [
+    getExperimentalSearchEntry().newAgentLoader
+  ])
   const showAgentDashboard =
     optInOnlyExperimentRows.agentDashboard &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().agentDashboard])
@@ -77,6 +81,10 @@ export function ExperimentalPane({
 
         {showUnifiedSidebar ? (
           <UnifiedSidebarExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+
+        {showNewAgentLoader ? (
+          <NewAgentLoaderExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
         {showPet ? (
