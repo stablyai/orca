@@ -21937,7 +21937,6 @@
       "errors": {
         "hostChangedInFlight": "{{method}} 실행 중에 호스트가 변경되었습니다. 실행 여부를 확인하려면 새로고침하세요.",
         "linearFilterUpdateRequired": "Linear 이슈를 필터링하려면 이 원격 런타임을 업데이트해야 합니다.",
-        "quickOpenUpdateRequired": "빠른 열기 검색을 사용하려면 더 최신 버전의 페어링된 Orca 호스트가 필요합니다. 원격 호스트를 업데이트하고 다시 연결하세요.",
         "remoteDownloadUpdateRequired": "원격 파일 다운로드에는 더 최신 버전의 Orca 서버가 필요합니다. 헤드리스 서버를 업데이트한 후 다시 시도하세요."
       },
       "repoHooks": {
@@ -28653,7 +28652,6 @@
       "couldNotCheck": "다른 {{agent}} 계정을 확인하지 못해 이 채팅은 현재 계정을 계속 사용합니다.",
       "historyCannotMove": "{{agent}}의 사용량이 소진되었지만 이 채팅은 다른 계정에서 계속할 수 없습니다. 다른 계정을 사용하려면 새 채팅을 시작하세요.",
       "staysOnProfile": "이 채팅은 {{from}}을(를) 계속 사용합니다. 새 채팅은 {{to}}을(를) 사용합니다.",
-      "onwardMoved": "{{from}} 계정이 로그아웃되었습니다. {{to}}(으)로 전환했습니다.",
       "onwardStopped": "{{from}} 계정이 로그아웃되었고 준비된 다른 {{agent}} 계정도 없습니다. 계속하려면 {{from}}에 로그인하세요."
     },
     "automaticSwitch": {
@@ -29912,6 +29910,8 @@
       "terminalEqualizePaneSizes": "창 크기 균등화",
       "terminalExpandPane": "창 확장/축소",
       "chatFind": "채팅에서 찾기",
+      "chatIncreaseEffort": "추론 수준 높이기",
+      "chatDecreaseEffort": "추론 수준 낮추기",
       "terminalToggleNativeChat": "채팅 UI와 터미널 간 전환",
       "terminalClosePane": "활성 창 닫기",
       "terminalCopySessionId": "세션 ID 복사",
