@@ -38,6 +38,7 @@ export function renderMobileTasksSearchControl(
     githubKind,
     githubProjectSearch,
     hostedRepos,
+    linearTeams,
     insets,
     isGithubProjectSearch,
     persistTaskResumeState,
@@ -45,6 +46,7 @@ export function renderMobileTasksSearchControl(
     query,
     setAppliedQuery,
     setCreateRepoId,
+    setCreateTeamId,
     setCreateSource,
     setGithubProjectSearch,
     setQuery,
@@ -130,6 +132,12 @@ export function renderMobileTasksSearchControl(
                   hostedRepos.some((repo) => repo.id === current)
                     ? current
                     : (hostedRepos[0]?.id ?? null)
+                )
+                // Teams still loading can't tell yet whether the picked one is gone.
+                setCreateTeamId((current) =>
+                  linearTeams.length === 0 || linearTeams.some((team) => team.id === current)
+                    ? current
+                    : null
                 )
                 setShowCreateTask(true)
               },
