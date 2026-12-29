@@ -5,15 +5,25 @@ import { openTreeSnapshot } from '../tree-snapshot/tree-snapshot.mjs'
 
 // Entry baselines allow one item per line; count baselines use <count> <path> [# note]. Both ignore blank/# lines.
 
-/** Tracked files under `pathspecs`, so build output and untracked scratch are never scanned. */
-export function listTrackedFiles(root, pathspecs) {
-  return execFileSync('git', ['ls-files', '-z', ...pathspecs], {
+function listFiles(root, args) {
+  return execFileSync('git', ['ls-files', '-z', ...args], {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024
   })
     .split('\0')
     .filter(Boolean)
+}
+
+/** Tracked files under `pathspecs`, so build output and untracked scratch are never scanned. */
+export function listTrackedFiles(root, pathspecs) {
+  return listFiles(root, pathspecs)
+}
+
+/** Tracked files and new ones not staged yet, without ignored ones. */
+export function listWorkingTreeFiles(root, pathspecs) {
+  const untrackedToo = ['--cached', '--others', '--exclude-standard', '--deduplicate', '--']
+  return listFiles(root, [...untrackedToo, ...pathspecs])
 }
 
 /** Tracked files with their text; one deleted in the working tree is skipped. */
@@ -38,11 +48,19 @@ export function repeatableTrackedSources(root, pathspecs, include = () => true) 
     : snapshot.read(files)
 }
 
-export function* trackedSourceEntries(root, pathspecs, include = () => true) {
-  const files = trackedPaths(root, pathspecs, include)
+export function trackedSourceEntries(root, pathspecs, include = () => true, needles) {
+  return sourceEntries(root, trackedPaths(root, pathspecs, include), needles)
+}
+
+/** `trackedSourceEntries` with new files too, for a check that an unstaged rename would mislead. */
+export function workingTreeSourceEntries(root, pathspecs, include) {
+  return sourceEntries(root, listWorkingTreeFiles(root, pathspecs).filter(include))
+}
+
+function* sourceEntries(root, files, needles) {
   const snapshot = openTreeSnapshot(root)
   if (snapshot) {
-    yield* snapshot.entries(files)
+    yield* snapshot.entries(files, needles)
     return
   }
   for (const rel of files) {
@@ -52,7 +70,9 @@ export function* trackedSourceEntries(root, pathspecs, include = () => true) {
     } catch {
       continue
     }
-    yield [rel, text]
+    if (!needles || needles.some((needle) => text.includes(needle))) {
+      yield [rel, text]
+    }
   }
 }
 

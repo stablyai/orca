@@ -71,6 +71,16 @@ export function typedInOrcaByPerson(item: AgentJournalRenderItem, sends: PersonS
   )
 }
 
+/** A person's own words by the host's stamp of where they typed them, which a queued message keeps.
+ *  Orca's own prompts (a Look around, an agent's first message) and a room's posts carry no stamp. */
+export function typedInOrcaAsStamped(item: AgentJournalRenderItem): boolean {
+  return (
+    item.body.kind === 'message' &&
+    (item.body.typedBy?.by === 'host' || item.body.typedBy?.by === 'device') &&
+    typedInOrcaByPerson(item, () => true)
+  )
+}
+
 /** The owner typed it in Orca, as the host itself saw: at its own window. A paired device's account is
  *  only what it declares, so even one matching the host's is not proof; it never makes a turn the
  *  owner's over whom its conversation acts for. No stamp, or any device, is not. */

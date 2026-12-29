@@ -1,4 +1,5 @@
 import { defineMethod } from '../../core'
+import { projectRemovalRpcCaller } from '../../callers/rpc-caller-identity'
 import { ownerOnly } from '../bots/access/caller-gates'
 import { refuseWindowsDriveGitMembers } from '../../../repositories/windows-drive-folder-exemption'
 import { projectRepoResultVisibilityForClient } from '../../workspace-client-views/repo-visibility-projection'
@@ -61,7 +62,7 @@ export const PROJECT_RUNTIME_METHODS = [
       // Members are validated before any write; a Git member never sources from a Windows drive.
       await refuseWindowsDriveGitMembers(
         params.updates.members,
-        (repoId) => context.runtime.requireStore?.().getRepo(repoId)?.path
+        (repoId) => context.runtime.parts.host.requireStore().getRepo(repoId)?.path
       )
       return {
         project: context.runtime.updateProject(params.projectId, params.updates)
@@ -136,7 +137,7 @@ export const PROJECT_RUNTIME_METHODS = [
     params: ProjectHostSetupDelete,
     handler: (params, context) => ({
       result: projectRepoResultVisibilityForClient(
-        context.runtime.deleteProjectHostSetup(params),
+        context.runtime.deleteProjectHostSetup(params, projectRemovalRpcCaller(context)),
         context
       )
     })

@@ -48,7 +48,9 @@ function relativePathViaRealPrefix(realRoot: string, path: string): string | nul
 
 // The registered root and the given path may spell the same directory through different symlinks.
 function relativePathInsideRealRoot(rootPath: string, path: string): string | null {
-  const realRoot = resolveRealPathSync(rootPath)
+  // Opening a WSL root would start its distro; a path outside every distro compares without it.
+  const realRoot =
+    isWslUncPath(rootPath) && !isWslUncPath(path) ? rootPath : resolveRealPathSync(rootPath)
   return realRoot === null
     ? null
     : (relativePathInsideRoot(realRoot, path) ?? relativePathViaRealPrefix(realRoot, path))

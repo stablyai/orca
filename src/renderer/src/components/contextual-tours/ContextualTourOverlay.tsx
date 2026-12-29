@@ -33,6 +33,7 @@ import { requestActiveTerminalPaneSplit } from '@/components/tab-bar/pane-action
 import { performContextualTourStepAction } from './contextual-tour-step-actions'
 import { useContextualTourFocus } from './use-contextual-tour-focus'
 import { openWorkspaceCreationComposerWithTourHandoff } from './workspace-creation-tour-handoff'
+import { useTourHeldByStartPage } from './start-page-tour-gate'
 import { BROWSER_CLIENT_HOSTED_REMOTE_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import { useBrowserExtensionsBanner } from './browser-extensions-banner-look'
 import { CHROME_WEB_STORE_HOME_URL } from '../../../../shared/browser/extensions/browser-extension-webstore'
@@ -47,6 +48,7 @@ export function ContextualTourOverlay(): JSX.Element | null {
     'activeContextualTourWasFeaturePreviouslyInteracted'
   )
   const activeModal = useAppStoreKey('activeModal')
+  const heldByStartPage = useTourHeldByStartPage(activeTourId)
   const onboardingVisible = useAppStoreKey('contextualToursOnboardingVisible')
   const blockingSurfaceVisible = useAppStoreKey('contextualToursBlockingSurfaceVisible')
   const activeTourSuppressed = useAppStoreKey('activeContextualTourSuppressed')
@@ -141,6 +143,7 @@ export function ContextualTourOverlay(): JSX.Element | null {
       onboardingVisible ||
       blockingSurfaceVisible ||
       activeTourSuppressed ||
+      heldByStartPage ||
       !isContextualTourAllowedForModal(activeTour, activeModal)
     ) {
       emitContextualTourOutcome('cancelled')
@@ -154,6 +157,7 @@ export function ContextualTourOverlay(): JSX.Element | null {
     blockingSurfaceVisible,
     cancelContextualTour,
     emitContextualTourOutcome,
+    heldByStartPage,
     onboardingVisible
   ])
 

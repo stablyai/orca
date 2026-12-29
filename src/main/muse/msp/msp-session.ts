@@ -90,9 +90,9 @@ export class MuseMspSession {
   lane: JsonlRpcTimelineLane | undefined
   readonly heldSends = new Set<string>()
   private readonly sink: NonNullable<ReturnType<typeof providerTimelineSink>>
-  private prompts!: MuseMspPrompts
-  private subagents!: MuseMspSubagents
-  private timeline!: MuseMspTimeline
+  private prompts: MuseMspPrompts = undefined!
+  private subagents: MuseMspSubagents = undefined!
+  private timeline: MuseMspTimeline = undefined!
   private catalogEntries: MspModelCatalogEntry[] = []
   private currentModel: string | undefined
   private currentEffort: string | undefined
@@ -288,8 +288,7 @@ export class MuseMspSession {
       onSkillsChanged: () => void this.refreshCommands().catch(() => undefined),
       onViewCursor: (cursor) => {
         this._viewCursor = cursor
-      },
-      onNotification: (method, params) => this.handleNotification(method, params)
+      }
     })
     this.lane = built.lane
     this.prompts = built.prompts
@@ -500,6 +499,10 @@ export class MuseMspSession {
       return
     }
     this.publishedExit = true
+    const recovered = this.timeline?.todos.release()
+    if (recovered?.length) {
+      this.lane?.apply(recovered)
+    }
     finalizeMuseMspExit({
       error,
       expected,

@@ -67,17 +67,25 @@ const defaultDependencies: RecoveryDependencies = {
 const ABANDON_GRACE_MS = 10 * 60 * 1000
 
 let recoveryPromise: Promise<MobileRelayPairingRecoveryResult> | null = null
+let recoversOneOnly = false
 /** Ends the wait of a pairing that a sign-in began, while it is unknown who is signed in. */
 let stopWaiting: (() => void) | undefined
 
 export function recoverMobileRelayPairing(
-  overrides: Partial<RecoveryDependencies> = {}
+  overrides: Partial<RecoveryDependencies> = {},
+  onlyJournalId?: string
 ): Promise<MobileRelayPairingRecoveryResult> {
   if (recoveryPromise) {
-    return recoveryPromise
+    // That one may have passed over a newer pairing.
+    return recoversOneOnly && onlyJournalId === undefined
+      ? recoveryPromise.then((result) =>
+          result === 'none' ? recoverMobileRelayPairing(overrides) : result
+        )
+      : recoveryPromise
   }
+  recoversOneOnly = onlyJournalId !== undefined
   const dependencies = { ...defaultDependencies, ...overrides }
-  recoveryPromise = runRecovery(dependencies).finally(() => {
+  recoveryPromise = runRecovery(dependencies, onlyJournalId).finally(() => {
     recoveryPromise = null
   })
   return recoveryPromise
@@ -99,7 +107,8 @@ export async function settleMobileRelayPairingRecovery(
 }
 
 async function runRecovery(
-  dependencies: RecoveryDependencies
+  dependencies: RecoveryDependencies,
+  onlyJournalId?: string
 ): Promise<MobileRelayPairingRecoveryResult> {
   if (dependencies.platform === 'web') {
     return 'none'
@@ -114,6 +123,10 @@ async function runRecovery(
     return 'none'
   }
   const { journalId, host } = journal.metadata
+  // A pairing that began meanwhile has its own journal, which is not to be touched.
+  if (onlyJournalId !== undefined && journalId !== onlyJournalId) {
+    return 'none'
+  }
   const { openedBy } = host
   if (openedBy !== undefined) {
     const { phoneAccount } = await import('../account/phone-account')
@@ -124,7 +137,7 @@ async function runRecovery(
       stopWaiting = phoneAccount.subscribe(() => {
         if (phoneAccount.signInKey() !== undefined) {
           stopWaiting?.()
-          void recoverIfStillThere(journalId, dependencies).catch(() => {})
+          void recoverMobileRelayPairing(dependencies, journalId).catch(() => {})
         }
       })
       return 'deferred'
@@ -201,16 +214,6 @@ async function runRecovery(
     return 'abandoned'
   }
   return 'deferred'
-}
-
-/** A pairing that began meanwhile has its own journal, which is not to be touched. */
-async function recoverIfStillThere(
-  journalId: string,
-  dependencies: RecoveryDependencies
-): Promise<void> {
-  if ((await dependencies.loadJournal())?.metadata.journalId === journalId) {
-    await recoverMobileRelayPairing(dependencies)
-  }
 }
 
 function recoveryCredentials(

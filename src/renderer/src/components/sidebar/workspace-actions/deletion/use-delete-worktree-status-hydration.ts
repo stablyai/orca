@@ -1,8 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { useAppStore } from '@/store'
-import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
-import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
-import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
 import {
   getTaskFolderStatus,
   taskFolderSourceControlTarget
@@ -11,7 +9,7 @@ import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority
 import { parseStatusChar } from '../../../../../../shared/git/status/git-status-porcelain-parser'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
-import { findRepoForHost } from '@/store/repos/repo-host-identity'
+import { catalogRemovalHostId } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { GitStatusResult } from '../../../../../../shared/git/status/git-status-types'
@@ -27,22 +25,15 @@ export function resolveDeleteTargetGitContext(
   target: Worktree,
   repos: readonly Repo[]
 ): RuntimeGitContext | null {
-  const owner = target.hostId
-    ? findRepoForHost(repos, target.repoId, { hostId: target.hostId })
-    : undefined
-  const ownerTarget = target.hostId
-    ? ipcOrRuntimeTargetForHostId(target.hostId)
-    : runtimeTargetForWorkspaceOwner(useAppStore.getState(), { workspaceId: target.id })
-  if (!ownerTarget) {
+  const copy = resolveWorktreeGitCopyNow(target.id, catalogRemovalHostId({ repos }, target))
+  if (!copy) {
     return null
   }
   return {
-    target: ownerTarget,
+    target: copy.transport,
     worktreeId: target.id,
     worktreePath: target.path,
-    connectionId: target.hostId
-      ? (owner?.connectionId ?? undefined)
-      : (getConnectionId(target.id) ?? undefined)
+    connectionId: copy.connectionId
   }
 }
 

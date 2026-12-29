@@ -7,6 +7,7 @@ import {
   type EditorSaveFileDetail,
   type EditorSaveQuiesceDetail
 } from '@/lib/editor/autosave/editor-autosave'
+import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { editorFileHoldKey, pathMutationHoldKeys } from './editor-autosave-holds'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { flushPendingEditorBuffer } from '@/store/slices/editor/buffers/editor-pending-flush'
@@ -17,10 +18,7 @@ import {
 } from './editor-autosave-state-projections'
 import { createEditorSaveQueue } from '../save/queue/editor-save-queue'
 import type { AppStoreApi } from '../save/queue/editor-save-queue-contract'
-import {
-  EDITOR_NOT_UTF8_SAVE_MESSAGE,
-  EDITOR_STALE_SAVE_MESSAGE
-} from '../save/queue/editor-save-disk-precondition'
+import { editorSaveRefusalMessage } from '../save/queue/editor-save-disk-precondition'
 import { createEditorRestartSaveHandlers } from './editor-restart-save-handlers'
 import { createEditorExternalChangeTabReset } from '../external-changes/editor-external-change-tab-reset'
 import { hasEditorBytesDraft } from '../save/bytes/editor-bytes-documents'
@@ -35,7 +33,6 @@ import {
 } from '../../../../../shared/updater/updater-renderer-events'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 
-const NOT_SAVED_MESSAGE = "The file wasn't saved. Try saving again."
 // Hot-exit prep clears scheduled autosaves; re-arm them when the restart or reload is abandoned.
 const HOT_EXIT_ABORT_EVENTS = [
   ORCA_APP_RESTART_ABORTED_EVENT,
@@ -132,13 +129,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
             : 'user'
       const result = await queueSave(file, content ?? '', trigger)
       if (result !== 'written') {
-        detail.reject(
-          result === 'blocked-stale'
-            ? EDITOR_STALE_SAVE_MESSAGE
-            : result === 'not-utf8'
-              ? EDITOR_NOT_UTF8_SAVE_MESSAGE
-              : NOT_SAVED_MESSAGE
-        )
+        detail.reject(editorSaveRefusalMessage(result))
         return
       }
       detail.resolve()
@@ -162,8 +153,8 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       const discard = 'fileId' in detail && detail.discard === true
       if ('fileId' in detail) {
         matchingFiles = state.openFiles.filter((file) => file.id === detail.fileId)
-        // Views can republish discarded text while writes drain; keep autosave held until cleanup finishes.
-        if (discard) {
+        // Views can republish discarded text while writes drain, and a moving file must not be written at its old path; hold autosave until the caller is done.
+        if (discard || detail.hold) {
           release = holdAutoSave(new Set(matchingFiles.map((f) => editorFileHoldKey(state, f))))
         }
       } else {
@@ -196,6 +187,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     syncAutoSave()
   })
   syncAutoSave()
+  const unsubscribeRole = subscribeToBotChanges(syncAutoSave)
 
   window.addEventListener(ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT, handleSaveDirtyFiles as EventListener)
   window.addEventListener(ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT, handlePrepareHotExit as EventListener)
@@ -212,6 +204,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
 
   return () => {
     unsubscribe()
+    unsubscribeRole()
     window.removeEventListener(
       ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT,
       handleSaveDirtyFiles as EventListener
