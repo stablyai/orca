@@ -18,10 +18,11 @@ function readPicture(url: unknown) {
     return null
   }
   const encoded = url.slice(prefix[0].length)
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded) || encoded.length % 4 === 1) {
+  const bytes = Buffer.from(encoded, 'base64')
+  // Decoding drops invalid characters; a regex over a large picture stalls the main process.
+  if (bytes.length !== Buffer.byteLength(encoded, 'base64') || encoded.length % 4 === 1) {
     return null
   }
-  const bytes = Buffer.from(encoded, 'base64')
   const signature = detectImageFileSignature(bytes)
   if (!signature || signature.mimeType !== prefix[1]) {
     return null
