@@ -5,6 +5,7 @@ import {
   restoreEol,
   toLf
 } from '../../../../../../shared/editor/saving/editor-line-endings'
+import { matchListIndents } from './rich-markdown-list-indent-style'
 import {
   matchInsertedListMarkers,
   onlyDropsTrailingListItemSpaces
@@ -82,15 +83,9 @@ export function reconcileSerializedMarkdown({
   const mergeOurs = preserveSingleTrailingNewline ? originalSourceLf.slice(0, -1) : originalSourceLf
 
   const matchTablePadding = createTablePaddingMatcher(mergeOurs)
-  const mergedLf = mergeLines3Way(
-    matchTablePadding(tightBase),
-    mergeOurs,
-    matchTablePadding(isTightened ? matchTightLists(editedLf) : editedLf),
-    timeLeft
-  )
-  if (mergedLf === null) {
-    return restoreEol(editedLf, eol)
-  }
+  const merge = (base: string, edit: string): string | null =>
+    mergeLines3Way(matchTablePadding(base), mergeOurs, matchTablePadding(edit), timeLeft)
+  const tightEdit = isTightened ? matchTightLists(editedLf) : editedLf
   let reopenedEdit: string | null | undefined
   const tried = new Set<string>()
   const provedSource = (sourceLf: string): string | null => {
@@ -121,19 +116,12 @@ export function reconcileSerializedMarkdown({
       : (provedSource(matchInsertedListMarkers(merged, mergeOurs)) ??
         provedSource(matchInsertedListMarkers(merged, mergeOurs, false)) ??
         provedSource(merged))
-  // Without the blank line, some edits would turn the list below into text.
+  const indented = matchListIndents(mergeOurs, [tightBase, tightEdit])
   const provedLf =
-    provedMerge(mergedLf) ??
-    (isTightened
-      ? provedMerge(
-          mergeLines3Way(
-            matchTablePadding(baseLf),
-            mergeOurs,
-            matchTablePadding(editedLf),
-            timeLeft
-          )
-        )
-      : null)
+    (indented && provedMerge(merge(indented[0], indented[1]))) ??
+    provedMerge(merge(tightBase, tightEdit)) ??
+    // Without the blank line, some edits would turn the list below into text.
+    (isTightened ? provedMerge(merge(baseLf, editedLf)) : null)
   return restoreEol(provedLf ?? editedLf, eol)
 }
 
