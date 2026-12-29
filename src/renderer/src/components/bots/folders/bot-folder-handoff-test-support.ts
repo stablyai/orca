@@ -1,6 +1,6 @@
 import { setImmediate } from 'node:timers/promises'
 import { vi } from 'vitest'
-import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { receivingBotFolderOrigins } from './bot-folder-handoff'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
 
@@ -53,7 +53,7 @@ export function waitForDeparture(): Promise<void> {
     return Promise.resolve()
   }
   return new Promise((resolve) => {
-    const stop = useAppStore.subscribe(() => {
+    const stop = subscribeAppStoreKeys(['collapsedGroups'], () => {
       if (!receivingBotFolderOrigins().length) {
         stop()
         resolve()
