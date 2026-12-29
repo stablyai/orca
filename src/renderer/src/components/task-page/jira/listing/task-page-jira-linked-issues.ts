@@ -1,9 +1,14 @@
 import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
+import { parseJiraIssueUrl } from '#shared/jira/jira-issue-url'
 import type { LinkedJiraIssueRef } from '@/lib/work-items/jira/jira-issue-workspace-attachment'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import { readLinkedTaskIssuesWithLimit } from '../../linked-issues/read-linked-task-issues'
 import { createTaskPageJiraLoadFailureState } from './task-page-jira-load-state'
 import { translate } from '@/i18n/i18n'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../../shared/quick-open/quick-open-path-search'
 
 export async function readLinkedJiraIssues(
   refs: readonly LinkedJiraIssueRef[],
@@ -53,12 +58,21 @@ export async function readLinkedJiraIssues(
 }
 
 export function filterLinkedJiraIssues(issues: readonly JiraIssue[], query: string): JiraIssue[] {
-  const needle = query.trim().toLowerCase()
-  return issues.filter(
-    (issue) =>
-      !needle ||
-      [issue.key, issue.title, issue.project.name, issue.assignee?.displayName ?? ''].some(
-        (value) => value.toLowerCase().includes(needle)
-      )
-  )
+  const trimmed = query.trim()
+  if (!trimmed) {
+    return [...issues]
+  }
+  const needle = toComposedSearchQuery(trimmed)
+  const link = parseJiraIssueUrl(trimmed)
+  return issues.filter((issue) => {
+    if (link && issue.key.toUpperCase() === link.issueKey) {
+      const own = parseJiraIssueUrl(issue.url)
+      if (own?.origin === link.origin && own.sitePath === link.sitePath) {
+        return true
+      }
+    }
+    return [issue.key, issue.title, issue.project.name, issue.assignee?.displayName ?? ''].some(
+      (value) => includesComposedSearchText(value.toLowerCase(), needle)
+    )
+  })
 }

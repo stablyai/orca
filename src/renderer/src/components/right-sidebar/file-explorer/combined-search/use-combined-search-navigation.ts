@@ -37,6 +37,7 @@ export function useCombinedSearchNavigation({
   inputRef,
   clearQuery,
   retireLatch,
+  onDismiss,
   openRow,
   onSearchText
 }: {
@@ -51,6 +52,8 @@ export function useCombinedSearchNavigation({
   clearQuery: () => void
   /** Escape on an empty field leaves search, so an earlier Find no longer implies text intent. */
   retireLatch: () => void
+  /** Runs when Escape dismisses an empty search field. */
+  onDismiss?: () => void
   openRow: (row: CombinedSearchRow, permanent: boolean) => void
   onSearchText: () => void
 }): {
@@ -104,6 +107,7 @@ export function useCombinedSearchNavigation({
         } else {
           retireLatch()
           inputRef.current?.blur()
+          onDismiss?.()
         }
         return
       }
@@ -155,6 +159,7 @@ export function useCombinedSearchNavigation({
       clearQuery,
       inputRef,
       model,
+      onDismiss,
       onSearchText,
       query,
       remember,

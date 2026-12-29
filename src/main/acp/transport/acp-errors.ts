@@ -4,7 +4,7 @@ import { withProviderRequestTimeout } from '../../provider-process/provider-requ
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 
 // Structured metadata is not user-facing diagnostic text.
 export function acpErrorDataWords(data: unknown): string | undefined {
@@ -125,6 +125,20 @@ export class AcpConnectionClosedError extends Error {
   constructor(message = 'ACP connection closed') {
     super(message)
     this.name = 'AcpConnectionClosedError'
+  }
+}
+
+/** Side-channel compaction helper did not prove exit; retires the session so no turn races it. */
+export class AcpCompactionExitUnprovenError extends AcpAgentError {
+  readonly retryClose?: () => Promise<boolean>
+
+  constructor(message: string, options?: ErrorOptions & { retryClose?: () => Promise<boolean> }) {
+    super(-32603, message)
+    if (options?.cause !== undefined) {
+      this.cause = options.cause
+    }
+    this.name = 'AcpCompactionExitUnprovenError'
+    this.retryClose = options?.retryClose
   }
 }
 

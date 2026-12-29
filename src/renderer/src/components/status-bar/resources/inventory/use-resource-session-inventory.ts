@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import { subscribeDaemonSessionInventoryInvalidated } from './daemon-session-inventory-invalidation'
+import { subscribeDaemonSessionInventoryInvalidated } from '../../../shared/daemon-session-inventory-invalidation'
 import { ResourceSessionInventoryCache } from './resource-session-inventory-cache'
 import type { PtyListedSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 

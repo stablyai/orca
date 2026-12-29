@@ -77,7 +77,7 @@ export function useHostRepoMetadata(args: {
         : NO_ICON_IDS,
     [repos.data, repos.dataUpdatedAt]
   )
-  const iconDataUrls = useHostRepoIconDataUrls(client, iconIds, refreshGeneration)
+  const iconDataUrls = useHostRepoIconDataUrls(client, iconIds, refreshGeneration, subscribed)
   const needsLabels = repos.data !== undefined && catalogNeedsHostLabels(repos.data.catalog)
   const labels = useHostQuery(hostRepoLabelsQuery, host, HOST_LIST_TARGET, NO_HOST_LIST_INPUT, {
     ...options,

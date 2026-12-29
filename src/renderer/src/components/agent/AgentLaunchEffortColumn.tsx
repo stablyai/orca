@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check, Workflow, Zap } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Switch } from '@/components/ui/switch'
+import { useScrollRevealScrollbar } from './agent-picker-rail-scroll'
 import { NativeChatSessionOptionRows } from '../native-chat/session/options/controls/NativeChatSessionOptionRows'
 import { NativeChatSessionSpeedButton } from '../native-chat/session/options/controls/NativeChatSessionSpeedButton'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
@@ -9,7 +10,7 @@ import {
   effortLevelUnderUltracode,
   effortSliderLevels,
   ULTRACODE_EFFORT
-} from '../native-chat/session/options/controls/native-chat-effort-levels'
+} from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import {
   isReadOnlySessionOptionValue,
   type SessionOptionDescriptor,
@@ -46,9 +47,16 @@ export function AgentLaunchEffortColumn({
 }): React.JSX.Element {
   const effort = options.find(isEffortLevels)
   const speed = options.filter(isSpeed)
-  const rest = options.filter((option) => !isEffortLevels(option) && !isSpeed(option))
+  const ultracode = options.find((option) => option.id === ULTRACODE_EFFORT)
+  const rest = options.filter(
+    (option) => !isEffortLevels(option) && !isSpeed(option) && option !== ultracode
+  )
+  const scrollReveal = useScrollRevealScrollbar()
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-1 scrollbar-sleek">
+    <div
+      {...scrollReveal}
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto p-1 scrollbar-sleek"
+    >
       <div className="px-2 pt-1 pb-1 text-xs font-medium text-muted-foreground">
         {say('effort')}
       </div>
@@ -57,6 +65,16 @@ export function AgentLaunchEffortColumn({
       ) : (
         <p className="px-2 py-1 text-xs leading-5 text-muted-foreground">{say('noEffortLevels')}</p>
       )}
+      {ultracode?.kind.type === 'boolean' ? (
+        <SwitchRow
+          icon={<Workflow className="size-3.5" />}
+          label={say('ultracode')}
+          checked={ultracode.kind.currentValue}
+          disabled={!ultracode.settable}
+          className="mt-1 border-t border-border pt-1"
+          onChange={(on) => onSet(ultracode, on)}
+        />
+      ) : null}
       {speed.length ? (
         <div className="mt-1 flex flex-col gap-px border-t border-border pt-1">
           {speed.map((descriptor) => (
@@ -178,7 +196,7 @@ function SpeedRow({
   if (descriptor.kind.type === 'boolean') {
     return (
       <SwitchRow
-        icon={<Zap className="size-3.5" />}
+        icon={<Zap className={cn('size-3.5', descriptor.kind.currentValue && 'fill-current')} />}
         label={say('fast')}
         checked={descriptor.kind.currentValue}
         disabled={off}
@@ -195,7 +213,7 @@ function SpeedRow({
   if (only) {
     return (
       <SwitchRow
-        icon={<Zap className="size-3.5" />}
+        icon={<Zap className={cn('size-3.5', current === only.value && 'fill-current')} />}
         label={nativeChatSessionChoiceLabel(only, say, 'serviceTier')}
         checked={current === only.value}
         disabled={off}

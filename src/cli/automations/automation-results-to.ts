@@ -13,7 +13,10 @@ function channelName(place: ResultsPlace): string {
   return name.startsWith('#') ? name : `channel ${name}`
 }
 
-function placeText(place: ResultsPlace): string {
+function placeText(place: ResultsPlace | 'owner'): string {
+  if (place === 'owner') {
+    return botResultsPlace(place)
+  }
   return 'channel' in place
     ? `${channelName(place)} (a new top-level post)`
     : `Linear issue ${botResultsPlace(place)} (a comment)`
@@ -48,7 +51,7 @@ export function formatAutomationResultsTo(
   const { resultsTo, chat } = target
   const inChat = target.runsIn === 'chat' ? chat : undefined
   const thisChat = inChat?.sessionId === caller ? 'this chat' : 'that chat'
-  const posts = typeof resultsTo === 'object'
+  const posts = typeof resultsTo === 'object' || resultsTo === 'owner'
   const home = homeChat(target)
   if (inChat?.toConversation) {
     const copy = posts ? `, and a copy to ${placeText(resultsTo)}` : ''

@@ -1,24 +1,10 @@
 import { isUtf8 } from 'node:buffer'
+import { textDecoderForOemCodePage } from '#shared/shell/launch/windows-oem-code-page'
 import { loadWindowsNativeRegistry } from './windows-native-registry'
 
-// cmd.exe writes its own messages to pipes in the OEM code page; these are the OEM pages TextDecoder supports.
-// Western pages (437, 850) have no TextDecoder, so their non-ASCII bytes decode as UTF-8 replacement text.
-const OEM_CODE_PAGE_ENCODINGS: Record<string, string> = {
-  '866': 'ibm866',
-  '874': 'windows-874',
-  '932': 'shift_jis',
-  '936': 'gbk',
-  '949': 'euc-kr',
-  '950': 'big5',
-  '1258': 'windows-1258'
-}
+export { textDecoderForOemCodePage }
 
 let windowsOemDecoder: TextDecoder | null | undefined
-
-export function textDecoderForOemCodePage(codePage: unknown): TextDecoder | null {
-  const encoding = typeof codePage === 'string' ? OEM_CODE_PAGE_ENCODINGS[codePage] : undefined
-  return encoding ? new TextDecoder(encoding) : null
-}
 
 function readWindowsOemDecoder(): TextDecoder | null {
   if (windowsOemDecoder === undefined) {
@@ -37,13 +23,33 @@ function readWindowsOemDecoder(): TextDecoder | null {
   return windowsOemDecoder
 }
 
+function isValidCutUtf8Prefix(bytes: Buffer, start: number, length: number): boolean {
+  const lead = bytes[start]
+  if (lead < 0xc2 || lead > 0xf4) {
+    return false
+  }
+  const characterLength = lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : 2
+  if (characterLength <= length) {
+    return false
+  }
+  if (length === 1) {
+    return true
+  }
+  const second = bytes[start + 1]
+  return !(
+    (lead === 0xe0 && second < 0xa0) ||
+    (lead === 0xed && second >= 0xa0) ||
+    (lead === 0xf0 && second < 0x90) ||
+    (lead === 0xf4 && second >= 0x90)
+  )
+}
+
 // Output cut mid-character by a kill or flush stays UTF-8 rather than turning its whole line into OEM text.
 function isUtf8BeforeCutCharacter(bytes: Buffer): boolean {
   for (let length = 1; length <= Math.min(3, bytes.length); length++) {
-    const byte = bytes[bytes.length - length]
-    if ((byte & 0xc0) !== 0x80) {
-      const characterLength = byte >= 0xf0 ? 4 : byte >= 0xe0 ? 3 : byte >= 0xc0 ? 2 : 1
-      const cutLength = characterLength > length ? length : 0
+    const start = bytes.length - length
+    if ((bytes[start] & 0xc0) !== 0x80) {
+      const cutLength = isValidCutUtf8Prefix(bytes, start, length) ? length : 0
       return isUtf8(bytes.subarray(0, bytes.length - cutLength))
     }
   }
@@ -66,11 +72,44 @@ function decodeMixedShellOutputLines(bytes: Buffer, oemDecoder: TextDecoder): st
   return lines.join('\n')
 }
 
+// Line detection costs far more than one UTF-8 decode, so it covers only the last lines, where a failing command reports.
+const MIXED_LINE_DECODE_BYTES = 64 * 1024
+
+/** Start of the trailing whole lines that fit the window, or the end when the last line alone is longer. */
+function mixedLineDecodeStart(bytes: Buffer): number {
+  if (bytes.length <= MIXED_LINE_DECODE_BYTES) {
+    return 0
+  }
+  const newline = bytes.indexOf(0x0a, bytes.length - MIXED_LINE_DECODE_BYTES - 1)
+  return newline === -1 ? bytes.length : newline + 1
+}
+
 export function decodeWindowsShellOutput(bytes: Buffer): string {
   // Check UTF-8 first so plain output never loads the registry addon.
   const oemDecoder =
     process.platform === 'win32' && !isUtf8BeforeCutCharacter(bytes)
       ? readWindowsOemDecoder()
       : null
-  return oemDecoder ? decodeMixedShellOutputLines(bytes, oemDecoder) : bytes.toString('utf8')
+  if (!oemDecoder) {
+    return bytes.toString('utf8')
+  }
+  const start = mixedLineDecodeStart(bytes)
+  return (
+    bytes.toString('utf8', 0, start) +
+    decodeMixedShellOutputLines(bytes.subarray(start), oemDecoder)
+  )
+}
+
+/** Decodes output kept from the end of a stream, dropping the rest of a UTF-8 character the cut split. */
+export function decodeShellOutputTail(
+  bytes: Buffer,
+  truncated: boolean,
+  decode: (bytes: Buffer) => string = decodeWindowsShellOutput
+): string {
+  let start = 0
+  // Otherwise the cut line would fail UTF-8 and decode as OEM.
+  while (truncated && start < 3 && (bytes[start] & 0xc0) === 0x80) {
+    start++
+  }
+  return decode(bytes.subarray(start))
 }

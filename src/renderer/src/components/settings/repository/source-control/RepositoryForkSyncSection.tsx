@@ -11,16 +11,18 @@ import { Button } from '../../../ui/button'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import { syncRuntimeGitForkDefaultBranch } from '../../../../runtime/source-control/git/runtime-git-sync-client'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { UNRESOLVED_GIT_HOST_ERROR } from '@/store/slices/editor/git/git-operation-target'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoForkParent } from '../../../../../../shared/project/host-setup/repo-fork-parent'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { searchKeywords } from '../../search/settings-search-keywords'
 
 type RepositoryForkSyncSectionProps = {
   repo: Repo
-  updateRepo: (repoId: string, updates: Pick<Repo, 'forkSyncMode'>) => void
+  updateRepo: (repoId: string, updates: Pick<Repo, 'forkSyncMode'>) => void | Promise<boolean>
   forceVisible?: boolean
 }
 
@@ -107,17 +109,27 @@ export function RepositoryForkSyncSection({
   const t = useTranslate()
   const upstream = repo.upstream
   const [syncing, setSyncing] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
+  const [saving, setSaving] = useState(false)
   const syncInFlightRef = useRef(false)
   if (!upstream) {
     return null
   }
 
   const mode = repo.forkSyncMode ?? 'ask'
-  const updateMode = (nextMode: ForkSyncMode) => {
-    if (syncing || nextMode === mode) {
+  const updateMode = async (nextMode: ForkSyncMode): Promise<void> => {
+    if (syncing || saving || nextMode === mode) {
       return
     }
-    updateRepo(repo.id, { forkSyncMode: nextMode })
+    setSaveFailed(false)
+    setSaving(true)
+    const saved = await Promise.resolve(updateRepo(repo.id, { forkSyncMode: nextMode }))
+      .catch(() => false)
+      .finally(() => setSaving(false))
+    setSaveFailed(saved === false)
+    if (saved === false) {
+      return
+    }
     if (nextMode === 'safe-auto') {
       // Report safe-fast-forward eligibility immediately when automation enables rather than waiting for reload.
       void syncNow()
@@ -150,9 +162,11 @@ export function RepositoryForkSyncSection({
         toast.success(message.title, { description: message.description })
       }
     } catch (error) {
+      const description =
+        readIpcErrorDetail(error) ?? (error instanceof Error ? undefined : String(error))
       toast.error(
         t('auto.components.settings.RepositoryForkSyncSection.failed', 'Fork sync failed'),
-        { description: error instanceof Error ? error.message : String(error) }
+        description ? { description } : undefined
       )
     } finally {
       syncInFlightRef.current = false
@@ -175,26 +189,14 @@ export function RepositoryForkSyncSection({
           repo.displayName,
           upstream.owner,
           upstream.repo,
-          { key: 'auto.components.settings.repository.search.fork', fallback: 'fork' },
-          { key: 'auto.components.settings.repository.search.upstream', fallback: 'upstream' },
-          { key: 'auto.components.settings.repository.search.syncFork', fallback: 'sync fork' },
-          {
-            key: 'auto.components.settings.repository.search.keepForkUpToDate',
-            fallback: 'keep fork up to date'
-          },
-          {
-            key: 'auto.components.settings.repository.search.fastForward',
-            fallback: 'fast-forward'
-          },
-          {
-            key: 'auto.components.settings.repository.search.behindUpstream',
-            fallback: 'behind upstream'
-          },
-          { key: 'auto.components.settings.repository.search.origin', fallback: 'origin' },
-          {
-            key: 'auto.components.settings.repository.search.defaultBranch',
-            fallback: 'default branch'
-          }
+          ['auto.components.settings.repository.search.fork', 'fork'],
+          ['auto.components.settings.repository.search.upstream', 'upstream'],
+          ['auto.components.settings.repository.search.syncFork', 'sync fork'],
+          ['auto.components.settings.repository.search.keepForkUpToDate', 'Keep Fork Up to Date'],
+          ['auto.components.settings.repository.search.fastForward', 'fast-forward'],
+          ['auto.components.settings.repository.search.behindUpstream', 'behind upstream'],
+          ['auto.components.settings.repository.search.origin', 'origin'],
+          ['auto.components.settings.repository.search.defaultBranch', 'default branch']
         ],
         t
       )}
@@ -212,16 +214,18 @@ export function RepositoryForkSyncSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.RepositoryForkSyncSection.longDescription',
-              'When this fork is behind upstream, Orca can safely fast-forward its default branch. Orca skips the update if the branch has local-only commits or conflicts.'
+              'Fast-forward the fork’s default branch from upstream unless it has local-only commits or conflicts.'
             )}
           </p>
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.settings.RepositoryForkSyncSection.forkOf',
-              'Fork of {{owner}}/{{repo}}',
-              { owner: upstream.owner, repo: upstream.repo }
-            )}
-          </p>
+          {getRepoForkParent(repo) ? (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'auto.components.settings.RepositoryForkSyncSection.forkOf',
+                'Fork of {{owner}}/{{repo}}',
+                { owner: upstream.owner, repo: upstream.repo }
+              )}
+            </p>
+          ) : null}
         </div>
         <Button
           type="button"
@@ -249,20 +253,25 @@ export function RepositoryForkSyncSection({
           {
             value: 'ask',
             label: t('auto.components.settings.RepositoryForkSyncSection.ask', 'Ask'),
-            disabled: syncing
+            disabled: syncing || saving
           },
           {
             value: 'safe-auto',
             label: t('auto.components.settings.RepositoryForkSyncSection.7a1ea2076d', 'Safe auto'),
-            disabled: syncing
+            disabled: syncing || saving
           },
           {
             value: 'off',
             label: t('auto.components.settings.RepositoryForkSyncSection.off', 'Off'),
-            disabled: syncing
+            disabled: syncing || saving
           }
         ]}
       />
+      {saveFailed ? (
+        <p role="alert" className="text-xs text-destructive">
+          {t('sessionHistory.settings.saveError', 'Could not save. Try again.')}
+        </p>
+      ) : null}
     </SearchableSetting>
   )
 }

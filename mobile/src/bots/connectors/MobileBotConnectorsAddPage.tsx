@@ -1,13 +1,13 @@
 // Connectors › Add a connector: what Connectors knows of the bot, as the Add page's options.
 import type { ReactNode } from 'react'
 import { botLinearWorkspaces, botSlackApps } from '../../../../src/shared/bot-types'
-import { isBotAppTool } from '../../../../src/shared/bots/bot-connector-entries'
-import { botMcpAppUrl } from '../../../../src/shared/bots/bot-mcp-apps'
+import { isBotAppTool } from '../../../../src/shared/bots/connectors/bot-connector-entries'
+import { botMcpAppUrl } from '../../../../src/shared/bots/connectors/bot-mcp-apps'
 import { COMPOSIO_CURATED_APPS } from '../../../../src/shared/composio/composio-curated-apps'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { useMobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
+import type { PhoneBot } from '../core/host-bots-operations'
 import type { useBotToolsPage } from '../tools/use-bot-tools-page'
 import { openGitHubLink } from './connector-link'
 import type { ConnectorPage } from './connector-pages'
@@ -38,8 +38,13 @@ export function MobileBotConnectorsAddPage(props: {
   const appTools = (props.tools.tools?.own ?? []).filter(isBotAppTool)
   const setUpSlack = (teamId: string | undefined) =>
     props.setPage({ kind: 'slack-setup', teamId, from: props.page })
+  // Linear and GitHub sign in as the owner, so a teammate can't add them.
+  const setUpLinear = props.bot.shareViewer
+    ? undefined
+    : () => props.setPage({ kind: 'linear-setup', workspaceId: undefined, from: props.page })
   const askInChat = props.onAskInChat
-  const installUrl = props.githubInstallUrl
+  const teammate = Boolean(props.bot.shareViewer)
+  const installUrl = teammate ? null : props.githubInstallUrl
   return (
     <MobileBotAddConnector
       botName={props.bot.name}
@@ -59,16 +64,16 @@ export function MobileBotConnectorsAddPage(props: {
           added: props.bot.github !== null,
           // Another org: GitHub's install page, where the owner picks it, as the desktop does.
           ...(installUrl ? { addAnother: () => openGitHubLink(installUrl) } : {}),
-          add: () => props.setPage({ kind: 'github-setup', from: props.page }),
+          add: teammate
+            ? undefined
+            : () => props.setPage({ kind: 'github-setup', from: props.page }),
           manage: list
         },
         {
           id: 'linear',
           added: botLinearWorkspaces(props.bot).length > 0,
-          addAnother: () =>
-            props.setPage({ kind: 'linear-setup', workspaceId: undefined, from: props.page }),
-          add: () =>
-            props.setPage({ kind: 'linear-setup', workspaceId: undefined, from: props.page }),
+          addAnother: setUpLinear,
+          add: setUpLinear,
           manage: list
         },
         {

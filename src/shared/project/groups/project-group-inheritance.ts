@@ -1,4 +1,7 @@
-import { getProjectIdentityKey } from '../host-setup/project-host-setup-projection'
+import {
+  getProjectIdentityKey,
+  isRepoKeyedProjectId
+} from '../host-setup/project-host-setup-projection'
 import type { Repo } from '../../repository/repo-types'
 
 /** Fetched repos that name no group take the group another host's copy of the same project has. */
@@ -14,7 +17,7 @@ export function applyInheritedProjectGroups(
       continue
     }
     const projectId = getProjectIdentityKey(repo)
-    if (projectId.startsWith('repo:')) {
+    if (isRepoKeyedProjectId(projectId) && repo.kind !== 'folder' && !repo.linkedFolderProjectId) {
       continue
     }
     if (!projectGroupIdByProject.has(projectId)) {

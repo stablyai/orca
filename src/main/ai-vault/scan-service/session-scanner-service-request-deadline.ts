@@ -20,6 +20,7 @@ const scanSessionPages = new WeakMap<AiVaultServicePendingCall, AiVaultSession[]
 
 export type AiVaultServiceScanListener = {
   work: (work: AiVaultScanWork) => void
+  partialSessions?: (sessions: AiVaultSession[]) => void
 }
 
 type AiVaultServiceChannel = { send(message: AiVaultServiceParentMessage): unknown }
@@ -88,10 +89,15 @@ export function noteAiVaultServiceScanProgress(
   call: AiVaultServicePendingCall,
   work: AiVaultScanWork
 ): void {
-  if (call.cancelled || !call.sent || call.request.operation !== 'scan') {
+  if (call.cancelled || !call.sent) {
     return
   }
-  call.scanListener?.work(work)
+  if (call.request.operation === 'titles' && work.contentBytesRead > 0) {
+    // A large transcript may take several deadlines to parse. Only time out a stalled read.
+    call.timer?.refresh()
+  } else if (call.request.operation === 'scan') {
+    call.scanListener?.work(work)
+  }
 }
 
 /** Returns whether the child's answer finished the call. */
@@ -99,11 +105,17 @@ export function answerAiVaultServiceCall(
   call: AiVaultServicePendingCall,
   message: Extract<
     AiVaultServiceChildMessage,
-    { type: 'result' | 'error' | 'progress' | 'sessions' }
+    { type: 'result' | 'error' | 'progress' | 'partialSessions' | 'sessions' }
   >
 ): boolean {
   if (message.type === 'progress') {
     noteAiVaultServiceScanProgress(call, message.work)
+    return false
+  }
+  if (message.type === 'partialSessions') {
+    if (!call.cancelled && call.sent && call.request.operation === 'scan') {
+      call.scanListener?.partialSessions?.(message.sessions)
+    }
     return false
   }
   if (message.type === 'sessions') {

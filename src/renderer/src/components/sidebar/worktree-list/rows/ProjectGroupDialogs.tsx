@@ -2,8 +2,7 @@ import React from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useTranslate } from '@/i18n/use-translate'
-import { findRepoForHost } from '@/store/repos/repo-host-identity'
-import type { AppState } from '@/store/types'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { NewExternalWorktreesInboxActionState } from '../listing/new-external-worktrees-inbox-actions'
 import type { ProjectGroupDialogs } from './use-project-group-dialogs'
@@ -32,18 +31,16 @@ const LazyProjectGroupDeleteDialog = lazyWithRetry(
 export function SidebarWorktreeListDialogs({
   dialogs,
   repos,
-  settings,
-  suppressExternalWorktreeInboxRepoId,
-  setSuppressExternalWorktreeInboxRepoId,
+  suppressExternalWorktreeInboxRepoKey,
+  setSuppressExternalWorktreeInboxRepoKey,
   newExternalWorktreeInboxActionState,
   onConfirmSuppressExternalWorktreeInbox,
   onOpenWorktreeVisibility
 }: {
   dialogs: ProjectGroupDialogs
   repos: readonly Repo[]
-  settings: AppState['settings']
-  suppressExternalWorktreeInboxRepoId: string | null
-  setSuppressExternalWorktreeInboxRepoId: (repoId: string | null) => void
+  suppressExternalWorktreeInboxRepoKey: string | null
+  setSuppressExternalWorktreeInboxRepoKey: (repoId: string | null) => void
   newExternalWorktreeInboxActionState: ReadonlyMap<string, NewExternalWorktreesInboxActionState>
   onConfirmSuppressExternalWorktreeInbox: () => void
   onOpenWorktreeVisibility: (repo: Repo) => void
@@ -51,7 +48,10 @@ export function SidebarWorktreeListDialogs({
   const t = useTranslate()
   const { nameDialog, setNameDialog, deleteDialog, setDeleteDialog } = dialogs
   const hasOpenedNameDialog = useLatchedOpen(nameDialog !== null)
-  const hasOpenedSuppressDialog = useLatchedOpen(suppressExternalWorktreeInboxRepoId !== null)
+  const suppressedRepo = repos.find(
+    (repo) => getRepoHostIdentity(repo) === suppressExternalWorktreeInboxRepoKey
+  )
+  const hasOpenedSuppressDialog = useLatchedOpen(suppressExternalWorktreeInboxRepoKey !== null)
   const hasOpenedDeleteDialog = useLatchedOpen(deleteDialog !== null)
 
   return (
@@ -104,33 +104,24 @@ export function SidebarWorktreeListDialogs({
       {hasOpenedSuppressDialog ? (
         <React.Suspense fallback={null}>
           <LazySuppressExternalWorktreeInboxDialog
-            open={suppressExternalWorktreeInboxRepoId !== null}
-            repoDisplayName={
-              suppressExternalWorktreeInboxRepoId
-                ? (repos.find((repo) => repo.id === suppressExternalWorktreeInboxRepoId)
-                    ?.displayName ?? '')
-                : ''
-            }
+            open={suppressExternalWorktreeInboxRepoKey !== null}
+            repoDisplayName={suppressedRepo?.displayName ?? ''}
             pending={
-              suppressExternalWorktreeInboxRepoId
-                ? (newExternalWorktreeInboxActionState.get(suppressExternalWorktreeInboxRepoId)
+              suppressExternalWorktreeInboxRepoKey
+                ? (newExternalWorktreeInboxActionState.get(suppressExternalWorktreeInboxRepoKey)
                     ?.pending ?? false)
                 : false
             }
             onOpenChange={(open) => {
               if (!open) {
-                setSuppressExternalWorktreeInboxRepoId(null)
+                setSuppressExternalWorktreeInboxRepoKey(null)
               }
             }}
             onConfirm={onConfirmSuppressExternalWorktreeInbox}
             onOpenRecovery={() => {
-              if (!suppressExternalWorktreeInboxRepoId) {
-                return
-              }
-              const repo = findRepoForHost(repos, suppressExternalWorktreeInboxRepoId, { settings })
-              setSuppressExternalWorktreeInboxRepoId(null)
-              if (repo) {
-                onOpenWorktreeVisibility(repo)
+              setSuppressExternalWorktreeInboxRepoKey(null)
+              if (suppressedRepo) {
+                onOpenWorktreeVisibility(suppressedRepo)
               }
             }}
           />
@@ -143,6 +134,7 @@ export function SidebarWorktreeListDialogs({
             groupName={deleteDialog?.groupName ?? ''}
             projectCount={dialogs.deleteProjectCount}
             projectNames={dialogs.deleteProjectNames}
+            touchesRecipeVm={dialogs.deleteTouchesRecipeVm}
             removeContainedProjects={dialogs.removeContainedProjects}
             onRemoveContainedProjectsChange={(removeContainedProjects) => {
               setDeleteDialog((current) =>

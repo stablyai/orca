@@ -11,13 +11,14 @@ import {
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
 import type { AutomationRunOperations } from './automation-run-operations'
 
-export function touchAutomation(state: PersistedState, automationId: string, now: number): void {
+export function touchAutomation(state: PersistedState, automationId: string, now: number): boolean {
   if (!state.automations.some((entry) => entry.id === automationId)) {
-    return
+    return false
   }
   state.automations = state.automations.map((entry) =>
     entry.id === automationId ? { ...entry, lastRunAt: now, updatedAt: now } : entry
   )
+  return true
 }
 
 /** Count a repeat event on a thread, PR or issue into its unfinished run instead of starting another. */
@@ -68,7 +69,7 @@ export function foldOccurrence(
     previousRuns,
     nextRuns
   )
-  touchAutomation(operations.state, run.automationId, Date.now())
-  operations.flush()
+  const touchedAutomations = touchAutomation(operations.state, run.automationId, Date.now())
+  operations.flush({ touchedAutomations })
   return updated
 }

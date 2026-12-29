@@ -1,11 +1,11 @@
 import React from 'react'
 import { CreateFromPicker } from '@/components/repo/CreateFromPicker'
-import { useAppStore } from '@/store'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { useWorktreesForRepo } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 type ComposerBaseRefPickerProps = {
   repoId: string
@@ -13,6 +13,8 @@ type ComposerBaseRefPickerProps = {
   onBaseBranchChange: (value: string | undefined) => void
   resetHint: string | null | undefined
   readOnly?: boolean
+  /** In the start page's option rows; the page itself shows the reset hint. */
+  row?: boolean
 }
 
 /** Own store subscriptions only while the picker is shown, leaving the name section presentational. */
@@ -21,15 +23,16 @@ export function ComposerBaseRefPicker({
   baseBranch,
   onBaseBranchChange,
   resetHint,
-  readOnly = false
+  readOnly = false,
+  row = false
 }: ComposerBaseRefPickerProps): React.JSX.Element {
   const t = useTranslate()
   const repoMap = useRepoMap()
   const repo = repoMap.get(repoId)
   const repoWorktrees = useWorktreesForRepo(repoId)
-  const updateRepo = useAppStore((state) => state.updateRepo)
+  const updateRepo = appStoreActions.updateRepo
   return (
-    <div className="space-y-1">
+    <div className="min-w-0 space-y-1">
       <CreateFromPicker
         // Why: branch search state is repo-scoped, so a project switch must drop it before the next paint.
         key={repoId}
@@ -38,6 +41,7 @@ export function ComposerBaseRefPicker({
         worktrees={repoWorktrees}
         value={baseBranch ?? ''}
         compact
+        row={row}
         readOnly={readOnly}
         onValueChange={(nextBaseBranch) => onBaseBranchChange(nextBaseBranch || undefined)}
         onSetDefault={

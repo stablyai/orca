@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import type { PersistedUIState } from '../../../src/shared/orca-profiles/persisted-ui-state-types'
 import type { RepoIcon } from '../../../src/shared/repository/appearance/repo-icon'
+import { keptCheckoutCertainty } from '../../../src/shared/worktree/create-types'
 import {
   hostUnionArms,
   salvagedOptional,
@@ -12,8 +13,7 @@ export const WORKSPACE_GROUP_BY_ARMS = hostUnionArms<PersistedUIState['groupBy']
   none: true,
   'workspace-status': true,
   repo: true,
-  'pr-status': true,
-  host: true
+  'pr-status': true
 })
 export const WORKSPACE_SORT_BY_ARMS = hostUnionArms<PersistedUIState['sortBy']>({
   name: true,
@@ -123,7 +123,6 @@ export const hostViewSettingsSchema = z
   .looseObject({
     ui: z.looseObject({
       groupBy: salvagedOptional('groupBy', z.enum(WORKSPACE_GROUP_BY_ARMS)),
-      groupByHost: salvagedOptional('groupByHost', z.boolean()),
       sortBy: salvagedOptional('sortBy', z.enum(WORKSPACE_SORT_BY_ARMS)),
       hideSleepingWorkspaces: salvagedOptional('hideSleepingWorkspaces', z.boolean()),
       hideDefaultBranchWorkspace: salvagedOptional('hideDefaultBranchWorkspace', z.boolean()),
@@ -160,15 +159,22 @@ export const hostViewSettingsSchema = z
         z.array(z.string()).nullable()
       ),
       workspaceHostScope: salvagedOptional('workspaceHostScope', z.string())
-    }),
-    // Absent on a desktop whose ui.set refuses groupByHost, even when an older build kept it saved.
-    acceptsGroupByHost: salvagedOptional('acceptsGroupByHost', z.boolean())
+    })
   })
-  .transform((reply) => ({ ...reply.ui, acceptsGroupByHost: reply.acceptsGroupByHost === true }))
+  .transform((reply) => reply.ui)
 
 // Most writes read acceptance alone; keep activation opaque for its second consumer.
 // headlessActivationNeedsHostRenderer is a total guard inside a fire-and-forget startup task: a throwing reader would cause an unhandled rejection and skip terminal loading.
 export const hostScreenUnreadReplySchema = z.unknown()
+
+// Whether the host answered the delete by keeping the workspace. Anything unrecognized is a plain acceptance, as older hosts send.
+export const worktreeRemovalReplySchema = z
+  .looseObject({
+    replacementCheckoutAtPath: z.literal(true).optional().catch(undefined),
+    replacementCheckoutUnconfirmed: z.literal(true).optional().catch(undefined)
+  })
+  .catch({})
+  .transform(keptCheckoutCertainty)
 
 // null: no orca.yaml archive script needs trust. Absent (older host) or malformed: unknown, so the hook does not run.
 export const worktreeArchiveHookTrustSchema = z

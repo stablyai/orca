@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import type { TuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent'
 import { MOBILE_AGENT_CATALOG } from '../../../agents/mobile-agent-catalog'
 import {
@@ -8,7 +9,10 @@ import {
 
 export type NewWorktreeRuntimeSettings = {
   defaultTuiAgent?: TuiAgent | 'blank' | null
+  defaultWorktreeHostId?: ExecutionHostId | null
   disabledTuiAgents?: TuiAgent[]
+  /** Where the desktop's + starts a chat; absent on older hosts, which start a new workspace. */
+  newChatsStartIn?: 'last' | 'new'
 }
 
 export type NewWorktreeAgentOption = {

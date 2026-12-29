@@ -1,3 +1,4 @@
+import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import {
   DELEGATED_MOBILE_DEVICE_SYNC_MAX_PHONES,
   type DelegatedPhone
@@ -19,6 +20,20 @@ type GrantsEntry = {
 /** Null when the phone list cannot be read: sending it as empty would revoke every phone.
  *  Per server: relayed desktop/web clients are listed only for the WSL hosts they reached. */
 export type ListRelayedPhones = (environmentId: string) => readonly DelegatedPhone[] | null
+
+/** This relaying desktop's own device list could not be read, so no grant can be synced. */
+export class UnreadableRelayedDevicesError extends RemoteRuntimeClientError {
+  constructor(message: string) {
+    super('remote_runtime_unavailable', message)
+  }
+}
+
+/** The list that can't be read is the relaying desktop's, never the server's. */
+export function unreadableRelayedDevicesMessage(audience: RelayedClientAudience): string {
+  return audience === 'computer'
+    ? 'The computer relaying this connection cannot read its paired devices right now.'
+    : 'This computer cannot read its paired phones right now.'
+}
 
 /** Each server's delegated phone grants, synced once per fence and shared by racing phones.
  *  A phone dropped here reaches every server that may hold it: now if in contact, else on return. */
@@ -46,7 +61,7 @@ export class DelegatedPhoneGrantCache {
             this.inContact.delete(id)
             this.check(id)
           }
-        })
+        }, this.serversUnreadable)
         return
       }
       const wasInContact = this.inContact.get(contact.environmentId) === true
@@ -93,7 +108,7 @@ export class DelegatedPhoneGrantCache {
           this.check(environmentId)
         }
       }
-    })
+    }, this.serversUnreadable)
   }
 
   /** `phoneKey: null` accepts any answered sync; a phone the sync never asked about re-syncs. */
@@ -116,6 +131,16 @@ export class DelegatedPhoneGrantCache {
     return answered && cached.result ? Promise.resolve(cached.result) : this.sync(host)
   }
 
+  // Servers in contact report no return, so their next status must count as one to be checked again.
+  private readonly serversUnreadable = (error: unknown): void => {
+    console.warn('[mobile-relay] Could not read the servers holding relayed phones:', error)
+    for (const [environmentId, inContact] of this.inContact) {
+      if (inContact) {
+        this.inContact.delete(environmentId)
+      }
+    }
+  }
+
   // Whether the server may hold a phone no longer listed. Unknown servers hold one only if recorded.
   private async needsSync(environmentId: string): Promise<boolean> {
     const phones = this.listPhones(environmentId)
@@ -126,7 +151,12 @@ export class DelegatedPhoneGrantCache {
     const entry = this.entries.get(environmentId)
     // An older server answered nothing about phones; one upgraded in place is checked again.
     if (!entry || entry.result?.kind === 'update-needed') {
-      return await this.servers.has(environmentId)
+      try {
+        return await this.servers.has(environmentId)
+      } catch (error) {
+        this.serversUnreadable(error)
+        return false
+      }
     }
     const listed = new Set(phones.map((phone) => phone.phoneKey))
     return [...entry.sent].some((phoneKey) => !listed.has(phoneKey))
@@ -168,10 +198,7 @@ export class DelegatedPhoneGrantCache {
     const phones = this.listPhones(host.environmentId)
     if (!phones) {
       return Promise.reject(
-        new RemoteRuntimeClientError(
-          'remote_runtime_unavailable',
-          'This computer cannot read its paired phones right now.'
-        )
+        new UnreadableRelayedDevicesError(unreadableRelayedDevicesMessage('phone'))
       )
     }
     const { environmentId } = host
@@ -218,7 +245,9 @@ export class DelegatedPhoneGrantCache {
     return syncDelegatedPhoneGrants(this.hosts, host, phones, async () => {
       // Recorded durably first: a phone minted there must stay revocable after a restart.
       if (sent.size > 0) {
-        await this.servers.set(host.environmentId, true)
+        await this.servers.set(host.environmentId, true).catch(() => {
+          throw new UnreadableRelayedDevicesError(unreadableRelayedDevicesMessage('phone'))
+        })
       }
     })
   }

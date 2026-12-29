@@ -1,11 +1,13 @@
 import { useAppStore } from '@/store'
+import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { EditorExternalWatchBatchPathIndex } from '@/components/editor/external-changes/editor-external-watch-path-index'
 import {
   canAutoSaveOpenFile,
   isExternalReloadableEditorTab
-} from '@/components/editor/autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { forgetCombinedDiffViewBodiesForWorktree } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
+import { isActiveMoveSourcePath } from '@/lib/editor/file-operations/editor-path-move-inflight'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
 import {
@@ -16,7 +18,7 @@ import {
   getLocalWindowsWslAliasOption,
   getOpenFileRuntimeOwner,
   type EditorExternalWatchTarget
-} from './editor-external-watch-targets'
+} from '@/lib/editor/external-changes/watching/editor-external-watch-targets'
 import {
   scheduleDebouncedEditorExternalReload,
   scheduleEditorChangedOnDiskMark,
@@ -43,6 +45,9 @@ export function supersedeOverflowProbesForBatch(
     return
   }
   const touched = new Set(batchPaths.deletedOpenEditors.map(({ file }) => file.id))
+  for (const file of batchPaths.caseOnlyRenamedEditors) {
+    touched.add(file.id)
+  }
   for (const { file } of batchPaths.openEditorsBelowDeletedFolders) {
     touched.add(file.id)
   }
@@ -101,6 +106,28 @@ function notificationFor(target: OverflowTarget, file: OpenFile): EditorExternal
   }
 }
 
+const openFilesByWorktree = new WeakMap<readonly OpenFile[], Map<string, OpenFile[]>>()
+
+function openFilesForWorktree(
+  openFiles: readonly OpenFile[],
+  worktreeId: string
+): readonly OpenFile[] {
+  let byWorktree = openFilesByWorktree.get(openFiles)
+  if (!byWorktree) {
+    byWorktree = new Map()
+    for (const file of openFiles) {
+      const list = byWorktree.get(file.worktreeId)
+      if (list) {
+        list.push(file)
+      } else {
+        byWorktree.set(file.worktreeId, [file])
+      }
+    }
+    openFilesByWorktree.set(openFiles, byWorktree)
+  }
+  return byWorktree.get(worktreeId) ?? []
+}
+
 /** Overflow reloads clean workspace tabs; reconnect resync also probes deletions, while event-storm overflow avoids per-tab probe fan-out. */
 export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync: boolean): void {
   if (resync) {
@@ -109,9 +136,8 @@ export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync:
   }
   const state = useAppStore.getState()
   const probes: EditTabProbe[] = []
-  for (const file of state.openFiles) {
+  for (const file of openFilesForWorktree(state.openFiles, target.worktreeId)) {
     if (
-      file.worktreeId !== target.worktreeId ||
       getOpenFileRuntimeOwner(file) !== (target.runtimeEnvironmentId ?? null) ||
       !isExternalReloadableEditorTab(file)
     ) {
@@ -195,13 +221,13 @@ async function settleEditTabProbes(
   settle: (live: OpenFile, row: PathExistenceResult | undefined, probe: EditTabProbe) => void
 ): Promise<void> {
   const results = await probeEditTabs(target, probes)
-  const openFiles = useAppStore.getState().openFiles
+  const openFilesById = openFileIndex(useAppStore.getState().openFiles)
   probes.forEach((probe, index) => {
     if (probeGenerationByFileId.get(probe.fileId) !== probe.generation) {
       return
     }
     probeGenerationByFileId.delete(probe.fileId)
-    const live = openFiles.find((file) => file.id === probe.fileId)
+    const live = openFilesById.get(probe.fileId)
     if (live) {
       settle(live, results?.[index], probe)
     }
@@ -217,15 +243,40 @@ export function settleTabsBelowChangedFolder(
   target: EditorExternalWatchTarget,
   files: readonly OpenFile[]
 ): void {
+  // Why: without a per-path answer (older runtime, failed probe) the tab keeps what its own path's events said.
+  settleTabsFromDisk(target, files, (row) => (row && 'exists' in row ? row.exists : undefined))
+}
+
+/** A delete plus a create in another letter case is a rename only where the volume folds case, which the tab's own path answers. */
+export function settleCaseOnlyRenamedTabs(
+  target: EditorExternalWatchTarget,
+  files: readonly OpenFile[]
+): void {
+  // Why: Orca's own move rekeys the tab; its old spelling's answer says nothing about the moved tab.
+  const settled = files.filter(
+    (file) => !isActiveMoveSourcePath(target.worktreeId, target.runtimeEnvironmentId, file.filePath)
+  )
+  // Why: without a per-path answer the tab's own delete event stands, as for any other deleted file.
+  settleTabsFromDisk(target, settled, (row) => row !== undefined && 'exists' in row && row.exists)
+}
+
+function settleTabsFromDisk(
+  target: EditorExternalWatchTarget,
+  files: readonly OpenFile[],
+  existsOnDisk: (row: PathExistenceResult | undefined) => boolean | undefined
+): void {
+  if (files.length === 0) {
+    return
+  }
   const probes = files.map((file) => claimEditTabProbe(file, notificationFor(target, file)))
   void settleEditTabProbes(target, probes, (live, row, probe) => {
-    // Why: without a per-path answer (older runtime, failed probe) the tab keeps what its own path's events said.
-    if (!row || !('exists' in row)) {
+    const exists = existsOnDisk(row)
+    if (exists === undefined) {
       return
     }
     const state = useAppStore.getState()
     const isMarkedGone = live.externalMutation === 'deleted' || live.externalMutation === 'renamed'
-    if (!row.exists) {
+    if (!exists) {
       if (!isMarkedGone && live.mode === 'edit') {
         state.setExternalMutation(live.id, 'deleted')
       }

@@ -6,6 +6,8 @@ import {
   type NativeChatTurnDiff
 } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatTurnRows } from '../../conversation/slots/use-native-chat-turn-membership'
+import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import { useNativeChatFileOpen } from '../../links/actions/native-chat-link-click-context'
 
 const NO_TURN_DIFFS: ReadonlyMap<string, NativeChatTurnDiff> = new Map()
 
@@ -18,11 +20,27 @@ export function useNativeChatTurnDiffs(
   const messages = turns ? (turns.structureMessages ?? turns.messages) : null
   const turnKeys = turns?.turnKeys
   const partialTurnKey = turns?.partialTurnKey
+  const opener = useNativeChatFileOpen()
+  // Key a file by the path its row opens, so a relative and an absolute spelling share one row and one deleted state.
+  const fileKey = useMemo(() => {
+    if (!opener) {
+      return undefined
+    }
+    const resolved = new Map<string, string>()
+    return (path: string): string => {
+      let key = resolved.get(path)
+      if (key === undefined) {
+        key = opener.resolvePath(createNativeChatFileHref(path, 'literal')) ?? path
+        resolved.set(path, key)
+      }
+      return key
+    }
+  }, [opener])
   return useMemo(() => {
     if (!messages || !turnKeys) {
       return NO_TURN_DIFFS
     }
     const merged = nativeChatRowsInTranscriptOrder(messages, turnKeys, subagentRows)
-    return nativeChatTurnDiffs(merged.messages, merged.turnKeys, undefined, partialTurnKey)
-  }, [messages, partialTurnKey, subagentRows, turnKeys])
+    return nativeChatTurnDiffs(merged.messages, merged.turnKeys, undefined, partialTurnKey, fileKey)
+  }, [fileKey, messages, partialTurnKey, subagentRows, turnKeys])
 }

@@ -3,6 +3,7 @@
 import type { AppState } from '@/store/types'
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
+import { terminalLayoutsPatch } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
 
@@ -36,4 +37,26 @@ export function terminalLayoutsWithFramePaneTrees(
     }
   }
   return { layouts: next.finish(), waiting }
+}
+
+/** Compute the pane-tree patch for `keys` against `afterPatch` and return the remaining held workspaces. */
+export function framePaneTreesPatch(
+  afterPatch: Pick<AppState, 'terminalLayoutsByTabId'>,
+  cache: WorkspaceLayoutCache,
+  keys: Set<string>,
+  drawn: (key: string) => boolean
+): { patch: Partial<AppState>; waiting: Set<string> } {
+  if (keys.size === 0) {
+    return { patch: {}, waiting: keys }
+  }
+  const shownTrees = terminalLayoutsWithFramePaneTrees(
+    afterPatch.terminalLayoutsByTabId,
+    cache,
+    keys,
+    drawn
+  )
+  return {
+    patch: terminalLayoutsPatch(afterPatch, shownTrees.layouts),
+    waiting: shownTrees.waiting
+  }
 }

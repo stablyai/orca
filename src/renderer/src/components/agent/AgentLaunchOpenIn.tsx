@@ -16,7 +16,20 @@ export function offeredSurface(
   return surface && entry.surfaces.includes(surface) ? surface : entry.defaultSurface
 }
 
-/** Where the agent opens: a Chat / Terminal switch that takes the pane's setup and keeps the picker open. */
+/** Whether the agent cannot be picked yet, or here at all. */
+export function agentPickBlocked(entry: AgentPickerEntry, surface: AgentPickerSurface): boolean {
+  return (
+    !entry.surfaces.length ||
+    entry.defaultsPending === true ||
+    // A Codex chat launches with the level and speed saved on its host, which has yet to name them.
+    (entry.agent === 'codex' &&
+      surface === 'chat' &&
+      entry.structuredDefaultsPending === true &&
+      !entry.structuredDefaultsUnread)
+  )
+}
+
+/** Where the agent opens: a Chat / Terminal switch that takes the pane's setup and closes the picker. */
 export function AgentLaunchOpenIn({
   entry,
   surface,
@@ -58,9 +71,10 @@ export function AgentLaunchOpenIn({
           value={entry.surfaces.includes(surface) ? surface : ''}
           disabled={disabled}
           onValueChange={(next) => {
-            // Radix reports a press on the shown surface as empty; nothing changes then.
-            if (next === 'chat' || next === 'terminal') {
-              onChoose(next)
+            // Re-clicking the active surface passes empty string; still confirm and close with it.
+            const chosen = next === 'chat' || next === 'terminal' ? next : surface
+            if (entry.surfaces.includes(chosen)) {
+              onChoose(chosen)
             }
           }}
         >

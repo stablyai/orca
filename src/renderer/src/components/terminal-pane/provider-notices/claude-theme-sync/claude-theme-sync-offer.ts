@@ -1,16 +1,25 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { useUnifiedIntroShowing } from '@/components/sidebar/unified-intro/launcher-intro'
 import type { AppState } from '@/store/types'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
+import {
+  selectOnboardingSettled,
+  selectProactiveSurfaceBusy
+} from '@/store/onboarding/onboarding-settled-gate'
 import { whenAgentTerminalAppears } from '../agent-presence/agent-terminal-presence'
 
 const OFFER_TOAST_ID = 'claude-theme-sync-offer'
 
-function isOfferDue(state: AppState): boolean {
-  return state.settings?.claudeCodeThemeSyncOffer === 'pending'
+// Why wait for settled and idle: new users should meet this after onboarding, not stacked on a tour.
+function isOfferDue(
+  state: Pick<AppState, 'settings' | 'persistedUIReady' | 'onboardingSettled'>
+): boolean {
+  return state.settings?.claudeCodeThemeSyncOffer === 'pending' && selectOnboardingSettled(state)
 }
 
 function showClaudeThemeSyncOffer(): void {
@@ -29,31 +38,19 @@ function showClaudeThemeSyncOffer(): void {
     action: {
       label: translate('terminal.claudeThemeSyncOffer.accept', 'Match theme'),
       onClick: () => {
-        // Why confirm only after the write: a failed save must not claim the sync is on.
-        updateSettingsOrThrow({ claudeCodeThemeSync: true }).then(
-          () =>
-            toast.success(
-              translate('terminal.claudeThemeSyncOffer.accepted', 'Claude Code theme sync is on'),
-              {
-                description: translate(
-                  'terminal.claudeThemeSyncOffer.acceptedDescription',
-                  'New Claude Code sessions on this computer use your Orca theme.'
-                )
-              }
+        updateSettingsOrThrow({ claudeCodeThemeSync: true }).catch(() =>
+          toast.error(
+            translate(
+              'terminal.claudeThemeSyncOffer.failed',
+              'Could not turn on Claude Code theme sync'
             ),
-          () =>
-            toast.error(
-              translate(
-                'terminal.claudeThemeSyncOffer.failed',
-                'Could not turn on Claude Code theme sync'
-              ),
-              {
-                description: translate(
-                  'terminal.claudeThemeSyncOffer.failedDescription',
-                  'Turn it on in Settings.'
-                )
-              }
-            )
+            {
+              description: translate(
+                'terminal.claudeThemeSyncOffer.failedDescription',
+                'Turn it on in Settings.'
+              )
+            }
+          )
         )
       }
     },
@@ -64,15 +61,38 @@ function showClaudeThemeSyncOffer(): void {
   })
 }
 
-/** Offers theme sync once, when Claude Code first runs in an Orca terminal. */
+/** Offers theme sync once, when Claude Code runs in an Orca terminal after onboarding settles. */
 export function useClaudeThemeSyncOffer(): void {
-  const due = useAppStore(isOfferDue)
+  const due = useAppStoreFields(['settings', 'persistedUIReady', 'onboardingSettled'], isOfferDue)
+  // Its toast would cover the launcher's own introduction.
+  const introShowing = useUnifiedIntroShowing()
+  const [deferred, setDeferred] = useState(false)
+  const blocked = useAppStoreFieldsWhen(
+    deferred,
+    ['activeContextualTourId', 'activeModal', 'contextualToursOnboardingVisible'],
+    selectProactiveSurfaceBusy,
+    false
+  )
+  const triggeredRef = useRef(false)
 
   useEffect(() => {
     // Why: a paired web client's Claude runs on the host, whose settings this window does not own.
-    if (!due || isPairedWebClientWindow()) {
+    if (!due || introShowing || blocked || triggeredRef.current || isPairedWebClientWindow()) {
       return
     }
-    return whenAgentTerminalAppears('claude', showClaudeThemeSyncOffer)
-  }, [due])
+    if (deferred) {
+      setDeferred(false)
+    }
+    return whenAgentTerminalAppears('claude', () => {
+      if (triggeredRef.current) {
+        return
+      }
+      if (selectProactiveSurfaceBusy(useAppStore.getState())) {
+        setDeferred(true)
+        return
+      }
+      triggeredRef.current = true
+      showClaudeThemeSyncOffer()
+    })
+  }, [due, introShowing, blocked, deferred])
 }

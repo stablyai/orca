@@ -3,12 +3,15 @@ import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
 import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../../shared/quick-open/quick-open-path-search'
+import {
   buildSourceControlTree,
   compactSourceControlTree,
   flattenSourceControlTree
 } from '../../../../../../shared/source-control/listing/source-control-tree'
 import {
-  getCombinedDiffFileTreeSectionKey,
   isGitStatusEntry,
   type CombinedDiffBranchTreeArea,
   type CombinedDiffFileTreeEntry,
@@ -16,9 +19,9 @@ import {
 } from '../resolve-changes/combined-diff-section-identity'
 
 export const NO_EXTENSION_KEY = '(no extension)'
-export const COMBINED_DIFF_FILE_TREE_QUERY_MAX_BYTES = 2 * 1024
+const COMBINED_DIFF_FILE_TREE_QUERY_MAX_BYTES = 2 * 1024
 
-export function isCombinedDiffFileTreeQueryTooLarge(
+function isCombinedDiffFileTreeQueryTooLarge(
   query: string,
   maxBytes = COMBINED_DIFF_FILE_TREE_QUERY_MAX_BYTES
 ): boolean {
@@ -58,46 +61,16 @@ export function getCombinedDiffFileTreeEntriesMatchingStaticFilters({
   if (isCombinedDiffFileTreeQueryTooLarge(query)) {
     return []
   }
-  const normalizedQuery = query.trim().toLowerCase()
-  if (normalizedQuery.length === 0 && excludedExtensions.size === 0) {
+  const composedQuery = toComposedSearchQuery(query.trim())
+  const hasQuery = composedQuery.lower.length > 0
+  if (!hasQuery && excludedExtensions.size === 0) {
     return entries
   }
   return entries.filter((entry) => {
     if (excludedExtensions.size > 0 && excludedExtensions.has(getEntryExtension(entry))) {
       return false
     }
-    return normalizedQuery.length === 0 || getEntrySearchText(entry).includes(normalizedQuery)
-  })
-}
-
-export function getFilteredCombinedDiffFileTreeEntries({
-  entries,
-  mode,
-  query,
-  excludedExtensions,
-  includeViewed,
-  viewedSectionKeys
-}: {
-  entries: readonly CombinedDiffFileTreeEntry[]
-  mode: CombinedDiffFileTreeMode
-  query: string
-  excludedExtensions: ReadonlySet<string>
-  includeViewed: boolean
-  viewedSectionKeys: ReadonlySet<string>
-}): CombinedDiffFileTreeEntry[] {
-  const staticFilteredEntries = getCombinedDiffFileTreeEntriesMatchingStaticFilters({
-    entries,
-    query,
-    excludedExtensions
-  })
-  if (includeViewed) {
-    return [...staticFilteredEntries]
-  }
-  return staticFilteredEntries.filter((entry) => {
-    if (!includeViewed && viewedSectionKeys.has(getCombinedDiffFileTreeSectionKey(mode, entry))) {
-      return false
-    }
-    return true
+    return !hasQuery || includesComposedSearchText(getEntrySearchText(entry), composedQuery)
   })
 }
 

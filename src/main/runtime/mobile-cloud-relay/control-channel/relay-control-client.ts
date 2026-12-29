@@ -1,8 +1,8 @@
 import type { RelayControlClientOptions } from './relay-control-client-options'
 import { randomUUID } from 'node:crypto'
 import WebSocket, { type RawData } from 'ws'
-import { MOBILE_RELAY_CLOSE_CODE } from '../../../../shared/remote-runtime/relay/mobile-relay-close-codes'
-import type { RelayHostCloseReason } from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
+import { MOBILE_RELAY_CLOSE_CODE } from '#shared/remote-runtime/relay/mobile-relay-close-codes'
+import type { RelayHostCloseReason } from '#shared/remote-runtime/relay/relay-host-close-reason'
 import {
   RelayConnectionOpenMessageSchema,
   RelayControlErrorMessageSchema,
@@ -27,6 +27,16 @@ type RelayControlState = 'idle' | 'opening' | 'proving' | 'active' | 'draining' 
 
 const RELAY_CONTROL_CONNECT_DEADLINE_MS = 15_000
 
+/** The relay closed the control before it became active. */
+export class RelayControlClosedError extends Error {
+  constructor(
+    readonly closeCode: number,
+    message: string
+  ) {
+    super(message)
+  }
+}
+
 export class RelayControlClient {
   private readonly relayOrigin: string
   private readonly controlUrl: string
@@ -40,6 +50,8 @@ export class RelayControlClient {
   private connectReject: ((error: Error) => void) | null = null
   private connectTimer: ReturnType<typeof setTimeout> | null = null
   private controlErrorCode: string | null = null
+  // How far a failed connect got; phones see every one of these only as 4404.
+  private handshakePhase: 'opening' | 'awaiting-challenge' | 'awaiting-ack' = 'opening'
 
   constructor(private readonly options: RelayControlClientOptions) {
     const endpoint = controlWebSocketUrl(options.cellUrl)
@@ -79,6 +91,7 @@ export class RelayControlClient {
     })
     socket.once('error', (error) => {
       if (this.state === 'opening' || this.state === 'proving') {
+        this.logConnectFailure('error')
         this.connectReject?.(error)
         this.clearConnectPromise()
       }
@@ -176,6 +189,7 @@ export class RelayControlClient {
       return
     }
     this.state = 'proving'
+    this.handshakePhase = 'awaiting-challenge'
     this.socket.send(
       encodeRelayHostHello({
         ...this.options,
@@ -253,6 +267,7 @@ export class RelayControlClient {
           proofB64: proof.proofB64
         })
       )
+      this.handshakePhase = 'awaiting-ack'
       return
     }
     const ack = RelayHostHelloAckMessageSchema.safeParse(message)
@@ -288,8 +303,10 @@ export class RelayControlClient {
     this.state = 'closed'
     this.liveness.stop()
     if (wasConnecting) {
+      this.logConnectFailure(`closed_${code}`)
       this.connectReject?.(
-        new Error(
+        new RelayControlClosedError(
+          code,
           this.controlErrorCode
             ? `relay_control_error_${this.controlErrorCode}`
             : `relay_control_closed_${code}`
@@ -305,9 +322,16 @@ export class RelayControlClient {
     if (this.state !== 'opening' && this.state !== 'proving') {
       return
     }
+    this.logConnectFailure('timeout')
     this.connectReject?.(new Error('relay_control_connect_timeout'))
     this.clearConnectPromise()
     this.socket?.terminate()
+  }
+
+  private logConnectFailure(cause: string): void {
+    if (this.connectReject) {
+      console.warn(`[relay] control connect failed phase=${this.handshakePhase} cause=${cause}`)
+    }
   }
 
   private clearConnectPromise(): void {

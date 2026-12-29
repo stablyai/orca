@@ -51,6 +51,13 @@ export function getRevealTargetBounds(
   ) {
     return bounds
   }
+  // A folder split into threads has no card of its own; its current thread stands for it.
+  const thread =
+    element.querySelector('[data-shared-home-thread][data-worktree-card-active]') ??
+    element.querySelector('[data-shared-home-thread][data-option-press-target]')
+  if (thread) {
+    return getElementScrollBounds(container, thread)
+  }
   const first = element.firstElementChild
   const scope = first?.hasAttribute('data-worktree-context-menu-scope')
     ? first

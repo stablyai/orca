@@ -8,7 +8,8 @@ import type {
   ComputerListWindowsResult,
   ComputerProviderCapabilities,
   ComputerSnapshotResult
-} from '../../../shared/computer/computer-use-runtime-types'
+} from '#shared/computer/computer-use-runtime-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   actionCapabilityKey,
   bridgeTool,
@@ -28,11 +29,8 @@ import {
   screenshotRequestParams,
   stringParam
 } from './desktop-script-provider-params'
-import {
-  desktopScriptPlatform,
-  resolveDesktopScriptProviderPath,
-  type DesktopScriptPlatform
-} from './desktop-script-provider-paths'
+import { desktopScriptPlatform, type DesktopScriptPlatform } from './desktop-script-provider-layout'
+import { resolveDesktopScriptProviderPath } from './desktop-script-provider-paths'
 import type {
   BridgeRequest,
   BridgeResponse,
@@ -157,6 +155,7 @@ export class DesktopScriptProviderClient {
     const response = await this.callBridge({
       tool: bridgeTool(method),
       app,
+      shownPid: current?.app.pid,
       element,
       fromElement,
       toElement,
@@ -245,7 +244,7 @@ export class DesktopScriptProviderClient {
       } catch (error) {
         throw new RuntimeClientError(
           'accessibility_error',
-          `desktop provider returned invalid JSON: ${error instanceof Error ? error.message : String(error)}`
+          `desktop provider returned invalid JSON: ${errorMessage(error)}`
         )
       }
       return checkedBridgeResponse(response, stderr)

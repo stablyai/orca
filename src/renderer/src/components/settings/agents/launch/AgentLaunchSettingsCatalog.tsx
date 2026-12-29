@@ -8,7 +8,8 @@ import {
   savedChatPermissionMode
 } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { useChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
+import { useAppStore } from '@/store/index'
 import { recomputeOn } from '@/lib/recompute-on'
 import type {
   AgentLaunchSettings,
@@ -71,6 +72,7 @@ import {
 } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
+import { ResetUndoSessionContext, useResetUndoSession } from '@/lib/notifications/reset-undo'
 import { chatProgramInstalled } from '../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 
 export type AgentPermissionsRenderer = (props: AgentPermissionsSettingProps) => React.ReactNode
@@ -105,12 +107,21 @@ export function AgentLaunchSettingsCatalog({
   }
 }): React.JSX.Element {
   const t = useTranslate()
+  // Changing a command can move its row between the installed and undetected lists.
+  const resetUndoSession = useResetUndoSession()
   const {
     detectedIds: detected,
     detectionFailed,
     isRefreshing,
     refresh
   } = useDetectedAgents(detectionTarget, 'all')
+  const localWorktreeId = detectionTarget.kind === 'local' ? detectionTarget.worktreeId : undefined
+  const isLocalTarget = detectionTarget.kind === 'local'
+  useEffect(() => {
+    if (isLocalTarget) {
+      void useAppStore.getState().refreshDetectedAgentsIfStale(localWorktreeId, true)
+    }
+  }, [isLocalTarget, localWorktreeId])
   const detectedIds = useMemo(() => (detected ? new Set(detected) : null), [detected])
   const hostAgentsVersion = useHostStructuredAgentsVersion()
   const installedHere = useAppStateValue(readNativeDetectedAgents)
@@ -267,10 +278,9 @@ export function AgentLaunchSettingsCatalog({
         : undefined,
     onSetEnabled: (enabled) => save({ type: 'availability', agent: agent.id, enabled }),
     onSaveOverride: async (value) => {
-      const changed = value !== (settings.agentCmdOverrides[agent.id] ?? '')
       await mutate({ type: 'command', agent: agent.id, value })
       // Detection probes the override; local inventories reset on the settings change, a host's need a refresh.
-      if (changed && !local) {
+      if (!local) {
         void refresh()
       }
     },
@@ -323,7 +333,7 @@ export function AgentLaunchSettingsCatalog({
     }
   }
   return (
-    <>
+    <ResetUndoSessionContext value={resetUndoSession}>
       <AgentLaunchDefaultsGroup
         defaultAgent={
           <DefaultAgentSetting
@@ -380,6 +390,6 @@ export function AgentLaunchSettingsCatalog({
         }}
         getRowProps={rowProps}
       />
-    </>
+    </ResetUndoSessionContext>
   )
 }

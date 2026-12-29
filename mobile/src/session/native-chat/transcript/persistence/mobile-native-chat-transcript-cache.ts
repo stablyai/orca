@@ -38,14 +38,7 @@ export function heldMobileNativeChatTranscript(
     return cached
   }
   const stored = peekStoredChatTranscript(identity)
-  return stored?.kind === 'terminal'
-    ? {
-        messages: stored.messages,
-        hasMore: stored.hasMore,
-        beforeOffset: stored.beforeOffset,
-        savedAt: stored.savedAt
-      }
-    : undefined
+  return stored?.kind === 'terminal' ? stored : undefined
 }
 
 /** Older hosts send rows with no file offset; those get a normal snapshot. */
