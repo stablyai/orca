@@ -381,7 +381,7 @@ function startTurn(frame) {
         result: replyText
       })
     },
-    slow ? SLOW_TURN_MS : TURN_MS
+    prompt.includes('slowest') ? 30 * SLOW_TURN_MS : slow ? SLOW_TURN_MS : TURN_MS
   )
 }
 
