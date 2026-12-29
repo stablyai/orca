@@ -26,6 +26,7 @@ import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-
 import { truncateToolDetail } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
 import { nativeChatLoneRunCommand } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-sentence'
 import { nativeChatToolLineLabel } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-label'
+import { openStatelessCalls } from '#shared/native-chat/tools/native-chat-tool-pairs'
 import { nativeChatToolRunHeader } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-header'
 import { nativeChatAskRunSubject } from '../../../../../../shared/native-chat/input/questions/native-chat-ask-row'
 import { NativeChatAwaitingInputRow } from '../../prompts/NativeChatAwaitingInputRow'
@@ -136,10 +137,16 @@ export function NativeChatToolRun({
     if (open || !pending || fullHeader.callCount < 2 || !fullHeader.work.includes(pending)) {
       return fullHeader
     }
-    return nativeChatToolRunHeader(
-      blocks.filter((block) => block !== pending),
-      { activeTurnIsWorking, trailing }
-    )
+    // Hiding the newest call must never make an overlapping run look finished.
+    const previous = blocks.filter((block) => block !== pending)
+    if (
+      previous.some((block) => isToolCallBlock(block) && block.state === 'running') ||
+      (previous.some((block) => isToolCallBlock(block) && block.state === undefined) &&
+        openStatelessCalls(previous).length > 0)
+    ) {
+      return fullHeader
+    }
+    return nativeChatToolRunHeader(previous, { activeTurnIsWorking, trailing })
   }, [open, pending, fullHeader, blocks, activeTurnIsWorking, trailing])
   const {
     asks,
