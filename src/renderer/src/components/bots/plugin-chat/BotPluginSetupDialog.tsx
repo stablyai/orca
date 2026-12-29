@@ -1,5 +1,5 @@
 // @protected-copy: drawn inside the security-surface setup dialog
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -60,6 +60,7 @@ export function BotPluginSetupDialog(p: {
   const host =
     useBotComputerLabel(bot.hostId) ?? t('bots.telegram.card.thisComputer', 'this computer')
   const closed = useRef(false)
+  const began = useRef(false)
   useEffect(() => {
     closed.current = false
     return () => void (closed.current = true)
@@ -110,6 +111,20 @@ export function BotPluginSetupDialog(p: {
       setClaim(value)
     }
   }
+  // With nothing to type there is nothing to wait for, as when Orca's own setups show a code.
+  const canStart =
+    !claim && view.status === 'ready' && app.fields.length === 0 && (!unreadable || replacing)
+  const start = useEffectEvent(() => {
+    if (!began.current) {
+      began.current = true
+      void connect({})
+    }
+  })
+  useEffect(() => {
+    if (canStart) {
+      start()
+    }
+  }, [canStart])
   const answer = usePluginSignIn(calls, bot.id, signIn?.signIn ?? null, (news) => void take(news))
 
   const live =
