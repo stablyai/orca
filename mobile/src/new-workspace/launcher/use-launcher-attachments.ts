@@ -2,15 +2,18 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as z from 'zod'
 import { formatNativeChatFileReference } from '../../../../src/shared/native-chat/input/composer/agent-image-paste'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../src/shared/clipboard/clipboard-image'
 import { saveMobileClipboardImageAsTempFile } from '../../files/attachments/mobile-clipboard-image'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
 import {
   MobileFileTooLargeError,
-  MOBILE_PICKED_FILE_MAX_BYTES,
   ImageLibraryPermissionError,
-  type MobileImageSource
+  type MobileImageSource,
+  type PickedMobileFile,
+  type PickedMobileImage
 } from '../../platform/media-picking/media-picker-contract'
+import { encodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import { mobileNativeChatAttachActions } from '../../session/native-chat/composer/attachments/mobile-native-chat-attach-actions'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { launcherBotClient, type LauncherBot } from './use-launcher-bots'
@@ -19,6 +22,26 @@ import type { useLauncherDraft } from './use-launcher-draft'
 const filesSchema = z.array(
   z.object({ name: z.string(), path: z.string().min(1), target: z.string() })
 )
+
+// The host's temp-file save takes one base64 payload, so a picked file is held whole up to its limit.
+async function pickedBase64(file: PickedMobileFile | PickedMobileImage): Promise<string> {
+  if ('base64' in file) {
+    return file.base64
+  }
+  if (file.byteLength > CLIPBOARD_IMAGE_MAX_SOURCE_BYTES) {
+    throw new MobileFileTooLargeError(file.name, CLIPBOARD_IMAGE_MAX_SOURCE_BYTES)
+  }
+  const whole = new Uint8Array(file.byteLength)
+  let offset = 0
+  for await (const chunk of file.readBytes()) {
+    if (offset + chunk.byteLength > whole.byteLength) {
+      throw new MobileFileTooLargeError(file.name, CLIPBOARD_IMAGE_MAX_SOURCE_BYTES)
+    }
+    whole.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return encodeBase64Bytes(whole.subarray(0, offset))
+}
 
 function readFiles(saved: string) {
   try {
@@ -86,7 +109,7 @@ export function useLauncherAttachments(args: {
           fileName ??
           t('chat.composerAttachments.imageNumber', 'Image #{{number}}', { number: imageNumber++ })
         setPending(t('chat.composerAttachments.uploadingFile', 'Uploading {{name}}', { name }))
-        const path = await saveMobileClipboardImageAsTempFile(client, file.base64, {
+        const path = await saveMobileClipboardImageAsTempFile(client, await pickedBase64(file), {
           connectionId,
           fileName
         })
@@ -100,11 +123,11 @@ export function useLauncherAttachments(args: {
       }
     } catch (error) {
       setError(
-        error instanceof MobileFileTooLargeError
+        error instanceof MobileFileTooLargeError && error.maxBytes !== null
           ? t(
               'files.fileExplorerUpload.tooLarge',
               "Files over {{max}} MB can't be uploaded from the phone yet.",
-              { max: Math.floor(MOBILE_PICKED_FILE_MAX_BYTES / (1024 * 1024)) }
+              { max: Math.floor(error.maxBytes / (1024 * 1024)) }
             )
           : error instanceof ImageLibraryPermissionError
             ? t('session.useImageAttachment.permissionDenied', 'Photo permission denied')

@@ -78,7 +78,7 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
       }
       if ('terminal' in params) {
         // A terminal-backed chat's file lands in the same store; the agent reads it by path.
-        const ptyId = ctx.runtime.resolveLeafForHandle(params.terminal)?.ptyId
+        const ptyId = ctx.runtime.parts.records.resolveLeafForHandle(params.terminal)?.ptyId
         if (!ptyId) {
           throw new Error('This terminal is not on this host')
         }
