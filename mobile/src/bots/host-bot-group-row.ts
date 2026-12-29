@@ -101,6 +101,7 @@ export function hostBotGroupRow(input: {
       ...(input.offline ? { dimmed: true as const } : {}),
       botGroupFacts: {
         group,
+        hostKey: input.hostKey,
         members: mobileBotGroupFaces(group, input.bots, input.hostKey),
         dot: input.offline
           ? null

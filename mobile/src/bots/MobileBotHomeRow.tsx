@@ -244,7 +244,13 @@ export function MobileBotGroupRow({
           surface={colors.bgBase}
         >
           {(size) => (
-            <MobileBotFaceStack faces={facts.members} slot={size} ringColor={colors.bgBase} />
+            <MobileBotFaceStack
+              group={facts.group}
+              hostKey={facts.hostKey}
+              faces={facts.members}
+              slot={size}
+              ringColor={colors.bgBase}
+            />
           )}
         </BotFace>
       }

@@ -1,5 +1,6 @@
 import { missingText } from './bot-group-pick-copy'
 import { botErrorText } from '../core/bot-presentation'
+import { botFailure, botFailureText } from '#shared/bots/core/bot-failure-copy'
 import { translate } from '@/i18n/i18n'
 import { botRefKey } from '@/lib/bot-hosts'
 import { callBotGroupRpc, createBotGroup } from '@/lib/bot-group-rpc'
@@ -40,6 +41,7 @@ import {
   filterByName
 } from './BotPickList'
 import { BotGroupFaceCluster } from './BotGroupFaceCluster'
+import { BotGroupPictureEditor, useGroupPicture } from './BotGroupPictureEditor'
 import {
   blocksPick,
   groupMemberKeys,
@@ -56,6 +58,29 @@ import {
 } from '../../../../../shared/bots/groups/bot-group-pick'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+
+function useGroupRosterDraft(group: BotGroup | undefined) {
+  const saved = useMemo(
+    () => ({ name: group?.name ?? '', botIds: group ? groupMemberKeys(group) : [] }),
+    [group]
+  )
+  const [baseline, setBaseline] = useState(saved)
+  const [name, setName] = useState(baseline.name)
+  // In pick order, by host-qualified key: the picture and the suggested name follow it.
+  const [selected, setSelected] = useState(baseline.botIds)
+  const order = botGroupPickOrder(baseline.botIds, selected)
+  const sameRoster = group !== undefined && botGroupUnchanged(baseline, name, order)
+  const changedElsewhere =
+    baseline !== saved && !botGroupUnchanged(baseline, saved.name, saved.botIds)
+  // A picture-only edit follows roster changes from another window without writing them back.
+  if (changedElsewhere && sameRoster) {
+    setBaseline(saved)
+    setName(saved.name)
+    setSelected(saved.botIds)
+  }
+  const conflict = changedElsewhere && !sameRoster
+  return { name, setName, selected, setSelected, order, sameRoster, conflict }
+}
 
 export function BotGroupMembersDialog({
   dismissRef,
@@ -85,17 +110,16 @@ export function BotGroupMembersDialog({
     () => !isPairedWebClientWindow() && new Set(allBots.map((bot) => bot.hostId)).size > 1,
     [allBots]
   )
-  const savedKeys = useMemo(() => (group ? groupMemberKeys(group) : []), [group])
   const nameRef = useBotDialogNameRef(Boolean(dismissRef))
-  const [name, setName] = useState(group?.name ?? '')
-  // In pick order, by host-qualified key: the picture and the suggested name follow it.
-  const [selected, setSelected] = useState<string[]>(savedKeys)
+  const { name, setName, selected, setSelected, order, sameRoster, conflict } =
+    useGroupRosterDraft(group)
   const filterRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [filterUsed, setFilterUsed] = useState(false)
   const [popped, setPopped] = useState<string | null>(null)
   const purposes = useBotPurposes()
   const [saving, setSaving] = useState(false)
+  const picture = useGroupPicture(group, saving)
   const [error, setError] = useState<string | null>(null)
   const deleteGroup = useBotGroupDelete()
   const defaultKey =
@@ -104,7 +128,6 @@ export function BotGroupMembersDialog({
       : null
   const removedDefault = defaultKey !== null && !selected.includes(defaultKey)
   const defaultName = allBots.find((bot) => botRefKey(bot) === defaultKey)?.name
-  const order = botGroupPickOrder(savedKeys, selected)
   const picked = order.flatMap((key) => allBots.find((bot) => botRefKey(bot) === key) ?? [])
   const pickHosts = new Set(picked.map((bot) => bot.hostId))
   // Bots on several computers make a room here, which needs one of this computer's own.
@@ -117,9 +140,7 @@ export function BotGroupMembersDialog({
       ? t('bots.groups.needsLocalBot', 'This group needs at least one bot on this computer.')
       : t('bots.groups.pickLocalBot', 'Pick a bot on this computer')
     : missingText(botGroupMissing(order.length, name, group !== undefined))
-  // Editing saves only a real change: a new name, or other members or order.
-  const unchanged =
-    group !== undefined && botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)
+  const saveBlocked = conflict || picture.reading || (sameRoster && !picture.changed)
   const shownBots = filterByName(allBots, query, (bot) => bot.name)
   // Keep the controls from moving mid-click after the user has interacted with search.
   const showFilter = allBots.length > FILTER_FROM || query !== '' || (!group && filterUsed)
@@ -174,7 +195,7 @@ export function BotGroupMembersDialog({
     )
   }
   const save = async () => {
-    if (saving || missing || unchanged) {
+    if (saving || missing || saveBlocked) {
       return
     }
     setSaving(true)
@@ -198,7 +219,8 @@ export function BotGroupMembersDialog({
             await callBotGroupRpc(host, 'bots.groups.update', {
               groupId: group.id,
               revision: group.revision,
-              ...roster
+              ...(!sameRoster && roster),
+              ...(await picture.fields(sameRoster ? {} : roster))
             })
           ).group
         : await createBotGroup(host, roster)
@@ -221,7 +243,7 @@ export function BotGroupMembersDialog({
       <Button
         size="sm"
         onClick={() => void save()}
-        disabled={saving || missing !== null || unchanged}
+        disabled={saving || missing !== null || saveBlocked}
       >
         {saving
           ? t('bots.groups.saving', 'Saving…')
@@ -252,9 +274,7 @@ export function BotGroupMembersDialog({
         ) : null}
       </DialogHeader>
       {group ? (
-        <div className="flex h-32 items-center justify-center">
-          <BotGroupFaceCluster members={picked} />
-        </div>
+        <BotGroupPictureEditor group={group} picture={picture} members={picked} saving={saving} />
       ) : null}
       <div className={group ? undefined : '-mb-2.5 shrink-0'}>
         <div className={group ? undefined : 'flex items-center gap-2'}>
@@ -357,9 +377,9 @@ export function BotGroupMembersDialog({
           )}
         </p>
       ) : null}
-      {error ? (
+      {conflict || error ? (
         <p role="alert" className="text-sm text-destructive">
-          {error}
+          {conflict ? botFailureText(botFailure('groupChanged'), t) : error}
         </p>
       ) : null}
       <DialogFooter

@@ -5,8 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { startBotGroupThread } from '@/lib/bot-group-catalog'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
-import { botGroupTabFaces } from '../../../../../shared/bots/groups/bot-group-face-layout'
-import { BotGroupFaces } from './BotGroupFaces'
+import { BotGroupTabIcon } from './BotGroupTabIcon'
 import { botErrorMessage } from '../core/bot-presentation'
 
 /** The + menu's first item in a group's home: a new thread. */
@@ -25,10 +24,7 @@ export function BotGroupNewThreadMenuItems({ group }: { group: BotGroup }): Reac
         )
       }
     >
-      <BotGroupFaces
-        faces={botGroupTabFaces(members, (bot) => bot.id)}
-        className={members.length > 1 ? 'h-3 w-5' : 'size-3'}
-      />
+      <BotGroupTabIcon group={group} members={members} />
       <span className="min-w-0 flex-1 truncate">
         {t('bots.groups.newThread', 'New thread in {{name}}', { name: group.name })}
       </span>

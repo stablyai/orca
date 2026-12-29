@@ -335,7 +335,7 @@ function TabBarItemRow({
             effectiveItem.data.customLabel ?? effectiveItem.data.label
           ).catch((error: unknown) => toast.error(botGroupRenameErrorMessage(error)))
         }}
-        identityIcon={<BotGroupTabIcon members={room.members} />}
+        identityIcon={<BotGroupTabIcon group={room.group} members={room.members} />}
         identityDetail={
           room.members.length > 0 ? room.members.map((member) => member.name).join(', ') : undefined
         }

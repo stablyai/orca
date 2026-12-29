@@ -2,7 +2,15 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { createKeyedUpdateListeners } from '../../host-screen/identity/updates/keyed-update-listeners'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botAvatarRead, type ListedBot } from '../core/host-bots-operations'
+import { botAvatarRead, groupAvatarRead, type ListedBot } from '../core/host-bots-operations'
+
+const GROUP_PICTURE_RETRY_MS = 10_000
+type Upload = { uri: string | null; asked: Set<string>; latestBotVersion?: string }
+type GroupPicture = { groupId: string; avatar: string; retryAt?: number }
+
+// Groups can be drawn even on a host with no bots. Mounted waits outlive a dropped client.
+const groupClients = new Map<string, RpcClient>()
+const waitingGroups = new Map<string, Map<string, GroupPicture>>()
 
 // Pictures no screen draws, kept so a screen drawn again needn't read them over the link; least recently
 // drawn go first past this many base64 characters (bytes, as Hermes stores them).
@@ -18,7 +26,7 @@ const listedBy = new Map<string, RpcClient>()
 const waiting = new Map<string, string>()
 // Each bot's last picture and the upload versions already asked for; the host answers a bot's current
 // picture whichever version asks, so an older version drawn in a room shows it too. Least recently drawn first.
-const uploads = new Map<string, { uri: string | null; asked: Set<string> }>()
+const uploads = new Map<string, Upload>()
 // How many mounted avatars draw each bot: a drawn picture is never dropped.
 const drawn = new Map<string, number>()
 const listeners = createKeyedUpdateListeners()
@@ -29,8 +37,30 @@ function uploadId(hostKey: string, botId: string): string {
   return `${hostKey}\0${botId}`
 }
 
-/** Whether a picture under `hostKey` is still to be read, once that host's bots are listed again. */
+function waitForGroup(key: string, id: string, picture: GroupPicture): void {
+  const pending = waitingGroups.get(key) ?? new Map<string, GroupPicture>()
+  pending.set(id, picture)
+  waitingGroups.set(key, pending)
+}
+
+function clearGroupWait(key: string, id: string): void {
+  const pending = waitingGroups.get(key)
+  if (pending?.delete(id) && !pending.size) {
+    waitingGroups.delete(key)
+  }
+}
+
+function readyToRead(retryAt: number | undefined): boolean {
+  return retryAt === undefined || Date.now() >= retryAt
+}
+
+/** Whether listing this host's bots now would let a queued picture be read. */
 export function hasWaitingBotAvatar(hostKey: string): boolean {
+  for (const picture of waitingGroups.get(hostKey)?.values() ?? []) {
+    if (readyToRead(picture.retryAt)) {
+      return true
+    }
+  }
   const prefix = uploadId(hostKey, '')
   for (const id of waiting.keys()) {
     if (id.startsWith(prefix)) {
@@ -66,6 +96,10 @@ export function noteListedBots(
       readUpload(id, botId, avatar)
     }
   }
+  groupClients.set(key, client)
+  for (const [id, { groupId, avatar }] of waitingGroups.get(key) ?? []) {
+    readGroupUpload(id, groupId, avatar, key)
+  }
 }
 
 /** Lets go of a removed paired host's clients, for its own bots and its servers'. Their pictures stay
@@ -77,6 +111,11 @@ export function forgetBotAvatarClients(pairedHostId: string): void {
         listedBy.delete(id)
       }
       listedIdsByKey.delete(key)
+    }
+  }
+  for (const key of groupClients.keys()) {
+    if (key === pairedHostId || key.startsWith(`${pairedHostId}\n`)) {
+      groupClients.delete(key)
     }
   }
 }
@@ -107,7 +146,7 @@ function dropUndrawnPastBudget(): void {
   }
 }
 
-function draw(id: string): () => void {
+function draw(id: string, groupKey?: string | null): () => void {
   drawn.set(id, (drawn.get(id) ?? 0) + 1)
   return () => {
     const count = (drawn.get(id) ?? 1) - 1
@@ -116,6 +155,9 @@ function draw(id: string): () => void {
       return
     }
     drawn.delete(id)
+    if (groupKey) {
+      clearGroupWait(groupKey, id)
+    }
     const upload = uploads.get(id)
     if (upload) {
       // Now the most recently drawn.
@@ -127,8 +169,7 @@ function draw(id: string): () => void {
 }
 
 function readUpload(id: string, botId: string, avatar: string): void {
-  const upload = uploads.get(id) ?? { uri: null, asked: new Set<string>() }
-  if (upload.asked.has(avatar)) {
+  if (uploads.get(id)?.asked.has(avatar)) {
     return
   }
   const client = listedBy.get(id)
@@ -136,19 +177,70 @@ function readUpload(id: string, botId: string, avatar: string): void {
     waiting.set(id, avatar)
     return
   }
+  waiting.delete(id)
+  queueRead(id, client, botId, avatar)
+}
+
+function readGroupUpload(id: string, groupId: string, avatar: string, key: string): void {
+  const retryAt = waitingGroups.get(key)?.get(id)?.retryAt
+  // A group's cache key already includes the version.
+  if (uploads.has(id) || !readyToRead(retryAt)) {
+    return
+  }
+  const client = groupClients.get(key)
+  if (!client) {
+    waitForGroup(key, id, { groupId, avatar, retryAt })
+    return
+  }
+  clearGroupWait(key, id)
+  queueRead(id, client, groupId, avatar, { key, retryAt })
+}
+
+function queueRead(
+  id: string,
+  client: RpcClient,
+  botId: string,
+  avatar: string,
+  group?: { key: string; retryAt?: number }
+): void {
+  const upload: Upload = uploads.get(id) ?? { uri: null, asked: new Set() }
+  if (!group) {
+    upload.latestBotVersion = avatar
+  }
   upload.asked.add(avatar)
   uploads.set(id, upload)
   // One read at a time: a long list must not pull every multi-MB picture over the link at once.
   readsInTurn = readsInTurn
-    .then(() => botAvatarRead.request(client, { botId }))
-    .then((reply) => readHostMethodReply(reply, botAvatarRead.interpret))
+    .then(async () =>
+      group
+        ? readHostMethodReply(
+            await groupAvatarRead.request(client, { groupId: botId, avatar }),
+            groupAvatarRead.interpret
+          )
+        : readHostMethodReply(
+            await botAvatarRead.request(client, { botId }),
+            botAvatarRead.interpret
+          )
+    )
     .catch(() => null)
     .then((read) => {
-      if (read?.kind !== 'answered') {
-        // Asked again once the host lists the bot again.
+      if (read?.kind !== 'answered' || (group && !read.value.png)) {
         upload.asked.delete(avatar)
-        if (uploads.get(id) === upload) {
-          waiting.set(id, avatar)
+        if (uploads.get(id) !== upload) {
+          return
+        }
+        if (!group) {
+          // A newer version may already be queued or waiting for its host to reconnect.
+          if (upload.latestBotVersion === avatar && !waiting.has(id)) {
+            waiting.set(id, avatar)
+          }
+          return
+        }
+        uploads.delete(id)
+        if (drawn.has(id)) {
+          // Retry on the next listing. After a second miss, skip frequent listings for this version.
+          const delay = group.retryAt === undefined ? 0 : GROUP_PICTURE_RETRY_MS
+          waitForGroup(group.key, id, { groupId: botId, avatar, retryAt: Date.now() + delay })
         }
         return
       }
@@ -166,16 +258,26 @@ function readUpload(id: string, botId: string, avatar: string): void {
 export function useBotAvatarUpload(
   botId: string | null,
   avatar: string | null,
-  hostKey?: string | null
+  hostKey?: string | null,
+  group = false
 ): string | null {
-  const id = botId && avatar && hostKey ? uploadId(hostKey, botId) : null
+  const id =
+    botId && avatar && hostKey
+      ? group
+        ? `group:${uploadId(hostKey, botId)}\0${avatar}`
+        : uploadId(hostKey, botId)
+      : null
   // Apart from the read, so a new upload version never lets go of the picture it replaces.
-  useEffect(() => (id ? draw(id) : undefined), [id])
+  useEffect(() => (id ? draw(id, group ? hostKey : null) : undefined), [id, group, hostKey])
   useEffect(() => {
-    if (id && botId && avatar) {
-      readUpload(id, botId, avatar)
+    if (id && botId && avatar && hostKey) {
+      if (group) {
+        readGroupUpload(id, botId, avatar, hostKey)
+      } else {
+        readUpload(id, botId, avatar)
+      }
     }
-  }, [id, botId, avatar])
+  }, [id, botId, avatar, hostKey, group])
   const subscribe = useCallback(
     (listener: () => void) => (id ? listeners.subscribeKey(id, listener) : () => {}),
     [id]

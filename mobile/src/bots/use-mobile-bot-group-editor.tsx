@@ -157,6 +157,7 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
         visible={reordering && canReorder}
         onClose={() => setReordering(false)}
         client={client}
+        hostKey={hostId ? hostBotsKey(hostId) : undefined}
         listing={local ?? null}
       />
       <ActionSheetModal

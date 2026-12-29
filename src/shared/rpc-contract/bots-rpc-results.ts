@@ -190,6 +190,7 @@ export type BotRpcResults = {
   'bots.googleSetup.write':
     | BotGoogleSetupAnswer
     | { routed: 'offer' | 'on' | 'server'; message: string }
+  'bots.groups.avatar': { png: string | null }
   'bots.groups.create': { group: BotGroup }
   'bots.groups.delete': { deleted: boolean }
   'bots.groups.list': { groups: BotGroup[] }

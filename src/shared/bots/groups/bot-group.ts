@@ -22,6 +22,7 @@ export {
 } from './bot-group-turn-operations'
 
 export {
+  BotGroupAvatarRead,
   BotGroupCreate,
   BotGroupRead,
   BotGroupTurnRows,

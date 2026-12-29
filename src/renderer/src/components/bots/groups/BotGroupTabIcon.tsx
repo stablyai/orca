@@ -7,7 +7,11 @@ import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import { isBotGroupThreadId, type BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { botGroupMemberBots } from '../../../../../shared/bots/groups/bot-group-roster'
-import { botGroupTabFaces } from '../../../../../shared/bots/groups/bot-group-face-layout'
+import {
+  BOT_GROUP_TAB_FACE,
+  botGroupFaces,
+  botGroupTabFaces
+} from '../../../../../shared/bots/groups/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
 
 const EMPTY_ROOM_INFO: { members: readonly Bot[]; label: string } = {
@@ -42,6 +46,7 @@ export function useBotGroupTabInfo(
   fallbackLabel: string,
   t: Translate
 ): {
+  group?: BotGroup
   members: readonly Bot[]
   label: string
 } {
@@ -56,19 +61,28 @@ export function useBotGroupTabInfo(
     found?.label ??
     (fallbackLabel ||
       (isBotGroupThreadId(roomId) ? t('bots.groups.newThreadTab', 'New thread') : ''))
-  return { members, label }
+  return { group: found?.group, members, label }
 }
 
-/** A group room tab's icon: its first two members' faces. The tab names everyone. */
-export function BotGroupTabIcon({ members }: { members: readonly Bot[] }): React.JSX.Element {
+export function BotGroupTabIcon({
+  group,
+  members
+}: {
+  group?: BotGroup
+  members: readonly Bot[]
+}): React.JSX.Element {
   // Until the group and its bots load, the generic group glyph holds the slot.
-  if (members.length === 0) {
+  if (!group?.avatar && members.length === 0) {
     return <Users className="size-3" />
   }
   return (
     <BotGroupFaces
-      faces={botGroupTabFaces(members, botRefKey)}
-      className={members.length > 1 ? 'h-3 w-5' : 'size-3'}
+      group={group}
+      faces={
+        group?.avatar ? botGroupFaces(members, botRefKey) : botGroupTabFaces(members, botRefKey)
+      }
+      slot={group?.avatar ? BOT_GROUP_TAB_FACE : undefined}
+      className={!group?.avatar && members.length > 1 ? 'h-3 w-5' : 'size-3'}
     />
   )
 }

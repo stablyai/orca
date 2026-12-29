@@ -1,6 +1,7 @@
 import { readBotAvatarUpload } from '@/lib/bot-catalog'
 import { botHostGeneration } from '@/lib/bot-host-link-read'
-import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import { botRefKey } from '@/lib/bot-hosts'
+import type { AvatarUploadRef } from '@/lib/bot-avatar-rpc'
 import { BoundedMap } from '../../../../../shared/collections/bounded-map'
 
 type UploadEntry = { generation: number; src: string | null; verified: boolean }
@@ -22,6 +23,10 @@ const latestUploads = new BoundedMap<string, string>({ maxEntries: 64 })
 // Unverified keys from older hosts; empty for updated hosts. Capped: a read whose row left is never released.
 const unverifiedUploads = new BoundedMap<string, true>({ maxEntries: 1024 })
 const loadListeners = new Set<(key: string) => void>()
+
+export function avatarUploadKey(ref: AvatarUploadRef): string {
+  return ref.group ? `group:${botRefKey(ref)}` : botRefKey(ref)
+}
 
 function mountedBotUploadKey(key: string, version: string): string {
   return `${key}|${version}`
@@ -70,8 +75,8 @@ function selectUpload(key: string, version: string): string {
 }
 
 /** Only committed consumers touch the LRU. */
-export function retainBotUploadSrc(bot: BotRef, version: string, src: string): () => void {
-  const key = botRefKey(bot)
+export function retainBotUploadSrc(bot: AvatarUploadRef, version: string, src: string): () => void {
+  const key = avatarUploadKey(bot)
   const uploadKey = mountedBotUploadKey(key, version)
   const cached = uploads.get(uploadKey)
   const existing = mountedUploads.get(uploadKey)
@@ -111,8 +116,8 @@ export function retainBotUploadSrc(bot: BotRef, version: string, src: string): (
 }
 
 /** Render-phase lookup. Absences expire on version change or reconnect; unverified reads expire on version change. */
-export function peekBotUploadSrc(bot: BotRef, version: string): string | null | undefined {
-  const key = botRefKey(bot)
+export function peekBotUploadSrc(bot: AvatarUploadRef, version: string): string | null | undefined {
+  const key = avatarUploadKey(bot)
   const uploadKey = mountedBotUploadKey(key, version)
   const mounted = mountedUploads.get(uploadKey)
   if (mounted && (mounted.verified || (!mounted.stale && !isSwitchedUpload(key, uploadKey)))) {
@@ -132,11 +137,11 @@ export function peekBotUploadSrc(bot: BotRef, version: string): string | null | 
 }
 
 export function botUploadRead(
-  bot: BotRef,
+  bot: AvatarUploadRef,
   version: string,
   generation: number
 ): Promise<UploadRead> {
-  const key = botRefKey(bot)
+  const key = avatarUploadKey(bot)
   const uploadKey = selectUpload(key, version)
   const cached = uploads.get(uploadKey)
   const mounted = mountedUploads.get(uploadKey)
@@ -198,7 +203,10 @@ export function botUploadRead(
 }
 
 /** A data URL, null for a confirmed absence, or undefined if the host could not answer. */
-export function readBotUploadSrc(bot: BotRef, version: string): Promise<string | null | undefined> {
+export function readBotUploadSrc(
+  bot: AvatarUploadRef,
+  version: string
+): Promise<string | null | undefined> {
   return botUploadRead(bot, version, botHostGeneration(bot.hostId)).then((read) =>
     read === 'failed' ? undefined : read.src
   )

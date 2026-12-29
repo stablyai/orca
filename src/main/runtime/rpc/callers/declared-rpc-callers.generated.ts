@@ -387,6 +387,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.googleSetup.read': CALLERS_8,
   'bots.googleSetup.start': CALLERS_8,
   'bots.googleSetup.write': CALLERS_10,
+  'bots.groups.avatar': CALLERS_1,
   'bots.groups.create': CALLERS_1,
   'bots.groups.delete': CALLERS_1,
   'bots.groups.list': CALLERS_1,

@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { MAX_BOT_AVATAR_BYTES } from '../../bot-avatar'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../agent-session/agent-session-attachments'
 import { BotNameSchema } from '../core/bot-record-schemas'
 import {
@@ -51,6 +52,13 @@ export const BotGroupTurnRows = lazyZodSchema(() => Room.extend({ operationId: z
 export const BotGroupUpdate = lazyZodSchema(() =>
   Revision.extend({
     name: BotNameSchema.optional(),
+    /** Replace with a square PNG, clear with null, or omit to keep the current picture. */
+    avatarPng: z
+      .string()
+      .min(1)
+      .max(Math.ceil(MAX_BOT_AVATAR_BYTES / 3) * 4)
+      .nullable()
+      .optional(),
     botIds: z.array(z.string().min(1)).min(1).max(32).optional(),
     /** The whole remote roster when present; absent keeps it. */
     remoteBots: RemoteBots.optional(),
@@ -91,4 +99,7 @@ export const BotGroupRenameThread = lazyZodSchema(() =>
   Room.required({ threadId: true }).extend({ title: ThreadName })
 )
 
+export const BotGroupAvatarRead = lazyZodSchema(() =>
+  GroupId.extend({ avatar: z.string().min(1).max(128) })
+)
 export const BotGroupDelete = GroupId

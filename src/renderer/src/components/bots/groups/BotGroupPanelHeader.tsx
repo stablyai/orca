@@ -244,8 +244,9 @@ export function BotGroupPanelHeader({
                 aria-label={membersLabel}
                 className="relative size-9 shrink-0 rounded-[9px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring data-[state=open]:ring-1 data-[state=open]:ring-ring"
               >
-                {members.length > 0 ? (
+                {group.avatar || members.length > 0 ? (
                   <BotGroupFaces
+                    group={group}
                     faces={botGroupFaces(members, (bot) => bot.id, PICTURE / BOT_GROUP_FACE_SLOT)}
                     className="size-9"
                   />

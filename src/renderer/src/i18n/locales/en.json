@@ -32924,6 +32924,7 @@
       "attachmentsHostUnreachable": "Can't reach {{host}}. Check that it's online and connected, then try again.",
       "loadEarlierMessages": "Load earlier messages",
       "loadingGroup": "Loading group…",
+      "removePicture": "Remove picture",
       "manageMembers": "Manage members",
       "newGroup": "New group",
       "name": "Name",

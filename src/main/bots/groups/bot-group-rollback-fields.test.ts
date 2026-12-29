@@ -122,6 +122,17 @@ function room(question = 'q-1', lastActivityAt = 0) {
 }
 
 describe('a rollback to a build that predates these fields', () => {
+  it('keeps a group picture across an older edit but honors an explicit removal', () => {
+    const { groups, group } = room()
+    const avatar = 'upload:0123456789abcdef'
+    groups.store.put({ ...group, avatar })
+    // A rename from a build that reads and writes no avatar field.
+    groups.store.put({ ...group, name: 'Flight crew' })
+    expect(groups.store.get(group.id).avatar).toBe(avatar)
+    groups.store.put({ ...group, avatar: null })
+    expect(groups.store.get(group.id).avatar).toBeNull()
+  })
+
   it('keeps the roster, remote answers and image refs an older build writes back without', () => {
     const { db, groups, group, posted, arrive } = room()
     arrive('q-1', 'Green on main.')

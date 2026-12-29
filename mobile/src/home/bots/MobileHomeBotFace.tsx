@@ -43,6 +43,8 @@ export function MobileHomeBotFace(props: {
       {(size) =>
         row.kind === 'group' ? (
           <MobileBotFaceStack
+            group={row.group}
+            hostKey={row.computerKey}
             faces={row.faces}
             slot={size}
             ringColor={props.surface ?? colors.groupedPage}

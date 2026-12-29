@@ -17,8 +17,9 @@ export function BotGroupChatHeader({
       data-bot-group-header=""
       className="@container/bot-chat-header relative flex h-10 shrink-0 items-center justify-center gap-1.5 px-2 [@container(height<15rem)]:h-8"
     >
-      {members.length ? (
+      {group.avatar || members.length ? (
         <BotGroupFaces
+          group={group}
           faces={botGroupFaces(members, botRefKey)}
           slot={24}
           className="size-pane-card-header"

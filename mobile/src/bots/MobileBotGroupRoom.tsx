@@ -146,6 +146,7 @@ export function MobileBotGroupRoom({
     active: visible && connected && !itemsOpen,
     onError: setError
   })
+  const hostKey = hostBotsKey(hostId, executionHost)
   const group = data?.group
   const { recipientId, roomMentions, faces, audience, photos, attachPhotos, imageSource } =
     useMobileBotGroupComposer(group, bots, composerDraft, client, takesPhotos, setError)
@@ -212,7 +213,7 @@ export function MobileBotGroupRoom({
           turn={turn}
           client={client}
           pairedHostClient={pairedHostClient}
-          sourceIdentity={hostBotsKey(hostId, executionHost)}
+          sourceIdentity={hostKey}
           support={support}
           report={report}
           onError={setError}
@@ -232,7 +233,14 @@ export function MobileBotGroupRoom({
         }
         title={anyRoomGroup?.name ?? t('bots.groups.group', 'Group')}
         titleLeading={
-          faces.length > 0 ? <MobileBotFaceStack faces={faces} slot={NAV_FACES} /> : undefined
+          anyRoomGroup?.avatar || faces.length > 0 ? (
+            <MobileBotFaceStack
+              group={anyRoomGroup}
+              hostKey={hostKey}
+              faces={faces}
+              slot={NAV_FACES}
+            />
+          ) : undefined
         }
         subtitle={
           workingCount > 0
@@ -272,6 +280,7 @@ export function MobileBotGroupRoom({
           client={client}
           roomId={roomId}
           data={data}
+          hostKey={hostKey}
           members={faces}
           onLoadEarlier={loadEarlier}
           endRef={setEndMark}
@@ -282,7 +291,7 @@ export function MobileBotGroupRoom({
                 key={message.id}
                 message={message}
                 client={client}
-                hostKey={hostBotsKey(hostId, executionHost)}
+                hostKey={hostKey}
                 visible={visible && connected}
                 botFolderById={botFolderById}
                 updates={updates}
@@ -359,7 +368,13 @@ export function MobileBotGroupRoom({
           t,
           newThread: {
             renderIcon: () => (
-              <MobileBotFaceStack faces={faces} slot={20} ringColor={colors.sheetSurface} />
+              <MobileBotFaceStack
+                group={anyRoomGroup}
+                hostKey={hostKey}
+                faces={faces}
+                slot={20}
+                ringColor={colors.sheetSurface}
+              />
             ),
             disabled: !connected || startingThread,
             onPress: () => void startThread()
