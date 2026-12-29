@@ -6,6 +6,7 @@ export const nameOf = (user: User): string =>
 export const toPerson = (user: User): Person => ({
   id: String(user.id),
   name: nameOf(user),
+  handle: user.username && `@${user.username}`,
   bot: user.is_bot || undefined
 })
 export const toPlace = (room: Room): Place => ({

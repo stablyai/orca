@@ -71,7 +71,9 @@ export default function activate(orca: OrcaWorkerApi) {
         limits: {
           text: { max: MOST_CHARACTERS, mentions: true },
           buttons: { max: 20 },
-          files: { maxBytes: MOST_FILE_BYTES }
+          files: { maxBytes: MOST_FILE_BYTES },
+          // Only to people who wrote to it once, so there is no `openDirect`; and it cannot search.
+          writesFirst: true
         },
         send: (post, signal) => answer(chat, () => send(api, post, signal)),
         edit: (place, { text, buttons }, signal) =>
@@ -115,6 +117,14 @@ export default function activate(orca: OrcaWorkerApi) {
           })
           return result.kind === 'done' && !isWhole ? { kind: 'never', why: 'too-long' } : result
         },
+        canSee: (person, room, signal) =>
+          answer(chat, async () => {
+            // Telegram still names a group that the bot was taken out of.
+            if (!(await isIn(api, room, String(me.id), signal))) {
+              throw new ApiError('The bot is not in this group.', 403)
+            }
+            return { sees: await isIn(api, room, person, signal) }
+          }),
         async close() {
           over.abort()
           typing.forEach((timer) => clearInterval(timer))
@@ -123,6 +133,27 @@ export default function activate(orca: OrcaWorkerApi) {
       }
     }
   })
+}
+
+async function isIn(
+  api: TelegramApi,
+  room: string,
+  person: string,
+  signal: AbortSignal
+): Promise<boolean> {
+  type Member = { status: string; is_member?: boolean }
+  try {
+    const asked = { chat_id: room, user_id: Number(person) }
+    const { status, is_member: isMember } = await api.call<Member>('getChatMember', asked, {
+      signal
+    })
+    return status === 'restricted' ? isMember === true : !['left', 'kicked'].includes(status)
+  } catch (error) {
+    if (error instanceof ApiError && /(member|user) not found|PARTICIPANT/i.test(error.message)) {
+      return false
+    }
+    throw error
+  }
 }
 
 const QUIET_LINKS = { link_preview_options: { is_disabled: true } }
