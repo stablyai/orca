@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const renameFailure = vi.hoisted((): { next: Error | null } => ({ next: null }))
+const windowsStage = vi.hoisted((): { restricted: boolean } => ({ restricted: true }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromisesModule>()
@@ -32,7 +33,7 @@ vi.mock('../../shared/secure-storage/windows-credential-file-io', async () => {
   return {
     createWindowsCredentialStage: vi.fn(async (temp: string, data: string | Buffer) => {
       await actual.writeFile(temp, data)
-      return true
+      return windowsStage.restricted
     }),
     hardenWindowsCredentialPath: vi.fn(async () => true)
   }
@@ -51,6 +52,7 @@ describe('credential file staging', () => {
 
   afterEach(async () => {
     renameFailure.next = null
+    windowsStage.restricted = true
     Object.defineProperty(process, 'platform', { configurable: true, value: originalPlatform })
     await rm(dir, { recursive: true, force: true })
   })
@@ -98,5 +100,19 @@ describe('credential file staging', () => {
     expect(shouldPublish).toHaveBeenCalledTimes(2)
     expect(await readFile(path, 'utf-8')).toBe('{"version":1}')
     expect(await readdir(dir)).toEqual(['registry.json'])
+  })
+
+  it('publishes lenient Windows staging even when permissions cannot be verified', async () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    const path = join(dir, 'registry.json')
+    await writeFile(path, '{"version":1}')
+    windowsStage.restricted = false
+
+    await expect(stageCredentialFile(path, '{"version":2}')).resolves.toBe(true)
+    await expect(
+      stageCredentialFile(path, '{"version":3}', { requirePrivateWindowsFile: true })
+    ).rejects.toThrow('could not be verified')
+
+    expect(await readFile(path, 'utf-8')).toBe('{"version":2}')
   })
 })

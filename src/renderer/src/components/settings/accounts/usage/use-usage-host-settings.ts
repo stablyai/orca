@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** The usage settings the host's own poller reads beside its saved MiniMax/GLM keys. */
 export type UsageHostSettings = Partial<
@@ -17,7 +17,7 @@ export type UsageHostSettings = Partial<
 export type UsageHostSettingsModel = {
   /** Null while a remote host's values are unknown (loading or unreachable). */
   settings: UsageHostSettings | null
-  update: (updates: UsageHostSettings) => Promise<void>
+  update: (updates: UsageHostSettings) => Promise<boolean>
 }
 
 function pickUsageHostSettings(settings: UsageHostSettings): UsageHostSettings {
@@ -73,7 +73,13 @@ export function useUsageHostSettings(
     return {
       settings: pickUsageHostSettings(localSettings),
       update: async (updates) => {
-        await updateLocalSettings(updates)
+        try {
+          await updateLocalSettings(updates)
+          return true
+        } catch (error) {
+          toast.error(errorMessage(error))
+          return false
+        }
       }
     }
   }
@@ -91,6 +97,7 @@ export function useUsageHostSettings(
           environmentId: ownerEnvironmentId,
           settings: pickUsageHostSettings(result.settings)
         })
+        return true
       } catch (error) {
         toast.error(
           hostNamed
@@ -105,6 +112,7 @@ export function useUsageHostSettings(
               ),
           { description: errorMessage(error) }
         )
+        return false
       }
     }
   }

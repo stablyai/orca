@@ -1,4 +1,14 @@
 {
+  "glm": {
+    "plan": {
+      "name": "플랜 이름",
+      "site": "플랜 사이트",
+      "keepKey": "저장된 API 키를 유지하려면 비워 두세요",
+      "saveRemote": "{{host}}에 저장",
+      "save": "플랜 저장",
+      "cancel": "취소"
+    }
+  },
   "agentLaunch": {
     "connectSsh": "이 워크스페이스의 SSH 호스트에 연결한 후 다시 시도하세요.",
     "sshUnavailable": "이 SSH 호스트에서는 터미널 실행을 사용할 수 없습니다. 워크스페이스에서 터미널을 열고 에이전트를 시작하세요.",
@@ -14822,6 +14832,21 @@
           "body": "{{credential}}이(가) 암호화되지 않은 상태로 저장되어 있습니다. 이 시스템에는 Orca가 사용할 수 있는 OS 키링이 없습니다. 디스크나 디스크 백업을 읽을 수 있는 사람은 이 자격 증명도 읽을 수 있습니다. gnome-keyring 또는 kwallet을 설치하고 잠금 해제한 뒤 다시 저장해 암호화하세요."
         },
         "ZcodePlanAccountsSection": {
+          "planSaved": "GLM Coding Plan을(를) 저장했습니다.",
+          "numberedPlanLabel": "GLM Coding Plan {{count}}",
+          "plansTitle": "코딩 플랜",
+          "plansDescription": "Z.AI 또는 Zhipu BigModel 플랜을 하나 이상 연결하여 계정별 사용량 기간을 확인하세요. 첫 번째 플랜이 상태 표시줄의 간결한 미터에 표시됩니다.",
+          "addPlan": "플랜 추가",
+          "splitSiteAndKey": "이 오래된 Orca 호스트는 플랜 사이트와 API 키를 따로 저장합니다. 한 번에 하나씩 변경하세요.",
+          "multiPlanOutdatedHost": "여러 GLM Coding Plan을 추가하려면 원격 서버의 Orca를 업데이트하세요.",
+          "unreadableBadge": "읽을 수 없음",
+          "editPlan": "편집",
+          "removePlan": "제거",
+          "plansStoredCount_other": "GLM Coding Plan {{count}}개가 저장되었습니다",
+          "siteShort": {
+            "bigmodel": "Zhipu · BigModel",
+            "zai": "Z.AI"
+          },
           "site": {
             "bigmodel": "Zhipu · BigModel (open.bigmodel.cn)",
             "zai": "Z.AI (z.ai)"
@@ -14832,7 +14857,6 @@
             "mcp": "MCP 월간"
           },
           "resetIn": " — {{value0}} 후 초기화",
-          "keySaved": "GLM Coding Plan API 키를 저장했습니다.",
           "keySaveFailed": "GLM Coding Plan 자격 증명 업데이트에 실패했습니다.",
           "title": "GLM Coding Plan",
           "subtitle": "Z.AI 또는 Zhipu API 키로 상태 표시줄에 GLM Coding Plan 사용량을 표시합니다. ZCode CLI는 필요하지 않습니다.",
@@ -14848,19 +14872,13 @@
           "siteDescription": "국제 플랜은 Z.AI, 중국 본토는 Zhipu BigModel을 선택하세요.",
           "keyTitle": "API 키",
           "keyDescription": "선택한 콘솔의 API 키 페이지에서 API 키를 붙여넣습니다. 로컬에 저장되고 OS가 지원할 때 암호화되며 사용량 새로고침을 위해 해당 사이트로만 전송됩니다.",
-          "saved": "저장됨",
-          "notSaved": "저장 안 됨",
           "keyPlaceholder": "GLM Coding Plan API 키를 붙여넣으세요",
-          "replace": "교체",
-          "save": "저장",
-          "forgetKey": "저장된 키 삭제",
           "keyHelp": "코딩 도구의 플랜 키를 사용하세요. 사이트를 바꾸면 Orca가 키를 전송하는 위치도 바뀝니다.",
           "usageTitle": "요금제 사용량",
           "usageDescription": "연결된 Coding Plan의 실시간 할당량 구간입니다. 상태 표시줄의 사용량 갱신 주기에 맞춰 새로고침됩니다.",
           "planLevel": "요금제: {{value0}}",
           "hostOnly": "요금제 사이트와 API 키는 Orca를 실행 중인 컴퓨터의 데스크톱 앱에서 변경하세요.",
           "detailsUnavailable": "요금제 자격 증명 세부 정보는 Orca를 실행 중인 컴퓨터에서만 볼 수 있습니다.",
-          "siteUnavailable": "호스트 요금제 사이트 이용 불가",
           "keyStoredOnHostHelp": "{{host}}에 저장되며, 사용량을 새로고침할 때 그곳에서 선택한 사이트로만 전송됩니다. ZCode CLI 로그인보다 우선합니다.",
           "usingCliOnHostHelp": "Orca는 {{host}}의 ZCode CLI 자격 증명 저장소에서 선택한 Coding Plan을 읽습니다. 그곳에 플랜을 연결하려면 아래에 API 키를 저장하세요.",
           "notConfiguredOnHostHelp": "아래에 플랜 API 키를 저장하거나 {{host}}에서 ZCode CLI로 로그인하세요.",

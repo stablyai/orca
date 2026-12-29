@@ -23,6 +23,7 @@ import { FullCyclePreparation } from './service-full-cycle-preparation'
 import { createInactiveClaudeCoord } from './service-inactive-claude-coordination'
 import { runMuseUsageCycle, type MuseUsageAccount } from './service-muse-usage-fetch'
 import { applyStalePolicy, withFetchingStatus } from './service-result-policy'
+import { ZcodeAdditionalPlans } from './service-zcode-plans'
 import { SharedFetchQueue } from './shared-fetch-queue'
 import { CursorSignInRefresh } from './sibling-providers/cursor-sign-in-refresh'
 import { createSiblingProviders } from './sibling-providers/sibling-providers'
@@ -52,6 +53,9 @@ export function createRateLimitServiceParts(host: {
   const codex = new CodexUsageAccount(credentialWatcher)
   const muse: MuseUsageAccount = { generation: 0, lastActiveAccountId: undefined }
   const history = new UsageReadingHistory(() => antigravity.accounts.list.length > 0)
+  const zcodeAdditionalPlans: ZcodeAdditionalPlans = new ZcodeAdditionalPlans(() =>
+    publisher.push()
+  )
   const readings: ActiveReadings = new ActiveReadings(
     history,
     () => publisher.push(),
@@ -60,7 +64,8 @@ export function createRateLimitServiceParts(host: {
         ? claude.target.runtime
         : provider === 'codex'
           ? codex.target.runtime
-          : undefined
+          : undefined,
+    (reading) => zcodeAdditionalPlans.primaryChanged(reading)
   )
   const publisher: UsageStatePublisher = new UsageStatePublisher({
     window,
@@ -174,6 +179,7 @@ export function createRateLimitServiceParts(host: {
   })
 
   const parts = {
+    zcodeAdditionalPlans,
     ...shared,
     siblings,
     antigravity,

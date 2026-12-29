@@ -139,7 +139,10 @@ import {
 } from './accounts/antigravity-accounts-params'
 import {
   UsageCredentialApiKeyParams,
-  UsageCredentialSessionCookieParams
+  UsageCredentialSessionCookieParams,
+  ZcodePlanRemoveParams,
+  ZcodePlanSaveParams,
+  ZcodePlanSelectParams
 } from './accounts/usage-credentials-params'
 import {
   AgentActivityMarkParams,
@@ -1402,7 +1405,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.useClaudeResetGrant': UseClaudeResetGrantParams,
   'accounts.zcodePlanClearApiKey': null,
   'accounts.zcodePlanCredentialsStatus': null,
+  'accounts.zcodePlanRemove': ZcodePlanRemoveParams,
+  'accounts.zcodePlanSave': ZcodePlanSaveParams,
   'accounts.zcodePlanSaveApiKey': UsageCredentialApiKeyParams,
+  'accounts.zcodePlanSelect': ZcodePlanSelectParams,
   'agent.launch': AgentLaunch,
   'agent.launchReplay': AgentLaunchReplay,
   'agent.list': AgentListParams,

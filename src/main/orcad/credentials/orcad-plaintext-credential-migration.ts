@@ -21,6 +21,8 @@ import {
   API_KEY_ENVELOPE_PREFIX,
   getZcodePlanApiKeyPath
 } from '../../zcode/zcode-plan-api-key-store'
+import { getZcodePlanListPath } from '../../zcode/zcode-plan-list-store'
+import { parseZcodePlanListFile, sealPlaintextZcodePlans } from '../../zcode/zcode-plan-list-codec'
 import { COOKIE_ENVELOPE_PREFIX, getMiniMaxCookiePath } from '../../minimax/minimax-cookie-store'
 import { miniMaxApiKeyEnvelopeFile } from '../../minimax/minimax-api-key-store'
 import { deepSeekApiKeyEnvelopeFile } from '../../deepseek/deepseek-api-key-store'
@@ -32,6 +34,7 @@ import { orcaUserDir } from '../../credentials/orca-user-directory'
 type PlaintextCredentialTarget = {
   path: string
   envelopePrefix?: string
+  zcodePlans?: boolean
   /** Legacy files can contain bare credentials without an envelope. */
   raw?: boolean
 }
@@ -62,6 +65,7 @@ function listPlaintextCredentialTargets(): PlaintextCredentialTarget[] {
     { path: getOpenAiKeyPath(), raw: true },
     { path: getMiniMaxCookiePath(), envelopePrefix: COOKIE_ENVELOPE_PREFIX, raw: true },
     { path: getZcodePlanApiKeyPath(), envelopePrefix: API_KEY_ENVELOPE_PREFIX },
+    { path: getZcodePlanListPath(), zcodePlans: true },
     miniMaxApiKeyEnvelopeFile(),
     deepSeekApiKeyEnvelopeFile(),
     openCodeGoApiKeyEnvelopeFile(),
@@ -76,7 +80,14 @@ async function sealTarget(store: SecretStore, target: PlaintextCredentialTarget)
   hardenExistingSecureFile(target.path)
   const unchanged = (): boolean => readFileSync(target.path).equals(original)
   const text = original.toString('utf8')
-  if (target.envelopePrefix && text.startsWith(target.envelopePrefix)) {
+  let envelope: string | undefined
+  if (target.zcodePlans) {
+    const file = parseZcodePlanListFile(text)
+    if (!sealPlaintextZcodePlans(file, store)) {
+      return false
+    }
+    envelope = `${JSON.stringify(file, null, 2)}\n`
+  } else if (target.envelopePrefix && text.startsWith(target.envelopePrefix)) {
     const plaintextTag = `${target.envelopePrefix}plaintext:`
     if (!text.startsWith(plaintextTag)) {
       return false
@@ -89,7 +100,9 @@ async function sealTarget(store: SecretStore, target: PlaintextCredentialTarget)
     if (store.decryptString(sealed) !== value) {
       throw new Error('sealed value did not read back')
     }
-    const envelope = `${target.envelopePrefix}encrypted:${sealed.toString('base64')}`
+    envelope = `${target.envelopePrefix}encrypted:${sealed.toString('base64')}`
+  }
+  if (envelope !== undefined) {
     return writeSecureFile(target.path, envelope, { durable: true, shouldPublish: unchanged })
   }
   // Old speech JSON may already wrap a sealed key.

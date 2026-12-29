@@ -1,4 +1,14 @@
 {
+  "glm": {
+    "plan": {
+      "name": "Название тарифа",
+      "site": "Сайт тарифа",
+      "keepKey": "Оставьте пустым, чтобы сохранить текущий API-ключ",
+      "saveRemote": "Сохранить на {{host}}",
+      "save": "Сохранить тариф",
+      "cancel": "Отмена"
+    }
+  },
   "agentLaunch": {
     "connectSsh": "Подключитесь к SSH-хосту этого рабочего пространства и повторите попытку.",
     "sshUnavailable": "Запуск в терминале недоступен на этом SSH-хосте. Откройте терминал в рабочем пространстве и запустите агент там.",
@@ -16693,6 +16703,24 @@
           "oauthInstructions": "Нажмите Enter для выполнения команды входа, затем откройте URL авторизации, выведенный ZCode. Вход сохраняется на сервере выполнения этого терминала."
         },
         "ZcodePlanAccountsSection": {
+          "planSaved": "GLM Coding Plan сохранён.",
+          "numberedPlanLabel": "GLM Coding Plan {{count}}",
+          "plansTitle": "Coding-планы",
+          "plansDescription": "Привяжите один или несколько тарифов Z.AI или Zhipu BigModel, чтобы следить за окнами квот каждого аккаунта. Первый тариф отображается на компактном индикаторе в строке состояния.",
+          "addPlan": "Добавить тариф",
+          "splitSiteAndKey": "Этот устаревший узел Orca сохраняет сайт плана и API-ключ отдельно. Меняйте по одному за раз.",
+          "multiPlanOutdatedHost": "Обновите Orca на удалённом сервере, чтобы добавить несколько тарифов GLM Coding.",
+          "unreadableBadge": "Нечитаем",
+          "editPlan": "Изменить",
+          "removePlan": "Удалить",
+          "plansStoredCount_one": "{{count}} тариф GLM Coding сохранён",
+          "plansStoredCount_few": "{{count}} тарифа GLM Coding сохранено",
+          "plansStoredCount_many": "{{count}} тарифов GLM Coding сохранено",
+          "plansStoredCount_other": "{{count}} тарифа GLM Coding сохранено",
+          "siteShort": {
+            "bigmodel": "Zhipu · BigModel",
+            "zai": "Z.AI"
+          },
           "site": {
             "bigmodel": "Zhipu · BigModel (open.bigmodel.cn)",
             "zai": "Z.AI (z.ai)"
@@ -16703,7 +16731,6 @@
             "mcp": "MCP за месяц"
           },
           "resetIn": " — сброс через {{value0}}",
-          "keySaved": "API-ключ GLM Coding Plan сохранён.",
           "keySaveFailed": "Не удалось обновить учётные данные GLM Coding Plan.",
           "title": "GLM Coding Plan",
           "subtitle": "Показывать использование GLM Coding Plan в строке состояния с API-ключом Z.AI или Zhipu. ZCode CLI не требуется.",
@@ -16719,19 +16746,13 @@
           "siteDescription": "Выберите Z.AI для международных тарифов или Zhipu BigModel для материкового Китая.",
           "keyTitle": "API-ключ",
           "keyDescription": "Вставьте API-ключ со страницы API Keys выбранной консоли. Хранится локально, шифруется при поддержке ОС и отправляется только на этот сайт для обновления расхода.",
-          "saved": "Сохранено",
-          "notSaved": "Не сохранено",
           "keyPlaceholder": "Вставьте API-ключ GLM Coding Plan",
-          "replace": "Заменить",
-          "save": "Сохранить",
-          "forgetKey": "Удалить ключ",
           "keyHelp": "Используйте ключ тарифа вашего инструмента для программирования. При смене сайта меняется адрес, куда Orca отправляет ключ.",
           "usageTitle": "Использование тарифа",
           "usageDescription": "Актуальные окна квот привязанного Coding Plan, обновляемые вместе с расходом в строке состояния.",
           "planLevel": "Тариф: {{value0}}",
           "hostOnly": "Измените сайт тарифа и API-ключ в настольном приложении на компьютере с Orca.",
           "detailsUnavailable": "Сведения об учётных данных тарифа доступны только на компьютере с Orca.",
-          "siteUnavailable": "Сайт тарифа сервера недоступен",
           "keyStoredOnHostHelp": "Хранится на {{host}} и отправляется оттуда только на выбранный сайт для обновления расхода. Имеет приоритет над входом ZCode CLI.",
           "usingCliOnHostHelp": "Orca читает выбранный Coding Plan из хранилища учётных данных ZCode CLI на {{host}}. Сохраните API-ключ ниже, чтобы вместо этого привязать тариф там.",
           "notConfiguredOnHostHelp": "Сохраните API-ключ тарифа ниже или войдите через ZCode CLI на {{host}}.",

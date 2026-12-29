@@ -1,4 +1,14 @@
 {
+  "glm": {
+    "plan": {
+      "name": "Nom du forfait",
+      "site": "Site du forfait",
+      "keepKey": "Laissez vide pour conserver la clé API enregistrée",
+      "saveRemote": "Enregistrer sur {{host}}",
+      "save": "Enregistrer le forfait",
+      "cancel": "Annuler"
+    }
+  },
   "agentLaunch": {
     "connectSsh": "Connectez-vous à l’hôte SSH de cet espace de travail, puis réessayez.",
     "sshUnavailable": "Le lancement dans un terminal est indisponible sur cet hôte SSH. Ouvrez un terminal dans l’espace de travail et démarrez-y l’agent.",
@@ -15702,6 +15712,23 @@
           "body": "{{credential}} : stockage non crypté. Ce système n'a pas de trousseau de clés de système d'exploitation qu'Orca peut utiliser. Toute personne pouvant lire votre disque ou une sauvegarde de celui-ci peut lire les informations d'identification. Installez et déverrouillez gnome-keyring ou kwallet, puis enregistrez à nouveau ces informations d'identification pour les sceller."
         },
         "ZcodePlanAccountsSection": {
+          "planSaved": "GLM Coding Plan enregistré.",
+          "numberedPlanLabel": "GLM Coding Plan {{count}}",
+          "plansTitle": "Forfaits de codage",
+          "plansDescription": "Liez un ou plusieurs forfaits Z.AI ou Zhipu BigModel pour surveiller les fenêtres de quota de chaque compte. Le premier forfait alimente l’indicateur compact de la barre d’état.",
+          "addPlan": "Ajouter un forfait",
+          "splitSiteAndKey": "Cet hôte Orca plus ancien enregistre séparément le site du forfait et la clé API. Modifiez-les un par un.",
+          "multiPlanOutdatedHost": "Mettez à jour Orca sur le serveur distant pour ajouter plusieurs forfaits GLM Coding.",
+          "unreadableBadge": "Illisible",
+          "editPlan": "Modifier",
+          "removePlan": "Retirer",
+          "plansStoredCount_one": "{{count}} forfait GLM Coding enregistré",
+          "plansStoredCount_many": "{{count}} forfaits GLM Coding enregistrés",
+          "plansStoredCount_other": "{{count}} forfaits GLM Coding enregistrés",
+          "siteShort": {
+            "bigmodel": "Zhipu · BigModel",
+            "zai": "Z.AI"
+          },
           "site": {
             "bigmodel": "Zhipu · BigModel (open.bigmodel.cn)",
             "zai": "Z.AI (z.ai)"
@@ -15712,7 +15739,6 @@
             "mcp": "MCP mensuel"
           },
           "resetIn": "— se réinitialise dans {{value0}}",
-          "keySaved": "Clé API du plan de codage GLM enregistrée.",
           "keySaveFailed": "La mise à jour des informations d'identification du plan de codage GLM a échoué.",
           "title": "Plan de codage GLM",
           "subtitle": "Affichez l’utilisation de GLM Coding Plan dans la barre d’état avec une clé API Z.AI ou Zhipu. Aucune CLI ZCode requise.",

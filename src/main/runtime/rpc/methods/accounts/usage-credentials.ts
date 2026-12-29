@@ -1,7 +1,10 @@
 import { defineMethod } from '../../core'
 import {
   UsageCredentialApiKeyParams,
-  UsageCredentialSessionCookieParams
+  UsageCredentialSessionCookieParams,
+  ZcodePlanRemoveParams,
+  ZcodePlanSaveParams,
+  ZcodePlanSelectParams
 } from '../../../../../shared/rpc-contract/accounts/usage-credentials-params'
 import {
   assertMiniMaxCredentialOpensHere,
@@ -12,10 +15,10 @@ import {
   saveMiniMaxSessionCookieCredential
 } from '../../../../minimax/minimax-credential-commands'
 import {
-  assertZcodePlanApiKeyOpensHere,
-  clearZcodePlanApiKeyCredential,
   getZcodePlanCredentialsStatus,
-  saveZcodePlanApiKeyCredential
+  removeZcodePlanCredential,
+  saveZcodePlanCredential,
+  selectZcodePlanCredential
 } from '../../../../zcode/zcode-plan-credential-commands'
 import {
   assertDeepSeekApiKeyOpensHere,
@@ -122,8 +125,7 @@ export const USAGE_CREDENTIAL_METHODS = [
       { runtime }
     ): Promise<RpcResultByMethod['accounts.zcodePlanSaveApiKey']> => {
       const rateLimits = runtime.requireUsageRateLimits()
-      await assertZcodePlanApiKeyOpensHere()
-      return saveZcodePlanApiKeyCredential(rateLimits, apiKey)
+      return saveZcodePlanCredential(rateLimits, { apiKey }, 'primary', { requireOpenSeal: true })
     }
   }),
   defineMethod({
@@ -137,7 +139,40 @@ export const USAGE_CREDENTIAL_METHODS = [
       { runtime }
     ): Promise<RpcResultByMethod['accounts.zcodePlanClearApiKey']> => {
       const rateLimits = runtime.requireUsageRateLimits()
-      return clearZcodePlanApiKeyCredential(rateLimits)
+      return removeZcodePlanCredential(rateLimits, undefined, 'primary')
+    }
+  }),
+  defineMethod({
+    name: 'accounts.zcodePlanSave',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ZcodePlanSaveParams,
+    handler: async (plan, { runtime }) => {
+      const rateLimits = runtime.requireUsageRateLimits()
+      return saveZcodePlanCredential(rateLimits, plan, 'plan', { requireOpenSeal: true })
+    }
+  }),
+  defineMethod({
+    name: 'accounts.zcodePlanRemove',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ZcodePlanRemoveParams,
+    handler: async ({ id }, { runtime }) => {
+      const rateLimits = runtime.requireUsageRateLimits()
+      return removeZcodePlanCredential(rateLimits, id)
+    }
+  }),
+  defineMethod({
+    name: 'accounts.zcodePlanSelect',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ZcodePlanSelectParams,
+    handler: async ({ id }, { runtime }) => {
+      const rateLimits = runtime.requireUsageRateLimits()
+      return selectZcodePlanCredential(rateLimits, id)
     }
   }),
   defineMethod({

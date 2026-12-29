@@ -90,6 +90,8 @@ export async function hardenCredentialFile(path: string): Promise<void> {
   }
 }
 
+/** Resolves whether the file was replaced. Lenient Windows staging publishes even when file
+    permissions could not be verified; strict mode (`requirePrivateWindowsFile`) throws instead. */
 export async function stageCredentialFile(
   path: string,
   data: string | Buffer,
@@ -109,10 +111,9 @@ export async function stageCredentialFile(
       : hardenPosixCredentialPath(dir, 0o700))
   }
   const temp = `${path}.${process.pid}.${randomBytes(8).toString('hex')}.tmp`
-  let restricted = true
   try {
     if (process.platform === 'win32') {
-      restricted = await createWindowsCredentialStage(
+      const restricted = await createWindowsCredentialStage(
         temp,
         data,
         options.requirePrivateWindowsFile ?? false,
@@ -133,13 +134,11 @@ export async function stageCredentialFile(
         await handle.close()
       }
     }
-    if (!(await renameFileWithWindowsRetryAsync(temp, path, options.shouldPublish))) {
-      return false
-    }
-    if (options.durable) {
+    const published = await renameFileWithWindowsRetryAsync(temp, path, options.shouldPublish)
+    if (published && options.durable) {
       await bestEffortFsyncDirectory(dir)
     }
-    return restricted
+    return published
   } finally {
     await rm(temp, { force: true })
   }
