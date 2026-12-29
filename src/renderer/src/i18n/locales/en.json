@@ -36619,6 +36619,8 @@
     "messageNote": "Note",
     "messageFromAgent": "Agent",
     "messagesReadFailed": "Couldn't read agent messages from {{computers}}.",
+    "messagesOmitted_one": "{{count}} more agent message appears as you clear these.",
+    "messagesOmitted_other": "{{count}} more agent messages appear as you clear these.",
     "thisComputer": "this computer",
     "retryRead": "Retry",
     "viewAll": "All",

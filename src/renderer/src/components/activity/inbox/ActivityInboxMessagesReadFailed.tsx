@@ -1,8 +1,7 @@
-// The computers whose agent messages could not be read: an error with Retry, never a silent empty list.
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import type { OwnerMessageHost } from './owner-message-hosts'
-import { retryOwnerMessages } from './owner-messages'
+import type { OwnerMessageHost } from '@/lib/owner-messages/owner-message-hosts'
+import { retryOwnerMessages } from '@/lib/owner-messages/owner-messages'
 
 export function ActivityInboxMessagesReadFailed({
   hosts
@@ -23,6 +22,19 @@ export function ActivityInboxMessagesReadFailed({
       <Button variant="outline" size="xs" onClick={retryOwnerMessages}>
         {t('activityInbox.retryRead', 'Retry')}
       </Button>
+    </div>
+  )
+}
+
+export function ActivityInboxMessagesOmitted({ count }: { count: number }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="px-3 py-1.5 text-xs text-muted-foreground">
+      {t(
+        'activityInbox.messagesOmitted',
+        '{{count}} more agent messages appear as you clear these.',
+        { count }
+      )}
     </div>
   )
 }

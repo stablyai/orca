@@ -1,8 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  installSharedBotHostCatalog,
-  sharedBotHostsAnswered
-} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { describe, expect, it } from 'vitest'
 import { runtimeEnvironmentStatusFromSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { OWNER_MESSAGES_RUNTIME_CAPABILITY } from '#shared/owner-messages/owner-messages-runtime-capability'
@@ -46,39 +42,16 @@ const environments = [
   { id: SHARED_ENV, name: 'Shared' }
 ]
 
-let stopCatalog: () => void = () => {}
-let listShares: () => Promise<unknown>
-
-beforeEach(() => {
-  listShares = async () => ({
-    sharing: true,
-    hosts: [
-      {
-        environmentId: SHARED_ENV,
-        shareId: 'share-1',
-        botId: 'bot-1',
-        botName: 'Ivy',
-        ownerName: 'A teammate',
-        link: 'live',
-        holds: true,
-        held: []
-      }
-    ],
-    requests: []
-  })
-  vi.stubGlobal('window', {
-    api: { sharedBotHosts: { onChanged: () => () => {}, list: () => listShares() } }
-  })
-})
-
-afterEach(() => {
-  stopCatalog()
-  vi.unstubAllGlobals()
-})
-
-const listingNow = (sharedAnswered = true): { hosts: string[]; unreadable: string[] } => {
+const listingNow = (
+  sharedEnvironmentIds: readonly string[] | null,
+  sharedAnswered = true
+): { hosts: string[]; unreadable: string[] } => {
   const listing = computeOwnerMessageHosts(
-    { runtimeEnvironments: environments, runtimeStatusByEnvironmentId: statuses },
+    {
+      runtimeEnvironments: environments,
+      runtimeStatusByEnvironmentId: statuses,
+      sharedEnvironmentIds
+    },
     { webClient: false, sharedAnswered }
   )
   return {
@@ -88,27 +61,21 @@ const listingNow = (sharedAnswered = true): { hosts: string[]; unreadable: strin
 }
 
 describe('the computers whose agent messages Activity reads', () => {
-  it('is this computer alone while main has not listed the shared hosts, or could not', async () => {
-    listShares = () => new Promise(() => {})
-    stopCatalog = installSharedBotHostCatalog()
-    expect(listingNow(false)).toEqual({ hosts: ['local'], unreadable: [] })
-    stopCatalog()
-
-    listShares = () => Promise.reject(new Error('main is gone'))
-    stopCatalog = installSharedBotHostCatalog()
-    await sharedBotHostsAnswered()
-    // Any of them may be the owner's: unread, not empty.
-    expect(listingNow()).toEqual({
+  it('is this computer alone while main has not listed the shared hosts, or could not', () => {
+    expect(listingNow(null, false)).toEqual({ hosts: ['local'], unreadable: [] })
+    expect(listingNow(null)).toEqual({
       hosts: ['local'],
       unreadable: ['runtime:own-ssh', 'runtime:gone', `runtime:${SHARED_ENV}`]
     })
   })
 
-  it("is this computer and the owner's own connected servers that serve them, never a teammate's", async () => {
-    stopCatalog = installSharedBotHostCatalog()
-    await sharedBotHostsAnswered()
+  it("is this computer and the owner's own connected servers that serve them, never a teammate's", () => {
     const { hosts, unreadable } = computeOwnerMessageHosts(
-      { runtimeEnvironments: environments, runtimeStatusByEnvironmentId: statuses },
+      {
+        runtimeEnvironments: environments,
+        runtimeStatusByEnvironmentId: statuses,
+        sharedEnvironmentIds: [SHARED_ENV]
+      },
       { webClient: false, sharedAnswered: true }
     )
     expect(unreadable.map(({ hostId, name }) => ({ hostId, name }))).toEqual([
@@ -125,11 +92,11 @@ describe('the computers whose agent messages Activity reads', () => {
   })
 
   it('is the server alone, under the id the bot catalog keys it by, in a paired web window', () => {
-    vi.stubGlobal('__ORCA_WEB_CLIENT__', true)
     const { hosts } = computeOwnerMessageHosts(
       {
         runtimeEnvironments: [{ id: 'own-ssh', name: 'Build box' }],
-        runtimeStatusByEnvironmentId: statuses
+        runtimeStatusByEnvironmentId: statuses,
+        sharedEnvironmentIds: []
       },
       { webClient: true, sharedAnswered: true }
     )

@@ -7,7 +7,7 @@ import { botHostTakes } from '@/components/bots/hosts/bot-host-capability'
 import { BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { BotItemActivityMark } from '../../../../../shared/bots/items/bot-item-activity-marks'
 import { planClearCompletedActivity } from '../thread-list/activity-clear-completed'
-import { clearOwnerMessages } from './owner-messages'
+import { clearOwnerMessages } from '@/lib/owner-messages/owner-messages'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { isActivityInboxEntryClearable } from './activity-inbox-entry-state'
 import {
