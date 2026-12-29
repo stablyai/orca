@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type {
   ORCHESTRATION_WORKER_READ_SOURCES,
   OrchestrationWorkerReadResult
@@ -119,7 +120,7 @@ export async function readFederatedWorkerArchiveOnly(args: {
       { expectedEnvironmentPairingRevision: args.server.pairingRevision }
     )) as { runtimeEpoch: string; output: OrchestrationWorkerReadResult }
   } catch (error) {
-    if (error instanceof OrchestrationError && error.code === 'method_not_found') {
+    if (error instanceof OrchestrationError && isMethodMissing(error, HOSTS_BEFORE.v1_4_327)) {
       throw new OrchestrationError(
         'archive_unavailable',
         `Dispatch ${args.dispatchId} was released without a preserved output archive.`
