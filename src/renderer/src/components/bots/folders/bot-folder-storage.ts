@@ -324,7 +324,8 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
   }
   // An earlier arrival may change the saved fold before this click gets the lock.
   const previous = pendingToggles.get(id)
-  const target = startFolderClick(id, folded, readBotFolders(), previous)
+  const { layout, raw } = read()
+  const target = startFolderClick(id, folded, layout.folders, previous, raw)
   const clearTarget = (): boolean => {
     if (pendingToggles.get(id) !== target) {
       return false

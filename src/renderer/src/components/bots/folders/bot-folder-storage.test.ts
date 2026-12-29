@@ -77,6 +77,37 @@ it.each(['click', 'reveal'])(
   }
 )
 
+it.each([false, true])(
+  'retains the fold before a reveal and a later click (main saw the move first: %s)',
+  async (early) => {
+    vi.stubGlobal('api', { ui: { set: async () => {} } })
+    vi.stubGlobal('navigator', {
+      locks: { request: async (_: string, run: () => boolean) => run() }
+    })
+    localStorage.setItem(
+      BOT_FOLDER_KEY,
+      JSON.stringify({
+        folders: [{ id: 'team', name: 'Team', keys: ['local/out', 'local/here'], folded: true }]
+      })
+    )
+    const transfer = 'mixed:1:1'
+    const send = () => snapshotBotFolderHandoff(transfer, new Set(['team']), ['out'])
+    if (early) {
+      send()
+    }
+    unfoldBotFolder('local/here', () => true)
+    await setImmediate()
+    expect(readBotFolders()[0]?.folded).toBe(false)
+    toggleBotFolder(readBotFolders()[0]!)
+    await setImmediate()
+    if (!early) {
+      send()
+    }
+    expect(readBotFolders()[0]?.folded).toBe(true)
+    expect(readBotFolderHandoff(transfer, readBotFolders()).get('team')).toBe(true)
+  }
+)
+
 it('keeps the tree, manual slots and direct members after an older client saves a fold', async () => {
   const originalLocks = Object.getOwnPropertyDescriptor(navigator, 'locks')
   Object.defineProperty(navigator, 'locks', {
