@@ -14,10 +14,9 @@ import {
   finiteTimestamp
 } from '#shared/settings/host-owned-settings'
 import { effectiveProviderCooldowns } from '#shared/settings/account-fallback-cooldowns'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import type { HostAutomaticSwitchAdapterDeps } from '../../runtime/agent-session/installation/automatic-switch-host-adapters'
-import { hasClaudeNonSubscriptionSettingsEnv } from './account-recovery-history'
+import { hasClaudeNonSubscriptionSettingsEnv, initialSwitchStop } from './account-recovery-history'
 import { MANAGED_ACCOUNT_LANES } from './automatic-switch-adapter'
 import { sameAutomaticSwitchSettings } from './automatic-switch-reason'
 import { latestAccountReading, resolveNextHostAccount } from './next-account-resolution'
@@ -107,10 +106,7 @@ export async function switchManagedAccountBeforeLaunch(
     return
   }
   const launchEnv = { ...process.env, ...deps.structuredAgentLaunchEnv(provider, settings) }
-  if (
-    provider === 'claude' &&
-    CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => launchEnv[name]?.trim())
-  ) {
+  if (initialSwitchStop(provider, launchEnv, false) === 'external_login') {
     return
   }
   const home = await deps.hostLaunchHome(provider)

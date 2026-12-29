@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -14,6 +14,9 @@ import {
   activeCooldownKeys,
   clearFallbackCooldownsAfterReadings
 } from '../../../shared/settings/account-fallback-cooldowns'
+import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import { makeReading } from './automatic-switch.test-fixture'
+import { switchManagedAccountBeforeLaunch } from './switch-before-launch'
 import { resolveNextHostAccount, selectNextHostAccount } from './next-account-resolution'
 
 const NOW = 1_800_000_000_000
@@ -102,6 +105,57 @@ async function withClaudeAccounts(
     await rm(root, { recursive: true, force: true })
   }
 }
+
+it('switches at launch only when Claude external billing is disabled', async (ctx) => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
+  ctx.onTestFinished(() => clock.mockRestore())
+  await withClaudeAccounts(['a', 'b'], ['a', 'b'], async ({ homeOf, settings }) => {
+    settings.automaticAccountSwitching = true
+    settings.automaticAccountFiveHourPercent = 90
+    settings.activeClaudeManagedAccountId = 'a'
+    const reading = (id: string, used: number) =>
+      makeReading('claude', id, {
+        session: [used, NOW + HOUR],
+        weekly: [20, NOW + HOUR],
+        updatedAt: NOW
+      })
+    const active = reading('a', 95)
+    const observations = indexAccountUsageObservations(active, [
+      { accountId: 'b', rateLimits: reading('b', 20) }
+    ])
+    const usage = {
+      cachedAccountUsage: () => observations,
+      cachedUsageRevision: () => 1,
+      usageReading: () => active
+    }
+    const selection = {
+      accountMutationIdle: () => true,
+      selectHostAccountIfIdle: async (id: string, beforeCommit: (idle: () => boolean) => void) => {
+        beforeCommit(() => true)
+        settings.activeClaudeManagedAccountId = id
+      }
+    }
+    const env = Object.fromEntries(CLAUDE_NON_SUBSCRIPTION_ENV.map((name) => [name, '']))
+    const launch = async (bedrock: string, key = '') => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only launch, usage and selection ports are used.
+      await switchManagedAccountBeforeLaunch('claude', {
+        settings: () => settings,
+        hostAccountSelection: () => selection,
+        usageRateLimits: () => usage,
+        structuredAgentLaunchEnv: () => ({
+          ...env,
+          CLAUDE_CODE_USE_BEDROCK: bedrock,
+          ANTHROPIC_API_KEY: key
+        }),
+        hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: homeOf('a') })
+      } as unknown as Parameters<typeof switchManagedAccountBeforeLaunch>[1])
+      return settings.activeClaudeManagedAccountId
+    }
+    expect(await launch(' YES ')).toBe('a')
+    expect(await launch('0', 'fixture')).toBe('a')
+    expect(await launch('0')).toBe('b')
+  })
+})
 
 it('selects later accounts in order wrapping around, honors cooldowns and fresh vetoes, and admits unknown destinations', async () => {
   await withClaudeAccounts(
