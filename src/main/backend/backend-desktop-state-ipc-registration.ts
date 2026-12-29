@@ -1,7 +1,7 @@
 import {
   isAgentStatusHooksEnabledForAgent,
   needsFullHookReconcile
-} from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+} from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
   BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,

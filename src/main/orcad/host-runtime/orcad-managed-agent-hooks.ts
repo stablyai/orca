@@ -3,8 +3,8 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import { startCodexHooks } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { adoptLoginShellAgentHomes } from '../../agent-hooks/installation/agent-home-login-shell'
 import { hydrateAgentCliShellPath } from '../../agent-hooks/installation/local-agent-cli-presence'
-import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { afterAgentHookDecision } from '../../agent-hooks/installation/agent-hook-host-settings'
 import { watchClaudePermissionHookSettings } from '../../agent-hooks/installation/claude-permission-hook-reconcile'
 import {
