@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GoogleApi } from './google-api-client'
 import { readGmail, searchGmail } from './google-gmail-read'
-import type { Message } from './google-gmail-message'
+import type { Message, Part } from './google-gmail-message'
 
 const threadId = 'abc123'
 const emptyMessages: Message[] = Array.from({ length: 40 }, (_, index) => ({
@@ -114,6 +114,44 @@ describe('readGmail formats', () => {
     const imageOnly = alternative('just text', '<img src="cid:logo">')
     expect((await read(imageOnly, 'html-text')).body).toBe('just text')
     expect((await read(textMessage('m1', 'just text'), 'html')).body).toBe('just text')
+  })
+
+  const mixed = (...parts: Part[]): Message => ({
+    id: 'm1',
+    threadId,
+    payload: { mimeType: 'multipart/mixed', parts }
+  })
+  const versions = (plain: string, html: string): Part => ({
+    mimeType: 'multipart/alternative',
+    parts: [part('text/plain', plain), part('text/html', html)]
+  })
+
+  it('keeps independent plain text beside an HTML version', async () => {
+    const message = mixed(versions('Body', '<p>Rich body</p>'), part('text/plain', 'Footer'))
+    expect((await read(message)).body).toBe('Body\nFooter')
+    expect((await read(message, 'html-text')).body).toBe('Rich body\nFooter')
+    expect((await read(message, 'html')).body).toBe('<p>Rich body</p>\nFooter')
+  })
+
+  it('falls back to the plain version of each section on its own', async () => {
+    const footer: Part = {
+      mimeType: 'multipart/mixed',
+      parts: [part('text/plain', 'Footer')]
+    }
+    const image = '<img src="cid:logo">'
+    const message = mixed(versions('Important body', image), footer)
+    expect((await read(message)).body).toBe('Important body\nFooter')
+    expect((await read(message, 'html-text')).body).toBe('Important body\nFooter')
+    expect((await read(message, 'html')).body).toBe(`${image}\nFooter`)
+  })
+
+  it('still reads bare plain and HTML siblings as versions of one text', async () => {
+    const message = mixed(
+      versions('Body', '<img src="cid:logo">'),
+      part('text/plain', 'Stub'),
+      part('text/html', '<p>Rich</p>')
+    )
+    expect((await read(message, 'html-text')).body).toBe('Body\nRich')
   })
 })
 

@@ -38,7 +38,9 @@ import {
   ThreadListSchema,
   ThreadSchema,
   TOP_PART_ID,
-  type Message
+  type Message,
+  type Part,
+  type PlainVersions
 } from './google-gmail-message'
 import { parseGmailRef } from './google-gmail-ref'
 import { htmlToText } from './google-html-text'
@@ -148,18 +150,31 @@ export async function gmailBodyText(
   options: { preserveWhitespace?: boolean; format?: GmailBodyFormat } = {}
 ): Promise<string> {
   const { format = 'plain' } = options
-  const texts: string[] = []
-  for (const part of bodyParts(message.payload, format === 'plain' ? 'plain' : 'html')) {
+  const plainVersions: PlainVersions | undefined = format === 'plain' ? undefined : new Map()
+  const textOf = async (part: Part): Promise<string> => {
     const { data, attachmentId } = part.body ?? {}
     const stored =
       !data && attachmentId ? await gmailAttachmentData(api, message.id, attachmentId) : data
-    texts.push(await partText(part, stored, format === 'html'))
+    return partText(part, stored, format === 'html')
+  }
+  const chosen: { text: string; plain?: Part[] }[] = []
+  for (const part of bodyParts(message.payload, plainVersions)) {
+    chosen.push({ text: await textOf(part), plain: plainVersions?.get(part) })
+  }
+  const settled = new Set(chosen.filter(({ text }) => text.trim()).map(({ plain }) => plain))
+  const texts: string[] = []
+  for (const { text, plain } of chosen) {
+    // Image-only HTML converts to no text (raw `html` keeps its markup), so show its plain version.
+    if (plain && !settled.has(plain)) {
+      settled.add(plain)
+      for (const part of plain) {
+        texts.push(await textOf(part))
+      }
+    } else {
+      texts.push(text)
+    }
   }
   const text = texts.join('\n')
-  // An image-only HTML part has no text, so the plain part is still worth showing.
-  if (format !== 'plain' && !text.trim()) {
-    return gmailBodyText(api, message, { ...options, format: 'plain' })
-  }
   return options.preserveWhitespace ? text : text.trim()
 }
 
