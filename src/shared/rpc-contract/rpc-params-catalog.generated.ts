@@ -3,7 +3,6 @@
 import type { z } from 'zod'
 import { AntigravityChatAuthConfigSchema } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
 import { HostAccountLaunchEnvParams } from '../agent-launch/startup/host-account-launch-env'
-import { ReferencesParams } from '../agent-session/agent-session-reference-link'
 import {
   AiVaultSearchRequestSchema,
   AiVaultSearchStatusRequestSchema,
@@ -59,7 +58,11 @@ import {
   ConversationReferenceCreateParams,
   ConversationReferenceReadParams
 } from '../conversation-reference'
-import { MobileWebBundleChunkParamsSchema } from '../mobile-web-bundle/bundle-rpc-contract'
+import {
+  MobileWebBundleChunkParamsSchema,
+  MobileWebBundlePackStreamCancelParamsSchema,
+  MobileWebBundlePackStreamParamsSchema
+} from '../mobile-web-bundle/bundle-rpc-contract'
 import { MobileWebBundleLocaleCatalogParamsSchema } from '../mobile-web-bundle/locale-catalog-contract'
 import { OrcadMigrationBlobChunkRequestSchema } from '../orcad-migration/orcad-migration-blob-transfer'
 import { OrcadMigrationSnapshotChunkRequestSchema } from '../orcad-migration/orcad-migration-scrollback'
@@ -215,6 +218,7 @@ import {
   ComposioStartSetup
 } from './bots-composio-params'
 import {
+  BotConnectionSet,
   BotDiscordDefaultBot,
   BotDiscordGuild,
   BotDiscordPeople,
@@ -242,7 +246,11 @@ import {
   BotSlackTeam,
   BotTeamsBot,
   BotTeamsCompany,
+  BotTeamsLinkMe,
+  BotTeamsPeople,
+  BotTeamsRedeem,
   BotTeamsSetUp,
+  BotTeamsWait,
   BotTelegramConnectToken,
   BotTelegramDisconnect,
   BotTelegramId,
@@ -786,19 +794,6 @@ import {
 import { CreateProject } from './linear/linear-project-create-params'
 import { LinkPreviewGetParams } from './link-preview/link-preview-params'
 import {
-  LlwBotGroupPolicyGetParams,
-  LlwBotGroupPolicySetParams,
-  LlwBotGroupWorkspaceReadParams,
-  LlwBotGroupWorkspaceSendParams
-} from './llw-bot-group-params'
-import {
-  LlwBotGroupAcceptOfferParams,
-  LlwBotGroupCreateOfferParams,
-  LlwChatOfferAcceptBotParams,
-  LlwChatOfferDismissParams,
-  LlwChatOfferGetStatesParams
-} from './llw-chat-offer-params'
-import {
   McpServerAdd,
   McpServerAgentFilesAllow,
   McpServerConnect,
@@ -943,7 +938,6 @@ import {
   PreflightDetectRemoteWindowsTerminalCapabilities,
   PreflightProjectAgentDetection
 } from './preflight/preflight-params'
-import { ProjectFlowHistoryParams } from './project-flow-history-params'
 import {
   ProjectHostSetupClone,
   ProjectHostSetupCreate,
@@ -1112,11 +1106,6 @@ import {
   SshTargetAdd,
   SshTargetUpdate
 } from './ssh/ssh-params'
-import {
-  ImageDisplayTarget,
-  ReportImageDisplayParams,
-  ShowImageParams
-} from './structured-agent-session/agent-image-display-params'
 import {
   AttachmentReadParams,
   AttachmentTextReadParams,
@@ -1466,8 +1455,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.handoffStatus': HandoffStatusParams,
   'agentSession.history': HistoryParams,
   'agentSession.hold': HoldParams,
-  'agentSession.imageRendered': ReportImageDisplayParams,
-  'agentSession.imageStatus': ImageDisplayTarget,
   'agentSession.item': ItemParams,
   'agentSession.liveTextShown': LiveTextShownParams,
   'agentSession.mcp': AgentSessionMcpParams,
@@ -1486,7 +1473,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.queuedMessagesSendAll': QueuedMessagesSendAllParams,
   'agentSession.readVisual': ReadVisualParams,
   'agentSession.readVisualImage': ReadVisualImageParams,
-  'agentSession.references': ReferencesParams,
   'agentSession.regenerateName': OptionsParams,
   'agentSession.release': HoldParams,
   'agentSession.rename': RenameParams,
@@ -1505,7 +1491,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.sendRecorded': SendRecordedParams,
   'agentSession.setOption': SetOptionParams,
   'agentSession.setTargetSelection': SetTargetSelectionParams,
-  'agentSession.showImage': ShowImageParams,
   'agentSession.signInEnv': OptionsParams,
   'agentSession.skipAsyncQuestions': SkipAsyncQuestionsParams,
   'agentSession.sleepWorkspace': SleepWorkspaceParams,
@@ -1603,6 +1588,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.connect.redeem': ConnectorConnectRedeemParams,
   'bots.connect.start': ConnectorConnectStart,
   'bots.connect.wait': ConnectorConnectWait,
+  'bots.connection.set': BotConnectionSet,
   'bots.connector.offer': BotConnectorOffer,
   'bots.connectors': BotConnectors,
   'bots.create': BotCreate,
@@ -1628,10 +1614,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.groups.create': BotGroupCreate,
   'bots.groups.delete': BotGroupDelete,
   'bots.groups.list': null,
-  'bots.groups.llwAcceptOffer': LlwBotGroupAcceptOfferParams,
-  'bots.groups.llwCreateOffer': LlwBotGroupCreateOfferParams,
-  'bots.groups.llwGetWorkspacePolicy': LlwBotGroupPolicyGetParams,
-  'bots.groups.llwSetWorkspacePolicy': LlwBotGroupPolicySetParams,
   'bots.groups.newThread': BotGroupNewThread,
   'bots.groups.read': BotGroupRead,
   'bots.groups.renameThread': BotGroupRenameThread,
@@ -1640,8 +1622,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.groups.stop': BotGroupStop,
   'bots.groups.turnRows': BotGroupTurnRows,
   'bots.groups.update': BotGroupUpdate,
-  'bots.groups.workspaceRead': LlwBotGroupWorkspaceReadParams,
-  'bots.groups.workspaceSend': LlwBotGroupWorkspaceSendParams,
   'bots.imessage.setup': BotIMessageSetup,
   'bots.import.done': BotImportDoneCard,
   'bots.import.plan': BotImportPlanCard,
@@ -1683,9 +1663,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.links.list': null,
   'bots.links.unlink': BotLinkedAccount,
   'bots.list': null,
-  'bots.llwOfferAcceptBot': LlwChatOfferAcceptBotParams,
-  'bots.llwOfferDismiss': LlwChatOfferDismissParams,
-  'bots.llwOfferGetStates': LlwChatOfferGetStatesParams,
   'bots.lookAround.lookNow': BotLookNow,
   'bots.lookAround.set': BotLookAroundSet,
   'bots.memory.edit': BotMemoryEdit,
@@ -1727,9 +1704,17 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.teamShares.add': BotTeamSharesAdd,
   'bots.teamShares.remove': BotTeamSharesRemove,
   'bots.teamShares.resend': BotTeamSharesRemove,
+  'bots.teams.cancel': BotTeamsBot,
   'bots.teams.disconnect': BotTeamsCompany,
+  'bots.teams.file': BotTeamsCompany,
+  'bots.teams.linkMe': BotTeamsLinkMe,
+  'bots.teams.name': BotTeamsCompany,
+  'bots.teams.offered': null,
+  'bots.teams.people': BotTeamsPeople,
+  'bots.teams.redeem': BotTeamsRedeem,
   'bots.teams.setUp': BotTeamsSetUp,
   'bots.teams.state': BotTeamsBot,
+  'bots.teams.wait': BotTeamsWait,
   'bots.telegram.cancelPairing': BotTelegramPairingId,
   'bots.telegram.checkPrivacy': BotTelegramId,
   'bots.telegram.claimState': BotTelegramId,
@@ -2346,6 +2331,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'mobileWeb.bundle.chunk': MobileWebBundleChunkParamsSchema,
   'mobileWeb.bundle.localeCatalog': MobileWebBundleLocaleCatalogParamsSchema,
   'mobileWeb.bundle.manifest': null,
+  'mobileWeb.bundle.packStream': MobileWebBundlePackStreamParamsSchema,
+  'mobileWeb.bundle.packStream.cancel': MobileWebBundlePackStreamCancelParamsSchema,
   'mobileWeb.bundle.range': MobileWebBundleChunkParamsSchema,
   'nativeChat.readSession': NativeChatSession,
   'nativeChat.subscribe': NativeChatSession,
@@ -2502,7 +2489,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'project.readInlineIcons': ProjectReadInlineIcons,
   'project.setSecretBinding': ProjectSecretBindingSet,
   'project.update': ProjectUpdate,
-  'projectFlow.history': ProjectFlowHistoryParams,
   'projectGroup.checkHooks': ProjectGroupHooksCheck,
   'projectGroup.create': ProjectGroupCreate,
   'projectGroup.delete': ProjectGroupSelector,

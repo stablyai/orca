@@ -1,14 +1,45 @@
 import { afterEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
-import {
-  agentSessionTabFixture,
-  terminalTabFixture
-} from '@/components/native-chat/surfaces/integration/native-chat-workspace-test-fixtures'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import type { Tab } from '../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '../../../shared/workspace-layout/terminal-tab-types'
 import {
   agentRowConversationReference,
   canReferenceAgentRow
 } from './agent-row-conversation-reference'
+
+function terminalTabFixture(id: string, worktreeId: string): TerminalTab {
+  return {
+    id,
+    ptyId: null,
+    worktreeId,
+    title: 'Terminal',
+    customTitle: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 0
+  }
+}
+
+function agentSessionTabFixture(
+  id: string,
+  worktreeId: string,
+  overrides: Record<string, unknown> = {}
+): Tab {
+  return {
+    id,
+    entityId: id,
+    contentType: 'agent-session',
+    worktreeId,
+    groupId: 'group',
+    label: 'Chat',
+    customLabel: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 0,
+    ...overrides
+  } as Tab
+}
 
 const original = useAppStore.getState()
 afterEach(() => useAppStore.setState(original, true))

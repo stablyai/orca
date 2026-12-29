@@ -6,7 +6,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { WORKTREE_CONTEXT_MENU_SCOPE_ATTR } from '@/components/sidebar/workspace-actions/context-menu/worktree-context-menu-policy'
 import { referenceConversationInFocusedChat } from '@/components/native-chat/conversation-reference-insertion'
 import {

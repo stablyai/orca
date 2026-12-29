@@ -13,27 +13,17 @@ import {
   promptDocument
 } from '../../../../../shared/native-chat/input/composer/dom/bot-mention'
 import {
-  BOT_GROUP_MENTION_NODE,
-  botGroupMentionContent,
-  botGroupMentionNodeText
-} from '#shared/native-chat/input/composer/dom/llw-bot-group-mention'
-import {
   CONVERSATION_REFERENCE_NODE,
   conversationReferenceToken,
   splitConversationReferences
-} from '#shared/conversation-reference'
-import {
-  ORCHESTRATION_REFERENCE_NODE,
-  splitOrchestrationReferences
-} from '#shared/native-chat-orchestration-reference'
-import { nativeChatOrchestrationAttributes } from './native-chat-orchestration-instruction'
-import { reviewNotesBlockToken } from '#shared/file-review/review-notes-block'
-import { promptTextWithReviewNotes, REVIEW_NOTES_NODE } from './native-chat-prompt-review-notes'
+} from '../../../../../shared/conversation-reference'
 
 export const SKILL_NODE = 'nativeChatSkill'
 export const IMAGE_REFERENCE_NODE = 'nativeChatImageReference'
 export const FILE_REFERENCE_NODE = 'nativeChatFileReference'
-export { BOT_GROUP_MENTION_NODE, BOT_MENTION_NODE }
+export const SIDE_CHAT_NODE = 'nativeChatSideChat'
+export const SOURCE_NODE = 'nativeChatSource'
+export { BOT_MENTION_NODE }
 
 export function promptLeafString(
   type: string | undefined,
@@ -50,24 +40,10 @@ export function promptLeafString(
   if (type === IMAGE_REFERENCE_NODE) {
     return imageReferenceToken(String(attrs?.attachmentId))
   }
-  if (type === REVIEW_NOTES_NODE) {
-    return reviewNotesBlockToken({ count: Number(attrs?.count), body: String(attrs?.body) })
-  }
   if (type === BOT_MENTION_NODE) {
     return botMentionText(attrs)
   }
-  if (type === BOT_GROUP_MENTION_NODE) {
-    return botGroupMentionNodeText(attrs)
-  }
   return type === 'hardBreak' ? '\n' : (text ?? String(attrs?.token ?? ''))
-}
-
-function mentionNodesContent(text: string): JSONContent[] {
-  return botMentionContent(text).flatMap((part) =>
-    part.type === 'text' && typeof part.text === 'string'
-      ? botGroupMentionContent(part.text)
-      : [part]
-  )
 }
 
 /** Upgrade only paragraph text in an adopted draft; existing atoms and unknown blocks stay intact. */
@@ -85,15 +61,8 @@ export function restorePromptBotMentions(document: JSONContent): JSONContent {
       if (node?.type !== 'text' || typeof node.text !== 'string' || !node.text) {
         return [node]
       }
-      const parts = conversationContent(node.text, mentionNodesContent)
-      if (
-        !parts.some(
-          (part) =>
-            part.type === BOT_MENTION_NODE ||
-            part.type === BOT_GROUP_MENTION_NODE ||
-            part.type === CONVERSATION_REFERENCE_NODE
-        )
-      ) {
+      const parts = botMentionContent(node.text)
+      if (!parts.some((part) => part.type === BOT_MENTION_NODE)) {
         return [node]
       }
       upgraded = true
@@ -107,7 +76,8 @@ export function restorePromptBotMentions(document: JSONContent): JSONContent {
   return changed ? { ...document, content } : document
 }
 
-/** Adopted drafts can still contain plain text links and mentions alongside stored pills. */
+/** All text-to-document paths must reconstruct image chips, bot mentions and pending-paste pills. */
+/** The editor's opening content: an adopted draft's document with bot pills restored, else its text. */
 export function openingPromptContent(document: JSONContent | undefined, text: string): JSONContent {
   return document
     ? restorePromptBotMentions(promptParagraphLines(document))
@@ -124,46 +94,28 @@ function promptLineContent(line: string): JSONContent[] {
               ? []
               : index % 2 === 1
                 ? [{ type: FILE_REFERENCE_NODE, attrs: { token: piece, path: '' } }]
-                : mentionNodesContent(piece)
+                : botMentionContent(piece)
           )
       : [{ type: IMAGE_REFERENCE_NODE, attrs: { attachmentId: part.attachmentId } }]
   )
 }
 
 export function promptTextContent(text: string): JSONContent {
-  return promptTextWithReviewNotes(text, promptLinesContent)
-}
-
-function promptLinesContent(text: string): JSONContent {
   return promptDocument(text, (line) =>
-    // An assignment card or conversation link in restored or pasted text comes back as its pill.
-    splitOrchestrationReferences(line).flatMap((assignment): JSONContent[] =>
-      typeof assignment !== 'string'
-        ? [
+    splitConversationReferences(line).flatMap((reference) =>
+      typeof reference === 'string'
+        ? promptLineContent(reference)
+        : [
             {
-              type: ORCHESTRATION_REFERENCE_NODE,
-              attrs: nativeChatOrchestrationAttributes(assignment)
+              type: CONVERSATION_REFERENCE_NODE,
+              attrs: {
+                uri: reference.uri,
+                title: reference.title,
+                token: conversationReferenceToken(reference)
+              }
             }
           ]
-        : conversationContent(assignment)
     )
-  )
-}
-
-function conversationContent(line: string, plain = promptLineContent): JSONContent[] {
-  return splitConversationReferences(line).flatMap((reference) =>
-    typeof reference === 'string'
-      ? plain(reference)
-      : [
-          {
-            type: CONVERSATION_REFERENCE_NODE,
-            attrs: {
-              uri: reference.uri,
-              title: reference.title,
-              token: conversationReferenceToken(reference)
-            }
-          }
-        ]
   )
 }
 
@@ -230,6 +182,30 @@ export function seedPromptSkillReferences(
       return pieces
     })
   }
+}
+
+/** The document side of withoutImageReference: each chip goes with one space after it. */
+export function withoutImageReferenceNodes(
+  document: JSONContent,
+  attachmentId: string
+): JSONContent {
+  const isChip = (node: JSONContent | undefined): boolean =>
+    node?.type === IMAGE_REFERENCE_NODE && node.attrs?.attachmentId === attachmentId
+  return document.content
+    ? {
+        ...document,
+        content: document.content.flatMap((node, index, nodes) => {
+          if (isChip(node)) {
+            return []
+          }
+          if (isChip(nodes[index - 1]) && node.type === 'text' && node.text?.startsWith(' ')) {
+            const text = node.text.slice(1)
+            return text ? [{ ...node, text }] : []
+          }
+          return [withoutImageReferenceNodes(node, attachmentId)]
+        })
+      }
+    : document
 }
 
 /** Applies an appended text change without replacing existing picked nodes. */

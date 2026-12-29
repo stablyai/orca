@@ -10,7 +10,6 @@ import { SERVE_PAIRING_HANDLER_GROUPS } from '../server/serve-pairing-handler-gr
 import { PLUGIN_HANDLER_GROUPS } from '../plugins/plugin-handler-groups'
 import { HOST_HANDLER_GROUPS } from '../hosts/host-handler-groups'
 import { WORKTREE_HANDLER_GROUPS } from '../workspaces/worktree-handler-groups'
-import { IMAGE_HANDLER_GROUP } from '../images/image-handler-group'
 import { CONVERSATION_HANDLER_GROUP } from '../conversations/conversation-handler-group'
 
 export type HandlerGroup = {
@@ -107,7 +106,6 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: ['file open', 'file diff', 'file open-changed'],
     load: async () => (await import('../files/file.js')).FILE_HANDLERS
   },
-  IMAGE_HANDLER_GROUP,
   CONVERSATION_HANDLER_GROUP,
   {
     name: 'terminal',

@@ -12,7 +12,7 @@ function hostOperations({ runtime, signal }: RpcContext) {
   return conversationReferenceOperations({
     signal,
     list: (args) => runtime.listAiVaultSessions(args, signal),
-    ensureHost: () => runtime.ensureStructuredAgentSessionHost(),
+    ensureHost: () => runtime.parts.chatHost.ensureStructuredAgentSessionHost(),
     assertAccess: (sessionId) => assertBotGroupSessionAccess(runtime, sessionId)
   })
 }

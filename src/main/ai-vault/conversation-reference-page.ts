@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import { z } from 'zod'
 import type {
   ConversationReferenceMessage,
   ConversationReferenceRead
@@ -17,15 +16,32 @@ export function conversationProject(cwd: string | null | undefined): { project?:
 }
 
 const PAGE_CHARACTERS = 24 * 1024
-const Cursor = z
-  .object({
-    id: z.string(),
-    version: z.string(),
-    query: z.string(),
-    message: z.number().int().nonnegative(),
-    offset: z.number().int().nonnegative()
-  })
-  .strict()
+type Cursor = {
+  id: string
+  version: string
+  query: string
+  message: number
+  offset: number
+}
+
+function parseCursor(value: unknown): Cursor {
+  if (value === null || typeof value !== 'object') {
+    throw new Error('Invalid conversation cursor. Read the conversation again without --cursor.')
+  }
+  const cursor = value as Record<string, unknown>
+  if (
+    typeof cursor.id !== 'string' ||
+    typeof cursor.version !== 'string' ||
+    typeof cursor.query !== 'string' ||
+    !Number.isInteger(cursor.message) ||
+    (cursor.message as number) < 0 ||
+    !Number.isInteger(cursor.offset) ||
+    (cursor.offset as number) < 0
+  ) {
+    throw new Error('Invalid conversation cursor. Read the conversation again without --cursor.')
+  }
+  return cursor as Cursor
+}
 
 export function collectConversationReferencePage(
   id: string,
@@ -47,9 +63,9 @@ export function collectConversationReferencePage(
   let start = request.fromMessage ?? 0
   let startOffset = request.textOffset ?? 0
   if (request.cursor) {
-    let cursor: z.infer<typeof Cursor>
+    let cursor: Cursor
     try {
-      cursor = Cursor.parse(JSON.parse(Buffer.from(request.cursor, 'base64url').toString('utf8')))
+      cursor = parseCursor(JSON.parse(Buffer.from(request.cursor, 'base64url').toString('utf8')))
     } catch {
       throw new Error('Invalid conversation cursor. Read the conversation again without --cursor.')
     }

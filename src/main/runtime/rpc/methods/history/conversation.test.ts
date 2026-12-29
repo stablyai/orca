@@ -5,8 +5,6 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { RpcDispatcher } from '../../dispatcher'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { CONVERSATION_METHODS } from './conversation'
 import {
   hostStub,
@@ -122,7 +120,7 @@ describe('conversation reference RPC', () => {
     })
     setStructuredAgentSessionHost(host)
     const dispatcher = structuredDispatcher(
-      { ensureStructuredAgentSessionHost: async () => {} },
+      { parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } } },
       CONVERSATION_METHODS
     )
     const created = await dispatcher.dispatch({
@@ -154,7 +152,7 @@ describe('conversation reference RPC', () => {
     expect(
       ConversationReferencePageSchema.parse(read.result).messages.map((message) => message.text)
     ).toEqual(['native question', 'native answer'])
-    expect(host.revealSession).not.toHaveBeenCalled()
+    expect(host.reads.revealSession).not.toHaveBeenCalled()
   })
 
   it('registers a source, persists its identity, and serves paginated reads and session-only search', async () => {
@@ -180,17 +178,20 @@ describe('conversation reference RPC', () => {
       process.platform
     )
     expect(session).not.toBeNull()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: These explicit methods only use the runtime envelope, source listing, and host installation members.
-    const runtime = {
-      getRuntimeId: () => 'fixture-runtime',
-      listAiVaultSessions: async () => ({
-        sessions: [session],
-        issues: [],
-        scannedAt: new Date().toISOString()
-      }),
-      ensureStructuredAgentSessionHost: async () => {}
-    } as unknown as OrcaRuntimeService
-    const dispatcher = new RpcDispatcher({ runtime, methods: CONVERSATION_METHODS })
+    const dispatcher = structuredDispatcher(
+      {
+        listAiVaultSessions: async () => ({
+          sessions: [session],
+          issues: [],
+          scannedAt: new Date().toISOString()
+        }),
+        parts: {
+          host: { getRuntimeId: () => 'fixture-runtime' },
+          chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+        }
+      },
+      CONVERSATION_METHODS
+    )
     const registered = await dispatcher.dispatch({
       id: 'register',
       authToken: 'test',
@@ -200,7 +201,6 @@ describe('conversation reference RPC', () => {
         title: 'Cursor work'
       }
     })
-    expect(registered.ok).toBe(true)
     if (!registered.ok) {
       throw new Error(registered.error.message)
     }

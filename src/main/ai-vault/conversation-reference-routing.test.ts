@@ -3,7 +3,7 @@ import { forwardConversationReference } from './conversation-reference-routing'
 import { conversationReferenceUri } from '../../shared/conversation-reference'
 
 const remote = vi.hoisted(() => ({ call: vi.fn() }))
-vi.mock('../ipc/runtime-environments/requests/runtime-environment-transport-routing', () => ({
+vi.mock('../runtime/environments/requests/runtime-environment-transport-routing', () => ({
   callRuntimeEnvironment: remote.call
 }))
 
