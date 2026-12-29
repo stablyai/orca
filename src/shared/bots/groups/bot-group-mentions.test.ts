@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { blankMarkdown } from '../../markdown/blank-markdown'
+import { botGroupAnswerDraft } from './bot-group-answer-draft'
 import {
   botGroupAudience,
   botGroupDraftAudience,
@@ -69,6 +70,7 @@ it('leaves indented code out of a draft and of its trimmed send', () => {
   const reached: [draft: string, ids: string[]][] = [
     ['Example:\n\n    @everyone here\n    @Alice too\n\n@Bob check', ['bot-bob']],
     ['Example:\n\n    ```\n    // ```\n\n@Bob check', ['bot-bob']],
+    ['-\t~~~js\n    @everyone\n      ~~~\n\n@Bob check', ['bot-bob']],
     ['Example:\n\n    // ``` “ ```\n\n@Bob check “this”', ['bot-bob']],
     ['Example:\n\n    // ```\n\n```js\n@everyone\n```\n@Bob check', ['bot-bob']],
     ['Example:\r\n\r\n\t@everyone\r\n@Bob check', ['bot-bob']],
@@ -107,6 +109,13 @@ it('leaves indented code out of a draft and of its trimmed send', () => {
   expect(botGroupReplyMentions('Done.\n\n     @Alice check', group, bots, 'bot-bob')).toEqual([
     { id: 'bot-alice', start: 12 }
   ])
+})
+
+it('keeps a group answer on its recipient when indented code precedes another name', () => {
+  const answer = 'Example:\n\n    ```\n    // ```\n\n@Alice check'
+  expect(botGroupAnswerDraft('bot-bob', answer, group, bots)).toBe(
+    '@Bob\n\nExample:\n\n    ```\n    // ```\n\n`@Alice` check'
+  )
 })
 
 it('reads a double-backtick span as code and names beside it as mentions', async () => {

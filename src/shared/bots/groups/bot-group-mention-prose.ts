@@ -1,4 +1,4 @@
-import { INDENTED_CODE } from '../../markdown/markdown-code-span-scanner'
+import { INDENTED_CODE, indentWidth } from '../../markdown/markdown-code-span-scanner'
 import {
   createMarkdownFenceRangeCursor,
   getMarkdownFenceRanges
@@ -72,11 +72,11 @@ export function maskGroupMentionData(text: string, reply: boolean): string {
 }
 
 function fenceEnd(source: string, from: number, marker: string, prefix: string): number {
-  // A list can indent its closing line beyond the three spaces allowed at top level.
-  const indent = /^ {0,3}$/.test(prefix) ? 0 : prefix.length
+  // Count list markers as columns and expand tabs on both sides of the fence.
+  const listIndent = /^ {0,3}$/.test(prefix) ? 0 : indentWidth(prefix.replace(/\S/g, ' '))
   FENCE_END.lastIndex = from
   for (let end = FENCE_END.exec(source); end; end = FENCE_END.exec(source)) {
-    if (end[2].startsWith(marker) && !INDENTED_CODE.test(end[1].slice(indent))) {
+    if (end[2].startsWith(marker) && indentWidth(end[1]) <= listIndent + 3) {
       return FENCE_END.lastIndex
     }
   }
