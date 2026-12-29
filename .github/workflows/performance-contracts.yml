@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Validate Node compatibility and measure Bun SQLite discovery and paired startup
+run-name: Measure repeated imports during shared test cleanup
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Verify SQLite discovery on ${{ matrix.os }}
+    name: Profile import resets on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -17,12 +17,6 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04-arm
-            order: head-first
-          - os: ubuntu-24.04
-            order: parent-first
-          - os: macos-15
-            order: parent-first
-          - os: windows-2022
             order: head-first
     timeout-minutes: 32
     env:
@@ -39,20 +33,20 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: dabea650e1885f43a6a4614d857c107bf19c42c7
-          fetch-depth: 3
+          ref: 313feb7920cd3d082ba1eba321cd9351902e7b36
+          fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Compare imports on all test files and run an edited SQLite test on Linux
+      - name: Measure shared-worker teardown on ten existing test files
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = dabea650e1885f43a6a4614d857c107bf19c42c7
-          test "$(git rev-parse HEAD~2)" = feaba8b4a1d98e6acf3d95ce28fdd21a88c016f3
-          export RUNDIR="$RUNNER_TEMP/sqlite-discovery"
+          test "$(git rev-parse HEAD)" = 313feb7920cd3d082ba1eba321cd9351902e7b36
+          test "$(git rev-parse HEAD^)" = 0e76d8009cadc9ddb60022557f6d0b9bcf8c353c
+          export RUNDIR="$RUNNER_TEMP/test-reset"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
@@ -110,178 +104,96 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/scan.mjs" <<'PROBE'
-          import {join,resolve} from 'node:path'
-          import {readFileSync,writeFileSync}from'node:fs'
-          import {pathToFileURL}from'node:url'
-          import assert from 'node:assert/strict'
-          import {createRequire} from 'node:module'
-          const root=process.cwd()
-          const dir=process.env.RUNDIR
-          const [kind,scope]=process.argv.slice(2)
-          const file=resolve('config/scripts/test-runtime/sqlite-admission/seed-'+kind+'.mjs')
-          const ref=createRequire(file)
-          const scan=await import(pathToFileURL(file).href)
-          const records = scope==='full'?scan.listUnitTestFiles().sort():JSON.parse(readFileSync(join(dir,'targets'),'utf8')).slice(0,scope==='one'?1:24)
-          const t=performance.now(),b=process.cpuUsage()
-          const selected=records.filter(f=>scan.importsSqliteRuntime(f,readFileSync(f,'utf8')))
-          const ms=performance.now()-t,cpu=process.cpuUsage(b)
-
-          const ts=Object.keys(ref.cache).some(v=>v.endsWith('/typescript.js')||v.endsWith('\\typescript.js'))
-          console.log(kind,scope,'n',records.length,'hits',selected.length,'wall',Math.round(ms),'cpu',Math.round((cpu.user+cpu.system)/1000),'rss',Math.round(process.resourceUsage().maxRSS/1024),'ts',ts)
-          if (scope==='full')writeFileSync(join(dir,kind+'.data'),JSON.stringify(selected))
-          assert.ok(selected.length>0)
-
-          if(!process.versions.bun){
-            assert.equal(ts,true,'a Node scanner must keep using TypeScript')
-            assert.equal(ref.cache[ref.resolve('rolldown/utils')],undefined,'do not require the parser utility on Node')
-          } else if(scope==='one'){
-            assert.equal(ts,kind==='before')
-          }
-          PROBE
-          cat > "$RUNDIR/edges.mjs" <<'PROBE'
-          import { join, resolve } from 'node:path'
-          import { pathToFileURL } from 'node:url'
-          import { readFileSync } from 'node:fs'
-          import assert from 'node:assert/strict'
-          const directory = resolve('config/scripts/test-runtime/sqlite-admission')
-          const before = (await import(pathToFileURL(join(directory, 'seed-before.mjs')).href)).importsSqliteRuntime
-          const after = (await import(pathToFileURL(join(directory, 'seed-after.mjs')).href)).importsSqliteRuntime
-          const mark = "'./sync-database'"
-          let count = 0
-          function scenario(source, expected, file = 'src/main/sqlite/bench.test.ts') {
-            const baseline = before(file, source)
-            if(expected!==undefined)assert.equal(baseline, expected, 'baseline '+source)
-            assert.equal(after(file, source), baseline, file+' '+source)
-            count++
-          }
-          for (const [clause, expected] of [
-            ['type T', false], ['type { T }', false], ['type {}', false], ['type * as T', false],
-            ['{}', true], ['type', true], ['{type}', true], ['{ type as id }',true],
-            ['{type X, type Y as A}',false], ['{type X, x as Y}',true], ['{ read, type Foo }',true],
-            ['defaultName, { type X }',true], ['defaultName, {}',true], ['defaultName',true],
-            ['* as imp',true], ['{default as Foo}',true], ['{ "read" as f }',true], ['type /*c*/ {}',false],
-            ['{ type /* hello */ T }',false], ['{ /* hello */ type T as Read }',false]
-          ]) {
-            for(const spec of [mark,'"./sync-database.js"',"'../persistence-test-harness.ts'","'@/anything/last-status.test-fixtures'"]) {
-              const source='// 🚀\r\nimport '+clause+' from '+spec+';'
-              scenario(source,expected)
-              scenario(source+'\nimport '+mark+';',true)
-              scenario(source+'\nconst x=<div/>;',expected,'src/main/sqlite/edge.test.tsx')
-            }
-          }
-          for (const prefix of ['// import ', 'void import(', 'require(', 'const text = ', 'export * from ', 'export { q } from ', 'import q = require(']) {
-            scenario(prefix+mark+(prefix.endsWith('(')?')':''),false)
-          }
-          scenario("import './sync-database'",true)
-          scenario("import type {} from './sync-database'; import {} from './sync-database.js'",true)
-          scenario("import {} from './sync-database'; import type {} from './sync-database.js'",true)
-          scenario("import type {} from './sync-database'; import 'no/sync-database'",false)
-          scenario("import '../sync-database'",false)
-          scenario("import './sync-database'",false,'src/main/other/bench.test.ts')
-          scenario("import './persistence-test-harness.cjs'",true)
-          scenario("import { db } from './db.mts'",true,'src/main/runtime/orchestration/db.test.mts')
-          scenario("import { db } from './db.mts'",false)
-          scenario("import {} from './db'",true,'src/main/runtime/orchestration/db.test.cts')
-          scenario("declare module 'example' { import { db } from './sync-database' }",false)
-          scenario("type Q = typeof import('./sync-database')",false)
-          scenario("import db from './sync-database'; const v = ;",true)
-          scenario("const v = ; import type {} from './sync-database';",false)
-          scenario("import type /* @vite-ignore */ {} from './sync-database'",false)
-          scenario("import './sync-database' with { type: 'json' }",true)
-          scenario("import q from './sync-database' assert { type: 'json' }",true)
-          scenario("import 'x'; import type * as x from './sync-database'; import './sync-database'",true)
-          for (const ext of ['js','cjs','mjs','tsx','cts','mts','ts','jsx']) {
-           for (const clause of ['defer * as T','source f','{ type as type }','{ type X }','type {}','type * as T','{type T as X, type as value}', 'type type','module matches','{ "type" as type }','defaultValue, {type As}']) {
-              scenario('import '+clause+' from '+mark,undefined,'src/main/sqlite/test.test.'+ext)
-           }
-          }
-          console.log('PASS parser edges',count)
-          PROBE
-          cat > "$RUNDIR/cycle.py" <<'PROBE'
+          cat > "$RUNDIR/measure.py" <<'PROBE'
           from pathlib import Path
-          import os, json, subprocess as sp, sys, hashlib, re
+          import subprocess as sp,os,re,sys,json,collections
           d=Path(os.environ['RUNDIR'])
-          target=Path('src/main/runtime/orchestration/db/orchestration-db-permissions.test.ts')
-          script=Path('config/scripts/test-runtime/sqlite-admission/vitest-sqlite-runtime-scan.mjs')
-          blobs={'before':(d/'parent').read_bytes(),'after':script.read_bytes()}
-          assert blobs['before']!=blobs['after']
-          initial=target.stat()
-          original=target.read_bytes()
-          order=['after','before']if os.environ['PAIR']=='head-first'else['before','after']
-          env=dict(os.environ,NO_COLOR='1')
-          for key in ['CI','GITHUB_ACTIONS','FORCE_COLOR','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED']:
-           env.pop(key,None)
-          def go(kind,label,step=0):
-           script.write_bytes(blobs[kind])
-           if step:
-            target.write_bytes(original+b'\n// Simulate the same small edit for both compilers '+str((step+1)//2).encode()+b'\n')
-            os.utime(target,ns=(initial.st_atime_ns,initial.st_mtime_ns+step*2_000_000_000))
-           cmd=['pnpm','test',str(target),'--maxWorkers=2']
-           if label!='priming':cmd=[sys.executable,str(d/'meter.py'),kind,label,*cmd]
-           log=d/(kind+'.'+label+'.out')
-           with log.open('w')as out:
-            p=sp.run(cmd,env=env,stdout=out,stderr=sp.STDOUT,timeout=210)
-           text=log.read_text()
-           if p.returncode or '1 passed' not in text:
-            print(text[-2450:]);raise RuntimeError('test failed')
-           cache=next((Path('node_modules/.cache')).glob('orca-vitest-sqlite-runtime-*.json'))
-           record=json.loads(cache.read_text())
-           assert record['version']==hashlib.sha256(blobs[kind]).hexdigest()
-           assert record['files'][str(target)][2] is True
-           policies=sorted(p.name[:13] for p in Path('.git/orca-cache/vitest-modules-v1').glob('*')if p.is_dir())
-           print('PASS',kind,label,'SQLite via wrapper',len(record['files']),'entries',policies)
+          p=Path('config/scripts/test-runtime/environment/vitest-shared-worker-file-reset.mjs')
+          before=p.read_bytes()
+          targets=(d/'targets').read_text().splitlines()
+          assert len(targets)==10 and all(Path(f).is_file()for f in targets)
+          e=dict(os.environ,NO_COLOR='1')
+          for k in ('CI','GITHUB_ACTIONS','FORCE_COLOR','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED'):
+           e.pop(k,None)
           try:
-           for build in ['config/scripts/workspace-package-build/build-workspace-packages.mjs','config/scripts/native-build/node-addons/ensure-native-runtime.mjs']:
-            sp.run(['node',build]+(['--runtime=node']if 'ensure-native'in build else []),env=env,check=True,timeout=180)
-           env['ORCA_LOCAL_MODULE_CACHE']='0'
-           go(order[1],'priming')
-           env.pop('ORCA_LOCAL_MODULE_CACHE')
-           for i,k in enumerate(order):
-            go(k,'cold',i+1)
-           for i,k in enumerate(reversed(order)):
-            go(k,'edited',i+3)
-            go(k,'unchanged')
-           for i,k in enumerate(order):
-            go(k,'edited2',i+5)
+           sp.run([sys.executable,d/'instrument.py',p,p],check=True,timeout=15)
+           cmd=['pnpm','test',*targets,'--maxWorkers=1','--reporter=verbose']
+           path=d/'trace.log'
+           with path.open('w')as f:
+            proc=sp.run([sys.executable,d/'meter.py','trace','setup',*cmd],env=e,stdout=f,stderr=sp.STDOUT,timeout=490)
+           text=re.sub(r'\x1B\[[0-9;]*m','',path.read_text())
+           print(text[-900:])
+           if proc.returncode:sys.exit(proc.returncode)
+           rows=[json.loads(r)for r in re.findall(r'DIAG_RESET (\[[^\]]*\])',text)]
+           print('Observed setup records',len(rows))
+           for kind in ('finish','file'):
+            samples=[r[1:] for r in rows if r[0]==kind]
+            for r in samples:print('Trace',kind,*r)
+           counts=collections.defaultdict(list)
+           for r in rows:
+            if r[0]=='mock':counts[r[1]].append(r[2:])
+           for name,items in counts.items():
+            print('Trace mock',name,len(items),'visits',sum(r[1]for r in items),'active',sum(r[2]for r in items),'ms',round(sum(r[3]for r in items),2))
           finally:
-           script.write_bytes(blobs['after'])
-           target.write_bytes(original)
-           os.utime(target,ns=(initial.st_atime_ns,initial.st_mtime_ns))
-          assert not sp.check_output(['git','diff','--name-only'])
-          rows=[json.loads(l) for l in (d/'metrics').read_text().splitlines()]
-          for label in ['cold','edited','unchanged','edited2']:
-           print('Result',label,*[[r['kind'],*[round(r[k],3) for k in ['wall','cpu','pss','rss','memorySeconds']]]for r in rows if r['label']==label])
+           p.write_bytes(before)
+          PROBE
+          cat > "$RUNDIR/instrument.py" <<'PROBE'
+          from pathlib import Path
+          import sys
+          root=Path(sys.argv[1])
+          output=Path(sys.argv[2])
+          s=root.read_text()
+          def edit(a,b):
+           global s
+           assert s.count(a)==1,(a,s.count(a))
+           s=s.replace(a,b)
+          edit("function resetImportersOf(modules, id) {","""function resetImportersOf(modules, id, recording) {
+            const began=performance.now()
+            let used=0""")
+          edit("      resetNode(node)\n      pending.push","""      if(node.evaluated||node.promise||node.exports)used++
+                if(recording)recording.add(importer)
+                resetNode(node)
+                pending.push""")
+          edit("  }\n}\n\nfunction resetAllModules","""  }
+            if(recording)return seen.size
+            const kind=['node:fs','node:os','node:fs/promises','fs','os','fs/promises'].includes(id)?id:'other'
+            console.error('DIAG_RESET '+JSON.stringify(['mock',kind,modules.idToModuleMap.size,seen.size,used,Math.round((performance.now()-began)*100)/100]))
+          }
+
+          function resetAllModules""")
+          edit('  mocker.reset = () => {','''  mocker.reset = () => {
+              const began=performance.now()
+              const capture=new Set()
+              let visited=0, roots=0''')
+          edit('        resetImportersOf(mocker.evaluatedModules, registry.get(url).id)',"""        roots++
+                  visited+=resetImportersOf(mocker.evaluatedModules, registry.get(url).id,capture)""")
+          edit("    reset()\n  }","""    console.error('DIAG_RESET '+JSON.stringify(['finish',roots,mocker.evaluatedModules.idToModuleMap.size,visited,capture.size,Math.round((performance.now()-began)*100)/100]))
+              reset()
+            }""")
+          edit("  await vi.dynamicImportSettled()","""  const began=performance.now()
+            await vi.dynamicImportSettled()
+            const wait=performance.now()-began""")
+          edit("  const leaks = restoreProcessState()","""  const leaks = restoreProcessState()
+            const next=[...mocker.evaluatedModules.idToModuleMap.values()].filter(m=>m.evaluated).length
+            console.error('DIAG_RESET '+JSON.stringify(['file',leaks.process.length,leaks.globals.length,evaluatedBefore.size,next,Math.round(wait*100)/100]))""")
+          output.write_text(s)
+          PROBE
+          cat > "$RUNDIR/targets" <<'PROBE'
+          src/main/automations/observation/runtime-bot-run-observer.test.ts
+          src/main/automations/observation/runtime-chat-run-observer.test.ts
+          src/main/backend/backend-skills-ipc-registration.test.ts
+          src/main/runtime/rpc/dispatch/bot-share-agent-choice.test.ts
+          src/main/runtime/rpc/methods/bots/access/delete-owner-gate.test.ts
+          src/main/runtime/rpc/methods/bots/items/close-acts-for.test.ts
+          src/main/runtime/session-tabs/publication/session-tabs-sliced-collection.test.ts
+          src/main/window/runtime-notifier/process-runtime-notifier.test.ts
+          src/main/workspaces/cleanup/workspace-cleanup-folder-group-invariants.test.ts
+          src/main/workspaces/cleanup/workspace-cleanup-session-evidence.test.ts
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
           d="$RUNDIR"
-          sub=config/scripts/test-runtime/sqlite-admission
-          name=vitest-sqlite-runtime-scan.mjs
-          test ! -e "$sub/seed-before.mjs";test ! -e "$sub/seed-after.mjs"
-          git show "HEAD~2:$sub/$name" > "$sub/seed-before.mjs"
-          cp "$sub/$name" "$sub/seed-after.mjs"
-          bun=$(node --input-type=module -e 'import {resolvePinnedBunExecutable} from "./config/scripts/tool-invocation/pinned-bun-executable.mjs";const b=resolvePinnedBunExecutable(process.cwd()); if(!b)throw Error("no pinned Bun");process.stdout.write(b)')
-          if [[ $RUNNER_OS = Windows ]]; then bun=$(cygpath -u "$bun");fi
-          order=(before after)
-          if [[ $PAIR = head-first ]]; then order=(after before);fi
-          for exe in node "$bun";do
-           "$exe" --version
-           "$exe" "$d/edges.mjs"
-           for label in "${order[@]}";do "$exe" "$d/scan.mjs" "$label" full;done
-           cmp "$d/before.data" "$d/after.data"
-           cp "$d/before.data" "$d/targets"
-           for label in "${order[@]}";do "$exe" "$d/scan.mjs" "$label" one;done
-           if [[ "$exe" = node ]];then
-             for label in "${order[1]}" "${order[0]}";do "$exe" "$d/scan.mjs" "$label" full;done
-             cmp "$d/before.data" "$d/after.data"
-           fi
-          done
-          mv "$sub/seed-before.mjs" "$d/parent"
-          mv "$sub/seed-after.mjs" "$d/head"
-          if [[ "$RUNNER_OS" = Linux ]];then
-           python3 -u "$d/cycle.py"
-          fi
+          python3 -u "$d/measure.py"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
