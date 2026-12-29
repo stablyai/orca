@@ -7,7 +7,9 @@ import {
   resetNativeChatReplyTargetsForTests,
   nativeChatReplyTargetFromSentText,
   readNativeChatReplyTarget,
-  setNativeChatReplyTarget
+  setNativeChatReplyTarget,
+  settleNativeChatReplySend,
+  subscribeToNativeChatReplyTarget
 } from './native-chat-reply-target'
 import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
 import {
@@ -124,4 +126,26 @@ it('keeps an unsent reply, and the group member it is for, across a window reloa
   expect(cancelNativeChatReplyTarget('agent-session:chat-1')).toBe(true)
   await reload()
   expect(readNativeChatReplyTarget('agent-session:chat-1')).toBeNull()
+
+  // Another window replaces the reply: the copy read back here must not address the old bot.
+  const room = 'bot-group:room-1'
+  const dropped = new Promise<void>((resolve) => {
+    subscribeToNativeChatReplyTarget(room, resolve)
+  })
+  const replaced = { ...reply, id: 'other-window', groupBotId: 'sara' }
+  await storage.write(`reply-target:${room}`, {
+    text: JSON.stringify(replaced),
+    images: [],
+    savedAt: 1
+  })
+  const otherWindow = new BroadcastChannel('orca-native-chat-composer-drafts')
+  otherWindow.postMessage({ scopeKey: `reply-target:${room}` })
+  await dropped
+  otherWindow.close()
+  expect(readNativeChatReplyTarget(room)).toBeNull()
+
+  // Sending the shared words here ends the reply saved with them.
+  settleNativeChatReplySend(room)
+  await reload()
+  expect(readNativeChatReplyTarget(room)).toBeNull()
 })

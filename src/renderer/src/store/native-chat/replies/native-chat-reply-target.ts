@@ -1,7 +1,7 @@
 // A message the next send replies to, kept per draft scope apart from the draft record so the
-// draft schema stays unchanged. Each window keeps its own unsent reply in memory, and
-// nothing another window does changes it. A chat's or group's is also saved, and read back once when
-// the window's drafts load.
+// draft schema stays unchanged. Each window keeps the unsent replies picked in it in memory. A
+// chat's or group's is also saved, and read back once when a window's drafts load; a reply read back
+// is dropped when another window ends or replaces it.
 
 import { useSyncExternalStore } from 'react'
 import * as z from 'zod'
@@ -17,7 +17,8 @@ import {
   installNativeChatDraftRecord,
   nextSavedAt,
   records,
-  resolveNativeChatComposerDraftOwner
+  resolveNativeChatComposerDraftOwner,
+  subscribeToNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 
 /** The message Reply was picked on. */
@@ -121,16 +122,38 @@ function saveReply(scopeKey: string, target: NativeChatReplyTarget): void {
   }
 }
 
+function removeSavedReply(scopeKey: string): void {
+  const savedKey = replyTargetDraftScopeKey(scopeKey)
+  if (savedKey && records.has(savedKey)) {
+    installNativeChatDraftRecord(savedKey)
+    persistNativeChatComposerDraft(savedKey, 'immediate')
+  }
+}
+
 /** Drops this window's reply and its saved copy, but not one another window has saved since. */
 function forgetReply(scopeKey: string): void {
   const target = targets.get(scopeKey)
   targets.delete(scopeKey)
   const savedKey = replyTargetDraftScopeKey(scopeKey)
   const saved = savedKey && records.get(savedKey)
-  if (target && savedKey && saved && parseSavedReply(saved.text)?.id === target.id) {
-    installNativeChatDraftRecord(savedKey)
-    persistNativeChatComposerDraft(savedKey, 'immediate')
+  if (target && saved && parseSavedReply(saved.text)?.id === target.id) {
+    removeSavedReply(scopeKey)
   }
+}
+
+/** A reply read back is only a copy: it goes once another window sends, cancels or replaces it. */
+function followSavedReply(savedKey: string, scopeKey: string, id: string): void {
+  const stop = subscribeToNativeChatComposerDraft(savedKey, () => {
+    const saved = records.get(savedKey)
+    if (saved && parseSavedReply(saved.text)?.id === id) {
+      return
+    }
+    stop()
+    if (targets.get(scopeKey)?.id === id) {
+      targets.delete(scopeKey)
+      notify(scopeKey)
+    }
+  })
 }
 
 /** Takes over the replies an earlier run saved, once, except where this window already decided. */
@@ -150,6 +173,7 @@ export function restoreSavedNativeChatReplies(): void {
     if (owner) {
       custodyOwners.set(scopeKey, owner)
     }
+    followSavedReply(key, scopeKey, reply.id)
     notify(scopeKey)
   }
 }
@@ -250,6 +274,10 @@ export function restoreNativeChatReplyTarget(
 export function settleNativeChatReplySend(scopeKey: string, replyId?: string): boolean {
   const hadNotice = cancelled.delete(scopeKey)
   const took = replyId !== undefined && clearNativeChatReplyTarget(scopeKey, replyId)
+  // The saved reply belonged to the sent words, even when another window picked it.
+  if (!targets.has(scopeKey)) {
+    removeSavedReply(scopeKey)
+  }
   if (hadNotice && !took) {
     notify(scopeKey)
   }
