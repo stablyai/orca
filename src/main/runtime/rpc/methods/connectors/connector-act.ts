@@ -44,7 +44,11 @@ import {
   signedOutError
 } from './connector-act-error'
 import { orcaCloudNeedsSignIn } from '../../../../../shared/bots/hosts/host-orca-sign-in'
-import { requireCloudCapabilities, requireStillPostable } from './connector-act-capabilities'
+import {
+  requireCloudCapabilities,
+  requireStillPostable,
+  stillTaken
+} from './connector-act-capabilities'
 
 export { actFailure, ConnectorActError } from './connector-act-error'
 
@@ -205,7 +209,9 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       ...(conversation && target?.turnId != null ? { turnId: target.turnId } : {}),
       ...(turnFor ? { turnFor } : {})
     },
-    signal
+    signal,
+    undefined,
+    () => stillTaken(request, cloud.cloudFeatures())
   )
   const certain = certainlyNotPosted(answer)
   if (certain) {
