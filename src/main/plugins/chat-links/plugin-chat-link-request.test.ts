@@ -83,7 +83,7 @@ describe('requestPluginChatLink', () => {
 
   it('fails the click when the reveal is refused', async () => {
     const d = deps({ kind: 'panel', panel: 'tasks', reveal: { task: 12 } })
-    d.reveal.mockResolvedValue('too many posts')
+    d.reveal.mockResolvedValue({ code: 'rate_limited', reason: 'too many posts' })
     await expect(requestPluginChatLink(d, KEY, OPEN)).rejects.toMatchObject({
       code: 'rate_limited'
     })
@@ -199,6 +199,35 @@ describe('chat link reveals in the panel bridge', () => {
     bridge.reveal(target('renderer:1'), 'x'.repeat(300 * 1024))
     expect(pushes.filter((push) => push.kind === 'reveal')).toEqual([])
     expect(logged.join('\n')).toMatch(/chat link reveal for panel tasks dropped: payload/)
+  })
+
+  it('leaves nothing for the next document when the window reloads before the answer', async () => {
+    const window = new AbortController()
+    const answering = {
+      ...deps(null),
+      ensureWorker: async () => {
+        window.abort()
+        bridge.dropReveals('renderer:1')
+        return worker({ kind: 'panel', panel: 'tasks', reveal: { task: 12 } })
+      },
+      reveal: async (asked: Parameters<Reveal>[0], payload: unknown) =>
+        bridge.reveal({ ...asked, ownerKey: 'renderer:1' }, payload)
+    }
+    await expect(requestPluginChatLink(answering, KEY, OPEN, window.signal)).rejects.toMatchObject({
+      code: 'cancelled'
+    })
+    expect(openPanel('p1', 'renderer:1')).toEqual([])
+  })
+
+  it('says whether a refused reveal was too large or too many', () => {
+    expect(bridge.reveal(target('renderer:1'), 'x'.repeat(300 * 1024))).toMatchObject({
+      code: 'too_large'
+    })
+    let refusal = null
+    for (let post = 0; post < 1_000 && !refusal; post++) {
+      refusal = bridge.reveal(target('renderer:1'), post)
+    }
+    expect(refusal).toMatchObject({ code: 'rate_limited' })
   })
 
   it('delivers a held reveal as soon as the panel channel opens', () => {
