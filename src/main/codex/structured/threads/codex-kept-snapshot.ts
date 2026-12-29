@@ -108,7 +108,9 @@ export async function readKeptThread(input: {
   const status = readCodexTurnStatus(turn)
   const running = status === 'inProgress'
   const at = (field: string) => (typeof turn[field] === 'number' ? turn[field] : null)
-  const saved = input.savedTurn ? await input.savedTurn(turn.id) : {}
+  const saved = input.savedTurn
+    ? await input.savedTurn(turn.id, !Array.isArray(turn.items) || !turn.items.length)
+    : {}
   const codexStart = at('startedAt')
   input.translator.seedKeptTurns(threadId, [
     {
@@ -305,7 +307,7 @@ export async function openKeptCodexState(input: {
   /** Helpers are rebuilt from history next: their commands' output is seeded from those rows. */
   helpersLater?: boolean
   onError: (threadId: string, error: unknown) => void
-}): Promise<KeptCodexSnapshot> {
+}): Promise<KeptCodexSnapshot & { runningTools?: ReadonlySet<string> }> {
   const { connection, translator, journal } = input
   const seedsNow = (threadId?: string) => !input.helpersLater || threadId === input.threadId
   const saved =
@@ -315,7 +317,9 @@ export async function openKeptCodexState(input: {
   translator.seedSavedRows(saved?.historyRows)
   const snapshot = await readKeptCodexSnapshot({
     ...input,
-    ...(journal ? { savedTurn: savedTurnTiming(journal.reads, input.chatKey) } : {}),
+    ...(journal
+      ? { savedTurn: savedTurnTiming(journal.reads, input.chatKey, input.threadId) }
+      : {}),
     carriedThreadIds: [...keptCodexThreadIds(connection.relay), ...(saved?.helpers ?? [])],
     ownServer: connection.relay?.ownServer === true
   }).catch(async (error: unknown) => {
@@ -339,5 +343,5 @@ export async function openKeptCodexState(input: {
     snapshot.turns,
     (connection.relay?.openWork()?.command ?? open)?.filter(([threadId]) => seedsNow(threadId))
   )
-  return open ? { ...snapshot, open } : snapshot
+  return open && saved ? { ...snapshot, open, runningTools: saved.running } : snapshot
 }

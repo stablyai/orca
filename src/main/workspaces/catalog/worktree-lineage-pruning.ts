@@ -86,6 +86,7 @@ export function pruneLineageForMissingRepoWorktrees(
   const { platform = process.platform, preservedMetadataCandidateIds, scanGeneration } = options
   // Mid-move a scan can miss paths that still exist; lineage waits for the move to settle.
   if (
+    gitWorktrees.some((worktree) => worktree.uncheckedInWslDistro) ||
     isWslMoveRepoBlocked(repo) ||
     (scanGeneration !== undefined &&
       !isLocalWorktreeScanGenerationCurrent(repo.id, scanGeneration)) ||

@@ -1,7 +1,6 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { MobileDiffReviewState } from '../../../../../src/shared/file-review/diff-comment-types'
 import { triggerSelection } from '../../../platform/haptics/haptics'
-import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { addMobileDiffComment, removeMobileDiffComments } from './mobile-diff-comments'
 import { updateMobileDiffComment } from './mobile-diff-comment-edit'
@@ -25,10 +24,11 @@ type ViewedOutcome = { saved: boolean; hostReviewState?: MobileDiffReviewState }
 
 type CommentActionsInput = {
   client: RpcClient | null
-  connState: ConnectionState
   worktreeId: string
   screenState: ReviewScreenState
   currentItem: MobileDiffReviewQueueItem | null
+  /** The loaded unstaged diff's content id for new notes; a note saved before the diff loads has none and goes stale only by status. */
+  readUnstagedDiffContentId: (() => string) | undefined
   queue: MobileDiffReviewQueueItem[]
   filteredQueue: MobileDiffReviewQueueItem[]
   currentIndex: number
@@ -51,10 +51,10 @@ type CommentActionsInput = {
 export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
   const {
     client,
-    connState,
     worktreeId,
     screenState,
     currentItem,
+    readUnstagedDiffContentId,
     queue,
     filteredQueue,
     currentIndex,
@@ -73,7 +73,6 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
 
   const { saveReview, saveReviewNotes } = useMobileDiffReviewSave({
     client,
-    connState,
     worktreeId,
     screenState,
     queue,
@@ -116,7 +115,8 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
             body: composerBody,
             createdAt: now,
             scope: currentItem.scope,
-            diffIdentity: currentItem.diffIdentity
+            diffIdentity: currentItem.diffIdentity,
+            unstagedDiffContentId: readUnstagedDiffContentId?.()
           })
     if (!result.comment) {
       return
@@ -132,6 +132,7 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
     closeSheet,
     composerBody,
     currentItem,
+    readUnstagedDiffContentId,
     saveReviewNotes,
     screenState,
     sheet,

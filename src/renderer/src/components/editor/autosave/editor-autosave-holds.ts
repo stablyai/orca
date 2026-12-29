@@ -1,8 +1,11 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { joinGitFilePath } from '@/lib/path'
-import { getOpenFilesForExternalFileChange, type EditorPathMutationTarget } from './editor-autosave'
-import { editorPhysicalFileKey } from '../model-lifetime/identity/editor-physical-file-key'
+import {
+  getOpenFilesForExternalFileChange,
+  type EditorPathMutationTarget
+} from '@/lib/editor/autosave/editor-autosave'
+import { editorPhysicalFileKey } from '@/lib/editor/autosave/editor-physical-file-key'
 
 /** Share physical host/path holds across edit and unstaged-diff views; unresolved or non-writing tabs keep private IDs. */
 export function editorFileHoldKey(state: AppState, file: OpenFile): string {
@@ -15,12 +18,11 @@ export function editorFileHoldKey(state: AppState, file: OpenFile): string {
 /** Hold matched tabs plus the target physical path, including views opened only in other workspaces. */
 export function pathMutationHoldKeys(
   state: AppState,
-  target: EditorPathMutationTarget
+  target: EditorPathMutationTarget,
+  files: OpenFile[] = state.openFiles
 ): Set<string> {
   const keys = new Set(
-    getOpenFilesForExternalFileChange(state.openFiles, target).map((file) =>
-      editorFileHoldKey(state, file)
-    )
+    getOpenFilesForExternalFileChange(files, target).map((file) => editorFileHoldKey(state, file))
   )
   const targetKey = editorPhysicalFileKey(
     state,

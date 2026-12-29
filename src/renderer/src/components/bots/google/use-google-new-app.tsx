@@ -3,6 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { GOOGLE_SETUP_NEW_APP_RUNTIME_CAPABILITY } from '../../../../../shared/google/google-connect-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useGoogleHostLabel } from './use-google-host-label'
 import type { useGoogleSignIn } from './use-google-sign-in'
 
@@ -58,7 +59,7 @@ export function useGoogleNewApp(
           return
         }
         const message =
-          (error instanceof Error ? error.message : String(error)).trim() ||
+          errorMessage(error).trim() ||
           t(
             'bots.groups.attachmentsHostUnreachable',
             "Can't reach {{host}}. Check that it's online and connected, then try again.",

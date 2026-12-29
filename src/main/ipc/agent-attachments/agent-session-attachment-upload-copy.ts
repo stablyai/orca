@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
-import { englishTranslate, type CopyTranslate } from '../../../shared/i18n/english-translate'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
+import { englishTranslate, type CopyTranslate } from '#shared/i18n/english-translate'
 import { formatByteCeiling } from '../runtime-transfers/runtime-import-limits'
 
 export const attachmentUploadHostStoppedReceivingMessage = (

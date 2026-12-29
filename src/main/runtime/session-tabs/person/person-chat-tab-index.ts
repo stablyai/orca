@@ -1,10 +1,10 @@
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey,
   type PersonWorkspaceKey
-} from '../../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/workspace/identity/person-workspace-key'
 
 /** O(1) session-indexed view of teammate-held chat tabs (live and saved) so turn-end and sweep
  *  checks never scan unrelated workspace snapshots or re-scan unchanged saved teammate lists. */

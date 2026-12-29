@@ -7,7 +7,7 @@ import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/sh
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import type { Bot } from '../../../../shared/bot-types'
-import type { SharedBotHostView } from '../../../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostView } from '../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,

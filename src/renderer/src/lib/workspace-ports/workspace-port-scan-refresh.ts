@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorkspacePortScanResult } from '../../../../shared/workspace/ports/workspace-ports'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { AppState } from '@/store/types'
 import {
   startWorkspacePortScan,
@@ -20,7 +21,8 @@ export function makeUnavailableScan(reason: string): WorkspacePortScanResult {
     platform: 'unknown',
     scannedAt: Date.now(),
     ports: [],
-    unavailableReason: reason
+    unavailableReason: reason,
+    requestFailed: true
   }
 }
 
@@ -101,7 +103,7 @@ export async function refreshWorkspacePortScanForTarget(
     if (args.signal?.aborted || !request.isCurrent()) {
       return
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     const unavailableReason =
       message ||
       translate(

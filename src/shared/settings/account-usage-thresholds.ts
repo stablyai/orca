@@ -9,6 +9,13 @@ export const AUTOMATIC_SWITCH_SETTING_KEYS = [
   'pausedAccounts'
 ] as const
 
+/** What decides an early switch, and when a pick last overrode older usage. */
+export type ProactiveSwitchSettingKey =
+  | 'automaticAccountSwitching'
+  | 'automaticAccountFiveHourPercent'
+  | 'automaticAccountWeeklyPercent'
+  | 'proactiveSwitchFloors'
+
 export const UsageThresholdSchema = lazyZodSchema(() => z.number().int().min(1).max(99).nullable())
 export function proactiveSwitchEnabled(settings: AutomaticAccountSwitchSettings): boolean {
   const valid = (value: number | null | undefined) =>

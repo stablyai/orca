@@ -8,6 +8,7 @@ import {
   installBrowserExtensionApiHost,
   getBrowserExtensionProfileIdForSession
 } from './api-runtime/browser-extension-api-host'
+import { setBrowserExtensionActiveTabsReader } from './api-runtime/browser-extension-contexts'
 import {
   clearBrowserExtensionStartupDeferred,
   isBrowserExtensionSupportEnabled,
@@ -27,7 +28,10 @@ import {
   announceRegisteredBrowserExtensionTab,
   observeBrowserExtensionTabLifecycle
 } from './tabs-and-windows/browser-extension-tab-lifecycle'
-import { recordActiveBrowserPage } from './tabs-and-windows/browser-extension-tab-model'
+import {
+  getActiveBrowserExtensionTabIds,
+  recordActiveBrowserPage
+} from './tabs-and-windows/browser-extension-tab-model'
 import { observeBrowserExtensionWebNavigation } from './api/web-navigation'
 import { observeBrowserExtensionCommands } from './api/commands'
 import { observeBrowserExtensionDnrContents } from './declarative-net-request/session/browser-extension-dnr-contents'
@@ -218,10 +222,10 @@ function installBrowserExtensionSupport(): void {
     (profileId) =>
       browserSessionRegistry.getProfile(browserExtensionSourceProfileId(profileId)) !== null
   )
-  setBrowserExtensionGrantedPermissionsLookup((extension, session) => {
+  setBrowserExtensionGrantedPermissionsLookup((extension, session, perRequest) => {
     const profileId = getBrowserExtensionProfileIdForSession(session)
     return profileId
-      ? readBrowserExtensionProfileGrants(profileId, extension.id).grantedPermissions
+      ? readBrowserExtensionProfileGrants(profileId, extension.id, perRequest).grantedPermissions
       : []
   })
   setBrowserExtensionNamespaceLoader(async () => {
@@ -229,6 +233,7 @@ function installBrowserExtensionSupport(): void {
       await import('./register-browser-extension-namespaces')
     registerBrowserExtensionNamespaces()
   })
+  setBrowserExtensionActiveTabsReader(getActiveBrowserExtensionTabIds)
   installBrowserExtensionApiHost()
   installBrowserExtensionSessionServices()
   installBrowserExtensionToolbarNotifications()

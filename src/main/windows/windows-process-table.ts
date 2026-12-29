@@ -11,21 +11,23 @@ import { readWindowsProcessRowsWithCim } from './windows-process-table-cim-scan'
 import { WindowsProcessTableTimeoutError } from './windows-process-table-timeout-error'
 import { projectIdentityRows, toIdentityRow } from './windows-process-identity-rows'
 
-/** Shared Windows snapshots: serialized native identity/command-line views, with CIM fallback only when no usable binding exists. Both views request creation times, which the addon reads from its process snapshot without opening any process; Memory stays off. See docs/reference/windows-process-enumeration.md. */
+/** Shared Windows snapshots: serialized native identity/command-line views, with CIM fallback only when no usable binding exists. Both views request creation times, which the addon reads from its process snapshot without opening any process; Memory stays off. */
 
-/** PID/parent/name identity, with native creation time when available. */
+/** PID/parent/name identity, with creation time when available. */
 export type WindowsProcessIdentityRow = {
   pid: number
   ppid: number
   name: string
-  /** Process creation time in Unix milliseconds, when the native snapshot provides it. */
+  /** Process creation time in Unix milliseconds, when the snapshot provides it. */
   creationTimeMs?: number
 }
 
 /** Adds the kernel-supplied command line. Only ask for this if you read it. */
 export type WindowsProcessRow = WindowsProcessIdentityRow & {
-  /** Full command line. Empty when the process denied a query handle. */
+  /** Full command line. Empty when the process denied a query handle (or falls back to `name` under CIM). */
   command: string
+  /** True when CIM had no CommandLine and substituted `name` as a recognition fallback. */
+  commandLineUnavailable?: true
 }
 
 type NativeProcessInfo = {

@@ -69,6 +69,8 @@ export type CodexSessionBackfillBaseline = {
   scanCursor?: readonly string[]
   scanCursorFrom?: CodexSessionBackfillDate
   scanCheckpoint?: CodexSessionBackfillDate
+  /** Owes one walk over all dates for `.jsonl.zst` rollouts a v3/v4 walk skipped. */
+  compressedRolloutWalkOwed: boolean
   needsScan: boolean
   /** Legacy pending dates remain inclusive lower bounds. */
   pendingScanDates: readonly CodexSessionBackfillDate[]
@@ -81,6 +83,7 @@ export type CodexSessionBackfillMarkerRecord = {
   pendingScanDates: CodexSessionBackfillDate[]
   needsFullScan: boolean
   fullScanReplayRequired: boolean
+  compressedRolloutWalkOwed: boolean
   launchActive: boolean
   scanFrom?: CodexSessionBackfillDate
   scanCursor?: readonly string[]

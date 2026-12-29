@@ -2,18 +2,22 @@
 import { publishBots, readHostBots } from '@/lib/bot-catalog-snapshot'
 import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { Bot } from '../../../../../shared/bot-types'
 
+type TeamShareChange = 'bots.teamShares.add' | 'bots.teamShares.remove' | 'bots.teamShares.resend'
+
 /** Shown on the host's answer, then the host is re-read. */
-async function changeShares<TResult extends { bot: Bot }>(
+async function changeShares<Method extends TeamShareChange>(
   target: BotRef,
-  method: string,
-  params: unknown
-): Promise<TResult> {
+  method: Method,
+  params: RpcSendParams<Method>
+): Promise<RpcResultByMethod[Method]> {
   const { hostId } = target
   const endUpdate = beginBotHostUpdate(hostId)
   try {
-    const answer = await callBotRpc<TResult>(target, method, params)
+    const answer = await callBotRpc(target, method, params)
     publishBots(
       readHostBots(hostId).map((entry) => (entry.id === target.id ? answer.bot : entry)),
       undefined,

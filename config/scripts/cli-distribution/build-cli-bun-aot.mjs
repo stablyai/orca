@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // Compile a standalone Bun AOT `orca` CLI executable with `--aot --trim --no-compile-function-source`
 // so CLI invocations start in ~20ms (~22 MB RSS) without booting Electron via ELECTRON_RUN_AS_NODE.
+import '../test-runtime/environment/remove-live-orca-env.mjs'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { ORCAD_EXTERNAL_MODULES } from '../orcad-distribution/server-bundle/orcad-entry-build.mjs'
+import { BUN_AOT_TYPED_SOURCE_ARGS } from '../desktop-build/bun-aot-typed-source.mjs'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
@@ -47,6 +49,7 @@ const bunArgs = [
   '--compile',
   '--minify',
   '--aot',
+  ...BUN_AOT_TYPED_SOURCE_ARGS,
   ...(supportsTrim ? ['--trim'] : []),
   ...(supportsNoSource ? ['--no-compile-function-source'] : []),
   ...(explainKind ? [`--explain=${explainKind}`] : []),

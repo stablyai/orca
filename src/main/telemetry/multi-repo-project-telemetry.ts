@@ -1,6 +1,6 @@
-import type { Project } from '../../shared/project/project-types'
-import { bucketNestedRepoTelemetryCount } from '../../shared/telemetry/nested-repo-telemetry'
-import type { MultiRepoProjectChangedAction } from '../../shared/telemetry/schemas/telemetry-repository-event-schemas'
+import type { Project } from '#shared/project/project-types'
+import { bucketNestedRepoTelemetryCount } from '#shared/telemetry/nested-repo-telemetry'
+import type { MultiRepoProjectChangedAction } from '#shared/telemetry/schemas/telemetry-repository-event-schemas'
 import { track } from './client'
 import { getCohortAtEmit } from './cohort-classifier'
 

@@ -6,7 +6,10 @@ import {
 } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { AppState } from '@/store/types'
 import { forgetDiffViewerTab } from '../../diff/monaco-view/diff-monaco-model-disposal'
-import { unpinEditorViewStateOwner, type EditorViewStateOwner } from './editor-view-state-cache'
+import {
+  unpinEditorViewStateOwner,
+  type EditorViewStateOwner
+} from '@/lib/editor/view-state/editor-view-state-cache'
 
 export type ViewStateStore = Pick<AppState, 'openFiles' | 'unifiedTabsByWorktree'>
 
@@ -43,7 +46,8 @@ export function releaseClosedFileViews(fileId: string): void {
 
 export function releaseClosedTabViews(
   before: ViewStateStore['unifiedTabsByWorktree'],
-  { unifiedTabsByWorktree: after, openFiles }: ViewStateStore
+  { unifiedTabsByWorktree: after, openFiles }: ViewStateStore,
+  retainDiffTab: (fileId: string, tabId: string) => void
 ): void {
   if (before === after) {
     return
@@ -68,6 +72,7 @@ export function releaseClosedTabViews(
     forgetVideoNotes(fileId, tabId)
     // Whole-file closure goes through the kept-buffer and reopen checks.
     if (openFileIndex(openFiles).has(fileId)) {
+      retainDiffTab(fileId, tabId)
       forgetDiffViewerTab(fileId, tabId)
     }
   }

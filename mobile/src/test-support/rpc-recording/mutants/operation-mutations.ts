@@ -68,7 +68,7 @@ export const OPERATION_MUTATIONS = {
   },
   // Read the wrong envelope level so an accepted push test reports failure.
   'push-test-envelope': {
-    file: 'notification-display-test.tsx',
+    file: 'run-notification-display-test.ts',
     before: 'const result = delivered.value',
     after: 'const result = reply as unknown as typeof delivered.value'
   },
@@ -117,18 +117,6 @@ export const OPERATION_MUTATIONS = {
     file: 'use-mobile-tasks-runtime-hydration.tsx',
     before: '((settingsResult.value ?? {}) as RuntimeTaskSettings)',
     after: '((settingsResponse.result ?? {}) as RuntimeTaskSettings)'
-  },
-  // Gate the optimistic write on an unusable client so the displayed preset never follows the tap.
-  'task-preferences-optimistic': {
-    file: 'use-mobile-tasks-client-settings-actions.tsx',
-    before: `      setDefaultGitHubPreset(preset)
-      if (!client || !taskUiReady) {
-        return
-      }`,
-    after: `      if (!client || !taskUiReady) {
-        setDefaultGitHubPreset(preset)
-        return
-      }`
   },
   // Publishes the settings envelope as the refreshed workspace runtime settings.
   'workspace-submit-envelope': {

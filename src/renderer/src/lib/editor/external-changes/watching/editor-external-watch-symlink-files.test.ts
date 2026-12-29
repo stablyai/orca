@@ -1,0 +1,152 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import {
+  ORCA_WORKTREE_FILE_CHANGE_EVENT,
+  type WorktreeFileChangeEventDetail
+} from '@/runtime/files/watching/worktree-file-change-event'
+import type * as DiskVerification from '@/components/editor/external-changes/watching/editor-external-watch-disk-verification'
+import { scheduleDebouncedEditorExternalReload } from '@/components/editor/external-changes/watching/editor-external-watch-disk-verification'
+import {
+  buildEditorExternalWatchEventHandler,
+  EXTERNAL_MUTATION_DEBOUNCE_MS
+} from '@/components/editor/external-changes/watching/editor-external-watch-event-reconciliation'
+import { SymlinkedTabFiles } from './editor-external-watch-symlink-files'
+import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
+
+vi.mock(
+  '@/components/editor/external-changes/watching/editor-external-watch-disk-verification',
+  async (importOriginal) => ({
+    ...(await importOriginal<typeof DiskVerification>()),
+    scheduleDebouncedEditorExternalReload: vi.fn()
+  })
+)
+
+const initial = useAppStore.getState()
+const target: EditorExternalWatchTarget = {
+  worktreeId: 'wt',
+  worktreePath: '/repo',
+  connectionId: undefined,
+  runtimeEnvironmentId: null
+}
+// Per path, so a test can retarget the link to another path.
+const resolveSymlinkedFile = vi.fn(async (filePath: string): Promise<string | null> =>
+  filePath === '/repo/link.md' ? '/repo/target.md' : null
+)
+const resolveSymlinkedFiles = vi.fn(
+  ({ filePaths }: { rootPath: string; filePaths: string[] }): Promise<(string | null)[]> =>
+    Promise.all(filePaths.map((filePath) => resolveSymlinkedFile(filePath)))
+)
+
+beforeEach(() => {
+  vi.stubGlobal('api', { fs: { resolveSymlinkedFiles } })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.clearAllMocks()
+  vi.unstubAllGlobals()
+  useAppStore.setState(initial, true)
+})
+
+const reloadedPaths = (): string[] =>
+  vi
+    .mocked(scheduleDebouncedEditorExternalReload)
+    .mock.calls.map(([notification]) => notification.relativePath)
+
+const payloadOf = (...events: FsChangedPayload['events']): FsChangedPayload => ({
+  worktreePath: '/repo',
+  events
+})
+
+async function openLinkedTabs(onResolved?: () => void): Promise<SymlinkedTabFiles> {
+  useAppStore.setState({
+    openFiles: ['link.md', 'plain.md'].map((relativePath) => ({
+      id: `/repo/${relativePath}`,
+      filePath: `/repo/${relativePath}`,
+      relativePath,
+      worktreeId: 'wt',
+      language: 'markdown',
+      isDirty: false,
+      mode: 'edit'
+    }))
+  })
+  const files = new SymlinkedTabFiles(onResolved)
+  files.sync(useAppStore.getState().openFiles, [target])
+  await settleResolves(2)
+  return files
+}
+
+async function settleResolves(calls: number): Promise<void> {
+  await vi.waitFor(() => expect(resolveSymlinkedFile).toHaveBeenCalledTimes(calls))
+  await Promise.resolve()
+}
+
+function handlerFor(
+  files: SymlinkedTabFiles
+): ReturnType<typeof buildEditorExternalWatchEventHandler> {
+  return buildEditorExternalWatchEventHandler(
+    () => target,
+    (payload, runtimeEnvironmentId) => files.withLinkEvents(payload, runtimeEnvironmentId)
+  )
+}
+
+it('reloads the link.md tab for an update the watch reports under target.md', async () => {
+  const files = await openLinkedTabs()
+  const dispatched: FsChangedPayload[] = []
+  const onFileChange = (event: CustomEvent<WorktreeFileChangeEventDetail>): void => {
+    dispatched.push(event.detail.payload)
+  }
+  window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, onFileChange)
+  const targetUpdate = payloadOf({ kind: 'update', absolutePath: '/repo/target.md' })
+
+  const withoutLinks = buildEditorExternalWatchEventHandler(() => target)
+  withoutLinks.handleFsChanged(targetUpdate)
+  withoutLinks.dispose()
+  expect(reloadedPaths()).toEqual([])
+
+  const { handleFsChanged, dispose } = handlerFor(files)
+  handleFsChanged(targetUpdate)
+  expect(reloadedPaths()).toEqual(['link.md'])
+  expect(dispatched[1]).toBe(targetUpdate)
+  window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, onFileChange)
+  dispose()
+})
+
+it('copies no link events into an SSH payload at the same path', async () => {
+  const files = await openLinkedTabs()
+  const { handleFsChanged, dispose } = buildEditorExternalWatchEventHandler(
+    () => ({ ...target, connectionId: 'ssh-1' }),
+    (payload, runtimeEnvironmentId) => files.withLinkEvents(payload, runtimeEnvironmentId)
+  )
+  handleFsChanged({
+    ...payloadOf({ kind: 'update', absolutePath: '/repo/target.md' }),
+    connectionId: 'ssh-1'
+  })
+  expect(reloadedPaths()).toEqual([])
+  dispose()
+})
+
+it('follows a link that an event at the link retargets', async () => {
+  const files = await openLinkedTabs()
+  const { handleFsChanged, dispose } = handlerFor(files)
+  resolveSymlinkedFile.mockResolvedValueOnce('/repo/other.md')
+  handleFsChanged(payloadOf({ kind: 'create', absolutePath: '/repo/link.md' }))
+  await settleResolves(3)
+  expect(resolveSymlinkedFiles).toHaveBeenLastCalledWith({
+    rootPath: '/repo',
+    filePaths: ['/repo/link.md']
+  })
+  vi.mocked(scheduleDebouncedEditorExternalReload).mockClear()
+
+  vi.useFakeTimers()
+  handleFsChanged(payloadOf({ kind: 'delete', absolutePath: '/repo/target.md' }))
+  await vi.advanceTimersByTimeAsync(EXTERNAL_MUTATION_DEBOUNCE_MS * 2)
+  const linkTab = useAppStore.getState().openFiles.find((file) => file.relativePath === 'link.md')
+  expect(linkTab?.externalMutation).toBeUndefined()
+
+  handleFsChanged(payloadOf({ kind: 'update', absolutePath: '/repo/other.md' }))
+  expect(reloadedPaths()).toEqual(['link.md'])
+  dispose()
+})

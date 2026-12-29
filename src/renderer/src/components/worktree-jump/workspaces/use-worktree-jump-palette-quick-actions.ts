@@ -6,7 +6,10 @@ import {
 } from '@/lib/source-control/graph/git-graph-tab'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
-import { runWorktreeDelete } from '@/components/sidebar/workspace-actions/deletion/delete-worktree-flow'
+import {
+  runSelectedWorktreeDelete,
+  runWorktreeDelete
+} from '@/components/sidebar/workspace-actions/deletion/delete-worktree-flow'
 import { buildCmdJQuickActionContext } from '@/components/cmd-j/quick-action-context'
 import { rankCmdJMiddleResults } from '@/components/cmd-j/palette-results'
 import { buildCmdJBrowserNavigationAction } from '@/components/cmd-j/browser-navigation-action'
@@ -19,6 +22,11 @@ import {
   getNewWorkspaceDialogEligibleRepos,
   resolveNewWorkspaceDialogGitRepoId
 } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
+import {
+  buildComposerHosts,
+  resolveComposerHostScope
+} from '@/lib/workspace/creation/new-workspace-composer-hosts'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveComposerActiveRepoId } from '@/lib/workspace/creation/new-workspace-composer-repo'
 import type { QuickActionPaletteItem, SettingsPaletteItem } from '../worktree-jump-palette-model'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
@@ -43,7 +51,9 @@ function getComposerPrefetchRepoId(
       state.activeRepoId,
       state.runtimeEnvironments
     ),
-    focusedHostScope: state.workspaceHostScope
+    focusedHostScope: resolveComposerHostScope(state, () =>
+      buildComposerHosts(state, readRuntimeStatuses())
+    )
   })
 }
 
@@ -109,7 +119,10 @@ export function useWorktreeJumpPaletteQuickActions({
   const openCreateWorkspaceAction = useCallback(() => {
     prefetchCreateWorkspaceBaseForComposer()
     queueMicrotask(() =>
-      openModal('new-workspace-composer', { telemetrySource: 'command_palette' })
+      openModal('new-workspace-composer', {
+        startsWorkspace: true,
+        telemetrySource: 'command_palette'
+      })
     )
   }, [openModal, prefetchCreateWorkspaceBaseForComposer])
   const deleteActiveWorkspaceAction = useCallback(() => {
@@ -122,10 +135,9 @@ export function useWorktreeJumpPaletteQuickActions({
       return
     }
     queueMicrotask(() =>
-      runWorktreeDelete(
-        currentWorktreeId,
-        activeWorkspaceExecutionHostId ? { expectedHostId: activeWorkspaceExecutionHostId } : {}
-      )
+      activeWorkspaceExecutionHostId
+        ? runSelectedWorktreeDelete(currentWorktreeId, activeWorkspaceExecutionHostId)
+        : runWorktreeDelete(currentWorktreeId)
     )
   }, [])
   const openBrowserUrlAction = useCallback(

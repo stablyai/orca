@@ -8,7 +8,7 @@ import {
   type ConnectorTelegramPairingStartResult
 } from '../../../../../shared/connector-bot-telegram-contract'
 
-import { formatQrCountdown, QR_COUNTDOWN_THRESHOLD_MS } from '../connector-qr-countdown'
+import { formatQrCountdown, QR_COUNTDOWN_THRESHOLD_MS } from '../connectors/connector-qr-countdown'
 
 export const TELEGRAM_COUNTDOWN_THRESHOLD_MS = QR_COUNTDOWN_THRESHOLD_MS
 

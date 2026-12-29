@@ -25,31 +25,19 @@ function findAnchorInOurs(
       continue
     }
 
-    let bestOurs = -1
-    let bestDist = Infinity
-    let searchFrom = winStart
-    let count = 0
-    while (searchFrom <= winEnd - anchorLen) {
-      const found = ours.indexOf(needle, searchFrom)
-      if (found === -1 || found + anchorLen > winEnd) {
-        break
-      }
-      count += 1
-      const dist = Math.abs(found - expectedOursPos)
-      if (dist < bestDist) {
-        bestDist = dist
-        bestOurs = found
-      }
-      searchFrom = found + 1
-      if (count > 8) {
-        break
-      }
+    const found = ours.indexOf(needle, winStart)
+    if (found === -1 || found + anchorLen > winEnd) {
+      continue
     }
-    if (bestOurs !== -1 && count <= 8) {
-      return {
-        baseIdx: direction === 'left' ? bIdx : bIdx + anchorLen,
-        oursIdx: direction === 'left' ? bestOurs : bestOurs + anchorLen
-      }
+    const repeat = ours.indexOf(needle, found + 1)
+    const repeatsInOurs = repeat !== -1 && repeat + anchorLen <= winEnd
+    // Why base too: when `ours` deleted one copy of a repeated text, the copy left looks unique.
+    if (repeatsInOurs || base.indexOf(needle) !== bIdx || base.includes(needle, bIdx + 1)) {
+      continue
+    }
+    return {
+      baseIdx: direction === 'left' ? bIdx : bIdx + anchorLen,
+      oursIdx: direction === 'left' ? found : found + anchorLen
     }
   }
   return null
@@ -72,6 +60,7 @@ export function mergeLargeHunkWithAnchors(
 
   const out: string[] = []
   let oursCursor = 0
+  let baseCursor = 0
   let drift = 0
   let i = 0
 
@@ -89,7 +78,7 @@ export function mergeLargeHunkWithAnchors(
             ours.length,
             first.start + drift
           )
-    if (!leftAnchor || leftAnchor.oursIdx < oursCursor) {
+    if (!leftAnchor || leftAnchor.oursIdx < oursCursor || leftAnchor.baseIdx < baseCursor) {
       return null
     }
 
@@ -115,7 +104,8 @@ export function mergeLargeHunkWithAnchors(
         ours.length,
         cur.end + drift
       )
-      if (rightAnchor) {
+      // An anchor past the next edit's start would span that edit without applying it.
+      if (rightAnchor && !(next && next.start < rightAnchor.baseIdx)) {
         break
       }
       j += 1
@@ -134,6 +124,7 @@ export function mergeLargeHunkWithAnchors(
 
     out.push(ours.slice(oursCursor, leftAnchor.oursIdx), mergedWin)
     oursCursor = rightAnchor.oursIdx
+    baseCursor = rightAnchor.baseIdx
     drift = rightAnchor.oursIdx - rightAnchor.baseIdx
     i = j + 1
   }

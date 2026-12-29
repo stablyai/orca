@@ -34,6 +34,7 @@ import {
   serveAgentSession,
   type AgentSession
 } from './shared-mcp-session'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 /** What starts the child: an absolute program, its args and env, run in the user's home. */
 export type SharedMcpLaunch = {
@@ -52,7 +53,7 @@ const STOP_GRACE_MS = 2_000
 /** The child couldn't be started, or didn't answer initialize. */
 export class SharedMcpStartFailed extends Error {
   constructor(readonly reason: unknown) {
-    super(reason instanceof Error ? reason.message : String(reason))
+    super(errorMessage(reason))
   }
 }
 

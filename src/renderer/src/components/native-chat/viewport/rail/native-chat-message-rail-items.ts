@@ -1,6 +1,7 @@
 // Index loaded prompts by virtualizer slots; older outline prompts have no slot until paging loads them.
 
 import {
+  isPersonWrittenNativeChatMessage,
   nativeChatTurnReplyPreviews,
   nativeChatUserMessagePreview
 } from '../../../../../../shared/agent-session/view/messages/agent-session-conversation-outline'
@@ -31,7 +32,7 @@ export type NativeChatRailItem = {
   /** Preview prose, whitespace collapsed. Empty when the message is images only. */
   text: string
   hasImages: boolean
-  /** When it was sent; null for unloaded outline history or a transcript without times. */
+  /** When it was sent; null when the source has no time. */
   timestamp: number | null
   /** The host's preview of the agent's reply, on an outline item only. */
   reply?: string
@@ -40,7 +41,7 @@ export type NativeChatRailItem = {
 }
 
 /** A user message older than the loaded window, oldest first. */
-export type NativeChatRailOutlineEntry = NativeChatRailItem & { slotIndex: null; timestamp: null }
+export type NativeChatRailOutlineEntry = NativeChatRailItem & { slotIndex: null }
 
 /** Read turn rows before folding so hidden activity still supplies reply previews. */
 export type NativeChatRailTurnRows = {
@@ -107,19 +108,10 @@ export function buildNativeChatRailItems(
     for (let index = 0; index < (updates?.length ?? 1); index++) {
       const message = updates ? updates[index]! : slot.message
       // Exclude withdrawn sends.
-      if (
-        message.role !== 'user' ||
-        message.orcaNotice !== undefined ||
-        message.from !== undefined ||
-        message.stoppedBeforeStart === true
-      ) {
+      if (!isPersonWrittenNativeChatMessage(message) || message.stoppedBeforeStart === true) {
         continue
       }
-      const run = message.automationRun
-      // A run's tick names its automation, never the prompt as if the owner wrote it.
-      const preview = run
-        ? { text: run.automation.name, imageCount: 0 }
-        : nativeChatUserMessagePreview(message)
+      const preview = nativeChatUserMessagePreview(message)
       const hasImages = preview.imageCount > 0
       const prior = previous[items.length]
       items.push(

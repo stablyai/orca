@@ -9,7 +9,9 @@ import {
   resolveMobileSyntaxLanguage
 } from './mobile-file-syntax'
 import { MobileHtmlPreview } from '../preview/documents/MobileHtmlPreview'
+import { MobileFilePreviewShareStatus } from '../preview/MobileFilePreviewShareStatus'
 import { MobileFilePreviewSourceText } from '../preview/MobileFilePreviewSourceText'
+import { useMobileFilePreviewShare } from '../preview/use-mobile-file-preview-share'
 import { MobilePanZoomImage } from '../media/presentation/MobilePanZoomImage'
 import { MobileSvgPreview } from '../preview/documents/MobileSvgPreview'
 import {
@@ -37,6 +39,7 @@ import { useThemedStyles } from '../../theme/themed-styles'
 type FileReaderProps = {
   doc: FileDocState | undefined
   client?: MobileFilePreviewRpcSender | null
+  worktreeId?: string
   title: string
   relativePath: string
   documentId?: string
@@ -55,8 +58,10 @@ export function FileReader(props: FileReaderProps) {
 function FileReaderDocument({
   doc,
   client = null,
+  worktreeId,
   title,
   relativePath,
+  documentId,
   language,
   diffCommentActions,
   noteDraftKey
@@ -64,6 +69,12 @@ function FileReaderDocument({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const share = useMobileFilePreviewShare(
+    documentId ?? null,
+    worktreeId,
+    title,
+    doc?.status === 'error' ? (doc.sharePath ?? '') : ''
+  )
   const { runCopy, copiedKey, copiedLabel, copyAnnouncement } = useMobileCopyResult(
     t('session.useDiffComments.notesCopied', 'Notes copied')
   )
@@ -184,7 +195,19 @@ function FileReaderDocument({
     return <MobileStateView loading title={t('session.fileReader.loading', 'Loading file…')} />
   }
   if (doc.status === 'error') {
-    return <MobileLoadErrorState error={doc.message} />
+    return (
+      <View style={styles.markdownEditor}>
+        {share ? <MobileFilePreviewShareStatus {...share} /> : null}
+        <MobileLoadErrorState
+          error={doc.message}
+          action={
+            share && !share.busy && !share.failure
+              ? { label: t('files.fileExplorerRowActions.share', 'Share'), onPress: share.onPress }
+              : null
+          }
+        />
+      </View>
+    )
   }
 
   if (doc.kind === 'diff') {

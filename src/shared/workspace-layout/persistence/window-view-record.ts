@@ -16,6 +16,7 @@ import type { LoadedWorkspaceLayout } from './workspace-layout-load-types'
 import { nameBasedLoadContext } from './workspace-layout-minted-ids'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
+import { isPlainRecord } from '../../validation/plain-record'
 
 export { viewRecordWorkspacesOf } from './window-view-record-workspaces'
 
@@ -273,16 +274,13 @@ export function unkeptViewRecordEntries(
   return Object.fromEntries(Object.entries(unkept).map(([field, keys]) => [field, [...keys]]))
 }
 
-const isMap = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 /** A record a window sent over IPC, or undefined when it is not one. */
 export function parseWindowViewRecord(value: unknown): WindowViewRecord | undefined {
   if (
-    !isMap(value) ||
+    !isPlainRecord(value) ||
     !Array.isArray(value.workspaces) ||
     !value.workspaces.every((key) => typeof key === 'string') ||
-    !RECORD_MAPS.every((field) => value[field] === undefined || isMap(value[field]))
+    !RECORD_MAPS.every((field) => value[field] === undefined || isPlainRecord(value[field]))
   ) {
     return undefined
   }

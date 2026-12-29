@@ -43,6 +43,13 @@ jobs:
     # Operation-count and retention contracts, not wall-clock budgets: use the hosted images the cache warmers seed.
     runs-on: ${{ fromJSON('{"ubuntu-latest":"ubuntu-24.04","macos-latest":"macos-15","windows-latest":"windows-2022"}')[matrix.os] || matrix.os }}
     timeout-minutes: 20
+    env:
+      ORCA_INSTALL_PATHS: |
+        .github/actions
+        config
+        native
+        src/packages
+        src/shared
     steps:
       - name: Parallelize Windows checkout
         if: runner.os == 'Windows'
@@ -51,13 +58,22 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
       - uses: ./.github/actions/install-node-dependencies
+      - wait: full-source
       # Ready PRs already run every performance contract on Linux in the full unit suite; skip duplicate Linux contracts on PRs.
       - name: Run operation-count and retention contracts
         if: github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest'
         env:
-          # Reuse compiled dependencies between isolated workers only on Mac.
+          # Job-local reuse only. Each hosted OS benefited from a different layer.
           NODE_COMPILE_CACHE: ${{ runner.os == 'macOS' && format('{0}/orca-contracts', runner.temp) || '' }}
+          ORCA_UNIT_MODULE_CACHE_PATH: ${{ runner.os == 'Windows' && format('{0}/vitest-temp', runner.temp) || '' }}
         run: >-
           pnpm test:perf:contracts --shard=${{ matrix.shard }}/${{ matrix.shards }}
           ${{ runner.os == 'macOS' && '--maxWorkers=3' || '' }}

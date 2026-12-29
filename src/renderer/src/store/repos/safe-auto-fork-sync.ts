@@ -57,7 +57,8 @@ export function scheduleSafeAutoForkSync(repos: readonly Repo[]): void {
         worktreePath: repo.path,
         connectionId: repo.connectionId ?? undefined
       },
-      repo.upstream
+      repo.upstream,
+      true
     )
       .then(() => undefined)
       .catch((error) => {

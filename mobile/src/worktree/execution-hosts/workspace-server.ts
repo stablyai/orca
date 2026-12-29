@@ -1,3 +1,7 @@
+import { useMemo } from 'react'
+import { useWorkspacePeerRouteSupport } from '../../navigation/use-workspace-peer-route-support'
+import { MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { peerBoundRpcClient } from './peer-bound-rpc-client'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { relayHostsFeed, useRelayHosts } from './relay-hosts-feed'
 import { serverHostDesktopReach, type ServerHostDesktopReach } from './server-host-health'
@@ -18,6 +22,7 @@ export function useWorkspaceServer(args: {
   /** The paired desktop's own gates, carried for screens nested in this server's scope. */
   desktopGates?: HostStatusGates | null
   executionHost: ExecutionHostId | undefined
+  expectedPeerFingerprint?: string
 }): {
   routeHost: ExecutionHostId | undefined | null
   server: {
@@ -32,8 +37,19 @@ export function useWorkspaceServer(args: {
   } | null
 } {
   const { client, connState, desktopCapabilities, desktopGates = null, executionHost } = args
-  const routeHost = workspaceRouteExecutionHost(client, desktopCapabilities, executionHost)
-  const serverClient = client && routeHost ? serverRouteRpcClient(client, routeHost) : null
+  const peer = args.expectedPeerFingerprint
+  const supportsPeerRoutes = useWorkspacePeerRouteSupport()
+  const routeHost =
+    peer &&
+    (!supportsPeerRoutes ||
+      !executionHost?.startsWith('runtime:') ||
+      !desktopCapabilities.includes(MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY))
+      ? null
+      : workspaceRouteExecutionHost(client, desktopCapabilities, executionHost)
+  const serverClient = useMemo(() => {
+    const routed = client && routeHost ? serverRouteRpcClient(client, routeHost) : null
+    return routed && peer ? peerBoundRpcClient(routed, peer) : routed
+  }, [client, routeHost, peer])
   // The same feed the host list reads, so the desktop is not polled twice.
   // A workspace opened through the desktop keeps its route even once its server pairs directly.
   const hosts = useRelayHosts(routeHost ? client : null, desktopCapabilities, 'all')

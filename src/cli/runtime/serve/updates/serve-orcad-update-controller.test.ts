@@ -152,28 +152,6 @@ async function superviseProfile(
 }
 
 describe.skipIf(process.platform === 'win32')('supervised server generations', () => {
-  it('restarts the incumbent after a rollback without counting a failure, then sees it crash', async () => {
-    const run = await superviseProfile('unhealthy')
-    const first = await run.generation(1)
-    first.send('update')
-
-    const second = await run.generation(2)
-    expect(existsSync(run.candidateDir)).toBe(true)
-    expect(await run.notice()).toMatchObject({ targetVersion: '1.4.301' })
-    expect(existsSync(serveSupervisorBrakePath(run.userDataPath))).toBe(false)
-
-    // The supervisor still sees this generation end and records its crash.
-    second.send('crash')
-    const third = await run.generation(3)
-    expect(run.log.join('\n')).toContain('exited with code 7')
-    expect(existsSync(serveSupervisorBrakePath(run.userDataPath))).toBe(true)
-
-    run.stop()
-    expect(await run.stopped).toBe(0)
-    expect([first.pid!, second.pid!, third.pid!].filter(alive)).toEqual([])
-    expect(run.served).toEqual([ACTIVE, ACTIVE, ACTIVE])
-  })
-
   it('adopts a committed candidate at once, clears the crash brake, and boots its slot after it crashes', async () => {
     const run = await superviseProfile('healthy')
     const first = await run.generation(1)

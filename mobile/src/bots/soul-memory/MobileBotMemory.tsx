@@ -3,6 +3,7 @@
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { Text, View } from 'react-native'
 import { FileText, History, Pencil, Plus, Trash2 } from 'lucide-react-native'
+import { botMemoryFactLine } from '../../../../src/shared/bot-memory-fact-line'
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
   type BotMemoryFact,
@@ -29,7 +30,7 @@ import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { botMemoryEdit, botMemoryForget, interpretBotMemoryEdit } from './bot-memory-operations'
 import { MobileBotMemoryHistory } from './MobileBotMemoryHistory'
 import type { BotMemoryTopic, BotMemoryTopics } from './use-bot-home-files'
@@ -87,6 +88,8 @@ function factMeta(
 export function MobileBotMemoryEditPage(props: {
   botId: string
   fact: BotMemoryFact
+  draft: string
+  onChange: (text: string) => void
   /** MEMORY.md as last read, to find the fact if the bot moved it meanwhile. */
   text: string
   disabled: boolean
@@ -95,8 +98,7 @@ export function MobileBotMemoryEditPage(props: {
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { actions, botId, fact } = props
-  const [draft, setDraft] = useState(fact.text)
+  const { actions, botId, fact, draft } = props
   const save = async () => {
     // A fact the bot removed meanwhile is saved as a new one, as on the desktop.
     const now = findBotMemoryFact(props.text, fact)
@@ -124,7 +126,7 @@ export function MobileBotMemoryEditPage(props: {
       <TextField
         accessibilityLabel={t('bots.memory.fact', 'Memory')}
         value={draft}
-        onChangeText={setDraft}
+        onChangeText={props.onChange}
         multiline
         autoFocus
         editable={!actions.busy}
@@ -222,7 +224,7 @@ function Facts(
       botMemoryForget.interpret(
         await botMemoryForget.request(
           client,
-          { botId, fact: fact.text },
+          { botId, fact: botMemoryFactLine(props.text, fact) },
           { failWhenDisconnected: true }
         )
       )

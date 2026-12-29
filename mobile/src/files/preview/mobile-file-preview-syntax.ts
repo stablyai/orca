@@ -22,8 +22,6 @@ import {
 } from './mobile-file-preview-highlight-blocks'
 import type { MobileDiffLine } from '../../source-control/review/diff-state/mobile-diff-lines'
 
-export { PREVIEW_HIGHLIGHT_BLOCK_LINES }
-
 export type MobileFilePreviewDocument = {
   readonly lineCount: number
   readonly blockCount: number

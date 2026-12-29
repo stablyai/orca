@@ -1,27 +1,24 @@
 // Copy-on-write workspace session owner removal preserving untouched workspace object references.
 
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/worktree/host-qualified-identity'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { sessionFieldsRemovedWithWorkspace } from '../../orca-profiles/project-transfer/profile-project-session-field-disposition'
 import { markdownFileIdCandidates } from '../../orca-profiles/project-transfer/profile-session-markdown-transfer'
 import type {
   RemovedOwnerFileIds,
   WorkspaceSessionOwnerRemovalOptions
 } from './session-owner-fields'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const OWNER_KEYED_FIELDS = sessionFieldsRemovedWithWorkspace('ownerKey')
 const OWNER_TAB_KEYED_FIELDS = sessionFieldsRemovedWithWorkspace('ownerTabKey')
 const OWNER_PANE_KEYED_FIELDS = sessionFieldsRemovedWithWorkspace('ownerPaneKey')
 const OWNER_ROW_FIELDS = sessionFieldsRemovedWithWorkspace('ownerRow')
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function sessionRowWorktreeId(row: unknown): string | null {
   if (!isPlainRecord(row)) {

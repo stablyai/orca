@@ -4,7 +4,9 @@ import type {
 } from '../../../shared/orca-profiles/orca-profiles'
 import { hasAllowedOrgMembership } from '../../../shared/orca-profiles/orca-managed-auth-gate'
 import { hostCopyEnglish, type HostCopyCode } from '../../../shared/host-copy/host-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
+import { leaveAccount } from '../../phone-account-access/leave-account'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import { revokeOrcaCloudSession } from '../cloud-auth/profile-cloud-client'
 import {
@@ -146,7 +148,13 @@ function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
   }
   markCloudConnectAttemptLinked(attempt)
   if (replaced.status === 'found' && replaced.session.refreshToken !== exchange.refreshToken) {
-    revokeInBackground(config, replaced.session)
+    revokeInBackground(
+      config,
+      replaced.session,
+      previousCloud?.userId !== exchange.cloud.userId
+        ? leaveAccount(userDataPath, config, previousCloud, replaced.session)
+        : undefined
+    )
   }
   return { status: 'committed', list }
 }
@@ -197,12 +205,12 @@ function readPublishedList(
 }
 
 // Best effort: a session nobody keeps should not stay live in the cloud's machine list.
-function revokeInBackground(config: OrcaCloudAuthConfig, session: OrcaCloudSession): void {
-  void Promise.resolve()
+function revokeInBackground(
+  config: OrcaCloudAuthConfig,
+  session: OrcaCloudSession,
+  first?: Promise<void>
+): void {
+  void Promise.resolve(first)
     .then(() => revokeOrcaCloudSession(config, session))
     .catch(() => console.warn('[orca-account] Could not revoke an unused sign-in'))
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

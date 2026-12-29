@@ -4,8 +4,7 @@ import {
   SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE,
   TERMINAL_ARTIFACT_IN_PLACE_MAX_BYTES,
   TERMINAL_PATH_ABSOLUTE_FILES_RUNTIME_CAPABILITY,
-  TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY,
-  type RuntimeTerminalPathResolution
+  TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY
 } from '../../../../../shared/terminal/runtime-terminal-file-path'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
@@ -21,6 +20,8 @@ export type TerminalArtifactGrantTarget = {
   absolutePath: string
   /** Pinned before the first await so a same-id re-pair cannot retarget a later step. */
   expectedEnvironmentPairingRevision?: number
+  /** Asked by a save, which may start the file's stopped WSL distro. */
+  forSave?: true
 }
 
 export function pinTerminalArtifactGrantTarget<T extends TerminalArtifactGrantTarget>(args: T): T {
@@ -83,13 +84,14 @@ export async function renewTerminalArtifactGrant(
 export async function acquireTerminalArtifactGrant(
   args: TerminalArtifactGrantTarget
 ): Promise<(RenewedTerminalArtifactGrant & { absolutePath: string }) | null> {
-  const resolved = await callRuntimeRpc<RuntimeTerminalPathResolution>(
+  const resolved = await callRuntimeRpc(
     args.target,
     'files.resolveTerminalPath',
     {
       worktree: toRuntimeWorktreeSelector(args.worktreeId),
       // Why: no crossWorkspace, so a path another workspace holds still renews as the same grant.
-      pathText: args.absolutePath
+      pathText: args.absolutePath,
+      forSave: args.forSave === true
     },
     {
       timeoutMs: 15_000,

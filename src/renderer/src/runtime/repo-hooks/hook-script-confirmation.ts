@@ -9,7 +9,6 @@ import {
   canUseRepoWideTrust,
   isOrcaHookContentApproved,
   isOrcaHookRepoIdOnSeveralHosts,
-  isOrcaHookRepoTrusted,
   type OrcaHookTrustKind
 } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import { projectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
@@ -28,7 +27,6 @@ import {
   readPairedTrustSnapshot
 } from './hook-trust-prompt-queue'
 export {
-  HOOK_SKIPPED_WARNING_TOAST_MS,
   HOOK_TRUST_ABORTED,
   raceHookTrustAbort,
   showHookSkippedWarningToast,
@@ -38,7 +36,7 @@ export {
 export type HookTrustContext = 'workspace' | 'vm' | 'automation'
 export type SkippedSetupReview = 'created-branch' | 'automation' | 'deleted-archive' | 'settings'
 
-export function usesVersionedHookTrust(
+function usesVersionedHookTrust(
   state: Pick<AppState, 'repos'>,
   repoId: string,
   context: HookTrustContext,
@@ -64,15 +62,11 @@ function sharedArchiveFolder(
 export function isDesktopHookRepoTrusted(
   state: Pick<AppState, 'repos' | 'projectGroups' | 'trustedOrcaHooks'>,
   repoId: string,
-  context: HookTrustContext,
-  scriptKind?: OrcaHookTrustKind,
-  hostId?: ExecutionHostId
+  _context?: HookTrustContext,
+  _scriptKind?: OrcaHookTrustKind,
+  _hostId?: ExecutionHostId
 ): boolean {
-  return context === 'vm'
-    ? canUseRepoWideTrust(state.trustedOrcaHooks, state.repos, repoId)
-    : isOrcaHookRepoTrusted(state.trustedOrcaHooks, state.repos, repoId, {
-        sharedFolderArchive: sharedArchiveFolder(state, repoId, scriptKind, hostId) !== null
-      })
+  return canUseRepoWideTrust(state.trustedOrcaHooks, state.repos, repoId)
 }
 
 const NEVER_CANCEL_TRUST_CHECK = (): boolean => false
@@ -87,6 +81,8 @@ export type HookTrustApproval = {
   approvedContentHashes?: readonly string[]
   /** True when repo-wide trust applies on the resolved owner host (even if a hash is also returned). */
   repoWideTrusted?: true
+  /** Existing desktop project trust must remain revocable for unpinned automations. */
+  projectSetupApproved?: true
   skipReason?: HookTrustSkipReason
   /** True when inspection confirmed a non-empty shared script before skipping. */
   hasSharedScript?: boolean
@@ -131,11 +127,8 @@ function resolveConfirmHostId(
     return explicit
   }
   const group = state.projectGroups.find((entry) => projectGroupHookTrustKey(entry) === repoId)
-  if (group) {
-    return getRepoExecutionHostId(group)
-  }
   try {
-    return hookRepoOwnerHostId(state, repoId)
+    return group ? getRepoExecutionHostId(group) : hookRepoOwnerHostId(state, repoId)
   } catch {
     return null
   }
@@ -216,16 +209,18 @@ export async function confirmScriptContent(
     ...(hashes.length > 0 ? { approvedContentHashes: hashes } : {})
   })
   const existingHashes = approvedOrcaHookContentHashes(trustedOrcaHooks, repoId, scriptKind)
-  const existingHash = trustedOrcaHooks[repoId]?.[scriptKind]?.contentHash
   const sharedFolder = sharedArchiveFolder(state, repoId, scriptKind, resolvedHostId)
-  // A folder archive's or paired host's hash-scoped approval still covers its exact content.
+  // Setup includes command tabs and must match the content the host will run.
   if (
     !scriptContent ||
     (skippedSetupReview !== 'settings' &&
-      (versionOnly || sharedFolder !== null || pairedHost) &&
-      isOrcaHookContentApproved(trustedOrcaHooks, repoId, scriptKind, contentHash))
+      !(scriptKind === 'setup' && skippedSetupReview === 'automation') &&
+      existingHashes.includes(contentHash))
   ) {
-    return approvedWithHashes(existingHashes)
+    if (scriptKind === 'setup' && scriptContent) {
+      return { ...approvedWithHashes(existingHashes), projectSetupApproved: true }
+    }
+    return approvedWithHashes(scriptContent ? existingHashes : [])
   }
 
   const repo = findHookRepo(state, repoId, resolvedHostId)
@@ -234,7 +229,7 @@ export async function confirmScriptContent(
     context === 'vm' || scriptKind === 'vmRecipe'
       ? null
       : hookExecutionHostLabel(state, repo, resolvedHostId)
-  const previouslyApproved = versionOnly && Boolean(existingHash)
+  const previouslyApproved = versionOnly && existingHashes.length > 0
 
   let cancelledByAbort = false
   const { decision, persistence } = await new Promise<ModalDecisionResolution>((resolve) => {
@@ -286,7 +281,8 @@ export async function confirmScriptContent(
   if (pairedHost && (!pairing || !pairing.isCurrent())) {
     return skipHookApproval('inspection-failed')
   }
-  let postDecisionTrust = trustedOrcaHooks
+  // Run once covers only the commands shown in the dialog.
+  let postDecisionTrust = versionOnly || scriptKind !== 'setup' ? trustedOrcaHooks : {}
   const requiresWrite = decision === 'trust' || (versionOnly && Boolean(contentHash))
   if (requiresWrite && (pairedHost || persistence !== undefined)) {
     if (isCancelled() || signal?.aborted) {

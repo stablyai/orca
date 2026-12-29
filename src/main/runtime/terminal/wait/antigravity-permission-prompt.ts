@@ -1,7 +1,7 @@
 /** Parses Antigravity CLI's interactive tool confirmation dialog from a caught-up terminal screen. */
 import { createHash } from 'node:crypto'
-import { isAntigravityComposerRule } from '../../../../shared/terminal/input/antigravity-composer'
-import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { isAntigravityComposerRule } from '#shared/terminal/input/antigravity-composer'
+import type { RuntimeTerminalRowMetadata } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { replaceWrappedDispatchCapabilities } from '../../orchestration/terminal-authority/views/worker-terminal-redaction'
 import {
   extractAntigravityPromptContext,
@@ -256,11 +256,6 @@ export function parseAntigravityPermissionPrompt(
     allow,
     deny
   }
-}
-
-/** True for any active agy permission confirmation dialog, including standing-only or elevation prompts. */
-export function hasAntigravityPermissionDialog(lines: readonly string[]): boolean {
-  return parseAntigravityPermissionDialog(lines) !== null
 }
 
 /** True for any active agy numbered interactive dialog (permission confirmation or ask_question picker). */

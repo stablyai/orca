@@ -3,7 +3,7 @@ import type {
   GitHubPRRefreshReason
 } from '../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 
-/** The direct lookup when main has no refresh coordinator; only a manual one may start a stopped WSL distro (E9). */
+/** The direct lookup when main has no refresh coordinator; only a manual one may start a stopped WSL distro. */
 export function lookupPRForBranchOverIpc(
   candidate: GitHubPRRefreshCandidate,
   reason: GitHubPRRefreshReason,

@@ -102,13 +102,16 @@ export const ConnectorItemAskSyncRequest = lazyZodSchema(() => {
         askEventId: PositiveInt,
         itemNumber: z.number().int().min(1).max(L.maxItemNumber),
         title: z.string().trim().min(1).max(L.maxTitleChars),
-        content: ConnectorItemAskContent
+        content: ConnectorItemAskContent,
+        refresh: z.literal(true).optional()
       })
       .refine((request) => request.askEventId >= request.cycle),
     z.object({
       ...base,
       state: z.literal('terminal'),
-      reason: z.enum(CONNECTOR_ITEM_ASK_TERMINAL_REASONS)
+      reason: z.enum(CONNECTOR_ITEM_ASK_TERMINAL_REASONS),
+      title: z.string().trim().min(1).max(L.maxTitleChars).optional(),
+      itemNumber: z.number().int().min(1).max(L.maxItemNumber).optional()
     })
   ])
 })

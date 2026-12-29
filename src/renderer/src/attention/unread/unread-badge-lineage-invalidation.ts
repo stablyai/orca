@@ -147,7 +147,7 @@ export function sameRuntimeStatusLineage(
   return true
 }
 
-export function sameOwnedElsewhere(
+export function sameHiddenUnread(
   previous: readonly Worktree[],
   next: readonly Worktree[]
 ): boolean {
@@ -171,6 +171,8 @@ export type LineageInvalidationState = {
   workspaceLineageByChildKey: unknown
   ownLineageInstallationId: unknown
   removedRuntimeEnvironmentIds: unknown
+  // The sidebar's optimistic drag overlay is a lineage input too (CrossStoreLineageInputs).
+  pendingSidebarParents: unknown
   runtimeStatusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus>
 }
 
@@ -186,6 +188,7 @@ export function isLineageMetadataInvalidated(
     previous.workspaceLineageByChildKey !== next.workspaceLineageByChildKey ||
     previous.ownLineageInstallationId !== next.ownLineageInstallationId ||
     previous.removedRuntimeEnvironmentIds !== next.removedRuntimeEnvironmentIds ||
+    previous.pendingSidebarParents !== next.pendingSidebarParents ||
     (previous.runtimeStatusByEnvironmentId !== next.runtimeStatusByEnvironmentId &&
       !sameRuntimeStatusLineage(
         previous.runtimeStatusByEnvironmentId,

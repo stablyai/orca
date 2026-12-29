@@ -3,7 +3,7 @@ import type {
   DiscoveredSkill,
   SkillDiscoverySource,
   SkillSourceKind
-} from '../../../shared/skills/discovery/skills'
+} from '#shared/skills/discovery/skills'
 import type { SkillScanRoot } from './skill-discovery-sources'
 
 export function stablePathId(pathValue: string): string {

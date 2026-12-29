@@ -3,10 +3,6 @@ import type { LegacyCoordinatorAuthorityProof, RpcRequest } from '../../core'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import '../../../orchestration/db/orchestration-db'
-import '../../../orchestration/db/contract-constants'
-import '../../../orchestration/db/messages/mailbox-routing-page'
-import '../../../orchestration/db/dispatch-row-writer'
-import '../../../orchestration/db/attempt-outcome-projection'
 import { ORCHESTRATION_CONTRACT_VERSION as CURRENT_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { LegacyCompatibilityAuthority } from './orchestration-legacy-authority'
 import { handleLegacyLifecycleSend } from './orchestration-legacy-lifecycle'
@@ -90,10 +86,11 @@ export class OrchestrationLegacyCompatibility {
     }
     if (request.method === 'orchestration.runUse' && values.takeoverLegacy === true) {
       // Takeover recovers current contracts; exact fresh runtime launch already proves PTY, process, pane, host, handle and launch secret.
-      const callerAuthority = this.runtime.verifyOrchestrationCompatibilityCaller(
-        request.orchestrationCompatibilityEvidence,
-        { currentRuntimeLaunchSufficient: true }
-      )
+      const callerAuthority =
+        this.runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(
+          request.orchestrationCompatibilityEvidence,
+          { currentRuntimeLaunchSufficient: true }
+        )
       return {
         handled: false,
         ...(callerAuthority ? { orchestrationCompatibilityCallerAuthority: callerAuthority } : {})
@@ -138,8 +135,8 @@ export class OrchestrationLegacyCompatibility {
     request: RpcRequest,
     params: Record<string, unknown>
   ): OrchestrationCompatibilityCallerAuthority | undefined {
-    const db = this.runtime.getOrchestrationDb()
-    const adoption = db.getLegacyAdoption()
+    const db = this.runtime.parts.orchestration.getOrchestrationDb()
+    const adoption = db.legacyPrincipals.getLegacyAdoption()
     if (!adoption || stringValue(params.run) || request.method === 'orchestration.runUse') {
       return undefined
     }
@@ -151,35 +148,41 @@ export class OrchestrationLegacyCompatibility {
     if (claimedHandle && claimedHandle !== evidence.terminalHandle) {
       return undefined
     }
-    const dispatch = db.getActiveDispatchForIdentity(evidence.terminalHandle, evidence.paneKey)
+    const dispatch = db.dispatchLookup.getActiveDispatchForIdentity(
+      evidence.terminalHandle,
+      evidence.paneKey
+    )
     if (dispatch) {
       if (dispatch.contract_version !== CURRENT_CONTRACT_VERSION) {
         return undefined
       }
-      const caller = this.runtime.verifyOrchestrationCompatibilityCaller(evidence)
+      const caller =
+        this.runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(evidence)
       return caller &&
         caller.terminalHandle === evidence.terminalHandle &&
-        db.getActiveDispatchForIdentity(caller.terminalHandle, caller.paneKey)?.id === dispatch.id
+        db.dispatchLookup.getActiveDispatchForIdentity(caller.terminalHandle, caller.paneKey)
+          ?.id === dispatch.id
         ? caller
         : undefined
     }
-    const remoteAttachment = db.findActiveRemoteAttachmentForPane(evidence.paneKey)
+    const remoteAttachment = db.remoteStops.findActiveRemoteAttachmentForPane(evidence.paneKey)
     if (remoteAttachment) {
-      const caller = this.runtime.verifyOrchestrationCompatibilityCaller(evidence)
+      const caller =
+        this.runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(evidence)
       return caller &&
         caller.terminalHandle === evidence.terminalHandle &&
-        db.findActiveRemoteAttachmentForPane(caller.paneKey)?.dispatch_id ===
+        db.remoteStops.findActiveRemoteAttachmentForPane(caller.paneKey)?.dispatch_id ===
           remoteAttachment.dispatch_id
         ? caller
         : undefined
     }
-    const boundRun = db.getCurrentRunForPane(evidence.paneKey)
+    const boundRun = db.runs.getCurrentRunForPane(evidence.paneKey)
     if (!boundRun) {
       return undefined
     }
     const legacyCandidate =
       boundRun.id === adoption.adopted_run_id
-        ? db.resolveLegacyCoordinatorCandidate({
+        ? db.legacyCandidates.resolveLegacyCoordinatorCandidate({
             runId: adoption.adopted_run_id,
             terminalHandle: evidence.terminalHandle,
             paneKey: evidence.paneKey
@@ -188,18 +191,18 @@ export class OrchestrationLegacyCompatibility {
     if (legacyCandidate) {
       return undefined
     }
-    const caller = this.runtime.verifyOrchestrationCompatibilityCaller(evidence)
+    const caller = this.runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(evidence)
     if (
       !caller ||
       caller.terminalHandle !== evidence.terminalHandle ||
-      db.getCurrentRunForPane(caller.paneKey)?.id !== boundRun.id
+      db.runs.getCurrentRunForPane(caller.paneKey)?.id !== boundRun.id
     ) {
       return undefined
     }
     if (boundRun.id !== adoption.adopted_run_id) {
       return caller
     }
-    return !db.resolveLegacyCoordinatorCandidate({
+    return !db.legacyCandidates.resolveLegacyCoordinatorCandidate({
       runId: adoption.adopted_run_id,
       terminalHandle: caller.terminalHandle,
       paneKey: caller.paneKey

@@ -17,7 +17,7 @@ export function getActiveDispatchForTask(
 
 /** A start proven after it was left unknown lifts the block the unknown start put on its Task. */
 export function resumeTaskBlockedByUnknownStart(db: OrchestrationDb, taskId: string): void {
-  if (db.getTask(taskId)?.status !== 'blocked') {
+  if (db.tasks.getTask(taskId)?.status !== 'blocked') {
     return
   }
   transitionLifecycleWithDb(db.db, {
@@ -34,7 +34,7 @@ export function reconcileTaskAfterDispatchInterruption(
   taskId: string,
   dispatchId: string
 ): void {
-  const task = db.getTask(taskId)
+  const task = db.tasks.getTask(taskId)
   if (!task || !['dispatched', 'blocked'].includes(task.status)) {
     return
   }
@@ -57,7 +57,7 @@ export function reconcileTaskAfterDispatchInterruption(
 }
 
 /**
- * A worker lost with its runtime (restart recovery) leaves its Task ready for a fresh start, or
+ * A worker that failed, or was lost with its runtime, leaves its Task ready for a fresh start, or
  * failed once its retries broke the circuit, while no other attempt runs for it.
  */
 export function settleTaskAfterLostWorker(
@@ -65,7 +65,7 @@ export function settleTaskAfterLostWorker(
   taskId: string,
   to: 'ready' | 'failed'
 ): void {
-  const task = db.getTask(taskId)
+  const task = db.tasks.getTask(taskId)
   if (
     !task ||
     !['dispatched', 'blocked'].includes(task.status) ||

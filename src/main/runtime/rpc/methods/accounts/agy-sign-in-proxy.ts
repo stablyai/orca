@@ -1,5 +1,5 @@
 import { createConnection } from 'node:net'
-import type { NetworkProxySettings } from '../../../../../shared/network/network-proxy'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import { resolveConfiguredOrSystemProxyEnv } from '../../../../network/system-proxy-child-env'
 
 const ANTIGRAVITY_SIGN_IN_PROXY_PROBE_URLS = [

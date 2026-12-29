@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import {
   AcpAgentError,
+  AcpAuthRequiredError,
   AcpInvalidResponseError,
   AcpRpcError,
   acpAuthRequiredError
@@ -14,6 +15,19 @@ import type { AcpSessionRuntimeOptions } from './acp-session-runtime-options'
 export type AcpSessionCallOptions = {
   onId?: (id: number) => void
   rejected?: (error: unknown) => void
+  nonAuthServerError?: (error: AcpAgentError) => boolean
+}
+
+export function isAcpAuthRequiredCodeError(
+  error: unknown,
+  nonAuthServerError?: (error: AcpAgentError) => boolean
+): error is AcpAgentError {
+  return (
+    error instanceof AcpAuthRequiredError ||
+    (error instanceof AcpAgentError &&
+      error.code === -32000 &&
+      nonAuthServerError?.(error) !== true)
+  )
 }
 
 /** Reads a session call's answer: auth refusals, schema check, and the sign-in answer. */
@@ -22,16 +36,15 @@ export function settleAcpSessionCall<T>(
   schema: z.ZodType<T>,
   answered: ((signedIn: boolean) => void) | undefined,
   received?: (response: T) => void,
-  rejected?: (error: unknown) => void
+  options?: Pick<AcpSessionCallOptions, 'rejected' | 'nonAuthServerError'>
 ): (response: AcpResponse) => T {
   return (response) => {
     if ('error' in response) {
       const error = response.error
-      const mapped =
-        error instanceof AcpAgentError && error.code === -32000
-          ? (answered?.(false), acpAuthRequiredError(error))
-          : error
-      rejected?.(mapped)
+      const mapped = isAcpAuthRequiredCodeError(error, options?.nonAuthServerError)
+        ? (answered?.(false), acpAuthRequiredError(error))
+        : error
+      options?.rejected?.(mapped)
       throw mapped
     }
     const parsed = schema.safeParse(response.value)
@@ -41,7 +54,7 @@ export function settleAcpSessionCall<T>(
         response.value,
         parsed.error.issues
       )
-      rejected?.(invalid)
+      options?.rejected?.(invalid)
       throw invalid
     }
     if (['session/new', 'session/load', 'session/resume'].includes(method)) {
@@ -67,7 +80,7 @@ export function callAcpSession<T>(
     ...(options?.onId ? { onId: options.onId } : {}),
     // A bounded session control fails only itself; the agent is asked to drop it.
     ...(timeoutMs === null ? {} : { onTimeout: 'cancel' as const }),
-    settle: settleAcpSessionCall(method, schema, answered, received, options?.rejected)
+    settle: settleAcpSessionCall(method, schema, answered, received, options)
   })
 }
 

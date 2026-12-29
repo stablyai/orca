@@ -1,4 +1,4 @@
-import { parseLinuxProcessState } from '../../../../shared/linux-process-state'
+import { parseLinuxProcessState } from '#shared/linux-process-state'
 import {
   parseLinuxStartTicks,
   readBootIdentity

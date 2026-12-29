@@ -27,6 +27,9 @@ export type ConversationPane = {
   conversation: ConversationKey
   worktreeId: string
   paneKey: string
+  /** The requests the event's turn answers, as its journal names them (Feishu/Lark, and Telegram at a
+   *  turn's end; never sent); [] for a turn opened elsewhere, absent when the journal can't be read. */
+  answers?: readonly string[]
 }
 
 export function conversationPane(
@@ -129,13 +132,17 @@ export type ConnectorMessage = {
   /** The same person's later messages that waited with it, read in the same turn. */
   later?: ConnectorLaterText[]
   /** Admitted through the account's reply outbox, with the later deliveries it carries. */
-  reply?: Pick<AgentJournalConnectorDelivery, 'account' | 'carried' | 'directedSlack'>
+  reply?: Pick<AgentJournalConnectorDelivery, 'account' | 'bindingId' | 'carried' | 'directedSlack'>
   /** Resume on a failed turn's status: delivered only while the chat it reaches still awaits it. */
   resume?: true
   /** A choice button pressed on a bot's Slack reply (its postId and 0-based choice index). */
   choice?: ConnectorChoiceRef
   /** Inline images already saved in this host's attachment store for the turn to see. */
   images?: readonly string[]
+  /** Async question id this delivery answers; refused if closed before admission. */
+  answerAsyncQuestionId?: string
+  /** Forwarded words or a tag alone: a question it closes was not answered. */
+  notAnAnswer?: true
 }
 
 /** A later message as the turn takes it: its words as an older Orca reads them, and its asker. */
@@ -148,7 +155,7 @@ export type ConnectorLaterText = {
 /** What a connector start carries: the bot's home and its agent, checked by the seam, and who asked. */
 export type ConnectorStartInput = Pick<
   ConnectorMessage,
-  'asker' | 'note' | 'sent' | 'later' | 'reply' | 'choice' | 'images'
+  'asker' | 'note' | 'sent' | 'later' | 'reply' | 'choice' | 'images' | 'notAnAnswer'
 > & {
   agent: string
   target: ExternalConversationBot
@@ -157,7 +164,9 @@ export type ConnectorStartInput = Pick<
 
 export type ConversationStart = { conversation: ConversationKey; initial: Delivery }
 
-export function refused(reason: ConnectorRefusal, failure?: ConnectorFailure): Delivery {
+export type Refused = Extract<Delivery, { outcome: 'refused' }>
+
+export function refused(reason: ConnectorRefusal, failure?: ConnectorFailure): Refused {
   return { outcome: 'refused', reason, ...(failure ? { failure } : {}) }
 }
 

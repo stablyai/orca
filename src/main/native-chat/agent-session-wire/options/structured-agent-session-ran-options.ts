@@ -11,7 +11,10 @@ import type {
   StructuredAgentSessionProviderChild
 } from '../host/structured-agent-session-host-types'
 import { structuredAgentSessionOptionOverridesRefusal } from './structured-agent-session-option-intent'
-import { suppressRanOptionsAfterLaunchClear } from './structured-agent-session-launch-reset'
+import {
+  commandInputs,
+  suppressRanOptionsAfterLaunchClear
+} from './structured-agent-session-launch-reset'
 
 type RanOptionsContext = {
   deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'logger' | 'agents' | 'modelCatalog'>
@@ -179,13 +182,23 @@ export function createStructuredAgentSessionRanRecorder(
         const child = currentChild(context, sessionId, fence)
         if (child) {
           delete childRuns.get(child)?.owed
+          if (
+            submission?.clientMessageId &&
+            context.sessions.get(sessionId)?.params.provider === 'omp'
+          ) {
+            commandInputs.set(child, { clientMessageId: submission.clientMessageId })
+          }
         }
       },
       checkpoint: () => {
         const child = currentChild(context, sessionId, fence)
         checkpoint = { reported: child ? childRuns.get(child)?.reported : undefined }
       },
-      instructions: (key, instructionsContext, botContextKeys) =>
+      instructions: (
+        key: string | undefined,
+        instructionsContext: string,
+        botContextKeys?: AgentSessionBotContextKeys
+      ) =>
         context.deps.store
           .updateRecord(sessionId, {
             kind: 'instructions-key',

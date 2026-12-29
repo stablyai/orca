@@ -1,3 +1,4 @@
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { toWireWorkspaceId } from '../../../session-tabs/person/person-workspace-target'
 import {
   BrowserClientFileChannelAbortParams,
@@ -5,14 +6,15 @@ import {
   BrowserClientFileChannelReadParams,
   BrowserClientFileChannelWriteParams
 } from '../../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { getBrowserClientDownloadTransferStore } from '../../../browser/downloads/browser-client-download-transfer-store'
-import { getBrowserHostLeaseRegistry } from '../../../browser-host/leases/browser-host-lease-registry-instance'
 import { getRuntimeBrowserPageRegistry } from '../../../browser/client-pages/runtime-browser-page-registry'
 import {
   abortClaimedClientDownload,
   beginClientDownload,
+  CLIENT_DOWNLOAD_LIMIT,
+  clientDownloadPreparation,
+  confirmsBufferedClaim,
   writeClaimedClientDownload
 } from '../../../browser/downloads/client-download-claims'
 import { isClientPageUploadReadGranted } from '../../../browser/client-pages/client-page-upload-reads'
@@ -25,15 +27,26 @@ type FileChannelAuthorityParams = {
   browserPageId: string
   pageHostGeneration: number
   authorityRuntimeId: string
+  authorityEpoch: string
 }
 
-function requireFileChannelPage(
-  params: FileChannelAuthorityParams,
-  context: Pick<
-    RpcContext,
-    'runtime' | 'pairedDeviceId' | 'connectionId' | 'clientKind' | 'clientCapabilities'
-  >
-) {
+type ChannelContext = Pick<
+  RpcContext,
+  'runtime' | 'pairedDeviceId' | 'connectionId' | 'clientKind' | 'clientCapabilities'
+>
+
+function confirmationOwner(params: FileChannelAuthorityParams, context: ChannelContext): string {
+  return JSON.stringify([
+    params.authorityRuntimeId,
+    params.authorityEpoch,
+    params.browserHostClientId,
+    params.browserHostGeneration,
+    context.pairedDeviceId,
+    context.connectionId
+  ])
+}
+
+function requireFileChannelConnection(params: FileChannelAuthorityParams, context: ChannelContext) {
   const { runtime, pairedDeviceId, connectionId, clientKind, clientCapabilities } = context
   if (clientKind !== 'runtime' || !pairedDeviceId || !connectionId) {
     throw new Error('authenticated_browser_client_host_required')
@@ -41,10 +54,27 @@ function requireFileChannelPage(
   if (!clientCapabilities?.includes(BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY)) {
     throw new Error('browser_client_host_capability_required')
   }
-  if (params.authorityRuntimeId !== runtime.getRuntimeId()) {
+  if (params.authorityRuntimeId !== runtime.parts.host.getRuntimeId()) {
     throw new Error('browser_client_host_authority_mismatch')
   }
-  const leases = getBrowserHostLeaseRegistry(runtime)
+  const leases = runtime.parts.browser.hostLeases
+  const lease = leases.requireLease({
+    authorityEpoch: leases.authorityEpoch,
+    browserHostClientId: params.browserHostClientId,
+    browserHostGeneration: params.browserHostGeneration,
+    pairedDeviceId
+  })
+  if (lease.connectionId !== connectionId) {
+    throw new Error('browser_host_lease_stale')
+  }
+  if (lease.fileChannelProtocolVersion !== 1) {
+    throw new Error('browser_client_file_channel_unsupported')
+  }
+  return { leases, pairedDeviceId, connectionId }
+}
+
+function requireFileChannelPage(params: FileChannelAuthorityParams, context: ChannelContext) {
+  const { leases, pairedDeviceId, connectionId } = requireFileChannelConnection(params, context)
   const placement = {
     kind: 'client' as const,
     browserHostClientId: params.browserHostClientId,
@@ -58,28 +88,22 @@ function requireFileChannelPage(
     connectionId,
     admitPendingProfileSwitch: true
   })
-  if (
-    leases.requireLease({
-      authorityEpoch: leases.authorityEpoch,
-      browserHostClientId: params.browserHostClientId,
-      browserHostGeneration: params.browserHostGeneration,
-      pairedDeviceId
-    }).fileChannelProtocolVersion !== 1
-  ) {
-    throw new Error('browser_client_file_channel_unsupported')
-  }
-  const page = getRuntimeBrowserPageRegistry(runtime).getPage(params.browserPageId)
+  const page = getRuntimeBrowserPageRegistry(context.runtime).getPage(params.browserPageId)
   if (!page) {
     throw new Error('browser_runtime_page_required')
   }
   return page
 }
 
+// Keep the cold read off runtime startup. A cancellation during that read must still win.
+const preparing = new Map<string, { canceled: boolean }>()
+
 export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
   defineMethod({
     name: 'browser.clientHost.fileChannel.read',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientFileChannelReadParams,
     handler: async (params, context) => {
       const page = requireFileChannelPage(params, context)
@@ -111,24 +135,50 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
     name: 'browser.clientHost.fileChannel.begin',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientFileChannelBeginParams,
-    handler: (params, context) => {
+    handler: async (params, context) => {
       const page = requireFileChannelPage(params, context)
       const { runtime, connectionId } = context
       // File transfers belong to one desktop connection (they don't survive a reconnect), and a
       // dropped connection sends no abort: its close fails the claim, so the agent hears why.
       const watch = `client-download-claim:${page.browserPageId}:${params.transferId}`
-      const claimed = beginClientDownload(
-        params.transferId,
-        {
-          browserPageId: page.browserPageId,
-          workspaceId: toWireWorkspaceId(page.workspaceId),
-          pageHostGeneration: params.pageHostGeneration,
-          filename: params.filename,
-          documentUrl: params.documentUrl,
-          agentDownload: params.agentDownload === true
-        },
-        () => runtime.cleanupSubscription(watch)
+      const start = {
+        browserPageId: page.browserPageId,
+        workspaceId: toWireWorkspaceId(page.workspaceId),
+        pageHostGeneration: params.pageHostGeneration,
+        filename: params.filename,
+        documentUrl: params.documentUrl,
+        confirmationOwner: confirmationOwner(params, context),
+        canCheckConfirmation: params.canCheckConfirmation,
+        agentDownload: params.agentDownload === true
+      }
+      const prepare = clientDownloadPreparation(start)
+      const loading = prepare?.(start)
+      if (loading) {
+        if (preparing.has(watch) || preparing.size >= CLIENT_DOWNLOAD_LIMIT) {
+          loading.dispose()
+          throw new Error('browser_client_download_busy')
+        }
+        const ticket = { canceled: false }
+        preparing.set(watch, ticket)
+        try {
+          if (
+            !(await withTimeout(loading.load(), 5_000, false)) ||
+            ticket.canceled ||
+            prepare !== clientDownloadPreparation(start) ||
+            !loading.current() ||
+            requireFileChannelPage(params, context).workspaceId !== page.workspaceId
+          ) {
+            throw new Error('browser_client_download_refused')
+          }
+        } finally {
+          preparing.delete(watch)
+          loading.dispose()
+        }
+      }
+      const claimed = beginClientDownload(params.transferId, start, () =>
+        runtime.cleanupSubscription(watch)
       )
       if (claimed) {
         runtime.registerSubscriptionCleanup(
@@ -142,17 +192,38 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
           connectionId
         )
       }
-      return { accepted: true as const, claimed }
+      return {
+        accepted: true as const,
+        claimed,
+        ...(claimed && confirmsBufferedClaim(page.browserPageId, params.transferId)
+          ? { confirmsSave: true }
+          : {})
+      }
     }
   }),
   defineMethod({
     name: 'browser.clientHost.fileChannel.write',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientFileChannelWriteParams,
     handler: async (params, context) => {
+      if (params.confirmOnly) {
+        // A committed save may outlive its tab. Only the original connection can read its receipt.
+        requireFileChannelConnection(params, context)
+        const owner = confirmationOwner(params, context)
+        const reply = await writeClaimedClientDownload(params, undefined, owner)
+        return { accepted: true as const, ...reply }
+      }
       const page = requireFileChannelPage(params, context)
-      const claimed = await writeClaimedClientDownload(params)
+      const claimed = await writeClaimedClientDownload(params, () => {
+        // A page can retire while a claim waits for a destination, before its abort can arrive.
+        try {
+          return requireFileChannelPage(params, context).workspaceId === page.workspaceId
+        } catch {
+          return false
+        }
+      })
       if (claimed) {
         return { accepted: true as const, ...claimed }
       }
@@ -183,9 +254,17 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
     name: 'browser.clientHost.fileChannel.abort',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientFileChannelAbortParams,
     handler: async (params, context) => {
       requireFileChannelPage(params, context)
+      const ticket = preparing.get(
+        `client-download-claim:${params.browserPageId}:${params.transferId}`
+      )
+      if (ticket) {
+        ticket.canceled = true
+        return { released: true }
+      }
       if (abortClaimedClientDownload(params.browserPageId, params.transferId)) {
         return { released: true }
       }

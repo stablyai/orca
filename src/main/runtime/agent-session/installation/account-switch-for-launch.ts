@@ -7,19 +7,30 @@ import {
   type AutomaticAccountSwitchSettings
 } from '../../../../shared/settings/host-owned-settings'
 import type { HostAutomaticSwitchAdapterDeps } from './automatic-switch-host-adapters'
-import type { RuntimeStructuredAgentHost } from './runtime-structured-agent-host'
+import type { AutomaticSwitch } from '../usage-limits/automatic-switch'
 
 export async function switchAccountForNewLaunch(
-  runtime: Pick<RuntimeStructuredAgentHost, 'getAutomaticSwitchRuntime'>,
+  getSwitchRuntime: () => Pick<AutomaticSwitch, 'adapters'>,
   settings: AutomaticAccountSwitchSettings | undefined,
   agent: string,
   model?: string
 ) {
   if (settings && (agent === 'claude' || agent === 'codex') && proactiveSwitchEnabled(settings)) {
     try {
-      await runtime.getAutomaticSwitchRuntime().adapters.get(agent)?.switchBeforeLaunch?.(model)
+      await getSwitchRuntime().adapters.get(agent)?.switchBeforeLaunch?.(model)
     } catch {
       console.warn('[accounts] Could not select an account for this launch.')
+    }
+  }
+}
+
+/** The one switch a provider has running, shared by launches, quota stops and blocked resumes. */
+export function createSwitchFlights() {
+  let inFlight: Promise<void> | null = null
+  return {
+    getInFlight: () => inFlight,
+    setInFlight: (flight: Promise<void> | null) => {
+      inFlight = flight
     }
   }
 }
@@ -27,10 +38,7 @@ export async function switchAccountForNewLaunch(
 export function earlySwitchHandler(
   provider: OrderedAccountProvider,
   deps: HostAutomaticSwitchAdapterDeps,
-  flights: {
-    getInFlight: () => Promise<void> | null
-    setInFlight: (flight: Promise<void> | null) => void
-  }
+  flights: ReturnType<typeof createSwitchFlights>
 ) {
   let launch: { fable: boolean; compatible: boolean } | undefined
   return async (model?: string) => {

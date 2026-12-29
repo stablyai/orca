@@ -19,15 +19,6 @@ export class SystemSshCommandExitError extends Error {
   }
 }
 
-/** The remote command, not OpenSSH, produced this exit. */
-export function isHostAnsweredSystemSshExit(err: unknown): err is SystemSshCommandExitError {
-  return (
-    err instanceof SystemSshCommandExitError &&
-    err.exitCode !== null &&
-    err.exitCode !== SYSTEM_SSH_TRANSPORT_EXIT_CODE
-  )
-}
-
 /** Bound hung remote consumers: PowerShell 5.1 can lose redirected stdin/EOF on an empty-pipe read at any size (#16432). */
 export function waitForChannelClose(
   channel: SystemSshCommandChannel,

@@ -3,6 +3,8 @@
  * Chrome's string form, and matching against a key event.
  */
 
+import { formatMetaKey } from '#shared/keybindings/formatting'
+
 export type BrowserExtensionCommand = {
   name: string
   description: string
@@ -90,6 +92,7 @@ function formatShortcut(parsed: ParsedShortcut, platform: NodeJS.Platform): stri
   }
   return [
     parsed.control ? 'Ctrl' : '',
+    parsed.meta ? formatMetaKey(platform) : '',
     parsed.alt ? 'Alt' : '',
     parsed.shift ? 'Shift' : '',
     parsed.key
@@ -156,8 +159,11 @@ export function shortcutMatchesInput(
     return false
   }
   const wanted = KEY_ALIASES[binding.key] ?? binding.key
+  if (/^[A-Z]$/.test(wanted) && /^[a-z]$/i.test(input.key)) {
+    return input.key.toUpperCase() === wanted
+  }
   if (/^[A-Z0-9]$/.test(wanted)) {
-    // Why code: Alt/Option and Shift change `key` (e.g. "Ÿ"), the physical key does not.
+    // Option, Shift and non-Latin layouts can hide the shortcut letter or digit.
     return input.code === (/\d/.test(wanted) ? `Digit${wanted}` : `Key${wanted}`)
   }
   return input.key === wanted || producesUsPunctuation(binding.key, input, platform)

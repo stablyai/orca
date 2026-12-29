@@ -128,6 +128,9 @@ export function buildManualOrderUpdatesForVisibleGroups(args: {
   const orderedIds: string[] = []
   let changed = false
 
+  const sourceIds = new Set(
+    args.groups.find((group) => group.key === args.sourceGroupKey)?.worktreeIds
+  )
   for (const group of args.groups) {
     const ids =
       group.key === args.sourceGroupKey
@@ -148,7 +151,8 @@ export function buildManualOrderUpdatesForVisibleGroups(args: {
     orderedIds,
     updates: buildSparseManualOrderUpdates({
       orderedIds,
-      movedIds: args.draggedIds,
+      // Cards dragged along from other groups keep their place, so their ranks stay too.
+      movedIds: args.draggedIds.filter((id) => sourceIds.has(id)),
       rankByWorktreeId: args.rankByWorktreeId,
       allWorktreeIds: args.allWorktreeIds,
       now: args.now

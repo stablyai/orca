@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { toast } from 'sonner'
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { Mic } from 'lucide-react'
 import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech/speech-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -85,6 +85,10 @@ export function VoiceMicrophoneSetting({
   const languageRevision = useUiLanguageRevision()
   // Rescan when dictation enables because permission and real device labels may arrive with that toggle.
   const { devices, devicesKnown, refreshDevices } = useVoiceMicrophoneDevices(voiceSettings.enabled)
+  const { announce, clear, statusRegion } = useStatusAnnouncement(
+    4000,
+    'block text-xs text-status-success'
+  )
   const [accessPending, setAccessPending] = useState(false)
   const [accessError, setAccessError] = useState<string | null>(null)
   const mountedRef = useMountedRef()
@@ -100,6 +104,7 @@ export function VoiceMicrophoneSetting({
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       return
     }
+    clear()
     setAccessPending(true)
     setAccessError(null)
     try {
@@ -149,7 +154,7 @@ export function VoiceMicrophoneSetting({
       }
       await openStreamAndRefreshDevices()
       if (mountedRef.current) {
-        toast.success(
+        announce(
           translate(
             'auto.components.settings.VoicePane.cd9fe37556',
             'Microphone permission granted'
@@ -165,7 +170,7 @@ export function VoiceMicrophoneSetting({
         setAccessPending(false)
       }
     }
-  }, [mountedRef, openStreamAndRefreshDevices])
+  }, [announce, clear, mountedRef, openStreamAndRefreshDevices])
 
   const { options, selectedValue } = useMemo(
     () =>
@@ -231,6 +236,7 @@ export function VoiceMicrophoneSetting({
                   'Follows your system setting unless you pick one.'
                 )}
           </p>
+          {statusRegion}
           {showAccessHint && (
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {accessError ? (

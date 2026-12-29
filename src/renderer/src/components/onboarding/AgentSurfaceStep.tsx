@@ -33,6 +33,7 @@ export function AgentSurfaceStep({
   return (
     <div className="space-y-6">
       <RadioGroup
+        aria-label={t('components.onboarding.flow.stepTooltip.agentSurface', 'Chat or Terminal')}
         value={agentSurface}
         onValueChange={(value) => {
           if (value === 'chat' || value === 'terminal') {
@@ -190,7 +191,7 @@ function ChatPreview() {
   return (
     <div className="native-chat-appearance flex size-full flex-col bg-chat-canvas text-[10.5px] leading-[15px] text-chat-foreground">
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-3.5 pt-2.5">
-        <div className="ml-auto max-w-[80%] truncate rounded-[10px] border border-chat-user-border bg-chat-user-surface px-2.5 py-1 text-chat-foreground-strong">
+        <div className="ml-auto max-w-[80%] truncate rounded-[10px] border border-transparent bg-chat-user-surface px-2.5 py-1 text-chat-foreground-strong">
           {t('components.onboarding.agentSurface.preview.userMessage', 'Add retry to fetchUser')}
         </div>
         <div>

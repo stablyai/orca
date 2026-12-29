@@ -179,6 +179,7 @@ export async function closeStructuredSessionsForWorktree(
     const host = getStructuredAgentSessionHost()
     const surface = host ? captureStructuredSessionSurface(host, session.sessionId, runtime) : null
     const outcome = await closeStructuredAgentSessionChild(session.sessionId, {
+      evictedBy: 'workspace-removal',
       ...(runtime ? { runtime } : {}),
       surface
     })
@@ -199,6 +200,15 @@ export async function closeStructuredSessionsForWorktree(
     // Record progress only after observation so an in-flight close remains unclosed at timeout.
     progress.settled += 1
   }
+}
+
+/** Checkpoint hashing runs Git in the checkout for minutes, also for chats at rest, and Windows cannot delete its folder. */
+export async function stopCheckpointIndexPasses(
+  sessions: readonly StructuredSessionInWorkspace[]
+): Promise<void> {
+  await getStructuredAgentSessionHost()?.deps.rewindCheckpoints?.stopIndexPasses(
+    sessions.map((session) => session.sessionId)
+  )
 }
 
 const RETIRE_BATCH_SIZE = 64
@@ -268,7 +278,7 @@ async function retireCapturedWorkspaceTabs(
   if (!admitted.length || getStructuredAgentSessionHost() !== host) {
     return
   }
-  host.finishHiddenSessionTabs(admitted.map(({ sessionId }) => sessionId))
+  host.tabs.finishHiddenSessionTabs(admitted.map(({ sessionId }) => sessionId))
   for (let i = 0; i < admitted.length; i++) {
     // Each hidden notice can synchronously scan active dispatches.
     if (i > 0) {
