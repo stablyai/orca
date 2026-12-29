@@ -37271,6 +37271,8 @@
     "noProject": "Kein Projekt",
     "command": "Auszuführender Befehl",
     "commandPlaceholder": "Auszuführender Befehl (optional)",
+    "openBrowser": "Browser öffnen",
+    "newFile": "Neue Datei",
     "disconnected": "{{name}} ist getrennt.",
     "branchInUse": "Ein Arbeitsbereich verwendet {{branch}} bereits.",
     "taskPlaceholder": "Aufgabe beschreiben, / für Skills, @ für Dateien",
