@@ -1,18 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, readdirSync, writeFileSync } from 'node:fs'
-import { access, readdir, stat, unlink } from 'node:fs/promises'
+import { existsSync, lstatSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { access, unlink } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import {
   ensurePrivateDir,
   PRIVATE_FILE_MODE
 } from '../../endpoint/publication/daemon-private-file-modes'
-import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import { getHistorySessionDirName } from './history-paths'
 
 const QUARANTINE_DIR_NAME = '.recovery-quarantine'
 const RECOVERY_PROTECTION_MARKER = '.unreadable-recovery'
-// Set-aside histories stay until their tab closes, so repeated damage must not fill the disk.
-const MAX_QUARANTINED_BYTES = 256 * 1024 * 1024
 
 export type TerminalHistoryDirectoryFingerprint = string | null
 
@@ -112,39 +109,22 @@ export function fingerprintTerminalHistorySession(
   return fingerprint.digest('hex')
 }
 
-async function quarantinedBytes(ownerDir: string): Promise<number> {
-  const entries = await readdir(ownerDir, { recursive: true, withFileTypes: true }).catch(() => [])
-  const sizes = await Promise.all(
-    entries.map((entry) =>
-      stat(join(entry.parentPath, entry.name)).then(
-        ({ size }) => size,
-        () => 0
-      )
-    )
-  )
-  return sizes.reduce((sum, size) => sum + size, 0)
-}
-
-export async function quarantineTerminalHistorySession(
+export function quarantineTerminalHistorySession(
   basePath: string,
   sessionId: string,
   expectedFingerprint: TerminalHistoryDirectoryFingerprint
-): Promise<string> {
-  const ownerDir = getTerminalHistoryQuarantineOwnerDir(basePath, sessionId)
-  if ((await quarantinedBytes(ownerDir)) >= MAX_QUARANTINED_BYTES) {
-    throw new Error('terminal_history_quarantine_full')
-  }
+): string {
   const actualFingerprint = fingerprintTerminalHistorySession(basePath, sessionId)
   if (actualFingerprint !== expectedFingerprint) {
     throw new Error('terminal_history_recovery_generation_changed')
   }
 
   const sessionDir = join(basePath, getHistorySessionDirName(sessionId))
+  const ownerDir = getTerminalHistoryQuarantineOwnerDir(basePath, sessionId)
   // Block future writers even if the quarantine rename fails.
   writeFileSync(join(sessionDir, RECOVERY_PROTECTION_MARKER), '', { mode: PRIVATE_FILE_MODE })
   ensurePrivateDir(ownerDir)
   const quarantineDir = join(ownerDir, randomUUID())
-  // Another process can hold a file open on Windows, which blocks renaming its folder.
-  await renameFileWithWindowsRetryAsync(sessionDir, quarantineDir)
+  renameSync(sessionDir, quarantineDir)
   return quarantineDir
 }

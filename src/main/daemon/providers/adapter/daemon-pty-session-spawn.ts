@@ -256,8 +256,8 @@ export class DaemonPtySessionSpawn {
         ? this.parts.coldRestores.sleptScreen(sessionId)
         : undefined
     let effectiveCwd = restoreInfo?.cwd ?? opts.cwd
-    let effectiveCols = restoreInfo?.cols ?? sleptScreen?.cols ?? opts.cols
-    let effectiveRows = restoreInfo?.rows ?? sleptScreen?.rows ?? opts.rows
+    let effectiveCols = sleptScreen?.cols ?? restoreInfo?.cols ?? opts.cols
+    let effectiveRows = sleptScreen?.rows ?? restoreInfo?.rows ?? opts.rows
 
     // A running shell keeps the history file it started with; only a new one needs the file checks.
     const launchOpts = isRunning ? opts : withHistoryIsolation(opts, wslDistro)

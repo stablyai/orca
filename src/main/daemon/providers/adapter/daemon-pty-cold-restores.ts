@@ -31,7 +31,7 @@ export class DaemonPtyColdRestores {
     return this.asleepSessionIds.has(sessionId) ? this.cache.get(sessionId) : undefined
   }
 
-  async recoverForSpawn(
+  recoverForSpawn(
     sessionId: string,
     result: CreateOrAttachResult,
     historyRecovery: HistoryRecoveryContext,
@@ -51,14 +51,13 @@ export class DaemonPtyColdRestores {
       if (
         historyRecovery.unreadableSessionId === sessionId &&
         result.isNew &&
-        historyRecovery.damaged
+        historyRecovery.damaged &&
+        recoveryFreeze &&
+        // A save without the old screen would replace the old text with new output only.
+        result.historySeeded === true
       ) {
         // Without this the new shell's output would never be saved.
-        await this.parts.historyManager.openSession(sessionId, {
-          ...size,
-          ...(recoveryFreeze ? { recoveryFreeze } : {}),
-          quarantineUnreadableRecovery: true
-        })
+        this.parts.historyManager.replaceDamagedSession(sessionId, recoveryFreeze, size)
         if (this.parts.historyManager.hasWriter(sessionId)) {
           this.parts.needs.live.add(sessionId)
           // Saved even if the shell stays silent: only the window still has the old screen.

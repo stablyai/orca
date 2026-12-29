@@ -66,13 +66,7 @@ export class HistoryManager {
       const activeFreeze = this.requireRecoveryFreeze(sessionId, recoveryFreeze)
 
       if (opts.quarantineUnreadableRecovery) {
-        await quarantineTerminalHistorySession(
-          this.basePath,
-          sessionId,
-          activeFreeze.fingerprint ?? null
-        )
-        // The tab may have closed meanwhile; do not write its history back.
-        this.requireRecoveryFreeze(sessionId, recoveryFreeze)
+        quarantineTerminalHistorySession(this.basePath, sessionId, activeFreeze.fingerprint ?? null)
       } else if (hasTerminalHistoryRecoveryProtection(this.basePath, sessionId)) {
         throw new Error('terminal_history_recovery_protected')
       } else if (
@@ -133,11 +127,15 @@ export class HistoryManager {
   }
 
   // Warm reattach must preserve on-disk recovery until the next checkpoint.
-  registerWriter(sessionId: string, recoveryFreeze?: HistoryRecoveryFreeze): void {
+  registerWriter(
+    sessionId: string,
+    recoveryFreeze?: HistoryRecoveryFreeze,
+    damagedMeta?: SessionMeta
+  ): void {
     if (this.writers.has(sessionId)) {
       return
     }
-    if (hasTerminalHistoryRecoveryProtection(this.basePath, sessionId)) {
+    if (!damagedMeta && hasTerminalHistoryRecoveryProtection(this.basePath, sessionId)) {
       this.abandonRecoveryFreeze(recoveryFreeze)
       return void this.disabledSessions.add(sessionId)
     }
@@ -161,8 +159,24 @@ export class HistoryManager {
     const dir = this.sessionDir(sessionId)
     this.writers.set(
       sessionId,
-      new TerminalHistorySessionWriter(dir, false, this.checkpointMaxBytes)
+      new TerminalHistorySessionWriter(
+        dir,
+        false,
+        this.checkpointMaxBytes,
+        damagedMeta ? { basePath: this.basePath, sessionId, meta: damagedMeta } : null
+      )
     )
+  }
+
+  /** Saves a tab again whose files are damaged; its first full save replaces them. */
+  replaceDamagedSession(
+    sessionId: string,
+    recoveryFreeze: HistoryRecoveryFreeze,
+    opts: Pick<SessionMeta, 'cwd' | 'cols' | 'rows'>
+  ): void {
+    this.disabledSessions.delete(sessionId)
+    const meta = newTerminalHistoryMeta(opts, this.hostingResizeModel() ?? null)
+    this.registerWriter(sessionId, recoveryFreeze, meta)
   }
 
   // Wake preserves the sleep checkpoint and clears the clean-end marker for future recovery.
@@ -262,12 +276,17 @@ export class HistoryManager {
   }
 
   async closeSession(sessionId: string, exitCode: number): Promise<void> {
-    if (!this.writers.delete(sessionId)) {
+    const writer = this.writers.get(sessionId)
+    if (!writer) {
       return
     }
+    this.writers.delete(sessionId)
     // Normal exit must also release IDs disabled by transient write failures.
     this.disabledSessions.delete(sessionId)
     await this.mutations.wait(sessionId)
+    if (writer.keepsDamagedFiles) {
+      return
+    }
     // Missing endedAt would falsely authorize cold restore on the next launch.
     this.updateMeta(sessionId, { endedAt: new Date().toISOString(), exitCode })
   }
@@ -308,6 +327,9 @@ export class HistoryManager {
     await Promise.all(openWriters.map(([sessionId]) => this.mutations.wait(sessionId)))
     // Mark orderly teardown clean so ended sessions cannot trigger cold restore.
     for (const [sessionId, writer] of openWriters) {
+      if (writer.keepsDamagedFiles) {
+        continue
+      }
       try {
         updateTerminalHistoryMeta(writer.dir, { endedAt: new Date().toISOString(), exitCode: null })
       } catch {
