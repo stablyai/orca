@@ -9,7 +9,7 @@ import type { DaemonPtyDaemonRespawn } from './daemon-pty-daemon-respawn'
 import type { DaemonPtyIdentityAudit } from './daemon-pty-identity-audit'
 import type { DaemonPtySessions } from './daemon-pty-sessions'
 import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-deadline'
-import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { workspaceOfPtyId } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import {
   countLiveDaemonSessions,
   type ListSessionsResult
@@ -89,7 +89,7 @@ export class DaemonPtySessionInventory {
             }
             const duplicate = wslIncarnations && aliveSessionIds.has(session.sessionId)
             aliveSessionIds.set(session.sessionId, session.incarnationId)
-            const { worktreeId } = parsePtySessionId(session.sessionId)
+            const worktreeId = workspaceOfPtyId(session.sessionId)
             const process = admission.admit({
               id: session.sessionId,
               ...(session.incarnationId ? { incarnationId: session.incarnationId } : {}),

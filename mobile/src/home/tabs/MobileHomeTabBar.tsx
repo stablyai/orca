@@ -162,7 +162,8 @@ function TabBadge({ count }: { count: number }) {
   if (shown && count !== lastCount) {
     setLastCount(count)
   }
-  const progress = useSharedValue(0)
+  // Seed from `shown` so a newly mounted overlay bar keeps existing badges steady instead of blinking them in.
+  const progress = useSharedValue(shown ? 1 : 0)
   useEffect(() => {
     progress.set(
       withTiming(shown ? 1 : 0, {
@@ -172,12 +173,16 @@ function TabBadge({ count }: { count: number }) {
       })
     )
   }, [progress, shown])
-  const style = useAnimatedStyle(() => ({
-    opacity: progress.get(),
-    transform: [
-      { scale: reduceMotion ? 1 : BADGE_FROM_SCALE + (1 - BADGE_FROM_SCALE) * progress.get() }
-    ]
-  }))
+  // The page has no worklets transform, so it follows only the inputs named here.
+  const style = useAnimatedStyle(
+    () => ({
+      opacity: progress.get(),
+      transform: [
+        { scale: reduceMotion ? 1 : BADGE_FROM_SCALE + (1 - BADGE_FROM_SCALE) * progress.get() }
+      ]
+    }),
+    [progress, reduceMotion]
+  )
   return (
     <Animated.View style={[styles.badgeAnchor, style]} pointerEvents="none">
       <CountBadge count={shown ? count : lastCount} ringColor={colors.bgBase} />

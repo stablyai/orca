@@ -1,5 +1,6 @@
 // A linked chat deleted in Orca: its conversation's link goes, and a cloud that frees threads
 // (threads.owner) is told, so the thread's next message starts a new chat.
+import { isLocalChatAppSource } from '#shared/connectors/chat-app-registry'
 import { CHAT_GONE_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
 import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
 import type { ExternalConversationHost, UnlinkedConversation } from './external-conversation-host'
@@ -54,13 +55,12 @@ export class GoneChats {
     }
   ) {}
 
-  /** A send's outcome: one to a deleted chat frees its thread where the cloud takes that, and reads
-   *  as unreachable to an older cloud, as before. */
+  /** Local bridges retry a deleted chat themselves. Only an older cloud needs 'unreachable'. */
   settle(key: ConversationKey, delivered: Delivery): Delivery {
     if (delivered.outcome !== 'refused' || delivered.reason !== CHAT_GONE_REFUSAL) {
       return delivered
     }
-    if (!this.deps.freesGoneChats?.()) {
+    if (!isLocalChatAppSource(key.source) && !this.deps.freesGoneChats?.()) {
       const linked = findLink(this.deps.store, key)?.link
       this.deps.onUnlinked?.(unlinkedOf(key, linked?.bot))
       return refused('agent_not_reachable')

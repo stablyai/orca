@@ -1,8 +1,19 @@
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { LaunchAgentInNewTabArgs } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import {
+  isRelayedWslMachineUnverified,
+  relayedWslHostOf
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import {
+  type ComposerHostPairing,
+  readComposerHostPairing
+} from '@/lib/workspace/creation/composer-host-pairing'
 import { toast } from 'sonner'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { reseedGatedEmptyWorkspace } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
 import { useAppStore } from '@/store'
 import { openNewTerminalTabInWorkspace } from '@/store/terminals/tabs/creation/terminal-active-workspace-creation'
 import { appStoreActions } from '@/store/actions'
@@ -37,6 +48,10 @@ import {
 } from '../../../../../shared/folder-workspaces/thread-home'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { holdEmptyWorkspaceDefaultSurfaceForLaunch } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { buildComposerHosts } from '@/lib/workspace/creation/new-workspace-composer-hosts'
+import { resolveNoProjectHostId } from '@/lib/workspace/creation/no-project-host-options'
 import { projectlessThreadHostId } from './projectless-thread-host'
 
 export type ThreadDestination = { id: string; hostId: ExecutionHostId } | null
@@ -45,10 +60,18 @@ export function createThreadOwnerChangeCheck(hostId: ExecutionHostId) {
   const host = parseRoutableExecutionHostId(hostId)
   const profile = useAppStore.getState().activeOrcaProfileId
   const registration = () =>
-    host?.kind === 'runtime' ? getRuntimeEnvironmentRegistration(host.environmentId) : undefined
+    host?.kind === 'runtime'
+      ? getRuntimeEnvironmentRegistration(pairingEnvironmentId(host.environmentId))
+      : undefined
   const owner = registration()
+  const relay = relayedWslHostOf(hostId)
   return () =>
-    !host || owner !== registration() || useAppStore.getState().activeOrcaProfileId !== profile
+    !host ||
+    owner !== registration() ||
+    (relay !== null && isRelayedWslMachineUnverified(relay.pairedEnvironmentId)) ||
+    (relay?.installationId !== undefined &&
+      relayedWslHostOf(hostId)?.installationId !== relay.installationId) ||
+    useAppStore.getState().activeOrcaProfileId !== profile
 }
 
 type ThreadLaunchOptions = {
@@ -56,8 +79,11 @@ type ThreadLaunchOptions = {
   agent?: TuiAgent | null
   /** What a plain terminal runs first. */
   terminalCommand?: string
+  /** With a null agent: opened in place of the terminal. */
+  quickTab?: 'terminal' | 'browser' | 'file'
   /** Where a thread without a project starts; absent follows the workspace in front. */
   projectlessHostId?: ExecutionHostId
+  projectlessPairing?: ComposerHostPairing
   launch?: Pick<
     LaunchAgentInNewTabArgs,
     | 'prompt'
@@ -106,7 +132,17 @@ export async function startThread(
     throw new Error(translate('threads.loading', 'Wait for settings to load and try again.'))
   }
   const hostId =
-    destination?.hostId ?? options.projectlessHostId ?? projectlessThreadHostId(initial)
+    destination?.hostId ??
+    options.projectlessHostId ??
+    resolveNoProjectHostId(
+      buildComposerHosts(initial, readRuntimeStatuses()),
+      null,
+      projectlessThreadHostId(initial),
+      {
+        startsThread: true,
+        isWebClient: false
+      }
+    )
   const host = parseRoutableExecutionHostId(hostId)
   if (!host || (!destination && host.kind === 'ssh')) {
     throw new Error(
@@ -114,6 +150,21 @@ export async function startThread(
         'threads.host',
         'Threads without a project are unavailable on this host. Start in an open workspace instead.'
       )
+    )
+  }
+  // A background retry may start after the machine chosen on the page has been replaced.
+  const pairing = readComposerHostPairing(
+    host.id,
+    destination ? undefined : options.projectlessPairing
+  )
+  if (!pairing.matches) {
+    throw new Error(
+      pairing.pending
+        ? translate('threads.hostPending', 'Wait for Orca to verify this host, then try again.')
+        : translate(
+            'startPage.hostChanged',
+            'This host changed. Choose a host again before sending.'
+          )
     )
   }
   const stale = createThreadOwnerChangeCheck(host.id)
@@ -223,6 +274,18 @@ export async function startThread(
         return false
       }
       options.onOpening?.()
+      if (options.quickTab && options.quickTab !== 'terminal') {
+        return await openProjectlessTab(worktreeId, options.quickTab, () => {
+          const state = useAppStore.getState()
+          return (
+            !stale() &&
+            state.activeWorktreeId === worktreeId &&
+            state.activeView === 'terminal' &&
+            opensInThisWindow(worktreeId, host.id) &&
+            getResolvedExecutionHostIdForWorktree(state, worktreeId) === host.id
+          )
+        })
+      }
       const { activeGroupIdByWorktree } = useAppStore.getState()
       let opened = false
       await openNewTerminalTabInWorkspace(
@@ -237,7 +300,7 @@ export async function startThread(
         }
       )
       options.onStarted?.(opened)
-      return true
+      return opened
     }
     const target = getDetectionTargetIdentityForWorktree(initialLaunchState, worktreeId)
     const agent =
@@ -336,4 +399,75 @@ async function discardUnusedThread(allocated: FolderWorkspace, hostId: Execution
     return
   }
   await appStoreActions.deleteFolderWorkspace(allocated.id, { executionHostId: hostId })
+}
+
+async function openProjectlessTab(
+  worktreeId: string,
+  tab: 'browser' | 'file',
+  stillHere: () => boolean
+): Promise<boolean> {
+  if (!stillHere()) {
+    return false
+  }
+  // Closing the start page ends its navigation watch. Track subsequent navigation from here.
+  let left = false
+  const previous = selectFrontTab(useAppStore.getState())?.id
+  const selected = new Set<string>()
+  const trackSelection = () => {
+    const front = selectFrontTab(useAppStore.getState())
+    if (front && front.id !== previous) {
+      selected.add(front.entityId)
+    }
+  }
+  const stop = subscribeAppStoreKeys(
+    [
+      'activeWorktreeId',
+      'activeView',
+      'activeWorkspaceExecutionHostId',
+      'activeOrcaProfileId',
+      'activeGroupIdByWorktree',
+      'groupsByWorktree',
+      'unifiedTabsByWorktree'
+    ],
+    () => {
+      left ||= !stillHere()
+      if (tab === 'browser') {
+        trackSelection()
+      }
+    }
+  )
+  const isCurrentRequest = () => !left && stillHere()
+  const release = holdEmptyWorkspaceDefaultSurfaceForLaunch(worktreeId)
+  let opened = false
+  try {
+    const state = useAppStore.getState()
+    const groupId =
+      state.activeGroupIdByWorktree[worktreeId] ?? state.ensureWorktreeRootGroup(worktreeId)
+    if (tab === 'file') {
+      opened = await state.openNewMarkdownInActiveWorkspace(groupId, { isCurrentRequest })
+    } else {
+      await state.openNewBrowserTabInActiveWorkspace(groupId, undefined, {
+        isCurrentRequest,
+        canActivateBrowser: (browserTabId) => {
+          trackSelection()
+          return (
+            isCurrentRequest() &&
+            (selected.size === 0 || (selected.size === 1 && selected.has(browserTabId)))
+          )
+        },
+        selectWorktree: false
+      })
+      opened = isCurrentRequest()
+    }
+    return opened
+  } finally {
+    stop()
+    release()
+    if (!opened && isCurrentRequest()) {
+      reseedGatedEmptyWorkspace(worktreeId, {
+        callerProvidesSurface: false,
+        seedUserDefaultSurface: true
+      })
+    }
+  }
 }
