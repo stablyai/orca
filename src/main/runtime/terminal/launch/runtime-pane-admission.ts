@@ -4,7 +4,7 @@ import {
   isAgentLaunchHoldingPane,
   trackRunningAgentLaunchPane
 } from '../../../agent-launch/agent-launch-pane-attachment'
-import { PaneOwnerContentionError } from '../../../ipc/pty/pane/pane-spawn-operation'
+import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId

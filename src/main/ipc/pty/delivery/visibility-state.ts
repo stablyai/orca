@@ -1,6 +1,5 @@
 import { attachingRendererViewPtys } from '../../../providers/pty/restore-priority'
 
-export const SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS = 30_000
 export const PRODUCER_FLOW_CONTROL_ENABLED = true
 // Mobile needs PTY geometry before a renderer snapshot exists.
 export const ptySizes = new Map<string, { cols: number; rows: number }>()

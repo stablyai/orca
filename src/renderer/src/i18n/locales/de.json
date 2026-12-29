@@ -28334,6 +28334,10 @@
       "sharedWindowsHistory": "Orca kann Codex nicht sicher mit dem ausgewählten Konto neu starten. Wähle erneut „Neu starten“ oder öffne einen neuen Codex-Bereich.",
       "title": "Codex-Konto gewechselt",
       "keepOld": "Altes behalten",
+      "heldProgram": "{{program}} läuft in seinem Terminal in {{workspace}}. Es wurde nichts beendet.",
+      "heldShell": "In seinem Terminal in {{workspace}} läuft noch ein anderes Programm oder eine andere Shell. Es wurde nichts beendet.",
+      "heldTitleMany": "{{count}} Terminals wurden nicht neu gestartet",
+      "heldMany": "Darin laufen noch andere Programme oder Shells. Es wurde nichts beendet.",
       "cancel": "Abbrechen",
       "restarting": "Wird neu gestartet…",
       "restartAllCount": "Alle neu starten ({{count}})",
@@ -28585,7 +28589,6 @@
     "pathInstructions": "Ordner aus dem Repository auswählen oder einen beliebigen Pfad relativ zum Repository eingeben.",
     "retryLoad": "Vorlagen erneut laden",
     "fullCheckout": "Vollständiger Checkout",
-    "checkoutPreset": "Checkout-Vorlage",
     "search": "Vorlage suchen…",
     "noMatches": "Keine passenden Vorlagen.",
     "allFiles": "Alle Repository-Dateien",
@@ -28607,7 +28610,8 @@
   "accounts": {
     "heldForUnsentText": {
       "title": "{{agent}} wurde nicht auf das neue Konto umgestellt",
-      "description": "Der Prompt in {{workspace}} enthält möglicherweise nicht gesendeten Text."
+      "description": "Der Prompt in {{workspace}} enthält möglicherweise nicht gesendeten Text.",
+      "descriptionUnnamed": "Der Prompt enthält möglicherweise nicht gesendeten Text."
     },
     "wslAccountNotApplied": {
       "title": "Kontoauswahl in {{distro}} nicht übernommen",
@@ -29103,6 +29107,8 @@
       "createdBranchSkipped": "Die Einrichtung wurde nicht ausgeführt: Der Branch dieses Arbeitsbereichs enthält andere orca.yaml-Einrichtungsbefehle als die von dir genehmigten.",
       "runFailed": "Die Einrichtung konnte nicht gestartet werden.",
       "changedAgain": "Die Einrichtung wurde nicht ausgeführt: Die orca.yaml dieses Arbeitsbereichs hat sich seit deiner Prüfung erneut geändert.",
+      "checkFailed": "Die Einrichtung wurde nicht ausgeführt: Orca konnte die Einrichtung für {{repo}} nicht prüfen.",
+      "unreadable": "Die Einrichtung aus der orca.yaml von {{repo}} wurde nicht ausgeführt: Die Datei ist fehlerhaft oder nicht lesbar.",
       "hostUnsupported": "Genehmigt. Aktualisiere Orca auf dem Host des Arbeitsbereichs, um die Einrichtung für einen bestehenden Arbeitsbereich auszuführen.",
       "reviewAction": "Einrichtung prüfen",
       "branchDiffersTitle": "Der Branch dieses Arbeitsbereichs hat andere Einrichtungsbefehle",
@@ -30820,7 +30826,7 @@
     "compat": {
       "clientTooOld": "Dieser Orca-Client ist für den ausgewählten Server zu alt. Orca auf diesem Computer aktualisieren. Client-Protokoll: {{clientProtocol}}; der Server benötigt Client-Protokoll {{requiredProtocol}}.",
       "compatible": "Client und Server der Laufzeitumgebung sind kompatibel.",
-      "serverTooOld": "Der ausgewählte Orca-Server ist für diesen Client zu alt. Orca auf dem Server aktualisieren. Server-Protokoll: {{serverProtocol}}; der Client benötigt Server-Protokoll {{requiredProtocol}}."
+      "serverTooOld": "Diese App benötigt eine neuere Orca-Version auf {{host}}. Öffne dort orca.dev/download und installiere Orca über die alte Version. Bis dahin läuft dort alles weiter."
     },
     "health": {
       "available": "Verbunden",

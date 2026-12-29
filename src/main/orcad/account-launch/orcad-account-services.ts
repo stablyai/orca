@@ -35,6 +35,7 @@ type OrcadAccountServices = {
   /** Pin auto-resume to the account home that recorded the session. */
   prepareCodexSessionResume: PrepareCodexSessionResume
   runtimeDeps: {
+    prepareClaudeAuth: PrepareClaudeAuth
     prepareCodexStructuredLaunch: (input: StructuredLaunchInput) => Promise<string | null>
     resolveCodexStructuredLaunchHome: (
       input: StructuredLaunchInput
@@ -104,6 +105,7 @@ export function createOrcadAccountServices(args: {
         ? null
         : resumeLaunch.prepareCodexSessionResumeForLaunch(resumeArgs),
     runtimeDeps: {
+      prepareClaudeAuth,
       prepareCodexStructuredLaunch: async ({ launchEnv, targetAccount, ...context }) => {
         if (targetAccount) {
           if (await clientCodexHomes.readLaunchHome(launchEnv)) {
