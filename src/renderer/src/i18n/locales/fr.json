@@ -2793,10 +2793,13 @@
       "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
       "retry": "Réessayer",
       "unlinkTitle": "Dissocier {{name}} sur {{service}} ?",
+      "unlinkNoteTeams": "Les bots partagés avec vous ne sauront plus que c’est vous là-bas, et vos propres bots n’y répondront plus tant que vous ne vous reconnecterez pas à Microsoft.",
       "unlinkNoteWorkspace": "Les bots partagés avec vous ne vous reconnaîtront plus dans cet espace de travail.",
       "unlinkNote": "Les bots partagés avec vous ne vous reconnaîtront plus sur {{service}}.",
       "slackOff": "L’association avec Slack n’est pas encore disponible.",
-      "unlinkTitleIn": "Dissocier {{name}} dans {{workspace}} ?"
+      "unlinkTitleIn": "Dissocier {{name}} dans {{workspace}} ?",
+      "linkedOn": "Associé le {{date}}",
+      "unlinkTitleService": "Dissocier {{service}} ?"
     },
     "deleteAccount": {
       "groupTitle": "Compte Orca",
@@ -29432,8 +29435,6 @@
       "title": "Accorder Claude Code à votre thème Orca ?",
       "description": "Claude Code sur cet ordinateur utiliserait les couleurs de votre terminal et suivrait les changements de thème, y compris en dehors d'Orca. Vous pouvez modifier ce choix dans les Paramètres.",
       "accept": "Accorder le thème",
-      "accepted": "La synchronisation du thème Claude Code est activée",
-      "acceptedDescription": "Les nouvelles sessions Claude Code sur cet ordinateur utilisent votre thème Orca.",
       "decline": "Non merci",
       "failed": "Impossible d'activer la synchronisation du thème Claude Code",
       "failedDescription": "Activez-la dans les Paramètres."
