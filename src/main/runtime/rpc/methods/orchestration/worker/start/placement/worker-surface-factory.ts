@@ -1,10 +1,11 @@
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { workerTabPerson } from '../../../../../../../bots/team-share/chat-tab-person'
 import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launch/agent-launch-surface-factories'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
+import type { RangedWorkerLaunch } from '../launch/worker-effort-range'
+import { joinWorkerStartWarnings } from '../launch/worker-launch-preferences'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import {
   createExistingWorktreeWorkerTerminal,
@@ -22,7 +23,7 @@ type WorkerSurfaceFactoryArgs = {
   dispatchId: string
   terminalTitle: string
   parentPermission?: CoordinatorChatPermission
-  launch: { preferences?: AgentLaunchPreferences }
+  launch: RangedWorkerLaunch
   effects: WorkerEffect[]
 }
 
@@ -65,13 +66,15 @@ export function workerSurfaceFactory(
       }
     },
     createTerminalAgent: async ({ worktreeId }) => {
+      const fallback = args.launch.inTerminal?.()
+      const { preferences } = fallback?.launch ?? args.launch
       recordSurfaceStage(worktreeId)
       const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
       const terminal = await createExistingWorktreeWorkerTerminal({
         runtime: args.runtime,
         worktreeId,
         agent,
-        ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+        ...(preferences ? { launchPreferences: preferences } : {}),
         ...(startupPrompt ? { startupPrompt } : {}),
         ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
         title: args.terminalTitle,
@@ -79,10 +82,11 @@ export function workerSurfaceFactory(
         person: workerTabPerson(args.runtime.parts.bots.records.list(), dispatch, worktreeId)
       })
       onTerminalCreation(terminal)
+      const warning = joinWorkerStartWarnings(fallback?.warning, terminal.warning)
       return {
         handle: terminal.handle,
         terminalCreation: terminal,
-        ...(terminal.warning ? { warning: terminal.warning } : {})
+        ...(warning ? { warning } : {})
       }
     }
   }

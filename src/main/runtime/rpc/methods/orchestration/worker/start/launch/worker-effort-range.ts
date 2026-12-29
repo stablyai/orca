@@ -47,6 +47,10 @@ type CatalogRuntime = {
 }
 type Surface = 'structured' | 'terminal'
 type WorkerLaunch = Awaited<ReturnType<typeof preflightWorkerLaunchMode>>['launch']
+export type RangedWorkerLaunch = WorkerLaunch & {
+  /** Set when only a chat takes the effort: what a chat that falls back to a terminal starts with. */
+  inTerminal?: () => { launch: WorkerLaunch; warning: string }
+}
 type RangedStart = {
   runtime: CatalogRuntime & { parts: { host: Pick<RuntimeHostPart, 'requireStore'> } }
   agent: TuiAgent
@@ -117,7 +121,7 @@ export async function workerLaunchInRange({
   params: WorkerStartInput
   startsProcess: boolean
   caller: OrchestrationEntryCaller | undefined
-}): Promise<{ launch: WorkerLaunch; warning?: string }> {
+}): Promise<{ launch: RangedWorkerLaunch; warning?: string }> {
   // An inherited effort dropped by now is no longer the owner's to keep outside the range.
   const asked = { ...params, effort: launch.receipt.requested.effort ?? undefined }
   const range = startsProcess ? workerStartEffortRange(start.runtime, asked, caller) : undefined
@@ -136,7 +140,7 @@ export async function workerLaunchInRange({
 /** `launch` at an effort in `range`. A model that offers none launches as it would without a range. */
 async function withWorkerEffortInRange(
   args: RangedStart
-): Promise<{ launch: WorkerLaunch; warning?: string }> {
+): Promise<{ launch: RangedWorkerLaunch; warning?: string }> {
   const { agent, range, effortWithoutModel: alone } = args
   const surface = args.reopens ? 'terminal' : args.surface
   const launch = alone ? withRequestedEffort(args.launch, alone) : args.launch
@@ -188,8 +192,18 @@ async function withWorkerEffortInRange(
     )
   }
   const { receipt } = launch
+  const chatOnly =
+    !asked.model && !launchTakesEffort(agent, 'terminal', undefined, effort, offered.levels)
+  const inTerminal = () => {
+    const refusal = `Orca can't set effort ${effort} for ${model} when it starts ${agent} in a terminal`
+    if (owners && !args.inherited) {
+      throw ownerEffortNeedsModel(`${refusal} without --model.`)
+    }
+    return notApplied(refusal)
+  }
   return {
     launch: {
+      ...(chatOnly ? { inTerminal } : {}),
       preferences: {
         ...asked,
         effort,
