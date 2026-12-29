@@ -223,6 +223,7 @@ export function useNewChatOptionSnapshot({
         }
         setCatalog({
           key,
+          unavailable: answer.unavailable,
           state: applyStructuredAgentSessionModelCatalog(
             seed,
             structuredAgentSessionSeedCatalog(agent),

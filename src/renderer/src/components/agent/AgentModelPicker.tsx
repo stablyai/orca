@@ -235,13 +235,17 @@ export function AgentModelPicker({
             }
           ]
         : []),
-      {
-        key: 'models',
-        title: t('agentPicker.models', 'Models'),
-        rows: [...modelsShown.map(modelRow), ...unlisted],
-        more: every.length - modelsShown.length,
-        onMore: () => setAllModels(true)
-      },
+      ...(every.length || unlisted.length
+        ? [
+            {
+              key: 'models',
+              title: t('agentPicker.models', 'Models'),
+              rows: [...modelsShown.map(modelRow), ...unlisted],
+              more: every.length - modelsShown.length,
+              onMore: () => setAllModels(true)
+            }
+          ]
+        : []),
       ...(agents.length
         ? [
             {
