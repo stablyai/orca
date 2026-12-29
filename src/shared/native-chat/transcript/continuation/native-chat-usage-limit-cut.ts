@@ -59,7 +59,7 @@ export function automaticSwitchMovedTurnItemIds(
   let previousRoot: string | undefined
   let opener: AgentJournalRenderItem | undefined
   let turn: AgentJournalRenderItem | AgentSessionLatestTurn | undefined
-  const unloaded = latestTurn?.unloadedPrevious ?? latestTurn
+  const previous = latestTurn?.unloadedPrevious
   for (const item of items) {
     if (!isRootAgentJournalItem(item)) {
       continue
@@ -72,8 +72,10 @@ export function automaticSwitchMovedTurnItemIds(
       }
     } else if (anchors.has(item.itemId)) {
       turn = item
-    } else if (!turn && unloaded && scope === unloaded.itemId) {
-      turn = unloaded
+    } else if (!turn && latestTurn && scope === latestTurn.itemId) {
+      turn = latestTurn
+    } else if (!turn && previous && scope === previous.itemId) {
+      turn = previous
     }
     if (item.body.kind !== 'status') {
       continue
