@@ -171,8 +171,10 @@ export async function removeOrphanOrFolderWorktree({
   const assertCompanionsClean = async (): Promise<void> => {
     if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
       await assertCompanionMembersCleanForRemoval({
+        taskFolderRoot: existingMeta.taskFolderRoot,
         members: existingMeta.taskFolderMembers,
         anchorCheckoutPath: '',
+        worktreeId: removalTarget.id,
         discardSubmoduleWork: allowUnverifiedPtyStop,
         force,
         checkForcedChanges: keepCompanionChanges
@@ -234,6 +236,7 @@ export async function removeOrphanOrFolderWorktree({
         taskFolderRoot: existingMeta.taskFolderRoot,
         members: existingMeta.taskFolderMembers,
         anchorCheckoutPath: '',
+        worktreeId: removalTarget.id,
         discardSubmoduleWork: allowUnverifiedPtyStop,
         keepCompanionChanges,
         force,

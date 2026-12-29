@@ -129,6 +129,7 @@ export function createStructuredAgentSessionConversationLifetime(
       if (!matches()) {
         return null
       }
+      // Sleep keeps the restart offer, so an open one does not refuse it.
       await (admit && admitClosingStructuredAgentSession(host, sessionId, admit))
       readRefusals.forget(sessionId)
       const record = deps().store.getConversation(sessionId)
@@ -315,7 +316,10 @@ export function createStructuredAgentSessionConversationLifetime(
       }
       return serialize(sessionId, async () => {
         if (admit) {
-          await admitClosingStructuredAgentSession(host, sessionId, admit, keepPersonInputAfter)
+          await admitClosingStructuredAgentSession(host, sessionId, admit, {
+            keepPersonInputAfter,
+            keepRestartWork: true
+          })
         }
         readRefusals.forget(sessionId)
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {

@@ -7,7 +7,6 @@ import {
   type GitUpstreamDivergedProbeMode,
   shouldForcePushWithLeaseForUpstream
 } from '../../../../src/shared/git/remotes/git-upstream-status'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
 import type { GitPushTarget } from '../../../../src/shared/worktree/types'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcResponse, RpcSuccess } from '../../transport/rpc/rpc-wire-types'
@@ -16,8 +15,7 @@ import { translate } from '../../i18n/mobile-i18n'
 import { hostCopyCodedText } from '../../session/native-chat/host-copy-text'
 import type { MobileGitReply, SendMobileGitRequest } from './mobile-git-request'
 import { sendMobileGitCommit } from './send-mobile-git-commit'
-import { gitStatusHostPayloadSchema, gitUpstreamStatusSchema } from './git-status-reply-schema'
-import { isMobileGitUnavailable } from '../changes/mobile-git-status'
+import { gitUpstreamStatusSchema } from './git-status-reply-schema'
 import { localizedForcePushWithLease } from '../workflows/mobile-source-control-count-copy'
 import type { MobileGitUpstreamStatus } from './git-status-reply-schema'
 import type {
@@ -114,22 +112,9 @@ async function readUpstreamStatusForSync(
   divergedProbeMode: GitUpstreamDivergedProbeMode,
   pushTarget: GitPushTarget | undefined
 ): Promise<MobileGitUpstreamStatus> {
-  let reply: unknown
-  try {
-    reply = await sendGitRequest('git.upstreamStatus', { divergedProbeMode, pushTarget })
-  } catch (err) {
-    const code = err instanceof Error ? (err as GitRequestError).code : undefined
-    const message = errorMessage(err)
-    if (!isMobileGitUnavailable(code, message)) {
-      throw err
-    }
-    const status = gitStatusHostPayloadSchema.safeParse(await sendGitRequest('git.status'))
-    if (!status.success || !status.data.upstreamStatus) {
-      throw branchStatusUnavailable()
-    }
-    return status.data.upstreamStatus
-  }
-  const upstream = gitUpstreamStatusSchema.safeParse(reply)
+  const upstream = gitUpstreamStatusSchema.safeParse(
+    await sendGitRequest('git.upstreamStatus', { divergedProbeMode, pushTarget })
+  )
   if (!upstream.success) {
     throw branchStatusUnavailable()
   }
