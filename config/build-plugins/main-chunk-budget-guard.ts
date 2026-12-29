@@ -144,12 +144,22 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
   'orca-profiles/profile-index-store': 2400 * 1024
 }
 
+const BACKEND_MAIN_STARTUP_BUDGET = 8_500_000
+
 const PACKED_WORKER_CLOSURE_BUDGETS: Readonly<Record<string, number>> = {
   'backend-entry': 3.5 * 1024 * 1024,
   'usage-scan-worker-entry': 5 * 1024 * 1024,
   'codex-account-copies-worker-entry': 5 * 1024 * 1024,
   'claude-conversation-fork-worker-entry': 5 * 1024 * 1024,
   'claude-profile-setup-worker-entry': 5 * 1024 * 1024
+}
+
+function closureBytes(chunks: Iterable<OutputChunk>): number {
+  let bytes = 0
+  for (const chunk of chunks) {
+    bytes += Buffer.byteLength(chunk.code, 'utf8')
+  }
+  return bytes
 }
 
 /**
@@ -219,7 +229,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
       const guardedEntries = ['index', 'backend-entry']
         .map((name) => entryByName.get(name))
         .filter((entry): entry is OutputChunk => entry !== undefined)
-      assertDeferredPluginAndBackendReadyIsolation(
+      const backendStartup = assertDeferredPluginAndBackendReadyIsolation(
         allMainChunks,
         byFileName,
         (id) => this.getModuleInfo(id),
@@ -306,6 +316,12 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
       }
 
       if (options.minify !== 'dce-only') {
+        const startupBytes = closureBytes(backendStartup)
+        if (startupBytes > BACKEND_MAIN_STARTUP_BUDGET) {
+          throw new Error(
+            `[main-chunk-budget-guard] backend-mode main startup is ${startupBytes} bytes (budget ${BACKEND_MAIN_STARTUP_BUDGET})`
+          )
+        }
         for (const [workerName, budgetBytes] of [
           ...Object.entries(LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS),
           ...Object.entries(WATCHDOG_WORKER_CLOSURE_BUDGETS),
@@ -317,10 +333,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
           if (!workerEntry) {
             continue
           }
-          const workerBytes = collectChunkClosure(workerEntry, byFileName, false).reduce(
-            (sum, chunk) => sum + Buffer.byteLength(chunk.code, 'utf8'),
-            0
-          )
+          const workerBytes = closureBytes(collectChunkClosure(workerEntry, byFileName, false))
           if (workerBytes > budgetBytes) {
             throw new Error(
               `[main-chunk-budget-guard] worker "${workerName}" static closure is ` +

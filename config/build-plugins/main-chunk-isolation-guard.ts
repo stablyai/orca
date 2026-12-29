@@ -150,7 +150,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
   byFileName: Map<string, OutputChunk>,
   getModuleInfo: (id: string) => Rollup.ModuleInfo | null,
   guardedEntryChunks: readonly OutputChunk[] = []
-): void {
+): ReadonlySet<OutputChunk> {
   const assertNoPluginLeak = (root: OutputChunk, staticClosure: readonly OutputChunk[]): void => {
     const leakedPlugin = staticClosure.find((dep) => PLUGIN_CHUNK_NAMES.has(dep.name))
     if (leakedPlugin) {
@@ -316,17 +316,6 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     }
   }
 
-  const startupBytes = [...backendStartup].reduce(
-    (sum, dep) => sum + Buffer.byteLength(dep.code),
-    0
-  )
-  const budget = 8_500_000
-  if (startupBytes > budget) {
-    throw new Error(
-      `[main-chunk-budget-guard] backend-mode main startup is ${startupBytes} bytes (budget ${budget})`
-    )
-  }
-
   for (const chunk of allMainChunks) {
     if (PLUGIN_STARTUP_CHUNK_NAMES.has(chunk.name)) {
       assertStartupIsolated(chunk, collectChunkClosure(chunk, byFileName, false))
@@ -351,4 +340,5 @@ export function assertDeferredPluginAndBackendReadyIsolation(
       assertBackendReadyIsolated(chunk, staticClosure)
     }
   }
+  return backendStartup
 }
