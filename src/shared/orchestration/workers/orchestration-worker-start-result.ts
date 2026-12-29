@@ -28,7 +28,10 @@ export type WorkerStartReceipt = {
   screen?: string
   setup?: { state: string }
   mode?: { mode?: string; preferred?: string; detail: string }
-  launch?: { requested?: LaunchChoice; effective?: LaunchChoice | null }
+  launch?: {
+    requested?: LaunchChoice
+    effective?: (LaunchChoice & { sessionAgentCopy?: string }) | null
+  }
   warning?: string
   effects?: unknown[]
   residualResources?: unknown[]

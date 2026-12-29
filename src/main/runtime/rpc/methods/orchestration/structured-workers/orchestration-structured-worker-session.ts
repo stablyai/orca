@@ -144,6 +144,7 @@ export async function createStructuredWorkerSession(args: {
   fence: number
   /** The provider options the session launches with: the dispatch's model seed and explicit overrides replacing any other model's saved selection, or the host's new-chat seed when no model is named. */
   options?: Readonly<Record<string, string>>
+  agentCopy?: string
 }> {
   const sessionId = randomUUID()
   // Register before attach builds child env or missing ORCA_TERMINAL_HANDLE can misroute orchestration to the coordinator.
@@ -202,7 +203,7 @@ export async function createStructuredWorkerSession(args: {
     }
     const options = await seedListedAntigravityFamily(host, record)
     ensureStructuredWorkerSessionBinding(identity)
-    return { identity, host, fence: created.value.fence, options }
+    return { identity, host, fence: created.value.fence, options, agentCopy: record.agentCopy }
   } catch (error) {
     // Failed post-create starts must retire the otherwise unowned live provider child.
     structuredWorkerIdentities.forget(identity.handle)

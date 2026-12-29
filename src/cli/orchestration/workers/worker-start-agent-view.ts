@@ -38,6 +38,7 @@ type WorkerStartFields = {
   runCreated?: true
   state: string
   agent?: string
+  sessionAgentCopy?: string
   model?: string
   effort?: string
   mode?: string
@@ -73,6 +74,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         runCreated: value.run?.created ? true : undefined,
         state: value.state,
         agent: effective?.agent ?? requested?.agent ?? undefined,
+        sessionAgentCopy: effective?.sessionAgentCopy,
         // Null unless requested or chosen by a fallback.
         model: effective?.model ?? requested?.model ?? undefined,
         effort: effective?.effort ?? requested?.effort ?? undefined,

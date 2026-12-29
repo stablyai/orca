@@ -59,7 +59,7 @@ export type ReopenedWorker = {
   /** A reopened chat's custody identity; a resumed terminal's comes from its new pane. */
   authority?: { paneKey: string; processIncarnation: string; hostScope: string }
   /** A reopened chat's saved model and effort, which its next turn runs on. */
-  chatOptions?: Readonly<Record<string, string>>
+  chatSession?: { options?: Readonly<Record<string, string>>; agentCopy?: string }
 }
 
 /** Resume a closed terminal worker's conversation in a new background tab; never a shell. Null: start a fresh agent. */
@@ -157,11 +157,12 @@ export async function reopenWorkerChat(
     (host.tabs.isSessionTabVisible(sessionId) &&
       host.deps.store.getRecord(sessionId)?.sleptAt === undefined)
   await publishChatTabInBackground(runtime.parts.chats, host, sessionId)
+  const record = host.deps.store.getRecord(sessionId)
   return {
     handle,
     chat: true,
     userOpened,
-    chatOptions: host.deps.store.getRecord(sessionId)?.options,
+    chatSession: { options: record?.options, agentCopy: record?.agentCopy },
     authority: {
       paneKey: identity.paneKey,
       processIncarnation: identity.processIncarnation,
@@ -213,11 +214,12 @@ export function prepareRetainedWorkerChat(
     },
     publish: async () => {
       await publishChatTabInBackground(chats, host, running.sessionId)
+      const record = host.deps.store.getRecord(running.sessionId)
       return {
         handle: selected.handle,
         chat: true,
         userOpened: false,
-        chatOptions: host.deps.store.getRecord(running.sessionId)?.options
+        chatSession: { options: record?.options, agentCopy: record?.agentCopy }
       }
     },
     assertStarting: (dispatchId) => {

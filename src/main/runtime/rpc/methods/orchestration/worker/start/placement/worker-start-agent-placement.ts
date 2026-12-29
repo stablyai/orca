@@ -125,7 +125,7 @@ export async function placeWorkerAgent(
     })
     return {
       mode: args.mode,
-      launch: reopened.chat ? chatWorkerReceipt(args, reopened.chatOptions) : args.launch.receipt,
+      launch: reopened.chat ? chatWorkerReceipt(args, reopened.chatSession) : args.launch.receipt,
       worktree: existing,
       terminalHandle: reopened.handle,
       structuredSession: null,
@@ -272,7 +272,7 @@ function launchedWorkerReceipt(
   session: WorkerStructuredSession | null,
   terminal: RuntimeTerminalCreate | undefined
 ): OrchestrationWorkerLaunchReceipt {
-  const receipt = session ? chatWorkerReceipt(args, session.options) : args.launch.receipt
+  const receipt = session ? chatWorkerReceipt(args, session) : args.launch.receipt
   const savedArguments = appliedSavedArguments({
     runtime: args.runtime,
     agent: args.agent,
@@ -288,9 +288,9 @@ function launchedWorkerReceipt(
 /** A chat runs on its session's saved options, whatever the start requested. */
 function chatWorkerReceipt(
   args: WorkerAgentPlacementArgs,
-  options: Readonly<Record<string, string>> | undefined
+  session: ReopenedWorker['chatSession']
 ): OrchestrationWorkerLaunchReceipt {
-  const receipt = structuredWorkerLaunchReceipt(args.launch.receipt, options)
+  const receipt = structuredWorkerLaunchReceipt(args.launch.receipt, session)
   recordWorkerLaunchObservation(args.db, args.dispatchId, receipt)
   return receipt
 }

@@ -1,3 +1,5 @@
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copies'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   checkAgentLaunchModelPreferences,
@@ -21,7 +23,12 @@ export type OrchestrationWorkerLaunchSelection = {
 
 export type OrchestrationWorkerLaunchReceipt = {
   requested: OrchestrationWorkerLaunchSelection
-  effective: (OrchestrationWorkerLaunchSelection & { savedArguments?: string[] }) | null
+  effective:
+    | (OrchestrationWorkerLaunchSelection & {
+        savedArguments?: string[]
+        sessionAgentCopy?: string
+      })
+    | null
   /** Where a reused worker's model and effort were read; absent for a launch and on older hosts. */
   effectiveSource?: 'session' | 'unavailable'
 }
@@ -42,14 +49,17 @@ export function createWorkerLaunchReceipt(args: {
 /** A chat worker launches with the model and effort its session was seeded with, not only those the caller asked for. */
 export function structuredWorkerLaunchReceipt(
   receipt: OrchestrationWorkerLaunchReceipt,
-  options: Readonly<Record<string, string>> | undefined
+  session: Pick<AgentSessionRecord, 'options' | 'agentCopy'> | undefined
 ): OrchestrationWorkerLaunchReceipt {
+  const { agent } = receipt.effective ?? receipt.requested
+  const sessionAgentCopy = agentCopyForAgent(session?.agentCopy, agent ?? '')
   return {
     ...receipt,
     effective: {
-      ...(receipt.effective ?? receipt.requested),
-      model: options?.model ?? null,
-      effort: options?.effort ?? null
+      agent,
+      model: session?.options?.model ?? null,
+      effort: session?.options?.effort ?? null,
+      ...(sessionAgentCopy ? { sessionAgentCopy } : {})
     }
   }
 }
@@ -66,13 +76,12 @@ export function reusedWorkerLaunchReceipt(
     ? structuredWorkerSession({ sessionId: party.orcaSessionId })
     : undefined
   const running = session?.kind === 'here' ? session.record : undefined
+  const agent = receipt.effective?.agent ?? (isTuiAgent(liveAgent) ? liveAgent : null)
   return {
-    ...receipt,
-    effective: {
-      agent: receipt.effective?.agent ?? (isTuiAgent(liveAgent) ? liveAgent : null),
-      model: running?.options?.model ?? null,
-      effort: running?.options?.effort ?? null
-    },
+    ...structuredWorkerLaunchReceipt(
+      { ...receipt, effective: { agent, model: null, effort: null } },
+      running
+    ),
     effectiveSource: running ? 'session' : 'unavailable'
   }
 }
