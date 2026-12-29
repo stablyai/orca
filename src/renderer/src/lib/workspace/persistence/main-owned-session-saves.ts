@@ -29,7 +29,6 @@ import {
   verifyPrunedWindowViewOracle,
   verifyWindowViewRecordOracle
 } from './main-owned-session-view-dedup'
-import { withoutWaitingDraftWorkspaces } from './waiting-draft-view-workspaces'
 import {
   clearWindowLayoutCopyUnsettled,
   emptiedViewHosts,
@@ -183,8 +182,7 @@ function buildMainOwnedEntriesResult(
   if (!pruned) {
     return { patch: stripped }
   }
-  const view = withoutWaitingDraftWorkspaces(pruned, windowState, patch)
-  return { patch: stripped, view, ...(workspaces === null ? { isWholeView: true } : {}) }
+  return { patch: stripped, view: pruned, ...(workspaces === null ? { isWholeView: true } : {}) }
 }
 
 /** An entries patch without layout fields, with the view of the workspaces whose layout records changed. */

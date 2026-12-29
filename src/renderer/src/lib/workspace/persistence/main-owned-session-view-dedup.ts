@@ -46,7 +46,7 @@ export function filterInitialSeededWorkspaces(
 ): Set<string> {
   return new Set(
     [...workspaces].filter(
-      (key) => changedVisitWorkspaces.has(key) || workspaceMembership(windowState, key) !== 0
+      (key) => workspaceMembership(windowState, key) !== 0 || changedVisitWorkspaces.has(key)
     )
   )
 }

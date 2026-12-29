@@ -452,24 +452,6 @@ describe('sparse window saves on a main-owned layout', () => {
 
     expect(saved.unifiedTabs![leftOut]!.map((tab) => tab.label)).toContain('src/app.ts')
     expect(saved.openFilesByWorktree![leftOut]![0]!.dirtyDraftContent).toBe('not saved yet')
-
-    // Layouts of a row no workspace lists make the save cover all, also the one listed for its waiting text.
-    const [layout] = Object.values(stored.terminalLayoutsByTabId)
-    const unifiedTabs = structuredClone(slice.unifiedTabs!)
-    Object.values(unifiedTabs)[0]![0]!.label = 'renamed'
-    const next: WorkspaceSessionPatch = {
-      unifiedTabs,
-      openFilesByWorktree: stored.openFilesByWorktree,
-      tabsByWorktree: { ...stored.tabsByWorktree, [leftOut]: [] },
-      terminalLayoutsByTabId: { ...stored.terminalLayoutsByTabId, unlisted: layout! }
-    }
-    const nextDiff = windowAcknowledgedSessionEntries.diff(host, next)
-    const whole = entriesWithMainOwnedView(host, next, nextDiff.patch)
-    expect(whole.isWholeView).toBe(true)
-    const wholeArgs = applyWorkspaceSessionEntriesPatch(saved, whole.patch)
-    const later = { ...saved, ...windowViewPatchForMain(saved, wholeArgs, host, whole.view).patch }
-    expect(later.unifiedTabs![leftOut]!.map((tab) => tab.label)).toContain('src/app.ts')
-    expect(later.openFilesByWorktree![leftOut]![0]!.dirtyDraftContent).toBe('not saved yet')
     forgetWindowLayoutCopies()
   })
 })

@@ -13,15 +13,22 @@ const LATER_RETRY_DELAY_MS = 5_000
 /** Set from a failed read until a later one has shown the kept chats; ends the timer and focus listener. */
 let stopRetrying: (() => void) | null = null
 
-export async function fetchWslMovedProjects(set: AppStoreSet, get: AppStoreGet): Promise<void> {
+export async function fetchWslMovedProjects(
+  set: AppStoreSet,
+  get: AppStoreGet,
+  options?: { beforeSessionRead?: boolean }
+): Promise<void> {
   const list = window.api?.repos?.listWslMoved
   if (typeof list !== 'function') {
     return
   }
   try {
     const projects = await readWithQuickRetries(list)
-    if (!stopRetrying) {
+    // Startup reads the session after this call, so waiting for hydration here would never end.
+    if (!stopRetrying || options?.beforeSessionRead) {
       publish(projects, set, get)
+      stopRetrying?.()
+      stopRetrying = null
       return
     }
     const { startupSessionHydrated, showKeptWslMovedChats } =

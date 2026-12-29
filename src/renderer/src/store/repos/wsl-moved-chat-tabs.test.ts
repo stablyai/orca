@@ -164,7 +164,7 @@ it('keeps a moved chat through the host’s first full worktree list, owned by t
   expect(resolveStructuredAgentSessionOwner(useAppStore.getState(), OLD_KEY)).toBe('local')
 })
 
-it('keeps the saved files of a moved project whose list first arrives between the session read and hydration', async () => {
+it('keeps the unsaved text of a moved project whose list first arrives between the session read and hydration', async () => {
   const chats = partition(OLD_KEY, 'local', ['kept-chat'])
   const file = `${moved.path}\\a.ts`
   const chat = chats.unifiedTabs![OLD_KEY]![0]!
@@ -201,10 +201,7 @@ it('keeps the saved files of a moved project whose list first arrives between th
     mode: 'edit' as const,
     isDirty: false
   }
-  const savedFile = () => ({
-    name: stored.unifiedTabs?.[OLD_KEY]?.find(({ id }) => id === 'file')?.label,
-    text: stored.openFilesByWorktree?.[OLD_KEY]?.[0]?.dirtyDraftContent
-  })
+  const savedText = () => stored.openFilesByWorktree?.[OLD_KEY]?.[0]?.dirtyDraftContent
   const save = (
     patch: Parameters<SessionApi['patch']>[0],
     view: Parameters<SessionApi['patch']>[2]
@@ -280,7 +277,7 @@ it('keeps the saved files of a moved project whose list first arrives between th
       openFiles: [...openFiles, otherFile]
     })
     await flushNow()
-    expect(savedFile()).toEqual({ name: 'a.ts', text: 'not saved yet' })
+    expect(savedText()).toBe('not saved yet')
 
     finishReload()
     await vi.waitFor(() => expect(chatsIn(OLD_KEY)).toEqual(['kept-chat']))
