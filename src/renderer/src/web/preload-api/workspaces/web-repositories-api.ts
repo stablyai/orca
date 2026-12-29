@@ -1,6 +1,7 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { legacyBaseRefSearchResult } from '../../../../../shared/worktree/base-refs/base-ref-search-result'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { ProjectOrderFileState } from '#shared/project-order-file/canonical-project-order'
 import { getRuntimeDefaultCreateProjectParent } from '@/components/sidebar/project-admission/create/runtime-create-project-parent'
 import {
   callRuntimeResult,
@@ -15,12 +16,29 @@ import {
 import { noopUnsubscribe } from '../web-storage'
 
 export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
+  const projectOrderListeners = new Set<(state: ProjectOrderFileState) => void>()
+  let projectOrderRevision = 0
+
   return {
     list: async () => {
       const owned =
         await callRuntimeResultWithOwner<
           Extract<RpcResultByMethod['repo.list'], { repos: unknown }>
         >('repo.list')
+      if (Array.isArray(owned.result.canonicalProjectOrder)) {
+        projectOrderRevision += 1
+        const projects = owned.result.canonicalProjectOrder
+        const active = owned.result.canonicalProjectOrderActive ?? projects.length > 0
+        const nextState: ProjectOrderFileState = {
+          status: active ? 'ok' : 'missing',
+          exists: active,
+          projects,
+          revision: projectOrderRevision
+        }
+        for (const listener of projectOrderListeners) {
+          listener(nextState)
+        }
+      }
       return owned.result.repos.map((repo) => withRuntimeRepoOwner(repo, owned.hostId))
     },
     // A WSL move is a desktop's own; a paired web client never holds the retained local rows.
@@ -93,6 +111,12 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
       })
       return result.refDetails ?? result.refs.map(legacyBaseRefSearchResult)
     },
-    onChanged: () => noopUnsubscribe
+    onChanged: () => noopUnsubscribe,
+    onProjectOrderFileChanged: (callback) => {
+      projectOrderListeners.add(callback)
+      return () => {
+        projectOrderListeners.delete(callback)
+      }
+    }
   }
 }

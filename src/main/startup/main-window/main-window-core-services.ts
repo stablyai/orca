@@ -122,6 +122,7 @@ async function installMainWindowCoreServices(
       onQuit: quitFromUserCommand,
       orcaAccount,
       rendererCheckpoint: state.core.rendererCheckpoint ?? undefined,
+      projectOrderFileSync: state.core.projectOrderFileSync ?? undefined,
       getPairedDevices: () => state.core.runtimeRpc?.getDeviceRegistry() ?? null,
       pairedDevicesSettled: () => state.core.runtimeRpc?.pairedDevicesSettled() ?? false,
       getPluginService: () => state.core.pluginService,

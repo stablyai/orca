@@ -17,6 +17,7 @@ import type { RepoSlice, RepoUpdate } from './repo-state'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { getProjectSetupRuntimeTarget } from '../projects/project-host-routing'
 import { mergeProjectCompatibilityForHostRepoChange } from './repo-catalog-identity'
+import { projectUpdatedReposWithBaseOrder } from './repo-base-order'
 import { repoUpdateForRuntimeRpc } from '../../../../shared/rpc-contract/projects/repo-update-params'
 import { toRuntimeRepoIdSelector } from '#shared/repository/repo-selector'
 import { WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
@@ -318,11 +319,12 @@ export function createRepoUpdateActions(
               }
               return s.githubSourceCollections?.adopt(mergedRepo) ?? mergedRepo
             })
+            const ordered = projectUpdatedReposWithBaseOrder(nextRepos, s)
             return {
-              repos: nextRepos,
+              ...ordered,
               ...mergeProjectCompatibilityForHostRepoChange({
                 previous: { projects: s.projects, projectHostSetups: s.projectHostSetups },
-                nextRepos,
+                nextRepos: ordered.repos,
                 hostId: ownerHostId
               }),
               folderWorkspacePathStatuses: {}

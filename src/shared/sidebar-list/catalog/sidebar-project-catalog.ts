@@ -7,7 +7,7 @@ import {
   adoptEndpointProjectCatalog,
   adoptEndpointRepo
 } from '../../project/catalog/endpoint-catalog-adoption'
-import { applyManualRepoOrder } from '../../repository/manual-repo-order'
+import { applyRepoOrder } from '../../project-order-file/canonical-project-order'
 import { applyInheritedProjectGroups } from '../../project/groups/project-group-inheritance'
 import {
   buildMobileProjectSectionCatalog,
@@ -42,7 +42,8 @@ export type OwnProjectCatalog = {
 export function buildSidebarProjectCatalog(
   own: OwnProjectCatalog,
   servers: readonly PairedServerCatalog[],
-  ui: Pick<PersistedUIState, 'manualRepoOrder' | 'projectOrderBy'> | undefined
+  ui: Pick<PersistedUIState, 'manualRepoOrder' | 'projectOrderBy'> | undefined,
+  canonicalProjectOrder?: readonly string[]
 ): MobileProjectSectionCatalog {
   const local = { kind: 'local' } as const
   // Fold each server into project groups established by earlier copies, matching mergeFetchedReposForHost.
@@ -50,7 +51,7 @@ export function buildSidebarProjectCatalog(
   for (const server of servers) {
     merged = [...merged, ...applyInheritedProjectGroups(merged, server.repos)]
   }
-  const repos = applyManualRepoOrder(merged, ui?.manualRepoOrder)
+  const repos = applyRepoOrder(merged, ui?.manualRepoOrder, canonicalProjectOrder)
   const hosts = [
     {
       hostId: LOCAL_EXECUTION_HOST_ID,

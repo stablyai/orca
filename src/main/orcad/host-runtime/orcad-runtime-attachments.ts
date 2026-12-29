@@ -89,6 +89,15 @@ export async function attachOrcadRuntimeServices(args: {
   const { watchRemovedRuntimeEnvironmentTransports } =
     await import('../../runtime/environments/catalog/runtime-environment-removed-transports')
   registerCleanup(watchRemovedRuntimeEnvironmentTransports(userDataPath))
+  const { startProjectOrderFileSync } =
+    await import('../../project-order-file/project-order-file-sync')
+  await startProjectOrderFileSync(
+    {
+      homePath: getAppEnvironment().getPath('home'),
+      onCanonicalOrderChanged: () => runtime.parts.events.notifyReposChangedForRemoteClients()
+    },
+    registerCleanup
+  )
   return relay
 }
 

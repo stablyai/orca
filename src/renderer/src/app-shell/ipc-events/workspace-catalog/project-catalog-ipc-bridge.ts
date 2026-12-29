@@ -59,6 +59,14 @@ export function registerProjectCatalogIpcBridge(
     })
   )
 
+  if (window.api.repos.onProjectOrderFileChanged) {
+    unsubs.push(
+      window.api.repos.onProjectOrderFileChanged((state) => {
+        useAppStore.getState().applyCanonicalProjectOrderState(state)
+      })
+    )
+  }
+
   unsubs.push(
     window.api.worktrees.onChanged(
       async (data: {

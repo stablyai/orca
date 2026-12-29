@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RendererShutdownCheckpointService } from '../../core-desktop/renderer-shutdown-checkpoint-service'
+import type { ProjectOrderFileSync } from '../../project-order-file/project-order-file-sync'
 import type { DeviceRegistry } from '../../runtime/rpc/server/pairing/device-registry'
 import type { PluginService } from '../../plugins/plugin-service'
 import { settleWithinMs } from '../../startup/quit/quit-teardown-deadline'
@@ -31,6 +32,7 @@ export type CoreHandlerLifecycleOptions = {
   onQuit?: () => void
   orcaAccount?: OrcaAccountService
   rendererCheckpoint?: RendererShutdownCheckpointService
+  projectOrderFileSync?: ProjectOrderFileSync
   getAdditionalAiVaultCodexHomePaths?: () => readonly string[]
   prepareAiVaultSessionResume?: (
     args: AiVaultPrepareSessionResumeArgs
