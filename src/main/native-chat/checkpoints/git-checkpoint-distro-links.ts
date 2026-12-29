@@ -13,6 +13,8 @@ export type DistroLink = {
 
 const LINK_CALL_TIMEOUT_MS = 15_000
 const LINK_TIMEOUT_MS = 100
+/** The script stops this much earlier by itself, since ending wsl.exe does not end it. */
+const STOPS_EARLIER_MS = 5_000
 const MAX_LINKS_PER_RUN = 240
 // BusyBox `xargs` allows 30 KB for the command, script included.
 const MAX_BYTES_PER_RUN = 20_000
@@ -21,6 +23,7 @@ const LINK_OUTPUT_MAX_BYTES = 256 * 1024 * 1024
 // Each path is absolute, so it can't be taken for an option. The "x" keeps newlines at the end of a name.
 const ENTER_PARENT = String.raw`
 enter() {
+  [ "$(date +%s)" -lt "$deadline" ] || exit 255
   parent=${'$'}{1%/*}; parent=${'$'}{parent:-/}; leaf=./${'$'}{1##*/}
   cd -P -- "$parent" 2>/dev/null && [ "$(pwd -P; echo x)" = "$(printf '%s\nx' "$parent")" ]
 }
@@ -107,6 +110,8 @@ while [ $# -gt 0 ]; do
 done
 exit $bad`
 
+export class DistroLinkTimeoutError extends Error {}
+
 /** One call for all `records`, whose fields go through stdin and never into a command text. */
 async function runInDistro(
   script: string,
@@ -129,21 +134,27 @@ async function runInDistro(
   const stdin = inDistro.map(({ fields }) => fields.map((field) => `${field}\0`).join(''))
   const largest = stdin.reduce((bytes, record) => Math.max(bytes, Buffer.byteLength(record)), 1)
   const perRun = Math.max(1, Math.min(MAX_LINKS_PER_RUN, Math.floor(MAX_BYTES_PER_RUN / largest)))
+  const timeoutMs = LINK_CALL_TIMEOUT_MS + LINK_TIMEOUT_MS * records.length
   const result = await runWslProcess({
     distro: first.distro,
     loginPath: 'none',
-    script: 'LC_ALL=C; export LC_ALL; exec xargs -0 -n "$1" sh -c "$2" "$3"',
+    script:
+      'LC_ALL=C; deadline=$(($(date +%s) + $4)); export LC_ALL deadline; exec xargs -0 -n "$1" sh -c "$2" "$3"',
     // xargs may split a record that does not fit into one run; 255 makes it stop there.
     args: [
       String(perRun * perRecord),
       `[ $(($# % ${perRecord})) -eq 0 ] || exit 255\n${script}`,
-      tag
+      tag,
+      String(Math.floor((timeoutMs - STOPS_EARLIER_MS) / 1000))
     ],
     input: stdin.join(''),
-    timeoutMs: LINK_CALL_TIMEOUT_MS + LINK_TIMEOUT_MS * records.length,
+    timeoutMs,
     maxOutputBytes: LINK_OUTPUT_MAX_BYTES
   })
-  if (result.code !== 0 || result.timedOut || result.outputTruncated) {
+  if (result.timedOut) {
+    throw new DistroLinkTimeoutError('Handling Linux links in the distro took too long.')
+  }
+  if (result.code !== 0 || result.outputTruncated) {
     throw new Error(`Could not handle Linux links in the distro: ${result.stderr.trim()}`)
   }
   return result.stdout

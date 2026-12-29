@@ -39,23 +39,36 @@ vi.mock('./git-checkpoint-path-containment', async (importOriginal) => ({
   distroPathOf: (file: string) => ({ distro: 'Ubuntu', linuxPath: file })
 }))
 // This computer's own shell stands in for the distro's.
-const distro = vi.hoisted((): { calls: number; stopsAfter: number } => ({
+type Distro = {
+  calls: number
+  stopsAfter: number
+  /** How the removal ends: with its answer, or at the time limit with or without proof of its end. */
+  removal: 'answers' | 'times out' | 'may go on'
+}
+const distro = vi.hoisted((): Distro => ({
   calls: 0,
-  stopsAfter: Infinity
+  stopsAfter: Infinity,
+  removal: 'answers'
 }))
 vi.mock('../../wsl/execution/wsl-runner', () => ({
   runWslProcess: async ({ script, args = [], input }: WslSpec) => {
     distro.calls++
     // Nothing is left running after `spawnSync`, and macOS has no /proc to prove it.
     if (script?.includes('/proc/') && distro.calls <= distro.stopsAfter) {
-      return { code: 0, stdout: '', stderr: '', timedOut: false }
+      return {
+        code: distro.removal === 'may go on' ? 1 : 0,
+        stdout: '',
+        stderr: '',
+        timedOut: false
+      }
     }
     const { status, stdout, stderr } = spawnSync(
       distro.calls > distro.stopsAfter ? 'false' : 'sh',
       ['-c', script ?? '', '--', ...args],
       { input, encoding: 'utf8' }
     )
-    return { code: status, stdout, stderr, timedOut: false }
+    const timedOut = distro.removal !== 'answers' && args.join().includes('rm -f --')
+    return { code: status, stdout, stderr, timedOut }
   }
 }))
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -96,6 +109,7 @@ afterEach(async () => {
   share.root = null
   distro.calls = 0
   distro.stopsAfter = Infinity
+  distro.removal = 'answers'
   for (const cleanup of cleanups.splice(0)) {
     await cleanup()
   }
@@ -237,6 +251,26 @@ describe.skipIf(!hasGnuTools)('Linux links that the agent or the user made', () 
     expect(await readlink(path.join(repo, 'agent-link'))).toBe('nowhere')
     expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe('agent\n')
   })
+
+  it.each(['times out', 'may go on'] as const)(
+    'keeps the backup and says so when the removal %s',
+    async (removal) => {
+      const { repo, capture, rewind } = await createChat()
+      await capture()
+      await symlink('nowhere', path.join(repo, 'agent-link'))
+      distro.removal = removal
+
+      const outcome = await rewind()
+      share.root = null
+      expect(outcome).toMatchObject({ ok: false, reason: 'file-restore-failed' })
+      const backupDir = 'partlyRestored' in outcome ? outcome.partlyRestored?.backupDir : undefined
+      expect(await readFile(path.join(backupDir ?? '', 'files.txt'), 'utf8')).toMatch(
+        /^\(link to nowhere\): .*agent-link$/m
+      )
+      const isBack = (await readdir(repo)).includes('agent-link')
+      expect(isBack).toBe(removal === 'times out')
+    }
+  )
 
   it('only touches the recorded link, in a folder that is not a link', async () => {
     const root = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-distro-links-')))

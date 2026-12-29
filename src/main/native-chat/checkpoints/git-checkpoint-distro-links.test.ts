@@ -72,7 +72,7 @@ const hasGnuTools = spawnSync('sh', ['-c', 'stat -c %Y / && ln --version']).stat
 // The scripts are for Linux.
 describe.skipIf(!hasGnuTools)('many Linux links', () => {
   it('handles long targets after short ones within the limit of BusyBox xargs', async () => {
-    const targets = Array.from({ length: 400 }, (_, index) => 'x'.repeat(index < 240 ? 50 : 134))
+    const targets = Array.from({ length: 60 }, (_, index) => 'x'.repeat(index < 20 ? 50 : 1000))
     const { folder, links } = await createLinks(
       targets,
       'xargs',
@@ -105,4 +105,15 @@ describe.skipIf(!hasGnuTools)('many Linux links', () => {
       expect(await readdir(folder)).toHaveLength(100)
     }
   )
+
+  it('stops by itself at the deadline', async () => {
+    const { folder, links } = await createLinks(
+      Array.from({ length: 10 }, () => 'nowhere'),
+      'date',
+      'echo >>"$0.calls"; [ "$(wc -l <"$0.calls")" -gt 5 ] && echo 2000 || echo 1000'
+    )
+
+    await expect(removeDistroLinks(links)).rejects.toThrow()
+    expect(await readdir(folder)).toHaveLength(6)
+  })
 })

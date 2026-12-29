@@ -17,6 +17,7 @@ import {
 } from './git-checkpoint-file-identity'
 import { writeBackupFileList } from './git-checkpoint-backup-file-list'
 import {
+  DistroLinkTimeoutError,
   readDistroLinks,
   removeDistroFolder,
   removeDistroLinks
@@ -44,6 +45,7 @@ export type ApprovedDirectorySnapshot = {
 export class RawWorkspaceBackup {
   private readonly entries = new Map<string, BackupEntry>()
   private readonly verified = new Set<string>()
+  private removalTimeout: DistroLinkTimeoutError | null = null
   private readonly linkedParents = new Map<string, string | null>()
   private counter = 0
 
@@ -320,7 +322,12 @@ export class RawWorkspaceBackup {
       return { hostPath: loc.hostPath, link }
     })
     await this.writeFileList()
-    await removeDistroLinks(removals)
+    await removeDistroLinks(removals).catch((error: unknown) => {
+      if (error instanceof DistroLinkTimeoutError) {
+        this.removalTimeout = error
+      }
+      throw error
+    })
   }
 
   /** Without a target, the rollback can only report such a link. */
@@ -376,10 +383,13 @@ export class RawWorkspaceBackup {
     }
   }
 
-  rollback(
+  async rollback(
     assertFolderHolds?: () => Promise<void>
   ): Promise<{ failed: number; errors: unknown[] }> {
-    return rollbackBackupEntries([...this.entries.values()], assertFolderHolds)
+    const { errors } = await rollbackBackupEntries([...this.entries.values()], assertFolderHolds)
+    // It may have outlived its wsl.exe, so the backup stays even if every link looks right by now.
+    const all = this.removalTimeout ? [...errors, this.removalTimeout] : errors
+    return { failed: all.length, errors: all }
   }
 
   /** Also written before a link is removed: where it led is stored nowhere else. */
