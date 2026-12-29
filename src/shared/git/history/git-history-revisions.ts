@@ -1,3 +1,5 @@
+import type { GitCapabilityCache } from '../commands/git-capability-cache'
+import { isWorktreePathFieldUnsupported } from '../refs/git-ref-command-capabilities'
 import type { GitHistoryExecutor, GitHistoryItemRef, GitHistoryRefs } from './git-history-types'
 import { gitHistoryRefFromFullName } from './git-history-log-parser'
 
@@ -20,17 +22,22 @@ export function validateHistoryRefs(refs: GitHistoryRefs): void {
 export async function loadGitHistoryRefs(
   git: GitHistoryExecutor,
   cwd: string,
+  capabilities: GitCapabilityCache,
   query?: string
 ): Promise<GitHistoryItemRef[]> {
-  const { stdout } = await git(
-    [
-      'for-each-ref',
-      '--format=%(objectname)%00%(objecttype)%00%(*objectname)%00%(*objecttype)%00%(symref)%00%(refname)%00%(worktreepath)%00',
-      'refs/heads',
-      'refs/remotes',
-      'refs/tags'
-    ],
-    cwd
+  const format =
+    '--format=%(objectname)%00%(objecttype)%00%(*objectname)%00%(*objecttype)%00%(symref)%00%(refname)%00'
+  const list = (pathField: string) =>
+    git(
+      ['for-each-ref', `${format}${pathField}%00`, 'refs/heads', 'refs/remotes', 'refs/tags'],
+      cwd
+    )
+  // Older Git rejects the whole format. Leave only the optional workspace path empty.
+  const { stdout } = await capabilities.runWithFallback(
+    'for-each-ref-worktreepath',
+    () => list('%(worktreepath)'),
+    () => list(''),
+    isWorktreePathFieldUnsupported
   )
   const search = query?.toLowerCase()
   const rows = stdout

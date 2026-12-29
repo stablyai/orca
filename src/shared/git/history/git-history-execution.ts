@@ -1,4 +1,4 @@
-import { loadGitHistoryRefs, validateHistoryRefs } from './git-history-revisions'
+import { validateHistoryRefs } from './git-history-revisions'
 import { gitHistoryTokens } from './git-history-token-store'
 import {
   GIT_HISTORY_COMMIT_FORMAT,
@@ -91,6 +91,7 @@ type GitHistoryBranchBaseResolver = (baseRefId: string) => Promise<string | null
 export async function loadGitHistoryFromExecutor(
   git: GitHistoryExecutor,
   cwd: string,
+  loadRefs: () => Promise<GitHistoryItemRef[]>,
   options: GitHistoryOptions = {},
   resolveBranchBaseOid?: GitHistoryBranchBaseResolver
 ): Promise<GitHistoryResult> {
@@ -162,7 +163,7 @@ export async function loadGitHistoryFromExecutor(
     historyRevisions = pinned.revisions
     resolvedRefs = pinned.resolvedRefs
   } else if (refs !== 'head') {
-    const catalog = await loadGitHistoryRefs(git, cwd)
+    const catalog = await loadRefs()
     const selected = Array.isArray(refs) ? new Set(refs) : undefined
     const chosen = selected ? catalog.filter((ref) => selected.has(ref.id)) : catalog
     resolvedRefs = selected ? chosen.map((ref) => ref.id).sort() : undefined
