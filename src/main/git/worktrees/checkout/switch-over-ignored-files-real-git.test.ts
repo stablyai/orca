@@ -66,6 +66,31 @@ afterEach(() => {
   rmSync(repo, { recursive: true, force: true })
 })
 
+it('carries the index, working edits and untracked files across an unrelated switch', async () => {
+  writeFileSync(join(repo, '.gitignore'), 'staged\n')
+  git('add', '.gitignore')
+  writeFileSync(join(repo, '.gitignore'), 'working\n')
+  writeFileSync(join(repo, 'notes'), 'draft\n')
+
+  await switchToFeat()
+  expect(git('branch', '--show-current')).toBe('feat')
+  expect(git('show', ':.gitignore')).toBe('staged')
+  expect(readFileSync(join(repo, '.gitignore'), 'utf8')).toBe('working\n')
+  expect(readFileSync(join(repo, 'notes'), 'utf8')).toBe('draft\n')
+})
+
+it('names a tracked edit Git refuses to replace and keeps it on the original branch', async () => {
+  writeFileSync(join(repo, '.gitignore'), 'main\n')
+  git('commit', '-qam', 'different ignore list')
+  writeFileSync(join(repo, '.gitignore'), 'working\n')
+
+  await expect(switchToFeat()).rejects.toThrow(
+    'Your local changes to the following files would be overwritten by checkout: .gitignore'
+  )
+  expect(git('branch', '--show-current')).toBe('main')
+  expect(readFileSync(join(repo, '.gitignore'), 'utf8')).toBe('working\n')
+})
+
 // Git for Windows can lack both the inode and change time needed to detect this replacement.
 it.skipIf(process.platform === 'win32')(
   'keeps a same-size local edit hidden by minimal stat checks when switching branches',
@@ -181,7 +206,7 @@ it.each([
   ],
   [
     'error: Your local changes to the following files would be overwritten by checkout:\n\tapp.ts\nPlease commit your changes or stash them before you switch branches.\nAborting\n',
-    null
+    'Your local changes to the following files would be overwritten by checkout: app.ts'
   ]
 ])('reads the refusal in %j', (stderr, refusal) => {
   expect(parseCheckoutOverwriteRefusal(stderr)).toBe(refusal)

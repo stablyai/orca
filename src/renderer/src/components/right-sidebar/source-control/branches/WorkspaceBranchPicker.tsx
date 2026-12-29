@@ -14,6 +14,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { selectWorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
+import { blocksBranchSwitch } from '#shared/git/branch-switch-target'
 import { BranchPicker } from './BranchPicker'
 import { useWorkspaceCopyStatus } from './use-workspace-copy-status'
 
@@ -82,12 +83,17 @@ export function WorkspaceBranchPicker({
   const agentWorking = useAppStateValue(
     (state) => selectWorktreeAgentActivitySummary(state, worktreeId).hasLiveWorking
   )
-  const showDirtyBlocker =
-    statusKnown && !statusReadError && conflictOperation === 'unknown' && entries.length > 0
   const changedCount = useMemo(
-    () => (showDirtyBlocker ? new Set(entries.map((entry) => entry.path)).size : 0),
-    [entries, showDirtyBlocker]
+    () =>
+      statusKnown &&
+      !statusReadError &&
+      conflictOperation === 'unknown' &&
+      entries.some(blocksBranchSwitch)
+        ? new Set(entries.map((entry) => entry.path)).size
+        : 0,
+    [statusKnown, statusReadError, conflictOperation, entries]
   )
+  const showDirtyBlocker = changedCount > 0
   const hostLabel = environmentName ?? getExecutionHostLabel(hostId)
   // Worktree ids repeat across hosts, so a remote copy is named with its host.
   const workspaceLabel =
@@ -134,7 +140,7 @@ export function WorkspaceBranchPicker({
               'Finish or abort the {{operation}} before switching branches.',
               { operation: conflictOperation }
             )
-          : entries.length
+          : showDirtyBlocker
             ? t(
                 'sourceControl.branchPicker.dirty',
                 'Commit or discard {{count}} changed files before switching branches.',

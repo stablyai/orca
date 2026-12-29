@@ -1,6 +1,7 @@
-import type {
-  BranchSwitchTarget,
-  BranchSwitchCreation
+import {
+  blocksBranchSwitch,
+  type BranchSwitchTarget,
+  type BranchSwitchCreation
 } from '../../../../shared/git/branch-switch-target'
 import {
   resolveBranchSwitchTarget,
@@ -12,6 +13,7 @@ import {
 import type { GitStatusResult } from '../../../../shared/git/status/git-status-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { isGitWorktreeMutationInFlight } from '../../command-runner/git-worktree-mutation-state'
+import { runsMinimalStat } from '../../command-runner/host-routing/wsl-drive-checkout-git-routing'
 import { literalPathspec } from '../../source-control/git-pathspec'
 import { readOperationInProgress } from '../../source-control/mutations/git-conflict-operation'
 import {
@@ -275,7 +277,14 @@ async function readRefusal(
   }
   let untrackedOnly: string[] = []
   if (!creating) {
-    if (status.entries.length > 0) {
+    // Let the non-forcing checkout reject overwrites, except where Git can miss a watched edit.
+    if (
+      status.didHitLimit ||
+      status.entries.some(blocksBranchSwitch) ||
+      (status.entries.length > 0 &&
+        (commitTarget ||
+          runsMinimalStat(['checkout', '--no-overwrite-ignore'], worktreePath, options)))
+    ) {
       return refuse(changedFilesReason(status))
     }
     const hidden = await readHiddenSubmoduleEdits(worktreePath, options)

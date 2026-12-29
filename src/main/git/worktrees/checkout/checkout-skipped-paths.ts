@@ -7,9 +7,9 @@ export function parseCheckoutSkippedPaths(stderr: string): string[] {
 }
 
 const OVERWRITE_REFUSAL =
-  /((?:The following untracked working tree files would be (?:overwritten|removed) by checkout|Updating the following directories would lose untracked files in them):)\r?\n((?:\t[^\n]*\n)+)/
+  /((?:Your local changes to the following files would be overwritten by checkout|The following untracked working tree files would be (?:overwritten|removed) by checkout|Updating the following directories would lose untracked files in them):)\r?\n((?:\t[^\n]*\n)+)/
 
-/** Git's own refusal to replace untracked or ignored files, on one line with the first paths it lists. */
+/** Git's own refusal to replace local files, on one line with the first paths it lists. */
 export function parseCheckoutOverwriteRefusal(stderr: string): string | null {
   const refusal = OVERWRITE_REFUSAL.exec(stderr)
   if (!refusal) {
