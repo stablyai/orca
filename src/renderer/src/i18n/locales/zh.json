@@ -596,7 +596,7 @@
         "searchKeywords": {
           "memory": "内存",
           "tabs": "标签页",
-          "idle": "idle",
+          "idle": "空闲",
           "sleep": "休眠",
           "performance": "性能"
         }
@@ -8221,10 +8221,6 @@
           "linkedWorkspaceWarning_one": "此项目中的 {{count}} 个工作区也将从 Orca 中移除。",
           "openTerminalWarning_one": "此项目中已打开的 {{count}} 个终端将被关闭。"
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "从侧边栏隐藏",
-          "88d402b71d": "入门清单"
-        },
         "SetupScriptPromptCard": {
           "ff1e819a11": "添加设置脚本",
           "70715947fb": "设置脚本不能为空",
@@ -9528,8 +9524,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "完成使 Orca 对于并行智能体工作有用的核心工作流程",
-            "48a9e5ef2d": "入门",
-            "f3b5ffb2a6": "隐藏清单"
+            "48a9e5ef2d": "入门"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value1}} 个设置步骤中已完成 {{value0}} 个"
@@ -11609,7 +11604,7 @@
                 "zhipu": "zhipu",
                 "bigmodel": "bigmodel",
                 "codingPlan": "coding plan",
-                "rateLimit": "rate limit"
+                "rateLimit": "速率限制"
               },
               "0db9d0465f": "GLM Coding Plan 用量"
             },
@@ -12734,7 +12729,7 @@
             "c638ae989d": "终端",
             "d3f1c48677": "当后台终端发出响铃字符时发出通知",
             "193e1f107c": "任务",
-            "dd9d3e5f0f": "idle",
+            "dd9d3e5f0f": "空闲",
             "5f7472d3fb": "完成",
             "7fa07e9600": "智能体",
             "10d83ef8dc": "当编码智能体从工作状态转换为空闲状态时发出通知",
@@ -20955,7 +20950,7 @@
             "f49708c369": "Jira 身份验证方式",
             "84a810dd0e": "用户名和密码",
             "8d1223fa5c": "用户名",
-            "be9eba0a1b": "username",
+            "be9eba0a1b": "用户名",
             "70035652d7": "密码",
             "c50abbf340": "Jira 账户密码",
             "d8737db691": "使用你的 Jira Server 或 Data Center 账户用户名和密码",
@@ -22293,7 +22288,7 @@
         "fileCount_other": "{{count}} 个文件",
         "filesLoadFailed": "无法加载文件",
         "attach": "附加文件",
-        "startDictation": "开始听写",
+        "startDictation": "开始语音输入",
         "stopDictation": "停止听写",
         "noSkills": "没有匹配的技能",
         "localAttachmentUnsupported": "远程会话不支持本地附件",
@@ -25052,7 +25047,7 @@
         "usageLimitContinueUpdateFailed": "无法更新 {{host}} 上的设置",
         "idleStopTitle": "空闲多久后停止智能体",
         "idleStopCopy": "释放内存，直到下一条消息重新启动智能体。对于在轮次之间仍会工作的智能体，请选择“从不”。",
-        "idleStopSearchIdle": "idle",
+        "idleStopSearchIdle": "空闲",
         "idleStopSearchTimeout": "超时",
         "idleStopSearchKeepAlive": "保持活动",
         "idleStopNever": "从不",
@@ -33228,7 +33223,8 @@
         "accounts": "账户",
         "chooseAccounts": "选择账户…",
         "reconnectAccount": "重新连接 {{email}}",
-        "settingUp": "正在配置"
+        "settingUp": "正在配置",
+        "whoNoteOwner": "任何可以向 {{name}} 提问的人，都能让它读取和发送 {{owner}} 的邮件、日历和文件"
       },
       "copied": "已复制。请发送给你的 Google 管理员",
       "share": {
@@ -35921,6 +35917,11 @@
         "ask": "请让 {{owner}} 登录一次 Microsoft。在此之前，{{name}} 无法在 Teams 中回答。",
         "unnamed": "这个 bot 的所有者需要登录一次 Microsoft。在此之前，{{name}} 无法在 Teams 中回答。"
       }
+    },
+    "member": {
+      "askAdmin": "只有管理员可以执行此操作。请联系{{names}}。",
+      "adminOnly": "只有管理员可以执行此操作。",
+      "teamPaused": "此智能体所在的电脑目前无法核对你的团队。恢复后，你就可以继续使用它。"
     }
   },
   "speechModelUpdate": {
@@ -36804,8 +36805,7 @@
     "orcaFail": "Orca 更新失败",
     "prep": "正在准备…",
     "ready": "Orca 已就绪",
-    "readyTitle": "Orca v{{v}} 已就绪",
-    "restart": "重启"
+    "readyTitle": "Orca v{{v}} 已就绪"
   },
   "window": {
     "workspaceHeader": {
@@ -37266,6 +37266,8 @@
     "noProject": "没有项目",
     "command": "要运行的命令",
     "commandPlaceholder": "要运行的命令（可选）",
+    "openBrowser": "打开浏览器",
+    "newFile": "新建文件",
     "disconnected": "{{name}} 已断开连接。",
     "branchInUse": "已有工作区使用 {{branch}}。",
     "taskPlaceholder": "描述任务，/ 选择技能，@ 引用文件",
