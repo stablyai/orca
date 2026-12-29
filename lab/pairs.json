@@ -1,18 +1,13 @@
 {
- "name": "forcedold",
+ "name": "forcedredo",
  "forced": true,
  "modes": [
-  "node-ab",
-  "bun-ab",
-  "bun-daemon-ab"
+  "bun-ab"
  ],
  "parts": [
-  1,
-  2,
-  3,
-  4
+  1
  ],
- "atOnce": 12,
+ "atOnce": 1,
  "floods": 45,
  "appRun": 52423472756,
  "serverRun": 52423472751,
@@ -21,35 +16,43 @@
    "app": "main",
    "server": "mainslow"
   },
+  "fix": {
+   "app": "main",
+   "server": "fixslow"
+  },
   "oldapp": {
    "app": "324",
    "server": "fixslow"
   },
-  "oldmain": {
-   "app": "324",
-   "server": "mainslow"
+  "oldserver": {
+   "app": "main",
+   "server": "324"
   }
  },
  "orders": [
   [
    "main",
+   "fix",
    "oldapp",
-   "oldmain"
+   "oldserver"
   ],
   [
-   "oldmain",
+   "oldserver",
    "oldapp",
+   "fix",
    "main"
   ],
   [
-   "oldapp",
+   "fix",
    "main",
-   "oldmain"
+   "oldserver",
+   "oldapp"
   ],
   [
-   "oldmain",
+   "oldapp",
+   "oldserver",
    "main",
-   "oldapp"
+   "fix"
   ]
  ]
 }
