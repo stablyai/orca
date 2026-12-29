@@ -35,6 +35,10 @@ export type ManagedDataSwitchDeps = {
   now: () => number
 }
 
+function isAvailableTarget(accounts: readonly ManagedDataAccountSummary[], id: string): boolean {
+  return accounts.some((account) => account.id === id && account.signedOutAt === undefined)
+}
+
 /** New chats move to the next usable profile; a limited chat keeps its own profile's store. */
 export function createManagedDataSwitchAdapter(
   provider: ManagedDataAccountProvider,
@@ -216,8 +220,9 @@ export function createManagedDataSwitchAdapter(
         // leaves `applied` false. A pause or switch-off that lands while it waits still wins.
         let applied = false
         await service
-          .select(provider, target.id, (current) => {
-            applied = current === active.id && stillWanted()
+          .select(provider, target.id, (current, accounts) => {
+            applied =
+              current === active.id && isAvailableTarget(accounts, target.id) && stillWanted()
             moving = applied
             return applied
           })
@@ -294,11 +299,10 @@ export function createManagedDataSwitchAdapter(
           .select(provider, next.id, (current, accounts) => {
             const latest = deps.settings()
             const ownsProfile = onward === from && current === from.to
-            const available = accounts.some(
-              (account) => account.id === next.id && account.signedOutAt === undefined
-            )
             applied =
-              ownsProfile && available && sameAutomaticSwitchSettings(provider, settings, latest)
+              ownsProfile &&
+              isAvailableTarget(accounts, next.id) &&
+              sameAutomaticSwitchSettings(provider, settings, latest)
             reselect =
               ownsProfile && !applied && automaticAccountSwitchAfter(latest, provider) !== Infinity
             moving = applied

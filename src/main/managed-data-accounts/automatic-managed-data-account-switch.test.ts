@@ -124,6 +124,23 @@ describe.skipIf(process.platform === 'win32')(
     })
 
     it.each(['signed out', 'removed'])(
+      'leaves the cut pending when the fixed-priority target is %s before selection',
+      async (change) => {
+        const { service, state, run } = await harness()
+        await service.select('opencode', D)
+        state.settings.automaticAccountSwitchStrategy = 'fixed'
+        const invalidate =
+          change === 'removed'
+            ? service.remove('opencode', A)
+            : service.markSignedOut('opencode', A, NOW)
+        await Promise.all([invalidate, run(onProfile(D))])
+        expect(service.list('opencode').activeAccountId).toBe(D)
+        await run(onProfile(D))
+        expect(service.list('opencode').activeAccountId).toBe(C)
+      }
+    )
+
+    it.each(['signed out', 'removed'])(
       'skips a profile %s while recovery waits',
       async (change) => {
         const { service, run, adapter } = await harness()
