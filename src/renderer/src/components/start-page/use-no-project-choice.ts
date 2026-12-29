@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useReducer } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { projectlessThreadHostId } from '@/components/sidebar/threads/projectless-thread-host'
 import { useTranslate } from '@/i18n/use-translate'
@@ -73,50 +73,57 @@ export function useNoProjectChoice({
   const available = onStartPage && !isWebClient && isMainWindow()
   const canStartThread = available && !inProject && !startsWorkspace
   // A project arriving after the page opens must not move a thread already being written.
-  const [picked, setPicked] = useState(() => {
-    if (resumed) {
-      return resumed.projectless
+  const defaultChatHost =
+    available && defaultHostId && parseRoutableExecutionHostId(defaultHostId)?.kind !== 'ssh'
+      ? defaultHostId
+      : null
+  type Choice = { picked: boolean | undefined; pickedHost: ReturnType<typeof pickHost> }
+  const [{ picked, pickedHost }, updateChoice] = useReducer(
+    (state: Choice, change: Partial<Choice>) => ({ ...state, ...change }),
+    null,
+    (): Choice => {
+      const picked =
+        resumed?.projectless ??
+        (startInChat || (defaultToChat && defaultChatHost) ? true : undefined)
+      const initial = resumed
+        ? (resumed.projectlessHostId ?? null)
+        : picked
+          ? defaultChatHost
+          : null
+      return {
+        picked,
+        pickedHost: pickHost(
+          initial &&
+            resolveNoProjectHostId(hosts, initial, defaultHostId, {
+              startsThread: picked === true,
+              isWebClient
+            }),
+          resumed?.projectlessPairing
+        )
+      }
     }
-    return canStartThread && startInChat ? true : undefined
-  })
-  // The user's own choice stays where it cannot start, or the task would go to a project instead.
+  )
   const selected = onStartPage && !isWebClient && picked === true
   const active = selected || lacksProject
   const rules = useMemo(() => ({ startsThread: selected, isWebClient }), [selected, isWebClient])
-  const [pickedHost, setPickedHost] = useState(() => {
-    const initial = resumed ? (resumed.projectlessHostId ?? null) : selected ? defaultHostId : null
-    return pickHost(
-      initial && resolveNoProjectHostId(hosts, initial, defaultHostId, rules),
-      resumed?.projectlessPairing
-    )
-  })
   useEffect(() => {
     if (
       !resumed &&
       !pickedHost &&
-      canStartThread &&
-      defaultHostId &&
+      defaultChatHost &&
       (picked === true || (picked === undefined && defaultToChat))
     ) {
-      const initial = resolveNoProjectHostId(hosts, null, defaultHostId, {
-        startsThread: true,
-        isWebClient
+      updateChoice({
+        picked: true,
+        pickedHost: pickHost(
+          resolveNoProjectHostId(hosts, defaultChatHost, defaultChatHost, {
+            startsThread: true,
+            isWebClient
+          })
+        )
       })
-      if (initial) {
-        setPickedHost(pickHost(initial))
-        setPicked(true)
-      }
     }
-  }, [
-    picked,
-    pickedHost,
-    resumed,
-    canStartThread,
-    defaultToChat,
-    defaultHostId,
-    hosts,
-    isWebClient
-  ])
+  }, [picked, pickedHost, resumed, defaultToChat, defaultChatHost, hosts, isWebClient])
   const pickedHostId = pickedHost?.hostId ?? null
   const hostId = useMemo(
     () => (active ? resolveNoProjectHostId(hosts, pickedHostId, defaultHostId, rules) : null),
@@ -129,7 +136,7 @@ export function useNoProjectChoice({
   // Adopt the first known pairing after catalog hydration and follow proven rotations.
   useEffect(() => {
     if (pickedHost && draftHostId && pairing.updated && pairing.observed) {
-      setPickedHost({ hostId: draftHostId, pairing: pairing.observed })
+      updateChoice({ pickedHost: { hostId: draftHostId, pairing: pairing.observed } })
     }
   }, [draftHostId, pairing.observed, pairing.updated, pickedHost])
   const hostOptions = useMemo(
@@ -186,14 +193,15 @@ export function useNoProjectChoice({
     projectlessPairing: pairing.matches ? pairing.observed : pickedHost?.pairing,
     active,
     choose: (next: boolean) => {
-      if (next && !pickedHostId && !resumed?.projectless) {
-        setPickedHost(
-          pickHost(
-            resolveNoProjectHostId(hosts, null, defaultHostId, { ...rules, startsThread: true })
-          )
-        )
-      }
-      setPicked(next)
+      updateChoice({
+        picked: next,
+        pickedHost:
+          next && !pickedHostId && !resumed?.projectless
+            ? pickHost(
+                resolveNoProjectHostId(hosts, null, defaultHostId, { ...rules, startsThread: true })
+              )
+            : pickedHost
+      })
     },
     agentRows,
     /** The Run on field while there is no project; null once a project brings its own hosts. */
@@ -207,12 +215,12 @@ export function useNoProjectChoice({
               (candidate) => getProjectHostSetupSelectionKey(candidate) === key
             )
             if (option?.kind === 'ready') {
-              if (canStartThread && parseRoutableExecutionHostId(option.hostId)?.kind !== 'ssh') {
-                setPicked(true)
-              } else if (!selected && lacksProject) {
+              const start =
+                canStartThread && parseRoutableExecutionHostId(option.hostId)?.kind !== 'ssh'
+              if (!start && !selected && lacksProject) {
                 onChooseWorkspaceHost?.()
               }
-              setPickedHost(pickHost(option.hostId))
+              updateChoice({ picked: start ? true : picked, pickedHost: pickHost(option.hostId) })
             }
           }
         }

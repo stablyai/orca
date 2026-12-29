@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
-import type { NoProjectChoice } from '@/components/start-page/use-no-project-choice'
+import type { ComposerAgentRows } from '@/hooks/composer-state/card-projection/composer-agent-rows-target'
 import { agentChoicePending } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import { useAgentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
@@ -63,7 +63,7 @@ function listedAgents(model: NewTabAgentMenuModel): Set<TuiAgent> | null {
 export function useComposerQuickAgent(
   cardProps: ComposerCardProps,
   modalData: ComposerModalData,
-  noProject: Pick<NoProjectChoice, 'active' | 'selected' | 'agentRows'>
+  noProject: { active: boolean; selected: boolean; agentRows: ComposerAgentRows | null }
 ) {
   const [selection, setSelection] = useState(() => {
     const saved = modalData.resumed?.agent
