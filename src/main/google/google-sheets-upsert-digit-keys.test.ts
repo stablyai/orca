@@ -74,6 +74,7 @@ function sheetApi(rows: string[][], plainText: boolean): GoogleApi {
 }
 
 it.each([
+  ['@team', '@team'],
   ['007', '007'],
   ['1234567890123456789', '1234567890123456789'],
   [1234567890123456, '1234567890123456'],
@@ -85,7 +86,7 @@ it.each([
   ['-1e-7', '-1e-7'],
   ["'02134", '02134']
 ])(
-  'updates one row on every run for the number-like key %s instead of adding duplicates',
+  'updates one row on every run for the text-sensitive key %s instead of adding duplicates',
   async (key, storedKey) => {
     for (const plainText of [false, true]) {
       const rows = [['ID', 'Hours'], ['old', '0'], [], ['below', '0']]

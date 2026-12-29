@@ -100,7 +100,7 @@ type Props = {
   showModel?: boolean
   agent: DashboardAgentRowData
   onDismiss: (paneKey: string) => void
-  /** Unified sidebar: Mark as done takes the button's place, or nothing while the thread runs. */
+  /** The Unified sidebar uses Mark as done for recorded threads. */
   dismissAs?: RowDismissKind
   /** Navigate to this agent's tab; paneKey lets the caller mark-visit the exact clicked row. */
   onActivate: (tabId: string, paneKey: string) => void
@@ -390,8 +390,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
           onToggleChildAgents={onToggleChildAgents}
           expanded={expanded}
           hideExpand={hideExpand}
-          hideDismiss={agent.rowSource === 'subagent' || dismissAs === 'none'}
-          archives={dismissAs === 'archive'}
+          dismissAs={agent.rowSource === 'subagent' ? 'none' : dismissAs}
           sendTargetStatus={sendTargetStatus}
           onDismiss={onDismiss}
           onToggleExpanded={handleToggleExpanded}
