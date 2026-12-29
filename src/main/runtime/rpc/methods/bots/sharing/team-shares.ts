@@ -9,12 +9,13 @@ import {
 } from '#shared/bots/sharing/bot-team-shares'
 import {
   BotTeamSharesAdd,
+  BotTeamSharesEveryone,
   BotTeamSharesRemove,
   BotTeamSharesResend
 } from '#shared/rpc-contract/bots-team-shares-params'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { ownerOnly, requireTeamSharing } from '../access/caller-gates'
-import { removeBotShare } from '../../../../../bots/team-share/bot-share-access'
+import { endBotShare } from '../../../../../bots/team-share/end-bot-share'
 import { sendBotInviteEmail } from '../../../../../bots/team-share/bot-invite-email'
 
 const OWNER_ONLY = 'Only your owner shares you with people, in Orca.'
@@ -127,37 +128,41 @@ export const BOT_TEAM_SHARES_METHODS = [
     params: BotTeamSharesRemove,
     handler: async ({ botId, shareId }, context) => {
       sharerOnly(context)
-      const bot = await removeBotShare(
-        {
-          update: (id, edit) => context.runtime.parts.bots.records.update(id, edit),
-          devices: context.runtime.parts.host.botShareDevices,
-          automations: {
-            list: () => context.runtime.listAutomationsForScope().automations,
-            pause: async (ids) => {
-              const results = await context.runtime.updateAutomations(
-                ids.map((id) => ({ id, updates: { enabled: false } }))
-              )
-              for (const result of results) {
-                if ('error' in result) {
-                  console.warn('[bots] could not pause a removed teammate’s automation', {
-                    botId,
-                    automationId: result.id
-                  })
-                }
-              }
-            }
-          }
-        },
-        botId,
-        shareId
-      )
-      await context.runtime.parts.workspaceRemoval.teammateWorkspaceEnding.endUnshared()
+      const { records } = context.runtime.parts.bots
+      const origin = records.shareRoles.originOf(shareId)
+      const saved = records.list().find((entry) => entry.id === botId)
+      if (origin && saved?.shares?.some((share) => share.shareId === shareId)) {
+        if (!origin.byHandBefore) {
+          throw new InvalidArgumentError('They have this bot because everyone on the team has it.')
+        }
+        // The access by hand goes; the team's stays.
+        const { byHandBefore: _byHand, ...fromTeam } = origin
+        await records.shareRoles.save({ [shareId]: fromTeam })
+        return { bot: saved }
+      }
+      const bot = await endBotShare(context.runtime, botId, shareId)
       console.info('[bots] person removed from the share list', {
         botId,
         shareId,
         deviceId: context.pairedDeviceId ?? null
       })
       return { bot }
+    }
+  }),
+  defineMethod({
+    name: 'bots.teamShares.everyone',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotTeamSharesEveryone,
+    // `on` turns it on or off; `refresh` reads the team first. everyone: null when there is no team.
+    handler: async ({ botId, on, refresh }, context) => {
+      sharerOnly(context)
+      const { botTeamEveryone: team } = context.runtime
+      if (on !== undefined) {
+        await team?.set(botId, on)
+      }
+      return { everyone: (await team?.view(botId, refresh === true)) ?? null }
     }
   })
 ]

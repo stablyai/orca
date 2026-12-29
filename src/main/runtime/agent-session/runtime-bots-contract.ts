@@ -134,6 +134,7 @@ export const RUNTIME_BOTS_API = [
   'botItems',
   'botLinkedSkillsFolderOfHome',
   'botShares',
+  'botTeamEveryone',
   'botWork',
   'connectorGitHubInstallations',
   'getConnectorCloud',
