@@ -219,8 +219,11 @@ function agentInvocationTokens(tokens: string[], index = envProgramIndex(tokens)
 const NON_AGENT_PROGRAMS = new Set(
   (
     '. builtin cd command echo exec export false hash help printf set sleep source test true type unset ' +
-    'cat git grep ls man ps readlink realpath rg where whereis which cmd get-command write-output ' +
+    'cat git grep ls man ps readlink realpath rg where whereis which cmd findstr ' +
     'xargs pgrep pkill kill killall tasklist taskkill get-process stop-process ' +
+    'get-command get-alias get-item get-childitem get-content test-path select-string ' +
+    'write-host write-output write-verbose write-debug write-information write-warning write-error ' +
+    'start-process saps start-job start-threadjob invoke-item ii wt explorer nohup setsid xdg-open ' +
     'npm pnpm yarn bun mise uv direnv ollama caffeinate firejail ' +
     'open start file find stat locate head tail less more rm cp mv touch curl wget brew pip pipx ' +
     'check probe version info list show search install uninstall update upgrade ' +
