@@ -95,6 +95,7 @@ export class SparseCells<T> {
   }
 }
 
+/** Colors of a compact row: `idx` picks a [fg, bg] pair of `palette` per cell, and is empty when every cell has the first. */
 export class CompactStyle {
   constructor(
     public readonly idx: Uint8Array,
@@ -102,16 +103,35 @@ export class CompactStyle {
   ) {}
 }
 
-// Rare per-line data stored out-of-line behind bit flags so scrollback lines stay 64 bytes.
-const $combinedMap = new WeakMap<BufferLine, SparseCells<string>>();
-const $cacheMap = new WeakMap<BufferLine, string>();
+const NO_INDICES = new Uint8Array(0);
+const uniformStyles: (CompactStyle | undefined)[] = [];
+for (let i = 0; i < 256; i++) {
+  uniformStyles.push(undefined);
+}
+
+/** Null for default colors, so plain rows need no style. */
+export function uniformStyle(fg: number, bg: number): CompactStyle | null {
+  if (fg === 0 && bg === 0) {
+    return null;
+  }
+  const hash = Math.imul(fg ^ Math.imul(bg, 31), 0x9e3779b1);
+  const slot = hash >>> 24;
+  const cached = uniformStyles[slot];
+  if (cached !== undefined && cached.palette[0] === fg && cached.palette[1] === bg) {
+    return cached;
+  }
+  const palette = new Uint32Array(2);
+  palette[0] = fg;
+  palette[1] = bg;
+  const style = new CompactStyle(NO_INDICES, palette);
+  uniformStyles[slot] = style;
+  return style;
+}
 
 const enum LineFlag {
   IS_WRAPPED = 1,
   CACHE_VALID = 2,
-  CACHE_TRIMMED = 4,
-  HAS_COMBINED = 8,
-  HAS_CACHE = 16
+  CACHE_TRIMMED = 4
 }
 
 const MAX_COMPACT_PALETTE = 32;
@@ -220,14 +240,17 @@ export class BufferLine implements IBufferLine {
   public _data: Uint32Array;
   /** Single-width scrollback cells, one UTF-16 code unit each (zero for empty). */
   public _compactChars: string | null = null;
-  /** Shared style table when a compacted line has >1 distinct (fg, bg) pair; null when uniform. */
-  public _compactStyle: CompactStyle | null = null;
+  /**
+   * Colors of a compact row (null when default), or the combined characters of any other row, which are only
+   * read when `IS_COMBINED_MASK` is set in `_data`. A row never has both, and one slot keeps it at 64 bytes in Bun.
+   */
+  public _styleOrCombined: CompactStyle | SparseCells<string> | null = null;
+  /** line text cache */
+  public _cache: string = '';
   /** Sparse map; lazily allocated and only read when `HAS_EXTENDED` is set in `_data`. */
   public _extendedAttrs: SparseCells<IExtendedAttrs> | undefined = undefined; // Orca: V8 init; stripped for Bun AOT in typed-source.mjs.
   public length: Int32;
   public _flags: Int32 = 0;
-  public _compactFg: Int32 = 0;
-  public _compactBg: Int32 = 0;
 
   // INTERNAL - if modifying, use Buffer.setWrapped.
   // WARNING - this field is likely to be removed or made private
@@ -243,29 +266,12 @@ export class BufferLine implements IBufferLine {
     return (this._flags & LineFlag.IS_WRAPPED) !== 0;
   }
 
-  /** line text cache */
-  public get _cacheValid(): boolean {
+  protected get _cacheValid(): boolean {
     return (this._flags & LineFlag.CACHE_VALID) !== 0;
   }
 
-  public set _cacheValid(value: boolean) {
+  protected set _cacheValid(value: boolean) {
     this._flags = (value ? (this._flags | LineFlag.CACHE_VALID) : (this._flags & ~LineFlag.CACHE_VALID)) | 0;
-  }
-
-  public get _cache(): string {
-    return $cacheMap.get(this) ?? '';
-  }
-
-  public set _cache(value: string) {
-    if (value.length === 0) {
-      if (this._flags & LineFlag.HAS_CACHE) {
-        $cacheMap.delete(this);
-        this._flags = (this._flags & ~LineFlag.HAS_CACHE) | 0;
-      }
-    } else {
-      $cacheMap.set(this, value);
-      this._flags = (this._flags | LineFlag.HAS_CACHE) | 0;
-    }
   }
 
   protected get _cacheTrimmed(): boolean {
@@ -276,25 +282,28 @@ export class BufferLine implements IBufferLine {
     this._flags = (value ? (this._flags | LineFlag.CACHE_TRIMMED) : (this._flags & ~LineFlag.CACHE_TRIMMED)) | 0;
   }
 
-  public _clearCombinedAndCache(): void {
-    const flags = this._flags;
-    if (flags & LineFlag.HAS_COMBINED) {
-      $combinedMap.delete(this);
-    }
-    if (flags & LineFlag.HAS_CACHE) {
-      $cacheMap.delete(this);
-    }
-    this._flags = (flags & ~(LineFlag.CACHE_VALID | LineFlag.HAS_COMBINED | LineFlag.HAS_CACHE)) | 0;
+  /** The colors of a compact row. */
+  public get _compactStyle(): CompactStyle | null {
+    return this._styleOrCombined as CompactStyle | null;
+  }
+
+  /** The combined characters of a row that is not compact. */
+  public get _combined(): SparseCells<string> | null {
+    return this._styleOrCombined as SparseCells<string> | null;
   }
 
   private _setCombined(index: number, value: string): void {
-    let combined = (this._flags & LineFlag.HAS_COMBINED) ? $combinedMap.get(this) : undefined;
-    if (combined === undefined) {
+    let combined = this._combined;
+    if (combined === null) {
       combined = new SparseCells<string>(index);
-      $combinedMap.set(this, combined);
-      this._flags = (this._flags | LineFlag.HAS_COMBINED) | 0;
+      this._styleOrCombined = combined;
     }
     combined.set(index, value);
+  }
+
+  public _clearCache(): void {
+    this._cache = '';
+    this._flags = (this._flags & ~LineFlag.CACHE_VALID) | 0;
   }
 
   constructor(
@@ -326,18 +335,14 @@ export class BufferLine implements IBufferLine {
       const len = Math.min(this.length, this._compactChars.length);
       if (len === 0) {
         this._compactChars = null;
-        this._compactStyle = null;
-        this._compactFg = 0;
-        this._compactBg = 0;
-      } else if (this._compactStyle !== null && this._compactStyle.idx.byteLength < this._compactStyle.idx.buffer.byteLength) {
-        this._compactStyle = new CompactStyle(new Uint8Array(this._compactStyle.idx.subarray(0, len)), this._compactStyle.palette);
-      }
-      if (this._flags & (LineFlag.CACHE_VALID | LineFlag.HAS_CACHE)) {
-        if (this._flags & LineFlag.HAS_CACHE) {
-          $cacheMap.delete(this);
+        this._styleOrCombined = null;
+      } else {
+        const style = this._compactStyle;
+        if (style !== null && style.idx.byteLength < style.idx.buffer.byteLength) {
+          this._styleOrCombined = new CompactStyle(new Uint8Array(style.idx.subarray(0, len)), style.palette);
         }
-        this._flags = (this._flags & ~(LineFlag.CACHE_VALID | LineFlag.HAS_CACHE)) | 0;
       }
+      this._clearCache();
       return;
     }
     const storedCols = Math.min(this.length, (this._data.length / Constants.CELL_INDICIES) | 0);
@@ -361,9 +366,8 @@ export class BufferLine implements IBufferLine {
     if (usedCols === 0) {
       this._data = EMPTY_LINE_DATA;
       this._extendedAttrs = undefined;
-      if (this._flags & (LineFlag.CACHE_VALID | LineFlag.HAS_COMBINED | LineFlag.HAS_CACHE)) {
-        this._clearCombinedAndCache();
-      }
+      this._styleOrCombined = null;
+      this._clearCache();
       return;
     } else {
       // Reject a trailing wide glyph or combining mark before scanning a long plain prefix.
@@ -436,18 +440,18 @@ export class BufferLine implements IBufferLine {
         const singleSplit = split > 0 && usedCols <= 256;
         if (__HEADLESS_FAST_PATH__ && text !== null) {
           this._compactChars = text;
-          this._compactStyle = paletteCount > 1 ? compactStyle(usedCols, $compactPalette, paletteCount) : null;
-          this._compactFg = paletteCount > 1 ? 0 : ($compactPalette[0] | 0);
-          this._compactBg = paletteCount > 1 ? 0 : ($compactPalette[1] | 0);
+          this._styleOrCombined = paletteCount > 1
+            ? compactStyle(usedCols, $compactPalette, paletteCount)
+            : uniformStyle($compactPalette[0], $compactPalette[1]);
         } else if (paletteCount === 1 || singleSplit) {
           const chars = new Array<number>(usedCols);
           for (let i = 0; i < usedCols; i++) {
             chars[i] = this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] & 0xFFFF;
           }
           this._compactChars = compactText(chars);
-          this._compactStyle = singleSplit ? getSplitStyle(usedCols, split) : null;
-          this._compactFg = singleSplit ? 0 : ($compactPalette[0] | 0);
-          this._compactBg = singleSplit ? 0 : ($compactPalette[1] | 0);
+          this._styleOrCombined = singleSplit
+            ? getSplitStyle(usedCols, split)
+            : uniformStyle($compactPalette[0], $compactPalette[1]);
         } else {
           const chars = new Array<number>(usedCols);
           const attrIdx = new Uint8Array(usedCols);
@@ -474,36 +478,31 @@ export class BufferLine implements IBufferLine {
             attrIdx[i] = curPal;
           }
           this._compactChars = compactText(chars);
-          this._compactStyle = new CompactStyle(attrIdx, palette);
-          this._compactFg = 0;
-          this._compactBg = 0;
+          this._styleOrCombined = new CompactStyle(attrIdx, palette);
         }
         this._data = EMPTY_LINE_DATA;
         this._extendedAttrs = undefined;
-        if (this._flags & (LineFlag.CACHE_VALID | LineFlag.HAS_COMBINED | LineFlag.HAS_CACHE)) {
-          this._clearCombinedAndCache();
-        }
-        return;
       } else if (usedCols * Constants.CELL_INDICIES < this._data.length && usedCols * 4 <= this.length * 3) {
         this._data = this._data.slice(0, usedCols * Constants.CELL_INDICIES);
       }
     }
-    if (this._flags & (LineFlag.CACHE_VALID | LineFlag.HAS_CACHE)) {
-      if (this._flags & LineFlag.HAS_CACHE) {
-        $cacheMap.delete(this);
-      }
-      this._flags = (this._flags & ~(LineFlag.CACHE_VALID | LineFlag.HAS_CACHE)) | 0;
-    }
+    this._clearCache();
   }
 
   private _getCompactFg(index: number): number {
     const style = this._compactStyle;
-    return style !== null ? style.palette[style.idx[index] * 2] : (this._compactFg >>> 0);
+    if (style === null) {
+      return 0;
+    }
+    return style.idx.length > 0 ? style.palette[style.idx[index] * 2] : style.palette[0];
   }
 
   private _getCompactBg(index: number): number {
     const style = this._compactStyle;
-    return style !== null ? style.palette[style.idx[index] * 2 + 1] : (this._compactBg >>> 0);
+    if (style === null) {
+      return 0;
+    }
+    return style.idx.length > 0 ? style.palette[style.idx[index] * 2 + 1] : style.palette[1];
   }
 
   /** Expand a compacted scrollback line back to `this.length` cells before mutating it. */
@@ -514,7 +513,7 @@ export class BufferLine implements IBufferLine {
       const chars = this._compactChars;
       const style = this._compactStyle;
       const limit = Math.min(this.length, chars.length);
-      if (style !== null) {
+      if (style !== null && style.idx.length > 0) {
         const attrIdx = style.idx;
         const palette = style.palette;
         for (let i = 0; i < limit; i++) {
@@ -525,8 +524,8 @@ export class BufferLine implements IBufferLine {
           data[idx + Cell.BG] = palette[pi + 1];
         }
       } else {
-        const fg = this._compactFg >>> 0;
-        const bg = this._compactBg >>> 0;
+        const fg = style !== null ? style.palette[0] : 0;
+        const bg = style !== null ? style.palette[1] : 0;
         for (let i = 0; i < limit; i++) {
           const idx = i * Constants.CELL_INDICIES;
           data[idx + Cell.CONTENT] = DEFAULT_EMPTY_CONTENT | chars.charCodeAt(i);
@@ -539,9 +538,7 @@ export class BufferLine implements IBufferLine {
       }
       this._data = data;
       this._compactChars = null;
-      this._compactStyle = null;
-      this._compactFg = 0;
-      this._compactBg = 0;
+      this._styleOrCombined = null;
       return;
     }
     if (this._data.length >= target) {
@@ -573,7 +570,7 @@ export class BufferLine implements IBufferLine {
     }
     const content = this._data[startIndex + Cell.CONTENT];
     const cp = content & Content.CODEPOINT_MASK;
-    const combined = (content & Content.IS_COMBINED_MASK) ? ($combinedMap.get(this)!.get(index) ?? '') : '';
+    const combined = (content & Content.IS_COMBINED_MASK) ? (this._combined!.get(index) ?? '') : '';
     return [
       this._data[startIndex + Cell.FG],
       (content & Content.IS_COMBINED_MASK)
@@ -669,7 +666,7 @@ export class BufferLine implements IBufferLine {
     }
     const content = this._data[startIndex + Cell.CONTENT];
     if (content & Content.IS_COMBINED_MASK) {
-      const combined = $combinedMap.get(this)!.get(index)!;
+      const combined = this._combined!.get(index)!;
       return combined.charCodeAt(combined.length - 1);
     }
     return content & Content.CODEPOINT_MASK;
@@ -699,7 +696,7 @@ export class BufferLine implements IBufferLine {
     }
     const content = this._data[startIndex + Cell.CONTENT];
     if (content & Content.IS_COMBINED_MASK) {
-      return $combinedMap.get(this)!.get(index)!;
+      return this._combined!.get(index)!;
     }
     if (content & Content.CODEPOINT_MASK) {
       return stringFromCodePoint(content & Content.CODEPOINT_MASK);
@@ -726,13 +723,16 @@ export class BufferLine implements IBufferLine {
       if ((index >>> 0) < this._compactChars.length) {
         cell.content = DEFAULT_EMPTY_CONTENT | this._compactChars.charCodeAt(index);
         const style = this._compactStyle;
-        if (style !== null) {
+        if (style === null) {
+          cell.fg = 0;
+          cell.bg = 0;
+        } else if (style.idx.length > 0) {
           const pi = style.idx[index] * 2;
           cell.fg = style.palette[pi];
           cell.bg = style.palette[pi + 1];
         } else {
-          cell.fg = this._compactFg >>> 0;
-          cell.bg = this._compactBg >>> 0;
+          cell.fg = style.palette[0];
+          cell.bg = style.palette[1];
         }
       } else {
         cell.content = DEFAULT_EMPTY_CONTENT;
@@ -762,7 +762,7 @@ export class BufferLine implements IBufferLine {
     cell.fg = this._data[$startIndex + Cell.FG];
     cell.bg = this._data[$startIndex + Cell.BG];
     if (cell.content & Content.IS_COMBINED_MASK) {
-      cell.combinedData = $combinedMap.get(this)!.get(index)!;
+      cell.combinedData = this._combined!.get(index)!;
     } else {
       cell.combinedData = '';
     }
@@ -846,7 +846,7 @@ export class BufferLine implements IBufferLine {
     let content = this._data[index * Constants.CELL_INDICIES + Cell.CONTENT];
     if (content & Content.IS_COMBINED_MASK) {
       // we already have a combined string, simply add
-      const combined = $combinedMap.get(this)!;
+      const combined = this._combined!;
       combined.set(index, combined.get(index)! + stringFromCodePoint(codePoint));
     } else {
       if (content & Content.CODEPOINT_MASK) {
@@ -972,8 +972,7 @@ export class BufferLine implements IBufferLine {
     this._flags = (this._flags & ~LineFlag.CACHE_VALID) | 0;
     if (cols === this.length) {
       if (this._compactChars !== null) {
-        return this._compactStyle !== null &&
-          this._compactStyle.idx.byteLength * Constants.CLEANUP_THRESHOLD < this._compactStyle.idx.buffer.byteLength;
+        return this._hasExcessStyle();
       }
       return this._data.length * 4 * Constants.CLEANUP_THRESHOLD < this._data.buffer.byteLength;
     }
@@ -1010,25 +1009,22 @@ export class BufferLine implements IBufferLine {
           codes[i] = this._compactChars.charCodeAt(i);
         }
         this._compactChars = compactText(codes);
-        if (this._compactStyle !== null) {
-          this._compactStyle = new CompactStyle(this._compactStyle.idx.subarray(0, cols), this._compactStyle.palette);
+        const style = this._compactStyle;
+        if (style !== null && style.idx.length > 0) {
+          this._styleOrCombined = new CompactStyle(style.idx.subarray(0, cols), style.palette);
         }
       }
       this.length = cols | 0;
-      return this._compactStyle !== null &&
-        this._compactStyle.idx.byteLength * Constants.CLEANUP_THRESHOLD < this._compactStyle.idx.buffer.byteLength;
+      return this._hasExcessStyle();
     } else {
       // optimization: just shrink the view on existing buffer
       if (uint32Cells < this._data.length) {
         this._data = this._data.subarray(0, uint32Cells);
       }
       // Remove any cut off combined data
-      if (this._flags & LineFlag.HAS_COMBINED) {
-        const combined = $combinedMap.get(this);
-        if (combined !== undefined && combined.trim(cols) === undefined) {
-          $combinedMap.delete(this);
-          this._flags = (this._flags & ~LineFlag.HAS_COMBINED) | 0;
-        }
+      const combined = this._combined;
+      if (combined !== null) {
+        this._styleOrCombined = combined.trim(cols) ?? null;
       }
       if (this._extendedAttrs !== undefined) {
         this._extendedAttrs = this._extendedAttrs.trim(cols);
@@ -1042,6 +1038,11 @@ export class BufferLine implements IBufferLine {
     return uint32Cells * 4 * Constants.CLEANUP_THRESHOLD < this._data.buffer.byteLength;
   }
 
+  private _hasExcessStyle(): boolean {
+    const style = this._compactStyle;
+    return style !== null && style.idx.byteLength * Constants.CLEANUP_THRESHOLD < style.idx.buffer.byteLength;
+  }
+
   /**
    * Cleanup underlying array buffer.
    * A cleanup will be triggered if the array buffer exceeds the actual used
@@ -1050,11 +1051,9 @@ export class BufferLine implements IBufferLine {
    */
   public cleanupMemory(): number {
     if (this._compactChars !== null) {
-      if (
-        this._compactStyle !== null &&
-        this._compactStyle.idx.byteLength * Constants.CLEANUP_THRESHOLD < this._compactStyle.idx.buffer.byteLength
-      ) {
-        this._compactStyle = new CompactStyle(new Uint8Array(this._compactStyle.idx), this._compactStyle.palette);
+      const style = this._compactStyle;
+      if (style !== null && this._hasExcessStyle()) {
+        this._styleOrCombined = new CompactStyle(new Uint8Array(style.idx), style.palette);
         return 1;
       }
       return 0;
@@ -1081,7 +1080,10 @@ export class BufferLine implements IBufferLine {
       return;
     }
     this._extendedAttrs = undefined;
-    this._clearCombinedAndCache();
+    this._cache = '';
+    if (this._compactChars === null) {
+      this._styleOrCombined = null;
+    }
     if (
       (this._compactChars !== null || this._data.length < this.length * Constants.CELL_INDICIES) &&
       fillCellData.content === DEFAULT_EMPTY_CONTENT &&
@@ -1089,9 +1091,7 @@ export class BufferLine implements IBufferLine {
       fillCellData.bg === 0
     ) {
       this._compactChars = null;
-      this._compactStyle = null;
-      this._compactFg = 0;
-      this._compactBg = 0;
+      this._styleOrCombined = null;
       this._data = EMPTY_LINE_DATA;
       return;
     }
@@ -1118,22 +1118,14 @@ export class BufferLine implements IBufferLine {
   public copyFrom(line: BufferLine, blank?: boolean): void {
     if (line._compactChars !== null) {
       this._compactChars = line._compactChars;
-      this._compactStyle = line._compactStyle;
-      this._compactFg = line._compactFg;
-      this._compactBg = line._compactBg;
+      this._styleOrCombined = line._styleOrCombined;
       this._data = EMPTY_LINE_DATA;
       this.length = line.length;
       this._extendedAttrs = undefined;
-      if (this._flags & (LineFlag.CACHE_VALID | LineFlag.HAS_COMBINED | LineFlag.HAS_CACHE)) {
-        this._clearCombinedAndCache();
-      }
+      this._cache = '';
       this._flags = (line._flags & LineFlag.IS_WRAPPED) | 0;
       return;
     }
-    this._compactChars = null;
-    this._compactStyle = null;
-    this._compactFg = 0;
-    this._compactBg = 0;
     if (this._data.length !== line._data.length) {
       this._data = line._data.length === 0 ? EMPTY_LINE_DATA : new Uint32Array(line._data);
     } else if (this._data.length > 0) {
@@ -1141,18 +1133,16 @@ export class BufferLine implements IBufferLine {
       this._data.set(line._data);
     }
     this.length = line.length;
+    this._compactChars = null;
     if (blank) {
       // a blank line may never hold combined or extended attrs,
       // thus we can skip handling them
       this._extendedAttrs = undefined;
-      if (this._flags & (LineFlag.CACHE_VALID | LineFlag.HAS_COMBINED | LineFlag.HAS_CACHE)) {
-        this._clearCombinedAndCache();
-      }
+      this._styleOrCombined = null;
+      this._cache = '';
       this._flags = (line._flags & LineFlag.IS_WRAPPED) | 0;
     } else if (line !== this) {
-      if (this._flags & (LineFlag.CACHE_VALID | LineFlag.HAS_COMBINED | LineFlag.HAS_CACHE)) {
-        this._clearCombinedAndCache();
-      }
+      this._cache = '';
       this._flags = (line._flags & LineFlag.IS_WRAPPED) | 0;
       this._copySparseMapsFrom(line);
     }
@@ -1163,9 +1153,7 @@ export class BufferLine implements IBufferLine {
     const newLine = new BufferLine(0, undefined, false);
     if (this._compactChars !== null) {
       newLine._compactChars = this._compactChars;
-      newLine._compactStyle = this._compactStyle;
-      newLine._compactFg = this._compactFg;
-      newLine._compactBg = this._compactBg;
+      newLine._styleOrCombined = this._styleOrCombined;
       newLine._data = EMPTY_LINE_DATA;
       newLine.length = this.length;
       newLine._flags = (this._flags & LineFlag.IS_WRAPPED) | 0;
@@ -1210,7 +1198,7 @@ export class BufferLine implements IBufferLine {
         return;
       }
       const style = this._compactStyle;
-      if (style === null) {
+      if (style === null || style.idx.length === 0) {
         const nul = chars.indexOf('\x00', start + 1);
         const end = Math.min(limit, nul === -1 ? chars.length : nul);
         return end > start + 1 ? chars.slice(start, end) : undefined;
@@ -1255,8 +1243,8 @@ export class BufferLine implements IBufferLine {
     if (this._compactChars !== null) {
       const limit = Math.min(this.length, this._compactChars.length);
       const style = this._compactStyle;
-      if (style === null) {
-        if ((this._compactBg >>> 0) & Attributes.CM_MASK) {
+      if (style === null || style.idx.length === 0) {
+        if (style !== null && (style.palette[1] & Attributes.CM_MASK)) {
           return limit;
         }
         for (let i = limit - 1; i >= 0; --i) {
@@ -1293,9 +1281,10 @@ export class BufferLine implements IBufferLine {
     if (src._compactChars !== null) {
       const chars = src._compactChars;
       const charsLen = chars.length;
-      const style = src._compactStyle;
-      const uniformFg = src._compactFg >>> 0;
-      const uniformBg = src._compactBg >>> 0;
+      const colors = src._compactStyle;
+      const style = colors !== null && colors.idx.length > 0 ? colors : null;
+      const uniformFg = colors !== null ? colors.palette[0] : 0;
+      const uniformBg = colors !== null ? colors.palette[1] : 0;
       if (applyInReverse) {
         for (let cell = length - 1; cell >= 0; cell--) {
           const sCol = srcCol + cell;
@@ -1390,7 +1379,7 @@ export class BufferLine implements IBufferLine {
    */
   public translateToString(trimRight?: boolean, startCol?: number, endCol?: number, outColumns?: number[]): string {
     const isCanonical = (startCol === undefined || startCol === 0) && endCol === undefined && outColumns === undefined;
-    if (isCanonical && this._cacheValid && trimRight === this._cacheTrimmed) {
+    if (isCanonical && (this._flags & (LineFlag.CACHE_VALID | LineFlag.CACHE_TRIMMED)) === (trimRight ? LineFlag.CACHE_VALID | LineFlag.CACHE_TRIMMED : LineFlag.CACHE_VALID)) {
       return this._cache;
     }
     startCol = startCol ?? 0;
@@ -1426,7 +1415,7 @@ export class BufferLine implements IBufferLine {
         const idx = startCol * Constants.CELL_INDICIES;
         const content = idx < dataLen ? this._data[idx + Cell.CONTENT] : DEFAULT_EMPTY_CONTENT;
         const cp = content & Content.CODEPOINT_MASK;
-        const chars = (content & Content.IS_COMBINED_MASK) ? $combinedMap.get(this)!.get(startCol)! : (cp) ? stringFromCodePoint(cp) : WHITESPACE_CELL_CHAR;
+        const chars = (content & Content.IS_COMBINED_MASK) ? this._combined!.get(startCol)! : (cp) ? stringFromCodePoint(cp) : WHITESPACE_CELL_CHAR;
         cellContents.push(chars);
         if (outColumns) {
           for (let i = 0; i < chars.length; ++i) {
@@ -1441,10 +1430,10 @@ export class BufferLine implements IBufferLine {
     }
     const result = cellContents.join('');
     if (isCanonical) {
-      $cacheMap.set(this, result);
+      this._cache = result;
       this._flags = (trimRight
-        ? (this._flags | LineFlag.CACHE_VALID | LineFlag.CACHE_TRIMMED | LineFlag.HAS_CACHE)
-        : ((this._flags | LineFlag.CACHE_VALID | LineFlag.HAS_CACHE) & ~LineFlag.CACHE_TRIMMED)) | 0;
+        ? (this._flags | LineFlag.CACHE_VALID | LineFlag.CACHE_TRIMMED)
+        : ((this._flags | LineFlag.CACHE_VALID) & ~LineFlag.CACHE_TRIMMED)) | 0;
     }
     return result;
   }
@@ -1456,7 +1445,7 @@ export class BufferLine implements IBufferLine {
       return;
     }
     if (src._data[srcStart + Cell.CONTENT] & Content.IS_COMBINED_MASK) {
-      this._setCombined(destCol, $combinedMap.get(src)!.get(srcCol)!);
+      this._setCombined(destCol, src._combined!.get(srcCol)!);
     }
     if (src._data[srcStart + Cell.BG] & BgFlags.HAS_EXTENDED) {
       (this._extendedAttrs ??= new SparseCells<IExtendedAttrs>(destCol)).set(destCol, src._extendedAttrs!.get(srcCol)!);
@@ -1466,11 +1455,8 @@ export class BufferLine implements IBufferLine {
   /** Rebuild sparse maps from another line, keyed only by `_data` flags. */
   private _copySparseMapsFrom(line: BufferLine): void {
     this._extendedAttrs = undefined;
-    if (this._flags & LineFlag.HAS_COMBINED) {
-      $combinedMap.delete(this);
-      this._flags = (this._flags & ~LineFlag.HAS_COMBINED) | 0;
-    }
-    if ((line._flags & LineFlag.HAS_COMBINED) === 0 && line._extendedAttrs === undefined) {
+    this._styleOrCombined = null;
+    if (line._combined === null && line._extendedAttrs === undefined) {
       return;
     }
     const limit = Math.min(line.length, (line._data.length / Constants.CELL_INDICIES) | 0);

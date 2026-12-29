@@ -3,7 +3,7 @@
  * @license MIT
  */
 
-import { CompactStyle, type BufferLine } from '../buffer/BufferLine';
+import { CompactStyle, uniformStyle, type BufferLine } from '../buffer/BufferLine';
 import type { ICellData } from '../buffer/Types';
 import { BgFlags, Content } from '../buffer/Constants';
 import { isFastPathOn } from './FastPath';
@@ -181,14 +181,10 @@ export function packUniform(line: BufferLine, cols: number, noData: Uint32Array)
     return end;
   }
   line._compactChars = isWideRun() ? utf16Text(data, cols) : latin1Text(data, cols);
-  line._compactStyle = null;
-  line._compactFg = data[1] | 0;
-  line._compactBg = data[2] | 0;
+  line._styleOrCombined = uniformStyle(data[1], data[2]);
   line._data = noData;
   line._extendedAttrs = undefined;
-  if (line._flags & 26) {
-    line._clearCombinedAndCache();
-  }
+  line._clearCache();
   return cols;
 }
 
@@ -215,10 +211,13 @@ function fillPlainCells(data: Uint32Array, from: number, to: number, content: nu
 
 /** Moves cells that have no combined text or extended attributes; false leaves the line untouched. */
 export function movePlainCells(line: BufferLine, to: number, from: number, count: number): boolean {
-  if (!isFastPathOn || line._extendedAttrs !== undefined || (line._flags & 8) !== 0) {
+  if (!isFastPathOn || line._extendedAttrs !== undefined) {
     return false;
   }
   line._ensureUnpacked();
+  if (line._combined !== null) {
+    return false;
+  }
   line._data.copyWithin(to * 3, from * 3, (from + count) * 3);
   return true;
 }

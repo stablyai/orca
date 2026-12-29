@@ -29,8 +29,12 @@ export class Emitter<T> {
       }
 
       const entry = { fn: listener, thisArgs };
+      // `push` reserves room for 17 entries; every marker has two listeners.
       if (this._listeners === undefined) {
         this._listeners = [entry];
+      } else if (this._listeners.length === 1) {
+        this._listeners = [this._listeners[0], entry];
+        this._state = EmitterState.Mutable;
       } else {
         this._prepareMutation();
         this._listeners.push(entry);
