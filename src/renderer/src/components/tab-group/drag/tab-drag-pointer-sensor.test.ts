@@ -6,6 +6,7 @@ import { TabDragPointerSensor, type TabDragPointerSensorOptions } from './tab-dr
 
 const MOUSE = { pointerId: 1, pointerType: 'mouse' }
 const TOUCH = { pointerId: 2, pointerType: 'touch' }
+const PEN = { pointerId: 3, pointerType: 'pen' }
 
 function dispatchPointer(type: string, clientX: number, buttons: number, pointer = MOUSE): Event {
   const event = new PointerEvent(type, {
@@ -116,5 +117,14 @@ describe('TabDragPointerSensor lost release', () => {
 
     dispatchPointer('pointerup', 130, 0)
     expect(onEnd).toHaveBeenCalledTimes(1)
+  })
+
+  it('follows a held mouse whose motion WSLg reports as a pen', () => {
+    const { onMove, onEnd, onCancel } = startDrag()
+    dispatchPointer('pointermove', 160, 1, PEN)
+    expect(onMove).toHaveBeenLastCalledWith({ x: 160, y: 20 })
+    dispatchPointer('pointerup', 160, 0)
+    expect(onEnd).toHaveBeenCalledTimes(1)
+    expect(onCancel).not.toHaveBeenCalled()
   })
 })

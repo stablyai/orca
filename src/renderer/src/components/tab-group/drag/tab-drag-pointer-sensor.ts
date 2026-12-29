@@ -177,9 +177,13 @@ export class TabDragPointerSensor implements SensorInstance {
     }
   }
 
+  // WSLg can report a held mouse's motion as a pen with another id, so only a touch is told apart.
   private isOtherPointer(event: PointerEvent): boolean {
     const start = this.props.event
-    return 'pointerId' in start && event.pointerId !== start.pointerId
+    if (!('pointerId' in start && 'pointerType' in start) || event.pointerId === start.pointerId) {
+      return false
+    }
+    return !event.isPrimary || event.pointerType === 'touch' || start.pointerType === 'touch'
   }
 
   private handleMove(event: PointerEvent): void {
