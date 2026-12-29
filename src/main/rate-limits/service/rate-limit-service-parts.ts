@@ -34,6 +34,7 @@ import { UsageRefreshPlan } from './usage-refresh-plan'
 import { UsageStatePublisher, type AccountStreamUsage } from './usage-state-publisher'
 import { readUsageState } from './usage-state-snapshot'
 import { UsageWindow } from './usage-window'
+import { setStoppedWslUsageReread } from '../../wsl/discovery/wsl-stopped-usage-read'
 
 /** Builds the service's collaborators and hands each one the others it needs. */
 export function createRateLimitServiceParts(host: {
@@ -114,7 +115,7 @@ export function createRateLimitServiceParts(host: {
   const antigravity: AntigravityUsage = new AntigravityUsage({
     ...shared,
     isDue: (now) => plan.isDue('antigravity', now),
-    onLaneSettled: () => polling.sync()
+    onLaneSettled: () => polling.afterLaneSettled()
   })
   const codebuddy: CodebuddyLane = new CodebuddyLane({ ...shared, onSettled: () => polling.sync() })
   const claudeCycle = new ClaudeUsageCycle(shared)
@@ -146,7 +147,7 @@ export function createRateLimitServiceParts(host: {
     claudeScope: claude.queueScope,
     isWatched: () => polling.isWatched(),
     isMissingKimiDue: () => polling.isWatched() && plan.isDue('kimi', Date.now()),
-    onSettled: () => polling.sync()
+    onSettled: () => polling.afterLaneSettled()
   })
 
   const inactiveClaude = new InactiveClaudeUsage({
@@ -156,6 +157,7 @@ export function createRateLimitServiceParts(host: {
   const inactiveCodex = new InactiveCodexUsage(shared)
   const plan = new UsageRefreshPlan({ ...shared, antigravity, queue })
   const polling: UsagePolling = new UsagePolling({ ...shared, antigravity, codebuddy, queue, plan })
+  setStoppedWslUsageReread((distro) => polling.rereadAfterWslStart(distro))
   const cursorSignIn = new CursorSignInRefresh({
     fetchCursor: () => queue.fetchForced('cursor'),
     getState,

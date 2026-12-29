@@ -5,9 +5,9 @@ import {
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 
 // Seven or more: Git widens them per path. Not =======, which underlines Markdown headings.
-const MARKER_LINE = /^(<{7,}|>{7,}) /
-// UTF-16 and UTF-32 put one or three NULs between brackets, in either byte order.
-const WORKTREE_PROBE = `${MARKER_LINE.source}|([<>][[:cntrl:]]{1,3}){7} `
+const MARKER_LINE = /^(<{7,}|>{7,}|[|]{7,}) /
+// UTF-16 and UTF-32 put one or three NULs between marker characters, in either byte order.
+const WORKTREE_PROBE = `${MARKER_LINE.source}|([<>|][[:cntrl:]]{1,3}){7} `
 
 type Marker = { line: string; text: string }
 
