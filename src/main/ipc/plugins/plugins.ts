@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
 import { z } from 'zod'
+import { addFanoutListeners } from '../../runtime/events/event-listener-fanout'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginHostCallOutcome } from '../../../shared/plugins/frames/plugin-protocol'
@@ -236,7 +237,15 @@ export function registerPluginHandlers(
     return pluginService.invokeCommand(parsed.pluginKey, parsed.commandId, parsed.args, startBy)
   })
 
+  const revealSenders = new WeakSet<Electron.WebContents>()
   ipc.handle('plugins:chatLink', async (event, args: unknown) => {
+    const { sender } = event
+    if (!revealSenders.has(sender)) {
+      revealSenders.add(sender)
+      addFanoutListeners(sender, ['did-navigate', 'render-process-gone', 'destroyed'], () =>
+        pluginService.panelBridge.dropReveals(rendererPanelOwner(sender.id))
+      )
+    }
     await pluginService.whenReady()
     const parsed = chatLinkArgsSchema.parse(args)
     const { requestPluginChatLink } =

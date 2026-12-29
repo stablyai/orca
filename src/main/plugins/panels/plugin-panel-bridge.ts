@@ -85,14 +85,10 @@ export class PluginPanelBridge {
   private readonly subscriptions = new Map<string, Set<PluginEventName>>()
   // Subscriptions still owed their current state, delivered once the panel's channel is open.
   private readonly replays = new Map<string, Set<PluginEventName>>()
-  private readonly reveals = new PluginPanelReveals(
-    this.channels,
-    () => this.deps.now?.() ?? Date.now(),
-    (pluginKey) => {
-      const plugin = this.deps.findApprovedPlugin(pluginKey)
-      return plugin ? pluginRevealRevision(plugin) : null
-    }
-  )
+  private readonly reveals = new PluginPanelReveals(this.channels, (pluginKey) => {
+    const plugin = this.deps.findApprovedPlugin(pluginKey)
+    return plugin ? pluginRevealRevision(plugin) : null
+  })
 
   constructor(private readonly deps: PluginPanelBridgeDependencies) {}
 
@@ -127,13 +123,11 @@ export class PluginPanelBridge {
     this.channels.delete(panelId)
     this.subscriptions.delete(panelId)
     this.replays.delete(panelId)
-    this.reveals.closed(panelId)
     this.lifetimes.get(panelId)?.abort()
     this.lifetimes.delete(panelId)
   }
 
   subscribe(pluginKey: string, panelId: string, event: PluginEventName): void {
-    this.reveals.heard(panelId)
     if (!pluginEventCapabilityGranted(event, this.deps.grantedCapabilities(pluginKey))) {
       const required = PLUGIN_EVENT_CAPABILITY[event]
       throw new PluginHostCallError(
@@ -182,7 +176,6 @@ export class PluginPanelBridge {
   }
 
   async request(request: PluginPanelRequest): Promise<PluginJsonValue> {
-    this.reveals.heard(request.caller.id)
     const plugin = this.deps.findApprovedPlugin(request.pluginKey)
     if (!plugin?.manifest.main) {
       throw new PluginHostCallError('unavailable', 'this plugin has no worker to answer requests')
@@ -238,6 +231,10 @@ export class PluginPanelBridge {
       return
     }
     this.reveals.reveal(target, payload)
+  }
+
+  dropReveals(ownerKey: string): void {
+    this.reveals.drop(ownerKey)
   }
 
   /** `orca.panels.post`: dropped (and logged) past the plugin's size and rate budget. */

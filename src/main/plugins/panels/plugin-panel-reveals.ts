@@ -3,8 +3,6 @@ import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 
 /** How long a chat link's reveal waits for its panel to open. */
 const PENDING_REVEAL_MS = 15_000
-/** When a newly opened panel that asks its worker nothing gets its reveal anyway. */
-const REVEAL_FALLBACK_MS = 2_000
 
 type RevealChannel = {
   /** The renderer that opened the panel; a reveal goes only to the window whose chat asked. */
@@ -23,16 +21,19 @@ export type PluginPanelRevealTarget = {
   revision: string
 }
 
-/** Chat link reveals (`orca.chatLinks.onReveal`) for a plugin's panels, held until one can hear it. */
+/**
+ * Chat link reveals (`orca.chatLinks.onReveal`) for a plugin's panels, held until the panel's
+ * channel opens. The renderer holds a delivered one until the frame has loaded.
+ */
 export class PluginPanelReveals {
   // By `<owner> <pluginKey> <panel>`: asked for before the panel was open.
-  private readonly pending = new Map<string, { payload: unknown; at: number; revision: string }>()
-  // By panel session: held until the page shows it runs (its first request or subscribe).
-  private readonly owed = new Map<string, unknown>()
+  private readonly pending = new Map<
+    string,
+    { payload: unknown; revision: string; expiry: ReturnType<typeof setTimeout> }
+  >()
 
   constructor(
     private readonly channels: ReadonlyMap<string, RevealChannel>,
-    private readonly now: () => number,
     /** The approved revision of a plugin now, or null when it is gone. */
     private readonly revisionOf: (pluginKey: string) => string | null
   ) {}
@@ -42,8 +43,10 @@ export class PluginPanelReveals {
     if (this.revisionOf(target.pluginKey) !== target.revision) {
       return
     }
+    const key = pendingKey(target.ownerKey, target.pluginKey, target.panelId)
+    this.take(key)
     let delivered = false
-    for (const [sessionId, channel] of this.channels) {
+    for (const channel of this.channels.values()) {
       if (
         channel.surface !== 'panel' ||
         channel.ownerKey !== target.ownerKey ||
@@ -53,23 +56,18 @@ export class PluginPanelReveals {
         continue
       }
       delivered = true
-      // Why replace: its page is not listening yet, and the older owed reveal must not land last.
-      if (this.owed.has(sessionId)) {
-        this.owed.set(sessionId, payload ?? null)
-      } else {
-        channel.deliver({ kind: 'reveal', payload: payload ?? null })
-      }
+      channel.deliver({ kind: 'reveal', payload: payload ?? null })
     }
     if (!delivered) {
-      this.pending.set(pendingKey(target.ownerKey, target.pluginKey, target.panelId), {
+      this.pending.set(key, {
         payload: payload ?? null,
-        at: this.now(),
-        revision: target.revision
+        revision: target.revision,
+        expiry: setTimeout(() => this.pending.delete(key), PENDING_REVEAL_MS)
       })
     }
   }
 
-  /** A panel's channel opened; its page's script has not run yet, so a push now would be lost. */
+  /** A panel's channel opened. */
   opened(
     sessionId: string,
     ownerKey: string | undefined,
@@ -79,34 +77,27 @@ export class PluginPanelReveals {
     if (ownerKey === undefined) {
       return
     }
-    const key = pendingKey(ownerKey, pluginKey, contributionId)
-    const reveal = this.pending.get(key)
-    if (!reveal) {
-      return
-    }
-    this.pending.delete(key)
+    const reveal = this.take(pendingKey(ownerKey, pluginKey, contributionId))
     // Why the revision: a reload into a changed plugin must not get the old worker's entry data.
-    if (
-      this.now() - reveal.at < PENDING_REVEAL_MS &&
-      this.revisionOf(pluginKey) === reveal.revision
-    ) {
-      this.owed.set(sessionId, reveal.payload)
-      setTimeout(() => this.heard(sessionId), REVEAL_FALLBACK_MS)
+    if (reveal && this.revisionOf(pluginKey) === reveal.revision) {
+      this.channels.get(sessionId)?.deliver({ kind: 'reveal', payload: reveal.payload })
     }
   }
 
-  /** The panel's page called the host, so it listens now. */
-  heard(sessionId: string): void {
-    if (!this.owed.has(sessionId)) {
-      return
+  /** The window reloaded or went away: its clicks mean nothing to the document that follows. */
+  drop(ownerKey: string): void {
+    for (const key of this.pending.keys()) {
+      if (key.startsWith(`${ownerKey}\u0000`)) {
+        this.take(key)
+      }
     }
-    const payload = this.owed.get(sessionId)
-    this.owed.delete(sessionId)
-    this.channels.get(sessionId)?.deliver({ kind: 'reveal', payload: payload ?? null })
   }
 
-  closed(sessionId: string): void {
-    this.owed.delete(sessionId)
+  private take(key: string): { payload: unknown; revision: string } | undefined {
+    const reveal = this.pending.get(key)
+    clearTimeout(reveal?.expiry)
+    this.pending.delete(key)
+    return reveal
   }
 }
 

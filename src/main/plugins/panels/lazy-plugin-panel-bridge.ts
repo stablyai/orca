@@ -92,6 +92,10 @@ export class LazyPluginPanelBridge {
     ;(await this.load()).reveal(...args)
   }
 
+  dropReveals(ownerKey: string): void {
+    this.bridge?.dropReveals(ownerKey)
+  }
+
   onWorkerPost(pluginKey: string, post: PluginWorkerPanelPost): void {
     this.bridge?.onWorkerPost(pluginKey, post)
   }
