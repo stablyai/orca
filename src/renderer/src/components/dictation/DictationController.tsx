@@ -312,6 +312,10 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
       if (!isCurrent()) {
         return
       }
+      // A failure before the user's Stop cut the speech short, so a Retry of it lands as a draft.
+      if (isDictationUnderway(sessionRef.current.phase)) {
+        kept.lostAudio()
+      }
       stopCapture()
       await stoppedSessions.cancel(sessionId)
       if (!isCurrent()) {
@@ -402,6 +406,10 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
     },
     onStopped: (sessionId) => stoppedSessions.record(sessionId),
     onError: (sessionId, error) => {
+      // As in startDictation: an error while still recording leaves a Retry that lands as a draft.
+      if (keptRef.current && isDictationUnderway(sessionRef.current.phase)) {
+        keptRef.current.cutOff = true
+      }
       const { run } = dispatch({ type: 'abandon' })
       stopCapture()
       void (async () => {

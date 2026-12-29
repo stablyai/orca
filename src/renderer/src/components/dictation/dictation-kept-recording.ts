@@ -37,7 +37,7 @@ export function createDictationKeptRecording(
   keep: (samples: Float32Array) => void
   /** The host stopped accepting audio at its own cap, so the first ten minutes are all it would hear. */
   reachedHostLimit: () => void
-  /** The mic went away, or a frame never reached the host. */
+  /** The mic went away, a frame never reached the host, or a failure ended capture before Stop. */
   lostAudio: () => void
 } {
   let samples = 0
