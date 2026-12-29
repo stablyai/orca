@@ -183,7 +183,7 @@ describe('conversation reference RPC', () => {
         listAiVaultSessions: async () => ({
           sessions: [session],
           issues: [],
-          scannedAt: new Date().toISOString()
+          scannedAt: '2026-12-29T00:00:00.000Z'
         }),
         parts: {
           host: { getRuntimeId: () => 'fixture-runtime' },
