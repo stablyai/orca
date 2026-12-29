@@ -148,8 +148,8 @@ export function resolveDispatchParties(
   deps: RuntimeAgentOrchestrationDependencies,
   dispatch: Pick<
     DispatchContextRow,
-    'run_id' | 'assignee_orca_session_id' | 'creator_orca_session_id'
-  >,
+    'run_id' | 'assignee_orca_session_id' | 'creator_orca_session_id' | 'status'
+  > & { depth?: number },
   task: CreatedTask,
   owningRun: OwningRun,
   coordinatorHandle: string | null | undefined,
@@ -169,8 +169,16 @@ export function resolveDispatchParties(
         coordinatorHandle,
         owningRun?.legacy === 0 ? owningRun.coordinator_pane_key : null
       )
+  // run-use moves the Run's live direct workers. Nested workers still belong under their creator.
+  const followsNewCoordinator =
+    coordinatorSession !== null &&
+    owningRun &&
+    dispatch.depth === 1 &&
+    (dispatch.status === 'pending' || dispatch.status === 'dispatched') &&
+    task?.created_by_run_generation != null &&
+    task.created_by_run_generation < owningRun.consumer_generation
   const creatorSession =
-    dispatch.creator_orca_session_id && dispatch.creator_orca_session_id !== selfSession
+    !followsNewCoordinator && dispatch.creator_orca_session_id !== selfSession
       ? dispatch.creator_orca_session_id
       : null
   const creator: CrewParty | undefined = creatorSession
