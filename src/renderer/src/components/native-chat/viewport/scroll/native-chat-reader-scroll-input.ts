@@ -82,16 +82,17 @@ function disclosureRoomAtEnd(details: HTMLElement, transcript: HTMLElement): num
 }
 
 function openedHeight(details: HTMLElement): number {
-  // The opening transition still clips the box, so measure the children, a nested closed section as closed.
+  const { top, height } = details.getBoundingClientRect()
   const text = details.ownerDocument.createRange()
-  const { top, bottom } = details.getBoundingClientRect()
-  let end = bottom
-  for (const child of details.childNodes) {
-    text.selectNode(child)
-    const box = child instanceof Element ? child : text
-    end = Math.max(end, box.getBoundingClientRect().bottom)
+  // The opening transition still clips the box, so measure to the last child that draws something.
+  for (let child = details.lastChild; child; child = child.previousSibling) {
+    text.selectNodeContents(child)
+    const box = (child instanceof Element ? child : text).getBoundingClientRect()
+    if (box.height > 0) {
+      return box.bottom - top
+    }
   }
-  return end - top
+  return height
 }
 
 type ReaderScrollCallbacks = {
