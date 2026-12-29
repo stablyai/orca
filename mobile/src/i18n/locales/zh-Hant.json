@@ -7465,7 +7465,9 @@
       "recent": "最近",
       "noPullRequest": "無 PR",
       "limited": "受限",
-      "stopped": "已停止"
+      "stopped": "已停止",
+      "finished": "已結束",
+      "snoozed": "已延後"
     },
     "swipe": {
       "read": "已讀",
@@ -7488,6 +7490,13 @@
       "projects": "專案",
       "all": "全部",
       "backToFilter": "返回篩選"
+    },
+    "threads": {
+      "woke": "延後結束",
+      "wokeFrom": "延後後恢復",
+      "snoozedUntil": "延後至 {{when}}",
+      "caughtUpBody": "已延後的討論串會自動回到這裡。",
+      "done": "已完成"
     }
   },
   "bots": {

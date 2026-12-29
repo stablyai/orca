@@ -1,11 +1,12 @@
-import { CheckCheck, Ellipsis, SquareTerminal, Trash2 } from 'lucide-react-native'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { CheckCheck, Ellipsis, Trash2 } from 'lucide-react-native'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, type HostInstance } from 'react-native'
 import { RefreshControl } from '../../components/list/RefreshControl'
 import {
   agentListRowsIn,
   buildAgentList,
-  DEFAULT_AGENT_LIST_VIEW
+  DEFAULT_AGENT_LIST_VIEW,
+  isThreadPlaceSection
 } from '../../agents/agent-list-model'
 import { loadAgentListView, saveAgentListView } from '../../agents/agent-list-preferences'
 import {
@@ -45,8 +46,9 @@ import {
   toggleDisclosure
 } from '../../worktree/agent-lineage/agent-child-disclosure'
 import type { MobileHomeData } from '../use-mobile-home-data'
+import { ThreadsCaughtUp } from '../../agents/threads/ThreadsCaughtUp'
 import { MobileHomeAgentsBottomBar } from './MobileHomeAgentsBottomBar'
-import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
+import { MobileThreadsEmpty } from './MobileThreadsEmpty'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { useWhileActive } from './use-while-active'
@@ -125,7 +127,14 @@ export function MobileHomeAgentsTab(props: {
   )
   // Bulk actions reach every row the list holds, never only the shown slice.
   const listed = useMemo(() => agentListRowsIn(list.sections), [list.sections])
-  const unreadRows = useMemo(() => listed.filter((row) => row.unread === true), [listed])
+  // Reading a thread that woke ends its mark, though nothing in it is unread.
+  const unreadRows = useMemo(
+    () =>
+      listed.filter(
+        (row) => row.unread === true || (row.unread === false && row.thread?.state === 'woke')
+      ),
+    [listed]
+  )
   // A read coordinator can be visible solely to group its unread workers.
   const clearableRows = useMemo(
     () => (view.unreadOnly ? unreadRows : listed).filter((row) => row.clearable),
@@ -144,6 +153,9 @@ export function MobileHomeAgentsTab(props: {
     doneClearable.length > 0 ? () => props.handlers.onClear(doneClearable) : undefined
 
   const searching = filterQuery.trim() !== ''
+  const filtered = view.unreadOnly || view.projects.length > 0
+  // Nothing is open, but the user put some aside.
+  const asideOnly = list.sections.length > 0 && list.sections.every(isThreadPlaceSection)
   const grouped = isGroupedAgentList(view.groupBy) && !searching
   const latchKey = [
     view.groupBy,
@@ -248,55 +260,23 @@ export function MobileHomeAgentsTab(props: {
       ? !data.worktreeInfo[host.id]?.catalogUnavailable
       : !data.unreachableHosts.has(host.id)
   )
-  const emptyState = (): ReactElement => {
-    const trimmed = filterQuery.trim()
-    if (trimmed) {
-      return (
-        <AgentsEmpty
-          title={t('homeSessions.noMatches', 'No threads match “{{query}}”', { query: trimmed })}
-        />
-      )
-    }
-    if (hosts.length === 0) {
-      return (
-        <AgentsEmpty
-          title={t('homeSessions.emptyTitle', 'No threads yet')}
-          message={t('homeSessions.pairComputer', 'Pair a computer to see its threads here.')}
-        />
-      )
-    }
-    // "No agents running" is only true of a computer that answered.
-    if (!list.anyLive) {
-      return awaitingDesktop ? (
-        <MobileStateView loading title={t('homeSessions.loading', 'Loading threads…')} />
-      ) : (
-        <AgentsEmpty
-          title={t('agents.list.noComputerTitle', 'No computer connected')}
-          message={t(
-            'homeSessions.noComputerBody',
-            'Threads show up here once a computer connects.'
-          )}
-        />
-      )
-    }
-    if (view.unreadOnly || view.projects.length > 0) {
-      return (
-        <AgentsEmpty
-          title={t('homeSessions.filteredTitle', 'No threads match these filters')}
-          action={{
-            label: t('homeWorkspaces.clearFilters', 'Clear filters'),
-            onPress: () => setView({ ...view, unreadOnly: false, projects: [] })
-          }}
-        />
-      )
-    }
-    return (
-      <AgentsEmpty
-        title={t('homeSessions.emptyTitle', 'No threads yet')}
-        message={t('homeSessions.emptyBody', 'Start an agent and its thread shows up here.')}
+  const stillReading = filteredHosts.some(({ id }) =>
+    data.hostStates[id] === 'connected'
+      ? !data.worktreeInfo[id]?.agents && !data.worktreeInfo[id]?.catalogUnavailable
+      : !data.unreachableHosts.has(id)
+  )
+  const emptyState = (
+    <View style={styles.content}>
+      <MobileThreadsEmpty
+        query={filterQuery.trim()}
+        paired={hosts.length > 0}
+        anyLive={list.anyLive}
+        awaiting={awaitingDesktop}
+        filtered={filtered}
+        onClearFilters={() => setView({ ...view, unreadOnly: false, projects: [] })}
       />
-    )
-  }
+    </View>
+  )
 
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.sessions', 'Threads')
@@ -397,7 +377,16 @@ export function MobileHomeAgentsTab(props: {
           actions={sectionActions}
           onClearDone={clearDone}
           tabTitle={tabTitle}
-          empty={data.hostCatalogLoaded ? <View style={styles.content}>{emptyState()}</View> : null}
+          header={
+            data.hostCatalogLoaded && asideOnly ? (
+              !list.anyLive ? (
+                emptyState
+              ) : filtered || stillReading ? null : (
+                <ThreadsCaughtUp />
+              )
+            ) : null
+          }
+          empty={data.hostCatalogLoaded ? emptyState : null}
           contentContainerStyle={listContentStyle}
           refreshControl={refreshControl}
         />
@@ -429,14 +418,6 @@ export function MobileHomeAgentsTab(props: {
 
 // The picker's value for every computer at once; host ids are never empty.
 const ALL_COMPUTERS = ''
-
-function AgentsEmpty(props: {
-  title: string
-  message?: string
-  action?: { label: string; onPress: () => void }
-}) {
-  return <MobileHomeTabEmpty icon={SquareTerminal} {...props} />
-}
 
 const stylesSheet = themedStyleSheet(() => ({
   content: { paddingHorizontal: spacing.lg },

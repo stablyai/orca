@@ -10224,7 +10224,9 @@
       "recent": "最近",
       "noPullRequest": "无 PR",
       "limited": "受限",
-      "stopped": "已停止"
+      "stopped": "已停止",
+      "finished": "已结束",
+      "snoozed": "已暂缓"
     },
     "swipe": {
       "read": "已读",
@@ -10247,6 +10249,13 @@
       "projects": "项目",
       "all": "全部",
       "backToFilter": "返回筛选"
+    },
+    "threads": {
+      "woke": "暂缓结束",
+      "wokeFrom": "暂缓后恢复",
+      "snoozedUntil": "暂缓至 {{when}}",
+      "caughtUpBody": "已暂缓的对话会自动回到这里。",
+      "done": "已完成"
     }
   },
   "sidebar": {

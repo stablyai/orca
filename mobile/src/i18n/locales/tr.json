@@ -10244,7 +10244,9 @@
       "recent": "Son etkinlik",
       "noPullRequest": "Pull request yok",
       "limited": "Sınırlı",
-      "stopped": "Durduruldu"
+      "stopped": "Durduruldu",
+      "finished": "Bitenler",
+      "snoozed": "Ertelenenler"
     },
     "swipe": {
       "read": "Okundu",
@@ -10267,6 +10269,13 @@
       "projects": "Projeler",
       "all": "Tümü",
       "backToFilter": "Filtreye dön"
+    },
+    "threads": {
+      "woke": "Uyandı",
+      "wokeFrom": "Ertelemeden uyandı",
+      "snoozedUntil": "{{when}} saatine kadar ertelendi",
+      "caughtUpBody": "Ertelenen ileti dizileri buraya kendiliğinden döner.",
+      "done": "Tamamlandı"
     }
   },
   "mcpServers": {

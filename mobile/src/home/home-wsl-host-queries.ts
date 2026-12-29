@@ -4,6 +4,7 @@ import {
   MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY
 } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { noteRowSnoozes } from '../agents/threads/thread-snooze-deadlines'
 import type { NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
 import { defineHostQuery } from '../query/host-query'
 import { ReadCrossedReconnectError } from '../query/host-query-errors'
@@ -96,7 +97,7 @@ export const homeWslHostsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, Home
 /** One WSL host's rows as a delta: read only after its notice, never again on focus alone. */
 export const homeWslHostRowsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HomeWslHostRows>({
   family: 'relayHosts.homeWslHostRows',
-  fetch: async (client, target) => {
+  fetch: async (client, target, _input, _previous, { hostId }) => {
     const deletesSeen = acceptedDeletes()
     const rows = await homeWslRowSnapshots.readOne(client, target.exec)
     // The desktop answers this without reading the server; Home shows the server unavailable, not failed.
@@ -107,6 +108,7 @@ export const homeWslHostRowsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, H
     if (rows === null) {
       throw new Error('The WSL host’s rows could not be read.')
     }
+    noteRowSnoozes(hostId, target.exec, rows.worktrees)
     return { ...rows, deletesSeen }
   },
   // Fresh until its notice: one heard while Home was blurred marks it stale, so focus reads only then.

@@ -7540,7 +7540,9 @@
       "recent": "최근",
       "noPullRequest": "PR 없음",
       "limited": "제한됨",
-      "stopped": "중지됨"
+      "stopped": "중지됨",
+      "finished": "끝남",
+      "snoozed": "다시 알림 예정"
     },
     "swipe": {
       "read": "읽음",
@@ -7563,6 +7565,13 @@
       "projects": "프로젝트",
       "all": "전체",
       "backToFilter": "필터로 돌아가기"
+    },
+    "threads": {
+      "woke": "다시 표시됨",
+      "wokeFrom": "다시 알림에서 돌아옴",
+      "snoozedUntil": "{{when}}까지 다시 알림",
+      "caughtUpBody": "다시 알림으로 둔 스레드는 자동으로 여기로 돌아옵니다.",
+      "done": "완료"
     }
   },
   "bots": {

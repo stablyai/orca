@@ -32,7 +32,9 @@ import {
 import { agentWorkersDisclosureKey } from './agent-list-window'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import type { AgentListSection } from './agent-list-model'
-import { agentStatusGroup, type AgentListRow } from './agent-list-rows'
+import { agentRowShownAt, agentStatusGroup, type AgentListRow } from './agent-list-rows'
+import { ThreadPlaceGlyph } from './threads/ThreadPlaceGlyph'
+import { spokenThreadMark, threadMark } from './threads/thread-mark'
 import {
   MobileAgentSimpleRowContent,
   simpleSessionLines,
@@ -147,6 +149,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
     group === 'failed' ? agentStateLabel(row.dotState, t) : needsYou && !preview ? needsYouWord : ''
   const slot = props.simple && props.feedLead === undefined ? agentRowSlot(row) : undefined
   const slotWord = slot ? agentRowSlotWord(slot, t, colors) : null
+  const mark = threadMark(row, slot)
   const spokenState =
     row.dotState === 'monitoring' || slot === 'working'
       ? agentStateLabel(row.dotState, t)
@@ -213,14 +216,20 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             >
-              <AgentSpinner
-                status={
-                  row.stale && props.staleStateEmpty ? null : agentRowGlyph(row, props.simple, slot)
-                }
-                visibilityKey={props.visibilityKey}
-                inStep={props.feedLead !== undefined}
-                largeQuestion
-              />
+              {mark ? (
+                <ThreadPlaceGlyph mark={mark} />
+              ) : (
+                <AgentSpinner
+                  status={
+                    row.stale && props.staleStateEmpty
+                      ? null
+                      : agentRowGlyph(row, props.simple, slot)
+                  }
+                  visibilityKey={props.visibilityKey}
+                  inStep={props.feedLead !== undefined}
+                  largeQuestion
+                />
+              )}
             </View>
             {props.simple ? (
               <MobileAgentSimpleRowContent
@@ -310,15 +319,18 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
         return (
           <AgentAgedPressable
             accessibilityRole="button"
-            at={slot === 'working' ? 0 : row.timeAt}
-            spokenLabel={(age) =>
+            at={
+              slot === 'working' || slot === 'until' ? 0 : slot ? agentRowShownAt(row) : row.timeAt
+            }
+            snoozedUntil={mark === 'snoozed' ? row.thread?.until : undefined}
+            spokenLabel={(age, until) =>
               [
                 row.forked ? mobileForkAccessibleName(title, t) : title,
                 unread ? t('agents.list.unread', 'Unread') : null,
                 slot && row.depth === 0 && row.entry.pullRequest
                   ? spokenPullRequest(row.entry.pullRequest, t)
                   : null,
-                spokenState || null,
+                (mark ? spokenThreadMark(mark, until, t) : spokenState) || null,
                 preview || null,
                 place,
                 age,

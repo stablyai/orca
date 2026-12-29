@@ -62,7 +62,7 @@ export function otherWorkspaceRows(
     let waiting: Candidate['waiting'] = null
     for (const agent of row.agents ?? []) {
       const state = agentDotState(agent, now)
-      if (agentStatusGroup(state) !== 'needs-you') {
+      if (agentStatusGroup(state) !== 'needs-you' || agent.thread?.state === 'snoozed') {
         continue
       }
       needsYou += 1

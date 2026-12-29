@@ -7541,7 +7541,9 @@
       "recent": "Zuletzt aktiv",
       "noPullRequest": "Kein Pull Request",
       "limited": "Begrenzt",
-      "stopped": "Gestoppt"
+      "stopped": "Gestoppt",
+      "finished": "Fertig",
+      "snoozed": "Zurückgestellt"
     },
     "swipe": {
       "read": "Gelesen",
@@ -7564,6 +7566,13 @@
       "projects": "Projekte",
       "all": "Alle",
       "backToFilter": "Zurück zum Filter"
+    },
+    "threads": {
+      "woke": "Aufgeweckt",
+      "wokeFrom": "Aus Zurückstellung aufgeweckt",
+      "snoozedUntil": "Zurückgestellt bis {{when}}",
+      "caughtUpBody": "Zurückgestellte Threads kommen von selbst hierher zurück.",
+      "done": "Erledigt"
     }
   },
   "bots": {

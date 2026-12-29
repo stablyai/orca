@@ -7714,7 +7714,9 @@
       "recent": "Récents",
       "noPullRequest": "Sans pull request",
       "limited": "Limité",
-      "stopped": "Arrêté"
+      "stopped": "Arrêté",
+      "finished": "Finis",
+      "snoozed": "Reportés"
     },
     "swipe": {
       "read": "Lu",
@@ -7737,6 +7739,13 @@
       "projects": "Projets",
       "all": "Tous",
       "backToFilter": "Retour au filtre"
+    },
+    "threads": {
+      "woke": "Réactivé",
+      "wokeFrom": "Réactivé après report",
+      "snoozedUntil": "Reporté jusqu’à {{when}}",
+      "caughtUpBody": "Les discussions reportées reviennent ici d’elles-mêmes.",
+      "done": "Terminé"
     }
   },
   "bots": {

@@ -67,7 +67,7 @@ export function useAgentListRowActions(
     () => ({
       onOpen: (row) => {
         // Like desktop opening a pane; a refusal here isn't worth interrupting the open.
-        if (row.unread) {
+        if (row.unread || row.thread?.state === 'woke') {
           void applyActivity([row], { unread: false })
         }
         open(row, true)

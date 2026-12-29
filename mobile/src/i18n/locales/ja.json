@@ -7534,7 +7534,9 @@
       "recent": "最近",
       "noPullRequest": "PR なし",
       "limited": "制限中",
-      "stopped": "停止"
+      "stopped": "停止",
+      "finished": "終了",
+      "snoozed": "スヌーズ中"
     },
     "swipe": {
       "read": "既読",
@@ -7557,6 +7559,13 @@
       "projects": "プロジェクト",
       "all": "すべて",
       "backToFilter": "フィルターに戻る"
+    },
+    "threads": {
+      "woke": "再開",
+      "wokeFrom": "スヌーズから再開",
+      "snoozedUntil": "{{when}} までスヌーズ",
+      "caughtUpBody": "スヌーズしたスレッドは自動でここに戻ります。",
+      "done": "完了"
     }
   },
   "bots": {

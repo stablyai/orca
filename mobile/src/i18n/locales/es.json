@@ -7699,7 +7699,7 @@
       "needsYou": "Requieren tu atención",
       "failed": "Fallido",
       "working": "Trabajando",
-      "done": "Terminados",
+      "done": "Completados",
       "offline": "Sin conexión",
       "offlineSeenAgo": "Sin conexión · visto hace {{ago}}",
       "offlineSeenJustNow": "Sin conexión · visto ahora mismo",
@@ -7714,7 +7714,9 @@
       "recent": "Recientes",
       "noPullRequest": "Sin pull request",
       "limited": "Limitado",
-      "stopped": "Detenido"
+      "stopped": "Detenido",
+      "finished": "Terminados",
+      "snoozed": "Pospuestos"
     },
     "swipe": {
       "read": "Leído",
@@ -7737,6 +7739,13 @@
       "projects": "Proyectos",
       "all": "Todos",
       "backToFilter": "Volver al filtro"
+    },
+    "threads": {
+      "woke": "Reactivado",
+      "wokeFrom": "Reactivado tras posponerlo",
+      "snoozedUntil": "Pospuesto hasta {{when}}",
+      "caughtUpBody": "Los hilos pospuestos vuelven aquí solos.",
+      "done": "Hecho"
     }
   },
   "bots": {

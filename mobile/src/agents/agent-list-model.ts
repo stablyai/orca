@@ -2,6 +2,7 @@ import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentat
 import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
 import { splitWorktreeId } from '../../../src/shared/worktree/id'
+import type { ThreadPlace } from './threads/row-thread'
 import { agentListEntryMatches } from './agent-list-row-text'
 import {
   agentRowPlaceAt,
@@ -13,6 +14,7 @@ import {
   everyRow,
   hostAgents,
   listedAgentVerdict,
+  byThreadPlace,
   rowNeedsYou,
   type AgentListInput,
   type AgentListRow,
@@ -64,6 +66,8 @@ export type AgentListSectionKind =
   | 'agent'
   | 'desktop'
   | 'search'
+  | 'snoozed'
+  | 'thread-done'
 
 export type AgentListSection = Readonly<{
   key: string
@@ -166,6 +170,13 @@ function filterWorkers(row: AgentListRow, shown: (worker: AgentListRow) => boole
   return { ...row, workers }
 }
 
+/** With workers off, desktop hides a finished worker and lists a live one on its own; without its verdict,
+ *  only a worker that needs the user shows. */
+function listsAlone(row: AgentListRow): boolean {
+  const verdict = listedAgentVerdict(row.entry.agent)
+  return verdict ? !verdict.foldedChild : row.depth === 0 || rowNeedsYou(row)
+}
+
 /** Every project the listed computers' agents are in, by name. */
 export function agentListProjects(
   input: AgentListInput,
@@ -184,6 +195,41 @@ export function agentListProjects(
   }
   return [...projects.values()].sort(
     (a, b) => a.name.localeCompare(b.name) || compareText(a.key, b.key)
+  )
+}
+
+/** Snoozed and Done close every view: what the user put aside, whatever the list is grouped by. */
+export const isThreadPlaceSection = ({ kind }: Pick<AgentListSection, 'kind'>): boolean =>
+  kind === 'snoozed' || kind === 'thread-done'
+
+const withPlace = (host: HostAgents, place: ThreadPlace): AgentListRow[] =>
+  host.roots.filter((row) => row.place === place)
+
+/** Snoozed, then Done, for those that hold a thread. */
+function asideSections(
+  hosts: readonly HostAgents[],
+  view: AgentListView,
+  shown: (row: AgentListRow) => boolean,
+  nameDesktop: boolean
+): AgentListSection[] {
+  const section = (kind: 'snoozed' | 'thread-done', place: ThreadPlace): AgentListSection => ({
+    key: kind,
+    kind,
+    rows: hosts
+      .flatMap((host) => withPlace(host, place))
+      .flatMap((root) =>
+        !view.showWorkers
+          ? everyRow([root]).filter(listsAlone).map(asTopLevel).filter(shown)
+          : shown(root)
+            ? [filterWorkers(root, shown)]
+            : root.workers.filter(shown).map(asTopLevel)
+      )
+      .sort(byThreadPlace),
+    footer: 'workspace',
+    nameDesktop
+  })
+  return [section('snoozed', 'snoozed'), section('thread-done', 'done')].filter(
+    ({ rows }) => rows.length > 0
   )
 }
 
@@ -209,16 +255,19 @@ export function buildAgentList(
   const query = toComposedSearchQuery(foldSearchText(options.query.trim()))
 
   // Unread is the desktop's verdict, or a relayed host's own. Rows with neither stay: hiding them
-  // would claim they were read. A coordinator stays for its unread worker.
-  const isUnread = (row: AgentListRow) => row.unread === true
+  // would claim they were read.
+  // A coordinator stays for its unread worker.
+  const isUnread = (row: AgentListRow) => row.unread === true || row.thread?.state === 'woke'
   const shown = (row: AgentListRow) =>
     inProject(row) &&
     (!view.unreadOnly ||
       isUnread(row) ||
-      (row.unread === undefined && !listedAgentVerdict(row.entry.agent)) ||
+      (row.unread === undefined && row.entry.agent.activity === undefined) ||
       row.workers.some(isUnread))
   // `flat`: each agent under its own status, as desktop's Status grouping lists them.
-  const topLevel = (host: HostAgents, flat = false): AgentListRow[] => {
+  const topLevel = (listed: HostAgents, flat = false): AgentListRow[] => {
+    // Search finds a thread wherever it was put; the other views list those aside at the end.
+    const host = query.lower ? listed : { ...listed, roots: withPlace(listed, 'open') }
     if (query.lower) {
       // A match is shown on its own; its coordinator may not match.
       return everyRow(host.roots)
@@ -227,15 +276,7 @@ export function buildAgentList(
         .filter(shown)
     }
     if (!view.showWorkers) {
-      // Desktop hides a finished worker and lists a live one on its own; without its verdict, only
-      // a worker that needs the user shows.
-      return everyRow(host.roots)
-        .filter((row) => {
-          const verdict = listedAgentVerdict(row.entry.agent)
-          return verdict ? !verdict.foldedChild : row.depth === 0 || rowNeedsYou(row)
-        })
-        .map(asTopLevel)
-        .filter(shown)
+      return everyRow(host.roots).filter(listsAlone).map(asTopLevel).filter(shown)
     }
     // Unread only names each unread worker, since None's rows don't say why a read coordinator is there.
     if (flat || (view.groupBy === 'none' && view.unreadOnly)) {
@@ -270,7 +311,9 @@ export function buildAgentList(
     ...draft,
     kind,
     rows: [...draft.rows].sort(
-      kind === 'search' || view.groupBy === 'status' ? byStatusThenRecent : byNeedThenPlace
+      kind === 'search' || view.groupBy === 'status'
+        ? byStatusThenRecent
+        : (a, b) => byNeedThenPlace(a, b, view.groupBy === 'none')
     ),
     footer,
     nameDesktop: names
@@ -288,6 +331,12 @@ export function buildAgentList(
       nameDesktop
     }
   }
+
+  const list = (sections: AgentListSection[]) => ({
+    sections: [...sections, ...asideSections(hosts, view, shown, nameDesktop)],
+    anyLive,
+    nameDesktop
+  })
 
   if (view.groupBy === 'desktop') {
     const sections = hosts.flatMap((host): AgentListSection[] => {
@@ -308,7 +357,7 @@ export function buildAgentList(
         }
       ]
     })
-    return { sections, anyLive, nameDesktop }
+    return list(sections)
   }
 
   // Last-seen rows claim no status, so they stay under their desktop.
@@ -340,7 +389,7 @@ export function buildAgentList(
         nameDesktop
       )
     ).filter((entry) => entry.rows.length > 0)
-    return { sections: [...sections, ...lastSeenSections()], anyLive, nameDesktop }
+    return list([...sections, ...lastSeenSections()])
   }
 
   if (view.groupBy === 'none') {
@@ -351,7 +400,7 @@ export function buildAgentList(
       section({ key: 'needs-you', rows: needsYou }, 'needs-you', 'workspace', nameDesktop),
       section({ key: 'recent', rows: recent }, 'recent', 'workspace', nameDesktop)
     ].filter((entry) => entry.rows.length > 0)
-    return { sections: [...sections, ...lastSeenSections()], anyLive, nameDesktop }
+    return list([...sections, ...lastSeenSections()])
   }
 
   const rows = hosts.flatMap((host) => topLevel(host))
@@ -364,7 +413,7 @@ export function buildAgentList(
         nameDesktop
       )
     ).filter((entry) => entry.rows.length > 0)
-    return { sections, anyLive, nameDesktop }
+    return list(sections)
   }
   const drafts =
     view.groupBy === 'workspace'
@@ -389,7 +438,7 @@ export function buildAgentList(
       ? section(draft, kind, 'workspace', nameDesktop)
       : section(draft, kind, kind === 'workspace' ? 'agent' : 'workspace', false)
   )
-  return { sections, anyLive, nameDesktop }
+  return list(sections)
 }
 
 /** Every row the list holds, folded and unshown ones included, once each: what "Mark all read" and "Clear finished" act on. */

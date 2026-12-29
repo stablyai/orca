@@ -233,4 +233,6 @@ it('hands the list 50 rows, 25 more per tap, and redraws no row on clock ticks',
   expect(vi.getTimerCount()).toBe(1)
   act(() => renderer?.update(tab(homeData(LARGE_LIST_NOW + 60_000), false)))
   expect(vi.getTimerCount()).toBe(0)
+  // Leaving Home redraws no row either.
+  expect(vi.mocked(agentListPreview).mock.calls.length - rowRenders).toBe(0)
 })
