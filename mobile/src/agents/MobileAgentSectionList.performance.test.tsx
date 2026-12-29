@@ -83,17 +83,21 @@ vi.mock('react-native', async () => {
 })
 
 vi.mock('lucide-react-native', () => ({
+  AlarmClock: 'AlarmClock',
+  AlarmClockOff: 'AlarmClockOff',
   Bell: 'Bell',
   Check: 'Check',
   CheckCheck: 'CheckCheck',
   ChevronDown: 'ChevronDown',
   ChevronRight: 'ChevronRight',
   ChevronsUpDown: 'ChevronsUpDown',
+  Clock: 'Clock',
   Ellipsis: 'Ellipsis',
   Eye: 'Eye',
   EyeOff: 'EyeOff',
   SquareTerminal: 'SquareTerminal',
   Trash2: 'Trash2',
+  Undo2: 'Undo2',
   WifiOff: 'WifiOff',
   X: 'X'
 }))
@@ -154,7 +158,13 @@ const handlers: AgentListRowHandlers = {
   onOpen: () => {},
   onLongPress: () => {},
   onSetRead: () => {},
-  onClear: () => {}
+  onClear: () => {},
+  thread: {
+    onDone: () => {},
+    onReopen: () => {},
+    onWake: () => {},
+    onDelete: () => {}
+  }
 }
 
 function homeData(now: number): MobileHomeData {

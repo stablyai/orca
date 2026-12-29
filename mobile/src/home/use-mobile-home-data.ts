@@ -13,6 +13,7 @@ import {
   type AgentListInput
 } from '../agents/agent-list-rows'
 import { useThreadClock } from '../agents/threads/use-thread-clock'
+import { useThreadWrites } from '../agents/threads/use-thread-writes'
 import { useAgentActivityWrites } from '../agents/use-agent-activity-writes'
 import { activityBotItemsQuery } from '../activity/activity-bot-items-query'
 import { useActivityBotCount } from '../activity/use-activity-bot-items'
@@ -222,22 +223,25 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   const {
     refreshAgents,
     refreshFeed: refreshHosts,
-    refetchWrittenAgents
+    refetchWrittenAgents,
+    refetchThreads
   } = useHomeAgentRefetch(allClientsRef)
   const refreshFeed = useCallback(async () => {
     await Promise.all([refreshHosts(), phoneComputers.refresh()])
   }, [refreshHosts])
   const agentActivity = useAgentActivityWrites(allClients, refetchWrittenAgents)
   const { pendingActivity } = agentActivity
+  const { pendingThreads, change: changeThread } = useThreadWrites(allClients, refetchThreads)
   const agentList = useMemo<AgentListInput>(
     () => ({
       hosts: sortedHosts,
       hostStates,
       worktreeInfo,
       now,
-      pendingActivity
+      pendingActivity,
+      pendingThreads
     }),
-    [sortedHosts, hostStates, worktreeInfo, now, pendingActivity]
+    [sortedHosts, hostStates, worktreeInfo, now, pendingActivity, pendingThreads]
   )
   const agentsNeedingYou = useMemo(() => selectAgentsNeedingYou(agentList), [agentList])
   const needsYouByHost = useMemo(
@@ -302,6 +306,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     botAsks,
     accountsByHost,
     applyAgentActivity: agentActivity.apply,
+    changeThread,
     activeAgents,
     activePending,
     activeKnown,

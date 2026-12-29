@@ -30,14 +30,26 @@ export type RowThread = Readonly<{
   closed?: ClosedThread
 }>
 
+/** What a change will make of a thread, shown until its computer's next list carries it. */
+export type PendingThread = Pick<RowThread, 'state' | 'until' | 'doneAt'> | 'deleted'
+
 export type ClosedThreadRow = Readonly<{ thread: ClosedThread; entry: HomeAgentEntry }>
 
 /** A snooze whose time came reads as over even before the computer says so. */
 export function rowThread(
   thread: ThreadState | ClosedThread,
   deadline: number | undefined,
-  now: number
+  now: number,
+  pending?: Exclude<PendingThread, 'deleted'>
 ): RowThread {
+  if (pending) {
+    const { until: _until, doneAt: _doneAt, ...rest } = rowThread(thread, deadline, now)
+    const { state, until = Infinity } = pending
+    // Undo can bring back a snooze that has ended since.
+    return state === 'snoozed' && until <= now
+      ? { ...rest, state: 'woke' }
+      : { ...rest, ...pending }
+  }
   const over = thread.state === 'snoozed' && deadline !== undefined && deadline <= now
   return {
     id: thread.id,

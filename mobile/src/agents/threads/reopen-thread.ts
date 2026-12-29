@@ -38,6 +38,18 @@ const reopening = new Map<
   { of: ThreadAddress; result: Promise<ReopenedThread>; until: number }
 >()
 
+/** Its tab is about to close again, so what was reopened before is gone. Returns how to take that back. */
+export function forgetReopenedThread({ hostId, executionHost, id }: ThreadAddress): () => void {
+  const key = threadRowKey(hostId, executionHost, id)
+  const held = reopening.get(key)
+  reopening.delete(key)
+  return () => {
+    if (held && !reopening.has(key)) {
+      reopening.set(key, held)
+    }
+  }
+}
+
 export type ReopenedThread =
   | { kind: 'opened'; worktreeId: string; paneKey: string | undefined }
   | { kind: 'failed'; message: string }

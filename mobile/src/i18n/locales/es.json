@@ -7748,7 +7748,22 @@
       "done": "Hecho",
       "sessionMissing": "Esta conversación ya no está en el historial de agentes.",
       "reopenFailed": "No se pudo reabrir el hilo.",
-      "reopening": "Reabriendo…"
+      "reopening": "Reabriendo…",
+      "markNotDone": "Marcar como no hecho",
+      "markDone": "Marcar como hecho",
+      "changed": "El hilo ha cambiado. Inténtalo de nuevo.",
+      "deleteTitle": "¿Eliminar el hilo «{{title}}»?",
+      "delete": "Eliminar hilo",
+      "markedDone": "Marcado como hecho",
+      "wakeNow": "Reactivar ahora",
+      "running": "En ejecución",
+      "stillRunning": "Sigue en ejecución. Inténtalo de nuevo cuando termine.",
+      "closeFailed": "No se pudo cerrar la pestaña del hilo.",
+      "failed": "No se pudo actualizar el hilo.",
+      "undo": "Deshacer",
+      "back": "De vuelta en tu lista",
+      "deleteClosed": "Se quitará el hilo de tu lista. Se conservarán las sesiones guardadas y los archivos del espacio de trabajo.",
+      "deleteOpen": "Se cerrará su pestaña, se detendrá cualquier agente en ejecución y se quitará el hilo de tu lista. Se conservarán las sesiones guardadas y los archivos del espacio de trabajo."
     }
   },
   "bots": {

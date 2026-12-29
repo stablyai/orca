@@ -10274,7 +10274,22 @@
       "done": "Done",
       "sessionMissing": "This conversation is no longer in Agent history.",
       "reopenFailed": "Couldn’t reopen the thread.",
-      "reopening": "Reopening…"
+      "reopening": "Reopening…",
+      "markNotDone": "Mark as not done",
+      "wakeNow": "Wake now",
+      "markDone": "Mark as done",
+      "running": "Running",
+      "stillRunning": "It’s still running. Try again when it stops.",
+      "changed": "The thread changed. Try again.",
+      "closeFailed": "Couldn’t close the thread’s tab.",
+      "failed": "Couldn’t update the thread.",
+      "undo": "Undo",
+      "back": "Back in your list",
+      "markedDone": "Marked as done",
+      "deleteTitle": "Delete thread “{{title}}”?",
+      "deleteClosed": "This removes the thread from your list. Saved sessions and workspace files are kept.",
+      "deleteOpen": "This closes its tab, stops any running agent, and removes the thread from your list. Saved sessions and workspace files are kept.",
+      "delete": "Delete thread"
     }
   },
   "sidebar": {

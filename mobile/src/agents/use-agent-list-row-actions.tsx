@@ -1,4 +1,4 @@
-import { ArrowUpRight, Copy, Eye, EyeOff, Folder, X } from 'lucide-react-native'
+import { ArrowUpRight, Copy, Eye, EyeOff, Folder, Trash2, X } from 'lucide-react-native'
 import { useCallback, useMemo, useState } from 'react'
 import { Alert } from 'react-native'
 import { ActionSheetModal, type ActionSheetAction } from '../components/sheets/ActionSheetModal'
@@ -8,7 +8,11 @@ import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import type { HostProfile } from '../host-catalog/host-profile'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { threadMenuActions } from './threads/thread-row-actions'
+import { rowThreadSubject } from './threads/thread-subject'
 import { useReopenThread } from './threads/use-reopen-thread'
+import { useThreadActions } from './threads/use-thread-actions'
+import type { useThreadWrites } from './threads/use-thread-writes'
 import type { AgentActivityChange, AgentListRow } from './agent-list-rows'
 import type { AgentListRowHandlers } from './MobileAgentListRows'
 import type { AgentActivityFailure } from './use-agent-activity-writes'
@@ -25,13 +29,15 @@ export function useAgentListRowActions(
   applyActivity: (
     rows: readonly AgentListRow[],
     change: AgentActivityChange
-  ) => Promise<AgentActivityFailure[]>
+  ) => Promise<AgentActivityFailure[]>,
+  changeThread: ReturnType<typeof useThreadWrites>['change']
 ) {
   const t = useMobileTranslation()
   const openMobileSession = useOpenMobileSession()
   const clipboard = useClipboardWriter()
-  const { message, showToast } = useTransientToast()
-  const [target, setTarget] = useState<AgentListRow | null>(null)
+  const { message, action, showToast, showActionToast } = useTransientToast()
+  const threads = useThreadActions(clients, changeThread, showActionToast)
+  const [held, setHeld] = useState<{ row: AgentListRow; asThread: boolean } | null>(null)
 
   const open = useCallback(
     (row: AgentListRow, withPane: boolean) =>
@@ -82,7 +88,7 @@ export function useAgentListRowActions(
         }
         open(row, true)
       },
-      onLongPress: setTarget,
+      onLongPress: (row, asThread = false) => setHeld({ row, asThread }),
       // Only rows the desktop gave a verdict for; the phone never invents read state.
       onSetRead: (rows, read) =>
         change(
@@ -93,47 +99,52 @@ export function useAgentListRowActions(
         change(
           rows.filter((row) => row.clearable),
           { cleared: true }
-        )
+        ),
+      thread: threads.handlers
     }),
-    [applyActivity, change, open, reopen]
+    [applyActivity, change, open, reopen, threads.handlers]
   )
 
+  const target = held?.row
   const title = target?.title
   const offlineHint = target?.offline
     ? t('agents.actions.offlineHint', 'Its desktop is offline.')
     : undefined
-  const actions = (row: AgentListRow): ActionSheetAction[] => [
-    {
-      id: 'open',
-      label: t('agents.actions.open', 'Open'),
-      icon: ArrowUpRight,
-      disabled: row.offline,
-      hint: offlineHint,
-      closeBeforePress: true,
-      onPress: () => handlers.onOpen(row)
-    },
-    {
-      id: 'workspace',
-      label: t('agents.actions.goToWorkspace', 'Go to workspace'),
-      icon: Folder,
-      disabled: row.offline,
-      hint: offlineHint,
-      closeBeforePress: true,
-      onPress: () => open(row, false)
-    },
-    ...(row.unread === undefined
-      ? []
-      : [
-          {
-            id: 'read',
-            label: row.unread
-              ? t('agents.actions.markRead', 'Mark as read')
-              : t('agents.actions.markUnread', 'Mark as unread'),
-            icon: row.unread ? Eye : EyeOff,
-            onPress: () => handlers.onSetRead([row], row.unread === true)
-          }
-        ]),
-    {
+  const actions = (row: AgentListRow): ActionSheetAction[] => {
+    const openRows: ActionSheetAction[] = [
+      {
+        id: 'open',
+        label: t('agents.actions.open', 'Open'),
+        icon: ArrowUpRight,
+        disabled: row.offline,
+        hint: offlineHint,
+        closeBeforePress: true,
+        onPress: () => handlers.onOpen(row)
+      },
+      {
+        id: 'workspace',
+        label: t('agents.actions.goToWorkspace', 'Go to workspace'),
+        icon: Folder,
+        disabled: row.offline,
+        hint: offlineHint,
+        closeBeforePress: true,
+        onPress: () => open(row, false)
+      }
+    ]
+    const read: ActionSheetAction[] =
+      row.unread === undefined
+        ? []
+        : [
+            {
+              id: 'read',
+              label: row.unread
+                ? t('agents.actions.markRead', 'Mark as read')
+                : t('agents.actions.markUnread', 'Mark as unread'),
+              icon: row.unread ? Eye : EyeOff,
+              onPress: () => handlers.onSetRead([row], row.unread === true)
+            }
+          ]
+    const copy: ActionSheetAction = {
       id: 'copy-title',
       label: t('agents.actions.copyTitle', 'Copy title'),
       icon: Copy,
@@ -144,26 +155,61 @@ export function useAgentListRowActions(
           () => Alert.alert(t('agents.actions.copyFailed', 'Couldn’t copy the title'))
         )
       }
-    },
-    ...(row.clearable
-      ? [
+    }
+    const subject = held?.asThread ? rowThreadSubject(row) : null
+    if (subject) {
+      const inGroup = (group: string, rows: ActionSheetAction[]) =>
+        rows.map((action) => ({ ...action, group }))
+      return [
+        ...inGroup('thread', [
+          ...(row.place === 'open' ? read : []),
+          ...threadMenuActions(subject, handlers.thread, t, row.offline)
+        ]),
+        ...inGroup('open', [...openRows, copy]),
+        ...inGroup('delete', [
           {
-            id: 'clear',
-            label: t('agents.actions.clear', 'Clear from list'),
-            icon: X,
-            onPress: () => handlers.onClear([row])
+            id: 'delete',
+            label: t('agents.threads.delete', 'Delete thread'),
+            icon: Trash2,
+            destructive: true,
+            disabled: row.offline,
+            hint: offlineHint,
+            closeBeforePress: true,
+            onPress: () => handlers.thread.onDelete(subject)
           }
-        ]
-      : [])
-  ]
+        ])
+      ]
+    }
+    return [
+      ...openRows,
+      ...read,
+      copy,
+      ...(row.clearable
+        ? [
+            {
+              id: 'clear',
+              label: t('agents.actions.clear', 'Clear from list'),
+              icon: X,
+              onPress: () => handlers.onClear([row])
+            }
+          ]
+        : [])
+    ]
+  }
+  const named =
+    held?.asThread && target?.thread
+      ? { title: target.entry.workspaceName, message: title }
+      : { title, message: target?.entry.workspaceName }
   const sheet = (
-    <ActionSheetModal
-      visible={target !== null}
-      title={title}
-      message={target?.entry.workspaceName}
-      actions={target ? actions(target) : []}
-      onClose={() => setTarget(null)}
-    />
+    <>
+      <ActionSheetModal
+        visible={held !== null}
+        {...named}
+        actions={target ? actions(target) : []}
+        onClose={() => setHeld(null)}
+      />
+      {threads.sheets}
+    </>
   )
-  return { handlers, sheet, message }
+  return { handlers, sheet, message, action }
 }

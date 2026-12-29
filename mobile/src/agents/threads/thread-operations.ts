@@ -22,6 +22,19 @@ const closedThread: z.ZodType<ClosedThread> = z.object({
   pullRequest: z.object({ number: z.number(), state: z.string() }).optional()
 })
 
+export const threadChangeWrite = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'threads.mobile-change',
+    method: 'threads.change',
+    acceptance: 'require-result-or-throw',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'thread-change',
+      z.object({ change: z.string(), closed: z.literal(true).optional() })
+    )
+  })
+)
+
 export const closedThreadsRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'threads.closed-list',

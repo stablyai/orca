@@ -180,7 +180,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
         }
   const longPress = () => {
     triggerMediumImpact()
-    props.handlers.onLongPress(row)
+    props.handlers.onLongPress(row, slot !== undefined)
   }
   const open = () => {
     if (row.offline) {
@@ -200,8 +200,13 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
     ? simpleSessionLines(row, props.footer, computer, props.feedLead)
     : null
   const lone = !!lines && props.workersOpen === undefined && !lines.detail && !lines.place
+  const swipe = agentRowSwipeActions(row, props.handlers, colors, t)
   return (
-    <SwipeRowActions {...agentRowSwipeActions(row, props.handlers, colors, t)}>
+    // On Threads a thread is marked done, not cleared.
+    <SwipeRowActions
+      leading={swipe.leading}
+      trailing={slot && row.thread ? undefined : swipe.trailing}
+    >
       {(guardPress) => {
         const rowContent = (
           <>

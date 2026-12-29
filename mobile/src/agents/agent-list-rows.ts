@@ -21,6 +21,7 @@ import {
   rowThread,
   threadPlace,
   type ClosedThreadRow,
+  type PendingThread,
   type RowThread,
   type ThreadPlace
 } from './threads/row-thread'
@@ -85,6 +86,8 @@ export type AgentListInput = Readonly<{
   closedThreads?: Readonly<Record<string, readonly ClosedThreadRow[]>>
   /** Writes sent but not yet read back, by row key. */
   pendingActivity?: Readonly<Record<string, { change: AgentActivityChange; through: number }>>
+  /** Changes to threads sent but not yet read back, by thread key. */
+  pendingThreads?: Readonly<Record<string, PendingThread>>
 }>
 
 /** A read or clear the phone asked its desktop for. */
@@ -106,7 +109,8 @@ export function threadRowKey(hostId: string, server: string | undefined, id: str
 export type HostAgents = {
   hostId: string
   roots: AgentListRow[]
-  /** Threads its Agents list leaves out, as their tab is gone: only the Threads list shows them. */
+  /** Threads its Agents list leaves out, as one cleared from Activity or whose tab is gone: only the
+   *  Threads list shows them. */
   threadsOnly: AgentListRow[]
   live: boolean
   offline: boolean
@@ -143,11 +147,24 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
     return 'cleared' in write.change && !verdict.clearable ? undefined : write.change
   }
   // Only what the desktop lists, less what the phone just cleared; a cleared agent's workers stay, as roots.
+  const pendingThread = (server: string | undefined, id: string) =>
+    input.pendingThreads?.[threadRowKey(hostId, server, id)]
+  const entries: HomeAgentEntry[] = []
+  const unlisted: HomeAgentEntry[] = []
   const known = liveAgents ?? info?.lastSeenAgents ?? info?.agents
-  const entries = (known ?? []).filter((entry) => {
-    const change = pending(rowKey(entry.executionHost?.id, entry.agent.paneKey), entry)
-    return entry.agent.activity?.listed !== false && !(change && 'cleared' in change)
-  })
+  for (const entry of known ?? []) {
+    const server = entry.executionHost?.id
+    const { thread } = entry.agent
+    if (thread && pendingThread(server, thread.id) === 'deleted') {
+      continue
+    }
+    const change = pending(rowKey(server, entry.agent.paneKey), entry)
+    if (entry.agent.activity?.listed !== false && !(change && 'cleared' in change)) {
+      entries.push(entry)
+    } else if (thread) {
+      unlisted.push(entry)
+    }
+  }
   const entryByKey = new Map(
     entries.map((entry) => [rowKey(entry.executionHost?.id, entry.agent.paneKey), entry])
   )
@@ -157,18 +174,30 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
     server: ExecutionHostId | undefined,
     coordinator?: ThreadPlace
   ): AgentListRow | null => {
-    const key = rowKey(server, node.row.paneKey)
-    const entry = entryByKey.get(key)
-    if (!entry) {
-      return null
-    }
+    const entry = entryByKey.get(rowKey(server, node.row.paneKey))
+    return entry ? entryRow(entry, node.children, depth, coordinator) : null
+  }
+  const entryRow = (
+    entry: HomeAgentEntry,
+    children: readonly AgentRowNode[],
+    depth: number,
+    coordinator?: ThreadPlace
+  ): AgentListRow => {
     const { agent } = entry
+    const server = entry.executionHost?.id
+    const key = rowKey(server, agent.paneKey)
     const verdict = listedAgentVerdict(agent)
     const liveVerdict = live ? verdict : undefined
     const change = pending(key, entry)
+    const changing = agent.thread && pendingThread(server, agent.thread.id)
     const thread =
       agent.thread &&
-      rowThread(agent.thread, threadSnoozeDeadline(hostId, server, agent.thread), input.now)
+      rowThread(
+        agent.thread,
+        threadSnoozeDeadline(hostId, server, agent.thread),
+        input.now,
+        changing === 'deleted' ? undefined : changing
+      )
     const place = coordinator ?? threadPlace(thread)
     // A reopened thread keeps the name it had until something is said, or it is renamed.
     const kept =
@@ -188,13 +217,14 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
       unread: liveVerdict
         ? change && 'unread' in change
           ? change.unread
-          : liveVerdict.unread
+          : // Done and Snooze read a thread too.
+            liveVerdict.unread && (!changing || place === 'open')
         : undefined,
       ...(thread ? { thread } : {}),
       place,
       clearable: liveVerdict?.clearable === true && !agentListStatusNeedsYou(liveVerdict.status),
       depth,
-      workers: node.children.flatMap((child) => descendants(child, depth + 1, server, place))
+      workers: children.flatMap((child) => descendants(child, depth + 1, server, place))
     }
   }
   const descendants = (
@@ -227,11 +257,16 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
       .map((node) => toRow(node, 0, server))
       .filter((row): row is AgentListRow => row !== null)
   })
+  // A cleared finish was read, so it gets the quiet dot.
+  const clearedRow = (entry: HomeAgentEntry): AgentListRow => {
+    const row = entryRow(entry, [], 0)
+    return row.dotState === 'done' ? { ...row, dotState: 'idle' } : row
+  }
   const closed = known ? closedThreadRows(input, hostId, live, connected) : []
   return {
     hostId,
     roots,
-    threadsOnly: withoutOpen(closed, entries),
+    threadsOnly: [...unlisted.map(clearedRow), ...withoutOpen(closed, [...entries, ...unlisted])],
     live,
     offline: !connected,
     seenAt: info?.countsProvenAt
@@ -242,6 +277,7 @@ type ClosedRows = {
   rows: readonly AgentListRow[]
   live: boolean
   connected: boolean
+  pending: AgentListInput['pendingThreads']
   /** When the first snooze among them ends. */
   until: number
 }
@@ -258,14 +294,30 @@ function closedThreadRows(
   if (!saved?.length) {
     return []
   }
+  const pending = input.pendingThreads
   const kept = closedRows.get(saved)
-  if (kept?.live === live && kept.connected === connected && input.now < kept.until) {
+  if (
+    kept?.live === live &&
+    kept.connected === connected &&
+    kept.pending === pending &&
+    input.now < kept.until
+  ) {
     return kept.rows
   }
   let until = Infinity
-  const rows = saved.map(({ thread: closed, entry }): AgentListRow => {
+  const changeOf = ({ thread, entry }: ClosedThreadRow) =>
+    pending?.[threadRowKey(hostId, entry.executionHost?.id, thread.id)]
+  const listed = pending ? saved.filter((row) => changeOf(row) !== 'deleted') : saved
+  const rows = listed.map((row): AgentListRow => {
+    const { thread: closed, entry } = row
     const server = entry.executionHost?.id
-    const thread = rowThread(closed, threadSnoozeDeadline(hostId, server, closed), input.now)
+    const changing = changeOf(row)
+    const thread = rowThread(
+      closed,
+      threadSnoozeDeadline(hostId, server, closed),
+      input.now,
+      changing === 'deleted' ? undefined : changing
+    )
     until = Math.min(until, thread.until ?? Infinity)
     return {
       key: agentListRowKey(hostId, entry.agent.paneKey, server),
@@ -284,7 +336,7 @@ function closedThreadRows(
       workers: []
     }
   })
-  closedRows.set(saved, { rows, live, connected, until })
+  closedRows.set(saved, { rows, live, connected, pending, until })
   return rows
 }
 
