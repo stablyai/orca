@@ -23,6 +23,7 @@ import {
   type WorkItemRestGate
 } from './work-item-list-request'
 import { withNamedWorkItem } from './named-work-item'
+import { canGroupSearchText } from './work-item-search-query'
 import { listIssueWorkItemPage } from './work-item-issue-page'
 import { listPullRequestWorkItemPage } from './work-item-pr-page'
 export async function listRecentWorkItems(
@@ -122,8 +123,11 @@ export async function listQueriedWorkItems(
   page?: number,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  noCache?: boolean,
-  runRest?: WorkItemRestGate
+  {
+    noCache,
+    skipExhausted,
+    runRest
+  }: { noCache?: boolean; skipExhausted?: boolean; runRest?: WorkItemRestGate } = {}
 ): Promise<PartialWorkItemsResult> {
   const ghOptions = ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions))
   assertSshRepoHasResolvedGitHubSource({ connectionId, issueOwnerRepo, prOwnerRepo })
@@ -158,6 +162,7 @@ export async function listQueriedWorkItems(
         connectionId,
         localGitOptions,
         noCache,
+        skipExhausted: query.scope === 'issue' && skipExhausted,
         runRest
       }
       const items = await withNamedWorkItem('issue', request, listIssueWorkItemPage(request))
@@ -192,6 +197,7 @@ export async function listQueriedWorkItems(
         connectionId,
         localGitOptions,
         noCache,
+        skipExhausted: skipExhausted && query.scope === 'pr' && canGroupSearchText(query.freeText),
         runRest
       }
       const mapped = await withNamedWorkItem('pr', request, listPullRequestWorkItemPage(request))

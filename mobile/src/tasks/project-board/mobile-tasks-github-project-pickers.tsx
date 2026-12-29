@@ -48,7 +48,6 @@ export function renderMobileTasksGitHubProjectPickerBody(
     browseGitHubProjects,
     colors,
     githubProjectError,
-    githubProjectLoading,
     githubProjectPartialFailures,
     githubProjectPasteBusy,
     githubProjectPasteError,
@@ -56,6 +55,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
     githubProjectPickerSearch,
     githubProjectSettings,
     githubProjects,
+    githubProjectsLoad,
     loadGitHubProjects,
     persistGitHubProjectSettings,
     pinnedGitHubProjects,
@@ -70,6 +70,12 @@ export function renderMobileTasksGitHubProjectPickerBody(
     t
   } = model
   const count = githubProjectPartialFailures.length
+  const nothingListed =
+    githubProjects.length === 0 &&
+    pinnedGitHubProjects.length === 0 &&
+    recentGitHubProjects.length === 0
+  // Until the list is read, an empty one says nothing about which projects exist.
+  const browseUnread = githubProjects.length === 0 && githubProjectsLoad !== 'idle'
   const isActiveProject = (project: GitHubProjectRef) =>
     activeGitHubProject !== null &&
     githubProjectKey(activeGitHubProject) === githubProjectKey(project)
@@ -96,6 +102,24 @@ export function renderMobileTasksGitHubProjectPickerBody(
         void selectGitHubProject(project)
       }}
     />
+  )
+  const retryRow = (
+    <ListGroup>
+      <ListRow
+        key="retry"
+        title={t('tasks.githubProjectPickers.noProjects', 'No projects loaded')}
+        subtitle={t('tasks.githubProjectPickers.retryHint', 'Tap to retry.')}
+        onPress={() =>
+          void loadGitHubProjects().catch((err) => {
+            setGithubProjectError(
+              err instanceof Error
+                ? err.message
+                : t('tasks.githubProjectPickers.loadFailed', 'Failed to load projects')
+            )
+          })
+        }
+      />
+    </ListGroup>
   )
   return (
     <>
@@ -188,31 +212,14 @@ export function renderMobileTasksGitHubProjectPickerBody(
         </View>
       ) : null}
 
-      {githubProjectLoading && githubProjects.length === 0 ? (
+      {nothingListed && githubProjectsLoad === 'loading' ? (
         <ListGroup>
           <View key="loading" style={styles.drawerLoadingRow}>
             <ActivityIndicator size="small" color={colors.textSecondary} />
           </View>
         </ListGroup>
-      ) : githubProjects.length === 0 &&
-        pinnedGitHubProjects.length === 0 &&
-        recentGitHubProjects.length === 0 ? (
-        <ListGroup>
-          <ListRow
-            key="retry"
-            title={t('tasks.githubProjectPickers.noProjects', 'No projects loaded')}
-            subtitle={t('tasks.githubProjectPickers.retryHint', 'Tap to retry.')}
-            onPress={() =>
-              void loadGitHubProjects().catch((err) => {
-                setGithubProjectError(
-                  err instanceof Error
-                    ? err.message
-                    : t('tasks.githubProjectPickers.loadFailed', 'Failed to load projects')
-                )
-              })
-            }
-          />
-        </ListGroup>
+      ) : nothingListed ? (
+        retryRow
       ) : (
         <>
           {pinnedGitHubProjects.length > 0 ? (
@@ -268,12 +275,14 @@ export function renderMobileTasksGitHubProjectPickerBody(
 
           <SectionHeader
             title={
-              githubProjectLoading
+              githubProjectsLoad === 'loading'
                 ? t('tasks.githubProjectPickers.browseLoading', 'Browse all (loading...)')
                 : t('tasks.githubProjectPickers.browseAll', 'Browse all')
             }
           />
-          {browseGitHubProjects.length === 0 ? (
+          {browseUnread && githubProjectsLoad === 'loading' ? null : browseUnread ? (
+            retryRow
+          ) : browseGitHubProjects.length === 0 ? (
             <Text style={styles.emptyInlineText}>
               {githubProjectPickerSearch.trim()
                 ? t('tasks.githubProjectPickers.noMatches', 'No matching projects.')

@@ -7,6 +7,7 @@ import {
   joinWorktreePath
 } from './import-path-resolver'
 import { GRAMMAR_SPECS, type TreeSitterGrammarId } from './language-grammar-registry'
+import { scanSameFileDefinitions } from './same-file-definition-scan'
 import {
   clearDefinitionResolutionCache,
   resolveSymbolDefinitions,
@@ -125,6 +126,54 @@ describe('tree-sitter definition queries', () => {
       expect(sites, `grammar ${spec.id}`).toHaveLength(1)
       expect(sites[0]?.line, `grammar ${spec.id}`).toBe(fixture.expectedLine)
     }
+  })
+
+  it('resolves C# local functions only for unqualified uses in their own scope', async () => {
+    const source = `app.MapGet("/health", GetHealth);
+static string GetHealth() => "ok";
+class Service {
+  void Run(Validator validator) {
+    Validate<int>(1);
+    validator.Validate(1);
+    validator?.Validate(1);
+    void Validate<T>(T value) {}
+    Action<Action> invoke = Validate => Validate();
+    Action<Action> call = delegate(Action Validate) { Validate(); };
+    Action useLocal = () => { Action Validate = () => {}; Validate(); };
+    Action loop = () => { foreach (Action Validate in actions) Validate(); };
+    Action useOuter = () => { Validate(1); };
+    Action generic = () => { Action Validate = () => {}; Validate<int>(1); };
+    Action pattern = () => { if (obj is Action Validate) Validate(); };
+    Action output = () => { TryGet(out var Validate); Validate(); };
+    Action caught = () => { try {} catch (Exception Validate) { Log(Validate); } };
+    Action resource = () => { using (IDisposable Validate = Open()) Log(Validate); };
+    Action sibling = () => { Action inner = () => TryGet(out var Validate); Validate(1); };
+  }
+  void Other() { Validate(1); GetHealth(); }
+}`
+    const lines = async (line: number, name: string) => {
+      const column = source.split('\n')[line - 1].lastIndexOf(name) + 1
+      const { sites } = await scanSameFileDefinitions('csharp', source, name, line, column)
+      return sites.map((site) => site.line)
+    }
+    expect(await lines(1, 'GetHealth')).toEqual([2])
+    expect(await lines(5, 'Validate')).toEqual([8])
+    expect(await lines(6, 'Validate')).toEqual([])
+    expect(await lines(7, 'Validate')).toEqual([])
+    expect(await lines(9, 'Validate')).toEqual([])
+    expect(await lines(10, 'Validate')).toEqual([])
+    expect(await lines(11, 'Validate')).toEqual([])
+    expect(await lines(12, 'Validate')).toEqual([])
+    expect(await lines(13, 'Validate')).toEqual([8])
+    expect(await lines(14, 'Validate')).toEqual([8])
+    expect(await lines(15, 'Validate')).toEqual([])
+    expect(await lines(16, 'Validate')).toEqual([])
+    expect(await lines(17, 'Validate')).toEqual([])
+    expect(await lines(18, 'Validate')).toEqual([])
+    expect(await lines(19, 'Validate')).toEqual([8])
+    expect(await lines(21, 'Validate')).toEqual([])
+    expect(await lines(21, 'GetHealth')).toEqual([])
+    expect(await findDefinitionsInText('csharp', source, 'Validate')).toEqual([])
   })
 
   it('finds C++ functions and classes defined under a nested qualified name', async () => {
