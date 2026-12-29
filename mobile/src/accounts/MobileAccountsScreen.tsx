@@ -212,6 +212,9 @@ export function MobileAccountsScreen() {
     const Icon = provider === 'claude' ? ClaudeIcon : OpenAIIcon
     const placeName = accountPlaceNames(state.accounts)
     const defaultPlace = systemDefaultPlace(snapshot, provider)
+    // Without a named place, a null account doesn't prove the host uses System default.
+    const defaultInUse =
+      activeAccountId === null && (defaultPlace?.runtime === 'host' || !!defaultPlace?.wslDistro)
     // Stored rows may name a selection or Codex target the desktop has since changed.
     const switchBlocked = busyAccountId !== null || resettingCodex || !live
     const spinner = <ActivityIndicator size="small" color={colors.textSecondary} />
@@ -250,7 +253,7 @@ export function MobileAccountsScreen() {
                 ? undefined
                 : () => {
                     // The picked row keeps its press so screen readers still hear it as selected.
-                    if (activeAccountId !== null) {
+                    if (!defaultInUse) {
                       void selectAccount(provider, null)
                     }
                   }
