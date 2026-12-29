@@ -54,8 +54,7 @@ const inputVariants = cva('', {
       clearButton: 'pr-9',
       warningAndClear: 'pr-20',
       shortcut: 'pr-16 group-focus-within/rail-search:pr-8 @max-[40rem]/rail-page:pr-8',
-      shortcutStatic: 'pr-16',
-      shortcutAndClear: 'pr-16 @max-[40rem]/rail-page:pr-8'
+      shortcutStatic: 'pr-16'
     },
     focusFeedback: {
       default: '',
