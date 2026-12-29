@@ -39,7 +39,7 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: TerminalRestartAgent,
     handler: async (params, { runtime }): Promise<{ restart: PaneAgentRestartResult }> => {
-      const paneKey = runtime.getLiveTerminalPaneKey(params.terminal)
+      const paneKey = runtime.parts.records.getLiveTerminalPaneKey(params.terminal)
       // The user's own Resume or Start new replaces any automatic resume still waiting to run.
       await runtime.parts.restarts.cancelChatAgentAutoRestart({ terminal: params.terminal })
       if (!paneKey) {
@@ -63,7 +63,7 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
       }
       let windowId: number | null = null
       try {
-        windowId = runtime.graphAuthority.requireLiveWindowId()
+        windowId = runtime.parts.window.graphAuthority.requireLiveWindowId()
       } catch {
         // A serve host has no window: it restarts the pane itself.
       }

@@ -194,7 +194,9 @@ export function mergeSettings(
 /** Chat settings the host acts on: its new-chat permission default (kept only when a known mode) and whether its
  *  watchdog restarts exited chat agents. */
 export function runtimeChatHostSettings(
-  settings: Partial<Pick<GlobalSettings, 'nativeChatPermissionMode' | 'nativeChatAgentAutoRestart'>>,
+  settings: Partial<
+    Pick<GlobalSettings, 'nativeChatPermissionMode' | 'nativeChatAgentAutoRestart'>
+  >,
   _includeAgentOverrides = true
 ): Pick<GlobalSettings, 'nativeChatPermissionMode' | 'nativeChatAgentAutoRestart'> {
   return {
