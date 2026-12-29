@@ -52,7 +52,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
     access: { kind: 'localOnly', targets: { party: 'party' } },
     params: WorkerDockRead,
     handler: (request, { runtime }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const source = workerDockSession(request.party)
       if (request.seed && !db.workerDockSources.needsSeed(source)) {
         return { revision: 0, expired: false, identities: [], rows: [], anchor: null }
@@ -82,7 +82,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
     access: { kind: 'localOnly', targets: { party: 'party' }, rule: requireOwner },
     params: WorkerDockAcknowledge,
     handler: (request, { runtime }) => {
-      acknowledgeWorkerDock(runtime.getOrchestrationDb(), request)
+      acknowledgeWorkerDock(runtime.parts.orchestration.getOrchestrationDb(), request)
       return { acknowledged: request.acknowledged }
     }
   }),
@@ -94,7 +94,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
     access: { kind: 'localOnly', targets: { party: 'party', dispatch: 'dispatch' } },
     params: WorkerDockResultRead,
     handler: ({ party, dispatch }, { runtime }) =>
-      readWorkerDockResult(runtime.getOrchestrationDb(), party, dispatch)
+      readWorkerDockResult(runtime.parts.orchestration.getOrchestrationDb(), party, dispatch)
   }),
   defineOrchestrationMethod({
     name: 'orchestration.workerDockStop',
@@ -108,7 +108,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
     },
     params: WorkerDockStop,
     handler: async ({ party, dispatch }, { runtime, orchestrationMutation }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const source = workerDockSession(party)
       if (db.federatedDispatches.getFederatedDispatch(dispatch)) {
         throw new OrchestrationError(
@@ -147,8 +147,8 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
           return
         }
         const key = `worker-dock:${connectionId ?? 'local'}:${++sequence}`
-        const close = () => runtime.cleanupSubscription(key)
-        const db = runtime.getOrchestrationDb()
+        const close = () => runtime.parts.events.subscriptions.cleanup(key)
+        const db = runtime.parts.orchestration.getOrchestrationDb()
         const stop = subscribeWorkerDock(
           db,
           party,
@@ -158,7 +158,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
           currentOnly,
           workerDockElsewhereActivitySource(db, workerDockSession(party), runtime)
         )
-        runtime.registerSubscriptionCleanup(
+        runtime.parts.events.subscriptions.register(
           key,
           () => {
             stop()

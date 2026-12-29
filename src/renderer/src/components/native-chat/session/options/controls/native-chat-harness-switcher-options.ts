@@ -23,7 +23,7 @@ import {
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { codexPickerOffersEffort } from './native-chat-harness-switcher-effort'
+import { pickerConfirmsOption } from './native-chat-harness-switcher-effort'
 
 /** Composer-side summary of a picked target agent before the next send commits the switch. */
 export type NativeChatComposerPickedSwitch = {
@@ -57,7 +57,7 @@ export function switchModelLabel(
 }
 
 // What a pick carries; other live rows (permission, mode) keep their own controls.
-const PICKED_IDS = new Set(['model', 'effort', 'fastMode', 'serviceTier'])
+export const PICKED_IDS = new Set(['model', 'effort', 'fastMode', 'serviceTier'])
 
 const descriptorValue = (row: SessionOptionDescriptor): string | undefined =>
   row.kind.type === 'boolean'
@@ -87,6 +87,13 @@ export function harnessSwitcherValue(
   return { agent, surface: 'chat', choices: { ...(model ? { model } : {}), options } }
 }
 
+/** Unset only until the session answers; an agent-chosen (Auto) or signed-out row never settles. */
+const modelRowStillLoading = (row: SessionOptionDescriptor): boolean =>
+  row.kind.type === 'select' &&
+  !row.kind.placeholder &&
+  (row.disabledReason === 'available-after-session-start' ||
+    row.disabledReason === 'models-loading')
+
 /** Apply the running agent's picks model first so its levels apply to it. */
 export function liveHarnessPick(
   picked: Record<string, string> | undefined,
@@ -101,10 +108,23 @@ export function liveHarnessPick(
       const row = live.find((candidate) => candidate.id === id)
       // Why: a picked model passes even when shown; the popover's set writes it only if default or unknown.
       const repick = modelPicked && id === 'model'
+      // An effort edit can carry the model from before the chat switched.
+      if (
+        entry?.agent === 'antigravity' &&
+        id === 'model' &&
+        !modelPicked &&
+        row?.kind.currentValue
+      ) {
+        return []
+      }
       if (!row || row.action || (descriptorValue(row) === value && !repick)) {
         return []
       }
-      if (!row.settable && !codexPickerOffersEffort(entry, live, picked, row)) {
+      if (
+        !row.settable &&
+        !(repick && modelRowStillLoading(row)) &&
+        !pickerConfirmsOption(entry, live, picked, row, modelPicked)
+      ) {
         return []
       }
       return [[row, row.kind.type === 'boolean' ? value === 'true' : value]]
