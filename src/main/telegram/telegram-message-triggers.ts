@@ -2,7 +2,7 @@
 import { botTelegramBots, type Bot } from '#shared/bot-types'
 import { normalizeTelegramUsername } from '#shared/connector-bot-telegram-contract'
 import {
-  AmbiguousLocalPlaceError,
+  NoSuchLocalPlaceError,
   type LocalChatActionRuntime
 } from '../local-connectors/chat-actions'
 import type { LocalTriggerRef, LocalTriggerRole } from '../local-connectors/message-trigger-refs'
@@ -175,12 +175,10 @@ function onlyMatch(found: readonly LocalTriggerRef[], written: string, none: str
   const unique = [...new Map(found.map((each) => [each.value, each])).values()]
   if (unique.length > 1) {
     const list = unique.map(({ value, name }) => `  ${value}  ${name ?? ''}`).join('\n')
-    throw new AmbiguousLocalPlaceError(
-      `"${written}" matches more than one in Telegram. Choose one:\n${list}`
-    )
+    throw new Error(`"${written}" matches more than one in Telegram. Choose one:\n${list}`)
   }
   if (!unique[0]) {
-    throw new Error(none)
+    throw none === NO_ANSWER ? new Error(none) : new NoSuchLocalPlaceError(none)
   }
   return unique[0]
 }

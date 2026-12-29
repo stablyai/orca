@@ -7,7 +7,11 @@ import type {
 } from '../../../../shared/automations/automation-definition'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { botAutomationSetup } from '../../../../shared/bots/settings/bot-agent-setup'
-import { withPatchPlaceRefs } from '../../../automations/bot-automation-place-refs'
+import { isDeepStrictEqual } from 'node:util'
+import {
+  resultPlaceValue,
+  withPatchPlaceRefs
+} from '../../../automations/bot-automation-place-refs'
 import {
   assertCloudTakesTriggers,
   withTriggerPeople
@@ -127,4 +131,19 @@ export async function patchBotAutomationUpdate(
       bot && ((...asked) => lookups.resultPlaces(bot, updates.askers, ...asked))
     )
   )
+  // Whoever changes what is posted in the place it keeps must see that place too.
+  const kept = current.bot.resultsTo
+  if (
+    bot &&
+    updates.askers &&
+    typeof kept === 'object' &&
+    isDeepStrictEqual(patch.bot?.resultsTo ?? kept, kept)
+  ) {
+    await lookups.resultPlaces(
+      bot,
+      updates.askers,
+      kept.ref ?? resultPlaceValue(kept),
+      async () => kept
+    )
+  }
 }

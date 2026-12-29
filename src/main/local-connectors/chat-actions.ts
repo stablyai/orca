@@ -30,15 +30,13 @@ export type LocalActionContext = {
   readonly signal?: AbortSignal
 }
 
-/** A group a bot's results may go to, as its app names it. */
-/** The words name several places of an app; the message lists them. */
-export class AmbiguousLocalPlaceError extends Error {}
+/** The app looked through all its places and has none by those words. */
+export class NoSuchLocalPlaceError extends Error {}
 
+/** A group a bot's results may go to, as its app names it. */
 export type LocalResultPlace = {
   ref: string
   label: string
-  /** Where the saved outbox posts to it, as a new message. */
-  conversation: { source: LocalConnectorSource; externalId: string }
   /** Whether that person is in it; rejects when the app can't say. */
   hasPerson(person: { workspaceId: string | null; userId: string }): Promise<boolean>
 }

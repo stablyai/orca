@@ -67,6 +67,9 @@ function chatOfCaller(
   return context.pairedDeviceId === undefined ? callerSessionId : undefined
 }
 
+const isPause = (updates: { enabled?: boolean }): boolean =>
+  updates.enabled === false && Object.keys(updates).length === 1
+
 /** A look-around run only reads, so it can't make or change automations. */
 function refuseFromLookAround(callerSessionId: string | undefined, context: RpcContext): void {
   const caller = chatOfCaller(callerSessionId, context)
@@ -189,7 +192,12 @@ export const AUTOMATION_METHODS = [
         params.id,
         {
           ...params.updates,
-          ...(await resultPlaceAskers(context, caller, params.updates.bot))
+          ...(await resultPlaceAskers(
+            context,
+            caller,
+            // Anyone may pause it: that posts nothing.
+            params.updates.bot ?? (isPause(params.updates) ? undefined : current.bot)
+          ))
         },
         {
           expectedOwner,
