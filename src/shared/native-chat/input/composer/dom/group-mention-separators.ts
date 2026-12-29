@@ -4,6 +4,7 @@ import { isHistoryTransaction } from '@tiptap/pm/history'
 import { Plugin, TextSelection } from '@tiptap/pm/state'
 import { ReplaceStep } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import type { FindCodeBlocks } from '../../../../bots/groups/bot-group-mention-prose'
 import {
   changesParagraphBreak,
   groupAddresses,
@@ -25,6 +26,7 @@ export function groupMentionSeparators(
     promptTextPositions
   }: Pick<ReturnType<typeof createPromptTextMapping>, 'promptText' | 'promptTextPositions'>,
   syncMeta: string,
+  findCodeBlocks: FindCodeBlocks,
   members?: () => GroupMentionMembers | undefined
 ) {
   const restore = (doc: Node) => {
@@ -33,7 +35,7 @@ export function groupMentionSeparators(
       return DecorationSet.empty
     }
     const tabs: number[] = []
-    for (const { end } of groupAddresses(text, members?.())) {
+    for (const { end } of groupAddresses(text, findCodeBlocks, members?.())) {
       if (end !== undefined && text[end] === '\t') {
         tabs.push(end)
       }
@@ -120,6 +122,7 @@ export function groupMentionSeparators(
                 promptText(edit.docs[i]),
                 promptText(doc),
                 caret,
+                findCodeBlocks,
                 members?.()
               )
               if (!change) {

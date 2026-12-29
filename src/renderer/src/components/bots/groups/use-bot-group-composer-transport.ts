@@ -15,6 +15,7 @@ import {
   botGroupQuotedReplyDraft,
   roomMentions
 } from '../../../../../shared/bots/groups/bot-group-mentions'
+import { findMarkdownCodeBlocks } from '#shared/markdown/blank-markdown-sync'
 import type { BotGroup, BotGroupMessage } from '../../../../../shared/bots/groups/bot-group'
 import {
   discardBotItemPendingUpload,
@@ -195,18 +196,23 @@ export function useBotGroupComposerTransport(props: {
       : {}),
     capturePresentation: chosen?.capturePresentation ?? (() => () => true),
     addressReply: (text, botId) => {
-      const sent = group && botId ? botGroupQuotedReplyDraft(botId, text, group, bots) : text
+      const sent =
+        group && botId
+          ? botGroupQuotedReplyDraft(botId, text, group, bots, findMarkdownCodeBlocks)
+          : text
       if (sent === null) {
         return { error: botFailureText(botFailure('groupMentionAmbiguous'), t) }
       }
       if (group && botId && sent === text) {
-        const audience = botGroupDraftAudience(text, group, bots)
+        const audience = botGroupDraftAudience(text, group, bots, findMarkdownCodeBlocks)
         // The replied-to bot has left or is not loaded yet; the room's default must not get its words.
         if (audience !== 'invalid' && !audience.addressed) {
           return { error: botFailureText(botFailure('groupBotUnavailable'), t) }
         }
       }
-      const command = group && botGroupCompactCommand(sent, roomMentions(sent, group, bots))
+      const command =
+        group &&
+        botGroupCompactCommand(sent, roomMentions(sent, group, bots, findMarkdownCodeBlocks))
       return { text: sent, ...(command ? { command: true } : {}) }
     },
     ...commands,

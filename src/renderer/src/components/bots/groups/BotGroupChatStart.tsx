@@ -5,6 +5,7 @@ import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botGroupMentionToken } from '#shared/bots/groups/bot-group-reply-address'
 import { botGroupSingleRecipient } from '../../../../../shared/bots/groups/bot-group-mentions'
+import { findMarkdownCodeBlocks } from '#shared/markdown/blank-markdown-sync'
 import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   readNativeChatDraftCache,
@@ -38,7 +39,12 @@ export function BotGroupStart({
           .filter(
             (bot) =>
               bot.recentKey &&
-              botGroupSingleRecipient(botGroupMentionToken(bot.name), group, bots) !== null
+              botGroupSingleRecipient(
+                botGroupMentionToken(bot.name),
+                group,
+                bots,
+                findMarkdownCodeBlocks
+              ) !== null
           )
       : []
   return (

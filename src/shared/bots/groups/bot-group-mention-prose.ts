@@ -1,11 +1,37 @@
-import { INDENTED_CODE } from '../../markdown/markdown-code-span-scanner'
-import { getMarkdownFenceRanges } from '../../markdown/markdown-fence-scanner'
-import { createMarkdownIndentedCodeCursor } from '../../markdown/markdown-indented-code-cursor'
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../../native-chat/input/composer/agent-image-paste'
+import { nativeChatReplyQuoteOf } from '../../native-chat/input/quotes/native-chat-reply-quote'
 import { mentionStarts } from './bot-group-mention-starts'
 
+/** A CommonMark code block range in UTF-16 offsets, with whether it is fenced (vs indented). */
+export type CodeBlockRange = readonly [start: number, end: number, fenced: boolean]
+
+/** Finds CommonMark code blocks (fenced and indented) in UTF-16 offsets synchronously. */
+export type FindCodeBlocks = (text: string) => readonly CodeBlockRange[]
+
+/** No-op finder for text whose code blocks were already blanked via `blankMentionCodeBlocks`. */
+export const NO_CODE_BLOCKS: FindCodeBlocks = () => []
+
+// Only text with a backtick/tilde fence candidate or a 4-space/tab indent can contain a code block.
+const CODE_BLOCK_CANDIDATE = /`{3}|~{3}|\t| {4}/
+// Single-line `~~~ ... ~~~` is decorative prose (not a multiline tilde fence), so shield its opener
+// from CommonMark before finding code blocks while keeping indentation and offsets identical.
+const INLINE_TILDE_OPEN =
+  /^([ \t]*(?:(?:>|[-*+]|\d{1,9}[.)])[ \t]+)*)(~{3,})(?=[^\r\n~][^\r\n]*?~{3,})/gmu
+// Two slots cover a single keystroke's composer reads (draft + quoted-reply or before + after); cap
+// at 128 KB (above the 100 KB message limit) to bound retained references.
+const MAX_CACHE_LENGTH = 131_072
+
+type CodeBlockCache = {
+  lastSource: string
+  lastRanges: readonly CodeBlockRange[]
+  prevSource: string
+  prevRanges: readonly CodeBlockRange[]
+}
+
+const codeBlockCaches = new WeakMap<FindCodeBlocks, CodeBlockCache>()
+
 // A parsed reply's code and block quotes come blanked already; its quoted strings stay data.
-const QUOTED_STRINGS = /\u201c|"[^"\n]*"/gu
+const QUOTED_STRINGS = /\u201c|"[^"\r\n]*"/gu
 // Apostrophes inside words and a possessive 's after code or bold are not delimiters, and no quote
 // closes after a space or opening bracket, or on a later line. A quote can touch CJK prose.
 const WORD_LETTER = String.raw`\p{sc=Latin}\p{sc=Cyrillic}\p{sc=Greek}\p{sc=Hebrew}\p{sc=Armenian}`
@@ -20,13 +46,10 @@ const CURLY_SINGLE_QUOTED = new RegExp(
 // `«` after a word closes a reversed `»…«` pair; one-line pairs cannot swallow a code fence.
 const PAIRED_QUOTED =
   /\u300c[^\u300c\u300d]*\u300d|\u300e[^\u300e\u300f]*\u300f|(?<![^\s([{])\u00ab[^\u00ab\u00bb\r\n]*\u00bb|\u201e[^\u201c-\u201e\r\n]*[\u201c\u201d]/u
-// Code and quoted prose is data, never an address; blanked to keep every offset in place.
-// Three or more backticks that open a line or list item, with no other backtick on that line, run to
-// the next run at least as long; all others pair as plain ```. The cap keeps failed searches linear.
-// `~~~` fences only from the start of a line or list item, up to a `~~~` later on that line or a
-// line led by as many tildes.
+// Inline code, line-by-line `>` quotes, single-line `~~~ ... ~~~` spans, and quoted strings stay
+// data; fenced and indented code blocks come blanked from the Markdown parser.
 const UNADDRESSED_PROSE =
-  /(?=```)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<ticks>`{3,20})(?![^\n]*`)[\s\S]*?(?<!`)\k<ticks>(?:`+(?!\S))?|```[\s\S]*?(?:```|(?![\s\S]))|(?<!`)``(?!`)[^\n]*?(?<!`)``(?!`)|`[^`\n]*`|^[ \t]*>.*$|\u201c|"[^"\n]*"|(?=~~~)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<fence>~+)(?:[^\n]*?~~~|[\s\S]*?(?:^[ \t]*\k<fence>|(?![\s\S])))/gmu
+  /(?=```)(?<!`)(?<!(?<!\\)(?:\\\\)*\\)(?<ticks>`{3,20})(?!`)(?:[^\r\n]|(?:\r\n|\r|\n)(?![ \t]*(?:\r\n|\r|\n)))*?(?<!`)\k<ticks>(?!`)|(?<!`)``(?!`)[^\r\n]*?(?<!`)``(?!`)|`[^`\r\n]*`|^[ \t]*>.*$|\u201c|"[^"\r\n]*"|(?=~~~)(?<=^[ \t]*(?:(?:>|[-*+]|\d{1,9}[.)])[ \t]+)*)~{3,}(?=[^\r\n~])[^\r\n]*?~{3,}/gmu
 // A file's `@path`, as drops and attachments write it, is data too. A quoted one is blanked first,
 // so a stray quote before it never pairs with its opening quote.
 const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
@@ -43,31 +66,156 @@ const withFileReferences = (unaddressed: RegExp) =>
   )
 const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
 const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
-const INDENTED_LINE = new RegExp(`${INDENTED_CODE.source}.*`, 'gm')
-// Only a blank line ends a quote: indented text right under one continues it.
-const LEADING_QUOTE = /^\s*(?:(?:>.*\r?\n[ \t]*)+\r?\n\s*)*/u
 const blank = (span: string) => ' '.repeat(span.length)
 
-/** Typed `text` with every `@` in its indented code blanked; the rest stays, as a fence or quote may
- *  end there. The first words, also those after a reply's quote, are never code: a send trims its
- *  text, and the preview sees the draft without the quote. Run it before image markers go: the
- *  spaces they leave are no indent. */
-export function blankIndentedMentions(text: string): string {
-  const words = text.replace(LEADING_QUOTE, '')
-  const first = text.length - words.length
-  let inCode: ReturnType<typeof createMarkdownIndentedCodeCursor> | undefined
-  return text.replace(INDENTED_LINE, (line, offset: number) => {
-    if (offset <= first) {
-      return line
+function cachedCodeBlocks(
+  source: string,
+  findCodeBlocks: FindCodeBlocks
+): readonly CodeBlockRange[] {
+  if (findCodeBlocks === NO_CODE_BLOCKS || !CODE_BLOCK_CANDIDATE.test(source)) {
+    return []
+  }
+  let cache = codeBlockCaches.get(findCodeBlocks)
+  if (cache) {
+    if (source === cache.lastSource) {
+      return cache.lastRanges
     }
-    inCode ??= createMarkdownIndentedCodeCursor(words, getMarkdownFenceRanges(words))
-    return inCode(offset - first) ? line.replaceAll('@', ' ') : line
-  })
+    if (source === cache.prevSource) {
+      const ranges = cache.prevRanges
+      cache.prevSource = cache.lastSource
+      cache.prevRanges = cache.lastRanges
+      cache.lastSource = source
+      cache.lastRanges = ranges
+      return ranges
+    }
+  }
+  const ranges = findCodeBlocks(source)
+  if (source.length <= MAX_CACHE_LENGTH) {
+    if (!cache) {
+      cache = { lastSource: source, lastRanges: ranges, prevSource: '', prevRanges: [] }
+      codeBlockCaches.set(findCodeBlocks, cache)
+    } else {
+      cache.prevSource = cache.lastSource
+      cache.prevRanges = cache.lastRanges
+      cache.lastSource = source
+      cache.lastRanges = ranges
+    }
+  }
+  return ranges
 }
 
-export function maskGroupMentionData(text: string, reply: boolean): string {
+function applyBlankRanges(
+  source: string,
+  ranges: readonly CodeBlockRange[],
+  indentedOnly: boolean
+): string {
+  if (ranges.length === 0) {
+    return source
+  }
+  const parts: string[] = []
+  let cursor = 0
+  for (const [start, end, fenced] of ranges) {
+    if (indentedOnly && fenced) {
+      continue
+    }
+    const from = Math.max(start, cursor)
+    if (end <= from) {
+      continue
+    }
+    parts.push(source.slice(cursor, from), source.slice(from, end).replace(/[^\r\n]/g, ' '))
+    cursor = end
+  }
+  if (parts.length === 0) {
+    return source
+  }
+  parts.push(source.slice(cursor))
+  return parts.join('')
+}
+
+function blankBodyCodeBlocks(
+  body: string,
+  findCodeBlocks: FindCodeBlocks,
+  indentedOnly: boolean
+): string {
+  if (!body.includes('~~~')) {
+    return applyBlankRanges(body, cachedCodeBlocks(body, findCodeBlocks), indentedOnly)
+  }
+  const shieldedRanges: [number, number][] = []
+  const shielded = body.replace(
+    INLINE_TILDE_OPEN,
+    (_match, prefix: string, fence: string, offset: number) => {
+      const start = offset + prefix.length
+      shieldedRanges.push([start, start + fence.length])
+      return prefix + 'x'.repeat(fence.length)
+    }
+  )
+  const masked = applyBlankRanges(
+    shielded,
+    cachedCodeBlocks(shielded, findCodeBlocks),
+    indentedOnly
+  )
+  if (shieldedRanges.length === 0) {
+    return masked
+  }
+  if (masked === shielded) {
+    return body
+  }
+  const parts: string[] = []
+  let cursor = 0
+  for (const [start, end] of shieldedRanges) {
+    if (masked[start] === 'x') {
+      parts.push(masked.slice(cursor, start), body.slice(start, end))
+      cursor = end
+    }
+  }
+  parts.push(masked.slice(cursor))
+  return parts.join('')
+}
+
+/** Typed `text` with its Markdown code blocks (fenced and indented, or indented only when
+ *  `indentedOnly` is true) blanked in place. The first words, also those after a sent reply's
+ *  quote, are never indented code: a send trims its text, and the preview sees the draft without
+ *  the quote. Run it before image markers go: the spaces they leave are no indent. */
+export function blankMentionCodeBlocks(
+  text: string,
+  findCodeBlocks: FindCodeBlocks,
+  indentedOnly = false
+): string {
+  if (
+    findCodeBlocks === NO_CODE_BLOCKS ||
+    !text.includes('@') ||
+    !CODE_BLOCK_CANDIDATE.test(text)
+  ) {
+    return text
+  }
+  const lead = text.length - text.trimStart().length
+  const trimmed = text.slice(lead)
+  const replyQuote = nativeChatReplyQuoteOf(trimmed)
+  if (replyQuote) {
+    const restStart = text.length - replyQuote.rest.length
+    const quotePrefix = indentedOnly
+      ? text.slice(0, restStart)
+      : text.slice(0, restStart).replace(/[^\r\n]/g, ' ')
+    const restLead = replyQuote.rest.length - replyQuote.rest.trimStart().length
+    const bodyStart = restStart + restLead
+    const body = text.slice(bodyStart)
+    const masked = blankBodyCodeBlocks(body, findCodeBlocks, indentedOnly)
+    return indentedOnly && masked === body
+      ? text
+      : quotePrefix + text.slice(restStart, bodyStart) + masked
+  }
+  const masked = blankBodyCodeBlocks(trimmed, findCodeBlocks, indentedOnly)
+  return masked === trimmed ? text : text.slice(0, lead) + masked
+}
+
+export function maskGroupMentionData(
+  text: string,
+  reply: boolean,
+  findCodeBlocks?: FindCodeBlocks
+): string {
+  const codeBlanked = !reply && findCodeBlocks ? blankMentionCodeBlocks(text, findCodeBlocks) : text
   return maskProse(
-    text.replace(QUOTED_FILE_REFERENCES, blank),
+    codeBlanked.replace(QUOTED_FILE_REFERENCES, blank),
     reply ? UNADDRESSED_REPLY : UNADDRESSED_TEXT
   )
 }
@@ -97,11 +245,11 @@ function maskProse(source: string, pattern: RegExp): string {
 }
 
 // Native tab stops can leave no gap after a name. Keep the original tab for copying and delivery.
-export function botGroupMentionDisplayText(text: string): string {
+export function botGroupMentionDisplayText(text: string, findCodeBlocks: FindCodeBlocks): string {
   if (!text.includes('\t') || !text.includes('@')) {
     return text
   }
-  const visible = maskGroupMentionData(blankIndentedMentions(text), false)
+  const visible = maskGroupMentionData(text, false, findCodeBlocks)
   let shown = ''
   let from = 0
   for (const { start, inLink } of mentionStarts(visible)) {

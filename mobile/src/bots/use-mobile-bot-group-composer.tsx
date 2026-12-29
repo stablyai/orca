@@ -7,6 +7,7 @@ import {
   botGroupDraftAudience,
   formatBotGroupAudience
 } from '../../../src/shared/bots/groups/bot-group-mentions'
+import { findMobileMarkdownCodeBlocks } from '../components/markdown/parsing/blank-mobile-markdown'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileBotAvatar } from './avatars/MobileBotAvatar'
@@ -42,7 +43,13 @@ export function useMobileBotGroupComposer(
     markersInText: false
   })
   const draftAudience = group
-    ? botGroupDraftAudience(draft, group, bots, photos.images.length > 0 || !runsCompact)
+    ? botGroupDraftAudience(
+        draft,
+        group,
+        bots,
+        findMobileMarkdownCodeBlocks,
+        photos.images.length > 0 || !runsCompact
+      )
     : 'invalid'
   // The one bot that would answer, whose agent the composer's commands follow.
   const recipientId =

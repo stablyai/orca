@@ -5,6 +5,7 @@ import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { TextInput, useWindowDimensions, type TextInputInstance } from 'react-native'
 import { groupMentionSeparators } from '../../../../../../src/shared/native-chat/input/composer/dom/group-mention-separators'
+import { findMobileMarkdownCodeBlocks } from '../../../../components/markdown/parsing/blank-mobile-markdown'
 import { nativeChatPromptPillKey } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-pill-keys'
 import {
   MESSAGE_MAX_HEIGHT,
@@ -196,7 +197,16 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       element,
       extensions: [
         ...promptDoc.mobileBotPromptExtensions(pills.nodeView, pills.flush),
-        ...(groupRoom ? [groupMentionSeparators(promptDoc, promptDoc.DRAFT_SYNC, members)] : [])
+        ...(groupRoom
+          ? [
+              groupMentionSeparators(
+                promptDoc,
+                promptDoc.DRAFT_SYNC,
+                findMobileMarkdownCodeBlocks,
+                members
+              )
+            ]
+          : [])
       ],
       content: promptDoc.mobilePromptDocument(initial.current.value, initial.current.imageCount),
       editorProps: {

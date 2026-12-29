@@ -7,6 +7,7 @@ import {
 import { useCallback, useMemo, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { View } from 'react-native'
 import { botGroupMentionDisplayText } from '../../../src/shared/bots/groups/bot-group-mention-prose'
+import { findMobileMarkdownCodeBlocks } from '../components/markdown/parsing/blank-mobile-markdown'
 import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
 import { stripSentImagePromptMarkers } from '../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -100,7 +101,10 @@ export function MobileBotGroupPost({
       source: 'transcript',
       ...(message.automationRun ? { automationRun: message.automationRun } : {})
     }
-    return { message: original, groupPostText: botGroupMentionDisplayText(text) }
+    return {
+      message: original,
+      groupPostText: botGroupMentionDisplayText(text, findMobileMarkdownCodeBlocks)
+    }
   }, [message])
   return (
     <View ref={(view) => (view ? jump.drawn(message.id, view) : undefined)}>

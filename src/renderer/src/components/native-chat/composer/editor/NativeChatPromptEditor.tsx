@@ -29,6 +29,7 @@ import Placeholder from '@tiptap/extension-placeholder'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
+import { findMarkdownCodeBlocks } from '#shared/markdown/blank-markdown-sync'
 import { groupMentionSeparators } from '#shared/native-chat/input/composer/dom/group-mention-separators'
 import {
   pastePromptContent,
@@ -137,7 +138,14 @@ function NativePromptEditor({
     extensions: [
       ...nativeChatPromptExtensions(),
       ...(group
-        ? [groupMentionSeparators({ promptText, promptTextPositions }, 'preventUpdate', members)]
+        ? [
+            groupMentionSeparators(
+              { promptText, promptTextPositions },
+              'preventUpdate',
+              findMarkdownCodeBlocks,
+              members
+            )
+          ]
         : []),
       // A disabled box still says why it is disabled, as the plain text box's placeholder does.
       Placeholder.configure({

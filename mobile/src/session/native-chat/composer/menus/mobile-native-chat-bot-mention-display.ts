@@ -6,6 +6,7 @@ import {
   type GroupMentionMembers,
   removedGroupMentionSpaces
 } from '../../../../../../src/shared/bots/groups/bot-group-mention-spaces'
+import { findMobileMarkdownCodeBlocks } from '../../../../components/markdown/parsing/blank-mobile-markdown'
 import {
   botMentionLabel,
   botMentionsAt
@@ -239,7 +240,9 @@ export function draftAfterFieldEdit(
     start: shownOffset(display, selection.start),
     end: shownOffset(display, selection.end)
   })
-  const change = checkTab ? removedGroupMentionSpaces(source, edit.draft, edit.caret, room) : null
+  const change = checkTab
+    ? removedGroupMentionSpaces(source, edit.draft, edit.caret, findMobileMarkdownCodeBlocks, room)
+    : null
   if (change) {
     let draft = ''
     let at = 0

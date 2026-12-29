@@ -1,5 +1,6 @@
 import type { Bot } from '../../bot-types'
 import type { BotGroup } from './bot-group-schema'
+import { findMarkdownCodeBlocks } from '../../markdown/blank-markdown-sync'
 import { botGroupSingleRecipient, roomMentions } from './bot-group-mentions'
 
 // The whole word, so `@scope/name@5` leaves no `@5` behind and `@Injectable()` keeps its call, but
@@ -22,12 +23,14 @@ export function botGroupAnswerDraft(
   }
   const draft = `@${bot.name}\n\n${answer}`
   // Last first, so earlier offsets hold.
-  const addressed = roomMentions(draft, group, bots)
+  const addressed = roomMentions(draft, group, bots, findMarkdownCodeBlocks)
     .slice(1)
     .reduceRight((text, { start, end, match }) => {
       const rest = text.slice(start)
       const length = match === 'none' ? (UNKNOWN_WORD.exec(rest)?.[0].length ?? 1) : end - start
       return `${text.slice(0, start)}\`${rest.slice(0, length)}\`${rest.slice(length)}`
     }, draft)
-  return botGroupSingleRecipient(addressed, group, bots) === botId ? addressed : null
+  return botGroupSingleRecipient(addressed, group, bots, findMarkdownCodeBlocks) === botId
+    ? addressed
+    : null
 }

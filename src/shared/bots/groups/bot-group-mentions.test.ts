@@ -1,15 +1,39 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { blankMarkdown } from '../../markdown/blank-markdown'
+import { findMarkdownCodeBlocks } from '../../markdown/blank-markdown-sync'
+import { botGroupMentionDisplayText } from './bot-group-mention-prose'
+import { removedGroupMentionSpaces } from './bot-group-mention-spaces'
 import {
-  botGroupAudience,
-  botGroupDraftAudience,
-  botGroupQuotedReplyDraft,
+  botGroupAudience as resolveBotGroupAudience,
+  botGroupDraftAudience as resolveBotGroupDraftAudience,
+  botGroupQuotedReplyDraft as resolveBotGroupQuotedReplyDraft,
   botGroupReplyDraft,
   botGroupReplyMentions
 } from './bot-group-mentions'
+
 import { botGroupPostReach } from './bot-group-post-reach'
 import { BotFailureError } from '../core/bot-failure-copy'
 import type { BotGroup } from './bot-group-schema'
+
+const botGroupAudience = (
+  text: string,
+  room: Parameters<typeof resolveBotGroupAudience>[1],
+  named: Parameters<typeof resolveBotGroupAudience>[2]
+) => resolveBotGroupAudience(text, room, named, findMarkdownCodeBlocks)
+
+const botGroupDraftAudience = (
+  draft: string,
+  room: Parameters<typeof resolveBotGroupDraftAudience>[1],
+  named: Parameters<typeof resolveBotGroupDraftAudience>[2],
+  noCommand?: boolean
+) => resolveBotGroupDraftAudience(draft, room, named, findMarkdownCodeBlocks, noCommand)
+
+const botGroupQuotedReplyDraft = (
+  botId: string,
+  draft: string,
+  room: Parameters<typeof resolveBotGroupQuotedReplyDraft>[2],
+  named: Parameters<typeof resolveBotGroupQuotedReplyDraft>[3]
+) => resolveBotGroupQuotedReplyDraft(botId, draft, room, named, findMarkdownCodeBlocks)
 
 const bots = [
   { id: 'bot-alice', name: 'Alice' },
@@ -52,7 +76,9 @@ it.each([
   ['안녕~~~ @Alice 확인해줘', 'bot-alice'],
   ['~~~\n@Alice\n~~~\nplease check', 'bot-bob'],
   ['  ~~~ts\n@Alice\n  ~~~\nplease check', 'bot-bob'],
-  ['1. - ~~~\n@Alice\n~~~\nplease check', 'bot-bob'],
+  // Unindented @Alice closes the list-nested fence in CommonMark and renders as prose; indented stays code.
+  ['1. - ~~~\n@Alice\n~~~\nplease check', 'bot-alice'],
+  ['1. - ~~~\n     @Alice\n     ~~~\nplease check', 'bot-bob'],
   ['~~~\n@Alice', 'bot-bob'],
   ['~~~ nice ~~~ @Alice', 'bot-alice'],
   ['note~~~\n~~~~~\n~~~\n@Alice\n~~~~~\n@Bob', 'bot-bob'],
@@ -121,11 +147,19 @@ it('reads a double-backtick span as code and names beside it as mentions', async
 it.each([
   '````\nrun this:\n```\n@everyone hi\n````\n@Alice over to you',
   '````\n```\n@everyone\n`````\n@Alice over to you',
-  '```\n@everyone\n``` @Alice over to you'
+  '```\n@everyone\n```\n@Alice over to you'
 ])('ends a backtick fence only at a run as long as its opener: %j', (text) => {
   const room = { ...group, replyMode: { kind: 'all' as const } }
   expect(botGroupAudience(text, room, bots)).toEqual(['bot-alice'])
   expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-alice'], addressed: true })
+})
+
+it('keeps trailing prose on a non-closing fence line inside the code block as CommonMark renders it', () => {
+  const room = { ...group, replyMode: { kind: 'mentions' as const } }
+  const text = '```\n@everyone\n``` @Alice over to you'
+  expect(botGroupAudience(text, room, bots)).toEqual([])
+  expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: [], addressed: false })
+  expect(botGroupPostReach(text, 0, room, bots).audience).toEqual([])
 })
 
 it.each([
@@ -292,4 +326,175 @@ it('keeps a picked reply on its recipient after a longer paired name joins', () 
   expect(botGroupPostReach('@Alice Review this', 0, room, bots).audience).toEqual([
     'remote:host:review'
   ])
+})
+
+describe('Markdown code-block parsing for group mentions (#92600)', () => {
+  const allRoom = { ...group, replyMode: { kind: 'all' as const } }
+  const mentionsRoom = { ...group, replyMode: { kind: 'mentions' as const } }
+
+  it('ignores mentions after triple backticks inside a fenced code sample', () => {
+    const text = '@Bob please check this sample\n```js\nconst fence = "```";\n// @everyone hi\n```'
+    expect(botGroupAudience(text, allRoom, bots)).toEqual(['bot-bob'])
+    expect(botGroupDraftAudience(text, allRoom, bots)).toEqual({
+      ids: ['bot-bob'],
+      addressed: true
+    })
+    expect(botGroupPostReach(text, 0, allRoom, bots).audience).toEqual(['bot-bob'])
+  })
+
+  it('keeps a real mention visible after a fenced code sample containing commented triple backticks', () => {
+    const text = '```js\n// ```\n```\n@Bob check'
+    for (const room of [allRoom, mentionsRoom]) {
+      expect(botGroupAudience(text, room, bots)).toEqual(['bot-bob'])
+      expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-bob'], addressed: true })
+      expect(botGroupPostReach(text, 0, room, bots).audience).toEqual(['bot-bob'])
+    }
+  })
+
+  it('keeps unclosed inline triple backticks across a blank line from swallowing a later mention', () => {
+    const text = 'Fix this ```def f():\n    x = 1\n\n    return x```\n\n@Alice please'
+    expect(botGroupAudience(text, allRoom, bots)).toEqual(['bot-alice'])
+    expect(botGroupDraftAudience(text, allRoom, bots)).toEqual({
+      ids: ['bot-alice'],
+      addressed: true
+    })
+    expect(botGroupPostReach(text, 0, allRoom, bots).audience).toEqual(['bot-alice'])
+  })
+
+  it.each([
+    ['quote line followed by mention on the next line', '> the build is red\n@Alice please look'],
+    ['single-line tilde span followed by mention on the next line', '~~~ @Bob ~~~\n@Alice go'],
+    ['backtick apostrophes across lines do not swallow a mention', 'it`s broken @Alice\nisn`t it'],
+    ['list item with quote line followed by mention on the next line', '- > log line\n@Alice check']
+  ])('keeps ordinary messages reaching only Alice: %s', (_label, text) => {
+    for (const room of [allRoom, mentionsRoom]) {
+      expect(botGroupAudience(text, room, bots)).toEqual(['bot-alice'])
+      expect(botGroupDraftAudience(text, room, bots)).toEqual({
+        ids: ['bot-alice'],
+        addressed: true
+      })
+      expect(botGroupPostReach(text, 0, room, bots).audience).toEqual(['bot-alice'])
+    }
+  })
+
+  it.each([
+    [
+      'multiline inline triple-backtick span with double backslash or lone CR',
+      'path \\\\```def f():\r    @everyone\r    return x```\r\r@Alice please',
+      ['bot-alice']
+    ],
+    ['escaped fence opener does not hide a mention', '\\```\n@Bob\n\\```', ['bot-bob']],
+    [
+      'four-backtick fence containing inner triple-backtick code sample',
+      '````md\n```js\nconst s = "```";\n// @everyone\n```\n````\n@Bob',
+      ['bot-bob']
+    ],
+    [
+      'tilde fence containing inner triple-backtick code sample',
+      '~~~md\n```js\n@everyone\n```\n~~~\n@Bob',
+      ['bot-bob']
+    ],
+    [
+      'single-line tilde span before a real fenced code block',
+      '~~~ @Bob ~~~\n```js\n// @everyone\n```\n@Alice go',
+      ['bot-alice']
+    ],
+    ['list-nested quote with single-line tilde span', '- > ~~~ @Bob ~~~\n@Alice go', ['bot-alice']],
+    [
+      'quote line with nested fenced code block followed by a mention',
+      '> @everyone\n> ```js\n> // @Bob\n> ```\n@Alice check',
+      ['bot-alice']
+    ],
+    [
+      'closed HTML block inside a list before fenced code',
+      '- <pre>\n  foo </pre>\n  ```js\n  const x = 1\n\n  // @everyone\n  ```\n@Bob',
+      ['bot-bob']
+    ],
+    [
+      'multiline link reference definition inside a list before setext-like line',
+      '- [a\n  b]: /url\n  ===\n      @Alice',
+      ['bot-alice']
+    ],
+    ['leading UTF-8 BOM keeps offsets intact', '\uFEFF```js\n@everyone\n```\n@Bob', ['bot-bob']],
+    [
+      'lone CR line breaks with indented code',
+      'Example:\r\r    @everyone\r@Bob check',
+      ['bot-bob']
+    ],
+    [
+      'C# verbatim string inside fenced code does not break closing fence',
+      '@Bob check:\n```cs\nvar a = @"foo\n```\nsay "ok"\n```\n// @everyone\n```',
+      ['bot-bob']
+    ],
+    [
+      'newline-bearing quoted file path stays data without failing leading mention check',
+      '@"/tmp/a\nb.txt" @Alice',
+      ['bot-alice']
+    ]
+  ])('%s', (_label, text, expected) => {
+    expect(botGroupAudience(text, allRoom, bots)).toEqual(expected)
+    expect(botGroupDraftAudience(text, allRoom, bots)).toEqual({ ids: expected, addressed: true })
+    expect(botGroupPostReach(text, 0, allRoom, bots).audience).toEqual(expected)
+  })
+
+  it('parses /compact from original text so code blocks stay in instructions and cannot trigger commands', () => {
+    const withFence = botGroupPostReach(
+      '@Alice /compact keep:\n```js\nconst x = 1\n```',
+      0,
+      allRoom,
+      bots
+    )
+    expect(withFence.audience).toEqual(['bot-alice'])
+    expect(withFence.command).toEqual({
+      name: 'compact',
+      instructions: 'keep:\n```js\nconst x = 1\n```'
+    })
+
+    const afterFence = '```js\nconst x = 1\n```\n/compact keep @Bob'
+    expect(botGroupPostReach(afterFence, 0, allRoom, bots)).toEqual({ audience: ['bot-bob'] })
+    expect(botGroupDraftAudience(afterFence, allRoom, bots)).toEqual({
+      ids: ['bot-bob'],
+      addressed: true
+    })
+
+    const afterReplyQuote =
+      '> Replying to the earlier message from Bob:\n>     code\n\n/compact keep @Bob'
+    expect(botGroupPostReach(afterReplyQuote, 0, allRoom, bots)).toEqual({
+      audience: ['bot-bob']
+    })
+  })
+
+  it('restores orphan mention tabs outside fences without touching tabs inside fenced code', () => {
+    const members = [{ name: 'Alice' }, { name: 'Bob' }]
+    expect(
+      removedGroupMentionSpaces(
+        'hi\n\n@Bob\t@Alice',
+        'hi\n\n\t@Alice',
+        4,
+        findMarkdownCodeBlocks,
+        members
+      )
+    ).toEqual({ spaces: [{ from: 4, to: 5 }], caretOffset: 0 })
+    expect(
+      removedGroupMentionSpaces(
+        'hi\n```js\nconst fence = "```";\n@Bob\t@Alice\n```',
+        'hi\n```js\nconst fence = "```";\n\t@Alice\n```',
+        31,
+        findMarkdownCodeBlocks,
+        members
+      )
+    ).toBeNull()
+    expect(
+      removedGroupMentionSpaces(
+        'x```\n\t@Alice\n\t@Bob',
+        '```\n\t@Alice\n\t@Bob',
+        0,
+        findMarkdownCodeBlocks,
+        members
+      )
+    ).toBeNull()
+    expect(
+      botGroupMentionDisplayText('```js\n// ```\n```\n@Bob\tcheck', findMarkdownCodeBlocks)
+    ).toBe('```js\n// ```\n```\n@Bob check')
+  })
 })

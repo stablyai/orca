@@ -14,6 +14,7 @@ import {
   botGroupSingleRecipient,
   formatBotGroupAudience
 } from '../../../../../shared/bots/groups/bot-group-mentions'
+import { findMarkdownCodeBlocks } from '#shared/markdown/blank-markdown-sync'
 import { useNativeChatReplyTarget } from '@/store/native-chat/replies/native-chat-reply-target'
 import type { NativeChatComposerRoom } from '../../native-chat/composer/native-chat-composer-types'
 import type { NativeChatComposerNotice } from '../../native-chat/composer/controls/native-chat-composer-notice'
@@ -53,13 +54,17 @@ export function useBotGroupComposerRoom(
   // A quoted reply is addressed as it is sent, so Cancel takes the address with it.
   const sentDraft = useCallback(
     (draft: string): string | null =>
-      group && replyBotId ? botGroupQuotedReplyDraft(replyBotId, draft, group, localBots) : draft,
+      group && replyBotId
+        ? botGroupQuotedReplyDraft(replyBotId, draft, group, localBots, findMarkdownCodeBlocks)
+        : draft,
     [group, localBots, replyBotId]
   )
   // Model and permission controls belong to one bot, so they show only while exactly one would answer.
   const recipientId = useSyncExternalStore(subscribeDraft, () => {
     const draft = sentDraft(readNativeChatDraftCache(draftScope))
-    return group && draft !== null ? botGroupSingleRecipient(draft, group, localBots) : null
+    return group && draft !== null
+      ? botGroupSingleRecipient(draft, group, localBots, findMarkdownCodeBlocks)
+      : null
   })
   // This computer's members, then bots on paired computers as the room saved them.
   const memberBots = useMemo(
@@ -87,7 +92,9 @@ export function useBotGroupComposerRoom(
           label: (draft) => {
             const text = sentDraft(draft)
             const audience =
-              text === null ? 'invalid' : botGroupDraftAudience(text, group, localBots)
+              text === null
+                ? 'invalid'
+                : botGroupDraftAudience(text, group, localBots, findMarkdownCodeBlocks)
             return formatBotGroupAudience(audience, group, localBots, t)
           },
           render: (label, focusComposer) => (

@@ -4,7 +4,11 @@ import {
   INDENTED_CODE
 } from '../../markdown/markdown-code-span-scanner'
 import { INDENTED_CONTENT_OWNER } from '../../markdown/markdown-indented-code-cursor'
-import { blankIndentedMentions, maskGroupMentionData } from './bot-group-mention-prose'
+import {
+  blankMentionCodeBlocks,
+  maskGroupMentionData,
+  type FindCodeBlocks
+} from './bot-group-mention-prose'
 import { mentionStarts } from './bot-group-mention-starts'
 import { botGroupMentions } from './bot-group-mentions'
 
@@ -12,10 +16,11 @@ export type GroupMentionMembers = readonly { name: string }[]
 
 export function* groupAddresses(
   text: string,
+  findCodeBlocks: FindCodeBlocks,
   members?: GroupMentionMembers,
   removedAt?: number
 ): Generator<{ start: number; end?: number }> {
-  const visible = maskGroupMentionData(blankIndentedMentions(text), false)
+  const visible = maskGroupMentionData(text, false, findCodeBlocks)
   // While the roster is loading, prefer an extra space to accidentally addressing the whole room.
   if (!members?.some(({ name }) => name !== 'everyone')) {
     for (const { start, inLink } of mentionStarts(visible)) {
@@ -71,6 +76,7 @@ export function removedGroupMentionSpaces(
   before: string,
   after: string,
   caret: number,
+  findCodeBlocks: FindCodeBlocks,
   members?: GroupMentionMembers
 ) {
   const near = /^ {0,3}\t/.exec(after.slice(caret, caret + 4))
@@ -87,7 +93,8 @@ export function removedGroupMentionSpaces(
   ) {
     return null
   }
-  const indented = blankIndentedMentions(after)
+  // Blank indented code blocks only so tabs inside newly opened code fences are never rewritten.
+  const indented = blankMentionCodeBlocks(after, findCodeBlocks, true)
   if (!removedName && indented === after) {
     return null
   }
@@ -100,7 +107,12 @@ export function removedGroupMentionSpaces(
   let next = lines.exec(after)
   let target = at
   let fixed = false
-  for (const { start, end } of groupAddresses(before, members, removedName ? caret : undefined)) {
+  for (const { start, end } of groupAddresses(
+    before,
+    findCodeBlocks,
+    members,
+    removedName ? caret : undefined
+  )) {
     const position = start - shift
     const removed = removedName && start === caret && end === at + shift
     if (!removed && (position <= at || indented[position] === '@')) {

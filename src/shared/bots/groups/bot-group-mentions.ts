@@ -1,14 +1,16 @@
 import type { Bot } from '../../bot-types'
 import { buildSearchFoldIndex, foldSearchText } from '../../locale-lowercase-index'
 import { replaceImageReferences } from '../../native-chat/attachments/native-chat-image-reference'
-import { blankIndentedMentions, maskGroupMentionData } from './bot-group-mention-prose'
+import {
+  blankMentionCodeBlocks,
+  maskGroupMentionData,
+  type FindCodeBlocks
+} from './bot-group-mention-prose'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { botGroupCompactCommand } from './bot-group-compact-command'
 import { mentionStarts } from './bot-group-mention-starts'
 import { addressBotReply } from './bot-group-reply-address'
 import { BotFailureError } from '../core/bot-failure-copy'
-
-export { blankIndentedMentions }
 
 type Room = Pick<BotGroup, 'members' | 'replyMode'> & {
   remoteMembers?: readonly Pick<BotGroupRemoteMember, 'environmentId' | 'botId' | 'name'>[]
@@ -157,11 +159,12 @@ export function roomMentions(
   text: string,
   group: RoomRoster,
   bots: readonly Named[],
+  findCodeBlocks: FindCodeBlocks,
   nameEnd?: RegExp,
   reply = false
 ): BotGroupMention[] {
   return botGroupMentions(
-    maskGroupMentionData(text, reply),
+    maskGroupMentionData(text, reply, findCodeBlocks),
     roomNamed(group, bots),
     roomMemberIds(group),
     nameEnd
@@ -186,7 +189,12 @@ export function botGroupReplyMentions(
   // hand-off wakes only this computer's members: a remote member is never asked by another bot.
   const local = new Set(group.members.map((member) => member.botId))
   let nextLink = 0
-  for (const mention of roomMentions(unquoted, group, bots, REPLY_MENTION_END, true)) {
+  for (const mention of botGroupMentions(
+    maskGroupMentionData(unquoted, true),
+    roomNamed(group, bots),
+    roomMemberIds(group),
+    REPLY_MENTION_END
+  )) {
     while (nextLink < linkData.length && linkData[nextLink][1] <= mention.start) {
       nextLink++
     }
@@ -242,22 +250,29 @@ export function botGroupQuotedReplyDraft(
   botId: string,
   draft: string,
   group: Room,
-  bots: readonly Named[]
+  bots: readonly Named[],
+  findCodeBlocks: FindCodeBlocks
 ): string | null {
-  const audience = botGroupDraftAudience(draft, group, bots)
+  const audience = botGroupDraftAudience(draft, group, bots, findCodeBlocks)
   if (audience === 'invalid' || audience.addressed) {
     return draft
   }
   const addressed = botGroupReplyDraft(botId, draft, group, bots)
-  return addressed === draft || botGroupSingleRecipient(addressed, group, bots) === botId
+  return addressed === draft ||
+    botGroupSingleRecipient(addressed, group, bots, findCodeBlocks) === botId
     ? addressed
     : null
 }
 
 /** A leading address list must name members; a later member `@` also addresses it, and an unknown
  *  `@word` past the leading list stays plain text. */
-export function botGroupAudience(text: string, group: Room, bots: readonly Named[]): string[] {
-  const mentions = roomMentions(text, group, bots)
+export function botGroupAudience(
+  text: string,
+  group: Room,
+  bots: readonly Named[],
+  findCodeBlocks: FindCodeBlocks
+): string[] {
+  const mentions = roomMentions(text, group, bots, findCodeBlocks)
   if (mentions.some((mention) => mention.match === 'ambiguous')) {
     throw new BotFailureError('groupMentionAmbiguous')
   }
@@ -282,12 +297,17 @@ export function botGroupDraftAudience(
   draft: string,
   group: Room,
   bots: readonly Named[],
+  findCodeBlocks: FindCodeBlocks,
   noCommand = false
 ): { ids: string[]; addressed: boolean } | 'invalid' {
-  const typed = blankIndentedMentions(draft)
+  const typed = blankMentionCodeBlocks(draft, findCodeBlocks)
   const prose = replaceImageReferences(typed, () => '')
-  const all = roomMentions(prose, group, bots)
-  const compact = noCommand || prose !== typed ? null : botGroupCompactCommand(prose, all)
+  const all = botGroupMentions(
+    maskGroupMentionData(prose, false),
+    roomNamed(group, bots),
+    roomMemberIds(group)
+  )
+  const compact = noCommand || prose !== typed ? null : botGroupCompactCommand(draft, all)
   const mentions = all.filter(
     ({ match, start, end }) =>
       start < (compact?.at ?? Infinity) && !(match === 'none' && end === prose.length)
@@ -345,8 +365,9 @@ export function formatBotGroupAudience(
 export function botGroupSingleRecipient(
   draft: string,
   group: Room,
-  bots: readonly Named[]
+  bots: readonly Named[],
+  findCodeBlocks: FindCodeBlocks
 ): string | null {
-  const audience = botGroupDraftAudience(draft, group, bots)
+  const audience = botGroupDraftAudience(draft, group, bots, findCodeBlocks)
   return audience !== 'invalid' && audience.ids.length === 1 ? audience.ids[0] : null
 }
