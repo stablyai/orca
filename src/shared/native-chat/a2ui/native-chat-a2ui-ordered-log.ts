@@ -91,6 +91,7 @@ export function a2uiReplaySlice<T extends Ranked>(
     modelPaths: (entry: T) => readonly string[]
     isBoundary: (entry: T) => boolean
     isCreate: (entry: T) => boolean
+    valueOf: (entry: T) => unknown
   }
 ): T[] {
   const sorted = orderedA2uiEntries(entries)
@@ -139,14 +140,21 @@ export function a2uiReplaySlice<T extends Ranked>(
       keep = paths.some((path) => [...affected].some((other) => overlapsModelPaths(other, path)))
     }
     if (keep) {
-      // The paths this write will actually replay at: narrowed to the batch's strict
-      // descendants when the batch only reaches them, so a retained root replacement does not
-      // keep newer writes under its whole historical path alive.
-      const narrowedTo = paths.flatMap((path) =>
-        [...batchPaths].filter((batchPath) => isStrictAncestor(path, batchPath))
+      // The paths this write will actually replay at: narrowing rewrites it to each batch path it
+      // overlaps, landing at the subtree's stop path. The set grows with the stop paths, not the
+      // batch's exact write paths, so a retained root replacement keeps the newer writes under the
+      // path it lands at instead of dropping the ones a sibling index shares.
+      const write = a2uiModelWrite(accessors.valueOf(entry))
+      const landed = paths.flatMap((path) =>
+        [...batchPaths]
+          .filter((batchPath) => isStrictAncestor(path, batchPath))
+          .map((batchPath) => {
+            const subtree = write === undefined ? undefined : subtreeAt(write.value, batchPath)
+            return subtree === undefined ? batchPath : subtree.path
+          })
       )
-      for (const batchPath of narrowedTo.length > 0 ? narrowedTo : paths) {
-        affected.add(batchPath)
+      for (const landedPath of landed.length > 0 ? landed : paths) {
+        affected.add(landedPath)
       }
     }
     return keep
@@ -243,7 +251,10 @@ function subtreeAt(value: unknown, path: string): { value: unknown; path: string
       }
       const index = Number(decoded)
       if (index < 0 || index >= current.length) {
-        return { value: current, path: stopPath(segments, walked) }
+        // The batch reaches an index the historical array never held: restoring the whole array
+        // would replace the live entries past it with older values, so the walk reports no
+        // subtree and the narrowing leaves the write out of the replay.
+        return undefined
       }
       current = current[index]
       continue

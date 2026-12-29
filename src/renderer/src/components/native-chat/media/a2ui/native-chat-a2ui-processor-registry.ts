@@ -145,9 +145,19 @@ export function getA2uiProcessor(sessionId: string): MessageProcessor<LooseCatal
           : a2uiReplaySlice(log.entries, minRank, log.delivered, batch, {
               modelPaths: (held) => a2uiModelPaths(held.value),
               isBoundary: (held) => 'createSurface' in held.value || 'deleteSurface' in held.value,
-              isCreate: (held) => 'createSurface' in held.value
+              isCreate: (held) => 'createSurface' in held.value,
+              valueOf: (held) => held.value
             })
-      const replayed = narrowAncestorReplayWrites(sliced, batch, narrowAccessors)
+      // The installed create's generation boundary: a queued write ranked before it described the
+      // generation it replaced, and the creation replay would apply that older value to the
+      // replacement. Updates that follow the create — including the ones later in its own fence —
+      // still replay.
+      const installedCreate = log === undefined ? undefined : latestInstalledA2uiCreate(log.entries)
+      const generationSliced =
+        installedCreate === undefined || installedCreate.order === undefined
+          ? sliced
+          : heldA2uiAfterDelete(sliced, installedCreate.order, installedCreate.seq, () => true)
+      const replayed = narrowAncestorReplayWrites(generationSliced, batch, narrowAccessors)
       const replaySet = new Set(replayed)
       const replay: A2uiWireMessage[] = []
       const remaining: PendingUpdate[] = []
@@ -160,7 +170,21 @@ export function getA2uiProcessor(sessionId: string): MessageProcessor<LooseCatal
         }
       }
       for (const entry of ordered) {
-        if (targetSurfaceId(entry.value) !== surface.id || !replaySet.has(entry)) {
+        if (targetSurfaceId(entry.value) !== surface.id) {
+          remaining.push(entry)
+          continue
+        }
+        if (replaySet.has(entry)) {
+          continue
+        }
+        // A queued write the generation filter dropped described the generation the installed
+        // create replaced: it dies with that generation instead of re-queueing.
+        if (
+          installedCreate === undefined ||
+          installedCreate.order === undefined ||
+          heldA2uiAfterDelete([entry], installedCreate.order, installedCreate.seq, () => true)
+            .length > 0
+        ) {
           remaining.push(entry)
         }
       }
@@ -185,7 +209,9 @@ export function getA2uiProcessor(sessionId: string): MessageProcessor<LooseCatal
 }
 
 /** True when a delete the log already delivered ended the generation `order` belongs to: the
- *  entry's effect died with that generation, and replaying it would rebuild the current one. */
+ *  entry's effect died with that generation, and replaying it would rebuild the current one. A
+ *  delete sharing the watermark's rank still counts — a delete and its replacement create ride one
+ *  fence, and the boundary is already delivered. */
 function endedByDeliveredDelete(
   entries: readonly A2uiOrderedEntry<A2uiWireMessage>[],
   delivered: A2uiTranscriptRank | undefined,
@@ -198,9 +224,30 @@ function endedByDeliveredDelete(
         'deleteSurface' in held.value &&
         held.order !== undefined &&
         compareA2uiTranscriptRanks(held.order, order) > 0 &&
-        compareA2uiTranscriptRanks(delivered, held.order) > 0
+        compareA2uiTranscriptRanks(delivered, held.order) >= 0
     )
   )
+}
+
+/** The create that installed the current generation: the latest installed create by rank. The
+ *  queued writes ranked before it described the generation it replaced. */
+function latestInstalledA2uiCreate(
+  entries: readonly A2uiOrderedEntry<A2uiWireMessage>[]
+): A2uiOrderedEntry<A2uiWireMessage> | undefined {
+  let latest: A2uiOrderedEntry<A2uiWireMessage> | undefined
+  for (const held of entries) {
+    if (!('createSurface' in held.value) || held.installed !== true) {
+      continue
+    }
+    if (
+      latest === undefined ||
+      (held.order !== undefined &&
+        (latest.order === undefined || compareA2uiTranscriptRanks(held.order, latest.order) > 0))
+    ) {
+      latest = held
+    }
+  }
+  return latest
 }
 
 export function targetSurfaceId(message: A2uiWireMessage): string | undefined {
@@ -376,7 +423,8 @@ export function feedA2uiMessages(
         {
           modelPaths: (held) => a2uiModelPaths(held.value),
           isBoundary: (held) => 'createSurface' in held.value || 'deleteSurface' in held.value,
-          isCreate: (held) => 'createSurface' in held.value
+          isCreate: (held) => 'createSurface' in held.value,
+          valueOf: (held) => held.value
         }
       )
       const replayed = narrowAncestorReplayWrites(

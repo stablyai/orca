@@ -190,21 +190,12 @@ export function a2uiDeliveredRank(
   return sessions.get(sessionId)?.get(surfaceId)?.deliveredOrder
 }
 
-/** The log's messages ranked after `rank`: the agent writes a restore must not overwrite. */
-export function a2uiMessagesAfter(
-  sessionId: string,
-  surfaceId: string,
-  rank: A2uiTranscriptRank | undefined
-): A2uiWireMessage[] {
+/** The full feed against the current snapshot: the ordered log spliced with the saved client
+ *  model. A frame whose buffered replay was spliced against an older departing snapshot rebuilds
+ *  it with this at initialization. */
+export function a2uiSpliceFeed(sessionId: string, surfaceId: string): A2uiWireMessage[] {
   const log = sessions.get(sessionId)?.get(surfaceId)
-  if (log === undefined || rank === undefined) {
-    return []
-  }
-  return orderedA2uiEntries(log.entries)
-    .filter(
-      (entry) => entry.order !== undefined && compareA2uiTranscriptRanks(entry.order, rank) > 0
-    )
-    .map((entry) => entry.message)
+  return log === undefined ? [] : splicedFeed(sessionId, surfaceId, log.entries)
 }
 
 /**
@@ -278,11 +269,13 @@ function prunePaths(model: unknown, discovered: readonly Entry[]): unknown {
           landed = false
           break
         }
-        // Copy the level before deleting from it: the saved model must stay whole.
-        const child = current[segment] as Record<string, unknown>
-        const copy = { ...child }
+        // Copy the level before deleting from it: the saved model must stay whole. An array branch
+        // copies as an array — an object spread would key it numerically and the root restore would
+        // write the changed type back.
+        const child = current[segment]
+        const copy = Array.isArray(child) ? [...child] : { ...(child as Record<string, unknown>) }
         current[segment] = copy
-        current = copy
+        current = copy as Record<string, unknown>
       }
       const last = segments.at(-1) as string
       if (landed && Object.hasOwn(current, last)) {
@@ -407,27 +400,33 @@ export function recordA2uiAtomFence(
     // the slice from the append's rank up replays instead, narrowed so a retained ancestor
     // write carries only the batch's subtree, and spliced with the saved client model.
     const delivered = log.deliveredOrder
+    // An append a delivered delete ended describes the generation that delete closed: it leaves the
+    // delivery batch — the frames keep the replacement's values — while the ordered history keeps
+    // it for a remount replay. A delete sharing the watermark's rank still counts: the delete and
+    // its replacement create ride one fence, and the boundary is already delivered.
+    const endedByDeliveredDelete = (order: A2uiTranscriptRank): boolean =>
+      delivered !== undefined &&
+      log.entries.some(
+        (held) =>
+          'deleteSurface' in held.message &&
+          held.order !== undefined &&
+          compareA2uiTranscriptRanks(held.order, order) > 0 &&
+          compareA2uiTranscriptRanks(delivered, held.order) >= 0
+      )
+    const live = added.filter(
+      (entry) =>
+        entry.order === undefined ||
+        delivered === undefined ||
+        compareA2uiTranscriptRanks(entry.order, delivered) >= 0 ||
+        !endedByDeliveredDelete(entry.order)
+    )
     let aheadRank: A2uiTranscriptRank | undefined
-    for (const entry of added) {
+    for (const entry of live) {
       if (
         entry.order !== undefined &&
         delivered !== undefined &&
         compareA2uiTranscriptRanks(entry.order, delivered) < 0
       ) {
-        // A delete the log already delivered ended the generation this entry belongs to: its
-        // effect died with that generation, and the replay would rebuild the current one.
-        const ended =
-          delivered !== undefined &&
-          log.entries.some(
-            (held) =>
-              'deleteSurface' in held.message &&
-              held.order !== undefined &&
-              compareA2uiTranscriptRanks(held.order, entry.order as A2uiTranscriptRank) > 0 &&
-              compareA2uiTranscriptRanks(delivered, held.order) > 0
-          )
-        if (ended) {
-          continue
-        }
         aheadRank =
           aheadRank === undefined || compareA2uiTranscriptRanks(entry.order, aheadRank) < 0
             ? entry.order
@@ -435,18 +434,19 @@ export function recordA2uiAtomFence(
       }
     }
     if (aheadRank !== undefined) {
-      const sliced = a2uiReplaySlice(log.entries, aheadRank, log.deliveredOrder, added, {
+      const sliced = a2uiReplaySlice(log.entries, aheadRank, log.deliveredOrder, live, {
         modelPaths: (entry) => a2uiModelPaths(entry.message),
         isBoundary: (entry) => 'createSurface' in entry.message || 'deleteSurface' in entry.message,
-        isCreate: (entry) => 'createSurface' in entry.message
+        isCreate: (entry) => 'createSurface' in entry.message,
+        valueOf: (entry) => entry.message
       })
-      const narrowed = narrowAncestorReplayWrites(sliced, added, narrowAccessors)
+      const narrowed = narrowAncestorReplayWrites(sliced, live, narrowAccessors)
       const replay = splicedFeed(sessionId, surfaceId, narrowed)
       for (const frame of log.frames) {
         frame.feed(replay)
       }
-    } else {
-      const forwarded = added.map((held) => held.message)
+    } else if (live.length > 0) {
+      const forwarded = live.map((held) => held.message)
       for (const frame of log.frames) {
         frame.post(a2uiToolResult(forwarded))
       }

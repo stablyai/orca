@@ -25,8 +25,8 @@ import { mcpAppStyleVariables } from '../../mcp-apps/mcp-app-style-variables'
 import {
   a2uiClientModel,
   a2uiDeliveredRank,
-  a2uiMessagesAfter,
   a2uiSessionGeneration,
+  a2uiSpliceFeed,
   a2uiToolResult,
   registerA2uiAtomFrame,
   saveA2uiClientModel,
@@ -219,20 +219,18 @@ export function A2uiAtomSurfaceFrame({
             documentReady = true
             // The registration feed ran before the old frame's snapshot reply could land: the
             // client model arrives now, spliced ahead of the agent writes that landed since,
-            // and held deltas stack over both.
+            // and held deltas stack over both. A newer departing snapshot supersedes a buffered
+            // replay's root restore, so the feed rebuilds against it instead of letting the stale
+            // restore land on top of the newer one.
             const saved = a2uiClientModel(sessionId, surfaceId)
-            if (saved !== undefined && saved.version !== fedVersion) {
-              link.post(
-                a2uiToolResult([
-                  {
-                    version: '1.0',
-                    updateDataModel: { surfaceId, path: '/', value: saved.model }
-                  },
-                  ...a2uiMessagesAfter(sessionId, surfaceId, saved.rank)
-                ])
-              )
+            const newerSnapshot = saved !== undefined && saved.version !== fedVersion
+            if (newerSnapshot) {
+              link.post(a2uiToolResult(a2uiSpliceFeed(sessionId, surfaceId)))
             }
             for (const message of held.splice(0)) {
+              if (newerSnapshot && replays.has(message)) {
+                continue
+              }
               link.post(message)
             }
           }
@@ -315,10 +313,15 @@ export function A2uiAtomSurfaceFrame({
       // The snapshot version the registration feed carried: when a newer one lands before
       // initialization, the flip restores that one instead of the older feed.
       let fedVersion = -1
+      // The buffered replays: a feed after the registration feed rebuilds the surface from the log,
+      // and its root restore goes stale when a newer departing snapshot lands before initialization.
+      const replays = new Set<unknown>()
       const handle: A2uiAtomFrameHandle = {
         feed: (messages: readonly A2uiWireMessage[]) => {
           if (snapshotSent) {
-            post(a2uiToolResult(messages))
+            const replay = a2uiToolResult(messages)
+            replays.add(replay)
+            post(replay)
             return
           }
           snapshotSent = true

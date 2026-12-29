@@ -78,7 +78,9 @@ function ensureLog(sessionId: string, surfaceId: string): SessionLog {
 }
 
 /** True when a delete the log already delivered ended the generation `order` belongs to: the
- *  entry's effect died with that generation, and replaying it would rebuild the current one. */
+ *  entry's effect died with that generation, and replaying it would rebuild the current one. A
+ *  delete sharing the watermark's rank still counts — a delete and its replacement create ride one
+ *  fence, and the boundary is already delivered. */
 function endedByDeliveredDelete(
   entries: readonly A2uiOrderedEntry<Envelope>[],
   delivered: A2uiTranscriptRank | undefined,
@@ -91,7 +93,7 @@ function endedByDeliveredDelete(
         'deleteSurface' in held.value &&
         held.order !== undefined &&
         compareA2uiTranscriptRanks(held.order, order) > 0 &&
-        compareA2uiTranscriptRanks(delivered, held.order) > 0
+        compareA2uiTranscriptRanks(delivered, held.order) >= 0
     )
   )
 }
@@ -269,7 +271,8 @@ export function feedMobileA2uiEnvelopes(
         {
           modelPaths: (held) => a2uiModelPaths(held.value),
           isBoundary: (held) => 'createSurface' in held.value || 'deleteSurface' in held.value,
-          isCreate: (held) => 'createSurface' in held.value
+          isCreate: (held) => 'createSurface' in held.value,
+          valueOf: (held) => held.value
         }
       )
       const replayed = narrowAncestorReplayWrites(
@@ -359,7 +362,8 @@ export function replayPendingMobileA2uiEnvelopes(sessionId: string): void {
         : a2uiReplaySlice(log.entries, minRank, log.delivered, ordered, {
             modelPaths: (held) => a2uiModelPaths(held.value),
             isBoundary: (held) => 'createSurface' in held.value || 'deleteSurface' in held.value,
-            isCreate: (held) => 'createSurface' in held.value
+            isCreate: (held) => 'createSurface' in held.value,
+            valueOf: (held) => held.value
           })
     const narrowed = narrowAncestorReplayWrites(slice, ordered, narrowAccessors)
     for (const entry of narrowed) {

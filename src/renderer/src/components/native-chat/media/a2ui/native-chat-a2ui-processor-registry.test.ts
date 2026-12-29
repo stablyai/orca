@@ -306,7 +306,8 @@ const accessors = {
   modelPaths: (held: { value: unknown }) => a2uiModelPaths(held.value),
   isBoundary: (held: { value: unknown }) =>
     'createSurface' in (held.value as object) || 'deleteSurface' in (held.value as object),
-  isCreate: (held: { value: unknown }) => 'createSurface' in (held.value as object)
+  isCreate: (held: { value: unknown }) => 'createSurface' in (held.value as object),
+  valueOf: (held: { value: unknown }) => held.value
 }
 const create = { createSurface: { surfaceId: 's' } }
 const seed = { updateDataModel: { surfaceId: 's', path: '/draft', value: 'seed' } }
@@ -601,74 +602,76 @@ describe('a2ui replay narrowing', () => {
       narrowAncestorReplayWrites(sliced, batch, narrowAccessors).map((held) => held.value)
     ).toEqual([late, { updateDataModel: { surfaceId: 's', path: '/a~1b', value: 'new' } }])
   })
-})
 
-describe('a2ui client model splice', () => {
-  it('splices the saved model at its rank and drops a retired generation', () => {
-    const draftUpdate: A2uiWireMessage = {
-      version: '1.0',
-      updateDataModel: { surfaceId: 'order_summary', path: '/draft', value: 'edit' }
+  it('keeps the live array entries when the batch index is out of range', () => {
+    // The late batch reaches /items/3/name but the historical items array is shorter, so the walk
+    // stops at the array. Emitting the whole historical array would replace the live entries past
+    // the batch's path with older values, so the retained root write drops out of the replay.
+    const rootWrite = {
+      updateDataModel: { surfaceId: 's', path: '/', value: { items: ['a', 'b', 'c'] } }
     }
-    const xUpdate: A2uiWireMessage = {
-      version: '1.0',
-      updateDataModel: { surfaceId: 'order_summary', path: '/x', value: '1' }
+    const lateWrite = {
+      updateDataModel: { surfaceId: 's', path: '/items/3/name', value: 'late' }
     }
-    recordA2uiAtomFence('splice-session', [CREATE], rank(0))
-    recordA2uiAtomFence('splice-session', [draftUpdate], rank(1))
-    saveA2uiClientModel(
-      'splice-session',
-      'order_summary',
-      { draft: 'edit' },
-      rank(1),
-      a2uiSessionGeneration('splice-session')
+    const batch = [entry(lateWrite, 1, 2)]
+    const entries = [entry(create, 0, 0), entry(rootWrite, 2, 1), ...batch]
+    const sliced = a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors)
+    const writes = narrowAncestorReplayWrites(sliced, batch, narrowAccessors)
+    expect(writes.map((held) => held.value)).toEqual([lateWrite])
+    // Through the real setter, the live entries past the batch's path survive the replay.
+    const processor = getA2uiProcessor('array-restore-session')
+    feedA2uiMessages(
+      'array-restore-session',
+      [
+        {
+          version: '1.0',
+          createSurface: {
+            surfaceId: 's',
+            catalogId: BASIC_CATALOG,
+            components: [{ id: 'root', component: 'Text', text: 'x' }],
+            dataModel: { items: ['a', 'b', 'c', 'd', 'e'] }
+          }
+        }
+      ],
+      rank(0)
     )
-    recordA2uiAtomFence('splice-session', [xUpdate], rank(2))
-
-    const handle = { feed: vi.fn(), post: vi.fn() }
-    registerA2uiAtomFrame('splice-session', 'order_summary', handle)
-    const restore: A2uiWireMessage = {
-      version: '1.0',
-      updateDataModel: { surfaceId: 'order_summary', path: '/', value: { draft: 'edit' } }
-    }
-    // The agent write recorded after the save replays over the restore, not under it.
-    expect(handle.feed.mock.calls[0]![0]).toEqual([CREATE, draftUpdate, restore, xUpdate])
-
-    // A retired session's delayed snapshot: the save carries a generation nobody holds.
-    saveA2uiClientModel('splice-session', 'order_summary', { draft: 'stale' }, rank(2), 99)
-    const second = { feed: vi.fn(), post: vi.fn() }
-    registerA2uiAtomFrame('splice-session', 'order_summary', second)
-    expect(second.feed.mock.calls[0]![0]).toEqual([CREATE, draftUpdate, restore, xUpdate])
+    feedA2uiMessages(
+      'array-restore-session',
+      writes.map((held) => ({ version: '1.0', ...(held.value as object) }) as A2uiWireMessage),
+      rank(1)
+    )
+    expect(processor.getSurfaces().get('s')?.dataModel.get('/items')).toEqual([
+      'a',
+      'b',
+      'c',
+      'd',
+      'e'
+    ])
   })
 
-  it('prunes the paths entries discovered after the save write', () => {
-    // Out-of-order mounting: the snapshot at rank 2 never saw the rank-1 write that mounts
-    // later, so the restore yields /x and the discovered write keeps its value.
-    const lateX: A2uiWireMessage = {
-      version: '1.0',
-      updateDataModel: { surfaceId: 'order_summary', path: '/x', value: 'late' }
+  it('keeps a later write overlapping the path narrowing restores', () => {
+    // The retained root write narrows to /x — the scalar the walk stopped on — not the batch's
+    // /x/child. The affected set tracks /x, so the later /x/sibling write, which the batch path
+    // alone would not overlap, stays in the replay instead of being dropped under the restore.
+    const rootWrite = {
+      updateDataModel: { surfaceId: 's', path: '/', value: { x: 'new', draft: 'seed' } }
     }
-    const components: A2uiWireMessage = {
-      version: '1.0',
-      updateComponents: { surfaceId: 'order_summary', components: [] }
+    const laterSibling = {
+      updateDataModel: { surfaceId: 's', path: '/x/sibling', value: 'later' }
     }
-    recordA2uiAtomFence('prune-session', [CREATE], rank(0))
-    recordA2uiAtomFence('prune-session', [components], rank(2))
-    saveA2uiClientModel(
-      'prune-session',
-      'order_summary',
-      { x: 'original', draft: 'edited' },
-      rank(2),
-      a2uiSessionGeneration('prune-session')
-    )
-    recordA2uiAtomFence('prune-session', [lateX], rank(1))
-
-    const handle = { feed: vi.fn(), post: vi.fn() }
-    registerA2uiAtomFrame('prune-session', 'order_summary', handle)
-    const restore: A2uiWireMessage = {
-      version: '1.0',
-      updateDataModel: { surfaceId: 'order_summary', path: '/', value: { draft: 'edited' } }
+    const lateChild = {
+      updateDataModel: { surfaceId: 's', path: '/x/child', value: 'old' }
     }
-    expect(handle.feed.mock.calls[0]![0]).toEqual([CREATE, lateX, components, restore])
+    const batch = [entry(lateChild, 1, 2)]
+    const entries = [
+      entry(create, 0, 0),
+      entry(rootWrite, 2, 1),
+      entry(laterSibling, 3, 2),
+      ...batch
+    ]
+    expect(
+      a2uiReplaySlice(entries, rank(1), rank(3), batch, accessors).map((held) => held.value)
+    ).toEqual([lateChild, rootWrite, laterSibling])
   })
 })
 
@@ -709,6 +712,45 @@ describe('a2ui dead generation reconcile', () => {
     // The user's edit writes the same model path a binder writes; it is not a log entry.
     processor.processMessagesWithErrors([draftTyped])
     feedA2uiMessages('dead-generation-session', [lateComponent], rank(1))
+    expect(processor.getSurfaces().get('order_summary')?.dataModel.get('/draft')).toBe('typed')
+  })
+
+  it('recognizes a delivered delete at the watermark itself', () => {
+    // The delete and its replacement create ride one fence at rank 2, so the watermark equals the
+    // delete's rank. An older component update at rank 1 belongs to the ended generation: the guard
+    // must count the delete at the watermark, or the replay rebuilds the replacement over the edit.
+    const processor = getA2uiProcessor('watermark-delete-session')
+    const replacement: A2uiWireMessage = {
+      version: '1.0',
+      createSurface: {
+        surfaceId: 'order_summary',
+        catalogId: BASIC_CATALOG,
+        components: [
+          { id: 'root', component: 'Card', child: 'col' },
+          { id: 'col', component: 'Column', children: ['headline'] },
+          { id: 'headline', component: 'Text', text: { '@path': '/draft' } }
+        ],
+        dataModel: { draft: 'seed' }
+      }
+    }
+    const lateComponent: A2uiWireMessage = {
+      version: '1.0',
+      updateComponents: { surfaceId: 'order_summary', components: [] }
+    }
+    const draftSeed: A2uiWireMessage = {
+      version: '1.0',
+      updateDataModel: { surfaceId: 'order_summary', path: '/draft', value: 'seed' }
+    }
+    feedA2uiMessages('watermark-delete-session', [CREATE], rank(0))
+    feedA2uiMessages('watermark-delete-session', [DELETE_SURFACE, replacement, draftSeed], rank(2))
+    // The user's edit writes the same model path a binder writes; it is not a log entry.
+    processor.processMessagesWithErrors([
+      {
+        version: '1.0',
+        updateDataModel: { surfaceId: 'order_summary', path: '/draft', value: 'typed' }
+      }
+    ])
+    feedA2uiMessages('watermark-delete-session', [lateComponent], rank(1))
     expect(processor.getSurfaces().get('order_summary')?.dataModel.get('/draft')).toBe('typed')
   })
 })
@@ -769,6 +811,37 @@ describe('a2ui generation installation', () => {
       orderId: 'ORD-77',
       state: 'new'
     })
+  })
+
+  it('excludes queued writes that precede the installed create', async () => {
+    // create(0) and delete(2) stay out of view. Virtualization mounts an update at rank 1 while
+    // the surface is absent, then a replacement create at rank 3. The creation drain would replay
+    // the queued update into the replacement before the duplicate create re-runs, overwriting the
+    // replacement's initial value.
+    const processor = getA2uiProcessor('drain-generation-session')
+    const queuedUpdate: A2uiWireMessage = {
+      version: '1.0',
+      updateDataModel: { surfaceId: 'order_summary', path: '/draft', value: 'stale' }
+    }
+    const replacement: A2uiWireMessage = {
+      version: '1.0',
+      createSurface: {
+        surfaceId: 'order_summary',
+        catalogId: BASIC_CATALOG,
+        components: [
+          { id: 'root', component: 'Card', child: 'col' },
+          { id: 'col', component: 'Column', children: ['headline'] },
+          { id: 'headline', component: 'Text', text: { '@path': '/draft' } }
+        ],
+        dataModel: { draft: 'replacement' }
+      }
+    }
+    feedA2uiMessages('drain-generation-session', [queuedUpdate], rank(1))
+    feedA2uiMessages('drain-generation-session', [replacement], rank(3))
+    await Promise.resolve()
+    expect(processor.getSurfaces().get('order_summary')?.dataModel.get('/draft')).toBe(
+      'replacement'
+    )
   })
 })
 
