@@ -3387,7 +3387,10 @@
       "pinsNotSaved": "Anheftungen konnten nicht gespeichert werden",
       "unpinnedOne": "Anheftung von {{name}} aufgehoben",
       "cantReachMany": "{{count}} Computer sind nicht erreichbar. Ihre Bots erscheinen, sobald sie wieder erreichbar sind.",
-      "allBots": "Alle Bots"
+      "allBots": "Alle Bots",
+      "viewAll": "Alle anzeigen",
+      "viewAllNeedsYou": "Alle anzeigen: {{title}}, {{asks}}, {{bots}}",
+      "searchNeedsYou": "„Benötigt dich“ durchsuchen"
     },
     "computers": {
       "pairComputer": "Computer koppeln"

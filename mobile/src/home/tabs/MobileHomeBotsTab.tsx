@@ -1,6 +1,6 @@
 import { Plus, Users } from 'lucide-react-native'
 import { MobileBotFaceIcon } from '../../components/icons/MobileBotFaceIcon'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Animated as ScrollAnimated, View } from 'react-native'
 import type { HostInstance } from 'react-native'
 import { BOT_HERO_FACE } from '../../bots/avatars/MobileBotAvatar'
@@ -18,7 +18,6 @@ import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { layout, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { ForceReconnect } from '../../transport/connection/rpc-client-context-contract'
@@ -26,13 +25,14 @@ import type { HomeBotRow, HomeBotsUnavailable } from '../bots/home-bot-rows'
 import { homeBotsNotice } from '../bots/home-bots-notice'
 import { HomeBotsReadFailure } from '../bots/HomeBotsReadFailure'
 import { MobileHomeBotsList } from '../bots/MobileHomeBotsList'
+import { useNeedsYouFullList } from '../bots/MobileHomeNeedsYouPage'
 import { useHomeNewGroup } from '../bots/use-home-new-group'
 import {
   MobileSharedAgentRequestRows,
   useSharedAgentRequests
 } from '../bots/MobileSharedAgentRequestRows'
 import type { MobileHomeData } from '../use-mobile-home-data'
-import { filterHomeBotRows, MobileHomeBotsBottomBar } from './MobileHomeBotsBottomBar'
+import { filterHomeBotRows } from './MobileHomeBotsBottomBar'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { useHomeBotAskLines } from '../bots/use-home-bot-ask-lines'
 import { BotOpeningToast } from '../bots/BotOpeningToast'
@@ -53,6 +53,8 @@ export function MobileHomeBotsTab(props: {
   bottomInset: number
   /** The tab is showing; a hidden tab keeps its list but drops its bar. */
   active: boolean
+  screenFocused?: boolean
+  onSubViewOpenChange?: (open: boolean) => void
   /** What the bar and keyboard cover, for Home's toasts. */
   onBarHeightChange: (height: number) => void
   onPairDesktop: () => void
@@ -65,7 +67,6 @@ export function MobileHomeBotsTab(props: {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data } = props
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.bots', 'Bots')
@@ -191,12 +192,25 @@ export function MobileHomeBotsTab(props: {
     onOpenBot
   })
   const searchable = props.active && rows.length > 0
-  // Without its bar (no bots, or another tab), the tab covers nothing above the tab bar.
-  useEffect(() => {
-    if (!searchable) {
-      onBarHeight(0)
-    }
-  }, [searchable, onBarHeight])
+  const allowed =
+    props.active &&
+    data.hostCatalogLoaded &&
+    data.hostCatalogAuthoritative &&
+    notice.kind === 'lines'
+  const needsYou = useNeedsYouFullList(props, {
+    allowed,
+    query,
+    onQueryChange: setQuery,
+    listedRows,
+    folders,
+    asks: askLines,
+    askCount,
+    askingBotIds,
+    pins,
+    searchable,
+    barHeight,
+    onBarHeight
+  })
   const waiting = props.onCancelOpening && (
     <BotOpeningToast onCancel={props.onCancelOpening} bottomInset={0} />
   )
@@ -314,22 +328,14 @@ export function MobileHomeBotsTab(props: {
     )
   }
   const narrowed = listedRows.length > 0 && query.trim() !== ''
-  const listStyle = [
-    { paddingBottom: searchable ? barHeight + spacing.sm : props.bottomInset },
-    isWideLayout && {
-      maxWidth: contentMaxWidth,
-      width: '100%' as const,
-      alignSelf: 'center' as const
-    }
-  ]
-  return (
+  const main = (
     <>
       {header}
       {notice.kind === 'empty' ? (
         <ScrollAnimated.ScrollView
           key="bots-off"
           {...tabTitle.scrollProps}
-          contentContainerStyle={listStyle}
+          contentContainerStyle={needsYou.listStyle}
         >
           <MobileHomeTabEmpty
             icon={MobileBotFaceIcon}
@@ -345,7 +351,10 @@ export function MobileHomeBotsTab(props: {
           bottomInset={props.bottomInset}
         />
       ) : notice.kind === 'update' ? (
-        <ScrollAnimated.ScrollView {...tabTitle.scrollProps} contentContainerStyle={listStyle}>
+        <ScrollAnimated.ScrollView
+          {...tabTitle.scrollProps}
+          contentContainerStyle={needsYou.listStyle}
+        >
           <View style={styles.content}>
             <HomeBotsUpdateRows entries={notice.entries} />
           </View>
@@ -354,7 +363,7 @@ export function MobileHomeBotsTab(props: {
         <ScrollAnimated.ScrollView
           {...tabTitle.scrollProps}
           {...orderHold.scrollProps}
-          contentContainerStyle={listStyle}
+          contentContainerStyle={needsYou.listStyle}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
@@ -385,6 +394,7 @@ export function MobileHomeBotsTab(props: {
             underInvites={requests.length > 0}
             holdOrder={orderHold.holding}
             onOpen={onOpenBot}
+            {...needsYou.listProps}
           />
           <View style={styles.content}>
             {narrowed ? null : (
@@ -398,13 +408,11 @@ export function MobileHomeBotsTab(props: {
           </View>
         </ScrollAnimated.ScrollView>
       )}
-      {searchable ? (
-        <MobileHomeBotsBottomBar
-          query={query}
-          onQueryChange={setQuery}
-          onCoveredHeightChange={onBarHeight}
-        />
-      ) : null}
+    </>
+  )
+  return (
+    <>
+      {needsYou.wrap(main)}
       {chrome}
       {overlay}
     </>

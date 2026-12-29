@@ -1,5 +1,6 @@
-import { type ComponentProps, Fragment, memo, useCallback, useMemo, useState } from 'react'
-import { Text, View } from 'react-native'
+import { Fragment, memo, useCallback, useMemo, useState } from 'react'
+import type { ComponentProps, Ref } from 'react'
+import { Text, View, type HostInstance } from 'react-native'
 import { arrangeByFolders } from '../../../../src/shared/bots/folders/bot-folder-mirror'
 import { botSearchTextMatcher } from '../../../../src/shared/bots/sidebar/bot-sidebar-search'
 import { CountBadge } from '../../components/feedback/CountBadge'
@@ -16,6 +17,7 @@ import { MobileHomeBotFolderRow } from './MobileHomeBotFolderRow'
 import { MobileHomeBotListRow, NESTED_INSET, type HomeBotAskLine } from './MobileHomeBotListRow'
 import { sameNameKeys } from './MobileHomeBotRow'
 import type { HomeBotPlaces } from './home-bot-pins'
+import { needsYouCountLabels, needsYouPreviewRows } from './needs-you-preview'
 import { type ListOrderHold, useHeldListOrder } from '../tabs/use-list-order-hold'
 import type { HomeBotPinHandlers } from './use-home-bot-pins'
 
@@ -57,6 +59,10 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   underInvites: boolean
   holdOrder: ListOrderHold
   onOpen: (row: HomeBotRow, paneKey?: string) => void
+  onViewAllNeedsYou?: () => void
+  viewAllRef?: Ref<HostInstance>
+  needsYouHeadingRef?: Ref<HostInstance>
+  allBotsHeadingRef?: Ref<HostInstance>
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
@@ -201,25 +207,34 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   const elsewhereLine = (names: readonly string[]) =>
     t('home.bots.listedElsewhere', 'Listed separately: {{names}}', { names: names.join(', ') })
   const pinnedTitle = t('worktree.workspaceListSections.pinned', 'Pinned')
+  const needsYouPreview = needsYouPreviewRows(asking)
+  const canViewAll = needsYouPreview.hasMore && props.onViewAllNeedsYou !== undefined
+  const needsYouCopy = needsYouCountLabels(askCount, asking.length, t)
   const needsYou = (
     <>
       {asking.length > 0 ? (
         <>
           <MobileHomeSectionHeading
             prominent
-            title={t('agents.sections.needsYou', 'Needs you')}
-            badge={{
-              count: askCount,
-              label:
-                askCount === 1
-                  ? t('agents.sections.needYouCount_one', '{{count}} needs you', { count: 1 })
-                  : t('agents.sections.needYouCount_other', '{{count}} need you', {
-                      count: askCount
-                    })
-            }}
+            title={needsYouCopy.title}
+            badge={{ count: askCount, label: needsYouCopy.summary }}
+            badgeInline={canViewAll}
+            aside={canViewAll ? t('home.bots.viewAll', 'View all') : undefined}
+            onAsidePress={canViewAll ? props.onViewAllNeedsYou : undefined}
+            asideAccessibilityLabel={
+              canViewAll
+                ? t(
+                    'home.bots.viewAllNeedsYou',
+                    'View all {{title}}, {{asks}}, {{bots}}',
+                    needsYouCopy
+                  )
+                : undefined
+            }
+            asideRef={props.viewAllRef}
+            headingRef={props.needsYouHeadingRef}
             first={!props.underInvites && pinned.length === 0}
           />
-          {asking.map((row) => botRow(row))}
+          {needsYouPreview.visible.map((row) => botRow(row))}
         </>
       ) : null}
       {(asking.length + pinned.length > 0 || props.underInvites) && entries.length > 0 ? (
@@ -227,6 +242,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
         <MobileHomeSectionHeading
           prominent
           title={t('home.bots.allBots', 'All bots')}
+          headingRef={props.allBotsHeadingRef}
           first={false}
         />
       ) : null}

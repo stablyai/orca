@@ -3312,7 +3312,10 @@
       "pinsNotSaved": "无法保存置顶",
       "unpinnedOne": "已取消置顶 {{name}}",
       "cantReachMany": "无法连接到 {{count}} 台电脑。它们恢复连接后会显示其 bots",
-      "allBots": "所有 bots"
+      "allBots": "所有 bots",
+      "viewAll": "查看全部",
+      "viewAllNeedsYou": "查看全部{{title}}，{{asks}}，{{bots}}",
+      "searchNeedsYou": "搜索需要你"
     },
     "computers": {
       "pairComputer": "配对电脑"

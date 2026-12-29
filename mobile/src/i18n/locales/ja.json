@@ -3380,7 +3380,10 @@
       "pinsNotSaved": "ピン留めを保存できませんでした",
       "unpinnedOne": "{{name}} のピン留めを解除しました",
       "cantReachMany": "{{count}} 台のコンピューターに接続できません。オンラインに戻るとボットが表示されます。",
-      "allBots": "すべてのボット"
+      "allBots": "すべてのボット",
+      "viewAll": "すべて表示",
+      "viewAllNeedsYou": "{{title}}をすべて表示、{{asks}}、{{bots}}",
+      "searchNeedsYou": "確認が必要を検索"
     },
     "computers": {
       "pairComputer": "コンピュータをペアリング"
