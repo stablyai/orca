@@ -1,7 +1,13 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
 import { findGoPackageQualifier, type GoPackageQualifier } from './go-package-qualifier'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
-import { findNameBindings, findNameNodeAtCursor, findScope, isInScope } from './lexical-name-scope'
+import {
+  findNameBindings,
+  findNameNodeAtCursor,
+  findScope,
+  isInScope,
+  pickInnermostBindings
+} from './lexical-name-scope'
 import type {
   DefinitionSearchHost,
   ResolveDefinitionRequest,
@@ -9,6 +15,7 @@ import type {
 } from './symbol-definition-resolver'
 import { findModuleQualifier, type ModuleQualifier } from './module-qualifier'
 import {
+  bindsPythonName,
   collectSymbolCaptures,
   isCommonJsExportName,
   isEcmascriptMember,
@@ -29,6 +36,7 @@ type SameFileDefinitionScan = {
   importStatementsText: string | null
   goPackageQualifier?: GoPackageQualifier | null
   moduleQualifier?: ModuleQualifier | null
+  localBinding?: SymbolDefinitionSite | null
 }
 
 export type SameFileDefinitions = {
@@ -41,6 +49,8 @@ export type SameFileDefinitions = {
   importStatementsText: string | null
   goPackageQualifier: GoPackageQualifier | null
   moduleQualifier: ModuleQualifier | null
+  /** The parameter or local variable that the plain name at the cursor means, when no definition query lists it. */
+  localBindingTarget: SymbolDefinitionTarget | null
 }
 
 const ECMASCRIPT_FUNCTION_SCOPES: ReadonlySet<string> = new Set([
@@ -109,7 +119,10 @@ export async function lookupSameFileDefinitions(
     outOfScopeTargets: receiverTargets.length > 0 ? receiverTargets : outOfScopeTargets,
     importStatementsText: scan.importStatementsText,
     goPackageQualifier: scan.goPackageQualifier ?? null,
-    moduleQualifier: scan.moduleQualifier ?? null
+    moduleQualifier: scan.moduleQualifier ?? null,
+    localBindingTarget: scan.localBinding
+      ? { filePath: request.filePath, relativePath: request.relativePath, ...scan.localBinding }
+      : null
   }
 }
 
@@ -142,6 +155,13 @@ export async function scanSameFileDefinitions(
         if (local) {
           return { sites: [nodeToSite(local)], importStatementsText: null }
         }
+      }
+      const localBinding =
+        scopeTypes && !moduleScopeOnly
+          ? findLocalBinding(tree, sourceText, symbolName, captures, lineNumber, column)
+          : null
+      if (localBinding) {
+        return { sites: [], importStatementsText: null, localBinding: nodeToSite(localBinding) }
       }
       // `app::Color c;` and `Color::Red` name a type, never the method in `app::Theme::Color() {}`.
       const isCppType =
@@ -279,6 +299,35 @@ function shadowsCSharpLocalFunction(statement: Node, user: Node): boolean {
   })
 }
 
+/** The first parameter, loop variable or other name in the nearest scope that binds the plain name at the cursor.
+ * Null when that scope has a definition the queries list, or an import of the name. */
+function findLocalBinding(
+  tree: Tree,
+  sourceText: string,
+  symbolName: string,
+  { definitionNodes, importNodes }: { definitionNodes: Node[]; importNodes: Node[] },
+  lineNumber: number,
+  column: number
+): Node | null {
+  const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
+  // `<label>` is an HTML tag, whatever `label` means here.
+  const isHtmlTag = /^jsx_\w+_element$/.test(user?.parent?.type ?? '') && /^[a-z]/.test(symbolName)
+  if (!user || !isPlainName(user) || isHtmlTag) {
+    return null
+  }
+  const bindings = pickInnermostBindings(findNameBindings(sourceText, symbolName, user), user)
+  const definitionIds = new Set(definitionNodes.map((node) => node.id))
+  if (bindings.length === 0 || bindings.some(({ node }) => definitionIds.has(node.id))) {
+    return null
+  }
+  // Python can import inside the function, or set `load = None` where `from fast import load` fails.
+  const isImported = importNodes.some((statement) => {
+    const scope = bindsPythonName(statement, symbolName) ? findScope(statement) : null
+    return scope !== null && isInScope(scope, user) && isInScope(bindings[0].scope, scope)
+  })
+  return isImported ? null : bindings[0].node
+}
+
 /** Methods and fields that the plain name at the cursor cannot mean: `load()` never calls `this.load`. */
 function findMembersOutOfReach(
   tree: Tree,
@@ -297,7 +346,7 @@ function findMembersOutOfReach(
   // A parameter or loop variable has no definition to open, so an import must not answer for it.
   const isLocalWithoutDefinition =
     members.length > 0 &&
-    findNameBindings(sourceText, symbolName, user).some((node) => !definitionIds.has(node.id))
+    findNameBindings(sourceText, symbolName, user).some(({ node }) => !definitionIds.has(node.id))
   return new Set(isLocalWithoutDefinition ? [] : members.map((node) => node.id))
 }
 
