@@ -58,6 +58,7 @@ jobs:
         !/*/
         /.github/actions/
         /config/
+        !/config/reliability-gates.jsonc
         /mobile/pnpm-lock.yaml
         /native/
         /resources/build/icon.ico
@@ -93,6 +94,7 @@ jobs:
           native-runtime: node
           node-version: ${{ matrix.node }}
           cache-electron-package: 'true'
+          restore-xterm-build: ${{ inputs.module_cache == 'shared' }}
 
       - wait: full-source
 

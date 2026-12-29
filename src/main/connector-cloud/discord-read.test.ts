@@ -123,11 +123,13 @@ function rpcContext(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: CONNECTOR_ACT_METHOD reads only these runtime members.
   return {
     runtime: {
-      bots: { enabled: () => true },
       lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
       getConnectorCloud: () => cloud,
       getExternalConversationSeam: () => ({ replyTarget: () => wakingTarget }),
-      getOrchestrationDb: () => ({ getBotRequest: () => undefined })
+      parts: {
+        bots: { records: { enabled: () => true } },
+        orchestration: { getOrchestrationDb: () => ({ getBotRequest: () => undefined }) }
+      }
     }
   } as unknown as Parameters<typeof CONNECTOR_ACT_METHOD.handler>[1]
 }

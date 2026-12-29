@@ -2,8 +2,26 @@ import { readdir } from 'node:fs/promises'
 import { extname, join, relative } from 'node:path'
 import * as esbuild from 'esbuild'
 
-/** The route subtree the page mounts. The rest of mobile/app is native-only (pairing, settings). */
+/** The route subtree a computer's page mounts. */
 export const MOBILE_WEB_APP_ROUTE_ROOT = 'h'
+
+/** App screens a page draws too, by route file. The rest of mobile/app stays the app's own (pairing, sign-in, troubleshooting). */
+export const MOBILE_WEB_APP_SCREENS = new Map([
+  ['./index.tsx', 'app/index.web.tsx'],
+  ['./settings.tsx', 'src/settings/screens/settings-home.tsx'],
+  ['./appearance-settings.tsx', 'src/settings/appearance-settings-screen.tsx'],
+  ['./browser-settings.tsx', 'src/settings/browser-settings-screen.tsx'],
+  ['./native-chat-settings.tsx', 'src/settings/native-chat-settings-screen.tsx'],
+  ['./terminal-settings.tsx', 'src/settings/screens/terminal-settings.tsx'],
+  ['./host-settings.tsx', 'src/settings/screens/host-settings.tsx'],
+  ['./terminal-font-settings.tsx', 'src/settings/screens/terminal-font-settings.tsx'],
+  ['./terminal-keys.tsx', 'src/settings/screens/terminal-keys.tsx'],
+  ['./notifications.tsx', 'src/settings/screens/notifications.tsx'],
+  ['./voice-settings.tsx', 'src/settings/screens/voice-settings.tsx'],
+  ['./about.tsx', 'src/settings/screens/about.tsx']
+])
+
+export const isAppScreenKey = (key) => MOBILE_WEB_APP_SCREENS.has(key)
 
 const ROUTE_FILE = /\.[tj]sx?$/
 const NOT_A_ROUTE = /(\.(test|spec|d)\.|\+api\.|\+middleware\.)/
@@ -44,6 +62,12 @@ export async function collectMobileWebAppRoutes(appDir, routeRoot = MOBILE_WEB_A
   await walk(join(appDir, routeRoot))
   if (routes.length === 0) {
     throw new Error(`[mobile-web-app] no routes under ${join(appDir, routeRoot)}`)
+  }
+  // A scratch tree in a test may have none of the app's own screens.
+  if ((await readdir(appDir)).includes('index.web.tsx')) {
+    for (const [key, module] of MOBILE_WEB_APP_SCREENS) {
+      routes.push({ key, module: join(appDir, '..', module) })
+    }
   }
   const rootLayout = await pageRootLayout(appDir)
   return (rootLayout ? [...routes, rootLayout] : routes).sort((left, right) =>

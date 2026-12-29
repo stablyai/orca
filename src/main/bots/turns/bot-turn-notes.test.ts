@@ -79,6 +79,7 @@ afterEach(() => {
 const runtime = () =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
   ({
+    parts: { bots: { records: { list: () => [] } } },
     botItems: {
       store: () => ({
         list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
@@ -96,8 +97,12 @@ async function turnText(
 ): Promise<string> {
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
-      getOrchestrationDb: () => db,
-      getExistingOrchestrationDb: () => db,
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => db,
+          getExistingOrchestrationDb: () => db
+        }
+      },
       listAutomationRuns: () => [],
       showAutomation: () => {
         throw new Error('none')
