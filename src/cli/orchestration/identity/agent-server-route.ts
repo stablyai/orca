@@ -4,7 +4,6 @@ import { RuntimeClientError } from '../../runtime/connection/types'
 import { relayedWslRouteFor } from '../../runtime/connection/relayed-wsl-route-id'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { renderOrchestrationArgv } from '../agent-view'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY
@@ -97,7 +96,7 @@ export async function requirePeerMailCarrier(ctx: HandlerContext): Promise<void>
   if (!ctx.flags.has('on') && !onClient) {
     return
   }
-  const { result } = await ctx.client.call<RuntimeStatus>('status.get')
+  const { result } = await ctx.client.call('status.get')
   if (!result.capabilities?.includes(ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'server_mail_unsupported',

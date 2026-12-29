@@ -1,6 +1,7 @@
 import type { MobileNativeChatImageSource } from '../../visual/mobile-native-chat-image-preview'
 import { useMobileComposerImagePreview } from './use-mobile-composer-image-preview'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { shouldContainCoverThumbnail } from '../../../../../../src/shared/file-preview/image-thumbnail-fit'
 import type { SupportedUiLocale } from '../../../../../../src/shared/i18n/ui-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import {
@@ -73,6 +74,7 @@ function ComposerImageThumb({
   const styles = useThemedStyles(composerAttachmentStylesSheet)
   const t = useMobileTranslation()
   const { uri, loading, onError } = useMobileComposerImagePreview(image, imageSource)
+  const [containedUri, setContainedUri] = useState<string | null>(null)
   const label = imageLabel(image.path, t)
 
   return (
@@ -85,7 +87,22 @@ function ComposerImageThumb({
           accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
           onPress={() => onOpen(uri, label)}
         >
-          <Image source={{ uri }} style={styles.thumbImage} resizeMode="cover" onError={onError} />
+          <Image
+            source={{ uri }}
+            style={styles.thumbImage}
+            resizeMode={containedUri === uri ? 'contain' : 'cover'}
+            onLoad={({ nativeEvent }) => {
+              const target = 'target' in nativeEvent ? nativeEvent.target : null
+              const browserImage =
+                typeof HTMLImageElement !== 'undefined' && target instanceof HTMLImageElement
+                  ? target
+                  : null
+              const width = nativeEvent.source?.width ?? browserImage?.naturalWidth ?? 0
+              const height = nativeEvent.source?.height ?? browserImage?.naturalHeight ?? 0
+              setContainedUri(shouldContainCoverThumbnail(width, height) ? uri : null)
+            }}
+            onError={onError}
+          />
         </Pressable>
       ) : (
         <View style={styles.thumbFallback} accessible accessibilityLabel={label}>

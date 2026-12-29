@@ -52,6 +52,7 @@ type RepoListReply = RuntimeRepoList &
 
 export type RepoRpcResults = {
   'repo.add': { repo: Repo }
+  'repo.addRemote': { repo: Repo }
   'repo.baseRefDefault': BaseRefDefaultResult
   'repo.checkCloneTarget': { target: CloneTargetCheck }
   'repo.clone': { repo: Repo }

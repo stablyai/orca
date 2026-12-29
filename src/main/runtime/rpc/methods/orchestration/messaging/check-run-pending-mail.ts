@@ -39,7 +39,8 @@ function identifyTerminalTaker(
   findOwner: () => DispatchContextRow | undefined
 ): void {
   const { handle } = taker
-  const incarnation = recovered?.processIncarnation ?? runtime.getTerminalProcessIncarnation(handle)
+  const incarnation =
+    recovered?.processIncarnation ?? runtime.parts.records.getTerminalProcessIncarnation(handle)
   if (!incarnation) {
     return
   }
@@ -52,11 +53,14 @@ function identifyTerminalTaker(
   ) {
     return
   }
-  const pane = runtime.getTerminalPaneKey(handle)
+  const pane = runtime.parts.records.getTerminalPaneKey(handle)
   if (
     pane &&
     callerHoldsDispatch(owner, pane) &&
-    runtime.resolveTerminalHandleByProcessIncarnation(incarnation, owner.host_scope) === handle
+    runtime.parts.records.resolveTerminalHandleByProcessIncarnation(
+      incarnation,
+      owner.host_scope
+    ) === handle
   ) {
     taker.remintedDispatchId = owner.id
   }
@@ -167,7 +171,8 @@ export async function checkRunPendingMail(
       activeDispatch: residual,
       remoteAttachment: undefined,
       processIncarnation:
-        args.processIncarnation ?? (() => runtime.getTerminalProcessIncarnation(handle)),
+        args.processIncarnation ??
+        (() => runtime.parts.records.getTerminalProcessIncarnation(handle)),
       recovered,
       recoveredLocalProcessCurrent: args.recoveredLocalProcessCurrent,
       wakeTypes: params.wait ? typeFilter : undefined,

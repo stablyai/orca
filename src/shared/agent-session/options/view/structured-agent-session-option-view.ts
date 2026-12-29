@@ -116,10 +116,37 @@ function withCarriedEffort(
     : view
 }
 
+// A Cursor CLI id sets thinking on or off. Only the picker may replace it with the listed model.
+function cursorPickerView(
+  view: StructuredAgentSessionOptionState
+): StructuredAgentSessionOptionState {
+  const { cursorPicker, catalog, acceptedInputSources: accepted } = view
+  if (
+    !cursorPicker ||
+    !catalog ||
+    accepted?.model !== 'saved' ||
+    view.record.values.model?.value !== cursorPicker.id
+  ) {
+    return view
+  }
+  const { id, model, effort, fastMode } = cursorPicker
+  return modelOptionView(
+    { ...view, catalog: { ...catalog, models: catalog.models.filter((row) => row.id !== id) } },
+    undefined,
+    {
+      model,
+      ...(effort && accepted.effort !== 'picked' && view.record.values.effort?.value !== effort
+        ? { effort }
+        : {}),
+      ...(fastMode && !accepted.fastMode ? { fastMode } : {})
+    }
+  )
+}
+
 export function structuredAgentSessionShownSnapshot(
   state: StructuredAgentSessionOptionState
 ): SessionOptionDescriptor[] {
-  const view = structuredAgentSessionOptionView(state, undefined, {})
+  const view = cursorPickerView(structuredAgentSessionOptionView(state, undefined, {}))
   const snapshot = structuredAgentSessionOptionSnapshot(view)
   const modelOption = snapshot.find((descriptor) => descriptor.id === 'model')
   const model = modelOption?.kind.currentValue
@@ -142,8 +169,9 @@ export function structuredAgentSessionShownSnapshot(
   const fallback =
     declaration !== undefined
       ? declaration
-      : view.record.agent === 'codex' &&
-          view.verifiedModelIds?.includes(model) &&
+      : // Cursor lists each model's own default, which a saved list keeps without the declaration.
+        (view.record.agent === 'cursor' ||
+            (view.record.agent === 'codex' && view.verifiedModelIds?.includes(model))) &&
           effort?.type === 'select' &&
           effort.defaultIsCliDefault
         ? effort.defaultValue

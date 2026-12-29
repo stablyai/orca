@@ -1,3 +1,4 @@
+import { pendingCreatedTab } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import type { TabSplitTarget } from '../../../slices/tabs/tabs-slice-contract'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
@@ -98,11 +99,20 @@ export async function openNewTerminalTabInWorkspace(
       ? { ...(split ? { split } : {}), ...(command ? { pendingStartup: { command } } : {}) }
       : undefined
   )
-  onOpened?.()
   // Main-first creation selects and focuses once main's frame draws the tab.
   if (!(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)) {
+    const pending = pendingCreatedTab(terminal.id)
+    if (
+      onOpened &&
+      pending &&
+      (await pending.settled) !== 'dropped' &&
+      get().tabsByWorktree[worktreeId]?.some((tab) => tab.id === terminal.id)
+    ) {
+      onOpened()
+    }
     return
   }
+  onOpened?.()
   get().setActiveTab(terminal.id)
   get().setActiveTabType('terminal', worktreeId)
   const latest = get()

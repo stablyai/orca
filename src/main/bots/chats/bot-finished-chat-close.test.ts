@@ -101,20 +101,40 @@ describe('closeFinishedBotChat', () => {
       bots: [bot],
       folders: [{ id: HOME_FOLDER_ID, folderPath: '/tmp/bots/finish-bot' }]
     }
+    const records = { list: () => bg.bots, assertEnabled: () => {}, workChoices: () => choices }
+    const existingStore = async () => asyncItemsRemote(store, () => onItemsRead?.())
     const runtime = asRuntime({
-      ensureStructuredAgentSessionHost: async () => {},
-      bots: {
-        list: () => bg.bots,
-        assertEnabled: () => {},
-        workChoices: () => choices
-      },
-      requireStore: () =>
-        withCatalogReads({
-          getFolderWorkspaces: () => bg.folders,
-          getBots: () => bg.bots,
-          getBotsIncludingPending: () => bg.bots
-        }),
       parts: {
+        bots: {
+          lookAround: {
+            botOfLook: (id: string) => (lookSessions.has(id) ? bot.id : null),
+            botOfTidyUp: (id: string) => (bg.tidy.has(id) ? bot.id : null),
+            get: () => ({
+              runs: bg.lookRuns,
+              suggestions: [],
+              dismissals: [],
+              tidyUp: { runs: bg.tidyRuns }
+            })
+          },
+          getExternalConversationSeam: () => ({
+            linkForSession: (id: string) => (linkedSessions.has(id) ? { sessionId: id } : undefined)
+          }),
+          botItems: { itemWrites, existingStore },
+          records
+        },
+        host: {
+          requireStore: () =>
+            withCatalogReads({
+              getFolderWorkspaces: () => bg.folders,
+              getBots: () => bg.bots,
+              getBotsIncludingPending: () => bg.bots
+            })
+        },
+        orchestration: {
+          getExistingOrchestrationDb: () => d,
+          getOrchestrationDb: () => d
+        },
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
         chats: {
           chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
           chatTabPersonOf: () => 'owner' as const,
@@ -133,26 +153,7 @@ describe('closeFinishedBotChat', () => {
         },
         tabClose: { closeChatTabs: async () => ({ hostList: true }) }
       },
-      getExistingOrchestrationDb: () => d,
-      getOrchestrationDb: () => d,
-      listAutomations: () => automations,
-      lookAround: {
-        botOfLook: (id: string) => (lookSessions.has(id) ? bot.id : null),
-        botOfTidyUp: (id: string) => (bg.tidy.has(id) ? bot.id : null),
-        get: () => ({
-          runs: bg.lookRuns,
-          suggestions: [],
-          dismissals: [],
-          tidyUp: { runs: bg.tidyRuns }
-        })
-      },
-      getExternalConversationSeam: () => ({
-        linkForSession: (id: string) => (linkedSessions.has(id) ? { sessionId: id } : undefined)
-      }),
-      botItems: {
-        itemWrites,
-        existingStore: async () => asyncItemsRemote(store, () => onItemsRead?.())
-      }
+      listAutomations: () => automations
     })
     return {
       tabPeople,

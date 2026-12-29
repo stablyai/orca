@@ -83,7 +83,7 @@ These continuation actions also work for conversations on an [SSH host](/docs/ss
 
 If the terminal agent still owns the conversation, Orca asks you to stop or exit it before continuing from **Agent Session History**. Continuing in Chat does not forcibly terminate the terminal agent.
 
-Use **Hand off to agent** in the chat header or the tab's right-click menu to hand the work to another agent. When a Claude or Codex chat reaches a usage limit with a known reset time, **Continue chats automatically when a usage limit resets** is on by default under **Settings → Chat & voice → Behavior**. Orca sends a continuation after the reset; choose **Don't continue** on the limit notice to cancel it for that chat. The setting belongs to the host running the agent, and closed chats or sleeping workspaces wait until reopened or awakened. Resets more than 24 hours old require manual continuation.
+Use **Hand off to agent** in the chat header or the tab's right-click menu to hand the work to another agent. When a Claude or Codex chat reaches a usage limit with a known reset time, **Resume chats when usage limits reset** is on by default under **Settings → Chat & voice → Behavior**. Orca sends a continuation after the reset; choose **Don't continue** on the limit notice to cancel it for that chat. The setting belongs to the host running the agent, and closed chats or sleeping workspaces wait until reopened or awakened. Resets more than 24 hours old require manual continuation.
 
 ## Switch an existing terminal-backed chat
 
@@ -126,6 +126,8 @@ You can also switch the same terminal-backed session with **Switch between Chat 
 - Codex, Pi, and OMP say when they are signed out before you send, without disabling **Send**, so you can fix the login instead of waiting on a failed turn.
 
 For long structured conversations, a message rail appears along the transcript edge with one marker per user prompt. Hover or focus it to preview prompts, then select one to jump back to that turn; long histories are sampled so the rail stays compact.
+
+When reasoning effort is available, press **Shift+↑** or **Shift+↓** in chat to move between the available levels.
 
 In **Settings → Chat & voice → Behavior**, choose whether sending moves the scroll position and when idle chat agents stop; select **Never** to keep them running. Stopping an idle agent does not delete its conversation. The pane header also offers chat width controls.
 
