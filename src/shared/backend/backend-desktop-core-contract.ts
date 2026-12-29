@@ -95,7 +95,9 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
         host: z.string().min(1),
         persist: z.boolean()
       })
-    })
+    }),
+    z.object({ call: z.literal('canStopAllSessions') }),
+    z.object({ call: z.literal('confirmNoDaemonSessionsRemain') })
   ])
 )
 export type BackendDesktopCoreCall = z.infer<typeof BackendDesktopCoreCallSchema>

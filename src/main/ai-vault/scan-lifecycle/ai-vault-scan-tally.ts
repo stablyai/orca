@@ -1,4 +1,8 @@
-import { AI_VAULT_AGENTS, type AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import {
+  AI_VAULT_AGENTS,
+  isBuiltInAiVaultAgent,
+  type AiVaultAgent
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultScanWork } from '#shared/ai-vault/scanning/ai-vault-scan-progress'
 import { AiVaultScanWorkload } from './ai-vault-scan-workload'
 import { sessionFileExecutionNamespace } from '#shared/ai-vault/scanning/ai-vault-scope-cwd-match'
@@ -90,8 +94,21 @@ export class AiVaultScanTally {
         })
       }
     }
-    // Fixed provider order prevents rows jumping as discovery finishes.
-    agents.sort((a, b) => AI_VAULT_AGENTS.indexOf(a.agent) - AI_VAULT_AGENTS.indexOf(b.agent))
+    // Fixed provider order prevents rows jumping as discovery finishes; custom ACP agents sort alphabetically after built-ins.
+    agents.sort((a, b) => {
+      const leftIndex = isBuiltInAiVaultAgent(a.agent) ? AI_VAULT_AGENTS.indexOf(a.agent) : -1
+      const rightIndex = isBuiltInAiVaultAgent(b.agent) ? AI_VAULT_AGENTS.indexOf(b.agent) : -1
+      if (leftIndex >= 0 && rightIndex >= 0) {
+        return leftIndex - rightIndex
+      }
+      if (leftIndex >= 0) {
+        return -1
+      }
+      if (rightIndex >= 0) {
+        return 1
+      }
+      return a.agent.localeCompare(b.agent)
+    })
     return {
       stage: this.stage,
       agents,

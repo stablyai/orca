@@ -11,16 +11,30 @@ import type {
 import type { GitHubCommentResult, PRComment } from '../../github/comments/comment-types'
 import type {
   GetProjectViewTableResult,
+  GitHubProjectCommentMutationResult,
   GitHubProjectMutationResult,
   ListAccessibleProjectsResult,
+  ListAssignableUsersBySlugResult,
+  ListIssueTypesBySlugResult,
+  ListLabelsBySlugResult,
   ListProjectViewsResult,
+  ProjectWorkItemDetailsBySlugResult,
   ResolveProjectRefResult
 } from '../../github/projects/project-result-types'
-import type { GitHubPRFileContents, IssueInfo } from '../../github/pull-requests/pull-request-types'
+import type {
+  GitHubAssignableUser,
+  GitHubPRFileContents,
+  IssueInfo
+} from '../../github/pull-requests/pull-request-types'
 import type { PRSnapshotReply } from '../../github/pull-requests/refresh/pull-request-refresh-types'
 import type { GitHubRepositoryIdentity } from '../../github/repositories/repository-identity'
+import type { GitHubLabelListItem } from '../../github/work-items/label-colors'
 import type { GitHubPreviewRefused } from '../../github/work-items/work-item-preview-refusal'
-import type { GitHubWorkItem, ListWorkItemsResult } from '../../github/work-items/work-item-types'
+import type {
+  GitHubWorkItem,
+  GitHubWorkItemDetails,
+  ListWorkItemsResult
+} from '../../github/work-items/work-item-types'
 import type { CodeHostFailure } from '../../source-control/code-host-failure-copy'
 import type {
   GitHubCreateIssueResult,
@@ -37,7 +51,10 @@ export type GitHubRpcResults = {
   'github.countWorkItems': number
   'github.createIssue': GitHubCreateIssueResult
   'github.issue': IssueInfo | null
+  'github.listAssignableUsers': GitHubAssignableUser[]
   'github.listBindableAccounts': GhAccountBindingInventory
+  'github.listIssues': IssueInfo[]
+  'github.listLabels': GitHubLabelListItem[]
   'github.listWorkItems': ListWorkItemsResult<GitHubHostWorkItem>
   'github.markPRReadyForReview': GitHubActionResult
   'github.mergePR': { ok: true; queued?: boolean } | { ok: false; error: string }
@@ -46,16 +63,27 @@ export type GitHubRpcResults = {
   'github.prComments': PRComment[]
   'github.prFileContents': GitHubPRFileContents
   'github.prForBranch': PRSnapshotReply
+  'github.project.addIssueCommentBySlug': GitHubProjectCommentMutationResult
   'github.project.clearItemField': GitHubProjectMutationResult
+  'github.project.deleteIssueCommentBySlug': GitHubProjectMutationResult
   'github.project.listAccessible': ListAccessibleProjectsResult
+  'github.project.listAssignableUsersBySlug': ListAssignableUsersBySlugResult
+  'github.project.listIssueTypesBySlug': ListIssueTypesBySlugResult
+  'github.project.listLabelsBySlug': ListLabelsBySlugResult
   'github.project.listViews': ListProjectViewsResult
   'github.project.resolveRef': ResolveProjectRefResult
+  'github.project.updateIssueBySlug': GitHubProjectMutationResult
+  'github.project.updateIssueCommentBySlug': GitHubProjectMutationResult
+  'github.project.updateIssueTypeBySlug': GitHubProjectMutationResult
   'github.project.updateItemField': GitHubProjectMutationResult
+  'github.project.updatePullRequestBySlug': GitHubProjectMutationResult
   'github.project.viewTable': GetProjectViewTableResult
+  'github.project.workItemDetailsBySlug': ProjectWorkItemDetailsBySlugResult
   'github.rateLimit': GetRateLimitResult
   'github.removePRReviewers': GitHubActionResult
   'github.repoIssueSource': GitHubRepositoryIdentity | null
   'github.repoSlug': GitHubRepositoryIdentity | null
+  'github.repoUpstream': GitHubRepositoryIdentity | null
   'github.requestPRReviewers': GitHubActionResult
   'github.rerunPRChecks': GitHubRerunPRChecksResult
   'github.resolveReviewThread': boolean
@@ -66,7 +94,9 @@ export type GitHubRpcResults = {
   'github.updateIssue': GitHubIssueUpdateResult
   'github.updatePRState': GitHubActionResult
   'github.updatePRTitle': boolean
+  'github.uploadAttachment': { url: string }
   'github.validateAccountBinding': GhAccountBindingValidationResult
   'github.workItem': GitHubHostWorkItem | null
   'github.workItemByOwnerRepo': GitHubHostWorkItem | GitHubPreviewRefused | null
+  'github.workItemDetails': GitHubWorkItemDetails | null
 }

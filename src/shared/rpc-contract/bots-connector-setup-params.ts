@@ -93,6 +93,7 @@ export const BotConnectionSet = lazyZodSchema(() =>
 export type BotConnectionChange = Omit<z.infer<typeof BotConnectionSet>, 'botId'>
 export const BotTeamsBot = lazyZodSchema(() => z.object({ botId: Id }))
 export const BotTeamsCompany = lazyZodSchema(() => z.object({ botId: Id, companyId: TeamsId }))
+export const BotTeamsPeople = lazyZodSchema(() => BotTeamsCompany.extend({ query: Query }))
 export const BotDiscordGuild = lazyZodSchema(() => z.object({ guildId: DiscordSnowflake }))
 export const BotDiscordUnlink = lazyZodSchema(() => z.object({ userId: DiscordSnowflake }))
 export const BotDiscordPeople = lazyZodSchema(() =>
@@ -152,6 +153,14 @@ export const ConnectorConnectStart = lazyZodSchema(() =>
 )
 export const BotTeamsSetUp = lazyZodSchema(() =>
   ConnectReturn.extend({ botId: Id, switchAccount: z.boolean().optional() })
+)
+export const BotTeamsRedeem = lazyZodSchema(() =>
+  BotTeamsBot.extend({ result: z.string().regex(CONNECTOR_CONNECT_CODE_PATTERN) })
+)
+export const BotTeamsWait = lazyZodSchema(() => BotTeamsBot.extend({ tripId: z.uuid() }))
+/** `pressed`: what the link of "It's me" in Teams carries; the cloud checks it. */
+export const BotTeamsLinkMe = lazyZodSchema(() =>
+  ConnectReturn.extend({ pressed: z.string().min(1).max(1_024) })
 )
 export const ConnectorConnectWait = lazyZodSchema(() => z.object({ tripId: z.uuid() }))
 export const ConnectorConnectCancel = lazyZodSchema(() => z.object({ source: TripSource }))

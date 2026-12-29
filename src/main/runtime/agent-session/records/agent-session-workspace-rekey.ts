@@ -13,6 +13,8 @@ import {
 import type { AgentSessionStoreState } from './agent-session-store-state'
 
 export type AgentSessionWorkspaceRekey = {
+  /** Absent moves every chat of the workspace. */
+  sessionId?: string
   fromWorkspaceId: string
   toWorkspaceId: string
   toWorkspaceKind: AgentSessionWorkspaceKind
@@ -27,11 +29,12 @@ export type AgentSessionWorkspaceRekeyApplied = {
 }
 
 export function matchesAgentSessionWorkspaceRekey(
-  record: Pick<AgentSessionRecord, 'location'>,
+  record: Pick<AgentSessionRecord, 'location' | 'sessionId'>,
   entry: AgentSessionWorkspaceRekey
 ): boolean {
   return (
     entry.fromWorkspaceId !== entry.toWorkspaceId &&
+    (entry.sessionId === undefined || record.sessionId === entry.sessionId) &&
     record.location.workspaceId === entry.fromWorkspaceId &&
     (entry.executionHostId === undefined ||
       record.location.executionHostId === entry.executionHostId)

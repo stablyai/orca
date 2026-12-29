@@ -207,7 +207,7 @@ export function automationDetailBar(
   return {
     page: {
       title: row.automation.name,
-      subtitle: automationNextRunShortLabel(row.automation, t, intlLocale),
+      subtitle: automationNextRunShortLabel(row.automation, t, intlLocale, row.pausedBot),
       onBack
     },
     trailing: <AutomationDetailMenu {...actions} name={row.automation.name} />

@@ -43,6 +43,8 @@ export type PtyDataMeta = {
   droppedOutput?: boolean
   /** Main can't prove this chunk starts at escape-parser ground: inside an escape, or 'unknown' after bytes it never saw. */
   midEscape?: true | 'unknown'
+  /** A host image that arrived after this held chunk already shows the output up to here. */
+  coveredThroughSeq?: number
 }
 
 /** Sidecar PTY-data observers, invoked AFTER the primary handler so a side-effect-only watcher can't delay xterm rendering. */
@@ -168,6 +170,7 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
         ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {}),
         ...(payload.replacedByRestart === true ? { replacedByRestart: true } : {}),
         ...(payload.hostLost === true ? { hostLost: true } : {}),
+        ...(payload.hostStopping === true ? { hostStopping: true } : {}),
         ...(primary ? { primary } : {}),
         sidecars: sidecars ? Array.from(sidecars) : []
       })

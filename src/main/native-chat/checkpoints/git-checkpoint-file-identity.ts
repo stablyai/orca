@@ -2,7 +2,11 @@ import { constants as fsConstants } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { lstat, open, readdir, readlink, realpath } from 'node:fs/promises'
 import path from 'node:path'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { hasErrorCode } from '#shared/errors/errno-code'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
+import { wslMappedDriveDistroForPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { checkpointWslDistro, runCheckpointGit } from './git-checkpoint-env'
 export {
   isSafeWslHostPosixPath,
@@ -13,14 +17,99 @@ export {
 
 const CHUNK_BYTES = 64 * 1024
 
-/** Lossless bigint stat tuple (`dev:ino:mode:size:mtimeNs:ctimeNs`) for file-identity checks. */
+/**
+ * Windows' answer to `lstat` of a Linux symlink, which it can neither read nor follow. Outside a
+ * distro it may be the answer for an ordinary file, which must not be taken for a link.
+ */
+export function isUnreadableLinkError(error: unknown, hostPath: string): boolean {
+  return (
+    hasErrorCode(error, 'EISDIR') &&
+    (isWslUncPath(hostPath) || wslMappedDriveDistroForPath(hostPath) !== null)
+  )
+}
+
+/** Stands for any such link, whose target is not known. */
+export const UNREADABLE_LINK_FINGERPRINT = 'unreadable-link'
+
+/** Lossless bigint stat tuple (`dev:ino:mode:size:mtimeNs:ctimeNs`) for file-identity checks. Throws when it can't look. */
 export async function pathStatFingerprint(hostPath: string): Promise<string> {
   try {
     const info = await lstat(hostPath, { bigint: true })
     return `${info.dev}:${info.ino}:${info.mode}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`
-  } catch {
+  } catch (error) {
+    if (isUnreadableLinkError(error, hostPath)) {
+      return UNREADABLE_LINK_FINGERPRINT
+    }
+    if (!isDefinitiveAbsence(error)) {
+      throw error
+    }
     return 'absent'
   }
+}
+
+type HostLocation = { hostBaseDir: string; hostPath: string; wslDistro?: string | null }
+
+/** The topmost linked folder above the path, inside the workspace. */
+export async function findLinkedParent(entry: HostLocation): Promise<string | null> {
+  const folders: string[] = []
+  let folder = path.dirname(entry.hostPath)
+  while (folder !== entry.hostBaseDir && folder !== path.dirname(folder)) {
+    folders.push(folder)
+    folder = path.dirname(folder)
+  }
+  // From the top, since Windows cannot look behind a distro's link.
+  for (const parent of folders.toReversed()) {
+    try {
+      if ((await lstat(parent)).isSymbolicLink()) {
+        return parent
+      }
+    } catch (error) {
+      if (isUnreadableLinkError(error, parent)) {
+        return parent
+      }
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
+      return null
+    }
+  }
+  return null
+}
+
+/** Where a folder really is, also if it or folders above it are gone. */
+async function realFolder(folder: string): Promise<string> {
+  try {
+    return await realpath(folder)
+  } catch (error) {
+    const parent = path.dirname(folder)
+    if (!isDefinitiveAbsence(error) || parent === folder) {
+      throw error
+    }
+    return path.join(await realFolder(parent), path.basename(folder))
+  }
+}
+
+/** Tells the links above the path from any other ones, also at the same place. */
+export async function linkedParentIdentity(entry: HostLocation): Promise<string | null> {
+  const linked = await findLinkedParent(entry)
+  return linked === null
+    ? null
+    : [
+        linked,
+        await pathStatFingerprint(linked),
+        await realFolder(path.dirname(entry.hostPath))
+      ].join('\0')
+}
+
+/**
+ * Like `pathStatFingerprint`, but as Git sees the path: nothing exists beyond a linked folder.
+ * Git for Windows can write through a junction, so there the file behind the link counts.
+ */
+export async function gitPathFingerprint(entry: HostLocation): Promise<string> {
+  const nativeWindows = process.platform === 'win32' && !entry.wslDistro
+  return !nativeWindows && (await findLinkedParent(entry))
+    ? 'absent'
+    : pathStatFingerprint(entry.hostPath)
 }
 
 /** Verify `targetPath`'s parent directory resolves inside `rootDir` (rejecting symlink escapes). */
@@ -158,6 +247,12 @@ async function streamFileSha256(hostPath: string): Promise<string | null> {
   }
 }
 
+export function hashLinkTargetAsGitBlob(target: string, oidLength: number): string {
+  const bytes = Buffer.from(target, 'utf8')
+  const algorithm = oidLength === 64 ? 'sha256' : 'sha1'
+  return createHash(algorithm).update(`blob ${bytes.byteLength}\0`).update(bytes).digest('hex')
+}
+
 /** Hash a disk file off Electron main using raw `--no-filters` Git hashing, or hash a small symlink target directly. */
 export async function hashDiskAsGitBlob(
   input: { baseDir: string; relPath: string; hostPath: string; wslDistro?: string | null },
@@ -166,9 +261,7 @@ export async function hashDiskAsGitBlob(
   try {
     const info = await lstat(input.hostPath)
     if (info.isSymbolicLink()) {
-      const bytes = Buffer.from(await readlink(input.hostPath), 'utf8')
-      const algorithm = oidLength === 64 ? 'sha256' : 'sha1'
-      return createHash(algorithm).update(`blob ${bytes.byteLength}\0`).update(bytes).digest('hex')
+      return hashLinkTargetAsGitBlob(await readlink(input.hostPath), oidLength)
     }
     if (!info.isFile()) {
       return null
@@ -250,6 +343,7 @@ export async function isEmptyDirectoryTree(hostPath: string): Promise<boolean> {
 export type RollbackCandidateEntry = {
   kind: 'absent' | 'file' | 'moved' | 'symlink'
   baseDir: string
+  hostBaseDir: string
   relPath: string
   hostPath: string
   wslDistro?: string | null
@@ -258,21 +352,44 @@ export type RollbackCandidateEntry = {
   blockingAncestor?: boolean
   preFingerprint?: string
   backupPath?: string
+  linkedParent?: string | null
+  target?: string | null
 }
 
 /** Verify whether a backed-up path can be safely overwritten during rollback without clobbering concurrent edits. */
 export async function canSafelyOverwriteForRollback(
-  entry: RollbackCandidateEntry
-): Promise<'overwrite' | 'already-original' | 'conflict'> {
-  const currentFingerprint = await pathStatFingerprint(entry.hostPath)
-  if (entry.kind === 'moved' && !entry.expectedBlobOid) {
-    return currentFingerprint === 'absent' ? 'overwrite' : 'conflict'
+  entry: RollbackCandidateEntry,
+  /** Where the Linux link at the path leads, if there is one and the distro could tell. */
+  distroTarget?: string
+): Promise<'overwrite' | 'missing' | 'already-original' | 'conflict'> {
+  const currentFingerprint =
+    entry.kind === 'absent'
+      ? await gitPathFingerprint(entry)
+      : await pathStatFingerprint(entry.hostPath)
+  if (entry.kind !== 'absent' && currentFingerprint === 'absent') {
+    // Behind a new link, the file would land in another folder.
+    return (await linkedParentIdentity(entry)) === (entry.linkedParent ?? null)
+      ? 'missing'
+      : 'conflict'
+  }
+  if (currentFingerprint === UNREADABLE_LINK_FINGERPRINT && distroTarget !== undefined) {
+    if (entry.kind === 'symlink' && entry.target === distroTarget) {
+      return 'already-original'
+    }
+    const { expectedBlobOid: oid } = entry
+    return oid && hashLinkTargetAsGitBlob(distroTarget, oid.length) === oid
+      ? 'overwrite'
+      : 'conflict'
   }
   if ((entry.kind === 'file' || entry.kind === 'symlink') && entry.blockingAncestor) {
     if (currentFingerprint === entry.preFingerprint) {
       return 'already-original'
     }
     return (await isEmptyDirectoryTree(entry.hostPath)) ? 'overwrite' : 'conflict'
+  }
+  if (entry.kind === 'symlink' && currentFingerprint === UNREADABLE_LINK_FINGERPRINT) {
+    // Git may have changed where it leads.
+    return 'conflict'
   }
   if (
     (entry.kind === 'file' || entry.kind === 'symlink') &&
@@ -285,9 +402,6 @@ export async function canSafelyOverwriteForRollback(
   }
   if (entry.kind === 'absent' && currentFingerprint === 'absent') {
     return 'already-original'
-  }
-  if (entry.kind === 'moved' && currentFingerprint === 'absent') {
-    return 'overwrite'
   }
   if (!entry.expectedBlobOid) {
     return 'conflict'

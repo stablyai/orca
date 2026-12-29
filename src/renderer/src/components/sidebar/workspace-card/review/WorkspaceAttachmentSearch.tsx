@@ -1,4 +1,4 @@
-import React, { useCallback, useId, useMemo, useState } from 'react'
+import React, { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Loader2, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandItem } from '@/components/ui/command'
@@ -50,6 +50,7 @@ export function WorkspaceAttachmentSearch({
 }): React.JSX.Element {
   const t = useTranslate()
   const [selection, setSelection] = useState('')
+  const pickedKind = useRef(false)
   const inputId = useId()
   const contexts = useMemo(
     () => ({
@@ -316,11 +317,21 @@ export function WorkspaceAttachmentSearch({
                   <ChevronDown className="size-3" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
+              <DropdownMenuContent
+                align="end"
+                onCloseAutoFocus={(event) => {
+                  if (pickedKind.current) {
+                    pickedKind.current = false
+                    event.preventDefault()
+                    props.inputRef.current?.focus({ preventScroll: true })
+                  }
+                }}
+              >
                 <DropdownMenuRadioGroup
                   value={kind}
                   onValueChange={(value) => {
                     if (isAttachmentInputKind(value)) {
+                      pickedKind.current = true
                       controller.setMode('smart')
                       onKindChange(value)
                     }
