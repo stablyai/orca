@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { hasOpenDialog } from '@/lib/overlay-interaction/visible-overlay'
 import { useAppStore } from '@/store'
 import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
 import {
@@ -7,10 +8,6 @@ import {
   toModifierDoubleTapEvent
 } from '../../../../shared/keybindings/modifier-double-tap-detector'
 import { textInputOwnsComposition } from '../../../../shared/keybindings/text-input-shortcut-policy'
-
-export function dialogIsOpen(): boolean {
-  return document.querySelector('[role="dialog"][data-state="open"]') !== null
-}
 
 export function useCloseTabChordClosesWindow(): void {
   useEffect(() => {
@@ -48,7 +45,7 @@ export function useCloseTabChordClosesWindow(): void {
           platform,
           useAppStore.getState().keybindings
         ) ||
-        dialogIsOpen()
+        hasOpenDialog()
       ) {
         return
       }

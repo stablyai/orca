@@ -7,6 +7,10 @@ const OVERLAY_SELECTOR =
 const OPEN_DIALOG_SELECTOR =
   '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'
 
+export function hasOpenDialog(): boolean {
+  return document.querySelector(OPEN_DIALOG_SELECTOR) !== null
+}
+
 /** Dialogs portal to the end of the body as they open, so the last shown one is drawn on top. */
 export function getFrontOpenDialog(): HTMLElement | undefined {
   // Why: read body layers from the end; with a dialog open, the large app root is never scanned.

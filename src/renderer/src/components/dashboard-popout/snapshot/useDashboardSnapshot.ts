@@ -8,7 +8,7 @@ import {
 import { patchDashboardSnapshotFromAgentStatus } from './dashboard-agent-status-patch'
 import { dashboardCardChangesSince } from '../../dashboard/snapshot/dashboard-card-changes'
 import { KeyedDeadlines } from '../../../../../shared/collections/keyed-deadlines'
-import { dialogIsOpen } from '@/app-shell/chrome/close-tab-chord-closes-window'
+import { hasOpenDialog } from '@/lib/overlay-interaction/visible-overlay'
 
 const TOPOLOGY_REFRESH_DEBOUNCE_MS = 250
 const TOPOLOGY_REFRESH_MAX_WAIT_MS = 1_000
@@ -131,7 +131,7 @@ export function useDashboardSnapshot(): DashboardSnapshot {
         !layoutChanged ||
         documentIsHidden() ||
         prefersReducedMotion() ||
-        dialogIsOpen() ||
+        hasOpenDialog() ||
         !startViewTransition
       ) {
         setSnapshot(next)
