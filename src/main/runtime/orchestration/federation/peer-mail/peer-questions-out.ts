@@ -132,12 +132,12 @@ export function tellUnpairedPeerQuestions(
     })
     if (told) {
       anyTold = true
-      runtime.notifyMessageArrived(told.to_handle, told.type)
+      runtime.parts.mail.notifyMessageArrived(told.to_handle, told.type)
     }
   }
   if (anyTold) {
     // The asking chats' cards settle too, on a host with nothing else to announce it.
-    runtime.notifyPeerMailReturned()
+    runtime.parts.mail.notifyPeerMailReturned()
   }
 }
 

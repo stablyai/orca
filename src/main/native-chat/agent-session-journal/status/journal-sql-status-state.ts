@@ -31,6 +31,7 @@ import { structuredAgentSessionAwaitedPrompt } from '../../../../shared/agent-se
 import { agentSessionCurrentContextBody } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 
 import type { JournalStatusState } from './journal-status-state'
+import { readJournalDomainPersonSentAt } from './journal-domain-status-inputs'
 import { journalPlanWrite } from '../writing/journal-writer-changes'
 
 /** Compose named facts in one snapshot; scope remains the caller's live execution authority. */
@@ -117,6 +118,11 @@ export function readJournalSqlStatusState(
     currentFence,
     request
   )
+  const personSentAt = readJournalDomainPersonSentAt(
+    state.scope,
+    state.queueRevision,
+    state.submissionsRevision
+  )
   const turnFailure =
     turnOutcome === 'failure' ? readJournalSqlTurnFailure(state, floor, request) : undefined
   const openAsyncQuestion = readJournalSqlOpenAsyncQuestion(state, floor)
@@ -138,6 +144,8 @@ export function readJournalSqlStatusState(
       ? { planWrite: journalPlanWrite(tool, state.epoch) }
       : {}),
     ...(requests.quietAnswer ? { quietAnswer: true as const } : {}),
+    ...(requests.withoutAssistantMessage ? { withoutAssistantMessage: true as const } : {}),
+    ...(requests.lastAssistantItemId ? { lastAssistantItemId: requests.lastAssistantItemId } : {}),
     owesWork: status !== 'idle' && owesWork,
     pendingPromptIds: status === 'attention' ? actionable.map((item) => item.itemId) : [],
     summary: {
@@ -154,6 +162,7 @@ export function readJournalSqlStatusState(
         : {}),
       ...(turnOutcome ? { turnOutcome } : {}),
       ...(statusStartedAt !== undefined ? { statusStartedAt } : {}),
+      ...(personSentAt !== undefined ? { personSentAt } : {}),
       ...(openAsyncQuestion ? { openAsyncQuestion } : {}),
       ...awaited
     }

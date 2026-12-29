@@ -137,7 +137,7 @@ function OriginalPage(props: {
     return true
   })
   const review = read.kind === 'read' ? read.review : null
-  const spots = useMemo(() => (review ? reviewFlagSpots(review) : []), [review])
+  const spots = useMemo(() => (review ? reviewFlagSpots(review, t) : []), [review, t])
   const back = { label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }
   // Each list or part slides in over the one it opened from.
   const levelNode = (): ReactNode => {

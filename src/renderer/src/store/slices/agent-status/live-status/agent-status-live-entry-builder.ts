@@ -152,6 +152,7 @@ export function buildAgentStatusLiveEntry(
     stateStartedAt,
     stateObservedAt,
     ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
+    ...(payload.personSentAt !== undefined ? { personSentAt: payload.personSentAt } : {}),
     ...turnEnd,
     agentType: identity.agentType,
     ...resolveLiveEntryModel(existing, identity.agentType, payload),
@@ -196,6 +197,7 @@ export function buildAgentStatusLiveEntry(
     ...(payload.observation ? { observation: payload.observation } : {}),
     ...(programStatus ? { programStatus } : {}),
     interrupted: payload.interrupted,
+    ...(payload.permissionSettled ? { permissionSettled: true as const } : {}),
     ...resolveLiveEntryBoundary(existing, payload)
   }
   entry.firstStateStartedAt = conversationSessionStartedAt(

@@ -1,10 +1,13 @@
 import { screen } from 'electron'
-import type { BrowserContextMenuRequestedEvent } from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
+import type {
+  BrowserContextMenuRequestedEvent,
+  BrowserFrameSpellingSelection
+} from '#shared/browser/guest-lifecycle/browser-guest-events'
 import {
   isContextMenuFromInjectedPress,
   readGuestContextMenuTarget
 } from './browser-guest-context-menu-target'
-import type { BrowserExtensionContextMenuPayload } from '../../../../shared/browser/extensions/browser-extension-context-menu-types'
+import type { BrowserExtensionContextMenuPayload } from '#shared/browser/extensions/browser-extension-context-menu-types'
 import type { ResolveRenderer } from '../browser-guest-renderer-target'
 import { isCurrentLinuxWaylandSession } from '../../../startup/linux-display/current-linux-wayland-session'
 
@@ -12,6 +15,58 @@ export type BuildExtensionPageContextMenu = (
   guest: Electron.WebContents,
   params: Electron.ContextMenuParams
 ) => BrowserExtensionContextMenuPayload | null
+
+type FrameSpellingMenu = {
+  id: number
+  rendererId: number
+  frame: Electron.WebFrameMain
+  frameToken: string
+  suggestions: string[]
+}
+const frameMenus = new WeakMap<Electron.WebContents, FrameSpellingMenu>()
+let nextMenuId = 1
+
+export async function replaceFrameMisspelling(
+  guest: Electron.WebContents,
+  rendererId: number,
+  { menuId, word }: BrowserFrameSpellingSelection
+): Promise<void> {
+  const menu = frameMenus.get(guest)
+  if (
+    !menu ||
+    menu.rendererId !== rendererId ||
+    menu.id !== menuId ||
+    !menu.suggestions.includes(word)
+  ) {
+    return
+  }
+  // Consume the selection before waiting for the frame to prevent a double edit.
+  menu.suggestions = []
+  const { frame } = menu
+  // Electron can reuse the same WebFrameMain for a new document while the menu or focus is pending.
+  const isCurrent = (): boolean =>
+    frameMenus.get(guest) === menu &&
+    !guest.isDestroyed() &&
+    !frame.isDestroyed() &&
+    !frame.detached &&
+    frame.frameToken === menu.frameToken
+  try {
+    if (!isCurrent() || !guest.focusedFrame) {
+      return
+    }
+    // The webview regained focus on its main frame, even when the editor is in a child.
+    await frame.executeJavaScript('void window.focus()')
+    if (isCurrent() && guest.focusedFrame === frame) {
+      guest.replaceMisspelling(word)
+    }
+  } catch {
+    // The frame may navigate or disappear while returning focus.
+  } finally {
+    if (frameMenus.get(guest) === menu) {
+      frameMenus.delete(guest)
+    }
+  }
+}
 
 export function setupGuestContextMenu(args: {
   browserTabId: string
@@ -27,8 +82,24 @@ export function setupGuestContextMenu(args: {
       return
     }
     const cursor = isCurrentLinuxWaylandSession() ? undefined : screen.getCursorScreenPoint()
+    const target = readGuestContextMenuTarget(guest, params)
+    const spelling = target.editable?.spelling
+    if (spelling?.suggestions.length) {
+      const frame = params.frame
+      if (frame?.parent) {
+        const id = nextMenuId++
+        frameMenus.set(guest, {
+          id,
+          rendererId: renderer.id,
+          frame,
+          frameToken: frame.frameToken,
+          suggestions: spelling.suggestions
+        })
+        spelling.frameMenuId = id
+      }
+    }
     renderer.send('browser:context-menu-requested', {
-      ...readGuestContextMenuTarget(guest, params),
+      ...target,
       browserPageId: browserTabId,
       screenX: cursor?.x,
       screenY: cursor?.y,
@@ -41,6 +112,7 @@ export function setupGuestContextMenu(args: {
     null
 
   const removeDismissListener = (): void => {
+    frameMenus.delete(guest)
     if (dismissHandler) {
       try {
         guest.off('before-mouse-event', dismissHandler)
@@ -56,9 +128,9 @@ export function setupGuestContextMenu(args: {
     if (isContextMenuFromInjectedPress(guest)) {
       return
     }
+    removeDismissListener()
     handler(_event, params)
 
-    removeDismissListener()
     dismissHandler = (_evt: Electron.Event, mouse: Electron.MouseInputEvent): void => {
       if (mouse.type !== 'mouseDown') {
         return

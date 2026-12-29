@@ -1,3 +1,4 @@
+import { canonicalExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   NativeChatComposerDraft,
   StoredNativeChatComposerDraft,
@@ -97,6 +98,26 @@ export function readNativeChatComposerDraft(
   scopeKey: string
 ): NativeChatComposerDraft & Pick<StoredNativeChatComposerDraft, 'owner'> {
   return records.get(currentDraftScope(scopeKey)) ?? EMPTY_DRAFT
+}
+
+export function readNativeChatComposerTargetSelection(
+  scopeKey: string,
+  hostId: string | null
+): NativeChatComposerTargetSelection | undefined {
+  const { targetSelection, owner } = readNativeChatComposerDraft(scopeKey)
+  if (!targetSelection) {
+    return undefined
+  }
+  // Older drafts may name the underlying SSH workspace instead of the runtime serving the chat.
+  const legacy = owner?.executionHostId
+  const pickedOn = targetSelection.pickedOnHost ?? (legacy?.startsWith('ssh:') ? undefined : legacy)
+  if (!pickedOn || pickedOn === hostId) {
+    return targetSelection
+  }
+  return (canonicalExecutionHostId(pickedOn) ?? pickedOn) ===
+    (canonicalExecutionHostId(hostId) ?? hostId)
+    ? targetSelection
+    : undefined
 }
 
 export function finishNativeChatComposerSubmission(
@@ -256,7 +277,7 @@ export function appendToNativeChatComposerDraft(
     position?.({ text, images, document, pastedTextFiles })
   )
   if (text !== current.text) {
-    notifyDraftAppend(scopeKey, placed, current)
+    notifyDraftAppend(scopeKey, independent ? { ...placed, independent } : placed, current)
   }
   const after = records.get(scopeKey)
   if (!after) {
@@ -266,9 +287,15 @@ export function appendToNativeChatComposerDraft(
   if (after === before && !hasLocalChange(scopeKey) && !refusedScopes.has(scopeKey)) {
     return true
   }
-  return (
-    isNativeChatMemoryOnlyDraft(scopeKey) ||
-    journalNativeChatComposerDraftAddition(scopeKey, placed, after.savedAt)
+  if (isNativeChatMemoryOnlyDraft(scopeKey)) {
+    return true
+  }
+  return journalNativeChatComposerDraftAddition(
+    scopeKey,
+    placed,
+    after.savedAt,
+    independent ? current.text : undefined,
+    placed.launchSource ? undefined : after.owner
   )
 }
 

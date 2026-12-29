@@ -12,7 +12,7 @@ import type * as ChatCards from '../../../../../google/google-setup-chat-cards'
 const state = vi.hoisted(
   (): {
     runs: GoogleSetupRuns | null
-    offers: number
+    offers: unknown[]
     shown: boolean
     lines: string[]
     homes: unknown[]
@@ -22,7 +22,7 @@ const state = vi.hoisted(
     duringCheck: (() => void) | null
   } => ({
     runs: null,
-    offers: 0,
+    offers: [],
     shown: true,
     lines: [],
     homes: [],
@@ -37,6 +37,7 @@ const BOT = {
   name: 'Ada',
   google: true,
   chatSessionId: 'chat-1',
+  shares: [{ kind: 'account', accountId: 'acct-mate', homeSessionId: 'mate-home' }],
   folderWorkspaceId: 'folder-bot-1'
 }
 const OLD_CLIENT: GoogleClientView = {
@@ -69,7 +70,7 @@ vi.mock('../../../../../bots/access/bot-of-caller', () => ({
 }))
 vi.mock('../../../../../bots/chats/bot-session-tabs', () => ({
   botOfSession: (_bots: unknown, sessionId: string) =>
-    sessionId === BOT.chatSessionId ? BOT : null
+    [BOT.chatSessionId, 'side-chat'].includes(sessionId) ? BOT : null
 }))
 vi.mock('../../../../../google/google-card-reach', () => ({
   noWindowAnswersGoogleCards: () => false
@@ -104,7 +105,7 @@ vi.mock('../../../../../bots/chats/bot-chat-session', () => ({
 }))
 vi.mock('../requests/connector-offer', () => ({
   offerConnectorCard: async (...args: [unknown, unknown, unknown, unknown, string]) => {
-    state.offers += 1
+    state.offers.push(args[1])
     return {
       shown: state.shown,
       message: state.shown ? `${args[4]} (with note)` : 'No card was shown.'
@@ -126,9 +127,15 @@ if (
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the write handler reads only bots and lookAround here.
 const context = {
   runtime: {
-    getRuntimeId: () => 'rt-test',
-    bots: { assertEnabled: () => {}, enabled: () => true, list: () => [BOT] },
-    lookAround: { botOfLook: () => null }
+    parts: {
+      bots: {
+        lookAround: { botOfLook: () => null },
+        records: { assertEnabled: () => {}, enabled: () => true, list: () => [BOT] }
+      },
+      host: {
+        getRuntimeId: () => 'rt-test'
+      }
+    }
   }
 } as unknown as RpcContext
 
@@ -138,7 +145,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'orca-google-setup-start-'))
   runs = new GoogleSetupRuns(() => join(dir, 'runs.json'))
   state.runs = runs
-  state.offers = 0
+  state.offers = []
   state.shown = true
   state.lines = []
   state.homes = []
@@ -202,6 +209,40 @@ describe('a teammate’s Google setup', () => {
     }
     expect(runs.get(BOT.id)).toEqual(owners)
     expect(state.homes).toEqual([])
+  })
+
+  const agent: RpcContext = {
+    ...teammate,
+    caller: { kind: 'paired-device', deviceId: 'mate-device', agent: true }
+  }
+
+  it('offers Google in their own Home, and an agent here in the chat it ran from', async () => {
+    const change = { action: 'start' as const }
+    const from = (callerSessionId: string) => ({ botId: BOT.id, change, callerSessionId })
+    await write.handler(from(BOT.chatSessionId), agent)
+    await write.handler(from('side-chat'), { ...context, caller: { kind: 'local-cli' } })
+    expect(state.offers).toEqual(['mate-home', 'side-chat'])
+  })
+
+  it('stays theirs from an agent’s client too: the owner’s running setup is refused', async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    runs.apply(BOT.id, 'owner', { action: 'answer', card: 'path', values: ['guide-browser'] })
+    const owners = runs.get(BOT.id)
+    for (const params of [
+      { change: { action: 'step' as const, step: 'client' as const, status: 'active' as const } },
+      { change: { action: 'step' as const, step: 'client' as const, status: 'done' as const } },
+      { change: { action: 'done' as const } },
+      {
+        change: { action: 'start' as const, newApp: true as const },
+        callerSessionId: BOT.chatSessionId
+      }
+    ]) {
+      await expect(write.handler({ botId: BOT.id, ...params }, agent)).rejects.toThrow(
+        SETUP_HOME_NOT_YOURS
+      )
+    }
+    expect(runs.get(BOT.id)).toEqual(owners)
+    expect(state.rewritten).toEqual([])
   })
 
   it('runs in their own Home Chat, never the owner’s, and the owner’s in his', async () => {

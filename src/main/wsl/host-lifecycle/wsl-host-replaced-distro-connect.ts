@@ -8,9 +8,9 @@
 import {
   findWslHostDeployment,
   setWslHostDistroId
-} from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
-import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+} from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import {
   OrcadManagedIdentityError,
   OrcadManagedPairingRejectedError

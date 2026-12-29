@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { attributePortToWorkspace } from './local-workspace-port-attribution'
+import { attributePortToWorkspace, enrichPort } from './local-workspace-port-attribution'
 
 function workspace(id: string, path: string) {
   return { id, repoId: 'repo', displayName: id, path }
@@ -51,5 +51,30 @@ describe('attributePortToWorkspace path separators', () => {
     expect(
       attributePortToWorkspace({ commandLine: 'node \\REPO\\app\\server.js' }, workspaces)
     ).toMatchObject({ worktreeId: 'repo', confidence: 'command' })
+  })
+
+  it('does not give a quoted Windows path with a space to the workspace it starts with', () => {
+    setPlatform('win32')
+    const workspaces = [workspace('demo', '/work/demo')]
+    const owner = (commandLine: string) =>
+      attributePortToWorkspace({ commandLine }, workspaces)?.worktreeId
+
+    expect(owner('node "\\work\\demo copy\\server.js"')).toBeUndefined()
+    expect(owner('python -m http.server "--directory=\\work\\demo copy"')).toBeUndefined()
+    expect(owner('node "\\work\\demo\\server.js"')).toBe('demo')
+    expect(owner('"C:\\Program Files\\node.exe" \\work\\demo --watch')).toBe('demo')
+    expect(owner(`python -c "import os; os.chdir(r'\\work\\demo')"`)).toBe('demo')
+  })
+})
+
+describe('enrichPort process label', () => {
+  it.each([
+    ['web-app', 'web-app'],
+    ['node server.js --token=secret', 'node'],
+    ['TOKEN=secret', 'node'],
+    ['Electron', 'node']
+  ])('shows a node title but never its arguments: %s', (commandLine, expected) => {
+    const port = { host: '127.0.0.1', port: 3000, processName: 'node', commandLine }
+    expect(enrichPort({ port, owner: undefined }, undefined).processName).toBe(expected)
   })
 })

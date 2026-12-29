@@ -90,6 +90,9 @@ const IN_PLACE: {
     reports: batchDispatchReports(connection, args.reportDispatchIds),
     reasons: readWorkerDockReasons(connection, args.reasonDispatchIds)
   }),
+  botItemCommentMail: () => {
+    throw new Error('botItemCommentMail needs an orchestration database file')
+  },
   inboxReply: readInboxReply,
   // Why: importing this query here would load it on main; only the thread runs it.
   mailboxesHoldingMail: () => {
@@ -202,6 +205,16 @@ let shared: OrchestrationReaderClient | null = null
 export function orchestrationReader(): OrchestrationReaderClient {
   shared ??= new OrchestrationReaderClient()
   return shared
+}
+
+/** Stops waiting for a read once its signal aborts; one already running still finishes. */
+export function readUntilAborted<T>(read: Promise<T>, signal: AbortSignal): Promise<T> {
+  return Promise.race([
+    read,
+    new Promise<never>((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    })
+  ])
 }
 
 /** At quit, before the file is replaced: the thread's idle connection would otherwise keep it open. */

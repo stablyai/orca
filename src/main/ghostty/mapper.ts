@@ -1,6 +1,7 @@
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type { TerminalColorOverrides } from '../../shared/terminal-themes/terminal-color-overrides'
-import { HEX_COLOR_RE } from '../../shared/color/color-validation'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TerminalColorOverrides } from '#shared/terminal-themes/terminal-color-overrides'
+import { HEX_COLOR_RE } from '#shared/color/color-validation'
+import { pointsToCssPx, type PointSetting } from '../terminal-config-import/points-to-css-px'
 import { parsePaddingValue, parseStrictInt } from './numeric-config-values'
 
 const PALETTE_INDEX_MAP: Record<number, keyof TerminalColorOverrides> = {
@@ -95,7 +96,7 @@ const GHOSTTY_BLANK_RESETS_TO_DEFAULT: ReadonlySet<string> = new Set([
 
 export function mapGhosttyToOrca(
   parsed: Record<string, string | string[]>,
-  isMacOS = process.platform === 'darwin'
+  platform: NodeJS.Platform = process.platform
 ): {
   diff: Partial<GlobalSettings>
   unsupportedKeys: string[]
@@ -104,11 +105,16 @@ export function mapGhosttyToOrca(
   const unsupportedKeys: string[] = []
   const colorOverrides: TerminalColorOverrides = {}
 
+  function pointField(key: PointSetting, points: number | null): FieldAssignment | null {
+    const value = pointsToCssPx(key, points, platform)
+    return value === null ? null : { key, value }
+  }
+
   const FIELD_PARSERS: Record<string, FieldParser> = {
     ...GHOSTTY_BOOLEAN_FIELD_PARSERS,
 
     'macos-option-as-alt': (v) => {
-      if (!isMacOS) {
+      if (platform !== 'darwin') {
         return null
       }
       if (v === 'true' || v === 'on') {
@@ -212,21 +218,9 @@ export function mapGhosttyToOrca(
         : null
     },
 
-    'window-padding-x': (v) => {
-      const num = parsePaddingValue(v)
-      if (num === null) {
-        return null
-      }
-      return { key: 'terminalPaddingX', value: num }
-    },
+    'window-padding-x': (v) => pointField('terminalPaddingX', parsePaddingValue(v)),
 
-    'window-padding-y': (v) => {
-      const num = parsePaddingValue(v)
-      if (num === null) {
-        return null
-      }
-      return { key: 'terminalPaddingY', value: num }
-    },
+    'window-padding-y': (v) => pointField('terminalPaddingY', parsePaddingValue(v)),
 
     // Pixel offsets need rendered cell height; accept percentages only within Orca's [1, 3] line-height range.
     'adjust-cell-height': (v) => {
@@ -263,13 +257,7 @@ export function mapGhosttyToOrca(
       return primary ? { key: 'terminalFontFamily', value: primary } : null
     },
 
-    'font-size': (v) => {
-      const num = Number(v)
-      if (!Number.isFinite(num) || num <= 0) {
-        return null
-      }
-      return { key: 'terminalFontSize', value: num }
-    },
+    'font-size': (v) => pointField('terminalFontSize', Number(v)),
 
     'font-weight': (v) => {
       const num = Number(v)

@@ -39,6 +39,32 @@ it('passes a label holding a comma or quote to gh as one CSV field', async () =>
   ])
 })
 
+it.each([
+  ['gh: Too Many Requests (HTTP 429)', 'GitHub rate limit hit. Try again in a few minutes.'],
+  [
+    'gh: You have triggered an abuse detection mechanism. (HTTP 403)',
+    'GitHub rate limit hit. Try again in a few minutes.'
+  ],
+  ['error connecting to api.github.com', 'Network error — check your connection.'],
+  ['gh: HTTP 504: 504 Gateway Timeout', 'Network error — check your connection.'],
+  [
+    'Post "https://api.github.com/graphql": read tcp 10.0.0.2:51000->140.82.112.6:443: read: network is down',
+    'Network error — check your connection.'
+  ],
+  [
+    'gh: could not edit acme/network-sdk#7: state locked',
+    'Failed to update issue: gh: could not edit acme/network-sdk#7: state locked'
+  ],
+  ['gh: FileNotFoundError in title', 'Failed to update issue: gh: FileNotFoundError in title']
+])('reads the gh failure "%s"', async (stderr, error) => {
+  vi.mocked(ghExecFileAsync).mockReset().mockRejectedValue(new Error(stderr))
+  const repository = { owner: 'acme', repo: 'project', host: 'github.com' }
+
+  await expect(
+    updateIssue('/repo', 7, { addLabels: ['bug'] }, null, {}, undefined, repository)
+  ).resolves.toMatchObject({ ok: false, error })
+})
+
 describe('saving a description others edited meanwhile', () => {
   const repository = { owner: 'acme', repo: 'project', host: 'github.com' }
   let onGitHub = ''
@@ -96,6 +122,41 @@ describe('saving a description others edited meanwhile', () => {
       theirs: 'A\n\nby ana\n\nEnd',
       mine: 'A\n\nby ana\n\nEnd2',
       saved: 'A\n\nby ana\n\nEnd2'
+    },
+    {
+      name: 'adds our line once when theirs holds it and goes on',
+      base: 'Steps',
+      theirs: 'Steps\nsame\nby ana',
+      mine: 'Steps\nsame',
+      saved: 'Steps\nsame\nby ana'
+    },
+    {
+      name: 'keeps our note under one checkbox when they add the same note under the next',
+      base: '- [ ] Linux\n- [ ] Mac\n- [ ] Windows',
+      theirs: '- [ ] Linux\n- [x] Mac\n  - passed\n- [ ] Windows',
+      mine: '- [ ] Linux\n  - passed\n- [ ] Mac\n- [ ] Windows',
+      saved: '- [ ] Linux\n  - passed\n- [x] Mac\n  - passed\n- [ ] Windows'
+    },
+    {
+      name: 'keeps both boxes they ticked when we add a line between them',
+      base: '- [ ] A\n- [ ] B\nC',
+      theirs: '- [x] A\n- [x] B2\nC',
+      mine: '- [ ] A\n  - by me\n- [ ] B\nC',
+      saved: '- [x] A\n  - by me\n- [x] B2\nC'
+    },
+    {
+      name: 'keeps every step when they swap two and we reword one',
+      base: '1. Open Orca\n2. Click Save\n3. See error',
+      theirs: '1. Click Save\n2. Open Orca\n3. See error',
+      mine: '1. Open Orca\n2. Click Save twice\n3. See error',
+      saved: '1. Open Orca\n2. Click Save twice\n3. See error'
+    },
+    {
+      name: 'keeps our note when they add the same note under an item above it',
+      base: '- [ ] Linux\n- [ ] Windows',
+      theirs: '- [x] Mac\n  - passed\n- [x] Linux\n- [ ] Windows',
+      mine: '- [ ] Linux\n  - passed\n- [ ] Windows',
+      saved: '- [x] Mac\n  - passed\n- [x] Linux\n  - passed\n- [ ] Windows'
     },
     {
       name: 'writes ours on a line both changed, and keeps the rest of theirs',

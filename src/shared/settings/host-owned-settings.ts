@@ -39,7 +39,7 @@ export type AutomaticAccountSwitchFloors = Partial<Record<AutomaticAccountSwitch
 export type AutomaticAccountSwitchSettings = {
   automaticAccountSwitching?: AutomaticAccountSwitching
   accountCooldowns?: AccountCooldowns
-  // The cooldowns Orca guessed because the limit named no reset, each as the value it wrote.
+  // Refusal time + 5h. Older versions treat equality with the end as a guess, so offset exact provider matches by 1ms.
   accountFallbackCooldowns?: AccountCooldowns
   // When each mark's account last hit the limit, so only a later reading can lift it.
   accountCooldownRefusedAt?: AccountCooldowns

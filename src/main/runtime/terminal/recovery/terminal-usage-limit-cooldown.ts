@@ -1,11 +1,15 @@
 import { isTerminalAccountSpent, type TerminalUsageLimitDeps } from './terminal-usage-limit-detect'
 import { agyRefusalPatch } from '../../../antigravity/accounts/agy-quota-group'
-import type { AccountCooldowns } from '../../../../shared/settings/host-owned-settings'
+import type {
+  AccountCooldowns,
+  AutomaticAccountSwitchSettings
+} from '../../../../shared/settings/host-owned-settings'
 import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
 import {
   applyManagedCooldownUpdates,
   DEFAULT_ACCOUNT_COOLDOWN_MS
 } from '../../../../shared/settings/account-fallback-cooldowns'
+import { cutMarks } from '../../../providers/accounts/automatic-switch-adapter'
 import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchTerminalAdapter,
@@ -17,7 +21,9 @@ type CooldownPatch = {
   accountCooldownRefusedAt?: AccountCooldowns
 }
 export type CooldownStore<T = unknown> = {
-  getSettings(): T & CooldownPatch
+  getSettings(): T &
+    CooldownPatch &
+    Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>
   updateSettings?(patch: CooldownPatch): void
 }
 
@@ -34,22 +40,31 @@ export function offHostLimitRecorder(
     }
     const cut = { ...(limit ?? { resetsAt: resetAt }), turnEndedAt: turnEndedAt ?? now }
     const agy = provider === 'antigravity'
-    const fb = agy ? `a.${group === 'gemini' || group === '3p' ? group : 'all'}` : 'all'
-    const raw = codec.cooldownUpdatesFromCut(provider, payer, cut, now, fb)
-    const [ex, gu] = agy ? [{ ...raw.guessed, ...raw.explicit }, {}] : [raw.explicit, raw.guessed]
+    const fb = `a.${group === 'gemini' || group === '3p' ? group : 'all'}`
+    // A stop seen again after a refill must not restore the cooldown the refill cleared.
+    const receipts = store.getSettings().automaticAccountSwitchHandledCuts
+    const raw = agy
+      ? codec.cooldownUpdatesFromCut(provider, payer, cut, now, fb)
+      : cutMarks(provider, payer, cut, now, receipts?.[provider] ?? [])
+    if (agy) {
+      raw.explicit = { ...raw.guessed, ...raw.explicit }
+      raw.guessed = {}
+    }
     if (!agy && hasRecoveredAfter) {
-      for (const [k, u] of Object.entries(gu)) {
+      for (const [k, u] of Object.entries(raw.guessed)) {
         if (hasRecoveredAfter(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS, now)) {
-          delete gu[k]
+          delete raw.guessed[k]
         }
       }
     }
     const settings = store.getSettings()
-    const patch = applyManagedCooldownUpdates(settings, provider, ex, gu, now)
+    const patch = applyManagedCooldownUpdates(settings, provider, raw, now)
     if (!agy) {
       return patch ? store.updateSettings(patch) : undefined
     }
-    const refusals = Object.fromEntries(Object.keys(ex).map((key) => [key, cut.turnEndedAt]))
+    const refusals = Object.fromEntries(
+      Object.keys(raw.explicit).map((key) => [key, cut.turnEndedAt])
+    )
     const agyPatch = {
       ...(patch && { accountCooldowns: patch.accountCooldowns }),
       ...agyRefusalPatch(settings, refusals)

@@ -6,7 +6,6 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { answerSenderRelayReport } from '../../../../orchestration/mailbox/senders/answer-sender-relay-report'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { deliverQuestionAnswer } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -79,14 +78,22 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     { orchestrationCaller, runtime, recordMutationReceipt, orchestrationMutation, signal },
     access
   ) => {
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const { original } = access
     const answerWithHold = <T>(
       receipt: T,
-      question: { message_id: string; dispatch_id: string },
+      question: { message_id: string; dispatch_id: string; run_id: string },
       duplicate: boolean,
       continuesWorker = false
     ) => {
+      if (db.federatedDispatches.getFederatedDispatch(question.dispatch_id)) {
+        return recordReceiptBeforeNudge(
+          recordMutationReceipt,
+          receipt,
+          () => runtime.parts.orchestration.ensureOrchestrationFederationRelay(question.run_id),
+          { kind: 'federation', runId: question.run_id }
+        )
+      }
       const recorded = recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () => {
         const taken = deliverQuestionAnswer(runtime, question)
         if (continuesWorker) {
@@ -110,9 +117,26 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
           orchestrationCallerIdentity(runtime, {
             handle: params.from ?? '',
             session: orchestrationCaller,
-            paneKey: orchestrationCaller ? undefined : runtime.getTerminalPaneKey(params.from ?? '')
+            paneKey: orchestrationCaller
+              ? undefined
+              : runtime.parts.records.getTerminalPaneKey(params.from ?? '')
           })
         ),
+        body: params.body
+      })
+      const receipt = {
+        message: exposeMessage(answered.message),
+        question: answered.question,
+        duplicate: answered.duplicate
+      }
+      return answerWithHold(receipt, question, answered.duplicate)
+    }
+    if (access.kind === 'addressee') {
+      const { question, addressee } = access
+      const answered = db.questions.answerQuestion({
+        messageId: question.message_id,
+        runId: question.run_id,
+        addressee,
         body: params.body
       })
       const receipt = {
@@ -134,36 +158,26 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
           orchestrationCallerIdentity(runtime, {
             handle: params.from ?? '',
             session: orchestrationCaller,
-            paneKey: orchestrationCaller ? undefined : runtime.getTerminalPaneKey(params.from ?? '')
+            paneKey: orchestrationCaller
+              ? undefined
+              : runtime.parts.records.getTerminalPaneKey(params.from ?? '')
           })
         ),
         body: params.body
       })
-      const federated = db.federatedDispatches.getFederatedDispatch(question.dispatch_id)
+      const message = exposeMessage(answered.message)
+      if (
+        message.id !== answered.question.answer_message_id &&
+        db.federatedDispatches.getFederatedDispatch(question.dispatch_id)
+      ) {
+        // The stored stamp only stops local delivery; the worker's host has not confirmed this reply.
+        message.delivered_at = null
+      }
       const receipt = withAnswerNext({
-        message: exposeMessage(answered.message),
+        message,
         question: answered.question,
         duplicate: answered.duplicate
       })
-      if (federated) {
-        db.relayQueue.enqueueFederationRelay({
-          dispatchId: question.dispatch_id,
-          direction: 'to_worker',
-          kind: 'reply',
-          answerSenderReport: answerSenderRelayReport(answered.message.answer_sender_snapshot),
-          payload: JSON.stringify({
-            questionId: question.message_id,
-            answerMessageId: answered.message.id,
-            body: params.body
-          })
-        })
-        return recordReceiptBeforeNudge(
-          recordMutationReceipt,
-          receipt,
-          () => runtime.ensureOrchestrationFederationRelay(run.id),
-          { kind: 'federation', runId: run.id }
-        )
-      }
       return answerWithHold(receipt, question, answered.duplicate, answered.continuesWorker)
     }
 
@@ -223,7 +237,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       : await prepareGroupMailBinding(runtime, inGroup ? orchestrationCaller : undefined)
     const senderDispatchId = db.dispatchLookup.getActiveDispatchForIdentity(
       replyFrom,
-      runtime.getTerminalPaneKey(replyFrom) ?? undefined
+      runtime.parts.records.getTerminalPaneKey(replyFrom) ?? undefined
     )?.id
     // Read before the reply is stored, so a reply to one's own mail never counts as newer mail.
     const supersededWarning = supersededReplyWarning(db, original)
@@ -261,9 +275,9 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       message: exposeMessage(reply),
       ...(warnings.length > 0 ? { warnings } : {})
     }
-    const takenByWaiter = runtime.hasMessageWaiterFor(reply.to_handle, reply.type)
+    const takenByWaiter = runtime.parts.mail.hasMessageWaiterFor(reply.to_handle, reply.type)
     const recorded = recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
-      runtime.notifyMessageArrived(reply.to_handle, reply.type)
+      runtime.parts.mail.notifyMessageArrived(reply.to_handle, reply.type)
     )
     return withDeliveryHoldWarning(recorded, runtime, db, reply.to_handle, takenByWaiter)
   }
@@ -306,7 +320,10 @@ function refuseNewlyLegacyAttachedSender(
   const from = original.from_handle
   // Cheap first for a terminal handle; a session address names its terminal only through the resolver.
   const session = from.startsWith(ORCA_SESSION_ADDRESS_PREFIX) || isOrcaSessionId(from)
-  if (!session && !legacyAttachmentRefusal(db, from, runtime.getLiveTerminalPaneKey(from))) {
+  if (
+    !session &&
+    !legacyAttachmentRefusal(db, from, runtime.parts.records.getLiveTerminalPaneKey(from))
+  ) {
     return
   }
   const current = resolveBareOrchestrationRecipient({

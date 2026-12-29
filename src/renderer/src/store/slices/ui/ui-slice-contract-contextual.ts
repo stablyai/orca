@@ -1,3 +1,9 @@
+import type {
+  SavedStartPage,
+  StartPageDraft,
+  StartPageDraftLink,
+  StartPages
+} from './start-page-state'
 import type { PersistedTrustedOrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { PairedHookTrustPairing } from '../../../runtime/repo-hooks/remote-orca-hook-trust'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
@@ -114,6 +120,26 @@ export type UISliceContextual = {
   modalData: Record<string, unknown>
   openModal: (modal: UISliceContextual['activeModal'], data?: Record<string, unknown>) => void
   closeModal: () => void
+  /** Unified sidebar only; always empty while it is off. */
+  startPages: StartPages
+  /** Opens a start page without closing an open modal. */
+  openStartPage: (data?: Record<string, unknown>) => void
+  /** `returns` goes back to the page the user came from, as closing the tab does. */
+  leaveStartPage: (options?: { returns?: boolean }) => void
+  /** Hides one page, whether or not it is shown; `data` starts it over from there once opened. */
+  parkStartPage: (id: number, data?: Record<string, unknown>) => void
+  /** Unmounts a page the user left. */
+  restStartPage: (id: number) => void
+  /** Set while what a page sent is on its way, so New opens another page. */
+  markStartPageHandingOver: (id: number, handingOver: boolean) => void
+  /** What a draft asked for is there, so the draft goes unless it was changed since. */
+  finishStartPageDraft: (link: StartPageDraftLink, delivery?: Promise<boolean>) => void
+  showStartPage: (id: number) => void
+  reportStartPageDraft: (id: number, draft: StartPageDraft) => void
+  /** Adds an earlier run's drafts, each one asleep until it is opened. */
+  restoreStartPages: (saved: readonly SavedStartPage[]) => void
+  /** Removes one page for good, or every page when the setting goes off. */
+  closeStartPage: (id: number | 'all') => void
   featureTipsSeenIds: FeatureTipSeenId[]
   markFeatureTipsSeen: (ids: FeatureTipId[]) => void
   /** Main's once-decided Chat UI launch tip variant; null until read. */
@@ -176,7 +202,6 @@ export type UISliceContextual = {
   setupScriptPromptDismissedRepoIds: readonly string[]
   dismissSetupScriptPrompt: (repoHostIdentity: string) => void
   setupGuideSidebarDismissed: boolean
-  setSetupGuideSidebarDismissed: (dismissed: boolean) => void
   setupGuideBrowserMilestoneMigrated: boolean
   setupGuideBrowserMilestoneLegacyComplete: boolean
   markSetupGuideBrowserMilestoneMigrated: (legacyComplete: boolean) => void

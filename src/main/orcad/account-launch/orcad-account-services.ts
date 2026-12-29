@@ -1,7 +1,8 @@
+import type { AgentUsageLimitsPart } from '../../runtime/agent-session/agent-usage-limits-part'
 import { launchAccountFencedError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { RuntimeConstructionDependencies } from '../../runtime/construction/runtime-construction-dependencies'
 import type { Store } from '../../persistence/loading-store/store'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeAccountController } from '../../runtime/agent-session/environment/runtime-account-controller'
 import type {
   GetSelectedCodexHomePath,
   PrepareClaudeAuth,
@@ -44,14 +45,14 @@ type OrcadAccountServices = {
     ) => Promise<AiVaultPrepareSessionResumeResult>
   }
   listCodexSessionHomes: () => string[]
-  attachToRuntime: (
-    runtime: Pick<
-      OrcaRuntimeService,
-      | 'setAccountServices'
-      | 'setCommitMessageAgentEnvironmentResolvers'
-      | 'getAutomaticSwitchRuntime'
-    >
-  ) => void
+  attachToRuntime: (runtime: {
+    parts: {
+      host: {
+        accounts: Pick<RuntimeAccountController, 'setServices' | 'setCommitMessageAgentEnvironment'>
+      }
+      usageLimits: Pick<AgentUsageLimitsPart, 'getAutomaticSwitchRuntime'>
+    }
+  }) => void
 }
 
 /** WSL accounts remain desktop-owned, including pushed CODEX_HOME and structured launch selection. */
@@ -86,13 +87,13 @@ export function createOrcadAccountServices(args: {
   })
   const prepareClaudeAuth: PrepareClaudeAuth = (target) =>
     services.claudeRuntimeAuth.prepareForClaudeLaunch(target)
-  let attachedRuntime: Pick<OrcaRuntimeService, 'getAutomaticSwitchRuntime'> | null = null
+  let usageLimits: Pick<AgentUsageLimitsPart, 'getAutomaticSwitchRuntime'> | null = null
   const resumeLaunch = createCodexSessionResumeLaunchPreparation({
     getRuntimeHome: () => codexRuntimeHome,
     getSettings: () => store.getSettings(),
     getRateLimits: () => services.rateLimits,
     advanceBlockedSelection: async (input) =>
-      (await attachedRuntime
+      (await usageLimits
         ?.getAutomaticSwitchRuntime()
         .adapters.get('codex')
         ?.advanceBlockedSelectionForResume?.(input)) ?? false
@@ -150,13 +151,13 @@ export function createOrcadAccountServices(args: {
     },
     listCodexSessionHomes: () => codexRuntimeHome.getHostCodexHomePathsForSessionDiscovery(),
     attachToRuntime: (runtime) => {
-      attachedRuntime = runtime
-      runtime.setAccountServices({
+      usageLimits = runtime.parts.usageLimits
+      runtime.parts.host.accounts.setServices({
         claudeAccounts: services.claudeAccounts,
         codexAccounts: services.codexAccounts,
         rateLimits: services.rateLimits
       })
-      runtime.setCommitMessageAgentEnvironmentResolvers({
+      runtime.parts.host.accounts.setCommitMessageAgentEnvironment({
         prepareForCodexLaunch: prepareCodexHome,
         prepareForClaudeLaunch: prepareClaudeAuth,
         resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings())

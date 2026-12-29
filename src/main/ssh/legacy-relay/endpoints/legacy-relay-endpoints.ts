@@ -1,13 +1,13 @@
 /** List this target's legacy sockets/pipes and their own bridge commands without changing them; other desktops hash different target ids. COMPAT(legacy-relay-bridge): revisit 2027-01-15. */
 import type { SshConnection } from '../../connection/ssh-connection'
-import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { RELAY_REMOTE_DIR } from '../../../managed-server/install/remote-install-root'
-import { ORCAD_NODE_RUNTIME_DIR_PREFIX } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_NODE_RUNTIME_DIR_PREFIX } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   NODE_RUNTIME_ASSETS,
   NODE_RUNTIME_COMPAT_ASSETS,
   NODE_RUNTIME_PIN
-} from '../../../../shared/node-runtime/node-runtime-pin'
+} from '#shared/node-runtime/node-runtime-pin'
 import { SHORT_RELAY_SOCKET_DIR_PREFIX } from './relay-socket-path-limit'
 import { execCommand } from '../../remote-exec/remote-exec-command'
 import { readRelayDaemonRuntimes } from './ssh-relay-endpoint-runtime'
