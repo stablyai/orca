@@ -43,7 +43,8 @@ export type WslMoveSleptBuffer = { path: string; sha256: string; byteLength: num
 export type WslMoveSleptHistoryProblem = {
   exportReason: WslMoveExportReason
   text: string
-  /** Absent when no one pane is the cause. */
+  /** Both absent when no one pane is the cause. */
+  paneKey?: string
   workspaceId?: string
 }
 
@@ -95,7 +96,8 @@ export async function readSleptScrollback(
 
 /**
  * Before the pause: which panes' saved history a move could not carry.
- * A running pane is read too, and a read between two of its writes looks damaged: read once more.
+ * A running pane is read too, and a read between two of its writes looks damaged: only
+ * a pane both reads complain about counts.
  */
 export async function unreadableSleptHistory(
   deps: Pick<WslMoveDriverDeps, 'sleptScrollback'> & {
@@ -122,7 +124,8 @@ export async function unreadableSleptHistory(
     return problems
   }
   await (deps.quiesce.wait ?? sleep)(HISTORY_REREAD_MS)
-  return read()
+  const before = new Set(problems.map(({ paneKey }) => paneKey))
+  return (await read()).filter(({ paneKey }) => !paneKey || before.has(paneKey))
 }
 
 /** For the export: the panes whose history travels as a blob, so no snapshot also paints it. */
@@ -234,6 +237,7 @@ export async function readWslMoveSleptScrollbackFromHistory(
         problems.push({
           exportReason: 'history_unreadable',
           text: `saved terminal history Orca could not fully read for the tab ${tabName(leaf.tabId)}: close this tab, or open it if it is asleep, then check again`,
+          paneKey: pane.paneKey,
           workspaceId: pane.workspaceId
         })
         continue
@@ -254,6 +258,7 @@ export async function readWslMoveSleptScrollbackFromHistory(
         problems.push({
           exportReason: 'history_too_large',
           text: `more saved terminal history than one move carries for the tab ${tabName(leaf.tabId)}: open and clear this tab, or close it, then check again`,
+          paneKey: pane.paneKey,
           workspaceId: pane.workspaceId
         })
         continue

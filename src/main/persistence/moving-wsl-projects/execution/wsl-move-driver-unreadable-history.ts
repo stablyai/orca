@@ -8,44 +8,50 @@ import {
   type WslMoveSleptHistoryProblem
 } from '../terminal-state/wsl-move-slept-scrollback'
 import type { WslMovePlan } from '../manifest-scope/wsl-move-delta-plan'
-import { exportPlannedWslMove, refusal } from './wsl-move-driver-plan-export'
+import { exportFittingWslMove } from './wsl-move-driver-fitting-export'
+import { refusal } from './wsl-move-driver-plan-export'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 
-type ExportArgs = Parameters<typeof exportPlannedWslMove>[1]
+type ExportDeps = Parameters<typeof exportFittingWslMove>[0]
 
 /** Before anything is paused: a history found damaged after the pause refuses the whole move. */
 export async function exportWslMoveWithReadableHistory(
-  deps: Parameters<typeof exportPlannedWslMove>[0] & Parameters<typeof unreadableSleptHistory>[0],
-  args: ExportArgs
+  deps: ExportDeps & Parameters<typeof unreadableSleptHistory>[0],
+  args: Parameters<typeof exportFittingWslMove>[1]
 ): Promise<{ plan: WslMovePlan; exported: WslMoveManifestExport } | WslMoveRefusal> {
-  const ready = await exportPlannedWslMove(deps, args)
-  if ('outcome' in ready) {
-    return ready
-  }
-  const problems = await unreadableSleptHistory(
-    deps,
-    args.request,
-    args.migrationId,
-    ready.exported.workspaceIds
-  )
-  if (problems.length === 0) {
-    return ready
-  }
   const byProject = new Map<string, WslMoveSleptHistoryProblem[]>()
-  for (const problem of problems) {
-    const project = projectKeyOf(problem)
-    if (!project) {
+  const checked = new Set<string>()
+  const exportManifest = blockingProjects(deps.exportManifest, byProject)
+  // Ends: another round needs a project blocked that moved in the last one, and none is unblocked.
+  while (true) {
+    const ready = await exportFittingWslMove({ ...deps, exportManifest }, args)
+    if ('outcome' in ready) {
+      return ready
+    }
+    // Leaving a project out can let in one that clashed with it, not checked yet.
+    const added = ready.exported.workspaceIds.filter((id) => !checked.has(id))
+    const problems =
+      added.length > 0
+        ? await unreadableSleptHistory(deps, args.request, args.migrationId, added)
+        : []
+    if (problems.length === 0) {
+      return ready
+    }
+    added.forEach((id) => checked.add(id))
+    const blockedBefore = byProject.size
+    for (const problem of problems) {
+      const project = projectKeyOf(problem)
+      if (project) {
+        byProject.set(project, [...(byProject.get(project) ?? []), problem])
+      }
+    }
+    if (byProject.size === blockedBefore || problems.some((problem) => !projectKeyOf(problem))) {
       return refusal('wsl_move_export_incomplete', {
-        exportReason: problem.exportReason,
+        exportReason: problems[0].exportReason,
         reasons: problems.map(({ text }) => text)
       })
     }
-    byProject.set(project, [...(byProject.get(project) ?? []), problem])
   }
-  return exportPlannedWslMove(
-    { ...deps, exportManifest: blockingProjects(deps.exportManifest, byProject) },
-    args
-  )
 }
 
 function projectKeyOf({ workspaceId }: WslMoveSleptHistoryProblem): string | null {
