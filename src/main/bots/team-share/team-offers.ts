@@ -2,9 +2,15 @@
 // of their own only when they answer; until then Orca Cloud is told of the one they would get.
 import { createHash, randomUUID } from 'node:crypto'
 import type { Bot } from '#shared/bot-types'
-import { teamShareIdPrefix, type BotTeam, type TeamRole } from '#shared/bots/sharing/bot-share-role'
+import {
+  isTeamShareId,
+  teamShareIdPrefix,
+  type BotTeam,
+  type TeamRole
+} from '#shared/bots/sharing/bot-share-role'
 import {
   BOT_MAX_SHARES,
+  botShareJoined,
   type BotAccountShare,
   type BotShare
 } from '#shared/bots/sharing/bot-team-shares'
@@ -19,7 +25,7 @@ export function teamShareId(team: Pick<BotTeam, 'key'>, accountId: string): stri
 /** For somebody who declined and is asked again: never the id they declined. */
 export function renewedTeamShareId(team: BotTeam | undefined, accountId: string): string {
   if (!team?.people.some((person) => person.accountId === accountId)) {
-    throw new Error('This bot is not shared with them through the team any more.')
+    throw new Error('This bot can’t be shared with them through the team right now.')
   }
   return `${teamShareId(team, accountId)}-${randomUUID()}`
 }
@@ -50,7 +56,8 @@ export function offeredTeamShares(
   return { offered, leftOut: waiting.length - offered.length }
 }
 
-/** The bots with the people of their team who have not answered yet, as Orca Cloud is told of them. */
+/** The bots with the people of their team who have not answered yet, as Orca Cloud is told of them;
+ *  without a team to offer them to, not even who has a share but has not accepted it. */
 export function withTeamOffers(
   bots: readonly Bot[],
   teamOf: (botId: string) => BotTeam | undefined
@@ -58,7 +65,14 @@ export function withTeamOffers(
   return bots.map((bot) => {
     const team = teamOf(bot.id)
     const shares = bot.shares ?? []
-    return team ? { ...bot, shares: [...shares, ...offeredTeamShares(shares, team).offered] } : bot
+    if (team) {
+      return { ...bot, shares: [...shares, ...offeredTeamShares(shares, team).offered] }
+    }
+    const told = shares.filter(
+      (share) =>
+        !isTeamShareId(share.shareId) || (share.kind === 'account' && botShareJoined(share))
+    )
+    return told.length < shares.length ? { ...bot, shares: told } : bot
   })
 }
 

@@ -122,7 +122,7 @@ export const BOT_TEAM_SHARES_METHODS = [
       if (saved && invite?.kind === 'account' && invite.declinedAt !== undefined) {
         const { records } = context.runtime.parts.bots
         const renewedId = isTeamShareId(shareId)
-          ? renewedTeamShareId(records.shareRoles.teamOf(botId), invite.accountId)
+          ? renewedTeamShareId(records.shareRoles.offeringTeam(botId), invite.accountId)
           : randomUUID()
         const bot = await records.update(botId, (current) => ({
           shares: [
