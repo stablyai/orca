@@ -1,3 +1,5 @@
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
+import { createBotDefaultTargetResolver } from '../../../../bots/chats/bot-provider-switch-sync'
 import { offersOpenCodeProviders } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
@@ -434,6 +436,30 @@ describe('OpenCode account removal', () => {
     expect(current.store.getRecord(SESSION)?.accountHome).toMatchObject({
       locator: { managedProfileId: accounts[1]!.id }
     })
+  })
+
+  it('keeps Home Chat on OpenCode after the owner dismissed the bot default and removed a login', async () => {
+    const { current, remove } = await openChat()
+    await current.workingSend()
+    const bot = makeTestBot({ agent: 'codex', chatAgent: 'opencode', chatSessionId: SESSION })
+    current.host.deps.resolveDefaultTargetSelection = createBotDefaultTargetResolver({
+      botOfRecord: () => bot,
+      getSettings: () => undefined
+    })
+    await current.store.updateRecord(SESSION, {
+      kind: 'staged-target-selection',
+      targetSelection: null,
+      dismissedAt: 10,
+      now: 10
+    })
+    await remove()
+    await current.workingSend({ fence: current.store.getRecord(SESSION)!.lease.runtimeFence })
+    expect(current.store.getRecord(SESSION)).toMatchObject({
+      provider: 'opencode',
+      accountHome: system,
+      defaultSwitchDismissedAt: 10
+    })
+    expect(await listDividers(current)).toHaveLength(0)
   })
 
   it('keeps a chosen default agent when removal interrupts the previous agent', async () => {

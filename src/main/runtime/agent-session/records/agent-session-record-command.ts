@@ -287,6 +287,14 @@ export function applyAgentSessionRecordCommand(
       next = withEndedPooledRunPart(record, command.workload)
       break
     case 'commit-provider-switch':
+      next = applyAgentSessionProviderSwitchCommand(record, command)
+      if (
+        record.provider === command.commit.provider &&
+        record.defaultSwitchDismissedAt !== undefined
+      ) {
+        next.defaultSwitchDismissedAt = record.defaultSwitchDismissedAt
+      }
+      break
     case 'clear-provider-handoff':
     case 'staged-target-selection':
       next = applyAgentSessionProviderSwitchCommand(record, command)
