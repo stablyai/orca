@@ -3834,6 +3834,10 @@
     }
   },
   "newWorkspace": {
+    "sent": {
+      "ready": "Prêt",
+      "unconfirmed": "Impossible de confirmer l'espace de travail"
+    },
     "loadingDrawer": {
       "downloadProgress": "Téléchargement… {{progress}}",
       "downloading": "Téléchargement",
@@ -3842,6 +3846,7 @@
     "createdSetupReview": {
       "hostUnsupported": "Approuvé. Mettez à jour Orca sur l'hôte de l'espace de travail pour exécuter le setup d'un espace de travail existant.",
       "changedAgain": "Le setup n'a pas été exécuté : le fichier orca.yaml de cet espace de travail a de nouveau changé depuis que vous l'avez examiné.",
+      "changedAfterClose": "Le setup n'a pas été exécuté : le fichier orca.yaml de cet espace de travail est différent de celui que vous avez approuvé.",
       "runFailed": "Impossible de lancer le setup."
     },
     "groupProjects_one": "Groupe · {{count}} projet",
@@ -3860,9 +3865,6 @@
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hôtes configurés"
-    },
-    "hostPicker": {
-      "startOn": "Démarrer sur"
     },
     "launcher": {
       "draftLoadFailed": "Impossible de charger votre brouillon",
@@ -3892,6 +3894,8 @@
       "gitlab": "Issues et MRs GitLab",
       "branches": "Branches",
       "attachmentHostChanged": "Ces fichiers sont sur un autre ordinateur. Revenez au précédent ou retirez-les et joignez-les à nouveau.",
+      "filesStayed": "Les fichiers sont toujours sur {{name}}.",
+      "machine": "Ordinateur : {{name}}",
       "agent": "Agent et modèle : {{name}}",
       "setupAsk": "Exécuter le script de setup ?",
       "setupRun": "Exécuter",
@@ -3910,7 +3914,12 @@
       "threadNeedsNewerOrca": "Le démarrage d’un agent dans un espace de travail existant nécessite une version plus récente.",
       "botGone": "Ce bot n'est plus disponible. Choisissez qui doit s'en charger.",
       "mayHaveOpened": "Le fil s'est peut-être ouvert. Vérifiez cet espace de travail avant de réessayer.",
-      "start": "Démarrer"
+      "start": "Démarrer",
+      "noProject": "Aucun projet",
+      "noProjectNeedsNewerOrca": "Démarrer sans projet nécessite une version plus récente.",
+      "noProjectNeedsUpdate": "Mettre à jour Orca",
+      "startWithoutProject": "Démarrer sans projet",
+      "updateForNoProject": "Mettez à jour Orca sur cet ordinateur pour démarrer sans projet."
     }
   },
   "notifications": {

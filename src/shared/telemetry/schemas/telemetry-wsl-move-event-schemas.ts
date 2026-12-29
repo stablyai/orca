@@ -5,6 +5,7 @@ import {
   WSL_MOVE_MISSING_WORKSPACE_REASON_VALUES,
   WSL_MOVE_PAUSE_REASON_VALUES
 } from '../../wsl-move/wsl-move-pause-reason'
+import { WSL_MOVE_EXPORT_REASON_VALUES } from '../../wsl-move/wsl-move-export-reason'
 import { WSL_MOVE_MANIFEST_PART_VALUES } from '../../wsl-move/wsl-move-driver-types'
 import { SSH_RUNTIME_DURATION_BUCKETS } from './telemetry-ssh-runtime-event-schemas'
 
@@ -142,6 +143,8 @@ export const wslMoveSchema = lazyZodSchema(() =>
       unproven_chats_bucket: z.enum(WSL_MOVE_UNPROVEN_CHATS_BUCKETS).optional(),
       // Only with a `manifest_too_large` refusal.
       manifest_largest_part: z.enum(WSL_MOVE_MANIFEST_PART_VALUES).optional(),
+      // Only with an `export_incomplete` refusal: which saved state, never its text.
+      export_reason: z.enum(WSL_MOVE_EXPORT_REASON_VALUES).optional(),
       left_out_reasons: leftOutReasonsSchema.optional()
     })
     .strict()
@@ -229,6 +232,8 @@ export const wslMoveOrchestratorSchema = lazyZodSchema(() =>
       host_failure: z.enum(WSL_HOST_FAILURE_REASON_VALUES).optional(),
       // Only with a `manifest_too_large` refusal.
       manifest_largest_part: z.enum(WSL_MOVE_MANIFEST_PART_VALUES).optional(),
+      // Only with an `export_incomplete` refusal: which saved state, never its text.
+      export_reason: z.enum(WSL_MOVE_EXPORT_REASON_VALUES).optional(),
       left_out_reasons: leftOutReasonsSchema.optional(),
       park_reason: z.enum(WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES),
       attempt_bucket: z.enum(WSL_MOVE_ORCHESTRATOR_ATTEMPT_BUCKETS),

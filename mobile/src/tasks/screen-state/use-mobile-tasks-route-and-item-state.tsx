@@ -54,6 +54,50 @@ import { bindTrackerAccount, type TrackerAccountBinding } from '../task-list/tra
 import { useMobileJiraConnectionState } from '../providers/jira/use-mobile-jira-connection-state'
 import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '../../../../src/shared/work-items/task-source-runtime-capabilities'
 
+const MAX_TASK_ERRORS = 8
+type TaskFailure = {
+  error: string
+  errorItemKey?: string
+  itemErrors?: ReadonlyMap<string, { message: string; action?: 'copy' }>
+}
+
+// The list shows the latest failure. Late replies must not erase another task's banner.
+function taskFailure(
+  current: TaskFailure,
+  update: SetStateAction<string>,
+  item?: ActionableTaskItem,
+  action?: 'copy'
+): TaskFailure {
+  const error = typeof update === 'function' ? update(current.error) : update
+  if (typeof update === 'function' && error === current.error) {
+    return current
+  }
+  if (!item) {
+    return error === current.error && !current.itemErrors ? current : { error }
+  }
+  const key = taskItemIdentity(item)
+  const prior = current.itemErrors?.get(key)
+  if (error === current.error && key === current.errorItemKey && prior?.action === action) {
+    return current
+  }
+  if (!error && (!prior || prior.action !== action)) {
+    return current
+  }
+  const itemErrors = new Map(current.itemErrors)
+  itemErrors.delete(key)
+  if (!error) {
+    const latest = [...itemErrors].at(-1)
+    return latest
+      ? { error: latest[1].message, errorItemKey: latest[0], itemErrors }
+      : { error: '' }
+  }
+  itemErrors.set(key, { message: error, action })
+  if (itemErrors.size > MAX_TASK_ERRORS) {
+    itemErrors.delete(itemErrors.keys().next().value ?? '')
+  }
+  return { error, errorItemKey: key, itemErrors }
+}
+
 export function useMobileTasksRouteAndItemState() {
   const { hostId } = useLocalSearchParams<{ hostId: string }>()
   const router = useRouter()
@@ -194,17 +238,13 @@ export function useMobileTasksRouteAndItemState() {
     kind: 'unknown',
     client: null
   })
-  const [{ error, errorItemKey }, setFailure] = useState({ error: '', errorItemKey: '' })
-  const setError = useCallback((update: SetStateAction<string>, item?: ActionableTaskItem) => {
-    setFailure((current) => {
-      const error = typeof update === 'function' ? update(current.error) : update
-      const errorItemKey = item ? taskItemIdentity(item) : ''
-      return error === current.error &&
-        (typeof update === 'function' || errorItemKey === current.errorItemKey)
-        ? current
-        : { error, errorItemKey }
-    })
-  }, [])
+  const [{ error, itemErrors }, setFailure] = useState<TaskFailure>({ error: '' })
+  const setError = useCallback(
+    (update: SetStateAction<string>, item?: ActionableTaskItem, action?: 'copy') => {
+      setFailure((current) => taskFailure(current, update, item, action))
+    },
+    []
+  )
   const itemState = useMobileTasksItemState()
   const itemSelection = useMobileTasksSelection(
     client,
@@ -349,7 +389,7 @@ export function useMobileTasksRouteAndItemState() {
     tasksSupportState,
     setTasksSupportState,
     error,
-    errorItemKey,
+    itemErrors,
     setError,
     ...itemSelection,
     mergeMethodTaskItem,
