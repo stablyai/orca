@@ -1,4 +1,3 @@
-/** Buckets `items` under the group each names; groups and their items keep the order they came in. */
 export function collectActivityGroups<Item, Group extends { key: string }>(
   items: readonly Item[],
   groupOf: (item: Item) => Group

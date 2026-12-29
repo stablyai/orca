@@ -1,20 +1,11 @@
-// The list's rows under the chosen grouping: group headings, then the rows of the groups left open.
-import { useMemo } from 'react'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useCallback, useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { botRefKey } from '@/lib/bot-hosts'
-import { recomputeOn } from '@/lib/recompute-on'
-import { useAppStore } from '@/store'
+import type { ActivityInboxGroupBy } from '#shared/agent-status/presentation/agents-view-thread-filters'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { useActivityInboxDayLabel } from './activity-inbox-day-label'
-import {
-  groupActivityInboxRows,
-  type ActivityInboxGroup,
-  type ActivityInboxGroupSource
-} from './activity-inbox-grouping'
-import { activityChipKey } from './activity-source-filter'
-import { activitySourceKeys } from './activity-source-keys'
-import { activitySourceLabel } from './activity-source-label'
+import { groupActivityInboxRows, type ActivityInboxGroup } from './activity-inbox-grouping'
+import { activityEntryOrigin } from './activity-source-filter'
+import type { ActivitySourceFilter } from './use-activity-source-filter'
 
 export type ActivityInboxHeading = {
   kind: 'group'
@@ -24,96 +15,70 @@ export type ActivityInboxHeading = {
 }
 export type ActivityInboxListRow = ActivityInboxEntry | ActivityInboxHeading
 
-/** A pane keeps its leaf when it moves to another tab. */
-const paneLeaf = (paneKey: string): string => paneKey.slice(paneKey.lastIndexOf(':') + 1)
+const NO_FOLDS: ReadonlySet<string> = new Set()
 
-function groupSourceOf(entry: ActivityInboxEntry): ActivityInboxGroupSource {
-  const bot = entry.bot ? { id: botRefKey(entry.bot), name: entry.bot.name } : null
-  if (entry.kind !== 'agent') {
-    return { projectKey: null, at: entry.at, bot }
-  }
-  const { thread } = entry
-  const { id: worktreeId, hostId, runtimeOwnerEnvironmentId } = thread.worktree
-  const origin = { worktreeId, hostId, runtimeOwnerEnvironmentId, bot: null }
-  return {
-    projectKey: activityChipKey(
-      activitySourceKeys(useAppStore.getState(), [], origin).path,
-      'project'
-    ),
-    at: entry.at,
-    session: { id: paneLeaf(thread.paneKey), name: thread.paneTitle },
-    bot
-  }
-}
-
-export function useActivityInboxGroups(entries: readonly ActivityInboxEntry[]): {
+export function useActivityInboxGroups(
+  entries: readonly ActivityInboxEntry[],
+  groupBy: ActivityInboxGroupBy,
+  { read, naming }: Pick<ActivitySourceFilter, 'read' | 'naming'>
+): {
   rows: readonly ActivityInboxListRow[]
-  /** The entries on screen, in list order: what keys and picks act on. */
   openEntries: readonly ActivityInboxEntry[]
+  toggle: (key: string) => void
 } {
   const t = useTranslate()
-  const groupBy = useAppStoreKey('activityInboxGroupBy')
-  const collapsedKeys = useAppStoreKey('agentsCollapsedGroups')
-  const repos = useAppStoreKey('repos')
-  const projectGroups = useAppStoreKey('projectGroups')
-  const sshNames = useAppStoreKey('sshTargetLabels')
-  const servers = useAppStoreKey('runtimeEnvironments')
-  const worktreeRows = useAppStoreKey('worktreesByRepo')
-  const detectedRows = useAppStoreKey('detectedWorktreesByRepo')
-  const folders = useAppStoreKey('folderWorkspaces')
-  const dayLabel = useActivityInboxDayLabel()
+  const dayLabel = useActivityInboxDayLabel(groupBy === 'day')
+  const [folds, setFolds] = useState(NO_FOLDS)
+  const toggle = useCallback(
+    (key: string) =>
+      setFolds((current) => {
+        const next = new Set(current)
+        if (!next.delete(key)) {
+          next.add(key)
+        }
+        return next
+      }),
+    []
+  )
 
   const groups = useMemo(() => {
     if (groupBy === 'none') {
       return null
     }
-    // Named once per project: many rows share one.
-    const names = new Map<string, string>()
-    const project = (key: string): string => {
-      const name =
-        names.get(key) ??
-        activitySourceLabel(useAppStore.getState(), [], key) ??
-        t('activityInbox.groupUnknownWorkspace', 'Unknown workspace')
-      names.set(key, name)
-      return name
-    }
-    return recomputeOn(
-      [repos, projectGroups, worktreeRows, detectedRows, folders, sshNames, servers],
-      () =>
-        groupActivityInboxRows(entries, groupBy, groupSourceOf, {
-          project,
-          day: dayLabel,
-          noWorkspace: t('activityInbox.groupNoWorkspace', 'No workspace')
-        })
+    const unknown = t('activityInbox.groupUnknownWorkspace', 'Unknown workspace')
+    return groupActivityInboxRows(
+      entries,
+      groupBy,
+      (entry) => {
+        const origin = activityEntryOrigin(entry)
+        return {
+          at: entry.at,
+          path: origin && read(origin).path,
+          sessionName: entry.kind === 'agent' ? entry.thread.paneTitle : undefined
+        }
+      },
+      {
+        source: (key) => naming.label(key) ?? unknown,
+        day: dayLabel,
+        noWorkspace: t('activityInbox.groupNoWorkspace', 'No workspace')
+      }
     )
-  }, [
-    entries,
-    groupBy,
-    repos,
-    projectGroups,
-    worktreeRows,
-    detectedRows,
-    folders,
-    sshNames,
-    servers,
-    dayLabel,
-    t
-  ])
+  }, [entries, groupBy, read, naming, dayLabel, t])
 
   return useMemo(() => {
     if (!groups) {
-      return { rows: entries, openEntries: entries }
+      return { rows: entries, openEntries: entries, toggle }
     }
     const rows: ActivityInboxListRow[] = []
     const openEntries: ActivityInboxEntry[] = []
     for (const group of groups) {
-      const collapsed = collapsedKeys.has(group.key)
-      rows.push({ kind: 'group', key: group.key, group, collapsed })
+      const collapsed = folds.has(group.key)
+      rows.push({ kind: 'group', key: `group:${group.key}`, group, collapsed })
       if (!collapsed) {
         rows.push(...group.items)
         openEntries.push(...group.items)
       }
     }
-    return { rows, openEntries }
-  }, [groups, entries, collapsedKeys])
+    return { rows, openEntries, toggle }
+  }, [groups, entries, folds, toggle])
 }

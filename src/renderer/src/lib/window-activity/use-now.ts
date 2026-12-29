@@ -3,6 +3,7 @@ import {
   installWindowVisibilityInterval,
   type WindowVisibilityIntervalTimer
 } from '@/lib/window-activity/window-visibility-interval'
+import { startOfLocalDay } from '#shared/automations/scheduling/automation-cron-occurrence'
 
 type ClockDeps = {
   now: () => number
@@ -96,4 +97,17 @@ export function useNowSnapshot<T>(
     getSnapshot,
     getSnapshot
   )
+}
+
+const LOCAL_DAY_CLOCK_MS = 60_000
+
+const localDayAndZone = (now: number): string =>
+  `${new Date(now).toDateString()}|${Intl.DateTimeFormat().resolvedOptions().timeZone}`
+
+export function useLocalDayKey(enabled = true): string {
+  return useNowSnapshot(LOCAL_DAY_CLOCK_MS, localDayAndZone, enabled)
+}
+
+export function useLocalDayStart(enabled = true): number {
+  return useNowSnapshot(LOCAL_DAY_CLOCK_MS, startOfLocalDay, enabled)
 }

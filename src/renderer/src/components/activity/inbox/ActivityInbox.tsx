@@ -43,7 +43,6 @@ import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
 import { ActivityInboxSourceChips } from './ActivityInboxSourceChips'
-import { ActivityInboxSourceMenu } from './ActivityInboxSourceMenu'
 import { useActivityMarkReadRows } from './use-activity-mark-read-rows'
 import { activityEntryOrigin } from './activity-source-filter'
 import { useActivitySourceFilter } from './use-activity-source-filter'
@@ -71,7 +70,10 @@ type OpenItem = { key: string; worktreeId: string | null; windowed: boolean }
 const NO_BOTS: readonly Bot[] = []
 // Title, two body lines and the context line; rows measure themselves once mounted.
 const ROW_HEIGHT_ESTIMATE_PX = 96
+const GROUP_HEADING_HEIGHT_ESTIMATE_PX = 32
 const getActivityInboxRowKey = (row: ActivityInboxListRow): string => row.key
+const estimateActivityInboxRowHeight = (row: ActivityInboxListRow): number =>
+  row.kind === 'group' ? GROUP_HEADING_HEIGHT_ESTIMATE_PX : ROW_HEIGHT_ESTIMATE_PX
 
 /**
  * Agents waiting on you, bots' items in Needs you, access requests, and finished turns, in one list, newest
@@ -218,10 +220,14 @@ export default function ActivityInbox({
       }),
     [orderedEntries, unreadsOnly, openedKey, statusFilter, searchQuery]
   )
-  const sourceFilter = useActivitySourceFilter(filteredEntries, bots, agentEntryCache)
+  const sourceFilter = useActivitySourceFilter(filteredEntries, bots)
   const shownEntries = sourceFilter.shown
-
-  const { rows: listRows, openEntries } = useActivityInboxGroups(shownEntries)
+  const groupBy = useAppStoreKey('activityInboxGroupBy')
+  const {
+    rows: listRows,
+    openEntries,
+    toggle: toggleGroup
+  } = useActivityInboxGroups(shownEntries, groupBy, sourceFilter)
 
   // Crossing back to natural flow remounts the open reply and rereads it from the host.
   const windowed = listRows.length >= VIRTUALIZED_LIST_MIN_ROWS
@@ -316,14 +322,14 @@ export default function ActivityInbox({
     }
   )
   const closePopover = useCallback(() => setPopoverItem(null), [])
-  const firstRowKey = listRows[0]?.key ?? null
+  const firstRowKey = openEntries[0]?.key ?? null
   // Under Unreads only the reply an item left under reads the bot's list for it; after that the inbox's own list tells.
   const keptPastReply =
     unreadsOnly && opened?.kind === 'item' && (popoverItemKey !== openedKey || opened.gone === true)
   const renderRow = useCallback(
     (entry: ActivityInboxListRow) =>
       entry.kind === 'group' ? (
-        <ActivityInboxGroupHeadingRow key={entry.key} heading={entry} />
+        <ActivityInboxGroupHeadingRow key={entry.key} heading={entry} onToggle={toggleGroup} />
       ) : (
         <ActivityInboxEntryRow
           key={entry.key}
@@ -339,6 +345,7 @@ export default function ActivityInbox({
         />
       ),
     [
+      toggleGroup,
       firstRowKey,
       selectedKey,
       popoverItemKey,
@@ -391,7 +398,9 @@ export default function ActivityInbox({
           onUnreadsOnlyChange={setUnreadsOnly}
           statusFilter={statusFilter}
           onStatusFilterChange={setStatusFilter}
-          sourceFilter={<ActivityInboxSourceMenu filter={sourceFilter} />}
+          sourceFilter={sourceFilter}
+          groupBy={groupBy}
+          onGroupByChange={appStoreActions.setActivityInboxGroupBy}
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
           onPickAll={actions.pickAll}
@@ -426,7 +435,7 @@ export default function ActivityInbox({
                 getRowKey={getActivityInboxRowKey}
                 renderRow={renderRow}
                 scrollElement={scrollElement}
-                estimateRowHeightPx={ROW_HEIGHT_ESTIMATE_PX}
+                estimateRowHeightPx={estimateActivityInboxRowHeight}
                 activeRowKey={popoverItemKey ?? keyboard.focusedKey ?? undefined}
                 revealActiveRowOnKeyChangeOnly
               />
