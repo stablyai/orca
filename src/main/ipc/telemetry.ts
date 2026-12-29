@@ -1,6 +1,7 @@
 // Treat renderer payloads as untrusted; track validates event schemas, while consent handlers narrow inputs, cap writes and derive provenance.
 
 import { BrowserWindow, ipcMain } from 'electron'
+import { loginSaves } from '../telemetry/claude-login-save'
 import { unifiedSidebarMode } from '../telemetry/unified-sidebar-mode'
 import { consumeConsentMutationToken } from '../telemetry/burst-cap'
 import type { BrowserExtensionsBannerAssignmentReply } from '../../shared/browser/extensions/browser-extensions-banner'
@@ -81,6 +82,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'automatic_account_switch_limit_reached',
   'automatic_account_switching_setting_changed',
   'native_chat_early_continue',
+  'claude_login_save_on_close',
   'account_sign_in_result',
   'codex_restart_result',
   'windows_claude_hook_helper_checked',
@@ -108,6 +110,7 @@ function deriveOptInVia(store: Store, incomingOptedIn: boolean): OptInVia {
 }
 
 export function registerTelemetryHandlers(store: Store): void {
+  loginSaves.track = (result) => track('claude_login_save_on_close', result)
   storeRef = store
   bannerInitializedStore = null
   const viewedThreads = new WeakSet<Electron.WebContents>()
