@@ -7024,7 +7024,6 @@
       "repeats": "Tekrar",
       "moreActions": "Diğer işlemler",
       "noRunsYet": "Henüz çalıştırma yok",
-      "nextRunDue": "Zamanı geldi",
       "nextRunToday": "Sonraki çalıştırma bugün {{time}}",
       "nextRunTomorrow": "Sonraki çalıştırma yarın {{time}}",
       "nextRunWeekday": "Sonraki çalıştırma {{day}} {{time}}",

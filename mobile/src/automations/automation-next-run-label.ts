@@ -19,7 +19,7 @@ function localDay(timestamp: number): number {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS
 }
 
-/** The next run in the phone's words: today, tomorrow, a weekday this week, else its date. */
+/** The next run in the phone's words: today, tomorrow, a weekday this week, else its date; none once passed. */
 export function automationNextRunShortLabel(
   automation: NextRunFields,
   t: Translate,
@@ -27,7 +27,7 @@ export function automationNextRunShortLabel(
   /** The paused bot stopping it. */
   pausedBot?: string,
   now = Date.now()
-): string {
+): string | undefined {
   if (!automation.enabled) {
     return t('automations.mobile.noNextScheduledRun', 'No next scheduled run')
   }
@@ -41,7 +41,7 @@ export function automationNextRunShortLabel(
   }
   // A passed next run waits on its scheduler; its date would read as history.
   if (dueAt <= now) {
-    return t('automations.mobile.nextRunDue', 'Due')
+    return undefined
   }
   const at = new Date(dueAt)
   const time = new Intl.DateTimeFormat(intlLocale, { hour: 'numeric', minute: '2-digit' }).format(

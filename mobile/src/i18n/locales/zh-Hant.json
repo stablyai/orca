@@ -7025,7 +7025,6 @@
       "repeats": "重複",
       "moreActions": "更多操作",
       "noRunsYet": "尚無執行記錄",
-      "nextRunDue": "待執行",
       "nextRunToday": "下次執行：今天 {{time}}",
       "nextRunTomorrow": "下次執行：明天 {{time}}",
       "nextRunWeekday": "下次執行：{{day}} {{time}}",

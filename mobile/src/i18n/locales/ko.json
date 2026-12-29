@@ -7099,7 +7099,6 @@
       "repeats": "반복",
       "moreActions": "추가 작업",
       "noRunsYet": "아직 실행이 없습니다",
-      "nextRunDue": "실행 대기",
       "nextRunToday": "다음 실행: 오늘 {{time}}",
       "nextRunTomorrow": "다음 실행: 내일 {{time}}",
       "nextRunWeekday": "다음 실행: {{day}} {{time}}",

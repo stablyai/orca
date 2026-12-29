@@ -7261,7 +7261,6 @@
       "repeats": "Se repite",
       "moreActions": "Más acciones",
       "noRunsYet": "Aún no hay ejecuciones",
-      "nextRunDue": "Pendiente",
       "nextRunToday": "Próxima ejecución hoy a las {{time}}",
       "nextRunTomorrow": "Próxima ejecución mañana a las {{time}}",
       "nextRunWeekday": "Próxima ejecución el {{day}} a las {{time}}",
