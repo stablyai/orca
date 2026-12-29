@@ -1,4 +1,7 @@
-import { foldDurableHistorySnapshot } from './daemon-durable-history-snapshot'
+import {
+  buildDurableCheckpointSnapshot,
+  foldDurableHistorySnapshot
+} from './daemon-durable-history-snapshot'
 import { foldOnSleptScreen, sleptScreenAfter } from './daemon-slept-screen-fold'
 import type { CheckpointNeeds } from './daemon-checkpoint-needs'
 import { readDaemonLiveSleepCwd } from '../adapter/daemon-live-sleep-cwd'
@@ -204,14 +207,28 @@ export class DaemonPtyCheckpointPersistence {
       // Teardown records repeat held bytes already emitted; use drainedRecords to avoid replaying them twice.
       const durable = this.parts.historyManager.keepsDamagedFiles(sessionId)
         ? await this.foldDamagedHistory(sessionId, { ...take, snapshot: take.snapshot })
-        : take.drainedRecords === undefined || opts.forceLiveSnapshot === true || take.overflowed
-          ? take.snapshot
-          : await this.buildDurableHistorySnapshot(sessionId, take.snapshot, take.drainedRecords, {
-              isFirstTake: take.seq === 1,
-              ...(opts.requireContinuityProof === true
-                ? { requiredPreviousPendingOutputSeq: take.seq - 1 }
-                : {})
+        : take.overflowTail
+          ? await buildDurableCheckpointSnapshot({
+              sessionId,
+              liveSnapshot: take.snapshot,
+              restoreInfo: { ...take.overflowTail.base, cwd: take.overflowTail.base.cwd ?? '' },
+              pendingRecords: take.overflowTail.records,
+              isFirstTake: false,
+              resizeModel: this.parts.historyManager.hostingResizeModel()
             })
+          : take.drainedRecords === undefined || opts.forceLiveSnapshot === true || take.overflowed
+            ? take.snapshot
+            : await this.buildDurableHistorySnapshot(
+                sessionId,
+                take.snapshot,
+                take.drainedRecords,
+                {
+                  isFirstTake: take.seq === 1,
+                  ...(opts.requireContinuityProof === true
+                    ? { requiredPreviousPendingOutputSeq: take.seq - 1 }
+                    : {})
+                }
+              )
       if (!durable) {
         // The old files hold more than this save would.
         this.parts.historyManager.suspendSession(sessionId)

@@ -36,15 +36,27 @@ async function spawnCoolingDownSession(): Promise<{
   }
 }
 
-it('keeps output that overflowed the pending queue during checkpoint cooldown in the next history snapshot', async () => {
+it('keeps the full history depth, each line once, when a burst overflowed the pending queue', async () => {
   const session = await spawnCoolingDownSession()
 
-  // Three undrained MiB overflow the pending queue, so the drain reports dropped records.
-  await session.emitSettled(MIB_OF_OUTPUT.repeat(3), 'AFTER_OVERFLOW')
+  // Undrained output past the cap makes the daemon drop some, so the drain reports lost records.
+  let burst = ''
+  for (let line = 1; line <= 40_000; line += 1) {
+    burst += `${`burst-${line}-`.padEnd(78, 'x')}\r\n`
+  }
+  for (let at = 0; at < burst.length; at += 4_099) {
+    harness.subprocess.emitData(burst.slice(at, at + 4_099))
+  }
+  await session.emitSettled('', 'AFTER_OVERFLOW')
   expect(await session.writeSessionCheckpoint()).toBe('deferred')
 
   const snapshot = await harness.adapter.getBufferSnapshot(session.id, { scrollbackRows: 5000 })
   expect(snapshot?.data).toContain('AFTER_OVERFLOW')
+  const lines = [...(snapshot?.data ?? '').matchAll(/burst-(\d+)-/g)].map((match) =>
+    Number(match[1])
+  )
+  expect(lines.length).toBeGreaterThan(5_000)
+  expect(lines).toEqual(lines.map((_, index) => 40_000 - lines.length + 1 + index))
 })
 
 it('keeps output drained into a full incremental log during checkpoint cooldown in the next history snapshot', async () => {

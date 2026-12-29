@@ -259,6 +259,8 @@ export type TakePendingOutputResult = {
   seq: number
   /** Lost pending records require a full snapshot checkpoint. */
   overflowed: boolean
+  /** The newest output of an overflow and the screen it continues from; absent on older daemons. */
+  overflowTail?: { base: TerminalSnapshot; records: PendingOutputRecord[] }
   snapshot: TerminalSnapshot | null
 }
 
