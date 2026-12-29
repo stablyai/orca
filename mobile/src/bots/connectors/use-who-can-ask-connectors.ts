@@ -20,7 +20,6 @@ import {
   usePhoneLinearAccount,
   type PhoneAccountView
 } from './use-phone-connector-account'
-import { useHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useHostBotsEntry } from '../core/host-bot-store'
 import type { PhoneBot } from '../core/host-bots-operations'
 import { whoCanAskConnectors, type WhoCanAskConnector } from './who-can-ask-connectors'
@@ -45,11 +44,7 @@ export function useWhoCanAskConnectors(
   const github = usePhoneGitHubAccount(client, hostKey, bot.github !== null, again)
   const canFind = useRouteCapability(BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY)
   const canFindTeams = useRouteCapability(BOTS_TEAMS_PEOPLE_RUNTIME_CAPABILITY)
-  // Only a computer that would say so: an older one says nothing of Teams, whatever relays to it.
-  const saysTeams = useHostProtocolGates().hostCapabilities.includes(
-    BOTS_TEAMS_PEOPLE_RUNTIME_CAPABILITY
-  )
-  const teamsOff = !useHostBotsEntry(hostKey)?.teams && saysTeams
+  const teamsOff = useHostBotsEntry(hostKey)?.teams === false
   const discord = usePhoneDiscordAccount(
     client,
     hostKey,

@@ -188,8 +188,14 @@ export function publishHostBots(
   epoch?: string
 ): void {
   pendingEvict.delete(key)
-  const { bots, hideBotCreated, needsYou = {}, connectorStatus, threadReplies = false } = read
-  const { teams = false } = read
+  const {
+    bots,
+    hideBotCreated,
+    needsYou = {},
+    connectorStatus,
+    threadReplies = false,
+    teams
+  } = read
   setBotHostKeys(key, bots)
   entries.set(key, {
     listedUpdatedAt: Date.now(),
@@ -201,7 +207,7 @@ export function publishHostBots(
     needsYou,
     connectorStatus,
     threadReplies,
-    teams,
+    ...(teams === undefined ? {} : { teams }),
     statusByBotId: entries.get(key)?.statusByBotId ?? new Map(),
     ...(entries.get(key)?.othersWork ? { othersWork: entries.get(key)?.othersWork } : {})
   })

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { connectorBotListFacts } from './connector-bot-list-facts'
 
-it('says that the account has Teams only while its cloud lists it', () => {
+it('says whether the account has Teams, and nothing before its cloud answered', () => {
   const teamsFor = (features: string[] | null) =>
     connectorBotListFacts(
       {
@@ -12,5 +12,5 @@ it('says that the account has Teams only while its cloud lists it', () => {
       },
       null
     ).teams
-  expect([['teams'], ['actions'], null].map(teamsFor)).toEqual([true, undefined, undefined])
+  expect([['teams'], ['actions'], null].map(teamsFor)).toEqual([true, false, undefined])
 })

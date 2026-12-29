@@ -1,10 +1,18 @@
+import { createElement } from 'react'
+import { act, create } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
 import type { Translate } from '../../i18n/mobile-i18n'
 import * as rpc from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { botConnectorEntries } from '../../../../src/shared/bots/connectors/bot-connector-entries'
+import { BOTS_TEAMS_PEOPLE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import { HostStatusGatesContext } from '../../components/host-connection/host-protocol-gates-context'
+import type { HostStatusGates } from '../../transport/connection/host-status-gates'
 import { triage } from '../send-to-bot/task-bot.test-fixture'
-import type { PhoneBot } from '../core/host-bots-operations'
-import { whoCanAskConnectors } from './who-can-ask-connectors'
+import { publishHostBots } from '../core/host-bot-store'
+import { hostBotsKey } from '../core/host-bots-read'
+import { botsListRead, type PhoneBot } from '../core/host-bots-operations'
+import { useWhoCanAskConnectors } from './use-who-can-ask-connectors'
+import { whoCanAskConnectors, type WhoCanAskConnector } from './who-can-ask-connectors'
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
@@ -118,4 +126,44 @@ it('tells two companies of one domain apart, in Connectors and where access is g
     [`teams:${COMPANY}`, COMPANY],
     [`teams:${OTHER}`, OTHER]
   ])
+})
+
+// An older computer, or one that Orca Cloud hasn't answered yet, says nothing of Teams: that is not off.
+it.each([
+  [true, false],
+  [false, true],
+  [undefined, false]
+])('takes Teams for off only where the computer said so: %s', async (teams, isOff) => {
+  const { bot } = listsOf(true)
+  const read = botsListRead.interpret(
+    rpc.rpcSuccess('1', { bots: [], botsEnabled: true, ...(teams === undefined ? {} : { teams }) })
+  )
+  if (!read.accepted) {
+    throw new Error('the list was not read')
+  }
+  const route = { reads: 0, hostKey: hostBotsKey('desk') }
+  publishHostBots(route.hostKey, read.value)
+  // The computer it is paired with is a new one, whichever runs the assistant.
+  const gates: HostStatusGates = {
+    hostCapabilities: [BOTS_TEAMS_PEOPLE_RUNTIME_CAPABILITY],
+    floatingWorkspaceEnabled: false,
+    desktopAppVersion: null,
+    compatVerdict: { kind: 'ok' },
+    hostProtocolWindow: {},
+    statusPending: false,
+    statusReadable: true
+  }
+  let lists: WhoCanAskConnector[] = []
+  const Page = () => {
+    lists = useWhoCanAskConnectors(null, bot, route, 'Desk', t)
+    return null
+  }
+  await act(
+    async () =>
+      void create(createElement(HostStatusGatesContext, { value: gates }, createElement(Page)))
+  )
+  expect(lists.filter(({ kind }) => kind === 'teams').map(({ off }) => off === true)).toEqual(
+    // Off, a company nobody was added in isn't shown.
+    isOff ? [true] : [false, false]
+  )
 })

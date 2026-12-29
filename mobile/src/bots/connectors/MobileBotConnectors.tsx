@@ -298,7 +298,7 @@ function ConnectorsPage(
       webhooksRow: props.webhooksRow,
       rereadComposio: () => rereadMobileComposio(hostKey, bot.id),
       hostName: props.hostName,
-      teamsOn: host?.teams ?? false,
+      teamsOff: host?.teams === false,
       online: props.online,
       setPage,
       save: props.online ? props.save : null,

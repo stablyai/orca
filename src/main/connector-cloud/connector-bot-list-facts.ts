@@ -9,7 +9,7 @@ export type ConnectorBotListFacts = {
   githubEvents2: boolean
   githubWorkflows: boolean
   githubCiFinished: boolean
-  teams?: true
+  teams?: boolean
   connectorStatus: ConnectorCloudStatus
   connectorMessage?: string
   connectorNeedsSignIn?: true
@@ -32,8 +32,9 @@ export function connectorBotListFacts(
     // Whether it sends github.ci_finished, so trigger-options and watch-pr use it only where it does.
     githubCiFinished:
       features?.has('triggers.ci_finished' satisfies ConnectorCloudFeature) === true,
-    // Whether the account has Microsoft Teams, so a phone offers to add people only where it does.
-    ...(listsTeams(features) ? { teams: true as const } : {}),
+    // Whether the account has Microsoft Teams, so a phone offers no people where it doesn't. Left out until
+    // the cloud answered: not known is not off.
+    ...(features ? { teams: listsTeams(features) } : {}),
     connectorStatus,
     ...((connectorStatus === 'refused' || connectorStatus === 'needs-sign-in') && refusal
       ? { connectorMessage: refusal }

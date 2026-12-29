@@ -135,7 +135,7 @@ export const botsListRead = bindDeferredRpcOperation(
           connectorStatus: z.enum(CONNECTOR_CLOUD_STATUSES).optional().catch(undefined),
           // Whether its Orca Cloud answers an event in its own thread; older hosts don't say.
           threadReplies: z.boolean().optional().catch(undefined),
-          // Whether its Orca account has Microsoft Teams; older hosts don't say.
+          // Whether its Orca account has Microsoft Teams; not said where the host doesn't know, or is older.
           teams: z.boolean().optional().catch(undefined)
         })
         // Off, the host's own sidebar lists its bot homes as ordinary folders, so the phone does too.
@@ -150,7 +150,7 @@ export const botsListRead = bindDeferredRpcOperation(
           needsYou: botNeedsYouSchema.catch({}).parse(listing.needsYou ?? {}),
           connectorStatus: listing.connectorStatus,
           threadReplies: listing.threadReplies === true,
-          teams: listing.teams === true,
+          ...(listing.teams === undefined ? {} : { teams: listing.teams }),
           ...(listing.needsYouStaleInMs !== undefined
             ? { needsYouChangeInMs: listing.needsYouStaleInMs }
             : {})
