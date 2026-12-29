@@ -14,6 +14,7 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import type { LayoutCommandRunOptions } from './runtime-layout-apply'
 import { committingSpawn } from './bind-first-pane.test-fixture'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
+import { quietRuntimeNotifier } from '../../client/events/runtime-notifier.test-fixture'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
 export const REPO = {
@@ -126,25 +127,14 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
       id: `pty-${++spawned}`
     })
   )
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     spawn: committingSpawn(runtime, spawn),
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null
   })
   const renameTerminal = vi.fn<RuntimeNotifier['renameTerminal']>()
-  runtime.setNotifier({
-    worktreesChanged: vi.fn(),
-    reposChanged: vi.fn(),
-    activateWorktree: vi.fn(),
-    createTerminal: vi.fn(),
-    splitTerminal: vi.fn(),
-    renameTerminal,
-    focusTerminal: vi.fn(),
-    closeTerminal: vi.fn(),
-    terminalFitOverrideChanged: vi.fn(),
-    terminalDriverChanged: vi.fn()
-  })
+  runtime.parts.window.setNotifier(quietRuntimeNotifier({ renameTerminal }))
   return { runtime, store, spawn, renameTerminal, session: () => session }
 }
 

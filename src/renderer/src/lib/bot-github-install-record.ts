@@ -24,7 +24,7 @@ import {
 import { setPendingGitHubAccess } from './bot-github-pending-access'
 import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
 import { cancelConnectorConnect, startConnectorConnect } from './connector-connect-state'
-import type { ConnectorBrowser } from './connector-page-browser-policy'
+import { connectorBrowserChoices, type ConnectorBrowser } from './connector-page-browser-policy'
 import {
   GITHUB_INSTALL_STORAGE_KEY as STORAGE_KEY,
   noteGitHubInstallStarted
@@ -179,9 +179,13 @@ export function openGitHubInstall(bot: BotRef & { name: string; github: unknown 
 
 /** Links another GitHub login, or reads again what one reaches (Refresh): the setup's own sign-in,
  *  with GitHub's account picker. One already on GitHub ends on Done, since the login's installations
- *  just join its rows. */
+ *  just join its rows. A server too old to return the sign-in here keeps it in its own browser. */
 export function addGitHubAccount(bot: BotRef & { name: string; github: unknown }): void {
-  signInToGitHub(bot, {})
+  const [destination] = connectorBrowserChoices('loopback', {
+    hostId: bot.hostId,
+    pairedFallback: true
+  })
+  signInToGitHub(bot, { destination, onOlderHost: () => signInToGitHub(bot, {}) })
 }
 
 /** More GitHub access for a bot already on GitHub (Add org): the same sign-in, then GitHub's install
@@ -327,7 +331,8 @@ export function resumeGitHubInstall(): void {
   save({ ...saved, surface: 'pill' })
   const hostId = saved.bot.hostId
   void refreshBotGitHub(hostId).then(() => {
-    if (!record) {
+    // The bot ref survives dialog/pill updates, but closing and reopening creates a new setup.
+    if (!record?.waiting || record.bot !== saved.bot) {
       return
     }
     if (gitHubInstallChanged(record, readBotGitHub(hostId))) {

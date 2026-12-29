@@ -88,11 +88,21 @@ export class ListedTabClose {
     if (echoRefusal) {
       return echoRefusal
     }
+    const stillCurrent = closesTab
+      ? undefined
+      : panes.capturePane(worktreeId, { tabId: tab.parentTabId, leafId: tab.leafId })
     if (await mainRows.close(worktreeId, tabId, tab, options)) {
       return this.committed(worktreeId, closedIds)
     }
     if (!closesTab) {
-      await panes.closeListed(worktreeId, tab)
+      try {
+        await panes.closeListed(worktreeId, tab, stillCurrent)
+      } catch (error) {
+        if (error instanceof Error && error.message === 'terminal_pane_owner_changed') {
+          return refusals.refuseStaleTerminal(worktreeId)
+        }
+        throw error
+      }
       return this.committed(worktreeId, closedIds)
     }
     const headlessClose = this.headlessCloseOptions(ask)

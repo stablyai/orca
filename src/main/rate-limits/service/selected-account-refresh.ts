@@ -23,6 +23,7 @@ import type { InactiveClaudeUsage } from './inactive-claude-usage'
 import type { InactiveCodexUsage } from './inactive-codex-usage'
 import type { ProviderUsageGate } from './provider-usage-gate'
 import type { InactiveClaudeCoordinatorState } from './service-inactive-claude-coordination'
+import { resolveMuseDisabledSnapshot, type MuseUsageAccount } from './service-muse-usage-fetch'
 import { withFetchingStatus } from './service-result-policy'
 import type { SharedFetchQueue } from './shared-fetch-queue'
 import { isSameUsageTarget } from './usage-reading-source'
@@ -50,10 +51,12 @@ export class SelectedAccountRefresh {
       credentialWatcher: CredentialChangeWatcher
       claude: ClaudeUsageAccount
       codex: CodexUsageAccount
+      muse: MuseUsageAccount
       inactiveClaude: InactiveClaudeUsage
       inactiveCodex: InactiveCodexUsage
       coord: InactiveClaudeCoordinatorState
       queue: SharedFetchQueue
+      isStopped: () => boolean
       getState: () => Promise<RateLimitState>
     }
   ) {}
@@ -138,7 +141,7 @@ export class SelectedAccountRefresh {
     target?: ClaudeAccountSelectionTarget,
     explicit = false
   ): Promise<RateLimitState> {
-    const { claude, backoff, gate, coord, readings, getState, queue } = this.deps
+    const { claude, inactiveClaude, backoff, gate, coord, readings, getState, queue } = this.deps
     const nextTarget = normalizeClaudeAccountSelectionTarget(target)
     const targetChanged = !isSameUsageTarget(claude.target, nextTarget)
     claude.target = nextTarget
@@ -148,6 +151,8 @@ export class SelectedAccountRefresh {
     if (targetChanged) {
       claude.generation += 1
       coord.explicitFreshDenial = null
+      // The place shown before is now one of the others, and the new one no longer is.
+      inactiveClaude.discardRunningReads()
       // Outgoing target posts must not land on the incoming target during the switch.
       claude.forgetObservations()
     }
@@ -187,6 +192,41 @@ export class SelectedAccountRefresh {
     if (!claude.login) {
       void queue.fetchClaude({ force: true })
     }
+  }
+
+  syncMuseAccountSelection(
+    activeAccountId: string | null,
+    options?: { skipFetch?: boolean }
+  ): void {
+    const { muse } = this.deps
+    if (muse.lastActiveAccountId === activeAccountId) {
+      return
+    }
+    muse.lastActiveAccountId = activeAccountId
+    void this.changeMuseAccount(options).catch(() => {})
+  }
+
+  async changeMuseAccount(options?: { skipFetch?: boolean }): Promise<RateLimitState> {
+    const { muse, gate, readings, backoff, queue, isStopped, getState } = this.deps
+    muse.generation += 1
+    gate.abort('muse')
+    gate.clearSuspendedReading('muse')
+    backoff.streaks.muse = 0
+    backoff.lastRetryAt.muse = 0
+    const enabled = gate.isEnabled('muse')
+    const shouldFetch = enabled && !options?.skipFetch && !isStopped()
+    const next = enabled
+      ? shouldFetch
+        ? withFetchingStatus(null, 'muse')
+        : null
+      : resolveMuseDisabledSnapshot(null, gate.hasDisabledMuseOverride())
+    readings.set('muse', next)
+    if (shouldFetch) {
+      await queue.fetchMuse()
+    } else {
+      queue.dropQueued('muse')
+    }
+    return getState()
   }
 
   private async finishAccountChange(

@@ -4,6 +4,7 @@ import {
   captureWorkspaceSelection,
   restoreWorkspaceSelection
 } from '@/lib/workspace/ownership/active-workspace-host'
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import type { WorkspaceSelection } from '@/lib/workspace/ownership/active-workspace-host'
 import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
@@ -188,8 +189,9 @@ export function followWorkspaceSleep(
     if (!notice.slept || reopened || staysShown) {
       clearWorktreeSleepIntent(worktreeId)
     }
-    if (!notice.slept && entry?.selectionBeforeSleep && state.activeWorktreeId === null) {
-      restoreWorkspaceSelection(state, entry.selectionBeforeSleep)
+    const selection = entry?.selectionBeforeSleep
+    if (!notice.slept && selection && state.activeWorktreeId === null) {
+      runAsAutomaticWorkspaceOpen(() => restoreWorkspaceSelection(state, selection))
     }
     if (error && options.reportTeardownFailure) {
       throw error

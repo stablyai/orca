@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { isAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionBackgroundTaskStops } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
+import { agentConversationCopyRefusal } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
+import { providerTimelineKeyPart } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 import * as providerErrors from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type {
   AgentSessionAcquisition,
@@ -28,6 +30,30 @@ import { MuseMspSession, type MuseMspSessionDeps } from './msp-session'
 
 const GENERATE_TEXT_TIMEOUT_MS = 45_000
 const FORK_TIMEOUT_MS = 30_000
+
+function resolveMuseForkTurnId(providerSessionId: string, turnId?: string): string | null {
+  const raw = turnId?.trim()
+  if (!raw || raw.startsWith('m:')) {
+    return null
+  }
+  if (!raw.startsWith('p:')) {
+    return raw
+  }
+  const [, namespace, encoded, extra] = raw.split(':')
+  if (
+    extra !== undefined ||
+    namespace !== providerTimelineKeyPart(providerSessionId) ||
+    !encoded ||
+    encoded.includes('#')
+  ) {
+    return null
+  }
+  try {
+    return decodeURIComponent(encoded).trim() || null
+  } catch {
+    return null
+  }
+}
 
 export type MuseMspSessionAdapterDeps = MuseMspSessionDeps & {
   resolveLaunch: (input: {
@@ -188,9 +214,7 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     if (!session) {
       return false
     }
-    // Switching between Ask (judge disabled) and Auto (judge enabled) requires a fresh process env.
-    const needsJudgeOff = mode === 'ask'
-    return needsJudgeOff !== session.launch.disableApprovalJudge
+    return session.requiresPermissionAcquisition(mode)
   }
 
   applyPermissionMode: NonNullable<StructuredAgentSessionAdapter['applyPermissionMode']> = async (
@@ -201,6 +225,8 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
   }
 
   runningPermissionMode = (sessionId: string) => this.sessions.get(sessionId)?.permissionMode
+  permissionReplacementUnverifiable = (sessionId: string): boolean =>
+    this.sessions.get(sessionId)?.permissionReplacementUnverifiable ?? false
 
   changeThreadGoal: NonNullable<StructuredAgentSessionAdapter['changeThreadGoal']> = async (
     input
@@ -259,6 +285,18 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     input
   ) => {
     input.signal?.throwIfAborted()
+    const lastTurnId = input.checkpoint
+      ? resolveMuseForkTurnId(input.providerSessionId, input.checkpoint.turnId)
+      : undefined
+    if (input.checkpoint && !lastTurnId) {
+      const refusal = agentConversationCopyRefusal(
+        'agent_session_operation_invalid',
+        { reason: 'savedConversationMissing' },
+        'Muse could not find the saved turn for this response. Open the chat again, then fork a response still in its history.'
+      )
+      refusal.refusal.createAttemptRefusedBeforeCommit = true
+      throw refusal
+    }
     const accountDir =
       isAgentSessionAccountHome(input.accountHome) && 'path' in input.accountHome
         ? input.accountHome.path
@@ -276,7 +314,6 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
           )
     const ephemeral = !live || live.connection !== connection
     try {
-      const lastTurnId = input.checkpoint?.turnId
       const { result } = await connection.command(
         'session/fork',
         {
