@@ -1,5 +1,5 @@
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
-import { TERMINAL_MULTIPLEX_ACK_STREAM_MAX_WINDOW_BYTES } from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+import { TERMINAL_MULTIPLEX_ACK_STREAM_MAX_WINDOW_BYTES } from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import { flattenRetainedSlice } from '../../../../../../shared/text/flatten-retained-slice'
 import {
   keptSuffixMeta,
