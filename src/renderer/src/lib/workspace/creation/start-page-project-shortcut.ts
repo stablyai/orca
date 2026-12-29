@@ -28,12 +28,12 @@ export function requestStartPageProjectShortcut(
   if (handle) {
     return handle(action)
   }
-  // Digits belong to workspace navigation until the visible project slots are known.
+  // Digits belong to workspace navigation until the picker is ready.
   if (typeof action === 'number') {
     return false
   }
   const { resumed } = currentStartPage(page).draft.resume
-  if (isPlainRecord(resumed) && resumed.contact) {
+  if (action === 'search' && isPlainRecord(resumed) && resumed.contact) {
     return false
   }
   const previous = pending.get(page)

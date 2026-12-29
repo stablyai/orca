@@ -86,8 +86,9 @@ export function StartPageProjectPicker({
     : hidden > 0
       ? t('startPage.moreProjects', '+{{count}} more', { count: hidden })
       : t('appRail.more', 'More')
-  function numberHint(index: number) {
-    return index >= 0 && modifiers.length ? (
+  function numberHint(id: string) {
+    const index = numbered.findIndex((option) => option.id === id)
+    return index !== -1 && modifiers.length ? (
       <Shortcut keys={[...modifiers, String(START_PAGE_PROJECT_DIGITS[index])]} />
     ) : null
   }
@@ -157,6 +158,7 @@ export function StartPageProjectPicker({
         {visible.map((option, index) => {
           const current = option.id === selected
           const clear = current && onChat
+          const hint = numberHint(option.id)
           return (
             <Tooltip key={slots[index].id}>
               <TooltipTrigger asChild>
@@ -188,8 +190,13 @@ export function StartPageProjectPicker({
                     </span>
                   </span>
                   <span className="grid shrink-0 place-items-center">
-                    <span className={cn('col-start-1 row-start-1 flex', clear && 'invisible')}>
-                      {numberHint(index)}
+                    <span
+                      className={cn(
+                        'col-start-1 row-start-1 flex tabular-nums',
+                        (clear || !hint) && 'invisible'
+                      )}
+                    >
+                      {hint ?? numberHint(slots[index].id)}
                     </span>
                     {onChat ? (
                       <X
@@ -214,12 +221,7 @@ export function StartPageProjectPicker({
             onChat: onChat ? chat : undefined,
             chatSelected,
             label: moreLabel,
-            shortcut: (id) =>
-              id === null ? (
-                <Shortcut {...shortcuts.chat} />
-              ) : (
-                numberHint(numbered.findIndex((option) => option.id === id))
-              ),
+            shortcut: (id) => (id === null ? <Shortcut {...shortcuts.chat} /> : numberHint(id)),
             searchHint: <Shortcut {...shortcuts.search} />
           }}
         />

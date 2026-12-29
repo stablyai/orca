@@ -1,4 +1,4 @@
-import { createRef, useId, useMemo, useState } from 'react'
+import { createRef, useId, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { ArrowUp, LoaderCircle } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -36,7 +36,7 @@ import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page
 import { getComposerMemberDraft } from '@/lib/workspace/creation/composer-member-base-branches-draft'
 import { linkedReviewNote } from '@/lib/workspace/creation/linked-review-note'
 import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
-import { ContactPicture, useStartPageContactChoices } from './start-page-contact-choices'
+import { useStartPageContactPicker } from './start-page-contact-choices'
 import { StartPageNotices } from './StartPageNotices'
 import { StartPageQuickOpen } from './StartPageQuickOpen'
 import { MovableElementSlot, useMovableElement } from './MovableElementSlot'
@@ -195,16 +195,13 @@ export function StartPageComposer({
     contact && !task.hasTask
       ? t('startPage.openAgent', 'Open {{agent}}', { agent: contact.name })
       : createActionLabel(namesCreate, taskAgent, task.hasTask, t)
-  const contactChoices = useStartPageContactChoices(contacts, contact?.name)
-  const pickedContact = contacts.list.find(({ key }) => key === contacts.pickedKey)
-  const contactName = contact?.name
-  const picture = useMemo(
-    () =>
-      contactName
-        ? { name: contactName, picture: <ContactPicture contact={pickedContact} /> }
-        : undefined,
-    [contactName, pickedContact]
-  )
+  const { choices: contactChoices, picture } = useStartPageContactPicker({
+    contacts,
+    contact,
+    draftScopeKey,
+    noProject: props.noProject,
+    disabled: busy || Boolean(disabledReason || props.projectLocked)
+  })
   const pickAgent = useLatestHandler((...pick: Parameters<typeof props.onQuickAgentChange>) => {
     contacts.onPick(null)
     props.onQuickAgentChange(...pick)
