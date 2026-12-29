@@ -245,12 +245,12 @@ export class ClaudeAssistantFailures {
         )
         return providerFrame ? { ...row, providerFrame } : row
       }
-      const answer = claudeAssistantText(message)
+      // The text last: every ordinary reply passes here.
       const minVersion =
         (message.error === 'invalid_request' || message.error === 'unknown') &&
-        (claudeMessageHttpStatus(message, answer) ?? 400) === 400 &&
+        (claudeMessageHttpStatus(message, '') ?? 400) === 400 &&
         claudeRecord(message.message)?.model === '<synthetic>'
-          ? CLI_TOO_OLD.exec(answer)?.[1]
+          ? CLI_TOO_OLD.exec(claudeAssistantText(message))?.[1]
           : undefined
       const tooOld = minVersion ? this.cliTooOld(minVersion) : null
       if (tooOld) {
