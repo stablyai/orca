@@ -1762,6 +1762,10 @@
     },
     "request": {
       "pairedServerWorkspace": "Este espaço de trabalho está em um servidor pareado. Use as abas do navegador desse servidor.",
+      "pairedServerWorkspaceCreate": "Este espaço de trabalho é executado em um servidor pareado. Use as abas do navegador desse servidor ou passe --on-this-device para abrir a página na rede deste computador.",
+      "wslHostNotRunning": "O host WSL deste espaço de trabalho não está em execução. Abra o espaço de trabalho no Orca para iniciá-lo.",
+      "notOnThisDevice": "Este espaço de trabalho não pode abrir uma aba neste dispositivo. Omita --on-this-device para usar a configuração de navegador dele.",
+      "noWorkspaceForWslFolder": "O Orca não lista nenhum espaço de trabalho que contenha {{folder}}. Passe --worktree para indicar um.",
       "floatingWorkspaceDisabled": "O espaço de trabalho flutuante está desativado neste computador."
     },
     "managedProfile": {
@@ -29632,6 +29636,7 @@
       "createdBranchSkipped": "A configuração não foi executada: a branch deste espaço de trabalho tem comandos de configuração no orca.yaml diferentes daqueles que você aprovou.",
       "runFailed": "Não foi possível iniciar a configuração.",
       "changedAgain": "A configuração não foi executada: o orca.yaml deste espaço de trabalho mudou de novo desde que você o revisou.",
+      "checkFailed": "A configuração não foi executada: o Orca não conseguiu verificar a configuração de {{repo}}.",
       "hostUnsupported": "Aprovado. Atualize o Orca no host do espaço de trabalho para executar a configuração em um espaço de trabalho existente.",
       "reviewAction": "Revisar configuração",
       "branchDiffersTitle": "A branch deste espaço de trabalho tem comandos de configuração diferentes",
@@ -31260,7 +31265,16 @@
       "windowNotSaved": "Nada foi movido, porque uma janela do Orca não conseguiu salvar a tempo o texto não salvo. Tente novamente.",
       "windowNotPaused": "Nada foi movido, porque o Orca não conseguiu pausar a janela “{{window}}”. Tente novamente. Se isso continuar acontecendo, feche essa janela primeiro.",
       "distroReplaced": "{{distro}} foi substituída, restaurada ou importada novamente desde a última vez que o Orca a usou, então nada foi movido. Para continuar com ela como está agora, escolha Mover para o host em Configurações, no host {{distro}}.",
-      "distroUnverified": "O Orca não conseguiu verificar com o Windows se {{distro}} ainda é a mesma distro, então nada foi movido. Tente novamente."
+      "distroUnverified": "O Orca não conseguiu verificar com o Windows se {{distro}} ainda é a mesma distro, então nada foi movido. Tente novamente.",
+      "tooLargeRunHistory": "O histórico de execução das automações desses projetos é grande demais para ser movido em uma etapa ({{size}}, limite {{limit}}).",
+      "tooLargeProjects_one": "O estado salvo deste projeto é grande demais para ser movido em uma etapa ({{size}}, limite {{limit}}).",
+      "tooLargeProjects_other": "O estado salvo destes {{count}} projetos é grande demais para ser movido em uma etapa ({{size}}, limite {{limit}}).",
+      "tooLargeProjects_many": "O estado salvo destes {{count}} projetos é grande demais para ser movido em uma etapa ({{size}}, limite {{limit}}).",
+      "tooLargeMostlyRunHistory": "A maior parte é o histórico de execução de automações.",
+      "tooLargeRunHistoryStep": "Mova menos projetos por vez ou exclua as automações que você não precisa mais: o histórico de execução delas vai junto.",
+      "tooLargeDetailsStep": "A maior parte são detalhes do espaço de trabalho, como notas e comentários de revisão. Mova menos projetos por vez ou exclua primeiro os espaços de trabalho que você não precisa mais.",
+      "tooLargeTabsStep": "Mova menos projetos por vez ou feche primeiro as abas não usadas e limpe o histórico antigo do terminal.",
+      "tooLargeStep": "Mova menos projetos por vez."
     },
     "step": {
       "preparing": "Preparando",
