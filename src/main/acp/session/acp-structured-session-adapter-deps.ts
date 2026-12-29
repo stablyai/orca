@@ -9,6 +9,7 @@ import type { StructuredAgentSessionLogger } from '../../native-chat/agent-sessi
 import type { AgentSessionJournalIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AcpDispatchSettlement } from '../turns/acp-turn-dispatch-contract'
+import type { AcpExternalPermissionReviewer } from '../requests/acp-external-permission-reviewer-protocol'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type { ConnectAcpAgent } from '../process/acp-structured-connection'
 import type { AcpSharedServerPool } from '../shared-server/acp-shared-server-pool'
@@ -53,6 +54,8 @@ export type AcpStructuredSessionAdapterDeps = {
   freshlyListsModel?: (sessionId: string, model: string) => Promise<boolean>
   /** Whether `sessionId` currently holds an active orchestration worker dispatch. */
   hasActiveWorkerDispatch?: (sessionId: string) => boolean
+  /** Optional host-configured tool-free Orca agent reviewer for eligible permission prompts. */
+  externalPermissionReviewer?: AcpExternalPermissionReviewer
   onEvent?: (event: StructuredAgentSessionLifecycleEvent) => void
   onTitleChanged?: (
     sessionId: string,

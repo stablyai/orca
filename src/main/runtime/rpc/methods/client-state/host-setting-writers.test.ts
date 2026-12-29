@@ -47,7 +47,8 @@ const before = {
   orchestrationWorkerAutoReleaseEnabled: true,
   orchestrationCoordinatorApprovalsEnabled: false,
   customAcpAgents: undefined,
-  customCliAgents: undefined
+  customCliAgents: undefined,
+  externalPermissionReviewer: { enabled: false, scope: 'auto-and-fallback', agentId: '' }
 }
 const after = {
   codexTerminalServerIsolation: false,
@@ -74,7 +75,8 @@ const after = {
       args: [],
       env: { CLI_TOKEN: 'secret-cli' }
     }
-  ]
+  ],
+  externalPermissionReviewer: { enabled: true, scope: 'missing-auto', agentId: 'codex' }
 }
 const paired = { kind: 'runtime-paired', grants: [] } as const
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]

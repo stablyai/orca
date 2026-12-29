@@ -5,6 +5,7 @@ import {
 import type { RuntimeBots } from '../runtime-bots-contract'
 import type { agentModelCatalogDeps } from '../../session-tabs/chat/agent-model-catalog-deps'
 import type { botChatHostDeps } from '../../session-tabs/chat/bot-chat-host-deps'
+import { createStructuredExternalPermissionReviewer } from '../../../acp/requests/acp-external-permission-reviewer-runner'
 import { bindWorkerRuntime } from '../../orchestration/workers/launch/worker-runtime'
 import { crewChatStatusChange } from '../../orchestration/crew/crew-changes'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
@@ -286,6 +287,11 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       },
       hasActiveWorkerDispatch: (sessionId) =>
         structuredChatHasActiveDispatch(context.getExistingOrchestrationDb(), sessionId),
+      externalPermissionReviewer: createStructuredExternalPermissionReviewer({
+        getSettings: () => context.requireStore().getSettings(),
+        getAgentEnvResolvers: () => context.getCommitMessageAgentEnvironmentResolvers(),
+        logger
+      }),
       // Workers fall back to Ask when a CLI meets its launch floor and only predates Auto; regular chats keep the upgrade prompt.
       autoVersionFallback: (agent, installed, minimum, sessionId) =>
         resolveStructuredWorkerIdentityForRoot(sessionId, context.getExistingOrchestrationDb()) !==
