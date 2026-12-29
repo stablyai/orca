@@ -10,10 +10,13 @@ import type {
 import type { JournalThreadGoalSource } from '../../agent-session-journal/projection/journal-thread-goal-source'
 import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
-import type {
-  AgentSessionThreadGoalChange,
-  AgentSessionThreadGoalResult
-} from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
+import {
+  AGENT_SESSION_THREAD_GOAL_OBJECTIVE_MAX_LENGTH,
+  isAgentSessionThreadGoalObjectiveTooLong,
+  type AgentSessionThreadGoalChange,
+  type AgentSessionThreadGoalResult
+} from '#shared/agent-session/thread-goals/agent-session-thread-goal-wire'
+import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { MutationPlan } from './structured-agent-session-mutation-plans'
@@ -25,6 +28,7 @@ import {
   type TurnOutcome
 } from './structured-agent-session-turns'
 import { isAgentSessionAttachmentExpiredError } from '../../agent-session-attachments/agent-session-attachment-claims'
+import { getAgentSessionAttachmentStore } from '../../agent-session-attachments/agent-session-attachment-store-registry'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import { readContextStructuredAgentSessionTurnScope } from '../observations/structured-agent-session-read-work'
@@ -94,8 +98,39 @@ export async function performThreadGoalChange(
     return { ok: false, refusal: captured.refusal }
   }
   const identity = objectiveIdentity(input.clientOperationId)
+  let providerChange = change
+  let objectiveFileReference: string | undefined
   let replacesGoal = false
   if (change.kind === 'set') {
+    if (isAgentSessionThreadGoalObjectiveTooLong(change.objective)) {
+      if (ctx.agent !== 'codex') {
+        return refused(
+          'requestMalformed',
+          `Goal objectives for this agent are limited to ${AGENT_SESSION_THREAD_GOAL_OBJECTIVE_MAX_LENGTH} characters.`
+        )
+      }
+      const attachments = getAgentSessionAttachmentStore()
+      if (!attachments) {
+        return refused('journalWriteFailed', 'Chat attachments are not available on this host.')
+      }
+      throwIfSignalAborted(input.signal)
+      let path: string
+      try {
+        path = await attachments.storeFile('goal-objective.md', Buffer.from(change.objective))
+      } catch (error) {
+        ctx.logger.warn('saving the goal objective file failed', {
+          scope: 'thread-goal-attachment',
+          sessionId: ctx.sessionId,
+          error
+        })
+        return refused('journalWriteFailed', 'The goal objective file could not be saved.')
+      }
+      objectiveFileReference = `Read the attached goal before continuing. ${formatNativeChatFileReference(path)}`
+      if (isAgentSessionThreadGoalObjectiveTooLong(objectiveFileReference)) {
+        return refused('journalWriteFailed', 'The goal objective file path is too long.')
+      }
+      providerChange = { ...change, objective: objectiveFileReference }
+    }
     // Read before the objective message lands; it is not a goal transition.
     replacesGoal = (await ctx.journal.reads.threadGoalSource()).goal !== null
   }
@@ -104,13 +139,20 @@ export async function performThreadGoalChange(
     throwIfSignalAborted(input.signal)
     if (change.kind === 'set') {
       try {
-        // An objective naming a pasted file keeps it for the chat, as a sent message does.
+        // Keep the original text and claim both its attachments and any generated objective file.
         await ctx.journal.appendClaimingAttachments(
           identity,
           {
             kind: 'message',
             role: 'user',
-            blocks: [{ type: 'text', text: change.objective }],
+            blocks: [
+              {
+                type: 'text',
+                text: objectiveFileReference
+                  ? `${change.objective}\n\n${objectiveFileReference}`
+                  : change.objective
+              }
+            ],
             sentAs: 'goal'
           },
           { fence: ctx.fence, turnScope: await readContextStructuredAgentSessionTurnScope(ctx) }
@@ -145,7 +187,7 @@ export async function performThreadGoalChange(
     const result = await ctx.adapter.changeThreadGoal({
       sessionId: ctx.sessionId,
       fence: ctx.fence,
-      change,
+      change: providerChange,
       replacesGoal,
       executionOptions: captured.options,
       signal: input.signal
