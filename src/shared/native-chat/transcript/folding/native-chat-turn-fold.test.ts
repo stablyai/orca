@@ -3,7 +3,9 @@ import type { AgentJournalItemBody } from '../../../agent-session/journal/agent-
 import { projectStructuredItemsToNativeChat } from '../../../agent-session/view/structured-agent-session-projection'
 import type { NativeChatMessage } from '../../native-chat-types'
 import { projectNativeChatTranscriptMessages } from '../native-chat-transcript-projection'
+import { nativeChatQuietAnswers } from '../turns/native-chat-acting-turns'
 import { nativeChatTurnMembership } from '../turns/native-chat-turn-membership'
+import { nativeChatUndrawnQuietAnswers } from '../turns/native-chat-quiet-turns'
 import { nativeChatTurnFold, nativeChatTurnFoldRow } from './native-chat-turn-fold'
 
 function row(
@@ -69,6 +71,60 @@ it("keeps the first reply after a person's steer, but not after an opener or ano
     'delivery',
     'final'
   ])
+})
+
+function syntheticReply(id: string, paragraphs: number): NativeChatMessage {
+  const text = Array.from(
+    { length: paragraphs },
+    (_, index) => `Section ${index + 1}. See [item ${index + 1}](item:${index + 1}).`
+  ).join('\n\n')
+  return row(id, 'assistant', text)
+}
+
+/** Rows a bot chat still draws. The opener id is the turn key, as membership assigns it. */
+function drawnIds(messages: NativeChatMessage[], settled: boolean): string[] {
+  const turnKey = messages[0]!.id
+  const turnKeys = messages.map(() => turnKey)
+  const quietAnswers = nativeChatQuietAnswers(messages, turnKeys, { botAnswers: true })
+  const undrawn = nativeChatUndrawnQuietAnswers(messages, turnKeys, {
+    ...quietAnswers,
+    automationTurns: new Set(),
+    working: () => !settled
+  })
+  const { foldedRows } = nativeChatTurnFold({
+    rows: messages.map((message) => nativeChatTurnFoldRow(message, turnKey, undefined, true)),
+    markerAnswers: quietAnswers.markerAnswers,
+    settledTurnKeys: settled ? new Set([turnKey]) : new Set(),
+    expandedTurnKeys: new Set()
+  })
+  return messages
+    .filter((_, index) => !foldedRows.has(index) && !undrawn.has(index))
+    .map(({ id }) => id)
+}
+
+it('keeps the last visible reply when a settled bot turn ends on an undrawn quiet marker', () => {
+  const quiet = row('quiet', 'assistant', 'NO_REPLY')
+  const reasoning = row('thought', 'reasoning', 'internal note')
+  for (const reply of [syntheticReply('long', 40), row('short', 'assistant', 'Done.')]) {
+    const turn = [row('ask', 'user', 'Status?'), reasoning, reply, work('tool'), quiet]
+    expect(drawnIds(turn, false)).toContain(reply.id)
+    expect(drawnIds(turn, true)).toEqual(['ask', reply.id])
+  }
+  expect(drawnIds([row('ask', 'user', 'Status?'), work('tool'), quiet], true)).toEqual([
+    'ask',
+    'quiet'
+  ])
+  expect(
+    drawnIds(
+      [
+        row('ask', 'user', 'Status?'),
+        row('progress', 'assistant', 'Looking.'),
+        work('tool'),
+        row('final', 'assistant', 'The result is ready.')
+      ],
+      true
+    )
+  ).toEqual(['ask', 'final'])
 })
 
 it('keeps a tool call on its own turn when the agent starts two turns in a row by itself', () => {

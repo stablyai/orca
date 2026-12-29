@@ -206,6 +206,33 @@ export const NATIVE_CHAT_EMPTY_TURN_FOLD: NativeChatTurnFold = {
   foldableTurnKeys: new Set()
 }
 
+/** Last assistant words before a quiet close. Skips tools, reasoning, notices and the marker itself. */
+function lastVisibleReplyBeforeQuiet(
+  rows: readonly NativeChatTurnFoldRow[],
+  quietIndex: number,
+  turnKey: string
+): number | undefined {
+  for (let index = quietIndex - 1; index >= 0; index -= 1) {
+    const row = rows[index]
+    if (!row || row.turnKey !== turnKey) {
+      break
+    }
+    if (
+      row.role === 'reasoning' ||
+      row.quietMarker ||
+      row.explainsTurn ||
+      row.outlivesTurn ||
+      !row.draws
+    ) {
+      continue
+    }
+    if (row.role === 'assistant' && row.replyEnd === 'words' && row.rendersProse) {
+      return index
+    }
+  }
+  return undefined
+}
+
 /** Last assistant prose/system failure per turn, after each steer, before each steer or send-back, leading into each question, and before another reply; no answer means fold all work. */
 export function nativeChatTurnAnswerRows(
   rows: readonly NativeChatTurnFoldRow[],
@@ -221,6 +248,15 @@ export function nativeChatTurnAnswerRows(
     const report = reportBeforeMarker(rows, beforeMarker, index)
     if (report !== undefined) {
       answers.add(report)
+    }
+    const row = rows[index]
+    // A quiet close draws nothing, so the last words the person already saw must stay.
+    // Tools between them are not a later answer and must not hide those words.
+    if (row?.quietMarker && row.turnKey !== undefined) {
+      const earlier = lastVisibleReplyBeforeQuiet(rows, index, row.turnKey)
+      if (earlier !== undefined) {
+        answers.add(earlier)
+      }
     }
   }
   // Later piece -> earlier piece of one reply split by thinking; the pieces show or fold together.
