@@ -1,5 +1,5 @@
 import { createMarkdownTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
-import type { MarkdownToken, NodeViewRenderer } from '@tiptap/core'
+import type { Editor, JSONContent, MarkdownToken, NodeViewRenderer } from '@tiptap/core'
 import { InlineMath } from '@tiptap/extension-mathematics'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
@@ -39,6 +39,40 @@ export function tokenizeRichMarkdownInlineMath(src: string, tokens: readonly Mar
     escaped = !escaped && char === '\\'
   }
   return undefined
+}
+
+// These could end the bold, italic, strike or link around the formula.
+const MARK_DELIMITER = /[*~[\]]/
+// A tag is taken out of the text before formulas are read.
+const HTML_TAG = /<[a-z/!?][^<]*>/i
+
+/** Saves a typed `$x_1$` as typed, since it reopens as LaTeX, where an escape counts. */
+export function keepTypedMathLiteral(editor: Editor): void {
+  const manager = editor.markdown!
+  // Depends on @tiptap/markdown's private text encoder; recheck on upgrade.
+  const encode: (text: string, node: JSONContent, parentNode?: JSONContent) => string =
+    manager['encodeTextForMarkdown'].bind(manager)
+  manager['encodeTextForMarkdown'] = (
+    text: string,
+    node: JSONContent,
+    parentNode?: JSONContent
+  ): string => {
+    let result = ''
+    let textStart = 0
+    let dollar = text.indexOf('$')
+    while (dollar !== -1) {
+      const before = { type: 'text', raw: text.slice(0, dollar) }
+      const formula = tokenizeRichMarkdownInlineMath(text.slice(dollar), [before])?.raw
+      const staysWhole =
+        formula && !HTML_TAG.test(formula) && (!node.marks?.length || !MARK_DELIMITER.test(formula))
+      if (staysWhole) {
+        result += encode(text.slice(textStart, dollar), node, parentNode) + formula
+        textStart = dollar + formula.length
+      }
+      dollar = text.indexOf('$', dollar + (formula?.length ?? 1))
+    }
+    return result + encode(text.slice(textStart), node, parentNode)
+  }
 }
 
 let mathFontsRequested = false
