@@ -36,6 +36,8 @@ export function useProjectTargetActions(
     defaultWorktreeHostId,
     eligibleRepos,
     projectGroups,
+    projectChips,
+    projectPicker,
     projectHostSetups,
     projects,
     repos,
@@ -182,10 +184,15 @@ export function useProjectTargetActions(
       }
       // Respect an explicit in-session Run on pick first; otherwise keep using the saved default host across projects.
       const pickedHostId = runOnHostId ?? (userSelectedHostRef.current ? currentHostId : null)
+      const listed = projectChips && projectPicker.listed.some((row) => row.id === projectId)
       const nextResolution = resolveWorkspaceCreationTarget({
-        eligibleRepos,
+        ...(listed
+          ? projectPicker.projectRows
+          : {
+              eligibleRepos,
+              projectHostSetups: getProjectRowHostSetups(projectOptions, projectHostSetups)
+            }),
         projects,
-        projectHostSetups: getProjectRowHostSetups(projectOptions, projectHostSetups),
         projectId: option?.kind === 'project' ? option.projectId : projectId,
         preferredHostId: pickedHostId ?? defaultWorktreeHostId ?? currentHostId,
         focusedHostScope: workspaceHostScope,
@@ -220,6 +227,8 @@ export function useProjectTargetActions(
       handleRepoChange,
       isProjectGroupTarget,
       projectGroups,
+      projectChips,
+      projectPicker,
       projectHostSetups,
       projectOptions,
       projects,

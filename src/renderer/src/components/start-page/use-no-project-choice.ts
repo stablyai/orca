@@ -44,7 +44,9 @@ export function useNoProjectChoice({
   onChooseWorkspaceHost,
   inProject,
   startsWorkspace,
-  resumed
+  resumed,
+  defaultToChat,
+  startInChat
 }: {
   /** Only the start page can start a thread without one; the dialog still needs one to create. */
   onStartPage: boolean
@@ -56,6 +58,8 @@ export function useNoProjectChoice({
   inProject: boolean
   startsWorkspace: boolean
   resumed: ComposerModalData['resumed']
+  defaultToChat: boolean
+  startInChat: boolean
 }) {
   const t = useTranslate()
   const isWebClient = isWebClientLocation()
@@ -73,11 +77,10 @@ export function useNoProjectChoice({
     if (resumed) {
       return resumed.projectless
     }
-    const defaultKind = parseRoutableExecutionHostId(defaultHostId)?.kind
-    return canStartThread && (lacksProject || (defaultKind !== undefined && defaultKind !== 'ssh'))
+    return canStartThread && startInChat ? true : undefined
   })
   // The user's own choice stays where it cannot start, or the task would go to a project instead.
-  const selected = onStartPage && !isWebClient && picked
+  const selected = onStartPage && !isWebClient && picked === true
   const active = selected || lacksProject
   const rules = useMemo(() => ({ startsThread: selected, isWebClient }), [selected, isWebClient])
   const [pickedHost, setPickedHost] = useState(() => {
@@ -87,6 +90,33 @@ export function useNoProjectChoice({
       resumed?.projectlessPairing
     )
   })
+  useEffect(() => {
+    if (
+      !resumed &&
+      !pickedHost &&
+      canStartThread &&
+      defaultHostId &&
+      (picked === true || (picked === undefined && defaultToChat))
+    ) {
+      const initial = resolveNoProjectHostId(hosts, null, defaultHostId, {
+        startsThread: true,
+        isWebClient
+      })
+      if (initial) {
+        setPickedHost(pickHost(initial))
+        setPicked(true)
+      }
+    }
+  }, [
+    picked,
+    pickedHost,
+    resumed,
+    canStartThread,
+    defaultToChat,
+    defaultHostId,
+    hosts,
+    isWebClient
+  ])
   const pickedHostId = pickedHost?.hostId ?? null
   const hostId = useMemo(
     () => (active ? resolveNoProjectHostId(hosts, pickedHostId, defaultHostId, rules) : null),

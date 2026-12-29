@@ -1,5 +1,5 @@
 /** WSL bash wrapper readiness: one marker per pane, and one even when a profile execs another shell (#62268). */
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -119,5 +119,24 @@ describe.skipIf(BASHES.length === 0).each(BASH_CASES)('bash wrapper ready marker
         { ZDOTDIR: home, ORCA_HISTFILE: join(home, 'hist') }
       )
     ).toContain(`BACK:${home}|||${join(home, 'hist')}|`)
+  })
+
+  it('makes codex read auth.json only from an Orca account home, never from the home of the user', () => {
+    const codex = join(home, 'codex')
+    writeFileSync(codex, '#!/bin/sh\n[ "$1" = --help ] || echo "ARGS:$*:"\n')
+    chmodSync(codex, 0o755)
+    const resumeIn = (codexHome: string): string =>
+      run(`PATH="${home}:$PATH"\n`, 'codex resume abc\nexit 0\n', { ORCA_CODEX_HOME: codexHome })
+
+    expect(resumeIn(join(home, '.codex'))).toContain('ARGS:resume abc:')
+    const forced = 'ARGS:-c cli_auth_credentials_store=file resume abc:'
+    // An accounts folder behind a symlink is stored under its resolved name.
+    const account = join(home, 'my logins', 'a1', 'home')
+    mkdirSync(account, { recursive: true })
+    expect(resumeIn(account)).toContain('ARGS:resume abc:')
+    writeFileSync(join(account, '.orca-managed-home'), 'a1\n')
+    expect(resumeIn(account)).toContain(forced)
+    renameSync(join(account, '.orca-managed-home'), join(account, '.orca-managed-home-linked'))
+    expect(resumeIn(account)).toContain(forced)
   })
 })

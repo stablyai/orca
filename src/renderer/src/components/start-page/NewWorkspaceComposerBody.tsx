@@ -1,6 +1,7 @@
 import type { StartPageDraft } from '@/store/slices/ui/start-page-state'
 import { StartPageComposer } from './StartPageComposer'
 import { useNoProjectChoice } from './use-no-project-choice'
+import { useStartPageHostUpdate } from './use-start-page-host-update'
 import { useStartPage, type StartPageTaskSource } from './use-start-page'
 import {
   asksForNewWorkspace,
@@ -64,6 +65,19 @@ function hasRequestedProject(data: ComposerModalData): boolean {
   return Boolean(data.initialRepoId || data.initialProjectGroupId || data.initialWorkspaceTarget)
 }
 
+function isGenericStartPage(data: ComposerModalData): boolean {
+  return !(
+    data.lockProject ||
+    data.initialRepoId ||
+    data.initialProjectGroupId ||
+    data.initialWorkspaceTarget ||
+    data.taskSourceContext ||
+    data.resumed ||
+    data.directSetup ||
+    (asksForNewWorkspace(data) && !data.reopenAnyDraft)
+  )
+}
+
 function useComposerLaunch(
   {
     modalData,
@@ -106,10 +120,23 @@ function useComposerLaunch(
       (requestedProject && !modalData.resumed) ||
       ((requestedProject || openedInWorkspace) && cardProps.projectOptions.length > 0),
     startsWorkspace: asksForNewWorkspace(modalData),
-    resumed: modalData.resumed
+    resumed: modalData.resumed,
+    defaultToChat: isGenericStartPage(modalData) && composer.projectChips?.ranked.length === 0,
+    startInChat: isGenericStartPage(modalData) && modalData.startInChat === true
   })
   const agent = useComposerQuickAgent(cardProps, modalData, noProject)
   const { quickAgent, readAgentPick, pickerDraft, readPickerInputs, launchSelection } = agent
+  const hostUpdate = useStartPageHostUpdate({
+    enabled: renderPage !== undefined,
+    hostId: noProject.selected
+      ? noProject.hostId
+      : cardProps.selectedEphemeralVmRecipeId
+        ? null
+        : cardProps.selectedRepoExecutionHostId,
+    agent: quickAgent,
+    wantsChat: launchSelection.wantsChat === true,
+    hostCapabilities: agent.observation.hostCapabilities
+  })
   const { resumed } = modalData
   const typed = hasComposerModalUnsavedDraft(
     cardProps,
@@ -128,6 +155,7 @@ function useComposerLaunch(
     composer,
     taskBox,
     noProject,
+    hostUpdate,
     agent: quickAgent,
     readAgentPick,
     choice: launchSelection.choice,
@@ -155,7 +183,8 @@ function useComposerLaunch(
   const addingProject = addProject.addProjectOpen || folder !== null
   const createDisabled =
     (startsThread ? page.startDisabled : formDisabled) ||
-    (!page.talksToContact && !launchSelection.ready) ||
+    (!page.talksToContact &&
+      (!launchSelection.ready || hostUpdate?.need === 'start' || hostUpdate?.running === true)) ||
     addingProject
 
   const createNow = useCallback(async (): Promise<void> => {
@@ -241,6 +270,7 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
   const t = useTranslate()
   const [preparingWorkspace, setPreparingWorkspace] = useState(!taskBox)
   const composer = useComposerState({
+    preferRecentProject: renderPage !== undefined && isGenericStartPage(modalData),
     preparingWorkspace,
     awaitingProjectChoice: Boolean(
       modalData.resumed?.projectlessHostId &&
@@ -374,7 +404,17 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
         }
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
-        startPage={page.composerProps && { ...page.composerProps, Composer: StartPageComposer }}
+        startPage={
+          page.composerProps && {
+            ...page.composerProps,
+            projectChips: composer.projectChips,
+            quickOpen: page.composerProps.quickOpen && {
+              ...page.composerProps.quickOpen,
+              disabled: addingProject || submission.waiting
+            },
+            Composer: StartPageComposer
+          }
+        }
         onRepoChange={replacePendingAdd(cardProps.onRepoChange)}
         onProjectChange={replacePendingAdd(page.onProjectChange)}
         onProjectHostSetupChange={replacePendingAdd(cardProps.onProjectHostSetupChange)}

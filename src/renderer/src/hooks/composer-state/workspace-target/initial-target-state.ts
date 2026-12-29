@@ -18,7 +18,10 @@ export function useComposerInitialTargetState(groups: Pick<ComposerGroups, 'comp
     initialTaskSourceContext,
     initialWorkspaceTarget,
     initialWorkspaceStatus,
+    preferRecentProject,
+    projectChips,
     projectGroups,
+    projectPicker,
     projectHostSetups,
     projects,
     seedActiveRepoId,
@@ -39,21 +42,29 @@ export function useComposerInitialTargetState(groups: Pick<ComposerGroups, 'comp
     [initialWorkspaceStatus, workspaceStatuses]
   )
 
-  const resolvedInitialWorkspaceTarget = resolveWorkspaceCreationTarget({
-    eligibleRepos: awaitingProjectChoice ? [] : eligibleRepos,
-    projects,
-    projectHostSetups,
-    initialRepoId,
-    activeRepoId: seedActiveRepoId,
-    projectId: initialRunSeed.projectId,
-    hostId: initialRunSeed.hostId,
-    projectHostSetupId: initialRunSeed.projectHostSetupId,
-    projectHostSetupHostId: initialWorkspaceTarget ? initialRunSeed.hostId : null,
-    focusedHostScope: workspaceHostScope,
-    preferredHostId: defaultWorktreeHostId,
-    activeHostId: activeWorkspaceExecutionHostId,
-    actionableHostIds
-  })
+  const suggestedProject =
+    preferRecentProject && !awaitingProjectChoice ? projectChips?.ranked[0] : undefined
+  const suggested = suggestedProject?.kind === 'project' ? suggestedProject : undefined
+  const [resolvedInitialWorkspaceTarget] = useState(() =>
+    resolveWorkspaceCreationTarget({
+      ...(preferRecentProject && !awaitingProjectChoice && !suggested?.checkout
+        ? projectPicker.projectRows
+        : { eligibleRepos: awaitingProjectChoice ? [] : eligibleRepos, projectHostSetups }),
+      projects,
+      initialRepoId,
+      activeRepoId: seedActiveRepoId,
+      projectId: suggested?.projectId ?? initialRunSeed.projectId,
+      hostId: initialRunSeed.hostId,
+      projectHostSetupId:
+        suggested?.checkout?.projectHostSetupId ?? initialRunSeed.projectHostSetupId,
+      projectHostSetupHostId:
+        suggested?.checkout?.hostId ?? (initialWorkspaceTarget ? initialRunSeed.hostId : null),
+      focusedHostScope: workspaceHostScope,
+      preferredHostId: defaultWorktreeHostId,
+      activeHostId: activeWorkspaceExecutionHostId,
+      actionableHostIds
+    })
+  )
 
   const resolvedInitialRepoId =
     resolvedInitialWorkspaceTarget.status === 'ready'
@@ -92,7 +103,8 @@ export function useComposerInitialTargetState(groups: Pick<ComposerGroups, 'comp
 
   // Keep the requested group while its host loads, until the user chooses another destination.
   const [selectedProjectGroupId, setSelectedProjectGroupId] = useState<string | null>(
-    initialProjectGroupId ?? null
+    initialProjectGroupId ??
+      (suggestedProject?.kind === 'project-group' ? suggestedProject.projectGroupId : null)
   )
 
   const userSelectedHostRef = useRef(

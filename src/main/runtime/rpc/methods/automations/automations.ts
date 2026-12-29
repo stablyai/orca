@@ -29,6 +29,8 @@ import {
   targetInCallerChat,
   withCallerHome
 } from './runs-in-caller-chat'
+import { isAgentCommand } from '../../callers/agent-command'
+import { refuseStartInStoppedDistro } from '../workspaces/agent-start-stopped-distro'
 import { rememberClientWrite } from '../client-writes/client-write-answers'
 import { firedWaits, hearingNotes, triggerOmissions } from './automation-trigger-omissions'
 import { withLiveBotChatTitle } from './live-bot-chat-title'
@@ -148,7 +150,7 @@ export const AUTOMATION_METHODS = [
           (params.once && (waitInCallerChat || (params.bot.runsIn === 'chat' && !params.bot.chat))))
           ? await targetInCallerChat(context.runtime, caller, params.bot, Boolean(params.once))
           : params.bot
-      const bot = inChat && withCallerHome(context.runtime, caller, inChat)
+      const bot = inChat && (await withCallerHome(context.runtime, caller, inChat))
       assertBotGroupRoomAutomationCaller(bot, caller, context)
       const { plugin } = context
       const input = { ...params, bot }
@@ -230,7 +232,11 @@ export const AUTOMATION_METHODS = [
           run: await context.runtime.parts.commands.automations.runNow(
             params.id,
             mutationOwner(params.id, params.expectedOwner, context),
-            caller ? { sessionId: caller } : undefined
+            caller ? { sessionId: caller } : undefined,
+            (await isAgentCommand(context))
+              ? (places) =>
+                  refuseStartInStoppedDistro('This automation would run in', async () => places)
+              : undefined
           )
         }
       })

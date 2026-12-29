@@ -21,7 +21,10 @@ import { focusStartPageField } from '@/lib/workspace/creation/start-page-field-f
 import { NewWorkspaceComposerFooter } from './NewWorkspaceComposerFooter'
 import { NewWorkspaceComposerNameSection } from './NewWorkspaceComposerNameSection'
 import { ComposerMemberBaseBranchesSection } from '../branch-selection/ComposerMemberBaseBranchesSection'
-import { NewWorkspaceComposerProjectSection } from './NewWorkspaceComposerProjectSection'
+import {
+  ComposerRunTarget,
+  NewWorkspaceComposerProjectSection
+} from './NewWorkspaceComposerProjectSection'
 import {
   EMPTY_EPHEMERAL_VM_RECIPES,
   EMPTY_PROJECT_HOST_SETUP_OPTIONS,
@@ -295,43 +298,43 @@ export default function NewWorkspaceComposerCard(
   const isFolderWorkspaceTarget = selectedProject?.kind === 'project-group'
   const workspaceComposerKind = !isFolderWorkspaceTarget && selectedRepoIsGit ? 'git' : 'folder'
 
+  const runTarget = {
+    projectHostSetupOptions: noProjectRunOn?.options ?? projectHostSetupOptions,
+    ephemeralVmRecipes: noProjectRunOn ? EMPTY_EPHEMERAL_VM_RECIPES : ephemeralVmRecipes,
+    ...(noProjectRunOn && {
+      selectedProjectHostSetupId: noProjectRunOn.hostId,
+      selectedRepoExecutionHostId: noProjectRunOn.hostId,
+      selectedEphemeralVmRecipeId: null,
+      onEphemeralVmRecipeChange: undefined
+    }),
+    handleProjectHostSetupChange: (setupId: string) => {
+      ;(noProjectRunOn ? noProjectRunOn.onChange : onProjectHostSetupChange)?.(setupId)
+      if (startPage) {
+        focusNameInput()
+      }
+    },
+    handleAddSshHost: () => handleRemoteHostModeChange('ssh'),
+    handleAddRemoteServer: () => handleRemoteHostModeChange('server'),
+    handleAddWslDistro: (distro: string) => {
+      setAddWslDistro(distro)
+      handleRemoteHostModeChange('wsl')
+    },
+    handleConnectRunTargetHost: connectRunTargetHost,
+    handleSetLocation
+  }
+  const showTarget = shouldShowRunTargetPicker && allowsRunTargetPicker(props)
   const projectSection = (
     <NewWorkspaceComposerProjectSection
       {...props}
+      {...runTarget}
       disabled={sparseHasUnsavedChanges}
-      projectLocked={props.projectLocked === true}
       projectOptions={projectOptions}
-      projectHostSetupOptions={projectHostSetupOptions}
-      ephemeralVmRecipes={ephemeralVmRecipes}
       projectDescriptionId={projectDescriptionId}
       onAddProject={handleAddProject}
       onAddProjectEntryRequest={handleAddProjectEntryRequest}
       handleOpenRemoteHostDialog={handleRemoteHostModeChange}
       focusNameInput={focusNameInput}
-      shouldShowRunTargetPicker={shouldShowRunTargetPicker && allowsRunTargetPicker(props)}
-      {...(noProjectRunOn && {
-        projectHostSetupOptions: noProjectRunOn.options,
-        selectedProjectHostSetupId: noProjectRunOn.hostId,
-        selectedRepoExecutionHostId: noProjectRunOn.hostId,
-        ephemeralVmRecipes: EMPTY_EPHEMERAL_VM_RECIPES,
-        selectedEphemeralVmRecipeId: null,
-        onEphemeralVmRecipeChange: undefined
-      })}
-      handleProjectHostSetupChange={(setupId) => {
-        const change = noProjectRunOn ? noProjectRunOn.onChange : onProjectHostSetupChange
-        change?.(setupId)
-        if (startPage) {
-          focusNameInput()
-        }
-      }}
-      handleAddSshHost={() => handleRemoteHostModeChange('ssh')}
-      handleAddRemoteServer={() => handleRemoteHostModeChange('server')}
-      handleAddWslDistro={(distro) => {
-        setAddWslDistro(distro)
-        handleRemoteHostModeChange('wsl')
-      }}
-      handleConnectRunTargetHost={connectRunTargetHost}
-      handleSetLocation={handleSetLocation}
+      shouldShowRunTargetPicker={showTarget}
       sshStatusLabel={sshStatusLabel}
       connectButtonLabel={connectButtonLabel}
       selectedProjectName={selectedProjectName}
@@ -411,6 +414,13 @@ export default function NewWorkspaceComposerCard(
               : undefined
           }
           projectSection={projectSection}
+          runTargetSection={
+            showTarget ? (
+              <fieldset className="contents" disabled={sparseHasUnsavedChanges}>
+                <ComposerRunTarget {...props} {...runTarget} />
+              </fieldset>
+            ) : null
+          }
           nameSection={nameSection}
           memberBranchesSection={memberBranchesSection}
           advancedSection={advancedSection}

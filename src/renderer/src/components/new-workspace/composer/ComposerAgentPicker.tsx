@@ -10,6 +10,7 @@ import {
 } from '@/components/agent/agent-picker-search-rows'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { useAgentPickerDraftScope } from '@/components/agent/agent-launch-picker-drafts'
+import { withShownTerminalEffort } from '@/components/agent/agent-picker-shown-effort'
 import { useTranslate } from '@/i18n/use-translate'
 import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
@@ -135,7 +136,11 @@ export function ComposerAgentPicker({
   const pick = useLatestHandler<
     Parameters<ComponentProps<typeof AgentLaunchPicker>['onPick']>,
     void
-  >((agent, draft, entry) => onQuickAgentChange(agent, draft?.surface, draft, entry))
+  >((agent, picked, entry) => {
+    const draft =
+      inline === 'chip' && picked && entry ? withShownTerminalEffort(entry, picked) : picked
+    onQuickAgentChange(agent, draft?.surface, draft, entry)
+  })
   const create = useLatestHandler(onCreate)
   const picker = (
     <AgentLaunchPicker

@@ -12,6 +12,8 @@ import {
 } from '@/lib/workspace/creation/composer-host-pairing'
 import { toast } from 'sonner'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { reseedGatedEmptyWorkspace } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
 import { useAppStore } from '@/store'
 import { openNewTerminalTabInWorkspace } from '@/store/terminals/tabs/creation/terminal-active-workspace-creation'
 import { appStoreActions } from '@/store/actions'
@@ -46,6 +48,7 @@ import {
 } from '../../../../../shared/folder-workspaces/thread-home'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { holdEmptyWorkspaceDefaultSurfaceForLaunch } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { projectlessThreadHostId } from './projectless-thread-host'
 
 export type ThreadDestination = { id: string; hostId: ExecutionHostId } | null
@@ -73,6 +76,8 @@ type ThreadLaunchOptions = {
   agent?: TuiAgent | null
   /** What a plain terminal runs first. */
   terminalCommand?: string
+  /** With a null agent: opened in place of the terminal. */
+  quickTab?: 'terminal' | 'browser' | 'file'
   /** Where a thread without a project starts; absent follows the workspace in front. */
   projectlessHostId?: ExecutionHostId
   projectlessPairing?: ComposerHostPairing
@@ -256,6 +261,18 @@ export async function startThread(
         return false
       }
       options.onOpening?.()
+      if (options.quickTab && options.quickTab !== 'terminal') {
+        return await openProjectlessTab(worktreeId, options.quickTab, () => {
+          const state = useAppStore.getState()
+          return (
+            !stale() &&
+            state.activeWorktreeId === worktreeId &&
+            state.activeView === 'terminal' &&
+            opensInThisWindow(worktreeId, host.id) &&
+            getResolvedExecutionHostIdForWorktree(state, worktreeId) === host.id
+          )
+        })
+      }
       const { activeGroupIdByWorktree } = useAppStore.getState()
       let opened = false
       await openNewTerminalTabInWorkspace(
@@ -369,4 +386,75 @@ async function discardUnusedThread(allocated: FolderWorkspace, hostId: Execution
     return
   }
   await appStoreActions.deleteFolderWorkspace(allocated.id, { executionHostId: hostId })
+}
+
+async function openProjectlessTab(
+  worktreeId: string,
+  tab: 'browser' | 'file',
+  stillHere: () => boolean
+): Promise<boolean> {
+  if (!stillHere()) {
+    return false
+  }
+  // Closing the start page ends its navigation watch. Track subsequent navigation from here.
+  let left = false
+  const previous = selectFrontTab(useAppStore.getState())?.id
+  const selected = new Set<string>()
+  const trackSelection = () => {
+    const front = selectFrontTab(useAppStore.getState())
+    if (front && front.id !== previous) {
+      selected.add(front.entityId)
+    }
+  }
+  const stop = subscribeAppStoreKeys(
+    [
+      'activeWorktreeId',
+      'activeView',
+      'activeWorkspaceExecutionHostId',
+      'activeOrcaProfileId',
+      'activeGroupIdByWorktree',
+      'groupsByWorktree',
+      'unifiedTabsByWorktree'
+    ],
+    () => {
+      left ||= !stillHere()
+      if (tab === 'browser') {
+        trackSelection()
+      }
+    }
+  )
+  const isCurrentRequest = () => !left && stillHere()
+  const release = holdEmptyWorkspaceDefaultSurfaceForLaunch(worktreeId)
+  let opened = false
+  try {
+    const state = useAppStore.getState()
+    const groupId =
+      state.activeGroupIdByWorktree[worktreeId] ?? state.ensureWorktreeRootGroup(worktreeId)
+    if (tab === 'file') {
+      opened = await state.openNewMarkdownInActiveWorkspace(groupId, { isCurrentRequest })
+    } else {
+      await state.openNewBrowserTabInActiveWorkspace(groupId, undefined, {
+        isCurrentRequest,
+        canActivateBrowser: (browserTabId) => {
+          trackSelection()
+          return (
+            isCurrentRequest() &&
+            (selected.size === 0 || (selected.size === 1 && selected.has(browserTabId)))
+          )
+        },
+        selectWorktree: false
+      })
+      opened = isCurrentRequest()
+    }
+    return opened
+  } finally {
+    stop()
+    release()
+    if (!opened && isCurrentRequest()) {
+      reseedGatedEmptyWorkspace(worktreeId, {
+        callerProvidesSurface: false,
+        seedUserDefaultSurface: true
+      })
+    }
+  }
 }

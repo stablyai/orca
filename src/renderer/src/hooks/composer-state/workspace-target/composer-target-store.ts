@@ -28,6 +28,7 @@ import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/proje
 import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import { appStoreActions } from '@/store/actions'
 import type { ComposerChoices } from '../composer-choices'
+import { useComposerProjectOptions, useStartPageProjects } from './use-composer-project-options'
 
 /** 'parent-branch' yields to the project default on the same branch; 'chosen' is kept as is. */
 export type BaseBranchStartPoint = 'parent-branch' | 'chosen'
@@ -37,6 +38,7 @@ export type BaseBranchStartPoint = 'parent-branch' | 'chosen'
 export type ComposerSubmitOutcome = 'creating' | 'created' | 'elsewhere' | 'sending' | 'unsent'
 
 export type ComposerStateInput = {
+  preferRecentProject?: boolean
   initialRepoId?: string
   /** A saved workspace draft chose a host before it chose a project. */
   awaitingProjectChoice?: boolean
@@ -194,6 +196,20 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     [repos, eligibleRepos, effectiveActiveRepoId, runtimeEnvironments]
   )
 
+  const projectPicker = useComposerProjectOptions({
+    projects,
+    projectHostSetups,
+    eligibleRepos,
+    projectGroups,
+    hosts: hostOptions,
+    settings
+  })
+  const projectChips = useStartPageProjects(
+    Boolean(draftScopeKey),
+    projectPicker.listed,
+    seedActiveRepoId
+  )
+
   const resolvedInitialWorkspaceTarget = useMemo(() => {
     if (initialWorkspaceTarget || initialRepoId || !projectWindowClaim) {
       return initialWorkspaceTarget
@@ -209,6 +225,9 @@ export function useComposerTargetStore(options: ComposerStateInput) {
   }, [initialWorkspaceTarget, initialRepoId, projectWindowClaim, repos, projectHostSetups])
 
   return {
+    projectPicker,
+    projectChips,
+    preferRecentProject: options.preferRecentProject && !resolvedInitialWorkspaceTarget,
     initialRepoId,
     awaitingProjectChoice: options.awaitingProjectChoice,
     initialEphemeralVmRecipeId,

@@ -8426,10 +8426,6 @@
           "openTerminalWarning_other": "Se cerrarán {{count}} terminales abiertos en este proyecto.",
           "openTerminalWarning_many": "Se cerrarán {{count}} terminales abiertos en este proyecto."
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "Ocultar de la barra lateral",
-          "88d402b71d": "Lista de configuración inicial"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "Mostrar menos",
           "showMore_one": "Mostrar {{count}} línea más",
@@ -9741,8 +9737,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Completa los flujos de trabajo principales que hacen útil a Orca para trabajar con agentes en paralelo.",
-            "48a9e5ef2d": "Primeros pasos",
-            "f3b5ffb2a6": "Ocultar lista"
+            "48a9e5ef2d": "Primeros pasos"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value0}} de {{value1}} pasos de configuración completos"
@@ -23173,13 +23168,11 @@
         "percentLabel": "Contexto utilizado: {{percent}} %",
         "title": "Contexto",
         "estimated": "Estimado a partir de la última respuesta.",
-        "deferredNote": "Se cargan cuando se necesitan. No cuentan en el total usado.",
+        "onDemand": "A demanda, no se cuentan",
         "categories": {
           "systemPrompt": "Prompt del sistema",
           "systemTools": "Herramientas del sistema",
-          "deferredSystemTools": "Herram. del sistema (a demanda)",
           "mcpTools": "Herramientas MCP",
-          "deferredMcpTools": "Herramientas MCP (a demanda)",
           "mcpInstructions": "Instrucciones MCP",
           "customAgents": "Agentes personalizados",
           "memoryFiles": "Archivos de memoria",
@@ -31165,7 +31158,6 @@
     "contactGroup": "Grupo de bots",
     "contactBot": "Bot",
     "reasoning": "Razonamiento",
-    "openInTerminal": "Abrir en terminal",
     "commandNotRunnable": "El comando no se puede ejecutar",
     "otherAgents": "Otros agentes",
     "terminalIgnoresModel": "{{agent}} usa su propio modelo en la terminal. Tu selección se aplica a los chats.",
@@ -37474,8 +37466,7 @@
     "orcaFail": "Error al actualizar Orca",
     "prep": "Preparando…",
     "ready": "Orca listo",
-    "readyTitle": "Orca v{{v}} listo",
-    "restart": "Reiniciar"
+    "readyTitle": "Orca v{{v}} listo"
   },
   "window": {
     "workspaceHeader": {
@@ -37944,16 +37935,20 @@
     "noProject": "Sin proyecto",
     "command": "Comando a ejecutar",
     "commandPlaceholder": "Comando a ejecutar (opcional)",
+    "openBrowser": "Abrir navegador",
+    "newFile": "Nuevo archivo",
     "disconnected": "{{name}} está desconectado.",
     "branchInUse": "Un espacio de trabajo ya tiene {{branch}}.",
     "taskPlaceholder": "Describe una tarea, / para habilidades, @ para archivos",
     "taskPlaceholderFiles": "Describe una tarea, @ para archivos",
     "baseBranchLookupFailedHelp": "Inténtalo de nuevo o elige otra rama de partida en Opciones.",
     "missingBaseBranchHelp": "Crea un commit inicial (por ejemplo, en main) o elige otra rama de partida en Opciones y vuelve a intentarlo.",
+    "moreProjects": "+{{count}} más",
     "projectOrFolder": "Proyecto o carpeta",
     "clearProject": "Trabajar sin proyecto",
     "startFrom": "Empezar desde",
     "whereSearch": "Buscar espacios de trabajo",
+    "recentPlaces": "Recientes",
     "namedPlace": "{{place}} «{{name}}»",
     "findSource": "Buscar issues, PRs y ramas",
     "findGroupSource": "Buscar issues y PRs",
@@ -37993,6 +37988,16 @@
     "noMatchesHelp": "Prueba con menos palabras o pega un enlace.",
     "showClosedIssues": "Mostrar issues cerrados",
     "showClosedPullRequests": "Mostrar fusionados y cerrados",
-    "noTypedSources": "Aún no hay issues ni pull requests"
+    "noTypedSources": "Aún no hay issues ni pull requests",
+    "alwaysStartNew": "¿Empezar siempre en un nuevo espacio de trabajo?",
+    "alwaysStartLast": "¿Empezar siempre en el último espacio de trabajo?"
+  },
+  "tabMove": {
+    "busy": "Esta pestaña aún se está iniciando. Inténtalo de nuevo en un momento.",
+    "stays": "Esta pestaña pertenece a su espacio de trabajo.",
+    "unsaved": "Guarda este archivo antes de moverlo a otra ventana.",
+    "alreadyOpen": "Este archivo ya está abierto en ese espacio de trabajo.",
+    "failed": "No se pudo mover la pestaña a ese espacio de trabajo.",
+    "otherHost": "Las pestañas solo se pueden mover entre espacios de trabajo del mismo host."
   }
 }
