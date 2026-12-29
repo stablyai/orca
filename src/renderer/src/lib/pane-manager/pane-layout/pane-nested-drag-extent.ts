@@ -55,7 +55,7 @@ export function capturePaneDragExtent(
   const secondExtent = capturePaneDragExtent(second, available * (1 - ratio), direction)
   return {
     minimum: dividerSize + firstExtent.minimum + secondExtent.minimum,
-    floor: dividerSize + firstExtent.floor + secondExtent.floor,
+    floor: Math.min(size, dividerSize + firstExtent.floor + secondExtent.floor),
     split: {
       element: pane,
       first,

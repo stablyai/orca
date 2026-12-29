@@ -99,13 +99,15 @@ export function attachDividerDrag(
   let windowListenersAttached = false
   const flexScheduler = createDividerFlexFrameScheduler({
     apply: (newPrev, newNext) => {
-      if (!prevEl || !nextEl || !prevExtent || !nextExtent) {
+      if (!prevEl || !nextEl) {
         return
       }
       prevEl.style.flex = `${newPrev} 1 0%`
       nextEl.style.flex = `${newNext} 1 0%`
-      resizeNestedPanes(prevExtent, newPrev)
-      resizeNestedPanes(nextExtent, newNext)
+      if (prevExtent && nextExtent) {
+        resizeNestedPanes(prevExtent, newPrev)
+        resizeNestedPanes(nextExtent, newNext)
+      }
     }
   })
 
@@ -165,11 +167,13 @@ export function attachDividerDrag(
       flexScheduler.flush()
     } else {
       flexScheduler.cancel()
-      if (didMove && prevEl && nextEl && prevExtent && nextExtent) {
+      if (didMove && prevEl && nextEl) {
         prevEl.style.flex = prevInitialFlex
         nextEl.style.flex = nextInitialFlex
-        restoreNestedPanes(prevExtent)
-        restoreNestedPanes(nextExtent)
+        if (prevExtent && nextExtent) {
+          restoreNestedPanes(prevExtent)
+          restoreNestedPanes(nextExtent)
+        }
       }
     }
 
@@ -226,8 +230,9 @@ export function attachDividerDrag(
     const direction = isVertical ? 'vertical' : 'horizontal'
     const previousExtent = capturePaneDragExtent(previousPane, prevSize, direction)
     const followingExtent = capturePaneDragExtent(nextPane, nextSize, direction)
-    if (previousExtent.minimum + followingExtent.minimum > measuredTotalSize) {
-      // Without room for every nested pane, keep the divider free to move both ways.
+    const fitsMinimums = previousExtent.minimum + followingExtent.minimum <= measuredTotalSize
+    if (!fitsMinimums) {
+      // Without room for every nested pane, keep the divider free and leave nested ratios alone.
       minPrev = Math.min(MIN_PANE_SIZE, measuredTotalSize / 2)
       maxPrev = measuredTotalSize - minPrev
     } else {
@@ -249,8 +254,8 @@ export function attachDividerDrag(
     startPos = isVertical ? e.clientX : e.clientY
     prevEl = previousPane
     nextEl = nextPane
-    prevExtent = previousExtent
-    nextExtent = followingExtent
+    prevExtent = fitsMinimums ? previousExtent : null
+    nextExtent = fitsMinimums ? followingExtent : null
     prevInitialFlex = prevEl.style.flex
     nextInitialFlex = nextEl.style.flex
 
