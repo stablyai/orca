@@ -50,17 +50,21 @@ export function storedSessionTabForPane(
     : tab
 }
 
-/** After /clear a tab keeps its id, so one restored from the phone's copy can come back as another chat. */
-export function tabHoldsAnotherChat(
+/** A tab restored from the phone's copy may be closed by now, or hold another chat: /clear keeps its id. */
+export function storedTabIsGone(
   tabId: string | null,
   stored: readonly MobileSessionTab[],
   live: readonly MobileSessionTab[]
 ): boolean {
   const before = stored.find((tab) => tab.id === tabId)
+  if (!before) {
+    return false
+  }
   const now = live.find((tab) => tab.id === tabId)
   return (
-    before?.type === 'agent-session' &&
-    now?.type === 'agent-session' &&
-    before.sessionId !== now.sessionId
+    !now ||
+    (before.type === 'agent-session' &&
+      now.type === 'agent-session' &&
+      before.sessionId !== now.sessionId)
   )
 }
