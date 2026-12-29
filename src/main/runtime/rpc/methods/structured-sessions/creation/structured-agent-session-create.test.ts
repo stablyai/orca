@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { isAgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
 import { prepareStructuredAgentSessionCreateForWorktree } from './structured-agent-session-create'
 
 type PrepareArgs = Parameters<typeof prepareStructuredAgentSessionCreateForWorktree>[0]
@@ -12,9 +13,17 @@ const settings = {
 }
 
 /** A fork of a chat that ran as `claude.source`; resolving it copies the source, and returns its copy. */
-function forkArgs(agentCopy?: string): PrepareArgs & { copied: string[] } {
+function forkArgs(
+  agentCopy?: string,
+  disabled = false,
+  replay = false
+): PrepareArgs & { copied: string[] } {
   const source = { sessionId: 'source', agentCopy: 'claude.source' }
-  const store = { getOperationRow: vi.fn(() => null), getRecord: vi.fn(() => source) }
+  const store = {
+    getOperationRow: vi.fn(() => null),
+    getRecord: (id: string) =>
+      id === 'source' || replay ? { ...source, sessionId: id } : undefined
+  }
   const host = { deps: { store, agents: {} } }
   const copied: string[] = []
   const resolve = vi.fn(async () => {
@@ -30,7 +39,14 @@ function forkArgs(agentCopy?: string): PrepareArgs & { copied: string[] } {
   return {
     runtime: {
       parts: {
-        host: { requireStore: () => ({ getSettings: () => settings }) },
+        host: {
+          requireStore: () => ({
+            getSettings: () =>
+              disabled
+                ? { agentCopies: settings.agentCopies.map((copy) => ({ ...copy, disabled: true })) }
+                : settings
+          })
+        },
         chatHost: {
           resolveStructuredAgentSessionCreateIntent: resolve
         }
@@ -64,4 +80,31 @@ describe('prepareStructuredAgentSessionCreateForWorktree fork copy', () => {
     expect(isAgentSessionRefusalError(caught)).toBe(true)
     expect(args.copied).toEqual([])
   })
+})
+
+it.each(['new', 'fork'])(
+  'refuses a %s chat before copying or creating anything when the copy is off',
+  async (kind) => {
+    const args = forkArgs(kind === 'fork' ? undefined : 'claude.source', true)
+    if (kind === 'new') {
+      delete args.forkFrom
+    }
+    const result = await resolveUncommittedStructuredCreate(() =>
+      prepareStructuredAgentSessionCreateForWorktree(args)
+    )
+    expect(result).toMatchObject({
+      refusal: { message: 'This agent copy is turned off.', createAttemptRefusedBeforeCommit: true }
+    })
+    expect(args.copied).toEqual([])
+  }
+)
+
+it.each(['replay', 'resume'])('keeps the turned-off copy on chat %s', async (kind) => {
+  const args = forkArgs('claude.source', true, kind === 'replay')
+  delete args.forkFrom
+  if (kind === 'resume') {
+    args.resumeFrom = { providerSessionId: 'existing' }
+  }
+  const prepared = await prepareStructuredAgentSessionCreateForWorktree(args)
+  expect(prepared.attachParams.agentCopy).toBe('claude.source')
 })

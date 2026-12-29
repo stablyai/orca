@@ -1,6 +1,11 @@
 import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
-import { applyAgentCopyFromOptions } from '#shared/agent-launch/catalog/agent-copies'
+import {
+  AGENT_COPY_DISABLED_MESSAGE,
+  agentCopyIdFromLaunchOptions,
+  findAgentCopy,
+  applyAgentCopyFromOptions
+} from '#shared/agent-launch/catalog/agent-copies'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { repoIsRemote } from '#shared/agent-launch/startup/agent-launch-remote'
 import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
@@ -14,13 +19,20 @@ import {
 import { resolveWorktreeStartupDraftAgent } from '../startup/runtime-worktree-agent-startup'
 import type { RuntimeGroupFolderCreateInput } from './runtime-group-folder-setup'
 
-/** WSL-host orcad only: a group folder's agent starts after its row is stored, so refuse it before. */
+/** A group folder's agent starts after its row is stored, so refuse it before. */
 export async function refuseGroupFolderWindowsOnlyAgent(
   input: RuntimeGroupFolderCreateInput,
   group: ProjectGroup,
   folderPath: string,
   settings: ReturnType<RuntimeStore['getSettings']>
 ): Promise<void> {
+  const id = agentCopyIdFromLaunchOptions(
+    input.startupSessionOptions,
+    input.startupLaunchPreferences
+  )
+  if (id && findAgentCopy(settings, id)?.disabled) {
+    throw new FolderWorkspaceCreateRefusedError(AGENT_COPY_DISABLED_MESSAGE)
+  }
   // An agent disabled on this host never starts.
   const hostStartsAgent =
     !input.startupCommand &&

@@ -7,6 +7,7 @@ import { listedAgentIds } from '../../../../../../../../shared/agent-launch/pick
 import type { AgentLaunchSurface } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import {
+  AGENT_COPY_DISABLED_MESSAGE,
   findAgentCopy,
   isAgentCopyId,
   type AgentCopy
@@ -304,6 +305,9 @@ function workerAgentCopy(runtime: OrcaRuntimeService, selector: string): AgentCo
   const copy = findAgentCopy(runtime.parts.host.requireStore().getSettings(), selector)
   if (!copy) {
     throw new OrchestrationError('agent_unconfigured', `Unknown agent copy "${selector}".`)
+  }
+  if (copy.disabled) {
+    throw new OrchestrationError('agent_unconfigured', AGENT_COPY_DISABLED_MESSAGE)
   }
   return copy
 }

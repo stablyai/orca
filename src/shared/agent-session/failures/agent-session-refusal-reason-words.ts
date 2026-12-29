@@ -131,6 +131,7 @@ const REASON_WORDS = {
     claudeAccountFolderMissing: { fact: 'claudeAccountFolderMissing', action: 'actFirst' },
     claudeAccountSetupFailed: { fact: 'claudeAccountSetupFailed', action: 'retry' },
     codexSystemHomeMissing: { fact: 'codexSystemHomeMissing', action: 'actFirst' },
+    agentCopyDisabled: causeWords('agentCopyDisabled', 'actFirst'),
     agentCommandNotRunnable: { fact: 'agentCommandNotRunnable', action: 'actFirst' },
     runtimeNotInstalled: { fact: 'runtimeNotInstalled', action: 'actFirst' },
     autoPermissionUnavailable: { fact: 'autoPermissionUnavailable', action: 'actFirst' },

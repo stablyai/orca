@@ -97,3 +97,24 @@ it('allows a copy with a distro command when the base agent is Windows-only', as
     refuseWindowsOnlyCreateAgent(Promise.resolve({}), args, repo, settings)
   ).resolves.toEqual({})
 })
+
+it('refuses a deferred turned-off copy before creating the workspace', async () => {
+  const settings = { agentCopies: [{ id: 'claude.off', name: 'Off', disabled: true }] }
+  const host = { requireStore: () => ({ getSettings: () => settings }) }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refusal precedes repo resolution.
+  const creation = new ManagedWorktreeCreation(
+    ...([host] as unknown as ConstructorParameters<typeof ManagedWorktreeCreation>)
+  )
+  await expect(
+    creation.create({
+      repoSelector: 'repo',
+      name: 'app',
+      agentStartedLater: 'claude',
+      startupSessionOptions: { agentCopy: 'claude.off' }
+    })
+  ).rejects.toMatchObject({
+    code: 'agent_unconfigured',
+    message: 'This agent copy is turned off.',
+    data: { effectsApplied: false }
+  })
+})

@@ -86,6 +86,8 @@ const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
   unsupported: () => translate('components.native-chat.writeNotice.unsupported', COPY.unsupported),
   notAvailable: () =>
     translate('components.native-chat.writeNotice.notAvailable', COPY.notAvailable),
+  agentCopyDisabled: () =>
+    translate('components.native-chat.writeNotice.agentCopyDisabled', COPY.agentCopyDisabled),
   cannotRunHere: () =>
     translate('components.native-chat.writeNotice.cannotRunHere', COPY.cannotRunHere),
   unreachable: () => translate('components.native-chat.writeNotice.unreachable', COPY.unreachable),

@@ -1,3 +1,4 @@
+import { launchAgentOnHost } from './agent-launch'
 import { resolveUnlaunchedIntent } from './agent-launch-intent-resolution'
 import { expect, it } from 'vitest'
 import {
@@ -148,5 +149,33 @@ it('returns a typed pre-launch refusal for a missing agent copy', async () => {
   ).catch((error: unknown) => error)
   expect(mapRuntimeError('1', { runtimeId: 'host' }, failure)).toMatchObject({
     error: { code: 'agent_unconfigured', message: 'Unknown agent copy "claude.nope".' }
+  })
+})
+
+it.each([
+  { kind: 'existing' as const, worktree: 'repo::wt' },
+  { kind: 'create-worktree' as const, create: { repo: 'repo', name: 'new' } }
+])('refuses a turned-off copy before a tab or operation is created for $kind', async (target) => {
+  const settings = { agentCopies: [{ id: 'claude.off', name: 'Off', disabled: true }] }
+  const context = contextOf({
+    parts: {
+      host: {
+        requireStore: () => ({ getSettings: () => settings }),
+        openedAgentSessionRecordStore: () => null,
+        openAgentSessionRecordStore: async () => ({ getOperationRow: () => null })
+      }
+    }
+  })
+  const failure = await launchAgentOnHost(
+    {
+      target,
+      agent: 'claude',
+      operationId: `${Date.now()}-0123456789abcdef0123456789abcdef`,
+      sessionOptions: { agentCopy: 'claude.off' }
+    },
+    { ...context, caller: { kind: 'desktop' } }
+  ).catch((error: unknown) => error)
+  expect(mapRuntimeError('1', { runtimeId: 'host' }, failure)).toMatchObject({
+    error: { code: 'agent_unconfigured', message: 'This agent copy is turned off.' }
   })
 })

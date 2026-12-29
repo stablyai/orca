@@ -1,5 +1,10 @@
 // An agent's sessions are native chats in its home folder; each person it works with has one ongoing
 // Home Chat: the owner's, shared with its direct messages, and one per teammate it is shared with.
+import {
+  AGENT_COPY_DISABLED_MESSAGE,
+  findAgentCopy
+} from '#shared/agent-launch/catalog/agent-copies'
+import { refuse } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { opensHostTab } from '../../../shared/bots/access/bot-acts-for'
 import { actsForTabPerson } from '../team-share/teammate-rules'
 import type { BotSessionStart } from './bot-session-start'
@@ -62,6 +67,7 @@ export type BotChatDependencies = BotHomeHandover & {
   bots: Pick<BotController, 'list' | 'setHome'>
   /** Installs the native-chat host on first use. */
   host: () => Promise<BotChatHost>
+  assertCanStartChat?: (bot: Bot) => void
   /** Creates `sessionId` at rest, with its tab, in the agent's home, acting for the Home's person; its
    *  first message starts it. */
   createChat: (bot: Bot, sessionId: string, of: BotHomeOf) => Promise<void>
@@ -248,6 +254,22 @@ export function botChatSessions(deps: BotChatDependencies) {
   }
 }
 
+function assertBotCopyEnabled(runtime: OrcaRuntimeService, bot: Bot): void {
+  if (
+    bot.agentCopy &&
+    findAgentCopy(runtime.parts.host.requireStore().getSettings(), bot.agentCopy)?.disabled
+  ) {
+    throw new BotSessionRefusedError(
+      bot.agent,
+      refuse(
+        'agent_session_operation_invalid',
+        { reason: 'agentCopyDisabled' },
+        AGENT_COPY_DISABLED_MESSAGE
+      )
+    )
+  }
+}
+
 /** A new native chat in the bot's home, through native chat's own create, on the bot's agent (and its
  *  model, options and permission override, if any); the launch adds the preamble. With `message`, that message starts it,
  *  under the caller's id so its turn can be found. A `background` one (a thread's or a run's) gets no
@@ -257,6 +279,7 @@ export async function startBotSession(
   bot: Bot,
   input: BotSessionStart
 ): Promise<string> {
+  assertBotCopyEnabled(runtime, bot)
   const sessionId = input.sessionId ?? randomUUID()
   if (input.actsFor) {
     const { botConversationActsFor } = runtime.parts.orchestration.getOrchestrationDb()
@@ -332,6 +355,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
     bots: runtime.parts.bots.records,
     host: () => requireStructuredHost(runtime),
     moveRunChat: (run, from, to) => runtime.parts.commands.automations.moveRunChat(run, from, to),
+    assertCanStartChat: (bot) => assertBotCopyEnabled(runtime, bot),
     createChat: async (bot, sessionId, of) => {
       await startBotSession(runtime, bot, {
         sessionId,

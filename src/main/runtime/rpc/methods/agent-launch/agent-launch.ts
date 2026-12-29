@@ -1,6 +1,12 @@
 /** Capability-gated surface routing; callers must inspect outcome.kind and receipt for fallback reasons.
  * Keep worktree.create's PTY/handle contract for older clients.
  * operationId adds durable at-most-once execution and recorded replay; unknown outcomes refuse, while stranded-surface recovery remains separate. */
+import {
+  AGENT_COPY_DISABLED_MESSAGE,
+  agentCopyIdFromLaunchOptions,
+  findAgentCopy
+} from '#shared/agent-launch/catalog/agent-copies'
+import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { agentLaunchFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { AgentLaunchTabClosedError } from '../../../../../shared/agent-launch/contracts/agent-launch-tab-closed'
 import { computeAgentLaunchFingerprint } from '../../../../../shared/agent-launch/contracts/agent-launch-operation'
@@ -159,6 +165,19 @@ async function executeReplaySafeAgentLaunch(
   context: HostLaunchContext,
   fingerprint: string
 ): Promise<AgentLaunchResult> {
+  // A retry still gets its recorded answer after the copy is turned off, even on a cold host.
+  const copyId = agentCopyIdFromLaunchOptions(params.sessionOptions, params.chatOptions)
+  const host = context.runtime.parts.host
+  if (
+    copyId &&
+    !params.reuseTerminal &&
+    findAgentCopy(host.requireStore().getSettings(), copyId)?.disabled
+  ) {
+    const store = await host.openAgentSessionRecordStore()
+    if (!store.getOperationRow(agentLaunchOperationCallerKey(context), params.operationId)) {
+      throw new OrchestrationError('agent_unconfigured', AGENT_COPY_DISABLED_MESSAGE)
+    }
+  }
   // Before the tab and the record, so the same operation can run once the distro does.
   await refuseInStoppedDistro(params, context)
   // The tab is the host's first act: admission has a cold cost the user should not watch.

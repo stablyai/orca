@@ -1,3 +1,5 @@
+import { startBotSession } from './bot-chat-session'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { describe, expect, it } from 'vitest'
 import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-values'
 import {
@@ -83,4 +85,20 @@ describe('findReusableEmptyBotChat permissionMode matching', () => {
     expect(reuse(['empty-full'], 'ask')).toBeNull()
     expect(reuse(['empty-ask'], undefined, 'full-access')).toBeNull()
   })
+})
+
+it('refuses a new bot conversation before recording whom it acts for when its copy is off', async () => {
+  const bot = makeTestBot({ agent: 'claude', agentCopy: 'claude.off' })
+  const saved = { agentCopies: [{ id: 'claude.off', name: 'Off', disabled: true }] }
+  const stamped: string[] = []
+  const botConversationActsFor = { recordBotConversationActsFor: (id: string) => stamped.push(id) }
+  const parts = {
+    host: { requireStore: () => ({ getSettings: () => saved }) },
+    orchestration: { getOrchestrationDb: () => ({ botConversationActsFor }) }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no chat host is needed to refuse a start.
+  await expect(
+    startBotSession({ parts } as never, bot, { background: true, actsFor: { actsFor: [] } })
+  ).rejects.toThrow('This agent copy is turned off.')
+  expect(stamped).toEqual([])
 })

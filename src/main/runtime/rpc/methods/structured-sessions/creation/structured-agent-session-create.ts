@@ -87,7 +87,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
         )
       : undefined)
   // Adoption replay may need the record loaded from disk before source discovery can be skipped.
-  let host = args.resumeFrom || args.forkFrom ? await args.ensureHost() : null
+  let host = args.resumeFrom || args.forkFrom || args.agentCopy ? await args.ensureHost() : null
   refuseAgentCopy(args.runtime.parts.host, host, args)
   const resolved = await args.runtime.parts.chatHost.resolveStructuredAgentSessionCreateIntent({
     seedSource: args.seedSource,

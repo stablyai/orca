@@ -70,7 +70,7 @@ export type AgentCopy = {
   permission?: AgentPermissionChoice
   /** True opens it as a chat, false as the CLI; absent follows the default surface. */
   chat?: boolean
-  /** Hidden from agent pickers, like a turned-off agent. */
+  /** Unavailable for new launches. Existing sessions can still resume. */
   disabled?: true
 }
 

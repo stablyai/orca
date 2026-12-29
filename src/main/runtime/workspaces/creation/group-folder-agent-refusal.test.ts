@@ -14,10 +14,12 @@ vi.mock('../../../codex-cli/command', async (original) => ({
 }))
 
 it.each([
+  { startupPrompt: 'hi', startupSessionOptions: { agentCopy: 'claude.off' } },
   { startupPrompt: 'hi' },
   { startupDraft: 'hi' },
   { startupPrompt: 'hi', startupSessionOptions: { agentCopy: 'claude.stock' } }
-])('stores no group folder when its agent is installed only on Windows: %o', async (request) => {
+])('stores no group folder when its agent cannot launch: %o', async (request) => {
+  const off = request.startupSessionOptions?.agentCopy === 'claude.off'
   const createFolderWorkspace = vi.fn(() => ({ id: 'folder', folderPath: tmpdir() }))
   const store = {
     createFolderWorkspace,
@@ -25,7 +27,10 @@ it.each([
     getRepos: () => [],
     getSettings: () => ({
       agentCmdOverrides: request.startupSessionOptions ? { claude: '/opt/bin/claude' } : {},
-      agentCopies: [{ id: 'claude.stock', name: 'Stock', agent: 'claude' }],
+      agentCopies: [
+        { id: 'claude.off', name: 'Off', agent: 'claude', disabled: true },
+        { id: 'claude.stock', name: 'Stock', agent: 'claude' }
+      ],
       disabledTuiAgents: []
     })
   }
@@ -35,6 +40,6 @@ it.each([
 
   await expect(
     groups.createFolderWorkspace({ projectGroupId: 'group', startupAgent: 'claude', ...request })
-  ).rejects.toThrow('claude is installed only on Windows')
+  ).rejects.toThrow(off ? 'This agent copy is turned off.' : 'claude is installed only on Windows')
   expect(createFolderWorkspace).not.toHaveBeenCalled()
 })

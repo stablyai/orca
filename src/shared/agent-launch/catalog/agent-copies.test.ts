@@ -28,7 +28,7 @@ function launch(sessionOptions?: Record<string, string>) {
     agentPermissionDefault: 'own' as const,
     agentDefaultArgs: { claude: '--verbose' },
     agentDefaultEnv: { claude: { BASE: '1' } },
-    agentCopies: [codeMode]
+    agentCopies: [codeMode, { ...codeMode, id: 'claude.off', disabled: true as const }]
   }
   return buildAgentStartupPlan({
     ...resolveAgentStartupPlanInputs({
@@ -62,6 +62,10 @@ describe('agent copies', () => {
 
   it('refuses a copy the settings no longer have instead of starting the base agent', () => {
     expect(() => launch({ agentCopy: 'claude.gone' })).toThrow('Unknown agent copy "claude.gone"')
+  })
+
+  it('refuses a new terminal for a turned-off copy', () => {
+    expect(() => launch({ agentCopy: 'claude.off' })).toThrow('This agent copy is turned off.')
   })
 
   it('resolves built-in ids and saved copy ids, and nothing else', () => {

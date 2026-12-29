@@ -1,4 +1,4 @@
-import { findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
+import { agentCopyForAgent, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { AgentSessionAttachParams } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
@@ -24,19 +24,36 @@ export type PreparedStructuredAgentSessionCreate = {
 export function refuseAgentCopy(
   runtime: Pick<OrcaRuntimeService['parts']['host'], 'requireStore'>,
   host: Pick<StructuredAgentSessionHost, 'deps'> | null,
-  args: { agent: string; agentCopy?: string; forkFrom?: { sessionId: string } }
+  args: {
+    agent: string
+    agentCopy?: string
+    forkFrom?: { sessionId: string }
+    resumeFrom?: { providerSessionId: string }
+    envelope: { sessionId: string }
+  }
 ): void {
   const { agentCopy, forkFrom } = args
-  if (
-    agentCopy &&
-    findAgentCopy(runtime.requireStore().getSettings(), agentCopy)?.agent !== args.agent
-  ) {
-    throw new Error(`Unknown agent copy "${agentCopy}"`)
-  }
-  const source = forkFrom && agentCopy ? host?.deps.store.getRecord(forkFrom.sessionId) : null
-  if (source && source.agentCopy !== agentCopy) {
+  const source = forkFrom ? host?.deps.store.getRecord(forkFrom.sessionId) : null
+  if (source && agentCopy && source.agentCopy !== agentCopy) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {
       reason: 'requestMalformed'
+    })
+  }
+  const id = agentCopy ?? agentCopyForAgent(source?.agentCopy, args.agent)
+  if (!id) {
+    return
+  }
+  const copy = findAgentCopy(runtime.requireStore().getSettings(), id)
+  if (copy?.agent !== args.agent) {
+    throw new Error(`Unknown agent copy "${id}"`)
+  }
+  if (
+    copy.disabled &&
+    !args.resumeFrom &&
+    host?.deps.store.getRecord(args.envelope.sessionId)?.agentCopy !== id
+  ) {
+    throw agentSessionRefusalError('agent_session_operation_invalid', {
+      reason: 'agentCopyDisabled'
     })
   }
 }

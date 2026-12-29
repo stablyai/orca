@@ -5,7 +5,12 @@ import {
 } from '../../terminal/launch/wsl-host-agent-terminal-launch'
 import { readInstalledManagedAgents } from '../../../preflight/managed-agent-detection'
 import { isWslHostOrcadProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
-import { applyAgentCopyFromOptions } from '#shared/agent-launch/catalog/agent-copies'
+import {
+  AGENT_COPY_DISABLED_MESSAGE,
+  agentCopyIdFromLaunchOptions,
+  findAgentCopy,
+  applyAgentCopyFromOptions
+} from '#shared/agent-launch/catalog/agent-copies'
 import { repoIsRemote } from '#shared/agent-launch/startup/agent-launch-remote'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import type { Repo } from '#shared/repository/repo-types'
@@ -15,6 +20,18 @@ import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktre
 
 /** Only the agent check before workspace creation may raise this effect-free refusal. */
 export class WorktreeCreateAgentRefusedError extends OrchestrationError {}
+
+export function refuseDisabledWorktreeCopy(
+  args: RuntimeManagedWorktreeCreateArgs,
+  settings: Pick<GlobalSettings, 'agentCopies'>
+): void {
+  const id = agentCopyIdFromLaunchOptions(args.startupSessionOptions, args.startupLaunchPreferences)
+  if (id && findAgentCopy(settings, id)?.disabled) {
+    throw new WorktreeCreateAgentRefusedError('agent_unconfigured', AGENT_COPY_DISABLED_MESSAGE, {
+      effectsApplied: false
+    })
+  }
+}
 
 /** Coded, so the CLI prints the reason instead of an unconfirmed launch. */
 function rethrowWorktreeCreateAgentRefusal(error: unknown): never {

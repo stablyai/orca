@@ -9,6 +9,8 @@ export type { AgentCopy }
 /** The session option naming a launch's copy, so every route and every resume of it keeps it. */
 export const AGENT_COPY_OPTION_ID = 'agentCopy'
 
+export const AGENT_COPY_DISABLED_MESSAGE = 'This agent copy is turned off.'
+
 export const MAX_AGENT_COPIES = 64
 const MAX_NAME_LENGTH = 80
 const COPY_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/
@@ -261,6 +263,9 @@ export function applyAgentCopyFromOptions<T extends AgentCopySettings>(
   const copy = findAgentCopy(settings, id)
   if (!copy || copy.agent !== agent) {
     throw new Error(`Unknown agent copy "${id}"`)
+  }
+  if (copy.disabled) {
+    throw new Error(AGENT_COPY_DISABLED_MESSAGE)
   }
   return applyAgentCopy(settings, copy)
 }

@@ -234,6 +234,7 @@ it('restores the same terminal copy after its process and launch note are gone',
       record
     )
   Object.assign(store, { getSettings: () => settings })
+  Object.assign(copy, { disabled: true })
   const restored = resume()
   expect(restored?.command).toContain('--verbose')
   expect(restored?.env).toMatchObject({ GATEWAY: 'yes' })

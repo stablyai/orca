@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
+import { prepareLocalWorkerStart } from './launch/worker-start-validation'
 import { withRetryWorkerLaunchDefaults } from './worker-retry-launch-defaults'
 
 let db: OrchestrationDb
@@ -19,7 +20,8 @@ const OPUS_MAX: LaunchPreferences = { model: 'opus', effort: 'max' }
 function startChatWorker(
   requested: LaunchPreferences,
   effective: LaunchPreferences,
-  followUpOf?: string
+  followUpOf?: string,
+  agentCopy?: string
 ) {
   const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Continue the work' })
   return db.workerStarts.createStartingWorkerDispatch({
@@ -29,6 +31,7 @@ function startChatWorker(
     followUpOf,
     startOptions: {
       agent: 'claude',
+      agentCopy,
       launch: {
         requested: { agent: 'claude', ...requested },
         effective: { agent: 'claude', ...effective }
@@ -97,3 +100,30 @@ describe('withRetryWorkerLaunchDefaults', () => {
     }
   )
 })
+
+it.each(['start', 'retry'])(
+  'refuses a turned-off copy on worker %s before dispatch',
+  async (kind) => {
+    const agent = 'claude.off'
+    const prior = startChatWorker(NOTHING_REQUESTED, OPUS_MAX, undefined, agent)
+    const selection = kind === 'retry' ? await retryDefaults(prior) : { agent }
+    const settings = { agentCopies: [{ id: agent, name: 'Off', disabled: true }] }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: copy admission only needs the host settings.
+    const runtime = {
+      parts: {
+        workers: { validateOrchestrationAgentLauncher: () => {} },
+        host: { requireStore: () => ({ getSettings: () => settings }) }
+      }
+    } as never
+    await expect(
+      prepareLocalWorkerStart({
+        params: { ...selection, from: 'coordinator', task: prior.task_id },
+        createsWorktree: false,
+        runtime
+      })
+    ).rejects.toMatchObject({
+      code: 'agent_unconfigured',
+      message: 'This agent copy is turned off.'
+    })
+  }
+)
