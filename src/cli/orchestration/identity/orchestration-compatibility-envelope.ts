@@ -4,7 +4,8 @@ import { readOrchestrationCompatibilityEvidence } from '../../../shared/orchestr
 import {
   BOT_ITEM_READ_METHOD_NAMES,
   BOT_ITEM_WRITE_METHOD_NAMES
-} from '../../../shared/bots/bot-items'
+} from '../../../shared/bots/items/bot-items'
+import { memberMayNotRun } from '#shared/bots/sharing/member-refused-commands'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connectors/connector-action-metadata'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
@@ -32,17 +33,31 @@ export function createChatCallerEvidence(
   return { agentSessionId }
 }
 
-/** Methods whose calling agent session the host verifies: a launch, which it records in the caller's
- *  chat (older hosts ignore the evidence), and automation, item and connector post writes, which act
- *  for that session. */
+/** Methods whose calling agent session the host reads: a launch, which it records in the caller's
+ *  chat (older hosts ignore the evidence), a send, which must not start a stopped WSL distro for an
+ *  agent, and automation, item and connector post writes, which act for that session. */
 const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   'agent.launch',
   'agent.launchReplay',
+  'agent.send',
   'automation.create',
   'automation.update',
-  'bots.update',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
   ...CONNECTOR_POST_METHOD_NAMES
+])
+
+const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
+  'automation.runNow',
+  'folderWorkspace.delete',
+  'projectHostSetup.clone',
+  'projectHostSetup.setupExistingFolder',
+  'repo.add',
+  'terminal.create',
+  'terminal.split',
+  'worktree.create',
+  'worktree.rm',
+  'bots.update',
+  'settings.update'
 ])
 
 const BOT_ITEM_READS: ReadonlySet<string> = new Set(BOT_ITEM_READ_METHOD_NAMES)
@@ -96,8 +111,9 @@ export class OrchestrationRequestEvidence {
         compatibilityInvocationId: request.requestId ?? base.compatibilityInvocationId
       }
     }
-    // A worker's own terminal or chat names itself, so the terminal it creates closes with it.
-    if ((method === 'terminal.create' || method === 'terminal.split') && !request.remote) {
+    // A worker's own terminal or chat names itself, so the terminal it creates closes with it, and
+    // so what only the owner may change is never taken for a call from the owner's shell.
+    if (NAMES_ANY_CALLER.has(method) && !request.remote) {
       return {
         orchestrationCompatibilityEvidence: this.orchestration.orchestrationCompatibilityEvidence
       }
@@ -118,8 +134,13 @@ export class OrchestrationRequestEvidence {
     if (namesDesktopBridgeCaller(method) && !request.remote && this.bridgeCaller) {
       return { orchestrationCompatibilityEvidence: this.bridgeCaller }
     }
-    return namesChatCaller(method) && !request.remote && this.chatCaller
+    if (request.remote || !this.chatCaller) {
+      return {}
+    }
+    return namesChatCaller(method)
       ? { orchestrationCompatibilityEvidence: this.chatCaller }
-      : {}
+      : memberMayNotRun(method)
+        ? { memberCheckChat: this.chatCaller.agentSessionId }
+        : {}
   }
 }

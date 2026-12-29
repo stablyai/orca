@@ -8,7 +8,8 @@ import {
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { FleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
+import type { PtyRegistryPart } from '../../terminal/lifecycle/pty-registry-part'
 import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
@@ -29,11 +30,14 @@ import {
 import { observeStructuredSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredWorkerHostScope } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import type { ReferenceAgentCandidate, ReferenceAgentIndex } from './runtime-reference-find'
+import type { RuntimeOrchestrationPart } from '../../orchestration/runtime-orchestration-part'
 
 export type ReferenceAgentSource = {
-  getOrchestrationFleetAgentStatusSnapshot: () => readonly FleetAgentStatusEvidence[]
-  getAgentProviderSessionRows: () => AgentStatusIpcPayload[]
-  getTerminalLivenessVerdict: (handle: string) => PtyLivenessVerdict | null
+  parts: {
+    orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationFleetAgentStatusSnapshot'>
+    agents: Pick<PaneAgentsPart, 'getAgentProviderSessionRows'>
+    registry: Pick<PtyRegistryPart, 'getTerminalLivenessVerdict'>
+  }
 }
 
 export function referenceConnectionHosts(
@@ -120,7 +124,7 @@ export function createReferenceAgentIndex(
     })
   }
   const providerSessions = new Map<string, AgentStatusIpcPayload[]>()
-  for (const row of runtime.getAgentProviderSessionRows()) {
+  for (const row of runtime.parts.agents.getAgentProviderSessionRows()) {
     if (row.providerSessionOnly || row.restoredUnconfirmed || !row.providerSession) {
       continue
     }
@@ -136,7 +140,7 @@ export function createReferenceAgentIndex(
     providerSessions.set(key, rows)
   }
   const latest = new Map<string, FleetAgentStatusEvidence>()
-  for (const evidence of runtime.getOrchestrationFleetAgentStatusSnapshot()) {
+  for (const evidence of runtime.parts.orchestration.getOrchestrationFleetAgentStatusSnapshot()) {
     const { binding, activity } = evidence
     const key = JSON.stringify([activity.connectionId, activity.worktreeId, activity.paneKey])
     const previous = latest.get(key)
@@ -191,7 +195,7 @@ export function createReferenceAgentIndex(
       ...(terminal ? { paneKey: activity.paneKey } : {}),
       ...(sessionId && terminal ? { sessionIds: [sessionId] } : {}),
       liveness: terminal
-        ? (runtime.getTerminalLivenessVerdict(terminal)?.status ?? 'unverifiable')
+        ? (runtime.parts.registry.getTerminalLivenessVerdict(terminal)?.status ?? 'unverifiable')
         : 'unverifiable',
       ...(terminal ? { terminal } : {}),
       ...(binding.kind === 'worker' ? { mailbox: `dispatch:${binding.dispatchId}` } : {})

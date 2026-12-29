@@ -7,12 +7,12 @@ import {
   type NotificationAttentionAcknowledgement,
   type NotificationSettings
 } from '../../../../shared/notifications/notification-settings-types'
-import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  reserveNotificationCooldown,
+  reservePhoneAlertCooldown
+} from '#shared/notifications/notification-burst-cooldown'
 import {
   structuredPromptNoLongerPending,
-  type StructuredAttentionOrigin,
   type StructuredAttentionState
 } from '../../../../shared/agent-session/view/agent-session-attention'
 import type {
@@ -24,53 +24,18 @@ import {
   MobileNotificationReplayBuffer,
   recordMobileNotificationDelivery
 } from './mobile-notification-replay'
-// Shared contract, not the dispatcher: phones typecheck this file and must not pull in Node timers.
 import type * as Rpc from '../../../../shared/rpc-contract/notifications/notifications-params'
 import { notifyRuntimeListeners as notify } from '../../events/runtime-listener-delivery'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import { DesktopClientPresenceTracker } from './desktop-client-presence-tracker'
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
+import type {
+  MobileNotificationDispatchEvent,
+  MobileNotificationEvent
+} from '#shared/notifications/mobile-notification-events'
 import { unscopeSharedFolderWorkspaceKey } from '../../../../shared/workspace/identity/shared-folder-workspace-id'
 import { StructuredQuestionRecovery as Recovery } from './structured-question-recovery'
-
-export type MobileNotificationDispatchEvent = {
-  type: 'notification'
-  legacySocketAllowed?: boolean
-  desktopAllowed?: boolean
-  desktopAway?: boolean
-  emittedAt?: number
-  source: 'agent-task-complete' | 'terminal-bell' | 'test' | 'plugin'
-  title: string
-  body: string
-  worktreeId?: string
-  workspaceExecutionHostId?: ExecutionHostId | null
-  /** The pane the phone opens on tap; old phones ignore it and open the workspace's default tab. */
-  paneKey?: string
-  /** See `NotificationDispatchRequest.executionHost`; old phones ignore it and open the desktop's. */
-  executionHost?: `runtime:${string}`
-  notificationId?: string
-  notificationSeq?: number
-  notificationEpoch?: string
-  // Additive state distinguishes input-needed from finished in push; old clients ignore it.
-  agentState?: AgentStatusState
-  agentTurnId?: string
-  /** See `NotificationDispatchRequest.attentionKey`: cooldowns key on it instead of the workspace. */
-  attentionKey?: string
-  structuredOrigin?: StructuredAttentionOrigin
-}
-
-export type MobileNotificationDismissEvent = {
-  type: 'dismiss'
-  notificationId: string
-  notificationSeq?: number
-  notificationEpoch?: string
-  dismissedDelivery?: DeliveredNotificationIdentity
-}
-
-export type MobileNotificationEvent =
-  | MobileNotificationDispatchEvent
-  | MobileNotificationDismissEvent
 
 /** The desktop push service, once it exists; absent on hosts that never started one. */
 export type MobilePushRegistrar = {
@@ -184,10 +149,6 @@ export class RuntimeMobileNotificationController {
     return () => this.listeners.delete(listener)
   }
 
-  getListenerCount(): number {
-    return this.listeners.size
-  }
-
   dispatch(event: MobileNotificationEvent, retry?: Parameters<Recovery['defer']>[1]): void {
     if (event.type === 'notification') {
       if (this.attentionReads.covers({ ...event, origin: event.structuredOrigin })) {
@@ -197,14 +158,15 @@ export class RuntimeMobileNotificationController {
       const legacySocketAllowed =
         event.desktopAllowed !== false &&
         (event.emittedAt === undefined ||
-          reserveNotificationCooldown(
+          reservePhoneAlertCooldown(
             this.legacyCooldown,
             JSON.stringify([
               event.executionHost,
               event.attentionKey ?? event.worktreeId ?? 'global'
             ]),
+            event,
             event.emittedAt
-          ))
+          ) !== null)
       event = {
         ...event,
         legacySocketAllowed,
@@ -255,6 +217,7 @@ export class RuntimeMobileNotificationController {
     })
   }
 
+  /** Checks no reader: what a client read goes through `RuntimeEvents.acknowledgeOwnerAttention`. */
   acknowledgeAttention(
     acknowledgement: NotificationAttentionAcknowledgement,
     executionHost?: MobileNotificationDispatchEvent['executionHost']

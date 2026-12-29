@@ -14,6 +14,7 @@ import {
 import {
   createVirtualDisplayAuthFile,
   readRunningXvfbAuthPath,
+  removeAbandonedVirtualDisplayAuthFiles,
   removeVirtualDisplayAuthFile
 } from './xvfb-xauthority'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -307,7 +308,12 @@ function startVirtualDisplay(displayNumber: number): DisplayStart | 'unavailable
 
   // -terminate waits for a first client; retain explicit cleanup until Electron is ready.
   process.once('exit', stopVirtualDisplay)
-  app.once('ready', () => process.removeListener('exit', stopVirtualDisplay))
+  app.once('ready', () => {
+    process.removeListener('exit', stopVirtualDisplay)
+    void removeAbandonedVirtualDisplayAuthFiles(authFilePath).catch((error: unknown) => {
+      console.warn('[serve] Could not clear old Xauthority files:', errorMessage(error))
+    })
+  })
 
   return 'ready'
 }

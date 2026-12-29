@@ -2,6 +2,7 @@ import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import { openExternalLink as openMobilePrUrl } from '../../platform/external-links/external-link'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { switchableBranches } from '../branches/switchable-branches'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
 
 type Props = {
@@ -16,6 +17,9 @@ export function MobileSourceControlModals({ state }: Props) {
     showBranchPicker,
     setShowBranchPicker,
     localBranches,
+    localBranchesError,
+    status,
+    loadLocalBranches,
     createdPrUrl,
     setCreatedPrUrl,
     createdPrWarning,
@@ -23,6 +27,9 @@ export function MobileSourceControlModals({ state }: Props) {
     checkoutBranch,
     runGitAction
   } = state
+  const branchOptions = localBranches
+    ? switchableBranches(localBranches, status?.branch).map((b) => ({ value: b, label: b }))
+    : []
 
   return (
     <>
@@ -56,8 +63,13 @@ export function MobileSourceControlModals({ state }: Props) {
         title={t('sourceControl.modals.switchBranchTitle', 'Switch branch')}
         // Real repos list dozens to hundreds of branches; the check marks the current one.
         searchable
-        options={(localBranches?.branches ?? []).map((b) => ({ value: b, label: b }))}
+        // No branch name can hold a space, so typed words stand for the dashed name.
+        toSearchQuery={(typed) => typed.trim().replace(/ +/g, '-')}
+        options={branchOptions}
         selected={localBranches?.current ?? ''}
+        loading={localBranches === null && localBranchesError === null}
+        error={localBranchesError}
+        onRetry={loadLocalBranches}
         onSelect={(branch) => {
           if (branch !== localBranches?.current) {
             void checkoutBranch(branch)

@@ -1,3 +1,4 @@
+import { readMovedPtysFrom } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import { setAgentFullAccessPolicy } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
 import {
   isOrcaCloudTeamFeatureBlocked,
@@ -11,7 +12,7 @@ import { withBrowserInitializationPresentations } from './slices/browser/hosts/b
 import { registerTerminalNoticeShutdownReader } from '@/components/terminal-pane/pty-transport/delivery/pty-notice-exit'
 import { registerStoreReaders } from './register-store-readers'
 import type { StateCreator } from 'zustand'
-import { createChunkedStore } from './create-chunked-store'
+import { createChunkedStore, type ChunkedStoreApi } from './create-chunked-store'
 import type { AppState } from './types'
 import { createRepoSlice } from './repos/create-repo-slice'
 import { createSparsePresetsSlice } from './slices/worktrees/create/sparse-presets'
@@ -110,8 +111,10 @@ export const useAppStore = createChunkedStore<AppState>()(
             }
             // Why: the inner api is only reachable here, before create() copies subscribe onto the hook.
             installStoreListenerCensus(a[2])
-            installTaskOpenActLeaveSpend(a[2])
-            installPageNavigationClosesAgentDrawer(a[2])
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createChunkedStore supplies subscribeKeys; StateCreator types only the Zustand api.
+            const keyedApi = a[2] as ChunkedStoreApi<AppState>
+            installTaskOpenActLeaveSpend(keyedApi)
+            installPageNavigationClosesAgentDrawer(keyedApi)
             return {
               ...createRepoSlice(...a),
               ...createSparsePresetsSlice(...a),
@@ -221,3 +224,5 @@ if ((import.meta.env.DEV || e2eConfig.exposeStore) && typeof window !== 'undefin
     }
   }
 }
+
+readMovedPtysFrom(() => [useAppStore.getState()])

@@ -1,14 +1,17 @@
 import { BrowserWindow, type WebContents } from 'electron'
 import type { UIZoomDirection } from '../../shared/app-lifecycle/windows/ui-zoom-level'
 import type { WorkspaceIdentity } from '../../shared/window-ownership/window-claims'
+import { isHiddenHelperContents } from '../browser/hidden-helper-window'
 import {
+  setAllWindowBroadcaster,
   setFullWindowBroadcaster,
   setFullWindowLiveChecker,
   setFullWindowVisibilityChecker,
+  setShownVisibleWindowChecker,
   type BroadcastableWindow
 } from '../host/full-window-broadcast-port'
 import { isWindowlessLaunch } from './activation/foreground-activation-policy'
-import { isMainWindowVisible } from './visibility/main-window-visibility'
+import { hasMainWindowBeenShown, isMainWindowVisible } from './visibility/main-window-visibility'
 import {
   hasNonMainWorkspaceOwners,
   ownerOfWorkspace,
@@ -169,3 +172,28 @@ setFullWindowVisibilityChecker(() => {
     return true
   }
 })
+setAllWindowBroadcaster((channel, ...args) => {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (window.isDestroyed()) {
+      continue
+    }
+    try {
+      window.webContents.send(channel, ...args)
+    } catch {
+      // A renderer can disappear between isDestroyed() and send().
+    }
+  }
+})
+// Only a window the user can see: a hidden helper, or an app window never shown (a background
+// launch), is not one, even where Windows reports it visible.
+setShownVisibleWindowChecker(
+  () =>
+    hasMainWindowBeenShown() &&
+    BrowserWindow.getAllWindows().some(
+      (window) =>
+        !window.isDestroyed() &&
+        !isHiddenHelperContents(window.webContents) &&
+        window.isVisible() &&
+        !window.isMinimized()
+    )
+)

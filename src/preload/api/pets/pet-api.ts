@@ -1,6 +1,6 @@
-import type { CustomPet } from '../../../shared/pets/pet-types'
-import type { PetWindowAction, PetWindowPresentation } from '../../../shared/pets/pet-window-types'
-import type { PetImportFailure } from '../../../shared/pets/pet-import-failure-copy'
+import type { CustomPet } from '#shared/pets/pet-types'
+import type { PetWindowAction, PetWindowPresentation } from '#shared/pets/pet-window-types'
+import type { PetImportFailure } from '#shared/pets/pet-import-failure-copy'
 
 export type PetApi = {
   import: () => Promise<CustomPet | PetImportFailure | null>

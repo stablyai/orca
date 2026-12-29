@@ -9,7 +9,11 @@ import {
   lookAroundOffNoteBody,
   tidyUpOffNoteBody,
   type LookAroundOffNote
-} from '../../../../../../shared/bots/bot-look-around-off-note'
+} from '../../../../../../shared/bots/look-around/bot-look-around-off-note'
+import { CODEX_AUTO_REVIEW_COMPLETED_FRAME } from '#shared/agent-session/requests/approvals/codex-auto-review-denial'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { NativeChatHostSetupContext } from '../../host-access/native-chat-host-setup'
 import { AGENT_SESSION_HOST_STATUS_COPY } from '../../../../../../shared/agent-session/view/agent-session-host-status-rows'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../../../shared/agent-session/journal/agent-session-turn-notice'
@@ -22,6 +26,10 @@ import {
   AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND,
   agentPermissionNextMessageText
 } from '../../../../../../shared/native-chat/transcript/notices/agent-permission-next-message-notice'
+import {
+  BOT_OFFLINE_SKILLS_FRAME_KIND,
+  botOfflineSkillsText
+} from '#shared/native-chat/transcript/notices/bot-offline-skills-notice'
 import {
   CODEX_MODEL_REROUTE_FRAME_KIND,
   codexModelRerouteText
@@ -76,19 +84,26 @@ export const codexFailures = defineFixture({
   )
 })
 
-function guardianReview(text: string): NativeChatTextBlock {
-  const head = JSON.stringify({ message: text })
+function agentNotice(
+  provider: 'claude' | 'codex',
+  kind: string,
+  text: string,
+  payload: unknown = { message: text }
+): NativeChatTextBlock {
+  const head = JSON.stringify(payload)
   return {
     type: 'text',
     text,
     tone: 'warning',
     providerFrame: {
-      provider: 'codex',
-      kind: 'notification:guardianWarning',
+      provider,
+      kind,
       payload: { head, byteLength: head.length, digest: 'synthetic', truncated: false }
     }
   }
 }
+
+const guardianReview = (text: string) => agentNotice('codex', 'notification:guardianWarning', text)
 
 const reviews = [
   guardianReview(
@@ -108,6 +123,94 @@ function GuardianReviewNotices() {
     </div>
   )
 }
+
+// Each notice sits in a chat that has since switched to the other agent.
+export const reviewsAfterAgentSwitch = defineFixture({
+  width: 720,
+  render: () => (
+    <div className="native-chat-appearance space-y-2 p-4">
+      <NativeChatNoticeRow
+        agentName="Codex"
+        block={agentNotice('claude', 'message:system:permission_denied', 'Denied: Bash')}
+      />
+      {[
+        ...reviews,
+        agentNotice('codex', 'notification:configWarning', 'Unknown setting in config.toml'),
+        agentNotice('codex', 'notification:deprecationNotice', 'This option is deprecated'),
+        agentNotice('codex', CODEX_AUTO_REVIEW_COMPLETED_FRAME, 'Automatic review denied', {
+          threadId: 'thread-1',
+          review: { status: 'denied', rationale: 'Writes outside the workspace.' },
+          action: { type: 'networkAccess', target: 'example.com' }
+        })
+      ].map((block) => (
+        <NativeChatNoticeRow key={block.text} agentName="Claude" block={block} />
+      ))}
+    </div>
+  )
+})
+
+const DENIED_THREAD = 'codex-thread-1'
+const DENIAL_CHAT = 'denial-chat'
+const DENIAL_OWNER = {
+  target: { kind: 'local' as const },
+  sessionId: DENIAL_CHAT,
+  worktreeId: 'demo'
+}
+
+function stubCurrentConversation(agent: string, id: string): void {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the row reads only these fields.
+  const summary = {
+    sessionId: DENIAL_CHAT,
+    agent,
+    providerSession: { key: 'session_id', id }
+  } as AgentSessionStatusSummary
+  Object.assign(getStructuredAgentSessionStatusFeed({ kind: 'local' }), {
+    activate: () => () => {},
+    getSnapshot: () => new Map([[DENIAL_CHAT, summary]]),
+    subscribeSession: () => () => {}
+  })
+}
+
+function DenialInCurrentChat() {
+  return (
+    <NativeChatVisualOwnerContext.Provider value={DENIAL_OWNER}>
+      <div className="native-chat-appearance p-4">
+        <NativeChatNoticeRow
+          messageId="denial"
+          block={agentNotice(
+            'codex',
+            CODEX_AUTO_REVIEW_COMPLETED_FRAME,
+            'Automatic review denied',
+            {
+              threadId: DENIED_THREAD,
+              reviewId: 'review-1',
+              review: { status: 'denied', rationale: 'Sends data to an outside site.' },
+              action: { type: 'networkAccess', target: 'example.com' }
+            }
+          )}
+        />
+      </div>
+    </NativeChatVisualOwnerContext.Provider>
+  )
+}
+
+export const denialInItsConversation = defineFixture({
+  width: 720,
+  setup: () => stubCurrentConversation('codex', DENIED_THREAD),
+  render: () => <DenialInCurrentChat />
+})
+
+export const denialAfterSwitchToClaude = defineFixture({
+  width: 720,
+  setup: () => stubCurrentConversation('claude', 'claude-session-1'),
+  render: () => <DenialInCurrentChat />
+})
+
+export const denialBackOnCodexInNewThread = defineFixture({
+  width: 720,
+  setup: () => stubCurrentConversation('codex', 'codex-thread-2'),
+  render: () => <DenialInCurrentChat />
+})
 
 export const guardianReviewsCollapsed = defineFixture({
   width: 720,
@@ -194,6 +297,33 @@ function AccountSwitchNote({ notice }: { notice: AgentAccountSwitchNotice }): Re
     </div>
   )
 }
+
+// A bot's chat that started without the skills of its offline WSL projects.
+export const offlineSkills = defineFixture({
+  width: 600,
+  render: () => {
+    const notice = { bot: 'Scout', inWsl: ['api', 'web'], onDrive: ['tools'] }
+    const head = JSON.stringify(notice)
+    return (
+      <div className="bg-chat-pane p-4">
+        <NativeChatNoticeRow
+          block={{
+            type: 'text',
+            text: botOfflineSkillsText(notice),
+            tone: 'notice',
+            presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+            providerFrame: {
+              provider: 'orca',
+              kind: BOT_OFFLINE_SKILLS_FRAME_KIND,
+              payload: { head, byteLength: head.length, digest: 'synthetic', truncated: false }
+            }
+          }}
+          agentName="Claude"
+        />
+      </div>
+    )
+  }
+})
 
 // A chat still running a turn when the account was switched.
 export const accountSwitch = defineFixture({

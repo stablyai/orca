@@ -21,6 +21,7 @@ import {
   createTelegramTurnUi,
   finishAdmittedTelegramTurns,
   finishTelegramTurns,
+  renewEndedTelegramStop,
   settleTelegramTurnEnd,
   sweepTelegramOrphanStatuses,
   telegramDeliveryId,
@@ -33,6 +34,7 @@ import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { sendTelegramFiles } from './telegram-outbound-files'
 import { TelegramTopicTitles } from './telegram-topic-titles'
 import { telegramStatusText } from './telegram-turn-status'
+import { answerTelegramByTyping } from './telegram-typed-answer'
 
 export class TelegramBridge {
   readonly topicTitles: TelegramTopicTitles
@@ -99,26 +101,38 @@ export class TelegramBridge {
     }
   }
 
+  answeredByTyping = (routed: TelegramRoutedMessage): Promise<boolean> =>
+    answerTelegramByTyping({
+      routed,
+      client: this.deps.getClient(routed.botRef.telegramBotId),
+      seam: this.deps.seam(),
+      host: this.deps.host(),
+      cards: this.prompts
+    })
+
   async dispatchInbound(routed: TelegramRoutedMessage, signal?: AbortSignal): Promise<void> {
     const seam = this.deps.seam()
     const client = this.deps.getClient(routed.botRef.telegramBotId)
     if (!seam || !client) {
       return
     }
-    const { chatId, telegramBotId } = routed.target
-    const noticeKey = `n:${chatId}:${routed.message.message_id}`
+    const { telegramBotId } = routed.target
+    // Saving the bot again replaces its client, not its installation: the message still counts.
+    const connection = () =>
+      this.deps.getClient(telegramBotId) && (this.deps.getInstallationId?.(telegramBotId) ?? '')
+    const startedOn = connection()
+    const isStale = () => signal?.aborted || connection() !== startedOn
+    const noticeKey = `n:${routed.target.chatId}:${routed.message.message_id}`
     const { text, images } = await prepareInboundTelegramText(
       client,
       routed.message,
       routed.target,
       [routed.text],
-      () =>
-        !signal?.aborted && this.deps.getClient(telegramBotId) === client
-          ? this.deps.stateStore.claimMessage(telegramBotId, noticeKey, this.now())
-          : Promise.resolve(false),
+      async () =>
+        !isStale() && this.deps.stateStore.claimMessage(telegramBotId, noticeKey, this.now()),
       { agent: routed.bot.agent, ensureChat: () => this.deps.host().chat?.ensure(), signal }
     )
-    if (signal?.aborted || !text || this.deps.getClient(telegramBotId) !== client) {
+    if (!text || isStale()) {
       return
     }
     this.startWatching()
@@ -279,6 +293,9 @@ export class TelegramBridge {
     }
     if (event.kind === 'turn-started') {
       this.turnUi.bindTurnId(externalId, event.at, event.deliveryId)
+    } else if (event.kind === 'turn-ended') {
+      // Before any wait, as the next turn may begin during one.
+      renewEndedTelegramStop(this.turnUi, event)
     }
     if (
       client &&

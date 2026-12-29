@@ -95,13 +95,13 @@ export class ConversationTurnActivity {
     }
     this.readPlan(paneKey, turnId, linked.link.sessionId, row)
     const command = this.deps.turnCommand?.(linked.link.sessionId)
-    const text = connectorTurnActivityLine(row.toolName, row.toolInput, command)
+    const { text, own } = connectorTurnActivityLine(row.toolName, row.toolInput, command) ?? {}
     // By name too: a call's input can arrive after its name, and must not read as a new step.
     const isCommand = command !== undefined || isCommandToolName(row.toolName ?? '')
     const last = this.told.get(paneKey)
     const sameTurn = last?.turnId === turnId
     const steps = sameTurn ? last.steps : undefined
-    const said = JSON.stringify([text, isCommand, steps])
+    const said = JSON.stringify([text, isCommand, own, steps])
     if (sameTurn ? last.said === said : text === undefined) {
       return
     }
@@ -128,6 +128,7 @@ export class ConversationTurnActivity {
       turnId,
       ...(text === undefined ? {} : { text }),
       ...(isCommand ? { command: true } : {}),
+      ...(own ? { own } : {}),
       ...(steps ? { steps } : {})
     })
   }

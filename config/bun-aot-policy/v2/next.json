@@ -1,10 +1,10 @@
 {
-  "revision": 7,
+  "revision": 9,
   "rolloutPercent": 0,
   "platforms": {
     "darwin": 100,
     "darwin-pre-14.6": 100,
     "linux": 100,
-    "win32": 25
+    "win32": 100
   }
 }

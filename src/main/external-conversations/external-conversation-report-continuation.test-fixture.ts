@@ -1,20 +1,20 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import {
   cutJournalConnectorReplies,
@@ -28,8 +28,8 @@ import {
   readJournalConnectorReplies,
   readOwedJournalConnectorReplies
 } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
-import { readJournalDomainDispatchItem } from '../native-chat/agent-session-journal/journal-domain-dispatch-placement'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
+import { readJournalDomainDispatchItem } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch-placement'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
 import type { ConnectorReplyCutJournal } from '../connector-cloud/connector-reply-outbox'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
@@ -232,14 +232,14 @@ export function openReportContinuationStore() {
   }): AgentJournalMessageItem {
     const workerHandle = options?.workerHandle ?? 'worker_00000001'
     const turnSource = options?.turnSource === undefined ? 'connector' : options.turnSource
-    const run = orchDb.createRun({
+    const run = orchDb.runs.createRun({
       objective: 'Finish example task',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: SESSION_ID
     })
-    const task = orchDb.createTask({ runId: run.id, spec: 'Implement example change' })
-    const dispatch = orchDb.createDispatchContext({
+    const task = orchDb.tasks.createTask({ runId: run.id, spec: 'Implement example change' })
+    const dispatch = orchDb.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: workerHandle,
       creator: {
@@ -250,7 +250,7 @@ export function openReportContinuationStore() {
       },
       maxDepth: Number.MAX_SAFE_INTEGER
     })
-    const message = orchDb.insertMessage({
+    const message = orchDb.messages.insertMessage({
       runId: run.id,
       from: workerHandle,
       to: `run:${run.id}`,

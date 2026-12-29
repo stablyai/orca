@@ -1,6 +1,6 @@
 import { filesystemPathToFileUri } from '../../../../../../shared/file-links/file-uri-path'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 // Chromium's DownloadURL lets external apps receive the file while Orca targets keep reading the internal MIME types.
 const DOWNLOAD_URL_MIME = 'DownloadURL'

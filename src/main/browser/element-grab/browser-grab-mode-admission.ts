@@ -1,4 +1,4 @@
-import type { BrowserSetGrabModeResult } from '../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserSetGrabModeResult } from '#shared/browser/element-grab/browser-grab-types'
 import type { GrabDocumentScope } from './grab-document-scope'
 
 type GrabModeRequest = {

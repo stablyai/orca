@@ -1,4 +1,4 @@
-// Desktop deployment template ships JS/addons for every target, with no Node runtime (D2); SSH/managed deployments materialize its slots.
+// Desktop deployment template ships JS/addons for every target, with no Node runtime; SSH/managed deployments materialize its slots.
 // Reseal SignPath-modified binaries: node config/scripts/orcad-distribution/template/packaged-orcad-template.cjs --reseal-signed <appDir> <signedListFile>.
 const { createHash } = require('node:crypto')
 const {
@@ -14,6 +14,8 @@ const {
 const { basename, join, relative, resolve, sep } = require('node:path')
 const {
   ORCAD_CLI_PACKAGE_FILENAME,
+  ORCAD_PROCESS_QUERY_FILENAME,
+  ORCAD_PROCESS_QUERY_SHA256_FILENAME,
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
   ORCAD_TEMPLATE_TARGETS_DIR
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
@@ -145,6 +147,20 @@ function resealOrcadTemplateManifest(templateDir, signedPaths) {
         )
         writeFileSync(buildHashPath, `${newDigest.slice(0, 16)}\n`)
         target.files['.build-hash'] = sha256(buildHashPath)
+      }
+      // The server checks the helper against this file, so it must name the signed bytes.
+      if (
+        filename === ORCAD_PROCESS_QUERY_FILENAME &&
+        Object.hasOwn(target.files, ORCAD_PROCESS_QUERY_SHA256_FILENAME)
+      ) {
+        const checksumPath = join(
+          templateDir,
+          ORCAD_TEMPLATE_TARGETS_DIR,
+          segments[1],
+          ...ORCAD_PROCESS_QUERY_SHA256_FILENAME.split('/')
+        )
+        writeFileAtomic(checksumPath, `${newDigest}\n`)
+        target.files[ORCAD_PROCESS_QUERY_SHA256_FILENAME] = sha256(checksumPath)
       }
     } else if (target && target.browserName === filename) {
       target.browserSha256 = digest()

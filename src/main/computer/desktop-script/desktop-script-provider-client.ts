@@ -8,8 +8,8 @@ import type {
   ComputerListWindowsResult,
   ComputerProviderCapabilities,
   ComputerSnapshotResult
-} from '../../../shared/computer/computer-use-runtime-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/computer/computer-use-runtime-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   actionCapabilityKey,
   bridgeTool,
@@ -155,6 +155,7 @@ export class DesktopScriptProviderClient {
     const response = await this.callBridge({
       tool: bridgeTool(method),
       app,
+      shownPid: current?.app.pid,
       element,
       fromElement,
       toElement,

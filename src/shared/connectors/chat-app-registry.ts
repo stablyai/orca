@@ -16,7 +16,14 @@ import {
 
 export { CORE_CHAT_VERBS, type CoreChatVerb } from './connector-action-metadata'
 
-export const CHAT_APP_SOURCES = ['slack', 'discord', 'lark', 'telegram', 'imessage'] as const
+export const CHAT_APP_SOURCES = [
+  'slack',
+  'discord',
+  'lark',
+  'telegram',
+  'imessage',
+  'teams'
+] as const
 export type ChatAppSource = (typeof CHAT_APP_SOURCES)[number]
 
 export type ChatAppDescriptor = {
@@ -28,6 +35,9 @@ export type ChatAppDescriptor = {
   readonly verbs?: readonly CoreChatVerb[]
   /** True when the app is strictly paired-owner-only via `orca bot post --to owner`. */
   readonly ownerOnly?: true
+  /** True while the cloud switches the app on per account: its command stays out of help and lists, and
+   *  only an assistant that is in the app is told of it. */
+  readonly byAccount?: true
 }
 
 export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
@@ -37,7 +47,12 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     command: 'slack',
     verbs: ['find', 'check', 'read', 'post', 'react', 'edit', 'delete']
   },
-  discord: { source: 'discord', label: CONNECTOR_SOURCE_NAMES.discord, command: null },
+  discord: {
+    source: 'discord',
+    label: CONNECTOR_SOURCE_NAMES.discord,
+    command: 'discord',
+    verbs: ['read']
+  },
   lark: {
     source: 'lark',
     label: CONNECTOR_SOURCE_NAMES.lark,
@@ -55,6 +70,13 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     label: CONNECTOR_SOURCE_NAMES.imessage,
     command: null,
     ownerOnly: true
+  },
+  teams: {
+    source: 'teams',
+    label: CONNECTOR_SOURCE_NAMES.teams,
+    command: 'teams',
+    verbs: ['post'],
+    byAccount: true
   }
 }
 
@@ -71,9 +93,11 @@ export function isLocalChatAppSource(value: string): value is LocalChatAppSource
   return LOCAL_CHAT_APP_SET.has(value)
 }
 
-/** Chat apps that currently expose a top-level `orca <command>` CLI. */
+/** Chat apps whose top-level `orca <command>` CLI everybody has. */
 export function availableChatAppCommands(): ChatAppDescriptor[] {
-  return CHAT_APP_SOURCES.map((source) => CHAT_APPS[source]).filter((app) => app.command !== null)
+  return CHAT_APP_SOURCES.map((source) => CHAT_APPS[source]).filter(
+    (app) => app.command !== null && !app.byAccount
+  )
 }
 
 const URL_SOURCE_PATTERNS: readonly (readonly [RegExp, ConnectorSource])[] = [
@@ -81,9 +105,13 @@ const URL_SOURCE_PATTERNS: readonly (readonly [RegExp, ConnectorSource])[] = [
   [/^https?:\/\/(?:www\.|ptb\.|canary\.)?discord(?:app)?\.com\/channels\//i, 'discord'],
   [/^https?:\/\/(?:[\w-]+\.)*(?:feishu\.cn|larksuite\.com|larkoffice\.com)\//i, 'lark'],
   [/^https?:\/\/t\.me\//i, 'telegram'],
-  [/^https?:\/\/github\.com\//i, 'github'],
-  [/^https?:\/\/linear\.app\//i, 'linear']
+  // Channels alone: Teams also has links to meetings and files.
+  [/^https?:\/\/teams\.(?:microsoft\.com|cloud\.microsoft)\/l\/channel\//i, 'teams'],
+  [/^https?:\/\/(?:www\.)?github\.com\//i, 'github'],
+  [/^https?:\/\/(?:www\.)?linear\.app\//i, 'linear']
 ]
+// "teams:" also starts ordinary titles, so only a ref naming a company counts as Teams.
+const TEAMS_REF = /^teams:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?::|$)/
 const GITHUB_ISSUE_SHORTHAND = /^[\w.-]+\/[\w.-]+#\d+$/
 
 /** Identifies a connector source only from an explicit `<source>:` prefix or URL (never bare names). */
@@ -96,7 +124,7 @@ export function explicitRefSourceOf(input: string): ConnectorSource | null {
   if (colon > 0) {
     const prefix = trimmed.slice(0, colon)
     const matched = CONNECTOR_SOURCES.find((source) => source === prefix)
-    if (matched) {
+    if (matched && (matched !== 'teams' || TEAMS_REF.test(trimmed))) {
       return matched
     }
   }
@@ -160,13 +188,14 @@ export function wrongSourceRefusal(
   const detectedLabel = CONNECTOR_SOURCE_NAMES[detected]
   const article = /^[aeiou]/i.test(detectedLabel) ? 'an' : 'a'
   const detectedApp = isChatAppSource(detected) ? CHAT_APPS[detected] : null
-  const nextStep = detectedApp?.command
-    ? detectedApp.verbs?.includes('read')
-      ? ` Use \`orca ${detectedApp.command} read <ref>\` to verify the destination.`
-      : ` Use \`orca ${detectedApp.command} find\` to verify the destination.`
-    : detectedApp?.ownerOnly
-      ? ' Use `orca bot post --to owner` for a paired owner DM.'
-      : ' Run `orca bot connectors` to see available commands.'
+  const nextStep =
+    detectedApp?.command && !detectedApp.byAccount
+      ? detectedApp.verbs?.includes('read')
+        ? ` Use \`orca ${detectedApp.command} read <ref>\` to verify the destination.`
+        : ` Use \`orca ${detectedApp.command} find\` to verify the destination.`
+      : detectedApp?.ownerOnly
+        ? ' Use `orca bot post --to owner` for a paired owner DM.'
+        : ' Run `orca bot connectors` to see available commands.'
   return {
     code: 'wrong_source',
     message: `That is ${article} ${detectedLabel} ref. ${expectedCommand} works only in ${expectedLabel}. Nothing sent.${nextStep}`
@@ -174,13 +203,22 @@ export function wrongSourceRefusal(
 }
 
 export type BotChatAppLinks = Partial<
-  Pick<Bot, 'id' | 'slack' | 'slackApps' | 'discordServers' | 'larkApps' | 'telegramBots'>
+  Pick<
+    Bot,
+    'id' | 'slack' | 'slackApps' | 'discordServers' | 'larkApps' | 'telegramBots' | 'teamsCompanies'
+  >
 >
+
+/** Whether people can ask the bot in Teams, as last saved here. */
+export const botIsInTeams = (bot: Partial<Pick<Bot, 'teamsCompanies'>>): boolean =>
+  (bot.teamsCompanies ?? []).some(({ state }) => state === 'installed' || state === 'published')
 
 /** Connected chat apps for one bot from synchronous trusted host metadata (zero network calls). */
 export function botConnectedChatApps(
   bot: BotChatAppLinks,
-  options?: { imessageBotId?: string | null }
+  /** What the host knows beside the record. A company stays saved when Teams is switched off again, so
+   *  it counts only while the cloud lists Teams. */
+  options?: { imessageBotId?: string | null; cloudHasTeams?: boolean }
 ): ChatAppSource[] {
   const connected: ChatAppSource[] = []
   if (botSlackApps({ slack: bot.slack ?? null, slackApps: bot.slackApps }).length > 0) {
@@ -194,6 +232,9 @@ export function botConnectedChatApps(
   }
   if (botTelegramBots({ telegramBots: bot.telegramBots }).length > 0) {
     connected.push('telegram')
+  }
+  if (options?.cloudHasTeams && botIsInTeams(bot)) {
+    connected.push('teams')
   }
   if (options?.imessageBotId && bot.id && options.imessageBotId === bot.id) {
     connected.push('imessage')
