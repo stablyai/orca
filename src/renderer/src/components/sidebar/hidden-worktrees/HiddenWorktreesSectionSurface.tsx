@@ -14,6 +14,10 @@ import type { Worktree } from '#shared/worktree/types'
 import { selectHiddenWorktrees } from './hidden-worktree-rows'
 import { setWorktreesHidden } from './set-worktree-hidden'
 
+function revealFirstWorktree(list: HTMLUListElement | null): void {
+  list?.firstElementChild?.scrollIntoView({ block: 'nearest' })
+}
+
 const HiddenWorktreesSectionSurface = React.memo(function HiddenWorktreesSectionSurface() {
   const t = useTranslate()
   // Own language subscription: this memo boundary would otherwise keep the boot language.
@@ -40,32 +44,34 @@ const HiddenWorktreesSectionSurface = React.memo(function HiddenWorktreesSection
   }
 
   return (
-    <section
-      data-testid="hidden-worktrees"
-      className="max-h-[40%] shrink-0 overflow-y-auto border-t border-worktree-sidebar-border px-2 py-1 scrollbar-sleek"
-    >
-      <button
+    <section data-testid="hidden-worktrees" className="my-0.5 mr-1 shrink-0">
+      <Button
+        variant="ghost-muted-inset"
+        size="xs"
         type="button"
         aria-expanded={expanded}
-        aria-controls={listId}
+        aria-controls={expanded ? listId : undefined}
         onClick={() => setExpanded((value) => !value)}
-        className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-[11px] leading-none text-muted-foreground transition-colors hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
+        className="flex h-7 w-full min-w-0 justify-start"
       >
-        <span className="min-w-0 truncate">
-          {t('sidebar.hiddenWorktrees.sectionTitle', 'Hidden workspaces ({{count}})', {
+        <span className="min-w-0 truncate text-2xs font-normal leading-none">
+          {t('sidebar.hiddenWorktrees.sectionTitle', 'Hiding {{count}} workspaces', {
+            defaultValue_one: 'Hiding {{count}} workspace',
             count: hiddenWorktrees.length
           })}
         </span>
         <ChevronRight
           className={cn(
-            'size-3 shrink-0 transition-transform motion-reduce:transition-none',
+            'ml-2 mr-1.5 size-3 shrink-0 transition-transform motion-reduce:transition-none',
             expanded && 'rotate-90'
           )}
           aria-hidden="true"
         />
-      </button>
-      <Collapse open={expanded} keepMounted id={listId}>
+      </Button>
+      <Collapse open={expanded}>
         <ul
+          id={listId}
+          ref={revealFirstWorktree}
           className="flex flex-col pb-1"
           aria-label={t('sidebar.hiddenWorktrees.listLabel', 'Hidden workspaces')}
         >

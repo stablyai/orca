@@ -100,7 +100,7 @@ export async function setWorktreesHidden(
     toast.success(translate('sidebar.hiddenWorktrees.hidden', '{{name}} hidden', { name }), {
       description: translate(
         'sidebar.hiddenWorktrees.hiddenDescription',
-        'Its terminals and agents keep running. Show it again from Hidden workspaces below the list.'
+        'Its terminals and agents keep running. Show it again at the bottom of the project list.'
       ),
       action: {
         label: translate('sidebar.hiddenWorktrees.undo', 'Undo'),
