@@ -17,15 +17,16 @@ vi.mock('node:fs/promises', async (original) => ({
 
 afterEach(() => vi.useRealTimers())
 
-// A returning drive or project stayed away for a minute after one look that was slow by accident.
-it('looks less often only after two slow looks in a row', async () => {
+// A returning drive or project stayed away for up to a minute after looks slowed by a busy computer.
+it('looks less often only after two looks in a row that took 10 seconds', async () => {
   vi.useFakeTimers({ now: 0 })
-  looks.took = [3_000, 0, 3_000, 3_000]
+  looks.took = [3_000, 3_000, 12_000, 12_000]
   const stop = watchForPathAvailability('/mnt/gone', () => {})
-  await vi.advanceTimersByTimeAsync(50_000)
+  await vi.advanceTimersByTimeAsync(90_000)
   stop()
   const pauses = looks.startedAt.slice(1).map((at, i) => at - looks.startedAt[i])
   expect(pauses[0]).toBeLessThanOrEqual(4_500)
-  expect(pauses[2]).toBeLessThanOrEqual(4_500)
-  expect(pauses[3]).toBeGreaterThanOrEqual(30_000)
+  expect(pauses[2]).toBeLessThanOrEqual(16_000)
+  expect(pauses[1]).toBeLessThanOrEqual(7_000)
+  expect(pauses[3]).toBeGreaterThanOrEqual(60_000)
 })

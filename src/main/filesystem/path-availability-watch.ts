@@ -24,10 +24,9 @@ type PendingPath = {
 const PROBE_INTERVAL_MS = 1_000
 // Shorter than the interval, so a check a few ms after its round is not left out of the next one.
 const MIN_PATH_DELAY_MS = PROBE_INTERVAL_MS / 2
-// A dead network path can hold its stat for many seconds, so it is asked less often.
-// One slow look can also mean that this process or its file threads were busy.
-const SLOW_PROBE_BACKOFF = 10
-const MAX_PATH_DELAY_MS = 60_000
+// Two looks this slow in a row mean a dead network path; shorter ones can come from a busy computer.
+const DEAD_LOOK_MS = 10_000
+const DEAD_PATH_DELAY_MS = 60_000
 // Outstanding stats cannot be canceled.
 const MAX_OUTSTANDING_PROBES = 16
 const MAX_QUEUE_VISITS = 32
@@ -53,9 +52,11 @@ async function probe(entry: PendingPath): Promise<void> {
         const found = await stat(entry.path).catch(() => null)
         const endedAt = Date.now()
         const took = endedAt - startedAt
-        const slowMs = Math.min(took, entry.lastTook) * SLOW_PROBE_BACKOFF
+        const bothTook = Math.min(took, entry.lastTook)
         entry.lastTook = took
-        entry.nextProbe = endedAt + Math.min(MAX_PATH_DELAY_MS, Math.max(MIN_PATH_DELAY_MS, slowMs))
+        entry.nextProbe =
+          endedAt +
+          (bothTook >= DEAD_LOOK_MS ? DEAD_PATH_DELAY_MS : Math.max(MIN_PATH_DELAY_MS, bothTook))
         return found
       },
       {
