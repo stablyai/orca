@@ -11,6 +11,7 @@ import {
   readStoredWebRuntimeEnvironment,
   saveStoredWebRuntimeEnvironment
 } from './web-runtime-environment'
+import { cleanPastedPairingCode } from '#shared/remote-runtime/pairing/pasted-pairing-code'
 import { parseWebPairingInput } from './web-pairing'
 import { WebRuntimeClient } from '../runtime/client/web-runtime-client'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -193,7 +194,7 @@ export default function WebConnect({
           <Input
             id="web-runtime-pairing-code"
             value={pairingCode}
-            onChange={(event) => setPairingCode(event.target.value)}
+            onChange={(event) => setPairingCode(cleanPastedPairingCode(event.target.value))}
             placeholder={t('auto.web.WebConnect.27393856e4', 'orca://pair?code=...')}
             autoComplete="off"
             spellCheck={false}
