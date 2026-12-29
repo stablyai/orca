@@ -151,7 +151,13 @@ describe('iMessage outbound workspace files', () => {
       },
       send: (replyId: string, files: { path: string; name: string }[], text?: string) =>
         sendLocalFiles({
-          runtime: { imessageHost: { bridge, repliesFilled: () => void bridge.drain() } },
+          runtime: {
+            parts: {
+              bots: {
+                imessageHost: { bridge, repliesFilled: () => void bridge.drain() }
+              }
+            }
+          },
           journal: seamCtrl.journal,
           paneKey: 'pane:im_test',
           replyId,

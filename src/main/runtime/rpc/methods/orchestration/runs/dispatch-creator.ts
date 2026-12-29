@@ -41,7 +41,7 @@ export function resolveDispatchCreator(
   })
   // A chat's workers report where the turn that started them came from.
   const chatSession = sessionCallerOf(callerSession)
-  const seam = runtime.getExternalConversationSeam()
+  const seam = runtime.parts.bots.getExternalConversationSeam()
   const chats = runtimeChatHost(runtime)
   const fromConversation = Boolean(
     chatSession && seam?.conversationTurn(chats, chatSession.sessionId)
