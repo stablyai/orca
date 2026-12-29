@@ -15,6 +15,8 @@ import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import type { SessionSenderResolver } from './session-write-trace'
 
 const LATE_SAVE_MS = 60_000
+// A save can also carry a visit main never saw; by now that window has applied the removal itself.
+const UNSEEN_VISIT_MS = 5_000
 type RecentRemoval = {
   removal: BrowserHistoryRemoval
   windowKey: string
@@ -103,11 +105,12 @@ export function registerBrowserHistoryEdits(
       if (others.length === 0) {
         return patch
       }
-      // Only pages that a removal took out can be stale; an import of other old pages is new.
+      // After that, only pages a removal took out can be stale; an import of other old pages is new.
       const isRemoved = (row: BrowserHistoryRow): boolean =>
         others.some(
-          ({ removal, droppedPages }) =>
-            removalCovers(removal, row) && droppedPages.has(pageKey(row))
+          ({ removal, droppedPages, receivedAt }) =>
+            removalCovers(removal, row) &&
+            (droppedPages.has(pageKey(row)) || Date.now() - receivedAt < UNSEEN_VISIT_MS)
         )
       // A saved row that a removal covers came back through the Undo of another removal.
       const { browserUrlHistory, workspaceDocHistory } = savedHistory()

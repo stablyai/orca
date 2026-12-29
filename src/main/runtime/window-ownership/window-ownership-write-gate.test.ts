@@ -198,6 +198,7 @@ describe('multi-window ownership write gates and writer attribution', () => {
   })
 
   afterEach(async () => {
+    vi.useRealTimers()
     setActiveSink(null)
     resetAppWindowRegistryForTests()
     await closeTestStores()
@@ -531,6 +532,7 @@ describe('multi-window ownership write gates and writer attribution', () => {
     expect(staleLocalPatch.patch).toEqual({})
   })
   it('keeps browser history that one window cleared away when another window saves late', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
     const visit = (name: string, lastVisitedAt: number) => {
       const url = `https://docs.test/${name}`
       return { url, normalizedUrl: url, title: name, lastVisitedAt, visitCount: 1 }
@@ -574,6 +576,9 @@ describe('multi-window ownership write gates and writer attribution', () => {
     expect(await savedTitles('session:patch', other, lateSave)).toEqual([])
     const entriesSave = { fields: lateSave, entries: {} }
     expect(await savedTitles('session:patch-entries', other, entriesSave)).toEqual([])
+    const unseen = { browserUrlHistory: [visit('unseen', 15)] }
+    expect(await savedTitles('session:patch', other, unseen)).toEqual([])
+    vi.setSystemTime(Date.now() + 10_000)
     const revisit = {
       browserUrlHistory: [visit('alpha', 60), visit('beta', 10), visit('imported', 5)]
     }
