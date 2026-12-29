@@ -84,6 +84,15 @@ describe('SearchEngine', () => {
       }, /Invalid col: 100 to search in terminal of 80 cols/);
     });
 
+    it('should not wrap to the top when starting past the last row of a full buffer', async () => {
+      // Why: a match ending in the bottom-right cell made Find count the first row again and again.
+      const full = store.add(new Terminal({ cols: 10, rows: 3, scrollback: 0 }));
+      await writeP(full, 'needle\r\nb\r\nc');
+      const engine = new SearchEngine(full, store.add(new SearchLineCache(full)));
+
+      assert.strictEqual(engine.find('needle', full.buffer.active.length, 0), undefined);
+    });
+
     it('should handle search starting from last column', async () => {
       await writeP(terminal, 'Hello World');
 
