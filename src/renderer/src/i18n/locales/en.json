@@ -32018,7 +32018,7 @@
         "sample": "Ship it after that",
         "waitingOn": "Switching to {{name}} needs {{installer}} to approve in Slack.",
         "waiting": "Switching to {{name}} needs approval in Slack.",
-        "replyAs": "Reply in Slack as"
+        "replyAs": "Your replies post as"
       },
       "mentionLine": "Mention <code>@{{name}}</code> in a channel or DM.",
       "reconnect": {

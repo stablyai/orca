@@ -33706,7 +33706,7 @@
         "sample": "그다음에 배포해 주세요",
         "waitingOn": "{{name}}(으)로 바꾸려면 {{installer}}이(가) Slack에서 승인해야 합니다.",
         "waiting": "{{name}}(으)로 바꾸려면 Slack에서 승인해야 합니다.",
-        "replyAs": "Slack 답글 작성자"
+        "replyAs": "내 답글 게시자"
       },
       "mentionLine": "채널이나 DM에서 <code>@{{name}}</code>을(를) 멘션하세요.",
       "reconnect": {

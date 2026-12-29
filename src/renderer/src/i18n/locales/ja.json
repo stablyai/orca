@@ -33745,7 +33745,7 @@
         "sample": "そのあとでリリースしましょう",
         "waitingOn": "{{name}} に切り替えるには、{{installer}} が Slack で承認する必要があります。",
         "waiting": "{{name}} に切り替えるには、Slack での承認が必要です。",
-        "replyAs": "Slack での返信名義"
+        "replyAs": "あなたの返信の投稿者名"
       },
       "mentionLine": "チャンネルまたは DM で <code>@{{name}}</code> にメンションしてください。",
       "reconnect": {

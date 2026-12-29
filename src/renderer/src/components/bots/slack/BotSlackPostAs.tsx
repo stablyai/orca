@@ -1,4 +1,4 @@
-// "Reply in Slack as … <Name> ⌄": who a message typed at the bot's computer
+// "Your replies post as … <Name> ⌄": who a message typed at the bot's computer
 // posts as in its Slack threads. The picker shows each choice as the Slack post it makes. Right after
 // install the pick applies at once; later, a change waits on whoever set the bot's Slack up approving
 // it in Slack, and the row keeps the old choice until then.
@@ -153,7 +153,7 @@ export function BotSlackPostAs({
       <Popover open={open} onOpenChange={setOpen}>
         <div className="flex items-center gap-3">
           <span className="shrink-0 text-[13px] font-medium text-foreground">
-            {t('bots.slack.postAs.replyAs', 'Reply in Slack as')}
+            {t('bots.slack.postAs.replyAs', 'Your replies post as')}
           </span>
           <PickerName name={posters[current].name} />
         </div>

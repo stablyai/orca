@@ -35565,7 +35565,7 @@
         "sample": "On le livre après ça",
         "waitingOn": "Passer à {{name}} nécessite l’approbation de {{installer}} dans Slack.",
         "waiting": "Passer à {{name}} nécessite une approbation dans Slack.",
-        "replyAs": "Répondre dans Slack en tant que"
+        "replyAs": "Vos réponses au nom de"
       },
       "mentionLine": "Mentionnez <code>@{{name}}</code> dans un canal ou un message privé.",
       "reconnect": {

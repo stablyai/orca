@@ -34205,7 +34205,7 @@
         "sample": "Pode publicar depois disso",
         "waitingOn": "Mudar para {{name}} exige que {{installer}} aprove no Slack.",
         "waiting": "Mudar para {{name}} exige aprovação no Slack.",
-        "replyAs": "Responder no Slack como"
+        "replyAs": "Suas respostas saem como"
       },
       "mentionLine": "Mencione <code>@{{name}}</code> em um canal ou DM.",
       "connect": {

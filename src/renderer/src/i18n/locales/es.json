@@ -34332,7 +34332,7 @@
         "sample": "Lánzalo después de eso",
         "waitingOn": "Para cambiar a {{name}}, {{installer}} tiene que aprobarlo en Slack.",
         "waiting": "Para cambiar a {{name}}, hace falta aprobarlo en Slack.",
-        "replyAs": "Responder en Slack como"
+        "replyAs": "Tus respuestas se publican como"
       },
       "mentionLine": "Menciona a <code>@{{name}}</code> en un canal o mensaje directo.",
       "reconnect": {

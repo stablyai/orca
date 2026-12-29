@@ -34172,7 +34172,7 @@
         "sample": "Ondan sonra yayımla",
         "waitingOn": "{{name}} adına gönderim yapabilmek için {{installer}} kullanıcısının Slack’te onay vermesi gerekiyor.",
         "waiting": "{{name}} adına gönderim yapabilmek için Slack’te onay gerekiyor.",
-        "replyAs": "Slack’te yanıtlayan"
+        "replyAs": "Yanıtlarınızda görünen ad"
       },
       "mentionLine": "Bir kanalda veya doğrudan mesajda <code>@{{name}}</code> yazarak bottan bahsedin.",
       "reconnect": {
