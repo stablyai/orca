@@ -112,6 +112,25 @@ export function getRecentlyClosedTabPosition(
   return createRecentlyClosedTabPositionIndex(state, worktreeId).positionFor(entityId)
 }
 
+/** Another archive can remove siblings while the host is confirming this close. */
+export function survivingTabIndex(
+  before: readonly string[] | undefined,
+  after: readonly string[] | undefined,
+  index: number | undefined
+): number | undefined {
+  if (!index || !before || !after || before === after || after.length === 0) {
+    return index
+  }
+  const remaining = new Set(after)
+  let kept = 0
+  for (let i = 0; i < index; i++) {
+    if (remaining.has(before[i])) {
+      kept++
+    }
+  }
+  return kept
+}
+
 export function insertTabAtRecentlyClosedPosition(
   order: readonly string[],
   tabId: string,

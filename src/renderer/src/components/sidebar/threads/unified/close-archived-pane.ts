@@ -5,6 +5,7 @@ import { appStoreActions } from '@/store/actions'
 import { findChatTabOnHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { beginPendingArchive } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { subscribeAppStoreEntry } from '@/store/use-app-store-keys'
+import { survivingTabIndex } from '@/store/slices/tabs/recently-closed-tab-position'
 import { closedChatRecording } from '@/store/slices/tabs/recently-closed-chat-tabs'
 import { closedTerminalTabSnapshot } from '@/store/terminals/tabs/recently-closed-terminal-tabs'
 import { shallow } from '@/store/shallow'
@@ -79,6 +80,14 @@ function recordTerminalOnceClosed(
     return () => {}
   }
   const snapshot = closedTerminalTabSnapshot(useAppStore.getState(), workspace, terminal, host)
+  const position = snapshot.position
+  const groupOrder = () =>
+    useAppStore
+      .getState()
+      .groupsByWorktree[workspace]?.find((group) => group.id === position?.groupId)?.tabOrder
+  const barOrder = () => useAppStore.getState().tabBarOrderByWorktree[workspace]
+  const groupBefore = groupOrder()
+  const barBefore = barOrder()
   const latest = () => useAppStore.getState().recentlyClosedTerminalTabsByWorktree[workspace]?.[0]
   const previous = latest()
   // Other split panes keep the tab open, and then nothing is recorded.
@@ -88,6 +97,10 @@ function recordTerminalOnceClosed(
       // A close relayed back through this window already recorded its own snapshot.
       const recorded = latest()
       if (!stale() && (recorded === previous || recorded?.sourceTabId !== tab.id)) {
+        if (position) {
+          position.groupIndex = survivingTabIndex(groupBefore, groupOrder(), position.groupIndex)
+          position.tabBarIndex = survivingTabIndex(barBefore, barOrder(), position.tabBarIndex)
+        }
         appStoreActions.recordClosedTerminalTab(workspace, snapshot)
       }
       finish()
@@ -99,7 +112,7 @@ function recordTerminalOnceClosed(
 /** Recorded only once its host confirms: a close still running would take a reopened chat with it. */
 function chatRecording({ workspace, chat, host }: SavedThread): () => void {
   const tab = chat && findChatTabOnHost(useAppStore.getState(), workspace, chat, host)
-  return tab ? closedChatRecording(useAppStore.getState, tab, true) : () => {}
+  return tab ? closedChatRecording(useAppStore.getState, tab, 'archive') : () => {}
 }
 
 /** Skipped panes stay open. Only a confirmed close needs a reopen on Undo. */
