@@ -44,7 +44,7 @@ export function useThreadsEngine({
   const { storeData } = inputs
   const isBotWorkspace = useBotWorkspaceCheck()
   const [sidebarThreads] = useState(createSidebarThreadSelector)
-  const { rows, workers, handles, attentionIndex, layout, present } = useMemo(
+  const { rows, workers, workerIndexes, handles, attentionIndex, layout, present } = useMemo(
     () => sidebarThreads(inputs, t('threads.untitled', 'New thread'), isBotWorkspace, historyOnly),
     [inputs, historyOnly, t, isBotWorkspace, sidebarThreads]
   )
@@ -61,8 +61,13 @@ export function useThreadsEngine({
   )
   // An inactive split's title updates the live projection without replacing Activity's snapshot.
   const terminalTitle = t('threads.terminal', 'Terminal')
+  // A launch without a hook still needs its real pane for notification routing.
+  const bindLaunch = useMemo(
+    () => keepOpenThreads && rows.some((thread) => thread.paneKey === `launch-${thread.tab.id}`),
+    [keepOpenThreads, rows]
+  )
   const terminals = useAppStoreKeyWhen(
-    !hidden || listOpen,
+    !hidden || listOpen || bindLaunch,
     'agentStatusByPaneKey',
     () => plainTerminalThreads(storeData, isBotWorkspace, terminalTitle),
     null
@@ -94,6 +99,7 @@ export function useThreadsEngine({
   return {
     handles,
     attentionIndex,
+    workerIndexes,
     layout,
     present,
     storeData,
