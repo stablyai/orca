@@ -290,10 +290,14 @@ export function readModuleExports(
       }
       const { definitionNodes, exportedSites } =
         ownDefinitions && localName === symbolName ? ownDefinitions : readDefinitions(localName)
-      // `export { name }` names a binding, never a method or field.
-      const localNodes = localExport
-        ? definitionNodes.filter((node) => !node.parent || !isEcmascriptMember(node.parent))
-        : definitionNodes
+      // `export { name }` names a binding, never a member; ambient methods also yield to `export *` and other definitions.
+      const bindings = definitionNodes.filter(
+        ({ parent }) =>
+          !parent ||
+          !(localExport ? isEcmascriptMember(parent) : parent.type === 'method_signature')
+      )
+      const localNodes =
+        localExport || links.length > 0 || bindings.length > 0 ? bindings : definitionNodes
       return { links, localExport, sites: localNodes.map(nodeToSite), exportedSites }
     },
     NO_MODULE_EXPORTS
