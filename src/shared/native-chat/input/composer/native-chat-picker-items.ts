@@ -273,14 +273,6 @@ function rankItems<T extends NativeChatPickerItem>(
     .map((entry) => entry.item)
 }
 
-/** Enter dispatches a command only at a dispatchable prompt position and when it is not a prompt-taking pick. */
-export function nativeChatPickerEnterDispatchesCommand(
-  item: NativeChatPickerItem,
-  dispatchable: boolean
-): item is Extract<NativeChatPickerItem, { kind: 'command' }> {
-  return dispatchable && item.kind === 'command' && item.insertOnPick !== true
-}
-
 // Commands render before skills, and Enter uses this index into that same order.
 // An exact name in the later section has to beat a fuzzy name in the earlier one.
 export function preferredNativeChatPickerIndex(
