@@ -17,7 +17,7 @@ const DROPPED_HOST_PUSH_MARKER = '[backend-ipc] Dropped unlisted host push chann
 
 // Compares live registrations and checks the lazy groups exercised by startup.
 // Calls absent in both modes and unexercised lazy handler bodies are outside this check.
-const unansweredSshAndBrowser = [
+const unansweredSsh = [
   // Plain SSH window and its legacy terminal bridge.
   'legacyRelayBridge:attach',
   'legacyRelayBridge:close',
@@ -30,44 +30,7 @@ const unansweredSshAndBrowser = [
   'plainSsh:ack',
   'plainSsh:close',
   'plainSsh:resize',
-  'plainSsh:write',
-  // Browser control over SSH.
-  'browser:remoteHostControlDisallow',
-  'browser:remoteHostControlStop'
-]
-const unansweredWsl = [
-  // WSL moves and drive conversion. Only Windows has the real handlers.
-  'wslDriveProject:ackRetiredNotices',
-  'wslDriveProject:alignLineEndings',
-  'wslDriveProject:checkWorktreeMoves',
-  'wslDriveProject:convert',
-  'wslDriveProject:dismissWorktreeMoveNotice',
-  'wslDriveProject:mappedDrives',
-  'wslDriveProject:moveWorktrees',
-  'wslDriveProject:preview',
-  'wslDriveProject:repairWorktrees',
-  'wslDriveProject:worktreeMoveNotices',
-  'wslDriveUnc:convert',
-  'wslDriveUnc:listPendingRendererRewrites',
-  'wslDriveUnc:recordStoreRewritten',
-  'wslMove:cancel',
-  'wslMove:distroRegistrations',
-  'wslMove:isRunning',
-  'wslMove:listKeptEdits',
-  'wslMove:listPendingRendererRewrites',
-  'wslMove:listStayedWorkspaces',
-  'wslMove:listUnfinished',
-  'wslMove:preview',
-  'wslMove:recordStoreRewritten',
-  'wslMove:repairWindowsGitWorktrees',
-  'wslMove:start',
-  'wslMoveOrchestrator:answerSleptPanes',
-  'wslMoveOrchestrator:list',
-  'wslMoveOrchestrator:projectOpened',
-  'wslMoveOrchestrator:sleptPanesReady',
-  'wslMoveOrchestrator:userAction',
-  'ui:projectMovePauseResponse',
-  'ui:wslMoveTypingLockResponse'
+  'plainSsh:write'
 ]
 
 async function readWindowIpc(app: ElectronApplication, page: Page) {
@@ -88,7 +51,6 @@ function expectWindowIpcParity(
   normal: Awaited<ReturnType<typeof readWindowIpc>>,
   backend: Awaited<ReturnType<typeof readWindowIpc>>
 ): void {
-  const windows = process.platform === 'win32'
   const missing = new Set<string>()
   const answered = new Set([...backend.invoke, ...backend.send])
   for (const kind of ['invoke', 'send'] as const) {
@@ -101,7 +63,7 @@ function expectWindowIpcParity(
       }
     }
   }
-  const expected = [...unansweredSshAndBrowser, ...(windows ? unansweredWsl : [])]
+  const expected = unansweredSsh
   expect(
     [...missing].filter((channel) => !expected.includes(channel)).sort(),
     'Missing backend IPC registrations'
