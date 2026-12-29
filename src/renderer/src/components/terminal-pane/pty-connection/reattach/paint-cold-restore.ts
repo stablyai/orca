@@ -29,7 +29,7 @@ export async function paintColdRestore(
   // Why not always: saved history can be older or shorter than what a kept pane still shows.
   const clearScrollback =
     session.mainStartAttach?.replacesOutput &&
-    savedHistoryCoversScrollback(session.pane.terminal, coldRestore.scrollback)
+    savedHistoryCoversScrollback(session.pane.terminal.buffer.normal, coldRestore.scrollback)
       ? '\x1b[3J'
       : ''
   session.writeReplayData(

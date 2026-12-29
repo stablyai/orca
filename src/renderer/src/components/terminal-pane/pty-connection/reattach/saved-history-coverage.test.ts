@@ -1,5 +1,4 @@
 import { Terminal } from '@xterm/headless'
-import type { Terminal as PaneTerminal } from '@xterm/xterm'
 import { expect, it } from 'vitest'
 import { savedHistoryCoversScrollback } from './saved-history-coverage'
 
@@ -9,7 +8,7 @@ const lines = (first: number, last: number, tail = ''): string =>
 async function coversPane(shown: string, saved: string): Promise<boolean> {
   const terminal = new Terminal({ cols: 40, rows: 10, scrollback: 500, allowProposedApi: true })
   await new Promise<void>((done) => terminal.write(shown, done))
-  return savedHistoryCoversScrollback(terminal as unknown as PaneTerminal, saved)
+  return savedHistoryCoversScrollback(terminal.buffer.normal, saved)
 }
 
 it('keeps the only copy of output that a shorter saved history lacks', async () => {
