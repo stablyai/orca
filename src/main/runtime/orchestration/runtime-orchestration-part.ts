@@ -144,7 +144,7 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     if (this.hostUsageClients) {
       return this.hostUsageClients
     }
-    const opts = this.deps.host.service.parts.commands.automation.service?.opts
+    const opts = this.deps.host.service.parts.commands.automationController.service?.opts
     return opts
       ? { claudeUsage: opts.claudeUsage ?? null, codexUsage: opts.codexUsage ?? null }
       : null
