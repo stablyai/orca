@@ -48,7 +48,7 @@ import { appUpdateChecker, isRetiredGithubAndroidApp } from '../src/app-update/a
 import { phoneAccount } from '../src/account/phone-account'
 import { PhoneComputersUpkeep } from '../src/account/computers/PhoneComputersUpkeep'
 import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
-import { SideSafeArea } from '../src/layout/side-safe-area'
+import { NavigatorSideArea, screenSideAreaLayout } from '../src/layout/screen-side-area'
 import { BotLinkRouter } from '../src/bots/links/BotLinkRouter'
 import { SideRailProvider } from '../src/layout/side-rail'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
@@ -297,8 +297,9 @@ export default function RootLayout() {
           <NativeScreenErrorBoundary>
             <ThemeProvider value={navigationThemeForScheme(colorScheme)}>
               <SideRailProvider>
-                <SideSafeArea>
+                <NavigatorSideArea>
                   <Stack
+                    screenLayout={screenSideAreaLayout}
                     screenOptions={{
                       headerStyle: { backgroundColor: colors.bgPanel },
                       headerTintColor: colors.textPrimary,
@@ -358,7 +359,7 @@ export default function RootLayout() {
                       }}
                     />
                   </Stack>
-                </SideSafeArea>
+                </NavigatorSideArea>
                 {/* Last, so its waiting drawer sits above whatever screen the link landed on. */}
                 <BotLinkRouter />
               </SideRailProvider>
