@@ -49,11 +49,7 @@ export const antigravityConnectionFailureDetail: NonNullable<
   if (notice !== NETWORK_ISSUE_NOTICE) {
     return undefined
   }
-  const recovery =
-    reason === 'connection_closed' && attempt > 1
-      ? 'If this keeps happening in this chat, try a new chat with a short summary.'
-      : 'Try again in a moment.'
-  return `Antigravity stopped retrying. On attempt ${attempt}, ${CONNECTION_FAILURES[reason]}. ${recovery}`
+  return `Antigravity stopped retrying. On attempt ${attempt}, ${CONNECTION_FAILURES[reason]}. If this keeps happening in this chat, try a new chat with a short summary.`
 }
 
 // agy resolves the media of every message in its own history for each request and refuses it past
