@@ -27424,7 +27424,7 @@
       "completeTitle": "Importación completada",
       "retry": "Reintentar",
       "done": "Listo",
-      "title": "Importar desde tu navegador",
+      "title": "Importar datos de navegación",
       "subtitle": "Elige qué datos quieres importar al navegador integrado",
       "fromLabel": "Origen",
       "noBrowsers": "No se encontraron navegadores compatibles en este dispositivo.",
@@ -27531,12 +27531,35 @@
       "passwordsUndecryptableCsvHint_many": "No se pudieron descifrar {{count}} contraseñas guardadas. Exporta un archivo CSV desde {{browser}} para importarlas.",
       "passwordsUndecryptableCsvHint_other": "No se pudieron descifrar {{count}} contraseñas guardadas. Exporta un archivo CSV desde {{browser}} para importarlas.",
       "passwordsUnsupportedBrowser": "No se pueden importar contraseñas directamente desde {{browser}}.",
+      "unavailable": "No hay datos disponibles para importar de este perfil.",
       "folder": {
-        "expired": "Vuelve a elegir la carpeta del perfil para continuar."
+        "copyAddress": "Copiar {{address}}",
+        "expired": "Vuelve a elegir la carpeta del perfil para continuar.",
+        "profileFolder": "Carpeta del perfil",
+        "profilePath": "Ruta del perfil"
       },
       "files": {
         "expired": "Elige de nuevo el archivo exportado para continuar."
-      }
+      },
+      "another": "Otro navegador",
+      "kinds": {
+        "passwords": "contraseñas",
+        "cookies": "cookies",
+        "history": "historial",
+        "extensions": "extensiones"
+      },
+      "onComputer": "En este equipo",
+      "moreProfiles": "{{count}} más",
+      "notListed": "¿No aparece en la lista?",
+      "anotherDetail": "Zen, Thorium, LibreWolf y otros desde una carpeta de perfil",
+      "chooseProfile": "Elige uno de los {{count}} perfiles.",
+      "profiles": "Perfiles",
+      "whichProfile": "¿Qué perfil «{{name}}»? Abre",
+      "profileMatch": "en el que quieras usar. El campo «{{field}}» termina en {{folders}}.",
+      "back": "Atrás",
+      "profilesCount_other": "{{count}} perfiles",
+      "profilesCount_one": "{{count}} perfil",
+      "profilesCount_many": "{{count}} perfiles"
     },
     "passkey": {
       "notice": {

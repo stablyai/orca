@@ -942,7 +942,7 @@
       "completeTitle": "匯入完成",
       "retry": "再試一次",
       "done": "完成",
-      "title": "從瀏覽器匯入",
+      "title": "匯入瀏覽資料",
       "subtitle": "選擇要匯入內建瀏覽器的資料",
       "fromLabel": "來源",
       "noBrowsers": "這部裝置上找不到支援的瀏覽器。",
@@ -1036,12 +1036,34 @@
         "cookieCount_one": "{{count}} 個 Cookie"
       },
       "detectFailed": "無法尋找已安裝的瀏覽器。",
+      "unavailable": "這個設定檔中沒有可匯入的資料。",
       "folder": {
-        "expired": "請重新選取設定檔資料夾以繼續。"
+        "copyAddress": "複製 {{address}}",
+        "expired": "請重新選取設定檔資料夾以繼續。",
+        "profileFolder": "設定檔資料夾",
+        "profilePath": "個人資料路徑"
       },
       "files": {
         "expired": "請重新選取匯出的檔案以繼續。"
-      }
+      },
+      "another": "其他瀏覽器",
+      "kinds": {
+        "passwords": "密碼",
+        "cookies": "Cookie",
+        "history": "瀏覽記錄",
+        "extensions": "擴充功能"
+      },
+      "onComputer": "這台電腦上",
+      "moreProfiles": "另外 {{count}} 個",
+      "notListed": "不在清單中嗎？",
+      "anotherDetail": "從設定檔資料夾匯入 Zen、Thorium、LibreWolf 等瀏覽器的資料",
+      "chooseProfile": "請從 {{count}} 個設定檔中選取一個。",
+      "profiles": "設定檔",
+      "whichProfile": "要選哪個「{{name}}」？請在想使用的設定檔中開啟",
+      "profileMatch": "查看「{{field}}」，結尾會是 {{folders}}。",
+      "back": "返回",
+      "profilesCount_other": "{{count}} 個設定檔",
+      "profilesCount_one": "{{count}} 個設定檔"
     },
     "passkey": {
       "notice": {

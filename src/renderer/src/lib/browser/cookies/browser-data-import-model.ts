@@ -42,7 +42,7 @@ export type BrowserImportRun = {
   files: Partial<Record<BrowserImportFileKind, BrowserImportFile>>
 }
 
-type BrowserImportGroup = {
+export type BrowserImportGroup = {
   family: string
   label: string
   profiles: BrowserImportSourceOption[]

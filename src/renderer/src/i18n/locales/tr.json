@@ -943,7 +943,7 @@
       "completeTitle": "İçe aktarma tamamlandı",
       "retry": "Yeniden dene",
       "done": "Bitti",
-      "title": "Tarayıcınızdan içe aktar",
+      "title": "Tarama verilerini içe aktar",
       "subtitle": "Yerleşik tarayıcıya aktarılacak verileri seçin",
       "fromLabel": "Kaynak",
       "noBrowsers": "Bu cihazda desteklenen tarayıcı bulunamadı.",
@@ -1037,12 +1037,34 @@
       "passwordsUndecryptableCsvHint_one": "{{count}} kayıtlı parolanın şifresi çözülemedi. İçe aktarmak için {{browser}} üzerinden bir CSV dışa aktarın.",
       "passwordsUndecryptableCsvHint_other": "{{count}} kayıtlı parolanın şifresi çözülemedi. İçe aktarmak için {{browser}} üzerinden bir CSV dışa aktarın.",
       "passwordsUnsupportedBrowser": "{{browser}} tarayıcısından doğrudan parola içe aktarılamıyor.",
+      "unavailable": "Bu profilden içe aktarılabilecek veri yok.",
       "folder": {
-        "expired": "Devam etmek için profil klasörünü yeniden seçin."
+        "copyAddress": "{{address}} adresini kopyala",
+        "expired": "Devam etmek için profil klasörünü yeniden seçin.",
+        "profileFolder": "Profil klasörü",
+        "profilePath": "Profil yolu"
       },
       "files": {
         "expired": "Devam etmek için dışa aktarılan dosyayı yeniden seçin."
-      }
+      },
+      "another": "Başka bir tarayıcı",
+      "kinds": {
+        "passwords": "parolalar",
+        "cookies": "çerezler",
+        "history": "geçmiş",
+        "extensions": "uzantılar"
+      },
+      "onComputer": "Bu bilgisayarda",
+      "moreProfiles": "{{count}} tane daha",
+      "notListed": "Listede yok mu?",
+      "anotherDetail": "Profil klasöründen Zen, Thorium, LibreWolf ve diğerleri",
+      "chooseProfile": "{{count}} profilden birini seçin.",
+      "profiles": "Profiller",
+      "whichProfile": "Hangi {{name}} profili?",
+      "profileMatch": "adresini istediğiniz profilde açın. {{field}}, {{folders}} ile biter.",
+      "back": "Geri",
+      "profilesCount_other": "{{count}} profil",
+      "profilesCount_one": "{{count}} profil"
     },
     "passkey": {
       "notice": {

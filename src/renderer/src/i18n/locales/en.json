@@ -986,7 +986,7 @@
       "completeTitle": "Import complete",
       "retry": "Retry",
       "done": "Done",
-      "title": "Import from your browser",
+      "title": "Import browsing data",
       "subtitle": "Choose data to bring over to the built-in browser",
       "fromLabel": "From",
       "noBrowsers": "No supported browsers found on this device.",
@@ -1080,12 +1080,34 @@
         "cookieCount_other": "{{count}} cookies"
       },
       "detectFailed": "Couldn't look for installed browsers.",
+      "unavailable": "There’s no data available to import for this profile.",
       "folder": {
-        "expired": "Choose the profile folder again to continue."
+        "copyAddress": "Copy {{address}}",
+        "expired": "Choose the profile folder again to continue.",
+        "profileFolder": "Profile Folder",
+        "profilePath": "Profile Path"
       },
       "files": {
         "expired": "Choose the exported file again to continue."
-      }
+      },
+      "another": "Another browser",
+      "kinds": {
+        "passwords": "passwords",
+        "cookies": "cookies",
+        "history": "history",
+        "extensions": "extensions"
+      },
+      "onComputer": "On this computer",
+      "moreProfiles": "{{count}} more",
+      "notListed": "Not listed?",
+      "anotherDetail": "Zen, Thorium, LibreWolf and others, from a profile folder",
+      "chooseProfile": "Choose one of {{count}} profiles.",
+      "profiles": "Profiles",
+      "whichProfile": "Which {{name}}? Open",
+      "profileMatch": "in the one you want. Its {{field}} ends in {{folders}}.",
+      "back": "Back",
+      "profilesCount_one": "{{count}} profile",
+      "profilesCount_other": "{{count}} profiles"
     },
     "docPreview": {
       "permissionRequired": "This file needs permission before the preview can read it."

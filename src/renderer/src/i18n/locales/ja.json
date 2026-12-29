@@ -26966,7 +26966,7 @@
       "completeTitle": "インポート完了",
       "retry": "再試行",
       "done": "完了",
-      "title": "ブラウザからインポート",
+      "title": "閲覧データをインポート",
       "subtitle": "内蔵ブラウザに取り込むデータを選択",
       "fromLabel": "インポート元",
       "noBrowsers": "このデバイスに対応ブラウザが見つかりませんでした。",
@@ -27052,12 +27052,34 @@
       "passwordsUndecryptableCsvHint": "{{count}} 件の保存済みパスワードを復号できませんでした。{{browser}} から CSV をエクスポートしてインポートしてください。",
       "passwordsUndecryptableCsvHint_other": "{{count}} 件の保存済みパスワードを復号できませんでした。{{browser}} から CSV をエクスポートしてインポートしてください。",
       "passwordsUnsupportedBrowser": "{{browser}} からパスワードを直接インポートすることはできません。",
+      "unavailable": "このプロファイルにはインポートできるデータがありません。",
       "folder": {
-        "expired": "続けるにはプロファイルフォルダをもう一度選択してください。"
+        "copyAddress": "{{address}} をコピー",
+        "expired": "続けるにはプロファイルフォルダをもう一度選択してください。",
+        "profileFolder": "プロファイルフォルダー",
+        "profilePath": "プロフィール パス"
       },
       "files": {
         "expired": "続行するには、エクスポートしたファイルをもう一度選択してください。"
-      }
+      },
+      "another": "別のブラウザ",
+      "kinds": {
+        "passwords": "パスワード",
+        "cookies": "Cookie",
+        "history": "履歴",
+        "extensions": "拡張機能"
+      },
+      "onComputer": "このコンピュータ上",
+      "moreProfiles": "ほか {{count}} 件",
+      "notListed": "一覧にありませんか？",
+      "anotherDetail": "Zen、Thorium、LibreWolf などのプロファイルフォルダから",
+      "chooseProfile": "{{count}} 件のプロファイルから 1 つ選択してください。",
+      "profiles": "プロファイル",
+      "whichProfile": "どちらの「{{name}}」ですか？ 使いたいプロファイルで",
+      "profileMatch": "を開きます。「{{field}}」の末尾は {{folders}} です。",
+      "back": "戻る",
+      "profilesCount_other": "{{count}} 件のプロファイル",
+      "profilesCount_one": "{{count}} 件のプロファイル"
     },
     "passkey": {
       "notice": {
