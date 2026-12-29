@@ -7064,6 +7064,7 @@
       "repeats": "Wiederholung",
       "moreActions": "Weitere Aktionen",
       "noRunsYet": "Noch keine Ausführungen",
+      "nextRunDue": "Fällig",
       "nextRunToday": "Nächste Ausführung heute um {{time}}",
       "nextRunTomorrow": "Nächste Ausführung morgen um {{time}}",
       "nextRunWeekday": "Nächste Ausführung am {{day}} um {{time}}",

@@ -7057,6 +7057,7 @@
       "repeats": "繰り返し",
       "moreActions": "その他の操作",
       "noRunsYet": "実行はまだありません",
+      "nextRunDue": "実行待ち",
       "nextRunToday": "次回：今日 {{time}}",
       "nextRunTomorrow": "次回：明日 {{time}}",
       "nextRunWeekday": "次回：{{day}} {{time}}",

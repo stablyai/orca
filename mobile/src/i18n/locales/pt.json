@@ -7225,6 +7225,7 @@
       "repeats": "Repetição",
       "moreActions": "Mais ações",
       "noRunsYet": "Ainda não há execuções",
+      "nextRunDue": "Pendente",
       "nextRunToday": "Próxima execução hoje às {{time}}",
       "nextRunTomorrow": "Próxima execução amanhã às {{time}}",
       "nextRunWeekday": "Próxima execução {{day}} às {{time}}",

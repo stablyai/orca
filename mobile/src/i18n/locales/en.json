@@ -9746,6 +9746,7 @@
       "once": "Once",
       "moreActions": "More actions",
       "noRunsYet": "No runs yet",
+      "nextRunDue": "Due",
       "nextRunToday": "Next run today at {{time}}",
       "nextRunTomorrow": "Next run tomorrow at {{time}}",
       "nextRunWeekday": "Next run {{day}} at {{time}}",

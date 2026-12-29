@@ -1,7 +1,6 @@
 import type { Translate } from '../i18n/mobile-i18n'
 import { hasAutomationSchedule } from '../../../src/shared/automation-event-triggers'
 import { waitRunsAt } from '../../../src/shared/automation-once'
-import { shownNextRunAt } from '../../../src/shared/automations/scheduling/automation-schedule-spread'
 import type { MobileAutomation } from './automation-reply-schema'
 import { automationDate } from './automation-run-presentation'
 
@@ -40,12 +39,15 @@ export function automationNextRunShortLabel(
   if (dueAt === undefined) {
     return t('automations.botEvents.nextRun', 'Runs on events')
   }
-  const runAt = shownNextRunAt(dueAt, now)
-  const at = new Date(runAt)
+  // A passed next run waits on its scheduler; its date would read as history.
+  if (dueAt <= now) {
+    return t('automations.mobile.nextRunDue', 'Due')
+  }
+  const at = new Date(dueAt)
   const time = new Intl.DateTimeFormat(intlLocale, { hour: 'numeric', minute: '2-digit' }).format(
     at
   )
-  const days = localDay(runAt) - localDay(now)
+  const days = localDay(dueAt) - localDay(now)
   if (days === 0) {
     return t('automations.mobile.nextRunToday', 'Next run today at {{time}}', { time })
   }
@@ -61,6 +63,6 @@ export function automationNextRunShortLabel(
     })
   }
   return t('automations.mobile.nextRunDate', 'Next run {{date}}', {
-    date: automationDate(runAt, t, intlLocale)
+    date: automationDate(dueAt, t, intlLocale)
   })
 }
