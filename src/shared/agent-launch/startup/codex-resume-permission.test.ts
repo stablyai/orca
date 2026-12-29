@@ -55,3 +55,15 @@ it('drops recorded full access from a command saved with a quoted home folder', 
   })
   expect(plan?.launchCommand).toMatch(/^codex '--add-dir' ~\/'notes' /)
 })
+
+it('drops recorded full access from a command saved without its quoted backslash', () => {
+  const plan = buildAgentResumeStartupPlan({
+    agent: 'codex',
+    providerSession: { key: 'session_id', id: 'abc' },
+    cmdOverrides: {},
+    platform: 'linux',
+    agentArgs: String.raw`--dangerously-bypass-approvals-and-sandbox -c "x=\.env"`,
+    agentCommand: "codex '--dangerously-bypass-approvals-and-sandbox' '-c' 'x=.env'"
+  })
+  expect(plan?.launchCommand).toMatch(/^codex '-c' 'x='"\\\\"'\.env' /)
+})

@@ -104,11 +104,13 @@ export function typedStartupArgQuoter(
   shell: AgentStartupShell
 ): (token: string) => string {
   const parsed = isPosixStartupShell(shell) ? tokenizeStartupCommand(typed, shell) : null
-  const homePaths = new Set(
-    parsed?.ok
-      ? parsed.tokens.filter((_, index) => typed.startsWith('~/', parsed.spans[index].start))
-      : []
-  )
+  const homePaths = new Set<string>()
+  if (parsed?.ok) {
+    const isBare = (index: number): boolean => typed.startsWith('~/', parsed.spans[index].start)
+    parsed.tokens.forEach((token, index) => isBare(index) && homePaths.add(token))
+    // The same path typed quoted as well can't be told apart later, so both stay text.
+    parsed.tokens.forEach((token, index) => isBare(index) || homePaths.delete(token))
+  }
   return (token) =>
     homePaths.has(token)
       ? `~/${quoteStartupArg(token.slice(2), shell)}`

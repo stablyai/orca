@@ -22,11 +22,25 @@ function isWslHost(state: AppState, environmentId: string): boolean {
   )
 }
 
+function wslHostOrNull(state: AppState, environmentId: string | null): string | null {
+  return environmentId !== null && isWslHost(state, environmentId) ? environmentId : null
+}
+
+let ignoreGestureSoFar = (): void => {}
+
+/** The user is closing a tab of `worktreeId`: that click or key must not boot a stopped distro for
+ *  the tab shown next. Call it as the act happens; later it would void a newer one. */
+export function noteUserClosesTab(worktreeId: string | undefined): void {
+  if (worktreeId && useAppStore.getState().activeWorktreeId === worktreeId) {
+    ignoreGestureSoFar()
+  }
+}
+
 /** Lets a gesture's wake find the focused workspace's host without rpc calls importing the store.
  *  A WSL host Orca itself switched to counts only from the user's next act: the last click was
  *  made elsewhere, and would boot a stopped distro. */
 export function installFocusedHostGestureWake(): () => void {
-  let openedByOrca: string | null = null
+  let untouchedHost: string | null = null
   let { activeWorktreeId, activeWorkspaceExecutionHostId } = useAppStore.getState()
   let focusedHost = focusedEnvironmentId(useAppStore.getState())
   const noteSwitch = (): void => {
@@ -42,10 +56,14 @@ export function installFocusedHostGestureWake(): () => void {
     activeWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId
     focusedHost = focusedEnvironmentId(state)
     if (!isAutomaticWorkspaceOpen()) {
-      openedByOrca = null
+      untouchedHost = null
     } else if (focusedHost !== previousHost) {
-      openedByOrca = focusedHost !== null && isWslHost(state, focusedHost) ? focusedHost : null
+      untouchedHost = wslHostOrNull(state, focusedHost)
     }
+  }
+  ignoreGestureSoFar = () => {
+    noteSwitch()
+    untouchedHost = wslHostOrNull(useAppStore.getState(), focusedHost)
   }
   const unsubscribeStore = subscribeAppStoreKeys(
     ['activeWorktreeId', 'activeWorkspaceExecutionHostId'],
@@ -54,12 +72,13 @@ export function installFocusedHostGestureWake(): () => void {
   // Picking the workspace Orca opened changes no store field.
   const unsubscribeActivation = onWorkspaceActivation(() => {
     if (!isAutomaticWorkspaceOpen()) {
-      openedByOrca = null
+      untouchedHost = null
     }
   })
   const noteInput = (event: Event): void => {
-    if (event.isTrusted) {
-      openedByOrca = null
+    // A held close shortcut repeats; that is no new act.
+    if (event.isTrusted && !('repeat' in event && event.repeat === true)) {
+      untouchedHost = null
     }
   }
   window.addEventListener('pointerdown', noteInput, true)
@@ -68,9 +87,10 @@ export function installFocusedHostGestureWake(): () => void {
     // A store listener that ran before this one may already be calling.
     noteSwitch()
     const host = focusedEnvironmentId(useAppStore.getState())
-    return host === openedByOrca ? null : host
+    return host === untouchedHost ? null : host
   })
   return () => {
+    ignoreGestureSoFar = () => {}
     unsubscribeStore()
     unsubscribeActivation()
     window.removeEventListener('pointerdown', noteInput, true)

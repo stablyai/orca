@@ -4231,7 +4231,8 @@
       "composerCreateHandoff": {
         "reopen": "Rouvrir",
         "preparationTimedOut": "La préparation du worktree a expiré.",
-        "needsInput": "Le worktree n'a pas été créé, car des informations supplémentaires sont requises."
+        "needsInput": "Le worktree n'a pas été créé, car des informations supplémentaires sont requises.",
+        "needsSetupChoice": "Aucun espace de travail n'a été créé pour {{project}}. Sélectionnez à nouveau ce projet et choisissez si son setup doit être exécuté."
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "Extraction des fichiers… {{percent}}%",
@@ -31712,6 +31713,7 @@
       "botFolderMissing": "Le dossier du bot n’est plus disponible.",
       "botPaused": "{{bot}} est en pause, donc Orca a ignoré cette exécution.",
       "earlierRunQueued": "Une exécution planifiée précédente attendait encore de démarrer, Orca a donc ignoré celle-ci.",
+      "mailSenderNotConfirmed": "Un nouvel e-mail correspondait à cette règle, mais Orca n'a pas pu confirmer son expéditeur à partir des vérifications de Gmail, il a donc été ignoré.",
       "sessionBusy": "Session occupée",
       "precheckDidNotExit": "La vérification préalable ne s'est pas terminée en {{seconds}} s.",
       "newWorkspaceDidNotStart": "Le nouvel espace de travail et son agent n'ont pas démarré en {{seconds}} s.",
