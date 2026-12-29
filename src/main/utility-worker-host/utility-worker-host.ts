@@ -77,7 +77,8 @@ export class UtilityWorkerHost {
     crashCap?: UtilityWorkerHostCrashCap,
     /** Serialized reply bytes main may hold unconsumed; past it the host holds replies itself. */
     private readonly relayBudgetBytes?: number,
-    private readonly slowStartProgram: SlowProcessStartProgram = 'runtime_other'
+    private readonly slowStartProgram: SlowProcessStartProgram = 'runtime_other',
+    private readonly options?: { keepThread: boolean }
   ) {
     this.crashLoop = crashCap && new UtilityWorkerHostCrashLoop(serviceName, crashCap)
     app.once('will-quit', () => {
@@ -170,7 +171,7 @@ export class UtilityWorkerHost {
     if (this.host && !this.host.retired) {
       return this.host
     }
-    const child = spawnUtilityWorkerHostProcess(this.serviceName, this.entryPath())
+    const child = spawnUtilityWorkerHostProcess(this.serviceName, this.entryPath(), this.options)
     const workerLaunch = child.launchThread === 'worker'
     const host: Host = {
       child,

@@ -17,7 +17,6 @@ export function createChildProcessWorker(mode?: 'runtime-ipc'): Worker {
   return spawnWorkerThread(workerPath, {
     name: 'orca-child-process-spawner',
     env: SHARE_ENV,
-    workerData: mode,
-    stderr: mode === 'runtime-ipc'
+    workerData: mode
   })
 }

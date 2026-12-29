@@ -1,9 +1,12 @@
+import { on } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { Worker } from 'node:worker_threads'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { launchCopiesPageTables } from './child-process-helper'
 import { ChildProcessHelperTransport } from './child-process-helper-transport'
 import { WorkerThreadChildProcessHost } from './worker-thread-child-process'
+import type { RuntimeIpcEvent } from './runtime-ipc-server'
 import type { WorkerThreadChildProcess } from './worker-thread-child-stdin'
 import { createWorkerThreadChildProcessTestEntry } from './worker-thread-child-process-worker.test-fixtures'
 
@@ -168,3 +171,48 @@ it.runIf(process.platform === 'linux')(
     }
   }
 )
+
+it('drops a late send between IPC children on the same launcher thread', async () => {
+  const worker = new Worker(entry.entryPath, { workerData: 'runtime-ipc' })
+  const threadId = worker.threadId
+  async function run(value: string) {
+    worker.postMessage({
+      type: 'launch',
+      program: process.execPath,
+      args: [
+        '-e',
+        "process.once('message', m => { console.error(m.value); process.send(m.value); process.disconnect() })"
+      ],
+      cwd: process.cwd(),
+      env: {},
+      stdio: ['ignore', 'ignore', 'pipe', 'ipc']
+    })
+    worker.postMessage({ type: 'send', message: { value } })
+    const messages: unknown[] = []
+    let stderr = ''
+    for await (const [event] of on(worker, 'message', { close: ['exit'] })) {
+      const reply: RuntimeIpcEvent = event
+      if (reply.type === 'message') {
+        messages.push(reply.message)
+      }
+      if (reply.type === 'stderr') {
+        stderr += Buffer.from(reply.chunk).toString()
+      }
+      if (reply.type === 'error') {
+        throw new Error(reply.error.message)
+      }
+      if (reply.type === 'idle') {
+        return { messages, stderr }
+      }
+    }
+    throw new Error('Launcher exited before idle')
+  }
+  try {
+    expect(await run('first')).toEqual({ messages: ['first'], stderr: 'first\n' })
+    worker.postMessage({ type: 'send', message: { value: 'late' } })
+    expect(await run('second')).toEqual({ messages: ['second'], stderr: 'second\n' })
+    expect(worker.threadId).toBe(threadId)
+  } finally {
+    await worker.terminate()
+  }
+})

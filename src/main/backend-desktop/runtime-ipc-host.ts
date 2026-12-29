@@ -1,6 +1,8 @@
 import { spawnProcess } from '@orca/process-host'
 import { EventEmitter } from 'node:events'
 import { dirname } from 'node:path'
+import { PassThrough } from 'node:stream'
+import type { Worker } from 'node:worker_threads'
 import { errorMessage } from '#shared/errors/error-message'
 import { desktopAppResourcesPathEnv } from '#shared/runtime/desktop-bun-aot-runtime'
 import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
@@ -26,23 +28,42 @@ export class RuntimeIpcLaunchError extends Error {
   }
 }
 
+let spareThread: Worker | undefined
+
+function takeThread(keepThread: boolean): Worker {
+  if (keepThread && spareThread) {
+    const worker = spareThread
+    spareThread = undefined
+    worker.ref()
+    return worker
+  }
+  const worker = createChildProcessWorker('runtime-ipc')
+  const discard = (): void => {
+    if (spareThread === worker) {
+      spareThread = undefined
+    }
+  }
+  return worker.on('error', discard).once('exit', discard)
+}
+
 // Isolate a slow Windows CreateProcess from both Electron main and the shared Git spawner.
-// The thread owns exactly one IPC channel and retires with its runtime.
 class RuntimeIpcChild extends EventEmitter {
-  private readonly worker = createChildProcessWorker('runtime-ipc')
+  private readonly worker: Worker
   private readonly pending: object[] = []
   private exited = false
   readonly launchThread = 'worker' as const
   readonly stdout = null
-  readonly stderr = this.worker.stderr
+  readonly stderr = new PassThrough()
   pid: number | undefined
   creationMs: number | undefined
   connected = true
   exitCode: number | null = null
   signalCode: NodeJS.Signals | null = null
 
-  constructor(launch: RuntimeIpcLaunch) {
+  constructor(launch: RuntimeIpcLaunch, keepThread: boolean) {
     super()
+    const worker = takeThread(keepThread)
+    this.worker = worker
     const finish = (): void => {
       if (this.exited) {
         return
@@ -53,9 +74,26 @@ class RuntimeIpcChild extends EventEmitter {
       this.emit('exit', this.exitCode)
     }
     // A failed launch or lost worker can exit without reporting a child exit.
-    this.worker.once('exit', finish)
-    this.worker.on('message', (event: RuntimeIpcEvent) => {
+    const lost = (): void => {
+      this.stderr.end()
+      finish()
+    }
+    const onError = (error: Error): boolean => this.emit('error', error)
+    const receive = (event: RuntimeIpcEvent): void => {
       switch (event.type) {
+        case 'idle':
+          worker.off('exit', lost).off('error', onError).off('message', receive)
+          this.stderr.end()
+          if (keepThread && !spareThread) {
+            spareThread = worker
+            worker.unref()
+          } else {
+            void worker.terminate()
+          }
+          break
+        case 'stderr':
+          this.stderr.write(event.chunk)
+          break
         case 'spawn':
           this.pid = event.pid
           this.creationMs = event.creationMs
@@ -71,16 +109,15 @@ class RuntimeIpcChild extends EventEmitter {
           this.emit('error', toWorkerChildError(event.error))
           break
         case 'exit':
-          this.worker.off('exit', finish)
           this.creationMs ??= event.creationMs
           this.exitCode = event.code
           this.signalCode = event.signal
           finish()
           break
       }
-    })
-    this.worker.on('error', (error) => this.emit('error', error))
-    this.worker.postMessage(launch)
+    }
+    worker.once('exit', lost).on('error', onError).on('message', receive)
+    worker.postMessage({ type: 'launch', ...launch })
   }
 
   send(message: object): void {
@@ -109,7 +146,8 @@ class RuntimeIpcChild extends EventEmitter {
 
 export function launchRuntimeIpcHost(
   program: string,
-  entry: 'utility-worker-host-entry' | 'backend-entry'
+  entry: 'utility-worker-host-entry' | 'backend-entry',
+  keepThread = false
 ): ReturnType<typeof createBackendParentIpcBridge> {
   const env = {
     ...process.env,
@@ -126,7 +164,7 @@ export function launchRuntimeIpcHost(
     env
   }
   if (process.platform === 'win32' && !workerDisabled()) {
-    return createBackendParentIpcBridge(new RuntimeIpcChild(launch))
+    return createBackendParentIpcBridge(new RuntimeIpcChild(launch, keepThread))
   }
   const startedAt = performance.now()
   let child

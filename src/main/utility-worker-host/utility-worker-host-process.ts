@@ -87,11 +87,12 @@ export function recordHostHeapSample(
 
 export function spawnUtilityWorkerHostProcess(
   serviceName: string,
-  entryPath: string
+  entryPath: string,
+  { keepThread = false } = {}
 ): UtilityWorkerHostChild {
   const desktopAotRuntime = resolveReadyDesktopBunAotRuntimePath()
   if (desktopAotRuntime) {
-    const bridge = launchRuntimeIpcHost(desktopAotRuntime, 'utility-worker-host-entry')
+    const bridge = launchRuntimeIpcHost(desktopAotRuntime, 'utility-worker-host-entry', keepThread)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBackendParentIpcBridge implements every UtilityProcess method and event consumed by UtilityWorkerHost.
     return bridge as unknown as UtilityWorkerHostChild
   }

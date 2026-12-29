@@ -1,5 +1,5 @@
 import { parentPort, workerData } from 'node:worker_threads'
-import { serveRuntimeIpc, type RuntimeIpcLaunch } from './runtime-ipc-server'
+import { serveRuntimeIpc } from './runtime-ipc-server'
 import {
   serveWorkerThreadChildProcesses,
   type WorkerThreadChildPort
@@ -40,8 +40,7 @@ if (parentPort) {
   installWorkerSendLedger('orca-child-process-spawner')
 }
 if (parentPort && workerData === 'runtime-ipc') {
-  const port = parentPort
-  port.once('message', (launch: RuntimeIpcLaunch) => serveRuntimeIpc(port, launch))
+  serveRuntimeIpc(parentPort)
 } else {
   serveWorkerThreadChildProcesses(parentPort ?? helperProcessPort())
 }
