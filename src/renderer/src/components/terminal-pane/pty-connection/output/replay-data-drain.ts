@@ -28,6 +28,9 @@ import { paneShowsPty } from '../lifecycle/pane-shows-pty'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSnapshotReplay, PaneSessionBase } from '../pane-session-field-groups'
 
+// A stuck parser could not paint the image either; the pane goes on after this.
+const MAX_BACKLOG_PARSE_MS = 1_000
+
 export type ReplayDataDrain = {
   pendingReattachFit: SafeFitContinuationHandle | null
   suppressStructuralReplayPtyResize: boolean
@@ -288,6 +291,9 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
             replayCompleted = await drainReplayDataQueue(scheduledPtyId, scheduledStreamGeneration)
           },
           {
+            // Up to 2 MB can still wait for the parser; it should scroll by, not stay behind a frozen frame.
+            beforeHold: () =>
+              waitForTerminalOutputParsed(session.pane.terminal, MAX_BACKLOG_PARSE_MS),
             shouldRestore: () =>
               !session.disposed &&
               paneShowsPty(session, scheduledPtyId) &&
