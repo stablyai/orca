@@ -8,18 +8,16 @@ import {
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { RuntimeBotsPart } from '../runtime/agent-session/runtime-bots-part'
 import type { RuntimeWindowPart } from '../runtime/window-ownership/runtime-window-part'
 import type { WindowTitleStatusCoordinator } from './window-title-status'
 
 const BOT_NEEDS_YOU_PREFIX = 'bot-needs-you/'
 
-export type BotWindowTitleNeedsYouRuntime = Pick<
-  OrcaRuntimeService,
-  'onBotsWritten' | 'onClientEvent'
-> & {
-  readonly botItems: Pick<OrcaRuntimeService['botItems'], 'needsYouCounts'>
+export type BotWindowTitleNeedsYouRuntime = Pick<OrcaRuntimeService, 'onClientEvent'> & {
   readonly parts: {
-    readonly bots: {
+    readonly bots: Pick<RuntimeBotsPart, 'onBotsWritten'> & {
+      readonly botItems: Pick<RuntimeBotsPart['botItems'], 'needsYouCounts'>
       readonly records: {
         enabled(): boolean
         list(): readonly { readonly id: string; readonly folderWorkspaceId: string }[]
@@ -99,7 +97,7 @@ export function installBotWindowTitleNeedsYouSync(
       return
     }
     seeded = true
-    void runtime.botItems
+    void runtime.parts.bots.botItems
       .needsYouCounts(Date.now())
       .then((result) => {
         if (!disposed && result) {
@@ -123,7 +121,7 @@ export function installBotWindowTitleNeedsYouSync(
 
   seedOnce()
 
-  const unsubscribeBotsWritten = runtime.onBotsWritten(() => {
+  const unsubscribeBotsWritten = runtime.parts.bots.onBotsWritten(() => {
     const liveBotKeys = new Set(
       runtime.parts.bots.records.list().map((bot) => `${BOT_NEEDS_YOU_PREFIX}${bot.id}`)
     )
