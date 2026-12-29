@@ -77,9 +77,10 @@ it('links adjacent file mentions in order and keeps a real comma-delimited name 
 
   await writeFile(join(dir, 'recap.txt,@own.txt'), 'one file')
   await writeFile(join(dir, 'own.txt!'), 'punctuated')
-  const mixed = user('@own.txt!,@recap.txt,@own.txt,@recap.txt')
+  const mixed = user('@own.txt!,@notes.txt,@recap.txt,@own.txt,@recap.txt')
   expect(await linkedFiles(mixed, mixed, dir)).toEqual([
     'own.txt!',
+    'notes.txt',
     'recap.txt,@own.txt',
     'recap.txt'
   ])

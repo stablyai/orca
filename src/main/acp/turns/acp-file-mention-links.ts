@@ -66,7 +66,7 @@ export async function acpFileMentionLinks(
   }
   const links = new Map<string, ContentBlock>()
   const checked = new Map<string, string | null | undefined>()
-  const link = async (path: string, bare: boolean): Promise<number> => {
+  const link = async (path: string, bare: boolean, minLength = 0): Promise<number> => {
     // Punctuation after a mention belongs to the sentence unless the name itself exists.
     const trimmed = path.replace(TRAILING_PUNCTUATION, '')
     const candidates = new Set([path, trimmed])
@@ -93,6 +93,10 @@ export async function acpFileMentionLinks(
     }
     // A literal punctuation suffix wins over the trimmed name, e.g. `@a!,@b`.
     for (const name of [...candidates].sort((a, b) => b.length - a.length)) {
+      // Shorter prefixes compete with the first name's own prose cuts. Try them together below.
+      if (name.length < minLength) {
+        break
+      }
       if (!checked.has(name)) {
         checked.set(name, await fileInside(realRoot, name, maxBytes))
       }
@@ -118,14 +122,15 @@ export async function acpFileMentionLinks(
     ends.push(token.length)
     for (let i = 0; i < ends.length; i++) {
       const start = i === 0 ? 0 : ends[i - 1] + 1
-      // On long lists check the original literal, then individual names to bound suffix probes.
-      const end = i === 0 || ends.length <= MAX_LIST_SUFFIXES ? token.length : ends[i]
+      // Only probe whole suffixes near the end, regardless of how many names came before.
+      const end = i === 0 || ends.length - i <= MAX_LIST_SUFFIXES ? token.length : ends[i]
       const [part] = nativeChatTextAttachmentParts(token.slice(start, end), true, () => true)
       if (!part?.path) {
         continue
       }
-      const matched = await link(part.path, part.text === `@${part.path}`)
-      if (!matched && start + part.text.length > ends[i]) {
+      const firstLength = start + part.text.length > ends[i] ? ends[i] - start - 1 : 0
+      const matched = await link(part.path, part.text === `@${part.path}`, firstLength)
+      if (!matched && firstLength) {
         await link(token.slice(start + 1, ends[i]), true)
       }
       while (i + 1 < ends.length && start + matched > ends[i]) {
