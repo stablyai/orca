@@ -84,7 +84,7 @@ function interruptedText(event: KeyboardEvent): string | null {
     return null
   }
   if (!event.ctrlKey && !event.metaKey && !event.altKey) {
-    if (event.key === 'Backspace' && !event.shiftKey) {
+    if (event.key === 'Backspace') {
       return ''
     }
     if (event.key === 'Enter' && event.shiftKey) {
