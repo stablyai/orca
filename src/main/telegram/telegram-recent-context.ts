@@ -16,6 +16,8 @@ import {
 import { forwardedLabel } from './telegram-quoted-message'
 
 export const TELEGRAM_RECENT_CONTEXT_MAX_MESSAGES = 20
+/** Kept beside the others, so a bot that posts a lot pushes out no one else's. */
+const MAX_OVERHEARD_MESSAGES = 10
 export const TELEGRAM_RECENT_CONTEXT_MAX_RINGS = 256
 export const TELEGRAM_RECENT_CONTEXT_MAX_CHARS = 2000
 
@@ -28,6 +30,8 @@ export type TelegramRecentMessage = {
   senderId: string
   senderName: string
   fromBot?: boolean
+  /** Another bot's message that wasn't a request to this one. */
+  overheard?: boolean
   text: string
   attachments?: readonly TelegramAttachmentEntry[]
   migrated?: true
@@ -52,7 +56,7 @@ export class TelegramRecentContext {
     telegramBotId: string,
     topicId: number | undefined,
     msg: TelegramMessage,
-    sender: { id: string; name: string; fromBot?: boolean },
+    sender: { id: string; name: string; fromBot?: boolean; overheard?: boolean },
     chainRootId?: number
   ): void {
     const text = telegramTextWithLinks(msg)
@@ -63,6 +67,7 @@ export class TelegramRecentContext {
       senderId: sender.id,
       senderName: sender.name,
       fromBot: sender.fromBot,
+      overheard: sender.overheard,
       text: label + text,
       attachments: listTelegramAttachments(msg),
       timestampSec: msg.date
@@ -99,8 +104,7 @@ export class TelegramRecentContext {
           ? `${sliceAtCodeUnitLimit(text, TELEGRAM_RECENT_CONTEXT_MAX_CHARS - 1)}…`
           : text
     }
-    const next = [...kept, clipped].slice(-this.maxMessages)
-    rings.set(key, next)
+    rings.set(key, this.newest([...kept, clipped]))
     while (rings.size > this.maxRings) {
       const oldestKey = rings.keys().next().value
       if (oldestKey === undefined) {
@@ -108,6 +112,13 @@ export class TelegramRecentContext {
       }
       rings.delete(oldestKey)
     }
+  }
+
+  private newest(list: TelegramRecentMessage[]): TelegramRecentMessage[] {
+    const cut = list.filter((m) => !m.overheard).at(-this.maxMessages - 1)
+    const recent = cut ? list.slice(list.indexOf(cut) + 1) : list
+    const oldest = recent.filter((m) => m.overheard).at(-MAX_OVERHEARD_MESSAGES - 1)
+    return recent.filter((m) => m !== oldest)
   }
 
   readExcluding(
@@ -183,7 +194,8 @@ export class TelegramRecentContext {
       return localConnectorContextItem(
         {
           userId: m.senderId,
-          name: m.senderName,
+          // The agent's prompt keeps this ending as Orca's own, whatever a sender's name says.
+          name: m.fromBot ? `${m.senderName} (bot)` : m.senderName,
           text: [m.text, files].filter(Boolean).join('\n\n')
         },
         mayAsk ? 'member' : null
