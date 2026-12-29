@@ -20,7 +20,7 @@ export class LegacyCoordinatorAuthority {
     request: RpcRequest,
     requestedRunId?: string
   ): LegacyCoordinatorAuthorityProof | undefined {
-    const db = this.runtime.getOrchestrationDb()
+    const db = this.runtime.parts.orchestration.getOrchestrationDb()
     const adoption = db.legacyPrincipals.getLegacyAdoption()
     if (!adoption) {
       return undefined
@@ -46,7 +46,8 @@ export class LegacyCoordinatorAuthority {
       if (!run?.coordinator_pane_key && principal?.status !== 'committed') {
         return undefined
       }
-      const caller = this.runtime.verifyOrchestrationCompatibilityCaller(evidence)
+      const caller =
+        this.runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(evidence)
       // Trusted DB binding admits its owner even where attestation is unavailable.
       if (run && (ownsRunBinding(run, caller) || ownsRunBinding(run, evidence))) {
         return undefined
@@ -99,7 +100,7 @@ export class LegacyCoordinatorAuthority {
   }
 
   revalidate(request: RpcRequest, proof: LegacyCoordinatorAuthorityProof): string {
-    const db = this.runtime.getOrchestrationDb()
+    const db = this.runtime.parts.orchestration.getOrchestrationDb()
     const adoption = db.legacyPrincipals.getLegacyAdoption()
     const run = db.runs.getRun(proof.runId)
     if (

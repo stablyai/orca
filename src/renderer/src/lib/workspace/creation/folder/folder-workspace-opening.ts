@@ -14,6 +14,7 @@ import { showWorkspaceReadyToast } from '@/lib/workspace/creation/worktree-creat
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { FolderWorkspaceCreateResult } from '#shared/folder-workspaces/folder-workspace-create'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
+import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import type { FolderWorkspaceLaunchPlan } from './folder-workspace-launch-planning'
 
 type FolderWorkspaceOpening = {
@@ -49,6 +50,9 @@ export function openCreatedFolderWorkspace({
   if (chatPlan) {
     const started = beginStructuredAgentSessionProvisionalLaunch({
       plan: chatPlan,
+      // An intent opens the chat before the host answers; a declined draft must still reach the terminal.
+      focusIntent:
+        chatPlan.promptDelivery === 'draft' ? undefined : captureNativeChatComposerFocusIntent(),
       hooks: {},
       declinedTerminal: { agentArgs: launch.agentArgs },
       target: { worktreeId: folderWorkspaceKey(workspace.id) },
@@ -60,14 +64,14 @@ export function openCreatedFolderWorkspace({
   }
   const activation = revealWorkspace()
   if (launch) {
-    deliverTerminalPrompt(
+    const delivery = deliverTerminalPrompt(
       { created, launch, quickAgent, runtimeEnvironmentId },
       activation === false ? undefined : activation.primaryTabId
     )
     // The server says only in a warning that the agent's terminal did not start.
     return launch.hostStartsTerminal
       ? created.startupTerminal?.spawned === true
-      : activation !== false
+      : activation !== false && delivery
   }
   return true
 }
@@ -109,12 +113,15 @@ export async function startCreatedFolderWorkspaceInBackground(
     return true
   }
   if (!chatPlan) {
-    deliverTerminalPrompt({ created, launch, quickAgent, runtimeEnvironmentId }, primaryTabId)
+    const delivery = deliverTerminalPrompt(
+      { created, launch, quickAgent, runtimeEnvironmentId },
+      primaryTabId
+    )
     if (launch.hostStartsTerminal) {
       return backendSpawned
     }
     // An older server opens the terminal when asked, and says itself when it could not.
-    return runtimeEnvironmentId !== null || primaryTabId !== null
+    return runtimeEnvironmentId !== null || (primaryTabId !== null && delivery)
   }
   const result = launchAgentInNewTabWithOutcome({
     agentSessionLaunchPlan: chatPlan,
@@ -143,7 +150,7 @@ function deliverTerminalPrompt(
     runtimeEnvironmentId
   }: Omit<FolderWorkspaceOpening, 'launch' | 'startup'> & { launch: FolderWorkspaceLaunchPlan },
   primaryTabId: string | null | undefined
-): void {
+): boolean | Promise<boolean> {
   const { startupPlan, draftPrompt, hostStartsTerminal } = launch
   const draftTabId = hostStartsTerminal ? created.startupTerminal?.tabId : primaryTabId
   if (quickAgent && draftPrompt && draftTabId) {
@@ -160,10 +167,11 @@ function deliverTerminalPrompt(
     (startupPlan.followupPrompt || startupPlan.draftPrompt) &&
     primaryTabId !== undefined
   ) {
-    void ensureAgentStartupInTerminal({
+    return ensureAgentStartupInTerminal({
       worktreeId: folderWorkspaceKey(created.folderWorkspace.id),
       primaryTabId,
       startup: startupPlan
-    })
+    }).catch(() => false)
   }
+  return true
 }

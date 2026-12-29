@@ -10,11 +10,30 @@ export type StreamQueueEntry = {
   sessionId: string
   data: string
   /** Source PTY characters represented; salvaged query copies advance the stream by zero. */
-  sequenceChars?: number
-  seq?: number
-  transformed?: boolean
-  control?: DaemonEvent
-  retainedBytes?: number
+  sequenceChars: number | undefined
+  seq: number | undefined
+  transformed: boolean | undefined
+  control: DaemonEvent | undefined
+  retainedBytes: number
+}
+
+export function createStreamQueueEntry(
+  sessionId: string,
+  data: string,
+  sequenceChars: number | undefined,
+  seq: number | undefined,
+  transformed: boolean | undefined,
+  control: DaemonEvent | undefined
+): StreamQueueEntry {
+  return {
+    sessionId,
+    data,
+    sequenceChars,
+    seq,
+    transformed,
+    control,
+    retainedBytes: 0
+  }
 }
 
 export type PendingStreamDataBatch = {
