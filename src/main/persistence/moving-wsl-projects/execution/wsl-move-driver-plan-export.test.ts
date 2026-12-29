@@ -117,7 +117,6 @@ function setup(
   ) =>
     exportFittingWslMove(
       {
-        foldersPresent: async () => new Set(),
         ...vanished,
         exportManifest,
         crossProjectRows: () => ({
@@ -534,11 +533,12 @@ describe('a planned move whose saved state can not all be exported', () => {
       'there',
       'listed',
       'shared',
-      'folder'
+      'folder',
+      'late'
     ]
     const saved = [...names.map((name) => id('a', name)), id('b', 'unread'), id('b', 'shared')]
     state.folderWorkspaces[0].folderPath = root('trees\\folder')
-    const note = 'n'.repeat(70_000)
+    const note = 'n'.repeat(64_000)
     for (const worktreeId of saved) {
       state.worktreeMeta[worktreeId] = {
         displayName: worktreeId,
@@ -587,9 +587,13 @@ describe('a planned move whose saved state can not all be exported', () => {
           getWorkspaceSession: () => state.workspaceSession,
           listAutomations: () => state.automations
         }),
-      foldersPresent: async (_id: string, _distro: string, paths: readonly string[]) => {
+      foldersAbsent: async (_id: string, _distro: string, paths: readonly string[]) => {
         asked.push(...paths)
-        return new Set(['/home/dev/trees/there'])
+        const late = id('a', 'late')
+        state.workspaceSession.openFilesByWorktree![late] = [
+          { ...state.workspaceSession.openFilesByWorktree![id('a', 'edited')][0], worktreeId: late }
+        ]
+        return new Set(paths.filter((path) => path !== '/home/dev/trees/there'))
       }
     }
     const fits = await run({}, {}, new Map(), vanished)
@@ -606,7 +610,7 @@ describe('a planned move whose saved state can not all be exported', () => {
       ].sort()
     )
     expect(asked.sort()).toEqual(
-      ['gone', 'folder', 'shared', 'there'].map((name) => `/home/dev/trees/${name}`).sort()
+      ['gone', 'folder', 'late', 'shared', 'there'].map((name) => `/home/dev/trees/${name}`).sort()
     )
 
     // One that fits asks nothing and leaves nothing.

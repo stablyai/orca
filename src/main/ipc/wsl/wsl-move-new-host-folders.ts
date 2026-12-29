@@ -1,4 +1,4 @@
-/** Which moved projects' folders a replaced distro still has, read through its running host. */
+/** Which folders a distro still has, or has no more, read through its running host. */
 import { Readable } from 'node:stream'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { createWslOrcadHostTransport } from '../../wsl/orcad/wsl-orcad-host-transport'
@@ -6,28 +6,50 @@ import { createWslOrcadHostTransport } from '../../wsl/orcad/wsl-orcad-host-tran
 const CHECK_TIMEOUT_MS = 15_000
 
 // Paths go on stdin, one per line, so no count of them can outgrow the Windows command line.
-export const WSL_FOLDERS_PRESENT_SCRIPT =
-  'while IFS= read -r p; do if [ -e "$p" ]; then echo 1; else echo 0; fi; done'
+// `0` only when the system says there is no such path; `?` when it can't tell, as without access.
+export const WSL_FOLDERS_SCRIPT = `while IFS= read -r p; do
+  if [ -e "$p" ]; then echo 1; continue; fi
+  case $(LC_ALL=C ls -d -- "$p" 2>&1) in
+    *': No such file or directory') echo 0 ;;
+    *) echo '?' ;;
+  esac
+done`
 
-/** The paths whose answer line is `1`. Throws unless every path has an answer: cut-off output proves nothing. */
-export function parseWslFoldersPresent(
+/** The paths with this answer. Throws unless every path has an answer: cut-off output proves nothing. */
+export function parseWslFolders(
   paths: readonly string[],
-  output: string
+  output: string,
+  wanted: '0' | '1'
 ): ReadonlySet<string> {
   const answers = output.split('\n').map((line) => line.trim())
-  if (paths.some((_path, index) => answers[index] !== '1' && answers[index] !== '0')) {
+  if (paths.some((_path, index) => !['0', '1', '?'].includes(answers[index]))) {
     throw new Error('wsl_folders_answer_incomplete')
   }
-  return new Set(paths.filter((_path, index) => answers[index] === '1'))
+  return new Set(paths.filter((_path, index) => answers[index] === wanted))
 }
 
-/** Reads only. Called right after a no-boot connect, so the distro is already running. */
-export async function readWslFoldersPresent(
+/** The folders the user can use; one that can't be read counts as not there. */
+export const readWslFoldersPresent = (
   environmentId: string,
   distro: string,
   paths: readonly string[]
+): Promise<ReadonlySet<string>> => readWslFolders(environmentId, distro, paths, '1')
+
+/** Only the folders that surely don't exist. */
+export const readWslFoldersAbsent = (
+  environmentId: string,
+  distro: string,
+  paths: readonly string[]
+): Promise<ReadonlySet<string>> => readWslFolders(environmentId, distro, paths, '0')
+
+/** Reads only. Called right after a no-boot connect, so the distro is already running. */
+async function readWslFolders(
+  environmentId: string,
+  distro: string,
+  paths: readonly string[],
+  wanted: '0' | '1'
 ): Promise<ReadonlySet<string>> {
-  // A path with a line break can't be asked about one per line; it counts as not there.
+  // A path with a line break can't be asked about one per line; it is in neither answer.
   const asked = paths.filter((path) => !/[\r\n]/.test(path))
   if (asked.length === 0) {
     return new Set()
@@ -40,11 +62,11 @@ export async function readWslFoldersPresent(
     signal
   })
   try {
-    const output = await execCommand(transport, WSL_FOLDERS_PRESENT_SCRIPT, {
+    const output = await execCommand(transport, WSL_FOLDERS_SCRIPT, {
       signal,
       stdin: Readable.from([Buffer.from(`${asked.join('\n')}\n`)])
     })
-    return parseWslFoldersPresent(asked, output)
+    return parseWslFolders(asked, output, wanted)
   } finally {
     transport.dispose()
   }

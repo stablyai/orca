@@ -6,7 +6,7 @@ import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 
 export async function exportFittingWslMove(
   deps: Parameters<typeof exportPlannedWslMove>[0] &
-    Pick<WslMoveDriverDeps, 'driveWorkspaces' | 'workspacesThatMustTravel' | 'foldersPresent'>,
+    Pick<WslMoveDriverDeps, 'driveWorkspaces' | 'workspacesThatMustTravel' | 'foldersAbsent'>,
   args: Parameters<typeof exportPlannedWslMove>[1]
 ): ReturnType<typeof exportPlannedWslMove> {
   const whole = await exportPlannedWslMove(deps, args)

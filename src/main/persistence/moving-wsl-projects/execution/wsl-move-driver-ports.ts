@@ -124,6 +124,12 @@ export type WslMoveDriverDeps = {
     distro: string,
     paths: readonly string[]
   ) => Promise<ReadonlySet<string>>
+  /** Which of them surely don't exist: not one it can't read. Reads only; throws when it can't tell. */
+  foldersAbsent?: (
+    environmentId: string,
+    distro: string,
+    paths: readonly string[]
+  ) => Promise<ReadonlySet<string>>
   /** A fresh running check: the verdict's share reads would boot a stopped distro. */
   isDistroRunning?: (distro: string) => Promise<boolean>
   /** Busy, working, automation and dispatch facts for the scope, from their owning stores. */

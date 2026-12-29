@@ -15,21 +15,21 @@ const REPOS_AT_ONCE = 4
 // The move record reads back no list longer than this.
 const MAX_UNMOVED_PATHS = 10_000
 
-type Gone = { repoId: string; linuxPath: string; spellings: string[] }
+type Gone = { repoId: string; linuxPath: string; ids: string[] }
 
 /** `driveWorkspaces` with the vanished ones added to those that stay; null when none has vanished. */
 export async function withVanishedWslMoveWorkspacesStaying(
   deps: Pick<
     WslMoveDriverDeps,
-    'readCatalog' | 'driveWorkspaces' | 'workspacesThatMustTravel' | 'foldersPresent'
+    'readCatalog' | 'driveWorkspaces' | 'workspacesThatMustTravel' | 'foldersAbsent'
   >,
   plan: WslMovePlan,
   host: Pick<WslMoveHost, 'environmentId'>,
   driveWorkspaces: WslMoveDriveWorkspaces
 ): Promise<WslMoveDriveWorkspaces | null> {
-  const { driveWorkspaces: ports } = deps
+  const { driveWorkspaces: ports, foldersAbsent } = deps
   const mustTravel = deps.workspacesThatMustTravel?.()
-  if (!ports || !mustTravel) {
+  if (!ports || !mustTravel || !foldersAbsent) {
     return null
   }
   const moving = new Set(plan.repoIds)
@@ -50,7 +50,7 @@ export async function withVanishedWslMoveWorkspacesStaying(
     // One folder saved under several spellings stays or moves whole.
     const candidates = [...byFolder].flatMap(([linuxPath, ids]) =>
       linuxPath && linuxPath !== root && !/[\r\n]/.test(linuxPath) && !ids.some(mustTravel)
-        ? [{ repoId: repo.id, linuxPath, spellings: ids.flatMap(pathOf) }]
+        ? [{ repoId: repo.id, linuxPath, ids }]
         : []
     )
     const guest =
@@ -68,14 +68,16 @@ export async function withVanishedWslMoveWorkspacesStaying(
   if (asked.length === 0) {
     return null
   }
-  const present = await deps
-    .foldersPresent(
-      host.environmentId,
-      plan.distro,
-      asked.map(({ linuxPath }) => linuxPath)
-    )
-    .catch(() => null)
-  const missing = present ? asked.filter(({ linuxPath }) => !present.has(linuxPath)) : []
+  const absent = await foldersAbsent(
+    host.environmentId,
+    plan.distro,
+    asked.map(({ linuxPath }) => linuxPath)
+  ).catch(() => null)
+  // Asked again: text can have been typed there during the waits.
+  const mustTravelNow = deps.workspacesThatMustTravel?.()
+  const missing = asked.filter(
+    ({ linuxPath, ids }) => absent?.has(linuxPath) && mustTravelNow && !ids.some(mustTravelNow)
+  )
   // The move names what stays by path alone, so a path anything else moving uses must travel.
   const movingFolders = new Set(plan.folderWorkspaceIds)
   const keyOf = (repoId: string | undefined, linuxPath: string | null) => `${repoId}\0${linuxPath}`
@@ -92,7 +94,7 @@ export async function withVanishedWslMoveWorkspacesStaying(
     )
   ])
   const gone = missing.filter(({ linuxPath }) => !used.has(linuxPath))
-  const count = gone.flatMap(({ spellings }) => spellings).length
+  const count = gone.flatMap(({ ids }) => ids).length
   if (gone.length === 0 || count + (plan.unmovedPaths?.length ?? 0) > MAX_UNMOVED_PATHS) {
     return null
   }
@@ -102,7 +104,7 @@ export async function withVanishedWslMoveWorkspacesStaying(
     if ('unmovedPaths' in project) {
       staying.set(repoId, {
         ...project,
-        unmovedPaths: [...project.unmovedPaths, ...rows.flatMap(({ spellings }) => spellings)]
+        unmovedPaths: [...project.unmovedPaths, ...rows.flatMap(({ ids }) => ids.flatMap(pathOf))]
       })
     }
   }
