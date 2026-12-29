@@ -20,6 +20,7 @@ export async function stopClosedChat(
   await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, { cause, evictedBy })
   // An agent the terminal host still keeps for a chat not reattached yet has no child to stop.
   if (!running && keptAgentStillRuns(sessionId)) {
+    const fence = context.deps.store.getConversation(sessionId)?.currentFence
     const turn = await session?.journal.reads.runningTurn({ root: true })
     const settle =
       session && turn
@@ -29,6 +30,9 @@ export async function stopClosedChat(
       await stopKeptAgentTurn(context, sessionId)
     } finally {
       session?.journal.stopMarks.settled(settle)
+    }
+    if (cause === 'user-close' && fence !== undefined) {
+      context.deps.onUserClosedProvider?.({ sessionId, fence })
     }
   }
   const ended = session?.lastEndedChild
