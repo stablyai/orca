@@ -93,6 +93,7 @@ export function restoreManagedDataAccountEnvironment(
     if (provider === 'opencode' || provider === 'muse') {
       delete environment.ORCA_DATA_ACCOUNT_PROVIDER
     }
+    delete environment.ORCA_DATA_ACCOUNT_CONFIG_HOME
     return
   }
   if (

@@ -62,8 +62,27 @@ function omitClearedLeafState(
   return Object.keys(next).length > 0 ? next : undefined
 }
 
-function fitsSessionScrollbackByteLimit(serialized: string): boolean {
-  return isUtf8ByteLengthWithinLimit(serialized, MAX_BUFFER_BYTES)
+type ScrollbackCandidate = {
+  ansi: string
+  repaint?: { start: number; end: number; replacement: string }
+}
+
+function fitsSessionScrollbackByteLimit(candidate: ScrollbackCandidate): boolean {
+  return isUtf8ByteLengthWithinLimit(candidate.ansi, MAX_BUFFER_BYTES)
+}
+
+// Even a one-byte change can make the fit probes choose a shorter tail. Omit the repaint only after choosing the rows.
+function savedScrollback(
+  { ansi, repaint }: ScrollbackCandidate,
+  terminal: ShutdownTerminal
+): string {
+  // Keep the ASCII replacement within the span so neither UTF-8 storage nor the UTF-16 tail loses a row.
+  if (repaint && repaint.replacement.length <= repaint.end - repaint.start) {
+    const { start, end, replacement } = repaint
+    return [ansi.slice(0, start), replacement, ansi.slice(end)].join('')
+  }
+  // V8 can keep the entire string tree when cursor restore is empty and join has only one nonempty part.
+  return terminal.buffer.active.cursorX >= terminal.cols ? ` ${ansi}`.slice(1) : ansi
 }
 
 // Bound full-serialize probes because force-park pays their scrollback-sized cost synchronously per pane.
@@ -83,14 +102,22 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
   // The addon clamps to the rows present, so asking for more only repeats the same full serialize.
   const maxRows = Math.min(scrollback, Math.max(0, terminal.buffer.normal.length - viewportRows))
   // Absolute cursor restore avoids SerializeAddon’s one-column-short relative restore after wrap-pending rows.
-  const serializeTail = (rows: number): string =>
-    serializeWithAbsoluteCursor(
+  const serializeTail = (rows: number): ScrollbackCandidate => {
+    const candidate: ScrollbackCandidate = { ansi: '' }
+    candidate.ansi = serializeWithAbsoluteCursor(
       pane.serializeAddon,
       terminal,
-      { scrollback: rows },
+      {
+        scrollback: rows,
+        onNormalBufferWrap: (start, end, replacement) => {
+          candidate.repaint = { start, end, replacement }
+        }
+      },
       null,
       SAVED_LAYOUT_CURSOR_OPTIONS
     )
+    return candidate
+  }
   const estimateRows = (rows: number, bytes: number, targetBytes: number): number =>
     Math.floor(((rows + viewportRows) * targetBytes) / Math.max(bytes, 1)) - viewportRows
 
@@ -98,9 +125,9 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
   const first = serializeTail(seeded ? SCROLLBACK_SEED_ROWS : scrollback)
   const firstFits = fitsSessionScrollbackByteLimit(first)
   if (!seeded && firstFits) {
-    return first
+    return savedScrollback(first, terminal)
   }
-  let best: string | null = null
+  let best: ScrollbackCandidate | null = null
   let fitRows = 0
   let fitBytes = 0
   // No over anchor means a fitting seed is still growing toward the whole buffer.
@@ -110,10 +137,10 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
   if (firstFits) {
     best = first
     fitRows = SCROLLBACK_SEED_ROWS
-    fitBytes = getUtf8ByteLength(first)
+    fitBytes = getUtf8ByteLength(first.ansi)
   } else {
     overRows = seeded ? SCROLLBACK_SEED_ROWS : maxRows
-    overBytes = getUtf8ByteLength(first)
+    overBytes = getUtf8ByteLength(first.ansi)
     consecutiveOvers = 1
   }
   let probes = 0
@@ -171,15 +198,19 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
     const attempt = serializeTail(rows)
     if (fitsSessionScrollbackByteLimit(attempt)) {
       best = attempt
-      fitRows = rows
-      fitBytes = getUtf8ByteLength(attempt)
-      consecutiveOvers = 0
-      if (rows >= maxRows) {
+      // UTF-8 needs at least one byte per code unit, so a tight fit after an overshoot needs no further scan.
+      if (
+        rows >= maxRows ||
+        (overRows !== null && attempt.ansi.length >= SCROLLBACK_TIGHT_FIT_BYTES)
+      ) {
         break
       }
+      fitRows = rows
+      fitBytes = getUtf8ByteLength(attempt.ansi)
+      consecutiveOvers = 0
     } else {
       overRows = rows
-      overBytes = getUtf8ByteLength(attempt)
+      overBytes = getUtf8ByteLength(attempt.ansi)
       consecutiveOvers += 1
     }
   }
@@ -187,10 +218,10 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
     // Keep a fitting viewport when even one scrollback row exceeds the cap (including scrollback <= 1).
     const viewportOnly = serializeTail(0)
     if (fitsSessionScrollbackByteLimit(viewportOnly)) {
-      return viewportOnly
+      return savedScrollback(viewportOnly, terminal)
     }
   }
-  return best ?? ''
+  return best ? savedScrollback(best, terminal) : ''
 }
 
 function serializePaneScrollback(pane: ShutdownPane): string {

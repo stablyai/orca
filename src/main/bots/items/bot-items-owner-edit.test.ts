@@ -49,7 +49,7 @@ function editContext(
 ): RpcContext {
   return {
     runtime: asRuntime({
-      bots: { assertEnabled: () => {}, list: () => [] },
+      parts: { bots: { records: { assertEnabled: () => {}, list: () => [] } } },
       botItems: { store: () => store, changed, sendOwedMail }
     })
   }

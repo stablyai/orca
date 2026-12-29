@@ -45,7 +45,9 @@ export function WorktreeCardStatusLane({
       className={cn(
         'flex shrink-0 justify-center',
         card.newCardStyle ? 'mr-1 w-5 items-center' : 'items-start pt-[2px]',
-        card.affiliateListMode && 'px-1'
+        card.affiliateListMode && 'px-1',
+        // Compact centers this on a lone title; rows below the title must not lift it.
+        card.compactCards && !card.newCardStyle && card.threadRows && 'pt-[3px]'
       )}
       data-worktree-card-status-slot=""
     >

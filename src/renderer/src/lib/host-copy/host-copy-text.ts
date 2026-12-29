@@ -18,6 +18,14 @@ export function hostCopyMessageText(message: string, t: Translate = translate): 
       return t('hostCopy.mcpServerRemoved', HOST_COPY.mcpServerRemoved)
     case HOST_COPY.commandNotStarted:
       return t('hostCopy.commandNotStarted', HOST_COPY.commandNotStarted)
+    case HOST_COPY.chatCopyNoConversation:
+      return t('auto.lib.nativeChatCliFork.noSavedConversation', HOST_COPY.chatCopyNoConversation)
+    case HOST_COPY.chatCopySaveUnconfirmed:
+      return t('hostCopy.chatCopySaveUnconfirmed', HOST_COPY.chatCopySaveUnconfirmed)
+    case HOST_COPY.chatCopyNotOnHost:
+      return t('hostCopy.chatCopyNotOnHost', HOST_COPY.chatCopyNotOnHost)
+    case HOST_COPY.chatCopyAfterRewind:
+      return t('hostCopy.chatCopyAfterRewind', HOST_COPY.chatCopyAfterRewind)
     default:
       return message
   }

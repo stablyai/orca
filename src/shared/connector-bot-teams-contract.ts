@@ -53,12 +53,21 @@ export const TeamsCompanyDomain = lazyZodSchema(() =>
     )
 )
 
+const UnreadableTeam = lazyZodSchema(() =>
+  z.object({ id: z.string().min(1), name: z.string().trim().min(1).optional().catch(undefined) })
+)
+
 export const ConnectorBotTeamsCompany = lazyZodSchema(() =>
   z.object({
     companyId: TeamsId,
     state: z.enum(BOT_TEAMS_STATES).catch('unknown'),
     actionUrl: z.string().url().optional().catch(undefined),
-    since: z.number().int().nonnegative()
+    since: z.number().int().nonnegative(),
+    // Never costs the company: a team this build can't read is skipped alone.
+    unreadableTeams: salvagingArray(UnreadableTeam)
+      .transform((teams) => [...new Map(teams.map((team) => [team.id, team])).values()])
+      .optional()
+      .catch(undefined)
   })
 )
 export type ConnectorBotTeamsCompany = z.infer<typeof ConnectorBotTeamsCompany>
@@ -83,10 +92,13 @@ export const ConnectorBotTeamsFileResponse = lazyZodSchema(() =>
   z.object({ zip: z.string().max(MAX_TEAMS_FILE_CHARS).base64().min(1) })
 )
 
+export type ConnectorBotTeamsFileResponse = z.infer<typeof ConnectorBotTeamsFileResponse>
+
 /** `current`: whether Teams shows the bot's name of today; null while nobody can say. */
 export const ConnectorBotTeamsNameResponse = lazyZodSchema(() =>
   z.object({ current: z.boolean().nullable() })
 )
+export type ConnectorBotTeamsNameResponse = z.infer<typeof ConnectorBotTeamsNameResponse>
 
 // One person this build can't read is skipped alone, and then the list says that it isn't complete.
 export const ConnectorBotTeamsPeopleResponse = lazyZodSchema(() => {

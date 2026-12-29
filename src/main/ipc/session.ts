@@ -82,7 +82,7 @@ export function registerSessionHandlers(
     }
   }
 
-  const fencer = createWindowSessionFencer(runtime.windowOwnership, store)
+  const fencer = createWindowSessionFencer(runtime.parts.window.windowOwnership, store)
   registerSessionReadAndFlushHandlers(store, runtime, fencer.noteHydrated, ipc, resolveSender)
 
   const reconnectFactsFor: ReconnectFactsFor = (session, partition) =>
