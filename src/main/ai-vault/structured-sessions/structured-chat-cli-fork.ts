@@ -1,3 +1,4 @@
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copies'
 import { stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
@@ -146,10 +147,7 @@ export async function prepareStructuredChatCliFork(
       throw new Error('The saved conversation does not match this chat.')
     }
   } else {
-    const accountHome =
-      agent === 'claude' && (agentCopy || record.launchedAccount?.copyHome)
-        ? (record.launchedAccount?.accountHome ?? record.accountHome)
-        : record.accountHome
+    const accountHome = chatForkHome(record, agentCopy, host.deps.resolveClaudeCopyHome)
     const store = importer.conversationStore({ accountHome, launchEnv })
     filePath = store
       ? await importer.findTranscript({ providerSessionId, store, launchEnv, workspaceCwd: cwd })
@@ -201,4 +199,27 @@ export async function prepareStructuredChatCliFork(
       executionHostPlatform: process.platform
     }
   }
+}
+
+function chatForkHome(
+  record: AgentSessionRecord,
+  agentCopy: string | undefined,
+  resolveCopyHome?: (id: string) => string | undefined
+) {
+  if (record.provider !== 'claude' || (!agentCopy && !record.launchedAccount?.copyHome)) {
+    return record.accountHome
+  }
+  // Only a chat launch moves its history between folders. The terminal would resume the old file.
+  const home = record.launchedAccount?.accountHome ?? record.accountHome
+  const nextHome = agentCopy && resolveCopyHome?.(agentCopy)
+  if (
+    nextHome
+      ? !isLegacyAgentSessionAccountHome(home) || nextHome !== home.path
+      : record.launchedAccount?.copyHome
+  ) {
+    throw new Error(
+      'Send a message in the chat after changing the Claude folder, then open a copy in terminal.'
+    )
+  }
+  return home
 }

@@ -1,3 +1,5 @@
+import { claudeCopyAccountEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { defaultClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { watchEmptyChatRows } from './structured-agent-session-empty-chat-rows'
 import { structuredQuestionStatusObserver } from './structured-agent-session-question-status-observer'
 import { pruneSharedCodexProofs } from '../../../codex/app-server/shared-servers/codex-shared-server-pool'
@@ -116,6 +118,14 @@ export async function installOnJournal(
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveLaunchEnv: (provider) => context.environment.resolveAgentEnvironment(provider),
+    resolveClaudeCopyHome: (copyId) => {
+      const copy = deps.resolveAgentCopyLaunch?.('claude', copyId)
+      if (!copy) {
+        throw new Error(`Unknown agent copy "${copyId}"`)
+      }
+      const env = claudeCopyAccountEnv(copy.commandSettings.agentDefaultEnv?.claude, copy.launchEnv)
+      return env && defaultClaudeConfigDir(env)
+    },
     resolveWorkspacePath: deps.resolveWorkspacePath,
     checkpointFolder: wslMovedChatCheckpointFolder,
     ...(deps.createWorkspacePathResolver
