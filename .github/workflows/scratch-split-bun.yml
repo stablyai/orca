@@ -1,0 +1,49 @@
+# SCRATCH, never merged: packs the Node Linux server of the commits in lab/split/bun.json; see lab/split/METHOD.md
+name: scratch split bun
+on:
+  push:
+    branches: [nwparker/scratch-drift]
+    paths: [lab/split/bun.json]
+permissions:
+  contents: read
+concurrency: { group: scratch-split-bun, cancel-in-progress: true }
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  ORCAD_OMIT_AGENT_BROWSER: '1'
+jobs:
+  bun:
+    strategy:
+      fail-fast: false
+      matrix: { arch: [x64, arm64] }
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 150
+    env: { TARGET: 'linux-${{ matrix.arch }}-glibc' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: 3501a16168581148b0efe0af27c319a8d7043553 }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, path: lab-src, sparse-checkout: lab }
+      - name: Native helpers (same steps as the publish workflow)
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot="$TARGET"
+      - name: Build the Bun server twice, the second time without the code that loads on use
+        run: |
+          set -euo pipefail; mkdir -p ~/b
+          pnpm run build:packages
+          for K in main cut; do
+            [ $K = main ] || node lab-src/lab/split/cut.mjs
+            ORCAD_BUN_OUT_DIR=$RUNNER_TEMP/$K node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs --aot; cat $RUNNER_TEMP/$K/.aot
+          done
+      - run: node lab-src/lab/split/idle.mjs 5 main=$RUNNER_TEMP/main cut=$RUNNER_TEMP/cut
