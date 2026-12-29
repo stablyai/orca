@@ -1,12 +1,13 @@
 import {
   noteWslDistroLaunched,
   readConfirmedRunningWslDistros,
+  wasWslDistroStartedByActSinceLastStop,
   WSL_STOP_SETTLE_MS
 } from './wsl-background-distro-gate'
-import { onWslDistroStartedByAct } from './wsl-distro-act-release'
+import { onWslTerminalStarted } from './wsl-distro-act-release'
 import { hasDeferredWslWork } from './wsl-distro-deferred-work'
 import { onWslDistroLaunchSignal } from './wsl-distro-launch-signal'
-import { wslStopWindowKey as key } from './wsl-distro-stop-window'
+import { confirmedWslRunningFloor, wslStopWindowKey as key } from './wsl-distro-stop-window'
 import { onConfirmedRunningWslDistros } from './wsl-running-distro-cache'
 import { isWslUserActFor, outsideWslUserAct } from './wsl-user-act-scope'
 
@@ -17,8 +18,17 @@ export function forwardWslDistroStarts(send: (distro: string) => void): () => vo
   if (process.platform !== 'win32') {
     return () => {}
   }
-  const launch = (distro: string): void => {
-    announced.add(key(distro))
+  const launch = (distro: string, probeStartedAt?: number): void => {
+    const name = key(distro)
+    // A successful act begun after the stop proves a restart even during list settling.
+    if (
+      (probeStartedAt ?? performance.now()) < confirmedWslRunningFloor(distro) &&
+      (probeStartedAt !== undefined || !wasWslDistroStartedByActSinceLastStop(distro))
+    ) {
+      announced.delete(name)
+      return
+    }
+    announced.add(name)
     send(distro)
   }
   const stopLaunch = onWslDistroLaunchSignal((distro) => {
@@ -26,20 +36,19 @@ export function forwardWslDistroStarts(send: (distro: string) => void): () => vo
       launch(distro)
     }
   })
-  // A terminal can start a guest that only the peer saw stop.
-  const stopAct = onWslDistroStartedByAct(launch)
-  const stopList = onConfirmedRunningWslDistros((distros) => {
+  const stopTerminal = onWslTerminalStarted(launch)
+  const stopList = onConfirmedRunningWslDistros((distros, probeStartedAt) => {
     const previous = announced
     announced = new Set(distros.map(key))
     for (const distro of distros) {
       if (!previous.has(key(distro))) {
-        send(distro)
+        launch(distro, probeStartedAt)
       }
     }
   })
   return () => {
     stopLaunch()
-    stopAct()
+    stopTerminal()
     stopList()
     announced.clear()
   }

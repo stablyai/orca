@@ -6,6 +6,7 @@ import {
   noteWslDistroMayHaveStopped,
   WSL_STOP_SETTLE_MS
 } from './wsl-background-distro-gate'
+import { forwardWslDistroStarts } from './wsl-distro-start-relay'
 import { resolveRunningWslDistros } from './wsl-running-distro-cache'
 import { runAsWslUserAct } from '../filesystem/wsl-unc-access-gate'
 
@@ -142,6 +143,19 @@ describe('a list naming a distro right after a link into it died', () => {
     await vi.advanceTimersByTimeAsync(0)
     return answer
   }
+
+  it('withholds a start interrupted by termination until a settled list proves a restart', async () => {
+    const starts: string[] = []
+    const dispose = forwardWslDistroStarts((distro) => starts.push(distro))
+    try {
+      await actAcrossDeath('Interrupted', -200, 500, 'throws')
+      expect(starts).toEqual([])
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(starts).toEqual(['Interrupted'])
+    } finally {
+      dispose()
+    }
+  })
 
   it('lets no user act begun before the death, nor one that failed, lift its window', async () => {
     // In flight during `wsl -t`, settled 0.5 s after the death, while WSL still lists the distro.

@@ -6,7 +6,7 @@ import {
 
 const listeners = new Set<(distro: string) => void>()
 
-export function onWslDistroStartedByAct(listener: (distro: string) => void): () => void {
+export function onWslTerminalStarted(listener: (distro: string) => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
@@ -16,7 +16,11 @@ export function onWslDistroStartedByAct(listener: (distro: string) => void): () 
  * distro may have stopped while the act ran, that work would start it again: a new list decides,
  * and one that names the distro releases the work itself.
  */
-export function releaseWslDistroWorkAfterAct(distro: string, actStartedAt: number): void {
+export function releaseWslDistroWorkAfterAct(
+  distro: string,
+  actStartedAt: number,
+  source?: 'terminal'
+): void {
   if (wasWslDistroMayHaveStoppedSince(distro, actStartedAt)) {
     // One failed list must not leave the work waiting for the next start.
     void readWslDistroRunningState(distro, {
@@ -25,8 +29,10 @@ export function releaseWslDistroWorkAfterAct(distro: string, actStartedAt: numbe
     })
     return
   }
-  for (const listener of listeners) {
-    listener(distro)
+  if (source === 'terminal') {
+    for (const listener of listeners) {
+      listener(distro)
+    }
   }
   noteWslDistrosRunning([distro])
 }
