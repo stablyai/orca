@@ -20884,8 +20884,6 @@
           "912e136cd9": "Gönder",
           "a743da52ff": "Ayrıntıları genişlet",
           "a41fb5376e": "Ayrıntıları daralt",
-          "5ae84475cc": "Kapat",
-          "b06e13fcf7": "Ajanı kapat",
           "0272969e28": "Bu ajana gönder",
           "justNow": "az önce",
           "timeAgo": "{{duration}} önce",
@@ -24409,7 +24407,6 @@
         "paused": "Hedef duraklatıldı",
         "blocked": "Hedef engellendi",
         "limited": "Hedef sınırına ulaşıldı",
-        "attachmentsUnsupported": "Hedef belirlemeden önce ekleri kaldırın.",
         "checks_one": "{{count}} kontrol",
         "checks_other": "{{count}} kontrol",
         "last-check": "Son hedef kontrolü"
@@ -27395,6 +27392,12 @@
         "addedCount_one": "{{count}} dosya eklendi",
         "addedCount_other": "{{count}} dosya eklendi",
         "moreFailures": "…ve {{count}} tane daha"
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "Kapat",
+        "closeAgent": "Ajanı kapat"
       }
     }
   },
@@ -31521,7 +31524,7 @@
       "telegram": "Telegram gruplarından, forum konularından ve doğrudan mesajlardan botla sohbet edin.",
       "lark": "Feishu veya Lark gruplarından ve doğrudan mesajlardan botla sohbet edin.",
       "title": "Bağlayıcılar",
-      "teams": "Microsoft Teams kanallarında, yazışmalarında ve doğrudan mesajlarda asistanla sohbet edin."
+      "teams": "Microsoft Teams kanallarında, yazışmalarında ve doğrudan mesajlarda botla sohbet edin."
     },
     "files": {
       "tab": "Dosyalar"
@@ -35708,8 +35711,12 @@
         "rateLimited": "Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.",
         "signedOut": "Microsoft Teams’ı bağlamak için Orca Cloud’da oturum açın.",
         "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
-        "unknownBot": "Orca Cloud bu asistanı tanımıyor. Bir dakika sonra yeniden deneyin.",
-        "otherHost": "Bu asistan başka bir bilgisayara ait. Bağlantıyı orada kurun."
+        "unknownBot": "Orca Cloud bu botu tanımıyor. Bir dakika sonra yeniden deneyin.",
+        "otherHost": "Bu bot başka bir bilgisayara ait. Bağlantıyı orada kurun.",
+        "ownerSetsUp": "Şimdilik bu botu Teams’te yalnızca sahibi kurabilir.",
+        "signInBusy": "Şu anda bu botun sahibinin bilgisayarında başka biri oturum açıyor. Birkaç dakika sonra yeniden deneyin.",
+        "ownerUpdates": "Önce bu botun sahibi Orca’yı güncellemeli.",
+        "signInReplaced": "Bu sahibin bir botu için başka bir oturum açma başladığından sizinki sona erdi. Birkaç dakika sonra yeniden deneyin."
       },
       "status": {
         "attention": "İlgilenilmesi gerekiyor",
@@ -35750,7 +35757,7 @@
       },
       "itsMe": {
         "title": "Microsoft hesabınızı bağlayın",
-        "why": "asistanlarınız sizi Teams’te tanısın diye",
+        "why": "botlarınız sizi Teams’te tanısın diye",
         "which": "“It’s me” düğmesine bastığınız şirkette Teams’te kullandığınız hesapla oturum açın. Hesap, Orca hesabınıza bağlanır.",
         "again": "Her “It’s me” bir kez ve on dakika geçerlidir. Teams’te yeniden basın.",
         "goBack": "Teams’e dönüp yeniden sorun.",
@@ -35767,6 +35774,12 @@
       "unreadable": {
         "team": "{{name}}, {{team}} ekibindeki önceki iletileri okuyamıyor. Bir ekip sahibi bunu düzeltebilir: {{name}} asistanını ekipten kaldırıp yeniden eklemek yeterli.",
         "unnamed": "{{name}}, bir ekipteki önceki iletileri okuyamıyor. Bir ekip sahibi bunu düzeltebilir: {{name}} asistanını ekipten kaldırıp yeniden eklemek yeterli."
+      },
+      "owner": {
+        "signIn": "{{name}} yanıt verebilsin diye Microsoft’ta bir kez oturum açın.",
+        "hasTo": "{{owner}} Microsoft’ta bir kez oturum açmalı.",
+        "ask": "{{owner}} adlı kişiden Microsoft’ta bir kez oturum açmasını isteyin. O zamana kadar {{name}} Teams’te yanıt veremez.",
+        "unnamed": "Bu botun sahibi Microsoft’ta bir kez oturum açmalı. O zamana kadar {{name}} Teams’te yanıt veremez."
       }
     }
   },
@@ -35898,6 +35911,7 @@
     "contactBot": "Bot",
     "reasoning": "Akıl yürütme",
     "openInTerminal": "Terminalde aç",
+    "terminalIgnoresModel": "{{agent}} terminalde kendi modelini kullanır. Seçiminiz sohbetler için geçerlidir.",
     "bots": "Botlar",
     "models": "Modeller",
     "searchBotsAndModels": "Bot ve model ara",
