@@ -238,6 +238,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   const previews = new BackendTerminalPreview(runtime)
   registerCleanup(() => previews.dispose())
   const onCoreIpcSenderCleanup = await registerBackendIpcRows({
+    windowRestore: config.windowRestore,
     userDataPath: config.paths.userData,
     desktopPid: config.desktopPid,
     coreIpcHost,
