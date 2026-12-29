@@ -12,7 +12,9 @@ const SERVER_PATH_KEY_EXACT = new Set([
   'task_folder_root',
   'workspace_root',
   'home_dir',
-  'homedir'
+  'homedir',
+  // `<runtime>::<git common dir>`
+  'repo.maintenance_key'
 ])
 
 const SERVER_PATH_KEY_SUFFIX = /(?:^|[._-])(?:path|dir|cwd)$/i
