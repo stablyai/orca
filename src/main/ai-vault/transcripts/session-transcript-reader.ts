@@ -141,6 +141,7 @@ export async function readResumableTranscript(
       },
       onLine: (line) => state.consumeLine(line),
       drain: () => channel.drain(),
+      onBytesRead: (bytes) => noteAiVaultScanContentRead(args.signal, bytes),
       // Preserve `this` for parsers that implement these hooks as methods.
       onLineBytes: state.consumeLineBytes?.bind(state),
       shouldStop: state.shouldStop?.bind(state),
@@ -150,7 +151,6 @@ export async function readResumableTranscript(
     if (args.stats) {
       args.stats.bytesRead += readResult.bytesRead
     }
-    noteAiVaultScanContentRead(args.signal, readResult.bytesRead)
 
     state.touchFile(file)
 

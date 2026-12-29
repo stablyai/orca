@@ -51,6 +51,7 @@ export async function consumeCompleteJsonlLines(args: {
   end?: number
   onLine: (line: string) => void
   drain?: () => Promise<void>
+  onBytesRead?: (bytes: number) => void
   onLineBytes?: (line: Buffer) => void
   /** Covers [0, start); extended through each complete line and returned for the new end. */
   prefixHash?: PrefixHasher | null
@@ -114,6 +115,7 @@ export async function consumeCompleteJsonlLines(args: {
       // Check per chunk so cancellation also interrupts giant records and releases the stream.
       throwIfAiVaultScanCancelled(args.signal)
       bytesRead += chunk.length
+      args.onBytesRead?.(chunk.length)
       const chunkEnd = chunkStart + chunk.length
       let lineStart = 0
       let hashedThrough = 0
