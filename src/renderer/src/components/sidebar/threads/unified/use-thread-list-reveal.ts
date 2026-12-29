@@ -90,6 +90,29 @@ function headingsAbove(rows: readonly ThreadListRow[], index: number): string[] 
   return keys
 }
 
+function revealCappedThread(
+  row: ThreadListRow,
+  heading: string | undefined,
+  groupBy: UnifiedSidebarView['threadGroupBy'],
+  build: ThreadListRowsBuilder,
+  visibleRows: readonly ThreadListRow[] | undefined
+): boolean {
+  if (row.kind !== 'thread' || row.archived || groupBy === 'none' || !build.openMore) {
+    return false
+  }
+  const key = heading ? `${heading}:more` : NO_PROJECT_MORE_KEY
+  if (build.opened?.has(key)) {
+    return false
+  }
+  // A closed heading can hide the thread even when it fits under the cap.
+  const capped = visibleRows ?? build(PROJECTS_OPEN)
+  if (capped.some((candidate) => candidate.key === row.key)) {
+    return false
+  }
+  build.openMore(key)
+  return true
+}
+
 /** The rows have no name to edit in place, so a rename opens the workspace's details. */
 function openRenameDialog({ worktreeId, executionHostId }: PendingSidebarWorktreeReveal): void {
   const worktree = useAppStore.getState().getKnownWorktreeById(worktreeId, executionHostId)
@@ -251,24 +274,15 @@ export function useThreadListReveal({
       const headings = headingsAbove(rows, index)
       const closed = headings.filter((key) => folded.has(key) !== EVERY_HEADING_OPEN.has(key))
       closed.forEach((key) => toggleCollapsedGroup(key))
-      const moreKey =
-        row.kind === 'thread' && !row.archived && groupBy !== 'none'
-          ? headings[0]
-            ? `${headings[0]}:more`
-            : NO_PROJECT_MORE_KEY
-          : undefined
-      const hiddenByMore = Boolean(
+      const hiddenByMore =
         rows !== visibleRows &&
-        moreKey &&
-        build.openMore &&
-        !build.opened?.has(moreKey) &&
-        !(closed.length ? build(PROJECTS_OPEN) : visibleRows).some(
-          (candidate) => candidate.key === row.key
+        revealCappedThread(
+          row,
+          headings[0],
+          groupBy,
+          build,
+          closed.length ? undefined : visibleRows
         )
-      )
-      if (hiddenByMore && moreKey) {
-        build.openMore?.(moreKey)
-      }
       const sectionFolded = unfoldProjectsSectionForReveal({
         collapsedGroups: folded,
         toggleGroup: toggleCollapsedGroup

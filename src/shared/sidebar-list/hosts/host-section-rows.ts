@@ -73,7 +73,10 @@ export function getRowHostId(row: Row, defaultHostId: ExecutionHostId): Executio
   }
 }
 
-function getFallbackHost(hostId: ExecutionHostId, localHostLabel: string): HostSectionOption {
+export function getFallbackHost(
+  hostId: ExecutionHostId,
+  localHostLabel: string
+): HostSectionOption {
   const isLocal = hostId === LOCAL_EXECUTION_HOST_ID
   return {
     id: hostId,

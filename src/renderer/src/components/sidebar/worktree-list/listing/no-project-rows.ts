@@ -1,6 +1,8 @@
 import type { AppState } from '@/store/types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { groupedBy } from '#shared/collections/grouped-by'
 import {
+  getLocalExecutionHostLabel,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
@@ -19,10 +21,11 @@ import {
   withoutHiddenFilterRepoIds
 } from '#shared/project/catalog/hidden-projects'
 import { getVisibleSidebarHostIdSet } from '#shared/sidebar-list/hosts/host-filtering'
-import type {
-  HostHeaderRow,
-  HostSectionOption,
-  HostSectionRow
+import {
+  getFallbackHost,
+  type HostHeaderRow,
+  type HostSectionOption,
+  type HostSectionRow
 } from '#shared/sidebar-list/hosts/host-section-rows'
 import {
   scopeFolderWorkspacesForProjectWindow,
@@ -207,43 +210,13 @@ export function mergeNoProjectRows(args: {
   if (!existing.size) {
     return [...buildNoProjectRows({ homes, collapsedGroups, hostOptions }), ...rows]
   }
-  const homesByHost = new Map<ExecutionHostId, FolderWorkspace[]>()
-  for (const folder of homes) {
-    const hostId = getFolderWorkspaceWorktreeHostId(folder)
-    const list = homesByHost.get(hostId)
-    if (list) {
-      list.push(folder)
-    } else {
-      homesByHost.set(hostId, [folder])
-    }
-  }
-  const missing: HostHeaderRow[] = []
+  const homesByHost = groupedBy(homes, getFolderWorkspaceWorktreeHostId)
   const order = new Map(hostOptions.map((host, index) => [host.id, index]))
-  for (const host of hostOptions) {
-    if (!homesByHost.has(host.id) || existing.has(host.id)) {
-      continue
-    }
-    const collapsed = collapsedGroups.has(`host:${host.id}`)
-    const header: HostHeaderRow = {
-      type: 'host-header',
-      key: `host:${host.id}`,
-      hostId: host.id,
-      kind: host.kind,
-      label: host.label,
-      isDefaultLocalLabel: host.isDefaultLocalLabel,
-      detail: host.detail,
-      health: host.health,
-      compatibility: host.compatibility,
-      ...(host.blockedReason ? { blockedReason: host.blockedReason } : {}),
-      ...(host.vmState ? { vmState: host.vmState } : {}),
-      connectionStatus: host.connectionStatus,
-      collapsed,
-      count: 0,
-      ...(collapsed ? { collapsedHeaderKeys: [] } : {})
-    }
-
-    missing.push(header)
-  }
+  // Match addHostSectionRows, which puts hosts missing from the picker last.
+  const rank = (id: ExecutionHostId) => order.get(id) ?? hostOptions.length
+  const missing = [...homesByHost.keys()]
+    .filter((id) => !existing.has(id))
+    .sort((a, b) => rank(a) - rank(b))
   const merged: HostSectionRow[] = []
   const appendHost = (row: HostHeaderRow): void => {
     const hostHomes = homesByHost.get(row.hostId)
@@ -251,7 +224,6 @@ export function mergeNoProjectRows(args: {
       merged.push(row)
       return
     }
-    homesByHost.delete(row.hostId)
     merged.push({ ...row, count: row.count + hostHomes.length })
     if (!row.collapsed) {
       merged.push(
@@ -264,6 +236,21 @@ export function mergeNoProjectRows(args: {
       )
     }
   }
+  const appendMissing = (hostId: ExecutionHostId): void => {
+    const { id, ...host } =
+      hostOptions[rank(hostId)] ?? getFallbackHost(hostId, getLocalExecutionHostLabel())
+    const key = `host:${id}`
+    const collapsed = collapsedGroups.has(key)
+    appendHost({
+      ...host,
+      type: 'host-header',
+      key,
+      hostId: id,
+      collapsed,
+      count: 0,
+      ...(collapsed ? { collapsedHeaderKeys: [] } : {})
+    })
+  }
   let next = 0
   for (let i = 0; i < end; i++) {
     const row = rows[i]
@@ -271,24 +258,16 @@ export function mergeNoProjectRows(args: {
       merged.push(row)
       continue
     }
-    const rank = order.get(row.hostId) ?? -1
-    while (next < missing.length && order.get(missing[next].hostId)! < rank) {
-      appendHost(missing[next++])
+    while (next < missing.length && rank(missing[next]) < rank(row.hostId)) {
+      appendMissing(missing[next++])
     }
     appendHost(row)
   }
   while (next < missing.length) {
-    appendHost(missing[next++])
+    appendMissing(missing[next++])
   }
   for (let i = end; i < rows.length; i++) {
     merged.push(rows[i])
   }
-  if (!homesByHost.size) {
-    return merged
-  }
-  const homesWithoutSection = [...homesByHost.values()].flat()
-  return [
-    ...buildNoProjectRows({ homes: homesWithoutSection, collapsedGroups, hostOptions }),
-    ...merged
-  ]
+  return merged
 }
