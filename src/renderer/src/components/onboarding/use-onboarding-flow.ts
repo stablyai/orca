@@ -36,7 +36,7 @@ export function useOnboardingFlow(
   onOnboardingChange: (state: OnboardingState) => void
 ) {
   const settings = useAppStoreKey('settings')
-  const { isTreatment, waitingForSettings, canNavigate } = useOnboardingSettingsGate(settings)
+  const { waitingForSettings, canNavigate } = useOnboardingSettingsGate(settings)
   const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const detectedAgentIds = useAppStoreKey('detectedAgentIds')
   const isDetectingAgents = useAppStoreFields(
@@ -47,6 +47,7 @@ export function useOnboardingFlow(
   const pathFailureReason = useAppStoreKey('pathFailureReason')
   const openModal = appStoreActions.openModal
   const selectedWorkspaceId = useAppStore(selectOnboardingWorkspaceId)
+  const needsProject = selectedWorkspaceId === null && settings?.experimentalUnifiedSidebar !== true
   const preflightStatus = useAppStoreKey('preflightStatus')
   const preflightStatusChecked = useAppStoreKey('preflightStatusChecked')
   const preflightStatusLoading = useAppStoreKey('preflightStatusLoading')
@@ -280,6 +281,7 @@ export function useOnboardingFlow(
     settings,
     persistCurrentStep,
     selectedWorkspaceId,
+    needsProject,
     closeWith,
     openModal,
     getNextStepIndex,
@@ -296,7 +298,6 @@ export function useOnboardingFlow(
 
   return {
     settings,
-    isTreatment,
     waitingForSettings,
     canNavigate,
     updateSettings: appStoreActions.updateSettings,
@@ -317,7 +318,7 @@ export function useOnboardingFlow(
     themeLookBaseline,
     setThemeLookBaseline,
     busyLabel,
-    hasSelectedWorkspace: selectedWorkspaceId !== null,
+    needsProject,
     detectedSet,
     isDetectingAgents,
     next,

@@ -1,81 +1,32 @@
 import { githubTaskKey, taskItemIdentity } from '../item-detail/github-task-identity'
 import { translate } from '../../i18n/mobile-i18n'
-import type { ProjectLoadingActionsModel } from '../project-board/use-mobile-tasks-project-loading-actions'
+import type { TaskPaginationActionsModel } from './use-mobile-tasks-task-pagination-actions'
 import { clearMobileTaskCopyFeedbackTimer } from '../screen/mobile-task-copy-feedback-timer'
-import { dropFailedGitHubRepoSlugEntries } from '../project-board/github-project-repo-match'
-import { useCallback, useLayoutEffect, useEffect } from 'react'
-import { getTaskPresetQuery } from '../../../../src/shared/work-items/task-preset-query'
-import { scopeGitHubTaskSearch } from '../../../../src/shared/work-items/task-github-search'
+import { useCallback, useLayoutEffect, useEffect, useState } from 'react'
 import {
   linearComposerTeamListRead,
   linearTeamStateListRead
 } from '../item-detail/mobile-task-item-detail-operations'
 
-export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsModel) {
+export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsModel) {
   const {
     actionItem,
-    activeGitHubProject,
-    activeGitHubProjectViewId,
-    appliedGithubProjectSearch,
-    appliedQuery,
     client,
-    connState,
     copiedLinkResetTimerRef,
-    githubKind,
-    githubMode,
-    githubPreset,
+    createSource,
     hostedRepos,
-    linearConnected,
-    linearFilter,
-    jiraFilter,
-    refreshJiraConnection,
     linearMetadataItem,
-    loadGitHubProjectTable,
-    loadGitHubProjects,
-    loadLinearContext,
-    loadTasks,
-    persistTaskResumeState,
-    provider,
-    query,
-    refreshTasks,
-    repoListEnsureLoaded,
-    selectGitHubProject,
-    setAppliedQuery,
     setCreateRepoId,
     setCreateTeamId,
-    setCreatingTask,
-    setError,
-    setGithubProjectError,
-    setGithubRepoSlugCache,
     setLinearStates,
     setLinearStatesError,
     setLinearStatesLoading,
     setLinearSubIssueTitle,
     setLinearTeams,
     showCreateTask,
-    showGitHubProjectPicker,
     taskStateHydrated,
-    taskUiReady,
     tasksSupported
   } = model
-  const refreshGitHubProject = useCallback(() => {
-    setGithubRepoSlugCache(dropFailedGitHubRepoSlugEntries)
-    refreshTasks()
-    void loadGitHubProjectTable({ queryOverride: appliedGithubProjectSearch })
-  }, [appliedGithubProjectSearch, loadGitHubProjectTable, refreshTasks])
-
-  useEffect(() => {
-    if (!taskStateHydrated) {
-      return
-    }
-    const timer = setTimeout(() => {
-      setAppliedQuery(
-        provider === 'github' ? scopeGitHubTaskSearch(query, githubKind) : query.trim()
-      )
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [githubKind, provider, query, taskStateHydrated])
-
   const setTaskCopyFeedbackRootRef = useCallback((node: unknown): void => {
     if (node !== null) {
       return
@@ -85,146 +36,24 @@ export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsM
     clearMobileTaskCopyFeedbackTimer(copiedLinkResetTimerRef)
   }, [])
 
-  useEffect(() => {
-    if (!taskUiReady || provider !== 'github' || githubMode !== 'items') {
-      return
-    }
-    const trimmed = appliedQuery.trim()
-    persistTaskResumeState({
-      githubMode: 'items',
-      githubItemsPreset: trimmed === getTaskPresetQuery(githubPreset) ? githubPreset : null,
-      githubItemsQuery: trimmed
-    })
-  }, [appliedQuery, githubMode, githubPreset, persistTaskResumeState, provider, taskUiReady])
-
-  useEffect(() => {
-    if (!taskUiReady || provider !== 'linear') {
-      return
-    }
-    persistTaskResumeState({
-      linearPreset: linearFilter,
-      linearQuery: appliedQuery.trim()
-    })
-  }, [appliedQuery, linearFilter, persistTaskResumeState, provider, taskUiReady])
-
-  useEffect(() => {
-    if (!taskUiReady || provider !== 'jira') {
-      return
-    }
-    persistTaskResumeState({
-      jiraPreset: jiraFilter,
-      jiraQuery: appliedQuery.trim()
-    })
-  }, [appliedQuery, jiraFilter, persistTaskResumeState, provider, taskUiReady])
-
-  // Pick up desktop connection changes when entering the Jira tab.
-  useEffect(() => {
-    if (!taskStateHydrated || provider !== 'jira') {
-      return
-    }
-    let stale = false
-    void refreshJiraConnection().catch((err) => {
-      if (!stale) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : translate('tasks.listSurface.jiraStatusFailed', 'Failed to read Jira status')
-        )
-      }
-    })
-    return () => {
-      stale = true
-    }
-  }, [provider, refreshJiraConnection, taskStateHydrated])
-
-  // Repos load beside the hydration reads, so the first list read waits on one round trip, not two.
-  useEffect(() => {
-    if (tasksSupported) {
-      void repoListEnsureLoaded().catch(() => {})
-    }
-  }, [repoListEnsureLoaded, tasksSupported])
-
-  useEffect(() => {
-    if (connState !== 'connected' || !taskStateHydrated) {
-      return
-    }
-    void loadTasks()
-  }, [connState, loadTasks, taskStateHydrated])
-
-  useEffect(() => {
-    if (!taskStateHydrated || provider !== 'linear' || !linearConnected) {
-      return
-    }
-    void loadLinearContext().catch((err) => {
-      setError(
-        err instanceof Error
-          ? err.message
-          : translate('tasks.listErrors.loadLinearContextFailed', 'Failed to load Linear context')
-      )
-    })
-  }, [linearConnected, loadLinearContext, provider, taskStateHydrated])
-
-  useEffect(() => {
-    if (!taskUiReady || provider !== 'github' || githubMode !== 'project') {
-      return
-    }
-    persistTaskResumeState({ githubMode: 'project' })
-    if (activeGitHubProject && activeGitHubProjectViewId) {
-      void loadGitHubProjectTable({ queryOverride: appliedGithubProjectSearch })
-    } else if (activeGitHubProject) {
-      void selectGitHubProject(activeGitHubProject)
-    } else {
-      void loadGitHubProjects().catch((err) => {
-        setGithubProjectError(
-          err instanceof Error
-            ? err.message
-            : translate('tasks.githubProjectPickers.loadFailed', 'Failed to load projects')
-        )
-      })
-    }
-  }, [
-    activeGitHubProject,
-    activeGitHubProjectViewId,
-    appliedGithubProjectSearch,
-    githubMode,
-    loadGitHubProjectTable,
-    loadGitHubProjects,
-    persistTaskResumeState,
-    provider,
-    selectGitHubProject,
-    taskUiReady
-  ])
-
-  useEffect(() => {
-    if (!taskUiReady || !showGitHubProjectPicker) {
-      return
-    }
-    void loadGitHubProjects().catch((err) => {
-      setGithubProjectError(
-        err instanceof Error
-          ? err.message
-          : translate('tasks.githubProjectPickers.loadFailed', 'Failed to load projects')
-      )
-    })
-  }, [loadGitHubProjects, showGitHubProjectPicker, taskUiReady])
+  const [createTeamsRead, setCreateTeamsRead] = useState<'loading' | 'failed' | 'done'>('done')
+  const [createTeamsAttempt, setCreateTeamsAttempt] = useState(0)
+  const retryCreateTeams = useCallback(() => setCreateTeamsAttempt((attempt) => attempt + 1), [])
 
   useEffect(() => {
     if (!tasksSupported || !taskStateHydrated || !showCreateTask) {
       return
     }
-    setCreatingTask(false)
-    if (provider === 'github' || provider === 'gitlab') {
-      setCreateRepoId((current) =>
-        current && hostedRepos.some((repo) => repo.id === current)
-          ? current
-          : (hostedRepos[0]?.id ?? null)
-      )
+    if (createSource !== 'linear') {
+      // A chosen repo whose host drops stays chosen: another repo must not take its issue.
+      setCreateRepoId((current) => current ?? hostedRepos[0]?.id ?? null)
       return
     }
     if (!client) {
       return
     }
     let stale = false
+    setCreateTeamsRead('loading')
     void linearComposerTeamListRead
       .request(client)
       .then((response) => {
@@ -232,27 +61,33 @@ export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsM
           return
         }
         const accepted = linearComposerTeamListRead.interpret(response)
+        // A failed read keeps the teams the screen already has.
+        setCreateTeamsRead(accepted.accepted ? 'done' : 'failed')
         if (accepted.accepted) {
           const teams = accepted.value
           setLinearTeams(teams)
           setCreateTeamId((current) =>
             current && teams.some((team) => team.id === current) ? current : (teams[0]?.id ?? null)
           )
-        } else {
-          setLinearTeams([])
-          setCreateTeamId(null)
         }
       })
       .catch(() => {
         if (!stale) {
-          setLinearTeams([])
-          setCreateTeamId(null)
+          setCreateTeamsRead('failed')
         }
       })
     return () => {
       stale = true
     }
-  }, [client, hostedRepos, provider, showCreateTask, taskStateHydrated, tasksSupported])
+  }, [
+    client,
+    createSource,
+    createTeamsAttempt,
+    hostedRepos,
+    showCreateTask,
+    taskStateHydrated,
+    tasksSupported
+  ])
 
   const linearMetadataKey = linearMetadataItem?.key ?? null
   useEffect(() => {
@@ -307,14 +142,21 @@ export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsM
       model.detailPayload.targetKey !== githubTaskKey(actionItem.source))
       ? null
       : model.detailPayload
-  return { ...model, detailPayload, refreshGitHubProject, setTaskCopyFeedbackRootRef }
+  return {
+    ...model,
+    createTeamsRead,
+    detailPayload,
+    retryCreateTeams,
+    setItems: model.patchTaskItems,
+    setTaskCopyFeedbackRootRef
+  }
 }
 
 export type ListAndDetailEffectsModel = ReturnType<typeof useMobileTasksListAndDetailEffects>
 
 export function useMobileTasksItemSelectionEffects(
   model: Pick<
-    ProjectLoadingActionsModel,
+    TaskPaginationActionsModel,
     | 'actionItem'
     | 'client'
     | 'detailPayload'

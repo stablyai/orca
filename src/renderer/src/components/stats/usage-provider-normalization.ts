@@ -117,7 +117,8 @@ export function createOpenCodeProvider(
     activityCount: summary?.events ?? 0,
     totalTokens: summary?.totalTokens ?? 0,
     newInputTokens: getOpenCodeNewInputTokens(summary),
-    outputTokens: summary?.outputTokens ?? 0,
+    // OpenCode reports reasoning apart from output; Codex output already includes it.
+    outputTokens: summary ? summary.outputTokens + summary.reasoningOutputTokens : 0,
     cacheTokens: summary?.cachedInputTokens ?? 0,
     reasoningTokens: summary?.reasoningOutputTokens ?? 0,
     estimatedCostUsd: summary?.estimatedCostUsd ?? null,

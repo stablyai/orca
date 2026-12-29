@@ -2,6 +2,10 @@ import type {
   BrowserPasswordFormSummary,
   BrowserPasswordGuestCapture
 } from '../../shared/browser/passwords/browser-passwords-types'
+import {
+  BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS,
+  isSameBrowserPasswordForm
+} from '../../shared/browser/passwords/browser-password-same-form'
 import { registrableDomainOf } from './browser-password-origin'
 
 /** A login the tracker decided succeeded: offer to save it. */
@@ -15,6 +19,9 @@ export type BrowserPasswordSucceededLogin = {
 type Attempt = {
   origin: string
   capture: BrowserPasswordGuestCapture
+  /** Step-1 username captured when this attempt started, insulated from later non-secret submits. */
+  fallbackUsername: string | null
+  startedAt: number
   // submitted: still on the same document, and only the form going away counts as success (an
   // in-page route change alone doesn't, as in Chromium); navigating: a cross-document load
   // started; loaded: the next document is ready and we wait to see if the form comes back.
@@ -24,14 +31,16 @@ type Attempt = {
 
 type UsernameCandidate = { site: string; username: string; at: number }
 
+type SameDocSuccess = { origin: string; formSignature: string; username: string | null }
+
 export type BrowserPasswordLoginTrackerOptions = {
   onLoginSucceeded: (login: BrowserPasswordSucceededLogin) => void
+  /** Called when a same-document login that provisionally succeeded shows its form again. */
+  onLoginRetracted?: () => void
   schedule: (delayMs: number, run: () => void) => () => void
   now: () => number
 }
 
-// Proton's rule: a form still on screen this long after submit means the login failed.
-const SAME_DOCUMENT_FAILURE_MS = 6000
 // Time the next document gets to show the same form again (Chrome's "form reappeared" failure).
 const NEXT_DOCUMENT_SETTLE_MS = 2500
 // Chrome keeps a username typed on step one of a sign-in for five minutes.
@@ -42,23 +51,6 @@ function hasSecret(capture: BrowserPasswordGuestCapture): boolean {
   return Boolean(capture.password || capture.newPassword)
 }
 
-function isSameForm(
-  form: BrowserPasswordFormSummary,
-  capture: BrowserPasswordGuestCapture
-): boolean {
-  if (form.formSignature === capture.formSignature) {
-    return true
-  }
-  if (form.action && form.action === capture.action) {
-    return true
-  }
-  return (
-    form.passwordFieldName !== null &&
-    form.passwordFieldName === capture.passwordFieldName &&
-    form.usernameFieldName === capture.usernameFieldName
-  )
-}
-
 /**
  * Decides, per browser tab, whether a typed login worked, using Chromium's signals rebuilt from
  * DOM and navigation events: provisional save on typing, failure on an HTTP error or the same form
@@ -67,6 +59,7 @@ function isSameForm(
 export class BrowserPasswordLoginTracker {
   private pendingCapture: { origin: string; capture: BrowserPasswordGuestCapture } | null = null
   private attempt: Attempt | null = null
+  private lastSameDocSuccess: SameDocSuccess | null = null
   private usernameCandidates: UsernameCandidate[] = []
 
   constructor(private readonly options: BrowserPasswordLoginTrackerOptions) {}
@@ -90,7 +83,7 @@ export class BrowserPasswordLoginTracker {
       return
     }
     this.startAttempt(origin, capture, 'submitted')
-    this.schedule(SAME_DOCUMENT_FAILURE_MS, () => {
+    this.schedule(BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS, () => {
       if (this.attempt?.stage === 'submitted') {
         this.dropAttempt()
       }
@@ -98,6 +91,7 @@ export class BrowserPasswordLoginTracker {
   }
 
   navigationStarted(rendererInitiated: boolean): void {
+    this.lastSameDocSuccess = null
     if (this.attempt && (this.attempt.stage === 'submitted' || rendererInitiated)) {
       this.attempt.stage = 'navigating'
       this.cancelTimer()
@@ -135,7 +129,10 @@ export class BrowserPasswordLoginTracker {
 
   pageForms(forms: BrowserPasswordFormSummary[]): void {
     const attempt = this.attempt
-    if (attempt?.stage === 'loaded' && forms.some((form) => isSameForm(form, attempt.capture))) {
+    if (
+      attempt?.stage === 'loaded' &&
+      forms.some((form) => isSameBrowserPasswordForm(form, attempt.capture))
+    ) {
       this.dropAttempt()
     }
   }
@@ -151,8 +148,30 @@ export class BrowserPasswordLoginTracker {
     }
   }
 
+  formReturned(formSignature: string): void {
+    if (
+      this.attempt?.stage === 'submitted' &&
+      this.attempt.capture.formSignature === formSignature
+    ) {
+      if (this.attempt.capture.username && !this.peekUsername(this.attempt.origin)) {
+        this.rememberUsername(this.attempt.origin, this.attempt.capture.username)
+      }
+      this.dropAttempt()
+      return
+    }
+    if (this.lastSameDocSuccess?.formSignature === formSignature) {
+      const retracted = this.lastSameDocSuccess
+      this.lastSameDocSuccess = null
+      if (retracted.username && !this.peekUsername(retracted.origin)) {
+        this.rememberUsername(retracted.origin, retracted.username)
+      }
+      this.options.onLoginRetracted?.()
+    }
+  }
+
   dispose(): void {
     this.dropAttempt()
+    this.lastSameDocSuccess = null
     this.pendingCapture = null
     this.usernameCandidates = []
   }
@@ -164,7 +183,19 @@ export class BrowserPasswordLoginTracker {
   ): void {
     this.cancelTimer()
     this.pendingCapture = null
-    this.attempt = { origin, capture, stage, cancelTimer: null }
+    this.lastSameDocSuccess = null
+    if (capture.username) {
+      // Clear any earlier site candidate so a later formReturned remembers this attempt's username.
+      this.clearUsername(origin)
+    }
+    this.attempt = {
+      origin,
+      capture,
+      fallbackUsername: capture.username ? null : this.peekUsername(origin),
+      startedAt: this.options.now(),
+      stage,
+      cancelTimer: null
+    }
   }
 
   private awaitSettle(): void {
@@ -184,10 +215,16 @@ export class BrowserPasswordLoginTracker {
     if (!attempt) {
       return
     }
+    const isSameDoc = attempt.stage === 'submitted'
     this.cancelTimer()
     this.attempt = null
     this.pendingCapture = null
-    const username = attempt.capture.username || this.takeUsername(attempt.origin)
+    const username = attempt.capture.username || attempt.fallbackUsername
+    // Clear candidates from at or before this attempt without wiping a newer two-step username.
+    this.clearUsername(attempt.origin, attempt.startedAt)
+    this.lastSameDocSuccess = isSameDoc
+      ? { origin: attempt.origin, formSignature: attempt.capture.formSignature, username }
+      : null
     this.options.onLoginSucceeded({ origin: attempt.origin, capture: attempt.capture, username })
   }
 
@@ -227,16 +264,22 @@ export class BrowserPasswordLoginTracker {
     ].slice(0, MAX_USERNAME_CANDIDATES)
   }
 
-  private takeUsername(origin: string): string | null {
+  private peekUsername(origin: string): string | null {
     const site = registrableDomainOf(origin)
     const cutoff = this.options.now() - USERNAME_CANDIDATE_TTL_MS
     const candidate = this.usernameCandidates.find(
       (entry) => entry.site === site && entry.at >= cutoff
     )
-    if (!candidate) {
-      return null
+    return candidate?.username ?? null
+  }
+
+  private clearUsername(origin: string, maxAt = Number.POSITIVE_INFINITY): void {
+    const site = registrableDomainOf(origin)
+    if (!site) {
+      return
     }
-    this.usernameCandidates = this.usernameCandidates.filter((entry) => entry !== candidate)
-    return candidate.username
+    this.usernameCandidates = this.usernameCandidates.filter(
+      (entry) => entry.site !== site || entry.at > maxAt
+    )
   }
 }

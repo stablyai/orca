@@ -1,6 +1,6 @@
 // Test-only oracle check comparing incremental window-graph install results against a full walk.
 
-import { diffJsonValues } from '../../../shared/workspace-layout/layout-cache-oracle-diff'
+import { diffJsonValues } from '#shared/workspace-layout/layout-cache-oracle-diff'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord

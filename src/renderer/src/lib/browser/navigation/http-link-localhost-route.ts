@@ -5,7 +5,6 @@ import {
 } from '@/lib/workspace-ports/server-port-forward-support'
 import { isLoopbackBrowserUrl } from '../../../../../shared/browser/navigation/loopback-browser-url'
 import {
-  isLoopbackHttpUrl,
   parseLoopbackUrlWithPort,
   type LocalhostWorktreeLabelRoute
 } from '../../../../../shared/workspace/ports/localhost-worktree-labels'
@@ -42,7 +41,7 @@ export function isRemoteLoopbackHttpLink(
           sourceOwner.executionHostId
         ))) &&
     url !== undefined &&
-    isLoopbackHttpUrl(url)
+    isLoopbackBrowserUrl(url)
   )
 }
 

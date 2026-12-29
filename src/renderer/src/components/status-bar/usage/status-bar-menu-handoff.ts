@@ -8,6 +8,11 @@ export function isUsageDialogTarget(target: EventTarget | null): boolean {
   )
 }
 
+/** Portaled usage header popovers (options and machine picker) sit outside the usage menu's DOM. */
+export function isUsageOptionsMenuTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[data-usage-options-menu]') !== null
+}
+
 export function useStatusBarMenuFocusHandoff(): {
   reset: () => void
   onPointerDownOutside: () => void

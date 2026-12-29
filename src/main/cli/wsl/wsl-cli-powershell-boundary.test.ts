@@ -1,11 +1,18 @@
-import { spawnSync } from 'node:child_process'
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
-import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { chmod, mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { buildWslBridgeScript } from './wsl-cli-scripts'
+import type { CliInstallStatus } from '#shared/cli/cli-install-types'
+import { buildWslBridgeScript, buildWslLauncher } from './wsl-cli-scripts'
+import { resolveReadyWslCliState } from './wsl-cli-status'
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only launcherPath here.
+const HOST_CLI_STATUS = {
+  launcherPath: 'C:\\Program Files\\Orca\\orca-ide.cmd'
+} as CliInstallStatus
 
 const FORWARDED_ARGS = [
   'terminal',
@@ -129,57 +136,127 @@ describe('WSL CLI PowerShell boundary', () => {
     }
   )
 
-  it.skipIf(process.platform !== 'win32')(
-    'pins a non-ASCII app identity and the dev launcher env through Windows PowerShell 5.1',
+  it.skipIf(process.platform === 'win32')(
+    'runs the interop probe and generated WSL launcher under a custom automount root without powershell.exe on PATH',
     async () => {
-      const root = await mkdtemp(join(tmpdir(), 'orca-wsl-managed-bridge-'))
-      const userDataPath = join(root, "张三's O\u2019Brien Orca")
-      const cliEntryPath = join(root, 'cli \u2018entry\u2019.cjs')
-      const bridgePath = join(root, 'orca-wsl-bridge.ps1')
+      const root = await mkdtemp(join(tmpdir(), 'orca-wsl-custom-automount-'))
+      const fakeBin = join(root, 'bin')
+      const fakeHome = join(root, 'home')
+      const mountedPowerShell = join(
+        root,
+        'mnt',
+        'host',
+        'd',
+        'Windows',
+        'System32',
+        'WindowsPowerShell',
+        'v1.0',
+        'powershell.exe'
+      )
+      const customPowerShell = 'D:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
+      const env = {
+        PATH: `${fakeBin}:/usr/bin:/bin`,
+        HOME: fakeHome,
+        WSL_INTEROP: '/run/WSL/test_interop',
+        WSL_DISTRO_NAME: 'CustomRootDistro'
+      }
+
       try {
-        await writeFile(bridgePath, buildWslBridgeScript({ userDataPath, cliEntryPath }), 'utf8')
-        await writeFile(
-          cliEntryPath,
-          'console.error("to stderr"); const e = process.env; console.log(JSON.stringify({ argv: process.argv.slice(2), owner: e.ORCA_USER_DATA_PATH, app: e.ORCA_APP_EXECUTABLE, nodeOptions: e.NODE_OPTIONS ?? null, stashed: e.ORCA_NODE_OPTIONS, cliDir: e.ORCA_WSL_CLI_DIR ?? null }))\n',
-          'utf8'
-        )
-        const result = spawnSync(
-          'powershell.exe',
-          [
-            '-NoProfile',
-            '-NonInteractive',
-            '-ExecutionPolicy',
-            'Bypass',
-            '-File',
-            bridgePath,
-            process.execPath,
-            '-WslCwd',
-            root,
-            ...FORWARDED_ARGS
-          ],
+        await mkdir(fakeBin, { recursive: true })
+        await mkdir(join(fakeHome, '.local', 'share', 'orca'), { recursive: true })
+        await mkdir(
+          join(root, 'mnt', 'host', 'd', 'Windows', 'System32', 'WindowsPowerShell', 'v1.0'),
           {
-            encoding: 'utf8',
-            windowsHide: true,
-            env: {
-              ...process.env,
-              ORCA_APP_EXECUTABLE: '',
-              NODE_OPTIONS: '--max-old-space-size=4096',
-              ORCA_WSL_CLI_DIR: 'C:\\guest-only'
-            }
+            recursive: true
           }
         )
 
-        expect(result.error).toBeUndefined()
-        expect(result.status, result.stderr).toBe(0)
-        expect(result.stderr).toContain('to stderr')
-        expect(JSON.parse(result.stdout.trim())).toEqual({
-          argv: FORWARDED_ARGS,
-          owner: userDataPath,
-          app: process.execPath,
-          nodeOptions: null,
-          stashed: '--max-old-space-size=4096',
-          cliDir: null
+        // Fake wslpath maps the configured SystemRoot under /mnt/host/d (never /mnt/c).
+        await writeFile(
+          join(fakeBin, 'wslpath'),
+          [
+            '#!/bin/sh',
+            'if [ "$1" = "-u" ]; then',
+            `  if [ "$2" = '${customPowerShell}' ]; then`,
+            `    printf '%s\\n' '${mountedPowerShell}'`,
+            '    exit 0',
+            '  fi',
+            '  exit 1',
+            'fi',
+            'if [ "$1" = "-w" ]; then',
+            '  printf "C:\\\\converted\\\\%s\\n" "$2"',
+            '  exit 0',
+            'fi',
+            'exit 1'
+          ].join('\n'),
+          'utf8'
+        )
+        await chmod(join(fakeBin, 'wslpath'), 0o755)
+
+        await writeFile(mountedPowerShell, '#!/bin/sh\nprintf "PS_OK:%s\\n" "$*"\n', 'utf8')
+        await chmod(mountedPowerShell, 0o755)
+
+        const runInPosixSh = async (_distro: string, command: string): Promise<string> =>
+          execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8', env })
+
+        const ready = await resolveReadyWslCliState({
+          platform: 'win32',
+          distro: 'CustomRootDistro',
+          powerShellPath: customPowerShell,
+          getHostStatus: async () => HOST_CLI_STATUS,
+          run: runInPosixSh
         })
+        expect('status' in ready).toBe(false)
+
+        const launcherPath = join(root, 'orca-ide')
+        await writeFile(
+          launcherPath,
+          buildWslLauncher(
+            'C:\\Program Files\\Orca\\orca-ide.cmd',
+            join(fakeHome, '.local', 'share', 'orca', 'orca-wsl-bridge.ps1'),
+            customPowerShell
+          ),
+          'utf8'
+        )
+        await chmod(launcherPath, 0o755)
+
+        const launchResult = spawnSync(launcherPath, ['status', '--json'], {
+          encoding: 'utf8',
+          env,
+          cwd: fakeHome
+        })
+        expect(launchResult.status).toBe(0)
+        expect(launchResult.stdout).toContain('PS_OK:-NoProfile -ExecutionPolicy Bypass -File')
+        expect(launchResult.stdout).toContain('status --json')
+
+        // When wslpath fails to resolve powershell.exe, both probe and launcher fail cleanly.
+        const missingReady = await resolveReadyWslCliState({
+          platform: 'win32',
+          distro: 'CustomRootDistro',
+          powerShellPath: 'Z:\\Missing\\powershell.exe',
+          getHostStatus: async () => HOST_CLI_STATUS,
+          run: runInPosixSh
+        })
+        expect('status' in missingReady && missingReady.status.state).toBe('unsupported')
+
+        const missingLauncherPath = join(root, 'orca-ide-missing')
+        await writeFile(
+          missingLauncherPath,
+          buildWslLauncher(
+            'C:\\Program Files\\Orca\\orca-ide.cmd',
+            join(fakeHome, '.local', 'share', 'orca', 'orca-wsl-bridge.ps1'),
+            'Z:\\Missing\\powershell.exe'
+          ),
+          'utf8'
+        )
+        await chmod(missingLauncherPath, 0o755)
+        const missingLaunch = spawnSync(missingLauncherPath, ['status'], {
+          encoding: 'utf8',
+          env,
+          cwd: fakeHome
+        })
+        expect(missingLaunch.status).toBe(1)
+        expect(missingLaunch.stderr).toContain('could not find powershell.exe')
       } finally {
         await removeTree(root)
       }

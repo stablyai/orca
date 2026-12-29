@@ -8,8 +8,12 @@ import {
   wslHostsPolicyState,
   type WslHostsPolicy
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
-import { WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT } from '../../../shared/wsl-move/wsl-move-rollout-stage'
+import {
+  WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT,
+  WSL_MOVED_ROW_PURGE_DEFAULT_ROLLOUT_PERCENT
+} from '../../../shared/wsl-move/wsl-move-rollout-stage'
 import { listWslMoveCutovers } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
+import type { WslBridgeStaysOnReason } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
 import { configureWslHostsGate } from './wsl-host-gate'
 import {
   readCachedWslHostsPolicy,
@@ -19,6 +23,7 @@ import { noteWslMoveAutoMoveAtLaunch, noteWslMoveAutoMoveLive } from './wsl-move
 import { wslMoveAutoMoveQaOverride } from './wsl-move-auto-move-qa-override'
 import { noteWslBridgeOfflineAtLaunch } from './wsl-bridge-offline-rollout'
 import { wslBridgeOfflineQaOverride } from './wsl-bridge-offline-qa-override'
+import { noteWslMovedRowPurgeAtLaunch } from './wsl-moved-row-purge-rollout'
 
 /** A version a release carries: one with a channel, never a dev placeholder such as 0.0.0-dev. */
 function isReleasedAppVersion(appVersion: string): boolean {
@@ -57,6 +62,8 @@ export async function configureWslHostsGateFromDisk(
   let fromCode = false
   let blocked = false
   let bridgeOffline = 0
+  let bridgeStaysOn: WslBridgeStaysOnReason | null = gateOpen ? null : 'launch_variable'
+  let stage2Misses: WslBridgeStaysOnReason = 'auto_moves_unreached'
   try {
     const policy = readPolicy()
     blocked = wslHostsPolicyState(policy) === 'block'
@@ -64,10 +71,16 @@ export async function configureWslHostsGateFromDisk(
     autoMove = gateOpen && (decides || codeRollout) && wslHostsPolicyAutoMove(policy)
     fromCode = gateOpen && codeRollout && !decides
     // A policy that names it (or blocks) decides it; else the code's rollout, on a released build.
-    const bridgeRollout =
-      wslHostsPolicyBridgeOfflineRollout(policy) ??
-      (codeRollout ? WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT : 0)
-    bridgeOffline = gateOpen ? bridgeRollout : 0
+    const policyRollout = wslHostsPolicyBridgeOfflineRollout(policy)
+    bridgeOffline = policyRollout ?? WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT
+    if (policyRollout === 0) {
+      bridgeStaysOn ??= blocked ? 'policy_block' : 'policy_bridge_on'
+    } else if (policyRollout === null && !codeRollout) {
+      bridgeStaysOn ??= 'dev_build'
+    }
+    if (decides || !codeRollout) {
+      stage2Misses = decides ? 'policy_auto_move' : 'dev_build'
+    }
   } catch {
     // Defensive only: readCachedWslHostsPolicy reads a missing, unreadable or malformed cache as
     // no policy, so the code's rollout applies to it; nothing here is expected to throw.
@@ -78,14 +91,25 @@ export async function configureWslHostsGateFromDisk(
   // never past a closed gate or a block: a block is the fast way to bring the bridge back.
   const qaOffline =
     gateOpen && !blocked ? wslBridgeOfflineQaOverride(process.env, appVersion) : null
-  noteWslBridgeOfflineAtLaunch(qaOffline === null ? { percent: bridgeOffline } : { qa: qaOffline })
+  // Released builds only, as Stage 2's code rollout; a block or a closed gate keeps every row.
+  noteWslMovedRowPurgeAtLaunch(
+    gateOpen && !blocked && codeRollout ? WSL_MOVED_ROW_PURGE_DEFAULT_ROLLOUT_PERCENT : 0
+  )
   // QA on a prerelease: the override stands in for the cache and this run's download, but never
   // past a closed gate or a block.
   const qa = gateOpen && !blocked ? wslMoveAutoMoveQaOverride(process.env, appVersion) : null
   if (qa !== null) {
     noteWslMoveAutoMoveAtLaunch(qa)
     noteWslMoveAutoMoveLive(qa)
+    stage2Misses = 'launch_variable'
   }
+  noteWslBridgeOfflineAtLaunch(
+    qaOffline !== null
+      ? { qa: qaOffline }
+      : bridgeStaysOn
+        ? { staysOn: bridgeStaysOn }
+        : { percent: bridgeOffline, stage2Misses }
+  )
 }
 
 /** Main's launch: the app's own data path, version and packaging. */

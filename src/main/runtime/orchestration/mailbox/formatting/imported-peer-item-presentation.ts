@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import type { PeerMailRelayPayload } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import type { PeerMailRelayPayload } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import {
   peerMailSenderSnapshot,
   type PeerMailSenderSnapshotInput,

@@ -1,4 +1,5 @@
 import { keybindingMatchesInput } from '../../../../../../shared/keybindings/matching'
+import { kittyReportsAllKeysAsEscapeCodes } from '../../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { isHangulJamoKeyText } from '../ime/hangul-jamo-key'
 import { getLayoutBaseCharacterForCode } from '../../../../lib/keyboard-layout/layout-base-character'
 import { isTerminalImeCandidateSelectionKeyEvent } from '../ime/terminal-ime-candidate-key-release-guard'
@@ -238,6 +239,26 @@ const MAC_NATIVE_MENU_CHORDS = ['Mod+H', 'Mod+Alt+H', 'Mod+M', 'Mod+Q', 'Mod+Ctr
 /** Kitty encoding would cancel these keydowns, so the menu never sees them (#20837). */
 export function isMacNativeMenuChord(event: XtermBypassEvent): boolean {
   return MAC_NATIVE_MENU_CHORDS.some((binding) => keybindingMatchesInput(binding, event, 'darwin'))
+}
+
+/** xterm reports every keypad key as CSI-u, but the kitty protocol sends a key that types text as that text: leave it to the keypress (#49533). */
+export function isKittyNumpadTextKeydown(
+  event: XtermBypassEvent,
+  kittyKeyboardFlags: number
+): boolean {
+  return (
+    event.type === 'keydown' &&
+    kittyKeyboardFlags !== 0 &&
+    !kittyReportsAllKeysAsEscapeCodes(kittyKeyboardFlags) &&
+    event.code?.startsWith('Numpad') === true &&
+    event.key.length === 1 &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.metaKey &&
+    // Composing and 229 keydowns belong to xterm's composition helper.
+    event.isComposing !== true &&
+    event.keyCode !== 229
+  )
 }
 
 type XtermKeyboardBypassOptions = XtermBypassOptions & {

@@ -3,11 +3,12 @@ import { spawn } from 'node:child_process'
 import { access, lstat } from 'node:fs/promises'
 import { join as pathJoin } from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { getTarProgram } from '../../../../shared/archives/zip-extractor-command'
-import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { getTarProgram } from '#shared/archives/zip-extractor-command'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { wrapRemoteCommandForPosixShell } from '../../remote-exec/ssh-posix-command-wrapper'
 import { findSystemSsh } from '../system-ssh-binary'
+import { createSystemSshEnv } from '../system-ssh-env'
 import {
   buildSshArgs,
   getSystemSshBuildArgsFromOperationOptions,
@@ -40,7 +41,7 @@ import {
   makeDirectoriesViaSftp
 } from './system-ssh-sftp-transfer'
 import { getWindowsRemoteWriteCapabilities } from './system-ssh-windows-write-capabilities'
-import { openDirectory } from '../../../../shared/open-directory'
+import { openDirectory } from '#shared/open-directory'
 
 type SystemSshOperationOptions = SystemSshBuildArgsOptions & {
   signal?: AbortSignal
@@ -82,7 +83,7 @@ export async function uploadDirectoryViaSystemSsh(
     {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
-      ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
+      env: createSystemSshEnv(options?.env)
     }
   )
 

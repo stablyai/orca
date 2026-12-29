@@ -21,9 +21,11 @@ export function ensureChatUiLaunchTipCohort(store: Store): ChatUiLaunchTipCohort
     if (
       telemetry &&
       resolveConsent(settings).effective === 'pending_banner' &&
-      store.getChatUiLaunchTipVariant() !== 'none' &&
+      store.parts.preferences.getChatUiLaunchTipVariant() !== 'none' &&
       // Why: some profiles carry the generic id without having seen the tip; check the id that applies.
-      !store.getFeatureTipsSeenIds().includes(getFeatureTipSeenId('chat-ui-here', telemetry))
+      !store.parts.preferences
+        .getFeatureTipsSeenIds()
+        .includes(getFeatureTipSeenId('chat-ui-here', telemetry))
     ) {
       deferredForConsent = true
     }

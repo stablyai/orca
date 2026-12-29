@@ -2,10 +2,7 @@ import { invalidateCachedSessionRefs } from '../../../../shared/workspace-layout
 import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
 import type { DurableProfileStateMutation } from '../store-runtime-state'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
-import {
-  markNonLayoutSessionWrite,
-  stopAfterFailedPrimaryStateMutation
-} from './primary-state-write-runtime'
+import { stopAfterFailedPrimaryStateMutation } from './primary-state-write-runtime'
 import { writeToDiskSync } from './primary-state-write-sync'
 
 export type DurableMutationBatchRunner = {
@@ -26,6 +23,7 @@ export async function executeSingleDurableMutation<T>(
   runner: DurableMutationBatchRunner
 ): Promise<T> {
   const { runtime } = context
+  const { changes } = runtime
   if (runtime.profileStateAuthority?.asynchronous) {
     runtime.profileStateAuthority.assertWritable()
   }
@@ -36,21 +34,16 @@ export async function executeSingleDurableMutation<T>(
     await stopAfterFailedPrimaryStateMutation(runtime, error)
     throw error
   }
-  if (
-    mutation.persist === false ||
-    (mutation.persist === 'if-dirty' &&
-      runtime.lastDurableWriteGeneration >= runtime.writeGeneration)
-  ) {
+  if (mutation.persist === false || (mutation.persist === 'if-dirty' && changes.isDurable)) {
     return mutation.value
   }
-  runtime.writeGeneration++
-  markNonLayoutSessionWrite(runtime, runtime.dirtyProfileStateDomains)
-  const requiredGeneration = runtime.writeGeneration
+  changes.recordEditTo(changes.dirtyDomains)
+  const requiredGeneration = changes.generation
   try {
     const captured = runtime.profileStateAuthority?.asynchronous
       ? await runner.writeAsync()
       : writeToDiskSync(context, { expectedGeneration: requiredGeneration })
-    if (!captured || runtime.lastDurableWriteGeneration < requiredGeneration) {
+    if (!captured || changes.durableGeneration < requiredGeneration) {
       throw new Error('Profile mutation changed while preparing its durable snapshot')
     }
   } catch (error) {

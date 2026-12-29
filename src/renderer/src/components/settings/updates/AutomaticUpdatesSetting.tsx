@@ -9,7 +9,6 @@ import {
   resolveAutomaticUpdateMode,
   type AutomaticUpdateMode
 } from '../../../../../shared/updater/automatic-update-mode'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import {
@@ -63,24 +62,11 @@ export function AutomaticUpdatesSetting({
       keywords={getAutomaticUpdatesSearchEntry().keywords}
       forceVisible={forceVisible}
     >
-      {/* What the chosen mode does is a tooltip, so the row stays one line: hovering the label or
-          the control opens it, and so does keyboard focus on a mode. Screen readers get it as the
-          control's description. A team-locked row has no tooltip; its team line explains it. */}
+      {/* A team-locked row's control already says why, so it drops the mode description. */}
       <SettingsRow
-        label={
-          locked ? (
-            <span id={labelId}>{title}</span>
-          ) : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span id={labelId}>{title}</span>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4} className="max-w-xs">
-                {modeDescription}
-              </TooltipContent>
-            </Tooltip>
-          )
-        }
+        label={<span id={labelId}>{title}</span>}
+        description={locked ? undefined : modeDescription}
+        descriptionId={descriptionId}
         control={
           teamDisabled ? (
             <span className="text-settings-detail font-medium text-muted-foreground">
@@ -91,38 +77,21 @@ export function AutomaticUpdatesSetting({
               {t('settings.automaticUpdates.teamRequired', 'Required by your team')}
             </span>
           ) : (
-            <Tooltip>
-              {/* A wrapper is the trigger: focus on any mode bubbles to it, and the tooltip's
-                  data-state can't replace the control's own. */}
-              <TooltipTrigger asChild>
-                <span className="inline-flex">
-                  <SettingsSegmentedControl
-                    value={effectiveMode}
-                    onChange={selectMode}
-                    ariaLabelledBy={labelId}
-                    ariaDescribedBy={descriptionId}
-                    size="sm"
-                    options={AUTOMATIC_UPDATE_MODES.map((option) => ({
-                      value: option,
-                      label: getAutomaticUpdateModeLabel(option, t),
-                      disabled:
-                        !settingsLoaded || saving || (option === 'off' && teamMinimumRequired)
-                    }))}
-                  />
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4} className="max-w-xs">
-                {modeDescription}
-              </TooltipContent>
-            </Tooltip>
+            <SettingsSegmentedControl
+              value={effectiveMode}
+              onChange={selectMode}
+              ariaLabelledBy={labelId}
+              ariaDescribedBy={descriptionId}
+              size="sm"
+              options={AUTOMATIC_UPDATE_MODES.map((option) => ({
+                value: option,
+                label: getAutomaticUpdateModeLabel(option, t),
+                disabled: !settingsLoaded || saving || (option === 'off' && teamMinimumRequired)
+              }))}
+            />
           )
         }
       />
-      {locked ? null : (
-        <span id={descriptionId} className="sr-only">
-          {modeDescription}
-        </span>
-      )}
     </SearchableSetting>
   )
 }

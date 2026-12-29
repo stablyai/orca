@@ -22,7 +22,7 @@ outputs:
     description: Exact key requested for this runtime, independent of whether restoration succeeds.
     value: ${{ steps.native-cache-scope.outputs.key }}
   cache-path:
-    description: Native build directories covered by the requested cache.
+    description: Native binaries and runtime helpers covered by the requested cache.
     value: ${{ steps.native-cache-scope.outputs.path }}
   cache-hit:
     description: Whether compiled native modules were restored under the exact requested key.
@@ -69,14 +69,19 @@ runs:
         printf 'scope=%s\n' "$scope" >> "$GITHUB_OUTPUT"
         printf 'key=native-modules-%s-%s-%s-%s-node%s-pnpm%s-%s-%s\n' "$RUNNER_OS" "$scope" "$RUNNER_ARCH" "$NATIVE_RUNTIME" "$NODE_VERSION" "$pnpm_version" "$NATIVE_SOURCE_HASH" "$lock_digest" >> "$GITHUB_OUTPUT"
         cat >> "$GITHUB_OUTPUT" <<'ORCA_NATIVE_CACHE_PATHS'
-        path<<ORCA_NATIVE_BUILD_DIRECTORIES
-        node_modules/.pnpm/node-pty@*/node_modules/node-pty/build
-        native/windows-notifications/build
-        native/windows-power/build
-        native/windows-registry/build
-        native/windows-security/build
-        node_modules/.pnpm/@vscode+windows-process-tre*/node_modules/@vscode/windows-process-tree/build
-        ORCA_NATIVE_BUILD_DIRECTORIES
+        path<<ORCA_NATIVE_RUNTIME_FILES
+        node_modules/.pnpm/node-pty@*/node_modules/node-pty/build/*/*.node
+        node_modules/.pnpm/node-pty@*/node_modules/node-pty/build/*/spawn-helper
+        node_modules/.pnpm/node-pty@*/node_modules/node-pty/build/*/*.exe
+        node_modules/.pnpm/node-pty@*/node_modules/node-pty/build/*/*.dll
+        node_modules/.pnpm/node-pty@*/node_modules/node-pty/build/*/conpty/*.exe
+        node_modules/.pnpm/node-pty@*/node_modules/node-pty/build/*/conpty/*.dll
+        native/windows-notifications/build/Release/*.node
+        native/windows-power/build/Release/*.node
+        native/windows-registry/build/Release/*.node
+        native/windows-security/build/Release/*.node
+        node_modules/.pnpm/@vscode+windows-process-tre*/node_modules/@vscode/windows-process-tree/build/*/*.node
+        ORCA_NATIVE_RUNTIME_FILES
         ORCA_NATIVE_CACHE_PATHS
 
     # The warmers seed every Windows image and runtime, and hosted Linux Electron, on main; PR copies were single-use uploads.
@@ -90,12 +95,17 @@ runs:
       with:
         # Post-job saving cannot resolve nested composite step outputs.
         path: |
-          node_modules/.pnpm/node-pty@*/node_modules/node-pty/build
-          native/windows-notifications/build
-          native/windows-power/build
-          native/windows-registry/build
-          native/windows-security/build
-          node_modules/.pnpm/@vscode+windows-process-tre*/node_modules/@vscode/windows-process-tree/build
+          node_modules/.pnpm/node-pty@*/node_modules/node-pty/build/*/*.node
+          node_modules/.pnpm/node-pty@*/node_modules/node-pty/build/*/spawn-helper
+          node_modules/.pnpm/node-pty@*/node_modules/node-pty/build/*/*.exe
+          node_modules/.pnpm/node-pty@*/node_modules/node-pty/build/*/*.dll
+          node_modules/.pnpm/node-pty@*/node_modules/node-pty/build/*/conpty/*.exe
+          node_modules/.pnpm/node-pty@*/node_modules/node-pty/build/*/conpty/*.dll
+          native/windows-notifications/build/Release/*.node
+          native/windows-power/build/Release/*.node
+          native/windows-registry/build/Release/*.node
+          native/windows-security/build/Release/*.node
+          node_modules/.pnpm/@vscode+windows-process-tre*/node_modules/@vscode/windows-process-tree/build/*/*.node
         key: ${{ steps.native-cache-scope.outputs.key }}
 
     - name: Restore compiled native modules without saving
@@ -106,13 +116,7 @@ runs:
         runner.os == 'Linux' && inputs.native-runtime == 'electron' && runner.environment == 'github-hosted'))
       uses: actions/cache/restore@v5
       with:
-        path: |
-          node_modules/.pnpm/node-pty@*/node_modules/node-pty/build
-          native/windows-notifications/build
-          native/windows-power/build
-          native/windows-registry/build
-          native/windows-security/build
-          node_modules/.pnpm/@vscode+windows-process-tre*/node_modules/@vscode/windows-process-tree/build
+        path: ${{ steps.native-cache-scope.outputs.path }}
         key: ${{ steps.native-cache-scope.outputs.key }}
 
     # pnpm's bundled gyp_main.py is not executable; Electron rebuild uses its own node-gyp API.

@@ -29,10 +29,6 @@ import type {
   BrowserUserAgentMode
 } from '../../../shared/browser/identity/browser-user-agent-mode'
 import type {
-  BrowserClientPageMetadataParams,
-  BrowserClientPageMetadataPublishOutcome
-} from '../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
-import type {
   BrowserLocalPagePrompt,
   BrowserPagePromptResponse,
   BrowserPagePromptResult
@@ -46,9 +42,11 @@ import type { BrowserGrabApi } from './browser-grab-api'
 import type {
   BrowserContextMenuDismissedEvent,
   BrowserContextMenuRequestedEvent,
+  BrowserFrameSpellingSelection,
   BrowserDownloadFinishedEvent,
   BrowserDownloadProgressEvent,
   BrowserDownloadRequestedEvent,
+  BrowserOpenLinkInOrcaTabEvent,
   BrowserPermissionDeniedEvent,
   BrowserPopupEvent,
   BrowserTargetUrlChangedEvent
@@ -78,6 +76,7 @@ import type {
 export type BrowserApi = {
   /** Absent on clients that host no browser guests, including web clients. */
   readClientHostId?: () => string | null
+  onClientPageGuestDestroyed?: (callback: (webContentsId: number) => void) => () => void
   onClientPageRendererRequest?: (
     callback: (
       request: BrowserClientPageRendererRequest
@@ -124,6 +123,7 @@ export type BrowserApi = {
   onDevToolsDockChanged: (
     callback: (event: { browserPageId: string; docked: boolean }) => void
   ) => () => void
+  replaceFrameMisspelling: (args: BrowserFrameSpellingSelection) => Promise<void>
   addWordToDictionary: (args: { browserPageId: string; word: string }) => Promise<boolean>
   copyImageAt: (args: {
     browserPageId: string
@@ -157,11 +157,6 @@ export type BrowserApi = {
     state: BrowserViewportScrollState
   }) => void
   setAnnotationViewportBridge: (args: BrowserSetAnnotationViewportBridgeArgs) => Promise<boolean>
-  /** Uses the owning runtime's host lease. */
-  publishClientPageMetadata: (args: {
-    environmentId: string
-    params: BrowserClientPageMetadataParams
-  }) => Promise<BrowserClientPageMetadataPublishOutcome>
   onGuestLoadFailed: (
     callback: (args: { browserPageId: string; loadError: BrowserLoadError }) => void
   ) => () => void
@@ -196,9 +191,7 @@ export type BrowserApi = {
   onPaneFocus: (
     callback: (data: { worktreeId: string | null; browserPageId: string }) => void
   ) => () => void
-  onOpenLinkInOrcaTab: (
-    callback: (event: { browserPageId: string; url: string; activate?: boolean }) => void
-  ) => () => void
+  onOpenLinkInOrcaTab: (callback: (event: BrowserOpenLinkInOrcaTabEvent) => void) => () => void
   cancelDownload: (args: { downloadId: string }) => Promise<boolean>
   /** Copies a download a paired server saved into this computer's Downloads; `canceled` only if Cancel stopped it, rejects on failure. */
   copyServerDownload: CopyBrowserServerDownload
@@ -226,7 +219,7 @@ export type BrowserApi = {
   identitySet: (mode: BrowserUserAgentMode) => Promise<BrowserIdentityModeSetResult | null>
   sessionDeleteProfile: (args: { profileId: string }) => Promise<boolean>
   sessionImportCookies: (args: BrowserProfileCookieImportArgs) => Promise<BrowserCookieImportResult>
-  sessionDetectBrowsers: () => Promise<DetectedBrowserInfo[]>
+  sessionDetectBrowsers: (family?: 'firefox') => Promise<DetectedBrowserInfo[]>
   /** Null when the environment's pages are not client-hosted on this desktop. */
   sessionDetectBrowsersForClientHost: (args: {
     environmentId: string
@@ -250,6 +243,8 @@ export type BrowserApi = {
     args: BrowserClientHostCookieImportArgs & {
       browserFamily: string
       browserProfile?: string
+      /** Where the browser was listed; refused when the import would now read the other computer's. */
+      sourceMachine?: 'client' | 'remote'
       sites?: string[]
     }
   ) => Promise<BrowserCookieImportResult | null>

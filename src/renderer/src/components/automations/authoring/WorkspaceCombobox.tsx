@@ -1,4 +1,5 @@
 import React from 'react'
+import { useFieldError } from '@/components/ui/field-error'
 import { Check, ChevronsUpDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandList, CommandOption } from '@/components/ui/command'
@@ -12,7 +13,11 @@ import {
 import { useWindowedCommandVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { useTranslate } from '@/i18n/use-translate'
-import { filterWorkspaceComboboxOptions } from './automation-picker-search'
+import {
+  filterWorkspaceComboboxOptions,
+  sharedWorkspaceNames,
+  shownWorkspaceBranch
+} from './automation-picker-search'
 
 // Why: `py-1.5` around a 20px text line; fixed so rows never need measuring.
 const WORKSPACE_OPTION_HEIGHT = 32
@@ -24,15 +29,35 @@ function estimateWorkspaceOptionSize(): number {
   return WORKSPACE_OPTION_HEIGHT
 }
 
-function WorkspaceComboboxList({
+function WorkspaceName({
+  worktree,
+  sharedNames
+}: {
+  worktree: Worktree
+  sharedNames: ReadonlySet<string>
+}): React.JSX.Element {
+  const branch = shownWorkspaceBranch(worktree, sharedNames)
+  return (
+    <>
+      {worktree.displayName}
+      {branch ? <span className="text-muted-foreground"> · {branch}</span> : null}
+    </>
+  )
+}
+
+export function WorkspaceComboboxList({
   worktrees,
+  sharedNames,
   value,
   setInputNode,
   onSelect
 }: {
-  worktrees: Worktree[]
-  value: string
-  setInputNode: (node: HTMLInputElement | null) => void
+  /** `project` shows at the end of its row. */
+  worktrees: (Worktree & { project?: string })[]
+  sharedNames: ReadonlySet<string>
+  /** Absent when picking runs an action rather than setting a field. */
+  value?: string
+  setInputNode?: (node: HTMLInputElement | null) => void
   onSelect: (workspaceId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -43,8 +68,8 @@ function WorkspaceComboboxList({
   const [highlightedId, setHighlightedId] = React.useState<string | null>(null)
 
   const filtered = React.useMemo(
-    () => filterWorkspaceComboboxOptions(worktrees, query),
-    [worktrees, query]
+    () => filterWorkspaceComboboxOptions(worktrees, query, sharedNames),
+    [worktrees, query, sharedNames]
   )
   const itemIds = React.useMemo(() => filtered.map((worktree) => worktree.id), [filtered])
   const indexById = React.useMemo(() => new Map(itemIds.map((id, index) => [id, index])), [itemIds])
@@ -65,7 +90,7 @@ function WorkspaceComboboxList({
   const setInputRef = React.useCallback(
     (node: HTMLInputElement | null) => {
       inputRef.current = node
-      setInputNode(node)
+      setInputNode?.(node)
     },
     [setInputNode]
   )
@@ -136,10 +161,19 @@ function WorkspaceComboboxList({
                     transform: `translateY(${virtualRow.start}px)`
                   }}
                 >
-                  <Check
-                    className={cn('size-4', value === worktree.id ? 'opacity-100' : 'opacity-0')}
-                  />
-                  <span className="truncate">{worktree.displayName}</span>
+                  {value !== undefined ? (
+                    <Check
+                      className={cn('size-4', value === worktree.id ? 'opacity-100' : 'opacity-0')}
+                    />
+                  ) : null}
+                  <span className="truncate">
+                    <WorkspaceName worktree={worktree} sharedNames={sharedNames} />
+                  </span>
+                  {worktree.project ? (
+                    <span className="ml-auto max-w-[45%] shrink-0 truncate pl-3 text-xs text-muted-foreground">
+                      {worktree.project}
+                    </span>
+                  ) : null}
                 </CommandOption>
               )
             })}
@@ -153,15 +187,24 @@ function WorkspaceComboboxList({
 export function WorkspaceCombobox({
   worktrees,
   value,
+  invalid,
   triggerClassName,
   onValueChange
 }: {
   worktrees: Worktree[]
   value: string
+  invalid?: boolean
   triggerClassName?: string
   onValueChange: (workspaceId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const field = useFieldError(
+    Boolean(invalid) &&
+      t(
+        'auto.components.automations.AutomationsPage.32534e7c9c',
+        'Choose an available workspace before saving.'
+      )
+  )
   const selectWorkspaceLabel = t(
     'auto.components.automations.WorkspaceCombobox.66a0cd9628',
     'Select workspace'
@@ -169,6 +212,7 @@ export function WorkspaceCombobox({
   const [open, setOpen] = React.useState(false)
   const inputRef = React.useRef<HTMLInputElement | null>(null)
   const focusFrameRef = React.useRef<number | null>(null)
+  const sharedNames = React.useMemo(() => sharedWorkspaceNames(worktrees), [worktrees])
   const selected = worktrees.find((worktree) => worktree.id === value) ?? null
 
   const cancelFocusFrame = React.useCallback((): void => {
@@ -218,19 +262,25 @@ export function WorkspaceCombobox({
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <Button
+          {...field.props}
           type="button"
           variant="outline"
           role="combobox"
           aria-expanded={open}
           aria-label={selectWorkspaceLabel}
-          className={cn('h-9 w-full justify-between px-3 text-sm font-normal', triggerClassName)}
+          className={cn('h-9 w-full justify-between', triggerClassName)}
         >
           <span className={cn('truncate', !selected && 'text-muted-foreground')}>
-            {selected?.displayName ?? selectWorkspaceLabel}
+            {selected ? (
+              <WorkspaceName worktree={selected} sharedNames={sharedNames} />
+            ) : (
+              selectWorkspaceLabel
+            )}
           </span>
           <ChevronsUpDown className="size-4 opacity-50" />
         </Button>
       </PopoverTrigger>
+      {field.hint}
       <PopoverContent
         align="start"
         className="w-[var(--radix-popover-trigger-width)] min-w-[18rem] p-0"
@@ -241,6 +291,7 @@ export function WorkspaceCombobox({
       >
         <WorkspaceComboboxList
           worktrees={worktrees}
+          sharedNames={sharedNames}
           value={value}
           setInputNode={setInputNode}
           onSelect={handleSelect}

@@ -21,6 +21,8 @@ export type DiffSection = {
   loadOnDemand?: boolean
   error?: string
   dirty: boolean
+  /** Git discards in this window when the text was last typed; a later one of this file stops its auto save. */
+  typedAtGitDiscardCount?: number
   /** A save was refused because disk changed since this section loaded. */
   saveConflict?: true
   /** Kept across a Git change for its unsaved edit; reload once that edit is gone. */
@@ -43,7 +45,10 @@ export function diffSectionSavedContent(section: DiffSection): string {
     : section.modifiedContent
 }
 
-/** Only unstaged sections can be edited and saved back to their file. */
-export function isEditableDiffSection(section: Pick<DiffSection, 'area'>): boolean {
-  return section.area === 'unstaged'
+/** Only unstaged non-symlink sections can be edited and saved back to their file. */
+export function isEditableDiffSection(section: Pick<DiffSection, 'area' | 'diffResult'>): boolean {
+  return (
+    section.area === 'unstaged' &&
+    !(section.diffResult?.kind === 'text' && section.diffResult.modifiedIsSymlink)
+  )
 }

@@ -7,14 +7,14 @@ import {
   type WebContents
 } from 'electron'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { assertTrustedClipboardSender } from '../clipboard/clipboard-ipc-sender-trust'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { admitNativeChatMediaWork } from './native-chat-media-admission'
 import {
   GENERATED_NOTE_IMAGE_MAX_BYTES,
   GENERATED_NOTE_IMAGE_MAX_EDGE
-} from '../../../shared/native-chat/media-notes/generated-note-image'
+} from '#shared/native-chat/media-notes/generated-note-image'
 
 /** The largest frame rect accepted, in CSS pixels: far beyond any window, so only junk is refused. */
 export const NATIVE_CHAT_FRAME_CAPTURE_MAX_EDGE = 16_384
@@ -180,7 +180,8 @@ async function captureNow(
   const plan = planNativeChatFrameCapture(rect, { ...env, zoomFactor: contents.getZoomFactor() })
   const { output } = plan
   const pixels = await withContentPaintingWhileHidden(contents, async () => {
-    const assembled = Buffer.alloc(output.width * output.height * 4)
+    const outputBytes = output.width * output.height * 4
+    let assembled = plan.tiles.length === 1 ? undefined : Buffer.alloc(outputBytes)
     for (const { source, target } of plan.tiles) {
       const shot = await contents.capturePage(source, { stayHidden: true })
       if (shot.isEmpty()) {
@@ -191,9 +192,15 @@ async function captureNow(
         width === target.width && height === target.height
           ? shot
           : shot.resize({ width: target.width, height: target.height, quality: 'best' })
-      copyRows(assembled, output.width, sized.toBitmap(), target)
+      const tile = sized.toBitmap()
+      // A single tile already contains the full frame when its bitmap has the expected size.
+      if (!assembled && tile.byteLength === outputBytes) {
+        return tile
+      }
+      assembled ??= Buffer.alloc(outputBytes)
+      copyRows(assembled, output.width, tile, target)
     }
-    return assembled
+    return assembled ?? Buffer.alloc(outputBytes)
   })
   let image: NativeImage = env.fromBitmap(pixels, output)
   let png = image.toPNG()

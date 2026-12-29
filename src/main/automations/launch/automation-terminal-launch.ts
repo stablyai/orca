@@ -85,7 +85,7 @@ export async function launchAutomationTerminalAgent(
         })
         let startupTerminalCreation: RuntimeTerminalCreate | undefined
         let promptRodeLaunchCommand = false
-        const created = await runtime.createManagedWorktree({
+        const created = await runtime.parts.workspaceCreation.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
             startupTerminalCreation = terminal
           },
@@ -139,7 +139,7 @@ export async function launchAutomationTerminalAgent(
           throw new Error('The target workspace is no longer available.')
         }
         let promptRodeLaunchCommand = false
-        const launched = await runtime.launchAgentTerminal(
+        const launched = await runtime.parts.launches.launchAgentTerminal(
           `id:${worktreeId}`,
           {
             agent,
@@ -171,7 +171,7 @@ export async function launchAutomationTerminalAgent(
       },
       deliverTerminalPrompt: ({ handle, prompt, terminalCreation }) => {
         gate.check()
-        return runtime.deliverStartupFollowup(
+        return runtime.parts.startupPrompts.deliverStartupFollowup(
           handle,
           { agent, prompt: prompt.text },
           { terminalCreation, signal: gate.signal }
@@ -218,12 +218,3 @@ function runTargetOf(
     terminalPtyId: terminal.ptyId ?? null
   }
 }
-
-export type RunOwnHandleRuntime = Pick<
-  OrcaRuntimeService,
-  'getTerminalHandleForPaneKey' | 'getTerminalPtyIdForHandle' | 'getPtyLivenessVerdict'
->
-
-/** Reject reused pane handles whose PTY no longer belongs to this run, or has exited. */
-import { runOwnHandle } from '../terminal-retention/runtime-run-terminal-retention'
-export { runOwnHandle }

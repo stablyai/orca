@@ -31,6 +31,8 @@ const STARTUP_BACKUP_TIMEOUT_MS = 30_000
 export async function createLiveProfileStateStore(
   options: ProfileStateStoreFactoryOptions & {
     assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
+    leaveUsageSharingUnset?: boolean
+    serverProfile?: boolean
   },
   workerOptions: ProfileStateWorkerAuthorityOptions = {}
 ): Promise<ProfileStateStoreFactoryResult> {
@@ -89,10 +91,11 @@ export async function createLiveProfileStateStore(
       store: new Store({
         dataFile: options.dataFile,
         storageAuthority: options.storageAuthority,
-        initializeHomeWorkspace: options.initializeHomeWorkspace,
         // The loader enrolls only a profile with no stored document, minting its identity on this
         // launch; a first boot that published its empty database but never committed counts.
         assignOnboardingAgentSurfaceCohort: options.assignOnboardingAgentSurfaceCohort,
+        leaveUsageSharingUnset: options.leaveUsageSharingUnset,
+        serverProfile: options.serverProfile,
         profileStateAuthority: authority,
         protectedSecrets,
         skipLayoutOwnerLoadRepairs,
