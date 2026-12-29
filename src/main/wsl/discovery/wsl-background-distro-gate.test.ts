@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type * as DistroCatalog from './distro-catalog'
 import {
+  deferUntilWslDistroRunning,
   isWslDistroRunningForBackgroundWork,
   readWslDistroRunningState,
   noteWslDistroMayHaveStopped,
   WSL_STOP_SETTLE_MS
 } from './wsl-background-distro-gate'
+import { forwardWslDistroStarts, receiveWslDistroStart } from './wsl-distro-start-relay'
 import { resolveRunningWslDistros } from './wsl-running-distro-cache'
 import { runAsWslUserAct } from '../filesystem/wsl-unc-access-gate'
 
@@ -142,6 +144,45 @@ describe('a list naming a distro right after a link into it died', () => {
     await vi.advanceTimersByTimeAsync(0)
     return answer
   }
+
+  it('keeps work deferred when termination interrupts a command without a stop note', async () => {
+    wsl.listed = ['Unnoticed']
+    let repairs = 0
+    const cancel = deferUntilWslDistroRunning('Unnoticed', 'repair', () => repairs++)
+    const dispose = forwardWslDistroStarts(receiveWslDistroStart)
+    try {
+      await expect(
+        runAsWslUserAct('Unnoticed', async () => {
+          throw new Error('terminated')
+        })
+      ).rejects.toThrow('terminated')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(repairs).toBe(0)
+      await vi.advanceTimersByTimeAsync(5_000)
+      await isWslDistroRunningForBackgroundWork('Unnoticed')
+      expect(repairs).toBe(1)
+    } finally {
+      dispose()
+      cancel()
+    }
+  })
+
+  it('withholds a start interrupted by termination until a settled list proves a restart', async () => {
+    const starts: string[] = []
+    const dispose = forwardWslDistroStarts((distro, kind) => {
+      if (kind === 'running') {
+        starts.push(distro)
+      }
+    })
+    try {
+      await actAcrossDeath('Interrupted', -200, 500, 'throws')
+      expect(starts).toEqual([])
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(starts).toEqual(['Interrupted'])
+    } finally {
+      dispose()
+    }
+  })
 
   it('lets no user act begun before the death, nor one that failed, lift its window', async () => {
     // In flight during `wsl -t`, settled 0.5 s after the death, while WSL still lists the distro.

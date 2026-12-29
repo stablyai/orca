@@ -47,7 +47,7 @@ export async function runAsWslUserAct<T>(
         if (!options.preflight && (succeeded || options.didStart?.() !== false)) {
           for (const settled of distros) {
             options.onSettled?.(settled, succeeded ? startedAt : undefined)
-            signalWslDistroLaunched(settled)
+            signalWslDistroLaunched(settled, true)
           }
         }
       }
