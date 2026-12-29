@@ -2,8 +2,9 @@ import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { access, stat } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-connect-attempt-cancellation'
 
-const SECURITY_KEY_PROBE_TIMEOUT_MS = 3_000
+const BINARY_PROBE_TIMEOUT_MS = 3_000
 const SECURITY_KEY_PROVIDER_CACHE_MAX = 64
 
 const securityKeySupportByProbeKey = new Map<string, Promise<boolean>>()
@@ -125,34 +126,41 @@ export async function hasUsableSecurityKeyProvider(
   return false
 }
 
-function probeBinarySecurityKeyProvider(sshPath: string, host: string): Promise<boolean> {
+function probeBinarySecurityKeyProvider(
+  sshPath: string,
+  host: string,
+  signal?: AbortSignal
+): Promise<boolean> {
   const envProvider = process.env.SSH_SK_PROVIDER ?? ''
   const cacheKey = `${sshPath}\0${host}\0${envProvider}`
-  const cached = securityKeySupportByProbeKey.get(cacheKey)
+  // A cancelled login must neither cancel a shared probe nor cache a false result.
+  const cache = signal ? undefined : securityKeySupportByProbeKey
+  const cached = cache?.get(cacheKey)
   if (cached) {
     return cached
   }
-  if (securityKeySupportByProbeKey.size >= SECURITY_KEY_PROVIDER_CACHE_MAX) {
-    securityKeySupportByProbeKey.clear()
+  if (cache && cache.size >= SECURITY_KEY_PROVIDER_CACHE_MAX) {
+    cache.clear()
   }
   const pending = runProcess({
     program: sshPath,
     args: ['-G', '--', host],
-    timeoutMs: SECURITY_KEY_PROBE_TIMEOUT_MS
+    signal,
+    timeoutMs: BINARY_PROBE_TIMEOUT_MS
   })
     .then(async (result) => {
       if (result.code !== 0) {
-        securityKeySupportByProbeKey.delete(cacheKey)
+        cache?.delete(cacheKey)
         return false
       }
       return await hasUsableSecurityKeyProvider(result.stdout, envProvider)
     })
     .catch(() => {
       // Do not pin transient probe failures or timeouts for the lifetime of the process.
-      securityKeySupportByProbeKey.delete(cacheKey)
+      cache?.delete(cacheKey)
       return false
     })
-  securityKeySupportByProbeKey.set(cacheKey, pending)
+  cache?.set(cacheKey, pending)
   return pending
 }
 
@@ -178,6 +186,7 @@ export async function findSystemSshAsync(): Promise<string | null> {
 /** Prefer an OpenSSH binary with a usable FIDO2 provider (e.g. Homebrew on macOS when Apple's /usr/bin/ssh lacks internal libfido2). */
 export async function findSystemSshForSecurityKey(options?: {
   host?: string
+  signal?: AbortSignal
   candidates?: readonly string[]
   probe?: (sshPath: string) => Promise<boolean>
 }): Promise<string | null> {
@@ -185,15 +194,72 @@ export async function findSystemSshForSecurityKey(options?: {
     return process.env.ORCA_SYSTEM_SSH_PATH
   }
   const candidates = options?.candidates ?? (await listSystemSshCandidatesAsync(process.platform))
-  if (candidates.length === 0) {
-    return null
-  }
   const host = options?.host?.trim() || 'localhost'
-  const probe = options?.probe ?? ((candidate) => probeBinarySecurityKeyProvider(candidate, host))
+  const selected = await firstCapableBinary(
+    candidates,
+    options?.probe ??
+      ((candidate) => probeBinarySecurityKeyProvider(candidate, host, options?.signal)),
+    options?.signal
+  )
+  return selected ?? candidates[0] ?? null
+}
+
+async function binarySupportsKeyType(
+  sshPath: string,
+  keyType: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  try {
+    const result = await runProcess({
+      program: sshPath,
+      args: ['-Q', 'key'],
+      timeoutMs: BINARY_PROBE_TIMEOUT_MS,
+      signal
+    })
+    return result.code === 0 && result.stdout.split(/\r?\n/).includes(keyType)
+  } catch {
+    return false
+  }
+}
+
+/** Prefer an OpenSSH binary that can load this key type (Apple's /usr/bin/ssh lacks ML-DSA keys that Homebrew's supports). */
+export async function findSystemSshForKeyType(
+  keyType: string,
+  signal?: AbortSignal,
+  securityKeyHost?: string
+): Promise<string | null> {
+  if (process.env.ORCA_SYSTEM_SSH_PATH) {
+    return process.env.ORCA_SYSTEM_SSH_PATH
+  }
+  const candidates = await listSystemSshCandidatesAsync(process.platform)
+  const selected = await firstCapableBinary(
+    candidates,
+    (candidate) => binarySupportsKeyType(candidate, keyType, signal),
+    signal
+  )
+  // No client supports the primary key. Keep an existing security-key fallback usable.
+  if (!selected && securityKeyHost) {
+    return findSystemSshForSecurityKey({ host: securityKeyHost, candidates, signal })
+  }
+  return selected ?? candidates[0] ?? null
+}
+
+async function firstCapableBinary(
+  candidates: readonly string[],
+  probe: (sshPath: string) => Promise<boolean>,
+  signal?: AbortSignal
+): Promise<string | null> {
   for (const candidate of candidates) {
-    if (await probe(candidate)) {
+    if (signal?.aborted) {
+      throw createCancelledConnectAttemptError()
+    }
+    const capable = await probe(candidate)
+    if (signal?.aborted) {
+      throw createCancelledConnectAttemptError()
+    }
+    if (capable) {
       return candidate
     }
   }
-  return candidates[0] ?? null
+  return null
 }

@@ -1,10 +1,14 @@
+import { isAbsolute } from 'node:path'
 import type { SshConnectionStatus, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import {
+  appendSshTargetDestinationArgs,
   explicitSshUsername,
   isOpenSshConfigBackedTarget
 } from '../system-transport/system-ssh-args'
-import { buildConnectConfig } from './ssh-connect-config'
+import { forwardedAgentOption } from '../system-transport/system-ssh-host-key-args'
+import { buildConnectConfig, resolveEffectiveSshEndpoint } from './ssh-connect-config'
 import {
+  resolveAgentSocket,
   withSkippedIdentityFileDetail,
   type SkippedIdentityFiles
 } from '../authentication/ssh-auth-resolution'
@@ -14,13 +18,28 @@ import {
 } from '../authentication/ssh2-credential-fallback'
 import type { SshSignIn } from '../authentication/ssh-sign-in'
 import { isGssapiOnlyDenial } from './reconnect/ssh-reconnect-error-classification'
-import { resolveWithSshG } from '../config/ssh-g-config-resolution'
+import {
+  resolveWithSshG,
+  resolveSelectedSshConfig,
+  supportsKnownHostsCommand,
+  type SshResolvedConfig,
+  sshConfigFileOverride
+} from '../config/ssh-g-config-resolution'
 import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
 import {
+  pinSystemSshHostKey,
+  type SystemSshHostKeyPolicy
+} from '../host-keys/system-ssh-host-key-pin'
+import { hostKeyPolicyForOwner } from '../host-keys/ssh-host-key-decision'
+import {
+  findPostQuantumIdentityKeyType,
   requiresSystemSshForSecurityKey,
   shouldUseSystemSshTransport
 } from '../system-transport/ssh-transport-selection'
-import { findSystemSshForSecurityKey } from '../system-transport/system-ssh-binary'
+import {
+  findSystemSshForKeyType,
+  findSystemSshForSecurityKey
+} from '../system-transport/system-ssh-binary'
 import type { SshConnectAttempts } from './ssh-connect-attempts'
 import type { Ssh2Session } from './ssh2-session'
 import type { SystemSshSession } from './system-ssh-session'
@@ -51,8 +70,79 @@ type SshDialHost = {
     | 'killProxy'
     | 'isPinnedByOrcaHostKeyStore'
   >
-  systemSsh: Pick<SystemSshSession, 'connect' | 'reset'>
+  systemSsh: Pick<SystemSshSession, 'connect' | 'reset' | 'aliasClaimedByConfig'>
   publishStatus: (status: SshConnectionStatus) => void
+}
+
+/** Check the selected client's actual parser when backslashes could be unescaped. */
+async function admittedForwarding(
+  target: SshTarget,
+  original: SshResolvedConfig | null,
+  selected: SshResolvedConfig,
+  sshPath: string,
+  signal: AbortSignal
+): Promise<Pick<SystemSshHostKeyPolicy, 'forwardAgent' | 'legacyAgentPath'>> {
+  // A ForwardAgent socket path is a separate native OpenSSH grant.
+  const agent =
+    original?.forwardAgent && selected.forwardAgent && resolveAgentSocket(target, original)
+  if (
+    !agent ||
+    !isAbsolute(agent) ||
+    /[\r\n\0]|\$\{/.test(agent) ||
+    agent !== resolveAgentSocket(target, selected)
+  ) {
+    return { forwardAgent: false }
+  }
+  if (!agent.includes('\\')) {
+    return { forwardAgent: agent }
+  }
+  for (const legacy of [false, true]) {
+    if (legacy && agent.includes('"')) {
+      break
+    }
+    const args = ['-F', 'none', '-G', '-o', forwardedAgentOption(agent, legacy), '--', 'localhost']
+    const parsed = await resolveSelectedSshConfig(args, signal, sshPath)
+    signal.throwIfAborted()
+    if (parsed?.identityAgent === agent) {
+      return { forwardAgent: agent, legacyAgentPath: legacy }
+    }
+  }
+  return { forwardAgent: false }
+}
+
+// HostKeyAlias has no "unset" option. Supplying the hostname as an alias
+// would remove native port fallback and change certificate verification.
+function preserveImplicitLookup(
+  target: SshTarget,
+  selected: SshResolvedConfig,
+  sshPath: string,
+  session: AbortSignal,
+  policy: SystemSshHostKeyPolicy
+): SystemSshHostKeyPolicy {
+  if (selected.hostKeyAlias || policy.legacyHostKeyAlias) {
+    return policy
+  }
+  const args = policy.configFile ? ['-F', policy.configFile, '-G'] : ['-G']
+  appendSshTargetDestinationArgs(args, target, {
+    resolvedConfig: selected,
+    hostKeyPolicy: policy,
+    aliasClaimedByConfig: policy.aliasClaimedByConfig
+  })
+  return {
+    ...policy,
+    refreshTrust: async (operation, file) => {
+      const current = await policy.refreshTrust(operation, file)
+      const signal = operation ? AbortSignal.any([operation, session]) : session
+      const config = await resolveSelectedSshConfig(args, signal, sshPath)
+      signal.throwIfAborted()
+      if (!config || config.hostKeyAlias) {
+        throw new Error(
+          'Host key verification failed: SSH host key lookup changed or could not be verified. Reconnect to the host.'
+        )
+      }
+      return current
+    }
+  }
 }
 
 /** One connect attempt: picks system SSH or ssh2 for the host, then walks the sign-in fallbacks. */
@@ -63,8 +153,11 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
   ssh2.beginAttempt()
   signIn.resetChallenge()
 
+  const configFile = await sshConfigFileOverride()
+  attempts.assertCurrent(connectGeneration)
   const resolved = await resolveWithSshG(target.configHost || target.label, {
     username: explicitSshUsername(target),
+    configFile,
     signal
   }).catch(() => null)
   attempts.assertCurrent(connectGeneration)
@@ -76,12 +169,76 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     signal
   )
   attempts.assertCurrent(connectGeneration)
-  if (usesConfiguredSystemTransport || requiresSecurityKeyTransport) {
-    const securityKeySshPath = requiresSecurityKeyTransport
-      ? await findSystemSshForSecurityKey({ host: target.configHost || target.host })
+  // A later security-key fallback must not hide the first identity from binary selection.
+  const postQuantumKeyType = await findPostQuantumIdentityKeyType(target, resolved, signal)
+  const securityKeyHost = requiresSecurityKeyTransport
+    ? target.configHost || target.host
+    : undefined
+  const identitySshPath = postQuantumKeyType
+    ? await findSystemSshForKeyType(postQuantumKeyType, signal, securityKeyHost)
+    : requiresSecurityKeyTransport
+      ? await findSystemSshForSecurityKey({ host: securityKeyHost, signal })
       : null
+  attempts.assertCurrent(connectGeneration)
+  if (identitySshPath) {
+    // Resolve the executable that will actually log in. Its site config can
+    // change the socket's endpoint as well as the trust files. Only the
+    // ssh2 handoff supplies a picker config override to the login.
+    const aliasClaimedByConfig = systemSsh.aliasClaimedByConfig
+    const handoff = postQuantumKeyType && !usesConfiguredSystemTransport
+    const args = configFile && handoff ? ['-F', configFile, '-G'] : ['-G']
+    appendSshTargetDestinationArgs(args, target, { aliasClaimedByConfig })
+    const selected = await resolveSelectedSshConfig(args, signal, identitySshPath)
     attempts.assertCurrent(connectGeneration)
-    await systemSsh.connect(connectGeneration, resolved, false, securityKeySshPath)
+    // A native security-key login already uses this client's own trust policy.
+    // Never infer its provider support from a different executable on PATH.
+    if (!postQuantumKeyType) {
+      await systemSsh.connect(connectGeneration, selected, false, identitySshPath)
+      return
+    }
+    // Strict checking alone cannot constrain an undiscovered KnownHostsCommand.
+    // Disabling it would also lose revocations, so require a known policy.
+    if (!selected) {
+      throw new Error(
+        'Host key verification failed: could not resolve the selected SSH client configuration.'
+      )
+    }
+    if (usesConfiguredSystemTransport) {
+      await systemSsh.connect(connectGeneration, selected, false, identitySshPath)
+      return
+    }
+    const ephemeral = hostKeyPolicyForOwner(target.owner).kind === 'ephemeral'
+    const providerSupported =
+      !!selected.knownHostsCommand || (await supportsKnownHostsCommand(identitySshPath, signal))
+    attempts.assertCurrent(connectGeneration)
+    const forwarding = await admittedForwarding(target, resolved, selected, identitySshPath, signal)
+    attempts.assertCurrent(connectGeneration)
+    const hostKeyPolicy = await pinSystemSshHostKey(
+      { host: selected.hostname, port: selected.port },
+      selected,
+      identitySshPath,
+      signal,
+      {
+        ...resolveEffectiveSshEndpoint(target, resolved),
+        resolved,
+        bindImplicitAlias: !providerSupported && !selected.hostKeyAlias,
+        configFile,
+        ephemeral
+      }
+    )
+    attempts.assertCurrent(connectGeneration)
+    const policy = preserveImplicitLookup(target, selected, identitySshPath, signal, {
+      ...hostKeyPolicy,
+      supportsKnownHostsCommand: providerSupported,
+      ...forwarding,
+      configFile,
+      aliasClaimedByConfig
+    })
+    await systemSsh.connect(connectGeneration, selected, false, identitySshPath, policy)
+    return
+  }
+  if (usesConfiguredSystemTransport || requiresSecurityKeyTransport) {
+    await systemSsh.connect(connectGeneration, resolved)
     return
   }
   let gssapiProbeError: unknown

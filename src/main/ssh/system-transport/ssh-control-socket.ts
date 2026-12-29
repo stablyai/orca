@@ -6,15 +6,19 @@ import { isAbsolute, join as pathJoin } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
+import type { SystemSshHostKeyPolicy } from '../host-keys/system-ssh-host-key-pin'
 import { findSystemSshAsync } from './system-ssh-binary'
 
 export type SystemSshResolvedConfig = Pick<
   SshResolvedConfig,
   | 'hostname'
+  | 'hostKeyAlias'
+  | 'canonicalizeHostname'
   | 'port'
   | 'user'
   | 'identityFile'
   | 'identityAgent'
+  | 'supportsSecurityKeyProvider'
   | 'identitiesOnly'
   | 'forwardAgent'
   | 'forwardAgentSocket'
@@ -34,7 +38,8 @@ const CONTROL_MASTER_STOP_TIMEOUT_MS = 5_000
 export function getControlSocketPath(
   target: SshTarget,
   resolvedConfig?: SystemSshResolvedConfig | null,
-  gssapiOnly = false
+  gssapiOnly = false,
+  hostKeyPolicy?: SystemSshHostKeyPolicy
 ): string | null {
   if (process.platform === 'win32') {
     return null
@@ -68,7 +73,9 @@ export function getControlSocketPath(
     },
     resolved: normalizeResolvedConfig(resolvedConfig),
     // Kerberos-only auth must not reuse a key-authenticated master.
-    gssapiOnly
+    gssapiOnly,
+    // A master opened without the pin never checked it.
+    hostKeyPolicy
   })
   const hash = createHash('sha256').update(key).digest('hex').slice(0, 16)
   const socketPath = pathJoin(dir, hash)
@@ -152,6 +159,8 @@ function normalizeResolvedConfig(
   }
   return {
     hostname: resolvedConfig.hostname || '',
+    hostKeyAlias: resolvedConfig.hostKeyAlias,
+    canonicalizeHostname: resolvedConfig.canonicalizeHostname,
     port: resolvedConfig.port || 22,
     user: resolvedConfig.user || '',
     identityFile: resolvedConfig.identityFile ?? [],

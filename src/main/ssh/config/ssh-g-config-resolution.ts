@@ -8,14 +8,20 @@ import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
 import { expandIdentityFileTokens } from './ssh-identity-file-tokens'
 import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-environment-path'
 import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
-import { runReadOnlyProbe } from '../../git/command-runner/process-capture/windows-worker-probe'
+import {
+  runReadOnlyProbe,
+  WORKER_START_ALLOWANCE_MS
+} from '../../git/command-runner/process-capture/windows-worker-probe'
 
 export type SshResolvedConfig = {
   hostname: string
+  canonicalizeHostname?: 'yes' | 'always'
   user?: string
   port: number
   identityFile: string[]
   identityAgent?: string
+  /** The client reports the option even when its provider is disabled. */
+  supportsSecurityKeyProvider?: boolean
   identitiesOnly: boolean
   forwardAgent: boolean
   /** Explicit OpenSSH ForwardAgent socket path or $ENV_VAR (non-yes/non-no); honored by system ssh, never mapped to ssh2's default agent. */
@@ -31,6 +37,7 @@ export type SshResolvedConfig = {
   /** May hold the literal `none`, which OpenSSH prints for an explicit opt-out. */
   userKnownHostsFiles: string[]
   globalKnownHostsFiles: string[]
+  knownHostsCommand?: string
   strictHostKeyChecking: string
   hostKeyAlias?: string
   hashKnownHosts: boolean
@@ -51,7 +58,7 @@ function passwdHomeSshConfigPath(): string {
   }
 }
 
-export async function sshGArgsForHost(host: string): Promise<string[]> {
+export async function sshConfigFileOverride(): Promise<string | null> {
   // OpenSSH uses passwd home, Node uses HOME. Pin an existing divergent picker config with -F; matching homes retain system config. Missing files cannot use -F (exit255).
   const homeConfigPath = join(homedir(), '.ssh', 'config')
   if (
@@ -61,9 +68,14 @@ export async function sshGArgsForHost(host: string): Promise<string[]> {
       () => false
     ))
   ) {
-    return ['-F', homeConfigPath, '-G', '--', host]
+    return homeConfigPath
   }
-  return ['-G', '--', host]
+  return null
+}
+
+export async function sshGArgsForHost(host: string, configFile?: string | null): Promise<string[]> {
+  const file = configFile === undefined ? await sshConfigFileOverride() : configFile
+  return [...(file ? ['-F', file] : []), '-G', '--', host]
 }
 
 /** OpenSSH's system-wide client config, which `-F` excludes along with the per-user one. */
@@ -205,9 +217,13 @@ async function expandSiteInclude(pattern: string, baseDir: string): Promise<stri
 // Delegate Include/Match/wildcard resolution to OpenSSH rather than duplicate its rules.
 export async function resolveWithSshG(
   host: string,
-  { username, signal }: { username?: string; signal?: AbortSignal } = {}
+  {
+    username,
+    signal,
+    configFile
+  }: { username?: string; signal?: AbortSignal; configFile?: string | null } = {}
 ): Promise<SshResolvedConfig | null> {
-  const args = await sshGArgsForHost(host)
+  const args = await sshGArgsForHost(host, configFile)
   if (username) {
     const result = await launchSshG(['-l', username, ...args], signal)
     // OpenSSH refuses some usernames ssh2 accepts, such as `jo(e)`; only a refusal gets the host-only answer.
@@ -221,16 +237,85 @@ export async function resolveWithSshG(
 /** `ssh` with `-G` among `args`: prints the resolved config and exits, never connecting. */
 export async function runSshG(
   args: string[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  sshPath?: string
 ): Promise<SshResolvedConfig | null> {
-  return parseSshGResult(await launchSshG(args, signal))
+  return parseSshGResult(await launchSshG(args, signal, sshPath))
+}
+
+function sshConfigDeadline(signal: AbortSignal, platform: NodeJS.Platform = process.platform) {
+  // The worker still limits each command to five seconds after spawn.
+  // Its pending launch can wait separately for a Windows worker slot.
+  const startup = platform === 'win32' ? WORKER_START_ALLOWANCE_MS : 0
+  return AbortSignal.any([signal, AbortSignal.timeout(startup + SSH_G_TIMEOUT_MS)])
+}
+
+/** Retry a transient failure once within the same deadline. */
+export async function resolveSelectedSshConfig(
+  args: string[],
+  signal: AbortSignal,
+  sshPath: string,
+  platform: NodeJS.Platform = process.platform
+): Promise<SshResolvedConfig | null> {
+  const configSignal = sshConfigDeadline(signal, platform)
+  for (let attempt = 0; attempt < 2 && !configSignal.aborted; attempt++) {
+    const result = await launchSshG(args, configSignal, sshPath)
+    if (configSignal.aborted || result?.timedOut || result?.stdoutTruncated) {
+      return null
+    }
+    const config = parseSshGResult(result)
+    if (config?.hostname) {
+      return config
+    }
+  }
+  return null
+}
+
+/** Only an explicit unsupported-option response permits omitting the provider override. */
+export async function supportsKnownHostsCommand(
+  sshPath: string,
+  signal: AbortSignal
+): Promise<boolean> {
+  const deadline = sshConfigDeadline(signal)
+  const result = await launchSshG(
+    ['-F', 'none', '-G', '-o', 'KnownHostsCommand=none', '--', 'localhost'],
+    deadline,
+    sshPath
+  )
+  deadline.throwIfAborted()
+  if (
+    result &&
+    result.code !== null &&
+    !result.signal &&
+    !result.timedOut &&
+    !result.outputTruncated &&
+    !result.stdoutTruncated &&
+    !result.stderrTruncated
+  ) {
+    if (result.code === 0 && parseSshGOutput(result.stdout).hostname) {
+      return true
+    }
+    if (
+      result.code !== 0 &&
+      /bad configuration option:\s*knownhostscommand\b/i.test(result.stderr)
+    ) {
+      return false
+    }
+  }
+  throw new Error(
+    'Host key verification failed: could not determine SSH host key provider support.'
+  )
 }
 
 function parseSshGResult(result: ProcessResult | null): SshResolvedConfig | null {
   return result?.code === 0 && !result.timedOut ? parseSshGOutput(result.stdout) : null
 }
 
-async function launchSshG(args: string[], signal?: AbortSignal): Promise<ProcessResult | null> {
+async function launchSshG(
+  args: string[],
+  signal?: AbortSignal,
+  sshPath?: string
+): Promise<ProcessResult | null> {
   // -- prevents option injection; process-host hides console windows and bounds this probe (#10488).
   try {
     const env = createWindowsAppPathSnapshot(process.env)
@@ -240,7 +325,10 @@ async function launchSshG(args: string[], signal?: AbortSignal): Promise<Process
     return await runReadOnlyProbe({
       // Honor the user's explicit ssh override; otherwise PATH ssh, which may be newer than the system one.
       // Resolved from the inherited PATH, so the merged one cannot select another ssh.
-      program: process.env.ORCA_SYSTEM_SSH_PATH || (await resolveWindowsPathExecutableAsync('ssh')),
+      program:
+        sshPath ||
+        process.env.ORCA_SYSTEM_SSH_PATH ||
+        (await resolveWindowsPathExecutableAsync('ssh')),
       args,
       env,
       stdio: SSH_G_STDIO,
@@ -327,12 +415,14 @@ function buildSshResolvedConfig(
   const rawIdentityAgent = map.get('identityagent')
   const identityAgent = rawIdentityAgent ? resolveSshConfigHomePath(rawIdentityAgent) : undefined
   const rawControlPath = map.get('controlpath')
+  const provider = map.get('knownhostscommand')
   const controlPath =
     rawControlPath && rawControlPath !== 'none'
       ? resolveSshConfigHomePath(rawControlPath)
       : undefined
 
   const rawForwardAgent = map.get('forwardagent')?.trim()
+  const canonical = map.get('canonicalizehostname')
   const lowerForwardAgent = rawForwardAgent?.toLowerCase()
   const forwardAgent = lowerForwardAgent === 'yes'
   const forwardAgentSocket =
@@ -342,10 +432,17 @@ function buildSshResolvedConfig(
 
   return {
     hostname: map.get('hostname') ?? '',
+    canonicalizeHostname:
+      canonical === 'always'
+        ? 'always'
+        : canonical === 'yes' || canonical === 'true'
+          ? 'yes'
+          : undefined,
     user: map.get('user') || undefined,
     port: Number.parseInt(map.get('port') ?? '22', 10),
     identityFile: identityFiles,
     identityAgent,
+    supportsSecurityKeyProvider: map.has('securitykeyprovider'),
     identitiesOnly: map.get('identitiesonly') === 'yes',
     forwardAgent,
     forwardAgentSocket,
@@ -358,6 +455,7 @@ function buildSshResolvedConfig(
     controlPersist: map.get('controlpersist') ?? 'no',
     userKnownHostsFiles: parseKnownHostsFileList(map.get('userknownhostsfile')),
     globalKnownHostsFiles: parseKnownHostsFileList(map.get('globalknownhostsfile')),
+    knownHostsCommand: provider?.toLowerCase() === 'none' ? undefined : provider,
     // OpenSSH's own default, so an unreadable line never resolves laxer than ssh would.
     strictHostKeyChecking: map.get('stricthostkeychecking') ?? 'ask',
     hostKeyAlias: map.get('hostkeyalias') || undefined,

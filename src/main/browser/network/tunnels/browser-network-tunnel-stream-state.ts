@@ -86,6 +86,10 @@ export function reserveBrowserNetworkTunnelStreamId(
 
 export type BrowserNetworkTunnelSocket = {
   destroyed: boolean
+  /** An interactive route bounds network time itself and allows extra time for a login prompt. */
+  connectTimeoutMs?: number
+  /** Actual credential wait for this dial, excluding other streams. */
+  credentialWaitMs?: () => number
   setNoDelay(noDelay?: boolean): BrowserNetworkTunnelSocket
   pause(): BrowserNetworkTunnelSocket
   resume(): BrowserNetworkTunnelSocket

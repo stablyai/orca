@@ -22,6 +22,7 @@ export type SystemSshCommandHost = {
   target: SshTarget
   isDisposed: () => boolean
   systemSshBuildArgsOptions: () => SystemSshBuildArgsOptions
+  systemOperationSignal: () => AbortSignal
   /** Owned by the session so reconnect and disconnect can close every live system command. */
   systemCommandChannels: Set<ClientChannel>
 }
@@ -149,25 +150,28 @@ export async function openSshSftpChannel(
   }, signal)
 }
 
-export function spawnTrackedSystemSshChannel(
+export async function spawnTrackedSystemSshChannel(
   host: SystemSshCommandHost,
   command: string,
   options?: SshExecChannelOptions
-): ClientChannel {
+): Promise<ClientChannel> {
   if (options?.signal?.aborted) {
     throw createSshOperationAbortError()
   }
-  const buildArgsOptions = host.systemSshBuildArgsOptions()
-  const commandOptions =
-    options === undefined && Object.keys(buildArgsOptions).length === 0
-      ? undefined
-      : { ...options, ...buildArgsOptions }
   assertNotDisposed(host)
-  const channel =
-    commandOptions === undefined
-      ? spawnSystemSshCommand(host.target, command)
-      : spawnSystemSshCommand(host.target, command, commandOptions)
+  // Disconnect can now happen while reading live trust, before there is a channel to close.
+  const lifetime = host.systemOperationSignal()
+  const signal = options?.signal ? AbortSignal.any([lifetime, options.signal]) : lifetime
+  const channel = await spawnSystemSshCommand(host.target, command, {
+    ...options,
+    ...host.systemSshBuildArgsOptions(),
+    signal
+  })
   trackSshConnectionChannelLifetime(channel, reportUnhandledChannelError(host, 'command'))
+  if (signal.aborted) {
+    channel.close()
+    throw createSshOperationAbortError()
+  }
   host.systemCommandChannels.add(channel)
   const onAbort = (): void => {
     channel.close()

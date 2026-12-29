@@ -5,6 +5,7 @@ import type {
   RemoteInstallTransport
 } from '../../managed-server/install/remote-install-transport'
 import { createSshOperationAbortError, type SshExecOptions } from '../connection/ssh-exec-options'
+import { startSshOperationTimeout } from '../connection/ssh-connection-timing'
 import {
   REMOTE_COMMAND_DECODER_UNAVAILABLE,
   REMOTE_COMMAND_DECODER_UNAVAILABLE_EXIT,
@@ -196,7 +197,7 @@ async function execCommandOnce(
     let closeGraceTimer: ReturnType<typeof setTimeout> | null = null
 
     const cleanup = (): void => {
-      clearTimeout(timeout)
+      cancelTimeout()
       if (closeGraceTimer) {
         clearTimeout(closeGraceTimer)
       }
@@ -240,7 +241,7 @@ async function execCommandOnce(
         return
       }
       terminationError = Object.assign(error, { sshChannelCloseConfirmed: false })
-      clearTimeout(timeout)
+      cancelTimeout()
       // Install locks must outlive possible remote mutations; prefer confirmed close but bound broken-transport teardown.
       closeGraceTimer = setTimeout(() => {
         guardUnconfirmedTeardown()
@@ -289,16 +290,20 @@ async function execCommandOnce(
         settle(resolve, readPayload(stdout))
       }
     }
-    const timeout = setTimeout(() => {
-      requestTermination(
-        Object.assign(
-          new Error(
-            `Command "${quotedCommandForError(command)}" timed out after ${timeoutMs / 1000}s`
-          ),
-          { code: SSH_EXEC_TIMEOUT_CODE }
+    const cancelTimeout = startSshOperationTimeout(
+      () => {
+        requestTermination(
+          Object.assign(
+            new Error(
+              `Command "${quotedCommandForError(command)}" timed out after ${timeoutMs / 1000}s`
+            ),
+            { code: SSH_EXEC_TIMEOUT_CODE }
+          )
         )
-      )
-    }, timeoutMs)
+      },
+      timeoutMs,
+      options?.credentialWait?.elapsedMs
+    )
 
     // Handle stream errors from remote reboot instead of letting EventEmitter crash main.
     signal?.addEventListener('abort', onAbort, { once: true })

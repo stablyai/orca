@@ -55,7 +55,7 @@ describe.skipIf(process.platform === 'win32')('terminateSystemSsh', () => {
       const configFile = join(makeTempDir(), 'ssh_config')
       const pidFile = join(dir, 'proxy.pid')
       writeFileSync(configFile, '')
-      const channel = spawnSystemSshCommand(
+      const channel = await spawnSystemSshCommand(
         {
           id: 'proxy-target',
           label: 'proxy-target',

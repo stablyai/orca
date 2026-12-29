@@ -49,7 +49,8 @@ export async function downloadFileViaSystemSsh(
   const command = isWindows
     ? makeWindowsReadFileCommand(remotePath)
     : `cat ${quotePosixShell(remotePath)}`
-  const channel = spawnSystemSshCommand(target, command, {
+  const channel = await spawnSystemSshCommand(target, command, {
+    signal: options?.signal,
     wrapCommand: !isWindows,
     closeStdin: true,
     ...getSystemSshBuildArgsFromOperationOptions(options)
@@ -96,10 +97,10 @@ export async function writeBufferViaSystemSsh(
     return
   }
 
-  const channel = spawnSystemSshCommand(
+  const channel = await spawnSystemSshCommand(
     target,
     makePosixWriteFileCommand(remotePath, options),
-    getSystemSshBuildArgsFromOperationOptions(options)
+    { ...getSystemSshBuildArgsFromOperationOptions(options), signal: options?.signal }
   )
   const closePromise = awaitWithSystemSshAbort(
     options?.signal,
@@ -151,10 +152,10 @@ export async function uploadFileViaSystemSsh(
       return
     }
 
-    const channel = spawnSystemSshCommand(
+    const channel = await spawnSystemSshCommand(
       target,
       makePosixWriteFileCommand(remotePath, options),
-      getSystemSshBuildArgsFromOperationOptions(options)
+      { ...getSystemSshBuildArgsFromOperationOptions(options), signal: options?.signal }
     )
     const input = handle.createReadStream({ autoClose: false })
     try {

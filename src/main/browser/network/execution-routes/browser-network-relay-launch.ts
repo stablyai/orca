@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
+import { startSshOperationTimeout } from '../../../ssh/connection/ssh-connection-timing'
 import { relayBundleCandidates } from '../../../wsl/execution/relay-bundle-paths'
 import { withWslGuestLauncherRevision } from '../../../wsl/execution/wsl-guest-launcher-revision'
 import {
@@ -34,6 +35,7 @@ export type BrowserNetworkRelayChild = {
 export type BrowserNetworkRelayHost = {
   /** The relay's versioned directories live here, relative to the host's $HOME. */
   homeDir: string
+  credentialWaitMs?: () => number
   run(command: string): Promise<BrowserNetworkRelayChild>
 }
 
@@ -163,7 +165,7 @@ async function startRelay(
         return
       }
       settled = true
-      clearTimeout(timeout)
+      cancelTimeout()
       signal.removeEventListener('abort', abort)
       child.stdout.off('data', onStdout)
       if (result.child) {
@@ -192,7 +194,7 @@ async function startRelay(
         abort()
       }
     }
-    const timeout = setTimeout(abort, STARTUP_TIMEOUT_MS)
+    const cancelTimeout = startSshOperationTimeout(abort, STARTUP_TIMEOUT_MS, host.credentialWaitMs)
     signal.addEventListener('abort', abort, { once: true })
     child.stderr.resume()
     child.stdout.on('data', onStdout)
@@ -220,7 +222,7 @@ async function installRelay(
         return
       }
       settled = true
-      clearTimeout(timeout)
+      cancelTimeout()
       signal.removeEventListener('abort', abort)
       resolve(installed)
     }
@@ -228,7 +230,7 @@ async function installRelay(
       child.kill()
       settle(false)
     }
-    const timeout = setTimeout(abort, INSTALL_TIMEOUT_MS)
+    const cancelTimeout = startSshOperationTimeout(abort, INSTALL_TIMEOUT_MS, host.credentialWaitMs)
     signal.addEventListener('abort', abort, { once: true })
     child.stderr.resume()
     child.stdout.resume()

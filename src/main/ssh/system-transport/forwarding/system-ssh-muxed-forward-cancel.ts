@@ -37,10 +37,11 @@ export async function findControlMasterSocket(
   return controlPath ? { sshPath, controlPath } : null
 }
 
-async function runSsh(sshPath: string, args: string[]) {
+async function runSsh(sshPath: string, args: string[], signal?: AbortSignal) {
   return runProcess({
     program: sshPath,
     args,
+    signal,
     timeoutMs: SYSTEM_SSH_MASTER_REQUEST_TIMEOUT_MS
   }).catch(() => null)
 }
@@ -49,20 +50,25 @@ async function runSsh(sshPath: string, args: string[]) {
 export async function askControlMaster(
   { sshPath, controlPath }: ControlMasterSocket,
   operation: 'check' | 'forward' | 'cancel',
-  forward: readonly string[] = []
+  forward: readonly string[] = [],
+  signal?: AbortSignal
 ) {
-  const result = await runSsh(sshPath, [
-    '-F',
-    '/dev/null',
-    // Why -S, not -o: an -o value is split on spaces. Doubled: ssh expands `%` tokens in it again.
-    '-S',
-    controlPath.replaceAll('%', '%%'),
-    '-O',
-    operation,
-    ...forward,
-    '--',
-    `orca-control-master-${operation}`
-  ])
+  const result = await runSsh(
+    sshPath,
+    [
+      '-F',
+      '/dev/null',
+      // Why -S, not -o: an -o value is split on spaces. Doubled: ssh expands `%` tokens in it again.
+      '-S',
+      controlPath.replaceAll('%', '%%'),
+      '-O',
+      operation,
+      ...forward,
+      '--',
+      `orca-control-master-${operation}`
+    ],
+    signal
+  )
   // A refused `-O cancel` still exits 0, reporting `master cancel forward request failed`.
   return result?.code === 0 && !result.stderr.includes('request failed') ? result : null
 }

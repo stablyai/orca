@@ -62,11 +62,37 @@ type SystemSshProbeHost = {
   isCurrentAttempt: () => boolean
   /** Runs before the probe resolves, so the connection is published as connected first. */
   onConnected: () => void
+  compareLogin?: (fingerprint: string, saved: boolean) => void
   untrackChannel: (channel: ClientChannel) => void
   /** Receives a callback that extends the probe deadline while the user answers an askpass prompt or FIDO2 touch. */
   bindExtendTimeout?: (extend: () => void) => void
   /** Reports explicit user cancellation of a system-SSH credential prompt. */
   wasCancelled?: () => boolean
+}
+
+/** Only compare an unambiguous exchange before login. A proxy can contribute
+ * its own diagnostics, and a banner or remote stderr can follow NEWKEYS.
+ * This never grants trust. Reuse still requires the exact native file entry. */
+function initialExchangeKey(stderr: string): { key: string; saved: boolean } | undefined {
+  const exchange = 'debug1: SSH2_MSG_NEWKEYS sent'
+  const saved = 'Warning: Permanently added '
+  const known = /^debug1: Host '.+' is known and matches the .* (?:host key|certificate)\.$/
+  const [host, write, sent, extra] = stderr
+    .split(/\r?\n/)
+    .filter(
+      (line) =>
+        line === exchange ||
+        line.startsWith(saved) ||
+        known.test(line) ||
+        /^debug1: Server host (?:key|certificate): /.test(line)
+    )
+  if (extra || sent !== exchange || !write || (!write.startsWith(saved) && !known.test(write))) {
+    return undefined
+  }
+  const key = host?.startsWith('debug1: Server host certificate: ')
+    ? 'certificate'
+    : /^debug1: Server host key: \S+ (SHA256:[A-Za-z0-9+/]{43})$/.exec(host ?? '')?.[1]
+  return key ? { key, saved: write.startsWith(saved) } : undefined
 }
 
 /** Settles once the probe channel proves the system ssh binary reached the host. */
@@ -130,10 +156,18 @@ export function waitForSystemSshProbe(
           reject(createCancelledConnectAttemptError())
           return
         }
+        const exchange = host.compareLogin && initialExchangeKey(stderr)
+        if (host.compareLogin) {
+          // Keep the optional probe diagnostics out of user-facing errors.
+          stderr = stderr.replace(/^debug\d+: .*\r?\n?/gm, '')
+        }
         if (
           (code === 0 && stdout.includes('ORCA-SYSTEM-SSH-OK')) ||
           isGitHubRestrictedShellProbeSuccess(host.target, host.resolvedConfig(), code, stderr)
         ) {
+          if (exchange) {
+            host.compareLogin?.(exchange.key, exchange.saved)
+          }
           host.onConnected()
           resolve()
           return

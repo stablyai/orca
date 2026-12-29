@@ -6,7 +6,7 @@ import type { StartedPortForward } from './ssh-port-forward-provider'
 
 export type TcpForwardingVerdict = 'allowed' | 'refused' | 'unverifiable'
 /** `not-listening`: no dial ever connected, so the forward never got as far as its listener. */
-export type ForwardChannelVerdict = TcpForwardingVerdict | 'not-listening'
+export type ForwardChannelVerdict = TcpForwardingVerdict | 'not-listening' | 'login-failed'
 
 /** RFC 4254 open-failure codes: sshd policy, versus a port with nothing listening. */
 const ADMINISTRATIVELY_PROHIBITED = 1
@@ -78,23 +78,29 @@ export type ForwardChannelCheckOptions = {
   listenTimeoutMs?: number
   /** Aborted when the forward exits: no listener can come up any more. */
   signal?: AbortSignal
+  /** The listener sees this port as the peer of the readiness socket. */
+  onConnected?: (localPort: number) => void
 }
 
-/** A listener alone proves no remote channel: dial through it. Reply bytes or a channel still open at timeout prove it opened. */
+/** Probe the destination through the listener. A private -W process can still be logging in at timeout. */
 export function checkForwardChannel(
-  forward: Pick<StartedPortForward, 'entry' | 'lastChannelOpenFailure'>,
+  forward: Pick<StartedPortForward, 'entry' | 'lastChannelOpenFailure' | 'logsInPerChannel'>,
   {
     channelTimeoutMs = FORWARD_CHANNEL_CHECK_TIMEOUT_MS,
     listenTimeoutMs = FORWARD_LISTEN_TIMEOUT_MS,
-    signal
+    signal,
+    onConnected
   }: ForwardChannelCheckOptions = {}
 ): Promise<ForwardChannelVerdict> {
   const readFailure = forward.lastChannelOpenFailure
   if (!readFailure) {
     return Promise.resolve('unverifiable')
   }
-  const verdictOf = (): TcpForwardingVerdict | null => {
+  const verdictOf = (): ForwardChannelVerdict | null => {
     const failure = readFailure()
+    if (failure === 'login-failed') {
+      return failure
+    }
     return failure === 'administratively-prohibited'
       ? 'refused'
       : failure === 'connect-failed'
@@ -142,11 +148,17 @@ export function checkForwardChannel(
       socket = current
       current.once('connect', () => {
         connected = true
+        if (current.localPort !== undefined) {
+          onConnected?.(current.localPort)
+        }
         if (!everConnected) {
-          // Listening proves the login finished; the channel answer gets its own, shorter wait.
+          // Only an ssh -L listener proves the login finished. A private -W
+          // stream can still be waiting for the user's credential.
           everConnected = true
-          clearTimeout(timer)
-          timer = setTimeout(onTimeout, channelTimeoutMs)
+          if (!forward.logsInPerChannel) {
+            clearTimeout(timer)
+            timer = setTimeout(onTimeout, channelTimeoutMs)
+          }
         }
         current.write(FORWARD_CHANNEL_CHECK_BYTES)
       })

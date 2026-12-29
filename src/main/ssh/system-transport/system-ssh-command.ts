@@ -4,14 +4,27 @@ import type { ClientChannel } from 'ssh2'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { prepareRemoteCommandForPosixShell } from '../remote-exec/ssh-posix-command-wrapper'
 import type { SshExecOptions } from '../connection/ssh-exec-options'
-import { buildSshArgs, type SystemSshBuildArgsOptions } from './system-ssh-args'
+import {
+  buildSshArgs,
+  buildSshArgsForSocket,
+  disablesSshConnectionReuse,
+  refreshSystemSshTrust,
+  silentSystemSshLoginOptions,
+  type SystemSshBuildArgsOptions
+} from './system-ssh-args'
 import { findSystemSsh } from './system-ssh-binary'
 import { createSystemSshEnv } from './system-ssh-env'
 import { terminateSystemSsh } from './system-ssh-termination'
+import {
+  formatOpenSshForwardHost,
+  type ControlMasterSocket
+} from './forwarding/system-ssh-muxed-forward-cancel'
 
 export type SystemSshCommandChannel = ClientChannel & {
   _process?: ChildProcess
   _closeRequested?: boolean
+  /** Only the policy-scoped socket eligible for this channel after refreshing trust. */
+  _forwardMaster?: ControlMasterSocket
 }
 
 export type SystemSshCommandOptions = SshExecOptions &
@@ -20,11 +33,11 @@ export type SystemSshCommandOptions = SshExecOptions &
     closeStdin?: boolean
   }
 
-export function spawnSystemSshCommand(
+export async function spawnSystemSshCommand(
   target: SshTarget,
   command: string,
   options?: SystemSshCommandOptions
-): SystemSshCommandChannel {
+): Promise<SystemSshCommandChannel> {
   const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error(
@@ -33,22 +46,173 @@ export function spawnSystemSshCommand(
   }
 
   const prepared = prepareRemoteCommandForPosixShell(command, options)
-  const proc = spawn(sshPath, [...buildSshArgs(target, options), prepared.remoteCommand], {
+  const login = await refreshSystemSshTrust(
+    options?.nonInteractive ? silentSystemSshLoginOptions(options) : options,
+    options?.signal
+  )
+  options?.signal?.throwIfAborted()
+  const proc = spawn(sshPath, [...buildSshArgs(target, login), prepared.remoteCommand], {
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
-    env: createSystemSshEnv(options?.env)
+    env: createSystemSshEnv(
+      options?.credentialWait && !login?.nonInteractive
+        ? {
+            ...login?.env,
+            ORCA_SSH_ASKPASS_OPERATION: options.credentialWait.env.ORCA_SSH_ASKPASS_OPERATION
+          }
+        : login?.env
+    )
   })
-  const channel = wrapCommandProcess(proc, prepared.stdinPayload !== undefined)
+  const channel = wrapCommandProcess(
+    proc,
+    prepared.stdinPayload !== undefined,
+    login?.lookupReceipt
+  )
   if (options?.closeStdin) {
     proc.stdin!.end(prepared.stdinPayload)
   }
   return channel
 }
 
+/** A single direct-tcpip stream. Unlike -L/-D, -W works with ClearAllForwardings
+ * and the command login's authenticated socket without opening a listener. */
+export async function openSystemSshForwardChannel(
+  target: SshTarget,
+  destination: { host: string; port: number } | 'probe',
+  options: SystemSshBuildArgsOptions,
+  operation?: AbortSignal,
+  confirmation?: { timeoutMs: number } | { onConfirmed: () => void }
+): Promise<SystemSshCommandChannel> {
+  const signal =
+    options.sessionSignal && operation
+      ? AbortSignal.any([options.sessionSignal, operation])
+      : (options.sessionSignal ?? operation)
+  signal?.throwIfAborted()
+  const { sshPath } = options
+  if (!sshPath || !options.hostKeyPolicy) {
+    throw new Error('Missing system SSH login for forwarding')
+  }
+  const login = await refreshSystemSshTrust(options, signal)
+  signal?.throwIfAborted()
+  const args = buildSshArgsForSocket(
+    target,
+    { ...login, keepAlive: true, logChannelFailures: !confirmation },
+    options.loginSocket ?? null
+  )
+  if (destination === 'probe') {
+    args.push('echo ORCA-SYSTEM-SSH-OK')
+  } else {
+    args.splice(
+      args.lastIndexOf('--'),
+      0,
+      ...(confirmation ? ['-o', 'LogLevel=DEBUG2'] : []),
+      '-W',
+      `${formatOpenSshForwardHost(destination.host)}:${destination.port}`
+    )
+  }
+  const proc = spawn(sshPath, args, {
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+    env: createSystemSshEnv(options.env)
+  })
+  const channel = wrapCommandProcess(proc, false, login?.lookupReceipt)
+  if (options.loginSocket && !disablesSshConnectionReuse(target, login)) {
+    channel._forwardMaster = { sshPath, controlPath: options.loginSocket }
+  }
+  const close = (): void => channel.close()
+  if (destination === 'probe') {
+    proc.stdin.end()
+  }
+  signal?.addEventListener('abort', close, { once: true })
+  channel.once('close', () => {
+    signal?.removeEventListener('abort', close)
+    // Closing a deferred browser socket destroys its duplex before the child exits.
+    if (proc.exitCode === null && proc.signalCode === null) {
+      close()
+    }
+  })
+  if (confirmation && 'timeoutMs' in confirmation) {
+    await waitForForwardConfirmation(channel, confirmation.timeoutMs, signal)
+  } else if (confirmation) {
+    observeForwardConfirmation(channel, confirmation.onConfirmed)
+  }
+  return channel
+}
+
+/** -W has no payload-independent ready event. OpenSSH only reports these
+ * confirmations after the server has opened direct-tcpip. Never publish the
+ * diagnostic stream or mistake a spawned process for a connected socket. */
+function observeForwardConfirmation(
+  channel: SystemSshCommandChannel,
+  confirmed: () => void
+): () => void {
+  let partial = ''
+  let id: string | undefined
+  const stop = (): void => {
+    channel.stderr.off('data', read)
+    channel.off('close', stop)
+  }
+  const read = (chunk: Buffer): void => {
+    const lines = (partial + chunk.toString()).split(/\r?\n/)
+    partial = lines.pop()!.slice(-4096)
+    for (const line of lines) {
+      const opened = /^debug1: channel (\d+): new (?:stdio-forward )?\[stdio-forward\]/.exec(line)
+      if (opened) {
+        id = opened[1]
+      }
+      if (
+        /^debug1: mux_client_request_stdio_fwd: master session id: \d+$/.test(line) ||
+        (id && line.startsWith(`debug2: channel ${id}: open confirm rwindow `))
+      ) {
+        stop()
+        confirmed()
+        return
+      }
+    }
+  }
+  channel.stderr.on('data', read)
+  channel.once('close', stop)
+  return stop
+}
+
+function waitForForwardConfirmation(
+  channel: SystemSshCommandChannel,
+  timeoutMs: number,
+  signal?: AbortSignal
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const finish = (error?: Error): void => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', closed)
+      channel.off('error', closed)
+      channel.off('close', closed)
+      stop()
+      channel.stderr.resume()
+      if (error) {
+        channel.close()
+        reject(error)
+      } else {
+        resolve()
+      }
+    }
+    const closed = (): void => finish(new Error('SSH forwarding channel could not connect'))
+    const timer = setTimeout(() => finish(new Error('SSH forwarding channel timed out')), timeoutMs)
+    channel.once('error', closed)
+    channel.once('close', closed)
+    const stop = observeForwardConfirmation(channel, finish)
+    signal?.addEventListener('abort', closed, { once: true })
+  })
+}
+
 function wrapCommandProcess(
   proc: ChildProcess,
-  ignoreStdinErrors: boolean
+  ignoreStdinErrors: boolean,
+  receipt?: SystemSshBuildArgsOptions['lookupReceipt']
 ): SystemSshCommandChannel {
+  if (receipt) {
+    // The channel can be destroyed before a child has finished checking its host.
+    proc.once('close', () => void receipt.dispose())
+  }
   const duplex = new Duplex({
     read() {
       proc.stdout?.resume()

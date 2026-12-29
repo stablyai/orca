@@ -1,6 +1,6 @@
 import { isProcessAlive } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
-import type { SystemSshBuildArgsOptions } from '../system-ssh-args'
+import { refreshSystemSshTrust, type SystemSshBuildArgsOptions } from '../system-ssh-args'
 import { reserveLocalForwardPort } from './system-ssh-forward-port-reservation'
 import {
   askControlMaster,
@@ -23,7 +23,13 @@ export async function findLiveControlMaster(
   target: SshTarget,
   options?: SystemSshBuildArgsOptions
 ): Promise<LiveControlMaster | null> {
-  const socket = await findControlMasterSocket(target, options)
+  // A silent login may have failed after verifying a replacement host. Its
+  // forward must not fall back to a master authenticated under the former trust.
+  const login = await refreshSystemSshTrust(options)
+  if (login?.currentKnownHosts?.changed) {
+    return null
+  }
+  const socket = await findControlMasterSocket(target, login)
   const pid = socket && (await readMasterPid(socket))
   return socket && pid ? { ...socket, pid } : null
 }

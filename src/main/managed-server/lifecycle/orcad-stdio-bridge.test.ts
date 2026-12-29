@@ -9,13 +9,14 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { connect, type Server } from 'node:net'
+import { connect, Socket, type Server } from 'node:net'
+import { once } from 'node:events'
 
 import { PassThrough } from 'node:stream'
 import { Server as SshServer, utils } from 'ssh2'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { OrcadStdioBridgeUnavailableError } from '../../orcad/diagnostics/orcad-host-unavailable'
-import './orcad-stdio-bridge'
+import { createOrcadBridgeSocketHandler } from './orcad-stdio-bridge-listener'
 import {
   ORCAD_STDIO_BRIDGE_READY,
   orcadPosixStdioBridgeCommand,
@@ -195,34 +196,43 @@ Host *
   })
 })
 
-describe.runIf(POSIX && findSystemSsh())('the managed tunnel to a host without a bridge', () => {
+describe.runIf(POSIX && findSystemSsh())('the managed tunnel after a shared login expires', () => {
   let host: SshServer
+  const cleanups: (() => void)[] = []
 
   afterEach(() => {
     vi.unstubAllEnvs()
+    for (const close of cleanups.splice(0).toReversed()) {
+      close()
+    }
     host.close()
   })
 
-  async function connectToHost(answer: string | null) {
-    host = new SshServer(
-      { hostKeys: [utils.generateKeyPairSync('ecdsa', { bits: 256 }).private] },
-      (client) => {
-        client.on('error', () => {})
-        client.on('authentication', (ctx) =>
-          ctx.method === 'publickey' ? ctx.accept() : ctx.reject(['publickey'])
-        )
-        client.on('tcpip', (accept) => {
-          const channel = accept()
-          channel.pipe(channel)
-        })
-      }
-    )
+  async function connectToHost(
+    answer: string | null,
+    { rerouted = false, bridge = false }: { rerouted?: boolean; bridge?: boolean } = {}
+  ) {
+    let acceptsLogin = true
+    const hostKey = utils.generateKeyPairSync('ecdsa', { bits: 256 })
+    host = new SshServer({ hostKeys: [hostKey.private] }, (client) => {
+      cleanups.push(() => client.end())
+      client.on('error', () => {})
+      client.on('authentication', (ctx) =>
+        acceptsLogin && ctx.method === 'publickey' ? ctx.accept() : ctx.reject(['publickey'])
+      )
+      client.on('tcpip', (accept) => {
+        const channel = accept()
+        channel.pipe(channel)
+      })
+    })
     await new Promise<void>((resolve) => host.listen(0, '127.0.0.1', resolve))
     const address = host.address()
     if (!address || typeof address === 'string') {
       throw new Error('host has no port')
     }
-    const dir = mkdtempSync(join(scratch, 'no-bridge-'))
+    // The macOS temp directory can exceed OpenSSH's control socket limit.
+    const dir = mkdtempSync('/tmp/orcad-login-')
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
     const identityFile = join(dir, 'key')
     writeFileSync(
       identityFile,
@@ -235,9 +245,11 @@ describe.runIf(POSIX && findSystemSsh())('the managed tunnel to a host without a
       { mode: 0o600 }
     )
     const configFile = join(dir, 'ssh_config')
+    const knownHosts = join(dir, 'known_hosts')
+    writeFileSync(knownHosts, `[127.0.0.1]:${address.port} ${hostKey.public}\n`)
     writeFileSync(
       configFile,
-      'Host *\n  IdentityAgent none\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n'
+      `Host *\n  IdentityAgent none\n  StrictHostKeyChecking yes\n  UserKnownHostsFile "${knownHosts}"\n  GlobalKnownHostsFile none\n`
     )
     const asked = join(dir, 'asked')
     writeFileSync(asked, '')
@@ -255,23 +267,43 @@ describe.runIf(POSIX && findSystemSsh())('the managed tunnel to a host without a
       username: 'dev',
       identityFile
     }
-    const home = posixHome(false)
+    const home = posixHome(bridge)
     let generation = 1
+    const loginSocket = join(dir, 'control-socket')
+    const login = rerouted
+      ? {
+          configFile,
+          sshPath: findSystemSsh(),
+          loginSocket,
+          hostKeyPolicy: {
+            strict: true,
+            knownHostsKey: 'test',
+            refreshTrust: async () => undefined
+          }
+        }
+      : { configFile }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: starting a tunnel uses only the members below.
     const conn = {
       getClient: () => null,
       usesSystemSshTransport: () => true,
-      sharedLoginSocketPath: () => join(dir, 'control-socket'),
+      sharedLoginSocketPath: () => loginSocket,
       getConnectGeneration: () => generation,
       getTarget: () => target,
-      getSystemSshBuildArgsOptions: () => ({ configFile }),
+      getSystemSshBuildArgsOptions: () => login,
       exec: async (command: string) =>
         spawnLocalBridgeChannel('/bin/sh', ['-c', command], { ...process.env, HOME: home })
     } as unknown as SshConnection
     const provider = new OrcadManagedTunnelTransportProvider()
+    const onUnexpectedClose = vi.fn()
     return {
+      onUnexpectedClose,
+      allowFreshLogin: (allowed: boolean) => {
+        target.systemSshConnectionReuse = false
+        acceptsLogin = allowed
+      },
       start: () =>
         provider.start(conn, {
+          onUnexpectedClose,
           id: 'tunnel',
           connectionId: 'box',
           localHost: '127.0.0.1',
@@ -286,6 +318,53 @@ describe.runIf(POSIX && findSystemSsh())('the managed tunnel to a host without a
     }
   }
 
+  function pingForward(port: number): Promise<string> {
+    return new Promise<string>((resolve, reject) => {
+      const socket = connect(port, '127.0.0.1')
+      socket.on('error', reject)
+      socket.once('data', (chunk: Buffer) => {
+        resolve(chunk.toString())
+        socket.destroy()
+      })
+      socket.once('close', () => resolve(''))
+      socket.write('ping')
+    })
+  }
+
+  it('keeps the managed forward available after a later standalone login fails', async () => {
+    const { start, onUnexpectedClose, allowFreshLogin } = await connectToHost('key-passphrase', {
+      rerouted: true
+    })
+    const tunnel = await start()
+    try {
+      // A silent failure during the startup probe belongs to the fallback, not the owner.
+      expect(onUnexpectedClose).not.toHaveBeenCalled()
+      allowFreshLogin(false)
+      await expect(pingForward(tunnel.entry.localPort)).resolves.toBe('')
+      expect(tunnel.lastChannelOpenFailure?.()).toBe('login-failed')
+      allowFreshLogin(true)
+      await expect(pingForward(tunnel.entry.localPort)).resolves.toBe('ping')
+      expect(onUnexpectedClose).not.toHaveBeenCalled()
+    } finally {
+      await tunnel.close()
+    }
+  })
+
+  it.each([false, true])(
+    'recovers a silent private forward after login expiry (bridge %s)',
+    async (bridge) => {
+      const { start, prompts } = await connectToHost('key-passphrase', { rerouted: true, bridge })
+      const tunnel = await start()
+      try {
+        expect(prompts()).toBe(bridge ? 0 : 1)
+        await expect(pingForward(tunnel.entry.localPort)).resolves.toBe('ping')
+        expect(prompts()).toBe(bridge ? 0 : 1)
+      } finally {
+        await tunnel.close()
+      }
+    }
+  )
+
   // Catches a host with a passphrase or PIN key that no tunnel can reach.
   it('asks for the login once and connects', async () => {
     const { start, prompts } = await connectToHost('key-passphrase')
@@ -296,15 +375,18 @@ describe.runIf(POSIX && findSystemSsh())('the managed tunnel to a host without a
     expect(prompts()).toBe(1)
   })
 
-  it('does not ask again after a cancelled prompt until the host reconnects', async () => {
-    const { start, reconnect, prompts } = await connectToHost(null)
-    await expect(start()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
-    await expect(start()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
-    expect(prompts()).toBe(1)
-    reconnect()
-    await expect(start()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
-    expect(prompts()).toBe(2)
-  })
+  it.each([false, true])(
+    'does not ask after cancellation until reconnect (private %s)',
+    async (rerouted) => {
+      const { start, reconnect, prompts } = await connectToHost(null, { rerouted })
+      await expect(start()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
+      await expect(start()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
+      expect(prompts()).toBe(1)
+      reconnect()
+      await expect(start()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
+      expect(prompts()).toBe(2)
+    }
+  )
 })
 
 describe.runIf(POSIX)('a bridge whose shared login ended', () => {
@@ -433,6 +515,168 @@ describe('the Windows host script’s stdio-bridge op', () => {
     ])
     expect((await roundTrip(channel, 'base64')).equals(PAYLOAD)).toBe(true)
   })
+})
+
+describe('managed bridge fallback', () => {
+  const options = {
+    id: 'tunnel',
+    connectionId: 'box',
+    localHost: '127.0.0.1' as const,
+    localPort: 0,
+    remoteHost: '127.0.0.1',
+    remotePort: 1
+  }
+  function testChannel() {
+    return Object.assign(new PassThrough({ autoDestroy: false }), {
+      stdin: new PassThrough(),
+      stderr: new PassThrough(),
+      close: vi.fn()
+    })
+  }
+
+  it('reports pre-ready EOF once before either socket closes', async () => {
+    const channel = testChannel()
+    const socket = new Socket()
+    const failure = vi.fn(() => expect(socket.destroyed).toBe(false))
+    const handler = createOrcadBridgeSocketHandler(
+      options,
+      async () => ({ channel, mode: 'raw' }),
+      1,
+      undefined,
+      failure
+    )
+    try {
+      const piping = once(channel, 'pipe')
+      void handler.accept(socket)
+      await piping
+      const eof = once(channel, 'end')
+      channel.end()
+      await eof
+      expect(failure).toHaveBeenCalledTimes(1)
+      channel.emit('close')
+      expect(failure).toHaveBeenCalledTimes(1)
+    } finally {
+      handler.dispose()
+    }
+  })
+
+  it.each(['open', 'close'])(
+    'returns only untouched queued sockets to direct on %s failure',
+    async (failure) => {
+      const first = new Socket()
+      const queued = new Socket()
+      const channel = testChannel()
+      const start = Promise.withResolvers<{ channel: RemoteCommandChannel; mode: 'raw' }>()
+      const open = vi.fn(() => start.promise)
+      const failed = Promise.withResolvers<void>()
+      const handler = createOrcadBridgeSocketHandler(options, open, 1, undefined, failed.resolve)
+      try {
+        const active = handler.accept(first)
+        const pending = handler.accept(queued)
+        if (failure === 'open') {
+          start.reject(new Error('Unavailable'))
+        } else {
+          const piping = once(channel, 'pipe')
+          start.resolve({ channel, mode: 'raw' })
+          await piping
+          channel.emit('close')
+        }
+        await failed.promise
+        expect(open).toHaveBeenCalledTimes(1)
+        expect(await active).toBe(true)
+        expect(await pending).toBe(false)
+        expect(first.destroyed).toBe(true)
+        handler.dispose()
+        expect(queued.destroyed).toBe(false)
+      } finally {
+        handler.dispose()
+        queued.destroy()
+      }
+    }
+  )
+
+  it.each(['channel', 'restoration'])(
+    'cancels a pending %s and discards a late result on fallback disposal',
+    async (operation) => {
+      const started = Promise.withResolvers<AbortSignal | undefined>()
+      const opening = Promise.withResolvers<RemoteCommandChannel>()
+      const channel = testChannel()
+      const exec = vi.fn((_command: string, options: { signal?: AbortSignal }) => {
+        started.resolve(options.signal)
+        return opening.promise
+      })
+      const socketPath = operation === 'restoration' ? 'fixture' : null
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge uses only the synthetic exec and shared socket path.
+      const conn = { sharedLoginSocketPath: () => socketPath, exec } as unknown as SshConnection
+      const provider = new OrcadStdioBridgePortForwardProvider({
+        ...ORCAD_STDIO_BRIDGE_DEPENDENCIES,
+        controlSocketExists: vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false),
+        resolveBridge: async () => ({ command: 'test', mode: 'raw', wrapCommand: false }),
+        checkBridge: vi
+          .fn(ORCAD_STDIO_BRIDGE_DEPENDENCIES.checkBridge)
+          .mockResolvedValueOnce('running')
+      })
+      const candidate = await provider.prepareFallback(conn, options)
+      expect(candidate?.ready).toBe(true)
+      const socket = new Socket()
+      try {
+        await candidate?.accept(socket)
+        const signal = await started.promise
+        candidate?.dispose()
+        expect(signal?.aborted).toBe(true)
+        expect(socket.destroyed).toBe(true)
+        opening.resolve(channel)
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        expect(channel.close).toHaveBeenCalledTimes(1)
+        expect(exec).toHaveBeenCalledTimes(1)
+      } finally {
+        candidate?.dispose()
+        opening.resolve(channel)
+        channel.emit('close')
+      }
+    }
+  )
+
+  it.each(['active', 'opening'])(
+    'closes an %s destination check when its candidate is disposed',
+    async (state) => {
+      const channel = testChannel()
+      const started = Promise.withResolvers<void>()
+      const opening = Promise.withResolvers<RemoteCommandChannel>()
+      const exec = vi.fn(async () => {
+        started.resolve()
+        return state === 'active' ? channel : opening.promise
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the checker only needs exec and the shared socket path.
+      const conn = { sharedLoginSocketPath: () => null, exec } as unknown as SshConnection
+      const provider = new OrcadStdioBridgePortForwardProvider({
+        ...ORCAD_STDIO_BRIDGE_DEPENDENCIES,
+        resolveBridge: async () => ({ command: 'test', mode: 'raw', wrapCommand: false }),
+        checkBridge: vi
+          .fn(ORCAD_STDIO_BRIDGE_DEPENDENCIES.checkBridge)
+          .mockResolvedValueOnce('refused')
+      })
+      const candidate = await provider.prepareFallback(conn, options)
+      expect(candidate?.ready).toBe(false)
+      try {
+        const piping = state === 'active' ? once(channel, 'resume') : started.promise
+        const result = candidate?.recheck()
+        await piping
+        candidate?.dispose()
+        expect(await result).toBe(false)
+        if (state === 'opening') {
+          opening.resolve(channel)
+          await new Promise<void>((resolve) => setImmediate(resolve))
+        }
+        expect(channel.close).toHaveBeenCalledTimes(1)
+        expect(await candidate?.recheck()).toBe(false)
+        expect(exec).toHaveBeenCalledTimes(1)
+      } finally {
+        channel.emit('close')
+        candidate?.dispose()
+      }
+    }
+  )
 })
 
 describe('reading a bridge channel', () => {

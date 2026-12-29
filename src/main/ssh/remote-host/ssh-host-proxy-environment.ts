@@ -8,6 +8,7 @@ import {
 } from '../remote-exec/remote-exec-command'
 import { powerShellCommand } from '../remote-exec/ssh-remote-powershell'
 import { isSshSessionLimitError } from '../connection/ssh-session-limit-error'
+import type { SshExecLoginOptions } from '../connection/ssh-exec-options'
 
 type ProxyEnvironmentTransport = Parameters<typeof execCommand>[0]
 
@@ -30,9 +31,14 @@ const POWERSHELL_PROBE = [
 /** Reads the proxy variables an SSH exec session gets, the environment processes launched over SSH (such as orcad) run with. */
 export async function readSshHostProxyEnvironment(
   conn: ProxyEnvironmentTransport,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  login?: SshExecLoginOptions
 ): Promise<Record<string, string>> {
-  const options = { timeoutMs: PROBE_TIMEOUT_MS, ...(signal ? { signal } : {}) }
+  const options = {
+    timeoutMs: PROBE_TIMEOUT_MS,
+    ...(signal ? { signal } : {}),
+    ...login
+  }
   try {
     return parseProxyEnvironment(await execCommand(conn, POSIX_PROBE, options))
   } catch (posixError) {
@@ -60,11 +66,20 @@ export async function readSshHostProxyEnvironment(
 
 const HOST_PROXY_ENVIRONMENT_RETRY_MS = 15_000
 
-/** Until a read succeeds, dials go direct as they did before this route read the host's proxy, and later dials retry the read. */
+/** A failed read is distinct from a host with no proxy. Only the local owner can use the direct fallback and retry. */
 export async function loadHostProxyEnvironment(
   read: (signal: AbortSignal) => Promise<Record<string, string>>,
-  signal: AbortSignal
-): Promise<() => Record<string, string>> {
+  signal: AbortSignal,
+  onFailure: 'reject' | 'retry'
+): Promise<(() => Record<string, string>) | null> {
+  if (onFailure === 'reject') {
+    try {
+      const env = await read(signal)
+      return () => env
+    } catch {
+      return null
+    }
+  }
   let known: Record<string, string> | null = null
   let pending: Promise<void> | null = null
   let lastAttemptAt = 0

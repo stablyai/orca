@@ -8,6 +8,8 @@ import { parseKnownHosts, type KnownHostsEntry } from './ssh-known-hosts'
 /** OpenSSH's explicit opt-out for one list; the other list still applies. */
 const EXPLICIT_NONE = 'none'
 
+export const HOST_KEY_SOURCE_READ_TIMEOUT_MS = 5_000
+
 /** Used when `ssh -G` told us nothing — never "no trust source". */
 export function defaultKnownHostsFiles(): string[] {
   const home = homedir()
@@ -25,13 +27,15 @@ export async function resolveKnownHostsFiles(
   if (reported.length === 0) {
     return defaultKnownHostsFiles()
   }
-  return [
-    ...new Set(await rejoinSpaceSplitPaths(reported.filter((path) => path !== EXPLICIT_NONE)))
-  ]
+  return resolveKnownHostsFileList(reported, { ignoreAccessErrors: true })
 }
 
 /** Measured OpenSSH10.2p1 prints space-containing paths unquoted. Rejoin the longest existing token runs, including mixed spaced/ordinary files, or missed trust files can make changed keys look like first contact. */
-async function rejoinSpaceSplitPaths(paths: readonly string[]): Promise<string[]> {
+export async function resolveKnownHostsFileList(
+  reported: readonly string[],
+  { signal, ignoreAccessErrors }: { signal?: AbortSignal; ignoreAccessErrors?: boolean }
+): Promise<string[]> {
+  const paths = reported.filter((path) => path !== EXPLICIT_NONE)
   if (paths.length < 2) {
     return [...paths]
   }
@@ -41,8 +45,9 @@ async function rejoinSpaceSplitPaths(paths: readonly string[]): Promise<string[]
     // Prefer the longest existing path; preserve an unmatched single token as absent rather than inventing a path.
     let consumed = 0
     for (let end = paths.length; end > index; end -= 1) {
+      signal?.throwIfAborted()
       const candidate = paths.slice(index, end).join(' ')
-      if (await exists(candidate)) {
+      if (await exists(candidate, end > index + 1, ignoreAccessErrors)) {
         rejoined.push(candidate)
         consumed = end - index
         break
@@ -54,14 +59,30 @@ async function rejoinSpaceSplitPaths(paths: readonly string[]): Promise<string[]
     }
     index += consumed
   }
-  return rejoined
+  return [...new Set(rejoined)]
 }
 
-async function exists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false
-  )
+async function exists(
+  path: string,
+  speculative: boolean,
+  ignoreAccessErrors?: boolean
+): Promise<boolean> {
+  try {
+    await access(path)
+    return true
+  } catch (error) {
+    const code = error instanceof Error && 'code' in error ? error.code : undefined
+    // Joining two legal filenames may exceed NAME_MAX. Still surface errors for a real path.
+    if (
+      ignoreAccessErrors ||
+      code === 'ENOENT' ||
+      code === 'ENOTDIR' ||
+      (speculative && code === 'ENAMETOOLONG')
+    ) {
+      return false
+    }
+    throw error
+  }
 }
 
 type KnownHostsEvidence = {
@@ -73,18 +94,30 @@ type KnownHostsEvidence = {
 export async function loadKnownHostsEvidence(
   files: readonly string[]
 ): Promise<KnownHostsEvidence> {
+  const { entries, unreadableFileCount } = await readKnownHostsSnapshot(files)
+  return { entries, unreadableFileCount }
+}
+
+/** The OpenSSH handoff must publish the same revision that supplied its decisions. */
+export async function readKnownHostsSnapshot(files: readonly string[]) {
   const perFile = await Promise.all(
     files.map(async (path) => {
       try {
-        return { entries: parseKnownHosts(await readFile(path, 'utf8')), unreadable: false }
+        return { text: await readFile(path, 'utf8'), unreadable: false }
       } catch (err) {
         const absent = (err as NodeJS.ErrnoException).code === 'ENOENT'
-        return { entries: [] as KnownHostsEntry[], unreadable: !absent }
+        return { text: '', unreadable: !absent }
       }
     })
   )
+  const text = perFile
+    .map(({ text }) => (text && !text.endsWith('\n') ? `${text}\n` : text))
+    .join('')
+  const revocations = text.split('\n').filter((line) => /^[ \t]*@revoked[ \t]/.test(line))
   return {
-    entries: perFile.flatMap((file) => file.entries),
+    text,
+    revocations: revocations.map((line) => `${line}\n`).join(''),
+    entries: parseKnownHosts(text),
     unreadableFileCount: perFile.filter((file) => file.unreadable).length
   }
 }

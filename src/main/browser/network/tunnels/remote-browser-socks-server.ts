@@ -1,6 +1,7 @@
 import { createServer, type Server, type Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { GrowingByteBuffer } from '@orca/process-host/growing-byte-buffer'
+import { startSshOperationTimeout } from '../../../ssh/connection/ssh-connection-timing'
 import { BROWSER_NETWORK_TUNNEL_MAX_STREAMS } from './browser-network-tunnel-stream-state'
 import { pipeUpstreamToClient } from './remote-browser-socks-upstream'
 import { reserveBrowserTunnelOrcaListenerPort } from './browser-network-tunnel-destination-policy'
@@ -24,7 +25,11 @@ export type RemoteBrowserNetworkTarget = {
 }
 
 type RemoteBrowserSocksServerOptions = {
-  open: (target: RemoteBrowserNetworkTarget) => Promise<Duplex>
+  open: (
+    target: RemoteBrowserNetworkTarget,
+    trackLogin: (elapsedMs: () => number) => void,
+    signal: AbortSignal
+  ) => Promise<Duplex>
 }
 
 export class RemoteBrowserSocksServer {
@@ -139,10 +144,26 @@ export class RemoteBrowserSocksServer {
     let phase: 'greeting' | 'request' | 'opening' | 'connected' | 'closed' = 'greeting'
     let buffered = Buffer.alloc(0)
     const pendingUpstream = new GrowingByteBuffer()
-    const timeout = setTimeout(() => socket.destroy(), HANDSHAKE_TIMEOUT_MS)
+    const opening = new AbortController()
+    // Only time spent waiting for this request's credentials extends the
+    // deadline. The greeting and ordinary route probes still get ten seconds.
+    let loginTime: (() => number) | undefined
+    const cancelTimeout = startSshOperationTimeout(
+      () => {
+        opening.abort()
+        socket.destroy()
+      },
+      HANDSHAKE_TIMEOUT_MS,
+      () => loginTime?.() ?? 0
+    )
+    const trackLogin = (elapsedMs: () => number): void => {
+      loginTime = elapsedMs
+    }
     const cleanup = (): void => {
       phase = 'closed'
-      clearTimeout(timeout)
+      opening.abort()
+      loginTime = undefined
+      cancelTimeout()
       buffered = Buffer.alloc(0)
       pendingUpstream.clear()
       this.clients.delete(socket)
@@ -152,7 +173,9 @@ export class RemoteBrowserSocksServer {
         return
       }
       phase = 'closed'
-      clearTimeout(timeout)
+      opening.abort()
+      loginTime = undefined
+      cancelTimeout()
       buffered = Buffer.alloc(0)
       pendingUpstream.clear()
       socket.pause()
@@ -222,7 +245,7 @@ export class RemoteBrowserSocksServer {
       pendingUpstream.append(buffered)
       buffered = Buffer.alloc(0)
       void Promise.resolve()
-        .then(() => this.open(normalizeListenerWildcard(parsed.target)))
+        .then(() => this.open(normalizeListenerWildcard(parsed.target), trackLogin, opening.signal))
         .then(
           (upstream) => {
             if (phase !== 'opening' || socket.destroyed) {
@@ -230,7 +253,8 @@ export class RemoteBrowserSocksServer {
               return
             }
             phase = 'connected'
-            clearTimeout(timeout)
+            loginTime = undefined
+            cancelTimeout()
             socket.off('data', onData)
             socket.write(SUCCESS_RESPONSE)
             if (pendingUpstream.byteLength > 0) {

@@ -14,6 +14,10 @@ export type BrowserNetworkExecutionRoute = {
 
 export type BrowserNetworkExecutionRouteContext = {
   executionHost: BrowserNetworkExecutionHost
+  /** Granted only by the local SSH browser owner. A paired tunnel lease never includes it. */
+  allowSshCredentialPrompts?: boolean
+  /** Only local requests waiting on this route share its setup time. */
+  trackSshCredentialWait?: (elapsedMs: () => number) => void
   runtimeId: string
   runtimeRevision: number
   signal?: AbortSignal

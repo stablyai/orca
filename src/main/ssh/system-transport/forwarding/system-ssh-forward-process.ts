@@ -85,6 +85,9 @@ export function startSystemSshPortForwardProcess(
   signal?: AbortSignal
 ): Promise<SystemSshPortForwardProcess> {
   signal?.throwIfAborted()
+  if (options?.hostKeyPolicy) {
+    return Promise.reject(new Error('Cannot isolate an OpenSSH listener for a rerouted login.'))
+  }
   const orphanArgs =
     localPort === 0
       ? undefined

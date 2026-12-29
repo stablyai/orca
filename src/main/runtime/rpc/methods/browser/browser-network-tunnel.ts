@@ -108,6 +108,7 @@ export function createBrowserNetworkTunnelMethods(
         try {
           executionRoute = await resolveExecutionRoute({
             executionHost: params.executionHost,
+            allowSshCredentialPrompts: false,
             runtimeId: runtime.parts.host.getRuntimeId(),
             runtimeRevision: runtime.parts.host.getStartedAt(),
             signal: executionRouteAbort.signal

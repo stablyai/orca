@@ -1,5 +1,9 @@
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { CurrentSshTrust, SystemSshHostKeyPolicy } from '../host-keys/system-ssh-host-key-pin'
+import type { SystemSshCredentialWait } from './system-ssh-askpass'
+import { appendSshHostKeyArgs, createSshLookupReceipt } from './system-ssh-host-key-args'
 import { getControlSocketPath, type SystemSshResolvedConfig } from './ssh-control-socket'
+import { throwIfAborted } from './system-ssh-operation-lifecycle'
 
 export type SystemSshBuildArgsOptions = {
   configFile?: string
@@ -20,6 +24,21 @@ export type SystemSshBuildArgsOptions = {
   keepAlive?: boolean
   /** Override the resolved system ssh binary for this connection (e.g. an `-sk`-capable OpenSSH). */
   sshPath?: string
+  /** Only for targets that would otherwise have gone through ssh2's host verifier. */
+  hostKeyPolicy?: SystemSshHostKeyPolicy
+  /** Private prefix for a per-launch lookup, independent of the shared socket key. */
+  lookupFile?: string
+  /** One child owns this path, even when many commands share the same session. */
+  lookupReceipt?: { path: string; dispose: () => Promise<void> }
+  /** The policy-scoped Orca path selected at sign-in, never a user control socket. */
+  loginSocket?: string
+  /** Cancel direct forwarding children along with their command session. */
+  sessionSignal?: AbortSignal
+  createCredentialWait?: () => SystemSshCredentialWait
+  /** Probe-only output, never a source of host-key grants. */
+  probeObservation?: 'diagnostics' | { file: string }
+  /** A fresh login must not use the session's earlier projection after trust has changed. */
+  currentKnownHosts?: CurrentSshTrust
   /** Environment overrides merged onto process.env for interactive system SSH spawns (e.g. SSH_ASKPASS). */
   env?: NodeJS.ProcessEnv
 }
@@ -29,7 +48,77 @@ export type SystemSshLoopbackRouteArgs = {
   hostKeyAlias: string
 }
 
+/** BatchMode alone does not suppress security key prompts or a jump host's askpass. */
+export function silentSystemSshLoginOptions(
+  options: SystemSshBuildArgsOptions
+): SystemSshBuildArgsOptions {
+  return {
+    ...options,
+    nonInteractive: true,
+    createCredentialWait: undefined,
+    // The selected binary can be an older fallback. Only pass the option
+    // when this client's effective configuration reports support.
+    skipSecurityKeys:
+      options.sshPath !== undefined && options.resolvedConfig?.supportsSecurityKeyProvider === true,
+    env: {
+      ...(options.env?.ELECTRON_RUN_AS_NODE && {
+        ELECTRON_RUN_AS_NODE: options.env.ELECTRON_RUN_AS_NODE
+      }),
+      SSH_ASKPASS: '',
+      SSH_ASKPASS_REQUIRE: 'force'
+    }
+  }
+}
+
+/** Only check actual logins. Config lookups and control socket queries do not authenticate. */
+export async function refreshSystemSshTrust(
+  options?: SystemSshBuildArgsOptions,
+  signal?: AbortSignal
+): Promise<SystemSshBuildArgsOptions | undefined> {
+  try {
+    const currentKnownHosts = await options?.hostKeyPolicy?.refreshTrust(signal)
+    if (
+      options?.lookupFile &&
+      options.hostKeyPolicy?.supportsKnownHostsCommand &&
+      options.resolvedConfig &&
+      !options.resolvedConfig.hostKeyAlias &&
+      options.resolvedConfig.port !== 22 &&
+      !options.loopbackRoute
+    ) {
+      return {
+        ...options,
+        currentKnownHosts,
+        lookupReceipt: createSshLookupReceipt(options.lookupFile)
+      }
+    }
+    return currentKnownHosts ? { ...options, currentKnownHosts } : options
+  } finally {
+    // The caller can cancel one command without superseding the entire connection.
+    throwIfAborted(signal)
+  }
+}
+
 export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOptions): string[] {
+  return buildSshArgsForSocket(target, options, getOrcaControlSocketPath(target, options))
+}
+
+export function disablesSshConnectionReuse(
+  target: SshTarget,
+  options?: SystemSshBuildArgsOptions
+): boolean {
+  return (
+    options?.disableControlMaster === true ||
+    options?.currentKnownHosts?.changed === true ||
+    target.systemSshConnectionReuse === false
+  )
+}
+
+/** Forwarding a stream must not search for a socket directory on the main thread. */
+export function buildSshArgsForSocket(
+  target: SshTarget,
+  options: SystemSshBuildArgsOptions | undefined,
+  controlPath: string | null
+): string[] {
   const args: string[] = []
 
   if (options?.configFile) {
@@ -49,18 +138,23 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
     args.push('-o', 'GSSAPIAuthentication=yes')
     args.push('-o', 'PreferredAuthentications=gssapi-with-mic')
   }
+  if (options?.hostKeyPolicy) {
+    // The previous ssh2 connection did not start the user's configured tunnels.
+    // The actual process enforces this even if ssh_config changed after -G.
+    args.push('-o', 'ForwardX11=no', '-o', 'Tunnel=no', '-o', 'ClearAllForwardings=yes')
+    appendSshHostKeyArgs(args, options.hostKeyPolicy, options)
+  }
   args.push('-T')
 
   // Reuse one SSH connection across execs to avoid a fresh handshake per command.
-  const controlPath = getOrcaControlSocketPath(target, options)
   const forceDisableControlMaster =
-    options?.disableControlMaster === true ||
-    target.systemSshConnectionReuse === false ||
-    (options?.gssapiOnly === true && controlPath === null)
+    disablesSshConnectionReuse(target, options) ||
+    (controlPath === null && (options?.gssapiOnly === true || options?.hostKeyPolicy !== undefined))
   if (forceDisableControlMaster) {
     // Mux forwards outlive their client; also honor the target opt-out over broad Host * multiplexing.
     args.push('-S', 'none')
   } else if (controlPath) {
+    // Leave existing channels alone. Only unchanged trust may reuse this socket.
     args.push('-o', 'ControlMaster=auto')
     args.push('-o', `ControlPath=${controlPath}`)
     // Retain the idle master for reconnects without keeping a client process open.
@@ -75,11 +169,68 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
   return args
 }
 
+type SshDestinationOptions = Pick<
+  SystemSshBuildArgsOptions,
+  'aliasClaimedByConfig' | 'gssapiOnly' | 'loopbackRoute' | 'hostKeyPolicy' | 'resolvedConfig'
+>
+
+// Keep the alias for identity and proxy settings. Only a reconnect may
+// adopt another endpoint or account after a config change.
+function appendAdmittedLogin(
+  args: string[],
+  target: SshTarget,
+  options?: SshDestinationOptions
+): boolean {
+  if (!options?.hostKeyPolicy || (!options.resolvedConfig && !shouldUseOpenSshConfigHost(target))) {
+    return false
+  }
+  const admitted = options.resolvedConfig
+  const user =
+    admitted?.user ||
+    explicitSshUsername(target) ||
+    (options.aliasClaimedByConfig === false && target.username)
+  if (
+    !user ||
+    !admitted?.hostname ||
+    !Number.isInteger(admitted.port) ||
+    admitted.port < 1 ||
+    admitted.port > 65535
+  ) {
+    throw new Error('Cannot confirm the SSH login account and endpoint. Reconnect to the host.')
+  }
+  args.push('-o', `CanonicalizeHostname=${admitted.canonicalizeHostname ?? 'no'}`)
+  if (admitted.canonicalizeHostname) {
+    // Retain the Match canonical pass, without rewriting the admitted name again.
+    args.push(
+      '-o',
+      'CanonicalDomains=none',
+      '-o',
+      'CanonicalizePermittedCNAMEs=none',
+      '-o',
+      'CanonicalizeFallbackLocal=yes'
+    )
+  }
+  args.push('-o', `Hostname=${admitted.hostname.replaceAll('%', '%%')}`)
+  const hostKeyAlias = admitted.hostKeyAlias ?? options.hostKeyPolicy.legacyHostKeyAlias
+  if (hostKeyAlias && !options.loopbackRoute) {
+    const alias = hostKeyAlias.replace(/["\\]/g, '\\$&')
+    args.push('-o', `HostKeyAlias="${alias}"`)
+  }
+  args.push('-p', String(admitted.port), '-l', user)
+  return true
+}
+
+function appendIdentityAgent(args: string[], agent: string): void {
+  // OpenSSH before 8.7 does not unescape backslashes, so a Windows pipe path stays unquoted.
+  const value = /^#|[\s"']/.test(agent) ? `"${agent.replace(/["\\]/g, '\\$&')}"` : agent
+  args.push('-o', `IdentityAgent=${value}`)
+}
+
 /** Saved-target routing and login args, separate from Orca transport options. */
 export function appendSshTargetDestinationArgs(
   args: string[],
   target: SshTarget,
-  options?: Pick<SystemSshBuildArgsOptions, 'aliasClaimedByConfig' | 'gssapiOnly' | 'loopbackRoute'>
+  options?: SshDestinationOptions
 ): void {
   const useConfigHost = shouldUseOpenSshConfigHost(target)
   const loopbackRoute = options?.loopbackRoute
@@ -92,16 +243,17 @@ export function appendSshTargetDestinationArgs(
     args.push('-o', `HostKeyAlias=${loopbackRoute.hostKeyAlias}`)
   }
 
-  // An unclaimed alias may inherit wildcard routing; restore its saved endpoint only on proven absence of a claiming block.
-  if (useConfigHost && options?.aliasClaimedByConfig === false) {
+  const admitted = appendAdmittedLogin(args, target, options)
+  if (!admitted && useConfigHost && options?.aliasClaimedByConfig === false) {
+    // An unclaimed alias can inherit wildcard routing. Restore only a proven unclaimed endpoint.
     appendUnclaimedAliasEndpoint(args, target)
   }
 
-  if (!useConfigHost && !loopbackRoute && target.hostPinned) {
+  if (!admitted && !useConfigHost && !loopbackRoute && target.hostPinned) {
     appendStoredHostname(args, target)
   }
 
-  if (!useConfigHost && !loopbackRoute && (target.port !== 22 || target.portPinned)) {
+  if (!admitted && !useConfigHost && !loopbackRoute && (target.port !== 22 || target.portPinned)) {
     args.push('-p', String(target.port))
   }
 
@@ -111,11 +263,8 @@ export function appendSshTargetDestinationArgs(
     args.push('-o', 'IdentityFile=none')
   }
 
-  if (!useConfigHost && target.identityAgent) {
-    const agent = target.identityAgent
-    // OpenSSH before 8.7 does not unescape backslashes, so a Windows pipe path stays unquoted.
-    const value = /^#|[\s"']/.test(agent) ? `"${agent.replace(/["\\]/g, '\\$&')}"` : agent
-    args.push('-o', `IdentityAgent=${value}`)
+  if (!useConfigHost && target.identityAgent && !options?.hostKeyPolicy?.forwardAgent) {
+    appendIdentityAgent(args, target.identityAgent)
   }
 
   if (!useConfigHost && target.identitiesOnly) {
@@ -138,8 +287,8 @@ export function appendSshTargetDestinationArgs(
   }
 
   const host = target.configHost || target.host
-  // Keep alias User authoritative, including fresh wildcard, Include and Match results.
-  const userHost = useConfigHost ? host : target.username ? `${target.username}@${host}` : host
+  const userHost =
+    useConfigHost || admitted ? host : target.username ? `${target.username}@${host}` : host
   args.push('--', userHost)
 }
 
@@ -166,7 +315,12 @@ export function getOrcaControlSocketPath(
   if (shouldDisableOrcaControlMaster(target, options)) {
     return null
   }
-  return getControlSocketPath(target, options?.resolvedConfig, options?.gssapiOnly === true)
+  return getControlSocketPath(
+    target,
+    options?.resolvedConfig,
+    options?.gssapiOnly === true,
+    options?.hostKeyPolicy
+  )
 }
 
 export function getSystemSshBuildArgsFromOperationOptions(
@@ -200,6 +354,10 @@ export function getSystemSshBuildArgsFromOperationOptions(
   if (options?.sshPath !== undefined) {
     buildArgsOptions.sshPath = options.sshPath
   }
+  if (options?.hostKeyPolicy !== undefined) {
+    buildArgsOptions.hostKeyPolicy = options.hostKeyPolicy
+    buildArgsOptions.lookupFile = options.lookupFile
+  }
   if (options?.env !== undefined) {
     buildArgsOptions.env = options.env
   }
@@ -213,7 +371,8 @@ export function hasPersistentUserConfiguredControlMaster(
   if (
     options?.disableControlMaster === true ||
     target.systemSshConnectionReuse === false ||
-    options?.gssapiOnly === true
+    options?.gssapiOnly === true ||
+    options?.hostKeyPolicy !== undefined
   ) {
     return false
   }
@@ -238,7 +397,9 @@ function shouldDisableOrcaControlMaster(
     options?.suppressOrcaControlMaster === true ||
     target.systemSshConnectionReuse === false ||
     unresolvedConfigBackedTarget ||
-    (hasUserConfiguredControlMaster(options?.resolvedConfig) && options?.gssapiOnly !== true)
+    (hasUserConfiguredControlMaster(options?.resolvedConfig) &&
+      options?.gssapiOnly !== true &&
+      !options?.hostKeyPolicy)
   )
 }
 

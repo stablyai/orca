@@ -2,7 +2,11 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
 import { StringDecoder } from 'node:string_decoder'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
-import { buildForwardProcessSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
+import {
+  buildForwardProcessSshArgs,
+  silentSystemSshLoginOptions,
+  type SystemSshBuildArgsOptions
+} from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
 import { createSystemSshEnv } from '../system-ssh-env'
 import { signalSystemSsh } from '../system-ssh-termination'
@@ -25,6 +29,9 @@ export async function startSystemSshDynamicForwardProcess(
   options?: SystemSshBuildArgsOptions,
   signal?: AbortSignal
 ): Promise<SystemSshDynamicForwardProcess> {
+  if (options?.hostKeyPolicy) {
+    throw new Error('Cannot isolate a SOCKS listener for a rerouted SSH login.')
+  }
   const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error('No system ssh binary found. Install OpenSSH to use browser tunneling.')
@@ -33,7 +40,8 @@ export async function startSystemSshDynamicForwardProcess(
   if (signal?.aborted) {
     throw new Error('system_ssh_dynamic_forward_aborted')
   }
-  const args = buildForwardProcessSshArgs(target, { ...options, nonInteractive: true })
+  const login = silentSystemSshLoginOptions(options ?? {})
+  const args = buildForwardProcessSshArgs(target, login)
   const destinationIndex = args.lastIndexOf('--')
   // Configured forwards may already be held by the main login; probe our -D listener instead of exiting on their collisions.
   const dynamicArgs = ['-N', '-o', 'ExitOnForwardFailure=no', '-D', `127.0.0.1:${localPort}`]
@@ -41,7 +49,7 @@ export async function startSystemSshDynamicForwardProcess(
   const process = spawn(sshPath, args, {
     stdio: ['ignore', 'ignore', 'pipe'],
     windowsHide: true,
-    env: createSystemSshEnv()
+    env: createSystemSshEnv(login.env)
   })
   // The -D listener is an unauthenticated SOCKS proxy into the SSH target's network.
   const releaseTunnelReservation = reserveBrowserTunnelOrcaListenerPort(localPort)

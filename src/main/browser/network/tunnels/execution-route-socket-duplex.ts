@@ -34,7 +34,9 @@ export function openExecutionRouteSocketAsDuplex(
     }
     const timeout = setTimeout(
       () => fail(new Error('browser_local_route_connect_timeout')),
-      options.connectTimeoutMs ?? BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS
+      options.connectTimeoutMs ??
+        socket.connectTimeoutMs ??
+        BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS
     )
     socket.on('error', (error) => {
       if (!settled) {

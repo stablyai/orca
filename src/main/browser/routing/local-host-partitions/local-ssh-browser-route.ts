@@ -32,6 +32,7 @@ export class LocalSshBrowserRoute {
   private executionRoute: Awaited<ReturnType<BrowserNetworkExecutionRouteResolver>> | null = null
   private routePromise: Promise<Awaited<ReturnType<BrowserNetworkExecutionRouteResolver>>> | null =
     null
+  private resolvingLogin: { elapsedMs: () => number } | null = null
   private listenPromise: Promise<{ host: string; port: number }> | null = null
   // Cancels a route still being resolved, such as a host relay being installed.
   private readonly closing = new AbortController()
@@ -42,7 +43,7 @@ export class LocalSshBrowserRoute {
     private readonly dependencies: LocalSshBrowserRouteDependencies
   ) {
     this.socks = new RemoteBrowserSocksServer({
-      open: (target) => this.openTarget(target)
+      open: (target, trackLogin, signal) => this.openTarget(target, trackLogin, signal)
     })
   }
 
@@ -65,9 +66,31 @@ export class LocalSshBrowserRoute {
     await Promise.all([this.socks.close(), route ? route.close() : Promise.resolve()])
   }
 
-  private async openTarget(target: BrowserNetworkTunnelOpen): Promise<Duplex> {
-    const route = await this.requireExecutionRoute()
-    return openExecutionRouteSocketAsDuplex(route.connect(target))
+  private async openTarget(
+    target: BrowserNetworkTunnelOpen,
+    trackLogin: (elapsedMs: () => number) => void,
+    signal: AbortSignal
+  ): Promise<Duplex> {
+    signal.throwIfAborted()
+    const resolving = this.requireExecutionRoute()
+    // A request joining a shared resolution only waited for the prompts
+    // since it arrived. Once resolved, charge only its own channel.
+    const login = this.resolvingLogin
+    const prior = login?.elapsedMs() ?? 0
+    let elapsed = () => (login?.elapsedMs() ?? 0) - prior
+    trackLogin(() => elapsed())
+    const route = await resolving
+    signal.throwIfAborted()
+    const setup = elapsed()
+    const socket = route.connect(target)
+    elapsed = () => setup + (socket.credentialWaitMs?.() ?? 0)
+    const abort = () => socket.destroy()
+    signal.addEventListener('abort', abort, { once: true })
+    try {
+      return await openExecutionRouteSocketAsDuplex(socket)
+    } finally {
+      signal.removeEventListener('abort', abort)
+    }
   }
 
   /** Resolving the route probes the host's forwarding policy and starts a relay where forwarding stops at loopback. */
@@ -96,6 +119,7 @@ export class LocalSshBrowserRoute {
       return current
     }
     this.routePromise ??= this.resolveFreshRoute().finally(() => {
+      this.resolvingLogin = null
       this.routePromise = null
     })
     return this.routePromise
@@ -114,6 +138,8 @@ export class LocalSshBrowserRoute {
   > {
     this.retireExecutionRoute()
     const authority = this.dependencies.getAuthority(this.targetId)
+    const login = { elapsedMs: () => 0 }
+    this.resolvingLogin = login
     const route = await this.dependencies.resolveExecutionRoute({
       executionHost: {
         kind: 'ssh',
@@ -123,6 +149,10 @@ export class LocalSshBrowserRoute {
       },
       // SSH uses executionHost authority; runtimeId and runtimeRevision apply only to native/WSL.
       runtimeId: 'local-ssh-browser-route',
+      allowSshCredentialPrompts: true,
+      trackSshCredentialWait: (elapsedMs) => {
+        login.elapsedMs = elapsedMs
+      },
       runtimeRevision: 0,
       signal: this.closing.signal
     })

@@ -1,7 +1,9 @@
 import { execFile } from 'node:child_process'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { createConnection } from 'node:net'
-import { dirname } from 'node:path'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import * as ProcessHost from '@orca/process-host'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SshCredentialKind } from '../connection/ssh-connection-callbacks'
 import {
@@ -9,8 +11,21 @@ import {
   createSystemSshAskpassBridge,
   supportsSystemSshAskpass
 } from './system-ssh-askpass'
+import { findSystemSshForKeyType, findSystemSshForSecurityKey } from './system-ssh-binary'
+import { writeSshTestClient } from './testing/ssh-client.test-fixture'
+
+vi.mock('@orca/process-host', async (importOriginal) => {
+  const actual = await importOriginal<typeof ProcessHost>()
+  return { ...actual, runProcess: vi.fn(actual.runProcess) }
+})
 
 const tempDirs: string[] = []
+
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
 
 function runAskpass(
   wrapperPath: string,
@@ -54,6 +69,51 @@ describe('classifySystemSshAskpassPrompt', () => {
 })
 
 describe('createSystemSshAskpassBridge', () => {
+  it.skipIf(process.platform === 'win32')(
+    'only accounts for the channel that requested a prompt',
+    async () => {
+      const requested = Promise.withResolvers<void>()
+      const response = Promise.withResolvers<string>()
+      const bridge = await createSystemSshAskpassBridge({
+        fallbackHostDetail: 'test.invalid',
+        requestCredential: async () => {
+          requested.resolve()
+          return response.promise
+        }
+      })
+      if (!bridge) {
+        throw new Error('Expected the local test bridge')
+      }
+      bridge.markConnected()
+      const waiting = bridge.createCredentialWait()
+      const stalled = bridge.createCredentialWait()
+      vi.useFakeTimers({ toFake: ['performance'] })
+      try {
+        const done = runAskpass(waiting.env.SSH_ASKPASS!, 'Fixture question', waiting.env)
+        const earlyExit = await Promise.race([requested.promise, done])
+        if (earlyExit) {
+          throw new Error(
+            `askpass exited with code ${earlyExit.code} before requesting a credential`
+          )
+        }
+        vi.advanceTimersByTime(11_000)
+        expect(stalled.elapsedMs()).toBe(0)
+        expect(waiting.elapsedMs()).toBe(11_000)
+        response.resolve('fixture')
+        expect((await done).code).toBe(0)
+        vi.advanceTimersByTime(10_000)
+        expect(waiting.elapsedMs()).toBe(11_000)
+        expect(stalled.elapsedMs()).toBe(0)
+      } finally {
+        response.resolve('fixture')
+        vi.useRealTimers()
+        waiting.dispose()
+        stalled.dispose()
+        await bridge.dispose()
+      }
+    }
+  )
+
   it('refuses win32 so server-controlled prompts never pass through cmd.exe', async () => {
     expect(supportsSystemSshAskpass('win32')).toBe(false)
     const bridge = await createSystemSshAskpassBridge({
@@ -172,6 +232,91 @@ describe('createSystemSshAskpassBridge', () => {
       }
 
       expect(existsSync(bridgeDir)).toBe(false)
+    }
+  )
+})
+
+describe('findSystemSshForKeyType', () => {
+  it.skipIf(process.platform === 'win32')(
+    'isolates a cancelled security-key fallback from another login',
+    async () => {
+      const dir = makeTempDir('orca-ssh-provider-')
+      const started = join(dir, 'started')
+      const candidates = [join(dir, 'preferred'), join(dir, 'fallback')]
+      writeSshTestClient(
+        candidates[0]!,
+        `if [ ! -f "${started}" ]; then
+  : > "${started}"
+  exec /bin/sleep 30
+fi
+echo securitykeyprovider internal
+`
+      )
+      writeSshTestClient(candidates[1]!, 'echo securitykeyprovider internal\n')
+      const controller = new AbortController()
+      const first = findSystemSshForSecurityKey({ candidates, signal: controller.signal })
+      const cancelled = expect(first).rejects.toThrow('SSH connection attempt was cancelled')
+      try {
+        await vi.waitFor(() => expect(existsSync(started)).toBe(true), { timeout: 10_000 })
+        controller.abort()
+        expect(await findSystemSshForSecurityKey({ candidates })).toBe(candidates[0])
+      } finally {
+        controller.abort()
+        await cancelled
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'skips an earlier ssh that cannot load the key type',
+    async () => {
+      const [older, newer] = ['ssh-ed25519', 'ssh-ed25519\\nssh-orca-test-key'].map((keyTypes) => {
+        const dir = makeTempDir('orca-ssh-key-type-')
+        writeSshTestClient(join(dir, 'ssh'), `printf '${keyTypes}\\n'\n`)
+        return dir
+      })
+      vi.stubEnv('ORCA_SYSTEM_SSH_PATH', undefined)
+      vi.stubEnv('PATH', `${older}:${newer}`)
+
+      expect(await findSystemSshForKeyType('ssh-orca-test-key')).toBe(join(newer!, 'ssh'))
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'stops probing once the attempt is cancelled',
+    async () => {
+      const [hanging, next] = [makeTempDir('orca-ssh-hang-'), makeTempDir('orca-ssh-next-')]
+      for (const dir of [hanging, next]) {
+        writeSshTestClient(join(dir, 'ssh'), 'exit 1\n')
+      }
+      vi.stubEnv('ORCA_SYSTEM_SSH_PATH', undefined)
+      vi.stubEnv('PATH', `${hanging}:${next}`)
+      const controller = new AbortController()
+
+      // Installation paths precede PATH. Cancel the first probe deterministically,
+      // regardless of which clients are installed or how slowly a process starts.
+      const started = Promise.withResolvers<AbortSignal | undefined>()
+      const finish = Promise.withResolvers<void>()
+      const probes: string[] = []
+      vi.mocked(ProcessHost.runProcess).mockImplementation(async ({ program, signal }) => {
+        probes.push(program)
+        started.resolve(signal)
+        await finish.promise
+        return { code: 1, signal: null, stdout: '', stderr: '', timedOut: false }
+      })
+      try {
+        const scan = findSystemSshForKeyType('ssh-orca-test-key', controller.signal)
+        const running = await started.promise
+        controller.abort()
+        finish.resolve()
+        await expect(scan).rejects.toThrow('SSH connection attempt was cancelled')
+        expect(running?.aborted).toBe(true)
+        expect(probes).toHaveLength(1)
+      } finally {
+        controller.abort()
+        finish.resolve()
+        vi.mocked(ProcessHost.runProcess).mockReset()
+      }
     }
   )
 })

@@ -32,11 +32,12 @@ type OrcadManagedTunnelTransportDependencies = {
   forwards: SshPortForwardProvider[]
   /** Its login may ask, unlike the silent one in `forwards`. */
   askingForward: SshPortForwardProvider
-  stdio: SshPortForwardProvider
+  stdio: SshPortForwardProvider &
+    Partial<Pick<OrcadStdioBridgePortForwardProvider, 'prepareFallback'>>
   probe: (conn: SshConnection, port: number) => Promise<TcpForwardingVerdict>
   checkForward: (
     forward: StartedPortForward,
-    options: Pick<ForwardChannelCheckOptions, 'signal' | 'listenTimeoutMs'>
+    options: Pick<ForwardChannelCheckOptions, 'signal' | 'listenTimeoutMs' | 'onConnected'>
   ) => Promise<ForwardChannelVerdict>
   /** Release stale forwards left by earlier clients before binding the persisted port. */
   reserveLocalPort: (conn: SshConnection, options: PortForwardStartOptions) => Promise<unknown>
@@ -49,7 +50,7 @@ function managedTunnelForwardOptions(conn: SshConnection): SystemSshBuildArgsOpt
     : silentSystemSshForwardBuildArgsOptions(conn)
 }
 
-type ForwardFailure = { failure: string; loginFailed: boolean }
+type ForwardFailure = { failure: string; loginFailed: boolean; inconclusive?: boolean }
 
 export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvider {
   // Reconnect may change sshd or authentication; scope fallback by transport generation.
@@ -94,12 +95,17 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
     await this.reserveFixedLocalPort(conn, options)
     const outcome = await this.startForward(forward, conn, options)
     if (!('failure' in outcome)) {
-      rememberOrcadTunnelTransport(options.connectionId, 'tcp_forward')
       return outcome
     }
     console.warn(`[ssh] Managed Orca server tunnel takes the stdio bridge: ${outcome.failure}`)
     try {
-      return await this.startBridge(conn, options, generation, outcome.failure)
+      return await this.startBridge(
+        conn,
+        options,
+        generation,
+        outcome.failure,
+        outcome.inconclusive
+      )
     } catch (error) {
       if (silent && outcome.loginFailed && error instanceof OrcadStdioBridgeUnavailableError) {
         return this.startAskingForward(conn, options, generation, error)
@@ -134,7 +140,6 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
     }
     // A rebuild tries the silent login first: the answer may have reached an SSH agent.
     this.bridgedGenerations.delete(conn)
-    rememberOrcadTunnelTransport(options.connectionId, 'tcp_forward')
     return outcome
   }
 
@@ -149,6 +154,7 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
     // A forward that exits can never listen; stop waiting on its login.
     const exited = new AbortController()
     let abandoned = false
+    let handedOff = false
     let started: StartedPortForward
     try {
       started = await forward.start(conn, {
@@ -159,7 +165,11 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
           }
           exits.push(reason.kind === 'unexpected-exit' ? (reason.detail ?? 'exited') : 'closed')
           exited.abort()
-          options.onUnexpectedClose?.(entry, reason)
+          // Startup still owns a failed login and can switch to a bridge.
+          // Later failures must invalidate the binding the manager retained.
+          if (handedOff) {
+            options.onUnexpectedClose?.(entry, reason)
+          }
         }
       })
     } catch (error) {
@@ -167,10 +177,38 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
       return { failure: errorMessage(error), loginFailed: true }
     }
     // System SSH listens locally before requesting a host channel; listener readiness proves no route.
-    const verdict = await this.dependencies.checkForward(started, {
-      signal: exited.signal,
-      listenTimeoutMs
-    })
+    const probe = started.beginReadinessCheck?.()
+    let verdict: ForwardChannelVerdict
+    let unverifiedLogin: boolean
+    let muxRefused: boolean
+    try {
+      verdict = await this.dependencies.checkForward(started, {
+        signal: exited.signal,
+        listenTimeoutMs,
+        onConnected: probe?.onConnected
+      })
+      // Keep the probe selected until its login check has settled as well.
+      unverifiedLogin =
+        verdict === 'unverifiable' &&
+        started.logsInPerChannel === true &&
+        !(await started.hasAuthenticatedLogin?.())
+      muxRefused =
+        verdict === 'unverifiable' && started.lastChannelOpenFailure?.() === 'mux-refused'
+    } finally {
+      probe?.dispose()
+    }
+    if (verdict === 'login-failed' || unverifiedLogin) {
+      abandoned = true
+      await started.close()
+      return {
+        failure:
+          verdict === 'login-failed'
+            ? 'the SSH forward login failed'
+            : 'the SSH forward channel did not answer',
+        loginFailed: verdict === 'login-failed',
+        inconclusive: unverifiedLogin
+      }
+    }
     // Prefer ssh's exit reason over a generic listener failure before handing off a dead forward.
     const failure =
       verdict === 'refused'
@@ -180,6 +218,9 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
             ? 'the forward never listened (its own login did not finish)'
             : null))
     if (failure === null) {
+      const bridged = muxRefused && (await this.installBridgeFallback(conn, options, started))
+      handedOff = true
+      rememberOrcadTunnelTransport(options.connectionId, bridged ? 'stdio_bridge' : 'tcp_forward')
       return started
     }
     abandoned = true
@@ -187,14 +228,95 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
     return { failure, loginFailed: verdict === 'not-listening' && exits.length > 0 }
   }
 
+  // A generic mux refusal proves neither sshd policy nor that orcad is up.
+  // Switch only this managed binding, and only for a confirmed working route.
+  private async installBridgeFallback(
+    conn: SshConnection,
+    options: PortForwardStartOptions,
+    forward: StartedPortForward
+  ): Promise<boolean> {
+    const { stdio } = this.dependencies
+    if (!stdio.prepareFallback || !forward.installSocketRoute || !stdio.canHandle(conn)) {
+      return false
+    }
+    const generation = conn.getConnectGeneration()
+    const current = () =>
+      conn.getConnectGeneration() === generation && forward.isLive?.(conn) === true
+    let route: 'pending' | 'bridge' | 'retry-direct' | 'direct' = 'pending'
+    const onOpenFailure = (): void => {
+      // Only future sockets and unopened entries in the bridge queue may retry.
+      if (route === 'bridge' && current()) {
+        route = 'retry-direct'
+        rememberOrcadTunnelTransport(options.connectionId, 'tcp_forward')
+      }
+    }
+    const candidate = await stdio
+      .prepareFallback(conn, options, onOpenFailure)
+      .catch(() => undefined)
+    if (!current()) {
+      candidate?.dispose()
+      await forward.close()
+      throw new Error('SSH connection is no longer current')
+    }
+    if (!candidate) {
+      return false
+    }
+    // Reuse the original listener. Even a successful destination check cannot
+    // guarantee that we could bind the same fixed port a second time.
+    if (candidate.ready) {
+      route = 'bridge'
+    }
+    forward.installSocketRoute({
+      dispose: candidate.dispose,
+      accept: async (socket) => {
+        if (current() && route === 'retry-direct') {
+          route = 'direct'
+          return false
+        }
+        if (current() && route === 'direct') {
+          const failure = forward.lastChannelOpenFailure?.()
+          if (!failure || failure === 'connect-failed') {
+            return false
+          }
+        }
+        const available = route === 'bridge' || (current() && (await candidate.recheck()))
+        if (socket.destroyed || !current()) {
+          socket.destroy()
+          return true
+        }
+        if (!available) {
+          return false
+        }
+        if (route !== 'bridge') {
+          route = 'bridge'
+          rememberOrcadTunnelTransport(options.connectionId, 'stdio_bridge')
+        }
+        if (await candidate.accept(socket)) {
+          return true
+        }
+        if (!current() || socket.destroyed) {
+          socket.destroy()
+          return true
+        }
+        route = 'direct'
+        return false
+      }
+    })
+    return candidate.ready
+  }
+
   private async startBridge(
     conn: SshConnection,
     options: PortForwardStartOptions,
     generation: number,
-    forwardFailure = 'this SSH host refuses TCP forwarding'
+    forwardFailure = 'this SSH host refuses TCP forwarding',
+    inconclusive = false
   ): Promise<StartedPortForward> {
-    // Failed standalone authentication remains unavailable until reconnect.
-    this.bridgedGenerations.set(conn, generation)
+    // An inconclusive probe rules out handing off this listener, but not
+    // trying a fresh verified forward if the bridge never came up.
+    if (!inconclusive) {
+      this.bridgedGenerations.set(conn, generation)
+    }
     if (!this.dependencies.stdio.canHandle(conn)) {
       throw new Error(
         `The tunnel to this host’s Orca server has no route: ${forwardFailure}, and there is no stdio bridge.`
@@ -203,6 +325,9 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
     // Closed/orphaned ssh -L processes may still hold the persisted port.
     await this.reserveFixedLocalPort(conn, options)
     const started = await this.dependencies.stdio.start(conn, options)
+    if (inconclusive && conn.getConnectGeneration() === generation) {
+      this.bridgedGenerations.set(conn, generation)
+    }
     rememberOrcadTunnelTransport(options.connectionId, 'stdio_bridge')
     return started
   }

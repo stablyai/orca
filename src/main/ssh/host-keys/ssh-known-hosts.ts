@@ -41,7 +41,7 @@ export function readHostKeyType(key: Buffer): string | undefined {
   return key.subarray(4, 4 + length).toString('utf8')
 }
 
-/** Consume the whole length-prefixed wire structure for every algorithm; OpenSSH drops blobs with trailing bytes even when base64 and the type header are valid. */
+/** Consume all length-prefixed fields of plain keys, including trailing bytes. */
 function isWellFormedHostKeyBlob(key: Buffer): boolean {
   let offset = 0
   while (offset < key.length) {
@@ -119,15 +119,27 @@ export function parseKnownHostsLine(line: string): KnownHostsEntry | undefined {
   }
 
   const key = decodeCanonicalBase64(keyBase64)
-  if (!key || readHostKeyType(key) !== keyType || !isWellFormedHostKeyBlob(key)) {
+  // Certificates also have fixed-width fields. Keep an opaque revocation
+  // for OpenSSH to enforce, but never grant trust to an unparsed certificate.
+  const revokedCertificate = marker === 'revoked' && keyType.endsWith('-cert-v01@openssh.com')
+  if (
+    !key ||
+    readHostKeyType(key) !== keyType ||
+    (!revokedCertificate && !isWellFormedHostKeyBlob(key))
+  ) {
     return undefined
   }
 
+  const names = parseHostPatterns(hostField)
+  return names && { ...(marker ? { marker } : {}), ...names, keyType, key }
+}
+
+type HostPatterns = Pick<KnownHostsEntry, 'hashed' | 'patterns' | 'negations'>
+
+function parseHostPatterns(hostField: string): HostPatterns | undefined {
   if (hostField.startsWith(HASH_MAGIC)) {
     const hashed = parseHashedPatterns(hostField)
-    return hashed
-      ? { ...(marker ? { marker } : {}), patterns: [], negations: [], hashed, keyType, key }
-      : undefined
+    return hashed ? { patterns: [], negations: [], hashed } : undefined
   }
 
   const patterns: string[] = []
@@ -146,7 +158,48 @@ export function parseKnownHostsLine(line: string): KnownHostsEntry | undefined {
   if (patterns.length === 0 && negations.length === 0) {
     return undefined
   }
-  return { ...(marker ? { marker } : {}), patterns, negations, keyType, key }
+  return { patterns, negations }
+}
+
+/** An explicit port alias suppresses bare-host lookups and changes a certificate's principal. */
+export function requiresNativePortLookup(contents: string, host: string, port: number): boolean {
+  const bare = host.toLowerCase()
+  const primary = `[${bare}]:${port}`
+  return contents.split(/\r?\n/).some((line) => {
+    const [first, second, third] = line.trim().split(/\s+/, 3)
+    if (!first || first.startsWith('#')) {
+      return false
+    }
+    const marked = first.startsWith('@')
+    const field = marked ? second : first
+    const type = marked ? third : second
+    const names = field && parseHostPatterns(field)
+    return (
+      !names ||
+      entryMatchesCandidate(names, bare) ||
+      (entryMatchesCandidate(names, primary) &&
+        (first === '@cert-authority' || type?.endsWith('-cert-v01@openssh.com') === true))
+    )
+  })
+}
+
+/** A native unmarked certificate can decide a lookup without granting a plain key. */
+export function originalCertificateLines(contents: string, candidate: string): string[] {
+  if (!contents.includes('-cert-v01@openssh.com')) {
+    return []
+  }
+  return contents.split(/\r?\n/).filter((line) => {
+    const [field, type, encoded] = line.trim().split(/\s+/, 3)
+    if (!field || /^[#@]/.test(field) || !type?.endsWith('-cert-v01@openssh.com') || !encoded) {
+      return false
+    }
+    const names = parseHostPatterns(field)
+    if (!names || !entryMatchesCandidate(names, candidate)) {
+      return false
+    }
+    const key = decodeCanonicalBase64(encoded)
+    return key && key.length > 4 + type.length && readHostKeyType(key) === type
+  })
 }
 
 export function parseKnownHosts(contents: string): KnownHostsEntry[] {
@@ -166,7 +219,7 @@ function patternMatches(pattern: string, candidate: string): boolean {
     : pattern === candidate
 }
 
-function entryMatchesCandidate(entry: KnownHostsEntry, candidate: string): boolean {
+export function entryMatchesCandidate(entry: HostPatterns, candidate: string): boolean {
   if (entry.hashed) {
     // Hash each candidate verbatim, including port brackets.
     const digest = createHmac('sha1', entry.hashed.salt).update(candidate).digest()
