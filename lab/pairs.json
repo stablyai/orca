@@ -10,63 +10,39 @@
   1,
   2,
   3,
-  4
+  4,
+  5,
+  6,
+  7,
+  8
  ],
- "atOnce": 12,
+ "atOnce": 16,
  "size": "counted",
- "name": "together",
- "forced": true,
- "floods": 45,
+ "name": "drop",
+ "forced": false,
+ "floods": 120,
  "arms": {
-  "main": {
+  "old": {
    "app": "main",
-   "server": "mainslow"
+   "server": "main"
   },
-  "both": {
+  "new": {
    "app": "both",
-   "server": "bothslow"
-  },
-  "newapp": {
-   "app": "both",
-   "server": "mainslow"
-  },
-  "oldapp": {
-   "app": "324",
-   "server": "bothslow"
+   "server": "both"
   }
  },
  "orders": [
   [
-   "main",
-   "both",
-   "oldapp",
-   "both",
-   "newapp",
-   "both"
+   "old",
+   "new",
+   "new",
+   "old"
   ],
   [
-   "both",
-   "newapp",
-   "both",
-   "oldapp",
-   "both",
-   "main"
-  ],
-  [
-   "oldapp",
-   "both",
-   "main",
-   "both",
-   "both",
-   "newapp"
-  ],
-  [
-   "both",
-   "both",
-   "newapp",
-   "main",
-   "both",
-   "oldapp"
+   "new",
+   "old",
+   "old",
+   "new"
   ]
  ]
 }
