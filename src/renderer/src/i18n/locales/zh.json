@@ -21938,7 +21938,6 @@
       "errors": {
         "hostChangedInFlight": "执行 {{method}} 期间主机发生了变化；请刷新查看是否已执行。",
         "linearFilterUpdateRequired": "需要更新此远程运行时才能筛选 Linear 议题。",
-        "quickOpenUpdateRequired": "快速打开搜索需要更新版本的配对 Orca 主机。请更新远程主机并重新连接。",
         "remoteDownloadUpdateRequired": "远程文件下载需要更新版本的 Orca 服务器。请更新无头服务器后重试。"
       },
       "repoHooks": {
@@ -28654,7 +28653,6 @@
       "notSignedIn": "{{agent}} 用量已用尽。请先重新登录你的其他账户，Orca 才能切换",
       "couldNotCheck": "无法检查其他 {{agent}} 账户，因此此对话继续使用当前账户",
       "historyCannotMove": "{{agent}} 用量已用尽，但此对话无法切换到其他账户继续。请新建对话以使用其他账户",
-      "onwardMoved": "{{from}} 已退出登录，已切换至 {{to}}",
       "onwardStopped": "{{from}} 已退出登录，且没有其他可用的 {{agent}} 账户。请登录 {{from}} 以继续",
       "staysOnProfile": "此对话继续使用 {{from}}。新对话将使用 {{to}}。"
     },
