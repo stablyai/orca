@@ -90,8 +90,9 @@ export async function ratchetTreeEnv(root, count) {
     return {}
   }
   try {
-    const snapshotEnv = await createTreeSnapshot(root, listTrackedFiles(root, []))
-    return { ...snapshotEnv, ...newFilesEnv(root) }
+    // The search for new files runs while the snapshot's threads read.
+    const envs = [createTreeSnapshot(root, listTrackedFiles(root, [])), newFilesEnv(root)]
+    return Object.assign({}, ...(await Promise.all(envs)))
   } catch (error) {
     // A full temporary disk must not fail the checks; each ratchet then reads the tree itself.
     console.warn(`Ratchets will read files one by one: ${error.message}`)
