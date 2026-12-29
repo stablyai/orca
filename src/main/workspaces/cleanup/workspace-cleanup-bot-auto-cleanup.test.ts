@@ -379,6 +379,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         runtime: {
           parts: {
+            events: { clientEvents: { on: () => () => {} } },
             bots: {},
             host: { readStoreInstallationId: async () => undefined },
             orchestration: { getExistingOrchestrationDb: () => db },
@@ -469,6 +470,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of host services exercised by cleanup.
       const runtime = {
         parts: {
+          events: { clientEvents: { on: () => () => {} } },
           bots: {},
           host: {
             readStoreInstallationId: async () => undefined,
@@ -692,6 +694,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the host services used by cleanup.
     const runtime = {
       parts: {
+        events: { clientEvents: { on: () => () => {} } },
         bots: { botItems: itemHost },
         host: {
           readStoreInstallationId: async () => undefined,
