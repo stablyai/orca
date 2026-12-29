@@ -1,11 +1,80 @@
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import type { AppState } from '@/store/types'
+import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
+import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
 import { getActiveWorkspaceOwnerTarget } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { provideFocusedHostEnvironmentId } from './runtime-rpc-background-read'
 
-/** Lets a gesture's wake find the focused workspace's host without rpc calls importing the store. */
-export function installFocusedHostGestureWake(): void {
-  provideFocusedHostEnvironmentId(() => {
-    const owner = getActiveWorkspaceOwnerTarget(useAppStore.getState())
-    return owner?.kind === 'environment' ? owner.environmentId : null
+function focusedEnvironmentId(state: AppState): string | null {
+  const owner = getActiveWorkspaceOwnerTarget(state)
+  return owner?.kind === 'environment' ? owner.environmentId : null
+}
+
+function isWslHost(state: AppState, environmentId: string): boolean {
+  return (
+    parseRelayedWslHostEnvironmentId(environmentId) !== null ||
+    state.runtimeEnvironments.some(
+      (environment) => environment.id === environmentId && isWslHostRuntimeEnvironment(environment)
+    )
+  )
+}
+
+/** Lets a gesture's wake find the focused workspace's host without rpc calls importing the store.
+ *  A WSL host Orca itself switched to counts only from the user's next act: the last click was
+ *  made elsewhere, and would boot a stopped distro. */
+export function installFocusedHostGestureWake(): () => void {
+  let openedByOrca: string | null = null
+  let { activeWorktreeId, activeWorkspaceExecutionHostId } = useAppStore.getState()
+  let focusedHost = focusedEnvironmentId(useAppStore.getState())
+  const noteSwitch = (): void => {
+    const state = useAppStore.getState()
+    if (
+      state.activeWorktreeId === activeWorktreeId &&
+      state.activeWorkspaceExecutionHostId === activeWorkspaceExecutionHostId
+    ) {
+      return
+    }
+    const previousHost = focusedHost
+    activeWorktreeId = state.activeWorktreeId
+    activeWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId
+    focusedHost = focusedEnvironmentId(state)
+    if (!isAutomaticWorkspaceOpen()) {
+      openedByOrca = null
+    } else if (focusedHost !== previousHost) {
+      openedByOrca = focusedHost !== null && isWslHost(state, focusedHost) ? focusedHost : null
+    }
+  }
+  const unsubscribeStore = subscribeAppStoreKeys(
+    ['activeWorktreeId', 'activeWorkspaceExecutionHostId'],
+    noteSwitch
+  )
+  // Picking the workspace Orca opened changes no store field.
+  const unsubscribeActivation = onWorkspaceActivation(() => {
+    if (!isAutomaticWorkspaceOpen()) {
+      openedByOrca = null
+    }
   })
+  const noteInput = (event: Event): void => {
+    if (event.isTrusted) {
+      openedByOrca = null
+    }
+  }
+  window.addEventListener('pointerdown', noteInput, true)
+  window.addEventListener('keydown', noteInput, true)
+  provideFocusedHostEnvironmentId(() => {
+    // A store listener that ran before this one may already be calling.
+    noteSwitch()
+    const host = focusedEnvironmentId(useAppStore.getState())
+    return host === openedByOrca ? null : host
+  })
+  return () => {
+    unsubscribeStore()
+    unsubscribeActivation()
+    window.removeEventListener('pointerdown', noteInput, true)
+    window.removeEventListener('keydown', noteInput, true)
+    provideFocusedHostEnvironmentId(() => null)
+  }
 }

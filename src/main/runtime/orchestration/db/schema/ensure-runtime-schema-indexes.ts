@@ -22,7 +22,7 @@ export function ensurePostMigrationColumns(db: Database.Database): void {
     ],
     ['federation_relay_items', ['answer_sender_report']],
     ['message_dispatch_provenance', ['sender_snapshot']],
-    ['dispatch_contexts', ['creator_answer_delivery_id']]
+    ['dispatch_contexts', ['creator_answer_delivery_id', 'handoff_message_id']]
   ] as const) {
     const existing = new Set(
       db

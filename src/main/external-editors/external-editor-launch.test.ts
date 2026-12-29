@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isRemoteSshEditorCommand } from '#shared/editor/launch/remote-ssh-editor-launcher'
 import {
   resolveExternalEditorExecutable,
@@ -253,5 +253,30 @@ describe('external editor tilde launcher paths', () => {
     expect(
       isRemoteSshEditorCommand('"~/Applications/Sublime Text.app/Contents/SharedSupport/bin/subl"')
     ).toBe(false)
+  })
+})
+
+describe('Windows bundled Cursor CLI fallback', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it.each([
+    ['cursor', 'cursor.cmd', true],
+    ['cursor', 'grok-build.cmd', true],
+    ['grok-build', 'grok-build.cmd', true],
+    ['grok-build', 'cursor.cmd', false]
+  ])('looks up %s off PATH when only %s is installed', (command, shim, found) => {
+    vi.stubEnv('PATH', '')
+    vi.stubEnv('LOCALAPPDATA', 'C:\\Users\\dev\\AppData\\Local')
+    const installed = `C:\\Users\\dev\\AppData\\Local\\Programs\\cursor\\resources\\app\\bin\\${shim}`
+
+    expect(
+      resolveExternalEditorExecutable(command, {
+        platform: 'win32',
+        homePath: WINDOWS_HOME,
+        fileExists: (path) => path === installed
+      })
+    ).toBe(found ? installed : command)
   })
 })

@@ -134,9 +134,15 @@ export function zonedInstant(date: string, time: string, timeZone: string): numb
 }
 
 function zonedWallInstant(wall: number, timeZone: string): number {
-  const first = wall - zoneOffsetMs(wall, timeZone)
-  // Once more from the first guess, for a day the clocks change.
-  return wall - zoneOffsetMs(first, timeZone)
+  // The offset before a rollback gives the first occurrence of a repeated time (RFC 5545 §3.3.5).
+  const previousOffset = zoneOffsetMs(wall - 86_400_000, timeZone)
+  const candidate = wall - previousOffset
+  if (zoneOffsetMs(candidate, timeZone) === previousOffset) {
+    return candidate
+  }
+
+  const guess = wall - zoneOffsetMs(wall, timeZone)
+  return wall - zoneOffsetMs(guess, timeZone)
 }
 
 /** 0 for Sunday through 6 for Saturday. */

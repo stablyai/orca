@@ -114,6 +114,23 @@ describe('resolveConflict on a real merge conflict', () => {
     expect(git('ls-files', '--unmerged', '--', 'guide.md')).toBe('')
   })
 
+  it('refuses to stage a resolution with a leftover diff3 ancestor marker', async () => {
+    // Why: only <<<<<<< and >>>>>>> were checked, so a kept ||||||| ancestor section was staged.
+    const { repoPath, git, write } = createMergeConflicts()
+    git('checkout', '--conflict=diff3', '--', 'a.txt')
+    const lines = readFileSync(join(repoPath, 'a.txt'), 'utf8').split('\n')
+    write('a.txt', `${lines.slice(1, 4).join('\n')}\n`)
+
+    await expect(resolveConflict(repoPath, 'a.txt', 'mark_resolved')).rejects.toThrow(
+      'a.txt still has conflict markers (line 2).'
+    )
+    expect(git('ls-files', '--unmerged', '--', 'a.txt')).not.toBe('')
+
+    write('a.txt', 'resolved\n')
+    await resolveConflict(repoPath, 'a.txt', 'mark_resolved')
+    expect(git('show', ':a.txt')).toBe('resolved\n')
+  })
+
   it.each(['UTF-16', 'UTF-32LE'])(
     'keeps an unresolved %s script out of the index until its conflict is fixed',
     async (encoding) => {

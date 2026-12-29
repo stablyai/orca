@@ -131,7 +131,7 @@ describe('teammate view tabs', () => {
 
   it('refuses the list of someone who declined the share', async () => {
     const r = await rig()
-    const bot = r.runtime.bots.list()[0]!
+    const bot = r.runtime.parts.bots.records.list()[0]!
     r.profile.saveBot({
       ...bot,
       shares: bot.shares?.map((share) =>
@@ -286,7 +286,7 @@ describe('teammate home first', () => {
     )
     let unstick = (): void => {}
     const stuck = new Promise<void>((resolve) => (unstick = resolve))
-    const assertEnabled = vi.spyOn(r.runtime.bots, 'assertEnabled')
+    const assertEnabled = vi.spyOn(r.runtime.parts.bots.records, 'assertEnabled')
     vi.spyOn(r.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockImplementationOnce(
       async () => {
         await stuck
@@ -681,7 +681,7 @@ describe('teammate window boundary', () => {
       expect(() => notifier.createTerminal(K, {})).toThrow(/window_relay_refused: createTerminal/)
       expect(() => notifier.renameTerminal('tab-a', 'x', K)).toThrow(/window_relay_refused/)
       // A fact the window mirrors is dropped, not thrown.
-      notifier.workspaceSleepChanged?.({ worktreeId: K, phase: 'started' })
+      notifier.workspaceSleepChanged({ worktreeId: K, phase: 'started' })
       const desktop = getRuntimeDesktopSurface()
       expect(() =>
         desktop.sendToWindow(1, 'terminal:requestTabMount', { worktreeId: K, tabId: 'tab-a' })
@@ -690,7 +690,7 @@ describe('teammate window boundary', () => {
 
       notifier.createTerminal(r.home, {})
       notifier.renameTerminal('owner-tab', 'x', r.home)
-      notifier.workspaceSleepChanged?.({ worktreeId: r.home, phase: 'started' })
+      notifier.workspaceSleepChanged({ worktreeId: r.home, phase: 'started' })
       desktop.sendToWindow(1, 'terminal:requestTabMount', {
         worktreeId: r.home,
         tabId: 'owner-tab'
