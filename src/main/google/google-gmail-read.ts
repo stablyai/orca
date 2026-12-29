@@ -116,6 +116,21 @@ async function gmailAttachmentData(
 }
 
 /** The message's text from its body parts, any of which Gmail may store behind an attachment id. */
+export async function gmailBodyHtml(
+  api: GoogleApi,
+  message: Message
+): Promise<string | undefined> {
+  const html: string[] = []
+  for (const part of bodyParts(message.payload).filter((entry) => entry.mimeType === 'text/html')) {
+    const { data, attachmentId } = part.body ?? {}
+    const stored = !data && attachmentId ? await gmailAttachmentData(api, message.id, attachmentId) : data
+    if (stored) {
+      html.push(Buffer.from(stored, 'base64url').toString('utf-8'))
+    }
+  }
+  return html.length > 0 ? html.join('\n') : undefined
+}
+
 export async function gmailBodyText(
   api: GoogleApi,
   message: Message,
