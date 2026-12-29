@@ -1,3 +1,4 @@
+import { disposeDesktopBrowserBridgeControl } from '../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { hostedBridge, queryHostedBridge } from '../backend-desktop/backend-hosted-browser-control'
 import { dispatchHostedBridgeCommand } from '../backend-desktop/backend-bridge-commands'
@@ -49,6 +50,6 @@ export async function prepareBackendBrowserBridge(settings: NativeSettingsProjec
       })
     })
     hosted.bind(manager)
-    return manager
+    return { reconcile: () => manager.reconcile(), dispose: disposeDesktopBrowserBridgeControl }
   }
 }

@@ -1,5 +1,4 @@
 import { onTeamCapabilitiesInvalidated } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import { disposeDesktopBrowserBridgeControl } from '../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
 import type { DesktopBrowserBridgeManager } from '../browser/desktop-browser-bridge/desktop-browser-bridge-manager'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
@@ -60,7 +59,7 @@ export function startBackendBrowserStartup(
   let extensionChange = Promise.resolve()
   let connectionGeneration = 0
   let disposed = false
-  let manager: DesktopBrowserBridgeManager | undefined
+  let manager: Pick<DesktopBrowserBridgeManager, 'reconcile' | 'dispose'> | undefined
   let starting = false
   let hasSettings = false
   async function syncBridge() {
@@ -239,9 +238,7 @@ export function startBackendBrowserStartup(
       }
       disposed = true
       offRules()
-      if (manager) {
-        disposeDesktopBrowserBridgeControl()
-      }
+      manager?.dispose()
       disposeSsh?.()
       connectionGeneration += 1
       confirmedAgentBrowserUseEnabled = null
