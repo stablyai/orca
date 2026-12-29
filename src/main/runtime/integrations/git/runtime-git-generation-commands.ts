@@ -2,13 +2,11 @@ import {
   textGenerationFailure,
   textGenerationFailureCodeFields
 } from '../../../../shared/text-generation/text-generation-failure-copy'
-import type { CommitMessageDraftContext } from '../../../../shared/source-control/ai/generation/commit-message-generation'
 import { getCommitMessageModelDiscoveryHostKey } from '../../../../shared/source-control/ai/generation/commit-message-host-key'
 import type { HostedReviewProvider } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { withLinkedIssueDraftContext } from '../../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { getStagedCommitContext } from '../../../git/source-control/mutations/staged-commit-context'
 import { sshHostNotServedMessage } from '../../../providers/ssh-host-not-served-error'
 import { loadPullRequestLinkedIssue } from '../../../source-control/pull-request-linked-issue'
 import { resolveHostedReviewBodyForGeneration } from '../../../source-control/pull-request-template'
@@ -29,10 +27,8 @@ import type {
 } from '../../../text-generation/source-control-text-generation-types'
 import type { GeneratePullRequestFieldsResult } from '../../../text-generation/commit-message-text-generation'
 import { getPullRequestDraftContext } from '../../../text-generation/pull-request-context/pull-request-context'
-import {
-  CANCELED_GENERATION_RESULT,
-  runCancelableLocalGeneration
-} from '../../../text-generation/execution/source-control-generation-lanes'
+import { CANCELED_GENERATION_RESULT } from '../../../text-generation/execution/source-control-generation-lanes'
+import { runStagedCommitMessageGeneration } from '../../../text-generation/execution/staged-commit-message-generation'
 import {
   localGitOptionsForTarget,
   runtimeGitRouteForTarget,
@@ -88,27 +84,14 @@ export class RuntimeGitGenerationCommands {
       return { success: false, error: sshHostNotServedMessage(route.connectionId) }
     }
 
-    return runCancelableLocalGeneration<GenerateCommitMessageResult>(
-      'commit-message',
+    return runStagedCommitMessageGeneration(
       target.worktree.path,
-      async (isCanceled) => {
-        let context: CommitMessageDraftContext | null
-        try {
-          context = await getStagedCommitContext(target.worktree.path, {
-            ...localGitOptionsForTarget(target),
-            admissionTier: 'interactive'
-          })
-        } catch (error) {
-          console.error('[runtime-git] Failed to read staged commit context:', error)
-          return {
-            success: false,
-            ...textGenerationFailure('stagedChangesReadFailed')
-          }
-        }
-        if (!context) {
-          return { success: false, ...textGenerationFailure('noStagedChanges') }
-        }
-        context = withLinkedIssueDraftContext(context, linkedIssueForTarget(this.host, target))
+      localGitOptionsForTarget(target),
+      async (context, isCanceled) => {
+        const draftContext = withLinkedIssueDraftContext(
+          context,
+          linkedIssueForTarget(this.host, target)
+        )
         const localEnv = await prepareLocalCommitMessageAgentEnv(
           resolvedSettings.params.agentId,
           this.host.getCommitMessageAgentEnvironment?.(),
@@ -125,7 +108,7 @@ export class RuntimeGitGenerationCommands {
           return CANCELED_GENERATION_RESULT
         }
         return generateCommitMessageFromContext(
-          context,
+          draftContext,
           resolvedSettings.params,
           localTextGenerationTargetForTarget(target, localEnv.env)
         )

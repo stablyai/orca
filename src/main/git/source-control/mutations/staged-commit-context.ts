@@ -11,6 +11,29 @@ import {
 } from '../../command-runner/process-capture/max-buffer-overflow'
 import { MAX_STAGED_COMMIT_CONTEXT_BYTES } from '../git-show-max-bytes'
 
+/** The staged delta's paths, modes and full object IDs, without reading patch bodies. */
+export async function getStagedCommitRevision(
+  worktreePath: string,
+  options: GitRuntimeOptions
+): Promise<string> {
+  const { stdout } = await gitExecFileAsync(
+    [
+      '-c',
+      'core.quotePath=true',
+      'diff',
+      '--cached',
+      '--raw',
+      '--no-abbrev',
+      '--no-renames',
+      '--no-relative',
+      '--ignore-submodules=dirty',
+      '--'
+    ],
+    { ...gitOptionsForWorktree(worktreePath, options), maxBuffer: MAX_STAGED_COMMIT_CONTEXT_BYTES }
+  )
+  return stdout
+}
+
 export async function getStagedCommitContext(
   worktreePath: string,
   options: GitRuntimeOptions = {}

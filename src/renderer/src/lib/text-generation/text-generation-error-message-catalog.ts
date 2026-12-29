@@ -187,6 +187,12 @@ export const TEXT_GENERATION_ERROR_COPY: Record<
       TEXT_GENERATION_FAILURE_COPY.stagedChangesReadFailed,
       values
     ),
+  stagedChangesChanged: (values) =>
+    translate(
+      'sourceControl.textGeneration.errors.stagedChangesChanged',
+      TEXT_GENERATION_FAILURE_COPY.stagedChangesChanged,
+      values
+    ),
   noStagedChanges: (values) =>
     translate(
       'sourceControl.textGeneration.errors.noStagedChanges',

@@ -34,8 +34,22 @@ import type { SourceControlAi } from '../ai/use-ai'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
+import type { WorktreeOperationRecord } from '../panel/worktree-operation-store'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { translate } from '@/i18n/i18n'
+
+function observedStagedRevision({ observedStatus }: WorktreeOperationRecord): string | null {
+  if (!observedStatus) {
+    return null
+  }
+  const staged = observedStatus.entries
+    .filter((entry) => entry.area === 'staged' && !entry.stagedInSubmodule)
+    .map(({ path, oldPath, status, indexOid, indexMode }) =>
+      JSON.stringify([path, oldPath, status, indexOid, indexMode])
+    )
+    .sort()
+  return JSON.stringify([observedStatus.branch, observedStatus.head, staged])
+}
 
 /** Persist generation records so results completed after unmount hydrate the textarea once on return. */
 export function useSourceControlCommitMessageGeneration({
@@ -124,6 +138,7 @@ export function useSourceControlCommitMessageGeneration({
         }
       }
 
+      const stagedAtStart = observedStagedRevision(operationStore.getState())
       operationStore.setState({ generateInFlight: true, generateError: null })
       const requestId = allocateCommitMessageGenerationRequestId()
       const connectionId = sourceControlConnectionId(scope, activeWorktreeId)
@@ -140,7 +155,7 @@ export function useSourceControlCommitMessageGeneration({
       await runWithFinally(
         async () => {
           try {
-            const result = await generateRuntimeCommitMessage(
+            const generated = await generateRuntimeCommitMessage(
               {
                 // Route generation through workspace ownership rather than focused runtime.
                 target: activeRepoTarget,
@@ -153,6 +168,15 @@ export function useSourceControlCommitMessageGeneration({
               overrides
             )
 
+            // The observed index can change in transit, including when the host predates validation.
+            const stagedNow = generated.success && observedStagedRevision(operationStore.getState())
+            const result =
+              generated.success &&
+              stagedAtStart !== null &&
+              stagedNow &&
+              stagedNow !== stagedAtStart
+                ? { success: false as const, error: textGenerationCopyText('stagedChangesChanged') }
+                : generated
             if (!result.success) {
               // Cancellation is an intentional action and must not surface as failure.
               if (result.canceled) {
