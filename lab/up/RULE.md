@@ -175,3 +175,7 @@ service and no leftover after each last quit. v1.4.327 on Windows: rounds 6401 o
 
 v1.4.327 on Linux x64 (52585439475): repeats after 4 of 20 upgrades and 4 of 20 reverse, control 1 of 5; no line missing, nothing else failed, nothing left
 over. So it blocks by the rule on repeats alone. v1.4.327 on the arm64 Mac: rounds 6501 to 6520, 5 of them with control, same rule.
+
+arm64 Mac, main with the fix (52576727949): not blocking. Upgrade 0 of 20 repeated, reverse 12 of 20, control 0 of 5; nothing missing, nothing left over.
+v1.4.327: Windows (52588811492) clean, 0 repeated in 20, 20 and 5. arm64 Mac (52596900407, 52600164590): upgrade 11 of 20 repeated (150 to 583 lines),
+reverse 14 of 20, control 0 of 5; nothing missing, every other step passed, nothing left over. It blocks by the rule on repeats alone.
