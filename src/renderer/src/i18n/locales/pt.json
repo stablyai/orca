@@ -29008,6 +29008,11 @@
     },
     "inputAriaLabel": "Entrada do terminal",
     "close": {
+      "workerTitle": "Parar este worker?",
+      "workerSplit": "Esta aba tem um worker · Feche os painéis um de cada vez",
+      "workerGroup": "Este painel tem um worker · Feche as abas uma de cada vez",
+      "workerBulk": "As abas fixadas e os terminais de workers permanecerão abertos.",
+      "workerOnly": "Os terminais de workers permanecem abertos",
       "queuedTitle": "Interromper o trabalho nestas abas?",
       "stopAll": "Parar as {{total}}",
       "chat": "Chat"

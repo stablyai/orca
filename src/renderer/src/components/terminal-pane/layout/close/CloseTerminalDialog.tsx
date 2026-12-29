@@ -152,8 +152,8 @@ function CloseTerminalDialogBody({
   const cancelRef = useReplacedDialogCancelRef(subjectKey)
   const queued = pendingTabs.length > 1
   const several = dontAskAgain && queued
-  const isAgent = copyKind !== 'command'
-  const title =
+  const isAgent = copyKind === 'agent' || copyKind === 'chat-agent'
+  const ordinaryTitle =
     copyKind === 'chat-agent'
       ? agentName
         ? t(
@@ -186,6 +186,8 @@ function CloseTerminalDialogBody({
             'components.terminal.pane.CloseTerminalDialog.stopRunningCommandTitle',
             'Stop the running command?'
           )
+  const title =
+    copyKind === 'worker' ? t('terminal.close.workerTitle', 'Stop this worker?') : ordinaryTitle
   const action = isAgent
     ? t('components.terminal.pane.CloseTerminalDialog.stop', 'Stop')
     : t('components.terminal.pane.CloseTerminalDialog.stopAndClose', 'Stop and close')
@@ -240,7 +242,7 @@ function CloseTerminalDialogBody({
           ))}
         </ul>
       ) : null}
-      <DialogFooter start={optOut}>
+      <DialogFooter start={copyKind === 'worker' ? null : optOut}>
         <DialogCancel
           ref={cancelRef}
           variant="ghost"
@@ -255,7 +257,7 @@ function CloseTerminalDialogBody({
           type="button"
           variant="destructive"
           size="sm"
-          onClick={() => onConfirm(dontAskAgain)}
+          onClick={() => onConfirm(copyKind !== 'worker' && dontAskAgain)}
         >
           {stableLabel(
             action,

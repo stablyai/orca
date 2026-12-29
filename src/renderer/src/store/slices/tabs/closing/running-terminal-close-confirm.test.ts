@@ -35,3 +35,21 @@ it('keeps a queued close through a duplicate close and preserves both decisions'
   store.getState().confirmRunningTerminalClose()
   expect(decisions).toEqual(['original', 'duplicate'])
 })
+
+it('keeps a queued worker waiting when ordinary tabs are stopped together', async () => {
+  vi.useFakeTimers()
+  const stopped: string[] = []
+  for (const id of ['shell', 'worker', 'build']) {
+    store.getState().requestRunningTerminalCloseConfirm({
+      terminalTabId: id,
+      copyKind: id === 'worker' ? 'worker' : 'command',
+      onConfirm: () => stopped.push(id)
+    })
+  }
+  store.getState().confirmAllRunningTerminalCloses()
+  expect(stopped).toEqual(['shell', 'build'])
+  expect(store.getState().runningTerminalCloseConfirm?.terminalTabId).toBe('worker')
+  await vi.advanceTimersByTimeAsync(350)
+  store.getState().confirmRunningTerminalClose()
+  expect(stopped).toEqual(['shell', 'build', 'worker'])
+})

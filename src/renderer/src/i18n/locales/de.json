@@ -28476,6 +28476,11 @@
     },
     "inputAriaLabel": "Terminal-Eingabe",
     "close": {
+      "workerTitle": "Diesen Worker stoppen?",
+      "workerSplit": "In diesem Tab läuft ein Worker · Schließe die Bereiche einzeln",
+      "workerGroup": "In diesem Bereich läuft ein Worker · Schließe die Tabs einzeln",
+      "workerBulk": "Angeheftete Tabs und Worker-Terminals bleiben geöffnet.",
+      "workerOnly": "Worker-Terminals bleiben geöffnet",
       "queuedTitle": "Arbeit in diesen Tabs stoppen?",
       "stopAll": "Alle {{total}} stoppen",
       "chat": "Chat"

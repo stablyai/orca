@@ -2,6 +2,11 @@ import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
 } from '@/store/terminals/retirement/terminal-notice-lifetime'
+import { workerCloseDecision } from '@/lib/agent-session/resume/history/cli-chat-resume-worker-guard'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import { useAppStore } from '@/store'
 import { closeWebRuntimeSessionTab } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
@@ -41,6 +46,7 @@ import {
 } from './terminal-close-target'
 
 type CloseTerminalTabOptions = {
+  confirmedPrompt?: 'process' | 'worker'
   force?: boolean
   rejectPinned?: boolean
   /** PTY whose lifecycle event initiated the host close. */
@@ -91,6 +97,48 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
     ? null
     : resolveTerminalCloseRoute(state, worktreeId, terminalTabId)
 
+  if (
+    options.reason === 'user' &&
+    !options.rejectPinned &&
+    !options.precomputedRetirementPlan &&
+    (!options.skipRunningProcessConfirm || options.confirmedPrompt !== undefined)
+  ) {
+    const worker = workerCloseDecision(
+      state,
+      terminalTabId,
+      undefined,
+      worktreeRoute?.runtimeEnvironmentId
+        ? toRuntimeExecutionHostId(worktreeRoute.runtimeEnvironmentId)
+        : undefined
+    )
+    if (worker === 'keep') {
+      toast.info(
+        translate(
+          'terminal.close.workerSplit',
+          'This tab has a worker · close its panes one at a time'
+        ),
+        { id: 'worker-split-close' }
+      )
+      options.onCancel?.()
+      return
+    }
+    if (options.confirmedPrompt === 'worker' && !worker) {
+      options.onCancel?.()
+      return
+    }
+    if (worker === 'ask' && options.confirmedPrompt !== 'worker') {
+      useRunningTerminalCloseConfirmStore.getState().requestRunningTerminalCloseConfirm({
+        terminalTabId,
+        worktreeId,
+        copyKind: 'worker',
+        onCancel: options.onCancel,
+        onConfirm: () =>
+          closeTerminalTab(tabId, { ...options, force: true, confirmedPrompt: 'worker' })
+      })
+      return
+    }
+  }
+
   const pinnedClose = checkPinnedClose(closing, () =>
     closeTerminalTab(tabId, { ...options, force: true })
   )
@@ -105,7 +153,12 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
       worktreeId,
       ...(options.consentedPtyId ? { consentedPtyId: options.consentedPtyId } : {}),
       // Re-enter after consent to revalidate pinned, route, and precomputed state against the latest store.
-      onClose: () => closeTerminalTab(tabId, { ...options, skipRunningProcessConfirm: true }),
+      onClose: () =>
+        closeTerminalTab(tabId, {
+          ...options,
+          skipRunningProcessConfirm: true,
+          confirmedPrompt: 'process'
+        }),
       ...(options.onCancel ? { onCancel: options.onCancel } : {})
     })
     return

@@ -1,3 +1,4 @@
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { useCallback } from 'react'
 import { hasUnsentBrowserNotes } from '@/store/slices/browser/annotations/browser-page-annotation'
 import { useAppStore } from '../../../store/index'
@@ -108,7 +109,11 @@ export function useTerminalBulkCloseActions(
   )
 
   const selectScopeTabIds = useCallback(
-    (scope: 'others' | 'right' | 'left', tabId: string): string[] => {
+    (
+      scope: 'others' | 'right' | 'left',
+      tabId: string,
+      include: (tab: Tab | string) => boolean
+    ): string[] => {
       if (!activeWorktreeId) {
         return []
       }
@@ -125,26 +130,37 @@ export function useTerminalBulkCloseActions(
         ids = order.slice(0, index)
       }
       const tabs = state.unifiedTabsByWorktree[activeWorktreeId] ?? []
-      const pinnedIds = new Set(tabs.flatMap((tab) => (tab.isPinned ? [tab.id, tab.entityId] : [])))
-      return ids.filter((id) => !pinnedIds.has(id))
+      const byId = new Map<string, Tab>()
+      for (const tab of tabs) {
+        byId.set(tab.id, tab)
+        byId.set(tab.entityId, tab)
+      }
+      return ids.filter((id) => {
+        const tab = byId.get(id)
+        return !tab?.isPinned && include(tab ?? id)
+      })
     },
     [activeWorktreeId]
   )
   const handleCloseOthers = useCallback(
     (tabId: string) => {
-      confirmBulkClose('others', () => selectScopeTabIds('others', tabId), closeTabBarTabs)
+      confirmBulkClose(
+        'others',
+        (keep) => selectScopeTabIds('others', tabId, keep),
+        closeTabBarTabs
+      )
     },
     [closeTabBarTabs, confirmBulkClose, selectScopeTabIds]
   )
   const handleCloseTabsToRight = useCallback(
     (tabId: string) => {
-      confirmBulkClose('right', () => selectScopeTabIds('right', tabId), closeTabBarTabs)
+      confirmBulkClose('right', (keep) => selectScopeTabIds('right', tabId, keep), closeTabBarTabs)
     },
     [closeTabBarTabs, confirmBulkClose, selectScopeTabIds]
   )
   const handleCloseTabsToLeft = useCallback(
     (tabId: string) => {
-      confirmBulkClose('left', () => selectScopeTabIds('left', tabId), closeTabBarTabs)
+      confirmBulkClose('left', (keep) => selectScopeTabIds('left', tabId, keep), closeTabBarTabs)
     },
     [closeTabBarTabs, confirmBulkClose, selectScopeTabIds]
   )

@@ -3,7 +3,7 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 
 /** What the confirmation says is still running. */
-export type CloseTerminalDialogCopyKind = 'command' | 'agent' | 'chat-agent'
+export type CloseTerminalDialogCopyKind = 'command' | 'agent' | 'chat-agent' | 'worker'
 
 /** A pending confirmation for closing a terminal tab whose shell still has a
  *  running child process. `onConfirm` performs the original close. */
@@ -28,7 +28,7 @@ export type RunningTerminalCloseConfirmState = {
   queuedRequests: readonly PendingCloseRequest[]
   requestRunningTerminalCloseConfirm: (request: RunningTerminalCloseConfirmRequest) => void
   confirmRunningTerminalClose: () => void
-  /** Opting out accepts visible and queued requests; no disabled confirmation may remain waiting. */
+  /** Opting out accepts only ordinary process and chat requests. */
   confirmAllRunningTerminalCloses: () => void
   dismissRunningTerminalClose: () => boolean
 }
@@ -80,14 +80,15 @@ export const useRunningTerminalCloseConfirmStore = create<RunningTerminalCloseCo
     requestRunningTerminalCloseConfirm: (request) => {
       const visible = get().runningTerminalCloseConfirm
       // Async process probes allow duplicate clicks before opening; share one prompt while resolving both closes.
-      if (visible?.terminalTabId === request.terminalTabId) {
+      const matches = (entry: PendingCloseRequest) =>
+        entry.terminalTabId === request.terminalTabId &&
+        (entry.copyKind === 'worker') === (request.copyKind === 'worker')
+      if (visible && matches(visible)) {
         set({ runningTerminalCloseConfirm: mergeRequests(visible, request) })
         return
       }
       const { queuedRequests } = get()
-      const queuedIndex = queuedRequests.findIndex(
-        (queued) => queued.terminalTabId === request.terminalTabId
-      )
+      const queuedIndex = queuedRequests.findIndex(matches)
       if (queuedIndex !== -1) {
         set({
           queuedRequests: queuedRequests.map((entry, index) =>
@@ -119,12 +120,20 @@ export const useRunningTerminalCloseConfirmStore = create<RunningTerminalCloseCo
       if (Date.now() < nextRequestActionAllowedAt) {
         return
       }
-      const pending = [get().runningTerminalCloseConfirm, ...get().queuedRequests]
-      set({ runningTerminalCloseConfirm: null, queuedRequests: [] })
-      nextRequestActionAllowedAt = 0
-      // No guard to arm: the queue is empty, so there is no next prompt to mis-click.
+      const { runningTerminalCloseConfirm, queuedRequests: queue } = get()
+      if (!runningTerminalCloseConfirm || runningTerminalCloseConfirm.copyKind === 'worker') {
+        return
+      }
+      const pending = [runningTerminalCloseConfirm, ...queue]
+      const [next = null, ...queuedRequests] = pending.filter(
+        (request) => request.copyKind === 'worker'
+      )
+      set({ runningTerminalCloseConfirm: next, queuedRequests })
+      guardNextAction(next !== null)
       for (const request of pending) {
-        request?.onConfirm()
+        if (request.copyKind !== 'worker') {
+          request.onConfirm()
+        }
       }
     },
 

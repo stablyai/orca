@@ -3,13 +3,23 @@ import type { AppState } from '@/store/types'
 import { hasUnsettledOrchestrationDispatch } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentSessionRefusalReference } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { toHostSessionPaneKey } from '../../../../../../shared/workspace-layout/terminal-surface-id'
+
+type WorkerCloseState = Pick<
+  AppState,
+  | 'runtimeAgentOrchestrationByPaneKey'
+  | 'remoteAgentOrchestrationByHost'
+  | 'agentStatusByPaneKey'
+  | 'terminalLayoutsByTabId'
+>
 
 type GuardedPane = { tabId: string; paneKey: string; executionHostId: string }
 
 function paneHasUnsettledWorkerDispatch(
-  state: AppState,
+  state: WorkerCloseState,
   { paneKey, executionHostId }: Pick<GuardedPane, 'paneKey' | 'executionHostId'>
 ): boolean {
   const isLocal = executionHostId === LOCAL_EXECUTION_HOST_ID
@@ -32,6 +42,39 @@ function paneHasUnsettledWorkerDispatch(
     return false
   }
   return hasUnsettledOrchestrationDispatch(rowOrchestration)
+}
+
+export function workerCloseDecision(
+  state: WorkerCloseState,
+  tabId: string,
+  paneLeafId?: string,
+  hostId?: string
+): 'ask' | 'keep' | null {
+  if (!tabId || tabId.includes(':')) {
+    return null
+  }
+  const layout = state.terminalLayoutsByTabId?.[tabId]
+  const leaves = new Set(
+    paneLeafId
+      ? [paneLeafId]
+      : [
+          ...collectLayoutLeafIdsInOrder(layout?.root),
+          ...Object.keys(layout?.ptyIdsByLeafId ?? {}),
+          ...(layout?.activeLeafId ? [layout.activeLeafId] : [])
+        ]
+  )
+  for (const leafId of leaves) {
+    if (!isTerminalLeafId(leafId)) {
+      continue
+    }
+    const executionHostId =
+      hostId ?? getPtyExecutionHost(layout?.ptyIdsByLeafId?.[leafId]) ?? LOCAL_EXECUTION_HOST_ID
+    const paneKey = makePaneKey(tabId, leafId)
+    if (paneHasUnsettledWorkerDispatch(state, { paneKey, executionHostId })) {
+      return leaves.size > 1 ? 'keep' : 'ask'
+    }
+  }
+  return null
 }
 
 /** Closing the tab stops every bound pane, so another pane's open worker task blocks a close. */
