@@ -2,6 +2,8 @@ import { initializeNewRootProjectGroupOrder } from './project-group-update-persi
 import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { selectProjectGroupRemovalTargets } from './project-group-removal-targets'
+import { projectMemberLinks } from '#shared/project/catalog/project-member-removal'
+import { groupedBy } from '#shared/collections/grouped-by'
 import {
   isProjectGroupJoinableFromCatalog,
   projectGroupMatchesOwnerHost,
@@ -28,6 +30,32 @@ import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { notifyProjectMoveFailed } from './project-move-failure-toast'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+
+function projectRemovalOrder(
+  projectIds: readonly string[],
+  members: ReadonlyMap<string, Repo[]>,
+  state: Pick<RepoSlice, 'projects' | 'projectHostSetups'>
+): string[] {
+  const links = projectMemberLinks(state.projects, state.projectHostSetups)
+  const owners = groupedBy(links, (link) => link.memberRepoId)
+  const remaining = new Set(projectIds)
+  const result: string[] = []
+  const visit = (id: string): void => {
+    // Visit once even on a cycle. The host still refuses any unresolved links.
+    if (!remaining.delete(id)) {
+      return
+    }
+    for (const { setup } of owners.get(id) ?? []) {
+      const onHost = (row: Repo) => getRepoExecutionHostId(row) === setup.hostId
+      if (members.get(id)?.some(onHost) && members.get(setup.repoId)?.some(onHost)) {
+        visit(setup.repoId)
+      }
+    }
+    result.push(id)
+  }
+  projectIds.forEach(visit)
+  return result
+}
 
 function notifyProjectGroupOnOtherHost(): void {
   toast.error(
@@ -195,7 +223,7 @@ export function createProjectGroupMutationActions(
           membersById.set(member.id, [...(membersById.get(member.id) ?? []), row])
         }
       }
-      for (const projectId of new Set(targets.projectIds)) {
+      for (const projectId of projectRemovalOrder(targets.projectIds, membersById, get())) {
         const members = membersById.get(projectId) ?? []
         // Why: an unstamped group already routes to the focused host, so only that host's member is removed.
         const focusedMember = ownerHostId

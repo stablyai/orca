@@ -8,6 +8,9 @@ import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-ch
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { Store } from '../../../persistence/loading-store/store'
+import { publishHeadlessRuntimeGraph } from '../../session-graph/headless-runtime-graph'
+import { resolveProjectPrimaryMembersForWorktree } from '../task-folder/project-worktree-companion-members'
 import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import {
@@ -72,6 +75,33 @@ it('refuses to remove a checkout or project named by a symlink path', async () =
     }
     await expect(runtime.removeProject(`path:${projectLink}`)).rejects.toThrow('repo_not_found')
     await expect(readFile(join(path, '.git'), 'utf8')).resolves.toContain('gitdir:')
+  } finally {
+    await removeTree(scratch)
+  }
+})
+
+it('keeps a checkout linked as a member while project removal stops terminals', async () => {
+  const { scratch, repo, path } = await initReplacementFixture()
+  try {
+    const store = new Store({ serializedState: '{}' })
+    const app = { ...repo, id: 'app', path, displayName: 'Dashboard' }
+    store.addRepo(repo)
+    store.addRepo(app)
+    const runtime = new OrcaRuntimeService(store)
+    publishHeadlessRuntimeGraph(runtime.parts.graph)
+
+    const removing = runtime.removeProject(repo)
+    store.updateProject('repo:app', {
+      members: [
+        { id: 'root', repoId: app.id, displayName: 'Dashboard', kind: 'git' },
+        { id: 'lib', repoId: repo.id, displayName: 'Library', kind: 'git' }
+      ]
+    })
+
+    await expect(removing).rejects.toThrow('Dashboard')
+    expect(resolveProjectPrimaryMembersForWorktree(store, app)?.companions).toMatchObject([
+      { repoId: 'owner', sourcePath: repo.path }
+    ])
   } finally {
     await removeTree(scratch)
   }

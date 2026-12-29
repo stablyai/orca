@@ -9,6 +9,7 @@ import {
 import { omitSparsePresetsForRepos } from '../slices/worktrees/create/sparse-presets'
 import { repoMatchesHostIdentity, worktreeBelongsToHost } from './repo-host-identity'
 import { removeRepoOnOwner } from './repo-owner-removal'
+import { findProjectUsingRepo } from '#shared/project/catalog/project-member-removal'
 import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { ipcOrRuntimeTargetForHostId } from '../../runtime/rpc/targets/runtime-client-target'
 import { evictCachedPairedHostOrcaHookTrust } from '../../runtime/repo-hooks/remote-orca-hook-trust'
@@ -101,12 +102,16 @@ export function createRemoveProjectBody(
           !vmServerDestroyed &&
           (removeLocallyOnly || !(await isRuntimeEnvironmentRegistered(target.environmentId)))
         if (target.kind === 'environment' && !vmServerDestroyed && !hostGone) {
-          await stopRuntimeProjectTerminalsBeforeRemoval(
-            target.environmentId,
-            projectId,
-            // Why re-read: the registration await can let a listing refresh add worktrees.
-            getKnownRepoWorktreeIds(get(), projectId, ownerHostId)
-          )
+          // A cached link may be stale. Leave the decision and terminal stop to repo.rm.
+          const { projects, projectHostSetups } = get()
+          if (!findProjectUsingRepo(ownerRepo, projects, projectHostSetups)) {
+            await stopRuntimeProjectTerminalsBeforeRemoval(
+              target.environmentId,
+              projectId,
+              // Why re-read: the registration await can let a listing refresh add worktrees.
+              getKnownRepoWorktreeIds(get(), projectId, ownerHostId)
+            )
+          }
         }
         try {
           // Why: destroying the VM took its server, and the catalog holding this row, with it.

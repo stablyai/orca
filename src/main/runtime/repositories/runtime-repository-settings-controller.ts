@@ -1,15 +1,22 @@
 import type { ProjectRemovalCaller } from '../../persistence/tracking-repos/project-removal-caller'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { isRepoHidden } from '../../../shared/project/catalog/hidden-projects'
+import { findProjectUsingRepo } from '#shared/project/catalog/project-member-removal'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoUpdate } from '../../../shared/rpc-contract/projects/repo-update'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  getRepoDialableSshTargetId,
+  getRepoExecutionHostId,
+  isRepoSshOnlyHost,
+  isRuntimeOwnedSshTargetId
+} from '#shared/execution-host/execution-host'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { teardownStops } from '../workspaces/removal/owned-session-teardown-policy'
 import { assertNoProjectWorktreeCreate } from '../../workspaces/creation/worktree-create-in-flight'
+import { resolveRepoOwnershipEvidence } from '../../workspaces/catalog/worktree-host-ownership'
 import { releaseWorktreeCreatePreparationsForRepo } from '../../workspaces/creation/preparation/worktree-create-preparation-project-removal'
 import { beginProjectRemoval } from './removed-project-ledger'
 
@@ -161,6 +168,20 @@ export class RuntimeRepositorySettingsController {
       }
       assertWslMoveRepoWritable(store, repo)
       assertNoProjectWorktreeCreate(repo)
+      // Whole SSH target and recipe VM removal retire the other projects on that host too.
+      const removingVm =
+        typeof target !== 'string' &&
+        !isRepoSshOnlyHost(repo) &&
+        isRuntimeOwnedSshTargetId(getRepoDialableSshTargetId(repo)) &&
+        resolveRepoOwnershipEvidence(repo).status === 'owned'
+      if (!confirmation && !removingVm) {
+        const owner = findProjectUsingRepo(repo, store.getProjects(), store.getProjectHostSetups())
+        if (owner) {
+          throw new Error(
+            `"${owner.displayName}" uses "${repo.displayName}". Unlink it in that project's Repositories & folders first, or choose Hide from Sidebar to keep it linked.`
+          )
+        }
+      }
     }
     assertRemovable()
     // Host owns all shells; clients may stop only loaded workspaces or none. Bound teardown inside repo.rm timeout.
