@@ -61,7 +61,6 @@ chat-worker-usage-limit-stall.ts USAGE_LIMIT_UNKNOWN_RESET_STALL_MS
 claude-sideload-policy.ts parseClaudeSideloadPolicyObject
 cohort-classifier.ts _resetSessionWarnFlagForTests
 cohort-classifier.ts _setStoreForTests
-computer-bridges.ts createComputerBridges
 connector-bot-lark-contract.ts larkPermissionsImportJson
 connector-bot-telegram-contract.ts TELEGRAM_BOT_USERNAME_PATTERN
 connector-share-contract.ts ConnectorShareDeviceRequest
@@ -159,8 +158,6 @@ runtime-rpc-test-harness.ts openFramedSession
 runtime-status-connection-generation.ts getRecordedRuntimeEnvironmentRuntimeId
 runtime-status-owner.ts retainRuntimeStatusesForView
 send-delivery-hold.ts sendDeliveryHoldWarning
-serve-app-act.ts serveAppAct
-serve-computer-verb.ts serveComputerVerb
 session-host-partitions.ts withRequiredWorkspaceSessionMaps
 session-scanner-antigravity-metadata.ts antigravityWorkspacePath
 session-workers-method.ts workerResultSummary
@@ -209,8 +206,6 @@ terminal-worker-restart-resume.ts RESTART_RESUME_REOPEN_WAIT_MS
 testing-host.ts MockHostError
 testing-panel.ts StoredValue
 testing-plugin-data.ts MockPluginData
-use-app-page-facts.ts useAppPageFacts
-use-app-page-storage.ts useAppPageStorage
 use-mcp-host-workspaces.ts useMcpHostWorkspacesLoading
 use-page-recovery.ts buildIsAtFault
 use-phone-bot-item-question-steps.ts useBotItemHeldAnswers

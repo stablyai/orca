@@ -20,6 +20,7 @@ type RefreshModel = Pick<
   | 'detailPayload'
   | 'tryBeginMutation'
   | 'setError'
+  | 'clearErrors'
   | 'claimPublication'
   | 'setDetailPayload'
   | 'setActionItem'
@@ -35,6 +36,7 @@ export async function refreshMobileTaskPRChecks(
     detailPayload,
     tryBeginMutation,
     setError,
+    clearErrors,
     claimPublication,
     setDetailPayload,
     setActionItem,
@@ -47,7 +49,7 @@ export async function refreshMobileTaskPRChecks(
   if (!finish) {
     return
   }
-  setError('')
+  clearErrors(item)
   const selected = claimPublication(item, detailPayload)
   const requestedHead = detailPayload?.provider === 'github' ? detailPayload.headSha : undefined
   let contract = await captureMobilePRCheckContract(
