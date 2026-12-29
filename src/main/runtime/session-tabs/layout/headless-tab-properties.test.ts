@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { setRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { quietRuntimeNotifier } from '../../client/events/runtime-notifier.test-fixture'
 
@@ -27,11 +28,12 @@ describe('a client view mode switch while a desktop window owns the layout', () 
   afterEach(() => setRuntimeDesktopSurface(null))
 
   it('reaches the window, which republishes it to every client', async () => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session-tab routing reads only these repo lookups.
-    const runtime = new OrcaRuntimeService({
-      getRepo: (id: string) => (id === REPO.id ? REPO : undefined),
-      getRepos: () => [REPO]
-    } as never)
+    const runtime = new OrcaRuntimeService(
+      partialRuntimeStore({
+        getRepo: (id: string) => (id === REPO.id ? REPO : undefined),
+        getRepos: () => [REPO]
+      })
+    )
     setRuntimeDesktopSurface({
       showNotification: () => false,
       hasWindow: () => true,
@@ -80,7 +82,10 @@ describe('a client view mode switch while a desktop window owns the layout', () 
     })
 
     await expect(
-      runtime.parts.tabEdits.setMobileSessionTabProps(`id:${WORKTREE}`, { tabId: SURFACE, viewMode: 'chat' })
+      runtime.parts.tabEdits.setMobileSessionTabProps(`id:${WORKTREE}`, {
+        tabId: SURFACE,
+        viewMode: 'chat'
+      })
     ).resolves.toEqual({ updated: true })
     expect(setTabViewMode).toHaveBeenCalledWith({
       worktreeId: WORKTREE,

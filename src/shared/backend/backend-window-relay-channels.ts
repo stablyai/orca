@@ -32,6 +32,7 @@ export const BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS = [
   'ui:resumeSleepingAgents',
   'ui:renameTerminal',
   'ui:setPaneTitle',
+  'ui:setTabViewMode',
   'ui:closeTerminal',
   'runtime:terminalFitOverrideChanged',
   'runtime:terminalDriverChanged',

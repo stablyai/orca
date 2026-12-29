@@ -172,7 +172,7 @@ export type RuntimeNotifier = {
     options?: { recordInteraction: false }
   ): void
   /** A phone's or paired desktop's Chat/terminal switch; false when the window could not be reached. */
-  setTabViewMode?(change: TabViewModeChange): boolean
+  setTabViewMode(change: TabViewModeChange): boolean
   /** False when the window could not be reached. */
   setPaneTitle(tabId: string, leafId: string, title: string | null, worktreeId: string): boolean
   focusTerminal(tabId: string, worktreeId: string, leafId?: string | null): boolean | void

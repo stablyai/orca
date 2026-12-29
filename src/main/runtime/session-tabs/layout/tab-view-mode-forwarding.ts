@@ -10,7 +10,7 @@ export function forwardTabViewModeToWindow(
   if (viewMode === undefined) {
     return
   }
-  if (!notifier?.setTabViewMode?.({ worktreeId, tabId, viewMode })) {
+  if (!notifier?.setTabViewMode({ worktreeId, tabId, viewMode })) {
     throw Object.assign(new Error('The desktop window that owns the layout is unreachable'), {
       code: 'capability_unsupported'
     })
@@ -38,7 +38,7 @@ function windowRefusalOf(
   if (args.viewMode === undefined) {
     return null
   }
-  if (!notifier?.setTabViewMode) {
+  if (!notifier) {
     return 'View mode edits are unavailable while a desktop window owns the layout'
   }
   return args.customTitle === undefined

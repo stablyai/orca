@@ -44,6 +44,7 @@ export function quietRuntimeNotifier(given: Partial<RuntimeNotifier> = {}): Runt
     revealTerminalSession: quiet,
     publishAgentLaunchTab: unreachable,
     rememberLaunchRecipe: quiet,
+    setTabViewMode: () => true,
     setPaneTitle: () => true,
     revealTerminalPane: async () => false,
     focusEditorTab: quiet,
