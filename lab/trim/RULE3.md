@@ -25,13 +25,13 @@ Against main, no row of that run was provably worse. Main itself had grown by 1 
 
 `main` = the base commit, `fix` = the base plus this change, `rel` = v1.4.324, reported only. All three built here in one way and packed like a release, without the bundled browser tool: the last run had that tool in `main` and `fix` but not in `rel`, which made starts look slower than v1.4.324 than they are.
 
-Quiet and busy jobs run three copies each of `main` and `fix` plus one `rel`; speed jobs one `fix`, one `rel` and two copies of `main`. Every copy has its own files, order is random every round.
+Busy jobs run three copies each of `main` and `fix` plus one `rel`. Quiet jobs run the same and three more copies of `main` for the control. Speed jobs run one `fix`, one `rel` and two copies of `main`. Every copy has its own files, order is random every round.
 
 ## Jobs per group (serve and SSH, x64 and arm64)
 
 | Kind  | Jobs                  | Rounds each | Rows                                                              |
 | ----- | --------------------- | ----------- | ----------------------------------------------------------------- |
-| speed | 24                    | 40          | typing, output, starts, memory after start and after work         |
+| speed | 20                    | 40          | typing, output, starts, memory after start and after work         |
 | quiet | 12                    | 10          | memory after 5 quiet minutes, and after work plus 5 quiet minutes |
 | busy  | 20, on serve arm64 36 | 8           | mean memory of minutes 4 to 15 of steady work                     |
 
@@ -71,7 +71,7 @@ These are 16 rows per group, 15 without busy daemon memory. RULE2 left busy serv
 
 Every single row that is worse at 95% is listed in the text of the change. RULE2 failed on one such row; a change without any effect would have failed that about four times out of five.
 
-**Control,** as in RULE2: two identical copies of `main` against each other (busy: one against the mean of the other two). The mean without its sign plus the one-sided 95% margin must be under the row's limit. Otherwise the row is not passed.
+**Control,** as in RULE2: identical copies of `main` against each other, by the same calculation as the row itself (quiet: the median of the three further copies against the median of the first three; busy: one copy against the mean of the other two; speed: one copy against the other). The mean without its sign plus the one-sided 95% margin must be under the row's limit. Otherwise the row is not passed.
 
 **Hidden states:** with 3 copies a server that stays far above the others can vanish in the median. So the share of quiet readings more than 50 MB above the build's median is counted for `main` and `fix`; `fix` fails if its share is higher with p < 0.01 (Fisher's exact test, per group).
 
@@ -87,17 +87,22 @@ With busy daemon memory left out. Whole runs simulated from the readings of run 
 
 | All rows and groups together         | Chance to pass |
 | ------------------------------------ | -------------- |
-| Limits                               | 99%            |
-| Controls                             | 95%            |
+| Limits                               | 97%            |
+| Controls                             | 97%            |
 | Corrected level for "provably worse" | 95%            |
-| Guard                                | 95%            |
+| Guard                                | 96%            |
 | **Corrected level and guard**        | **91%**        |
 | **The whole rule**                   | **86%**        |
 
 - So a harmless change still fails about one time in seven. Most of that is the price of the two "provably worse" checks, and more jobs do not lower it.
-- Quiet rows are drawn from all jobs of a group together, because the machines did not differ more than their rounds. With only 3 rounds per job that is hard to see; if some machines do have more servers that stay 100 MB higher, the chance is lower.
-- With busy daemon memory judged, 48 busy jobs of 10 rounds per group would pass only 39% of the time. That row would need another size.
+- **Readings that stay high for a whole job** were seen in the servers of another comparison (run 52392974913): one copy of main held 120 MB more in 17 of 20 rounds. The cause was that harness. It killed servers before Node had saved its compile cache, so they kept starting without it, and every such copy turned normal once the cache was there. This harness waits and keeps a copy of the cache; in runs 52314815950 and 52409034180 all 8,992 later starts had it. A later start without a saved cache now ends the job as failed.
+- **Another kind stays:** after work, 8 of 240 readings on serve were still about 100 MB higher 5 minutes later. They fit best with little clustering (correlation 0.05 to 0.1 within a job or a copy); a copy that stays high for a whole job does not fit them. `sticky3.py` repeats the row with that clustering and with the strongest the data allow (0.35 to 0.45). Row and control together pass in 99% or more with the best fit, and in 82 to 96% with the strongest. With one copy against one as the control, the strongest clustering left 40 to 54%, and more jobs did not help. That is why the control has three copies too.
+- With busy daemon memory judged, 48 busy jobs of 10 rounds per group would pass only 37% of the time. That row would need another size.
 - The first draft gave better figures for that row (94 to 98% per group). It drew every copy on its own; the simulation now keeps readings of one machine and round together, as they were measured.
+
+## Cost
+
+About 475 machine hours, 30 hours at 16 jobs at once: speed 130 (80 jobs), quiet 130 (48 jobs), busy 210 (96 jobs, 80 of these hours for the 36 on serve arm64).
 
 ## Discipline
 

@@ -48,7 +48,7 @@ def one(q,N,n,rnd):
             if three:
                 # further copies of fix: how fix deviates from its build in other rounds of that job, placed on this round's level
                 ff=[f]+([rnd.choice(rnd.choice(X)[3]) for _ in '12'] if q['set']=='quiet' and POOL else [rnd.choice(j[3]) for _ in '12'])
-                t.append(mid(ff)-mid(m)); c.append(m[0]-(m[1]+m[2])/2 if q['mid']=='mean' else m[1]-m[0])
+                t.append(mid(ff)-mid(m)); c.append(m[0]-(m[1]+m[2])/2 if q['mid']=='mean' else mid(m)-mid([rnd.choice(rnd.choice(X))[r2] if False else rnd.choice(rnd.choice(X)[rnd.randrange(3)]) for r2 in range(3)]))
             else: t.append(f-m[0]); c.append(m[1]-m[0])
         T.append(mid(t)+q['shift']); C.append(mid(c))
     return T,C

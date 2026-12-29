@@ -1,26 +1,37 @@
-$ DAEMON=0 sizing3.py 12 10 20 8 36 24 4000
-sizes {'quiet': (12, 10), 'busy': (20, 8), 'big': (36, 8), 'speed': 24, 'daemonbusy': 0} runs 4000
-  no failure by margin  : 99%
-  no failure by control : 95%
+$ DAEMON=0 sizing3.py 12 10 20 8 36 20 4000
+sizes {'quiet': (12, 10), 'busy': (20, 8), 'big': (36, 8), 'speed': 20, 'daemonbusy': 0} runs 4000
+  no failure by margin  : 97%
+  no failure by control : 97%
   no failure by level   : 95%
-  no failure by guard   : 95%
+  no failure by guard   : 96%
   no failure by gain    : 100%
   provably-worse and guard together: 91%
   WHOLE RUN PASSES: 86%
-  margin []
-  control [('serve-node-arm64 server busy', '2%'), ('ssh-node-arm64 server busy', '1%')]
+  margin [('serve-node-arm64 typing', '1%')]
+  control [('ssh-node-arm64 server busy', '1%'), ('serve-node-arm64 server busy', '1%')]
   level []
   guard []
-$ DAEMON=1 sizing3.py 12 10 48 10 48 24 1200
-sizes {'quiet': (12, 10), 'busy': (48, 10), 'big': (48, 10), 'speed': 24, 'daemonbusy': 1} runs 1200
-  no failure by margin  : 47%
-  no failure by control : 91%
+$ DAEMON=1 sizing3.py 12 10 48 10 48 20 1200
+sizes {'quiet': (12, 10), 'busy': (48, 10), 'big': (48, 10), 'speed': 20, 'daemonbusy': 1} runs 1200
+  no failure by margin  : 44%
+  no failure by control : 92%
   no failure by level   : 95%
   no failure by guard   : 94%
   no failure by gain    : 100%
   provably-worse and guard together: 90%
-  WHOLE RUN PASSES: 39%
-  margin [('serve-node-arm64 daemon busy', '26%'), ('ssh-node-x64 daemon busy', '23%'), ('serve-node-x64 daemon busy', '16%'), ('ssh-node-arm64 daemon busy', '2%')]
-  control [('ssh-node-x64 daemon busy', '3%'), ('ssh-node-arm64 daemon busy', '2%'), ('serve-node-x64 daemon busy', '1%'), ('serve-node-x64 server work+quiet', '1%')]
+  WHOLE RUN PASSES: 37%
+  margin [('serve-node-arm64 daemon busy', '29%'), ('ssh-node-x64 daemon busy', '24%'), ('serve-node-x64 daemon busy', '16%'), ('serve-node-arm64 typing', '2%'), ('ssh-node-arm64 daemon busy', '2%')]
+  control [('ssh-node-x64 daemon busy', '3%'), ('serve-node-arm64 daemon busy', '2%'), ('ssh-node-arm64 daemon busy', '1%'), ('serve-node-x64 server after work', '1%')]
   level []
-  guard []
+  guard [('all typing', '1%')]
+$ sticky3.py 12 10
+serve-node-x64 12x10 rate 0.042 independent          test 100% control 100% both 100%
+serve-node-x64 12x10 rate 0.042 by job, best fit     test 100% control 100% both 100%
+serve-node-x64 12x10 rate 0.042 by job, worst fit    test 91% control 87% both 82%
+serve-node-x64 12x10 rate 0.042 by copy, best fit    test 100% control 100% both 100%
+serve-node-x64 12x10 rate 0.042 by copy, worst fit   test 96% control 95% both 93%
+serve-node-arm64 12x10 rate 0.033 independent          test 100% control 100% both 100%
+serve-node-arm64 12x10 rate 0.033 by job, best fit     test 100% control 100% both 100%
+serve-node-arm64 12x10 rate 0.033 by job, worst fit    test 92% control 90% both 84%
+serve-node-arm64 12x10 rate 0.033 by copy, best fit    test 100% control 100% both 100%
+serve-node-arm64 12x10 rate 0.033 by copy, worst fit   test 98% control 97% both 96%
