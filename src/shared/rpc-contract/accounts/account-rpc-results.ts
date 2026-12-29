@@ -90,5 +90,8 @@ export type AccountRpcResults = {
   'accounts.selectData': ManagedDataAccountsState
   'accounts.zcodePlanClearApiKey': ZcodePlanCredentialsStatus
   'accounts.zcodePlanCredentialsStatus': ZcodePlanCredentialsStatus
+  'accounts.zcodePlanRemove': ZcodePlanCredentialsStatus
+  'accounts.zcodePlanSave': ZcodePlanCredentialsStatus
   'accounts.zcodePlanSaveApiKey': ZcodePlanCredentialsStatus
+  'accounts.zcodePlanSelect': ZcodePlanCredentialsStatus
 }
