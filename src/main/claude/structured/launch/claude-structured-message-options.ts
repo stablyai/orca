@@ -74,8 +74,22 @@ export async function applyClaudeMessageOptions(
   throwIfSignalAborted(signal)
   // Saved choices stay saved for a CLI that can apply them; this one runs on its own.
   const takesFlagSettings =
-    (options.effort !== undefined || options.fastMode !== undefined) &&
+    (options.effort !== undefined ||
+      options.ultracode !== undefined ||
+      options.fastMode !== undefined) &&
     (await claudeTakesFlagSettings(session))
+  throwIfSignalAborted(signal)
+  const ultracode = takesFlagSettings ? options.ultracode : undefined
+  // Before the level, whose write repeats it.
+  if (ultracode !== undefined && session.appliedInputOptions.get('ultracode') !== ultracode) {
+    await waitForPromiseWithSignal(
+      setClaudeStructuredOption(session, { key: 'ultracode', value: ultracode }, timeoutMs).catch(
+        (error: unknown) => keptCliRefusedFlagSettings(session, error)
+      ),
+      signal
+    )
+  }
+
   throwIfSignalAborted(signal)
   const effort = takesFlagSettings ? options.effort : undefined
   if (effort && session.appliedInputOptions.get('effort') !== effort) {

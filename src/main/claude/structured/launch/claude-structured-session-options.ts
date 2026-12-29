@@ -43,11 +43,23 @@ export function readClaudeSettingsEffort(settings: unknown): string | null | und
   return claudeSettingsEffortFacts(settings).observed
 }
 
+/** Call after `observeClaudeSettingsApplied`, whose Ultracode this confirms. */
+export function observeClaudeSettingsUltracode(session: ClaudeSession): void {
+  const held = session.options.get('ultracode')
+  if (held !== undefined && held === String(session.appliedOptions?.ultracode)) {
+    session.confirmedOptions.add('ultracode')
+  } else {
+    session.confirmedOptions.delete('ultracode')
+  }
+}
+
 export function observeClaudeSettingsEffort(
   session: ClaudeSession,
   settings: unknown
 ): string | null | undefined {
-  const effort = readClaudeSettingsEffort(settings)
+  const facts = claudeSettingsEffortFacts(settings)
+  // A chat that holds Ultracode apart holds a plain level.
+  const effort = session.options.has('ultracode') ? facts.raw : facts.observed
   if (effort === null) {
     delete session.reportedOptions.effort
   } else if (effort !== undefined) {
@@ -185,6 +197,7 @@ function observeClaudeSettingsReadback(
     const fastMode = readClaudeSettingsFastMode(settings)
     const perSessionOptIn = readClaudeSettingsFastModePerSessionOptIn(settings)
     observeClaudeSettingsApplied(session, settings)
+    observeClaudeSettingsUltracode(session)
     if (fastMode !== null) {
       session.reportedOptions.fastMode = fastMode
       if (decodedFastMode(session) !== undefined) {
@@ -224,6 +237,11 @@ export function claudeStructuredSessionOptionsFrom(
     session.options.get('effort') ??
     session.reportedOptions.effort ??
     claudeObservedEffort(session.appliedOptions?.effort, session.appliedOptions?.ultracode)
+  const heldUltracode = session.options.get('ultracode')
+  const ultracode =
+    heldUltracode === undefined
+      ? session.options.get('effort') === 'ultracode' || session.appliedOptions?.ultracode
+      : heldUltracode === 'true'
   const desiredFastMode = decodedFastMode(session)
   // Frames can report Fast before settings do; cooldown throttles routing but preserves the preference.
   const fastMode =
@@ -233,6 +251,7 @@ export function claudeStructuredSessionOptionsFrom(
   const confirmed = [
     ...(current.confirmed ? ['model'] : []),
     ...(effort && session.confirmedOptions.has('effort') ? ['effort'] : []),
+    ...(session.confirmedOptions.has('ultracode') ? ['ultracode'] : []),
     ...(fastMode !== undefined &&
     (session.confirmedOptions.has('fastMode') || !session.options.has('fastMode'))
       ? ['fastMode']
@@ -247,6 +266,7 @@ export function claudeStructuredSessionOptionsFrom(
       reportedPermissionMode: session.reportedOptions.reportedPermissionMode,
       fallbackModel: claudeShownFallbackModel(session),
       ...(effort ? { effort } : {}),
+      ...(ultracode !== undefined ? { ultracode } : {}),
       ...(fastMode !== undefined ? { fastMode } : {}),
       ...(session.fastModeState ? { fastModeState: session.fastModeState } : {}),
       ...(confirmed.length > 0 ? { confirmed } : {}),

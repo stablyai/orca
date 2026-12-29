@@ -8,11 +8,24 @@ import type { AgentSessionOptionsResult } from '../protocol/agent-session-option
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import { usesModelSpecificAcpEfforts } from './agent-model-catalog-ownership'
 import { unlistedModelLabel } from './model-id-label'
+import { ULTRACODE_EFFORT } from '../../../native-chat/input/session-options/native-chat-effort-levels'
 
 export function structuredModelEfforts(
   model: AgentSessionOptionsResult['models'][number]
 ): AgentSessionOptionChoice[] {
-  return [...model.efforts, ...(model.chatEfforts ?? [])]
+  const efforts = [...model.efforts, ...(model.chatEfforts ?? [])]
+  // Where it runs at any level it is a setting of its own; the host still lists it for older clients.
+  return model.ultracodeAtAnyLevel
+    ? efforts.filter(({ value }) => value !== ULTRACODE_EFFORT)
+    : efforts
+}
+
+const ULTRACODE_OPTION: CatalogOption = {
+  id: 'ultracode',
+  label: 'Ultracode',
+  category: 'mode',
+  kind: { type: 'boolean', defaultValue: false },
+  apply: {}
 }
 
 function effortOption(
@@ -99,6 +112,7 @@ export function discoveredModel(
     ...(model.supportsAutoMode !== undefined ? { supportsAutoMode: model.supportsAutoMode } : {}),
     options: [
       ...(effort ? [effort] : []),
+      ...(model.ultracodeAtAnyLevel ? [ULTRACODE_OPTION] : []),
       ...(serviceTier
         ? [serviceTier]
         : sessionSupportsFastMode && model.supportsFastMode === true

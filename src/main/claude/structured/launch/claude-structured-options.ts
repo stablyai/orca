@@ -7,6 +7,7 @@ import {
 import {
   observeClaudeSettingsApplied,
   observeClaudeSettingsEffort,
+  observeClaudeSettingsUltracode,
   readClaudeSettingsFastMode
 } from './claude-structured-session-options'
 import type { ClaudeSession } from '../claude-structured-session-state'
@@ -26,7 +27,21 @@ export function claudeEffortLevel(value: string) {
   return value === 'ultracode' ? 'xhigh' : EFFORT_LEVELS.find((level) => level === value)
 }
 
-const OPTION_ORDER = ['model', 'effort', 'fastMode'] as const
+/** What a level write says about Ultracode. Claude leaves it on when a level it already runs at arrives
+ *  alone, so a known setting goes along; an `ultracode` effort is how older clients turn it on. */
+function ultracodeBesideEffort(session: ClaudeSession, value: string): { ultracode?: boolean } {
+  const own = session.options.get('ultracode')
+  if (own !== undefined) {
+    return { ultracode: own === 'true' }
+  }
+  const on = value === 'ultracode'
+  const leaves =
+    session.options.get('effort') === 'ultracode' ||
+    session.appliedInputOptions.get('effort') === 'ultracode'
+  return on || leaves ? { ultracode: on } : {}
+}
+
+const OPTION_ORDER = ['model', 'effort', 'ultracode', 'fastMode'] as const
 
 /** A fallback approval mode is dropped only by reopening for a newly picked model (only an approved plan
  *  changes the live mode). Compares with what Orca itself launched, so the reopened child never matches again. */
@@ -66,11 +81,7 @@ export function restoredClaudeStructuredSessionOptions(
 /** Native writers can replace more than their named input; uncertain writes retire that proof. */
 export function beginClaudeInputWrite(session: ClaudeSession, key: string, value?: string): number {
   const affected =
-    key === 'model'
-      ? ['model', 'effort', 'fastMode']
-      : key === 'fastMode' && value === 'true'
-        ? ['model', 'effort', 'fastMode']
-        : [key]
+    key === 'model' ? OPTION_ORDER : key === 'fastMode' && value === 'true' ? OPTION_ORDER : [key]
   for (const input of affected) {
     session.appliedInputOptions.delete(input)
     session.confirmedOptions.delete(input)
@@ -139,15 +150,15 @@ export async function setClaudeStructuredOption(
       ? decodeStructuredAgentSessionOptionValue('fastMode', input.value)
       : null
   const effort = claudeEffortLevel(input.value)
-  const ultracode = input.value === 'ultracode'
-  const leavesUltracode =
-    session.options.get('effort') === 'ultracode' ||
-    session.appliedInputOptions.get('effort') === 'ultracode'
+  const ultracode =
+    input.key === 'ultracode'
+      ? decodeStructuredAgentSessionOptionValue('ultracode', input.value)
+      : null
   if (input.key === 'effort' && effort === undefined) {
     throw new ClaudeEffortValidationError()
   }
   if (
-    (input.key === 'effort' || input.key === 'fastMode') &&
+    (input.key === 'effort' || input.key === 'ultracode' || input.key === 'fastMode') &&
     !(await claudeTakesFlagSettings(session))
   ) {
     throw new AgentSessionOptionRejectedError(
@@ -160,12 +171,14 @@ export async function setClaudeStructuredOption(
       : input.key === 'effort' && effort !== undefined
         ? () =>
             session.connection.applyFlagSettings(
-              { effortLevel: effort, ...(ultracode || leavesUltracode ? { ultracode } : {}) },
+              { effortLevel: effort, ...ultracodeBesideEffort(session, input.value) },
               { timeoutMs }
             )
-        : input.key === 'fastMode' && typeof fastMode === 'boolean'
-          ? () => session.connection.applyFlagSettings({ fastMode }, { timeoutMs })
-          : null
+        : typeof ultracode === 'boolean'
+          ? () => session.connection.applyFlagSettings({ ultracode }, { timeoutMs })
+          : input.key === 'fastMode' && typeof fastMode === 'boolean'
+            ? () => session.connection.applyFlagSettings({ fastMode }, { timeoutMs })
+            : null
   if (!apply) {
     throw new AgentSessionOptionRejectedError(
       `claude stream-json has no session option named ${input.key}`
@@ -177,9 +190,9 @@ export async function setClaudeStructuredOption(
   const mutationSequence = beginClaudeInputWrite(session, input.key, input.value)
   // Read with the fence bump, so a write that lands after an earlier one's bookkeeping compares against it.
   const held = session.options.get(input.key)
-  if (input.key === 'effort' && ultracode) {
+  if (ultracode === true || (input.key === 'effort' && input.value === 'ultracode')) {
     // A lost acknowledgement can leave our enable running; retain intent until an exit acknowledges.
-    session.options.set('effort', input.value)
+    session.options.set(input.key, input.value)
   }
   try {
     await apply()
@@ -207,6 +220,7 @@ export async function setClaudeStructuredOption(
     session.confirmedOptions.delete(input.key)
     if (input.key === 'model') {
       session.confirmedOptions.delete('effort')
+      session.confirmedOptions.delete('ultracode')
       session.confirmedOptions.delete('fastMode')
     }
     void confirmClaudeOption(session, input, mutationSequence, timeoutMs).catch(() => {})
@@ -223,7 +237,9 @@ async function confirmClaudeOption(
   const token = { pending: false }
   session.settingsObservation = token
   const settings =
-    (input.key === 'effort' && input.value !== 'max') || input.key === 'fastMode'
+    (input.key === 'effort' && input.value !== 'max') ||
+    input.key === 'ultracode' ||
+    input.key === 'fastMode'
       ? await session.connection.getSettings({ timeoutMs }).catch(() => null)
       : null
   if (
@@ -237,6 +253,8 @@ async function confirmClaudeOption(
   observeClaudeSettingsApplied(session, settings)
   if (input.key === 'effort') {
     observeClaudeSettingsEffort(session, settings)
+  } else if (input.key === 'ultracode') {
+    observeClaudeSettingsUltracode(session)
   } else if (input.key === 'fastMode') {
     const adopted = readClaudeSettingsFastMode(settings)
     if (typeof adopted === 'boolean') {

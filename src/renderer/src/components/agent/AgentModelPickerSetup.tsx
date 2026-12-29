@@ -269,7 +269,7 @@ export function AgentModelPickerSetup({
   onDone: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const state = useAgentLaunchSetupState(entry, draft, disabled, false)
+  const state = useAgentLaunchSetupState(entry, draft, disabled, 'unless-known')
   const { currentModel, models } = state
   const unavailable = !state.hasModels && entry.catalog.unavailable !== undefined
   const modelIgnored =
@@ -288,7 +288,8 @@ export function AgentModelPickerSetup({
     (row) =>
       (row.id === 'fastMode' && row.kind.type === 'boolean') || speedButtonTiers(row) !== null
   )
-  const others = optionRows.filter((row) => row !== effort && row !== speed)
+  const ultracode = optionRows.find((row) => row.id === 'ultracode')
+  const others = optionRows.filter((row) => ![effort, ultracode, speed].includes(row))
   const set = (option: SessionOptionDescriptor, value: SessionOptionValue): void => {
     const edit = optionEdit(entry, option, value, currentModel)
     if (edit) {
@@ -313,6 +314,14 @@ export function AgentModelPickerSetup({
           descriptor={effort}
           modelDefault={model?.defaultEffort}
           onSet={(value) => set(effort, value)}
+        />
+      ) : null}
+      {ultracode?.kind.type === 'boolean' ? (
+        <SwitchRow
+          label={say('ultracode')}
+          checked={ultracode.kind.currentValue}
+          disabled={!ultracode.settable}
+          onChange={(on) => set(ultracode, on)}
         />
       ) : null}
       {speed ? <Speed descriptor={speed} onSet={(value) => set(speed, value)} /> : null}
