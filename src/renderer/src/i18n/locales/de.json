@@ -4659,6 +4659,7 @@
         "provisioningVm": "VM wird bereitgestellt…",
         "settingUpWorkspace": "Arbeitsbereich wird eingerichtet…",
         "preparingWorkspace": "Arbeitsbereich wird vorbereitet…",
+        "creatingNewWorkspace": "Neuer Arbeitsbereich wird erstellt",
         "creatingWorktree": "Worktree wird erstellt…",
         "fetchingBaseBranch": "Basis-Branch wird gefetcht…",
         "checkingVmEnvironment": "VM-Umgebung wird geprüft…",
@@ -4979,7 +4980,8 @@
           "branch": "war {{branch}}",
           "mr": "war MR !{{number}}",
           "pr": "war PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "Das Einrichtungsskript oder seine Ausführungseinstellung wurde an anderer Stelle geändert. Prüfe es und erstelle dann erneut."
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "Die abgelegten Dateien konnten nicht hochgeladen werden.",
@@ -25697,7 +25699,10 @@
         "updateHostToSwitchAgents": "Zum Wechseln ist eine neuere Version auf {{host}} erforderlich",
         "hostOff": "Auf {{host}} kann der Agent noch nicht gewechselt werden",
         "serverOff": "Auf diesem Server kann der Agent noch nicht gewechselt werden",
-        "hostUnreachable": "Keine Verbindung zu {{host}} – Agenten können gerade nicht gewechselt werden"
+        "hostUnreachable": "Keine Verbindung zu {{host}} – Agenten können gerade nicht gewechselt werden",
+        "clearUnconfirmed": "Orca konnte nicht bestätigen, dass der ausstehende Agentenwechsel gelöscht wurde. Prüfe den Chat.",
+        "clearFailed": "Der ausstehende Agentenwechsel wurde nicht gelöscht.",
+        "saveFailed": "Der Agentenwechsel konnte nicht gespeichert werden. Versuche es erneut."
       },
       "attachment": {
         "preview": "Vorschau des Anhangs anzeigen"
@@ -26287,6 +26292,7 @@
         "bareGitHubReferencesSearchPreview": "Vorschau"
       },
       "voice": {
+        "setupFailed": "Das Diktat konnte nicht eingerichtet werden.",
         "dictationLanguage": {
           "unsupported": "{{model}} unterstützt {{language}} nicht und erkennt die Sprache daher selbst.",
           "auto": "Automatisch erkennen",
@@ -26350,6 +26356,7 @@
             "parakeetV3": "Schnell. {{languages}} europäische Sprachen.",
             "parakeetV2": "Schnell. Nur Englisch, darin am genauesten.",
             "parakeetUnifiedEn": "Nur Englisch. Wörter erscheinen, während du sprichst.",
+            "qwen3Asr": "Erkennt automatisch {{languages}} Sprachen, darunter Kantonesisch und Hindi.",
             "whisperTiny": "Kleinster Download. Gut zum Ausprobieren.",
             "whisperTurbo": "Die meisten Sprachen, rund 100. Langsam ohne GPU.",
             "senseVoice": "Schnell. Für Chinesisch, Japanisch und Koreanisch.",
