@@ -7,10 +7,16 @@ import { appUpdateNotice } from '@/components/status-bar/attention/attention-upd
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { AppState } from '@/store/types'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { agentCliUpdateBusy } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import * as model from './sidebar-update-pill-model'
+
+const isLocalAgentCliBusy = (agentCliUpdates: AppState['agentCliUpdates']): boolean => {
+  const runs = agentCliUpdates.get('')?.runs
+  return runs ? Object.values(runs).some((run) => agentCliUpdateBusy({ run: run ?? null })) : false
+}
 
 const PILL =
   'mx-2 mb-1.5 flex min-h-8 items-center gap-1.5 rounded-lg px-2 py-1 text-xs transition-colors'
@@ -23,12 +29,6 @@ export function SidebarUpdatePill() {
   const dismissedUpdateVersion = useAppStoreKey('dismissedUpdateVersion')
   const updateUserInitiatedCycle = useAppStoreKey('updateUserInitiatedCycle')
   const updateSettingsRun = useAppStoreKey('updateSettingsRun')
-  const localCliBusy = useAppStoreKey('agentCliUpdates', (agentCliUpdates) => {
-    const runs = agentCliUpdates.get('')?.runs
-    return runs
-      ? Object.values(runs).some((run) => agentCliUpdateBusy({ run: run ?? null }))
-      : false
-  })
   const [open, setOpen] = useState(false)
   // The pill mounts with an update already waiting; opening a frame later lets it grow in.
   const [entered, setEntered] = useState(false)
@@ -40,6 +40,14 @@ export function SidebarUpdatePill() {
   const v = model.deriveSidebarUpdatePillView(
     { updateStatus, dismissedUpdateVersion, updateUserInitiatedCycle, updateSettingsRun },
     { t }
+  )
+  const localCliBusy = useAppStoreKeyWhen(
+    v?.appKind === 'fail' &&
+      updateStatus.state === 'error' &&
+      updateStatus.retryAction === 'install',
+    'agentCliUpdates',
+    isLocalAgentCliBusy,
+    false
   )
   // The pill outlives its update, so an open popover must not return with the next one.
   if (!v && open) {

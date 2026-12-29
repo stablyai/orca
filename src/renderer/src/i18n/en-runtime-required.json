@@ -4296,9 +4296,6 @@
       }
     }
   },
-  "sidebarPill": {
-    "restart": "Restart"
-  },
   "startPage": {
     "hostUpdate": {
       "disconnects_one": "Orca restarts there, which may disconnect {{count}} open terminal for a moment.",

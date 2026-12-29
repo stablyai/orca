@@ -36885,8 +36885,7 @@
     "orcaFail": "Orca failed",
     "prep": "Preparing…",
     "ready": "Orca ready",
-    "readyTitle": "Orca v{{v}} ready",
-    "restart": "Restart"
+    "readyTitle": "Orca v{{v}} ready"
   },
   "agentOptions": {
     "modelDescription": {

@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
 import type { RetainedUpdateTarget } from '../../../store/slices/ui/retained-update-target'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
+import { useAppStore } from '@/store/index'
 import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
-import { agentCliUpdateBusy } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
+import { agentCliUpdateBusy } from '#shared/agent-launch/installation/agent-cli-update-runs'
 import { Card } from '../../ui/card'
 import { NoticeCloseButton } from '../../ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -24,17 +25,22 @@ const isLocalAgentCliBusy = (agentCliUpdates: AppState['agentCliUpdates']): bool
 export function UpdateCard(): React.JSX.Element | null {
   const t = useTranslate()
   const status = useAppStoreKey('updateStatus')
-  const localCliBusy = useAppStoreKeyWhen(
-    status.state === 'downloaded' && !status.installing && !status.teamRestart,
-    'agentCliUpdates',
-    isLocalAgentCliBusy,
-    false
-  )
   const changelog: ChangelogData | null = useAppStoreKey('updateChangelog')
   const updateUserInitiatedCycle = useAppStoreKey('updateUserInitiatedCycle')
   const dismissedVersion = useAppStoreKey('dismissedUpdateVersion')
   const dismissUpdate = appStoreActions.dismissUpdate
   const collapsed = useAppStoreKey('updateCardCollapsed')
+  const readyCardVisible =
+    status.state === 'downloaded' &&
+    !status.installing &&
+    !status.teamRestart &&
+    (Boolean(status.requiredByTeam) || !collapsed)
+  const localCliBusy = useAppStoreKeyWhen(
+    readyCardVisible,
+    'agentCliUpdates',
+    isLocalAgentCliBusy,
+    false
+  )
   const setCollapsed = appStoreActions.setUpdateCardCollapsed
   const reassuranceSeen = useAppStoreKey('updateReassuranceSeen')
   const markReassuranceSeen = appStoreActions.markUpdateReassuranceSeen
@@ -125,11 +131,11 @@ export function UpdateCard(): React.JSX.Element | null {
       !status.installing &&
       !status.automaticDownload &&
       !status.requiredByTeam &&
-      !localCliBusy
+      !isLocalAgentCliBusy(useAppStore.getState().agentCliUpdates)
     ) {
       requestInstall(installTarget)
     }
-  }, [status, installTarget, localCliBusy, requestInstall])
+  }, [status, installTarget, requestInstall])
 
   const prefersReducedMotion = usePrefersReducedMotion()
   const clearAnimationTimers = useCallback(() => {
@@ -198,7 +204,7 @@ export function UpdateCard(): React.JSX.Element | null {
   }
   const handleInstallRetry = (): void => requestInstall(installTarget)
   const handleReadyRestart = (): void => {
-    if (localCliBusy) {
+    if (localCliBusy || isLocalAgentCliBusy(useAppStore.getState().agentCliUpdates)) {
       return
     }
     requestInstall(installTarget)
