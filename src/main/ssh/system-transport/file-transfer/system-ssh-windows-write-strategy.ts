@@ -229,10 +229,12 @@ function isPwshUnavailableError(error: unknown): boolean {
   if (!(error instanceof SystemSshCommandExitError)) {
     return false
   }
-  // A complete missing-pwsh diagnostic establishes absence; paths and mixed errors do not.
+  // cmd.exe (9009) and POSIX DefaultShells such as Git Bash (127) report missing pwsh.exe via exit code;
+  // PowerShell 5.1 exits 1, so require a complete missing-pwsh diagnostic to distinguish it from write errors.
   const stderr = error.stderr.trim()
   return (
     error.exitCode === 9009 ||
+    error.exitCode === 127 ||
     /^'pwsh\.exe' is not recognized as an internal or external command(?:,\r?\noperable program or batch file\.)?$/i.test(
       stderr
     ) ||
