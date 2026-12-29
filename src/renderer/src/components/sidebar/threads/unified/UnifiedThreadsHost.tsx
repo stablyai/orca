@@ -6,9 +6,12 @@ import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import { directCopyIdentity } from '#shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
-import { useAppStore } from '@/store'
+import { selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
+import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
+import { selectSidebarProjectsShown } from '../../worktree-list/navigation/sidebar-keyboard-cycle-state'
+import { CLOSE_WORKSPACE_BOARD_EVENT } from '../../workspace-board/surface/useWorkspaceBoardPanel'
 import { shallow, useShallow } from '@/store/shallow'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { SavedThread, SidebarThread } from '../thread-record'
 import { useThreadsEngine } from '../use-threads-engine'
 import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
@@ -67,15 +70,28 @@ function groupByCard(
   return rows
 }
 
+function closeWorkspaceBoard() {
+  window.dispatchEvent(new CustomEvent(CLOSE_WORKSPACE_BOARD_EVENT))
+}
+
 /** Records threads and publishes them to the cards and the thread list. Draws nothing. */
-export default function UnifiedThreadsHost({
-  onOpen,
-  visible
-}: {
-  onOpen: () => void
-  visible: boolean
-}): null {
+export default function UnifiedThreadsHost(): null {
   const profile = useAppStoreKey('activeOrcaProfileId')
+  const visible = useAppStoreFields(
+    [
+      'activeView',
+      'sidebarOpen',
+      'sidebarBody',
+      'settings',
+      'appRailIntroStage',
+      'orcaProfileAuthStatus',
+      'collapsedGroups'
+    ],
+    (state) =>
+      selectWorkspaceListShown(state) &&
+      !selectSidebarShowingAgents(state) &&
+      selectSidebarProjectsShown(state)
+  )
   const { threadListOnly, listsTerminals, listsEarlier } = useAppStoreKey(
     'settings',
     useShallow((settings) => {
@@ -102,7 +118,7 @@ export default function UnifiedThreadsHost({
     deleteThread,
     cancelReopen
   } = useThreadsEngine({
-    onOpen,
+    onOpen: closeWorkspaceBoard,
     visible,
     threadListOnly,
     listsTerminals,
@@ -224,7 +240,22 @@ export default function UnifiedThreadsHost({
     [terminals, threadListOnly, relayedCopies]
   )
 
-  const actions = useThreadCommands({ profile, history, isRunning, open, deleteThread })
+  const actions = useThreadCommands({
+    profile,
+    history,
+    isRunning,
+    present,
+    waiting,
+    open,
+    deleteThread,
+    workerParent(pane, dispatch, workspace) {
+      const { thread, context } = observeWorker(pane)
+      if (context?.dispatchId !== dispatch || (thread && thread.worktree.id !== workspace)) {
+        return undefined
+      }
+      return attention.coordinator(pane)
+    }
+  })
   useUnarchiveReopened(history, ready && tabsRestored, actions.restore)
   useAcknowledgeWake(profile, threadListOnly, history)
 
@@ -232,12 +263,9 @@ export default function UnifiedThreadsHost({
   useLayoutEffect(
     () => () => {
       cancelReopen()
-      // Settings only takes the sidebar away; without the rows, cards would change height on return.
-      if (useAppStore.getState().activeOrcaProfileId !== profile) {
-        useUnifiedThreads.setState(NO_UNIFIED_THREADS)
-      }
+      useUnifiedThreads.setState(NO_UNIFIED_THREADS, true)
     },
-    [profile, cancelReopen]
+    [profile, ready, cancelReopen]
   )
   useLayoutEffect(() => {
     if (ready) {

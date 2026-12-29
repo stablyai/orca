@@ -2,10 +2,11 @@ import type { AgentTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn
 import {
   isQuietThreadFinish,
   workerPromptMatch,
+  type ThreadNotification,
   type ThreadNotificationIdentity
 } from '#shared/notifications/thread-snooze'
-import type { SavedThread } from '../thread-record'
-import { useUnifiedThreads } from '../unified/unified-threads-store'
+import type { SavedThread, WorkerRequests } from '../thread-record'
+import { useUnifiedThreads, type UnifiedThreads } from '../unified/unified-threads-store'
 
 type FinishIdentity = Pick<SavedThread, 'workspace'> & {
   requests?: readonly string[]
@@ -29,7 +30,61 @@ export function notificationIdentity(record: SavedThread): ThreadNotificationIde
   }
 }
 
-/** Delivery can beat both the wake timer and the sidebar's next status update. */
+function suppress(
+  { actions, snoozedPanes }: UnifiedThreads,
+  pane: string,
+  record: SavedThread,
+  quiet: boolean,
+  now: number,
+  learned?: readonly WorkerRequests[]
+): boolean {
+  if (quiet && !snoozedPanes.has(pane)) {
+    return false
+  }
+  return actions?.suppressNotification?.(pane, record, quiet, now, learned) ?? quiet
+}
+
+// Consecutive worker alerts can arrive before the first learned prompt is published.
+const learnedWorkers = new WeakMap<SavedThread, readonly WorkerRequests[]>()
+
+function workerFinish(
+  state: UnifiedThreads,
+  pane: string,
+  identity: FinishIdentity,
+  news: ThreadNotification,
+  now: number
+): boolean | undefined {
+  if (
+    !news.dispatch ||
+    !news.requests?.length ||
+    (news.state !== 'waiting' && news.state !== 'blocked')
+  ) {
+    return undefined
+  }
+  const parent = state.actions?.workerParent?.(pane, news.dispatch, identity.workspace)
+  if (!parent || parent === pane) {
+    return undefined
+  }
+  const lead = state.records.get(parent)
+  if (!lead || (lead.snoozedUntil ?? 0) <= now || (identity.host && identity.host !== lead.host)) {
+    return undefined
+  }
+  const workers = learnedWorkers.get(lead) ?? lead.snoozedWorkers
+  const pending = workers?.find(
+    (worker) => worker.pane === pane && worker.dispatch === news.dispatch
+  )
+  if (workers && pending && !pending.prompts && (!news.outcome || news.outcome === 'success')) {
+    const learned = workers.map((worker) =>
+      worker === pending ? { ...worker, prompts: news.requests } : worker
+    )
+    learnedWorkers.set(lead, learned)
+    return suppress(state, parent, lead, true, now, learned)
+  }
+  const match = workerPromptMatch(workers, pane, news)
+  return suppress(state, parent, lead, match === 'same', now)
+}
+
+/** A notification can be the only observation of a question that was answered immediately. */
 export function isSnoozedFinish(
   paneKey: string | undefined,
   agentState: string | undefined,
@@ -39,43 +94,29 @@ export function isSnoozedFinish(
   if (paneKey === undefined) {
     return false
   }
-  const { snoozedPanes, records } = useUnifiedThreads.getState()
-  if (identity.dispatch && identity.requests?.length) {
-    for (const parent of snoozedPanes) {
-      const lead = records.get(parent)
-      if (
-        lead &&
-        (lead.snoozedUntil ?? 0) > Date.now() &&
-        (!identity.host || identity.host === lead.host) &&
-        workerPromptMatch(lead.snoozedWorkers, paneKey, {
-          state: agentState,
-          outcome,
-          dispatch: identity.dispatch,
-          requests: identity.requests
-        }) === 'same'
-      ) {
-        return true
-      }
-    }
+  const state = useUnifiedThreads.getState()
+  const now = Date.now()
+  const news = { ...identity, state: agentState, outcome, provider: identity.provider ?? undefined }
+  const worker = workerFinish(state, paneKey, identity, news, now)
+  if (worker !== undefined) {
+    return worker
   }
-  const record = snoozedPanes.has(paneKey) && records.get(paneKey)
-  if (!record || (record.snoozedUntil ?? 0) <= Date.now()) {
+  const record = state.records.get(paneKey)
+  if (
+    !record ||
+    (record.snoozedUntil ?? 0) <= now ||
+    record.workspace !== identity.workspace ||
+    (identity.host && identity.host !== record.host) ||
+    (identity.agent && identity.agent !== record.agent) ||
+    (identity.provider && record.provider && identity.provider !== record.provider)
+  ) {
     return false
   }
-  return (
-    record.workspace === identity.workspace &&
-    (!identity.host || identity.host === record.host) &&
-    isQuietThreadFinish(notificationIdentity(record), {
-      state: agentState,
-      outcome,
-      agent: identity.agent,
-      provider: identity.provider ?? undefined,
-      sentAt: identity.sentAt,
-      promptId: identity.promptId,
-      promptAt: identity.promptAt,
-      promptInteractionId: identity.promptInteractionId,
-      requests: identity.requests,
-      faultAt: identity.faultAt
-    })
+  return suppress(
+    state,
+    paneKey,
+    record,
+    isQuietThreadFinish(notificationIdentity(record), news),
+    now
   )
 }

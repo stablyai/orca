@@ -25,7 +25,13 @@ import type { DirectHosts, SavedThread } from '../thread-record'
 import { notificationIdentity } from './is-snoozed-finish'
 import { holdWake, pendingWakes, type PendingWake } from './pending-thread-wakes'
 
-type Write = { sent: Promise<void>; stopRetry?: () => void }
+type Write = {
+  revision: number
+  cleared: boolean
+  lifetime?: AbortSignal
+  sent: Promise<void>
+  stopRetry?: () => void
+}
 const pending = new Map<string, Write>()
 const retryable = new Set([
   RUNTIME_IDLE_STOPPED_ERROR_CODE,
@@ -99,13 +105,26 @@ function queue(
   if (change.environment !== undefined && change.environment !== id) {
     return
   }
+  const prior = pending.get(key)
+  // A late save must not replace a queued wake before the host can enforce its revision.
+  if (
+    prior &&
+    prior.lifetime === lifetime &&
+    (prior.revision > revision || (prior.revision === revision && prior.cleared && record))
+  ) {
+    return
+  }
   const release =
     !record && profile && id && version !== undefined && until > Date.now()
       ? holdWake(profile, { host, pane, until, revision, pairing: version, environment: id })
       : undefined
-  const prior = pending.get(key)
   prior?.stopRetry?.()
-  const write: Write = { sent: prior?.sent ?? Promise.resolve() }
+  const write: Write = {
+    revision,
+    cleared: !record,
+    lifetime,
+    sent: prior?.sent ?? Promise.resolve()
+  }
   pending.set(key, write)
   const currentProfile = () => useAppStore.getState().activeOrcaProfileId === profile
   const current = () => pending.get(key) === write && !lifetime?.aborted && currentProfile()

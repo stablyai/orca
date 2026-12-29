@@ -27,6 +27,7 @@ import {
   isClientOwnedAgentStatus,
   isMirroredAgentStatusOwnedBy,
   clientAgentStatusFencesHost,
+  hostCompletionPredatesClient,
   hostAgentStatusPiercesClientAuthority,
   isMirroredAgentPaneKeyForTabs,
   agentPaneKeysForTabs,
@@ -141,6 +142,7 @@ export function buildMirroredAgentStatusPatch(
             worktreeId: entry.worktreeId ?? existing.worktreeId,
             tabId: entry.tabId,
             ...(clientOwnsEntry &&
+              !hostCompletionPredatesClient(existing, entry) &&
               !entry.restoredUnconfirmed &&
               entry.agentType === existing.agentType &&
               (!existing.providerSession ||

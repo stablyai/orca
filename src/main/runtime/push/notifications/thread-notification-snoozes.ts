@@ -19,15 +19,12 @@ function validDigest(value: unknown): boolean {
 }
 
 /** A damaged preference must never drop an alert or terminate the notification subscription. */
-function currentRow(
-  row: ThreadNotificationSnooze | undefined,
-  now: number
-): row is ThreadNotificationSnooze {
+function validRow(row: ThreadNotificationSnooze | undefined): row is ThreadNotificationSnooze {
   return (
     !!row &&
     typeof row === 'object' &&
     Number.isFinite(row.until) &&
-    row.until > now &&
+    (row.retainUntil === undefined || Number.isFinite(row.retainUntil)) &&
     Number.isSafeInteger(row.revision) &&
     row.revision > 0 &&
     ('cleared' in row
@@ -42,6 +39,29 @@ function currentRow(
   )
 }
 
+// A final write with a relative duration can still be in transit at expiry.
+const REPLAY_GRACE_MS = 5 * 60_000
+
+function revisionDeadline(row: ThreadNotificationSnooze): number {
+  return Math.max(row.until, row.retainUntil ?? 0)
+}
+
+function retainedRows(rows: ReturnType<typeof read>, now: number) {
+  const kept = new Map<string, ThreadNotificationSnooze>()
+  for (const [pane, row] of Object.entries(rows ?? {})) {
+    if (!validRow(row)) {
+      continue
+    }
+    const until = revisionDeadline(row)
+    if (row.until > now) {
+      kept.set(pane, row)
+    } else if (until + REPLAY_GRACE_MS > now) {
+      kept.set(pane, { revision: row.revision, until, cleared: true })
+    }
+  }
+  return kept
+}
+
 export function setThreadNotificationSnooze(
   store: Store,
   { paneKey, revision, snooze, clearForMs = 0 }: SetThreadSnoozeRequest
@@ -49,31 +69,27 @@ export function setThreadNotificationSnooze(
   if (!store.updateUI) {
     return false
   }
-  const current = read(store)
   const now = Date.now()
-  const existing = current?.[paneKey]
-  const prior = currentRow(existing, now) ? existing : undefined
-  if (
-    (!snooze && !prior && !clearForMs) ||
-    (prior && (prior.revision > revision || ('cleared' in prior && prior.revision >= revision)))
-  ) {
+  const next = retainedRows(read(store), now)
+  const prior = next.get(paneKey)
+  if (prior && (prior.revision > revision || (prior.revision === revision && 'cleared' in prior))) {
     return false
   }
-  const next = Object.fromEntries(
-    Object.entries(current ?? {}).filter(([, item]) => currentRow(item, now))
-  )
+  const retainUntil = prior ? revisionDeadline(prior) : 0
   if (snooze) {
     const { remainingMs, ...identity } = snooze
-    next[paneKey] = { ...identity, revision, until: now + remainingMs }
+    // The same revision can learn prompt IDs, but cannot extend the mute.
+    const until = prior?.revision === revision ? prior.until : now + remainingMs
+    next.set(paneKey, { ...identity, revision, until, ...(retainUntil > until && { retainUntil }) })
   } else {
     // Wake can arrive first if the initial write timed out on a different connection.
-    next[paneKey] = {
+    next.set(paneKey, {
       cleared: true,
-      until: Math.max(prior?.until ?? 0, now + clearForMs),
+      until: Math.max(retainUntil, now + clearForMs),
       revision
-    }
+    })
   }
-  store.updateUI({ threadNotificationSnoozes: next })
+  store.updateUI({ threadNotificationSnoozes: Object.fromEntries(next) })
   return true
 }
 
@@ -87,7 +103,7 @@ export function isPhoneFinishSnoozed(
   const now = Date.now()
   if (rows && news.dispatch && news.requests?.length) {
     for (const [key, lead] of Object.entries(rows)) {
-      if (!currentRow(lead, now) || 'cleared' in lead) {
+      if (!validRow(lead) || lead.until <= now || 'cleared' in lead) {
         continue
       }
       const match = workerPromptMatch(lead.workerPrompts, paneKey, news)
@@ -100,7 +116,7 @@ export function isPhoneFinishSnoozed(
     }
   }
   const snooze = rows?.[paneKey]
-  if (!currentRow(snooze, now) || 'cleared' in snooze) {
+  if (!validRow(snooze) || snooze.until <= now || 'cleared' in snooze) {
     return false
   }
   if (isQuietThreadFinish(snooze, news)) {

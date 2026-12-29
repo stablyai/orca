@@ -16,7 +16,11 @@ import { normalizeTurnCompletedAtField } from '../../../../../shared/agent-statu
 import { isSeenHostReplay } from '@/hooks/ipc-events/agent-status/agent-status-routing'
 import { isClientAuthoritativeAgentStatusPane } from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
 import { observeAgentHookCompletionForNotification } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
-import { remapHostAgentStatus } from '../agent-status/agent-status-primitives'
+import {
+  clientAgentStatusFencesHost,
+  hostCompletionPredatesClient,
+  remapHostAgentStatus
+} from '../agent-status/agent-status-primitives'
 import { agentStatusEntryEqual } from './state-equality-core'
 import {
   HOST_WORKING_CLIENT_BOUNDARY_LIMIT,
@@ -83,25 +87,32 @@ export function applyWebSessionTabsStorePatch(
             continue
           }
           const remapped = remapHostAgentStatus(surface, snapshot.worktree)
-          const accepted = remapped ? nextAgentStatuses.get(remapped.paneKey) : undefined
-          const turnCompletedAt = remapped
-            ? normalizeTurnCompletedAtField(surface.turnCompletedAt, remapped.state)
-            : undefined
-          if (remapped?.state === 'done' && turnCompletedAt === undefined) {
+          if (!remapped) {
+            continue
+          }
+          const priorRow = state.agentStatusByPaneKey.get(remapped.paneKey)
+          const accepted = nextAgentStatuses.get(remapped.paneKey)
+          const turnCompletedAt = normalizeTurnCompletedAtField(
+            surface.turnCompletedAt,
+            remapped.state
+          )
+          if (
+            hostCompletionPredatesClient(priorRow, remapped) &&
+            clientAgentStatusFencesHost(remapped.paneKey, priorRow, remapped, Date.now())
+          ) {
+            continue
+          }
+          if (remapped.state === 'done' && turnCompletedAt === undefined) {
             hostWorkingClientBoundaryByPaneKey.delete(remapped.paneKey)
           }
           // Client OSC owns display state; the host hook stream carries background-turn stamps.
           const clientOwnedNotification = Boolean(
-            remapped &&
             isClientAuthoritativeAgentStatusPane(remapped.paneKey) &&
             (remapped.state === 'working' || turnCompletedAt !== undefined)
           )
           if (
-            !remapped ||
-            (!clientOwnedNotification &&
-              (!accepted ||
-                accepted === state.agentStatusByPaneKey.get(remapped.paneKey) ||
-                !agentStatusEntryEqual(accepted, remapped)))
+            !clientOwnedNotification &&
+            (!accepted || accepted === priorRow || !agentStatusEntryEqual(accepted, remapped))
           ) {
             continue
           }
@@ -118,7 +129,7 @@ export function applyWebSessionTabsStorePatch(
             continue
           }
           const currentClientStateStartedAt = clientOwnedNotification
-            ? state.agentStatusByPaneKey.get(notificationStatus.paneKey)?.stateStartedAt
+            ? priorRow?.stateStartedAt
             : undefined
           let localStateStartedAt = currentClientStateStartedAt
           if (
@@ -140,6 +151,7 @@ export function applyWebSessionTabsStorePatch(
                 hostWorkingClientBoundaryByPaneKey.set(notificationStatus.paneKey, {
                   hostStateStartedAt: notificationStatus.stateStartedAt,
                   hostPrompt: notificationStatus.prompt,
+                  clientPrompt: priorRow?.prompt ?? '',
                   clientStateStartedAt: currentClientStateStartedAt,
                   stamped: false
                 })
@@ -163,7 +175,6 @@ export function applyWebSessionTabsStorePatch(
               }
             }
           }
-          const priorRow = state.agentStatusByPaneKey.get(notificationStatus.paneKey)
           // Why: a hydrated `done` unlike this renderer's prior row ended while the host was unreachable.
           const wakeEdge =
             typeof allowCompletionNotification === 'object' &&

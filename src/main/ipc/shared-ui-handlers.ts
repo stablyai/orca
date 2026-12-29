@@ -1,5 +1,5 @@
 import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
-import { persistedUIValuesEqual } from '../../shared/collections/persisted-ui-equality'
+import { persistedUIValuesEqual } from '#shared/collections/persisted-ui-equality'
 import { isFeatureInteractionId } from '../../shared/feature-education/interactions/feature-interactions'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import type { Store } from '../persistence/loading-store/store'

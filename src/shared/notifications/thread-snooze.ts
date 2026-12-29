@@ -24,6 +24,8 @@ export type ThreadNotificationIdentity = {
 export type ThreadNotificationSnooze = {
   until: number
   revision: number
+  /** A shorter snooze can supersede a longer one still queued on a different client. */
+  retainUntil?: number
 } & (ThreadNotificationIdentity | { cleared: true })
 
 export type ThreadNotification = Partial<ThreadNotificationIdentity> & {

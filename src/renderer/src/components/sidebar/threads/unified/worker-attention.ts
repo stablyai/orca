@@ -103,9 +103,6 @@ export function workerAttention(
 ) {
   const waiting = new Map<string, { workers: AgentPaneThread[]; requests: WorkerRequests[] }>()
   const unowned: SidebarThread[] = []
-  if (!pending.size) {
-    return { waiting, unowned }
-  }
   const resolved = new Map<string, string | undefined>()
   function coordinator(key: string): string | undefined {
     const seen = new Set<string>()
@@ -167,7 +164,7 @@ export function workerAttention(
     })
     waiting.set(parent, group)
   }
-  return { waiting, unowned }
+  return { waiting, unowned, coordinator }
 }
 
 const noThreads: readonly SidebarThread[] = []

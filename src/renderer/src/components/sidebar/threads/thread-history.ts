@@ -312,20 +312,30 @@ export function useThreadHistory(
   }
   const saveAutomatic = (changes: SavedThread[]) => {
     if (changes.length) {
-      const visible = changes.some((row) => row.tabOnly) ? undefined : opened.visible
+      const visible = changes.some((row) => row.tabOnly || row.boundPane)
+        ? undefined
+        : opened.visible
       setHistory((previous) => updateChoices(previous, profile, changes, visible))
       void writer?.write(changes, [])
     }
   }
+  const savedRecord = (key: string) =>
+    recent.get(key) ?? closedChoices.get(key) ?? migrated.rows.get(key)
   const wake = (
     due: ReadonlyMap<string, number>,
     learned: ReadonlyMap<string, readonly WorkerRequests[]>
   ) => {
     const changes: SavedThread[] = []
     for (const [paneKey, wokeAt] of due) {
-      const record = records.get(paneKey)
+      const closedKey = paneKey.startsWith('history:')
+        ? paneKey.slice('history:'.length)
+        : undefined
+      const record = records.get(paneKey) ?? (closedKey ? savedRecord(closedKey) : undefined)
       if (ready && record?.snoozedUntil !== undefined && canEdit(record.key)) {
         changes.push({ ...record, ...snoozeChoice(record, { wokeAt }) })
+        if (closedKey && wokeAt < record.snoozedUntil) {
+          syncPhoneSnooze(profile, record, false, directHosts)
+        }
       }
     }
     for (const [paneKey, snoozedWorkers] of learned) {
@@ -357,8 +367,7 @@ export function useThreadHistory(
     ready,
     saving,
     savedRows: base,
-    savedRecord: (key: string) =>
-      recent.get(key) ?? closedChoices.get(key) ?? migrated.rows.get(key),
+    savedRecord,
     replace,
     canEdit,
     wake,

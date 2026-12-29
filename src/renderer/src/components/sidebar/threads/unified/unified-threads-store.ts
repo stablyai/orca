@@ -14,9 +14,17 @@ export type UnifiedThreadActions = {
   archive: (paneKey: string, options?: { undoToast?: boolean }) => void
   restore: (paneKey: string) => void
   remove: (thread: SidebarThread) => void
-  /** Resolves to whether it was saved. */
+  /** Resolves true if saved without an intervening wake. */
   snooze: (thread: SidebarThread, until: number) => Promise<boolean>
   wake: (paneKey: string) => void
+  workerParent?: (pane: string, dispatch: string, workspace: string) => string | undefined
+  suppressNotification?: (
+    pane: string,
+    record: SavedThread,
+    quiet: boolean,
+    at: number,
+    learned?: SavedThread['snoozedWorkers']
+  ) => boolean
   undo?: (choice: SavedThread, before: SavedThread, reopen?: SidebarThread) => void
 }
 
