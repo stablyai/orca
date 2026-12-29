@@ -15,6 +15,7 @@ import {
   documentTexts,
   DocumentSchema,
   findQuote,
+  flatTabs,
   renderDocument,
   VERTICAL_TAB,
   type GoogleDocument
@@ -159,21 +160,40 @@ async function batchUpdate(
   )
 }
 
-/** Markdown added at the end of the doc's first tab, as a new paragraph. */
+/** Markdown added at the end of the linked tab, or the first tab for a document reference. */
 export async function appendDoc(
   api: GoogleApi,
   args: { ref: string; markdown: string }
 ): Promise<DocsWriteView> {
+  const link = URL.parse(args.ref.trim().replace(/[\t\r\n].*/s, ''))
+  const tabIds =
+    link?.hostname === 'docs.google.com' && link.pathname.startsWith('/document/')
+      ? link.searchParams.getAll('tab')
+      : []
+  const [requestedTabId] = tabIds
+  if (tabIds.length > 1 || requestedTabId === '') {
+    throw new GoogleToolError(
+      'That link does not name one tab. Copy a link to the tab and try again.'
+    )
+  }
   const doc = await getDocument(api, args.ref)
-  const first = doc.tabs[0]
-  const content = (first ? first.documentTab?.body : doc.body)?.content ?? []
+  const tab =
+    requestedTabId === undefined
+      ? doc.tabs[0]
+      : flatTabs(doc).find((entry) => entry.tabProperties?.tabId === requestedTabId)
+  if (requestedTabId !== undefined && !tab?.documentTab?.body) {
+    throw new GoogleToolError(
+      'That tab is unavailable in this doc. Copy a current link to the tab and try again.'
+    )
+  }
+  const content = (tab ? tab.documentTab?.body : doc.body)?.content ?? []
   const last = content.at(-1)
   // The body always ends with a newline; new text goes just before it.
   const endIndex = last?.endIndex ?? 2
   const hasContent = (last?.paragraph?.elements ?? []).some(
     (part) => !part.textRun || (part.textRun.content ?? '').trim().length > 0
   )
-  const tabId = first?.tabProperties?.tabId
+  const tabId = tab?.tabProperties?.tabId
   const appended = await appendRequests(args.markdown, endIndex - 1, hasContent)
   const requests = appended.map((request) => withTab(request, tabId))
   if (requests.length === 0) {
@@ -182,7 +202,10 @@ export async function appendDoc(
     )
   }
   await batchUpdate(api, doc, requests)
-  return written(api, doc, 'Added to the end')
+  const result = written(api, doc, 'Added to the end')
+  return requestedTabId === undefined
+    ? result
+    : { ...result, link: `${result.link}?tab=${encodeURIComponent(requestedTabId)}` }
 }
 
 /** Every range and location in a request, pointed at one tab. */
