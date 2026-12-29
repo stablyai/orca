@@ -212,8 +212,11 @@ export function withBotShareResolved(
     const others = shares.filter((entry) => entry !== share)
     // Theirs through the team so far, under another address: by hand it outlasts the team.
     const { declinedAt: _declined, ...kept } = theirs
+    const unemailed = botShareUnemailed(share) ? { unemailed: true as const } : {}
     return isTeamShareId(theirs.shareId)
-      ? others.map((entry) => (entry === theirs ? { ...kept, shareId: share.shareId } : entry))
+      ? others.map((entry) =>
+          entry === theirs ? { ...kept, shareId: share.shareId, ...unemailed } : entry
+        )
       : others
   }
   const account: BotAccountShare = {
