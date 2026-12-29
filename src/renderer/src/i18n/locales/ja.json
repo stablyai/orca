@@ -28721,6 +28721,7 @@
       "sharedWindowsHistory": "選択中のアカウントで Codex を安全に再起動できません。もう一度「再起動」を選ぶか、新しい Codex ペインを開いてください。",
       "title": "Codex アカウントを切り替えました",
       "keepOld": "以前のまま",
+      "unavailable": "ここでは再起動できません。新しいアカウントを使うには、新しいターミナルを開いて Codex を起動してください。このターミナルで続けるには「{{keepOld}}」を選んでください。",
       "cancel": "キャンセル",
       "restarting": "再起動しています…",
       "restartAllCount": "すべて再起動 ({{count}})",

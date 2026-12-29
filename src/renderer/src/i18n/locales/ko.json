@@ -28735,6 +28735,7 @@
       "sharedWindowsHistory": "Orca가 선택한 계정으로 Codex를 안전하게 다시 시작할 수 없습니다. ‘다시 시작’을 다시 시도하거나 새 Codex 패널을 여세요.",
       "title": "Codex 계정 전환됨",
       "keepOld": "이전 유지",
+      "unavailable": "여기서는 다시 시작할 수 없습니다. 새 계정을 사용하려면 새 터미널을 열고 거기서 Codex를 시작하세요. 이 터미널에서 계속하려면 ‘{{keepOld}}’를 선택하세요.",
       "cancel": "취소",
       "restarting": "다시 시작하는 중…",
       "restartAllCount": "모두 다시 시작 ({{count}})",
