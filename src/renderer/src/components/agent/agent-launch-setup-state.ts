@@ -39,7 +39,8 @@ import {
 import { createListenerSet } from '../../../../shared/collections/listener-set'
 import {
   agentLaunchSetupCatalogState,
-  agentLaunchSetupOptionRows
+  agentLaunchSetupOptionRows,
+  type EffortDefaultStop
 } from './agent-launch-setup-option-rows'
 
 /** What the setup pane shows for one agent's draft: its models, current model and option rows. */
@@ -86,7 +87,7 @@ export function agentLaunchSetupState(
   entry: AgentPickerEntry,
   draft: AgentPickerDraft,
   disabled?: boolean,
-  effortDefault?: boolean
+  effortDefault?: EffortDefaultStop
 ) {
   const argumentsKnown = agentPickerArgumentsKnown(entry, draft)
   const effective = agentPickerEffectiveChoices(entry, draft)
@@ -205,15 +206,16 @@ export function agentLaunchSetupSummaryParts(
   entry: AgentPickerEntry,
   state: ReturnType<typeof agentLaunchSetupState>,
   defaultModelLabel?: string,
-  /** Leave out listed defaults: the launch folder's own agent settings can override them. */
-  chosenOnly?: boolean,
+  /** Leave out listed defaults: the launch folder's own agent settings can override them.
+   *  'options' keeps the model's, so the button names the one its menu checks. */
+  chosenOnly?: boolean | 'options',
   sayLevel = say
 ): { model?: string; level?: string; fast: boolean; speedLabel?: string } {
   const { choices } = state.argumentsView
   const chose = (id: string): boolean => !chosenOnly || choices.options?.[id] !== undefined
   const model = state.modelInArguments
     ? undefined
-    : !state.currentModel || (chosenOnly && !choices.model)
+    : !state.currentModel || (chosenOnly === true && !choices.model)
       ? defaultModelLabel
       : state.currentModel === TEXT_ACTION_DEFAULT_MODEL
         ? entry.textGeneration?.defaultLabel

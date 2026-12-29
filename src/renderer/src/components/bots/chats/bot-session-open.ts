@@ -13,6 +13,7 @@ import {
   watchChatOpenIntent,
   type ChatOpenIntent
 } from '@/lib/agent-session/open/chat-open-intent'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
 import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
@@ -33,6 +34,7 @@ import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-sur
 import { useAppStore } from '@/store'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { BotRpcResults } from '#shared/rpc-contract/bots-rpc-results'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import { openAgentSessionHistoryModal } from '../../right-sidebar/ai-vault/panel/agent-session-history-modal'
@@ -56,6 +58,7 @@ import {
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
 type BotHome = Pick<Bot, 'folderWorkspaceId'> & BotOnHost
+type BotChat = string | (BotRpcResults['bots.session.start'] & { bestEffort?: true })
 
 /** Why the open stopped, as the toast's one body line: the Home lives on the bot's host. */
 function homeDidNotLoad(): string {
@@ -77,29 +80,32 @@ function clickBotOpen(): ChatOpenIntent {
  */
 export async function openBotChatTab(
   bot: BotHome,
-  sessionId: string,
+  chat: BotChat,
   intent: ChatOpenIntent = clickBotOpen(),
   signal?: AbortSignal,
   question?: BotQuestionOpen
 ): Promise<boolean> {
   return settleBotQuestionOpen(
     question,
-    openBotChatTabFromIntent(bot, sessionId, intent, signal, question)
+    openBotChatTabFromIntent(bot, chat, intent, signal, question)
   )
 }
 
 async function openBotChatTabFromIntent(
   bot: BotHome,
-  sessionId: string,
+  chat: BotChat,
   intent: ChatOpenIntent,
   signal: AbortSignal | undefined,
   question: BotQuestionOpen | undefined
 ): Promise<boolean> {
-  if (intent.moved() || signal?.aborted) {
+  const { sessionId, tabGroupId, bestEffort } =
+    typeof chat === 'string' ? { sessionId: chat } : chat
+  if (signal?.aborted || (question && intent.moved())) {
     intent.stop()
     return false
   }
-  if (!question) {
+  // An open the user has moved on from must not end the question they moved on to.
+  if (!question && !intent.moved()) {
     cancelBotItemQuestionOpen()
   }
   const {
@@ -110,8 +116,10 @@ async function openBotChatTabFromIntent(
     twinOptions,
     deps: questionDeps
   } = botQuestionOpen(bot, sessionId, question)
-  const { retry, allowRetry } = retryBotQuestionOpen(question, (next) =>
-    openBotChatTab(bot, sessionId, undefined, undefined, next)
+  const retryWith = (again: BotChat): ReturnType<typeof retryBotQuestionOpen> =>
+    retryBotQuestionOpen(question, (next) => openBotChatTab(bot, again, undefined, undefined, next))
+  const { retry, allowRetry } = retryWith(
+    tabGroupId ? { sessionId, tabGroupId, bestEffort: true } : sessionId
   )
   if (!current()) {
     intent.stop()
@@ -178,17 +186,21 @@ async function openBotChatTabFromIntent(
     return false
   }
   if (home !== 'opened') {
-    if (home === 'refused' && current() && !signal?.aborted && !intent.linkOpened()) {
+    if (home === 'refused') {
       if (question) {
+        if (!current() || signal?.aborted || intent.linkOpened()) {
+          return false
+        }
         retireFailedQuestionReplacement(question.requestId)
+        if (!current()) {
+          return false
+        }
       }
-      if (!current()) {
-        return false
-      }
-      allowRetry()
+      const refused = retryWith(chat)
+      refused.allowRetry()
       showChatOpenUnavailable({
         message: homeDidNotLoad(),
-        retry: () => void retry().catch(() => {})
+        retry: () => void refused.retry().catch(() => {})
       })
     }
     return false
@@ -203,7 +215,15 @@ async function openBotChatTabFromIntent(
   }
   const target = botTarget(bot)
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
-  const deps = questionDeps(signal) ?? sessionOpenDeps(signal)
+  const placement = tabGroupId
+    ? {
+        environmentId: runtimeTargetEnvironmentId(target),
+        sessionId,
+        worktreeId: workspaceId,
+        tabPlacement: { groupId: tabGroupId, bestEffort }
+      }
+    : undefined
+  const deps = questionDeps(signal) ?? sessionOpenDeps(signal, placement)
   return finish(
     await activateAiVaultStructuredSession(
       { structuredSession: { sessionId, workspaceId } },
@@ -242,13 +262,13 @@ export async function openReviewedBotChat(
  *  workspace while the host starts it keeps the window where the user put it. */
 export function startAndOpenBotChat(
   bot: BotHome,
-  start: () => Promise<string>,
+  start: () => Promise<BotChat>,
   onError: (error: unknown) => void
 ): void {
   cancelBotItemQuestionOpen()
   const intent = clickBotOpen()
   void start()
-    .then((sessionId) => openBotChatTab(bot, sessionId, intent))
+    .then((chat) => openBotChatTab(bot, chat, intent))
     .catch(onError)
     .finally(intent.stop)
 }

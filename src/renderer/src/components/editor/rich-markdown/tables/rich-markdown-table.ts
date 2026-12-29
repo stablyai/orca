@@ -130,7 +130,24 @@ const RichMarkdownTable = Table.extend({
           ...tokenizer,
           // Tiptap splits the rest of the document into lines here, so rule out a table first.
           tokenize(source, tokens, lexer) {
-            return TABLE_START.test(source) ? tokenizer.tokenize(source, tokens, lexer) : undefined
+            if (!TABLE_START.test(source)) {
+              return undefined
+            }
+            const token = tokenizer.tokenize(source, tokens, lexer)
+            if (!token || token.type !== 'table' || !token.raw || !Array.isArray(token.rows)) {
+              return token
+            }
+
+            // Tiptap can count the trailing newline as an extra row and swallow the next block.
+            let end = 0
+            for (let line = 0; line < token.rows.length + 2; line++) {
+              const newline = token.raw.indexOf('\n', end)
+              if (newline === -1) {
+                return token
+              }
+              end = newline + 1
+            }
+            return end < token.raw.length ? { ...token, raw: token.raw.slice(0, end) } : token
           },
           start(source) {
             const firstEnd = source.indexOf('\n')
