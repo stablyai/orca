@@ -200,7 +200,9 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       accountsAnswer(
         (service) =>
           service.removeAccount(accountId).then((state) => {
-            ctx.runtime.getUsageRateLimits?.()?.deleteAccountReadings('antigravity', accountId)
+            ctx.runtime.parts.host.accounts
+              .usageRateLimits()
+              ?.deleteAccountReadings('antigravity', accountId)
             pruneRemovedAgyCooldownsOnStore(ctx.runtime, target, accountId)
             return chatBackend.evictRemovedAgyAccount(target, accountId, state)
           }),

@@ -15,6 +15,14 @@ import {
   snapshotDirectoryTree,
   snapshotPolicyFilesForPath
 } from './git-checkpoint-file-identity'
+import { writeBackupFileList } from './git-checkpoint-backup-file-list'
+import {
+  DistroLinkTimeoutError,
+  readDistroLinks,
+  removeDistroFolder,
+  removeDistroLinks
+} from './git-checkpoint-distro-links'
+import { distroPathOf } from './git-checkpoint-path-containment'
 import {
   rollbackBackupEntries,
   type BackupEntry,
@@ -37,6 +45,7 @@ export type ApprovedDirectorySnapshot = {
 export class RawWorkspaceBackup {
   private readonly entries = new Map<string, BackupEntry>()
   private readonly verified = new Set<string>()
+  private removalTimeout: DistroLinkTimeoutError | null = null
   private readonly linkedParents = new Map<string, string | null>()
   private counter = 0
 
@@ -208,7 +217,7 @@ export class RawWorkspaceBackup {
     expectedBlobOid?: string,
     commitOid?: string,
     approvedDir?: ApprovedDirectorySnapshot
-  ): Promise<'moved' | 'missing' | 'invalid' | 'changed'> {
+  ): Promise<'moved' | 'missing' | 'invalid' | 'changed' | 'distro-link'> {
     const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
     if (!resolved) {
       return 'invalid'
@@ -218,6 +227,9 @@ export class RawWorkspaceBackup {
     try {
       info = await lstat(hostPath, { bigint: true })
     } catch (error) {
+      if (!approvedDir && isUnreadableLinkError(error, hostPath)) {
+        return 'distro-link'
+      }
       if (!isDefinitiveAbsence(error)) {
         throw error
       }
@@ -284,8 +296,62 @@ export class RawWorkspaceBackup {
     return 'moved'
   }
 
+  /** Windows can't move every Linux link away and back, so these are recorded, removed and made again. */
+  async removeDistroLinks(
+    baseDir: string,
+    relPaths: readonly string[],
+    wslDistro?: string | null
+  ): Promise<void> {
+    const located = relPaths.flatMap((relPath) => {
+      const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
+      return resolved ? [{ baseDir, relPath, wslDistro, ...resolved }] : []
+    })
+    const links = await readDistroLinks(located.map(({ hostPath }) => hostPath))
+    const removals = located.map((loc) => {
+      const link = links.get(loc.hostPath)
+      if (!link || link.mtimeMs > Number(this.startedAtNs) / 1e6) {
+        throw new Error(`Linux link could not be read or is too new: ${loc.relPath}`)
+      }
+      this.entries.set(loc.hostPath, {
+        ...loc,
+        kind: 'symlink',
+        target: link.target,
+        modified: link.modified,
+        preFingerprint: UNREADABLE_LINK_FINGERPRINT
+      })
+      return { hostPath: loc.hostPath, link }
+    })
+    await this.writeFileList()
+    await removeDistroLinks(removals, this.backupDir).catch((error: unknown) => {
+      if (error instanceof DistroLinkTimeoutError) {
+        this.removalTimeout = error
+      }
+      throw error
+    })
+  }
+
+  /** Without a target, the rollback can only report such a link. */
+  private async readCapturedLinkTargets(): Promise<void> {
+    const unread = [...this.entries].filter(
+      ([hostPath, entry]) =>
+        entry.kind === 'symlink' && entry.target === null && !this.verified.has(hostPath)
+    )
+    if (unread.length === 0) {
+      return
+    }
+    const links = await readDistroLinks(unread.map(([hostPath]) => hostPath)).catch(() => null)
+    for (const [hostPath, entry] of unread) {
+      const link = links?.get(hostPath)
+      if (link && entry.kind === 'symlink') {
+        this.entries.set(hostPath, { ...entry, target: link.target, modified: link.modified })
+      }
+    }
+    await this.writeFileList()
+  }
+
   /** Abort before `git restore` mutates disk if any newly backed-up path changed (stat or bytes). */
   async verifyPreRestoreUnchanged(): Promise<void> {
+    await this.readCapturedLinkTargets()
     for (const [hostPath, entry] of this.entries) {
       if (this.verified.has(hostPath)) {
         continue
@@ -317,13 +383,34 @@ export class RawWorkspaceBackup {
     }
   }
 
-  rollback(
+  async rollback(
     assertFolderHolds?: () => Promise<void>
   ): Promise<{ failed: number; errors: unknown[] }> {
-    return rollbackBackupEntries([...this.entries.values()], assertFolderHolds)
+    const { errors } = await rollbackBackupEntries(
+      [...this.entries.values()],
+      this.backupDir,
+      assertFolderHolds
+    )
+    // It may have outlived its wsl.exe, so the backup stays even if every link looks right by now.
+    const all = this.removalTimeout ? [...errors, this.removalTimeout] : errors
+    return { failed: all.length, errors: all }
+  }
+
+  /** Also written before a link is removed: where it led is stored nowhere else. */
+  writeFileList(showPath = (hostPath: string) => hostPath): Promise<void> {
+    return writeBackupFileList(this.backupDir, [...this.entries.values()], showPath)
   }
 
   async cleanup(): Promise<void> {
-    await rm(this.backupDir, { recursive: true, force: true }).catch(() => {})
+    const { backupDir } = this
+    await rm(backupDir, { recursive: true, force: true }).catch(() => {})
+    const isLeft = () =>
+      lstat(backupDir).then(
+        () => true,
+        (error: unknown) => !isDefinitiveAbsence(error)
+      )
+    if (distroPathOf(backupDir) && (await isLeft())) {
+      await removeDistroFolder(backupDir).catch(() => {})
+    }
   }
 }

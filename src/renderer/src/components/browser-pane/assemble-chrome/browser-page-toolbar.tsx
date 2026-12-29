@@ -1,3 +1,4 @@
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { withSharedVisualImages } from '@/components/native-chat/media/visuals/native-chat-visual-share'
 import { useLocalBrowserPageSiteDisplaySource } from './toolbar/browser-page-site-display-source'
@@ -175,7 +176,9 @@ export function BrowserPageToolbar({
           }
         },
         reload: () => runReloadTrigger('button'),
-        navigate: navigateToUrl
+        navigate: navigateToUrl,
+        webviewRef,
+        focusPage: () => requestBrowserFocus({ pageId: browserPageId, target: 'webview' })
       }}
       addressSlot={
         <BrowserAddressBar
