@@ -116,9 +116,11 @@ function writeText(queryClient: QueryClient, vars: PrTextWriteVars, text: string
   }
 }
 
-// GitLab may hold more than this edit: it merges in what others wrote.
+// The host merges in what others wrote, so only a re-read shows what GitLab holds.
+const isMergedWrite = (vars: PrTextWriteVars): boolean =>
+  vars.provider === 'gitlab' && vars.field === 'body'
 const mergedDetailsKeys = (vars: PrTextWriteVars): QueryKey[] =>
-  vars.provider === 'gitlab' && vars.field === 'body' && vars.detailsKey ? [vars.detailsKey] : []
+  isMergedWrite(vars) && vars.detailsKey ? [vars.detailsKey] : []
 
 // The saved text is the whole change, except where GitLab merged it; a refusal puts the old text back.
 const prTextWrite = defineHostMutation({
@@ -129,10 +131,17 @@ const prTextWrite = defineHostMutation({
   optimistic: {
     keys: (_hostId, vars: PrTextWriteVars) =>
       [vars.summaryKey, vars.detailsKey].filter((key): key is QueryKey => key !== null),
-    apply: (queryClient, _hostId, vars) => writeText(queryClient, vars, vars.text),
+    // An editor opened during a merged write must start from what GitLab had, not from unsaved text.
+    apply: (queryClient, _hostId, vars) => {
+      if (!isMergedWrite(vars)) {
+        writeText(queryClient, vars, vars.text)
+      }
+    },
     // A refusal puts back the text shown at Save, in this field only.
     revert: (queryClient, vars) => {
-      writeText(queryClient, vars, vars.previous)
+      if (!isMergedWrite(vars)) {
+        writeText(queryClient, vars, vars.previous)
+      }
       mergedDetailsKeys(vars).forEach(
         (queryKey) => void queryClient.invalidateQueries({ queryKey })
       )
@@ -179,7 +188,13 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
   const keys = useMemo(() => prQueryKeys(queries), [queries])
 
   const write = useCallback(
-    async (field: PrTextField, draft: string, current: string, base: string): Promise<boolean> => {
+    async (
+      field: PrTextField,
+      draft: string,
+      current: string,
+      base: string,
+      sentBodies: string[]
+    ): Promise<boolean> => {
       const params =
         field === 'title'
           ? buildUpdatePRTitleParams(prNumber, draft, current)
@@ -201,9 +216,6 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
       setError(null)
       triggerSelection()
       const isCurrent = (): boolean => identityRef.current === identity
-      const edit = JSON.stringify([identity, field, base])
-      const sentBodies = sentBodiesByEdit.get(edit) ?? []
-      sentBodiesByEdit.set(edit, sentBodies)
       try {
         await mutate({
           provider,
@@ -230,23 +242,20 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
         setSaving(false)
       }
     },
-    [
-      gitlabProject,
-      identity,
-      keys,
-      mutate,
-      prNumber,
-      prRepo,
-      provider,
-      ready,
-      sentBodiesByEdit,
-      worktreeId
-    ]
+    [gitlabProject, identity, keys, mutate, prNumber, prRepo, provider, ready, worktreeId]
   )
   const save = useCallback(
-    (field: PrTextField, draft: string, current: string, base: string): Promise<boolean> =>
-      ownership.save(() => write(field, draft, current, base)),
-    [ownership, write]
+    async (field: PrTextField, draft: string, current: string, base: string): Promise<boolean> => {
+      const edit = JSON.stringify([identity, field, base])
+      const sentBodies = sentBodiesByEdit.get(edit) ?? []
+      sentBodiesByEdit.set(edit, sentBodies)
+      const finished = await ownership.save(() => write(field, draft, current, base, sentBodies))
+      if (finished) {
+        sentBodiesByEdit.delete(edit)
+      }
+      return finished
+    },
+    [identity, ownership, sentBodiesByEdit, write]
   )
 
   return {
