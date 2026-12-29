@@ -84,7 +84,7 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: manual bot-hold scan calls only existingStore.
       const botItems = {
         existingStore: existingStoreSpy
-      } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['botItems']>
+      } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['parts']['bots']['botItems']>
 
       const result = await scanWorkspaceCleanup(
         makeStore(getBotsSpy),
@@ -92,9 +92,16 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
         {
           getOrchestrationDb: getOrchestrationDbSpy,
           botHoldsRuntime: {
-            parts: { commands: { hostPRCache: null } },
-            botItems,
-            readStoreInstallationId: async () => 'install-1'
+            parts: {
+              bots: {
+                botItems
+              },
+              host: {
+                readStoreInstallationId: async () => 'install-1'
+              },
+              orchestration: { getExistingOrchestrationDb: () => null },
+              commands: { hostPRCache: null }
+            }
           }
         }
       )
@@ -113,17 +120,23 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: manual bot-hold scan calls only existingStore.
       const botItems = {
         existingStore: existingStoreSpy
-      } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['botItems']>
+      } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['parts']['bots']['botItems']>
 
       const result = await scanWorkspaceCleanup(
         makeStore(getBotsSpy),
         { includeAllWorkspaces: true, scanId: 'sta-25077-absent' },
         {
           botHoldsRuntime: {
-            parts: { commands: { hostPRCache: null } },
-            botItems,
-            getExistingOrchestrationDb: runtimeGetDbSpy,
-            readStoreInstallationId: async () => 'install-1'
+            parts: {
+              bots: {
+                botItems
+              },
+              host: {
+                readStoreInstallationId: async () => 'install-1'
+              },
+              orchestration: { getExistingOrchestrationDb: runtimeGetDbSpy },
+              commands: { hostPRCache: null }
+            }
           }
         }
       )
@@ -146,7 +159,7 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: manual bot-hold scan calls only existingStore.
         const botItems = {
           existingStore: existingStoreSpy
-        } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['botItems']>
+        } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['parts']['bots']['botItems']>
 
         const result = await scanWorkspaceCleanup(
           makeStore(getBotsSpy),
@@ -154,9 +167,16 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
           {
             getOrchestrationDb: getOrchestrationDbSpy,
             botHoldsRuntime: {
-              parts: { commands: { hostPRCache: null } },
-              botItems,
-              readStoreInstallationId: async () => 'install-1'
+              parts: {
+                bots: {
+                  botItems
+                },
+                host: {
+                  readStoreInstallationId: async () => 'install-1'
+                },
+                orchestration: { getExistingOrchestrationDb: () => null },
+                commands: { hostPRCache: null }
+              }
             }
           }
         )
@@ -185,7 +205,7 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: manual bot-hold scan calls only existingStore.
         const botItems = {
           existingStore: existingStoreSpy
-        } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['botItems']>
+        } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['parts']['bots']['botItems']>
 
         const result = await scanWorkspaceCleanup(
           makeStore(getBotsSpy),
@@ -193,9 +213,16 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
           {
             getOrchestrationDb: getOrchestrationDbSpy,
             botHoldsRuntime: {
-              parts: { commands: { hostPRCache: null } },
-              botItems,
-              readStoreInstallationId: async () => 'install-1'
+              parts: {
+                bots: {
+                  botItems
+                },
+                host: {
+                  readStoreInstallationId: async () => 'install-1'
+                },
+                orchestration: { getExistingOrchestrationDb: () => null },
+                commands: { hostPRCache: null }
+              }
             }
           }
         )
@@ -247,7 +274,7 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: manual bot-hold scan calls only existingStore -> activeCleanupHolds.
       const botItems = {
         existingStore: existingStoreSpy
-      } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['botItems']>
+      } as unknown as NonNullable<WorkspaceCleanupBotHoldsRuntime['parts']['bots']['botItems']>
 
       const result = await scanWorkspaceCleanup(
         makeStore(getBotsSpy),
@@ -255,9 +282,16 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
         {
           getOrchestrationDb: getOrchestrationDbSpy,
           botHoldsRuntime: {
-            parts: { commands: { hostPRCache: null } },
-            botItems,
-            readStoreInstallationId: async () => 'install-1'
+            parts: {
+              bots: {
+                botItems
+              },
+              host: {
+                readStoreInstallationId: async () => 'install-1'
+              },
+              orchestration: { getExistingOrchestrationDb: () => null },
+              commands: { hostPRCache: null }
+            }
           }
         }
       )

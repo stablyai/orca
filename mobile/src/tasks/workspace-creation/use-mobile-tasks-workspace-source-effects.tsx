@@ -1,51 +1,40 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { legacyBaseRefSearchResult } from '../../../../src/shared/worktree/base-refs/base-ref-search-result'
-import type { WorkspaceCreationForm } from './use-workspace-creation'
+import type { WorkspaceCreationModel } from './use-workspace-creation'
 import type { SparsePreset } from '../../../../src/shared/worktree/create-types'
 import { useEffect } from 'react'
 import { repoSparsePresetListRead } from '../../new-workspace/creation/mobile-workspace-source-operations'
 import { repoBaseRefSearchRead } from '../../source-control/branches/mobile-repo-base-ref-operations'
 
-export function useMobileTasksWorkspaceSourceEffects(model: WorkspaceCreationForm): void {
+export function useMobileTasksWorkspaceSourceEffects(model: WorkspaceCreationModel): void {
   const {
     client,
-    setWorkspaceBaseBranchError,
-    setWorkspaceBaseBranchLoading,
-    setWorkspaceBaseBranchResults,
-    setWorkspaceSparseDraft,
-    setWorkspaceSparsePresetId,
-    setWorkspaceSparsePresets,
-    setWorkspaceSparsePresetsError,
-    setWorkspaceSparsePresetsLoaded,
-    setWorkspaceSparsePresetsLoading,
-    showWorkspaceBaseBranchPicker,
+    form,
     tasksSupported,
-    workspaceBaseBranchQuery,
-    workspaceCreateDraft,
+    updateForm,
     workspaceCreateTargetRepo,
-    workspaceSparseCheckoutAvailable,
-    workspaceSparseReloadKey
+    workspaceSparseCheckoutAvailable
   } = model
   useEffect(() => {
     // A reconnect keeps the form's preset choice; the reload once connected drops it only if the preset is gone.
     if (!tasksSupported || !client) {
-      setWorkspaceSparsePresetsLoading(false)
+      updateForm({ sparsePresetsLoading: false })
       return
     }
-    if (!workspaceCreateDraft || !workspaceSparseCheckoutAvailable || !workspaceCreateTargetRepo) {
-      setWorkspaceSparsePresets([])
-      setWorkspaceSparsePresetsLoading(false)
-      setWorkspaceSparsePresetsLoaded(false)
-      setWorkspaceSparsePresetsError('')
-      setWorkspaceSparsePresetId(null)
-      setWorkspaceSparseDraft(null)
+    if (!form.target || !workspaceSparseCheckoutAvailable || !workspaceCreateTargetRepo) {
+      updateForm({
+        sparsePresets: [],
+        sparsePresetsLoading: false,
+        sparsePresetsLoaded: false,
+        sparsePresetsError: '',
+        sparsePresetId: null,
+        sparseDraft: null
+      })
       return
     }
 
     let stale = false
-    setWorkspaceSparsePresetsLoading(true)
-    setWorkspaceSparsePresetsLoaded(false)
-    setWorkspaceSparsePresetsError('')
+    updateForm({ sparsePresetsLoading: true, sparsePresetsLoaded: false, sparsePresetsError: '' })
     void repoSparsePresetListRead
       .request(client, { repo: `id:${workspaceCreateTargetRepo.id}` })
       .then((reply) => {
@@ -54,30 +43,33 @@ export function useMobileTasksWorkspaceSourceEffects(model: WorkspaceCreationFor
         }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires every member read without a guard (`id`, `name`, `directories`) and drops a row missing one. The cast covers the other three SparsePreset declares non-optional (`repoId`, `createdAt`, `updatedAt`), which the recorded preset does not carry and nothing here reads.
         const presets = repoSparsePresetListRead.interpret(reply) as SparsePreset[]
-        setWorkspaceSparsePresets(presets)
-        setWorkspaceSparsePresetsLoaded(true)
-        setWorkspaceSparsePresetId((current) =>
-          current && presets.some((preset) => preset.id === current) ? current : null
-        )
+        updateForm(({ sparsePresetId }) => ({
+          sparsePresets: presets,
+          sparsePresetsLoaded: true,
+          sparsePresetId: presets.some((preset) => preset.id === sparsePresetId)
+            ? sparsePresetId
+            : null
+        }))
       })
       .catch((err) => {
         if (!stale) {
-          setWorkspaceSparsePresets([])
-          setWorkspaceSparsePresetsLoaded(false)
-          setWorkspaceSparsePresetId(null)
-          setWorkspaceSparsePresetsError(
-            err instanceof Error
-              ? err.message
-              : translate(
-                  'tasks.workspaceCreationErrors.loadSparsePresetsFailed',
-                  'Failed to load sparse presets.'
-                )
-          )
+          updateForm({
+            sparsePresets: [],
+            sparsePresetsLoaded: false,
+            sparsePresetId: null,
+            sparsePresetsError:
+              err instanceof Error
+                ? err.message
+                : translate(
+                    'tasks.workspaceCreationErrors.loadSparsePresetsFailed',
+                    'Failed to load sparse presets.'
+                  )
+          })
         }
       })
       .finally(() => {
         if (!stale) {
-          setWorkspaceSparsePresetsLoading(false)
+          updateForm({ sparsePresetsLoading: false })
         }
       })
 
@@ -87,36 +79,30 @@ export function useMobileTasksWorkspaceSourceEffects(model: WorkspaceCreationFor
   }, [
     client,
     tasksSupported,
-    workspaceCreateDraft,
+    form.target,
     workspaceCreateTargetRepo,
-    workspaceSparseCheckoutAvailable,
-    workspaceSparseReloadKey
+    workspaceSparseCheckoutAvailable
   ])
 
   useEffect(() => {
     if (
       !client ||
       !tasksSupported ||
-      !workspaceCreateDraft ||
+      !form.target ||
       !workspaceCreateTargetRepo ||
-      !showWorkspaceBaseBranchPicker
+      !form.showBaseBranchPicker
     ) {
-      setWorkspaceBaseBranchResults([])
-      setWorkspaceBaseBranchLoading(false)
-      setWorkspaceBaseBranchError('')
+      updateForm({ baseBranchResults: [], baseBranchLoading: false, baseBranchError: '' })
       return
     }
-    const query = workspaceBaseBranchQuery.trim()
+    const query = form.baseBranchQuery.trim()
     if (!query) {
-      setWorkspaceBaseBranchResults([])
-      setWorkspaceBaseBranchLoading(false)
-      setWorkspaceBaseBranchError('')
+      updateForm({ baseBranchResults: [], baseBranchLoading: false, baseBranchError: '' })
       return
     }
 
     let stale = false
-    setWorkspaceBaseBranchLoading(true)
-    setWorkspaceBaseBranchError('')
+    updateForm({ baseBranchLoading: true, baseBranchError: '' })
     void repoBaseRefSearchRead
       .request(
         client,
@@ -128,26 +114,27 @@ export function useMobileTasksWorkspaceSourceEffects(model: WorkspaceCreationFor
           return
         }
         const result = repoBaseRefSearchRead.interpret(reply)
-        setWorkspaceBaseBranchResults(
-          result.refDetails ?? (result.refs ?? []).map(legacyBaseRefSearchResult)
-        )
+        updateForm({
+          baseBranchResults: result.refDetails ?? (result.refs ?? []).map(legacyBaseRefSearchResult)
+        })
       })
       .catch((err) => {
         if (!stale) {
-          setWorkspaceBaseBranchResults([])
-          setWorkspaceBaseBranchError(
-            err instanceof Error
-              ? err.message
-              : translate(
-                  'tasks.workspaceCreationErrors.searchBranchesFailed',
-                  'Failed to search branches.'
-                )
-          )
+          updateForm({
+            baseBranchResults: [],
+            baseBranchError:
+              err instanceof Error
+                ? err.message
+                : translate(
+                    'tasks.workspaceCreationErrors.searchBranchesFailed',
+                    'Failed to search branches.'
+                  )
+          })
         }
       })
       .finally(() => {
         if (!stale) {
-          setWorkspaceBaseBranchLoading(false)
+          updateForm({ baseBranchLoading: false })
         }
       })
 
@@ -157,9 +144,9 @@ export function useMobileTasksWorkspaceSourceEffects(model: WorkspaceCreationFor
   }, [
     client,
     tasksSupported,
-    showWorkspaceBaseBranchPicker,
-    workspaceBaseBranchQuery,
-    workspaceCreateDraft,
+    form.showBaseBranchPicker,
+    form.baseBranchQuery,
+    form.target,
     workspaceCreateTargetRepo
   ])
 }

@@ -194,7 +194,7 @@ async function publishSnapshot(
       state.pendingOutputOverflowed = false
     }
   }
-  const size = runtime.getTerminalSize(ptyId)
+  const size = runtime.parts.ptyHost.getTerminalSize(ptyId)
   state.displayMode = runtime.parts.views.getMobileDisplayMode(ptyId)
   // Layout seq is the mobile stale-event high-water; undefined is fail-open.
   const layoutSeq = runtime.parts.views.getLayout(ptyId)?.seq

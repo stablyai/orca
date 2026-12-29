@@ -45,11 +45,20 @@ const FULL_LENGTH_KEY = new RegExp(
     `r8_${mixed('A-Za-z0-9', 37)}`,
     `pypi-AgE${mixed('\\w-', 50)}`,
     `do[opr]_v1_${lowerAlnum('a-f0-9', 'a-f', 64)}`,
-    'ASIA[A-Z0-9]{16}\\b'
+    'ASIA[A-Z0-9]{16}\\b',
+    `(?:bot)?\\d{5,15}:${mixed('\\w-', 35)}(?![\\w-])`
   ].join('|')})`
 )
 // A URL's query and sign-in part (user:pass@) often carry its key, as MCP addresses do.
 const URL_QUERY = /\b([a-z][a-z0-9+.-]*:\/\/)(?:[^\s/@"'`<>]+@)?([^\s?#"'`<>]*)\?[^\s#"'`<>]*/gi
+// Passwords docs write in place of a real one: `$TOKEN`, `$env:TOKEN`, `${TOKEN}`, `%TOKEN%`, `{pass}`, `[REDACTED]`, `***`, `YOUR_TOKEN`.
+const PLACEHOLDER_PASSWORD = String.raw`\$(?:env:)?[a-z_]\w*|\$?\{+(?:env:)?[\w.-]+\}+|\$\([^()]*\)|%\w+%|%s|\.{3}|\u2026|\[[\w.-]+\]|\*+|x+|your[-_][\w-]+|pass(?:word|wd)?|token|secret|api[-_]?key`
+// `://user:pass@host` or `://:pass@host`, but not `docker://image:tag@sha256:…`. No scheme: matching it is quadratic.
+// `'` counts only inside a word, so a quote around a URL still ends it.
+const URL_CREDENTIALS = new RegExp(
+  `://(?:\\$\\{?env:\\w+\\}?|(?!\\$\\{?env:)(?:[^/\\s@"'\`<>?#:]|\\b'\\b)*):(?!(?:${PLACEHOLDER_PASSWORD})@)(?:[^/\\s@"'\`<>?#]|\\b'\\b)+@(?!sha\\d+:(?!\\d{1,5}\\b))[^/\\s@"'\`<>?#]`,
+  'i'
+)
 const KEY_BLOCK_START = /-----BEGIN [A-Z0-9 ]+-----/
 const KEY_BLOCK_END = /-----END [A-Z0-9 ]+-----/
 
@@ -251,6 +260,12 @@ function commandName(word: string): string {
     .replace(/\.(?:exe|cmd|bat|ps1)$/, '')
 }
 
+// What sudo takes before the command it runs: options, `--` and NAME=value.
+const SUDO_ARGUMENT = /^(?:-.|[a-z_]\w*=)/i
+// The next word is the option's value: `-u root` or `-Eu root`, but not `-uroot` or `--user=root`.
+const SUDO_VALUE_OPTION =
+  /^(?:-[^-CDRTUghprtu]*[CDRTUghprtu]|--(?:chdir|chroot|close-from|command-timeout|group|host|other-user|prompt|role|type|user))$/
+
 function pipesToShell(words: readonly string[], line: string): boolean {
   if (FETCH_SUBSTITUTION.test(line)) {
     return true
@@ -262,8 +277,14 @@ function pipesToShell(words: readonly string[], line: string): boolean {
       fetched = true
     } else if (fetched && words[index] === '|') {
       let next = index + 1
-      while (next < words.length && commandName(words[next]) === 'sudo') {
-        next++
+      while (
+        next < words.length &&
+        (commandName(words[next]) === 'sudo' ||
+          (next > index + 1 && SUDO_ARGUMENT.test(words[next])))
+      ) {
+        const hasValue =
+          SUDO_VALUE_OPTION.test(words[next]) && !COMMAND_SEPARATORS.has(words[next + 1])
+        next += hasValue ? 2 : 1
       }
       if (next < words.length && SHELLS.has(commandName(words[next]))) {
         return true
@@ -347,8 +368,13 @@ export function scanBotText(text: string): BotTextFlag[] {
   keyBlockLines(lines).forEach((block, index) => {
     const raw = lines[index]
     const line = index + 1
-    // Narrower than what import leaves out: only key shapes, key blocks and keys in a URL query.
-    if (block !== null || hasKeyShape(raw) || hasSecretQueryParam(raw)) {
+    // Narrower than what import leaves out: only key shapes, key blocks, URL credentials and keys in a URL query.
+    if (
+      block !== null ||
+      hasKeyShape(raw) ||
+      URL_CREDENTIALS.test(raw) ||
+      hasSecretQueryParam(raw)
+    ) {
       flags.push({ kind: 'secret', line })
     }
     const words = commandWords(raw)

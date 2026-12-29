@@ -104,13 +104,10 @@ export function AutomationAdvancedRows({
         {draft.workspaceMode === 'existing' ? (
           <ListRow
             key="reuse"
-            title={t('automations.mobile.reuseAgentSession', 'Reuse agent session')}
+            title={t('automations.mobile.reuseAgentSession', 'Reuse agent thread')}
             accessory={
               <MobileSwitch
-                accessibilityLabel={t(
-                  'automations.mobile.reuseAgentSession',
-                  'Reuse agent session'
-                )}
+                accessibilityLabel={t('automations.mobile.reuseAgentSession', 'Reuse agent thread')}
                 value={draft.reuseSession}
                 onValueChange={(reuseSession) => change({ reuseSession })}
                 disabled={disabled}

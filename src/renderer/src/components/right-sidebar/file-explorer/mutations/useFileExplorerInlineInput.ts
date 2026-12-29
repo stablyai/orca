@@ -95,9 +95,7 @@ async function assertCreatedPathUnchanged(
   if (
     !unchanged ||
     (kind === 'file' &&
-      getFileExplorerDeletionEditors(state, state.openFiles, path, context).some(
-        (file) => file.isDirty
-      ))
+      getFileExplorerDeletionEditors(state, path, context).some((file) => file.isDirty))
   ) {
     throw new Error(
       translate(
@@ -190,6 +188,11 @@ export function useFileExplorerInlineInput({
           ? renamedFileName(value, inlineInput.existingName ?? '')
           : value.trim()
       if (!inlineInput || !name || !activeWorktreeId || !worktreePath) {
+        // Enter closes the field from inside it; after a click elsewhere the focus belongs there.
+        const field = document.activeElement
+        if (field instanceof HTMLInputElement && scrollRef.current?.contains(field)) {
+          scheduleScrollFocus()
+        }
         setInlineInput(null)
         return
       }
