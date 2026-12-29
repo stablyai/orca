@@ -69,7 +69,7 @@ export async function streamManagedRuntimeInstall(
   // The choice may follow a setting the host backend weighs, such as a chat's account type.
   const stopSettings =
     choice.all.length > 1
-      ? ctx.runtime.requireStore().onSettingsChanged?.((updates) => {
+      ? ctx.runtime.parts.host.requireStore().onSettingsChanged?.((updates) => {
           if (ACP_HOST_BACKEND_SETTING_KEYS.some((key) => key in updates)) {
             void follow()
           }

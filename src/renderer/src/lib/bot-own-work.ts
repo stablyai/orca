@@ -41,18 +41,13 @@ export type BotOwnWork = {
   others?: BotOthersWork
 }
 
-type Answer = {
-  chats: Record<string, BotRowLineChat[]>
-  othersWork?: Record<string, BotOthersWork>
-}
-
 const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
 const EMPTY_PANE_KEYS: ReadonlySet<string> = new Set()
 const paneKeysByHost = new WeakMap<Readonly<Record<string, BotOwnWork>>, ReadonlySet<string>>()
 let cachedPaneKeys: ReadonlySet<string> | undefined
 
-const ownWork = createBotHostPerBotRead<BotOwnWork, Answer>({
+const ownWork = createBotHostPerBotRead<BotOwnWork, 'bots.chats.own'>({
   method: 'bots.chats.own',
   // A chat's record (created, renamed, ended), a thread link turning it into a thread, or a worker.
   kinds: ['chats', 'threads', 'bot', 'workers'],
@@ -102,7 +97,7 @@ export function readBotOwnChats(bot: BotRef): readonly BotRowLineChat[] | undefi
   return read && (read.value?.chats ?? [])
 }
 
-export function useConfirmedBotOthersWorkScope(bot: BotRef): BotOthersWorkScope | null {
+export function useConfirmedBotOthersWorkScope(bot: BotRef | null): BotOthersWorkScope | null {
   const work = ownWork.useCurrent(bot)
   return useMemo(() => (work === null ? null : botOthersWorkScope(work?.others)), [work])
 }
