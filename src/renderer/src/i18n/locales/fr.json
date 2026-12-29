@@ -9100,10 +9100,6 @@
           "openTerminalWarning_other": "{{count}} terminaux ouverts dans ce projet seront fermés.",
           "openTerminalWarning_many": "{{count}} terminaux ouverts dans ce projet seront fermés."
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "Masquer de la barre latérale",
-          "88d402b71d": "Checklist d'intégration"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "Afficher moins",
           "showMore_one": "Afficher {{count}} ligne de plus",
@@ -10400,8 +10396,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Terminez les workflows essentiels qui rendent Orca utile au travail parallèle avec des agents.",
-            "48a9e5ef2d": "Premiers pas",
-            "f3b5ffb2a6": "Masquer la liste"
+            "48a9e5ef2d": "Premiers pas"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value0}} étapes de configuration sur {{value1}} terminées"
@@ -24157,13 +24152,11 @@
         "percentLabel": "Contexte utilisé à {{percent}} %",
         "title": "Contexte",
         "estimated": "Estimation basée sur la dernière réponse.",
-        "deferredNote": "Chargé à la demande. Non compté dans le total utilisé.",
+        "onDemand": "À la demande, non comptés",
         "categories": {
           "systemPrompt": "Prompt système",
           "systemTools": "Outils système",
-          "deferredSystemTools": "Outils système à la demande",
           "mcpTools": "Outils MCP",
-          "deferredMcpTools": "Outils MCP à la demande",
           "mcpInstructions": "Instructions MCP",
           "customAgents": "Agents personnalisés",
           "memoryFiles": "Fichiers de mémoire",
@@ -31164,7 +31157,6 @@
     "contactGroup": "Groupe de bots",
     "contactBot": "Bot",
     "reasoning": "Raisonnement",
-    "openInTerminal": "Ouvrir dans le terminal",
     "commandNotRunnable": "Commande impossible à exécuter",
     "otherAgents": "Autres agents",
     "terminalIgnoresModel": "{{agent}} utilise son propre modèle dans le terminal. Votre choix s’applique aux chats.",
@@ -34978,7 +34970,8 @@
         "settingUp": "Configuration en cours",
         "reconnectAccount": "Reconnecter {{email}}",
         "chooseAccounts": "Choisir des comptes…",
-        "accounts": "Comptes"
+        "accounts": "Comptes",
+        "whoNoteOwner": "Toute personne autorisée à solliciter {{name}} peut lui faire consulter et envoyer les e-mails, l’agenda et les fichiers de {{owner}}."
       },
       "copied": "Copié. Envoyez-le à votre administrateur Google.",
       "share": {
@@ -36664,6 +36657,11 @@
         "ask": "Demandez à {{owner}} de se connecter une fois à Microsoft. D’ici là, {{name}} ne peut pas répondre dans Teams.",
         "unnamed": "Le propriétaire de ce bot doit se connecter une fois à Microsoft. D’ici là, {{name}} ne peut pas répondre dans Teams."
       }
+    },
+    "member": {
+      "askAdmin": "Seul un administrateur peut faire cela. Demandez à {{names}}.",
+      "adminOnly": "Seul un administrateur peut faire cela.",
+      "teamPaused": "L’ordinateur de cet agent ne peut pas vérifier votre équipe pour le moment. Vous pourrez de nouveau utiliser l’agent dès qu’il le pourra."
     }
   },
   "plugins": {
@@ -37467,8 +37465,7 @@
     "orcaFail": "Échec de la mise à jour d’Orca",
     "prep": "Préparation…",
     "ready": "Orca prêt",
-    "readyTitle": "Orca v{{v}} prêt",
-    "restart": "Redémarrer"
+    "readyTitle": "Orca v{{v}} prêt"
   },
   "window": {
     "workspaceHeader": {
@@ -37937,6 +37934,8 @@
     "noProject": "Aucun projet",
     "command": "Commande à exécuter",
     "commandPlaceholder": "Commande à exécuter (facultatif)",
+    "openBrowser": "Ouvrir le navigateur",
+    "newFile": "Nouveau fichier",
     "disconnected": "{{name}} est déconnecté.",
     "branchInUse": "Un espace de travail utilise déjà {{branch}}.",
     "taskPlaceholder": "Décrivez une tâche, / pour les compétences, @ pour les fichiers",
@@ -37986,6 +37985,8 @@
     "noMatchesHelp": "Essayez moins de mots ou collez un lien.",
     "showClosedIssues": "Afficher les issues fermées",
     "showClosedPullRequests": "Afficher fusionnées et fermées",
-    "noTypedSources": "Aucune issue ni pull request pour l’instant"
+    "noTypedSources": "Aucune issue ni pull request pour l’instant",
+    "alwaysStartNew": "Toujours démarrer dans un nouvel espace de travail ?",
+    "alwaysStartLast": "Toujours démarrer dans le dernier espace de travail ?"
   }
 }

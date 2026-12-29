@@ -68,11 +68,21 @@ function isInput(target, file) {
 /** Content hash by path: tracked, untracked, built workspace packages and Vite's ignored .env files. */
 function readInputs(root, target) {
   const inputs = new Map()
-  for (const entry of names(git(root, ['ls-files', '-s', '-z']))) {
-    const [info, file] = entry.split('\t')
-    if (isInput(target, file)) {
-      inputs.set(file, info.split(' ')[1])
+  // Read mode, object and stage without splitting every record. The path itself can contain tabs.
+  const index = git(root, ['ls-files', '-s', '-z'])
+  let start = 0
+  while (start < index.length) {
+    const tab = index.indexOf('\t', start)
+    const end = index.indexOf('\0', start)
+    if (tab === -1 || end <= tab) {
+      throw new Error('Incomplete Git index listing')
     }
+    const file = index.slice(tab + 1, end)
+    if (isInput(target, file)) {
+      const objectStart = index.indexOf(' ', start) + 1
+      inputs.set(file, index.slice(objectStart, index.indexOf(' ', objectStart)))
+    }
+    start = end + 1
   }
   const environmentFiles = ['', 'src/renderer/'].flatMap((directory) =>
     fs

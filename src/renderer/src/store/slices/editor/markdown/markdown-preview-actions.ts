@@ -37,7 +37,7 @@ export function createMarkdownPreviewActions(
   | 'pinFile'
 > {
   return {
-    openNewMarkdownInActiveWorkspace: async (groupId) => {
+    openNewMarkdownInActiveWorkspace: async (groupId, options) => {
       const created = await createUntitledFileInActiveWorkspace(
         get,
         groupId,
@@ -55,14 +55,17 @@ export function createMarkdownPreviewActions(
             context.expectedSshConnectionGeneration,
             context.expectedSshTargetId,
             context.expectedExecutionHostId,
-            context.assertOperationCurrent
+            context.assertOperationCurrent,
+            options?.isCurrentRequest
           )
         },
-        'Failed to create untitled markdown file.'
+        'Failed to create untitled markdown file.',
+        options?.isCurrentRequest
       )
       if (created) {
         get().recordFeatureInteraction('markdown-file-created')
       }
+      return created
     },
     openMarkdownPreview: (file, options) => {
       const initialState = get()

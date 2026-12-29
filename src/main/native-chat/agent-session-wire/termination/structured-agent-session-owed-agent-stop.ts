@@ -1,6 +1,9 @@
 import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { watchProviderRelayInstance } from '../../../provider-relay/provider-relay-instance-signals'
-import { stopKeptAgentTurn } from './structured-agent-session-kept-agent-stop'
+import {
+  settleKeptAgentTurnIfEnded,
+  stopKeptAgentTurn
+} from './structured-agent-session-kept-agent-stop'
 import type {
   StructuredAgentSessionCloseCause,
   StructuredAgentSessionLifetimeContext
@@ -11,7 +14,7 @@ type OwedStopContext = Pick<
   'deps' | 'sessions' | 'runtimeState'
 >
 type Serialize = (sessionId: string, task: () => Promise<void>) => Promise<void>
-type OwedStop = { run: string; byUser: boolean; cancel: () => void }
+type OwedStop = { run: string; byUser: boolean; reopened?: true; cancel: () => void }
 
 const RETRY_FIRST_MS = 2_000
 const RETRY_MAX_MS = 5 * 60_000
@@ -42,7 +45,8 @@ export function oweKeptAgentStop(
   if (!run) {
     return false
   }
-  if (before?.run === run.id) {
+  // A close after a reopen is a new one: it reports its own failure and retries soon.
+  if (before?.run === run.id && !before.reopened) {
     before.byUser ||= cause === 'user-close'
     return true
   }
@@ -60,15 +64,25 @@ export function oweKeptAgentStop(
       return
     }
     const { startFlights, acquireAborts } = context.runtimeState
+    const session = context.sessions.get(sessionId)
+    const reopened = !context.deps.store.isSessionExplicitlyClosed(sessionId)
     if (
       keptRun(context, sessionId)?.id !== run.id ||
-      !context.deps.store.isSessionExplicitlyClosed(sessionId) ||
-      context.sessions.get(sessionId)?.child ||
+      (reopened && !session) ||
+      session?.child ||
       startFlights.has(sessionId) ||
       acquireAborts.has(sessionId)
     ) {
-      // Reopened, deleted or on a new run: this close no longer decides its agent.
+      // Deleted, started again or on a new run: this close no longer decides its agent.
       owed.cancel()
+      return
+    }
+    if (reopened) {
+      owed.reopened = true
+      // Never ended from here, but the first close may still have reached its agent.
+      if (await settleKeptAgentTurnIfEnded(context, sessionId)) {
+        owed.cancel()
+      }
       return
     }
     await stopKeptAgentTurn(context, sessionId)
