@@ -294,7 +294,8 @@ export function useMobileTasksGithubReplyMergeActions<
         const nextState = {
           name: state.name,
           type: state.type,
-          color: state.color ?? item.source.state.color
+          color: state.color ?? item.source.state.color,
+          position: state.position
         }
         setItems((current) =>
           current.map((entry) =>

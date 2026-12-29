@@ -2,7 +2,7 @@
 // and numbered lists, bold, italic, code and links. Tables and quotes go in as plain lines.
 
 import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
-import { GLOB_DOUBLE_STAR_PATTERN } from '#shared/markdown/markdown-glob-stars'
+import { GLOB_DOUBLE_STAR_PATTERN, maskQuotedGlobMarks } from '#shared/markdown/markdown-glob-stars'
 import { codeSpanEnds, IMAGE_DESTINATION, matchLinkDestination } from './google-docs-markdown-scan'
 import { markdownHardBreaks } from './google-docs-hard-breaks'
 import { createListNumbers } from './google-docs-list-numbers'
@@ -70,8 +70,9 @@ function inline(line: string, offset: number, spans: Span[], marks = INLINE): st
   let text = ''
   let last = 0
   let failedLinkRunEnd = -1
+  const markup = marks === ESCAPE_OR_BACKTICKS ? line : maskQuotedGlobMarks(line)
   marks.lastIndex = 0
-  for (let match = marks.exec(line); match; match = marks.exec(line)) {
+  for (let match = marks.exec(markup); match; match = marks.exec(markup)) {
     const [whole, escaped, ticks, bold1, bold2, italic1, italic2, linkedImage, label] = match
     const linkText = linkedImage ?? label
     const codeEnd = ticks === undefined ? undefined : codeEnds.get(match.index)
@@ -81,7 +82,7 @@ function inline(line: string, offset: number, spans: Span[], marks = INLINE): st
     const marker = (bold1 ?? bold2) === undefined ? 1 : 2
     if (
       (bold1 ?? bold2 ?? italic1 ?? italic2) !== undefined &&
-      /[\n\v]/.test(whole) &&
+      codeEnds.size > 0 &&
       endsInsideCode(line, match.index + marker, marks.lastIndex - marker, codeEnds)
     ) {
       marks.lastIndex = match.index + marker
@@ -121,7 +122,8 @@ function inline(line: string, offset: number, spans: Span[], marks = INLINE): st
       continue
     }
     if (link && linkText !== undefined) {
-      text += inline(linkText, start, spans, LABEL_INLINE)
+      const from = match.index + (linkedImage ? 3 : whole.startsWith('!') ? 2 : 1)
+      text += inline(line.slice(from, from + linkText.length), start, spans, LABEL_INLINE)
       const url = link.url.replace(
         LINK_ESCAPE,
         (_, punctuation: string | undefined) => punctuation ?? '&'
@@ -129,7 +131,12 @@ function inline(line: string, offset: number, spans: Span[], marks = INLINE): st
       spans.push({ start, end: offset + text.length, link: url })
       continue
     }
-    text += inline(bold1 ?? bold2 ?? italic1 ?? italic2 ?? '', start, spans, ESCAPE_OR_BACKTICKS)
+    text += inline(
+      line.slice(match.index + marker, last - marker),
+      start,
+      spans,
+      ESCAPE_OR_BACKTICKS
+    )
     const end = offset + text.length
     spans.push(
       bold1 !== undefined || bold2 !== undefined

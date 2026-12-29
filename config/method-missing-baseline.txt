@@ -8,12 +8,10 @@
 1 mobile/src/bots/links/bot-access-request-redeem.ts
 1 mobile/src/bots/webhooks/mobile-webhook-copy.ts
 1 mobile/src/dictation/mobile-dictation-setup.ts
-1 mobile/src/files/attachments/mobile-clipboard-image.ts
 1 mobile/src/host-screen/workspace-actions/workspace-delete-loss.ts
 1 mobile/src/new-workspace/creation/setup-hook-trust.ts
 2 mobile/src/pairing/pairing-relay-rpc-unavailable.ts
 1 mobile/src/session/agent-launch/agent-launch-request.ts
-1 mobile/src/session/native-chat/composer/attachments/use-mobile-native-chat-file-search.ts
 1 mobile/src/session/native-chat/input/prompts/use-mobile-worker-approvals.ts
 1 mobile/src/session/native-chat/input/tasks/use-mobile-worker-dock.ts
 1 mobile/src/settings/run-notification-display-test.ts
