@@ -23,30 +23,11 @@ export function useComposerAsyncState(
     initialGitHubWorkItem,
     initialName,
     initialNote,
-    initialProjectGroupId,
-    initialRepoId,
-    keepsSetupChoice
+    initialNoteIsAuto,
+    initialRepoId
   } = groups.composerTargetStore
-  const { selectedRepo, selectedRepoConnectionId } = groups.runtimeTargetSelection
+  const { selectedRepo } = groups.runtimeTargetSelection
   const { initialLinkedWorkItemSeed, name, note, setName } = groups.sourceContextState
-
-  const [setupDecision, setSetupDecision] = useState<'run' | 'skip' | null>(null)
-  const { repoId } = groups.runtimeTargetSelection
-  const [keptSetupChoice, setKeptSetupChoice] = useState(
-    // A project group keeps its own answer.
-    initialRepoId && !initialProjectGroupId && initialChoices?.setupDecision
-      ? { repoId: initialRepoId, decision: initialChoices.setupDecision }
-      : null
-  )
-  const chooseSetupDecision = useCallback(
-    (decision: 'run' | 'skip'): void => {
-      setSetupDecision(decision)
-      if (keepsSetupChoice) {
-        setKeptSetupChoice({ repoId, decision })
-      }
-    },
-    [keepsSetupChoice, repoId]
-  )
 
   const [creating, setCreating] = useState(false)
 
@@ -83,7 +64,7 @@ export function useComposerAsyncState(
   const branchAutoNameRef = useRef<string>(initialChoices?.branchAutoName ?? '')
 
   // Track auto-prefilled PR notes separately so source changes never overwrite user text.
-  const lastAutoNoteRef = useRef<string>(initialChoices?.autoNote ? initialNote : '')
+  const lastAutoNoteRef = useRef<string>(initialNoteIsAuto ? initialNote : '')
 
   // Read the latest note without rebuilding PR-selection callbacks on every keystroke.
   const noteRef = useRef<string>(note)
@@ -128,17 +109,7 @@ export function useComposerAsyncState(
 
   const nameInputRef = useRef<HTMLInputElement | null>(null)
 
-  const selectedRepoConnectionIdRef = useRef(selectedRepoConnectionId)
-
-  useEffect(() => {
-    selectedRepoConnectionIdRef.current = selectedRepoConnectionId
-  }, [selectedRepoConnectionId])
-
   return {
-    setupDecision,
-    setSetupDecision,
-    keptSetupChoice,
-    chooseSetupDecision,
     creating,
     setCreating,
     createError,
@@ -156,7 +127,6 @@ export function useComposerAsyncState(
     noteRef,
     smartSourceSelectionRef,
     composerRef,
-    nameInputRef,
-    selectedRepoConnectionIdRef
+    nameInputRef
   }
 }
