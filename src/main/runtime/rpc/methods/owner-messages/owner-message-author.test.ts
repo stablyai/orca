@@ -127,7 +127,18 @@ describe.skipIf(process.platform === 'win32')(
 
     it.each([
       ['a process started from the pane before the agent', { pid: 300 }],
-      ['the shell itself, after the agent exited', { pid: 400 }],
+      ['the shell itself, while the agent is in front', { pid: 400 }],
+      [
+        // Job control puts the `orca` the shell runs in front of the pane.
+        'the shell itself, after the agent exited',
+        {
+          pid: 400,
+          table: async () =>
+            TABLE.filter((r) => ![200, 210, 220].includes(r.pid)).map((r) =>
+              r.pid === 100 ? root(100, 400) : r
+            )
+        }
+      ],
       [
         'a tool in front whose name an agent shares',
         { pid: 410, table: async () => TABLE.map((r) => (r.pid === 100 ? root(100, 405) : r)) }
