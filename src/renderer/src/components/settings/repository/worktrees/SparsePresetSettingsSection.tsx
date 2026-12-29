@@ -210,6 +210,7 @@ export function SparsePresetSettingsSection({
       submitting={submitting}
       onSave={() => void handleSaveDraft()}
       repoRootPath={repo.path}
+      repoHostId={hostId}
       repoConnectionId={repo.connectionId ?? undefined}
     />
   ) : null

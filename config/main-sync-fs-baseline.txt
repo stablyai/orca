@@ -26,6 +26,7 @@
 1 src/main/automations/external-managers/external-manager-discovery.ts
 2 src/main/bots/access/bot-access-request-watch.ts
 1 src/main/bots/look-around/bot-look-around-store.ts
+1 src/main/bots/team-share/bot-share-roles.ts # one read of one small file on first use; who may do what is asked on every call, which cannot wait
 2 src/main/bots/tools/bot-tool-credentials.ts
 1 src/main/bots/tools/bot-tool-secret-scrub.ts
 1 src/main/bots/tools/bot-tools-claude-sign-in-folder.ts # claudeSignInFolder moved from bot-tools-host.ts
@@ -137,7 +138,7 @@
 1 src/main/daemon/daemon-entry.ts
 1 src/main/daemon/daemon-process-name.ts
 1 src/main/daemon/endpoint/identity/daemon-endpoint-incarnation.ts
-2 src/main/daemon/endpoint/identity/daemon-pid-identity.ts
+1 src/main/daemon/endpoint/identity/daemon-pid-identity.ts
 2 src/main/daemon/endpoint/identity/daemon-pid-record-quarantine.ts
 3 src/main/daemon/endpoint/identity/daemon-process-start-time.ts # one-shot cached /proc/self/auxv AT_CLKTCK read replacing execFileSync('getconf', ['CLK_TCK'])
 1 src/main/daemon/endpoint/identity/daemon-ready-identity.ts
@@ -336,8 +337,7 @@
 2 src/main/plugins/development/plugin-dev-watcher.ts
 1 src/main/plugins/installation/plugin-install.ts
 1 src/main/plugins/panels/plugin-source-transpile-client.ts
-3 src/main/plugins/storage/plugin-secrets-store.ts
-3 src/main/plugins/storage/plugin-storage-store.ts
+2 src/main/plugins/storage/plugin-storage-store.ts
 1 src/main/plugins/testing/plugin-editor-static-check.ts
 1 src/main/plugins/workers/parent-process/plugin-host-process.ts
 1 src/main/ports/port-scan-command-client.ts
@@ -456,7 +456,6 @@
 2 src/main/worker-threads/forked-child-entry-path.ts
 3 src/main/worker-threads/worker-large-send-log.ts
 3 src/main/workspace-hooks/hooks.ts
-3 src/main/workspace-hooks/issue-command-file.ts
 2 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
 2 src/main/workspaces/creation/local/create-local-worktree.ts
 3 src/main/workspaces/execution-host/project-runtime-git-router.ts
@@ -517,7 +516,7 @@
 5 src/shared/shell/command-resolution/cli-fs-reads.ts
 3 src/shared/shell/launch/cli-runtime-pairing-inputs.ts
 5 src/shared/shell/launch/startup-command-staging.ts
-2 src/shared/speech/native-recognizer/speech-recognizer-package.ts
+1 src/shared/speech/native-recognizer/speech-recognizer-package.ts
 1 src/shared/terminal/pty/native-process/pty-process-ceiling-state.ts
 2 src/shared/web-client/bundled-web-client-manifest.ts
 3 src/shared/web-client/bundled-web-client-root.ts

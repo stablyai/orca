@@ -211,7 +211,7 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
         </div>
       ) : null}
 
-      <Collapse open={detailsOpen} className="!mt-0">
+      <Collapse open={detailsOpen} className="-mt-3 flow-root">
         <div className="scrollbar-sleek flex max-h-60 flex-col gap-3 overflow-y-auto pt-3 text-[13px] wrap-anywhere">
           {access.length > 0 ? (
             <DetailsSection label={t('browserExtensions.install.accessLabel', 'Access')}>
