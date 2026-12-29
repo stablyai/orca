@@ -163,13 +163,16 @@ describe('Removing the accounts of a chat app', () => {
     }
     const messaging: Partial<BotMessagingHosts> = {}
     const runtime = {
-      parts: { bots: messaging },
-      ensureStructuredAgentSessionHost: async () => null,
-      bots: {
-        list: () => [],
-        update: (...input: Parameters<BotController['update']>) => controller.update(...input)
-      },
-      notifyBotsChanged: vi.fn()
+      parts: {
+        bots: Object.assign(messaging, {
+          notifyBotsChanged: vi.fn(),
+          records: {
+            list: () => [],
+            update: (...input: Parameters<BotController['update']>) => controller.update(...input)
+          }
+        }),
+        chatHost: { ensureStructuredAgentSessionHost: async () => null }
+      }
     }
     const host = () => messaging.chatAppHostLifecycle!
     const start = () => {
@@ -232,9 +235,9 @@ describe('Removing the accounts of a chat app', () => {
       bots,
       store,
       call,
-      changed: runtime.notifyBotsChanged,
+      changed: runtime.parts.bots.notifyBotsChanged,
       disconnect: (accountId: string) => call('disconnect', { accountId }),
-      update: runtime.bots.update,
+      update: runtime.parts.bots.records.update,
       host,
       start,
       connect,

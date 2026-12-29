@@ -9,6 +9,7 @@ import type { WebhookAdapterId } from '../../../../../../src/shared/connector-we
 import { webhookSample, WEBHOOK_WRITE } from '../../../../bots/webhooks/mobile-webhook-operations'
 import {
   webhookErrorMessage,
+  webhookIsGone,
   webhookReplyErrorCode,
   type WebhookErrorCode
 } from '../../../../bots/webhooks/mobile-webhook-copy'
@@ -44,6 +45,8 @@ type Hook = {
 
 // Hooks whose URL was copied here this session, so Copied survives the row scrolling away.
 const copiedHooks = new Set<string>()
+
+const holdTimerReads = (): Promise<void> => new Promise(() => {})
 
 export function MobileWebhookSetupCard({
   hookId,
@@ -99,11 +102,7 @@ export function MobileWebhookSetupCard({
       return webhookCardRead
         .request(client, { hookId })
         .then((reply) => {
-          // The host sends this error as the message of a runtime_error.
-          gone =
-            !reply.ok &&
-            (reply.error.code === 'webhook_not_found' ||
-              reply.error.message === 'webhook_not_found')
+          gone = !reply.ok && webhookIsGone(webhookReplyErrorCode(reply.error))
           return webhookCardRead.interpret(reply)
         })
         .then(
@@ -127,6 +126,7 @@ export function MobileWebhookSetupCard({
             if (current && ticket === asked) {
               setReadFailed(true)
             }
+            return gone ? holdTimerReads() : undefined
           }
         )
     }
@@ -209,7 +209,7 @@ export function MobileWebhookSetupCard({
         .then((reply) =>
           reply.ok
             ? { text: t('bots.webhooks.sample.sent', 'Sample call sent'), failed: false }
-            : refusalNote(webhookReplyErrorCode(reply.error.code))
+            : refusalNote(webhookReplyErrorCode(reply.error))
         )
     )
   }

@@ -19,6 +19,11 @@ import {
 import { chatPaneKey } from '../../../../external-conversations/external-conversation-chat'
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { getLocalChatActions } from '../../../../local-connectors/chat-actions'
+import { actsForOwner, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import type { BotActingTurn } from '../../../../bots/access/bot-request-asker'
+import { readIsForAnother, whomBotTurnIsFor } from '../../../../bots/turns/bot-read-for'
+import { botTurnFor, runningTurnOf, sameSession } from '../../../../bots/turns/bot-turn-for'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../core'
 import { ConnectorActError } from './connector-act-error'
 import { noteBotRequestPost } from '../orchestration/messaging/bot-request-outcome'
@@ -70,18 +75,50 @@ export function scopeCloudResponse(
   }
 }
 
+/** The chat Orca verified the action came from, and its running turn when already read. */
+type LocalCaller = { verifiedSessionId: string | undefined; turn?: BotActingTurn }
+
+/** Whom a local read is for, as Orca Cloud decides for the apps it serves. */
+async function localReadIsFor(
+  runtime: OrcaRuntimeService,
+  { bot, sessionId }: { bot: Bot; sessionId: string },
+  { verifiedSessionId, turn: known }: LocalCaller,
+  answersConversation: boolean
+): Promise<BotRequestAsker> {
+  // Another chat's call is for nobody this turn is for.
+  const others = verifiedSessionId !== undefined && !sameSession(verifiedSessionId, sessionId)
+  const turn = known ?? (await runningTurnOf(runtime, sessionId).catch(() => null))
+  if (others || !turn) {
+    return { kind: 'unknown', notOwner: true }
+  }
+  if ((await botTurnFor(runtime, sessionId, { verifiedSessionId }, turn)) === 'owner') {
+    return { kind: 'owner' }
+  }
+  const whom = whomBotTurnIsFor(runtime, bot.id, turn)
+  if (whom.kind === 'person') {
+    return whom
+  }
+  if (await readIsForAnother(runtime, bot.id, sessionId, verifiedSessionId, turn)) {
+    return { kind: 'unknown', notOwner: true }
+  }
+  // Nobody named: the owner's where it answers no conversation, or one on record as the owner's.
+  return !answersConversation || actsForOwner((turn.goesOn ?? turn).askers)
+    ? { kind: 'owner' }
+    : whom
+}
+
 /** Dispatches a local desktop connector action without requiring Orca Cloud, or returns null for cloud sources. */
 export async function dispatchLocalConnectorAction(
   input: {
     bot: Bot
     sessionId: string
-    verifiedSessionId?: string
     source: ConnectorSource | undefined
     verb: ConnectorActionVerb
     ref: string | undefined
     args: ConnectorActionArgs
   },
-  context: RpcContext
+  context: RpcContext,
+  caller: LocalCaller
 ): Promise<ConnectorActionResponse | null> {
   const effectiveSource: ConnectorSource | null =
     input.source ??
@@ -103,7 +140,8 @@ export async function dispatchLocalConnectorAction(
   }
   const { runtime } = context
   const target =
-    runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(input.sessionId)) ?? null
+    runtime.parts.bots.getExternalConversationSeam()?.replyTarget(chatPaneKey(input.sessionId)) ??
+    null
   const { text } = input.args
   const args = text ? { ...input.args, text: redactPostText(text) } : input.args
   const answer = await adapter.act(
@@ -112,10 +150,10 @@ export async function dispatchLocalConnectorAction(
       bot: input.bot,
       runtime,
       wakingTarget: target,
-      whom: async () => {
-        const { whomLocalActionIsFor } = await import('../../../../bots/turns/local-turn-person')
-        return whomLocalActionIsFor(runtime, input.sessionId, input.verifiedSessionId)
-      },
+      readIsFor: () => localReadIsFor(runtime, input, caller, target !== null),
+      verified:
+        caller.verifiedSessionId !== undefined &&
+        sameSession(caller.verifiedSessionId, input.sessionId),
       ...(context.signal ? { signal: context.signal } : {})
     }
   )

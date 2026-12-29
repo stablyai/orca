@@ -1,3 +1,4 @@
+import type { BrowserFrameSpellingSelection } from '#shared/browser/guest-lifecycle/browser-guest-events'
 import type { BrowserPageAudioMuteArgs } from './browser-tab-audio-api'
 import { browserGuestDiscardApi } from './browser-bridge-guest-discard'
 import type { BrowserGuestMetadata } from '../../../shared/browser/guest-lifecycle/browser-guest-metadata'
@@ -109,6 +110,8 @@ export const browserGuestRegistrationAndDownloadsApi = {
     ): void => callback(data)
     return subscribeToIpc('browser:devToolsDockChanged', listener)
   },
+  replaceFrameMisspelling: (args: BrowserFrameSpellingSelection): Promise<void> =>
+    ipcRenderer.invoke('browser:replaceFrameMisspelling', args),
   addWordToDictionary: (args: { browserPageId: string; word: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:addWordToDictionary', args),
   copyImageAt: (args: {

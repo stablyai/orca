@@ -4,11 +4,11 @@ import {
   type Bot,
   type BotPluginAccount
 } from '#shared/bot-types'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { pluginWorkspaceRef } from '#shared/connectors/plugin-chat-accounts'
 import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
 import { inlineUntrusted } from '#shared/quoted-text-fence'
-import type { LocalTurnPerson } from '../../local-connectors/chat-actions'
 import { withGroupIdsNow } from '../../local-connectors/moved-groups'
 import { localGroupAllowed, localSenderRole } from '../../local-connectors/sender-role'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
@@ -117,7 +117,7 @@ export class ChatAppReach {
   /** What of these the turn reaches, and why not the others. */
   async open<T extends ChatAppDest>(
     dests: readonly T[],
-    whom: LocalTurnPerson,
+    whom: BotRequestAsker,
     signal: AbortSignal
   ): Promise<{ open: T[]; closed: ChatAppClosed[] }> {
     const checked = await mapSettledWithConcurrency(dests, LOOKUPS_AT_ONCE, async (dest) =>
@@ -161,7 +161,7 @@ export class ChatAppReach {
 
   private async closed(
     dest: ChatAppGroupDest,
-    whom: LocalTurnPerson,
+    whom: BotRequestAsker,
     signal: AbortSignal
   ): Promise<ChatAppClosed | null> {
     const { live, chat, label } = dest

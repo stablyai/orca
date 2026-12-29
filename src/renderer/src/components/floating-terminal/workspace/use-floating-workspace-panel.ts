@@ -27,6 +27,7 @@ import {
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
 import { appStoreActions } from '@/store/actions'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 
 export type FloatingWorkspacePanelState = ReturnType<typeof useFloatingWorkspacePanel>
 
@@ -57,6 +58,18 @@ export function useFloatingWorkspacePanel() {
   )
   const statusBarVisible = useAppStoreKey('statusBarVisible')
   const visibleTabCount = useAppStore(selectFloatingVisibleTabCount)
+  const sessionReady = useAppStoreKey('workspaceSessionReady')
+  const hasRootGroup = useAppStoreKey(
+    'groupsByWorktree',
+    (groups) => (groups[FLOATING_TERMINAL_WORKTREE_ID]?.length ?? 0) > 0
+  )
+
+  // Frames draw only workspaces with a group; the main view creates one for the active workspace, never for this one.
+  useEffect(() => {
+    if (enabled && isOwnedByThisWindow && sessionReady && !hasRootGroup) {
+      appStoreActions.ensureWorktreeRootGroup(FLOATING_TERMINAL_WORKTREE_ID)
+    }
+  }, [enabled, isOwnedByThisWindow, sessionReady, hasRootGroup])
 
   // Return focus to the prior surface when hotkey-minimizing the overlay.
   const returnFocusRef = useRef<HTMLElement | null>(null)

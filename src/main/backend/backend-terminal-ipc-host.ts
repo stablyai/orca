@@ -21,8 +21,13 @@ import {
   createRuntimeTerminalFitHandlers,
   type RuntimeTerminalFitHandlers
 } from '../ipc/runtime-terminal-fit-handlers'
-import { setRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
+import {
+  setRuntimeDesktopSurface,
+  type RuntimeDesktopSurface
+} from '../runtime/construction/runtime-desktop-surface'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+
+export type BackendDesktopWindowSurface = Partial<RuntimeDesktopSurface>
 
 type PtyInvokeListener = Parameters<PtyIpcSurface['handle']>[1]
 type PtyOnListener = Parameters<PtyIpcSurface['on']>[1]
@@ -40,6 +45,7 @@ export type BackendTerminalIpcHost = {
     sendTerminalSideEffects: typeof sendTerminalSideEffects
   }
   attachRuntime(runtime: OrcaRuntimeService): void
+  setWindowSurface(surface: BackendDesktopWindowSurface | null): void
   invoke(params: BackendRuntimeTerminalInvokeParams, signal: AbortSignal): Promise<unknown>
   notify(params: BackendRuntimeTerminalNotifyParams): void
   cleanupSender(senderId: number): void
@@ -83,6 +89,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
 
   let documents: BackendTerminalDocumentRegistry | undefined
   let adopted: BackendAdoptedPtys | undefined
+  let windowSurface: BackendDesktopWindowSurface | null = null
   setPtyHostBindings({
     ipc: ipcSurface,
     windowKeyOfSender: (sender) => documents?.windowKeyOfSender(sender) ?? null,
@@ -91,10 +98,14 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
   })
   setRuntimeDesktopSurface({
     showNotification: () => false,
-    hasWindow: () => false,
-    hasLiveRenderer: () => false,
-    sendToWindow: () => false,
-    requestRenderer: () => Promise.reject(new Error('No renderer window available')),
+    hasWindow: (id) => windowSurface?.hasWindow?.(id) ?? false,
+    hasLiveRenderer: (id) => windowSurface?.hasLiveRenderer?.(id) ?? false,
+    sendToWindow: (id, ch, payload) => windowSurface?.sendToWindow?.(id, ch, payload) ?? false,
+    requestRenderer: (id, req) =>
+      windowSurface?.requestRenderer?.(id, req) ??
+      Promise.reject(new Error('No renderer window available')),
+    windowIdOfKey: (key) => windowSurface?.windowIdOfKey?.(key) ?? null,
+    rendererIdOfWindow: (id) => windowSurface?.rendererIdOfWindow?.(id) ?? null,
     isResourceViewVisible: (rendererId) => (admittedResourceViewCounts.get(rendererId) ?? 0) > 0
   })
 
@@ -106,12 +117,11 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
     ...(isMainWindow ? { trustedMainWindow: true } : {})
   })
 
-  const dispatchNotify = (channel: string, senderId: number, args: unknown[]): void => {
+  const dispatchNotify = (channel: string, sender: PtyWebContents, args: unknown[]): void => {
     const listeners = onListeners.get(channel)
     if (!listeners?.length) {
       return
     }
-    const sender = documents?.sender(senderId) ?? syntheticSenders.getExistingOrEphemeral(senderId)
     const event = createSyntheticEvent(sender)
     for (const listener of listeners.slice()) {
       listener(event, ...args)
@@ -175,14 +185,26 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
         if (!sender || !method.startsWith('pty:') || !handler || signal.aborted) {
           throw new Error('Terminal operation is unavailable.')
         }
+        if (
+          method === 'pty:kill' &&
+          typeof params === 'object' &&
+          params !== null &&
+          'quitBackendIncarnation' in params &&
+          params.quitBackendIncarnation !== binding.incarnation
+        ) {
+          return false
+        }
         return handler(createSyntheticEvent(sender, binding.windowKey === 'main'), params)
       }
     },
     attachRuntime(runtime: OrcaRuntimeService): void {
       if (documents) {
-        runtime.windowOwnership.setPorts({ ptys: documents })
+        runtime.parts.window.windowOwnership.setPorts({ ptys: documents })
       }
       terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime.parts.views)
+    },
+    setWindowSurface(surface: BackendDesktopWindowSurface | null): void {
+      windowSurface = disposed ? null : surface
     },
 
     async invoke(params, signal): Promise<unknown> {
@@ -261,6 +283,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
         signal.addEventListener('abort', revokeAdmission, { once: true })
       }
 
+      const sender = documents?.sender(params.senderId) ?? syntheticSenders.get(params.senderId)
       const inspectArg = params.args[0]
       const runningWorkCheckId =
         params.channel === 'pty:inspectProcess' &&
@@ -273,8 +296,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
 
       const onAbort =
         runningWorkCheckId !== null
-          ? () =>
-              dispatchNotify('pty:cancelRunningWorkCheck', params.senderId, [runningWorkCheckId])
+          ? () => dispatchNotify('pty:cancelRunningWorkCheck', sender, [runningWorkCheckId])
           : undefined
       if (onAbort) {
         activeWorkCancellations.add(onAbort)
@@ -282,10 +304,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
       }
 
       try {
-        const event = createSyntheticEvent(
-          documents?.sender(params.senderId) ?? syntheticSenders.get(params.senderId),
-          params.isMainWindow
-        )
+        const event = createSyntheticEvent(sender, params.isMainWindow)
         return await handler(event, ...params.args)
       } finally {
         if (onAbort) {
@@ -303,7 +322,10 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
       if (disposed) {
         return
       }
-      dispatchNotify(params.channel, params.senderId, params.args)
+      const sender =
+        documents?.sender(params.senderId) ??
+        syntheticSenders.getExistingOrEphemeral(params.senderId)
+      dispatchNotify(params.channel, sender, params.args)
     },
 
     cleanupSender,
@@ -332,6 +354,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
       invokeHandlers.clear()
       onListeners.clear()
       terminalFitHandlers = null
+      windowSurface = null
       setPtyHostBindings({})
       setRuntimeDesktopSurface(null)
     }

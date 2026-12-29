@@ -246,7 +246,7 @@ export function SkillRow({
             ) : null}
           </div>
           <div
-            className="hidden shrink-0 group-hover:block group-focus-within:block has-[[data-state=open]]:block [@media(hover:none)]:block"
+            className="shrink-0 opacity-0 pointer-events-none transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto has-[[data-state=open]]:opacity-100 has-[[data-state=open]]:pointer-events-auto [@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto"
             onClick={(event) => event.stopPropagation()}
             // The row would open the details on top of the menu.
             onKeyDown={(event) => {
@@ -261,6 +261,8 @@ export function SkillRow({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
+                  // Why: transparent in other rows, where it must not be a Tab stop.
+                  tabIndex={focusable ? 0 : -1}
                   aria-label={t(
                     'auto.components.skills.SkillRow.skillActions',
                     'Actions for {{value0}}',

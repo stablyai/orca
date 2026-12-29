@@ -11,7 +11,9 @@ import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { CodexSharedSettingsNoticeCard } from '../../components/terminal-pane/provider-notices/codex-settings/CodexSharedSettingsNoticeCard'
 import { AppRailIntroHost } from '../../components/app-rail/intro/AppRailIntroHost'
+import { BotWorkIntroHost } from '../../components/bot-work-intro/BotWorkIntroHost'
 import { SidebarSectionsIntroHost } from '../../components/sidebar/sections-intro/SidebarSectionsIntroHost'
+import { UnifiedSidebarIntroHost } from '../../components/sidebar/unified-intro/UnifiedSidebarIntroHost'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { NotificationCardStack } from '../../components/notifications/NotificationCardStack'
 import { StarNagCard } from '../../components/star-nag/StarNagCard'
@@ -146,6 +148,11 @@ export function AppNotificationCards({
           <SidebarSectionsIntroHost />
         </OverlayBoundary>
       ) : null}
+      {mainWindow ? (
+        <OverlayBoundary boundaryId="overlay.unified-sidebar-intro" resetKey={activeView}>
+          <UnifiedSidebarIntroHost />
+        </OverlayBoundary>
+      ) : null}
       <NotificationCardStack>
         {stackIntro ? intro : null}
         {mainWindow && chatUiHereCornerCardOpen ? (
@@ -194,6 +201,14 @@ export function AppNotificationCards({
         {mainWindow ? (
           <OverlayBoundary boundaryId="overlay.codex-shared-settings-notice" resetKey={activeView}>
             <CodexSharedSettingsNoticeCard />
+          </OverlayBoundary>
+        ) : null}
+        {mainWindow ? (
+          <OverlayBoundary boundaryId="overlay.bot-work-intro" resetKey={activeView}>
+            <BotWorkIntroHost
+              onboarded={typeof onboardingClosedAt === 'number'}
+              noticeDue={chatUiHereCornerCardOpen || autoUpdate.due}
+            />
           </OverlayBoundary>
         ) : null}
       </NotificationCardStack>

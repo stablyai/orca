@@ -11,7 +11,7 @@ import {
 } from '../../../shared/bots/access/bot-acts-for'
 import { askedByLine } from './bot-owner-writes'
 import { journalSubmission } from '../chats/bot-journal-submission.test-fixture'
-import { requestAskersOf, withCarriedAskers } from './bot-request-askers-of'
+import { requestAskedBy, requestAskersOf, withCarriedAskers } from './bot-request-askers-of'
 import { botRequestAskerLabel, botRequestView } from '../requests/bot-request-view'
 import { connectorAskerHeader } from '../../../shared/connector-asker-prompt'
 import { ConnectorAsker } from '../../../shared/connector-asker-contract'
@@ -24,7 +24,6 @@ import {
   type BotRequestActsFor
 } from './bot-request-asker'
 import { firstMessageActsFor } from './first-message-acts-for'
-import { personOfTurn } from '../turns/local-turn-person'
 
 const t = (_key: string, fallback: string): string => fallback
 
@@ -224,24 +223,6 @@ function requestTurn(record: BotRequestActsFor, steered: boolean, ownerOpened = 
   )
 }
 
-// Else an automation reaches no group, or somebody who may only ask reaches the owner's.
-it('gives the owner’s automations and worker reports what the owner has, and others only theirs', () => {
-  const run = { ...typed, memorySource: 'Every morning', automationRun: { automationId: 'a1' } }
-  const whom = (first: unknown, acts: readonly BotRequestAsker[], ...turns: Turn[]) =>
-    personOfTurn(readChat(acts, first, turns))
-  const host: Sent = { origin: 'host' }
-  expect(whom(typed, OWNER_ACTS_FOR, [run, host])).toEqual({ kind: 'owner' })
-  expect(whom(typed, OWNER_ACTS_FOR, [workerMail, null])).toEqual({ kind: 'owner' })
-  expect(whom(typed, OWNER_ACTS_FOR, [run, host], [workerMail, null])).toEqual({ kind: 'owner' })
-  const dana = expect.objectContaining({ kind: 'person', userId: 'U_DANA' })
-  expect(whom(fromDana, [DANA], [fromDana, null])).toEqual(dana)
-  expect(whom(fromDana, [DANA], [workerMail, null])).toEqual(dana)
-  // She writes into the owner's running turn.
-  expect(whom(typed, OWNER_ACTS_FOR, [typed, OWNER_SEND, [fromDana]])).toEqual(dana)
-  const ben = { ...fromDana, asker: { ...fromDana.asker, userId: 'U_BEN' } }
-  expect(whom(fromDana, [DANA], [ben, null])).toEqual({ kind: 'unknown' })
-})
-
 // Hardcoded: whom a turn on a chat Dana started acts for, as Slack actions and owner writes read it.
 describe('a turn the owner typed in Orca', () => {
   it('takes a paired device’s account as a claim: never over the teammate the chat acts for', () => {
@@ -349,6 +330,16 @@ describe('a turn the owner typed in Orca', () => {
     expect(requestAskersOf(readChat(OWNER_ACTS_FOR, typed, [[typed, OWNER_SEND]]))).toEqual([
       { kind: 'owner' }
     ])
+  })
+
+  it('sends a request for whoever asked the turn Orca’s continue goes on with', () => {
+    const goesOn = { ...message, origin: 'restart-continuation' }
+    const danas = readChat(OWNER_ACTS_FOR, fromDana, [[goesOn, { origin: 'host' }]])
+    expect(requestAskersOf(danas)).toEqual([{ kind: 'owner' }, DANA])
+    expect(requestAskedBy(danas)).toEqual([DANA])
+    const owners = readChat(OWNER_ACTS_FOR, typed, [[goesOn, { origin: 'host' }]])
+    expect(requestAskersOf(owners)).toEqual([{ kind: 'owner' }])
+    expect(requestAskedBy(owners)).toEqual([{ kind: 'owner' }])
   })
 
   it('drops a stale unnamed asker only from a turn the owner alone typed', () => {
