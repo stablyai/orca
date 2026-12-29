@@ -194,8 +194,8 @@ export class CodexManagedHomeLifecycle {
 
     // A pass still linking folders here would put back what this deletes.
     await this.whenHistoryPassEnds(managedHomePath)
-    // A launch could replace a folder with a link to the user's own while this deletes its files.
-    await endCodexHomeWrites(managedHomePath)
+    // A launch could put a link to the user's own folder here meanwhile; launches use the saved path.
+    await endCodexHomeWrites(candidatePath)
     try {
       if (await removeManagedHomeKeepingSharedHistory(managedHomePath)) {
         return
