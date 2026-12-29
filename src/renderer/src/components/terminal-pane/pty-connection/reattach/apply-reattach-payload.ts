@@ -45,11 +45,18 @@ export function createReattachPayloadHandlers(
       return
     }
     const painting = paintPayload()
-    if (painting && !(await painting)) {
+    let painted = !painting
+    try {
+      painted ||= (await painting) === true
+    } finally {
+      // A replaced attach leaves the wake to its successor; after any other, even a failed one, it is over.
+      if (painted || ctx.isCurrentReattachPayload()) {
+        session.wokenFromSleep = false
+      }
+    }
+    if (!painted) {
       return
     }
-    // Whatever this attach painted, a later restart in the same pane is not the wake.
-    session.wokenFromSleep = false
     if (ctx.shouldApplyStructuralPayload) {
       await waitForTerminalReplayWritesParsed(session.pane.terminal)
       if (!ctx.isCurrentReattachPayload()) {
