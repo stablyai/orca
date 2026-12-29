@@ -34,7 +34,7 @@ function hasWslUsageReading(limits: ProviderRateLimits | null | undefined): bool
   )
 }
 
-/** Detection leaves out agents switched off in Settings, so a distro reading must too. */
+/** Switching an agent off empties the detected list, so the list alone would show it again. */
 function isUsageAgentEnabled(
   id: StatusBarItem,
   disabledTuiAgents: readonly TuiAgent[] | undefined
@@ -54,13 +54,13 @@ export function isStatusBarItemAvailable(
   if (!CLI_GATED_ITEMS.has(id)) {
     return true
   }
+  if (!isUsageAgentEnabled(id, disabledTuiAgents)) {
+    return false
+  }
   if (detectedAgentIds === null) {
     return true
   }
-  return (
-    detectedAgentIds.includes(id as TuiAgent) ||
-    (hasWslUsageReading(limits) && isUsageAgentEnabled(id, disabledTuiAgents))
-  )
+  return detectedAgentIds.includes(id as TuiAgent) || hasWslUsageReading(limits)
 }
 
 /** Keep Antigravity's toggle available when configured, targeting WSL, or backed by a live reading. */
