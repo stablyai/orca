@@ -1,4 +1,4 @@
-import { notifiesWithSlackMentions } from '../../../../../../shared/connectors/slack-message-markup'
+import { notifiesWithSlackMentions } from '#shared/connectors/slack-message-markup'
 import type { useAppStore } from '@/store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { readBots } from '@/lib/bot-catalog'

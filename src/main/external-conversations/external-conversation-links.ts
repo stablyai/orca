@@ -1,4 +1,4 @@
-import { notifiesWithSlackMentions } from '../../shared/connectors/slack-message-markup'
+import { notifiesWithSlackMentions } from '#shared/connectors/slack-message-markup'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import { isConversationReport } from './external-conversation-turn-opener'
 import {
