@@ -87,6 +87,12 @@ export function TitleBarOverlaySync({
     syncTitleBarOverlayColors({ surface, topRightGroupId })
   }, [surface, topRightGroupId, tabStripKey, leftSidebarTint])
 
+  useTitleBarOverlayThemeResync()
+
+  return null
+}
+
+export function useTitleBarOverlayThemeResync(): void {
   useEffect(() => {
     // Re-sync when root theme, plugin palette, terminal pane surface, or window backdrop attributes change.
     const observer = new MutationObserver(() => {
@@ -98,6 +104,4 @@ export function TitleBarOverlaySync({
     })
     return () => observer.disconnect()
   }, [])
-
-  return null
 }

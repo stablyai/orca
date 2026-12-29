@@ -1,4 +1,3 @@
-import { ActivityWindowOpenButton } from '@/components/activity/window/ActivityWindowOpenButton'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { FolderPlus, Plus } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -19,6 +18,7 @@ import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorksp
 import { UnifiedNewButton } from './UnifiedNewButton'
 import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '../sidebar-header-reveal'
 import { appStoreActions } from '@/store/actions'
+import { ActivityWindowOpenButton } from '@/components/activity/window/ActivityWindowOpenButton'
 
 function AddProjectButton({
   preserveWorkspaceBoardOpen,

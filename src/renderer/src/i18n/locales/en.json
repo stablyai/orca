@@ -36576,6 +36576,7 @@
   "activityInbox": {
     "openWindow": "Open Activity in its own window",
     "openAgentFailed": "Could not open this agent",
+    "windowLoading": "Loading agents from your windows…",
     "accessRequest": "{{name}} asked for access",
     "accessContext": "Access request · {{source}}",
     "caughtUp": "You’re all caught up",

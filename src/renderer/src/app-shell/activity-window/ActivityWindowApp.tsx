@@ -5,49 +5,45 @@ import { useDocumentAppearance } from '@/app-shell/appearance/use-document-appea
 import {
   hasCustomWindowControls,
   hasMacTrafficLights,
+  resolveTrailingWindowControlsWidth,
   supportsLinuxTilingWindowMode
 } from '@/app-shell/chrome/app-window-chrome'
+import { useCloseTabChordClosesWindow } from '@/app-shell/chrome/close-tab-chord-closes-window'
 import {
   observeTitleBarDialogs,
   syncTitleBarOverlayColors
 } from '@/app-shell/chrome/sync-title-bar-overlay-colors'
+import { useTitleBarOverlayThemeResync } from '@/app-shell/chrome/TitleBarOverlaySync'
 import { useWindowControlsOverlay } from '@/app-shell/chrome/use-window-controls-overlay'
 import { WindowControls } from '@/app-shell/chrome/WindowControls'
-import { useAppStartupHydration } from '@/app-shell/startup/use-app-startup-hydration'
+import { useIpcEvents } from '@/app-shell/ipc-events/useIpcEvents'
 import { usePersistedUIWriter } from '@/app-shell/storage/use-persisted-ui-writer'
-import { useAppShellServices } from '@/app-shell/use-app-shell-services'
+import { useRadixBodyPointerEventsRecovery } from '@/app-shell/useRadixBodyPointerEventsRecovery'
 import ActivityInbox from '@/components/activity/inbox/ActivityInbox'
-import { useDashboardPopoutCloseShortcut } from '@/components/dashboard-popout/use-dashboard-popout-close-shortcut'
+import { receiveActivityWindowMirror } from '@/components/activity/window/activity-window-mirror'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
-import { subscribeToBotCatalog, useBotsEnabled } from '@/lib/bot-catalog'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-
-import { receiveActivityWindowMirror } from '@/components/activity/window/activity-window-mirror'
+import { useActivityWindowHydration } from './use-activity-window-hydration'
 
 type TitlebarStyle = React.CSSProperties & Record<`--window-controls-${string}`, string>
 
-// The main window runs onboarding.
-const ignoreOnboarding = (): void => {}
-const ignoreBotChanges = (): void => {}
-
-/** The Activity list alone in a window. It saves no session and draws no terminal: the other windows own those. */
 export default function ActivityWindowApp(): React.JSX.Element {
-  useAppShellServices()
-  useAppStartupHydration(ignoreOnboarding)
+  useIpcEvents()
+  useActivityWindowHydration()
+  useRadixBodyPointerEventsRecovery()
   useDocumentAppearance()
   usePersistedUIWriter()
-  useDashboardPopoutCloseShortcut()
+  useCloseTabChordClosesWindow()
+  useTitleBarOverlayThemeResync()
   const t = useTranslate()
-  const sessionReady = useAppStoreKey('workspaceSessionReady')
   const [listed, setListed] = useState(false)
   const isFullScreen = useAppStoreKey('isFullScreen')
   const readFilter = useAppStoreKey('agentsReadFilter')
-  // The main window shows the managed sign-in; nothing may be read here until then.
   const activityOff = useAppStoreFields(
     ['orcaProfileAuthStatus', 'settings', 'appRailIntroStage'],
     (s) =>
@@ -66,19 +62,7 @@ export default function ActivityWindowApp(): React.JSX.Element {
   const [actionsTarget, setActionsTarget] = useState<HTMLDivElement | null>(null)
   const [countTarget, setCountTarget] = useState<HTMLSpanElement | null>(null)
 
-  // A workspace window's sidebar lists the bots; here nothing else does, and without them a bot's own finished
-  // turns would list as yours and its items would not list at all.
-  const botsEnabled = useBotsEnabled()
-  useEffect(
-    () => (botsEnabled ? subscribeToBotCatalog(ignoreBotChanges) : undefined),
-    [botsEnabled]
-  )
-
-  // Startup writes this window's own (empty) tabs, so the other windows' tabs come after it.
-  useEffect(
-    () => (sessionReady ? receiveActivityWindowMirror(() => setListed(true)) : undefined),
-    [sessionReady]
-  )
+  useEffect(() => receiveActivityWindowMirror(() => setListed(true)), [])
 
   useEffect(() => {
     if (activityOff) {
@@ -88,19 +72,14 @@ export default function ActivityWindowApp(): React.JSX.Element {
 
   useEffect(observeTitleBarDialogs, [])
   useEffect(() => {
-    if (!nativeControls.active) {
-      return
+    if (nativeControls.active) {
+      syncTitleBarOverlayColors({ surface: 'left-titlebar' })
     }
-    syncTitleBarOverlayColors({ surface: 'left-titlebar' })
-    const observer = new MutationObserver(() => syncTitleBarOverlayColors())
-    observer.observe(document.documentElement, { attributes: true })
-    return () => observer.disconnect()
   }, [nativeControls.active])
 
-  const drawnControlsWidth = hasCustomWindowControls ? (tilingWindowMode ? 46 : 138) : 0
   const titlebarStyle: TitlebarStyle = {
     '--window-controls-leading-width': `${nativeControls.leading}px`,
-    '--window-controls-width': `${nativeControls.active ? nativeControls.trailing : drawnControlsWidth}px`
+    '--window-controls-width': resolveTrailingWindowControlsWidth(nativeControls, tilingWindowMode)
   }
   return (
     <TooltipProvider>
@@ -128,7 +107,11 @@ export default function ActivityWindowApp(): React.JSX.Element {
               readFilter={readFilter}
               setReadFilter={appStoreActions.setAgentsReadFilter}
             />
-          ) : null}
+          ) : activityOff ? null : (
+            <p className="px-6 py-10 text-center text-xs text-muted-foreground">
+              {t('activityInbox.windowLoading', 'Loading agents from your windows…')}
+            </p>
+          )}
         </div>
         {hasCustomWindowControls && !nativeControls.active ? (
           <WindowControls closeOnly={tilingWindowMode} />

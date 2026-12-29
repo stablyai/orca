@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store'
-import { terminalDialogIsOpen } from './snapshot/useDashboardSnapshot'
 import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
 import {
   ModifierDoubleTapDetector,
@@ -9,8 +8,9 @@ import {
 } from '../../../../shared/keybindings/modifier-double-tap-detector'
 import { textInputOwnsComposition } from '../../../../shared/keybindings/text-input-shortcut-policy'
 
-/** The pop-out has no Window menu or tab routing, so its close-tab chord closes the window. */
-export function useDashboardPopoutCloseShortcut(): void {
+const neverBlocked = (): boolean => false
+
+export function useCloseTabChordClosesWindow(isBlocked: () => boolean = neverBlocked): void {
   useEffect(() => {
     const platform = getShortcutPlatform()
     const doubleTapDetector = new ModifierDoubleTapDetector()
@@ -46,7 +46,7 @@ export function useDashboardPopoutCloseShortcut(): void {
           platform,
           useAppStore.getState().keybindings
         ) ||
-        terminalDialogIsOpen()
+        isBlocked()
       ) {
         return
       }
@@ -62,5 +62,5 @@ export function useDashboardPopoutCloseShortcut(): void {
       window.removeEventListener('keyup', detectDoubleTap)
       window.removeEventListener('blur', onBlur)
     }
-  }, [])
+  }, [isBlocked])
 }

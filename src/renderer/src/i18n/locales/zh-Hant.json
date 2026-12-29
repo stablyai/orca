@@ -30328,7 +30328,8 @@
       "pickPet": "選擇寵物",
       "repoIconImages": "存放庫圖示圖片",
       "spaceTitle": "Orca 空間 Beta",
-      "warpThemeYaml": "Warp 主題 YAML"
+      "warpThemeYaml": "Warp 主題 YAML",
+      "activityTitle": "Orca 活動"
     },
     "pet": {
       "openOrca": "開啟 Orca",
@@ -36495,6 +36496,9 @@
     }
   },
   "activityInbox": {
+    "openWindow": "在獨立視窗中開啟活動",
+    "openAgentFailed": "無法開啟此代理程式",
+    "windowLoading": "正在從你的視窗載入代理程式…",
     "accessRequest": "{{name}} 要求存取權限",
     "accessContext": "存取要求 · {{source}}",
     "caughtUp": "都已處理完畢",

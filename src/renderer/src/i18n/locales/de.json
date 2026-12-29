@@ -30773,7 +30773,8 @@
       "importGhosttyConfig": "Ghostty-Konfiguration importieren",
       "importKittyConfig": "Kitty-Konfiguration importieren",
       "pickAppIcon": "App-Symbol auswählen",
-      "appIconImage": "App-Symbolbild"
+      "appIconImage": "App-Symbolbild",
+      "activityTitle": "Orca-Aktivität"
     },
     "pet": {
       "openOrca": "Orca öffnen",
@@ -36520,6 +36521,9 @@
     }
   },
   "activityInbox": {
+    "openWindow": "Aktivität in eigenem Fenster öffnen",
+    "openAgentFailed": "Dieser Agent konnte nicht geöffnet werden",
+    "windowLoading": "Agenten aus deinen Fenstern werden geladen…",
     "accessRequest": "{{name}} hat Zugriff angefordert",
     "accessContext": "Zugriffsanfrage · {{source}}",
     "caughtUp": "Alles erledigt",

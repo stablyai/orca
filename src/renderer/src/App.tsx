@@ -26,8 +26,8 @@ import { TitleBarOverlaySync } from './app-shell/chrome/TitleBarOverlaySync'
 import {
   MAC_TRAFFIC_LIGHTS_WIDTH,
   WINDOW_CONTROLS_HEIGHT,
-  WINDOW_CONTROLS_WIDTH,
   hasCustomWindowControls,
+  resolveTrailingWindowControlsWidth,
   supportsLinuxTilingWindowMode
 } from './app-shell/chrome/app-window-chrome'
 import { useAppChromeLayout, type AppChromeLayout } from './app-shell/chrome/use-app-chrome-layout'
@@ -102,13 +102,8 @@ function App(): React.JSX.Element {
       (window.api.orcaProfiles?.initialManagedDevice === true && orcaProfileAuthStatus === null)
   )
   const nativeControls = useWindowControlsOverlay(layout.isFullScreen)
-  // A native overlay was fixed at window creation; tiling's close-only chrome applies to frameless windows only.
   const tilingControls = tilingWindowMode && !nativeControls.active
-  const windowControlsWidth = nativeControls.active
-    ? `${nativeControls.trailing}px`
-    : tilingControls
-      ? '46px'
-      : WINDOW_CONTROLS_WIDTH
+  const windowControlsWidth = resolveTrailingWindowControlsWidth(nativeControls, tilingWindowMode)
   const leadingWindowControlsWidth = `${nativeControls.leading}px`
   const compactWorkspaceChrome = tilingControls && layout.workspaceChromeActive
   const windowControlsHeight = compactWorkspaceChrome

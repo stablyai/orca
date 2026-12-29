@@ -47,7 +47,8 @@ const ACTIVITY_WINDOW_WORKTREE_READS: ReadonlySet<string> = new Set([
   'worktrees:listKnownForExecutionHost',
   'worktrees:listLineage',
   'worktrees:listDetected',
-  'worktrees:cancelListDetected'
+  'worktrees:cancelListDetected',
+  'worktrees:listRetiredNames'
 ])
 const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
   BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS

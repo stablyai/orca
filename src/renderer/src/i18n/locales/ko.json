@@ -30393,7 +30393,8 @@
       "importGhosttyConfig": "Ghostty 설정 가져오기",
       "importKittyConfig": "Kitty 설정 가져오기",
       "pickAppIcon": "앱 아이콘 선택",
-      "appIconImage": "앱 아이콘 이미지"
+      "appIconImage": "앱 아이콘 이미지",
+      "activityTitle": "Orca 활동"
     },
     "pet": {
       "openOrca": "Orca 열기",
@@ -36513,6 +36514,9 @@
     }
   },
   "activityInbox": {
+    "openWindow": "활동을 별도 창에서 열기",
+    "openAgentFailed": "이 에이전트를 열 수 없습니다",
+    "windowLoading": "창에서 에이전트를 불러오는 중…",
     "accessRequest": "{{name}} 님이 액세스를 요청했습니다",
     "accessContext": "액세스 요청 · {{source}}",
     "caughtUp": "모두 확인했습니다",

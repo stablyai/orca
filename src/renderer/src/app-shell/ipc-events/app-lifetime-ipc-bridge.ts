@@ -102,17 +102,13 @@ function remountTerminalTabsAwaitingHostHydration(): void {
 }
 
 export function installAppLifetimeIpcEvents(): () => void {
-  const unsubs = [
-    installBrowserInitializationPresentationLifetime(),
-    installAppBrowserClientHostReclaim()
-  ]
+  const workspaceWindow = !isActivityWindow()
+  const unsubs: (() => void)[] = []
   if (window.api.ui.onSleepingMailChanged) {
     unsubs.push(window.api.ui.onSleepingMailChanged(applySleepingMailWorktrees))
     // Changes sent while no listener was attached were lost; start from the whole set.
     window.api.ui.requestSleepingMailSnapshot?.()
   }
-  const backgroundWakeDispatcher = createBackgroundSleepingAgentWakeDispatcher()
-  unsubs.push(backgroundWakeDispatcher.dispose)
   unsubs.push(
     window.api.automations.onChanged((payload) => emitAutomationsChangedWindowEvent(payload))
   )
@@ -123,21 +119,7 @@ export function installAppLifetimeIpcEvents(): () => void {
     )
   )
   if (!isPairedWebClientWindow()) {
-    unsubs.push(
-      installSharedBotHostCatalog(followSharedHostsInRepoCatalog(useAppStore)),
-      installSharedBotHomeCatalog(useAppStore),
-      installSharedBotNewChatSwap()
-    )
-  }
-  if (window.api.activityWindow && !isActivityWindow()) {
-    unsubs.push(
-      installActivityWindowPublisher(),
-      window.api.activityWindow.onAgentOpened((target) => {
-        void import('@/components/activity/thread-list/activity-agent-open')
-          .then(({ openActivityAgent }) => openActivityAgent(target))
-          .catch((error: unknown) => console.error('[activity] agent open failed', error))
-      })
-    )
+    unsubs.push(installSharedBotHostCatalog(followSharedHostsInRepoCatalog(useAppStore)))
   }
   unsubs.push(installBotHostListing(useAppStore, isPairedWebClientWindow()))
   for (const stop of [
@@ -178,9 +160,11 @@ export function installAppLifetimeIpcEvents(): () => void {
         availableHosts.delete(snapshot.environmentId)
       }
       useAppStore.getState().applyRuntimeHostStatusSnapshot(snapshot)
-      observeRuntimeHostStatusForPendingRemovals(snapshot)
-      remoteRuntimeTerminalColorPush.observeStatusSnapshot(snapshot)
-      observeJiraImageHostStatus(snapshot)
+      if (workspaceWindow) {
+        observeRuntimeHostStatusForPendingRemovals(snapshot)
+        remoteRuntimeTerminalColorPush.observeStatusSnapshot(snapshot)
+        observeJiraImageHostStatus(snapshot)
+      }
     }
     let stopped = false
     unsubs.push(statusApi.onStatusChanged(apply), () => {
@@ -202,33 +186,72 @@ export function installAppLifetimeIpcEvents(): () => void {
     stopActivityMarkHostReads,
     startBotItemMarkHostSync()
   )
-  registerBackgroundWorktreeRemovalBridge(unsubs)
-  if (
+  const wslHosts =
     window.api.platform?.get?.().platform === 'win32' ||
     window.api.runtimeEnvironments?.wslHosts !== undefined
-  ) {
+  if (wslHosts) {
     registerWslHostIpcBridge(unsubs)
+  }
+  registerProjectCatalogIpcBridge(
+    unsubs,
+    worktreeRuntime.worktreeChangeRefreshQueue,
+    isRuntimeEnvironmentActive,
+    workspaceWindow ? remountTerminalTabsAwaitingHostHydration : () => {}
+  )
+  registerSettingsAndSidebarIpcBridge(unsubs)
+  registerOrcaProfileAuthIpcBridge(unsubs)
+  startWindowOwnershipClientSync(unsubs, applyOwnershipSnapshot)
+  const stopDirectSshStateBridge = registerDirectSshStateIpcBridge(unsubs)
+  registerZoomIpcBridge(unsubs)
+  const stopWorkspaceWindowEvents = workspaceWindow
+    ? installWorkspaceWindowIpcEvents(worktreeRuntime, wslHosts)
+    : () => {}
+
+  return () => {
+    stopWorkspaceWindowEvents()
+    unsubscribeRuntimeEnvironmentStore()
+    unsubs.forEach((unsubscribe) => unsubscribe())
+    stopDirectSshStateBridge()
+  }
+}
+
+function installWorkspaceWindowIpcEvents(
+  worktreeRuntime: ReturnType<typeof createWorktreeEventRuntime>,
+  wslHosts: boolean
+): () => void {
+  const unsubs = [
+    installBrowserInitializationPresentationLifetime(),
+    installAppBrowserClientHostReclaim()
+  ]
+  const backgroundWakeDispatcher = createBackgroundSleepingAgentWakeDispatcher()
+  unsubs.push(backgroundWakeDispatcher.dispose)
+  if (!isPairedWebClientWindow()) {
+    unsubs.push(installSharedBotHomeCatalog(useAppStore), installSharedBotNewChatSwap())
+  }
+  if (window.api.activityWindow) {
+    unsubs.push(
+      installActivityWindowPublisher(),
+      window.api.activityWindow.onAgentOpened((target) => {
+        void import('@/components/activity/thread-list/activity-agent-open')
+          .then(({ openActivityAgent }) => openActivityAgent(target))
+          .catch((error: unknown) => console.error('[activity] agent open failed', error))
+      })
+    )
+  }
+  registerBackgroundWorktreeRemovalBridge(unsubs)
+  if (wslHosts) {
     registerPreflightWslRetryIpcBridge(unsubs)
     registerWslAccountNoticeIpcBridge(unsubs)
   }
   registerRuntimePortForwardsIpcBridge(unsubs)
   registerEphemeralVmLifecycleIpcBridge(unsubs)
-  registerProjectCatalogIpcBridge(
-    unsubs,
-    worktreeRuntime.worktreeChangeRefreshQueue,
-    isRuntimeEnvironmentActive,
-    remountTerminalTabsAwaitingHostHydration
-  )
-  registerSettingsAndSidebarIpcBridge(unsubs)
   registerQuitAndStopAllSessionsIpcBridge(unsubs)
   registerAppRestartRequestIpcBridge(unsubs)
   registerBackgroundWorkerPausedIpcBridge(unsubs)
-  registerOrcaProfileAuthIpcBridge(unsubs)
   registerWorkspaceShortcutIpcBridge(unsubs)
   registerOsMarkdownFileOpenBridge(unsubs)
   installStageSavesForOtherWindows(unsubs)
   registerBotDeepLinkIpcBridge(unsubs)
-  startWindowOwnershipClientSync(unsubs, applyOwnershipSnapshot)
   installWindowOwnershipSelectionSync(unsubs)
   registerWindowOwnershipMovedToast(unsubs)
   installMainWindowViewRoutingListener(unsubs)
@@ -259,22 +282,17 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerPluginViewIpcBridge(unsubs)
   registerPluginLinkIpcBridge(unsubs)
   registerAccountSwitchIpcBridges(unsubs)
-  const stopDirectSshStateBridge = registerDirectSshStateIpcBridge(unsubs)
-  registerZoomIpcBridge(unsubs)
-  // The Activity window lists the other windows' agents, and they already notify about them.
-  const agentStatusBridge = isActivityWindow() ? null : registerAgentStatusIpcBridge(unsubs)
+  const agentStatusBridge = registerAgentStatusIpcBridge(unsubs)
   const disposeMobileDriverHydration = registerMobileDriverIpcBridge(
     unsubs,
     isRuntimeEnvironmentActive
   )
 
   return () => {
-    agentStatusBridge?.disposeAsyncState()
+    agentStatusBridge.disposeAsyncState()
     disposeMobileDriverHydration()
-    unsubscribeRuntimeEnvironmentStore()
-    agentStatusBridge?.unsubscribeStore()
+    agentStatusBridge.unsubscribeStore()
     unsubs.forEach((unsubscribe) => unsubscribe())
-    stopDirectSshStateBridge()
     resetAgentHookCompletionNotificationCoordinators()
   }
 }
