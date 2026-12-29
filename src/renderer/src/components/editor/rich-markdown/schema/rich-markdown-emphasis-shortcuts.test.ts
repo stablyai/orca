@@ -68,6 +68,11 @@ it('keeps emphasis on inline code that is read back from the page or cut in two'
     view.dispatch(tr.addMark(3, 4, schema.marks.bold.create()))
   }, '`a b`')
   expect(boldTail).toBe('``a ``**`b`**')
+  const besideStars = savedAfter((view) => {
+    view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)))
+    typeText(view, 'q')
+  }, '**`c`**** z')
+  expect(besideStars).toBe('**`c`**** zq')
 })
 
 it('never saves emphasis around code that would reopen as visible asterisks', () => {

@@ -125,10 +125,11 @@ function emphasisPasteRule(find: RegExp, type: MarkType): PasteRule {
       }
       const before = state.doc.resolve(range.from).nodeBefore?.text ?? ''
       const after = state.doc.resolve(range.to).nodeAfter?.text ?? ''
-      const touchesLetter =
+      const staysText =
+        after.startsWith(match[1][0]) ||
         STARTS_WITH_WORD_CHAR.test(after) ||
         (/^\S/.test(match[0]) && ENDS_WITH_WORD_CHAR.test(before))
-      return touchesLetter && state.doc.rangeHasMark(range.from, range.to, code)
+      return staysText && state.doc.rangeHasMark(range.from, range.to, code)
         ? undefined
         : rule.handler(props)
     }

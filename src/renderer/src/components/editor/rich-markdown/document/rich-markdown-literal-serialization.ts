@@ -192,11 +192,14 @@ export function preserveLiteralMarkdownSource(
     return result
   }
 
+  let joinedMarkers = false
   const write = (document: ProseMirrorNode): string => {
     const json = document.toJSON()
     prepareMarkdownCodeSpans(json)
     wroteHtmlEmphasis = false
     const markdown = manager.serialize(json)
+    // Literal asterisks are still escaped here.
+    joinedMarkers = /(?<!\\)\*{4}/.test(markdown)
     if (!wroteHtmlEmphasis && !OPTIONAL_ESCAPE.test(markdown)) {
       return markdown
     }
@@ -217,7 +220,7 @@ export function preserveLiteralMarkdownSource(
   const reopenBlock = (block: ProseMirrorNode): ProseMirrorNode | undefined => {
     const markdown = write(editor.schema.topNodeType.create(null, block))
     // The preview pairs a joined run of four or more differently.
-    return /(?<!\\)\*{4}/.test(markdown) ? undefined : reopen(markdown)
+    return joinedMarkers ? undefined : reopen(markdown)
   }
   const serialize = (document: ProseMirrorNode): string =>
     write(withReadableCodeEmphasis(document, reopenBlock))

@@ -88,11 +88,15 @@ function isClearlyReadable(block: ProseMirrorNode): boolean {
   )
   return block.children.every((node, index) => {
     const [mark, ...others] = outerMarks[index]
+    if (node.type.name === 'image' || node.type.name === 'hardBreak') {
+      return !mark
+    }
     if (
       !node.isText ||
       (isCode(node) && node.text!.includes('`')) ||
-      others.length ||
-      (mark && !isEmphasis(mark))
+      (others.length &&
+        (isCode(node) || outerMarks[index - 1]?.length || outerMarks[index + 1]?.length)) ||
+      !outerMarks[index].every(isEmphasis)
     ) {
       return false
     }
@@ -110,7 +114,7 @@ function isClearlyReadable(block: ProseMirrorNode): boolean {
     const opens =
       markBefore?.eq(mark) ||
       (!markBefore &&
-        /(?:^|\s)$/.test(before?.text ?? '') &&
+        /(?:^|\s|(?![*_\\])\p{P})$/u.test(before?.text ?? '') &&
         (isCode(node) ? /^\S/ : /^[^\s*_~\\]/).test(node.text!))
     const closes =
       markAfter?.eq(mark) ||
@@ -128,7 +132,7 @@ function readableTextblock(
   const emphasis = block.children.flatMap((node, index) =>
     isCode(node) ? node.marks.filter(isEmphasis).map(({ type }) => `${index} ${type.name}`) : []
   )
-  if (!emphasis.length || isClearlyReadable(block)) {
+  if (!emphasis.length || block.content.size > MAX_TRIED_CODE_UNITS || isClearlyReadable(block)) {
     return block
   }
   const withEmphasis = (kept: string[]): ProseMirrorNode => {
