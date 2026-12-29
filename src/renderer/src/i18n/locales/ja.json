@@ -3502,7 +3502,8 @@
       "composerCreateHandoff": {
         "reopen": "再度開く",
         "preparationTimedOut": "ワークツリーの準備がタイムアウトしました。",
-        "needsInput": "追加の入力が必要なため、ワークツリーは作成されませんでした。"
+        "needsInput": "追加の入力が必要なため、ワークツリーは作成されませんでした。",
+        "needsSetupChoice": "{{project}} のワークスペースは作成されませんでした。もう一度選択して、セットアップを実行するかどうかを選んでください。"
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "ファイルをチェックアウト中… {{percent}}%",
@@ -31134,6 +31135,7 @@
       "resultsToThreadUnsupported": "イベントのスレッド（Orca Cloud はまだ対応していません）",
       "resultsToNone": "送信しない",
       "channelPlaceholder": "#チャンネルまたは Slack のリンク",
+      "anyChannelPlaceholder": "チャンネルまたはグループの名前",
       "channelLabel": "チャンネル",
       "prompt": "何をさせますか？",
       "when": "タイミング",
