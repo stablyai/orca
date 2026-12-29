@@ -355,7 +355,7 @@ it.each([
   )
 })
 
-it('shows no gap when a pushed image paints for longer than its queue can hold the output', async () => {
+it('shows no gap when more blocks arrive behind a pushed image than its queue can hold', async () => {
   const requests: ((snapshot: unknown) => void)[] = []
   const { session, writes } = createRemotePane(
     () => new Promise((resolve) => requests.push(resolve))
@@ -364,21 +364,16 @@ it('shows no gap when a pushed image paints for longer than its queue can hold t
     requests.shift()?.({ data: 'image', cols: 80, rows: 24, seq })
   session.markHiddenOutputRestoreNeeded()
   session.replayDataCallback('image at 100', { snapshotSeq: 100 })
-  for (let block = 0; block < 8; block += 1) {
-    session.dataCallback(String(block).repeat(100_000), {
-      seq: 100 + (block + 1) * 100_000,
-      rawLength: 100_000
-    })
+  for (let block = 0; block < 1100; block += 1) {
+    session.dataCallback(`${1000 + block},`, { seq: 105 + block * 5, rawLength: 5 })
   }
   await vi.advanceTimersByTimeAsync(100)
   answer(200)
   await vi.advanceTimersByTimeAsync(100)
   expect(writes.slice(writes.lastIndexOf('image') + 1)).toEqual([])
-  answer(600_100)
+  answer(100 + 1098 * 5)
   await vi.advanceTimersByTimeAsync(100)
-  const shown = writes.slice(writes.lastIndexOf('image') + 1).join('')
-  expect(shown.replace(/(.)\1*/g, '$1')).toBe('67')
-  expect(shown).toHaveLength(200_000)
+  expect(writes.slice(writes.lastIndexOf('image') + 1).join('')).toBe('2098,2099,')
 })
 
 it('still writes held output when a blank image wipes the one that showed it', async () => {

@@ -1,11 +1,13 @@
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
+import { TERMINAL_MULTIPLEX_ACK_STREAM_MAX_WINDOW_BYTES } from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
 import { flattenRetainedSlice } from '../../../../../../shared/text/flatten-retained-slice'
 import {
   keptSuffixMeta,
   markedAfterEviction
 } from '../../pty-transport/delivery/terminal-stream-position'
 
-export const MAX_DEFERRED_REATTACH_LIVE_CHARS = 512 * 1024
+// Held output is not acknowledged, so a host that waits for that can never send more than this queue holds.
+export const MAX_DEFERRED_REATTACH_LIVE_CHARS = TERMINAL_MULTIPLEX_ACK_STREAM_MAX_WINDOW_BYTES
 export const MAX_DEFERRED_REATTACH_LIVE_CHUNKS = 1_024
 
 const COMPACTION_MIN_HEAD = 64

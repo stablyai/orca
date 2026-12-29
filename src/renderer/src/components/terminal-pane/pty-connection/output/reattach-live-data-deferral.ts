@@ -3,7 +3,6 @@ import { waitForTerminalReplayWritesParsed } from '@/lib/pane-manager/terminal-r
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { enforceTerminalCurrentScrollIntent } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
 import {
-  MAX_DEFERRED_REATTACH_LIVE_CHARS,
   DeferredReattachLiveDataQueue,
   type DeferredReattachLiveDataChunk
 } from './deferred-reattach-live-data-queue'
@@ -11,6 +10,8 @@ import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 import { paneShowsPty } from '../lifecycle/pane-shows-pty'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
+
+const MAX_CHARS_FLUSHED_AT_ONCE = 512 * 1024
 
 type ReattachLiveDataDeferralSession = PaneSessionBase &
   Pick<
@@ -196,7 +197,7 @@ export class ReattachLiveDataDeferral {
   private followScrollIntentOnceParsed(ptyId: string | null, streamGeneration: number): void {
     const { session } = this
     const { terminal } = session.pane
-    flushTerminalOutput(terminal, { maxChars: MAX_DEFERRED_REATTACH_LIVE_CHARS })
+    flushTerminalOutput(terminal, { maxChars: MAX_CHARS_FLUSHED_AT_ONCE })
     void waitForTerminalReplayWritesParsed(terminal).then(() => {
       if (
         session.disposed ||
