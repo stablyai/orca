@@ -287,8 +287,9 @@ function UpdatePanel({
           {label}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={8} tone="panel" aria-label={title}>
-        <div className="w-84 max-w-(--radix-popover-content-available-width) text-[13px] leading-5">
+      <PopoverContent align="end" sideOffset={8} tone="menu" aria-label={title}>
+        {/* Over the menu surface's own inset, so the header's line runs edge to edge. */}
+        <div className="-m-1.5 w-84 max-w-(--radix-popover-content-available-width) text-[13px] leading-5">
           <div className="flex min-h-9 items-center gap-3 border-b border-border py-1 pr-1.5 pl-3.5">
             <span className="min-w-0 flex-1 font-medium wrap-anywhere">{title}</span>
             {confirms || updatesAreOff(entry) ? (
