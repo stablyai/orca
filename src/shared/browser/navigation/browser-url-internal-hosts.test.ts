@@ -27,6 +27,8 @@ describe('internal addresses with paths or query params', () => {
     ['10.5:3000', 'http://10.0.0.5:3000/'],
     ['1.2.3/x', 'https://1.2.0.3/x'],
     ['example.com', 'https://example.com/'],
+    // Why: an ideographic full stop from a CJK keyboard sent this to search instead of GitHub.
+    ['github。com', 'https://github.com/'],
     ['report.pdf?token=x', 'https://report.pdf/?token=x'],
     ['wiki.acme', 'https://wiki.acme/'],
     ['localhost', 'http://localhost/'],
