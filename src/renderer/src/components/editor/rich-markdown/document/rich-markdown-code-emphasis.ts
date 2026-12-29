@@ -6,6 +6,7 @@ const EMPHASIS_MARKS = new Set(['bold', 'italic', 'strike'])
 const MAX_TRIES = 24
 const MAX_TRIED_COST = 5_000
 const COST_PER_NODE = 40
+const LETTER_OR_MARKER = /[^\s\p{P}\p{S}]|[*_~\\]/u
 
 function hasSameMark(
   node: JSONContent,
@@ -70,6 +71,10 @@ function isEmphasis({ type }: Mark): boolean {
   return EMPHASIS_MARKS.has(type.name)
 }
 
+function isEmphasizedCodeNode(node: ProseMirrorNode): boolean {
+  return isCode(node) && node.marks.some(isEmphasis)
+}
+
 /** What a paragraph shows. Marks on spaces are left out: the serializer moves edge spaces out of emphasis. */
 function shownContent(block: ProseMirrorNode): string {
   return block.children
@@ -95,8 +100,7 @@ function clearlyReadable(block: ProseMirrorNode): boolean[] {
     if (
       !node.isText ||
       (isCode(node) && node.text!.includes('`')) ||
-      (others.length &&
-        (isCode(node) || outerMarks[index - 1]?.length || outerMarks[index + 1]?.length)) ||
+      (others.length && (outerMarks[index - 1]?.length || outerMarks[index + 1]?.length)) ||
       !outerMarks[index].every(isEmphasis)
     ) {
       return false
@@ -124,6 +128,25 @@ function clearlyReadable(block: ProseMirrorNode): boolean[] {
         (isCode(node) ? /\S$/ : /[^\s*_~\\]$/).test(node.text!))
     return opens && closes
   })
+}
+
+/** What decides how the markers of a piece are read: a letter or marker that touches it, and emphasis beside it. */
+function surroundings(block: ProseMirrorNode, index: number): string {
+  const before = block.maybeChild(index - 1)
+  const after = block.maybeChild(index + 1)
+  return JSON.stringify([
+    LETTER_OR_MARKER.test(before?.text?.at(-1) ?? ''),
+    LETTER_OR_MARKER.test(after?.text?.[0] ?? ''),
+    ...[before, after].map((node) => node?.marks.filter(isEmphasis) ?? [])
+  ])
+}
+
+function isSurroundedAsLoaded(block: ProseMirrorNode, index: number): boolean {
+  const loaded = loadedPieces.get(block.child(index))
+  return (
+    loaded !== undefined &&
+    surroundings(loaded.paragraph, loaded.index) === surroundings(block, index)
+  )
 }
 
 function triedCost(block: ProseMirrorNode): number {
@@ -165,11 +188,14 @@ function readableTextblock(
   let run = 0
   const runs = block.children.map((node) => (node.marks.some(isEmphasis) ? run : ++run))
   const unclearRuns = new Set(runs.filter((_, index) => !isClear[index]))
-  const clear = emphasis.filter((key) => !unclearRuns.has(runs[Number.parseInt(key, 10)]))
+  const clear = emphasis.filter((key) => {
+    const index = Number.parseInt(key, 10)
+    return !unclearRuns.has(runs[index]) || isSurroundedAsLoaded(block, index)
+  })
   const cost = triedCost(block)
   if (cost > MAX_TRIED_COST) {
     // Undo makes a new paragraph that still holds loaded pieces.
-    const loaded = new Set(block.children.map((node) => loadedParagraphs.get(node)))
+    const loaded = new Set(block.children.map((node) => loadedPieces.get(node)?.paragraph))
     return [...loaded].some((paragraph) => paragraph?.eq(block)) ? block : withEmphasis(clear)
   }
   // When the paragraph does not read back for another reason, its code is not to blame.
@@ -201,14 +227,16 @@ function readableTextblock(
 
 const CHECKED_TEXTBLOCKS = new Set(['paragraph', 'heading', 'detailsSummary'])
 const readable = new WeakMap<ProseMirrorNode, ProseMirrorNode>()
-const loadedParagraphs = new WeakMap<ProseMirrorNode, ProseMirrorNode>()
+const loadedPieces = new WeakMap<ProseMirrorNode, { paragraph: ProseMirrorNode; index: number }>()
 
-/** Markers that came from the source need no check, so paragraphs too long for one keep them until edited. */
+/** Markers that came from the source need no check, so an edit elsewhere in the paragraph keeps them. */
 export function keepLoadedCodeEmphasis(document: ProseMirrorNode): void {
   document.descendants((node) => {
-    if (CHECKED_TEXTBLOCKS.has(node.type.name) && triedCost(node) > MAX_TRIED_COST) {
-      readable.set(node, node)
-      node.forEach((child) => loadedParagraphs.set(child, node))
+    if (CHECKED_TEXTBLOCKS.has(node.type.name) && node.children.some(isEmphasizedCodeNode)) {
+      if (triedCost(node) > MAX_TRIED_COST) {
+        readable.set(node, node)
+      }
+      node.forEach((child, _offset, index) => loadedPieces.set(child, { paragraph: node, index }))
     }
     return !node.isTextblock
   })

@@ -76,7 +76,7 @@ it('keeps emphasis on inline code that is read back from the page or cut in two'
   }, '**`c`**** z')
   expect(besideStars).toBe('**`c`**** zq')
 
-  const dense = Array.from({ length: 250 }, () => 'word ***`a`***').join(' ')
+  const dense = Array.from({ length: 125 }, () => 'word ***`a`*** *and **`b`** too*').join(' ')
   const codec = createRichMarkdownEditorCodec()
   const editor = new Editor({
     element: document.createElement('div'),
@@ -87,8 +87,8 @@ it('keeps emphasis on inline code that is read back from the page or cut in two'
   editor.view.dispatch(editor.state.tr.insertText('!', 6))
   expect(sync.readEdit(editor)).toBe(`Intro!\n\n${dense}`)
   expect(mergeRichMarkdownSource(editor, `Intro\n\n${dense}`)).toBe(`Intro!\n\n${dense}`)
-  editor.view.dispatch(editor.state.tr.insertText('x', 10))
-  sync.readEdit(editor)
+  editor.view.dispatch(editor.state.tr.insertText('x', 9))
+  expect(sync.readEdit(editor)).toBe(`Intro!\n\nx${dense}`)
   editor.commands.undo()
   expect(sync.readEdit(editor)).toBe(`Intro!\n\n${dense}`)
   editor.destroy()
