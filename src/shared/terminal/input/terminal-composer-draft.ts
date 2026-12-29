@@ -245,13 +245,6 @@ function detectTerminalComposer(
     frameIndex += 1
   }
   const closedByFrame = COMPOSER_FRAME_LINE.test(context.rowsBelow[frameIndex] ?? '')
-  // Typed-only reads already drop dim placeholders; undimmed text that matches one is the user's.
-  const placeholder = !typedOnly && isStockPlaceholder(afterCursor, continuationRows)
-  if (placeholder) {
-    afterCursor = ''
-    continuationRows = []
-  }
-  const cursorText = `${context.beforeCursor}${afterCursor}`
   for (let index = cursorIndex; index >= 0; index -= 1) {
     const row = context.rows[index] ?? ''
     const shell = shellPromptGlyph(context, index, closedByFrame)
@@ -272,6 +265,14 @@ function detectTerminalComposer(
       } else if (!isCodexPrompt(context, index, codexFooterIndex, frameIndex, typedOnly)) {
         return null
       }
+      // Typed-only reads already drop dim placeholders; undimmed text that matches one is the user's.
+      // Shell mode shows none, so there it is part of the command.
+      const placeholder = !typedOnly && !shell && isStockPlaceholder(afterCursor, continuationRows)
+      if (placeholder) {
+        afterCursor = ''
+        continuationRows = []
+      }
+      const cursorText = `${context.beforeCursor}${afterCursor}`
       const lines: { text: string; wrapped: boolean }[] =
         index === cursorIndex
           ? [
