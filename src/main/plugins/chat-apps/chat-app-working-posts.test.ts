@@ -549,7 +549,7 @@ it('shows the post without a button when the app has none or refuses it', async 
   // There a reply to this very post stops it.
   const [[post, text] = []] = [...shown]
   expect(text).toContain('Reply to this message with "stop"')
-  const typed = (words: string, to = post) =>
+  const typed = (words: string, to = post, more: object = {}) =>
     plain.working.typed(ROOM, {
       id: 'r1',
       chat: { id: 'room', kind: 'group' },
@@ -557,10 +557,16 @@ it('shows the post without a button when the app has none or refuses it', async 
       text: words,
       addressed: 'nobody',
       forwarded: [],
-      replyTo: { id: to }
+      replyTo: { id: to },
+      ...more
     })
   expect(typed('stop', 'q1')).toBeNull()
-  expect(typed('please do not stop')).toBeNull()
+  for (const words of ['please do not stop', '请不要 stop 这个任务', 'stop 1', '1']) {
+    expect(typed(words)).toBeNull()
+  }
+  expect(typed('stop', post, { forwarded: [{ text: 'x' }] })).toBeNull()
+  expect(typed('stop', post, { files: [{ id: 'f1' }] })).toBeNull()
+  expect(typed('stop', post, { chat: { id: 'other', kind: 'group' } })).toBeNull()
   plain.working.handle(turn('turn-started', 7))
   const { press, stopped } = await stopping(plain)
   expect(await press(typed('Stop!') ?? {})).toEqual({ note: 'Stopping…' })

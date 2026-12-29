@@ -121,10 +121,13 @@ async function startOrca(growsAt: number, buttons: number) {
       run: (_key: unknown, _id: string, _way: string, _words: string[], go: () => unknown) => go()
     },
     answer: async () => {
+      // An old question is closed, whoever presses.
+      void (hasGrown && late.push('answered'))
       await step()
       return { outcome: 'accepted' }
     },
     cancel: async () => {
+      void (hasGrown && late.push('stopped'))
       await step()
       return { outcome: 'accepted' }
     }
@@ -319,10 +322,11 @@ it.each(Object.entries(WAYS))(
     expect((await play(Infinity)).all.length).toBeGreaterThanOrEqual(writes)
     let growsAt = 0
     for (; growsAt < 40; growsAt += 1) {
-      const { late, hasGrown, state, outbox, all } = await play(growsAt)
+      const { late, hasGrown, state, outbox, working, all } = await play(growsAt)
       if (!hasGrown()) {
         break
       }
+      working.begin(ID, DM, 'dm/q2', { chat: 'dm', message: 'q2' })()
       expect(late, `joined at step ${growsAt}`).toEqual([])
       expect(state.directWith(ID, 'noor')).toBeUndefined()
       // The group itself is open.
