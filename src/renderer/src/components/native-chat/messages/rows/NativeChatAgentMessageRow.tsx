@@ -9,11 +9,7 @@ import {
   NativeChatFindFoldContext,
   NativeChatFindQueryContext
 } from '../../viewport/find/native-chat-find-query'
-import { visibleTextScope } from '../../viewport/find/native-chat-find-visibility'
-import {
-  findDomTextSearchRanges,
-  releaseDomTextSearchRanges
-} from '@/lib/text-search/dom-text-search-highlights'
+import { showsNativeChatFindHit } from '@/components/native-chat/viewport/find/native-chat-find-visibility'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import {
   NativeChatEventDetails,
@@ -236,20 +232,9 @@ export function NativeChatAgentMessageRow({
             onClick={() => {
               // Find initially draws every reply. Check the rendered text only on a collapse
               // attempt so a Markdown match stays visible without rescanning on each keystroke.
-              if (search && shown) {
-                const card = rowRef.current?.parentElement
-                if (!card) {
-                  return
-                }
-                const hits = findDomTextSearchRanges(
-                  card,
-                  search.query,
-                  visibleTextScope([], search.foldMode)
-                )
-                releaseDomTextSearchRanges(hits)
-                if (hits.length) {
-                  return
-                }
+              const card = rowRef.current?.parentElement
+              if (search && shown && card && showsNativeChatFindHit(card, search)) {
+                return
               }
               const next = search ? !shown : !open
               setCollapsedSearch(next ? null : search)
