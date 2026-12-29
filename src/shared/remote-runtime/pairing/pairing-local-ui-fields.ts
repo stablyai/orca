@@ -48,7 +48,6 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'agentsCollapsedGroups',
   'activityInboxStatusFilter',
   'activityInboxHiddenSources',
-  'activityInboxSourceLevel',
   'activityInboxGroupBy',
   'activityInboxView',
   'activityClearedAtByPaneKey',

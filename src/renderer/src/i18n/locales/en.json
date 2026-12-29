@@ -36629,18 +36629,12 @@
     "rowCount_one": "{{count}} item",
     "rowCount_other": "{{count}} items",
     "sources": {
-      "chips": "Sources",
       "labelHiding": "Show projects and sessions, some hidden",
       "label": "Show projects and sessions",
       "show": "Show",
       "none": "Nothing to filter yet.",
       "showAll": "Show all",
       "unknown": "No longer in Orca",
-      "levelGroup": "Group",
-      "levelProject": "Project",
-      "levelWorkspace": "Workspace",
-      "levelSession": "Session",
-      "listBy": "List by",
       "session": "Agent session"
     },
     "groupByNone": "None",

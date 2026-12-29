@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -23,7 +23,7 @@ import {
   isActivityOwnerRequest
 } from './activity-source-filter'
 import { namedActivityRow } from './activity-source-rows'
-import { activitySourceChips, type ActivitySourceNaming } from './activity-source-tree'
+import type { ActivitySourceNaming } from './activity-source-tree'
 
 const pickFields = <T>(fields: T): T => fields
 
@@ -49,8 +49,6 @@ export function useActivitySourceNaming(bots: readonly Bot[]): ActivitySourceNam
 export function useActivitySourceFilter(rows: readonly ActivityInboxEntry[], bots: readonly Bot[]) {
   const t = useTranslate()
   const hiddenKeys = useAppStoreKey('activityInboxHiddenSources')
-  const level = useAppStoreKey('activityInboxSourceLevel')
-  const [picked, setSelected] = useState<string | null>(null)
   const hidden = useMemo(() => new Set(hiddenKeys), [hiddenKeys])
   const read = useActivitySourceKeyReader()
   const naming = useActivitySourceNaming(bots)
@@ -63,16 +61,6 @@ export function useActivitySourceFilter(rows: readonly ActivityInboxEntry[], bot
       }),
     [rows, read, t]
   )
-  const chips = useMemo(
-    () => activitySourceChips(listed, hidden, level, naming),
-    [listed, hidden, level, naming]
-  )
-  // A pick whose chip is gone, or shown no longer, is dropped, so it can't narrow unseen.
-  const selected = chips.length > 1 && chips.some((chip) => chip.key === picked) ? picked : null
-  if (picked !== selected) {
-    setSelected(null)
-  }
-
   const apply = useCallback(
     <T>(
       list: readonly T[],
@@ -86,11 +74,9 @@ export function useActivitySourceFilter(rows: readonly ActivityInboxEntry[], bot
           return origin && activitySourceKeys(useAppStore.getState(), bots, read, origin).path
         },
         hidden,
-        level,
-        selected,
         isOwnerRequest
       ),
-    [read, bots, hidden, level, selected]
+    [read, bots, hidden]
   )
   const setShown = useCallback(
     (keys: readonly string[], shown: boolean) =>
@@ -99,10 +85,7 @@ export function useActivitySourceFilter(rows: readonly ActivityInboxEntry[], bot
       ),
     []
   )
-  const showAll = useCallback(() => {
-    setSelected(null)
-    appStoreActions.setActivityInboxHiddenSources([])
-  }, [])
+  const showAll = useCallback(() => appStoreActions.setActivityInboxHiddenSources([]), [])
 
   const shown = useMemo(
     () => apply(rows, activityEntryOrigin, isActivityOwnerRequest),
@@ -115,13 +98,7 @@ export function useActivitySourceFilter(rows: readonly ActivityInboxEntry[], bot
     read,
     naming,
     shown,
-    chips,
-    chipTotal: chips.reduce((total, chip) => total + chip.count, 0),
     hidden,
-    level,
-    setLevel: appStoreActions.setActivityInboxSourceLevel,
-    selected,
-    setSelected,
     setShown,
     showAll,
     apply

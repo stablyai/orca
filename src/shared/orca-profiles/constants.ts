@@ -22,7 +22,6 @@ import { DEFAULT_BOT_SIDEBAR_VIEW } from '../bots/sidebar/bot-sidebar-view'
 import {
   DEFAULT_ACTIVITY_INBOX_GROUP_BY,
   DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
-  DEFAULT_ACTIVITY_SOURCE_LEVEL,
   DEFAULT_ACTIVITY_INBOX_VIEW,
   DEFAULT_AGENTS_GROUP_BY,
   DEFAULT_AGENTS_READ_FILTER
@@ -175,7 +174,6 @@ export function getDefaultUIState(): PersistedUIState {
     agentsCollapsedGroups: [],
     activityInboxStatusFilter: DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
     activityInboxHiddenSources: [],
-    activityInboxSourceLevel: DEFAULT_ACTIVITY_SOURCE_LEVEL,
     activityInboxGroupBy: DEFAULT_ACTIVITY_INBOX_GROUP_BY,
     activityInboxView: DEFAULT_ACTIVITY_INBOX_VIEW,
     collapsedGroups: [],

@@ -136,7 +136,6 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'agentsGroupBy',
   'agentsCollapsedGroups',
   'activityInboxStatusFilter',
-  'activityInboxSourceLevel',
   'activityInboxGroupBy',
   'activityInboxView',
   'uiZoomLevel',

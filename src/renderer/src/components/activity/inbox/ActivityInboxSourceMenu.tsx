@@ -6,40 +6,30 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import {
-  ACTIVITY_SOURCE_LEVELS,
-  normalizeActivitySourceLevel
-} from '#shared/agent-status/presentation/agents-view-thread-filters'
 import { hiddenActivitySourceRows } from './activity-source-rows'
 import { activitySourceTree, type ActivitySourceNode } from './activity-source-tree'
 import { ActivityInboxMenuTrigger } from './ActivityInboxMenuTrigger'
 import { ActivityInboxSourceFace } from './ActivityInboxSourceFace'
 import { useActivitySourceNaming, type ActivitySourceFilter } from './use-activity-source-filter'
 
-type MenuFilter = Pick<
-  ActivitySourceFilter,
-  'rows' | 'bots' | 'hidden' | 'level' | 'setLevel' | 'setShown' | 'showAll'
->
+type MenuFilter = Pick<ActivitySourceFilter, 'rows' | 'bots' | 'hidden' | 'setShown' | 'showAll'>
 
 const keepOpen = (event: Event): void => event.preventDefault()
 const getAppStoreState = (): AppState => useAppStore.getState()
 
 function ActivityInboxSourceRows({ filter }: { filter: MenuFilter }): React.JSX.Element {
-  const { rows, bots, hidden, level, setShown } = filter
+  const { rows, bots, hidden, setShown } = filter
   const t = useTranslate()
   const naming = useActivitySourceNaming(bots)
   const tree = activitySourceTree(
     rows,
     hiddenActivitySourceRows(getAppStoreState(), bots, hidden),
     hidden,
-    level,
     naming
   )
   const list = (nodes: readonly ActivitySourceNode[], parentHidden: boolean): React.ReactNode =>
@@ -78,18 +68,12 @@ function ActivityInboxSourceRows({ filter }: { filter: MenuFilter }): React.JSX.
 }
 
 export function ActivityInboxSourceMenu({ filter }: { filter: MenuFilter }): React.JSX.Element {
-  const { hidden, level, setLevel, showAll } = filter
+  const { hidden, showAll } = filter
   const t = useTranslate()
   const hiding = hidden.size > 0
   const label = hiding
     ? t('activityInbox.sources.labelHiding', 'Show projects and sessions, some hidden')
     : t('activityInbox.sources.label', 'Show projects and sessions')
-  const levelLabels = {
-    group: t('activityInbox.sources.levelGroup', 'Group'),
-    project: t('activityInbox.sources.levelProject', 'Project'),
-    workspace: t('activityInbox.sources.levelWorkspace', 'Workspace'),
-    session: t('activityInbox.sources.levelSession', 'Session')
-  }
   return (
     <DropdownMenu>
       <ActivityInboxMenuTrigger
@@ -99,18 +83,6 @@ export function ActivityInboxSourceMenu({ filter }: { filter: MenuFilter }): Rea
         className="shrink-0"
       />
       <DropdownMenuContent align="start" className="w-72">
-        <DropdownMenuLabel>{t('activityInbox.sources.listBy', 'List by')}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={level}
-          onValueChange={(value) => setLevel(normalizeActivitySourceLevel(value))}
-        >
-          {ACTIVITY_SOURCE_LEVELS.map((entry) => (
-            <DropdownMenuRadioItem key={entry} value={entry} onSelect={keepOpen}>
-              {levelLabels[entry]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
         <DropdownMenuLabel>{t('activityInbox.sources.show', 'Show')}</DropdownMenuLabel>
         <ActivityInboxSourceRows filter={filter} />
         {hiding ? (

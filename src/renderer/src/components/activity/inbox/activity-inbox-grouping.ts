@@ -2,7 +2,7 @@ import { activitySourceKindOf } from '#shared/agent-status/presentation/activity
 import type { ActivityInboxGroupBy } from '#shared/agent-status/presentation/agents-view-thread-filters'
 import { startOfLocalDay } from '#shared/automations/scheduling/automation-cron-occurrence'
 import { collectActivityGroups } from '../thread-list/activity-group-collection'
-import { activityChipKey } from './activity-source-filter'
+import { activityProjectKey } from './activity-source-filter'
 
 export type ActivityInboxGroupSource = {
   at: number
@@ -31,7 +31,7 @@ function groupOfSource(
     return { key: 'none', label: () => names.noWorkspace }
   }
   const bySession = groupBy === 'session' && activitySourceKindOf(path[0]) !== 'bot'
-  const key = activityChipKey(path, bySession ? 'session' : 'project')
+  const key = (bySession && path.at(-1)) || activityProjectKey(path)
   return {
     key,
     label: () =>

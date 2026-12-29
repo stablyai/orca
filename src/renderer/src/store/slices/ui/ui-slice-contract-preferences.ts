@@ -7,7 +7,6 @@ import type {
   ActivityGroupBy,
   ActivityInboxGroupBy,
   ActivityInboxStatusFilter,
-  ActivitySourceLevel,
   ActivityInboxView,
   ThreadReadFilter
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
@@ -140,8 +139,6 @@ export type UISlicePreferences = {
   setActivityInboxStatusFilter: (v: ActivityInboxStatusFilter) => void
   activityInboxHiddenSources: readonly string[]
   setActivityInboxHiddenSources: (keys: readonly string[]) => void
-  activityInboxSourceLevel: ActivitySourceLevel
-  setActivityInboxSourceLevel: (level: ActivitySourceLevel) => void
   activityInboxView: ActivityInboxView
   setActivityInboxView: (v: ActivityInboxView) => void
   collapsedGroups: Set<string>

@@ -42,7 +42,6 @@ import { ActivityInboxNoRows } from './ActivityInboxNoRows'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
-import { ActivityInboxSourceChips } from './ActivityInboxSourceChips'
 import { useActivityMarkReadRows } from './use-activity-mark-read-rows'
 import { useActivitySourceFilter } from './use-activity-source-filter'
 import {
@@ -406,9 +405,7 @@ export default function ActivityInbox({
   const readCount = pickableEntries.filter((entry) => hasReadState(entry) && entry.read).length
   // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
   const filtersApplied =
-    effectiveStatusFilter(view, statusFilter) !== 'all' ||
-    searchQuery.trim().length > 0 ||
-    sourceFilter.selected !== null
+    effectiveStatusFilter(view, statusFilter) !== 'all' || searchQuery.trim().length > 0
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {headerActions}
@@ -449,7 +446,6 @@ export default function ActivityInbox({
           onBulk={bulk}
         />
       ) : null}
-      <ActivityInboxSourceChips filter={sourceFilter} />
       <div
         ref={attachScrollElement}
         data-activity-inbox-scroll={readFilter}
@@ -489,10 +485,7 @@ export default function ActivityInbox({
             hasRows={hasRows}
             filtersApplied={filtersApplied}
             unreadsOnly={unreadsOnly}
-            onClearFilters={() => {
-              clearFilters()
-              sourceFilter.setSelected(null)
-            }}
+            onClearFilters={clearFilters}
             onShowHidden={
               !filtersApplied && sourceFilter.hidden.size > 0 && filteredEntries.length > 0
                 ? sourceFilter.showAll

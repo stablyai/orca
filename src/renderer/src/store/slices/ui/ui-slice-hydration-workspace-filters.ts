@@ -13,7 +13,6 @@ import {
   normalizeActivityGroupBy,
   normalizeActivityInboxGroupBy,
   normalizeActivityInboxStatusFilter,
-  normalizeActivitySourceLevel,
   normalizeActivityInboxView,
   normalizeThreadReadFilter
 } from '#shared/agent-status/presentation/agents-view-thread-filters'
@@ -98,7 +97,6 @@ export function hydrateWorkspaceFilters(
       s.activityInboxHiddenSources,
       normalizeActivityHiddenSources(ui.activityInboxHiddenSources)
     ),
-    activityInboxSourceLevel: normalizeActivitySourceLevel(ui.activityInboxSourceLevel),
     activityInboxGroupBy: normalizeActivityInboxGroupBy(ui.activityInboxGroupBy),
     activityInboxView: normalizeActivityInboxView(ui.activityInboxView)
   }

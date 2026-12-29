@@ -11,7 +11,6 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { updateScrollFade } from '@/lib/dom/horizontal-scroll-fade'
 import type { BotAppCategory } from './bot-app-catalog'
 
 /** What the list shows: everything, the bot's own, one category, Composio's apps, or the custom ones. */
@@ -58,6 +57,11 @@ function fitCategoryChips(row: HTMLElement, mirror: HTMLElement): number {
     }
   }
   return 0
+}
+
+function updateScrollFade(row: HTMLElement): void {
+  row.toggleAttribute('data-fade-start', row.scrollLeft > 1)
+  row.toggleAttribute('data-fade-end', row.scrollLeft + row.clientWidth + 1 < row.scrollWidth)
 }
 
 export function BotAppsChips<C extends string = BotAppCategory>({

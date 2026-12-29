@@ -1,9 +1,5 @@
 import { activitySourceKindOf } from '#shared/agent-status/presentation/activity-hidden-sources'
 import {
-  ACTIVITY_SOURCE_LEVELS,
-  type ActivitySourceLevel
-} from '#shared/agent-status/presentation/agents-view-thread-filters'
-import {
   activityChatSessionId,
   activitySessionId,
   botSourceOrigin,
@@ -27,6 +23,8 @@ export function activityEntryOrigin(entry: ActivityInboxEntry): KnownBotSourceOr
   }
 }
 
+export type ActivitySourceLevel = 'group' | 'project' | 'workspace' | 'session'
+
 export function activitySourceLevel(path: readonly string[], index: number): ActivitySourceLevel {
   switch (activitySourceKindOf(path[index])) {
     case 'group':
@@ -46,18 +44,8 @@ export function activitySourceLevel(path: readonly string[], index: number): Act
   }
 }
 
-export const isActivitySourceLevelWithin = (
-  level: ActivitySourceLevel,
-  limit: ActivitySourceLevel
-): boolean => ACTIVITY_SOURCE_LEVELS.indexOf(level) <= ACTIVITY_SOURCE_LEVELS.indexOf(limit)
-
-export function activityChipKey(path: readonly string[], level: ActivitySourceLevel): string {
-  return (
-    path.findLast((_, index) =>
-      isActivitySourceLevelWithin(activitySourceLevel(path, index), level)
-    ) ?? path[0]
-  )
-}
+export const activityProjectKey = (path: readonly string[]): string =>
+  path.findLast((_, index) => activitySourceLevel(path, index) === 'project') ?? path[0]
 
 /** An agent blocked on you or a bot's access request: hiding its source never hides it. */
 export const isActivityOwnerRequest = (entry: ActivityInboxEntry): boolean =>
@@ -67,16 +55,10 @@ export function filterActivityBySource<T>(
   rows: readonly T[],
   pathOf: (row: T) => readonly string[] | null,
   hidden: ReadonlySet<string>,
-  level: ActivitySourceLevel,
-  selected: string | null,
   isOwnerRequest: (row: T) => boolean
 ): T[] {
   return rows.filter((row) => {
     const path = pathOf(row)
-    return (
-      !path ||
-      ((isOwnerRequest(row) || !path.some((key) => hidden.has(key))) &&
-        (!selected || activityChipKey(path, level) === selected))
-    )
+    return !path || isOwnerRequest(row) || !path.some((key) => hidden.has(key))
   })
 }

@@ -1,12 +1,7 @@
 import { uiCollator, uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { activitySourceKindOf } from '#shared/agent-status/presentation/activity-hidden-sources'
-import type { ActivitySourceLevel } from '#shared/agent-status/presentation/agents-view-thread-filters'
 import type { ActivitySourceKeys } from './activity-source-keys'
-import {
-  activityChipKey,
-  activitySourceLevel,
-  isActivitySourceLevelWithin
-} from './activity-source-filter'
+import { activitySourceLevel, type ActivitySourceLevel } from './activity-source-filter'
 
 export type ActivitySourceRow = ActivitySourceKeys & { name?: string; at?: number }
 
@@ -65,7 +60,6 @@ export function activitySourceTree(
   rows: readonly ActivitySourceRow[],
   hiddenRows: readonly ActivitySourceRow[],
   hidden: ReadonlySet<string>,
-  level: ActivitySourceLevel,
   naming: ActivitySourceNaming
 ): ActivitySourceNode[] {
   const roots = new Map<string, Building>()
@@ -106,22 +100,11 @@ export function activitySourceTree(
       }
     }
   }
-  const kept = (node: Building, isRoot: boolean): ActivitySourceNode[] => {
-    const children = arranged(
-      Array.from(node.children.values()).flatMap((child) => kept(child, false))
-    )
-    const isHidden = hidden.has(node.key)
-    if (node.level === 'group' && level !== 'group' && !isHidden) {
-      return children
-    }
-    return isActivitySourceLevelWithin(node.level, level) ||
-      isRoot ||
-      isHidden ||
-      children.length > 0
-      ? [{ ...node, children }]
-      : []
+  const kept = (node: Building): ActivitySourceNode[] => {
+    const children = arranged(Array.from(node.children.values()).flatMap(kept))
+    return node.level === 'group' && !hidden.has(node.key) ? children : [{ ...node, children }]
   }
-  const tree = arranged(Array.from(roots.values()).flatMap((node) => kept(node, true)))
+  const tree = arranged(Array.from(roots.values()).flatMap(kept))
   return gone.length > 0
     ? [
         ...tree,
@@ -137,34 +120,4 @@ export function activitySourceTree(
         }
       ]
     : tree
-}
-
-export function activitySourceChips(
-  rows: readonly ActivitySourceRow[],
-  hidden: ReadonlySet<string>,
-  level: ActivitySourceLevel,
-  naming: ActivitySourceNaming
-): ActivitySourceNode[] {
-  const chips = new Map<string, ActivitySourceNode>()
-  for (const row of rows) {
-    if (row.path.some((key) => hidden.has(key))) {
-      continue
-    }
-    const key = activityChipKey(row.path, level)
-    const index = row.path.indexOf(key)
-    const chip = chips.get(key) ?? {
-      key,
-      keys: [key],
-      label: (index === row.path.length - 1 && row.name) || naming.label(key) || naming.unknown,
-      count: 0,
-      bot: row.bot,
-      level: activitySourceLevel(row.path, index),
-      startedAt: Infinity,
-      children: []
-    }
-    chip.count += 1
-    chip.startedAt = Math.min(chip.startedAt, row.at ?? Infinity)
-    chips.set(key, chip)
-  }
-  return arranged(Array.from(chips.values()))
 }

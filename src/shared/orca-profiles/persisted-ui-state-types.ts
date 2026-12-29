@@ -35,7 +35,6 @@ import type {
   ActivityGroupBy,
   ActivityInboxGroupBy,
   ActivityInboxStatusFilter,
-  ActivitySourceLevel,
   ActivityInboxView,
   ThreadReadFilter
 } from '../agent-status/presentation/agents-view-thread-filters'
@@ -155,8 +154,6 @@ export type PersistedUIState = {
   activityInboxStatusFilter?: ActivityInboxStatusFilter
   /** Projects and sessions Activity leaves out, as source keys. */
   activityInboxHiddenSources?: string[]
-  /** How finely Activity lists sources in its Show menu and chips. */
-  activityInboxSourceLevel?: ActivitySourceLevel
   /** Group by in the Activity inbox; absent means a flat list. */
   activityInboxGroupBy?: ActivityInboxGroupBy
   activityInboxView?: ActivityInboxView

@@ -2,7 +2,6 @@ import type { UISlice } from './ui-slice-contract'
 import {
   DEFAULT_ACTIVITY_INBOX_GROUP_BY,
   DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
-  DEFAULT_ACTIVITY_SOURCE_LEVEL,
   DEFAULT_ACTIVITY_INBOX_VIEW,
   DEFAULT_AGENTS_GROUP_BY,
   DEFAULT_AGENTS_READ_FILTER
@@ -90,11 +89,6 @@ export function createAgentsViewPreferenceActions(set: AppStoreSet): Partial<UIS
       const activityInboxHiddenSources = normalizeActivityHiddenSources(keys)
       set({ activityInboxHiddenSources })
       window.api.ui.set({ activityInboxHiddenSources }).catch(console.error)
-    },
-    activityInboxSourceLevel: DEFAULT_ACTIVITY_SOURCE_LEVEL,
-    setActivityInboxSourceLevel: (activityInboxSourceLevel) => {
-      set({ activityInboxSourceLevel })
-      window.api.ui.set({ activityInboxSourceLevel }).catch(console.error)
     },
     activityInboxGroupBy: DEFAULT_ACTIVITY_INBOX_GROUP_BY,
     setActivityInboxGroupBy: (v) => {
