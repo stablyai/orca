@@ -20,7 +20,7 @@
   border-block: 1px solid var(--chat-inline-code-border, transparent);
   background: var(--chat-inline-code-fill);
   color: var(--chat-inline-code-foreground, inherit);
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), 'Orca Emoji Fallback';
   font-size: var(--chat-inline-code-size, 0.9em);
   line-height: 1;
 }
@@ -150,7 +150,7 @@
   background: var(--chat-code-surface);
   padding-inline: 0.75rem;
   color: var(--chat-code-foreground);
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), 'Orca Emoji Fallback';
   font-size: 0.8571428571em;
 }
 

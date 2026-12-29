@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -21,6 +22,7 @@ import { useNativeChatLinkActions } from './links/actions/use-native-chat-link-a
 import { useNativeChatPasteBridge } from './paste/use-native-chat-paste-bridge'
 import { useNativeChatRootInputRouting } from './composer/focus/use-native-chat-root-input-routing'
 import { useNativeChatFind } from './viewport/find/use-native-chat-find'
+import { ensureEmojiFallbackFont } from './appearance/native-chat-emoji-fallback-font'
 import { useNativeChatFontSize } from './appearance/use-native-chat-font-size'
 import { useNativeChatStoreAppearanceStyle } from './appearance/use-native-chat-store-appearance-style'
 import {
@@ -96,6 +98,7 @@ export function useNativeChatSurface({
   const questionAnswerInputRef = answerInputRef ?? noAnswerInputRef
   const active = isVisible && isFocusedGroup
   const keybindings = useAppStoreKey('keybindings')
+  useEffect(ensureEmojiFallbackFont, [])
   const appearance = useNativeChatStoreAppearanceStyle(undefined, isVisible)
   useNativeChatFontSize(conversationShown && active, rootRef)
   const findKey = JSON.stringify([tabId, sessionId])

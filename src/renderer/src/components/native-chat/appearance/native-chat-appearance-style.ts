@@ -18,6 +18,7 @@ import { resolveEditorFontStack } from '../../../../../shared/editor/editor-typo
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import { isTerminalBackgroundLight } from '../../../../../shared/terminal-themes/terminal-title-contrast'
 import { useSystemPrefersDark } from '../../../hooks/theme/use-system-prefers-dark'
+import { preferEmojiFallback } from './native-chat-emoji-fallback-font'
 import { terminalChatSelectionMix } from '@/app-shell/appearance/chat-selection-mix'
 import {
   CHAT_FAINT_MIX,
@@ -275,11 +276,10 @@ export function nativeChatAppearanceStyle(
     ),
     '--chat-estimated-spacing-scale': uiFontSize / 14,
     '--chat-code-font-family': codeFont,
-    ...(appearance.fontFamily
-      ? { '--chat-font-family': buildAppFontFamily(appearance.fontFamily) }
-      : usesNativeChatSystemFont(settings)
-        ? { '--chat-font-family': NATIVE_CHAT_SYSTEM_FONT_FAMILY }
-        : {})
+    '--chat-font-family':
+      appearance.fontFamily || !usesNativeChatSystemFont(settings)
+        ? buildAppFontFamily(appearance.fontFamily || settings?.appFontFamily)
+        : NATIVE_CHAT_SYSTEM_FONT_FAMILY
   }
   let light = settings?.theme === 'light' || (settings?.theme === 'system' && !systemPrefersDark)
   const appMatchesTerminal =
@@ -315,7 +315,7 @@ export function nativeChatAppearanceStyle(
   style['--chat-foreground-mix'] = `${bodyMix}%`
   // Hover, in-progress text, user bubbles and bold assistant text share this contrast boost.
   style['--chat-strong-mix'] = `${Math.min(100, bodyMix + 10)}%`
-  return style
+  return preferEmojiFallback(style)
 }
 
 export function useNativeChatAppearanceStyle(

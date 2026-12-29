@@ -38,6 +38,7 @@ import {
   NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS,
   nativeChatTranscriptOuterClass
 } from '@/components/native-chat/appearance/native-chat-appearance-style'
+import { ensureEmojiFallbackFont } from '@/components/native-chat/appearance/native-chat-emoji-fallback-font'
 import { useNativeChatStoreAppearanceStyle } from '@/components/native-chat/appearance/use-native-chat-store-appearance-style'
 import { agentSessionInteractionCommand } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { deriveNativeChatRowContent } from '../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
@@ -90,6 +91,7 @@ export default function PendingNativeChatCreation({
     (s) => pendingChatAccountOwner(s, creationId).hostId ?? undefined
   )
   const options = usePendingNativeChatOptions(entry, executionHostId, sourceWorktreeId)
+  React.useEffect(ensureEmojiFallbackFont, [])
   const appearanceStyle = useNativeChatStoreAppearanceStyle()
   const composerRef = React.useRef<NativeChatComposerHandle>(null)
   const { composerError, reportComposerError } = useNativeChatComposerError(NO_COMMAND_CAUSES)

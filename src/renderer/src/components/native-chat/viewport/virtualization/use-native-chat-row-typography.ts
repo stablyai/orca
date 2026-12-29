@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react'
 import { useMeasuredWidth } from '../../../right-sidebar/layout/right-sidebar-measured-width'
 import { nativeChatColumnWidthBucket } from '../../appearance/native-chat-appearance-style'
+import { ensureEmojiFallbackFont } from '../../appearance/native-chat-emoji-fallback-font'
 import { useNativeChatStoreAppearanceStyle } from '../../appearance/use-native-chat-store-appearance-style'
 
 export function useNativeChatRowTypography(
@@ -19,6 +20,7 @@ export function useNativeChatRowTypography(
     },
     [contentRef, measureWidth]
   )
+  useEffect(ensureEmojiFallbackFont, [])
   const style = useNativeChatStoreAppearanceStyle(columnWidthPx, enabled)
   const lineHeightPx = style['--chat-estimated-line-height']
   const charsPerLine = style['--chat-estimated-chars-per-line']
