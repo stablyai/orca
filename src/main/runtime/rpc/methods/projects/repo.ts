@@ -41,15 +41,13 @@ import {
 import { RepoAddRemote } from '../../../../../shared/rpc-contract/ssh/ssh-params'
 import { teammateWorkspaceLists } from '../../../../bots/team-share/teammate-workspace-view'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
 
 export const REPO_METHODS = [
   defineMethod({
     name: 'repo.list',
     ...notShared('workspace'),
-    callers: {
-      phone: 'execution-host',
-      teammate: { class: 'filtered', hostWindow: 'none', member: true }
-    },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: RepoList,
     handler: async (params, context) => {
       context.runtime.parts.projects.enrichMissingRepoGitRemoteIdentities()

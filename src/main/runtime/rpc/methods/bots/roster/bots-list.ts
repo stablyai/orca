@@ -8,15 +8,13 @@ import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './li
 import { normalizeBotFolderMirror } from '../../../../../../shared/bots/folders/bot-folder-mirror'
 import { normalizeBotSidebarView } from '../../../../../../shared/bots/sidebar/bot-sidebar-view'
 import { orcaSignInServer } from '../../../../../bots/hosts/orca-sign-in-server'
+import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
 export const BOT_LIST_METHOD = defineMethod({
   name: 'bots.list',
   permission: 'workspace',
   share: SHARE_SCOPED,
-  callers: {
-    phone: 'execution-host',
-    teammate: { class: 'filtered', hostWindow: 'none', member: true }
-  },
+  callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
   params: null,
   // webhooks: whether this host's Orca Cloud takes them, so a bot can be offered webhook.call;
   // threadReplies: whether it binds an event's run to its thread, for --results-to thread.

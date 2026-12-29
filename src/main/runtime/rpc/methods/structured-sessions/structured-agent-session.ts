@@ -76,6 +76,7 @@ import { refusingStructuredAgentSessionCreatesClosedFirst } from './creation/str
 import * as queuedImages from './attachments/structured-agent-session-queued-image-capability'
 import { projectReceiptDeviceHistory } from './subscriptions/structured-agent-session-receipt-devices'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_SCOPED } from '../../callers/rpc-method-callers'
 
 export const STRUCTURED_AGENT_SESSION_METHODS = [
   defineMethod({
@@ -115,10 +116,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.conversationCommand',
     permission: 'workspace',
     share: 'not-shared',
-    callers: {
-      phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'none', member: true }
-    },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: ConversationCommandParams,
     handler: runConversationCommandForClient
   }),
@@ -151,10 +149,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.send',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
-    callers: {
-      phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'none', member: true }
-    },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: SendParams,
     handler: sendStructuredAgentSessionForClient
   }),
@@ -234,7 +229,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.find',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: true } },
+    callers: { phone: 'refused', teammate: MEMBER_SCOPED },
     params: FindParams,
     handler: async (
       { sessionId, ...input },
@@ -255,10 +250,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.history',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
-    callers: {
-      phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'none', member: true }
-    },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: HistoryParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.history']> => {
       const host = await requireInstalledHost(ctx, params.sessionId)
@@ -291,10 +283,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.unsubscribe',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
-    callers: {
-      phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'none', member: true }
-    },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: UnsubscribeParams,
     handler: async (params, ctx) => {
       requireStructuredCleanupHost(ctx)

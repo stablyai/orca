@@ -17,7 +17,11 @@ import {
   botShareLocalConnectorAnswer,
   viewedAnswer
 } from '../../../../../bots/team-share/bot-share-connector-views'
-import { botShareScopeOf, holdToSharedAgent } from '../../../../../bots/team-share/bot-share-chats'
+import {
+  botShareScopeOf,
+  holdToSharedAgent,
+  endSignInWithAccess
+} from '../../../../../bots/team-share/bot-share-chats'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { createLocalConnectorRpc } from '../../../../../connector-cloud/local-connector-host-rpc'
 import {
@@ -45,6 +49,7 @@ import {
 import type { RpcContext } from '../../../core'
 import { defineMethod } from '../../../core'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
 type TelegramRpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
 const ok = <T>(value: T): TelegramRpcResult<T> => ({ ok: true, value })
@@ -75,10 +80,7 @@ export const BOT_TELEGRAM_METHODS = [
     name: 'bots.telegram.state',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
-    callers: {
-      phone: 'refused',
-      teammate: { class: 'filtered', hostWindow: 'none', member: true }
-    },
+    callers: { phone: 'refused', teammate: MEMBER_FILTERED },
     params: null,
     handler: async (_p, ctx): Promise<RpcResultByMethod['bots.telegram.state']> =>
       viewedAnswer(
@@ -101,12 +103,20 @@ export const BOT_TELEGRAM_METHODS = [
       telegramRpc.withSetupHost(ctx, async () => {
         const bot = ctx.runtime.parts.bots.records.list().find((e) => e.id === botId)
         const account = ctx.runtime.getConnectorCloud()?.knownAccount?.()
-        return bot
-          ? startTelegramPairing(pairingClient(ctx), bot, replaceTelegramBotId, undefined, {
-              account,
-              profilePhotoJpeg
-            })
-          : fail('bot_not_found')
+        if (!bot) {
+          return fail('bot_not_found')
+        }
+        const started = await startTelegramPairing(
+          pairingClient(ctx),
+          bot,
+          replaceTelegramBotId,
+          undefined,
+          { account, profilePhotoJpeg }
+        )
+        if (started.ok) {
+          endSignInWithAccess(ctx, () => cancelTelegramPairing(started.value.pairingId))
+        }
+        return started
       })
   }),
   defineMethod({

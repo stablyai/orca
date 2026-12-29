@@ -45,6 +45,8 @@ import {
 } from '../../../core'
 import { ownerOnly } from '../access/caller-gates'
 import { botToolsHome } from '../tools/bots-tools'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
+import { endSignInWithAccess } from '../../../../../bots/team-share/bot-share-chats'
 
 const instances = new WeakMap<
   OrcaRuntimeService,
@@ -153,10 +155,7 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.status',
     ...sharedByBot('workspace'),
-    callers: {
-      phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'none', member: true }
-    },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: ComposioBot,
     handler: async ({ botId }, context) => {
       const status = await composio(context, botId).status(botId)
@@ -238,10 +237,7 @@ export const BOT_COMPOSIO_METHODS = [
   defineMethod({
     name: 'bots.composio.connections',
     ...sharedByBot('workspace'),
-    callers: {
-      phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'none', member: true }
-    },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: ComposioBot,
     handler: async ({ botId }, context) => {
       const connections = await composio(context, botId).connections(botId)
@@ -260,7 +256,9 @@ export const BOT_COMPOSIO_METHODS = [
       if (card) {
         instanceOf(context.runtime).setup.in(by).forgetCard(botId, app)
       }
-      return bots.connect(botId, app, by, card)
+      const connect = await bots.connect(botId, app, by, card)
+      endSignInWithAccess(context, () => bots.cancelConnect(botId, app, by))
+      return connect
     }
   }),
   defineMethod({

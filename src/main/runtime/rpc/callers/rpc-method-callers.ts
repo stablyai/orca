@@ -25,6 +25,15 @@ export type RpcTeammateReach = {
   readonly member?: boolean
 }
 
+/** The reaches a team Member has too, never on the host's window. */
+export const MEMBER_SCOPED: RpcTeammateReach = { class: 'scoped', hostWindow: 'none', member: true }
+export const MEMBER_FILTERED: RpcTeammateReach = {
+  class: 'filtered',
+  hostWindow: 'none',
+  member: true
+}
+export const MEMBER_OWN: RpcTeammateReach = { class: 'own', hostWindow: 'none', member: true }
+
 /** `accountWide` is refused too, whatever `share` says: it would change the owner's other agents. */
 export type RpcTeammateAccess = 'refused' | 'accountWide' | RpcTeammateReach
 

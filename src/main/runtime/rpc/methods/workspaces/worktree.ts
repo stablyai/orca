@@ -45,6 +45,7 @@ import { WORKTREE_ACTIVATE_METHOD } from './worktree-activate-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
 import { runApprovedCreatedWorktreeSetup } from '../../../workspaces/creation/created-worktree-approved-setup'
 import { worktreeCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
+import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
 
 function removalSelector(
   worktree: string | { selector: string; runtimeId: string },
@@ -96,10 +97,7 @@ export const WORKTREE_METHODS = [
     name: 'worktree.lineageList',
     ...notShared('workspace'),
     // The Bots section lists the workspaces a bot's workers made from its home.
-    callers: {
-      phone: 'execution-host',
-      teammate: { class: 'filtered', hostWindow: 'none', member: true }
-    },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: null,
     handler: async (_params, { runtime }) => ({
       lineage: await runtime.parts.projects.listWorktreeLineage(),

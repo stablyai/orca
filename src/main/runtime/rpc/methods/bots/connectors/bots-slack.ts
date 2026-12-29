@@ -1,5 +1,8 @@
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
-import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
+import {
+  botShareScopeOf,
+  endSignInWithAccess
+} from '../../../../../bots/team-share/bot-share-chats'
 import { viewedAnswer } from '../../../../../bots/team-share/bot-share-connector-views'
 import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 // `bots.slack.*`: a bot's Slack app and the account's Slack config grants, as this host's own Orca
@@ -31,6 +34,7 @@ import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-cont
 import { defineMethod, type RpcContext } from '../../../core'
 import { recordAddedSlack, recordSlack } from './slack-record'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 /** Runs `run` with this host's cloud client, as the host's own Orca account. */
 export function withHostCloudClient<T>(
@@ -181,10 +185,7 @@ export const BOT_SLACK_METHODS = [
     name: 'bots.slack.state',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
-    callers: {
-      phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'none', member: true }
-    },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotSlackBot,
     handler: async ({ botId, teamId }, context): Promise<RpcResultByMethod['bots.slack.state']> => {
       const cloud = context.runtime.getConnectorCloud()
@@ -237,7 +238,10 @@ export const BOT_SLACK_METHODS = [
       const cloud = context.runtime.getConnectorCloud()
       const handOff = () =>
         withHostCloudClient(context, (client) => client.handOffSlackApp(botId, teamId))
-      return cloud ? cloud.withConnection(handOff) : handOff()
+      const answer = await (cloud ? cloud.withConnection(handOff) : handOff())
+      // The cloud takes only the newest code, so one more, given to nobody, ends this one.
+      endSignInWithAccess(context, handOff)
+      return answer
     }
   }),
   // After a hand-off: the app is recorded as the cloud reads it for this host, not as the client says.

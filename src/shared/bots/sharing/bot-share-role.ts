@@ -13,7 +13,10 @@ export const BotShareOriginSchema = lazyZodSchema(() =>
     from: z.literal('team'),
     orgId: z.string().min(1).max(128),
     // A role this Orca doesn't know allows the least.
-    role: z.enum(TEAM_ROLES).catch('member')
+    role: z.enum(TEAM_ROLES).catch('member'),
+    /** The person had this share by hand first: when the team's sharing ends it stays, without this
+     *  entry, and gives what it gave before. */
+    byHandBefore: z.literal(true).optional()
   })
 )
 export type BotShareOrigin = z.infer<typeof BotShareOriginSchema>

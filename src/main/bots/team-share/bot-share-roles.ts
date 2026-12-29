@@ -22,18 +22,24 @@ const RolesFile = lazyZodSchema(() =>
 type SharedBots = readonly Pick<Bot, 'id' | 'shares'>[]
 type Person = { botId: string; accountId: string }
 
+const samePerson = (a: Person, b: Person) => a.botId === b.botId && a.accountId === b.accountId
+// A finished sign-in is never taken off, so only a person's newest are kept.
+const MAX_SIGN_INS = 20
+
 export class BotShareRoles {
   private loaded: Map<string, BotShareOrigin> | null = null
   /** The file is there but can't be read: nobody is known to be more than a Member. */
   private unreadable = false
   private writing: Promise<void> = Promise.resolve()
+  private readonly accessListeners = new Set<(people: readonly Person[]) => void>()
+  private signIns: { person: Person; end: () => unknown }[] = []
 
   constructor(
     private readonly deps: {
       /** Resolved on first use: the profile folder is not known when the runtime is built. */
       file: () => string
       bots: () => SharedBots
-      /** After a role changed, before it is on disk, so what it ends does not wait for the disk. */
+      /** After roles changed: the shared bots read differently. */
       changed: () => void
     }
   ) {}
@@ -83,7 +89,23 @@ export class BotShareRoles {
         next.delete(shareId)
       }
     }
+    // Counts at once: what it ends does not wait for the disk.
+    const before = this.origins()
     this.loaded = next
+    const people = this.deps
+      .bots()
+      .flatMap((bot) =>
+        (bot.shares ?? []).flatMap((share) =>
+          share.kind === 'account' &&
+          botShareAccessOf(before.get(share.shareId)) !== botShareAccessOf(next.get(share.shareId))
+            ? [{ botId: bot.id, accountId: share.accountId }]
+            : []
+        )
+      )
+    if (people.length > 0) {
+      this.endSignIns()
+      this.accessListeners.forEach((listener) => listener(people))
+    }
     this.deps.changed()
     const write = this.writing.then(async () => {
       const shares = Object.fromEntries(this.origins())
@@ -93,6 +115,35 @@ export class BotShareRoles {
     })
     this.writing = write.catch(() => {})
     await write
+  }
+
+  /** Told whose access a saved role changed, so what they have open starts again with the new one. */
+  onAccessChanged(listener: (people: readonly Person[]) => void): () => void {
+    this.accessListeners.add(listener)
+    return () => this.accessListeners.delete(listener)
+  }
+
+  /** `end` stops a connector sign-in this person started, once they may no longer change the bot. */
+  endWithAccess(person: Person, end: () => unknown): void {
+    const theirs = this.signIns.filter((entry) => samePerson(entry.person, person))
+    const oldest = theirs.length >= MAX_SIGN_INS ? theirs[0] : undefined
+    this.signIns = [...this.signIns.filter((entry) => entry !== oldest), { person, end }]
+    this.endSignIns()
+  }
+
+  /** Ends the sign-ins of everyone who lost full access, by a role or by losing the share. */
+  endSignIns(): void {
+    const lost = this.signIns.filter(({ person }) => this.accessOf(person) !== 'full')
+    if (lost.length === 0) {
+      return
+    }
+    this.signIns = this.signIns.filter((entry) => !lost.includes(entry))
+    for (const { end } of lost) {
+      // One already finished or gone may throw; the others still end.
+      void Promise.resolve()
+        .then(end)
+        .catch((error: unknown) => console.warn('[bots] a sign-in did not end', error))
+    }
   }
 
   private shareOf({ botId, accountId }: Person): BotAccountShare | undefined {

@@ -32,6 +32,7 @@ import { startConnectorTrip } from '../../../../../connector-cloud/connector-con
 import { defineMethod, type RpcContext } from '../../../core'
 import { withHostCloudClient } from './bots-slack'
 import { recordTeams, savedOf, teamsDisconnects } from './teams-record'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 /** Runs `run` only once the cloud's hello answer lists Teams for this account; else no Teams request leaves.
  *  `whenOff` is what is left to do on this computer once it answered without. `onlyReads`: no window or
@@ -135,7 +136,7 @@ export const BOT_TEAMS_METHODS = [
     name: 'bots.teams.state',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: true } },
+    callers: { phone: 'refused', teammate: MEMBER_SCOPED },
     params: BotTeamsBot,
     handler: ({ botId }, context): Promise<RpcResultByMethod['bots.teams.state']> =>
       withTeams(context, async (client, accountChanged) => {

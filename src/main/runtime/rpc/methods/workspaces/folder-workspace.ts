@@ -17,6 +17,7 @@ import {
   FolderWorkspaceSelector,
   FolderWorkspaceUpdate
 } from '../../../../../shared/rpc-contract/workspaces/folder-workspace-params'
+import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
 
 function assertMobileCanChangeFolder({ runtime, clientKind }: RpcContext, id: string) {
   if (clientKind !== 'mobile') {
@@ -33,10 +34,7 @@ export const FOLDER_WORKSPACE_METHODS = [
     name: 'folderWorkspace.list',
     permission: 'workspace',
     share: 'not-shared',
-    callers: {
-      phone: 'execution-host',
-      teammate: { class: 'filtered', hostWindow: 'none', member: true }
-    },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: null,
     handler: (_params, { runtime }) => ({
       folderWorkspaces: runtime.listVisibleFolderWorkspaces()

@@ -11,6 +11,7 @@ import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { defineMethod, InvalidArgumentError } from '../../../core'
 import { ownerOnly } from '../access/caller-gates'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 /** Sends `line` as a card answer into `sessionId`, which must be one of the bot's chats, or into its Chat. */
 export async function tellBotCardAnswer(
@@ -52,10 +53,7 @@ export const BOT_OFFER_ANSWER_METHOD = defineMethod({
   name: 'bots.offer.answer',
   permission: 'workspace',
   share: SHARE_BY_BOT,
-  callers: {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none', member: true }
-  },
+  callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
   params: BotOfferAnswerParams,
   handler: async ({ botId, sessionId, text, dismissedConnector }, context) => {
     ownerOnly(context, 'Only your owner answers offer cards, in Orca.')

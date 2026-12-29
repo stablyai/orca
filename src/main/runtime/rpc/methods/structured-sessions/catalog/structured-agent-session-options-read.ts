@@ -47,6 +47,7 @@ import { refreshModelRequirementsInBackground } from '../../../../../agent-cli-u
 import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { finishedListingIds } from '../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 type CommandAdds<Field extends keyof AgentSessionSlashCommand> = AddedReplyField<
   AgentSessionSlashCommand,
@@ -101,10 +102,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.handoffStatus',
     permission: 'workspace',
     share: 'not-shared',
-    callers: {
-      phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'none', member: true }
-    },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: HandoffStatusParams,
     handler: async (params, ctx) =>
       (await requireInstalledStructuredHost(ctx, params.sessionId)).handoffStatus(params.sessionId)
@@ -113,10 +111,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.commands',
     permission: 'workspace',
     share: 'not-shared',
-    callers: {
-      phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'none', member: true }
-    },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: CommandsParams,
     handler: async (
       { sessionId, pickedAgent },
@@ -138,10 +133,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.options',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
-    callers: {
-      phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'none', member: true }
-    },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: OptionsParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.options']> => {
       const readsWithoutModel = clientReadsOptionsWithoutModel(ctx)
@@ -169,10 +161,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.modelCatalog',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
-    callers: {
-      phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'none', member: true }
-    },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: ModelCatalogParams,
     // Session reads may build the host; session-less terminal reads must not open unused structured journals.
     handler: async (

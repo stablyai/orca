@@ -18,6 +18,7 @@ import { readNativeChatVisualImageFile } from '../../../../../native-chat/conver
 import { defineMethod, type RpcContext } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { resolveChatScratchSelectorFolder } from '../../../../files/chat-scratch-file-root'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 // Room in a reply for its fields besides the image's base64.
 const IMAGE_REPLY_FIELDS_BYTES = 512
@@ -74,10 +75,7 @@ export const STRUCTURED_AGENT_SESSION_VISUAL_METHODS = [
     permission: 'workspace',
     share: SHARE_BY_SESSION,
     // One visual from the chat's own scratch folder, for the transcript's `::orca-visual` lines.
-    callers: {
-      phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'none', member: true }
-    },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: ReadVisualParams,
     handler: async (params, ctx): Promise<AgentSessionReadVisualResult> => {
       const folders = await visualFolders(
@@ -103,10 +101,7 @@ export const STRUCTURED_AGENT_SESSION_VISUAL_METHODS = [
     permission: 'workspace',
     share: SHARE_BY_SESSION,
     // An image a visual names by path, inlined by the phone.
-    callers: {
-      phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'none', member: true }
-    },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: ReadVisualImageParams,
     handler: async (params, ctx): Promise<AgentSessionReadVisualImageResult> => {
       const resolved = params.sessionId
