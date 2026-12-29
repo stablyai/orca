@@ -340,6 +340,9 @@ it('forks from the last Claude transcript into the agent copy folder', async () 
   const source = join(configDir, 'projects', 'workspace')
   mkdirSync(source, { recursive: true })
   writeFileSync(join(source, `${sessionId}.jsonl`), 'latest')
+  const destination = join(home, 'projects', 'workspace')
+  mkdirSync(destination, { recursive: true })
+  writeFileSync(join(destination, `${sessionId}.jsonl`), 'earlier')
   const accountHome = { variable: 'CLAUDE_CONFIG_DIR', path: configDir }
   const input = {
     record: {

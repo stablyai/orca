@@ -35,6 +35,15 @@ export type CreateTabOptions = Parameters<TerminalSlice['createTab']>[3]
 
 export type ReservedTerminalTabIds = { id: string; initialLeafId: string }
 
+function terminalTabLaunchCopy(options: CreateTabOptions): string | undefined {
+  const startup = options?.pendingStartup
+  return (
+    options?.launchAgentCopy ??
+    startup?.launchConfig?.agentCopy ??
+    agentCopyIdFromOptions(startup?.agentLaunch?.launch.sessionOptions)
+  )
+}
+
 /** Build the terminal tab record and initial leaf id without mutating the store. */
 export function buildTerminalTabDraft(
   s: AppState,
@@ -80,11 +89,7 @@ export function buildTerminalTabDraft(
     options,
     facts
   )
-  const startup = options?.pendingStartup
-  const launchAgentCopy =
-    options?.launchAgentCopy ??
-    startup?.launchConfig?.agentCopy ??
-    agentCopyIdFromOptions(startup?.agentLaunch?.launch.sessionOptions)
+  const launchAgentCopy = terminalTabLaunchCopy(options)
   let tab: TerminalTab = {
     id,
     // Why: CLI-created background sessions already own a PTY, so reveal attaches instead of spawning a duplicate.

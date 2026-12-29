@@ -50,8 +50,12 @@ export async function copyClaudeConversation(
       )
   const lastLaunchedHome = input.record && claudeLastLaunchedHome(input.record)
   const homes = new Set([
-    ...(lastLaunchedHome ? [lastLaunchedHome] : []),
+    // After a copy switch the destination can still hold a shorter transcript.
+    ...(lastLaunchedHome && (copyEnv || input.record?.launchedAccount?.copyHome)
+      ? [lastLaunchedHome]
+      : []),
     destinationHome,
+    ...(lastLaunchedHome ? [lastLaunchedHome] : []),
     recordHome,
     ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : [])
   ])

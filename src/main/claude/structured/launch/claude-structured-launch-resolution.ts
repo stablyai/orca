@@ -47,7 +47,10 @@ import {
   claudeLastLaunchedHome,
   claudeLaunchResumesTranscript
 } from './claude-structured-launch-home'
-import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
+import type {
+  StructuredAgentLaunchBasis,
+  StructuredAgentLaunchPartResolver
+} from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { claudeSessionIdForOrcaSession } from '../lifecycle/claude-structured-session-id'
 import {
   pendingAgentSessionRewindFork,
@@ -120,6 +123,26 @@ export async function resolveClaudeStructuredInvocation(
   return { command: sources.command, prefixArgs: sources.prefixArgs, env, account: auth.account }
 }
 
+function claudeCopyHome(basis: StructuredAgentLaunchBasis) {
+  const env =
+    basis.copy && !basis.targetAccount
+      ? claudeCopyAccountEnv(basis.commandSettings().agentDefaultEnv?.claude, basis.launchEnv())
+      : undefined
+  return {
+    env,
+    account: env
+      ? {
+          route: 'system' as const,
+          home: defaultClaudeConfigDir(env),
+          configDir: env.CLAUDE_CONFIG_DIR ?? null
+        }
+      : undefined,
+    // A cleared copy can leave the newest transcript in its own folder.
+    carryHistory:
+      !basis.targetAccount && (env !== undefined || basis.record.launchedAccount?.copyHome === true)
+  }
+}
+
 export function claudeStructuredLaunchPart(
   deps: ClaudeStructuredLaunchPartDeps
 ): StructuredAgentLaunchPartResolver<ClaudeStructuredLaunch> {
@@ -149,13 +172,10 @@ export function claudeStructuredLaunchPart(
           )
     const continuesChain = head?.nativeId === providerSessionId
     const cwd = await basis.launchDirectory()
-    const copyEnv =
-      basis.copy && !basis.targetAccount
-        ? claudeCopyAccountEnv(basis.commandSettings().agentDefaultEnv?.claude, basis.launchEnv())
-        : undefined
+    const copyHome = claudeCopyHome(basis)
     const envDeps: ClaudeEnvDeps & Pick<ClaudeStructuredLaunchPartDeps, 'resolveAuthPolicy'> = {
       resolveCommand: basis.copy?.resolveCommand ?? deps.resolveCommand,
-      resolveEnv: () => copyEnv ?? basis.launchEnv(),
+      resolveEnv: () => copyHome.env ?? basis.launchEnv(),
       resolveInheritedEnv: basis.baseEnvironment,
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
       resolveWorkingDirectory: () => cwd,
@@ -166,13 +186,7 @@ export function claudeStructuredLaunchPart(
       !keptAccountHome && (await followsDesktopClaudeSelection(sources.overlay))
     const bound = basis.targetAccount
       ? await prepareClaudeTarget(router, basis, sources, !!keptAccountHome, followDesktopSelection)
-      : copyEnv
-        ? {
-            route: 'system' as const,
-            home: defaultClaudeConfigDir(copyEnv),
-            configDir: copyEnv.CLAUDE_CONFIG_DIR ?? null
-          }
-        : undefined
+      : copyHome.account
     const probeLaunch = await claudeAccountProbe(
       sources,
       cwd,
@@ -212,9 +226,7 @@ export function claudeStructuredLaunchPart(
     const resumeCheck = {
       router,
       recordHome: accountHome.path,
-      carryCopyHistory:
-        !basis.targetAccount &&
-        (copyEnv !== undefined || record.launchedAccount?.copyHome === true),
+      carryCopyHistory: copyHome.carryHistory,
       ...(launchedHome ? { launchedHome } : {}),
       cwd,
       hasTranscript,
@@ -292,7 +304,7 @@ export function claudeStructuredLaunchPart(
         prefixArgs,
         account: accountRecipe.route === 'managed' ? 'managed' : 'system',
         accountRecipe,
-        ...(copyEnv ? { copyHome: true as const } : {}),
+        ...(copyHome.account ? { copyHome: true as const } : {}),
         options: {
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
