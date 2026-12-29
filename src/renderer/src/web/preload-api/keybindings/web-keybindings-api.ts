@@ -239,7 +239,7 @@ export function writeWebKeybindingAction(
     {
       includeMainProcessInterception: true,
       includeWorkspaceCapture: true,
-      ignoredActionIds: readConflictIgnoredActionIds(settings)
+      ignoredActionIds: [...WEB_INACTIVE_ACTION_IDS, ...hiddenKeybindingActionIds(settings)]
     }
   ).find((conflict) =>
     keybindingConflictBlocksSave(
