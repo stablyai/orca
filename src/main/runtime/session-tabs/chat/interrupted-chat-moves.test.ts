@@ -177,7 +177,6 @@ describe('a chat move that stops partway', () => {
     let second: ReturnType<typeof move> | undefined
     vi.spyOn(rig.profile, 'applyLayoutCommand').mockImplementationOnce(async () => {
       second = move(rig)
-      await new Promise((resolve) => setTimeout(resolve, 100))
       throw new Error('disk full')
     })
     await expect(move(rig)).rejects.toThrow('disk full')
