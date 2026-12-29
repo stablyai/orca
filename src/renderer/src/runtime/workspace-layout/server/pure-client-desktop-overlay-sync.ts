@@ -206,7 +206,10 @@ export function createPureClientDesktopOverlaySync(
           }
         }
         for (const key of patch.workspacesGone ?? []) {
-          workspacesGone.add(key)
+          // Re-add only if the workspace is still missing; returning while the send was pending clears it.
+          if (!drawsServerWorkspaceFrames(lastSeenGroups ?? {}, environmentId, key)) {
+            workspacesGone.add(key)
+          }
         }
         flushedOpenFiles = null
         if (patch.browserAnnotationsSet || patch.browserAnnotationsRemove) {
