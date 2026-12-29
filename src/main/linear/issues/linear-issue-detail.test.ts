@@ -40,7 +40,8 @@ function readDetail(secondPage: (controller: AbortController) => Response) {
     fetch: async (_url, init) => {
       const { query, variables } = JSON.parse(String(init?.body))
       if (variables.after === undefined) {
-        return childrenReply(firstChildren, 'c50', true, /state[^}]*position/.test(query))
+        const position = variables.includeDrawerFields && /state[^}]*position/.test(query)
+        return childrenReply(firstChildren, 'c50', true, position)
       }
       expect(variables).toEqual({ id: 'parent', first: 50, after: 'c50' })
       return secondPage(controller)
