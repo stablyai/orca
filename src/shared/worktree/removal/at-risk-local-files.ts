@@ -6,6 +6,8 @@ export type WorktreeAtRiskLocalFiles = {
   samplePaths: string[]
   /** Sorted at-risk worktree-relative paths (up to path cap); absent on older hosts or compact summaries. */
   paths?: string[]
+  /** Which of them are Git repositories holding work that is on no remote; absent when none or on older hosts. */
+  repositories?: string[]
   /** False when a time or size cap or a failure cut the check short, so more files may be at risk. */
   complete: boolean
   /** Tracked edits are among them or could not be ruled out: uncommitted work, not ignored files. */

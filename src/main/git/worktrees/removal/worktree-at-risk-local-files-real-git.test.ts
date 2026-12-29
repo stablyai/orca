@@ -86,6 +86,46 @@ describe('readWorktreeAtRiskLocalFiles (real git)', () => {
     })
   })
 
+  it('names repositories kept in ignored folders, even folders named like build output', async () => {
+    await writeFile(
+      join(mainPath, '.git', 'info', 'exclude'),
+      'vendor/\nnode_modules/\ntarget/\nscratch/\n'
+    )
+    for (const path of ['vendor/example.com/acme/parser', 'node_modules/patched', 'scratch/tool']) {
+      await mkdir(join(worktreePath, path), { recursive: true })
+      git(['init', '-q'], join(worktreePath, path))
+      await writeWorktreeFile(`${path}/draft.txt`)
+    }
+    // A linked worktree of another repository has a .git file, not a folder.
+    git(['worktree', 'add', '-q', '-b', 'other', join(worktreePath, 'target')], mainPath)
+    await writeWorktreeFile('target/draft.txt')
+    // A clean clone at a tag can be made again, and its own ignored files do not count.
+    git(['tag', 'v1'], mainPath)
+    git(
+      ['clone', '-q', '--depth=1', '--branch=v1', `file://${mainPath}`, 'vendor/clean'],
+      worktreePath
+    )
+    await writeWorktreeFile('vendor/clean/local/cache.txt')
+    await writeWorktreeFile('node_modules/plain/index.js')
+    await writeWorktreeFile('vendor/plain/index.js')
+
+    const paths = [
+      'target/',
+      'node_modules/patched/',
+      'scratch/tool/',
+      'vendor/example.com/acme/parser/'
+    ]
+    await expect(
+      readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
+    ).resolves.toEqual({
+      count: 4,
+      samplePaths: paths.slice(0, 3),
+      paths,
+      repositories: paths,
+      complete: true
+    })
+  })
+
   it('names tracked edits that git status hides, but not hidden files left unedited', async () => {
     for (const name of ['skipped.json', 'assumed é.json', 'same.json', 'absent.json']) {
       await writeFile(join(worktreePath, name), 'original\n')

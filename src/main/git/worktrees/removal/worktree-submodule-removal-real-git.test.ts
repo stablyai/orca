@@ -383,3 +383,28 @@ describe.skipIf(process.platform === 'win32')(
     })
   }
 )
+
+it.each(['vendor/parser', 'tools/parser'])(
+  'refuses an unforced removal that would lose work in the ignored repository %s',
+  async (path) => {
+    const origin = join(scratch, 'parser-origin')
+    await initRepo(origin)
+    await writeFile(join(repo, '.git', 'info', 'exclude'), 'vendor/\ntools/\n')
+    const parser = join(worktree, path)
+    git(['clone', '-q', origin, parser], scratch)
+    await expect(assertWorktreeCleanForRemoval(worktree)).resolves.toBeUndefined()
+
+    git(['commit', '-q', '--allow-empty', '-m', 'local only'], parser)
+    await expect(assertWorktreeCleanForRemoval(worktree)).rejects.toMatchObject({
+      stdout: `?? ${path}/`
+    })
+    git(['push', '-q', 'origin', 'HEAD:refs/heads/published'], parser)
+    await expect(assertWorktreeCleanForRemoval(worktree)).resolves.toBeUndefined()
+
+    await writeFile(join(parser, 'draft.txt'), 'draft')
+    await expect(assertWorktreeCleanForRemoval(worktree)).rejects.toMatchObject({
+      stdout: `?? ${path}/`
+    })
+    await expect(assertWorktreeCleanForRemoval(worktree, true)).resolves.toBeUndefined()
+  }
+)

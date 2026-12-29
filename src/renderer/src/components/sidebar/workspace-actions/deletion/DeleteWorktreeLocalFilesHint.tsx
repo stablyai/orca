@@ -8,15 +8,31 @@ import { hasWorktreeAtRiskLocalFiles } from '../../../../../../shared/worktree/r
 import { DeleteWorktreeRelativePath, isDirectoryDisplayPath } from './delete-worktree-relative-path'
 import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-risk-local-files'
 
+export function repositoryLossLabel(files: WorktreeAtRiskLocalFiles, t: Translate): string | null {
+  const count = files.repositories?.length ?? 0
+  return count > 0
+    ? t('settings.project.header.repoCount', '{{count}} repositories', {
+        count,
+        defaultValue_one: '{{count}} repository'
+      })
+    : null
+}
+
 export function getIgnoredFilesLossLabel(files: WorktreeAtRiskLocalFiles, t: Translate): string {
-  return files.complete
+  const repositories = repositoryLossLabel(files, t)
+  const count = files.count - (files.repositories?.length ?? 0)
+  if (repositories && count === 0) {
+    return repositories
+  }
+  const local = files.complete
     ? t('components.workspace.delete.localOnlyFiles.count', '{{count}} local-only files', {
-        count: files.count,
+        count,
         defaultValue_one: '{{count}} local-only file'
       })
     : t('components.workspace.delete.localOnlyFiles.countPlus', '{{count}}+ local-only files', {
-        count: files.count
+        count
       })
+  return repositories ? `${repositories} · ${local}` : local
 }
 
 export function DeleteWorktreeLocalFilesHint({
@@ -142,6 +158,11 @@ export function DeleteWorktreeLocalFilesList({
               />
               <span className="min-w-0 flex-1 wrap-anywhere text-foreground">
                 <DeleteWorktreeRelativePath path={relativePath} />
+                {files.repositories?.includes(relativePath) ? (
+                  <span className="ml-2 font-sans text-muted-foreground">
+                    {t('auto.components.sidebar.AddRepoCreateStep.11fd2a7db8', 'Git repository')}
+                  </span>
+                ) : null}
               </span>
             </li>
           )

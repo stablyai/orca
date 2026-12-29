@@ -7,7 +7,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-risk-local-files'
-import { DeleteWorktreeLocalFilesList } from './DeleteWorktreeLocalFilesHint'
+import {
+  DeleteWorktreeLocalFilesList,
+  getIgnoredFilesLossLabel
+} from './DeleteWorktreeLocalFilesHint'
 import {
   DeleteWorktreeChangesFileList,
   deleteWorktreeLossLine,
@@ -138,17 +141,9 @@ export function DeleteWorktreeChangesSummary({
         : t('worktree.delete.loss.uncountedShort', 'Uncommitted')
       : null
   const realLossText = [uncommittedText, ...warningParts].filter(Boolean).join(' · ') || null
-  const localOnlyCount = atRiskLocalFiles?.count ?? 0
   const localOnlyText =
-    localOnlyCount > 0
-      ? atRiskLocalFiles?.complete === false
-        ? t('components.workspace.delete.localOnlyFiles.countPlus', '{{count}}+ local-only files', {
-            count: localOnlyCount
-          })
-        : t('components.workspace.delete.localOnlyFiles.count', '{{count}} local-only files', {
-            count: localOnlyCount,
-            defaultValue_one: '{{count}} local-only file'
-          })
+    atRiskLocalFiles && atRiskLocalFiles.count > 0
+      ? getIgnoredFilesLossLabel(atRiskLocalFiles, t)
       : null
   // A refused delete's fallback count is not a finished check, so follow the Git check itself.
   const changesChecking = checkState === 'checking'

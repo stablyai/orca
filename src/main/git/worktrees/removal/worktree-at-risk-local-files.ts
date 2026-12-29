@@ -1,5 +1,5 @@
 import { lstat, readFile, realpath, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve as resolvePath } from 'node:path'
 import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
@@ -11,6 +11,7 @@ import { openDirectory } from '../../../../shared/open-directory'
 import { withRepositoryGitCause } from '../../repository-git-cause'
 import { listAutostashedEdits } from './autostashed-edits'
 import { listHiddenTrackedEdits } from './hidden-tracked-edits'
+import { findUnsavedRepositories } from './nested-repositories'
 import { isRegenerableEntry, isRegenerablePath } from './regenerable-local-paths'
 import {
   dropProjectOutputPaths,
@@ -43,6 +44,8 @@ type ComparisonBudget = {
   bytes: number
   signal: AbortSignal
   worktreeRealPath: string
+  /** Absolute paths already reported as repositories. */
+  repositories: ReadonlySet<string>
 }
 
 /**
@@ -85,11 +88,14 @@ export async function readWorktreeAtRiskLocalFiles(args: {
       ])
   )
   const unsavedEdits = new Set(hiddenEdits.paths)
+  let repositories: string[] = []
+  let searched = false
   // Autostashed edits are absent from disk, even when both checkouts have identical files.
   const summarize = (paths: string[], complete: boolean) => ({
     ...summarizeAtRiskPaths(
-      autostash.paths.size ? [...new Set([...autostash.paths, ...paths])] : paths,
-      complete && hiddenEdits.complete && autostash.complete
+      [...new Set([...repositories, ...autostash.paths, ...paths])],
+      repositories,
+      complete && searched && hiddenEdits.complete && autostash.complete
     ),
     ...(unsavedEdits.size || autostash.paths.size || !hiddenEdits.complete || !autostash.complete
       ? { trackedEdits: true as const }
@@ -103,6 +109,14 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     }
     signal.addEventListener('abort', () => resolve('unknown'), { once: true })
   })
+  const foundRepositories = await Promise.race([
+    findUnsavedRepositories(args.worktreePath, listing.directories, { ...args.gitOptions, signal }),
+    deadline
+  ])
+  if (foundRepositories !== 'unknown') {
+    repositories = foundRepositories
+    searched = !signal.aborted
+  }
   const listedPaths = await Promise.race([
     dropProjectOutputPaths(args.worktreePath, listing.paths, signal),
     deadline
@@ -125,7 +139,8 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     entries: MAX_VISITED_ENTRIES,
     bytes: MAX_COMPARED_BYTES,
     signal,
-    worktreeRealPath: worktreeRealPath === 'unknown' ? args.worktreePath : worktreeRealPath
+    worktreeRealPath: worktreeRealPath === 'unknown' ? args.worktreePath : worktreeRealPath,
+    repositories: new Set(repositories.map((path) => resolvePath(args.worktreePath, path)))
   }
   const atRiskPaths = args.protectTrackedEdits ? [...hiddenEdits.paths] : []
   const compare = args.protectTrackedEdits ? listedPaths : [...hiddenEdits.paths, ...listedPaths]
@@ -157,13 +172,18 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   return summarize(atRiskPaths, listing.complete && !unverified)
 }
 
-async function listIgnoredPaths(
+/** `paths` leaves out regenerable output; `directories` is every wholly ignored folder. */
+export async function listIgnoredPaths(
   worktreePath: string,
   options: GitRuntimeOptions = {},
-  timeoutMs: number
-): Promise<{ paths: string[]; complete: boolean }> {
+  timeoutMs = DEFAULT_DEADLINE_MS
+): Promise<{ paths: string[]; directories: string[]; complete: boolean }> {
   const paths: string[] = []
+  const directories: string[] = []
   const addPath = (relativePath: string): boolean => {
+    if (relativePath.endsWith('/')) {
+      directories.push(relativePath)
+    }
     if (relativePath.length > 0 && !isRegenerablePath(relativePath)) {
       paths.push(relativePath)
     }
@@ -187,13 +207,13 @@ async function listIgnoredPaths(
     if (!result.stoppedEarly && carry.length > 0) {
       addPath(carry)
     }
-    return { paths, complete: !result.stoppedEarly }
+    return { paths, directories, complete: !result.stoppedEarly }
   } catch (error) {
     if (options.signal?.aborted) {
       throw error
     }
     // A deadline, byte cap or git failure leaves the unlisted rest unknown, never safe.
-    return { paths, complete: false }
+    return { paths, directories, complete: false }
   }
 }
 
@@ -217,6 +237,10 @@ async function readEntryVerdict(
     return 'saved'
   }
   if (info.isDirectory()) {
+    // Reported on its own, so its folder is at risk only for what else it holds.
+    if (budget.repositories.has(resolvePath(worktreeEntry))) {
+      return 'saved'
+    }
     return readDirectoryVerdict(worktreeEntry, mainEntry, budget)
   }
   return info.isFile() ? readFileVerdict(worktreeEntry, info.size, mainEntry, budget) : 'saved'
@@ -322,9 +346,12 @@ function hasBudgetLeft(budget: ComparisonBudget): boolean {
 
 function summarizeAtRiskPaths(
   paths: readonly string[],
+  repositories: readonly string[],
   complete: boolean
 ): WorktreeAtRiskLocalFiles {
-  const rank = (relativePath: string): number => (/(^|\/)\.env[^/]*\/?$/.test(relativePath) ? 0 : 1)
+  const nested = new Set(repositories)
+  const rank = (relativePath: string): number =>
+    nested.has(relativePath) ? 0 : /(^|\/)\.env[^/]*\/?$/.test(relativePath) ? 1 : 2
   const sorted = [...paths].sort(
     (left, right) =>
       rank(left) - rank(right) ||
@@ -335,6 +362,7 @@ function summarizeAtRiskPaths(
     count: paths.length,
     samplePaths: sorted.slice(0, SAMPLE_PATH_LIMIT),
     paths: sorted.slice(0, MAX_RETURNED_PATHS),
+    ...(nested.size ? { repositories: sorted.slice(0, nested.size) } : {}),
     complete
   }
 }
