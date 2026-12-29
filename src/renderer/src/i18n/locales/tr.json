@@ -24423,13 +24423,11 @@
         "percentLabel": "Bağlamın %{{percent}} kadarı kullanıldı",
         "title": "Bağlam",
         "estimated": "Son yanıta göre tahmin edilmiştir.",
-        "deferredNote": "İhtiyaç olduğunda yüklenir. Kullanılan toplama dahil değildir.",
+        "onDemand": "Gerektikçe, sayılmaz",
         "categories": {
           "systemPrompt": "Sistem istemi",
           "systemTools": "Sistem araçları",
-          "deferredSystemTools": "Sistem araçları (gerektikçe)",
           "mcpTools": "MCP araçları",
-          "deferredMcpTools": "MCP araçları (gerektikçe)",
           "mcpInstructions": "MCP talimatları",
           "customAgents": "Özel ajanlar",
           "memoryFiles": "Bellek dosyaları",
@@ -36808,8 +36806,7 @@
     "orcaFail": "Orca güncellenemedi",
     "prep": "Hazırlanıyor…",
     "ready": "Orca hazır",
-    "readyTitle": "Orca v{{v}} hazır",
-    "restart": "Yeniden başlat"
+    "readyTitle": "Orca v{{v}} hazır"
   },
   "window": {
     "workspaceHeader": {
@@ -37271,6 +37268,8 @@
     "noProject": "Proje yok",
     "command": "Çalıştırılacak komut",
     "commandPlaceholder": "Çalıştırılacak komut (isteğe bağlı)",
+    "openBrowser": "Tarayıcıyı aç",
+    "newFile": "Yeni dosya",
     "disconnected": "{{name}} bağlantısı kesildi.",
     "branchInUse": "Bir çalışma alanında zaten {{branch}} var.",
     "taskPlaceholder": "Bir görev açıklayın, beceriler için /, dosyalar için @",

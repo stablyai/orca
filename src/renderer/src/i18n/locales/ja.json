@@ -23218,13 +23218,11 @@
         "percentLabel": "コンテキストを {{percent}}% 使用",
         "title": "コンテキスト",
         "estimated": "最後の応答から推定。",
-        "deferredNote": "必要時に読み込まれます。使用量には含まれません。",
+        "onDemand": "必要時に読み込み・使用量に含まず",
         "categories": {
           "systemPrompt": "システムプロンプト",
           "systemTools": "システムツール",
-          "deferredSystemTools": "システムツール（必要時）",
           "mcpTools": "MCP ツール",
-          "deferredMcpTools": "MCP ツール（必要時）",
           "mcpInstructions": "MCP の指示",
           "customAgents": "カスタム Agent",
           "memoryFiles": "メモリーファイル",
@@ -36784,8 +36782,7 @@
     "orcaFail": "Orca の更新に失敗",
     "prep": "準備中…",
     "ready": "Orca の準備完了",
-    "readyTitle": "Orca v{{v}} の準備完了",
-    "restart": "再起動"
+    "readyTitle": "Orca v{{v}} の準備完了"
   },
   "window": {
     "workspaceHeader": {
@@ -37242,6 +37239,8 @@
     "noProject": "プロジェクトなし",
     "command": "実行するコマンド",
     "commandPlaceholder": "実行するコマンド（任意）",
+    "openBrowser": "ブラウザを開く",
+    "newFile": "新規ファイル",
     "disconnected": "{{name}} は切断されています。",
     "branchInUse": "別のワークスペースがすでに {{branch}} を使用しています。",
     "taskPlaceholder": "タスクを入力（/ でスキル、@ でファイル）",

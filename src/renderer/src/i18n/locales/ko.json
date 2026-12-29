@@ -23206,13 +23206,11 @@
         "percentLabel": "컨텍스트 {{percent}}% 사용",
         "title": "컨텍스트",
         "estimated": "마지막 응답 기준 추정치입니다.",
-        "deferredNote": "필요할 때 불러옵니다. 사용량에 포함되지 않습니다.",
+        "onDemand": "필요 시 로드, 사용량에서 제외",
         "categories": {
           "systemPrompt": "시스템 프롬프트",
           "systemTools": "시스템 도구",
-          "deferredSystemTools": "시스템 도구(필요 시 로드)",
           "mcpTools": "MCP 도구",
-          "deferredMcpTools": "MCP 도구(필요 시 로드)",
           "mcpInstructions": "MCP 지침",
           "customAgents": "사용자 지정 에이전트",
           "memoryFiles": "메모리 파일",
@@ -36806,8 +36804,7 @@
     "orcaFail": "Orca 업데이트 실패",
     "prep": "준비 중…",
     "ready": "Orca 준비 완료",
-    "readyTitle": "Orca v{{v}} 준비 완료",
-    "restart": "다시 시작"
+    "readyTitle": "Orca v{{v}} 준비 완료"
   },
   "window": {
     "workspaceHeader": {
@@ -37264,6 +37261,8 @@
     "noProject": "프로젝트 없음",
     "command": "실행할 명령",
     "commandPlaceholder": "실행할 명령(선택)",
+    "openBrowser": "브라우저 열기",
+    "newFile": "새 파일",
     "disconnected": "{{name}} 연결이 끊어졌습니다.",
     "branchInUse": "다른 워크스페이스가 이미 {{branch}}를 사용 중입니다.",
     "taskPlaceholder": "작업 설명, 스킬은 /, 파일은 @",
