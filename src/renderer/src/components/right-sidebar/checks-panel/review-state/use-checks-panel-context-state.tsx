@@ -44,7 +44,6 @@ export function useChecksPanelContextState({
     refreshInFlightRef,
     refreshRequestKeyRef,
     setConflictDetailsRefreshing,
-    setEmptyRefreshing,
     setIsRefreshing
   } = refreshState
   const { pollIntervalRef, prevChecksRef } = readTracking
@@ -59,7 +58,6 @@ export function useChecksPanelContextState({
     setGitStatusProbeErrorContextKey,
     setGitStatusRefreshNonce,
     setGitStatusSnapshot,
-    setIsPublishingBranch,
     gitStatusSnapshotRetryTimerRef
   } = gitStatus
   const {
@@ -102,12 +100,10 @@ export function useChecksPanelContextState({
     setChecksLoading(false)
     setCommentsLoading(false)
     setIsRefreshing(false)
-    setEmptyRefreshing(false)
     setConflictDetailsRefreshing(false)
     createPrInFlightRef.current = null
     setIsCreatingPr(false)
     setCreatePrError(null)
-    setIsPublishingBranch(false)
     setAgentComposerState(null)
     // Accepted launches retain their snapshot; clear only unaccepted queues, with ref writes deferred to the context effect.
     if (!commentResolutionLaunchAcceptedRef.current) {
