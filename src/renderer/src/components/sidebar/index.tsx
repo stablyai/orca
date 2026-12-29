@@ -36,6 +36,7 @@ import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchain
 import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
 import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/StalledTerminalDaemonBanner'
 import { UnkeptTerminalsBanner } from '../maintenance/terminal-daemon/UnkeptTerminalsBanner'
+import { LazySidebarViewExample } from '../contextual-tours/LazySidebarViewExample'
 import { WslSidebarAskSlot } from '../wsl-move/WslSidebarAskSlot'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
@@ -225,6 +226,7 @@ function Sidebar({
             botsShown={sections.bots.shown || sections.threads.shown}
             collapsed={sections.projects.collapsed}
           >
+            {unified ? <LazySidebarViewExample workspaces={!threadListOnly} /> : null}
             {threadListOnly ? (
               <ThreadListSection visible={projectsVisible} collapseTarget={collapseTarget} />
             ) : (

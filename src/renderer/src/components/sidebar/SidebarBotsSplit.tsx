@@ -178,6 +178,7 @@ export function SidebarProjectsListSlot({
       data-sidebar-projects-list=""
       className={cn(
         'flex min-h-0 flex-1 flex-col',
+        'has-[>[data-sidebar-view-example]]:relative has-[>[data-sidebar-view-example]]:[&>:not([data-sidebar-view-example])]:invisible',
         botsShown &&
           '[[data-sidebar-content-viewport]:not(:has(>[data-sidebar-section-sized]))>&]:min-h-30',
         botsShown &&

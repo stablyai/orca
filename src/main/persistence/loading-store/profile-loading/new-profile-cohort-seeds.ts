@@ -33,6 +33,8 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   experimentalAppRail: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalAppRail,
   experimentalActivityCenter: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalActivityCenter,
   showPluginsButton: true,
+  experimentalUnifiedSidebar: true,
+  unifiedSidebarView: { workspaces: false, threadGroupBy: 'none' },
   sidebarSectionsIntro: 'new',
   // For people who knew the old sidebar; an update never makes a new profile eligible.
   unifiedSidebarIntro: 'dismissed',
@@ -131,6 +133,7 @@ export const NEW_PROFILE_FIRST_RUN_UI_SEEDS = {
 } as const satisfies Partial<PersistedState['ui']>
 
 export const NEW_PROFILE_UI_SEEDS = {
+  groupBy: 'none',
   ...NEW_PROFILE_WORKTREE_CARD_NOTICES,
   ...NEW_PROFILE_FIRST_RUN_UI_SEEDS
 } as const satisfies Partial<PersistedState['ui']>
