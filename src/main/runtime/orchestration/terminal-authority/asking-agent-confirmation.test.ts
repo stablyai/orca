@@ -15,7 +15,13 @@ type Pty = {
   ssh?: boolean
 }
 
-function confirm(pty: Pty | null, launchTokenHash: string | null = LAUNCH): string | null {
+const AGENT_PROCESS = { pid: 200, start: 'Mon Dec 28 10:00:00 2026', agent: 'claude' } as const
+
+function confirm(
+  pty: Pty | null,
+  launchTokenHash: string | null = LAUNCH,
+  process: typeof AGENT_PROCESS | null = null
+): string | null {
   return confirmAskingAgent(
     {
       handleForPane: () => (pty ? 'term_1' : null),
@@ -49,7 +55,7 @@ function confirm(pty: Pty | null, launchTokenHash: string | null = LAUNCH): stri
         pty?.committedHash === candidate.launchTokenHash ? { paneKey: candidate.paneKey } : null
     },
     PANE,
-    { processIncarnation: PROCESS, launchTokenHash }
+    { processIncarnation: PROCESS, launchTokenHash, process }
   )
 }
 
@@ -89,7 +95,13 @@ describe('the agent that asked, still running in its pane', () => {
     expect(confirm({ ...reattached, heldHash: LAUNCH, ssh: true })).toBe(null)
   })
 
-  it('never confirms by the process alone: a shell outlives its agent, and a chat is known by its session', () => {
+  it('never confirms by the terminal process alone: a shell outlives its agent', () => {
     expect(confirm({ processIncarnation: PROCESS, launchTokenHash: null }, null)).toBe(null)
+    expect(
+      confirm({ processIncarnation: 'pty_a:inc_2', launchTokenHash: null }, null, AGENT_PROCESS)
+    ).toBe(null)
+    expect(
+      confirm({ processIncarnation: PROCESS, launchTokenHash: null }, null, AGENT_PROCESS)
+    ).toBe('term_1')
   })
 })

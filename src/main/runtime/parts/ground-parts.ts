@@ -50,6 +50,7 @@ export function createGroundParts(
     agents: later.agents,
     input: later.input,
     bots: later.bots,
+    events: later.events,
     mail: later.mail,
     tabs: later.tabs,
     workers: later.workers,

@@ -58,10 +58,12 @@ describe('an owner answer its asking agent never read', () => {
         orcaSessionId: null,
         processIncarnation: 'pty-c:inc_1',
         launchTokenHash: createHash('sha256').update(TOKEN).digest('hex'),
+        process: null,
         askerHost: 'local'
       },
-      { kind: 'question', title: 'Merge now?', body: '', agent: null, model: null }
-    )
+      { kind: 'question', title: 'Merge now?', body: '', agent: null, model: null },
+      20
+    )!
     const mailId = questionAnswerMailId(question.id)
     db.ownerQuestionAnswers.answer(question.id, 'Wait', 1, mailId)
     db.messages.insertMessage({

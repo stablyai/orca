@@ -36,9 +36,7 @@ export class DirectMailStore extends OrchestrationStore {
     return row?.sequence
   }
 
-  /** An owner's answer follows the agent that asked: filed under the Run the agent reads now, whichever Run it
-   *  asked in, so that Run's routing takes it, wakes the agent and shows it. A chat needs none of it: its own
-   *  address is delivered as a card, which must keep the Run it was sent with to count as read. */
+  /** A chat's card keeps the Run it was sent with, so only a terminal's answers move. */
   fileOwnerAnswersUnderRun(runId: string, directHandle: string): void {
     if (
       directHandle.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ||
@@ -48,9 +46,13 @@ export class DirectMailStore extends OrchestrationStore {
     }
     const waiting = `to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'
          AND from_handle = '${QUESTION_MAIL_SENDER}' AND run_id <> ?`
-    // Read first: this runs on every delivery check, and a write takes the database's lock.
     if (
-      !this.db.prepare(`SELECT 1 FROM messages WHERE ${waiting} LIMIT 1`).get(directHandle, runId)
+      !this.db
+        .prepare(
+          `SELECT 1 FROM messages INDEXED BY idx_messages_unread_question_answers
+           WHERE ${waiting} LIMIT 1`
+        )
+        .get(directHandle, runId)
     ) {
       return
     }

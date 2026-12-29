@@ -8,6 +8,7 @@ import type { AgentUsageLimits } from '../agent-session/agent-usage-limits-contr
 import type { RuntimeBots } from '../agent-session/runtime-bots-contract'
 import type { PaneAgents } from '../agent-session/status/pane-agents-contract'
 import type { RuntimeHost } from '../construction/runtime-host-contract'
+import type { RuntimeEvents } from '../events/runtime-events-contract'
 import type { Late } from '../parts/late'
 import type { RuntimeInputs } from '../parts/runtime-inputs'
 import type { SessionTabLists } from '../session-tabs/publication/session-tab-lists-contract'
@@ -23,6 +24,7 @@ import type { CrewDatabaseWatch } from './crew/crew-database-watch'
 import type { RuntimeAgentOrchestrationDependencies } from './crew/runtime-agent-orchestration-projection'
 import type { OrchestrationDatabase } from './db/orchestration-database'
 import type { OrchestrationDb } from './db/orchestration-db'
+import type { AnsweredAsker } from './db/owner-messages/owner-answer-withdrawal'
 import type {
   OrchestrationEnvironmentCallOptions,
   OrchestrationWorkerServer
@@ -62,6 +64,8 @@ export type RuntimeOrchestration = {
   retireHookAuthority: NonNullable<RuntimeInputs['retireAgentHookCompatibilityAuthority']>
   restoredAuthorityOf(ptyId: string): RestoredOrchestrationAuthorityReceipt | undefined
   forgetRestoredAuthority(ptyId: string): void
+  recheckEndedProcessAskers(): void
+  askerStillRuns(asker: AnsweredAsker): boolean
   retireAuthorityAbsentFromInventory(
     inventory: Parameters<typeof retireOrchestrationAuthorityAbsentFromInventory>[1]
   ): void
@@ -108,7 +112,6 @@ export type RuntimeOrchestration = {
     terminalHandle: string,
     context?: TerminalIdentityReadContext
   ): OrchestrationCompatibilityTerminalAuthority | null
-  /** `processDeathCertified`: the terminal's own process is proven gone, and every agent in it with it. */
   retirePtyAgentLaunchAuthority(
     ptyId: string,
     confirmedExit?: boolean,
@@ -155,11 +158,11 @@ export type RuntimeOrchestrationDeps = {
   >
   input: Late<TerminalInput, 'messageWaiters'>
   bots: Late<RuntimeBots, 'botItemDispatchHolds'>
+  events: Late<RuntimeEvents, 'notifyOwnerMessagesChanged'>
   mail: Late<
     AgentMail,
     | 'ensureOrchestrationPeerMailRelay'
     | 'mailPointerRepointScheduler'
-    | 'notifyOwnerMessagesChanged'
     | 'orchestrationMailboxDeliveryTarget'
     | 'restoredMailRedrive'
     | 'stopOrchestrationPeerMailRelay'

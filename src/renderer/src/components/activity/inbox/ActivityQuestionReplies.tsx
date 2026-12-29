@@ -11,7 +11,7 @@ import type { OwnerMessage } from '#shared/owner-messages/owner-message'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { BotItemQuickReplyRows } from '@/components/bots/items/questions/BotItemQuickReplyRows'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { answerOwnerQuestion } from './owner-messages'
+import { answerOwnerQuestion } from '@/lib/owner-messages/owner-messages'
 import {
   forgetQuestionDraft,
   keepQuestionDraft,

@@ -1,27 +1,21 @@
-// Whether the agent that proved itself earlier, as verifyOrchestrationCompatibilityCaller admits one, is
-// still the one running in its pane: the same process, and the launch it proved.
+import type { AskerProcess } from '../db/owner-messages/owner-message-rows'
 import type { OrchestrationCompatibilityTerminalAuthority } from './orchestration-compatibility-authority'
 import { proveTerminalLaunch, type TerminalLaunchProofReaders } from './terminal-launch-proof'
 
-/** Stands where a launch-token hash would for an agent proved by its own process instead (typed by hand,
- *  or launched before a restart that left its launch unprovable). */
-export const AGENT_PROCESS_MARK_PREFIX = 'agent-process:'
-
-/** What an agent proved: its PTY process, and the hash of the launch token that proved its launch, or the
- *  mark of its agent process (null when it proved neither, which no terminal asker is confirmed without). */
-export type AskingAgentIdentity = { processIncarnation: string; launchTokenHash: string | null }
+export type AskingAgentIdentity = {
+  processIncarnation: string
+  launchTokenHash: string | null
+  process?: AskerProcess | null
+}
 
 type AskingAgentReaders = TerminalLaunchProofReaders & {
   handleForPane: (paneKey: string) => string | null
   terminalOf: (handle: string) => OrchestrationCompatibilityTerminalAuthority | null
-  /** The hash of the launch token main holds for the PTY's current process, or null. */
   heldLaunchTokenHash: (ptyId: string) => string | null
 }
 
-/**
- * The terminal handle of the agent `identity` proved, or null. A shell outlives its agent, so the launch, not the
- * process, tells them apart: as the agent's own commands prove it, or as a local reattach re-holds it from the daemon.
- */
+/** The terminal handle of the agent `identity` proved, or null; an agent known by its process alone is
+ *  checked against the process table by its caller. */
 export function confirmAskingAgent(
   read: AskingAgentReaders,
   paneKey: string,
@@ -33,12 +27,7 @@ export function confirmAskingAgent(
     return null
   }
   if (identity.launchTokenHash === null) {
-    return null
-  }
-  // Its terminal process still runs, so it is not proved gone here; delivery and a once-a-minute watch
-  // (watchEndedProcessAskers) read the process table for the agent itself, which alone can read the answer.
-  if (identity.launchTokenHash.startsWith(AGENT_PROCESS_MARK_PREFIX)) {
-    return handle
+    return identity.process ? handle : null
   }
   if (
     terminal.hostScope.kind === 'local' &&

@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import SyncDatabase from '../../../../sqlite/sync-database'
 import { OrchestrationDb } from '../orchestration-db'
-import { OWNER_MESSAGE_SCHEMA_SQL } from './owner-message-store'
 
 let directory: string | undefined
 afterEach(() => {
@@ -17,7 +16,10 @@ it('keeps the messages an earlier build stored, each in the state its closing me
   directory = mkdtempSync(join(tmpdir(), 'owner-messages-'))
   const path = join(directory, 'orchestration.db')
   const earlier = new SyncDatabase(path)
-  earlier.exec(OWNER_MESSAGE_SCHEMA_SQL)
+  earlier.exec(`CREATE TABLE owner_messages (
+    id TEXT PRIMARY KEY, kind TEXT NOT NULL, worktree_id TEXT, pane_key TEXT, orca_session_id TEXT,
+    title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
+    closed_at INTEGER, agent TEXT, model TEXT, closed_by TEXT)`)
   const insert = earlier.prepare(
     `INSERT INTO owner_messages (id, kind, pane_key, title, body, created_at, closed_at, closed_by)
      VALUES (?, ?, 'tab_a:leaf', ?, '', 100, ?, ?)`
@@ -29,7 +31,9 @@ it('keeps the messages an earlier build stored, each in the state its closing me
 
   const db = new OrchestrationDb(path)
   try {
-    expect(db.ownerMessages.listOpen().map((message) => message.id)).toEqual(['question_open'])
+    expect(db.ownerMessages.listOpen(1_000_000).messages.map((message) => message.id)).toEqual([
+      'question_open'
+    ])
     expect(db.ownerMessages.get('question_open')).toMatchObject({
       state: 'open',
       revision: 1,

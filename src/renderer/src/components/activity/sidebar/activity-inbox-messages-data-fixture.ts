@@ -1,7 +1,9 @@
-// What agents wrote for their owner in the inbox fixtures: two on this computer, one on a paired server.
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
-import { LOCAL_OWNER_MESSAGE_HOST, type OwnerMessageHost } from '../inbox/owner-message-hosts'
-import type { HostedOwnerMessage } from '../inbox/owner-messages'
+import {
+  LOCAL_OWNER_MESSAGE_HOST,
+  type OwnerMessageHost
+} from '@/lib/owner-messages/owner-message-hosts'
+import type { HostedOwnerMessage } from '@/lib/owner-messages/owner-messages'
 
 const MIN = 60_000
 
@@ -14,14 +16,12 @@ const OPEN = {
   closeNote: null
 } as const
 
-/** A paired server the owner named Studio Mac. */
 export const STUDIO_HOST: OwnerMessageHost = {
   hostId: 'runtime:studio',
   target: { kind: 'environment', environmentId: 'studio' },
   name: 'Studio Mac'
 }
 
-/** `askerPaneKey`: the open agent pane that asked the question. */
 export function fixtureOwnerMessages(askerPaneKey: string, now: number): HostedOwnerMessage[] {
   const local: OwnerMessage[] = [
     {
@@ -59,7 +59,6 @@ export function fixtureOwnerMessages(askerPaneKey: string, now: number): HostedO
     ...local.map((message) => ({ host: LOCAL_OWNER_MESSAGE_HOST, message })),
     {
       host: STUDIO_HOST,
-      // The same id as this computer's note: ids are per computer, so it is a row of its own.
       message: {
         ...OPEN,
         id: 'note_1',

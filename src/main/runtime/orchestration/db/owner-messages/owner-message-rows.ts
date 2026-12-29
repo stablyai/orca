@@ -1,6 +1,6 @@
-// An agent's message for its owner as its row stores it, and who may change it.
 import type {
   OwnerMessage,
+  OwnerMessageAuthor,
   OwnerMessageKind,
   OwnerMessageState,
   OwnerQuestionReplies
@@ -19,37 +19,63 @@ export type OwnerMessageRow = {
   closed_at: number | null
   closed_by: 'agent' | 'owner' | null
   state: OwnerMessageState
-  /** A question's quick replies: `{options, recommended}`. */
   ask_json: string | null
   answer_text: string | null
   close_note: string | null
   updated_at: number
   revision: number
-  /** The asker's terminal process when it wrote; an answer goes only to that process. */
   asker_incarnation: string | null
-  /** The hash of the launch token that proved that agent; null when it had none. */
   asker_launch_hash: string | null
-  /** The execution host the asking terminal agent ran on; null for a chat. */
+  asker_process: string | null
   asker_host: string | null
-  /** The mail that carried the current answer; each answer gets its own. */
   answer_mail_id: string | null
-  /** When the agent that asked was shown the current answer; its mail can be taken without that. */
   answer_read_at: number | null
   agent: string | null
   model: string | null
 }
 
-/** Who writes: a chat by its session, a terminal agent by its pane, process and launch. */
-export type OwnerMessageAuthor = {
-  worktreeId: string | null
-  paneKey: string | null
-  orcaSessionId: string | null
-  /** The terminal process behind the pane when it wrote; null for a chat with no terminal. */
+export type AskerProcess = { pid: number; start: string; agent: string }
+
+export type OwnerMessageAsker = OwnerMessageAuthor & {
   processIncarnation: string | null
-  /** The launch token's hash that proved this terminal agent; null for a chat. */
   launchTokenHash: string | null
-  /** The execution host of that terminal agent; null for a chat. */
+  process: AskerProcess | null
   askerHost: string | null
+}
+
+export function parseAskerProcess(json: string | null): AskerProcess | null {
+  if (!json) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(json)
+    return parsed &&
+      typeof parsed === 'object' &&
+      'pid' in parsed &&
+      'start' in parsed &&
+      'agent' in parsed &&
+      typeof parsed.pid === 'number' &&
+      typeof parsed.start === 'string' &&
+      typeof parsed.agent === 'string'
+      ? { pid: parsed.pid, start: parsed.start, agent: parsed.agent }
+      : null
+  } catch {
+    return null
+  }
+}
+
+function sameProcess(storedJson: string | null, reader: AskerProcess | null): boolean {
+  if (storedJson === null) {
+    return true
+  }
+  const stored = parseAskerProcess(storedJson)
+  return (
+    stored !== null &&
+    reader !== null &&
+    stored.pid === reader.pid &&
+    stored.start === reader.start &&
+    stored.agent === reader.agent
+  )
 }
 
 function parseReplies(json: string | null): OwnerQuestionReplies | null {
@@ -65,10 +91,14 @@ function parseReplies(json: string | null): OwnerQuestionReplies | null {
   }
 }
 
-/** The columns a message shows; the asker's proof stays out of what the owner reads. */
 export type OwnerMessageShownRow = Omit<
   OwnerMessageRow,
-  'asker_incarnation' | 'asker_launch_hash' | 'asker_host' | 'answer_mail_id' | 'answer_read_at'
+  | 'asker_incarnation'
+  | 'asker_launch_hash'
+  | 'asker_process'
+  | 'asker_host'
+  | 'answer_mail_id'
+  | 'answer_read_at'
 >
 
 export function toOwnerMessage(row: OwnerMessageShownRow): OwnerMessage {
@@ -81,7 +111,7 @@ export function toOwnerMessage(row: OwnerMessageShownRow): OwnerMessage {
     title: row.title,
     body: row.body,
     createdAt: row.created_at,
-    state: row.state,
+    state: row.closed_at === null ? 'open' : row.state,
     revision: row.revision,
     updatedAt: row.updated_at || row.created_at,
     closedAt: row.closed_at,
@@ -94,8 +124,10 @@ export function toOwnerMessage(row: OwnerMessageShownRow): OwnerMessage {
   }
 }
 
-/** The pane or chat that wrote it. */
-export function writtenFrom(row: OwnerMessageRow, author: OwnerMessageAuthor): boolean {
+export function writtenFrom(
+  row: Pick<OwnerMessageRow, 'orca_session_id' | 'pane_key'>,
+  author: OwnerMessageAuthor
+): boolean {
   return (
     (author.orcaSessionId !== null && row.orca_session_id === author.orcaSessionId) ||
     (author.paneKey !== null &&
@@ -104,10 +136,7 @@ export function writtenFrom(row: OwnerMessageRow, author: OwnerMessageAuthor): b
   )
 }
 
-/** An answer reaches only the agent that asked, so only that agent changes, lists or takes back what it
- *  wrote: a chat by its session, a terminal agent by the process and launch it proved. A newer agent in
- *  the same pane is another. */
-export function isSameAgent(row: OwnerMessageRow, author: OwnerMessageAuthor): boolean {
+export function isSameAgent(row: OwnerMessageRow, author: OwnerMessageAsker): boolean {
   if (author.orcaSessionId !== null && row.orca_session_id === author.orcaSessionId) {
     return true
   }
@@ -115,6 +144,8 @@ export function isSameAgent(row: OwnerMessageRow, author: OwnerMessageAuthor): b
     writtenFrom(row, author) &&
     author.processIncarnation !== null &&
     row.asker_incarnation === author.processIncarnation &&
-    row.asker_launch_hash === author.launchTokenHash
+    (row.asker_launch_hash !== null || row.asker_process !== null) &&
+    row.asker_launch_hash === author.launchTokenHash &&
+    sameProcess(row.asker_process, author.process)
   )
 }

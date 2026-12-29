@@ -26,7 +26,7 @@ import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window
 import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { installBotHostListing } from '@/lib/bot-host-listing'
-import { installOwnerMessageHostListing } from '@/components/activity/inbox/owner-message-hosts'
+import { installOwnerMessageHostListing } from '@/lib/owner-messages/owner-message-hosts'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { installSharedBotHomeCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-home-catalog'
 import { installSharedBotNewChatSwap } from '@/runtime/hosts/shared-bot-hosts/shared-bot-new-chat-swap'

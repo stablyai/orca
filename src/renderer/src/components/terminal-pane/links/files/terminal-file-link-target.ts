@@ -41,7 +41,6 @@ export type FileLinkHost = {
   worktreeId: string
   worktreePath: string
   runtimeEnvironmentId?: string | null
-  /** The computer the files are on, when the caller names one. */
   hostId?: ExecutionHostId
   wslDistro?: string | null
   /** A terminal's host expands its own `~`; chats still resolve it here. */

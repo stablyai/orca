@@ -29,7 +29,6 @@ export function BotItemClampedText({
   markdownClassName?: string
   /** The cut's max height. */
   clampClassName: string
-  /** How many lines `clampClassName` leaves. */
   clampLines?: number
   /** Before Show more or Show less changes the height. */
   onToggle?: () => void

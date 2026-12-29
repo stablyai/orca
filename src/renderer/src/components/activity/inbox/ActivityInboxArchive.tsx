@@ -19,7 +19,7 @@ import {
   retryOwnerMessageHostListing,
   subscribeOwnerMessageHosts,
   type OwnerMessageHost
-} from './owner-message-hosts'
+} from '@/lib/owner-messages/owner-message-hosts'
 import { startOfLocalDay, useActivityDayLabel } from './activity-inbox-day'
 import { ActivityInboxArchiveRow } from './ActivityInboxArchiveRow'
 import { ActivityInboxArchiveSourceDelete } from './ActivityInboxArchiveSourceDelete'
@@ -150,7 +150,7 @@ function ComputerArchive({
           hostId={host.hostId}
           isFirst={row.isFirst}
           deleting={deleting.has(row.message.id)}
-          onDelete={() => remove([row.message.id])}
+          onDelete={() => remove([row.message])}
           wholeBody={bodies.get(archivedBodyKey(row.message))}
           onReadBody={readBody}
         />

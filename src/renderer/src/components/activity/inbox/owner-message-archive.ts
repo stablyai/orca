@@ -1,8 +1,7 @@
-// One computer's archived messages, read a page at a time while the Archive page is open, and deleting from them.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { onBotHostCameBack } from '@/lib/bot-host-link-read'
+import { botHostGeneration, onBotHostCameBack } from '@/lib/bot-host-link-read'
 import { onOwnerMessagesChanged } from '@/lib/owner-messages-changed-window-event'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
@@ -13,26 +12,21 @@ import {
   type OwnerMessageArchiveSource
 } from '#shared/owner-messages/owner-message'
 import { errorMessage } from '#shared/errors/error-message'
-import type { OwnerMessageHost } from './owner-message-hosts'
+import type { OwnerMessageHost } from '@/lib/owner-messages/owner-message-hosts'
 
-// Agents adding and clearing in a burst cost one read, not one each.
 const REFRESH_DELAY_MS = 400
 
 export type OwnerMessageArchiveView = {
-  /** Null until a read answers. */
   messages: readonly ArchivedOwnerMessage[] | null
   truncated: boolean
-  /** The latest read failed; an earlier answer stays listed. */
   failed: boolean
   canShowOlder: boolean
   showingOlder: boolean
   showOlder: () => void
   retry: () => void
   deleting: ReadonlySet<string>
-  remove: (ids: readonly string[]) => void
-  /** Deletes every message of a source closed by its newest one, loaded or not. */
+  remove: (messages: readonly ArchivedOwnerMessage[]) => void
   removeSource: (source: OwnerMessageArchiveSource) => void
-  /** Whole bodies of cut previews, by archivedBodyKey, once read. */
   bodies: ReadonlyMap<string, string>
   readBody: (message: ArchivedOwnerMessage) => void
 }
@@ -52,41 +46,39 @@ const archiveRpc = <T>(
 
 type LoadedArchive = { messages: readonly ArchivedOwnerMessage[]; more: boolean }
 
-/** The newest `wanted` messages, page after page, so what was closed meanwhile leaves no gap in them. */
-async function readNewest(host: OwnerMessageHost, wanted: number): Promise<LoadedArchive> {
-  const messages: ArchivedOwnerMessage[] = []
-  for (;;) {
-    const last = messages.at(-1)
-    const page = await archiveRpc<OwnerMessageArchive>(host, 'ownerMessages.owner.archive', {
-      limit: Math.min(OWNER_MESSAGE_ARCHIVE_PAGE, wanted - messages.length),
-      before: last && { closedAt: last.closedAt, id: last.id }
-    })
-    messages.push(...page.messages)
-    if (!page.truncated || page.messages.length === 0 || messages.length >= wanted) {
-      return { messages, more: page.truncated }
-    }
+const readPage = (host: OwnerMessageHost, before?: ArchivedOwnerMessage) =>
+  archiveRpc<OwnerMessageArchive>(host, 'ownerMessages.owner.archive', {
+    limit: OWNER_MESSAGE_ARCHIVE_PAGE,
+    before: before && { closedAt: before.closedAt, id: before.id }
+  })
+
+const olderThan = (message: ArchivedOwnerMessage, cursor: ArchivedOwnerMessage): boolean =>
+  message.closedAt < cursor.closedAt ||
+  (message.closedAt === cursor.closedAt && message.id > cursor.id)
+
+/** A change lands among the newest, so only the first page is read again; older pages stay as read. */
+function withNewest(held: LoadedArchive | null, page: OwnerMessageArchive): LoadedArchive {
+  const last = page.messages.at(-1)
+  if (!page.truncated || !last) {
+    return { messages: page.messages, more: false }
   }
+  const older = (held?.messages ?? []).filter((message) => olderThan(message, last))
+  return { messages: [...page.messages, ...older], more: older.length > 0 ? held!.more : true }
 }
 
-/** A message cleared again after its question reopened holds other words, so its closing is part of the key. */
 export const archivedBodyKey = ({ id, closedAt }: ArchivedOwnerMessage): string =>
   `${id}\u0000${closedAt}`
 
-type GoneSource = OwnerMessageArchiveSource & {
-  /** Answers their agents had not read: the delete left them. */
-  kept: ReadonlySet<string>
-}
+type GoneSource = OwnerMessageArchiveSource & { kept: ReadonlySet<string> }
 
 /** One computer's archive; mount it anew for another. */
 export function useOwnerMessageArchive(host: OwnerMessageHost): OwnerMessageArchiveView {
   const t = useTranslate()
   const [loaded, setLoaded] = useState<LoadedArchive | null>(null)
   const [failed, setFailed] = useState(false)
-  // How many of the newest are read, and read again on a change.
-  const [wanted, setWanted] = useState(OWNER_MESSAGE_ARCHIVE_PAGE)
   const [attempt, setAttempt] = useState(0)
+  const [showingOlder, setShowingOlder] = useState(false)
   const [deleting, setDeleting] = useState<ReadonlySet<string>>(new Set())
-  // Deleted here: a read that started earlier must not bring them back.
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
   const [goneSources, setGoneSources] = useState<readonly GoneSource[]>([])
   const [bodies, setBodies] = useState<ReadonlyMap<string, string>>(new Map())
@@ -98,18 +90,20 @@ export function useOwnerMessageArchive(host: OwnerMessageHost): OwnerMessageArch
     let reading = false
     let again = false
     const read = async (): Promise<void> => {
-      // Joined into one more read after this one, so steady changes never keep a slow one from landing.
       if (reading) {
         again = true
         return
       }
       reading = true
       again = false
+      const generation = botHostGeneration(host.hostId)
       try {
-        const next = await readNewest(host, wanted)
-        if (live) {
-          setLoaded(next)
+        const page = await readPage(host)
+        if (live && generation === botHostGeneration(host.hostId)) {
+          setLoaded((held) => withNewest(held, page))
           setFailed(false)
+        } else {
+          again = live
         }
       } catch (error) {
         console.warn('Failed to read archived agent messages:', error)
@@ -126,7 +120,6 @@ export function useOwnerMessageArchive(host: OwnerMessageHost): OwnerMessageArch
       clearTimeout(timer)
       timer = setTimeout(() => void read(), REFRESH_DELAY_MS)
     }
-    // Only a change notice can alter the archive; a window or host that was away may have missed one.
     const stopEvents = onOwnerMessagesChanged(later, host.hostId)
     const stopCameBack = onBotHostCameBack((hostId) => {
       if (hostId === host.hostId) {
@@ -142,13 +135,27 @@ export function useOwnerMessageArchive(host: OwnerMessageHost): OwnerMessageArch
       stopCameBack()
       window.removeEventListener('online', later)
     }
-  }, [host, attempt, wanted])
+  }, [host, attempt])
 
   const loadedCount = loaded?.messages.length ?? 0
+  const oldest = loaded?.messages.at(-1)
   const showOlder = useCallback(() => {
-    setWanted(Math.min(loadedCount + OWNER_MESSAGE_ARCHIVE_PAGE, OWNER_MESSAGE_ARCHIVE_LIMIT_MAX))
-    setAttempt((held) => held + 1)
-  }, [loadedCount])
+    if (!oldest) {
+      return
+    }
+    setShowingOlder(true)
+    void readPage(host, oldest)
+      .then(
+        (page) =>
+          setLoaded((held) =>
+            held?.messages.at(-1) === oldest
+              ? { messages: [...held.messages, ...page.messages], more: page.truncated }
+              : held
+          ),
+        (error: unknown) => console.warn('Failed to read archived agent messages:', error)
+      )
+      .finally(() => setShowingOlder(false))
+  }, [host, oldest])
 
   const failDelete = useCallback(
     (error: unknown) =>
@@ -175,15 +182,15 @@ export function useOwnerMessageArchive(host: OwnerMessageHost): OwnerMessageArch
   )
 
   const remove = useCallback(
-    (ids: readonly string[]) => {
+    (picked: readonly ArchivedOwnerMessage[]) => {
+      const ids = picked.map((message) => message.id)
       setDeleting((held) => new Set([...held, ...ids]))
       const done = (): void =>
         setDeleting((held) => new Set([...held].filter((id) => !ids.includes(id))))
       void archiveRpc<ArchiveDeletion>(host, 'ownerMessages.owner.deleteArchived', {
-        ids: [...ids]
+        messages: picked.map(({ id, closedAt }) => ({ id, closedAt }))
       }).then(
         (result) => {
-          // Neither deleted nor kept: its question reopened, and may be archived again later.
           if (result.deleted + result.kept.length >= ids.length) {
             setGone((held) => new Set([...held, ...ids.filter((id) => !result.kept.includes(id))]))
           }
@@ -247,7 +254,7 @@ export function useOwnerMessageArchive(host: OwnerMessageHost): OwnerMessageArch
     truncated: loaded?.more ?? false,
     failed,
     canShowOlder: loadedCount < OWNER_MESSAGE_ARCHIVE_LIMIT_MAX,
-    showingOlder: !failed && loadedCount < wanted,
+    showingOlder,
     showOlder,
     retry: () => setAttempt((held) => held + 1),
     deleting,

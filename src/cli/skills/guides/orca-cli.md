@@ -69,8 +69,8 @@ ORCA question remove <id> --json
 
 Your user reads these in Orca's Activity, in full and apart from chat replies, so send few: a note when a task is finished or something unexpected changes it, a question when a decision can wait while you work on. Never send progress. Write for someone who has not followed the work; the body takes Markdown.
 
-- Do not wait for an answer. It comes as mail from `orca:questions` to you alone; record it, then remove the question. If you cannot go on without it, ask in your reply instead. To change the question, `ORCA question update <id>`: an answer to the old wording is refused.
-- With `activity_off` nothing was stored: say it in your reply.
+- Do not wait for an answer. Orca sends you a notice from `orca:questions`, and `ORCA orchestration check` shows the answer to the agent that asked; record it, then remove the question. If you cannot go on without it, ask in your reply instead. To change the question, `ORCA question update <id>`: an answer to the old wording is refused.
+- With `owner_message_limit` nothing was stored: say it in your reply.
 
 ## Worktrees
 

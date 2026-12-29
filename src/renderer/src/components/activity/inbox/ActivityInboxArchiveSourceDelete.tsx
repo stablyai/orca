@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { OwnerMessageArchiveSource } from '#shared/owner-messages/owner-message'
-import type { OwnerMessageHost } from './owner-message-hosts'
+import type { OwnerMessageHost } from '@/lib/owner-messages/owner-message-hosts'
 import { useOwnerMessageSourceLabel } from './owner-message-source-label'
 
 const sourceKey = (source: OwnerMessageArchiveSource): string => source.worktreeId ?? ''

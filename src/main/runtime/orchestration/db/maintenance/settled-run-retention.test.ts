@@ -301,17 +301,15 @@ describe('settled Run retention', () => {
       orcaSessionId: 'sess_asker',
       processIncarnation: null,
       launchTokenHash: null,
+      process: null,
       askerHost: null
     }
-    const question = db!.ownerMessages.add(asker, {
-      kind: 'question',
-      title: 'Merge?',
-      body: '',
-      agent: null,
-      model: null
-    })
+    const question = db!.ownerMessages.add(
+      asker,
+      { kind: 'question', title: 'Merge?', body: '', agent: null, model: null },
+      20
+    )!
     db!.ownerQuestionAnswers.answer(question.id, 'yes', 1, 'msg_answer')
-    // As keepAnswerMailWithAsker leaves it: at the worker's own address, still in the Run.
     db!.messages.insertMessage({
       id: 'msg_answer',
       runId: run.id,

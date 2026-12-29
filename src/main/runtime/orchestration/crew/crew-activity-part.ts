@@ -3,7 +3,6 @@ import * as BotHosts from '../../construction/lazy-bot-runtime-hosts'
 import { ClaudeAgentTeamLeads } from '../../terminal/launch/claude-agent-team-leads'
 import type { OrchestrationChangeAnnouncements } from '../db/orchestration-change-announcements'
 import type { OrchestrationDb } from '../db/orchestration-db'
-import { askerStillRuns, type AskerReaders } from '../owner-answers/owner-answer-askers'
 import {
   notifyAgentQuestionLazy,
   startRestoredWorkerMailLazy
@@ -38,19 +37,11 @@ export class CrewActivityPart implements CrewActivity {
     this.bindOrchestrationReaders(db)
   }
 
-  askerReaders(): AskerReaders {
-    const { orchestration, records } = this.deps
-    return {
-      confirmAgent: (...args) => orchestration.orchestrationCallerVerifier.confirmAgent(...args),
-      handleForPane: (paneKey) => records.getTerminalHandleForPaneKey(paneKey)
-    }
-  }
-
   bindOrchestrationReaders(db: OrchestrationDb): void {
-    const { orchestration, mail } = this.deps
+    const { orchestration, mail, events } = this.deps
     mail.mailHandBack.bind(db)
-    db.ownerQuestionsReopenedListener = () => mail.notifyOwnerMessagesChanged()
-    db.askerStillRuns = (asker) => askerStillRuns(this.askerReaders(), asker)
+    db.ownerQuestionsReopenedListener = () => events.notifyOwnerMessagesChanged()
+    db.askerStillRuns = (asker) => orchestration.askerStillRuns(asker)
     orchestration.crewDatabaseWatch.bind(db)
     orchestration.ensureOrchestrationFederationRelay()
     mail.scheduleRestoredMessageRepoints()

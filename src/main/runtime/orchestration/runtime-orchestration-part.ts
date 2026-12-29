@@ -2,7 +2,7 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
-import { createHash } from 'node:crypto'
+import { launchTokenHash } from '#shared/agent-hook-listener/transport/agent-hook-spool'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { FleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
@@ -40,13 +40,15 @@ import { OrchestrationSshAttachments } from './terminal-authority/orchestration-
 import { getWorkerTerminalAutoReleaseScheduler } from './terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { retireOrchestrationAuthorityAbsentFromInventory } from './terminal-authority/runtime-restored-orchestration-authority-sweep'
 import {
+  askerStillRuns,
   takeBackAnswersAfterInventory,
   type AskerReaders
 } from './owner-answers/owner-answer-askers'
+import type { AnsweredAsker } from './db/owner-messages/owner-answer-withdrawal'
 import {
-  watchEndedProcessAskers,
+  recheckEndedProcessAskers,
   takeBackAnswersOfFinishedTerminal
-} from './owner-answers/ended-process-askers-lazy'
+} from './owner-answers/asker-process-liveness'
 import { StartupWorkerAuthorityRestore } from './terminal-authority/startup-worker-authority-restore'
 import { readTerminalDispatchAuthority } from './terminal-authority/terminal-dispatch-authority'
 import { retireTerminalLaunchAuthority } from './terminal-authority/terminal-launch-authority-retirement'
@@ -58,6 +60,8 @@ import {
   type OrchestrationCliTarget
 } from './workers/launch/orchestration-cli-command'
 import { disposeStrandedWorkerMailMonitor } from './workers/reports/unread-worker-mail-bounce'
+
+const ASKER_RECHECK_GAP_MS = 10_000
 
 export class RuntimeOrchestrationPart implements RuntimeOrchestration {
   readonly crewChanges = new CrewChanges()
@@ -78,14 +82,13 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     },
     getItemDispatchHolds: () => this.deps.bots().botItemDispatchHolds,
     ownerMessageRetention: {
-      // Without settings nothing says how long to keep them, so keep them.
       days: () => {
         const settings = this.deps.host.store?.getSettings?.()
         return settings
           ? ownerMessageRetentionDays(settings.ownerMessageArchiveRetentionDays)
           : null
       },
-      deleted: () => this.deps.mail().notifyOwnerMessagesChanged()
+      deleted: () => this.deps.events().notifyOwnerMessagesChanged()
     },
     startServices: (db) => this.startDatabaseServices(db),
     stopDelivery: () => this.stopDatabaseDelivery(),
@@ -102,10 +105,8 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     attestHookAuthority: (claim) =>
       this.deps.host.inputs.attestAgentHookCompatibilityAuthority?.(claim) ?? null,
     paneOf: (pty) => this.deps.records().paneOfPty(pty),
-    heldLaunchTokenHash: (ptyId) => {
-      const token = heldLaunchOf(this.deps.records().ptysById.get(ptyId))?.token
-      return token ? createHash('sha256').update(token).digest('hex') : null
-    },
+    heldLaunchTokenHash: (ptyId) =>
+      launchTokenHash(heldLaunchOf(this.deps.records().ptysById.get(ptyId))?.token),
     restoredAuthorityByPtyId: this.restoredOrchestrationAuthorityByPtyId,
     sshTerminals: this.orchestrationSshAttachments.terminals,
     sshAttachments: this.orchestrationSshAttachments.attachments
@@ -268,12 +269,7 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     processDeathCertified = false
   ): void {
     retireTerminalLaunchAuthority(this.deps, this, ptyId, confirmedExit)
-    takeBackAnswersOfFinishedTerminal(
-      this.deps.host.service,
-      this.openedDb,
-      ptyId,
-      processDeathCertified
-    )
+    takeBackAnswersOfFinishedTerminal(this.openedDb, ptyId, processDeathCertified)
   }
 
   retireHookAuthority(
@@ -298,7 +294,21 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
       inventory
     )
     takeBackAnswersAfterInventory(this.openedDb, this.askerReaders, retired, inventory)
-    watchEndedProcessAskers(this.deps.host.service, this.openedDb)
+    this.recheckEndedProcessAskers()
+  }
+
+  private lastAskerRecheckAt = -Infinity
+
+  askerStillRuns(asker: AnsweredAsker): boolean {
+    return askerStillRuns(this.askerReaders, asker)
+  }
+
+  recheckEndedProcessAskers(): void {
+    const now = performance.now()
+    if (now - this.lastAskerRecheckAt >= ASKER_RECHECK_GAP_MS) {
+      this.lastAskerRecheckAt = now
+      recheckEndedProcessAskers(this.openedDb)
+    }
   }
 
   getTerminalOrchestrationCliTarget(handle: string): OrchestrationCliTarget {

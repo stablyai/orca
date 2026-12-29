@@ -1,4 +1,3 @@
-// A message's Markdown in full, its links opening as chat's do and its file paths on its workspace's computer.
 import { useRef } from 'react'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { BotItemClampedText } from '@/components/bots/items/comments/BotItemClampedText'
@@ -30,7 +29,6 @@ export function ActivityInboxMessageBody({
 }): React.JSX.Element {
   const pane = useRef<HTMLDivElement | null>(null)
   const fileLinkContext = useOwnerMessageFileLinkContext(worktreeId, hostId)
-  // Paths are checked, and read as Windows paths or not, on the workspace's own host.
   const existence = useNativeChatTabFileLinkExistence(fileLinkContext)
   const links = useBotItemLinkHost(fileLinkContext, pane)
   return (
@@ -40,7 +38,7 @@ export function ActivityInboxMessageBody({
           <NativeChatLinkActionRequestContext value={links.linkActionHost}>
             <BotItemClampedText
               text={text}
-              clampClassName="max-h-60"
+              clampClassName="max-h-48"
               clampLines={12}
               markdownClassName={markdownClassName}
               cut={cut}

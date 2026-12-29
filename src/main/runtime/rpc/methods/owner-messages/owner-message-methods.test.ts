@@ -19,7 +19,7 @@ describe('answering an agent question from Activity', () => {
       for (const [name, params] of [
         ['ownerMessages.owner.list', {}],
         ['ownerMessages.owner.answer', { id: question.id, text: 'yes', revision: 1 }],
-        ['ownerMessages.owner.clear', { id: question.id }]
+        ['ownerMessages.owner.clear', { messages: [{ id: question.id, revision: 1 }] }]
       ] as const) {
         await refused(name, params, h.asAgentIn(PANE_A)).toThrow(/^Only your owner/)
       }
@@ -95,7 +95,10 @@ describe('answering an agent question from Activity', () => {
       expect(h.notifyMessageArrived).toHaveBeenCalledTimes(1)
       expect(h.notifyMessageArrived).toHaveBeenCalledWith('term_live_a', 'status')
       // Answered, it leaves the owner's feed but stays on the asker's until it removes it.
-      expect(await h.call('ownerMessages.owner.list', {}, owner)).toEqual({ messages: [] })
+      expect(await h.call('ownerMessages.owner.list', {}, owner)).toEqual({
+        omitted: 0,
+        messages: []
+      })
       expect(
         await h.call('ownerMessages.list', { kind: 'question' }, h.asAgentIn(PANE_A))
       ).toMatchObject({ messages: [{ id: question.id, state: 'answered' }] })
@@ -104,7 +107,10 @@ describe('answering an agent question from Activity', () => {
         { id: question.id, text: 'Now', revision: 1 },
         owner
       ).toMatchObject({ code: 'answer_conflict' })
-      await h.call('ownerMessages.owner.clear', { id: question.id }, owner)
+      const clear = { messages: [{ id: question.id, revision: 1 }] }
+      await refused('ownerMessages.owner.clear', clear, owner).toMatchObject({
+        code: 'owner_message_not_found'
+      })
       expect(h.stored(question.id)).toMatchObject({ state: 'answered' })
       expect(h.answerMails()).toHaveLength(1)
     })
@@ -118,12 +124,16 @@ describe('answering an agent question from Activity', () => {
         h.asAgentIn(PANE_A)
       )
 
-      for (const [name, params] of [
-        ['ownerMessages.owner.answer', { id: question.id, text: 'Now', revision: 1 }],
-        ['ownerMessages.owner.clear', { id: question.id, revision: 1 }]
-      ] as const) {
-        await refused(name, params, owner).toMatchObject({ code: 'question_changed' })
-      }
+      await refused(
+        'ownerMessages.owner.answer',
+        { id: question.id, text: 'Now', revision: 1 },
+        owner
+      ).toMatchObject({ code: 'question_changed' })
+      await refused(
+        'ownerMessages.owner.clear',
+        { messages: [{ id: question.id, revision: 1 }] },
+        owner
+      ).toMatchObject({ code: 'owner_message_not_found' })
       expect(h.stored(question.id)).toMatchObject({
         state: 'open',
         revision: 2,
@@ -146,8 +156,11 @@ describe('answering an agent question from Activity', () => {
       const question = await h.ask(PANE_A, 'Merge now?')
       const owner = h.context('owner')
 
-      await h.call('ownerMessages.owner.clear', { id: question.id, revision: 1 }, owner)
-      await h.call('ownerMessages.owner.clear', { id: question.id, revision: 1 }, owner)
+      const clear = { messages: [{ id: question.id, revision: 1 }] }
+      await h.call('ownerMessages.owner.clear', clear, owner)
+      await refused('ownerMessages.owner.clear', clear, owner).toMatchObject({
+        code: 'owner_message_not_found'
+      })
 
       expect(h.stored(question.id)).toMatchObject({
         state: 'removed',

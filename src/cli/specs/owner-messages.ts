@@ -1,13 +1,17 @@
+import { OWNER_MESSAGE_LIMITS } from '#shared/owner-messages/owner-message'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
 
+const AGENT_NOTE =
+  'Run it from an agent in an Orca terminal pane or chat on this computer: one Orca launched, or one typed into an Orca terminal by hand (macOS and Linux) that runs this command itself. A plain shell, or a program started from the pane before or beside the agent, is refused.'
+
 const QUESTION_NOTES = [
-  "Run it from an agent in an Orca terminal pane or chat on this computer: one Orca launched, or one typed into an Orca terminal by hand (macOS and Linux) that runs this command itself. A plain shell, or another program holding the pane's variables, is refused. Your owner answers in Activity; the answer reaches only you, as mail from orca:questions that `orca orchestration check` reads.",
+  `${AGENT_NOTE} Your owner answers in Activity. Orca sends a notice from orca:questions, and \`orca orchestration check\` shows the answer to the agent that asked, not to other readers of the pane's mail. It is not a secret from other programs you run.`,
   '--context-file and --note-file read a file or - (stdin), so quotes and backticks need no escaping. --body and --body-file are the same as --context and --context-file.'
 ]
 
 const NOTE_NOTES = [
-  "Run it from an agent in an Orca terminal pane or chat on this computer: one Orca launched, or one typed into an Orca terminal by hand (macOS and Linux) that runs this command itself. A plain shell, or another program holding the pane's variables, is refused. A note is news for your owner to read in Activity; it asks nothing and sends you no mail. To ask something, use `orca question add`.",
+  `${AGENT_NOTE} A note is news for your owner to read in Activity; it asks nothing and sends you no mail. To ask something, use \`orca question add\`.`,
   '--body-file reads a file or - (stdin), so quotes and backticks need no escaping.'
 ]
 
@@ -25,8 +29,8 @@ export const OWNER_MESSAGE_COMMAND_SPECS: CommandSpec[] = [
     repeatableFlags: ['option'],
     notes: [
       ...QUESTION_NOTES,
-      'Prints the question id. Do not wait for the answer: carry on with other work, or finish your turn.',
-      '--title is the question itself (up to 200 characters); --context is what your owner needs to decide. Each --option is a quick-reply button, its choice before the bar and what it leads to after; --recommended is the number of the one you suggest, counting from 1.'
+      `Prints the question id. Do not wait for the answer: carry on with other work, or finish your turn. You can keep up to ${OWNER_MESSAGE_LIMITS.openPerAuthor} questions and notes open at once.`,
+      `--title is the question itself (up to ${OWNER_MESSAGE_LIMITS.title} characters); --context is what your owner needs to decide. Each --option is a quick-reply button, its choice before the bar and what it leads to after; --recommended is the number of the one you suggest, counting from 1.`
     ],
     examples: [
       "orca question add --title 'Merge without the review?' --context 'The reviewer is out until Monday.' --option 'Merge now | ships today, unreviewed' --option 'Wait for Monday' --recommended 2"
@@ -74,7 +78,7 @@ export const OWNER_MESSAGE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'title', 'body', 'body-file'],
     notes: [
       ...NOTE_NOTES,
-      'Prints the note id. --title is the news in one line (up to 200 characters); --body is the detail.'
+      `Prints the note id. --title is the news in one line (up to ${OWNER_MESSAGE_LIMITS.title} characters); --body is the detail. You can keep up to ${OWNER_MESSAGE_LIMITS.openPerAuthor} questions and notes open at once.`
     ],
     examples: [
       "orca note add --title 'The nightly export works again' --body 'The token had expired; I renewed it.'"

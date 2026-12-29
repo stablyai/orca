@@ -1,5 +1,3 @@
-// An owner's answer, mailed to the agent launch that asked, in the same write that records it: the
-// question is answered only if its mail is stored, and a retry never mails twice.
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
@@ -14,14 +12,13 @@ import { questionAnswerMailId } from '../../../orchestration/db/owner-messages/o
 import { questionChanged } from '../../../orchestration/db/owner-messages/owner-question-answers'
 import { askingChatEnded } from '../../../orchestration/owner-answers/owner-answer-askers'
 import { questionAnswerNotice } from '../../../orchestration/db/owner-messages/owner-answer-reveal'
-import type { OwnerMessageAuthor } from '../../../orchestration/db/owner-messages/owner-message-store'
+import type { OwnerMessageAsker } from '../../../orchestration/db/owner-messages/owner-message-rows'
 import { resolveBareOrchestrationRecipient } from '../orchestration/messaging/recipient-routing'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { runLifecycleWriteTransaction } from '../../../orchestration/db/lifecycle-write-transaction-runner'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { AGENT_PROCESS_MARK_PREFIX } from '../../../orchestration/terminal-authority/asking-agent-confirmation'
-import { handTypedAgentStillRuns } from './hand-typed-agent-caller'
+import { askerProcessRuns } from '../../../orchestration/owner-answers/asker-process-liveness'
 
 function chatIsReachable(runtime: OrcaRuntimeService, sessionId: string): boolean {
   const store = readAgentSessionRecordStore()
@@ -38,24 +35,26 @@ function chatIsReachable(runtime: OrcaRuntimeService, sessionId: string): boolea
   )
 }
 
-/** The handle of the agent that asked, if it still runs and is still that agent: a terminal agent by the
- *  launch it proved when it asked, a chat by its Orca session. */
+/** A terminal agent's process, when it recorded one, is checked by `confirmProcessAsker`. */
 export function askerHandleOf(
   runtime: OrcaRuntimeService,
   asker: Pick<
-    OwnerMessageAuthor,
-    'paneKey' | 'orcaSessionId' | 'processIncarnation' | 'launchTokenHash'
+    OwnerMessageAsker,
+    'paneKey' | 'orcaSessionId' | 'processIncarnation' | 'launchTokenHash' | 'process'
   >
 ): string | null {
-  if (asker.paneKey && asker.processIncarnation && asker.launchTokenHash) {
+  if (asker.paneKey && asker.processIncarnation && (asker.launchTokenHash || asker.process)) {
     return runtime.parts.orchestration.orchestrationCallerVerifier.confirmAgent(
       asker.paneKey,
-      { processIncarnation: asker.processIncarnation, launchTokenHash: asker.launchTokenHash },
+      {
+        processIncarnation: asker.processIncarnation,
+        launchTokenHash: asker.launchTokenHash,
+        process: asker.process
+      },
       (paneKey) => runtime.parts.records.getTerminalHandleForPaneKey(paneKey)
     )
   }
   const sessionId = asker.orcaSessionId
-  // A chat cleared since it asked is a new conversation, as a new launch in a pane is a new agent.
   return sessionId &&
     isOrcaSessionId(sessionId) &&
     askingChatEnded(sessionId) === false &&
@@ -84,32 +83,20 @@ function askerHandle(runtime: OrcaRuntimeService, question: OwnerMessage): strin
   throw askerUnavailable(question)
 }
 
-/** An asker proved by its agent process is still that process in its terminal; the terminal alone, which
- *  outlives its agent, is not enough to send it the answer. Others are checked as the answer is recorded.
- *  True when it is such an asker. */
+/** The terminal outlives its agent, so an asker that recorded its process must still be that process. */
 export async function confirmProcessAsker(
   runtime: OrcaRuntimeService,
   question: OwnerMessage
-): Promise<boolean> {
-  const { processIncarnation, launchTokenHash } = runtime.parts.orchestration
+): Promise<void> {
+  const { process } = runtime.parts.orchestration
     .getOrchestrationDb()
     .ownerMessages.askerOf(question.id)
-  if (
-    question.state !== 'open' ||
-    !question.paneKey ||
-    !processIncarnation ||
-    !launchTokenHash?.startsWith(AGENT_PROCESS_MARK_PREFIX)
-  ) {
-    return false
-  }
-  const asker = { paneKey: question.paneKey, processIncarnation, agentMark: launchTokenHash }
-  if (!(await handTypedAgentStillRuns(runtime, asker))) {
+  if (question.state === 'open' && process && (await askerProcessRuns(process)) !== true) {
     throw askerUnavailable(question)
   }
-  return true
 }
 
-/** The mailbox the asker reads, as for any sender's mail to it; a Run coordinator's is its Run's. */
+/** A Run coordinator's mailbox is its Run's. */
 function mailboxOf(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
@@ -119,7 +106,7 @@ function mailboxOf(
   return found.ok ? { to: found.to, runId: found.runId } : { to: handle, runId: undefined }
 }
 
-/** Records the answer and its mail together; `first` is false when the same answer was already recorded. */
+/** `first` is false when the same answer was already recorded. */
 export function answerQuestionAndMailAsker(
   runtime: OrcaRuntimeService,
   existing: OwnerMessage,
@@ -127,11 +114,9 @@ export function answerQuestionAndMailAsker(
   revision: number
 ): { question: OwnerMessage; first: boolean } {
   const db = runtime.parts.orchestration.getOrchestrationDb()
-  // Ahead of the recipient: an owner who read an old wording needs that said, whoever could hear it.
   if (existing.state === 'open' && existing.revision !== revision) {
     throw questionChanged(existing)
   }
-  // An asker that cannot hear leaves the question open; a settled one needs no recipient.
   const mailbox =
     existing.state === 'open' ? mailboxOf(runtime, db, askerHandle(runtime, existing)) : null
   const mailId = mailbox ? questionAnswerMailId(existing.id) : null
@@ -145,7 +130,6 @@ export function answerQuestionAndMailAsker(
         runId: mailbox.runId,
         type: 'status',
         subject: `Answer: ${existing.title}`,
-        // Never the answer itself: any reader of this mailbox sees the mail; the asker sees the answer.
         body: questionAnswerNotice(existing.id),
         payload: JSON.stringify({ questionId: existing.id }),
         orcaAuthored: 'question-answer'

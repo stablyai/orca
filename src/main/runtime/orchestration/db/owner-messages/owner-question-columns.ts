@@ -1,5 +1,4 @@
-// The columns a question and its answer need beyond what an agent's message has. Added in place, so a
-// database an earlier build created keeps its messages, read as the states their closing meant.
+import { QUESTION_MAIL_SENDER } from '#shared/owner-messages/owner-message'
 import type Database from '../../../../sqlite/sync-database'
 import { hasColumn } from '../schema/schema-column-probes'
 
@@ -12,12 +11,12 @@ const COLUMNS: readonly [name: string, definition: string][] = [
   ['revision', 'INTEGER NOT NULL DEFAULT 1'],
   ['asker_incarnation', 'TEXT'],
   ['asker_launch_hash', 'TEXT'],
+  ['asker_process', 'TEXT'],
   ['asker_host', 'TEXT'],
   ['answer_mail_id', 'TEXT'],
   ['answer_read_at', 'INTEGER']
 ]
 
-// A launch's end and an answer's mail find their questions without scanning every message.
 const INDEXES_SQL = `
 CREATE INDEX IF NOT EXISTS idx_owner_messages_asker_launch ON owner_messages(asker_launch_hash)
   WHERE asker_launch_hash IS NOT NULL;
@@ -25,8 +24,8 @@ CREATE INDEX IF NOT EXISTS idx_owner_messages_asker_incarnation ON owner_message
   WHERE asker_incarnation IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_owner_messages_answer_mail ON owner_messages(answer_mail_id)
   WHERE answer_mail_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_owner_messages_unread_answer ON owner_messages(answer_mail_id)
-  WHERE answer_mail_id IS NOT NULL AND answer_read_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_messages_unread_question_answers ON messages(to_handle)
+  WHERE read = 0 AND from_handle = '${QUESTION_MAIL_SENDER}';
 `
 
 export function ensureOwnerQuestionColumns(db: Database.Database): void {
@@ -35,21 +34,19 @@ export function ensureOwnerQuestionColumns(db: Database.Database): void {
     db.exec(INDEXES_SQL)
     return
   }
-  // One write, so an interrupted upgrade never leaves the states unset.
   db.exec('BEGIN IMMEDIATE')
   try {
     for (const [name, definition] of missing) {
       db.exec(`ALTER TABLE owner_messages ADD COLUMN ${name} ${definition}`)
     }
     if (missing.some(([name]) => name === 'state')) {
-      // Before states, a closed message was one its agent removed or its owner cleared (read, for a note).
       db.exec(`UPDATE owner_messages SET state = CASE
         WHEN closed_at IS NULL THEN 'open'
         WHEN kind = 'note' AND closed_by = 'owner' THEN 'read'
         ELSE 'removed' END, updated_at = COALESCE(closed_at, created_at)`)
     }
-    if (missing.some(([name]) => name === 'answer_read_at')) {
-      // Before this column, an answer counted as read with its mail.
+    const added = new Set(missing.map(([name]) => name))
+    if (added.has('answer_read_at') && !added.has('answer_mail_id')) {
       db.exec(`UPDATE owner_messages SET answer_read_at = updated_at
         WHERE answer_mail_id IN (SELECT id FROM messages WHERE read = 1)`)
     }

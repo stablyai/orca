@@ -51,7 +51,6 @@ export type TerminalFileLinkActionDeps = {
   worktreeId: string
   worktreePath: string
   runtimeEnvironmentId?: string | null
-  /** The computer the file is on, when the caller names one. */
   hostId?: ExecutionHostId
   wslDistro?: string | null
   /** The paired-server terminal that printed the link; lets its host grant a file outside workspaces. */

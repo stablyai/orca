@@ -89,7 +89,8 @@ describe('an owner answer its asking agent never read', () => {
     db.inbox.markAsRead([h.mailIdOf(taken.id)!], { kind: 'terminal', handle: 'term_live_a' })
     await h.call('ownerMessages.list', { kind: 'question', all: true }, h.asAgentIn(PANE_B))
 
-    expect(db.ownerMessages.deleteArchived({ ids: [taken.id] })).toEqual({
+    const closedAt = db.ownerMessages.get(taken.id)!.closedAt!
+    expect(db.ownerMessages.deleteArchived({ messages: [{ id: taken.id, closedAt }] })).toEqual({
       deleted: 0,
       kept: [taken.id]
     })

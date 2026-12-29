@@ -212,7 +212,7 @@ const accessRequest = {
 
 /** The inbox as ActivityInbox builds it: one list, newest first. The Triage bot's finished chat turn is left out. */
 const UNSORTED_ENTRIES: ActivityInboxEntry[] = [
-  ...buildMessageEntries(fixtureOwnerMessages(THREADS[0].paneKey, now), THREADS),
+  ...buildMessageEntries(fixtureOwnerMessages(THREADS[0].paneKey, now), THREADS, [], new WeakMap()),
   ...THREADS.flatMap((entry): ActivityInboxEntry[] => {
     const kind = activityInboxKind(entry)
     if (!kind) {

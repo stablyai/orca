@@ -1,4 +1,5 @@
 import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/computer/computer-wait-timeout'
+import { OWNER_MESSAGE_LIMITS } from '../../shared/owner-messages/owner-message'
 import { BROWSER_COMMAND_SCOPED_FLAG_HELP } from './browser-command-flag-help'
 import { LINEAR_COMMAND_SCOPED_FLAG_HELP } from './linear-command-flag-help'
 import { ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP } from './orchestration-command-flag-help'
@@ -19,10 +20,10 @@ const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
 const OWNER_MESSAGE_ID_HELP =
-  '--id <id>             The id `add` printed; also accepted positionally'
+  '--id <id>              The id `add` printed; also accepted positionally'
 
 const QUESTION_HELP = {
-  title: '--title <text>         The question itself (up to 200 characters)',
+  title: `--title <text>         The question itself (up to ${OWNER_MESSAGE_LIMITS.title} characters)`,
   context: '--context <markdown>   What your owner needs to decide (or --context-file <path|->)',
   body: '--body <markdown>      The same as --context (or --body-file <path|->)',
   option: "--option '<choice> | <consequence>'  A quick-reply button; repeat for each",
@@ -30,7 +31,7 @@ const QUESTION_HELP = {
 }
 
 const NOTE_HELP = {
-  title: '--title <text>         The news in one phrase (up to 200 characters)',
+  title: `--title <text>         The news in one phrase (up to ${OWNER_MESSAGE_LIMITS.title} characters)`,
   body: '--body <markdown>      What it means for your owner (or --body-file <path|->)'
 }
 

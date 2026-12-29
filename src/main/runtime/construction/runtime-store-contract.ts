@@ -133,8 +133,6 @@ export type RuntimeStore = {
     terminalEqualizeSplits?: boolean
     terminalEqualizeSplitsNoticePending?: boolean
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
-    experimentalAppRail?: GlobalSettings['experimentalAppRail']
-    experimentalActivityCenter?: GlobalSettings['experimentalActivityCenter']
     ownerMessageArchiveRetentionDays?: GlobalSettings['ownerMessageArchiveRetentionDays']
     checkAgentCliUpdates?: boolean
     agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
@@ -169,6 +167,8 @@ export type RuntimeStore = {
     branchPrefixCustom: string
     defaultTuiAgent?: GlobalSettings['defaultTuiAgent']
     defaultWorktreeHostId?: GlobalSettings['defaultWorktreeHostId']
+    experimentalUnifiedSidebar?: GlobalSettings['experimentalUnifiedSidebar']
+    unifiedSidebarView?: GlobalSettings['unifiedSidebarView']
     newWorkspaceSetupOnly?: GlobalSettings['newWorkspaceSetupOnly']
     disabledTuiAgents?: GlobalSettings['disabledTuiAgents']
     agentCmdOverrides?: GlobalSettings['agentCmdOverrides']

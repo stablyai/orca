@@ -35,8 +35,10 @@ export function createOwnerQuestionHarness() {
             getSettings: () => ({ experimentalAppRail: true, experimentalActivityCenter: true })
           })
         },
-        mail: { notifyOwnerMessagesChanged: vi.fn(), notifyMessageArrived },
+        events: { notifyOwnerMessagesChanged: vi.fn() },
+        mail: { notifyMessageArrived },
         orchestration: {
+          recheckEndedProcessAskers: () => {},
           getOrchestrationDb: () => db,
           getExistingOrchestrationDb: () => db,
           // A pane's launch secret is the terminal's own proof; here the evidence names the pane.
