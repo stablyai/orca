@@ -103,7 +103,7 @@ function showEditedFileAsUnstaged(): void {
   })
 }
 
-const stageEditedFile = (repoTarget: RuntimeClientTarget, connectionId?: string): Promise<void> =>
+const stageEditedFile = (repoTarget: RuntimeClientTarget, connectionId?: string): Promise<boolean> =>
   act(() =>
     saveEditorsBeforeStage(
       { worktreeId: file.worktreeId, worktreePath: '/repo', repoTarget, connectionId },
@@ -162,6 +162,27 @@ it.each([
   expect(result.current.sections).toMatchObject([
     { modifiedContent: 'typed, not saved\n', dirty: row.staged === null }
   ])
+})
+
+it('reports an ignore rule saved in View all only once', async () => {
+  const path = 'sub/.gitignore'
+  stubGuardedDisk({ '/repo/sub/.gitignore': 'on disk\n' })
+  useAppStore.setState({
+    gitStatusByWorktree: { [file.worktreeId]: [{ path, status: 'modified', area: 'unstaged' }] }
+  })
+  const { result } = renderSectionSave(() => {})
+  act(() => {
+    result.current.setSections((prev) => prev.map((s) => ({ ...s, path })))
+  })
+  const scope = {
+    worktreeId: file.worktreeId,
+    worktreePath: '/repo',
+    repoTarget: { kind: 'local' as const },
+    connectionId: undefined
+  }
+  const save = () => act(() => saveEditorsBeforeStage(scope, 'all'))
+  await expect(save()).resolves.toBe(true)
+  await expect(save()).resolves.toBe(false)
 })
 
 // Data loss: the commit got text that was undone while Cmd+S was still writing it.

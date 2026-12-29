@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -124,12 +124,12 @@ it('stages every change when the status listing stops at its limit', async () =>
 })
 
 // Security: a saved .gitignore exposed a secret, which one click then committed and pushed.
-it.each([false, true])('stages no file a saved .gitignore exposed, capped: %s', async (capped) => {
+it.each(['full', 'capped', 'new'])('stops when a save exposes a file: %s', async (listing) => {
   const repo = await realpath(await mkdtemp(join(tmpdir(), 'orca-create-pr-ignore-')))
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' })
   git('init', '--initial-branch=topic')
-  await writeFile(join(repo, '.gitignore'), '.env\n')
-  await writeFile(join(repo, '.env'), 'SECRET')
+  await writeFile(join(repo, '.gitignore'), 'z.env\n')
+  await writeFile(join(repo, 'z.env'), 'SECRET')
 
   const events = new EventTarget()
   vi.stubGlobal('window', {
@@ -143,11 +143,7 @@ it.each([false, true])('stages no file a saved .gitignore exposed, capped: %s', 
         writeFile: async (args: { filePath: string; content: string }) => {
           await writeFile(args.filePath, args.content)
           return { ok: true }
-        },
-        readFile: async (args: { filePath: string }) => ({
-          content: await readFile(args.filePath, 'utf8'),
-          isBinary: false
-        })
+        }
       },
       git: {
         bulkStage: async (args: { filePaths: string[]; scope?: GitStageWorktreeScope }) =>
@@ -193,6 +189,7 @@ it.each([false, true])('stages no file a saved .gitignore exposed, capped: %s', 
         refreshGitStatusForCreatePrIntent: async () => {
           const untracked = git('ls-files', '--others', '--exclude-standard').split('\n')
           const staged = git('ls-files', '--cached').split('\n')
+          const capped = listing === 'capped' || (listing === 'new' && untracked.includes('z.env'))
           const entries: GitStatusEntry[] = [
             ...untracked
               .filter((path) => (capped ? path === '.gitignore' : path !== ''))
@@ -205,7 +202,10 @@ it.each([false, true])('stages no file a saved .gitignore exposed, capped: %s', 
               .filter(Boolean)
               .map((path) => ({ path, area: 'staged' as const, status: 'added' as const }))
           ]
-          store.setState({ gitStatusByWorktree: { 'wt-1': entries } })
+          store.setState({
+            gitStatusByWorktree: { 'wt-1': entries },
+            gitStatusHugeByWorktree: { 'wt-1': capped }
+          })
           return {
             status: {
               branch: 'refs/heads/topic',
@@ -229,7 +229,7 @@ it.each([false, true])('stages no file a saved .gitignore exposed, capped: %s', 
       language: 'plaintext',
       mode: 'edit'
     })
-    store.getState().setLastKnownDiskSignature(filePath, getDiskBaselineSignature('.env\n'))
+    store.getState().setLastKnownDiskSignature(filePath, getDiskBaselineSignature('z.env\n'))
     store.getState().setEditorDraft(filePath, '')
     store.getState().markFileDirty(filePath, true)
     await expect(click()).rejects.toThrow(
@@ -238,7 +238,7 @@ it.each([false, true])('stages no file a saved .gitignore exposed, capped: %s', 
     expect(git('ls-files', '--cached')).toBe('')
 
     await click()
-    expect(git('ls-files', '--cached')).toBe('.env\n.gitignore\n')
+    expect(git('ls-files', '--cached')).toBe('.gitignore\nz.env\n')
   } finally {
     cleanup()
     await rm(repo, { recursive: true, force: true, maxRetries: 3 })

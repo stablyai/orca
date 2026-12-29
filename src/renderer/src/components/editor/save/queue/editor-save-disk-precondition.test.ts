@@ -209,7 +209,7 @@ describe('editor saves guarded by the disk precondition', () => {
           {
             windowKey: 'tab-2',
             isWindowOpen: true,
-            filePath: '/repo/other.ts',
+            filePath: '/repo/.gitignore',
             fileHostId: 'local'
           },
           { windowKey: 'tab-1', isWindowOpen: true, filePath: PATH, fileHostId: 'local' }
@@ -221,24 +221,31 @@ describe('editor saves guarded by the disk precondition', () => {
     store.setState({
       worktreesByRepo: { repo: [makeWorktree({ id: 'wt-1', repoId: 'repo', hostId: 'local' })] },
       gitStatusByWorktree: {
-        'wt-1': ['file.ts', 'other.ts'].map((path) => ({
+        'wt-1': ['.gitignore', 'file.ts'].map((path) => ({
           path,
           status: 'modified',
           area: 'unstaged'
         }))
       }
     })
+    let refuse = true
     const asked: string[] = []
     const otherWindow = new BroadcastChannel('orca:save-editors-before-stage')
     otherWindow.onmessage = ({ data: { id, windowKey, scope, paths } }) => {
       asked.push(`${windowKey} saves ${paths} on ${scope.hostId}`)
-      if (asked.length === 2) {
-        otherWindow.postMessage({ kind: 'answer', id, windowKey, error: 'cannot save' })
+      const answer = { kind: 'answer', id, windowKey }
+      if (windowKey === 'tab-2') {
+        otherWindow.postMessage({ ...answer, savedIgnore: true })
+        otherWindow.postMessage(answer)
+      } else {
+        otherWindow.postMessage({ ...answer, error: refuse ? 'cannot save' : undefined })
       }
     }
     try {
       await expect(saveEditorsBeforeStage(STAGE_SCOPE, 'all')).rejects.toThrow('cannot save')
-      expect(asked).toEqual(['tab-1 saves file.ts on local', 'tab-2 saves other.ts on local'])
+      expect(asked).toEqual(['tab-2 saves .gitignore on local', 'tab-1 saves file.ts on local'])
+      refuse = false
+      await expect(saveEditorsBeforeStage(STAGE_SCOPE, 'all')).resolves.toBe(true)
     } finally {
       otherWindow.close()
     }

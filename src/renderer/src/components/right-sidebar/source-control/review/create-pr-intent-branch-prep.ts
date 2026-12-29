@@ -46,11 +46,11 @@ export async function runCreatePrIntentBranchPrep({
 
   if (!snapshot.memberProof && snapshot.entries.length > 0) {
     const { worktreeId, worktreePath, target: repoTarget, connectionId } = operationTarget
+    let savedIgnore: boolean
     try {
       // The pull request must hold the edits on screen, as with the Stage buttons.
-      await saveEditorsBeforeStage({ worktreeId, worktreePath, repoTarget, connectionId }, 'all', {
-        includeStaged: true
-      })
+      const scope = { worktreeId, worktreePath, repoTarget, connectionId }
+      savedIgnore = await saveEditorsBeforeStage(scope, 'all', { includeStaged: true })
     } catch (error) {
       if (!abortIfStale()) {
         setCreatePrIntentNotice({
@@ -60,7 +60,8 @@ export async function runCreatePrIntentBranchPrep({
       }
       return false
     }
-    if (abortIfStale() || !(await refreshIntentSnapshot('save'))) {
+    const mutation = savedIgnore ? 'save-ignore' : 'save'
+    if (abortIfStale() || !(await refreshIntentSnapshot(mutation))) {
       return false
     }
   }
