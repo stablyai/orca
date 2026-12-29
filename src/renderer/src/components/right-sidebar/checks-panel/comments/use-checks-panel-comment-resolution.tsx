@@ -60,6 +60,7 @@ export function useChecksPanelCommentResolution({
         setComments((prev) => restorePRCommentThreadSnapshot(prev, previousThreadComments))
       }
       if (repo && activeGitLabReview) {
+        const requestKey = asyncResultKeyRef.current
         let previousThreadComments: PRComment[] = []
         let result: GitLabDiscussionResolveResult
         try {
@@ -81,7 +82,11 @@ export function useChecksPanelCommentResolution({
           result = { ok: false, error: errorMessage(error) }
         }
         if (!result.ok) {
-          if (previousThreadComments.length > 0) {
+          if (
+            previousThreadComments.length > 0 &&
+            checksPanelReviewStableKey(asyncResultKeyRef.current) ===
+              checksPanelReviewStableKey(requestKey)
+          ) {
             rollbackThread(previousThreadComments)
           }
           if (notifyOnFailure) {
