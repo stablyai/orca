@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BOT_ITEM_LIMITS } from '../../../shared/bots/items/bot-items'
+import { BOT_ITEM_LIMITS } from '#shared/bots/items/bot-items'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { BOT_ITEMS_OWNER_METHODS } from '../../runtime/rpc/methods/bots/items/owner-methods'
 import { asRuntime } from '../chats/bot-finished-chat-close.test-fixture'

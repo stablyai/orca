@@ -1,8 +1,8 @@
 // `bots.items.owner.edit`: the owner renames an item; closed items included.
-import { botItemEventId } from '../../../../../../shared/bots/items/bot-items'
-import { BotItemsOwnerEdit } from '../../../../../../shared/rpc-contract/bots-items-params'
+import { botItemEventId } from '#shared/bots/items/bot-items'
+import { BotItemsOwnerEdit } from '#shared/rpc-contract/bots-items-params'
 import { defineMethod } from '../../../core'
-import { SHARE_BY_BOT } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { assertItemsOfBot, ownerActor } from './owner-person'
 import { resolveItem } from './write-support'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'

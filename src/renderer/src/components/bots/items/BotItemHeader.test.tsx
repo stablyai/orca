@@ -3,9 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as BotHosts from '@/lib/bot-hosts'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { makeTestBot } from '../../../../../shared/bots/core/bot.test-fixture'
-import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import { BotItemHeader } from './BotItemHeader'
 
 const callBotRpc = vi.hoisted(() => vi.fn())
