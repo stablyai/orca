@@ -16,7 +16,7 @@ import {
 import { closeDroppedEditorFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
 import { nextOperationMarkerMaps } from './git-status-operation-markers'
 import { notifyUnchangedGitStatus } from './unchanged-git-status-listeners'
-import { DEFAULT_GIT_STATUS_LIMIT } from '../../../../../../shared/git/status/git-status-limit'
+import { LEGACY_GIT_STATUS_LIMIT } from '../../../../../../shared/git/status/git-status-limit'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createGitStatusActions(
@@ -171,7 +171,7 @@ export function createGitStatusActions(
         const prevHuge = s.gitStatusHugeByWorktree[worktreeId]
         // Staged and conflicted rows past the cap are listed too; the banner names the cap itself.
         const nextHuge = status.didHitLimit
-          ? { limit: Math.min(nextEntries.length, DEFAULT_GIT_STATUS_LIMIT) }
+          ? { limit: Math.min(nextEntries.length, status.statusLimit ?? LEGACY_GIT_STATUS_LIMIT) }
           : undefined
         const hugeUnchanged = (prevHuge?.limit ?? null) === (nextHuge?.limit ?? null)
 

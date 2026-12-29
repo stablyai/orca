@@ -24,24 +24,15 @@ const ERROR_LINE_PATTERN =
 
 // Failures that ERROR_LINE_PATTERN misses. FAIL must start the line, after any CI timestamp and task name
 // (`web:test: FAIL a.test.ts`), so totals such as `0 FAIL` and passing tests named after it stay out.
-const CERTAIN_FAILURE_PATTERN = new RegExp(
-  [
-    /^(?:\d{4}-\d\d-\d\dT\S+ )?(?:(?:\S+ )?\S+:\s)?[\s=[-]*FAIL(?![\w=-]|:?\s+0\b)/,
-    /\berror\[\w+\]:/, // Rust
-    /\berror [A-Z]+\d+:/ // TypeScript, MSBuild, MSVC
-  ]
-    .map((pattern) => pattern.source)
-    .join('|')
-)
+const CERTAIN_FAILURE_PATTERN =
+  /^(?:\d{4}-\d\d-\d\dT\S+ )?(?:(?:\S+ )?\S+:\s)?[\s=[-]*FAIL(?![\w=-]|:?\s+0\b)|\berror\[\w+\]:|\berror [A-Z]+\d+:/
 // Passing tests print these too, so they never replace a tail line.
-const FAILURE_LINE_PATTERN = new RegExp(
-  `${CERTAIN_FAILURE_PATTERN.source}|\\bpanicked at\\b|\\b[A-Z]\\w*(?:Error|Exception):\\s`
-)
+const FAILURE_LINE_PATTERN =
+  /^(?:\d{4}-\d\d-\d\dT\S+ )?(?:(?:\S+ )?\S+:\s)?[\s=[-]*FAIL(?![\w=-]|:?\s+0\b)|\berror\[\w+\]:|\berror [A-Z]+\d+:|\bpanicked at\b|\b[A-Z]\w*(?:Error|Exception):\s/
 // Rule out most lines before the slower ANSI strip. `[^ -~]` allows for the escapes it removes.
 const CERTAIN_FAILURE_HINT = /FAIL(?![\w=-]|:?\s+0\b)|rror(?:[^ -Z\\-~]| [A-Z]+\d| [A-Z]*[^ -~])/
-const FAILURE_LINE_HINT = new RegExp(
-  `${CERTAIN_FAILURE_HINT.source}|(?:rror|xception)(?::[^!-~]|[^ -~])|panicked`
-)
+const FAILURE_LINE_HINT =
+  /FAIL(?![\w=-]|:?\s+0\b)|rror(?:[^ -Z\\-~]| [A-Z]+\d| [A-Z]*[^ -~])|(?:rror|xception)(?::[^!-~]|[^ -~])|panicked/
 
 function matchesPattern(candidate: string, pattern: RegExp): boolean {
   return pattern.test(

@@ -1,5 +1,5 @@
 import { isAzureDevOpsOrganizationName } from '#shared/git/remotes/azure-devops-organization-name'
-import { isLocalFilesystemRemote } from '#shared/git/remotes/git-remote-identity'
+import { isLocalFilesystemRemote, parseScpRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
 import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 import { localGitRuntimeDistro } from '../git/command-runner/host-routing/local-git-runtime-router'
@@ -234,9 +234,9 @@ function parseAzureDevOpsRemote(remoteUrl: string): AzureDevOpsRemote | null {
     return null
   }
   // Azure DevOps project and repository names can contain spaces.
-  const scp = /^(?:[^@/:\s\\]+@)?([^@:\s/\\]+):(?!\/\/|:)([^?#\\\r\n\t\v\f]+)$/.exec(trimmed)
-  if (scp) {
-    return cloudSshRemote(scp[1], scp[2])
+  const scp = parseScpRemoteUrl(trimmed, { allowSpacesInPath: true })
+  if (scp && !/[?#\\\r\n\t\v\f]/.test(scp.path)) {
+    return cloudSshRemote(scp.host, scp.path)
   }
 
   try {

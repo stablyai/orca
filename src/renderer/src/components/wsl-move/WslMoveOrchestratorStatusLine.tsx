@@ -29,7 +29,7 @@ import {
 } from './wsl-move-orchestrator-status'
 
 /** Blockers that name terminal panes, which the user can go to and stop. */
-const PANE_BLOCKERS = new Set<WslMoveBlocker['kind']>([
+export const PANE_BLOCKERS = new Set<WslMoveBlocker['kind']>([
   'agent-working',
   'process-running',
   'agent-not-resumable'

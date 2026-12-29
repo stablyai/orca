@@ -14,6 +14,7 @@ import type {
   DesktopBrowserBridgeDownloadWriteParams,
   DesktopBrowserBridgeFileReadParams
 } from '#shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
+import type { RuntimeKey } from '../construction/runtime-key'
 import { readLocalFileRange } from '../../filesystem/local-file-io/local-file-range-read'
 import { DesktopBrowserBridgeHostDownloads } from './desktop-browser-bridge-host-downloads'
 import {
@@ -320,9 +321,7 @@ export function peekDesktopBrowserBridgeRegistry(
   return registries.get(runtime)
 }
 
-export function getDesktopBrowserBridgeRegistry(runtime: {
-  getRuntimeId(): string
-}): DesktopBrowserBridgeRegistry {
+export function getDesktopBrowserBridgeRegistry(runtime: RuntimeKey): DesktopBrowserBridgeRegistry {
   let registry = registries.get(runtime)
   if (!registry) {
     registry = new DesktopBrowserBridgeRegistry(getDesktopBrowserBridgeRoutingState(runtime))
