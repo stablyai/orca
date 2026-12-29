@@ -442,6 +442,11 @@ it('allows and denies in an app without buttons only by a reply to that very que
   expect(await by('deny')).toMatchObject({ post: { text: expect.stringContaining('✓ Deny by') } })
   expect(answer.mock.calls[0]!.slice(2, 4)).toEqual(['p1', { optionId: 'no' }])
   expect(typed('1')).toBeNull()
+  // The plugin does not say which post it was, so nothing replies to it.
+  const nameless = await ask(() => ({ kind: 'done' }), { prompt: APPROVAL, most: 0, longest: 400 })
+  const plain = { id: 'm2', chat: { id: 'room', kind: 'group' as const }, sender: NOOR }
+  const lone = { ...plain, text: '1', addressed: 'me' as const, forwarded: [] }
+  expect(nameless.questions.typed(PLACE, lone)).toBeNull()
   // Too long for one post: nobody decides on a part.
   const long = await ask(undefined, { prompt: APPROVAL, most: 0, longest: 120 })
   expect(long.say.mock.calls[0]![2]).toContain('Answer in Orca')

@@ -64,7 +64,7 @@ type Card = {
   /** The assistant works on meanwhile, so other words are for it. */
   isAside: boolean
   /** Nobody knows whether it arrived. Only a press would prove it. */
-  isUnsure?: true
+  isUnsure: boolean
 }
 
 const NOT_SHOWN = 'This needs your approval, and it cannot be shown here in full.'
@@ -74,7 +74,8 @@ const CLOSED = 'This can no longer be answered here.'
 export const UNSURE = "Couldn't confirm your answer. Check in Orca."
 
 /** Says only what `answered` takes in that place. */
-function howToAnswer(isDirect: boolean, datesAll: boolean, what: string): string {
+function howToAnswer(isDirect: boolean, datesAll: boolean, isChoice: boolean): string {
+  const what = isChoice ? 'the number or the words of your choice' : 'your answer'
   if (!datesAll) {
     // Not every app has replies either.
     return `Reply to this message with ${what}, or answer in Orca.`
@@ -82,12 +83,8 @@ function howToAnswer(isDirect: boolean, datesAll: boolean, what: string): string
   return isDirect ? `Type ${what} here.` : `Reply to this message and mention me with ${what}.`
 }
 
-/** What somebody decides on, for an app without buttons. Always a reply: a lone "1" allows nothing. */
-function inReply(whole: string, options: readonly Option[], isDirect: boolean): string {
-  const list = options.map(({ label }, index) => `${index + 1}. ${escapePostText(label)}`)
-  const how = `Reply to this message${isDirect ? '' : ' and mention me'} with the number or the words of your choice, or answer in Orca.`
-  return [whole, list.join('\n'), how].join('\n\n')
-}
+const meaningsOf = (choices: readonly Option[] = []): string =>
+  fitOptionMeanings((room) => optionMeanings(choices, room, true).join('\n'))
 
 /** None when the app has no room for all. */
 function buttonsOf(
@@ -101,6 +98,34 @@ function buttonsOf(
     return { id: `${token}-${index}`, label: option.label, ...(style ? { style } : {}) }
   })
   return buttons.length > 0 && buttons.length <= (most ?? 0) ? buttons : undefined
+}
+
+/** What somebody decides on, for an app without buttons. Always a reply: a lone "1" allows nothing.
+ *  All in one post, so that nobody decides on a part of it. */
+function inReply(
+  whole: string | null,
+  options: readonly Option[],
+  token: string,
+  limits: { text: Parameters<typeof cutPosts>[1] } | undefined,
+  isDirect: boolean
+) {
+  const buttons = buttonsOf(options, options.length, token, true)
+  if (!whole || !limits || !buttons) {
+    return undefined
+  }
+  const list = options.map(({ label }, index) => `${index + 1}. ${escapePostText(label)}`)
+  const how = `Reply to this message${isDirect ? '' : ' and mention me'} with the number or the words of your choice, or answer in Orca.`
+  const said = [whole, list.join('\n'), how].join('\n\n')
+  return cutPosts(said, limits.text).length === 1
+    ? { said, card: { text: whole, buttons } }
+    : undefined
+}
+
+/** Which post it became. */
+function arrived(result: Awaited<ReturnType<ChatAppOutbox['say']>>, chat: string) {
+  const { id: post, sentAt } = result.kind === 'done' ? result : {}
+  const at = post ? postAt(post, { ...result, chat }) : { chat, thread: result.sentTo }
+  return { post, at, sentAt }
 }
 
 /** Shows the questions of an assistant in the chat app, and reads what people type as the answer. */
@@ -381,6 +406,10 @@ export class ChatAppQuestions {
     }
   }
 
+  private linkedTo(conversation: ConversationEvent['conversation']): string | undefined {
+    return this.deps.seam()?.linkedChat(conversation)?.sessionId
+  }
+
   private async post(
     conversation: ConversationEvent['conversation'],
     prompt: ConnectorPrompt,
@@ -394,7 +423,7 @@ export class ChatAppQuestions {
     const { masked, text, how: elsewhere } = connectorPromptText(prompt, isDirect)
     const choices = takesTypedChoice(prompt) ? prompt.options : undefined
     const takesWords = choices || (prompt.kind === 'unsupported' && prompt.byReply)
-    const asksIn = this.deps.seam()?.linkedChat(conversation)?.sessionId
+    const asksIn = this.linkedTo(conversation)
     const limits = outbox.connectionOf(account)?.limits
     const isApproval = prompt.kind === 'approval'
     // An approval, or something that Orca itself asks.
@@ -402,25 +431,19 @@ export class ChatAppQuestions {
     const whole = decides && limits ? await approvalInOnePost(decides, text, limits.text) : null
     const options = choices ?? (whole ? decides?.options : undefined) ?? []
     const buttons = buttonsOf(options, limits?.buttons?.max, token, isApproval)
-    const list = fitOptionMeanings((room) => optionMeanings(choices ?? [], room, true).join('\n'))
+    const list = meaningsOf(choices)
     const how = takesWords
-      ? howToAnswer(
-          isDirect,
-          state.datesAll(account),
-          choices ? 'the number or the words of your choice' : 'your answer'
-        )
+      ? howToAnswer(isDirect, state.datesAll(account), choices !== undefined)
       : elsewhere
     const shown = decides ? (whole ?? NOT_SHOWN) : text
     const inWords = masked ? text : [shown, list, how].filter(Boolean).join('\n\n')
     const beside = decides || isAllOnButtons(options) ? shown : `${shown}\n\n${list}`
     const pressed = buttons && (await this.say(externalId, beside, { asksIn, buttons }))
     const hasButtons = pressed !== undefined && pressed.kind !== 'never'
-    // All in one post, so that nobody decides on a part of it.
-    const typing = decides && whole && !buttons ? inReply(whole, options, isDirect) : undefined
-    const isTyped = Boolean(typing && limits && cutPosts(typing, limits.text).length === 1)
+    const byReply = inReply(buttons ? null : whole, options, token, limits, isDirect)
     const result = hasButtons
       ? pressed
-      : await this.say(externalId, isTyped ? typing! : inWords, { asksIn })
+      : await this.say(externalId, byReply?.said ?? inWords, { asksIn })
     const { chat = state.chatNow(account, first) } = result
     if (chat !== state.chatNow(account, first)) {
       // The group got its new id meanwhile, and nobody can answer in the old one.
@@ -428,17 +451,14 @@ export class ChatAppQuestions {
     }
     // It may be there, so it is not asked again.
     const isUnsure = result.kind === 'unknown'
-    if (isUnsure && !hasButtons) {
-      return null
-    }
     if (result.kind !== 'done' && !isUnsure) {
       throw new Error(`the chat app did not take it: ${result.kind}`)
     }
-    if (masked) {
+    if (masked || (isUnsure && !hasButtons)) {
       return null
     }
-    const { id: post, sentAt } = result.kind === 'done' ? result : {}
-    if ((takesWords || isTyped) && post) {
+    const { post, ...where } = arrived(result, chat)
+    if ((takesWords || byReply) && post) {
       state.asked(account, chat, post)
       // Not awaited: somebody may answer at once.
       void state.saved().catch(() => undefined)
@@ -447,18 +467,14 @@ export class ChatAppQuestions {
       token,
       externalId,
       promptId: prompt.promptId,
-      at: post ? postAt(post, { ...result, chat }) : { chat, thread: result.sentTo },
-      ...(hasButtons ? { text: result.post, buttons } : {}),
-      ...(isTyped
-        ? { text: whole!, buttons: buttonsOf(options, options.length, token, true) }
-        : {}),
-      sentAt,
+      ...where,
+      ...(hasButtons ? { text: result.post, buttons } : byReply?.card),
       choices,
       options,
       isApproval,
-      isTyped,
+      isTyped: byReply !== undefined,
       isAside: isAsyncQuestionPrompt(prompt),
-      ...(isUnsure ? { isUnsure } : {})
+      isUnsure
     }
   }
 
