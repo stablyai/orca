@@ -55,10 +55,27 @@ async function body(flags: Flags, cwd: string): Promise<string> {
 
 /** JSON numbers round past 2^53, so a longer ID keeps its typed digits as text. */
 function exactInteger(_key: string, value: unknown, context?: { source?: string }): unknown {
-  const source = context?.source ?? ''
-  return typeof value === 'number' && !Number.isSafeInteger(value) && /^-?\d+$/.test(source)
-    ? source
-    : value
+  const source = context?.source
+  if (!source || typeof value !== 'number' || Number.isSafeInteger(value)) {
+    return value
+  }
+  if (/^-?\d+$/.test(source)) {
+    return source
+  }
+  if (!Number.isInteger(value)) {
+    return value
+  }
+
+  // JSON exporters can spell the same ID as 9007199254740993.0 or 9.007199254740993e15.
+  const [mantissa, exponent = '0'] = source.split(/[eE]/)
+  const [whole, fraction = ''] = mantissa.split('.')
+  const digits = (whole + fraction).replace(/^(-?)0+/, '$1')
+  const shift = Number(exponent) - fraction.length
+  if (shift >= 0) {
+    return digits + '0'.repeat(shift)
+  }
+  // Rounding can also make a fraction look integral. Only remove actual trailing zeroes.
+  return /^0+$/.test(digits.slice(shift)) ? digits.slice(0, shift) : value
 }
 
 async function values(flags: Flags, cwd: string): Promise<unknown[][]> {
