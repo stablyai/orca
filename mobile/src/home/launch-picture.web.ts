@@ -150,7 +150,8 @@ export function startLaunchPicture(): void {
   check()
 
   onPageAppInactive(() => {
-    if (facts().focused && looksLikeALaunch()) {
+    // A card about a workspace being made is gone by the next launch.
+    if (facts().focused && !facts().sentWorkspaces?.length && looksLikeALaunch()) {
       void AsyncStorage.setItem(LAUNCH_PICTURE_TARGETS_KEY, JSON.stringify(targetsInView()))
       tell('keep-launch-picture')
     }
