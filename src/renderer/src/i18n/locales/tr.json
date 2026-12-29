@@ -638,6 +638,10 @@
     },
     "request": {
       "pairedServerWorkspace": "Bu çalışma alanı eşleştirilmiş bir sunucuda çalışıyor. O sunucunun tarayıcı sekmelerini kullanın.",
+      "pairedServerWorkspaceCreate": "Bu çalışma alanı eşleştirilmiş bir sunucuda çalışıyor. O sunucunun tarayıcı sekmelerini kullanın veya sayfayı bu bilgisayarın ağında açmak için --on-this-device seçeneğini ekleyin.",
+      "wslHostNotRunning": "Bu çalışma alanının WSL ana makinesi çalışmıyor. Başlatmak için çalışma alanını Orca'da açın.",
+      "notOnThisDevice": "Bu çalışma alanı bu cihazda sekme açamıyor. Kendi tarayıcı ayarını kullanmak için --on-this-device seçeneğini atlayın.",
+      "noWorkspaceForWslFolder": "Orca, {{folder}} klasörünü içeren bir çalışma alanı göstermiyor. Bir tane belirtmek için --worktree seçeneğini kullanın.",
       "floatingWorkspaceDisabled": "Yüzen Çalışma Alanı bu masaüstünde devre dışı."
     },
     "newTab": {
@@ -29086,6 +29090,7 @@
       "createdBranchSkipped": "Kurulum çalışmadı: bu çalışma alanının dalındaki orca.yaml kurulum komutları onayladıklarınızdan farklı.",
       "runFailed": "Kurulum başlatılamadı.",
       "changedAgain": "Kurulum çalıştırılmadı: Bu çalışma alanının orca.yaml dosyası, siz inceledikten sonra yeniden değişti.",
+      "checkFailed": "Kurulum çalıştırılmadı: Orca, {{repo}} için kurulumu denetleyemedi.",
       "hostUnsupported": "Onaylandı. Mevcut çalışma alanında kurulumu çalıştırmak için alanın bulunduğu bilgisayarda Orca’yı güncelleyin.",
       "reviewAction": "Kurulumu incele",
       "branchDiffersTitle": "Bu çalışma alanının branch'inde farklı kurulum komutları var",
@@ -30647,6 +30652,9 @@
       "processRunning": "Programı (örneğin bir geliştirme sunucusunu veya düzenleyiciyi) durdurun, ardından yeniden kontrol edin.",
       "agentNotResumable": "Ajandan kendi terminalinde çıkın, ardından yeniden kontrol edin.",
       "unverifiable": "Biraz bekleyin, ardından yeniden kontrol edin. Taşıma için hiçbir şey durdurulmaz.",
+      "closeTerminal": "Bu terminali kapatın, ardından yeniden kontrol edin.",
+      "closeTerminals": "Bu terminalleri kapatın, ardından yeniden kontrol edin.",
+      "endTerminalsNoTab": "Durum çubuğunda Kaynak Yöneticisi'ni açın, bu projelerin sekmesi olmayan terminallerini sonlandırın, ardından yeniden kontrol edin.",
       "wait": "Bitmesini bekleyin, ardından yeniden kontrol edin.",
       "scrollbackTooLarge": "O terminallerdeki çıktıyı temizleyin, ardından yeniden kontrol edin."
     },

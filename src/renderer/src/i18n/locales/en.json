@@ -29108,6 +29108,7 @@
       "createdBranchSkipped": "Setup didn't run: this workspace's branch has different orca.yaml setup commands than the ones you approved.",
       "runFailed": "Could not start setup.",
       "changedAgain": "Setup didn't run: this workspace's orca.yaml changed again since you reviewed it.",
+      "checkFailed": "Setup didn't run: Orca couldn't check the setup for {{repo}}.",
       "hostUnsupported": "Approved. Update Orca on the workspace host to run setup for an existing workspace.",
       "reviewAction": "Review setup",
       "branchDiffersTitle": "This workspace's branch has different setup commands",
@@ -29959,6 +29960,9 @@
       "processRunning": "Stop the program (for example a dev server or editor), then check again.",
       "agentNotResumable": "Exit the agent in its terminal, then check again.",
       "unverifiable": "Wait a moment, then check again. Nothing is stopped to make the move happen.",
+      "closeTerminal": "Close this terminal, then check again.",
+      "closeTerminals": "Close these terminals, then check again.",
+      "endTerminalsNoTab": "Open Resource Manager in the status bar and end the terminals of these projects that have no tab, then check again.",
       "wait": "Wait for it to finish, then check again.",
       "scrollbackTooLarge": "Clear the terminal output in those terminals, then check again."
     },
