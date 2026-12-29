@@ -55,11 +55,24 @@ const RELAY_UNABORTABLE_METHODS = new Set([
 ])
 
 function relayCall(target: RuntimeClientTarget, signal?: AbortSignal) {
-  return (method: ChatForkRelayMethod, params: Record<string, unknown>): Promise<unknown> =>
-    callRuntimeRpc<unknown>(target, method, params, {
+  let commitSent = false
+  return (method: ChatForkRelayMethod, params: Record<string, unknown>): Promise<unknown> => {
+    // Leaving still cancels a commit that waits on admission; once sent, its retry is not aborted.
+    const commitAdmission =
+      signal && method === 'aiVault.commitChatForkImport' && !commitSent
+        ? {
+            admissionSignal: signal,
+            beforeSend: () => {
+              commitSent = true
+            }
+          }
+        : {}
+    return callRuntimeRpc<unknown>(target, method, params, {
       timeoutMs: HOST_FORK_CALL_TIMEOUT_MS,
-      ...(signal && !RELAY_UNABORTABLE_METHODS.has(method) ? { signal } : {})
+      ...(signal && !RELAY_UNABORTABLE_METHODS.has(method) ? { signal } : {}),
+      ...commitAdmission
     })
+  }
 }
 
 function relayFailureText(error: unknown): string | undefined {
