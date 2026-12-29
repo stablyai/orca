@@ -292,6 +292,19 @@ it('redacts Google and Gemini API keys without touching lookalikes', () => {
   expect(sanitizeCrashReportString(prose)).toBe(prose)
 })
 
+it('redacts xAI API keys without touching lookalikes', () => {
+  const key = ['xai', 'a1B2c3D4e5F6g7H8i9J0'.repeat(4)].join('-')
+  const text = `grok failed with ${key}.`
+  const expected = 'grok failed with [redacted-secret].'
+  expect(containsSecretLike(text)).toBe(true)
+  expect(redactSecretLike(text)).toBe(expected)
+  expect(sanitizeCrashReportString(text)).toBe(expected)
+
+  const prose = `@xai-official/grok xai-grok-cli my${key}`
+  expect(containsSecretLike(prose)).toBe(false)
+  expect(redactSecretLike(prose)).toBe(prose)
+})
+
 it('redacts bare JWTs in crash reports and secret checks without touching lookalikes', () => {
   const jwt = ['eyJFAKEheader01', 'eyJFAKEpayload2', 'FAKE_signature-03'].join('.')
   const url = `https://example.com/callback?jwt=${jwt}&next=home`
