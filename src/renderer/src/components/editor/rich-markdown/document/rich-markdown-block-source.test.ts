@@ -275,7 +275,13 @@ it('parses and round-trips list-nested tilde code fences like backtick fences', 
 it.each([
   ['at the end of the file', 'last words', 'last words', { type: 'hardBreak' }, 'last words'],
   ['before a word', 'last ', 'last words', { type: 'hardBreak' }, 'last   \nwords'],
-  ['before a word of a list', 'first ', '* first item', { type: 'hardBreak' }, '* first   \nitem'],
+  [
+    'before a word of a list',
+    'first ',
+    '* first item',
+    { type: 'hardBreak' },
+    '* first   \n  item'
+  ],
   ['at the end of a heading', 'Setext', 'Setext', { type: 'text', text: ' ' }, 'Setext ']
 ])(
   'keeps every other line when whitespace that Markdown cannot hold is typed %s',

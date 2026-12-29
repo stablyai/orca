@@ -5,5 +5,5 @@ import type { CommandHandler } from '../dispatch/dispatch'
 export const TEAMS_HANDLERS: Record<string, CommandHandler> = createChatAppHandlers({
   source: 'teams',
   command: 'teams',
-  verbs: ['post']
+  verbs: ['find', 'read', 'post', 'react']
 })
