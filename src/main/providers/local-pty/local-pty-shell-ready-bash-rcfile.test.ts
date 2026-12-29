@@ -136,10 +136,15 @@ describe.skipIf(BASHES.length === 0).each(BASH_CASES)('bash wrapper ready marker
     }
     const output = run(
       profile,
-      'HOME=/later codex resume abc\nCODEX_HOME=/other codex login\nunset CODEX_HOME\ncodex logout\nexit 0\n',
+      'HOME=/later codex resume abc\n' +
+        'CODEX_HOME="$ORCA_CODEX_HOME//" codex resume def\n' +
+        'ORCA_CODEX_HOME="$CODEX_HOME///" codex resume ghi\n' +
+        'CODEX_HOME=/other codex login\nunset CODEX_HOME\ncodex logout\nexit 0\n',
       account
     )
     expect(output).toContain('ARGS:-c cli_auth_credentials_store=file resume abc:')
+    expect(output).toContain('ARGS:-c cli_auth_credentials_store=file resume def:')
+    expect(output).toContain('ARGS:-c cli_auth_credentials_store=file resume ghi:')
     expect(output).toContain('ARGS:login:')
     expect(output).toContain('ARGS:logout:')
     // Git Bash supports lowercase locals, unlike macOS system Bash.

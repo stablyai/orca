@@ -63,7 +63,7 @@ if ! typeset -f codex >/dev/null 2>&1 && [[ -n "\${__orca_codex_binary:-}" && -x
     if [[ "$__orca_codex_identity" != 0 ]]; then
 ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `      [[ -z "\${${key}:-}" || "\${${key}}" == *"'"* ]] || set -- -c "${identitySetArg(key, `\${${key}}`)}" "$@"`).join('\n')}
       [[ "\${SSH_CONNECTION:-}" != '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}' ]] || set -- -c "${CLEAR_SSH_MARKER_ARG}" "$@"
-      if [[ -n "\${ORCA_CODEX_HOME:-}" && "\${ORCA_CODEX_FILE_AUTH:-}" != 0 ]]; then
+      if [[ -n "\${ORCA_CODEX_HOME:-}" && -n "\${CODEX_HOME:-}" && "\${ORCA_CODEX_FILE_AUTH:-}" != 0 ]]; then
         local __orca_pin="\${ORCA_CODEX_HOME}" __orca_home="\${CODEX_HOME:-}"
         # Git Bash can spell the same drive as C:\\, C:/ or /c/.
         if [[ -n "\${MSYSTEM:-}" ]]; then
@@ -73,7 +73,10 @@ ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `      [[ -z "\${${key}:-}" || "\
           [[ "$__orca_pin" != /[a-z]/* ]] || __orca_pin="\${__orca_pin:1:1}:\${__orca_pin:2}"
           [[ "$__orca_home" != /[a-z]/* ]] || __orca_home="\${__orca_home:1:1}:\${__orca_home:2}"
         fi
-        [[ "\${__orca_pin%/}" != "\${__orca_home%/}" ]] || set -- -c "${MANAGED_HOME_FILE_AUTH_STORE_ARG}" "$@"
+        # Strip just the trailing slash run so path characters never become a pattern.
+        [[ "$__orca_pin" != */ ]] || __orca_pin="\${__orca_pin%\${__orca_pin##*[!/]}}"
+        [[ "$__orca_home" != */ ]] || __orca_home="\${__orca_home%\${__orca_home##*[!/]}}"
+        [[ "$__orca_pin" != "$__orca_home" ]] || set -- -c "${MANAGED_HOME_FILE_AUTH_STORE_ARG}" "$@"
       fi
     fi
     # Why probe every launch: a cached answer goes stale across an upgrade, and 0.155 and older exit 2 on the flag.
