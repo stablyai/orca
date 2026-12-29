@@ -16,10 +16,13 @@ import { fetchInactiveClaudeAccountUsage } from '../../rate-limits/providers/cla
 import { fetchCodexRateLimits } from '../../rate-limits/providers/codex/codex-fetcher'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import {
+  automaticSwitchCutIdentity,
   MANAGED_ACCOUNT_LANES,
   switchAccountAfterLimit,
   type AutomaticAccountSwitchCut
 } from './automatic-account-switch'
+import { onwardAdapterMethods } from './automatic-switch-onward'
+import { markManagedAccountSignedOut } from './host-account-mutation-queue'
 
 vi.mock('../../rate-limits/providers/grok/grok-auth', () => ({
   readGrokAuthSession: () => ({ status: 'missing' })
@@ -114,6 +117,46 @@ function makeCut(homePath: string, turnItemId: string, now: number): AutomaticAc
     }
   }
 }
+
+it('marks the fourth failed backup signed out and stops the walk without selecting again', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-onward-cap-'))
+  try {
+    const { settings, accounts, transcriptPath } = makeCodexFixture(root, ['e', 'a', 'b', 'c', 'd'])
+    const entry = makeCut(accounts[0].managedHomePath, 'limit', NOW)
+    const key = automaticSwitchCutIdentity(entry.id, entry.cut)
+    settings.automaticAccountSwitchHandledCuts = {
+      codex: [key, ...['b', 'c', 'd'].map((id) => `${key}:out:${id}`)]
+    }
+    const adapter = onwardAdapterMethods('codex', () => settings)
+    expect(adapter.onwardAccount?.(key, entry.record, 'e')).toBe('e')
+    entry.onward = { accountId: 'e', signedOutAt: NOW }
+    const result = await switchAccountAfterLimit(
+      { provider: 'codex', cuts: [entry], isCurrent: () => true, commitAtCut: (_, run) => run() },
+      {
+        lane: MANAGED_ACCOUNT_LANES.codex,
+        settings: () => settings,
+        saveState: (patch) => Object.assign(settings, patch),
+        markSignedOut: (id, at) => {
+          settings.codexManagedAccounts = markManagedAccountSignedOut(accounts, id, at) ?? accounts
+        },
+        rateLimits: null,
+        launchEnv: () => ({}),
+        launchHome: async () => entry.home ?? null,
+        transcript: async () => transcriptPath,
+        canPrepare: () => true,
+        select: () => {
+          throw new Error('unexpected extra hop')
+        },
+        now: () => NOW
+      }
+    )
+    expect(settings.codexManagedAccounts[0].signedOutAt).toBe(NOW)
+    expect(result).toMatchObject({ reasons: [{ reason: 'no-other-account' }] })
+    expect(adapter.onwardAccount?.(key, entry.record, 'e')).toBeUndefined()
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; manual pick & late rollback', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-auto-switch-ban-safety-'))
