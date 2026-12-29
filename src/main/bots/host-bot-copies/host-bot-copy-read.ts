@@ -40,9 +40,8 @@ export type HostBotCopyRuntime = {
       'getOrchestrationDb' | 'callOrchestrationWorkerServer' | 'listOrchestrationWorkerServers'
     >
     host: { requireStore?: OrcaRuntimeService['parts']['host']['requireStore'] }
+    bots: { pairedBotRosters: Pick<PairedBotRosterCache, 'remember'> }
   }
-} & {
-  pairedBotRosters: Pick<OrcaRuntimeService['pairedBotRosters'], 'remember'>
 }
 
 const BotLooks = lazyZodSchema(() =>
@@ -258,7 +257,7 @@ export function armHostBotCopySweep(runtime: HostBotCopyRuntime): void {
       return
     }
     void readPairedBotRosters(runtime.parts.orchestration, only)
-      .then((rosters) => runtime.pairedBotRosters.remember(rosters, { complete: !only }))
+      .then((rosters) => runtime.parts.bots.pairedBotRosters.remember(rosters, { complete: !only }))
       .catch((error: unknown) => console.warn('[bots] host bot copy sweep failed', error))
   }
   setTimeout(() => sweep(), FIRST_SWEEP_MS).unref?.()

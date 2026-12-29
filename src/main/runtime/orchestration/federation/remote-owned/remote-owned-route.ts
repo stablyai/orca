@@ -31,7 +31,6 @@ import {
   isSessionAddress,
   numberField,
   paramsForServer,
-  serverNeverAnswered,
   stringField
 } from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
@@ -46,7 +45,7 @@ import {
   unlinkedOnPairedComputer,
   withQuestionLink
 } from '../../../rpc/methods/orchestration/worker/start/worker-question-link'
-import { settleUnansweredAbandon, stopRemoteWorker } from './remote-owned-stop'
+import { abandonRemoteWorker, stopRemoteWorker } from './remote-owned-stop'
 import { routeStartByPlacement, startOn, type HostRouted } from '../../hosts/host-start-routing'
 import { runsOnThisOrca } from '../../transfer/worker-transfer-coordinator-calls'
 import { forwardedCaller, forwardWorkerMail } from './remote-worker-reply'
@@ -123,25 +122,25 @@ export async function routeRemoteOwnedCall(
         result: await stopRemoteWorker(runtime, subject.link, subject.dispatchId, forward)
       }
     }
-    try {
+    if (record) {
+      // The abandon goes as the caller the check above settled; a lost retry's ask goes the same way.
       return {
         handled: true,
-        result: await forwardToLink(
+        result: await abandonRemoteWorker(
           runtime,
-          subject,
-          request.method,
-          access,
-          { dispatch: subject.dispatchId, ...caller },
-          forward
+          subject.link,
+          record,
+          forward,
+          (method, sent, sentAs) =>
+            forwardToLink(
+              runtime,
+              subject,
+              method,
+              access,
+              method === 'orchestration.workerAbandon' ? { ...sent, ...caller } : sent,
+              sentAs
+            )
         )
-      }
-    } catch (error) {
-      if (!serverNeverAnswered(error) || !getOpenRemoteRunLink(db, subject.link.conversation_id)) {
-        throw error
-      }
-      return {
-        handled: true,
-        result: await settleUnansweredAbandon(runtime, subject.link, subject.dispatchId)
       }
     }
   }

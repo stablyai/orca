@@ -3,6 +3,7 @@ import type { AgentLaunchModeReceipt } from '#shared/agent-launch/contracts/agen
 import { workerAccountAgentOf } from '#shared/orchestration/worker-accounts/worker-account-grant'
 import type { WorkerStartInput } from '../worker-start-input'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { AccountsSnapshotRuntime } from '../../../../../../orchestration/worker-accounts/worker-account-room'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { workerAccountCandidates } from '../../../../../../orchestration/worker-accounts/worker-account-candidates'
 import { workerAccountGrantLaunchEnv } from '../../../../../../orchestration/worker-accounts/worker-account-grant-store'
@@ -20,7 +21,7 @@ export type WorkerAccountCaller = { kind?: string; peerRun?: { peer_fingerprint:
  * A coordinator's grant names the login it put here first; `--account` names one saved here.
  */
 export async function resolveWorkerAccountLaunchEnv(
-  runtime: Pick<OrcaRuntimeService, 'getAccountsSnapshot'> & {
+  runtime: AccountsSnapshotRuntime & {
     parts: { host: Pick<OrcaRuntimeService['parts']['host'], 'requireStore'> }
   },
   params: AccountStart,
@@ -52,7 +53,7 @@ export async function resolveWorkerAccountLaunchEnv(
       peer
     )
   }
-  const snapshot = await runtime.getAccountsSnapshot()
+  const snapshot = await runtime.parts.host.accounts.getSnapshot()
   const pick = pickWorkerAccount(
     params.account,
     workerAccountCandidates(snapshot, agent, () => false)

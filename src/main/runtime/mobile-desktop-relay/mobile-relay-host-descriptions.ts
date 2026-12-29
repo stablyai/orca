@@ -38,8 +38,10 @@ export async function describeRelayHosts(
  *  bots and its last-read roster, whichever counts more; a server in neither holds none. Null when
  *  the copies can't be read, so phones fall back to not knowing. */
 export function readRelayHostBotCounts(runtime: {
-  parts: { orchestration: { getExistingOrchestrationDbForReceipts(): OrchestrationDb | null } }
-  pairedBotRosters: Pick<PairedBotRosterCache, 'lastRead'>
+  parts: {
+    orchestration: { getExistingOrchestrationDbForReceipts(): OrchestrationDb | null }
+    bots: { pairedBotRosters: Pick<PairedBotRosterCache, 'lastRead'> }
+  }
 }): Map<string, number> | null {
   let counts: Map<string, number>
   try {
@@ -48,7 +50,7 @@ export function readRelayHostBotCounts(runtime: {
   } catch {
     return null
   }
-  for (const roster of runtime.pairedBotRosters.lastRead()) {
+  for (const roster of runtime.parts.bots.pairedBotRosters.lastRead()) {
     const known = counts.get(roster.environmentId) ?? 0
     counts.set(roster.environmentId, Math.max(known, roster.bots.length))
   }

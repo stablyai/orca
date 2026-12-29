@@ -47,6 +47,9 @@ import type {
   GoogleAccountView,
   GoogleStatusView
 } from '../../../shared/google/google-connect-types'
+import { CONNECTOR_CONNECT_ERRORS } from '../../../../cloud/packages/connector-contract/src/connect-messages'
+import { DEFAULT_CONNECTOR_ORIGIN } from '../../connector-cloud/connector-origin'
+import { publicTeamsPage } from '#shared/connectors/microsoft-page-url'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 /** Another agent's id reads as none, so a teammate never learns of the owner's other agents. */
@@ -262,9 +265,12 @@ const larkApp = (app: ConnectorLarkAppStatus): ConnectorLarkAppStatus => ({
 
 export function botShareLarkState(
   state: ConnectorLarkState,
-  sharedBotId: string
+  sharedBotId: string,
+  /** Whoever sends an app its pairing code becomes its owner, so a Member never gets it. */
+  mayPair: boolean
 ): ConnectorLarkState {
-  return { apps: state.apps.filter((app) => app.botId === sharedBotId).map(larkApp) }
+  const apps = state.apps.filter((app) => app.botId === sharedBotId).map(larkApp)
+  return { apps: mayPair ? apps : apps.map((app) => ({ ...app, pairingCode: undefined })) }
 }
 
 const ERROR_CODES: ReadonlySet<string> = new Set([
@@ -293,6 +299,16 @@ const ERROR_CODES: ReadonlySet<string> = new Set([
 /** Only a code Orca knows passes; other words are the host's, a service's or the SDK's own. */
 const errorCode = (error: string): string => (ERROR_CODES.has(error) ? error : 'connect_failed')
 
+const TRIP_ERRORS: ReadonlySet<string> = new Set([...CONNECTOR_CONNECT_ERRORS, 'cancelled'])
+
+/** The same for a Teams sign-in, which a teammate is told the end of. */
+export const botShareTeamsTripAnswer = <T>(
+  answer: { ok: true; value: T } | { ok: false; error: string }
+): { ok: true; value: T } | { ok: false; error: string } =>
+  !answer.ok && TRIP_ERRORS.has(answer.error)
+    ? { ok: false, error: answer.error }
+    : botShareLocalConnectorAnswer(answer)
+
 /** A Telegram, Lark or Teams call's answer, with its Lark app seen as in the state and no raw error text. */
 export function botShareLocalConnectorAnswer<T>(
   answer: { ok: true; value: T } | { ok: false; error: string }
@@ -318,16 +334,24 @@ export function botShareLocalConnectorAnswer<T>(
 
 export type TeamsState = { companies: ConnectorBotTeamsCompany[] }
 
-export function botShareTeamsState(state: TeamsState): TeamsState {
+/** `cloudOrigin`: the cloud this computer asks, which an admin's page may lead back to. */
+export function botShareTeamsState(state: TeamsState, cloudOrigin?: string): TeamsState {
+  const origins = [DEFAULT_CONNECTOR_ORIGIN, ...(cloudOrigin ? [cloudOrigin] : [])]
   return {
-    companies: state.companies.map(({ companyId, state, since, unreadableTeams }) => ({
-      companyId,
-      state,
-      since,
-      ...(unreadableTeams
-        ? { unreadableTeams: unreadableTeams.map(({ id, name }) => ({ id, name })) }
-        : {})
-    }))
+    companies: state.companies.map((company) => {
+      const { companyId, state, since, actionUrl, unreadableTeams, needsOwner } = company
+      const page = actionUrl ? publicTeamsPage(actionUrl, company, origins) : null
+      return {
+        companyId,
+        state,
+        since,
+        ...(page ? { actionUrl: page } : {}),
+        ...(unreadableTeams
+          ? { unreadableTeams: unreadableTeams.map(({ id, name }) => ({ id, name })) }
+          : {}),
+        ...(needsOwner ? { needsOwner } : {})
+      }
+    })
   }
 }
 

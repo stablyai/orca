@@ -64,7 +64,7 @@ export function wireFleetPieces(
   )
   installLocalAccountIdentities(async () =>
     hostAccountIdentities(
-      await runtime.getAccountsSnapshot(),
+      await runtime.parts.host.accounts.getSnapshot(),
       () => getClaudeProfileRouter()?.systemDefaultLogin(5_000)?.email
     )
   )

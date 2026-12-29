@@ -20,6 +20,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { RuntimeWindowPart } from '../../window-ownership/runtime-window-part'
 import type { RuntimeWorkspacesPart } from '../../workspaces/runtime-workspaces-part'
+import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import type { RuntimeEventsPart } from '../../events/runtime-events-part'
 import { allocateTerminalSubscriptionStreamId } from '../methods/terminal/terminal-subscription-stream-id'
 import type { HostPairingIdentity } from './pairing/host-pairing-identity'
@@ -41,13 +42,15 @@ type PairedServerRelayHost = {
   workers: Pick<AgentWorkersPart, 'activeWorkspaceContext'>
   workspaces: Pick<RuntimeWorkspacesPart, 'describeRecipeWorkspaceEnvironments'>
   window: Pick<RuntimeWindowPart, 'windowOwnership'>
-  runtime: Pick<OrcaRuntimeService, 'onClientEvent' | 'pairedBotRosters'> & {
+  runtime: {
     parts: {
+      events: Pick<RuntimeEvents, 'clientEvents'>
       host: Pick<RuntimeHostPart, 'getStatus' | 'peekStore' | 'readMachineName' | 'requireStore'>
       orchestration: Pick<
         OrcaRuntimeService['parts']['orchestration'],
         'getExistingOrchestrationDbForReceipts'
       >
+      bots: Pick<OrcaRuntimeService['parts']['bots'], 'pairedBotRosters'>
     }
   }
 }
@@ -151,7 +154,9 @@ export class PairedServerRelay {
     const detachers = [
       mobileRelayHostCatalog?.publishListChanges({
         onClientEvent: (listener) =>
-          this.host.runtime.onClientEvent(listener, { consumesTerminalSideEffects: false }),
+          this.host.runtime.parts.events.clientEvents.on(listener, {
+            consumesTerminalSideEffects: false
+          }),
         changed: () => this.host.events.notifyRelayHostsChanged()
       }),
       mobileRelayHostCatalog?.publishRowChanges((hostId) =>

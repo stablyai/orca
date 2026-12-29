@@ -34,7 +34,7 @@ export const ORCHESTRATION_CREW_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: WorkerApprovalsUnsubscribeParams,
     handler: ({ subscriptionId }, { runtime, connectionId }) => {
-      runtime.releaseSubscriptionByRequest(connectionId, subscriptionId)
+      runtime.parts.events.subscriptions.releaseByRequest(connectionId, subscriptionId)
       return { unsubscribed: true }
     }
   })

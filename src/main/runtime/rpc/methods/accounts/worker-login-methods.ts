@@ -25,7 +25,7 @@ export const WORKER_LOGIN_METHODS = [
       if (clientKind === 'mobile') {
         throw new Error('Save a worker login on the computer that coordinates the workers.')
       }
-      const saved = (await runtime.getAccountsSnapshot()).claude.accounts
+      const saved = (await runtime.parts.host.accounts.getSnapshot()).claude.accounts
       if (!saved.some((account) => account.id === params.accountId)) {
         throw new Error(`No saved Claude account ${params.accountId} on this computer.`)
       }
@@ -52,7 +52,7 @@ export const WORKER_LOGIN_METHODS = [
     params: WorkerLoginListParams,
     handler: async (_params, { runtime }) => ({
       claude: await Promise.all(
-        (await runtime.getAccountsSnapshot()).claude.accounts.map(async (account) => ({
+        (await runtime.parts.host.accounts.getSnapshot()).claude.accounts.map(async (account) => ({
           accountId: account.id,
           email: account.email,
           hasWorkerLogin: await hasClaudeWorkerToken(account.id)
@@ -74,7 +74,7 @@ export const WORKER_LOGIN_METHODS = [
       }
       // Throttled as the accounts list reads it: the personal state file is large and often rewritten.
       return hostAccountIdentities(
-        await runtime.getAccountsSnapshot(),
+        await runtime.parts.host.accounts.getSnapshot(),
         () => getClaudeProfileRouter()?.systemDefaultLogin(5_000)?.email
       )
     }

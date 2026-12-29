@@ -8,7 +8,10 @@ import {
   workerAccountCandidates
 } from '../../worker-accounts/worker-account-candidates'
 import { pickWorkerAccount } from '../../worker-accounts/worker-account-pick'
-import { rememberWorkerAccountsSnapshot } from '../../worker-accounts/worker-account-room'
+import {
+  rememberWorkerAccountsSnapshot,
+  type AccountsSnapshotRuntime
+} from '../../worker-accounts/worker-account-room'
 import {
   hostIsPresentAs,
   hostMayUseGatewayNow,
@@ -56,7 +59,7 @@ import {
 // so it alone refreshes logins.
 
 // A wildcard would expose the credential gateway on every interface; it must name the tailnet or LAN address.
-type GatewayRuntime = Pick<OrcaRuntimeService, 'getAccountsSnapshot'> & {
+type GatewayRuntime = AccountsSnapshotRuntime & {
   parts: { host: Pick<OrcaRuntimeService['parts']['host'], 'requireStore'> }
 } & {
   parts: {
@@ -149,7 +152,7 @@ async function nextGatewayAccount(
     return undefined
   }
   noteAccountExhausted(launch.accountId, resetsAt)
-  const snapshot = rememberWorkerAccountsSnapshot(await runtime.getAccountsSnapshot())
+  const snapshot = rememberWorkerAccountsSnapshot(await runtime.parts.host.accounts.getSnapshot())
   const allowed = launch.mayUseAccounts
   const candidates = workerAccountCandidates(snapshot, launch.agent, () => false).filter(
     (candidate) => allowed === 'any' || allowed.includes(candidate.accountId)

@@ -17,8 +17,8 @@ export async function streamUntilClosed(
   let stop: (() => void) | null = null
   let finish: (() => void) | null = null
   let endOnRelease = true
-  const release = () => runtime.cleanupSubscription(key)
-  runtime.registerSubscriptionCleanup(
+  const release = () => runtime.parts.events.subscriptions.cleanup(key)
+  runtime.parts.events.subscriptions.register(
     key,
     () => {
       if (released) {

@@ -1,4 +1,5 @@
 // Pre-handoff gate: runs the checks a change's paths need, in parallel, printing failures in full.
+import '../../test-runtime/environment/remove-live-orca-env.mjs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { availableParallelism } from 'node:os'

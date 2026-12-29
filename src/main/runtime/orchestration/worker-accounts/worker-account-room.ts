@@ -1,4 +1,5 @@
 import type { AccountsSnapshot } from '../../agent-session/environment/runtime-account-services'
+import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
 import {
   WORKER_ACCOUNT_SELECTED,
   WORKER_ACCOUNT_SPREAD,
@@ -7,6 +8,11 @@ import {
 import type { FleetWorkerAccountName } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import { workerAccountCandidates } from './worker-account-candidates'
 import { pickWorkerAccount } from './worker-account-pick'
+
+/** What reads this host's saved accounts: the runtime's account controller. */
+export type AccountsSnapshotRuntime = {
+  parts: { host: { accounts: Pick<RuntimeAccountController, 'getSnapshot'> } }
+}
 
 // The last accounts read here, for what must answer without waiting on one (a mail import).
 let remembered: AccountsSnapshot | null = null

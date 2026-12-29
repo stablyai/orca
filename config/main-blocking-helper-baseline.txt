@@ -115,6 +115,7 @@
 1 src/main/bots/soul-memory/bot-memory-history.ts
 1 src/main/bots/team-share/bot-share-chats.ts
 1 src/main/bots/team-share/bot-share-phone-credentials.ts # per phone key removal writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
+1 src/main/bots/team-share/bot-share-roles.ts # writeSecureFileAsync: only its rename, when a team list is saved (every 5 minutes at most); all else is async
 1 src/main/bots/team-share/bot-share-session-start.ts
 2 src/main/bots/team-share/work-person.ts
 5 src/main/bots/tool-oauth/bot-tool-credential-source.ts # +1: endRefusedBotToolSignIn, once per sign-in the app refuses right after a refresh
@@ -368,7 +369,6 @@
 2 src/main/crash-reporting/process-exits/process-gone-diagnostics.ts
 1 src/main/crash-reporting/process-exits/process-gone-recorder.ts
 2 src/main/crash-reporting/reports/crash-feedback-diagnostic-bundle.ts
-7 src/main/runtime/orchestration/hosts/credential-gateway/credential-gateway-runtime.ts
 6 src/main/cursor/hook-service.ts
 2 src/main/daemon/admission/automatic-work-run-marker-store.ts
 2 src/main/daemon/admission/daemon-process-growth-monitor.ts
@@ -500,6 +500,7 @@
 6 src/main/filesystem/watcher-process/supervision/parcel-watcher-process-supervisor.ts
 1 src/main/filesystem/watcher-process/supervision/parcel-watcher-supervisor-disposal.ts
 1 src/main/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
+17 src/main/fleet/fleet-integration-wiring.ts
 6 src/main/gemini/hook-service.ts
 2 src/main/git/command-runner/host-routing/git-command-resolution.ts
 1 src/main/git/command-runner/host-routing/wsl-aware-spawn.ts
@@ -529,7 +530,6 @@
 4 src/main/hermes/hermes-acp-launch-spec.ts
 4 src/main/hermes/hermes-default-home.ts
 10 src/main/hermes/hermes-home-filesystem.ts # install-time profile enumeration (startup/hooks toggle/Hermes launch-settings change); writeFileAtomically takes over two writeFileSync calls (sync-fs row 8 -> 7) and runs only when a plugin file changed
-2 src/main/hermes/hermes-transcript-import.ts
 28 src/main/hermes/hook-service.ts # install-time active-profile and Arguments-profile lookup (startup/hooks toggle/Arguments-profile change)
 2 src/main/host/deferred-secret-protection-report.ts
 1 src/main/host/electron-speech-services.ts
@@ -696,7 +696,6 @@
 11 src/main/native-chat/agent-session-journal/database/journal-database.ts
 3 src/main/native-chat/agent-session-journal/database/journal-host-database.ts
 1 src/main/native-chat/agent-session-journal/durable-rows/journal-row-table.ts
-1 src/main/native-chat/agent-session-journal/history-import/adopted-transcript-source.ts
 2 src/main/native-chat/agent-session-journal/history-import/journal-legacy-import.ts
 1 src/main/native-chat/agent-session-journal/maintenance/journal-domain-import-discard.ts
 2 src/main/native-chat/agent-session-journal/maintenance/journal-domain-maintenance.ts # worker-only: the retired prune settles its pending entry on the journal SQL worker
@@ -709,12 +708,7 @@
 1 src/main/native-chat/agent-session-wire/acquisition/structured-agent-session-adopted-import.ts
 2 src/main/native-chat/agent-session-wire/operations/structured-agent-session-command-receipt.ts
 3 src/main/native-chat/chat-deletion/orca-chat-delete.ts
-1 src/main/native-chat/conversation-adoption/codex-adoption-preparation.ts
-1 src/main/native-chat/conversation-adoption/structured-agent-cli-conversations.ts
-3 src/main/native-chat/conversation-files/native-chat-media-path.ts
 2 src/main/native-chat/session-file-resolver.ts
-1 src/main/native-chat/transcript-discovery/transcript-path-admission.ts
-2 src/main/native-chat/transcript-history/codex/codex-rollout-history-source.ts
 1 src/main/network/macos-tailscale-dns-diagnostic.ts
 3 src/main/node-runtime/managed-runtime-installation.ts
 1 src/main/node-runtime/managed-runtime-release-install.ts
@@ -739,7 +733,6 @@
 1 src/main/opencode/text-tasks/opencode-text-task.ts
 1 src/main/opencode/text-tasks/wsl/opencode-wsl-text-task-entry.ts
 3 src/main/opencode/text-tasks/wsl/opencode-wsl-text-task.ts
-2 src/main/opencode/transcripts/opencode-transcript-import.ts
 7 src/main/orca-profiles/catalog/other-profile-workspace-catalog.ts
 2 src/main/orca-profiles/catalog/profile-project-presence.ts
 3 src/main/orca-profiles/cloud-auth/account-deletion-service.ts # click-time account deletion reads the profile index once
@@ -1245,7 +1238,7 @@
 2 src/main/runtime/orchestration/federation/remote-owned/remote-owned-item-mail.ts
 1 src/main/runtime/orchestration/federation/remote-owned/remote-owned-local-retry.ts
 5 src/main/runtime/orchestration/federation/remote-owned/remote-owned-reads.ts
-27 src/main/runtime/orchestration/federation/remote-owned/remote-owned-route.ts
+26 src/main/runtime/orchestration/federation/remote-owned/remote-owned-route.ts
 13 src/main/runtime/orchestration/federation/remote-owned/remote-owned-start.ts
 8 src/main/runtime/orchestration/federation/remote-owned/remote-owned-stop.ts
 7 src/main/runtime/orchestration/federation/remote-owned/remote-owned-subject.ts
@@ -1275,6 +1268,7 @@
 5 src/main/runtime/orchestration/fleet-dashboard/queued-moves/queued-move-precheck.ts
 9 src/main/runtime/orchestration/fleet-dashboard/queued-moves/queued-move-queue.ts
 17 src/main/runtime/orchestration/fleet-dashboard/queued-moves/queued-move-runner.ts
+7 src/main/runtime/orchestration/hosts/credential-gateway/credential-gateway-runtime.ts
 2 src/main/runtime/orchestration/hosts/credential-gateway/gateway-client-authorization.ts
 13 src/main/runtime/orchestration/hosts/credential-gateway/gateway-client-issuer.ts
 3 src/main/runtime/orchestration/hosts/credential-gateway/gateway-git-mapping.ts
@@ -1491,9 +1485,9 @@
 1 src/main/runtime/rpc/methods/connectors/connector-react.ts
 1 src/main/runtime/rpc/methods/connectors/connector.ts
 1 src/main/runtime/rpc/methods/google/google-files.ts
+1 src/main/runtime/rpc/methods/host-management/status.ts
 1 src/main/runtime/rpc/methods/mcp-servers/mcp-servers-sign-in.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
 2 src/main/runtime/rpc/methods/mcp-servers/mcp-servers.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
-1 src/main/runtime/rpc/methods/host-management/status.ts
 1 src/main/runtime/rpc/methods/orcad/orcad-migration.ts
 4 src/main/runtime/rpc/methods/orchestration/access/orchestration-method-access.ts
 4 src/main/runtime/rpc/methods/orchestration/access/peer-run-access.ts
@@ -1738,12 +1732,11 @@
 3 src/main/ssh/targets/ssh-target-route-resolution.ts
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
-2 src/main/startup/animation-offload/animation-offload.ts # startup-only: before ready, reads one tiny file to decide a Chromium feature, and which profile is active if that file has any
-10 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry: must read Orca's folders before the instance lock writes into them (a saved profile stops at one marker stat); +1 one-shot animation offload marker read before ready
+9 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry: must read Orca's folders before the instance lock writes into them (a saved profile stops at one marker stat)
 10 src/main/startup/desktop-core-owner-store.ts # pre-Store startup read/crash-loop guard, one-shot ready/quit clear, and explicit user toggle for desktop-core-owner.json
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
 3 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
-10 src/main/startup/gpu-recovery/gpu-lifecycle.ts
+11 src/main/startup/gpu-recovery/gpu-lifecycle.ts
 31 src/main/startup/linux-display/ensure-virtual-display.ts # one-shot pre-ready Linux Xvfb startup and teardown
 3 src/main/startup/linux-display/x-display-artifacts.ts
 3 src/main/startup/linux-display/xvfb-xauthority.ts # one-shot pre-ready Linux Xvfb Xauthority setup and teardown
@@ -1770,7 +1763,6 @@
 2 src/main/startup/profile-startup/single-instance-lock.ts
 10 src/main/startup/pty-startup/main-process-pty-startup.ts
 4 src/main/startup/quit/appimage-mount-exit.ts # moved from appimage-crashpad-handler-exit.ts (net -2 across quit/crashpad); Node exit hook requires sync /proc reads (#18200)
-17 src/main/fleet/fleet-integration-wiring.ts
 5 src/main/startup/runtime-startup/launch-serve-mode.ts # one-shot headless serve startup split out of main-process-runtime-launch.ts for lazy desktop boot (net -1)
 8 src/main/startup/runtime-startup/main-process-runtime-launch.ts
 6 src/main/startup/runtime-startup/main-process-runtime-service.ts

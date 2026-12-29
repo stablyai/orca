@@ -37,15 +37,17 @@ export function botAutomationServiceOptions(
             {
               adopt: (conversation, chat, text) => {
                 const adopted =
-                  runtime.getExternalConversationSeam()?.adoptRun(conversation, chat, text) ?? false
+                  runtime.parts.bots
+                    .getExternalConversationSeam()
+                    ?.adoptRun(conversation, chat, text) ?? false
                 if (adopted) {
                   // A run's thread is the run's, never a new thread waiting to be opened.
-                  runtime.markBotThreadSeen(chat.sessionId, OWNER_RPC_CALLER_SCOPE)
+                  runtime.parts.bots.markBotThreadSeen(chat.sessionId, OWNER_RPC_CALLER_SCOPE)
                 }
                 return adopted
               },
               ownerChat: async (conversation) => {
-                const seam = runtime.getExternalConversationSeam()
+                const seam = runtime.parts.bots.getExternalConversationSeam()
                 const chat =
                   seam &&
                   (await seam.goneChats.linkedChatOf(
@@ -55,7 +57,7 @@ export function botAutomationServiceOptions(
                 return chat ?? null
               },
               release: (conversation) =>
-                runtime.getExternalConversationSeam()?.goneChats.release(conversation)
+                runtime.parts.bots.getExternalConversationSeam()?.goneChats.release(conversation)
             },
             (bot) => runtime.parts.bots.records.workChoices(bot)
           )
@@ -99,7 +101,7 @@ export function bindBotAutomations(
   runtime: OrcaRuntimeService
 ): void {
   service.once = runtimeBotWaits(runtime)
-  runtime.inAutomationLane = (automationId, operation) =>
+  runtime.parts.bots.inAutomationLane = (automationId, operation) =>
     service.runAutomationRemoval(automationId, operation)
   bindLookAroundToAutomations(service, runtime)
   bindGoogleTriggersToAutomations(service, store, runtime)

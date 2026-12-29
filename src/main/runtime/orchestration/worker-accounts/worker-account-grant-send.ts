@@ -11,7 +11,7 @@ import { OrchestrationError } from '../orchestration-error'
 import { workerAccountCandidates } from './worker-account-candidates'
 import { pickWorkerAccount } from './worker-account-pick'
 import { recordWorkerAccountHandout } from './worker-account-handouts'
-import { rememberWorkerAccountsSnapshot } from './worker-account-room'
+import { rememberWorkerAccountsSnapshot, type AccountsSnapshotRuntime } from './worker-account-room'
 import { hostMayUseCoordinatorAccounts, hostMaySwitchGatewayAccounts } from './worker-account-trust'
 import {
   getCredentialGateway,
@@ -39,7 +39,7 @@ export type OwnLoginReason = (why: string) => void
 
 /** Give a paired worker a scoped gateway grant or leave it on its own account. */
 export async function grantWorkerAccountOnServer(args: {
-  runtime: Pick<OrcaRuntimeService, 'getAccountsSnapshot'>
+  runtime: AccountsSnapshotRuntime
   params: { account?: string; agent?: string }
   serverName: string
   grantId: string
@@ -73,7 +73,7 @@ export async function grantWorkerAccountOnServer(args: {
 
 /** The credential gateway path: the host gets a per-launch token and the credential gateway's address, never a login. */
 export async function grantGatewayLaunch(args: {
-  runtime: Pick<OrcaRuntimeService, 'getAccountsSnapshot'>
+  runtime: AccountsSnapshotRuntime
   params: { account?: string }
   agent: WorkerAccountAgent
   serverName: string
@@ -94,7 +94,7 @@ export async function grantGatewayLaunch(args: {
   const pick = pickWorkerAccount(
     choice,
     workerAccountCandidates(
-      rememberWorkerAccountsSnapshot(await args.runtime.getAccountsSnapshot()),
+      rememberWorkerAccountsSnapshot(await args.runtime.parts.host.accounts.getSnapshot()),
       args.agent,
       () => false
     )

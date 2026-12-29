@@ -129,20 +129,41 @@ describe('bot memory dated facts', () => {
     )
   })
 
-  it('reads a colon or a separate hyphen after the date as a separator', () => {
+  it('preserves leading colons when reading and editing dated facts', () => {
+    const memory =
+      '- 2026-12-29 :root defines the theme variables\n- 2026-12-29 :wq saves and exits\n'
+    const [selector, command] = parseBotMemoryFacts(memory)
+    const edited = editBotMemoryFact(memory, command, `${command.text} Vim`)
+    expect(edited).toBe(
+      '- 2026-12-29 :root defines the theme variables\n- 2026-12-29 :wq saves and exits Vim\n'
+    )
+    expect(selector.text).toBe(':root defines the theme variables')
+    expect(parseBotMemoryFacts(edited)[1].text).toBe(':wq saves and exits Vim')
+  })
+
+  it('reads attached or standalone colons and hyphens as date separators', () => {
+    expect(botMemoryFactHasWords(':')).toBe(false)
     const memory = [
       '- 2026-12-23：Sample fact about the project.',
       '- 2026-12-24：  Spaced sample fact.',
       '- 2026-12-25: ASCII colon fact.',
       '- 2026-12-26 - Spaced hyphen.',
-      '- 2026-12-27-Attached hyphen.'
+      '- 2026-12-27-Attached hyphen.',
+      '- 2026-12-28:Fact',
+      '- 2026-12-29 : Spaced colon.',
+      '- 2026-12-30 ： Spaced fullwidth colon.',
+      '- 2026-12-31 ：保留'
     ].join('\n')
     expect(parseBotMemoryFacts(memory)).toEqual([
       { line: 0, date: '2026-12-23', text: 'Sample fact about the project.', source: null },
       { line: 1, date: '2026-12-24', text: 'Spaced sample fact.', source: null },
       { line: 2, date: '2026-12-25', text: 'ASCII colon fact.', source: null },
       { line: 3, date: '2026-12-26', text: 'Spaced hyphen.', source: null },
-      { line: 4, date: '2026-12-27', text: 'Attached hyphen.', source: null }
+      { line: 4, date: '2026-12-27', text: 'Attached hyphen.', source: null },
+      { line: 5, date: '2026-12-28', text: 'Fact', source: null },
+      { line: 6, date: '2026-12-29', text: 'Spaced colon.', source: null },
+      { line: 7, date: '2026-12-30', text: 'Spaced fullwidth colon.', source: null },
+      { line: 8, date: '2026-12-31', text: '：保留', source: null }
     ])
   })
 })

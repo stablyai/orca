@@ -101,7 +101,7 @@ async function planAccountsInput(
   if (agents.size === 0) {
     return new Map()
   }
-  const snapshot = await runtime.getAccountsSnapshot()
+  const snapshot = await runtime.parts.host.accounts.getSnapshot()
   return new Map(
     [...agents].map((agent) => [agent, workerAccountCandidates(snapshot, agent, () => false)])
   )

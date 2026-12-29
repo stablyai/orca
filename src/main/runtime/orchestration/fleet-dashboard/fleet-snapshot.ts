@@ -87,8 +87,8 @@ async function readHosts(runtime: OrcaRuntimeService): Promise<FleetHost[]> {
   const nextStart = startNeeds({}, (kind) => observedRamMib(db, kind)).needs
   // Workers on other hosts run on this computer's accounts only through its credential gateway.
   const accounts = getCredentialGateway()
-    ? await runtime
-        .getAccountsSnapshot()
+    ? await runtime.parts.host.accounts
+        .getSnapshot()
         .then(rememberWorkerAccountsSnapshot)
         .catch(() => null)
     : null
