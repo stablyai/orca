@@ -115,20 +115,6 @@ function keptRowStateStartedAt(
   return keeps ? current.stateStartedAt : undefined
 }
 
-/** A question the turn stops for reads as a terminal's does: its tool, then its text. */
-function toolFieldsFor(
-  summary: AgentSessionStatusSummary
-): Pick<AgentSessionStatusSummary, 'toolName' | 'toolInput'> {
-  const question = summary.attentionAsksOnlyQuestions && summary.awaitsBlockingQuestion?.text
-  if (question) {
-    return { toolName: 'AskUserQuestion', toolInput: question }
-  }
-  return {
-    ...(summary.toolName ? { toolName: summary.toolName } : {}),
-    ...(summary.toolInput ? { toolInput: summary.toolInput } : {})
-  }
-}
-
 /** Shared summary-to-status mapping used by both the live status bridge and popped-out bot feed readers. */
 export function projectStructuredSessionSummaryFields(
   summary: AgentSessionStatusSummary,
@@ -181,7 +167,8 @@ export function projectStructuredSessionSummaryFields(
     agentType: effectiveAgent,
     // Project host journal model, live tool and settled reply fields as hook rows do.
     ...(summary.model ? { model: summary.model } : {}),
-    ...toolFieldsFor(summary),
+    ...(summary.toolName ? { toolName: summary.toolName } : {}),
+    ...(summary.toolInput ? { toolInput: summary.toolInput } : {}),
     ...(summary.lastAssistantMessage ? { lastAssistantMessage: summary.lastAssistantMessage } : {}),
     ...(subagents ? { subagents } : {}),
     ...(children ? { children } : {}),
@@ -229,8 +216,8 @@ export function projectStatus(
     current.agentType === desired.agentType &&
     // A row keeps the last model it was told about, so only a reported one can differ.
     (summary.model === undefined || current.model === summary.model) &&
-    current.toolName === desired.toolName &&
-    current.toolInput === desired.toolInput &&
+    current.toolName === summary.toolName &&
+    current.toolInput === summary.toolInput &&
     current.lastAssistantMessage === summary.lastAssistantMessage &&
     agentSubagentsEqual(current.subagents, subagents) &&
     agentChildWorkViewsEqual(current.children, children) &&
