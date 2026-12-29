@@ -271,6 +271,8 @@ export const BotItemsOwnerReassign = lazyZodSchema(() =>
 export const BotItemsOwnerOpened = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot'),
+    /** A detail view acknowledges just this item's comments through seenEventId. */
+    commentItem: OptionalString,
     /** Optional upper bound (the newest event the view showed), so unseen later events stay unread. */
     seenEventId: OptionalString
   })

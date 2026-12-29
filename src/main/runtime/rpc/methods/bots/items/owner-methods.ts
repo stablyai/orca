@@ -236,6 +236,15 @@ const OPENED = defineMethod({
     if (params.seenEventId !== undefined && requested === null) {
       throw new BotItemError('invalid_argument', 'seenEventId takes an event id such as e41.')
     }
+    if (params.commentItem !== undefined) {
+      if (requested === null || !params.commentItem) {
+        throw new BotItemError('invalid_argument', 'An item read requires an item and seenEventId.')
+      }
+      const item = await resolveItem(runtime.parts.bots.botItems.store(), params.commentItem)
+      assertItemsOfBot(params.botId, [item])
+      const through = Math.min(requested, item.lastEventId)
+      return { seenEventId: await markItemsSeen(context, params.botId, through, item.uid) }
+    }
     const latest = await runtime.parts.bots.botItems.store().latestEventId(params.botId)
     const target = requested !== null ? Math.min(requested, latest) : latest
     return { seenEventId: await markItemsSeen(context, params.botId, target) }

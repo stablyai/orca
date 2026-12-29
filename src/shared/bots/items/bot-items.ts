@@ -315,6 +315,8 @@ export type BotItem = BotItemDescriptionFields & {
   lastEventId: string
   /** The newest event anyone but the owner made: what the Items tab's unseen mark compares. */
   othersLastEventId: string
+  /** e0 for no bot comment. Older hosts omit this. */
+  lastBotCommentEventId?: string
   /** Hidden from its group until then, keeping its status; past, it is back. Null: not snoozed. */
   snoozedUntil: number | null
   lastActivityAt: number

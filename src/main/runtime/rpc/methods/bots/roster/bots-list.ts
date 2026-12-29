@@ -55,6 +55,10 @@ export const BOT_LIST_METHOD = defineMethod({
         ...bot,
         workChoiceDefaults,
         itemsSeen: itemsSeenForViewer(viewer, bot),
+        itemCommentReads: (viewer ? bot.itemCommentReadsBy?.[viewer] : bot.itemCommentReads) ?? {
+          baseline: itemsSeenForViewer(viewer, bot) ?? 0,
+          seen: {}
+        },
         itemActivityMarks: bot.itemActivityMarks ?? {}
       })),
       // The host's Bot options, so a phone lists its bots as this sidebar does.

@@ -19,7 +19,8 @@ import { BotStoredOutfitSchema } from '../avatars/bot-avatar-outfit'
 import {
   BotSharePeopleFields,
   BotSharesSchema,
-  botItemActivityMarksSchema
+  botItemActivityMarksSchema,
+  botItemCommentReadsSchema
 } from '../sharing/bot-team-shares'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../../connector-bot-discord-contract'
@@ -289,6 +290,8 @@ export const BotSchema = lazyZodSchema(() =>
     workChoiceDefaults: BotWorkChoicesSchema.optional().catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
     itemsSeen: z.number().int().nonnegative().optional().catch(undefined),
+    /** The old tab cursor frozen on upgrade, then only comments opened per item. */
+    itemCommentReads: botItemCommentReadsSchema().optional().catch(undefined),
     /** Activity's clear of the bot's items through this event: a Needs you item with no newer event, the owner's
      *  included, stays cleared. Absent is none. Older hosts drop it. */
     itemsCleared: z.number().int().nonnegative().optional().catch(undefined),

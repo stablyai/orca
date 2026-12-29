@@ -329,6 +329,7 @@ export function useBotGroupItems(
       shownReads.map((read) => ({
         items: read.list.shown,
         staleDays: read.list.staleDays,
+        reads: read.bot.itemCommentReads,
         seenEventId: read.seenEventId ?? ''
       })),
       now

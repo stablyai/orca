@@ -94,28 +94,34 @@ export function itemsSeenForViewer(viewer: string, bot: Bot | undefined): number
 export async function markItemsSeen(
   context: RpcContext,
   botId: string,
-  latest: number
+  latest: number,
+  commentItem?: string
 ): Promise<string> {
   const bots = context.runtime.parts.bots.records
-  const saved = itemsSeenOf(
-    context,
-    bots.list().find((bot) => bot.id === botId)
-  )
-  if (latest <= saved) {
+  const viewer = itemsViewerOf(context)
+  const current = bots.list().find((bot) => bot.id === botId)
+  const saved = itemsSeenForViewer(viewer, current) ?? 0
+  const readsOf = (bot: Bot | undefined) =>
+    viewer ? bot?.itemCommentReadsBy?.[viewer] : bot?.itemCommentReads
+  const known = readsOf(current)
+  if (latest <= (commentItem ? (known?.seen[commentItem] ?? known?.baseline ?? saved) : saved)) {
     return botItemEventId(saved)
   }
-  const viewer = itemsViewerOf(context)
-  // One cursor per person in the bot's settings, so their desktop and paired phone agree.
-  const updated = await bots.update(botId, (bot) =>
-    viewer !== BOT_ITEM_OWNER_VIEWER
+  const updated = await bots.update(botId, (bot) => {
+    const cursor = itemsSeenForViewer(viewer, bot) ?? 0
+    const reads = readsOf(bot) ?? { baseline: cursor, seen: {} }
+    const next =
+      commentItem && latest > (reads.seen[commentItem] ?? reads.baseline)
+        ? { ...reads, seen: { ...reads.seen, [commentItem]: latest } }
+        : reads
+    const seen = commentItem ? cursor : Math.max(cursor, latest)
+    return viewer
       ? {
-          itemsSeenBy: {
-            ...bot.itemsSeenBy,
-            [viewer]: Math.max(bot.itemsSeenBy?.[viewer] ?? 0, latest)
-          }
+          itemsSeenBy: { ...bot.itemsSeenBy, [viewer]: seen },
+          itemCommentReadsBy: { ...bot.itemCommentReadsBy, [viewer]: next }
         }
-      : { itemsSeen: Math.max(bot.itemsSeen ?? 0, latest) }
-  )
+      : { itemsSeen: seen, itemCommentReads: next }
+  })
   return botItemEventId(itemsSeenOf(context, updated))
 }
 

@@ -93,6 +93,7 @@ export async function botItemViewsFromRows(
       ),
       version: item.version,
       lastEventId: botItemEventId(item.lastEventId),
+      lastBotCommentEventId: botItemEventId(rows.lastBotComment[item.uid] ?? 0),
       othersLastEventId: botItemEventId(rows.othersLast[item.uid] ?? 0),
       snoozedUntil: item.snoozedUntil,
       lastActivityAt: item.lastActivityAt,

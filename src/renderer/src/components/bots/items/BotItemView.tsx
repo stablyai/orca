@@ -4,6 +4,8 @@
 // The comment box always stays at the bottom: a reply to the agent's question is a comment, typed there
 // or picked from the question's quick replies.
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
+import { callBotRpc } from '@/lib/bot-hosts'
+import { isBotCommentUnread } from '#shared/bots/bot-item-groups'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -92,6 +94,24 @@ export function BotItemView(
   const view = useBotItemColdRestoreOutcome(bot.hostId, uid, raw, p.onGone, p.onColdRestoreOutcome)
   const { deleted, item } = view
   useFollowReassignedItem(bot, item?.owner.botId, uid)
+  const { id, hostId, itemsSeen, itemCommentReads } = bot
+  const comment =
+    view.eventsRead &&
+    view.refreshed &&
+    item?.uid === uid &&
+    item.owner.botId === id &&
+    isBotCommentUnread(item, String(itemsSeen ?? 0), itemCommentReads)
+      ? item.lastBotCommentEventId
+      : undefined
+  useEffect(() => {
+    if (comment) {
+      void callBotRpc({ hostId }, 'bots.items.owner.opened', {
+        botId: id,
+        commentItem: uid,
+        seenEventId: comment
+      }).catch((error: unknown) => console.warn('[bots] marking a comment read failed', error))
+    }
+  }, [hostId, id, uid, comment])
   // Once per mount (the view is keyed by item), and once under a replayed effect too.
   const told = useRef(false)
   useEffect(() => {

@@ -37,6 +37,7 @@ export type BotItemViewRows = {
   partiallyAnsweredQuestions?: Record<string, boolean>
   /** Waiting items' status events, whose note says what each waits on. */
   waits: Record<string, BotItemEventRecord>
+  lastBotComment: Record<string, number>
   othersLast: Record<string, number>
   waitingAsks: Record<string, string>
 }
@@ -53,9 +54,19 @@ export function readBotItemViewRows(
   const columns = itemColumns(currentSchema)
   const ids = JSON.stringify(uids)
   const rows = db
-    .prepare(`SELECT ${columns.item} FROM items WHERE uid IN (SELECT value FROM json_each(?))`)
+    .prepare(`SELECT ${columns.item},
+      (SELECT id FROM item_events WHERE item_uid = items.uid AND kind = 'commented'
+         AND json_extract(actor, '$.kind') = 'bot' ORDER BY id DESC LIMIT 1) AS last_bot_comment
+      FROM items WHERE uid IN (SELECT value FROM json_each(?))`)
     .all(ids)
   const items = rows.map(itemRecordOf)
+  const lastBotComment: Record<string, number> = {}
+  for (const row of rows) {
+    const id = optionalInteger(row, 'last_bot_comment')
+    if (id !== null) {
+      lastBotComment[text(row, 'uid')] = id
+    }
+  }
   const othersLast: Record<string, number> = {}
   const teammates =
     viewer === BOT_ITEM_OWNER_VIEWER
@@ -149,6 +160,7 @@ export function readBotItemViewRows(
     questions,
     partiallyAnsweredQuestions,
     waits,
+    lastBotComment,
     othersLast,
     waitingAsks
   }
