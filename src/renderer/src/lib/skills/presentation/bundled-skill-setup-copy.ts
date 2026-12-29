@@ -6,7 +6,11 @@ import {
   bundledSkillLocation,
   type BundledSkillLocation
 } from '../../../../../shared/skills/bundled/bundled-skill-locations'
-import { bundledSkillInstallAgents } from '../../../../../shared/skills/bundled/bundled-skill-summary'
+import {
+  bundledSkillInstallAgents,
+  bundledSkillOpLeftovers,
+  summarizeBundledSkillPlan
+} from '../../../../../shared/skills/bundled/bundled-skill-summary'
 import { agentNames, replaceBackupText } from './skill-plan-op-copy'
 import {
   skillBackupLocation,
@@ -57,7 +61,12 @@ export function bundledSkillSetupChanges(
         .map((op) => bundledSkillLocation(op, plan.homeDirectory))
     ),
     updates: entries.some((entry) =>
-      entry.ops.some((op) => ['update', 'replace', 'restore'].includes(op.kind))
+      entry.ops.some(
+        (op) =>
+          ['update', 'replace', 'restore'].includes(op.kind) ||
+          // Only for a plan's button: moving a leftover updates nothing, so a result can't say so.
+          (!result && bundledSkillOpLeftovers(op).length > 0)
+      )
     )
   }
 }
@@ -126,8 +135,14 @@ export function bundledSkillSetupResultHeadline(
     : (installed ?? t('auto.components.skills.skillPlanOpCopy.installed', 'Installed'))
 }
 
-/** What Replace asks first: each copy it moves and where to; null when the plan moves none. */
-export function bundledSkillReplaceConfirmation(
+/** A leftover copy and where the next run moves it; paths only, so it needs no translation. */
+export function leftoverMoveText(path: string, backup: SkillBackupLocation): string {
+  const { folder, host } = backup
+  return `${path} → ${host.kind === 'remote' ? `${host.name}: ${folder}` : folder}`
+}
+
+/** Asked before a run moves copies: each one and where to; null when the plan moves none. */
+export function bundledSkillMoveConfirmation(
   plan: BundledSkillPlan,
   host: SkillBackupHost,
   t: Translate = translate
@@ -141,6 +156,23 @@ export function bundledSkillReplaceConfirmation(
         return `${location.displayPath}\n${replaceBackupText(location.observedKind, backup, t)}`
       })
   )
+  const leftovers = summarizeBundledSkillPlan(plan).skills.flatMap((skill) => skill.leftovers)
+  if (leftovers.length > 0) {
+    return {
+      title: t('auto.components.skills.SkillFreshnessUpdateDialog.title', 'Update skills'),
+      description: [
+        t(
+          'auto.components.skills.SkillFreshnessUpdateDialog.repair',
+          'An earlier update was interrupted. Update to repair it.'
+        ),
+        ...moves,
+        ...leftovers.map((path) => leftoverMoveText(path, backup))
+      ].join('\n\n'),
+      descriptionClassName: 'wrap-anywhere',
+      confirmLabel: t('auto.components.settings.AgentSkillSetupPanel.updateLabel', 'Update'),
+      ignoresOpeningGesture: true
+    }
+  }
   if (moves.length === 0) {
     return null
   }

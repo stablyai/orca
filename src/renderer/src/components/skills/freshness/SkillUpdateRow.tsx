@@ -19,6 +19,7 @@ import {
   skillBackupPaths,
   type SkillBackupLocation
 } from '@/lib/skills/presentation/skill-backup-location'
+import { leftoverMoveText } from '@/lib/skills/presentation/bundled-skill-setup-copy'
 import { SkillBackupPathLine } from './SkillBackupPathLine'
 import { SkillRefusalNotice } from './SkillRefusalNotice'
 
@@ -119,13 +120,14 @@ export function SkillUpdateRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const replacement = skill.locations.find((location) => location.state === 'replace')
+  const backupPaths = phase === 'result' && outcome ? skillBackupPaths(outcome.ops) : []
   const headline =
     phase === 'pending'
       ? t('auto.components.skills.SkillFreshnessUpdateDialog.updating', 'Updating…')
       : phase === 'result' && outcome
-        ? // Why: a skill the run only reports on shows its left-alone lines, not "No change".
+        ? // Why: "No change" is wrong beside left-alone lines or a moved leftover's path.
           bundledSkillOutcomeText(outcome) === 'No change' &&
-          outcome.ops.some((op) => op.kind === 'leave')
+          (backupPaths.length > 0 || outcome.ops.some((op) => op.kind === 'leave'))
           ? null
           : skillOutcomeText(outcome, t)
         : replacement
@@ -135,7 +137,6 @@ export function SkillUpdateRow({
     (location) => location.state === 'leave' || (phase !== 'result' && location.state === 'replace')
   )
   const seenReasons = new Set<string>()
-  const backupPaths = phase === 'result' && outcome ? skillBackupPaths(outcome.ops) : []
   return (
     <div
       data-skill-row={skill.name}
@@ -168,6 +169,13 @@ export function SkillUpdateRow({
             />
           )
         })}
+        {phase === 'result'
+          ? null
+          : skill.leftovers.map((path) => (
+              <span key={path} className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                {leftoverMoveText(path, backup)}
+              </span>
+            ))}
         {backupPaths.map((path) => (
           <SkillBackupPathLine key={path} path={path} host={backup.host} />
         ))}

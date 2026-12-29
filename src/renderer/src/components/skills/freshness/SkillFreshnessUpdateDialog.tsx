@@ -274,13 +274,17 @@ export function SkillFreshnessUpdateDialog(): React.JSX.Element {
     if (!livePlan || !target) {
       return
     }
+    const { skills } = summarizeBundledSkillPlan(livePlan)
+    // Result rows hide planned moves, so a leftover found since then is reviewed first.
+    if (showResult && targetKey && skills.some((skill) => skill.leftovers.length > 0)) {
+      acknowledgeSkillUpdateRun(targetKey)
+      return
+    }
     void startSkillUpdateRun({
       target,
       // Why: only skills with work describe the in-flight run.
-      names: summarizeBundledSkillPlan(livePlan)
-        .skills.filter((skill) => skill.state !== 'current')
-        .map((skill) => skill.name),
-      planDigest: livePlan.planDigest,
+      names: skills.filter((skill) => skill.state !== 'current').map((skill) => skill.name),
+      plan: livePlan,
       force
     })
   }

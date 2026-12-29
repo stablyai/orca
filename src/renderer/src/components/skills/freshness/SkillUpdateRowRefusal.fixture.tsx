@@ -24,6 +24,7 @@ function row(
     name,
     state: 'update',
     locations: [],
+    leftovers: [],
     upToDate: false
   }
   const outcome: BundledSkillOutcome = { name, status: 'ran', ops }

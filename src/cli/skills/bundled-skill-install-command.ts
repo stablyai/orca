@@ -216,7 +216,7 @@ export function createSkillMutationHandler(verb: SkillMutationVerb): CommandHand
               2
             )
           : [
-              ...describePlan(plan),
+              ...describePlan(plan, backupFolder),
               ...notInstalledLines,
               ...forceHint,
               '',
