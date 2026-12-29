@@ -1,3 +1,4 @@
+import { isThreadWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import React from 'react'
 import CacheTimer from '../activity/CacheTimer'
 import { TruncatedSidebarLabel } from '../../../ui/truncated-sidebar-label'
@@ -110,13 +111,7 @@ function CardTitle({
 }
 
 /** A tab's icon and name, in the title's place and type. */
-function CardTabTitle({
-  card,
-  dimWhenRead
-}: {
-  card: Card
-  dimWhenRead: boolean
-}): React.JSX.Element | null {
+function CardTabTitle({ card }: { card: Card }): React.JSX.Element | null {
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
   const unread = card.showUnreadEmphasis || rolledUpUnread
   return card.tab ? (
@@ -129,14 +124,12 @@ function CardTabTitle({
             // Focus belongs to the tab this opens; kept here, it would hold the close button open.
             onMouseDown={(event) => event.preventDefault()}
             className={cn(
-              'flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left text-[13px] leading-5 outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
+              'flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-sm text-left text-[13px] leading-5 outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
               unread ? 'font-semibold' : 'font-normal',
-              dimWhenRead && !unread && !card.isActiveSurface
-                ? 'text-foreground/80'
-                : 'text-foreground'
+              unread || card.isActiveSurface ? 'text-foreground' : 'text-foreground/80'
             )}
           >
-            <span aria-hidden className="inline-flex size-3.5 shrink-0 text-muted-foreground">
+            <span aria-hidden className="ml-px inline-flex size-3 shrink-0 text-muted-foreground">
               {icon}
             </span>
             <span className="min-w-0 truncate">{title}</span>
@@ -295,9 +288,7 @@ function CardTitlePrSlot({
 }
 
 export const CARD_IDENTITY_PARTS = {
-  TabTitle: part(['dimWhenRead'], (props, _children, card) => (
-    <CardTabTitle card={card} dimWhenRead={props.dimWhenRead === true} />
-  )),
+  TabTitle: part([], (_props, _children, card) => <CardTabTitle card={card} />),
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
     <>
       <CardTitle props={props} card={card} />
@@ -403,6 +394,7 @@ export const CARD_IDENTITY_PARTS = {
   )),
   DeleteQuickAction: part([], (_props, _children, card) => (
     <WorktreeCardDeleteQuickAction
+      thread={isThreadWorktree(card.worktree)}
       onPointerDown={card.stopQuickActionPointerPropagation}
       onClick={card.handleWorkspaceQuickAction}
       closesTab={card.tab !== undefined}

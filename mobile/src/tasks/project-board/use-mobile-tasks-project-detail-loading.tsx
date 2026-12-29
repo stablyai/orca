@@ -94,6 +94,7 @@ export function useMobileTasksProjectDetailLoading(
         setProjectRowDetail({
           provider: 'github',
           body: result.details.body ?? '',
+          imageUrls: result.details.bodyImageUrls,
           comments: result.details.comments ?? [],
           labels: result.details.item?.labels ?? projectRowItem.content.labels.map((l) => l.name),
           assignees: result.details.assignees ?? [],

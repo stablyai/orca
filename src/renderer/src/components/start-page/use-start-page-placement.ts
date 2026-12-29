@@ -1,4 +1,7 @@
-import type { ComposerHostPairing } from '@/lib/workspace/creation/composer-host-pairing'
+import {
+  type ComposerHostPairing,
+  readComposerHostPairing
+} from '@/lib/workspace/creation/composer-host-pairing'
 import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
@@ -312,13 +315,15 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
     choose: (next: Worktree | null) => setPlaces({ ...places, [projectKey]: next?.id ?? null }),
     startsThread: projectless || workspace !== null,
     start,
-    openQuickTab: (tab: StartPageQuickTab) => {
+    openQuickTab: (tab: StartPageQuickTab, target: ExecutionHostId) => {
       if (starting) {
         return
       }
       // A projectless tab consumes nothing from the form. Park it once navigation succeeds.
       void whileStarting(setStarting, () =>
-        openThread(null, null, isCancelled, isInFront, onClose, {
+        openThread(null, target, isCancelled, isInFront, onClose, {
+          projectlessPairing:
+            target === projectlessHostId ? projectlessPairing : readComposerHostPairing(target),
           agent: null,
           quickTab: tab,
           launch: { launchSource: 'new_workspace_composer' }
