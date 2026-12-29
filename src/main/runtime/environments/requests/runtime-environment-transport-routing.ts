@@ -7,8 +7,10 @@ import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-r
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { runtimeEnvironmentCallFailure } from './runtime-environment-call-failure'
 import { prepareFencedRuntimeRequest } from './runtime-environment-request-preparation'
 import {
+  holdStatusReadToIdleStop,
   requireWslHostWithoutStart,
   wakeIdleStoppedWslHost,
   type ManagedRuntimeCallPreparation
@@ -138,6 +140,17 @@ async function callPairedRuntimeEnvironmentInner(
     const environment = await resolveEnvironment(userDataPath, selector)
     if (options?.wake) {
       await wakeIdleStoppedWslHost(environment.id)
+    } else {
+      try {
+        await holdStatusReadToIdleStop(environment.id, options?.background === true)
+      } catch (error) {
+        // Its callers read a failed status from the response.
+        const refusal = runtimeEnvironmentCallFailure(environment, method, error)
+        if (refusal) {
+          return refusal
+        }
+        throw error
+      }
     }
     const failure = runtimeEnvironmentRevisionFailure(
       environment,

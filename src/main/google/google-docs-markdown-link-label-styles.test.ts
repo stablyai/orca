@@ -33,3 +33,18 @@ it('writes an image as a link on its alt text, and a linked image as its outer l
   })
   expect((await markdownToDocText('Wow\\![Docs](https://example.com)')).text).toBe('Wow!Docs')
 })
+
+it('preserves quoted file patterns and style offsets in a linked image label', async () => {
+  expect(
+    await markdownToDocText(
+      '🛠 [![*Run rg --glob "**/__tests__/*.ts" --glob "**/src/*.tsx"*](ci.svg)](https://example.com/run) **next**'
+    )
+  ).toMatchObject({
+    text: '🛠 Run rg --glob "**/__tests__/*.ts" --glob "**/src/*.tsx" next',
+    spans: [
+      { start: 3, end: 58, italic: true },
+      { start: 3, end: 58, link: 'https://example.com/run' },
+      { start: 59, end: 63, bold: true }
+    ]
+  })
+})

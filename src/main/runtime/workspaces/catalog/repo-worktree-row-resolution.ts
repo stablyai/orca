@@ -214,7 +214,7 @@ export function projectRepoWorktreeRows(
   const expectedHostId = getRepoExecutionHostId(repo)
   const repoKey = worktreeRowMemoRepoKey(repo)
   const rows = (scan?.worktrees ?? []).map((gitWorktree): RepoWorktreeRow => {
-    const worktreeId = `${repo.id}::${gitWorktree.path}`
+    const worktreeId = composeWorktreeId(repo.id, gitWorktree.path)
     let meta: WorktreeMeta | undefined
     if (ownedMeta?.has(worktreeId)) {
       meta = ownedMeta.get(worktreeId)
