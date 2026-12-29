@@ -13,6 +13,8 @@ import type {
   WindowLayoutCommand
 } from '../terminal/layout/runtime-layout-apply'
 import type { PtyHost } from '../terminal/lifecycle/pty-host-contract'
+import type { PtyRegistry } from '../terminal/lifecycle/pty-registry-contract'
+import type { ChatTabsPart } from '../session-tabs/chat/chat-tabs-part'
 import type { TerminalQueries } from '../terminal/query/terminal-queries-contract'
 import type { TerminalRecords } from '../terminal/records/terminal-records-contract'
 import type { TerminalStops } from '../terminal/stop/terminal-stops-contract'
@@ -86,4 +88,6 @@ export type WorkspaceLayoutsDeps = {
     'isPaneReplacing' | 'movePaneLaunchFacts' | 'pendingPaneMove' | 'restartCodexPane'
   >
   stops: Late<TerminalStops, 'stopLayoutCommandTerminals'>
+  registry: Late<PtyRegistry, 'recordPtyWorktree'>
+  chats: Late<ChatTabsPart, 'workspaceChatRecords'>
 }

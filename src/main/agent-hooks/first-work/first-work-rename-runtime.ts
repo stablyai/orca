@@ -19,7 +19,11 @@ import type { RuntimeEvents } from '../../runtime/events/runtime-events-contract
 import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import type { SessionTabEdits } from '../../runtime/session-tabs/session-tab-edits-contract'
 import { resolveWorktreeMetaOwner } from '../../persistence/host-qualified-worktree-meta'
-import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
+import { workspaceMetadataSetRow } from '#shared/worktree/metadata/workspace-metadata-set'
+import {
+  composeWorktreeHostIdentity,
+  hostWorktreeTarget
+} from '../../../shared/worktree/host-qualified-identity'
 
 const ENABLE_FIRST_WORK_FOLDER_RENAME = false
 
@@ -41,13 +45,17 @@ export function firstWorkRenameDeps(
       >
     > &
     OptionalStorePartsPick<{
+      scheduling: 'advanceWorkspaceMetadataCursor'
       metadata: 'migrateWorktreeIdentity'
       sessions: 'getWorktreeIdForTab'
     }>,
   runtime: {
     parts: {
       host: { accounts: Pick<RuntimeAccountController, 'getCommitMessageAgentEnvironment'> }
-      events: Pick<RuntimeEvents, 'notifyFolderWorkspaceChanged' | 'notifyBranchRenamed'>
+      events: Pick<
+        RuntimeEvents,
+        'notifyFolderWorkspaceChanged' | 'notifyBranchRenamed' | 'publishWorkspaceMetadataSet'
+      >
       tabEdits: Pick<SessionTabEdits, 'notifyWorktreeFolderRenamed'>
     }
   }
@@ -139,13 +147,34 @@ export function firstWorkRenameDeps(
       if (saved?.pendingFirstAgentMessageRename === false) {
         return
       }
-      store.setWorktreeMeta(target, {
+      const meta = store.setWorktreeMeta(target, {
         displayName,
         // Pin the generated title across branch renames and catalog refreshes.
         displayNameIsPinned: true,
         pendingFirstAgentMessageRename: false,
         firstAgentMessageRenameError: null
       })
+      // Publish the title immediately, independently of the repo scan for the new branch.
+      if (
+        meta?.instanceId &&
+        meta.displayName === displayName &&
+        store.parts?.scheduling?.advanceWorkspaceMetadataCursor
+      ) {
+        runtime.parts.events.publishWorkspaceMetadataSet({
+          kind: 'set',
+          domain: 'workspaceMetadata',
+          ...store.parts.scheduling.advanceWorkspaceMetadataCursor(),
+          hostId: target.hostId,
+          id: composeWorktreeHostIdentity(target.hostId, target.id),
+          repoId: getRepoIdFromWorktreeId(target.id),
+          worktreeId: target.id,
+          row: {
+            ...workspaceMetadataSetRow(meta),
+            linkedItems: meta.linkedItems ?? [],
+            automaticName: { instanceId: meta.instanceId, displayName }
+          }
+        })
+      }
     },
     getTaskFolder: (worktreeId) => {
       const meta = localMeta(worktreeId)

@@ -37031,6 +37031,14 @@
     "stopUnconfirmed": "에이전트가 중지되었는지 확인할 수 없습니다. 스레드 삭제를 다시 시도하세요.",
     "closeError": "스레드를 닫을 수 없습니다.",
     "deleteError": "스레드를 삭제할 수 없습니다.",
+    "deleteMenu": "스레드 삭제",
+    "deleteCountMenu": "스레드 {{count}}개 삭제",
+    "deleteCount": "스레드 {{count}}개 삭제",
+    "deleteCountTitle": "스레드 {{count}}개를 삭제할까요?",
+    "deleteWorkspace": "모든 탭을 닫고 실행 중인 작업을 중지하며 보내지 않은 메시지를 삭제합니다. 저장된 세션은 유지됩니다.",
+    "filesKept": "여기에서 만든 파일은 유지됩니다.",
+    "showFiles": "파일 보기",
+    "filesStayOnHost": "{{hosts}}의 파일은 유지됩니다.",
     "doneError": "스레드 상태를 저장할 수 없습니다.",
     "closed": "닫힘",
     "open": "열림",
@@ -37284,10 +37292,12 @@
     "taskPlaceholderFiles": "작업 설명, 파일은 @",
     "baseBranchLookupFailedHelp": "다시 시도하거나 옵션에서 시작할 다른 브랜치를 선택하세요.",
     "missingBaseBranchHelp": "초기 커밋을 생성하거나(예: main) 옵션에서 시작할 다른 브랜치를 선택한 뒤 다시 시도하세요.",
+    "moreProjects": "+{{count}}개 더",
     "projectOrFolder": "프로젝트 또는 폴더",
     "clearProject": "프로젝트 없이 작업",
     "startFrom": "시작 기준",
     "whereSearch": "워크스페이스 검색",
+    "recentPlaces": "최근",
     "namedPlace": "{{place}} “{{name}}”",
     "findSource": "이슈, PR 및 브랜치 검색",
     "findGroupSource": "이슈 및 PR 검색",
@@ -37330,5 +37340,13 @@
     "noTypedSources": "아직 이슈나 PR 없음",
     "alwaysStartNew": "항상 새 워크스페이스에서 시작할까요?",
     "alwaysStartLast": "항상 마지막 워크스페이스에서 시작할까요?"
+  },
+  "tabMove": {
+    "busy": "이 탭은 아직 시작 중입니다. 잠시 후 다시 시도하세요.",
+    "stays": "이 탭은 해당 워크스페이스에 속해 있어 옮길 수 없습니다.",
+    "unsaved": "다른 창으로 옮기기 전에 이 파일을 저장하세요.",
+    "alreadyOpen": "이 파일은 해당 워크스페이스에 이미 열려 있습니다.",
+    "failed": "탭을 해당 워크스페이스로 옮기지 못했습니다.",
+    "otherHost": "탭은 같은 호스트의 워크스페이스 간에만 옮길 수 있습니다."
   }
 }
