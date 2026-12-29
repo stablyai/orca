@@ -166,7 +166,7 @@ function reconcileBlock(
         originalSource: previous.source,
         baseCanonical: canonical,
         edited: block.source,
-        roundTrip: roundTrip ?? (() => block.source),
+        roundTrip,
         timeLeft
       })
 }
@@ -277,7 +277,7 @@ export function reconcileRichMarkdownBlockSource(
       }
       candidate = prove()
     }
-    if (candidate === null && 'proves' in proof) {
+    if (candidate === null) {
       for (const [index, source] of canonicalSources) {
         blocks[index] = { ...blocks[index], source }
       }

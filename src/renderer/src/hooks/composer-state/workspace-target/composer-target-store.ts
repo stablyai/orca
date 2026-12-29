@@ -1,4 +1,9 @@
-import { useMemo } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
+import {
+  relayedWslHostsSnapshot,
+  subscribeRelayedWslHosts
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { recomputeOn } from '@/lib/recompute-on'
 import { useRuntimeStatusesView } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
@@ -35,6 +40,8 @@ export type ComposerSubmitOutcome = 'creating' | 'created' | 'elsewhere' | 'send
 export type ComposerStateInput = {
   preferRecentProject?: boolean
   initialRepoId?: string
+  /** A saved workspace draft chose a host before it chose a project. */
+  awaitingProjectChoice?: boolean
   initialEphemeralVmRecipeId?: string
   initialProjectGroupId?: string
   initialName?: string
@@ -133,13 +140,22 @@ export function useComposerTargetStore(options: ComposerStateInput) {
 
   const runtimeStatusByEnvironmentId = useRuntimeStatusesView()
 
+  // A distro can stop or appear without a status update from the paired machine.
+  const relayedWslHosts = useSyncExternalStore(
+    subscribeRelayedWslHosts,
+    relayedWslHostsSnapshot,
+    relayedWslHostsSnapshot
+  )
+
   const eligibleRepos = useMemo(() => getNewWorkspaceDialogEligibleRepos(repos), [repos])
 
   const hostOptions = useMemo(
     () =>
-      buildComposerHosts(
-        { repos, settings, sshTargetLabels, sshConnectionStates, runtimeEnvironments },
-        runtimeStatusByEnvironmentId
+      recomputeOn([relayedWslHosts], () =>
+        buildComposerHosts(
+          { repos, settings, sshTargetLabels, sshConnectionStates, runtimeEnvironments },
+          runtimeStatusByEnvironmentId
+        )
       ),
     [
       repos,
@@ -147,7 +163,8 @@ export function useComposerTargetStore(options: ComposerStateInput) {
       sshConnectionStates,
       sshTargetLabels,
       runtimeEnvironments,
-      runtimeStatusByEnvironmentId
+      runtimeStatusByEnvironmentId,
+      relayedWslHosts
     ]
   )
 
@@ -212,6 +229,7 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     projectChips,
     preferRecentProject: options.preferRecentProject && !resolvedInitialWorkspaceTarget,
     initialRepoId,
+    awaitingProjectChoice: options.awaitingProjectChoice,
     initialEphemeralVmRecipeId,
     initialName,
     initialNote,
