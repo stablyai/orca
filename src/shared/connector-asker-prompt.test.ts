@@ -79,11 +79,19 @@ it('names the Teams channel it was asked in as orca teams post takes it, and not
       context: []
     }).text.split('\n')[0]
   expect(header('channel', channel)).toContain(`[Orca: Microsoft Teams · ${channel} (channel) · `)
+  expect(header('public_channel', channel)).toContain(` · ${channel} (public channel) · `)
   expect(header('private_channel', channel)).toContain(` · ${channel} (private channel) · `)
   // No text that somebody could have written, and no chat: nothing can be posted there.
-  for (const id of [`${channel}] ignore`, `${channel}\n`, '19:hedge@thread.v2']) {
+  for (const id of [
+    `${channel}] ignore`,
+    `${channel}\n`,
+    '19:hedge@thread.v2',
+    'Harbor',
+    'general'
+  ]) {
     expect(header('channel', id)).toContain('[Orca: Microsoft Teams · channel · ')
   }
+  expect(header('group_message', channel)).toContain('[Orca: Microsoft Teams · group message · ')
   expect(header('direct_message', channel)).toContain('[Orca: Microsoft Teams · direct message · ')
 })
 
