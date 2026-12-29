@@ -228,10 +228,10 @@ curl -fsSL https://github.com/stablyai/orca/releases/latest/download/install-orc
 To pin a release, pass `--version`:
 
 ```bash
-curl -fsSL https://github.com/stablyai/orca/releases/latest/download/install-orca-server.sh | sh -s -- --version v1.4.0
+curl -fsSL https://github.com/stablyai/orca/releases/latest/download/install-orca-server.sh | sh -s -- --version v1.4.327
 ```
 
-The installer verifies `orca-server-sha256sums.txt` before unpacking, leaves shell startup files untouched, and prints a `PATH` hint if `~/.local/bin` is not already on `PATH`. Once installed, set up a user service (keeps automatic updates enabled) or run supervised directly:
+The installer installs the `orca-ide` CLI and server runtime only; it verifies `orca-server-sha256sums.txt` before unpacking, leaves shell startup files untouched, prints a `PATH` hint if `~/.local/bin` is not already on `PATH`, and does not start a background service. Once installed, start it as a user service (or directly with `orca-ide serve --supervise`) and pair your client — on Linux `x64`, running supervised lets paired clients update the server, while `arm64` and unsupervised servers update manually:
 
 ```bash
 orca-ide serve service install

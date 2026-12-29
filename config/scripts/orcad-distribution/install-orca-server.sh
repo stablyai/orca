@@ -7,13 +7,14 @@ releases_base="${ORCA_RELEASE_BASE_URL:-https://github.com/stablyai/orca/release
 requested_version="${ORCA_VERSION:-}"
 install_root="${ORCA_INSTALL_DIR:-}"
 bin_dir="${ORCA_INSTALL_BIN_DIR:-}"
-staging="" launcher_tmp="" current_tmp=""
+download_tmp="" staging="" launcher_tmp="" current_tmp_dir=""
 
 fail() { printf 'orca-server install: %s\n' "$1" >&2; exit 1; }
 cleanup() {
+  [ -z "$download_tmp" ] || rm -rf "$download_tmp"
   [ -z "$staging" ] || rm -rf "$staging"
   [ -z "$launcher_tmp" ] || rm -f "$launcher_tmp"
-  [ -z "$current_tmp" ] || rm -f "$current_tmp"
+  [ -z "$current_tmp_dir" ] || rm -rf "$current_tmp_dir"
 }
 trap 'cleanup' EXIT
 trap 'exit 130' INT
@@ -38,9 +39,21 @@ done
 normalize_dir() {
   d="$1"
   case "$d" in "~" | "~/"*) d="${HOME}${d#"~"}" ;; esac
-  case "$d" in /*) ;; *) d="${PWD}/${d}" ;; esac
-  while [ "${d%/}" != "$d" ] && [ "$d" != / ]; do d="${d%/}"; done
-  printf '%s' "$d"
+  case "$d" in /*) ;; *) d="${PWD:-$(pwd)}/${d}" ;; esac
+  out=""
+  rem="${d#/}"
+  while [ -n "$rem" ]; do
+    case "$rem" in
+      */*) seg="${rem%%/*}"; rem="${rem#*/}" ;;
+      *) seg="$rem"; rem="" ;;
+    esac
+    case "$seg" in
+      '' | '.') ;;
+      '..') out="${out%/*}" ;;
+      *) out="${out}/${seg}" ;;
+    esac
+  done
+  printf '%s' "${out:-/}"
 }
 
 install_root="$(normalize_dir "${install_root:-${XDG_DATA_HOME:-$HOME/.local/share}/orca-server}")"
@@ -48,11 +61,11 @@ bin_dir="$(normalize_dir "${bin_dir:-${HOME}/.local/bin}")"
 [ "$install_root" != / ] && [ "$bin_dir" != / ] || fail "Refusing / as install or bin directory."
 
 while [ "${releases_base%/}" != "$releases_base" ]; do releases_base="${releases_base%/}"; done
-case "$releases_base" in *@*) fail "Refusing release base URL with credentials: ${releases_base}" ;; esac
+case "$releases_base" in *@*) fail "Refusing release base URL with embedded credentials." ;; esac
 case "$releases_base" in
-  https://*) curl_proto="=https" ;;
+  https://*) https_only=true ;;
   http://127.0.0.1/* | http://127.0.0.1:* | http://localhost/* | http://localhost:* | http://\[::1\]/* | http://\[::1\]:*)
-    curl_proto="=https,http" ;;
+    https_only=false ;;
   *) fail "Refusing non-HTTPS release base URL: ${releases_base}" ;;
 esac
 
@@ -93,12 +106,19 @@ if [ -n "$glibc_ver" ]; then
   fi
 fi
 
-for tool in tar sha256sum mktemp chmod mv rm; do
+for tool in tar sha256sum mktemp chmod mv rm ln mkdir; do
   command -v "$tool" >/dev/null 2>&1 || fail "Required command not found: ${tool}"
 done
-if command -v curl >/dev/null 2>&1; then downloader="curl"
-elif command -v wget >/dev/null 2>&1; then downloader="wget"
-else fail "Either curl or wget is required."; fi
+if command -v curl >/dev/null 2>&1; then
+  downloader="curl"
+elif command -v wget >/dev/null 2>&1; then
+  downloader="wget"
+  if "$https_only" && ! wget --help 2>&1 | grep -q -- '--https-only'; then
+    fail "Installed wget does not support --https-only; install curl or GNU wget to download over HTTPS."
+  fi
+else
+  fail "Either curl or wget is required."
+fi
 
 versions_dir="${install_root}/versions"
 current_link="${install_root}/current"
@@ -144,19 +164,102 @@ is_owned_wrapper() {
   [ -n "$unquoted" ] && [ "$(render_wrapper "$unquoted"; printf x)" = "${contents}x" ] && is_owned_target "$unquoted"
 }
 
-[ ! -e "$current_link" ] || [ -L "$current_link" ] || fail "${current_link} exists and is not a symlink. Remove or move it and try again."
+is_recognized_version_dir() {
+  [ -d "$1" ] && [ ! -L "$1" ] || return 1
+  [ -f "${1}/.install-complete" ] || [ -f "${1}/bin/orca-ide" ]
+}
+
+validate_install_root() {
+  if [ -L "$install_root" ]; then
+    [ -d "$install_root" ] || fail "${install_root} is a broken symlink. Remove it or pass --install-dir."
+  elif [ -e "$install_root" ] && [ ! -d "$install_root" ]; then
+    fail "${install_root} exists and is not a directory. Remove it or pass --install-dir."
+  fi
+  [ -d "$install_root" ] || return 0
+
+  for entry in "$install_root"/* "$install_root"/.[!.]* "$install_root"/..?*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    base="${entry##*/}"
+    case "$base" in
+      versions)
+        [ -d "$entry" ] && [ ! -L "$entry" ] || fail "Refusing to use ${install_root}: 'versions' is not a directory."
+        ;;
+      current)
+        [ -L "$entry" ] || fail "${current_link} exists and is not a symlink. Remove or move it and try again."
+        cur_target="$(readlink "$entry" 2>/dev/null || true)"
+        case "$cur_target" in
+          versions/*)
+            cur_slot="${cur_target#versions/}"
+            case "$cur_slot" in '' | '.' | '..' | */*) fail "Refusing to use ${install_root}: 'current' points to unrecognized target '${cur_target}'." ;; esac
+            ;;
+          *) fail "Refusing to use ${install_root}: 'current' points to unrecognized target '${cur_target}'." ;;
+        esac
+        ;;
+      .current-*)
+        ;;
+      *)
+        fail "Refusing to use ${install_root}: contains unrecognized entry '${base}'. Use an empty or dedicated Orca Server directory."
+        ;;
+    esac
+  done
+
+  if [ -d "$versions_dir" ]; then
+    for ventry in "$versions_dir"/* "$versions_dir"/.[!.]* "$versions_dir"/..?*; do
+      [ -e "$ventry" ] || [ -L "$ventry" ] || continue
+      vbase="${ventry##*/}"
+      case "$vbase" in
+        .staging-*) ;;
+        *)
+          is_recognized_version_dir "$ventry" || fail "Refusing to use ${install_root}: 'versions/${vbase}' is not a recognized Orca Server installation."
+          ;;
+      esac
+    done
+  fi
+}
+
+ensure_owned_dir() {
+  if [ ! -d "$1" ]; then
+    parent_dir="${1%/*}"
+    [ -z "$parent_dir" ] || mkdir -p "$parent_dir"
+    if (umask 077 && mkdir "$1" 2>/dev/null); then
+      chmod 700 "$1"
+    elif [ ! -d "$1" ]; then
+      fail "Could not create directory: $1"
+    fi
+  fi
+}
+
+validate_install_root
 if [ -e "$wrapper_path" ] || [ -L "$wrapper_path" ]; then
   is_owned_wrapper "$wrapper_path" || fail "Refusing to overwrite ${wrapper_path}; it is not managed by Orca Server. Remove it or pass --bin-dir."
 fi
 
 resolve_latest_tag() {
   if [ "$downloader" = curl ]; then
-    effective_url="$(curl -fsSIL --proto "$curl_proto" -o /dev/null -w '%{url_effective}' "${releases_base}/latest")" \
-      || fail "Could not resolve latest release from ${releases_base}/latest."
+    if "$https_only"; then
+      effective_url="$(curl -fsSIL --proto '=https' --proto-redir '=https' --tlsv1.2 -o /dev/null -w '%{url_effective}' "${releases_base}/latest")" \
+        || fail "Could not resolve latest release from ${releases_base}/latest."
+    else
+      effective_url="$(curl -fsSIL --proto '=https,http' --proto-redir '=https,http' -o /dev/null -w '%{url_effective}' "${releases_base}/latest")" \
+        || fail "Could not resolve latest release from ${releases_base}/latest."
+    fi
   else
-    wget_out="$(wget --spider --max-redirect=10 -S "${releases_base}/latest" 2>&1)" \
-      || fail "Could not resolve latest release from ${releases_base}/latest."
+    if "$https_only"; then
+      wget_out="$(wget --https-only --spider --max-redirect=10 -S "${releases_base}/latest" 2>&1)" \
+        || fail "Could not resolve latest release from ${releases_base}/latest."
+    else
+      wget_out="$(wget --spider --max-redirect=10 -S "${releases_base}/latest" 2>&1)" \
+        || fail "Could not resolve latest release from ${releases_base}/latest."
+    fi
     effective_url="$(printf '%s\n' "$wget_out" | tr -d '\r' | sed -n 's/^[[:space:]]*[Ll]ocation:[[:space:]]*\([^[:space:]]*\).*/\1/p' | tail -n 1)"
+  fi
+  if "$https_only"; then
+    case "$effective_url" in
+      https://*) ;;
+      //*) fail "Refusing non-HTTPS redirect target while resolving latest release." ;;
+      /*) ;;
+      *) fail "Refusing non-HTTPS redirect target while resolving latest release." ;;
+    esac
   fi
   case "$effective_url" in */tag/*) resolved="${effective_url##*/tag/}" ;; *) fail "Could not determine latest version from redirect URL: ${effective_url}" ;; esac
   resolved="${resolved%%[?#]*}"
@@ -165,13 +268,28 @@ resolve_latest_tag() {
 
 fetch_file() {
   if [ "$downloader" = curl ]; then
-    http_code="$(curl -sSL --proto "$curl_proto" -w '%{http_code}' "$1" -o "$2")" || return 1
+    if "$https_only"; then
+      http_code="$(curl -sSL --proto '=https' --proto-redir '=https' --tlsv1.2 -w '%{http_code}' "$1" -o "$2")" || return 1
+    else
+      http_code="$(curl -sSL --proto '=https,http' --proto-redir '=https,http' -w '%{http_code}' "$1" -o "$2")" || return 1
+    fi
     case "$http_code" in 2??) return 0 ;; 404) return 44 ;; *) printf 'orca-server install: GET %s returned HTTP %s\n' "$1" "$http_code" >&2; return 1 ;; esac
   else
-    if wget -q --server-response "$1" -O "$2" 2>"${2}.headers"; then rm -f "${2}.headers"; return 0; fi
+    if "$https_only"; then
+      if wget --https-only -q --server-response "$1" -O "$2" 2>"${2}.headers"; then rm -f "${2}.headers"; return 0; fi
+    else
+      if wget -q --server-response "$1" -O "$2" 2>"${2}.headers"; then rm -f "${2}.headers"; return 0; fi
+    fi
     if grep -q ' 404 ' "${2}.headers" 2>/dev/null; then rm -f "${2}.headers"; return 44; fi
     rm -f "${2}.headers"; return 1
   fi
+}
+
+is_complete_install() {
+  [ -x "${1}/bin/orca-ide" ] &&
+    [ -f "${1}/.install-complete" ] &&
+    [ "$(cat "${1}/.install-complete" 2>/dev/null || true)" = "$version" ] &&
+    "${1}/bin/orca-ide" --version </dev/null >/dev/null 2>&1
 }
 
 tag="${requested_version:-$(resolve_latest_tag)}"
@@ -181,59 +299,97 @@ case "$version" in [0-9]*.[0-9]*.[0-9]*) ;; *) fail "Invalid release version: ${
 tag="v${version}"
 
 archive="orca-server-linux-${arch}.tar.gz"
-target_dir="${versions_dir}/${version}"
-mkdir -p "$versions_dir"
-chmod 700 "$install_root" "$versions_dir"
+slot_name=""
+if is_complete_install "${versions_dir}/${version}"; then
+  slot_name="${version}"
+elif [ -L "$current_link" ]; then
+  cur_rel="$(readlink "$current_link" 2>/dev/null || true)"
+  case "$cur_rel" in
+    versions/*)
+      cur_slot="${cur_rel#versions/}"
+      case "$cur_slot" in
+        '' | '.' | '..' | */*) ;;
+        *)
+          if is_complete_install "${versions_dir}/${cur_slot}"; then
+            slot_name="$cur_slot"
+          fi
+          ;;
+      esac
+      ;;
+  esac
+fi
 
-if [ -x "${target_dir}/bin/orca-ide" ] && [ -f "${target_dir}/.install-complete" ] &&
-  [ "$(cat "${target_dir}/.install-complete" 2>/dev/null || true)" = "$version" ] &&
-  "${target_dir}/bin/orca-ide" --version </dev/null >/dev/null 2>&1; then
+if [ -n "$slot_name" ]; then
+  target_dir="${versions_dir}/${slot_name}"
   printf 'Orca Server %s is already installed at %s.\n' "$version" "$target_dir" >&2
 else
-  staging="$(mktemp -d "${versions_dir}/.staging-XXXXXX")"
-  chmod 700 "$staging"
+  download_tmp="$(mktemp -d)"
+  chmod 700 "$download_tmp"
   sums_url="${releases_base}/download/${tag}/orca-server-sha256sums.txt"
   archive_url="${releases_base}/download/${tag}/${archive}"
 
   printf 'Installing Orca Server %s (%s)...\n' "$version" "$arch" >&2
-  fetch_status=0; fetch_file "$sums_url" "${staging}/orca-server-sha256sums.txt" || fetch_status=$?
+  fetch_status=0; fetch_file "$sums_url" "${download_tmp}/orca-server-sha256sums.txt" || fetch_status=$?
   [ "$fetch_status" -ne 44 ] || fail "Release ${tag} does not have Linux server artifacts published yet (HTTP 404)."
   [ "$fetch_status" -eq 0 ] || fail "Could not download ${sums_url}."
 
   archive_re="$(printf '%s' "$archive" | sed 's/\./\\./g')"
-  expected_sha="$(tr -d '\r' < "${staging}/orca-server-sha256sums.txt" |
+  expected_sha="$(tr -d '\r' < "${download_tmp}/orca-server-sha256sums.txt" |
     sed -n "s/^[[:space:]]*\([0-9A-Fa-f]\{64\}\)[[:space:]][[:space:]]*\*\{0,1\}${archive_re}[[:space:]]*$/\1/p" |
     head -n 1 | tr 'A-F' 'a-f')"
   [ -n "$expected_sha" ] || fail "${archive} is not listed in orca-server-sha256sums.txt for ${tag}."
 
-  fetch_status=0; fetch_file "$archive_url" "${staging}/${archive}" || fetch_status=$?
+  fetch_status=0; fetch_file "$archive_url" "${download_tmp}/${archive}" || fetch_status=$?
   [ "$fetch_status" -ne 44 ] || fail "Archive ${archive} was not found for release ${tag} (HTTP 404)."
   [ "$fetch_status" -eq 0 ] || fail "Could not download ${archive_url}."
 
-  actual_sha="$(sha256sum "${staging}/${archive}" | cut -d' ' -f1 | tr 'A-F' 'a-f')"
+  actual_sha="$(sha256sum "${download_tmp}/${archive}" | cut -d' ' -f1 | tr 'A-F' 'a-f')"
   [ "$actual_sha" = "$expected_sha" ] || fail "SHA-256 mismatch for ${archive}: expected ${expected_sha}, got ${actual_sha}."
+
+  ensure_owned_dir "$install_root"
+  ensure_owned_dir "$versions_dir"
+  staging="$(mktemp -d "${versions_dir}/.staging-XXXXXX")"
+  chmod 700 "$staging"
 
   extract_dir="${staging}/unpacked"
   mkdir -p "$extract_dir"
-  tar -xzf "${staging}/${archive}" -C "$extract_dir" --strip-components=1
+  tar -xzf "${download_tmp}/${archive}" -C "$extract_dir" --strip-components=1
+  rm -rf "$download_tmp"
+  download_tmp=""
   [ -x "${extract_dir}/bin/orca-ide" ] || fail "Archive ${archive} is missing executable bin/orca-ide."
   "${extract_dir}/bin/orca-ide" --version </dev/null >/dev/null || fail "Downloaded Orca Server (${version}) failed its --version smoke check."
   printf '%s\n' "$version" > "${extract_dir}/.install-complete"
 
-  rm -rf "$target_dir"
-  mv "$extract_dir" "$target_dir"
-  rm -rf "${target_dir}/unpacked" "$staging"
+  slot_suffix="${staging##*.staging-}"
+  slot_name="$version"
+  target_dir="${versions_dir}/${slot_name}"
+  if [ -e "$target_dir" ] || [ -L "$target_dir" ]; then
+    slot_name="${version}-${slot_suffix}"
+    target_dir="${versions_dir}/${slot_name}"
+    if [ -e "$target_dir" ] || [ -L "$target_dir" ]; then
+      fail "Refusing to overwrite existing destination ${target_dir}."
+    fi
+    mv -T "$extract_dir" "$target_dir" || fail "Could not promote staged installation into ${target_dir}."
+  elif ! mv -T "$extract_dir" "$target_dir" 2>/dev/null; then
+    if [ -d "${versions_dir}/${version}" ]; then
+      slot_name="${version}-${slot_suffix}"
+      target_dir="${versions_dir}/${slot_name}"
+      [ ! -e "$target_dir" ] && [ ! -L "$target_dir" ] && mv -T "$extract_dir" "$target_dir" \
+        || fail "Could not promote staged installation into ${versions_dir}."
+    else
+      fail "Could not promote staged installation into ${target_dir}."
+    fi
+  fi
+  rm -rf "$staging"
   staging=""
 fi
 
-current_tmp="${install_root}/.current-$$.tmp"
-rm -f "$current_tmp"
-ln -s "versions/${version}" "$current_tmp"
-if ! mv -Tf "$current_tmp" "$current_link" 2>/dev/null; then
-  rm -f "$current_tmp"
-  ln -sfn "versions/${version}" "$current_link"
-fi
-current_tmp=""
+current_tmp_dir="$(mktemp -d "${install_root}/.current-XXXXXX")"
+chmod 700 "$current_tmp_dir"
+ln -s "versions/${slot_name}" "${current_tmp_dir}/current"
+mv -Tf "${current_tmp_dir}/current" "$current_link" || fail "Could not atomically update ${current_link}."
+rm -rf "$current_tmp_dir"
+current_tmp_dir=""
 
 mkdir -p "$bin_dir"
 slot_empty=true

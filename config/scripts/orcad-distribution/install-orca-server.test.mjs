@@ -112,7 +112,15 @@ function writeShim(dir, name, body) {
   chmodSync(file, 0o755)
 }
 
-function runInstaller({ sandbox, args = [], baseUrl, shims = {}, extraEnv = {} }) {
+function runInstaller({
+  sandbox,
+  args = [],
+  baseUrl,
+  shims = {},
+  extraEnv = {},
+  cwd = undefined,
+  pathOverride = undefined
+}) {
   const home = join(sandbox, 'home')
   const xdgData = join(sandbox, 'xdg-data')
   const shimDir = join(sandbox, 'shims')
@@ -126,10 +134,11 @@ function runInstaller({ sandbox, args = [], baseUrl, shims = {}, extraEnv = {} }
 
   return new Promise((resolveRun, rejectRun) => {
     const child = spawn('/bin/sh', [SCRIPT, ...args], {
+      cwd,
       env: {
         HOME: home,
         XDG_DATA_HOME: xdgData,
-        PATH: `${shimDir}:/usr/bin:/bin`,
+        PATH: pathOverride ?? `${shimDir}:/usr/bin:/bin`,
         ORCA_RELEASE_BASE_URL: baseUrl,
         ...extraEnv
       },
@@ -148,6 +157,13 @@ function runInstaller({ sandbox, args = [], baseUrl, shims = {}, extraEnv = {} }
       resolveRun({ status, stdout, stderr, home, xdgData })
     })
   })
+}
+
+const LINUX_X64_SHIMS = {
+  id: 'if [ "${1:-}" = "-u" ]; then echo 1000; else /usr/bin/id "$@"; fi',
+  uname: 'if [ "${1:-}" = "-s" ]; then echo Linux; else echo x86_64; fi',
+  getconf: 'echo "glibc 2.39"',
+  ldd: 'echo "ldd (GNU libc) 2.39"'
 }
 
 const isLinux = process.platform === 'linux'
@@ -182,12 +198,7 @@ describe('install-orca-server.sh', () => {
       const result = await runInstaller({
         sandbox,
         baseUrl: server.baseUrl,
-        shims: {
-          id: 'if [ "${1:-}" = "-u" ]; then echo 1000; else /usr/bin/id "$@"; fi',
-          uname: 'if [ "${1:-}" = "-s" ]; then echo Linux; else echo x86_64; fi',
-          getconf: 'echo "glibc 2.39"',
-          ldd: 'echo "ldd (GNU libc) 2.39"'
-        }
+        shims: LINUX_X64_SHIMS
       })
 
       expect(result.status, result.stderr).toBe(0)
@@ -213,9 +224,9 @@ describe('install-orca-server.sh', () => {
       expect(server.requests).toContain(
         'GET /releases/download/v1.9.0/orca-server-linux-x64.tar.gz'
       )
-
-      const versionOut = execFileSync(wrapper, ['--version'], { encoding: 'utf8' }).trim()
-      expect(versionOut).toBe('orca-ide 1.9.0-x64')
+      expect(execFileSync(wrapper, ['--version'], { encoding: 'utf8' }).trim()).toBe(
+        'orca-ide 1.9.0-x64'
+      )
     }
   )
 
@@ -232,7 +243,7 @@ describe('install-orca-server.sh', () => {
       args: ['--version', 'v1.9.2'],
       baseUrl: server.baseUrl,
       shims: {
-        id: 'if [ "${1:-}" = "-u" ]; then echo 1000; else /usr/bin/id "$@"; fi',
+        ...LINUX_X64_SHIMS,
         uname: 'if [ "${1:-}" = "-s" ]; then echo Linux; else echo aarch64; fi',
         getconf: 'echo "glibc 2.35"',
         ldd: 'echo "ldd (GNU libc) 2.35"'
@@ -263,12 +274,7 @@ describe('install-orca-server.sh', () => {
       sandbox,
       args: ['--version', 'v1.9.0'],
       baseUrl: server.baseUrl,
-      shims: {
-        id: 'if [ "${1:-}" = "-u" ]; then echo 1000; else /usr/bin/id "$@"; fi',
-        uname: 'if [ "${1:-}" = "-s" ]; then echo Linux; else echo x86_64; fi',
-        getconf: 'echo "glibc 2.39"',
-        ldd: 'echo "ldd (GNU libc) 2.39"'
-      }
+      shims: LINUX_X64_SHIMS
     })
 
     expect(result.status).not.toBe(0)
@@ -276,9 +282,7 @@ describe('install-orca-server.sh', () => {
     const installRoot = join(result.xdgData, 'orca-server')
     expect(existsSync(join(installRoot, 'versions', '1.9.0'))).toBe(false)
     expect(existsSync(join(result.home, '.local', 'bin', 'orca-ide'))).toBe(false)
-    expect(
-      readdirSync(join(installRoot, 'versions')).filter((name) => name.startsWith('.staging-'))
-    ).toEqual([])
+    expect(existsSync(join(installRoot, 'versions'))).toBe(false)
   })
 
   it.skipIf(!isLinux)('refuses to run as root before making network calls', async () => {
@@ -288,9 +292,7 @@ describe('install-orca-server.sh', () => {
     const result = await runInstaller({
       sandbox,
       baseUrl: server.baseUrl,
-      shims: {
-        id: 'if [ "${1:-}" = "-u" ]; then echo 0; else /usr/bin/id "$@"; fi'
-      }
+      shims: { id: 'if [ "${1:-}" = "-u" ]; then echo 0; else /usr/bin/id "$@"; fi' }
     })
 
     expect(result.status).not.toBe(0)
@@ -303,13 +305,11 @@ describe('install-orca-server.sh', () => {
     async () => {
       const server = await startFixtureServer({ latestTag: 'v1.9.0', releases: {} })
 
-      const muslBox = makeSandbox('orca-musl-')
       const muslRes = await runInstaller({
-        sandbox: muslBox,
+        sandbox: makeSandbox('orca-musl-'),
         baseUrl: server.baseUrl,
         shims: {
-          id: 'if [ "${1:-}" = "-u" ]; then echo 1000; else /usr/bin/id "$@"; fi',
-          uname: 'if [ "${1:-}" = "-s" ]; then echo Linux; else echo x86_64; fi',
+          ...LINUX_X64_SHIMS,
           ldd: 'echo "musl libc (x86_64)" >&2; exit 1'
         }
       })
@@ -317,13 +317,11 @@ describe('install-orca-server.sh', () => {
       expect(muslRes.stderr).toMatch(/musl/i)
       expect(muslRes.stderr).toMatch(/2\.28/)
 
-      const oldGlibcBox = makeSandbox('orca-oldglibc-')
       const oldGlibcRes = await runInstaller({
-        sandbox: oldGlibcBox,
+        sandbox: makeSandbox('orca-oldglibc-'),
         baseUrl: server.baseUrl,
         shims: {
-          id: 'if [ "${1:-}" = "-u" ]; then echo 1000; else /usr/bin/id "$@"; fi',
-          uname: 'if [ "${1:-}" = "-s" ]; then echo Linux; else echo x86_64; fi',
+          ...LINUX_X64_SHIMS,
           getconf: 'echo "glibc 2.27"',
           ldd: 'echo "ldd (GNU libc) 2.27"'
         }
@@ -352,12 +350,7 @@ describe('install-orca-server.sh', () => {
       sandbox,
       args: ['--version', 'v1.9.0'],
       baseUrl: server.baseUrl,
-      shims: {
-        id: 'if [ "${1:-}" = "-u" ]; then echo 1000; else /usr/bin/id "$@"; fi',
-        uname: 'if [ "${1:-}" = "-s" ]; then echo Linux; else echo x86_64; fi',
-        getconf: 'echo "glibc 2.39"',
-        ldd: 'echo "ldd (GNU libc) 2.39"'
-      }
+      shims: LINUX_X64_SHIMS
     })
 
     expect(result.status).not.toBe(0)
@@ -374,18 +367,12 @@ describe('install-orca-server.sh', () => {
       latestTag: 'v1.9.0',
       releases: { 'v1.9.0': { x64: v1 }, 'v1.9.1': { x64: v2 } }
     })
-    const shims = {
-      id: 'if [ "${1:-}" = "-u" ]; then echo 1000; else /usr/bin/id "$@"; fi',
-      uname: 'if [ "${1:-}" = "-s" ]; then echo Linux; else echo x86_64; fi',
-      getconf: 'echo "glibc 2.39"',
-      ldd: 'echo "ldd (GNU libc) 2.39"'
-    }
 
     const first = await runInstaller({
       sandbox,
       args: ['--version', 'v1.9.0'],
       baseUrl: server.baseUrl,
-      shims
+      shims: LINUX_X64_SHIMS
     })
     expect(first.status, first.stderr).toBe(0)
 
@@ -394,7 +381,7 @@ describe('install-orca-server.sh', () => {
       sandbox,
       args: ['--version', 'v1.9.0'],
       baseUrl: server.baseUrl,
-      shims
+      shims: LINUX_X64_SHIMS
     })
     expect(rerun.status, rerun.stderr).toBe(0)
     expect(server.requests.length).toBe(requestsAfterFirst)
@@ -403,7 +390,7 @@ describe('install-orca-server.sh', () => {
       sandbox,
       args: ['--version', 'v1.9.1'],
       baseUrl: server.baseUrl,
-      shims
+      shims: LINUX_X64_SHIMS
     })
     expect(upgrade.status, upgrade.stderr).toBe(0)
 
@@ -415,4 +402,254 @@ describe('install-orca-server.sh', () => {
     )
     expect(existsSync(join(installRoot, 'versions', '1.9.0', 'bin', 'orca-ide'))).toBe(true)
   })
+
+  it.skipIf(!isLinux)(
+    'preserves working current launcher on forced promotion failure and promotes reinstalls atomically',
+    async () => {
+      const sandbox = makeSandbox()
+      const v1 = buildFixtureTarball(sandbox, '1.9.0', 'x64')
+      const server = await startFixtureServer({
+        latestTag: 'v1.9.0',
+        releases: { 'v1.9.0': { x64: v1 } }
+      })
+
+      const initial = await runInstaller({
+        sandbox,
+        args: ['--version', 'v1.9.0'],
+        baseUrl: server.baseUrl,
+        shims: LINUX_X64_SHIMS
+      })
+      expect(initial.status, initial.stderr).toBe(0)
+
+      const installRoot = join(initial.xdgData, 'orca-server')
+      const wrapper = join(initial.home, '.local', 'bin', 'orca-ide')
+      rmSync(join(installRoot, 'versions', '1.9.0', '.install-complete'))
+
+      const failedPromote = await runInstaller({
+        sandbox,
+        args: ['--version', 'v1.9.0'],
+        baseUrl: server.baseUrl,
+        shims: { ...LINUX_X64_SHIMS, mv: 'exit 1' }
+      })
+      expect(failedPromote.status).not.toBe(0)
+      expect(readlinkSync(join(installRoot, 'current'))).toBe('versions/1.9.0')
+      expect(execFileSync(wrapper, ['--version'], { encoding: 'utf8' }).trim()).toBe(
+        'orca-ide 1.9.0-x64'
+      )
+      expect(
+        readdirSync(join(installRoot, 'versions')).filter((name) => name.startsWith('.staging-'))
+      ).toEqual([])
+
+      rmSync(join(sandbox, 'shims', 'mv'))
+      const reinstalled = await runInstaller({
+        sandbox,
+        args: ['--version', 'v1.9.0'],
+        baseUrl: server.baseUrl,
+        shims: LINUX_X64_SHIMS
+      })
+      expect(reinstalled.status, reinstalled.stderr).toBe(0)
+      expect(readlinkSync(join(installRoot, 'current'))).toMatch(/^versions\/1\.9\.0-/)
+      expect(existsSync(join(installRoot, 'versions', '1.9.0', 'bin', 'orca-ide'))).toBe(true)
+      expect(execFileSync(wrapper, ['--version'], { encoding: 'utf8' }).trim()).toBe(
+        'orca-ide 1.9.0-x64'
+      )
+
+      const reqCount = server.requests.length
+      const idempotent = await runInstaller({
+        sandbox,
+        args: ['--version', 'v1.9.0'],
+        baseUrl: server.baseUrl,
+        shims: LINUX_X64_SHIMS
+      })
+      expect(idempotent.status, idempotent.stderr).toBe(0)
+      expect(server.requests.length).toBe(reqCount)
+    }
+  )
+
+  it.skipIf(!isLinux)(
+    'refuses unrecognized existing destinations and preserves custom directory permissions on 404',
+    async () => {
+      const sandbox = makeSandbox()
+      const server = await startFixtureServer({ latestTag: 'v1.9.0', releases: {} })
+
+      const dirWithVersions = join(sandbox, 'existing-versions')
+      const userFile = join(dirWithVersions, 'versions', '1.2.3', 'user-file')
+      mkdirSync(join(dirWithVersions, 'versions', '1.2.3'), { recursive: true })
+      writeFileSync(userFile, 'keep-me\n')
+      chmodSync(dirWithVersions, 0o755)
+      chmodSync(join(dirWithVersions, 'versions'), 0o755)
+
+      const res1 = await runInstaller({
+        sandbox,
+        args: ['--version', 'v1.2.3', '--install-dir', dirWithVersions],
+        baseUrl: server.baseUrl,
+        shims: LINUX_X64_SHIMS
+      })
+      expect(res1.status).not.toBe(0)
+      expect(res1.stderr).toMatch(/not a recognized Orca Server installation/i)
+      expect(readFileSync(userFile, 'utf8')).toBe('keep-me\n')
+      expect(statSync(dirWithVersions).mode & 0o777).toBe(0o755)
+      expect(statSync(join(dirWithVersions, 'versions')).mode & 0o777).toBe(0o755)
+
+      const sharedDir = join(sandbox, 'shared-project')
+      mkdirSync(sharedDir, { recursive: true })
+      writeFileSync(join(sharedDir, 'README.md'), '# project\n')
+      chmodSync(sharedDir, 0o755)
+
+      const res2 = await runInstaller({
+        sandbox,
+        args: ['--version', 'v1.9.0', '--install-dir', sharedDir],
+        baseUrl: server.baseUrl,
+        shims: LINUX_X64_SHIMS
+      })
+      expect(res2.status).not.toBe(0)
+      expect(res2.stderr).toMatch(/unrecognized entry/i)
+      expect(statSync(sharedDir).mode & 0o777).toBe(0o755)
+      expect(server.requests).toEqual([])
+
+      const customDir = join(sandbox, 'custom-root')
+      const customVersions = join(customDir, 'versions')
+      mkdirSync(customVersions, { recursive: true })
+      chmodSync(customDir, 0o755)
+      chmodSync(customVersions, 0o755)
+
+      const res404 = await runInstaller({
+        sandbox,
+        args: ['--version', 'v9.9.9', '--install-dir', customDir],
+        baseUrl: server.baseUrl,
+        shims: LINUX_X64_SHIMS
+      })
+      expect(res404.status).not.toBe(0)
+      expect(res404.stderr).toMatch(/404/)
+      expect(statSync(customDir).mode & 0o777).toBe(0o755)
+      expect(statSync(customVersions).mode & 0o777).toBe(0o755)
+    }
+  )
+
+  it.skipIf(!isLinux)(
+    'normalizes relative --install-dir ./other and /./ paths so repeated runs recognize their own wrapper',
+    async () => {
+      const sandbox = makeSandbox()
+      const v1 = buildFixtureTarball(sandbox, '1.9.0', 'x64')
+      const server = await startFixtureServer({
+        latestTag: 'v1.9.0',
+        releases: { 'v1.9.0': { x64: v1 } }
+      })
+
+      const first = await runInstaller({
+        sandbox,
+        cwd: sandbox,
+        args: ['--version', 'v1.9.0', '--install-dir', './other', '--bin-dir', './bin'],
+        baseUrl: server.baseUrl,
+        shims: LINUX_X64_SHIMS
+      })
+      expect(first.status, first.stderr).toBe(0)
+
+      const wrapper = join(sandbox, 'bin', 'orca-ide')
+      const wrapperBody = readFileSync(wrapper, 'utf8')
+      expect(wrapperBody).not.toContain('/./')
+      expect(wrapperBody).toContain(join(sandbox, 'other', 'current', 'bin', 'orca-ide'))
+
+      const second = await runInstaller({
+        sandbox,
+        cwd: sandbox,
+        args: ['--version', 'v1.9.0', '--install-dir', './other', '--bin-dir', './bin'],
+        baseUrl: server.baseUrl,
+        shims: LINUX_X64_SHIMS
+      })
+      expect(second.status, second.stderr).toBe(0)
+
+      const third = await runInstaller({
+        sandbox,
+        cwd: sandbox,
+        args: [
+          '--version',
+          'v1.9.0',
+          '--install-dir',
+          `${sandbox}/./other/`,
+          '--bin-dir',
+          `${sandbox}/./bin/`
+        ],
+        baseUrl: server.baseUrl,
+        shims: LINUX_X64_SHIMS
+      })
+      expect(third.status, third.stderr).toBe(0)
+      expect(execFileSync(wrapper, ['--version'], { encoding: 'utf8' }).trim()).toBe(
+        'orca-ide 1.9.0-x64'
+      )
+    }
+  )
+
+  it.skipIf(!isLinux)(
+    'rejects credential-bearing base URL without leaking credentials and enforces wget --https-only',
+    async () => {
+      const sandbox = makeSandbox()
+      const credRes = await runInstaller({
+        sandbox,
+        baseUrl: 'https://alice:super-secret-token@example.invalid/releases',
+        shims: LINUX_X64_SHIMS
+      })
+      expect(credRes.status).not.toBe(0)
+      expect(credRes.stderr).toMatch(/credentials/i)
+      expect(credRes.stderr).not.toContain('super-secret-token')
+      expect(credRes.stderr).not.toContain('alice')
+      expect(credRes.stdout).not.toContain('super-secret-token')
+
+      const noCurlBox = makeSandbox('orca-wget-nocurl-')
+      const noCurlBin = join(noCurlBox, 'bin')
+      mkdirSync(noCurlBin, { recursive: true })
+      const tools =
+        'tar sha256sum mktemp chmod mv rm ln mkdir sed grep tr cut head tail wc cat readlink'.split(
+          ' '
+        )
+      for (const tool of tools) {
+        const real = spawnSync('which', [tool], { encoding: 'utf8' }).stdout.trim()
+        if (real) {
+          writeShim(noCurlBin, tool, `exec '${real}' "$@"`)
+        }
+      }
+      for (const [name, body] of Object.entries(LINUX_X64_SHIMS)) {
+        writeShim(noCurlBin, name, body)
+      }
+
+      writeShim(
+        noCurlBin,
+        'wget',
+        'if [ "${1:-}" = "--help" ]; then echo "Usage: wget"; exit 0; fi; exit 99'
+      )
+      const badWget = await runInstaller({
+        sandbox: noCurlBox,
+        baseUrl: 'https://example.invalid/releases',
+        pathOverride: noCurlBin
+      })
+      expect(badWget.status).not.toBe(0)
+      expect(badWget.stderr).toMatch(/--https-only/)
+
+      const wgetLog = join(noCurlBox, 'wget-args.log')
+      writeShim(
+        noCurlBin,
+        'wget',
+        `if [ "\${1:-}" = "--help" ]; then echo "  --https-only  only follow HTTPS links"; exit 0; fi\nprintf '%s\\n' "$*" >> '${wgetLog}'\nexit 1`
+      )
+      const spiderWget = await runInstaller({
+        sandbox: noCurlBox,
+        baseUrl: 'https://example.invalid/releases',
+        pathOverride: noCurlBin
+      })
+      expect(spiderWget.status).not.toBe(0)
+      const goodWget = await runInstaller({
+        sandbox: noCurlBox,
+        args: ['--version', 'v1.9.0'],
+        baseUrl: 'https://example.invalid/releases',
+        pathOverride: noCurlBin
+      })
+      expect(goodWget.status).not.toBe(0)
+      const loggedCalls = readFileSync(wgetLog, 'utf8').trim().split('\n')
+      expect(loggedCalls.length).toBe(2)
+      expect(loggedCalls[0]).toContain('--https-only')
+      expect(loggedCalls[0]).toContain('--spider')
+      expect(loggedCalls[1]).toContain('--https-only')
+      expect(loggedCalls[1]).toContain('orca-server-sha256sums.txt')
+    }
+  )
 })
