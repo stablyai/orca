@@ -361,10 +361,8 @@ export function MobileNativeChatComposer({
                 // A focus without a tap (VoiceOver, a hardware keyboard) takes over too.
                 onFocus={dictation.autoSend.takeOver(fieldFocusProps.onFocus)}
                 onBlur={dictation.autoSend.blur(fieldFocusProps.onBlur)}
-                // A tap or a mouse click reaches here even when the field already has focus, unlike onFocus.
-                onTouchStart={dictation.autoSend.withdraw}
-                onPointerDown={dictation.autoSend.withdraw}
-                onKeyPress={dictation.autoSend.keyPress}
+                // A tap, click or caret key reaches here even when the field already has focus, unlike onFocus.
+                onUserPress={dictation.autoSend.press}
                 // Controlled only transiently right after an autocomplete insert.
                 selection={menu.pendingSelection ?? undefined}
                 dictationPreview={shownDictationPreview(dictation.preview)}

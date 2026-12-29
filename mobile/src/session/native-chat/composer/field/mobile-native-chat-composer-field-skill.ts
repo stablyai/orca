@@ -26,6 +26,8 @@ export type MobileNativeChatComposerFieldProps = Omit<
   onSelectionChange?: (event: MobileSelectionEvent) => void
   onFocus?: () => void
   onBlur?: () => void
+  /** The user's own tap, click or key on the field (null for a press), never dictation's writes or IME composing. */
+  onUserPress?: (key: string | null) => void
   /** The host's bots, whose current name and picture a picked bot's pill shows on the page. */
   mentionBots?: MentionBots
   /** Attached photos; the page shows each `[Image #N]` naming one as a pill. */

@@ -1,5 +1,4 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
-import type { TextInputKeyPressEvent } from 'react-native'
 import { MobileDictationLiveContext } from '../../../../dictation/mobile-dictation-live-context'
 import type { MobileNativeChatSendIntent } from '../delivery/mobile-native-chat-send'
 import { readMobileNativeChatDraftText } from '../drafts/mobile-native-chat-draft-store'
@@ -25,8 +24,8 @@ export function useMobileNativeChatComposerAutoSend(draftScopeKey: string | null
     countdown: countdown?.scope === draftScopeKey ? countdown : null,
     withdraw,
     // A hardware key can move the caret with no text change, touch or focus, so any key but a modifier takes over.
-    keyPress: (event: TextInputKeyPressEvent): void => {
-      if (!MODIFIER_KEYS.has(event.nativeEvent.key)) {
+    press: (key: string | null): void => {
+      if (key === null || !MODIFIER_KEYS.has(key)) {
         withdraw()
       }
     },

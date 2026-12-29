@@ -27,8 +27,13 @@ export function MobileNativeChatComposerField({
   imageCount: _imageCount,
   roomMentions: _roomMentions,
   draftScopeKey: _draftScopeKey,
+  onUserPress,
   ...props
 }: MobileNativeChatComposerFieldProps) {
+  const pressHandlers = {
+    onTouchStart: () => onUserPress?.(null),
+    onKeyPress: (event: { nativeEvent: { key: string } }) => onUserPress?.(event.nativeEvent.key)
+  }
   const styles = useThemedStyles(mobileNativeChatComposerSkillStylesSheet)
   const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   // As on the web, a cap only lowers the field's own.
@@ -52,6 +57,7 @@ export function MobileNativeChatComposerField({
           style={[composerInputStyles.messageText, floor, cap]}
           placeholder={placeholder}
           {...props}
+          {...pressHandlers}
         >
           <Text style={styles.token}>{skillToken}</Text>
           {value.slice(skillToken.length)}
@@ -69,6 +75,7 @@ export function MobileNativeChatComposerField({
           ]}
           placeholder={dictationPreview ? undefined : placeholder}
           {...props}
+          {...pressHandlers}
         />
       )}
       {dictationPreview ? (

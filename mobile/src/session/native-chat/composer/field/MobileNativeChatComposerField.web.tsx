@@ -170,6 +170,14 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     }
     return false
   })
+  // Only the user presses and types; dictation writes through transactions, and IME composing keys carry no key.
+  const userPress = useEffectEvent((event: Event): void => {
+    if (!(event instanceof KeyboardEvent)) {
+      props.onUserPress?.(null)
+    } else if (!event.isComposing && event.key !== 'Process' && event.key !== 'Unidentified') {
+      props.onUserPress?.(event.key)
+    }
+  })
   const handleFocus = useEffectEvent((view: EditorView, focused: boolean): boolean => {
     if (!composition.resetting) {
       if (focused) {
@@ -227,6 +235,9 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     const onKeyDown = (event: KeyboardEvent) =>
       void (!event.defaultPrevented && keyDown(instance.view, event))
     dom.addEventListener('keydown', onKeyDown, true)
+    dom.addEventListener('keydown', userPress, true)
+    dom.addEventListener('pointerdown', userPress, true)
+    dom.addEventListener('touchstart', userPress, { capture: true, passive: true })
     // Added after ProseMirror's own listener, so its composition is closed before the restore.
     const undoLateCommit = () => composition.restore(instance.view)
     dom.addEventListener('compositionend', undoLateCommit)
@@ -251,6 +262,9 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     return () => {
       resize?.disconnect()
       dom.removeEventListener('keydown', onKeyDown, true)
+      dom.removeEventListener('keydown', userPress, true)
+      dom.removeEventListener('pointerdown', userPress, true)
+      dom.removeEventListener('touchstart', userPress, true)
       dom.removeEventListener('compositionend', undoLateCommit)
       if (document.activeElement === dom) {
         TextInput.State?.blurTextInput?.(asTextInput(dom))
