@@ -97,6 +97,10 @@ export const usageMachineSwitchOutcomeSchema = lazyZodSchema(() =>
   z.object({ outcome: z.enum(USAGE_MACHINE_SWITCH_OUTCOMES) }).strict()
 )
 
+const unifiedSidebarModeSchema = lazyZodSchema(() =>
+  z.enum(['off', 'preview', 'workspaces', 'threads'])
+)
+
 export const appOpenedSchema = lazyZodSchema(() =>
   z
     .object({
@@ -109,6 +113,7 @@ export const appOpenedSchema = lazyZodSchema(() =>
       linux_package_type: linuxPackageTypeSchema.optional(),
       linux_distro_id: linuxDistroIdSchema.optional(),
       linux_repo_configured: z.boolean().optional(),
+      unified_sidebar_mode: unifiedSidebarModeSchema.optional(),
       // App rail adoption at launch, whichever way a profile turned it on.
       app_rail_enabled: z.boolean().optional(),
       activity_center_enabled: z.boolean().optional(),
@@ -146,6 +151,11 @@ export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
 
 export const appEventSchemas = {
   app_opened: appOpenedSchema,
+  unified_sidebar_changed: lazyZodSchema(() =>
+    z.object({ previous_mode: unifiedSidebarModeSchema, mode: unifiedSidebarModeSchema }).strict()
+  ),
+  new_agent_loader_changed: lazyZodSchema(() => z.object({ enabled: z.boolean() }).strict()),
+  unified_sidebar_threads_viewed: lazyZodSchema(() => z.object({}).strict()),
   main_window_launch_failed: mainWindowLaunchFailedSchema,
   open_performance_summary: openPerformanceSummarySchema
 } as const

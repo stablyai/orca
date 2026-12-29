@@ -17,7 +17,6 @@ import { MentionTextarea } from '../mentions/textarea'
 
 export function CommentReplyForm({
   commentId,
-  active = true,
   className,
   imageUploadAddress,
   placeholder,
@@ -26,7 +25,6 @@ export function CommentReplyForm({
   onSubmit
 }: {
   commentId: number
-  active?: boolean
   imageUploadAddress?: GitHubImageUploadAddress
   className?: string
   placeholder: string
@@ -47,10 +45,8 @@ export function CommentReplyForm({
   const mountedRef = useMountedRef()
 
   useEffect(() => {
-    if (active) {
-      textareaRef.current?.focus()
-    }
-  }, [active])
+    textareaRef.current?.focus()
+  }, [])
 
   const submit = useCallback(async () => {
     const bodyState = getCommentBodySubmitState(body)
