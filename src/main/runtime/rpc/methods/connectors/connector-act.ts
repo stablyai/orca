@@ -7,6 +7,11 @@ import {
   scopeCloudResponse
 } from './connector-act-scope'
 import { ConnectorAct } from '../../../../../shared/rpc-contract/connectors/connector-params'
+import {
+  noteSentFiles,
+  stageSentFile,
+  takeStagedFiles
+} from '../../../../bots/connectors/bot-note-sent-files'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import {
   LOOK_AROUND_REFUSAL,
@@ -83,7 +88,7 @@ function connectedCloud(runtime: RpcContext['runtime'], botName: string) {
   // Signed out, or a sign-in Orca Cloud refused after its hello (features stay cached): say so, and
   // on a headless server how it signs in, before calling a cloud that would refuse it.
   if (orcaCloudNeedsSignIn(cloudStatus)) {
-    throw signedOutError({ server: orcaSignInServer(runtime), botName })
+    throw signedOutError({ server: orcaSignInServer(runtime.parts.host), botName })
   }
   if (!cloud || !features) {
     throw new ConnectorActError(
@@ -116,11 +121,23 @@ function postsIntoOwnThread({ verb, ref, args }: ActRequest, answersThread: bool
   return verb === 'reply' || ((verb === 'post' || verb === 'attach') && !ref && answersThread)
 }
 
+/** Remembers the file behind an upload slot; once Slack took the post, its chat shows them. */
+async function noteReplyFiles({ sessionId, args, localPath }: ActRequest, queued: unknown) {
+  if (args.postId && args.upload && localPath) {
+    await stageSentFile(`${sessionId}:${args.postId}`, localPath, args.upload)
+  } else if (args.postId && args.files && !queued) {
+    const files = takeStagedFiles(args.files.map((id) => `${sessionId}:${id}`))
+    await noteSentFiles(sessionId, { id: args.postId, text: args.text, files })
+  }
+}
+
 /** `turn`: the chat's running turn when the caller already read it, so it is not read again. */
 export async function actAsBot(request: ActRequest, context: RpcContext, turn?: BotActingTurn) {
   const { sessionId, source, verb, ref, args } = request
   const { runtime } = context
-  const bot = runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId) : null
+  const bot = runtime.parts.bots.records.enabled()
+    ? botOfSession(runtime.parts.bots.records, sessionId)
+    : null
   if (!bot) {
     throw new ConnectorActError(
       'not_a_bot_session',
@@ -197,7 +214,7 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   }
   if (!answer.ok) {
     throw actFailure(verb, ref, answer, {
-      server: orcaSignInServer(runtime),
+      server: orcaSignInServer(runtime.parts.host),
       botName: bot.name
     })
   }
@@ -207,6 +224,9 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
     await noteBotRequestPost(runtime, sessionId, ref).catch((error: unknown) =>
       console.warn('[bots] could not note a post for a bot request', error)
     )
+  }
+  if (verb === 'reply' && scoped.ok && verifiedSessionId === sessionId) {
+    await noteReplyFiles(request, scoped.result.queued)
   }
   // A reply lands in the conversation that woke the run, which the bot names as Orca does.
   return verb === 'reply' && scoped.ok && target

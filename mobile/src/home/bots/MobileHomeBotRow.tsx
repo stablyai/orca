@@ -10,6 +10,7 @@ import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-t
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import type { HomeBotRow } from './home-bot-rows'
+import { homeBotPreview } from './home-bot-row-views'
 import { botFaceState, MobileHomeBotFace } from './MobileHomeBotFace'
 
 const NO_ASKS: ReadonlySet<string> = new Set()
@@ -51,13 +52,13 @@ function HomeBotRowComponent(props: {
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const colors = useMobileColors()
+  const t = useMobileTranslation()
   const { row } = props
   const surface = props.grouped ? colors.sheetGroup : undefined
   const { limitText, previewPaneKey } = useHomeBotRowLimit(row)
   const state = botFaceState(row, NO_ASKS, row.needsYou > 0)
   // Counted asks stay off the line, as in the Bots tab: the ring says it asks.
-  const said =
-    limitText ?? (row.kind === 'bot' && row.lineText !== undefined ? row.lineText : row.preview)
+  const said = limitText ?? homeBotPreview(row, t)
   return (
     <MobileBotRowView
       avatar={

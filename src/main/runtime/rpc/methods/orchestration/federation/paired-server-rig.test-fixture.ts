@@ -97,13 +97,13 @@ export function usePairedServerRig() {
     })
     vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue(machine)
     vi.spyOn(runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
-    vi.spyOn(runtime.bots, 'list').mockReturnValue(bots)
-    vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
+    vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue(bots)
+    vi.spyOn(runtime.parts.bots.records, 'enabled').mockReturnValue(true)
     vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
       undefined
     )
     vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     return {
       db,
       runtime,
@@ -162,7 +162,7 @@ export function usePairedServerRig() {
           state.statusFailures -= 1
           throw new Error('Build Box is not answering yet')
         }
-        const status = server.runtime.getStatus()
+        const status = server.runtime.parts.host.getStatus()
         return {
           id: 'status',
           ok: true,
@@ -176,7 +176,7 @@ export function usePairedServerRig() {
             ],
             hostDescriptor: { installationId: 'install_s' }
           },
-          _meta: { runtimeId: server.runtime.getRuntimeId() }
+          _meta: { runtimeId: server.runtime.parts.host.getRuntimeId() }
         }
       }
       const answered = pull && send?.readyOnly ? state.readyPullAnswered : undefined
@@ -222,8 +222,8 @@ export function usePairedServerRig() {
   })
 
   afterEach(() => {
-    computer.runtime.stopOrchestrationFederationRelay()
-    server.runtime.stopOrchestrationFederationRelay()
+    computer.runtime.parts.orchestration.stopOrchestrationFederationRelay()
+    server.runtime.parts.orchestration.stopOrchestrationFederationRelay()
     computer.db.close()
     server.db.close()
     rmSync(dir, { recursive: true, force: true })
@@ -247,7 +247,7 @@ export function usePairedServerRig() {
   }
 
   async function listening(): Promise<void> {
-    computer.runtime.ensureOrchestrationFederationRelay()
+    computer.runtime.parts.orchestration.ensureOrchestrationFederationRelay()
     // The first pull loads its handlers, which can outlast the default second on a busy runner.
     await vi.waitFor(() => expect(listeningClients(server.runtime, 'install_a')).toHaveLength(1), {
       timeout: 10_000

@@ -23,6 +23,8 @@ let storeRef: Store | null = null
 let bannerInitializedStore: Store | null = null
 
 const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
+  'app_cpu_usage',
+  'gpu_process_crashed',
   'agent_dashboard_enabled',
   'agent_token_usage_daily',
   'native_chat_picker_accepts_daily',
@@ -43,6 +45,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'main_window_launch_failed',
   'open_performance_summary',
   'daemon_adopted',
+  'mac_daemon_start',
   'daemon_async_io_health',
   'daemon_audit_eligibility',
   'daemon_pty_cwd_denied',
@@ -54,6 +57,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'meaningful_activity_day',
   'native_chat_prompt_submitted',
   'native_chat_switch_outcome',
+  'claude_added_model_refused',
   'plugin_installed',
   'ssh_remote_runtime_resolved',
   'ssh_host_server_decided',
@@ -69,7 +73,6 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'wsl_move_orchestrator',
   'wsl_move_host_health',
   'wsl_hook_install',
-  'guest_helper_runtime',
   'wsl_usage_snapshot',
   'automatic_account_switch_attempt',
   'automatic_account_switch_continued',
@@ -77,6 +80,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'automatic_account_switching_setting_changed',
   'native_chat_early_continue',
   'account_sign_in_result',
+  'codex_restart_result',
   'windows_claude_hook_helper_checked',
   'agent_hook_ran_long',
   'agent_started',

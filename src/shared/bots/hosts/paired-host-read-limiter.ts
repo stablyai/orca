@@ -16,6 +16,7 @@ export type PairedHostReadLimiter = {
   run<T>(task: () => Promise<T>, options?: PairedHostReadOptions): Promise<T | undefined>
   active(): number
   pending(): number
+  pendingPriority(): number
 }
 
 type Waiter = { wanted?: () => boolean; start: () => void; cancel: () => void }
@@ -85,7 +86,8 @@ export function createPairedHostReadLimiter(
   return {
     run,
     active: () => running,
-    pending: () => priorityQueue.length + normalQueue.length
+    pending: () => priorityQueue.length + normalQueue.length,
+    pendingPriority: () => priorityQueue.length
   }
 }
 

@@ -2,7 +2,7 @@
 // Google login, so only chats running on that login follow it. Reads Orca's saved accounts only,
 // never agy's login, whose read may raise a keychain dialog.
 
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { isAntigravityHostAccountHome } from '../acp/antigravity-host-acp'
 import { isAntigravityAgyOrcaAccountHome } from '../orca-home/antigravity-agy-orca-home'
 import { savedChatAuthOverridesAgyHost, savedChatAuthUsesAgyLogin } from './antigravity-chat-route'

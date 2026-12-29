@@ -1,5 +1,5 @@
-import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
 import { observeWorker } from './worker-presence-report'

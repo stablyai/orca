@@ -1,9 +1,9 @@
 // Scoped route invalidation and route-change resolution for TerminalSurfaceIndex.
 
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import { diffTwinRouteListingTokens } from '../../workspaces/session-hosts/twin-repo-session-host'
 import {
   addStaleRouteKeys,

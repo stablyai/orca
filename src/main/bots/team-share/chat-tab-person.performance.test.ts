@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { chatPersonOf } from './chat-tab-person'
 
@@ -10,12 +10,16 @@ it('looks up the database once per chat and sees a database created between clos
   let db: OrchestrationDb | null = null
   let probes = 0
   const sources = {
-    getExistingOrchestrationDb: () => {
-      probes++
-      return db
-    },
-    getOrchestrationDb: () => {
-      throw new Error('unexpected creation')
+    parts: {
+      orchestration: {
+        getExistingOrchestrationDb: () => {
+          probes++
+          return db
+        },
+        getOrchestrationDb: () => {
+          throw new Error('unexpected creation')
+        }
+      }
     },
     listAutomationRuns: () => [],
     showAutomation: () => {

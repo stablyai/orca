@@ -28,6 +28,7 @@ import { exposeE2eTerminalPtyOutputDebug } from './instrumentation/e2e-terminal-
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
+import { announceVisiblePane } from './attach/visible-pane-first'
 import { installRunDeferredConnect } from './run-deferred-connect'
 
 import { installSleepingRecordAccess } from './startup/sleeping-record-access'
@@ -189,9 +190,6 @@ export function connectPanePty(
   installHibernatedPaneWake(session)
   bindPanePtyExit(session)
 
-  // Seed idle cache timing only on reattach; already-idle restored Claude emits no transition, while fresh idle launches have no prompt cache.
-  session.hasConsideredInitialCacheTimerSeed = false
-  session.allowInitialIdleCacheSeed = false
   bindPaneAgentStatusRouting(session)
   installSpawnDeferredSleep(session)
   installPaneTitleObservation(session)
@@ -316,6 +314,7 @@ export function connectPanePty(
   installPtyInputForward(session)
   installPtyResizeForward(session)
   installPtyResizeGeometry(session)
+  announceVisiblePane(session)
   installRunDeferredConnect(session)
   return createPanePtyBinding(session)
 }

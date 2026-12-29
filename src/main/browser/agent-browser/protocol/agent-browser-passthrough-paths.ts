@@ -1,4 +1,4 @@
-import { resolveCallerLocalPath } from '../../../../shared/file-access/caller-local-path'
+import { resolveCallerLocalPath } from '#shared/file-access/caller-local-path'
 import { splitAgentBrowserCommandLine } from './agent-browser-passthrough-arguments'
 
 /** Where a CLI on this machine ran; a paired caller sends neither, so its words pass as typed. */

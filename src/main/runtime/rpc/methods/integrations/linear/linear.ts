@@ -87,7 +87,10 @@ export const LINEAR_METHODS = [
     callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: SearchIssues,
     handler: async (params, { runtime }) =>
-      runtime.linearSearchIssues(params.query, params.limit, params.workspaceId)
+      runtime.linearSearchIssues(params.query, params.limit, params.workspaceId, {
+        filter: params.filter,
+        teamIds: params.teamIds
+      })
   }),
   LINEAR_ISSUE_LIST_METHOD,
   LINEAR_MCP_ISSUE_LIST_METHOD,
@@ -139,8 +142,14 @@ export const LINEAR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: IssueComment,
-    handler: async (params, { runtime }) =>
-      runtime.linearAddIssueComment(params.issueId.trim(), params.body.trim(), params.workspaceId)
+    handler: (params, context) =>
+      rememberClientWrite('linear.addIssueComment', params.clientWriteId, context, async () =>
+        context.runtime.linearAddIssueComment(
+          params.issueId.trim(),
+          params.body.trim(),
+          params.workspaceId
+        )
+      )
   }),
   defineMethod({
     name: 'linear.issueComments',

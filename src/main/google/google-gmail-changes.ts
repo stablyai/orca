@@ -2,9 +2,9 @@
 // check. When Gmail no longer has that point (history expired, about a week but sometimes hours), the
 // checker starts again from now and fires nothing old.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
-import { mailboxAddress, splitAddresses } from '../../shared/google/email-address-list'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
+import { mailboxAddress, splitAddresses } from '#shared/google/email-address-list'
 import { parseGoogleJson, type GoogleApi } from './google-api-client'
 import { header, MessageSchema, sentAt, type Message } from './google-gmail-message'
 import { htmlToText } from './google-html-text'

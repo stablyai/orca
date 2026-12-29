@@ -2,12 +2,15 @@ import {
   requestDesktopBrowserBridgeReconcile,
   resetDesktopBrowserBridgeEnvironment
 } from '../../desktop-browser-bridge/desktop-browser-bridge-reconcile'
+import { stopWaitingForManagedOrcadStarts } from '../../../managed-server/lifecycle/orcad-managed-start-tracking'
 import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
 
 export const RUNTIME_MANUALLY_DISCONNECTED_MESSAGE = 'Runtime environment is manually disconnected.'
 
 /** Environment id → why it is held disconnected, as the user reads it. */
 const manualDisconnectReasons = new Map<string, string>()
+/** Held since launch by a host's reconnect opt-out, with no user Disconnect of the server since. */
+const launchHolds = new Set<string>()
 /** Environment id → how many times the user has disconnected it; a later reconnect keeps it. */
 const manualDisconnects = new Map<string, number>()
 
@@ -21,12 +24,24 @@ export function markRuntimeEnvironmentManuallyDisconnected(
   reason: string = RUNTIME_MANUALLY_DISCONNECTED_MESSAGE
 ): void {
   manualDisconnectReasons.set(environmentId, reason)
+  launchHolds.delete(environmentId)
   manualDisconnects.set(environmentId, (manualDisconnects.get(environmentId) ?? 0) + 1)
   // Disconnect must revoke the server's desktop browser access immediately.
   resetDesktopBrowserBridgeEnvironment(environmentId)
+  stopWaitingForManagedOrcadStarts(environmentId)
+}
+
+export function holdRuntimeEnvironmentAtLaunch(environmentId: string, reason: string): void {
+  markRuntimeEnvironmentManuallyDisconnected(environmentId, reason)
+  launchHolds.add(environmentId)
+}
+
+export function isRuntimeEnvironmentHeldAtLaunch(environmentId: string): boolean {
+  return launchHolds.has(disconnectedServerId(environmentId))
 }
 
 export function clearRuntimeEnvironmentManualDisconnect(environmentId: string): void {
+  launchHolds.delete(environmentId)
   manualDisconnectReasons.delete(environmentId)
   requestDesktopBrowserBridgeReconcile()
 }

@@ -5,8 +5,8 @@ import { constants } from 'node:fs'
 import { homedir } from 'node:os'
 import { posix } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
-import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { createAgentCliCachedLookup, type AgentCliCachedLookup } from './agent-cli-cached-lookup'
 
 export type SystemPackage = {

@@ -26,6 +26,61 @@ it('excludes a second host for the same login and releases ownership on close', 
   lockLogin(dir).close()
 })
 
+it('cancels a paused chat on owner Stop and leaves the pause notice for the next message', async () => {
+  const { reader, add } = fixture()
+  disconnect(reader.state, reader.connection, reader.target)
+  const replies: string[] = []
+  const call = workerCommands(
+    reader.state,
+    reader.path,
+    async (_, text) => {
+      replies.push(text)
+    },
+    () => start
+  )
+  const { binding } = await call({ kind: 'open', setup: { ...reader.target, botId: 'scout' } })
+  if (!binding) {
+    throw new Error('binding')
+  }
+  let running = true
+  const unexpected = async (): Promise<never> => {
+    throw new Error('paused bot admitted input')
+  }
+  const bridge = createIMessageBridge(binding, {
+    bot: () => ({ id: 'scout', name: 'Scout', agent: 'claude', members: [], paused: true }),
+    host: () => ({}),
+    journal: () => null,
+    call,
+    now: () => start,
+    seam: {
+      signal: new AbortController().signal,
+      watch: () => () => {},
+      linkedChat: () => ({ worktreeId: 'workspace', sessionId: 'chat-1' }),
+      start: unexpected,
+      send: unexpected,
+      answer: unexpected,
+      cancel: async () => {
+        running = false
+        return { outcome: 'accepted' }
+      }
+    }
+  })
+  add('Stop', 0)
+  await bridge.poll()
+  expect(running).toBe(false)
+  expect(replies).toEqual([])
+  add('another request', 0)
+  await bridge.poll()
+  expect(replies).toEqual([expect.stringMatching(/^\[Scout\] .+/)])
+  running = true
+  add('Stop', 0)
+  await bridge.poll()
+  expect(running).toBe(false)
+  const { positions } = await call({ kind: 'positions', generation: binding.generation })
+  expect(positions?.pending).toBe(0)
+  await bridge.disconnect()
+})
+
 it.each([
   [true, true],
   [false, true],

@@ -5,9 +5,9 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem,
   type AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase

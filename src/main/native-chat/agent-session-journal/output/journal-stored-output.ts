@@ -1,10 +1,10 @@
 import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib'
-import { isLandedPatchToolOutput } from '../../../../shared/native-chat/tools/native-chat-edit-normalize'
+import { isLandedPatchToolOutput } from '#shared/native-chat/tools/native-chat-edit-normalize'
 import type {
   AgentJournalBoundedPayload,
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 // Reads always work; the writer worker sets this once at start from the launch's rollout flag.
 let storedOutputWrites = true

@@ -15,10 +15,10 @@ import { join } from 'node:path'
 import type * as ProcessHost from '@orca/process-host'
 import { runProcess } from '@orca/process-host'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WorkspaceSleepOutcome } from '../../../../shared/workspace/lifecycle/workspace-sleep'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceSleepOutcome } from '#shared/workspace/lifecycle/workspace-sleep'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../runtime/workspaces/catalog/workspace-selector-candidates'
 import type * as WorktreeScanCache from '../../../git/worktrees/catalog/worktree-scan-cache'
 import { lastKnownWslMappedDrives } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
@@ -208,6 +208,35 @@ describe('a saved worktree Sleep cannot find', () => {
     await expect(sleep([{ ...notFound(path), receipts: [] }])).resolves.toEqual(
       refused(path, 'chat_unproven')
     )
+  })
+})
+
+describe('a project whose saved ids Orca no longer lists', () => {
+  it('skips the folder around a bare store only while Git lists that store as bare', async () => {
+    const path = join(root, 'around')
+    mkdirSync(path)
+    git(path, 'clone', '-q', '--bare', repoPath, '.bare')
+    writeFileSync(join(path, '.git'), 'gitdir: ./.bare\n')
+    const repo = { path }
+    await expect(sleep([notFound(path)], { repo })).resolves.toEqual(PAUSED)
+    await expect(sleep([notFound(path)], { repo, hasLiveTerminal: () => true })).resolves.toEqual(
+      refused(path)
+    )
+    git(join(path, '.bare'), 'config', 'core.bare', 'false')
+    await expect(sleep([notFound(path)], { repo })).resolves.toEqual(refused(path))
+  })
+
+  it('skips a former Git worktree of a folder project, never the folder or its workspaces', async () => {
+    const repo = { kind: 'folder' as const }
+    const path = join(root, 'former')
+    await expect(sleep([notFound(path)], { repo })).resolves.toEqual(PAUSED)
+    await expect(sleep([notFound(path)], { repo, hasLiveTerminal: () => true })).resolves.toEqual(
+      refused(path)
+    )
+    await expect(
+      sleep([notFound(path)], { repo, refreshTerminals: async () => false })
+    ).resolves.toEqual(refused(path))
+    await expect(sleep([notFound(repoPath)], { repo })).resolves.toEqual(refused(repoPath))
   })
 })
 

@@ -97,6 +97,41 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
+it.skipIf(process.platform === 'win32')(
+  'commits the deletion of a file whose folder a symlink replaced, leaving the moved copy alone',
+  async () => {
+    const parent = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-linked-')))
+    tempDirs.push(parent)
+    const root = path.join(parent, 'web')
+    git(parent, 'init', '-q', '-b', 'main', root)
+    git(root, 'config', 'user.name', 'Test')
+    git(root, 'config', 'user.email', 'test@example.invalid')
+    await fs.mkdir(path.join(root, 'skills'))
+    await fs.writeFile(path.join(root, 'skills', 'a.md'), 'a\n')
+    await fs.writeFile(path.join(root, 'app.ts'), 'one\n')
+    git(root, 'add', '.')
+    git(root, 'commit', '-qm', 'init')
+    await fs.rename(path.join(root, 'skills'), path.join(parent, 'shared'))
+    await fs.symlink('../shared', path.join(root, 'skills'))
+    await fs.writeFile(path.join(root, 'app.ts'), 'two\n')
+
+    await commitCompanionMember({
+      store: companionStore(root),
+      worktreeId: 'task-ws',
+      memberRootPath: root,
+      message: 'share skills',
+      expectedStatus: await readStatusToken(root),
+      selectedPaths: ['app.ts', 'skills/a.md']
+    })
+
+    expect(gitOutput(root, 'show', '--no-renames', '--name-status', '--format=', 'HEAD')).toBe(
+      'M\tapp.ts\nD\tskills/a.md\n'
+    )
+    expect(gitOutput(root, 'status', '--porcelain')).toBe('?? skills\n')
+    expect(await fs.readFile(path.join(parent, 'shared', 'a.md'), 'utf8')).toBe('a\n')
+  }
+)
+
 it('binds the reviewed task lease to both the remote branch and the reviewed tip', async () => {
   const parent = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-task-lease-')))
   tempDirs.push(parent)

@@ -6,7 +6,6 @@ import { useStructuredSessionSelectionReads } from './use-structured-session-sel
 import { applyRuntimePermissionReport } from '../../../../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { useStructuredAgentSessionPermissionStatus } from '../../status/structured-agent-session-status-hooks'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { AgentSessionOptionsResult } from '../../../../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { usesInstalledAgentModelCatalog } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
@@ -162,12 +161,7 @@ export function useStructuredAgentSessionOptionState(args: {
         isCurrent: () => isCurrentContext() && controller.isCurrent(),
         request: () =>
           controller.request((options) =>
-            callStructuredAgentSession<AgentSessionOptionsResult>(
-              target,
-              'agentSession.options',
-              { sessionId },
-              options
-            )
+            callStructuredAgentSession(target, 'agentSession.options', { sessionId }, options)
           )
       }),
     [

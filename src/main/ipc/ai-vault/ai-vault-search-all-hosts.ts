@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto'
 import { sessionSearchPageKey } from '../../ai-vault-search/query/session-search-page-cursor'
-import { resolveSessionSearchLimit } from '../../../shared/ai-vault/search/ai-vault-search-limit'
+import { resolveSessionSearchLimit } from '#shared/ai-vault/search/ai-vault-search-limit'
 import type {
   AiVaultSearchHit,
   AiVaultSearchHostOutcome,
   AiVaultSearchRequest,
   AiVaultSearchResponse
-} from '../../../shared/ai-vault/search/ai-vault-search-types'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+} from '#shared/ai-vault/search/ai-vault-search-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   decodeMergedSearchCursor,
   encodeMergedSearchCursor,

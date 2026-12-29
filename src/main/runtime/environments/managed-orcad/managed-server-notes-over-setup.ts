@@ -1,4 +1,4 @@
-import type { SshManagedServerStatus } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshManagedServerStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import { getSshHostServerStatus } from '../../../ssh/host-server/ssh-host-server-status'
 
 type ManagedStatus = Extract<SshManagedServerStatus, { kind: 'managed' }>
@@ -55,6 +55,30 @@ export function noteAutomationsLeftDisabled(
     ...noted,
     automationsLeftDisabled: [...new Set([...(noted.automationsLeftDisabled ?? []), ...refused])]
   }
+  if (isSettingUp) {
+    beforeSetup.set(targetId, next)
+    return null
+  }
+  return next
+}
+
+export function removeAutomationLeftDisabled(
+  targetId: string,
+  environmentId: string,
+  automationId: string
+): ManagedStatus | null {
+  const current = getSshHostServerStatus(targetId)
+  const isSettingUp = current?.kind === 'setting-up'
+  const status = isSettingUp ? beforeSetup.get(targetId) : current
+  if (!isStatusOf(status, environmentId)) {
+    return null
+  }
+  const { automationsLeftDisabled = [], ...rest } = status
+  const left = automationsLeftDisabled.filter((id) => id !== automationId)
+  if (left.length === automationsLeftDisabled.length) {
+    return null
+  }
+  const next = { ...rest, ...(left.length > 0 ? { automationsLeftDisabled: left } : {}) }
   if (isSettingUp) {
     beforeSetup.set(targetId, next)
     return null

@@ -4,7 +4,7 @@ import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem,
   AgentJournalToolCallItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   codexItemBody,
   codexMessageBlocks

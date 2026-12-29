@@ -14,7 +14,7 @@ import {
   type PairingVerificationStage,
   type VerifyAndAddRuntimeEnvironmentResult
 } from '../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parseWebPairingInput } from '../../pairing/web-pairing'
 import { notifyRateLimitsEnvironmentChanged } from '../agents/web-rate-limits-api'
@@ -83,10 +83,10 @@ async function verifyAndAddFromPairingCodeInWeb(
   onStage?.('verifying')
   try {
     client = new WebRuntimeClient(pairedRuntimeConnectionFromOffer(parsed.value.pairing))
-    const response = (await client.call('status.get', undefined, {
+    const response = await client.call('status.get', undefined, {
       timeoutMs: 15_000,
       signal
-    })) as RuntimeRpcResponse<RuntimeStatus>
+    })
     if (!response.ok) {
       return {
         ok: false,
@@ -292,7 +292,7 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
       const environment = resolveEnvironment(selector)
       manuallyDisconnectedEnvironmentIds.delete(environment.id)
       closeActiveRuntimeClients()
-      return callEnvironmentEnvelope<RuntimeStatus>(
+      return callEnvironmentEnvelope<Extract<RpcResultByMethod['status.get'], RuntimeStatus>>(
         environment.id,
         'status.get',
         undefined,

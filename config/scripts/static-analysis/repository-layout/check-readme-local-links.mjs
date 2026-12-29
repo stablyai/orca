@@ -3,15 +3,27 @@ import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import {
+  isRatchetScript,
+  RATCHET_SCRIPTS_DIR,
+  ratchetName
+} from '../ratchet-runner/ratchet-script-name.mjs'
 
 // Docs-only CI skips some media owners; check index paths because GitHub cannot render uncommitted docs-site/feature-wall assets.
 const TRANSLATED_README_DIR = path.join('docs', 'readme')
+const RATCHET_GUIDE = 'config/scripts/static-analysis/README.md'
 const CODE_GUIDES = [
   '.github/CONTRIBUTING.md',
+  RATCHET_GUIDE,
   'docs/ARCHITECTURE.md',
+  'docs/GLOSSARY.md',
   'mobile/README.md',
   'src/shared/settings/README.md'
 ]
+// Directly in config/, where the checks keep their lists; product data lives elsewhere.
+const RATCHET_LIST = /^config\/([^/]+)-(?:baseline\.txt|allowlist\.json)$/
+const HIDDEN_MARKDOWN = /<!--[^]*?(?:-->|$)|```[^]*?```/g
+const NAMED_LINK = /\[`([^`]+)`\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g
 const REPOSITORY_URL = /^https:\/\/github\.com\/stablyai\/orca\/(?:blob|tree)\/main\//
 const EXTERNAL_TARGET = /^(?:[a-z][a-z0-9+.-]*:|#|\/\/)/i
 const HTML_ATTRIBUTE = /\b(src|srcset|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
@@ -132,8 +144,7 @@ function codePaths(markdown) {
     .map((name) => name.replace(/[./]+$/, ''))
 }
 
-function findBrokenPaths(root) {
-  const tracked = trackedPaths(root)
+function findBrokenPaths(root, tracked) {
   const broken = []
   for (const document of documentFiles(root)) {
     const markdown = readFileSync(path.join(root, document), 'utf8')
@@ -157,8 +168,42 @@ function findBrokenPaths(root) {
   return broken
 }
 
+/** The name the ratchet guide must give a script or list; null for any other file. */
+function guideName(file) {
+  return file.startsWith(`${RATCHET_SCRIPTS_DIR}/`) && isRatchetScript(file)
+    ? ratchetName(file)
+    : (RATCHET_LIST.exec(file)?.[1] ?? null)
+}
+
+/** `name path` of every link in the guide's visible table rows. */
+function ratchetRowLinks(guide) {
+  const rows = guide.replace(HIDDEN_MARKDOWN, '').match(/^\|.*/gm) ?? []
+  return new Set(
+    [...rows.join('\n').matchAll(NAMED_LINK)].map(
+      ([, name, target]) => `${name} ${resolveTarget(RATCHET_GUIDE, target)}`
+    )
+  )
+}
+
+/** Links no row of the ratchet guide has, labelled with the name `pnpm check:ratchets` takes. */
+function findMissingRatchetLinks(root, tracked) {
+  const linked = ratchetRowLinks(readFileSync(path.join(root, RATCHET_GUIDE), 'utf8'))
+  return [...tracked].flatMap((file) => {
+    const name = guideName(file)
+    return name === null || linked.has(`${name} ${file}`)
+      ? []
+      : [`[\`${name}\`](${path.posix.relative(path.posix.dirname(RATCHET_GUIDE), file)})`]
+  })
+}
+
 export function main(root = process.cwd()) {
-  const broken = findBrokenPaths(root)
+  const tracked = trackedPaths(root)
+  const missing = findMissingRatchetLinks(root, tracked)
+  if (missing.length > 0) {
+    console.error(`${RATCHET_GUIDE} must have a table row for each of these, linked like this:`)
+    console.error(missing.map((link) => `- ${link}`).join('\n'))
+  }
+  const broken = findBrokenPaths(root, tracked)
   if (broken.length > 0) {
     console.error(`Docs path check failed with ${broken.length} broken path(s):`)
     for (const { document, target, resolved } of broken) {
@@ -166,6 +211,8 @@ export function main(root = process.cwd()) {
         `- ${document}: ${target} -> ${resolved ?? 'outside the repository'} is not tracked`
       )
     }
+  }
+  if (missing.length + broken.length > 0) {
     return 1
   }
   console.log('Docs path check passed.')

@@ -3,12 +3,12 @@
 import type {
   WslMoveOrchestratorParkReason,
   WslMoveOrchestratorRecord
-} from '../../shared/wsl-move/wsl-move-orchestrator-types'
-import { wslMoveOrchestratorAnswerOf } from '../../shared/wsl-move/wsl-move-orchestrator-answer'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
 import {
   bucketWslUsageCount,
   type WslUsageSnapshotProps
-} from '../../shared/telemetry/schemas/telemetry-wsl-usage-event-schemas'
+} from '#shared/telemetry/schemas/telemetry-wsl-usage-event-schemas'
 
 /**
  * An unmoved bridge project's distro move state. `none`: nothing against it (no record, idle,

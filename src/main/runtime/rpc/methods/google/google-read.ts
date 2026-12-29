@@ -20,7 +20,7 @@ import {
   GmailReadParams,
   GmailSearchParams,
   GoogleDownloadPartParams
-} from '../../../../../shared/rpc-contract/google-read-params'
+} from '#shared/rpc-contract/google-read-params'
 import { defineMethod } from '../../core'
 import { googleApiForCaller } from '../../google-caller-api'
 import {

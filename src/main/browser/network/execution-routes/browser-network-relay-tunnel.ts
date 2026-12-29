@@ -1,8 +1,8 @@
-import type { BrowserNetworkTunnelOpen } from '../../../../shared/browser/network/tunnels/browser-network-tunnel-protocol'
+import type { BrowserNetworkTunnelOpen } from '#shared/browser/network/tunnels/browser-network-tunnel-protocol'
 import {
   BrowserNetworkTunnelStreamFrameDecoder,
   BrowserNetworkTunnelStreamFrameWriter
-} from '../../../../shared/browser/network/tunnels/browser-network-tunnel-stream-framing'
+} from '#shared/browser/network/tunnels/browser-network-tunnel-stream-framing'
 import { BrowserNetworkTunnelClient } from '../tunnels/browser-network-tunnel-client'
 import type { BrowserNetworkTunnelDuplex } from '../tunnels/browser-network-tunnel-duplex'
 import {

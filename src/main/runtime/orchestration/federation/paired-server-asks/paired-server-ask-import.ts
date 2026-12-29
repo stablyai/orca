@@ -4,6 +4,8 @@
 // that server's prompt; one for no active agent is declined.
 import { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import { isGeneratedId } from '../../db/generated-id'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
@@ -77,7 +79,7 @@ function declineBody(machine: string, to: string, reason: PairedServerDeclineRea
 /** Its asker hears it was declined or unpaired by the reply route, so a question settles by its id.
  *  The notice's id follows the ask's, so a replayed import queues no second one. */
 export function declinePairedServerAsk(
-  runtime: Pick<OrcaRuntimeService, 'readMachineName'>,
+  runtime: { parts: { host: Pick<RuntimeHostPart, 'readMachineName'> } },
   db: OrchestrationDb,
   ask: { conversationId: string; messageId: string; to: string; subject: string },
   reason: PairedServerDeclineReason = { kind: 'declined' }
@@ -87,7 +89,7 @@ export function declinePairedServerAsk(
   if (isSettled(db, ask.conversationId, ask.messageId)) {
     return
   }
-  const machine = runtime.readMachineName()
+  const machine = runtime.parts.host.readMachineName()
   queuePeerMailReply(db, ask.conversationId, noticeId, {
     senderLabel: `${ask.to} on ${machine}`,
     fromAddress: ask.to,
@@ -102,11 +104,16 @@ export function declinePairedServerAsk(
 
 /** A held ask is declined once: its row goes, and its asker is told, even when it can't be read. */
 export function declineHeldPairedServerAsk(
-  runtime: Pick<OrcaRuntimeService, 'readMachineName' | 'getOrchestrationDb'>,
+  runtime: {
+    parts: {
+      host: Pick<RuntimeHostPart, 'readMachineName'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+    }
+  },
   row: PairedServerAskRow,
   reason?: PairedServerDeclineReason
 ): void {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const ask = ClientAskPayload.safeParse(safeJson(row.payload))
   if (dropPairedServerAsk(db, row.message_id)) {
     declinePairedServerAsk(
@@ -195,7 +202,7 @@ function decideAsk(
   ask: z.infer<typeof ClientAskPayload>
 ): void {
   const name = parseBotAddress(ask.to)
-  const bot = name ? botOfAddress(runtime.bots.list(), name) : null
+  const bot = name ? botOfAddress(runtime.parts.bots.records.list(), name) : null
   const row = {
     message_id: item.messageId,
     conversation_id: item.conversationId,
@@ -217,7 +224,7 @@ function decideAsk(
       reason
     )
   const access = getPairedServerAccess(db, asks.serverKey)?.state
-  if (!bot || bot.paused || !runtime.bots.enabled()) {
+  if (!bot || bot.paused || !runtime.parts.bots.records.enabled()) {
     decline({ kind: 'no_active_bot' })
   } else if (access === 'allowed') {
     holdPairedServerAsk(db, { ...row, bot_id: bot.id, state: 'admit' })
@@ -279,10 +286,8 @@ export async function importPairedServerItem(
           peerFingerprint: asks.pairing,
           environmentId: asks.environmentId,
           senderSnapshot: peerMailSenderSnapshot(mail.senderLabel, sender, {
-            ownInstallationId:
-              typeof runtime.getRuntimeId === 'function'
-                ? getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId
-                : undefined,
+            ownInstallationId: getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())
+              ?.installationId,
             verifiedHostId: asks.sharedHost ? undefined : asks.serverInstallationId,
             teammate: asks.sharedHost === true
           }),

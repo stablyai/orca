@@ -1,5 +1,5 @@
 import { win32 as pathWin32 } from 'node:path'
-import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
+import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
 
 const POWERLEVEL10K_WIZARD_DISABLE_ENV = 'POWERLEVEL9K_DISABLE_CONFIGURATION_WIZARD'
 const OH_MY_ZSH_AUTO_UPDATE_DISABLE_ENV = 'DISABLE_AUTO_UPDATE'

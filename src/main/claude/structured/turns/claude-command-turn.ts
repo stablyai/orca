@@ -1,5 +1,6 @@
 // Command output stays off the reply timeline; only the command's result ends its turn.
 
+import type { ClaudeCommandAnswer } from './claude-replay-turn-resolution'
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -9,11 +10,13 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { structuredCompactionOutcome } from '../../../native-chat/agent-session-wire/operations/structured-conversation-command-outcome'
 import { claudeText } from '../journal/claude-structured-item-translation'
 import { claudeResultFailure } from '../launch/claude-structured-provider-fallback'
 import type { ClaudeCurrentTurn, ClaudeTurnEnd } from './claude-turn-lifecycle-item'
+import { claudeSendEnded } from './claude-command-lifecycle'
 import { isRootClaudeFrame } from './claude-turn-opening'
 import type { ClaudeOpenTurn } from './claude-open-turn'
 import type { ClaudeUsageLimits } from '../journal/claude-usage-limits'
@@ -36,6 +39,8 @@ export type ClaudeCommandTurn = {
   /** The hidden reply's sign-in notice, written only if the command's failure selects it. */
   notice: AgentJournalItemBody | null
   idle?: true
+  /** An idle passed while Claude held the command queued; no other may follow. */
+  heldAtIdle?: boolean
 }
 
 export type ClaudeCommandStart = StructuredAgentSessionCommandRun & {
@@ -116,6 +121,44 @@ export function absorbClaudeCommandFrame(
   return true
 }
 
+/** Whether this frame says Claude dropped a held command unstarted, which nothing else would end. */
+export function claudeDropsHeldCommand(
+  command: ClaudeCommandTurn | null,
+  message: Record<string, unknown>
+): boolean {
+  if (
+    !command?.heldAtIdle ||
+    message.type !== 'command_lifecycle' ||
+    message.command_uuid !== command.sentUuid
+  ) {
+    return false
+  }
+  command.heldAtIdle = message.state !== 'started'
+  return claudeSendEnded(message.state)
+}
+
+/** Another reply ended while the command is queued: what was gathered so far belongs to that reply. */
+export function releaseClaudeCommandEvidence(
+  sink: StructuredAgentSessionEventSink,
+  turn: ClaudeOpenTurn,
+  usageLimits: Pick<ClaudeUsageLimits, 'forgetAttempt'>
+): void {
+  const { command } = turn
+  if (!command) {
+    return
+  }
+  if (command.compacted && command.compactedRow) {
+    sink.appendItem(command.compacted, command.compactedRow, {
+      turnScope: turn.turnScope,
+      lifecycle: true
+    })
+    sink.publish()
+  }
+  command.compacted = command.compactedRow = command.failed = command.notice = null
+  turn.usageLimitEvidence = null
+  usageLimits.forgetAttempt(turn.usageLimitAttempt)
+}
+
 /** Frames without an input UUID predate correlation; one naming another input is not this command's. */
 function claudeCommandAnswers(
   command: ClaudeCommandTurn,
@@ -128,9 +171,10 @@ function claudeCommandAnswers(
 export function claudeCommandEnd(
   command: ClaudeCommandTurn,
   message: Record<string, unknown>,
-  completedAt: number
+  completedAt: number,
+  answer?: ClaudeCommandAnswer
 ): { end: ClaudeTurnEnd; row: AgentJournalItemBody | null } | null {
-  if (!claudeCommandAnswers(command, message)) {
+  if (answer === 'waits' || (answer !== 'own' && !claudeCommandAnswers(command, message))) {
     return null
   }
   // Stopped and finished compactions can both return success; use compaction evidence.

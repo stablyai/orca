@@ -8,6 +8,7 @@ import { BOT_ITEM_OWNER_VIEWER, botItemAuthorViewer } from './bot-item-author'
 import {
   hasKeptWaitingAsks,
   keepWaitingAsksQuietly,
+  openQuestionsOf,
   waitingAskOf,
   type PendingWaitingAsk
 } from './bot-item-waiting-ask-keep'
@@ -109,6 +110,12 @@ export class BotItemTransactions {
    *  changed it, else worked out from all its events. */
   waitingAsk(item: Pick<BotItemRecord, 'uid'>): number | null {
     return waitingAskOf(this.db, item.uid, this.keepsWaitingAsks(), this.pendingAsks)
+  }
+
+  /** The waiting ask's questions the owner has not answered yet. */
+  openQuestions(item: Pick<BotItemRecord, 'uid'>): string[] {
+    const ask = this.waitingAsk(item)
+    return ask === null ? [] : openQuestionsOf(this.db, item.uid, ask)
   }
 
   /** This file keeps each item's waiting ask, and this build may write it. */

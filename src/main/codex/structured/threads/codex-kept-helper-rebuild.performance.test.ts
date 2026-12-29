@@ -4,7 +4,7 @@ import { CodexThreadSpawnSourceCache } from '../../app-server/shared-servers/cod
 import { rebuildKeptCodexHelpers } from './codex-kept-helper-rebuild'
 import { catchUpCodexThread } from './codex-structured-thread-catch-up'
 import { chat, codexWith, SESSION } from './codex-thread-catch-up-contract-test-fixture'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 
 // PR #52900: chats reopening at once on one shared server look for loaded helpers only metadata
 // names. Each loaded thread's source is read once for all of them, not once per chat (C×U reads

@@ -1,6 +1,6 @@
 import { loadElectronAutoUpdater, type ElectronAutoUpdater } from '../electron-updater-loader'
 import type { LocalBuildFeed } from '../../local-builds/local-build-feed-server'
-import type { UpdateSource } from '../../../shared/updater/update-status-types'
+import type { UpdateSource } from '#shared/updater/update-status-types'
 import type { TeamUpdatePolicy } from './updater-release-policy'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 

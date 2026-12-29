@@ -1,8 +1,8 @@
 import type {
   FleetDurableWorker,
   OrchestrationFleetWorker
-} from '../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
-import type { OrchestrationSessionWorkerState } from '../../../../../../shared/orchestration-session-workers'
+} from '#shared/orchestration/fleet/orchestration-fleet-projection'
+import type { OrchestrationSessionWorkerState } from '#shared/orchestration-session-workers'
 
 /** A recorded stop or end outranks liveness; contact loss reads as unverifiable, never as an exit. */
 export function sessionWorkerState(

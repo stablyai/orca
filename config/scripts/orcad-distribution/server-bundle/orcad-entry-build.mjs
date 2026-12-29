@@ -110,6 +110,19 @@ export const ORCAD_COMMONJS_MODULE_OPTIONS = {
   logOverride: { 'empty-import-meta': 'error' }
 }
 
+/** Marks a bundle as ready to run: Bun otherwise parses it again and caches the result in the user's ~/.bun. */
+export const ORCAD_BUN_COMMONJS_MODULE_OPTIONS = {
+  ...ORCAD_COMMONJS_MODULE_OPTIONS,
+  banner: {
+    js: [
+      '// @bun @bun-cjs',
+      '(function(exports, require, module, __filename, __dirname) {',
+      ORCAD_COMMONJS_MODULE_OPTIONS.banner.js
+    ].join('\n')
+  },
+  footer: { js: '})' }
+}
+
 // Native binaries are staged separately from every JavaScript entry.
 export const externalNativeAddons = {
   name: 'external-native-addons',

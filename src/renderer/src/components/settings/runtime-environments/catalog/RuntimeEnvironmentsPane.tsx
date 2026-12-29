@@ -80,7 +80,7 @@ export function RuntimeEnvironmentsPane({
     )
   }
   const {
-    connectingId,
+    connectingIds,
     switchingValue,
     disconnectingId,
     switchError,
@@ -147,11 +147,7 @@ export function RuntimeEnvironmentsPane({
     settings.activeRuntimeEnvironmentId ??
     (allowLocalRuntime ? LOCAL_RUNTIME_VALUE : NO_RUNTIME_VALUE)
   const isBusy =
-    isSaving ||
-    connectingId !== null ||
-    switchingValue !== null ||
-    removingId !== null ||
-    disconnectingId !== null
+    isSaving || switchingValue !== null || removingId !== null || disconnectingId !== null
   const removingActiveServer = pendingRemove
     ? isRuntimeEnvironmentRemovalBlocked(settings.activeRuntimeEnvironmentId, pendingRemove.id)
     : false
@@ -213,7 +209,7 @@ export function RuntimeEnvironmentsPane({
           activeRuntimeEnvironmentId={settings.activeRuntimeEnvironmentId}
           remoteServerUpdates={remoteServerUpdates}
           remoteServerUpdatesRunning={remoteServerUpdatesRunning}
-          connectingId={connectingId}
+          connectingIds={connectingIds}
           switchingValue={switchingValue}
           disconnectingId={disconnectingId}
           removingId={removingId}

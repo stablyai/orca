@@ -2,9 +2,9 @@ import {
   pruneRestoredWindowClaims,
   type PersistedOwnershipWindowRecord,
   type PrunedRestoreClaimsResult
-} from '../../../shared/window-ownership/window-claim-restore'
-import { hasMembershipClaim, MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { diffWorkspaceOwners } from '../../../shared/window-ownership/window-owner-resolution'
+} from '#shared/window-ownership/window-claim-restore'
+import { hasMembershipClaim, MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { diffWorkspaceOwners } from '#shared/window-ownership/window-owner-resolution'
 import { applyRestoreReserveToState } from './window-ownership-lifecycle'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'

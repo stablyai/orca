@@ -121,6 +121,10 @@ export function createMailboxDeliveryIndexesIfPossible(db: Database.Database): v
     CREATE INDEX IF NOT EXISTS idx_messages_unread_priority
       ON messages(to_handle, ${MAIL_PRIORITY_RANK_SQL}, sequence)
       WHERE read = 0 AND delivery_contract = 'current_delivery';
+    CREATE INDEX IF NOT EXISTS idx_messages_unread_typed_priority
+      ON messages(to_handle, type, ${MAIL_PRIORITY_RANK_SQL}, sequence)
+      WHERE read = 0 AND delivery_contract = 'current_delivery'
+        AND priority IN ('urgent', 'high');
     CREATE INDEX IF NOT EXISTS idx_messages_unread_current_inbox_type
       ON messages(to_handle, type, sequence)
       WHERE read = 0 AND delivery_contract = 'current_delivery';

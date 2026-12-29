@@ -179,7 +179,7 @@ export async function applyEmptyIndexRemovals(
   }
 }
 
-async function getRepoRelativePrefix(
+export async function getRepoRelativePrefix(
   worktreePath: string,
   options: GitRuntimeOptions
 ): Promise<string> {

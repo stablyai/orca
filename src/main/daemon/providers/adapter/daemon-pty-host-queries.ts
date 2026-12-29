@@ -1,18 +1,18 @@
-import type { DeveloperPermissionStatus } from '../../../../shared/app-lifecycle/permissions/developer-permissions-types'
+import type { DeveloperPermissionStatus } from '#shared/app-lifecycle/permissions/developer-permissions-types'
 import type {
   DaemonAsyncIoHealth,
   DaemonAsyncIoStatus
-} from '../../../../shared/terminal/daemon/daemon-async-io-health'
+} from '#shared/terminal/daemon/daemon-async-io-health'
 import type {
   AutomaticWorkResumeOutcome,
   AutomaticWorkResumeResult,
   AutomaticWorkStatus,
   AutomaticWorkStatusOutcome
-} from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
+} from '#shared/terminal/pty/admission/spawn-admission-contract'
 import type {
   TerminalLimitStatus,
   TerminalLimitUpdate
-} from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
+} from '#shared/terminal/runtime-policy/terminal-limit-policy'
 import { requestAutomaticWork } from '../../admission/daemon-automatic-work-protocol'
 import { isUnknownRequestTypeError } from '../../endpoint/identity/daemon-endpoint-errors'
 import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
