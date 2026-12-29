@@ -51,7 +51,7 @@ export function useDocumentEditDraft({
     // Saved by hand without Restore: the host now has these edits.
     setState({ ...state, offer: state.offer.older ?? null })
   }
-  const hasNewEdits = editable && base !== null && live !== base
+  const hasNewEdits = base !== null && live !== base
   const baseHash = useMemo(() => (base === null ? null : hashMarkdownContent(base)), [base])
   const latest = useRef({ base, live, markdown })
   useEffect(() => {

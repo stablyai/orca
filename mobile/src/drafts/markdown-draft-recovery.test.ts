@@ -237,8 +237,15 @@ it('keeps the older draft behind newer typing across restarts, until each one is
     resetDocumentEditDraftRowsForTests()
     const [newest] = (await loadOrphanedWorkspaceMarkdownDrafts(scope, [])) ?? []
     expect(newest).toMatchObject({ content: '# Notes\ny' })
+    store.setFailWrite(draftKey)
+    expect(await discardMarkdownTabDraft(scope, tabId, newest)).toBe(false)
+    expect(getDocumentEditDraftSnapshot(draftKey)).toMatchObject({
+      content: '# Notes\ny',
+      older: old
+    })
+    store.setFailWrite(undefined)
+    // An app kill right after the confirmed discard must not bring the discarded text back.
     expect(await discardMarkdownTabDraft(scope, tabId, newest)).toBe(true)
-    await vi.runAllTimersAsync()
     resetDocumentEditDraftRowsForTests()
     expect(await loadOrphanedWorkspaceMarkdownDrafts(scope, [])).toMatchObject([old])
     expect(await discardMarkdownTabDraft(scope, tabId, old)).toBe(true)
@@ -248,7 +255,7 @@ it('keeps the older draft behind newer typing across restarts, until each one is
   }
 })
 
-it('stores the newest edits alone when the older draft does not fit beside them', async () => {
+it('stores the draft that fits alone when both do not fit together', async () => {
   vi.useFakeTimers()
   const store = installStore()
   const scope = { hostId: 'laptop', worktreeId: 'wt-cap' }
@@ -277,6 +284,17 @@ it('stores the newest edits alone when the older draft does not fit beside them'
     baseHash: 'h',
     savedAt: 2
   })
+  expect(store.rows.has(markdownDraftIndexKey(scope))).toBe(true)
+
+  const older = { content: 'old', baseHash: 'h', savedAt: 1 }
+  saveDocumentEditDraft(
+    draftKey,
+    { content: incompressible, baseHash: 'h', savedAt: 3, older },
+    markdown
+  )
+  await vi.runAllTimersAsync()
+  resetDocumentEditDraftRowsForTests()
+  expect(await loadDocumentEditDraft(draftKey, markdown)).toEqual(older)
   expect(store.rows.has(markdownDraftIndexKey(scope))).toBe(true)
 })
 

@@ -36,10 +36,14 @@ export const withOlderEditDraft = (
   ...(older ? { older: withOlderEditDraft(older, null) } : {})
 })
 
-/** What still gets stored of a draft past the store's cap: the newest edits alone, then nothing. */
+/** What to store of a draft past the store's cap: the newest edits alone, else the older draft, else nothing. */
 export function shrinkDocumentEditDraft(value: unknown): DocumentEditDraft | null {
   const parsed = documentEditDraftSchema.safeParse(value)
-  return parsed.success && parsed.data.older ? withOlderEditDraft(parsed.data, null) : null
+  if (!parsed.success || !parsed.data.older) {
+    return null
+  }
+  const newest = withOlderEditDraft(parsed.data, null)
+  return fitsDeviceStore(newest) ? newest : parsed.data.older
 }
 
 const entrySchema = z.object({
@@ -321,8 +325,13 @@ export function wrapMarkdownDraftBackend(
       if (!target) {
         return true
       }
-      // The newest edits are stored whenever they fit alone, with or without the older draft.
-      if (value === null || !fitsDeviceStore(shrinkDocumentEditDraft(value) ?? value)) {
+      const older = documentEditDraftSchema.safeParse(value).data?.older
+      // A row keeps whichever of its two drafts fits alone, so one that fits keeps the entry.
+      const stored =
+        value !== null &&
+        ((older !== undefined && fitsDeviceStore(older)) ||
+          fitsDeviceStore(shrinkDocumentEditDraft(value) ?? value))
+      if (!stored) {
         slot.indexSeq += 1
         slot.indexedMeta = null
         slot.indexedAt = null

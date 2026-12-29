@@ -184,19 +184,14 @@ async function readStoredDraftValue(
 }
 
 /** The draft left once a document's newest one is discarded: the offer it was typed over, if any. */
-function draftBehind(
-  slot: Slot | undefined,
-  stored: DocumentEditDraft | null
-): DocumentEditDraft | null {
-  const newest = slot?.saved ? slot.draft : stored
-  if (slot?.offered && newest && !sameDocumentEditDraft(slot.offered, newest)) {
-    return slot.offered
-  }
-  return newest?.older ?? null
+function draftBehind({ draft, offered }: Slot): DocumentEditDraft | null {
+  return offered && draft && !sameDocumentEditDraft(offered, draft)
+    ? offered
+    : (draft?.older ?? null)
 }
 
 /**
- * Only clear the offered version and confirm storage cleared it before removing the orphaned tab. An older draft
+ * Only clear the offered version and confirm storage dropped it before removing the orphaned tab. An older draft
  * the discarded one was typed over takes its place instead, so `getDocumentEditDraftSnapshot` returns it afterwards.
  */
 export function discardMarkdownTabDraft(
@@ -222,12 +217,6 @@ export function discardMarkdownTabDraft(
     ) {
       return false
     }
-    const older = draftBehind(existing, current?.success ? current.data : null)
-    if (older) {
-      holdDocumentEditDraftOffer(key, older)
-      saveDocumentEditDraft(key, older)
-      return true
-    }
     const clearDirectly = async (): Promise<boolean> => {
       if (!(await backend.write(null)) || hasActiveDocumentEditDraft(key)) {
         return false
@@ -235,7 +224,8 @@ export function discardMarkdownTabDraft(
       await pruneMarkdownDraftIndex(scope, [tabId]).catch(() => false)
       return true
     }
-    const liveSlot = slots.get(key)
+    const liveSlot =
+      slots.get(key) ?? (current?.success && current.data.older ? slotFor(key) : undefined)
     if (!liveSlot) {
       // Clear storage directly without allocating a Slot/Row when the tab was never opened on this page.
       return clearDirectly()
@@ -252,17 +242,21 @@ export function discardMarkdownTabDraft(
       return currentSlot ? false : clearDirectly()
     }
     const prev = { draft: liveSlot.draft, offered: liveSlot.offered, saved: liveSlot.saved }
-    liveSlot.offered = null
-    saveDocumentEditDraft(key, null)
+    const older = draftBehind(liveSlot)
+    liveSlot.offered = older
+    saveDocumentEditDraft(key, older)
+    liveSlot.row.save('immediate')
     const tracker = { version: 0 }
     inFlightDiscards.set(key, tracker)
     try {
       await liveSlot.row.load()
       const cleared = await readStoredDraftValue(key, liveSlot.backend ?? backend)
       const superseded = tracker.version !== 0
-      if (!cleared.ok || cleared.value !== null) {
+      const parsed = cleared.ok ? documentEditDraftSchema.safeParse(cleared.value) : null
+      const olderStored =
+        older !== null && parsed?.success === true && sameDocumentEditDraft(parsed.data, older)
+      if (!cleared.ok || (cleared.value !== null && !olderStored)) {
         if (!superseded) {
-          const parsed = cleared.ok ? documentEditDraftSchema.safeParse(cleared.value) : null
           const storedMatchesPrev =
             prev.draft !== null &&
             parsed?.success === true &&
@@ -287,11 +281,14 @@ export function discardMarkdownTabDraft(
       }
       if (
         superseded ||
-        liveSlot.draft !== null ||
-        liveSlot.offered ||
-        hasActiveDocumentEditDraft(key)
+        liveSlot.draft !== older ||
+        liveSlot.offered !== older ||
+        slots.get(key) !== liveSlot
       ) {
         return false
+      }
+      if (older) {
+        return true
       }
       await pruneMarkdownDraftIndex(scope, [tabId]).catch(() => false)
       if (tracker.version === 0 && slots.get(key) === liveSlot) {

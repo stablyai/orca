@@ -25,13 +25,9 @@ import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-hando
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { useMobileSessionMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
 import { loadMarkdownPreviewImage } from '../markdown/mobile-markdown-image-source'
-import { withOlderEditDraft } from '../../drafts/markdown-draft-index'
 import {
-  getDocumentEditDraftOffer,
   getDocumentEditDraftSnapshot,
-  markdownTabDraftKey,
-  saveDocumentEditDraft,
-  type MarkdownDraftLocation
+  markdownTabDraftKey
 } from '../../drafts/document-edit-draft-rows'
 import {
   collectOrphanedMarkdownDrafts,
@@ -272,12 +268,7 @@ export function MarkdownReader({
         ? offerBar(editDraft.offer, t, intlLocale, colors, {
             onDiscard: () => {
               // With an older draft behind the offer the tab stays, showing that one next.
-              if (
-                orphaned &&
-                !ready?.isDirty &&
-                !editDraft.offer?.older &&
-                onDiscardOrphanedDraft
-              ) {
+              if (orphaned && !editDraft.offer?.older && onDiscardOrphanedDraft) {
                 onDiscardOrphanedDraft({
                   tabId: documentId,
                   title: tab.title ?? '',
@@ -291,17 +282,7 @@ export function MarkdownReader({
                 return
               }
               editDraft.discardOffer()
-              if (orphaned && ready?.isDirty) {
-                // Keep live edits durable after dismissing an older offer, since autosave stops while orphaned.
-                persistOrphanedLiveDraft(
-                  draftKey,
-                  ready.localContent,
-                  editDraft.baseHash ?? '',
-                  draftLocation
-                )
-              } else if (!ready?.isDirty) {
-                onDiscardOffer?.()
-              }
+              onDiscardOffer?.()
             },
             onRestore: editDraft.restore,
             onCopy: () => onCopy(editDraft.offer?.content ?? '')
@@ -339,22 +320,6 @@ export function MarkdownReader({
       />
       <Presence>{bar && !editing ? <MobileMarkdownNoteBar {...bar} /> : null}</Presence>
     </View>
-  )
-}
-
-function persistOrphanedLiveDraft(
-  draftKey: string,
-  content: string,
-  baseHash: string,
-  location: MarkdownDraftLocation
-): void {
-  saveDocumentEditDraft(
-    draftKey,
-    withOlderEditDraft(
-      { content, baseHash, savedAt: Date.now() },
-      getDocumentEditDraftOffer(draftKey)
-    ),
-    location
   )
 }
 

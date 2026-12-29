@@ -294,7 +294,7 @@ export function useOrphanedMarkdownDrafts(scope: OrphanedMarkdownDraftsScope) {
         // The tab stays for the older draft; its live text was the draft just discarded.
         removeMarkdownDocFromScope(scopeRef.current, tabId)
         persistedRef.current = persistedRef.current.map((d) =>
-          d.tabId === tabId ? { ...d, ...older } : d
+          d.tabId === tabId ? { ...d, older: undefined, ...older } : d
         )
         setState({ scope: draftScope, ids: orphanedIdsRef.current, drafts: persistedRef.current })
         return true
