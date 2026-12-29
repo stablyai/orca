@@ -117,13 +117,13 @@ export default function activate(orca: OrcaWorkerApi) {
           })
           return result.kind === 'done' && !isWhole ? { kind: 'never', why: 'too-long' } : result
         },
-        canSee: (person, room, signal) =>
+        isMember: ({ person, chat: room }, signal) =>
           answer(chat, async () => {
             // Telegram still names a group that the bot was taken out of.
             if (!(await isIn(api, room, String(me.id), signal))) {
               throw new ApiError('The bot is not in this group.', 403)
             }
-            return { sees: await isIn(api, room, person, signal) }
+            return { member: await isIn(api, room, person, signal) }
           }),
         async close() {
           over.abort()
