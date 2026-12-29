@@ -269,7 +269,17 @@ export class ElectronSidecarTabRegistry {
         if (worktreeId && page.worktreeId !== worktreeId) {
           return []
         }
-        return [rewriteSidecarTab(tab, this.rewriteLookup)]
+        if (!worktreeId) {
+          return [rewriteSidecarTab(tab, this.unscopedListLookup)]
+        }
+        const activePageId = this.activePageId(worktreeId)
+        return [
+          rewriteSidecarTab(tab, {
+            ...this.rewriteLookup,
+            projectedActive: (_sidecarPageId, reported) =>
+              reported === undefined ? undefined : activePageId === page.publicPageId
+          })
+        ]
       })
       .map((tab, index) => ({ ...tab, index }))
     for (const id of changedWorktrees) {
@@ -301,7 +311,8 @@ export class ElectronSidecarTabRegistry {
     return rewriteSidecarResult(result, this.rewriteLookup)
   }
 
-  // The sidecar has no workspace catalog, so a reply's worktreeId is null. Scope lives on the page registered here.
+  // The sidecar has no workspace catalog, so a reply's worktreeId is null and its active flag is global.
+  // Scope and per-workspace active state live on the pages registered here.
   private readonly rewriteLookup = {
     publicPageId: (sidecarPageId: string) => this.publicPageId(sidecarPageId),
     projectedWorktreeId: (
@@ -310,6 +321,24 @@ export class ElectronSidecarTabRegistry {
     ): string | null => {
       const page = sidecarPageId ? this.pagesBySidecarId.get(sidecarPageId) : undefined
       return page ? (page.worktreeId ?? null) : (reported ?? null)
+    },
+    projectedActive: (
+      sidecarPageId: string,
+      reported: boolean | undefined
+    ): boolean | undefined => {
+      if (reported !== false) {
+        return reported
+      }
+      const page = this.pagesBySidecarId.get(sidecarPageId)
+      return page?.worktreeId && this.activePageId(page.worktreeId) === page.publicPageId
+        ? true
+        : reported
     }
+  }
+
+  // Unscoped listings keep the sidecar's single global active flag, matching desktop's global route.
+  private readonly unscopedListLookup = {
+    publicPageId: this.rewriteLookup.publicPageId,
+    projectedWorktreeId: this.rewriteLookup.projectedWorktreeId
   }
 }
