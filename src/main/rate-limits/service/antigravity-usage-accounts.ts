@@ -72,6 +72,8 @@ export class AntigravityUsageAccounts {
       : providerDisabledUsageSnapshot('antigravity')
     if (readings.current.antigravity !== nextAntigravity) {
       readings.set('antigravity', nextAntigravity)
+    } else {
+      this.deps.push()
     }
     void this.sync().catch(() => {})
   }

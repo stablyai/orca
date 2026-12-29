@@ -6,6 +6,7 @@ import { formatAgentTypeLabel } from '../../../../../shared/agent-status/present
 import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { getActivityThreadWorkspaceTitle } from '@/lib/workspace/activity/activity-thread-display'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
@@ -92,7 +93,9 @@ function buildThreadSearchText(thread: AgentPaneThread): string {
     ? `${agentTitle(latest)} ${agentSummary(latest)} ${agentMeta(latest)}`
     : ''
   const plainMessagePreview = activityThreadPlainMessagePreview(thread)
-  return `${thread.paneTitle} ${getActivityThreadWorkspaceTitle(thread.worktree)} ${thread.worktree.branch ?? ''} ${thread.repo?.displayName ?? ''} ${formatAgentTypeLabel(thread.agentType)} ${stateLabel} ${currentPrompt} ${rawCurrentPrompt} ${currentSummary} ${thread.responsePreview} ${latestEventText}\n${plainMessagePreview}`.toLowerCase()
+  return foldSearchText(
+    `${thread.paneTitle} ${getActivityThreadWorkspaceTitle(thread.worktree)} ${thread.worktree.branch ?? ''} ${thread.repo?.displayName ?? ''} ${formatAgentTypeLabel(thread.agentType)} ${stateLabel} ${currentPrompt} ${rawCurrentPrompt} ${currentSummary} ${thread.responsePreview} ${latestEventText}\n${plainMessagePreview}`
+  )
 }
 
 // Thread identity changes with its data, so cache lowercase search text across keystrokes; WeakMap releases dropped threads.
@@ -128,6 +131,6 @@ export function createActivityThreadSearchMatcher(
   if (!trimmedQuery) {
     return () => true
   }
-  const composedQuery = toComposedSearchQuery(trimmedQuery)
+  const composedQuery = toComposedSearchQuery(foldSearchText(trimmedQuery))
   return (thread) => includesComposedSearchText(threadSearchText(thread), composedQuery)
 }
