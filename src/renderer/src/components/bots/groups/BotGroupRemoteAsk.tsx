@@ -8,13 +8,20 @@ import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/e
 import { NativeChatMarkdown } from '../../native-chat/markdown/NativeChatMarkdown'
 import { BotAvatar } from '../avatars/BotAvatar'
 
+export type RemoteHeaderProfile = Pick<
+  RemoteAsk,
+  'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'
+>
+
 /** A bot on another computer, asked by mail: its answer as text when it arrives, else where the
  *  question stands. No live work, tools or approvals show here; they stay on that computer. */
 export function BotGroupRemoteAsk({
   ask,
+  profile = ask,
   children
 }: {
   ask: RemoteAsk
+  profile?: RemoteHeaderProfile
   /** What it replies to, over its name. */
   children?: React.ReactNode
 }): React.JSX.Element {
@@ -43,19 +50,19 @@ export function BotGroupRemoteAsk({
           bot={{
             id: ask.botId,
             hostId: toRuntimeExecutionHostId(ask.environmentId),
-            name: ask.name,
-            avatar: ask.avatar,
-            avatarColor: ask.avatarColor,
-            avatarOutfit: ask.avatarOutfit
+            name: profile.name,
+            avatar: profile.avatar,
+            avatarColor: profile.avatarColor,
+            avatarOutfit: profile.avatarOutfit
           }}
           className="size-6 shrink-0 rounded-md text-xs"
         />
         {/* The name gives way first: the status is short and says where the question stands. */}
         <span
-          title={ask.name}
+          title={profile.name}
           className="min-w-12 shrink truncate text-sm font-medium text-chat-foreground"
         >
-          {ask.name}
+          {profile.name}
         </span>
         {ask.state === 'sending' && answer === null && !ask.reply && !ask.stopped ? (
           <LoaderCircle

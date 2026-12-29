@@ -15,7 +15,13 @@ import {
   readerScrollOffset
 } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup, BotGroupRemoteMember } from '#shared/bots/groups/bot-group'
+import { botHostKey } from '#shared/bots/hosts/bot-host-key'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'
 import { measureNativeChatRowElement } from '../../native-chat/viewport/virtualization/use-native-chat-kept-row-sizes'
@@ -31,7 +37,7 @@ import { useBotGroupMessageRange } from './use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
 import { botGroupRowHolds, type BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
 import { BotGroupQuotedQuestion } from './BotGroupQuotedQuestion'
-import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
+import { BotGroupRemoteAsk, type RemoteHeaderProfile } from './BotGroupRemoteAsk'
 import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
 
 const BOT_GROUP_WINDOW_OVERSCAN = 6
@@ -44,8 +50,41 @@ type BotGroupFileContext = BotGroupFileContexts extends ReadonlyMap<string, infe
 /** A line posted again further down is another row, so the reading position does not follow it. */
 const rowKey = ({ id, sequence }: TimelineMessage) => `${id}@${sequence}`
 
+function remoteKey(member: BotGroupRemoteMember): string {
+  return botHostKey(toRuntimeExecutionHostId(member.environmentId), member.botId)
+}
+
+function remoteHeaderProfiles(
+  hostId: BotGroup['hostId'],
+  members: BotGroup['remoteMembers'],
+  bots: readonly Bot[]
+): (ask: BotGroupRemoteMember) => RemoteHeaderProfile {
+  // Pairing IDs belong to the computer hosting the room.
+  if (hostId !== LOCAL_EXECUTION_HOST_ID || !members?.length) {
+    return (ask) => ask
+  }
+  const saved = new Map<string, RemoteHeaderProfile | null>()
+  for (const member of members) {
+    const key = remoteKey(member)
+    saved.set(key, saved.has(key) ? null : member)
+  }
+  const listed = new Map<string, RemoteHeaderProfile | null>()
+  for (const bot of bots) {
+    const key = botHostKey(bot.hostId, bot.id)
+    if (saved.get(key)) {
+      listed.set(key, listed.has(key) ? null : bot)
+    }
+  }
+  return (ask) => {
+    const key = remoteKey(ask)
+    return listed.get(key) ?? saved.get(key) ?? ask
+  }
+}
+
 export function BotGroupMessageList({
   messages,
+  bots,
+  remoteMembers,
   hostId,
   groupId,
   threadId,
@@ -71,6 +110,8 @@ export function BotGroupMessageList({
   unaskedOwnerIds
 }: {
   messages: readonly TimelineMessage[]
+  bots: readonly Bot[]
+  remoteMembers: BotGroup['remoteMembers']
   hostId: BotGroup['hostId']
   groupId: string
   threadId: string | undefined
@@ -98,6 +139,10 @@ export function BotGroupMessageList({
   /** Owner posts whose stored turns and remote asks are both empty. */
   unaskedOwnerIds: ReadonlySet<string>
 }): React.JSX.Element {
+  const profileFor = useMemo(
+    () => remoteHeaderProfiles(hostId, remoteMembers, bots),
+    [hostId, remoteMembers, bots]
+  )
   const virtualizerScrollOffset = useRef<(() => number | null | undefined) | null>(null)
   const { scrollMargin, sizerRef } = useNativeChatScrollMargin({
     scrollRef,
@@ -341,7 +386,7 @@ export function BotGroupMessageList({
                   />
                 ))}
                 {message.remoteAsks?.map((ask) => (
-                  <BotGroupRemoteAsk key={ask.requestId} ask={ask}>
+                  <BotGroupRemoteAsk key={ask.requestId} ask={ask} profile={profileFor(ask)}>
                     {message.question && roomLinks.openQuestion ? (
                       <BotGroupQuotedQuestion
                         question={message.question}

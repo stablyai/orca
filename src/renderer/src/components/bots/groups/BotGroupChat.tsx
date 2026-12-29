@@ -341,6 +341,8 @@ export function BotGroupChat({
                   ) : (
                     <BotGroupMessageList
                       messages={messages}
+                      bots={bots}
+                      remoteMembers={data.group.remoteMembers}
                       hostId={data.group.hostId}
                       groupId={data.group.id}
                       threadId={threadId}
