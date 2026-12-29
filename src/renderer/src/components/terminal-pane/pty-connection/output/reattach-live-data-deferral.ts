@@ -164,7 +164,8 @@ export class ReattachLiveDataDeferral {
   private show({ data, meta, ptyId }: DeferredReattachLiveDataChunk): void {
     const { session } = this
     const coveredThroughSeq =
-      meta?.coveredThroughSeq ?? session.restoredSnapshot.takePushedImageEndInside(ptyId, data, meta)
+      meta?.coveredThroughSeq ??
+      session.restoredSnapshot.takePushedImageEndInside(ptyId, data, meta)
     const held = { data, ...meta, coveredThroughSeq }
     session.answerSnapshotCoveredQueries(held, coveredThroughSeq)
     const uncovered = session.getChunkDataAfterSnapshot(held, undefined) ?? data
