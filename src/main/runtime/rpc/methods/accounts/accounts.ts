@@ -43,7 +43,7 @@ function hostSignInFlows(runtime: OrcaRuntimeService): HostAccountSignInFlows {
   let flows = hostSignIns.get(runtime)
   if (!flows) {
     flows = new HostAccountSignInFlows((provider, channel, accountId) =>
-      runtime.runHostAccountSignIn(provider, channel, accountId)
+      runtime.parts.host.accounts.runHostSignIn(provider, channel, accountId)
     )
     hostSignIns.set(runtime, flows)
   }
@@ -134,7 +134,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       if (clientKind === 'mobile') {
         throw new Error('Only the Orca desktop that owns this host can set its accounts.')
       }
-      runtime.setHostAccountLaunchEnv(params)
+      runtime.parts.host.accounts.setHostLaunchEnv(params)
       return {}
     }
   }),
@@ -151,7 +151,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       if (clientKind !== undefined) {
         throw new Error('Sign in on the Orca execution host.')
       }
-      return runtime.beginClaudeSignIn(params)
+      return runtime.parts.host.accounts.beginClaudeSignIn(params)
     }
   }),
   defineMethod({
@@ -166,7 +166,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       if (clientKind !== undefined) {
         throw new Error('Sign in on the Orca execution host.')
       }
-      return runtime.finishClaudeSignIn(params)
+      return runtime.parts.host.accounts.finishClaudeSignIn(params)
     }
   }),
   defineMethod({
@@ -181,7 +181,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       if (clientKind !== undefined) {
         throw new Error('Sign in on the Orca execution host.')
       }
-      await runtime.cancelClaudeSignIn(params)
+      await runtime.parts.host.accounts.cancelClaudeSignIn(params)
       return {}
     }
   }),
@@ -195,18 +195,21 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     handler: async (params, { runtime }): Promise<RpcResultByMethod['accounts.list']> => {
       // Refresh before replying: unfocused desktop polling and unopened account caches can leave mobile usage stale.
       if (params.refreshProvider) {
-        await refreshExplicitProviderUsage(runtime.getUsageRateLimits(), params.refreshProvider)
+        await refreshExplicitProviderUsage(
+          runtime.parts.host.accounts.usageRateLimits(),
+          params.refreshProvider
+        )
       } else if (params.refreshUsage) {
-        await runtime.refreshAccountsForMobile(params.displayedAccounts)
+        await runtime.parts.host.accounts.refreshForMobile(params.displayedAccounts)
       } else if (params.refreshStaleUsage) {
         // Slow inactive-account probes keep running; the caller gets what settled in time.
         await withTimeout(
-          runtime.refreshAccountsForMobileSubscriber(),
+          runtime.parts.host.accounts.refreshForMobileSubscriber(),
           STALE_USAGE_WAIT_MS,
           undefined
         )
       }
-      return runtime.getAccountsSnapshot()
+      return runtime.parts.host.accounts.getSnapshot()
     }
   }),
   defineMethod({
@@ -218,7 +221,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       { accountId, ...options },
       { runtime }
     ): Promise<RpcResultByMethod['accounts.selectClaude']> =>
-      runtime.selectClaudeAccount(accountId, options)
+      runtime.parts.host.accounts.selectClaude(accountId, options)
   }),
   defineMethod({
     name: 'accounts.selectCodex',
@@ -226,7 +229,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: SelectAccountParams,
     handler: async (params, { runtime }): Promise<RpcResultByMethod['accounts.selectCodex']> =>
-      runtime.selectCodexAccount(params.accountId)
+      runtime.parts.host.accounts.selectCodex(params.accountId)
   }),
   defineMethod({
     // Use a distinct RPC: old hosts strip unknown target fields and could otherwise clear the host slot.
@@ -238,7 +241,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       params,
       { runtime }
     ): Promise<RpcResultByMethod['accounts.selectCodexForTarget']> =>
-      runtime.selectCodexAccountForTarget(params.accountId, params.target)
+      runtime.parts.host.accounts.selectCodexForTarget(params.accountId, params.target)
   }),
   defineMethod({
     name: 'accounts.consumeCodexResetCredit',
@@ -249,7 +252,10 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       params,
       { runtime }
     ): Promise<RpcResultByMethod['accounts.consumeCodexResetCredit']> =>
-      runtime.consumeCodexRateLimitResetCredit(params.idempotencyKey, params.expectedScope)
+      runtime.parts.host.accounts.consumeCodexResetCredit(
+        params.idempotencyKey,
+        params.expectedScope
+      )
   }),
   CLAUDE_RESET_GRANT_METHOD,
   defineMethod({
@@ -259,7 +265,10 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: RemoveAccountParams,
     handler: async (params, context): Promise<RpcResultByMethod['accounts.removeClaude']> =>
-      context.runtime.removeClaudeAccount(params.accountId, removalExpectedEmail(params, context))
+      context.runtime.parts.host.accounts.removeClaude(
+        params.accountId,
+        removalExpectedEmail(params, context)
+      )
   }),
   defineMethod({
     name: 'accounts.removeCodex',
@@ -268,7 +277,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: RemoveAccountParams,
     handler: async (params, context): Promise<RpcResultByMethod['accounts.removeCodex']> =>
-      context.runtime.removeCodexAccount(
+      context.runtime.parts.host.accounts.removeCodex(
         params.accountId,
         removalExpectedEmail(params, context),
         params.expectedWorkspaceAccountId
@@ -298,7 +307,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       if (clientKind !== undefined) {
         throw new Error('Adding Codex accounts is only available on the Orca host runtime.')
       }
-      return runtime.addCodexAccountFromHome(params.sourceHome, {
+      return runtime.parts.host.accounts.addCodexFromHome(params.sourceHome, {
         runtime: params.runtime,
         wslDistro: params.wslDistro ?? null
       })
@@ -354,7 +363,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: AccountsUnsubscribeParams,
     handler: async (params, { runtime }) => {
-      runtime.cleanupSubscription(params.subscriptionId)
+      runtime.parts.events.subscriptions.cleanup(params.subscriptionId)
       return { unsubscribed: true }
     }
   })

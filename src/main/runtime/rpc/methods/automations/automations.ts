@@ -67,7 +67,7 @@ function chatOfCaller(
 /** A look-around run only reads, so it can't make or change automations. */
 function refuseFromLookAround(callerSessionId: string | undefined, context: RpcContext): void {
   const caller = chatOfCaller(callerSessionId, context)
-  if (caller && context.runtime.lookAround?.botOfLook(caller)) {
+  if (caller && context.runtime.parts.bots.lookAround?.botOfLook(caller)) {
     throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
   }
 }

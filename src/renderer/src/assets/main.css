@@ -4,7 +4,6 @@
 @import 'tw-animate-css';
 @import './terminal.css';
 @import './text-shimmer.css';
-@import './animation-offload.css';
 @import '../../../shared/styles/scrollbar-sleek.css';
 
 @font-face {
@@ -4744,6 +4743,11 @@ svg.stale-review-shimmer {
   animation: collapsible-up 180ms ease-out forwards;
 }
 
+/* Clips only while moving (see collapsible-down), so focus rings and popups inside settled content stay whole. */
+.orca-collapse-content[data-state='open'] {
+  overflow: visible;
+}
+
 /* Kept-mounted vertical collapse: animates grid-rows + opacity, applies [hidden] once settled closed. */
 .orca-collapse-mounted {
   display: grid;
@@ -4860,11 +4864,13 @@ details[open]::details-content {
   from {
     height: 0;
     opacity: 0;
+    overflow: clip;
   }
 
   to {
     height: var(--radix-collapsible-content-height);
     opacity: 1;
+    overflow: clip;
   }
 }
 
