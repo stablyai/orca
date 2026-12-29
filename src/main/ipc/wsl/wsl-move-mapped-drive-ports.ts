@@ -52,11 +52,7 @@ export function wslMoveMappedDrivePorts(
             ...Object.keys(store.getAllWorktreeMeta()),
             ...workspaceIdsNamedByPartition(store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID))
           ],
-          // Asked right before: the read would start a stopped distro.
-          guestWorktrees: async (distro, linuxRepoPath, letters) =>
-            (await isWslDistroRunning(distro))
-              ? readGuestWorktrees(distro, linuxRepoPath, letters)
-              : null,
+          guestWorktrees: readGuestWorktrees,
           windowsFolderExists
         }
       }
