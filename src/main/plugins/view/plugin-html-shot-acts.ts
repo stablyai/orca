@@ -5,13 +5,13 @@ import type {
   PluginShotActResult,
   PluginShotQuery
 } from '#shared/plugins/view/plugin-shot-acts'
-import { settlePluginFrameGuest } from './plugin-view-capture'
 
 // A world of our own in the HTML guest, separate from both the page and Electron's preload.
 const SHOT_WORLD = 1001
+const PRESS_TIMEOUT_MS = 2000
 
 /** Only the query is supplied by the caller. Never evaluate a selector or script from the CLI. */
-function pressScript(query: PluginShotQuery, url: string): string {
+function pressScript(query: PluginShotQuery, url: string, deadline: number): string {
   return `(() => {
     if (location.href !== ${JSON.stringify(url)}) return 'the panel navigated'
     const q = ${JSON.stringify(query)}
@@ -27,10 +27,12 @@ function pressScript(query: PluginShotQuery, url: string): string {
     )
     if (matches.length !== 1) return 'expected one visible button or tab, found ' + matches.length
     const target = matches[0]
-    if (target.closest(':disabled, [aria-disabled="true"]')) return 'the control is disabled'
+    if (target.matches(':disabled') || target.closest('[aria-disabled="true"]')) return 'the control is disabled'
     if (target.form && target.type !== 'button') return 'cannot submit or reset a form'
+    // A guest reloading the same URL can defer execution beyond the host timeout.
+    if (Date.now() >= ${deadline}) return 'the press expired'
     target.click()
-    return true
+    return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))
   })()`
 }
 
@@ -64,14 +66,13 @@ export async function runPluginHtmlShotActs(
     const result = await withTimeout<unknown>(
       guest.executeJavaScriptInIsolatedWorld(
         SHOT_WORLD,
-        [{ code: pressScript(act.press, guestUrl) }],
+        [{ code: pressScript(act.press, guestUrl, Date.now() + PRESS_TIMEOUT_MS) }],
         false
       ),
-      2000,
-      'the panel did not respond'
+      PRESS_TIMEOUT_MS,
+      'the panel did not finish drawing; the press may have run'
     )
     if (result === true) {
-      await settlePluginFrameGuest(guest)
       results.push({ ok: true })
     } else {
       results.push({

@@ -574,6 +574,7 @@ that need a gesture (`shell.openExternal`, `files.saveAs`) are refused.
 On HTML panels, use `--act '[{"press":{"role":"tab","text":"Details"}}]'` with Orca
 hidden or minimized. Only `press` is supported. Match one visible, enabled button or tab by
 exact `text`, `role`, `label` (aria-label), `testId` (data-testid) or `type` (tag name).
+Form submit and reset buttons are refused. Set `type="button"` for a tab inside a form.
 Orca waits two paint frames after each press. The live HTML state stays changed
 (`restored: false`), so choose actions that are safe to repeat.
 
