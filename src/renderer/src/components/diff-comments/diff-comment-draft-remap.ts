@@ -6,6 +6,19 @@ export function remapDiffCommentDraft(
   oldLines: readonly string[],
   newLines: readonly string[]
 ): DraftZoneEntry['draft'] {
+  const firstLine = draft.startLine ?? draft.lineNumber
+  const delta = newLines.length - oldLines.length
+  const isUnmoved = oldLines.slice(0, draft.lineNumber).every((line, i) => line === newLines[i])
+  // A new neighbor can share the opening line, so an intact selection moves as one with the lines below it.
+  if (
+    !isUnmoved &&
+    oldLines.slice(firstLine - 1).every((line, i) => line === newLines[firstLine - 1 + delta + i])
+  ) {
+    const lineNumber = draft.lineNumber + delta
+    return draft.startLine === undefined
+      ? { lineNumber }
+      : { startLine: draft.startLine + delta, lineNumber }
+  }
   return (
     mapDiffCommentDraftThroughEdit(draft, oldLines, newLines) ??
     clampDiffCommentDraft(draft, newLines.length)
