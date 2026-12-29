@@ -128,6 +128,8 @@ export function useCreateRepo(
       setCreateError(null)
       try {
         const target = resolveAddRepoRuntimeTarget(options.runtimeEnvironmentId)
+        // repos:changed can refresh the catalog before the create response arrives.
+        const reposBeforeCreate = useAppStore.getState().repos
         const result =
           target.kind === 'environment'
             ? await callRuntimeRpc(
@@ -164,7 +166,8 @@ export function useCreateRepo(
         const { alreadyPresent: wasDeduped, repo } = upsertAddedRepoWithProjectHostSetup(
           result.repo,
           {
-            runtimeEnvironmentId: options.runtimeEnvironmentId
+            runtimeEnvironmentId: options.runtimeEnvironmentId,
+            reposBeforeCreate
           }
         )
         // Existing host-qualified store identity indicates path deduplication; do not claim a new project was created.
