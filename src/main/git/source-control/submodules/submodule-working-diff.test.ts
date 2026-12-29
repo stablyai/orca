@@ -90,6 +90,26 @@ it('shows actual child edits and deletions after the submodule HEAD moves', asyn
   })
 })
 
+it('lists net working changes to a file modified by the submodule commit range', async () => {
+  await writeFile(join(child, 'range.txt'), 'range A\n')
+  await writeFile(join(child, 'working.txt'), 'working local edit\n')
+
+  const diff = await getDiff(parent, 'vendor/range.txt', false)
+  expect(diff).toMatchObject({ originalContent: 'range A\n', modifiedContent: 'range A\n' })
+  const status = await getSubmoduleStatus(parent, 'vendor', { includeLineStats: false })
+  expect(status.entries.map(({ path, area }) => [path, area])).toEqual([
+    ['working.txt', 'unstaged']
+  ])
+
+  await writeFile(join(child, 'range.txt'), 'range local edit\nsecond line\n')
+  const edited = await getSubmoduleStatus(parent, 'vendor', { includeLineStats: false })
+  expect(edited.entries.find((entry) => entry.path === 'range.txt')).toMatchObject({
+    area: 'unstaged',
+    added: 2,
+    removed: 1
+  })
+})
+
 it('keeps the rename source when a conflict replaces the submodule range row', async () => {
   await git(child, ['mv', 'range.txt', 'moved.txt'])
   await commit(child, 'rename')
