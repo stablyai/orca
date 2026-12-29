@@ -9,7 +9,7 @@ import {
 } from '#shared/settings/gpu-preference'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
-import { Button } from '../../ui/button'
+import { Button } from '@/components/ui/button'
 import {
   Select,
   SelectContent,

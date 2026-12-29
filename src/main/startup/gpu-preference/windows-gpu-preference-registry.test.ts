@@ -5,11 +5,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // An in-memory UserGpuPreferences key that reg.exe reads and writes.
 const { registry, runReg } = vi.hoisted(() => {
+  const GPU_KEY = 'HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences'
   const registry = { values: new Map<string, string>(), readable: true }
   const result = (code: number, stdout = '') => ({ code, stdout, stderr: '' })
   const runReg = async ({ args }: { args: string[] }) => {
     const [verb, key] = args
     const name = args[args.indexOf('/v') + 1]
+    // A write to another key fails; without /f reg.exe would wait for an answer.
+    if (verb !== 'query' && (key !== GPU_KEY || !args.includes('/f'))) {
+      return result(1)
+    }
     if (verb === 'add') {
       registry.values.set(name, args[args.indexOf('/d') + 1])
       return result(0)
@@ -50,8 +55,11 @@ const OTHER_EXE = 'C:\\Apps\\Other.exe'
 const realPlatform = process.platform
 let userDataPath: string
 
-function sync(preference: 'auto' | 'high-performance'): Promise<void> {
-  return syncWindowsGpuPreferenceRegistry({ preference, exePath: EXE, userDataPath })
+function sync(
+  preference: 'auto' | 'high-performance',
+  trigger: 'startup' | 'change' = 'change'
+): Promise<void> {
+  return syncWindowsGpuPreferenceRegistry({ preference, trigger, exePath: EXE, userDataPath })
 }
 
 describe('syncWindowsGpuPreferenceRegistry when the shared key cannot be read whole', () => {
@@ -84,6 +92,18 @@ describe('syncWindowsGpuPreferenceRegistry when the shared key cannot be read wh
 
     await sync('auto')
     expect([...registry.values]).toEqual([[OTHER_EXE, 'GpuPreference=1;']])
+  })
+
+  it('does not take back a choice the user made in Windows, across restarts', async () => {
+    await sync('high-performance')
+    registry.values.set(EXE, 'GpuPreference=1;')
+
+    await sync('high-performance', 'startup')
+    await sync('high-performance', 'startup')
+    expect(registry.values.get(EXE)).toBe('GpuPreference=1;')
+
+    await sync('high-performance')
+    expect(registry.values.get(EXE)).toBe('GpuPreference=2;')
   })
 
   it('leaves the entry alone when reg.exe cannot read the key either', async () => {

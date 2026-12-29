@@ -10,6 +10,7 @@ import { loadBrowserHub } from '../browser/hub/browser-hub-loader'
 import { writeGpuPreferenceMarker } from './gpu-preference/gpu-preference-marker'
 import { normalizeGpuPreference } from '#shared/settings/gpu-preference'
 import { mainProcessState } from './main-process-state'
+import type { WindowsGpuPreferenceTrigger } from './gpu-preference/windows-gpu-preference-plan'
 import { enqueueGpuPreferenceRegistrySync } from './gpu-preference/windows-gpu-preference-sync-queue'
 
 function syncBrowserExtensionSupport(nativeSettings: NativeSettingsProjection): void {
@@ -29,6 +30,7 @@ function syncBrowserExtensionSupport(nativeSettings: NativeSettingsProjection): 
 /** Startup GPU choice: the pre-ready marker for Chromium and, on Windows, the per-app graphics registry value. */
 function applyGpuPreferenceSetting(
   value: unknown,
+  trigger: WindowsGpuPreferenceTrigger,
   options: { canonicalUserDataPath: string; profileId: string }
 ): void {
   const preference = normalizeGpuPreference(value)
@@ -46,6 +48,7 @@ function applyGpuPreferenceSetting(
         ({ syncWindowsGpuPreferenceRegistry }) =>
           syncWindowsGpuPreferenceRegistry({
             preference,
+            trigger,
             exePath: process.execPath,
             userDataPath: options.canonicalUserDataPath
           })
@@ -67,7 +70,7 @@ export function followNativeSettingChanges(
     syncBrowserExtensionSupport(nativeSettings)
   )
   // Refresh at startup too: the marker may be missing and an update can move the exe path.
-  applyGpuPreferenceSetting(nativeSettings.getSettings().gpuPreference, options)
+  applyGpuPreferenceSetting(nativeSettings.getSettings().gpuPreference, 'startup', options)
   nativeSettings.onSettingsChanged((updates, settings) => {
     if ('electronHttp1CompatibilityMode' in updates) {
       writeHttp1CompatibilityMarker(
@@ -77,7 +80,7 @@ export function followNativeSettingChanges(
       )
     }
     if ('gpuPreference' in updates) {
-      applyGpuPreferenceSetting(settings.gpuPreference, options)
+      applyGpuPreferenceSetting(settings.gpuPreference, 'change', options)
     }
     if ('browserExtensionsEnabled' in updates) {
       syncBrowserExtensionSupport(nativeSettings)

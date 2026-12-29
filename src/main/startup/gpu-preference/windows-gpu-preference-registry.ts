@@ -11,7 +11,8 @@ import {
   serializeWindowsGpuPreferenceState,
   windowsGpuPreferenceStateKey,
   type WindowsGpuPreferenceOwnership,
-  type WindowsGpuPreferenceRegistryAction
+  type WindowsGpuPreferenceRegistryAction,
+  type WindowsGpuPreferenceTrigger
 } from './windows-gpu-preference-plan'
 
 const USER_GPU_PREFERENCES_KEY = 'Software\\Microsoft\\DirectX\\UserGpuPreferences'
@@ -22,6 +23,7 @@ const STATE_FILE = 'gpu-preference-registry.json'
 
 type SyncOptions = {
   preference: GpuPreference
+  trigger: WindowsGpuPreferenceTrigger
   exePath: string
   userDataPath: string
 }
@@ -34,7 +36,12 @@ export function syncWindowsGpuPreferenceRegistry(options: SyncOptions): Promise<
   return syncOnce(options)
 }
 
-async function syncOnce({ preference, exePath, userDataPath }: SyncOptions): Promise<void> {
+async function syncOnce({
+  preference,
+  trigger,
+  exePath,
+  userDataPath
+}: SyncOptions): Promise<void> {
   const current = await readCurrentValue(exePath)
   if (current === undefined) {
     // Without the original value a later restore could not be honest, so change nothing.
@@ -46,7 +53,7 @@ async function syncOnce({ preference, exePath, userDataPath }: SyncOptions): Pro
     return
   }
   const stateKey = windowsGpuPreferenceStateKey(exePath)
-  const plan = planWindowsGpuPreference(preference, current, entries[stateKey] ?? null)
+  const plan = planWindowsGpuPreference(preference, current, entries[stateKey] ?? null, trigger)
   if (plan.ownership !== null && plan.action.kind !== 'none') {
     // Record the original and both the value in the registry and the one being written,
     // so a failed reg.exe or a crash on either side of it still recognises Orca's value.

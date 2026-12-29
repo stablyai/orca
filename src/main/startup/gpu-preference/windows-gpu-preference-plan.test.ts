@@ -71,12 +71,42 @@ describe('planWindowsGpuPreference', () => {
     // The user picked high performance in Windows after Orca wrote power saving.
     expect(planWindowsGpuPreference('high-performance', PERF, owned)).toEqual({
       action: { kind: 'none' },
-      ownership: null
+      ownership: { previous: PERF, written: PERF, userOwned: true }
     })
     expect(planWindowsGpuPreference('auto', PERF, owned)).toEqual({
       action: { kind: 'none' },
       ownership: null
     })
+  })
+
+  it('leaves a choice made in Windows alone at every startup until the user picks one in Orca', () => {
+    const atStartup = (
+      current: string | null,
+      owned: Parameters<typeof planWindowsGpuPreference>[2]
+    ) => planWindowsGpuPreference('low-power', current, owned, 'startup')
+    // Picked high performance in Windows, or removed the entry there, after Orca wrote power saving.
+    for (const current of [PERF, null]) {
+      const first = atStartup(current, { previous: null, written: POWER })
+      expect(first.action).toEqual({ kind: 'none' })
+      expect(atStartup(current, first.ownership)).toEqual(first)
+      expect(planWindowsGpuPreference('low-power', current, first.ownership)).toEqual({
+        action: { kind: 'set', data: POWER },
+        ownership: { previous: current, written: POWER }
+      })
+    }
+    // Windows already held the value picked in Orca, then the user changed it there.
+    const matching = planWindowsGpuPreference('low-power', POWER, null)
+    expect(atStartup(PERF, matching.ownership).action).toEqual({ kind: 'none' })
+  })
+
+  it('still writes at startup for an exe with no entry yet, and retries an interrupted write', () => {
+    const written = {
+      action: { kind: 'set', data: PERF },
+      ownership: { previous: null, written: PERF }
+    }
+    expect(planWindowsGpuPreference('high-performance', null, null, 'startup')).toEqual(written)
+    const interim = { previous: null, written: '', pendingWritten: PERF }
+    expect(planWindowsGpuPreference('high-performance', null, interim, 'startup')).toEqual(written)
   })
 
   it('keeps ownership of a value that still matches, refreshing what it wrote', () => {
@@ -138,7 +168,7 @@ describe('planWindowsGpuPreference', () => {
   it('does not claim a matching value it did not write', () => {
     expect(planWindowsGpuPreference('high-performance', `${SWAP}${PERF}`, null)).toEqual({
       action: { kind: 'none' },
-      ownership: null
+      ownership: { previous: `${SWAP}${PERF}`, written: `${SWAP}${PERF}`, userOwned: true }
     })
   })
 })
@@ -147,7 +177,8 @@ describe('windows gpu preference state', () => {
   it('round-trips ownership and refuses unreadable files', () => {
     const entries = {
       'c:\\orca\\orca.exe': { previous: null, written: PERF },
-      'c:\\old\\orca.exe': { previous: SWAP, written: SWAP, pendingWritten: `${SWAP}${POWER}` }
+      'c:\\old\\orca.exe': { previous: SWAP, written: SWAP, pendingWritten: `${SWAP}${POWER}` },
+      'c:\\mine\\orca.exe': { previous: PERF, written: PERF, userOwned: true as const }
     }
     expect(parseWindowsGpuPreferenceState(serializeWindowsGpuPreferenceState(entries))).toEqual(
       entries

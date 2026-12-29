@@ -6,7 +6,12 @@ export type WindowsGpuPreferenceOwnership = {
   written: string
   /** Value reg.exe was asked to write; set only until that write is confirmed. */
   pendingWritten?: string
+  /** The choice is the user's own: startup leaves it alone until they pick one in Orca again. */
+  userOwned?: true
 }
+
+/** `startup` only refreshes what Orca wrote; `change` is a choice the user just made in Orca. */
+export type WindowsGpuPreferenceTrigger = 'startup' | 'change'
 
 export type WindowsGpuPreferenceRegistryAction =
   | { kind: 'none' }
@@ -90,17 +95,23 @@ export function withGpuPreferenceFlag(data: string | null, flag: string | null):
 export function planWindowsGpuPreference(
   preference: GpuPreference,
   current: string | null,
-  owned: WindowsGpuPreferenceOwnership | null
+  owned: WindowsGpuPreferenceOwnership | null,
+  trigger: WindowsGpuPreferenceTrigger = 'change'
 ): WindowsGpuPreferencePlan {
   const desiredFlag = windowsGpuPreferenceFlag(preference)
   const currentFlag = readGpuPreferenceFlag(current)
   // A GpuPreference changed in Windows Settings since Orca wrote it belongs to the user again.
-  const stillOurs = owned !== null && isOrcaFlag(currentFlag, owned)
+  const stillOurs = owned !== null && !owned.userOwned && isOrcaFlag(currentFlag, owned)
   if (desiredFlag !== null) {
+    if (trigger === 'startup' && owned !== null && !stillOurs) {
+      return { action: { kind: 'none' }, ownership: userOwnership(current) }
+    }
     if (currentFlag === desiredFlag && current !== null) {
       return {
         action: { kind: 'none' },
-        ownership: stillOurs ? { previous: owned.previous, written: current } : null
+        ownership: stillOurs
+          ? { previous: owned.previous, written: current }
+          : userOwnership(current)
       }
     }
     const next = withGpuPreferenceFlag(current, desiredFlag) ?? ''
@@ -124,6 +135,10 @@ export function planWindowsGpuPreference(
     action: restored === null ? { kind: 'delete' } : { kind: 'set', data: restored },
     ownership: null
   }
+}
+
+function userOwnership(current: string | null): WindowsGpuPreferenceOwnership {
+  return { previous: current, written: current ?? '', userOwned: true }
 }
 
 /** Orca's value is the one it confirmed or, after an interrupted sync, the one it was writing. */
@@ -164,12 +179,14 @@ export function parseWindowsGpuPreferenceState(
       isRecord(entry) &&
       (entry.previous === null || typeof entry.previous === 'string') &&
       typeof entry.written === 'string' &&
-      (entry.pendingWritten === undefined || typeof entry.pendingWritten === 'string')
+      (entry.pendingWritten === undefined || typeof entry.pendingWritten === 'string') &&
+      (entry.userOwned === undefined || entry.userOwned === true)
     ) {
       entries[windowsGpuPreferenceStateKey(exePath)] = {
         previous: entry.previous,
         written: entry.written,
-        ...(entry.pendingWritten === undefined ? {} : { pendingWritten: entry.pendingWritten })
+        ...(entry.pendingWritten === undefined ? {} : { pendingWritten: entry.pendingWritten }),
+        ...(entry.userOwned === undefined ? {} : { userOwned: true })
       }
     }
   }
