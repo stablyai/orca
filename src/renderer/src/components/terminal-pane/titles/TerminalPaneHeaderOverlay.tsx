@@ -29,6 +29,15 @@ import {
 } from '../session-restore/SessionRestoredBanner'
 import type { SessionRestoredBannerPaneReasons } from '../session-restore/session-restored-banner-pane-state'
 
+/** Header controls keep their own presses; a portaled menu bubbles here through React from outside the bar. */
+function pressStartsPaneDrag(bar: HTMLElement, target: EventTarget): boolean {
+  return (
+    target instanceof Element &&
+    bar.contains(target) &&
+    !target.closest('.pane-title-actions, .pane-title-recent-images')
+  )
+}
+
 function restoredNotice(reasons: SessionRestoredBannerPaneReasons, paneId: number): string | null {
   const reason = reasons.get(paneId)
   if (!reason) {
@@ -153,7 +162,8 @@ export default function TerminalPaneHeaderOverlay({
     if (!showHeader || !overlayRect) {
       return null
     }
-    const canDrag = paneCount > 1 || (hasPaneHeader && !isTabPinned)
+    const canDrag =
+      (paneCount > 1 || (hasPaneHeader && !isTabPinned)) && !isChromeless && !isEditing
     return (
       <TerminalPaneHeaderDropSurface
         destination={{ pane, tabId, worktreeId, cwd, managerRef, paneTransportsRef }}
@@ -166,6 +176,16 @@ export default function TerminalPaneHeaderOverlay({
         {...(isChromeless ? { 'data-chromeless': '' } : {})}
         {...(isEditing ? { 'data-editing': '' } : {})}
         {...(hasPaneHeader ? { 'data-pane-header': '' } : {})}
+        {...(canDrag ? { 'data-pane-draggable': '' } : {})}
+        onPointerDown={
+          canDrag
+            ? (event) => {
+                if (pressStartsPaneDrag(event.currentTarget, event.target)) {
+                  onBeginPaneDrag(pane.id, event.currentTarget, event.nativeEvent)
+                }
+              }
+            : undefined
+        }
         onPointerDownCapture={
           title || isEditing || hasPaneHeader
             ? (event) => {
@@ -225,7 +245,6 @@ export default function TerminalPaneHeaderOverlay({
                   folderPath={cwd}
                   tabSources={tabSources}
                   notice={restoredNotice(sessionRestoredBannerPaneIds, pane.id)}
-                  onBeginPaneDrag={canDrag ? onBeginPaneDrag : undefined}
                   onStartRename={onStartRename}
                 />
               ) : title ? (
@@ -242,15 +261,6 @@ export default function TerminalPaneHeaderOverlay({
                   {title}
                 </button>
               ) : null}
-              {canDrag && !isChromeless && (
-                <div
-                  className="pane-title-drag-handle"
-                  aria-hidden="true"
-                  onPointerDown={(event) => {
-                    onBeginPaneDrag(pane.id, event.currentTarget, event.nativeEvent)
-                  }}
-                />
-              )}
               {showAlwaysOnHeaders && !(isActivePane && canShowTerminal) && chips}
             </div>
             {/* Actions belong to the active tab; visible inactive groups show titles only. */}

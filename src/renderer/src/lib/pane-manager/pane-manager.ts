@@ -330,7 +330,8 @@ export class PaneManager {
       paneId,
       this.dragState,
       this.host.getDragCallbacks(),
-      event
+      event,
+      false
     )
   }
 

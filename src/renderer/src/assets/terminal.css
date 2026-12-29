@@ -444,6 +444,29 @@
   --orca-pane-title-button-fg: var(--orca-pane-title-fg);
 }
 
+/* The whole bar is the drag handle, so the hover tint covers what can be grabbed. */
+.pane-title-bar[data-pane-draggable] {
+  cursor: grab;
+  transition: background-color 150ms ease;
+}
+
+.pane-title-bar[data-pane-draggable]:hover {
+  background-color: color-mix(in srgb, var(--orca-pane-title-button-hover-fg) 5%, transparent);
+}
+
+.pane-title-bar[data-pane-draggable]:active {
+  cursor: grabbing;
+  background-color: color-mix(in srgb, var(--orca-pane-title-button-hover-fg) 9%, transparent);
+}
+
+.pane-title-bar[data-pane-draggable] :is(.pane-title-actions, .pane-title-recent-images) {
+  cursor: auto;
+}
+
+.pane-title-bar[data-pane-draggable] .pane-title-text {
+  cursor: inherit;
+}
+
 .pane-title-bar[data-pane-header] .pane-title-main {
   align-items: center;
   gap: 5px;
@@ -552,59 +575,13 @@
 }
 
 @container (max-width: 64px) {
-  .pane-title-bar[data-pane-header] .pane-title-lead + .pane-title-labels,
-  .pane-title-bar[data-pane-header] .pane-title-drag-handle {
+  .pane-title-bar[data-pane-header] .pane-title-lead + .pane-title-labels {
     display: none;
   }
 
   .pane-title-lead {
     gap: 2px;
   }
-}
-
-.pane-title-drag-handle {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: 32px;
-  height: var(--orca-pane-title-height);
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: grab;
-  opacity: 0;
-  transform: translateX(-50%);
-  transition: opacity 150ms ease;
-}
-
-.pane-title-drag-handle::before {
-  content: '';
-  position: absolute;
-  width: 30px;
-  height: 16px;
-  border: 1px solid var(--orca-pane-title-fg);
-  border-radius: 9999px;
-}
-
-.pane-title-drag-handle::after {
-  content: '';
-  width: 2px;
-  height: 2px;
-  border-radius: 50%;
-  background: currentColor;
-  box-shadow:
-    -4px 0 currentColor,
-    4px 0 currentColor;
-  color: var(--orca-pane-title-button-hover-fg);
-}
-
-.pane-title-drag-handle:hover {
-  opacity: 1;
-}
-
-.pane-title-drag-handle:active {
-  cursor: grabbing;
 }
 
 .session-restored-banner {
@@ -655,12 +632,6 @@
 
 .pane-title-text:has(~ .pane-title-recent-images) {
   flex: 1 0 min(50%, calc(var(--spacing) * 32));
-}
-
-.pane-title-drag-handle:has(+ .pane-title-recent-images) {
-  position: static;
-  flex-shrink: 0;
-  transform: none;
 }
 
 .pane-title-bar[data-chromeless] {
