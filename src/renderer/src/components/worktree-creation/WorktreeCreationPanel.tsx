@@ -166,7 +166,7 @@ export default function WorktreeCreationPanel({
                 onClick={() => chooseCreationFolders(creationId)}
                 className="text-foreground hover:underline"
               >
-                {chooseFoldersLabel(entry.timeout, entry.request.sparseCheckout, t)}
+                {chooseFoldersLabel(entry.timeout.again, entry.request.sparseCheckout)}
               </button>
             ) : null}
             <button

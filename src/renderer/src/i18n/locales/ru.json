@@ -26925,15 +26925,13 @@
       "creation": {
         "timeout": {
           "title": "Не удалось создать {{name}}",
-          "minutes": "Git не завершил настройку за {{minutes}} мин.",
-          "seconds": "Git не завершил настройку за {{seconds}} с.",
-          "againMinutes": "Git снова не успел за {{minutes}} мин.",
-          "againSeconds": "Git снова не успел за {{seconds}} с.",
-          "shortMinutes": "Тайм-аут: {{minutes}} мин",
-          "shortSeconds": "Тайм-аут: {{seconds}} с",
+          "reason": "Git не завершил настройку за {{duration}}.",
+          "reasonAgain": "Git снова не успел за {{duration}}.",
+          "short": "Тайм-аут: {{duration}}",
           "chooseFolders": "Выбрать папки",
           "edit": "Изменить",
-          "wholeProject": "Весь проект. Действует то же ограничение по времени."
+          "wholeProject": "Весь проект. Действует то же ограничение по времени.",
+          "unchosen": "Выберите, что включить."
         },
         "worktreeReadyToast": "Рабочее дерево {{name}} готово",
         "workspaceReadyToast": "Рабочее пространство {{name}} готово",

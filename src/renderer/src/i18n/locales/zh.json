@@ -24706,15 +24706,13 @@
       "creation": {
         "timeout": {
           "title": "无法创建 {{name}}",
-          "minutes": "Git 未能在 {{minutes}} 分钟内完成设置。",
-          "seconds": "Git 未能在 {{seconds}} 秒内完成设置。",
-          "againMinutes": "Git 仍未能在 {{minutes}} 分钟内完成。",
-          "againSeconds": "Git 仍未能在 {{seconds}} 秒内完成。",
-          "shortMinutes": "{{minutes}} 分钟后超时",
-          "shortSeconds": "{{seconds}} 秒后超时",
+          "reason": "Git 未能在 {{duration}}内完成设置。",
+          "reasonAgain": "Git 仍未能在 {{duration}}内完成。",
+          "short": "已超时：{{duration}}",
           "chooseFolders": "选择文件夹",
           "edit": "编辑",
-          "wholeProject": "包含整个项目，时间限制不变。"
+          "wholeProject": "包含整个项目，时间限制不变。",
+          "unchosen": "选择要包含的内容。"
         },
         "worktreeReadyToast": "工作树 {{name}} 已就绪",
         "workspaceReadyToast": "工作区 {{name}} 已就绪",

@@ -25993,15 +25993,13 @@
       "creation": {
         "timeout": {
           "title": "{{name}} oluşturulamadı",
-          "minutes": "Git kurulumu {{minutes}} dakikada bitiremedi.",
-          "seconds": "Git kurulumu {{seconds}} saniyede bitiremedi.",
-          "againMinutes": "Git yine {{minutes}} dakikada bitiremedi.",
-          "againSeconds": "Git yine {{seconds}} saniyede bitiremedi.",
-          "shortMinutes": "{{minutes}} dk sonra zaman aşımı",
-          "shortSeconds": "{{seconds}} sn sonra zaman aşımı",
+          "reason": "Git kurulumu {{duration}} içinde bitiremedi.",
+          "reasonAgain": "Git yine {{duration}} içinde bitiremedi.",
+          "short": "Zaman aşımı: {{duration}}",
           "chooseFolders": "Klasör seç",
           "edit": "Düzenle",
-          "wholeProject": "Projenin tamamını içerir. Aynı süre sınırı geçerlidir."
+          "wholeProject": "Projenin tamamını içerir. Aynı süre sınırı geçerlidir.",
+          "unchosen": "Neyin dahil edileceğini seçin."
         },
         "worktreeReadyToast": "{{name}} worktree'si hazır",
         "workspaceReadyToast": "{{name}} çalışma alanı hazır",

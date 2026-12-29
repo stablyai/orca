@@ -278,7 +278,7 @@ export function showCreationTimeoutToast(creationId: string): void {
     timeout,
     action: {
       label: offersFolders
-        ? chooseFoldersLabel(timeout, request.sparseCheckout)
+        ? chooseFoldersLabel(timeout.again, request.sparseCheckout)
         : translate('auto.components.worktree.creation.WorktreeCreationPanel.34dd5ee38b', 'Retry'),
       // The user is elsewhere, so what they start here goes on in the background.
       onClick: () =>

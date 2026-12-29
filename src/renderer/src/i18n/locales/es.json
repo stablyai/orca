@@ -25118,15 +25118,13 @@
       "creation": {
         "timeout": {
           "title": "No se pudo crear {{name}}",
-          "minutes": "Git no terminó en {{minutes}} minutos.",
-          "seconds": "Git no terminó en {{seconds}} segundos.",
-          "againMinutes": "Git tampoco terminó en {{minutes}} minutos.",
-          "againSeconds": "Git tampoco terminó en {{seconds}} segundos.",
-          "shortMinutes": "Tiempo agotado: {{minutes}} min",
-          "shortSeconds": "Tiempo agotado: {{seconds}} s",
+          "reason": "Git no terminó en {{duration}}.",
+          "reasonAgain": "Git tampoco terminó en {{duration}}.",
+          "short": "Tiempo agotado: {{duration}}",
           "chooseFolders": "Elegir carpetas",
           "edit": "Editar",
-          "wholeProject": "Incluye todo el proyecto. Se aplica el mismo límite de tiempo."
+          "wholeProject": "Incluye todo el proyecto. Se aplica el mismo límite de tiempo.",
+          "unchosen": "Elige qué incluir."
         },
         "worktreeReadyToast": "El worktree {{name}} está listo",
         "workspaceReadyToast": "El espacio de trabajo {{name}} está listo",

@@ -2,7 +2,10 @@ import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refre
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { readWorktreeCreateTimeoutSeconds } from '@/lib/workspace/creation/worktree-create-timeout'
+import {
+  chooseFoldersLabel,
+  readWorktreeCreateTimeoutSeconds
+} from '@/lib/workspace/creation/worktree-create-timeout'
 import { showWorktreeCreateTimeoutToast } from '@/lib/workspace/creation/worktree-create-timeout-toast'
 import { SETUP_DECISION_REQUIRED } from '@/lib/workspace/creation/pending-worktree-creation'
 import { getRepoWorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
@@ -158,7 +161,7 @@ async function createWhileStillInFolder(
         name,
         timeout: { seconds: timeoutSeconds, again: false },
         action: {
-          label: translate('components.workspace.creation.timeout.chooseFolders', 'Choose folders'),
+          label: chooseFoldersLabel(),
           onClick: (dismiss) => {
             dismiss()
             showComposer()

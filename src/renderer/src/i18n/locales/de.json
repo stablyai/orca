@@ -25993,15 +25993,13 @@
       "creation": {
         "timeout": {
           "title": "{{name}} nicht erstellt",
-          "minutes": "Git war nach {{minutes}} Min. nicht fertig.",
-          "seconds": "Git war nach {{seconds}} Sek. nicht fertig.",
-          "againMinutes": "Git war nach {{minutes}} Min. wieder nicht fertig.",
-          "againSeconds": "Git war nach {{seconds}} Sek. wieder nicht fertig.",
-          "shortMinutes": "Zeitlimit: {{minutes}} Min.",
-          "shortSeconds": "Zeitlimit: {{seconds}} Sek.",
+          "reason": "Git war nach {{duration}} nicht fertig.",
+          "reasonAgain": "Nach {{duration}} wieder nicht fertig.",
+          "short": "Zeitlimit: {{duration}}",
           "chooseFolders": "Ordner wählen",
           "edit": "Bearbeiten",
-          "wholeProject": "Enthält das ganze Projekt. Es gilt dasselbe Zeitlimit."
+          "wholeProject": "Enthält das ganze Projekt. Es gilt dasselbe Zeitlimit.",
+          "unchosen": "Wähle aus, was enthalten sein soll."
         },
         "worktreeReadyToast": "Worktree {{name}} ist bereit",
         "workspaceReadyToast": "Arbeitsbereich {{name}} ist bereit",

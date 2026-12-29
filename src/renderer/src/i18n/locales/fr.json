@@ -25778,15 +25778,13 @@
       "creation": {
         "timeout": {
           "title": "Impossible de créer {{name}}",
-          "minutes": "Git n’a pas terminé en {{minutes}} minutes.",
-          "seconds": "Git n’a pas terminé en {{seconds}} secondes.",
-          "againMinutes": "Git n’a toujours pas terminé en {{minutes}} min.",
-          "againSeconds": "Git n’a toujours pas terminé en {{seconds}} s.",
-          "shortMinutes": "Délai dépassé : {{minutes}} min",
-          "shortSeconds": "Délai dépassé : {{seconds}} s",
+          "reason": "Git n’a pas terminé en {{duration}}.",
+          "reasonAgain": "Toujours pas terminé en {{duration}}.",
+          "short": "Délai dépassé : {{duration}}",
           "chooseFolders": "Choisir les dossiers",
           "edit": "Modifier",
-          "wholeProject": "Contient tout le projet. La même limite de temps s’applique."
+          "wholeProject": "Contient tout le projet. La même limite de temps s’applique.",
+          "unchosen": "Choisissez ce qu’il faut inclure."
         },
         "worktreeReadyToast": "Le worktree {{name}} est prêt",
         "workspaceReadyToast": "L'espace de travail {{name}} est prêt",

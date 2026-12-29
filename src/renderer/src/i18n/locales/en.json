@@ -26011,15 +26011,13 @@
       "creation": {
         "timeout": {
           "title": "Couldn’t create {{name}}",
-          "minutes": "Git didn’t finish setup in {{minutes}} minutes.",
-          "seconds": "Git didn’t finish setup in {{seconds}} seconds.",
-          "againMinutes": "Git still didn’t finish in {{minutes}} minutes.",
-          "againSeconds": "Git still didn’t finish in {{seconds}} seconds.",
-          "shortMinutes": "Timed out after {{minutes}} min",
-          "shortSeconds": "Timed out after {{seconds}} s",
+          "reason": "Git didn’t finish setup in {{duration}}.",
+          "reasonAgain": "Git still didn’t finish in {{duration}}.",
+          "short": "Timed out after {{duration}}",
           "chooseFolders": "Choose folders",
           "edit": "Edit",
-          "wholeProject": "Includes the whole project. The same time limit applies."
+          "wholeProject": "Includes the whole project. The same time limit applies.",
+          "unchosen": "Choose what to include."
         },
         "worktreeReadyToast": "Worktree {{name}} is ready",
         "workspaceReadyToast": "Workspace {{name}} is ready",

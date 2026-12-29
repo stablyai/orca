@@ -250,7 +250,7 @@ export default function PendingNativeChatCreation({
         chooseFolders={
           isError && entry.timeout
             ? {
-                label: chooseFoldersLabel(entry.timeout, entry.request.sparseCheckout, t),
+                label: chooseFoldersLabel(entry.timeout.again, entry.request.sparseCheckout),
                 onClick: () => chooseCreationFolders(creationId)
               }
             : undefined

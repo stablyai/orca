@@ -16,7 +16,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 function statusLabel(entry: PendingWorktreeCreation, t: Translate = translate): string {
   if (entry.status === 'error') {
     if (entry.timeout) {
-      return worktreeCreateTimeoutShortLabel(entry.timeout, t)
+      return worktreeCreateTimeoutShortLabel(entry.timeout)
     }
     return (
       entry.error ??

@@ -24821,15 +24821,13 @@
       "creation": {
         "timeout": {
           "title": "{{name}} を作成できませんでした",
-          "minutes": "Git の準備が{{minutes}}分で終わりませんでした。",
-          "seconds": "Git の準備が{{seconds}}秒で終わりませんでした。",
-          "againMinutes": "Git は今回も{{minutes}}分で終わりませんでした。",
-          "againSeconds": "Git は今回も{{seconds}}秒で終わりませんでした。",
-          "shortMinutes": "{{minutes}}分でタイムアウト",
-          "shortSeconds": "{{seconds}}秒でタイムアウト",
+          "reason": "Git の準備が{{duration}}で終わりませんでした。",
+          "reasonAgain": "Git は今回も{{duration}}で終わりませんでした。",
+          "short": "{{duration}}でタイムアウト",
           "chooseFolders": "フォルダーを選択",
           "edit": "編集",
-          "wholeProject": "プロジェクト全体が含まれます。制限時間は同じです。"
+          "wholeProject": "プロジェクト全体が含まれます。制限時間は同じです。",
+          "unchosen": "含める内容を選択してください。"
         },
         "worktreeReadyToast": "ワークツリー {{name}} の準備ができました",
         "workspaceReadyToast": "ワークスペース {{name}} の準備ができました",

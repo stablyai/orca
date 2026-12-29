@@ -374,7 +374,9 @@ export function NewWorkspaceComposerAdvancedSection({
                               compact
                             />
                           </React.Suspense>
-                          {sparseSelectedPresetId ? <CheckoutContentsCue /> : null}
+                          {sparseSelectedPresetId ? (
+                            <CheckoutContentsCue contents="folders" />
+                          ) : null}
                         </div>
                       </div>
                     ) : null}

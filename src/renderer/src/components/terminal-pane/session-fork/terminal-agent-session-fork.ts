@@ -223,12 +223,11 @@ export async function startAgentSessionFork(
   } catch (error) {
     const seconds = readWorktreeCreateTimeoutSeconds(error)
     if (seconds !== null) {
-      const timeout = { seconds, again: rerun !== undefined }
       showWorktreeCreateTimeoutToast({
         name: forkDisplayName,
-        timeout,
+        timeout: { seconds, again: rerun !== undefined },
         action: {
-          label: chooseFoldersLabel(timeout, rerun?.sparseCheckout),
+          label: chooseFoldersLabel(true, rerun?.sparseCheckout),
           onClick: (dismiss) =>
             setCheckoutFoldersRequest({
               name: forkDisplayName,

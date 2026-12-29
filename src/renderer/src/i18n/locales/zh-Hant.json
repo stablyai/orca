@@ -25992,15 +25992,13 @@
       "creation": {
         "timeout": {
           "title": "無法建立 {{name}}",
-          "minutes": "Git 未能在 {{minutes}} 分鐘內完成設定。",
-          "seconds": "Git 未能在 {{seconds}} 秒內完成設定。",
-          "againMinutes": "Git 仍未能在 {{minutes}} 分鐘內完成。",
-          "againSeconds": "Git 仍未能在 {{seconds}} 秒內完成。",
-          "shortMinutes": "{{minutes}} 分鐘後逾時",
-          "shortSeconds": "{{seconds}} 秒後逾時",
+          "reason": "Git 未能在 {{duration}}內完成設定。",
+          "reasonAgain": "Git 仍未能在 {{duration}}內完成。",
+          "short": "已逾時：{{duration}}",
           "chooseFolders": "選擇資料夾",
           "edit": "編輯",
-          "wholeProject": "包含整個專案，時間限制不變。"
+          "wholeProject": "包含整個專案，時間限制不變。",
+          "unchosen": "選擇要包含的內容。"
         },
         "worktreeReadyToast": "工作樹 {{name}} 已就緒",
         "workspaceReadyToast": "工作區 {{name}} 已就緒",

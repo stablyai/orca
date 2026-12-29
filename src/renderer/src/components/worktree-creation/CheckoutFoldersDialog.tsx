@@ -53,6 +53,8 @@ function CheckoutFoldersForm({ request }: { request: CheckoutFoldersRequest }): 
     isGit: true
   })
   const [draft, setDraft] = useState<SparsePresetDraft | null>(null)
+  // Full is what just timed out, so Create waits for a choice, even of Full.
+  const [chosen, setChosen] = useState(false)
   const [draftState, setDraftState] = useState<SparsePresetDraftState>('idle')
   const close = (): void => setCheckoutFoldersRequest(null)
   const details = [
@@ -88,7 +90,10 @@ function CheckoutFoldersForm({ request }: { request: CheckoutFoldersRequest }): 
                 hostId={hostId}
                 presets={sparse.presets}
                 selectedPresetId={sparse.selectedPresetId}
-                onSelectPreset={sparse.select}
+                onSelectPreset={(preset) => {
+                  sparse.select(preset)
+                  setChosen(true)
+                }}
                 draft={draft}
                 onDraftChange={setDraft}
                 onDraftStateChange={setDraftState}
@@ -96,7 +101,9 @@ function CheckoutFoldersForm({ request }: { request: CheckoutFoldersRequest }): 
                 compact
               />
             </Suspense>
-            <CheckoutContentsCue wholeProject={!sparse.request} />
+            <CheckoutContentsCue
+              contents={sparse.request ? 'folders' : chosen ? 'wholeProject' : 'unchosen'}
+            />
           </dd>
         </dl>
         {sparse.error ? <DialogError>{sparse.error}</DialogError> : null}
@@ -105,7 +112,7 @@ function CheckoutFoldersForm({ request }: { request: CheckoutFoldersRequest }): 
           <Button
             type="button"
             size="sm"
-            disabled={sparse.error !== null || draftState === 'unsaved'}
+            disabled={!chosen || sparse.error !== null || draftState === 'unsaved'}
             onClick={() => {
               close()
               request.onCreate(sparse.request)
