@@ -1,12 +1,13 @@
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
+import type { DeferredSessionReattachConnectSession } from '../reattach/deferred-session-reattach-connect-session'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import type { PaneSessionBase } from '../pane-session-field-groups'
 
 /** A real shutdown ends this window well before; one the user cancelled is never announced. */
 const HOST_SHUTDOWN_GRACE_MS = 30_000
 
-type StoppedHostPaneSession = PaneSessionBase &
+type StoppedHostPaneSession = DeferredSessionReattachConnectSession &
   Pick<ConnectPanePtySession, 'handledExitPtyId' | 'waitTeardowns'>
 
 /**
@@ -26,19 +27,27 @@ export function noticeEndedShellUnlessHostStops(
       (currentPtyId === null || currentPtyId === ptyId)
     )
   }
-  // Reattaches like a window reload: saved output, resumed agent, and the tab's other ended panes.
-  const reopen = (): void =>
-    void useAppStore.getState().remountTerminalTabForRecovery(session.deps.tabId)
-  let isStarting = false
+  const startStatus = () =>
+    useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status
+  const isStart = (status: ReturnType<typeof startStatus>): boolean =>
+    status === 'starting' || status === 'resuming'
+  let isStarting = isStart(startStatus())
   // The next terminal may take the ended one's id, so only main's start tells them apart.
   const stopWatching = subscribeAppStoreKeys(['terminalPaneStartsByPaneKey'], () => {
-    const status = useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status
+    const status = startStatus()
     const hasStarted = isStarting && status === undefined
-    isStarting = status === 'starting' || status === 'resuming'
-    if (hasStarted && isStillEnded()) {
+    isStarting = isStart(status)
+    const { deps, pane } = session
+    const startedPtyId =
+      hasStarted && isStillEnded()
+        ? useAppStore.getState().terminalLayoutsByTabId[deps.tabId]?.ptyIdsByLeafId?.[pane.leafId]
+        : null
+    if (startedPtyId) {
+      stopWatching()
       clearTimeout(timer)
-      session.deps.clearPaneProcessExit?.(session.pane.id, ptyId)
-      reopen()
+      deps.clearPaneProcessExit?.(pane.id, ptyId)
+      // This pane alone: nobody here asked, so the tab's other panes and open dialogs stay as they are.
+      startDeferredSessionReattach(session, startedPtyId, { afterMainStart: true })
     }
   })
   const timer = setTimeout(() => {
@@ -48,7 +57,8 @@ export function noticeEndedShellUnlessHostStops(
         reason: 'ended',
         startup: null,
         ptyId,
-        reopen
+        // Reattaches like a window reload: saved output, resumed agent, and the tab's other ended panes.
+        reopen: () => void useAppStore.getState().remountTerminalTabForRecovery(session.deps.tabId)
       })
     }
   }, HOST_SHUTDOWN_GRACE_MS)
