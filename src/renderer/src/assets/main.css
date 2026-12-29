@@ -4,7 +4,6 @@
 @import 'tw-animate-css';
 @import './terminal.css';
 @import './text-shimmer.css';
-@import './animation-offload.css';
 @import '../../../shared/styles/scrollbar-sleek.css';
 
 @font-face {
