@@ -13,7 +13,12 @@ import { callRuntimeEnvironment } from '../../runtime/environments/requests/runt
 
 export const ATTACHMENT_CALL_TIMEOUT_MS = 30_000
 
-type AttachmentCallContext = AgentSessionAttachmentUploadTarget & {
+type AttachmentCallContext = Pick<
+  AgentSessionAttachmentUploadTarget,
+  'environmentId' | 'expectedEnvironmentPairingRevision' | 'streamedUpload'
+> & {
+  /** Absent only for a first call that learns the runtime id, such as `status.get`. */
+  expectedEnvironmentRuntimeId?: string
   userDataPath: string
   signal?: AbortSignal
 }
