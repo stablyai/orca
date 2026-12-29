@@ -18,6 +18,7 @@ export function useProjectBoardState() {
     EMPTY_GITHUB_PROJECT_SETTINGS
   )
   const [githubProjects, setGithubProjects] = useState<GitHubProjectSummary[]>([])
+  const [githubProjectsLoading, setGithubProjectsLoading] = useState(false)
   const [githubProjectViews, setGithubProjectViews] = useState<GitHubProjectViewSummary[]>([])
   const [githubProjectTable, setGithubProjectTable] = useState<GitHubProjectTable | null>(null)
   const [githubProjectLoading, setGithubProjectLoading] = useState(false)
@@ -60,6 +61,8 @@ export function useProjectBoardState() {
     setGithubProjectSettings,
     githubProjects,
     setGithubProjects,
+    githubProjectsLoading,
+    setGithubProjectsLoading,
     githubProjectViews,
     setGithubProjectViews,
     githubProjectTable,

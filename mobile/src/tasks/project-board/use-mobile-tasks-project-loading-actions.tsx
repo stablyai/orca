@@ -57,6 +57,7 @@ export function useMobileTasksProjectLoadingActions(
     setGithubProjectTable,
     setGithubProjectViews,
     setGithubProjects,
+    setGithubProjectsLoading,
     setPendingGitHubProjectViewSelection,
     setShowGitHubProjectPicker,
     setShowGitHubProjectViewPicker,
@@ -77,6 +78,7 @@ export function useMobileTasksProjectLoadingActions(
     }
     const loads = projectListLoadRef.current
     const load = ++loads.started
+    setGithubProjectsLoading(true)
     setGithubProjectError('')
     setGithubProjectPartialFailures([])
     let result: ReturnType<typeof githubProjectListRead.interpret>
@@ -90,6 +92,10 @@ export function useMobileTasksProjectLoadingActions(
         return
       }
       throw err
+    } finally {
+      if (load === loads.started) {
+        setGithubProjectsLoading(false)
+      }
     }
     if (load < loads.landed) {
       return

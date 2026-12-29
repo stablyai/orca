@@ -48,7 +48,6 @@ export function renderMobileTasksGitHubProjectPickerBody(
     browseGitHubProjects,
     colors,
     githubProjectError,
-    githubProjectLoading,
     githubProjectPartialFailures,
     githubProjectPasteBusy,
     githubProjectPasteError,
@@ -56,6 +55,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
     githubProjectPickerSearch,
     githubProjectSettings,
     githubProjects,
+    githubProjectsLoading,
     loadGitHubProjects,
     persistGitHubProjectSettings,
     pinnedGitHubProjects,
@@ -70,6 +70,13 @@ export function renderMobileTasksGitHubProjectPickerBody(
     t
   } = model
   const count = githubProjectPartialFailures.length
+  const nothingListed =
+    githubProjects.length === 0 &&
+    pinnedGitHubProjects.length === 0 &&
+    recentGitHubProjects.length === 0
+  // Until the list is read, an empty one says nothing about which projects exist.
+  const browseUnread =
+    githubProjects.length === 0 && (githubProjectsLoading || githubProjectError !== '')
   const isActiveProject = (project: GitHubProjectRef) =>
     activeGitHubProject !== null &&
     githubProjectKey(activeGitHubProject) === githubProjectKey(project)
@@ -188,15 +195,13 @@ export function renderMobileTasksGitHubProjectPickerBody(
         </View>
       ) : null}
 
-      {githubProjectLoading && githubProjects.length === 0 ? (
+      {nothingListed && githubProjectsLoading ? (
         <ListGroup>
           <View key="loading" style={styles.drawerLoadingRow}>
             <ActivityIndicator size="small" color={colors.textSecondary} />
           </View>
         </ListGroup>
-      ) : githubProjects.length === 0 &&
-        pinnedGitHubProjects.length === 0 &&
-        recentGitHubProjects.length === 0 ? (
+      ) : nothingListed ? (
         <ListGroup>
           <ListRow
             key="retry"
@@ -268,12 +273,12 @@ export function renderMobileTasksGitHubProjectPickerBody(
 
           <SectionHeader
             title={
-              githubProjectLoading
+              githubProjectsLoading
                 ? t('tasks.githubProjectPickers.browseLoading', 'Browse all (loading...)')
                 : t('tasks.githubProjectPickers.browseAll', 'Browse all')
             }
           />
-          {browseGitHubProjects.length === 0 ? (
+          {browseUnread ? null : browseGitHubProjects.length === 0 ? (
             <Text style={styles.emptyInlineText}>
               {githubProjectPickerSearch.trim()
                 ? t('tasks.githubProjectPickers.noMatches', 'No matching projects.')
