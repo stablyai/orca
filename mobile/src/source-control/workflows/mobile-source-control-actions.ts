@@ -42,6 +42,7 @@ export type MobileSourceControlAction = {
 export type MobileSourceControlActionArgs = {
   // The commit area's facts in desktop's shape, so rows enable and read exactly as desktop's menu.
   decision: SourceControlPrimaryActionDecisionInputs
+  folderProject: boolean
   conflictOperation?: GitConflictOperation
   rebaseBaseRef: string | null
   busyAction: string | null
@@ -71,6 +72,9 @@ export function buildMobileSourceControlActions(
   args: MobileSourceControlActionArgs,
   t: Translate
 ): MobileSourceControlAction[] {
+  if (args.folderProject) {
+    return []
+  }
   const { handlers } = args
   const ctx = deriveDropdownActionContext({
     ...args.decision,
