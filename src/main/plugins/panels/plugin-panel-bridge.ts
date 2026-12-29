@@ -45,19 +45,6 @@ export function formatPluginJsonValidationError(
   return `${requestName} answered with a non-JSON value at ${path}: ${issue?.message ?? 'invalid value'}`
 }
 
-/** Formats the first JsonValue schema issue with the nested input path for plugin authors. */
-export function formatPluginJsonValidationError(
-  requestName: string,
-  issue: { path: readonly (string | number)[]; message: string } | undefined
-): string {
-  const path =
-    issue?.path.reduce(
-      (result, segment) =>
-        typeof segment === 'number' ? `${result}[${segment}]` : `${result}.${segment}`,
-      'input'
-    ) ?? 'input'
-  return `${requestName} answered with a non-JSON value at ${path}: ${issue?.message ?? 'invalid value'}`
-}
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
