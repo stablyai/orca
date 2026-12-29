@@ -107,13 +107,9 @@ export function MobileSourceControlFileList({
         canStageAll
       )
   const sections: FileSection[] = state.sections.map((section) => {
-    const title =
-      merging && section.id === 'staged'
-        ? t('sourceControl.fileList.mergedCleanly', 'Merged cleanly')
-        : section.title
     return {
       key: section.id,
-      title: `${title} ${section.data.length}`,
+      title: `${section.title} ${section.data.length}`,
       trailing:
         (section.id === 'unstaged' || (section.id === 'conflicts' && stageAllOnConflicts)) &&
         stageAllAction ? (

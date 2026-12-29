@@ -6054,7 +6054,6 @@
     },
     "fileList": {
       "stageAll": "Tümünü stage et",
-      "mergedCleanly": "Çakışma olmadan merge edildi",
       "unstageAll": "Tümünü stage'den çıkar",
       "onThisBranch": "Bu branch'te: {{count}}",
       "versusBase": "{{base}} ile karşılaştır"

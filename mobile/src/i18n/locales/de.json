@@ -6126,7 +6126,6 @@
     },
     "fileList": {
       "stageAll": "Alle vormerken",
-      "mergedCleanly": "Ohne Konflikte gemergt",
       "unstageAll": "Alle Vormerkungen aufheben",
       "onThisBranch": "Auf diesem Branch {{count}}",
       "versusBase": "vs. {{base}}"

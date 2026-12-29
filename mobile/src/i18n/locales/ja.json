@@ -6119,7 +6119,6 @@
     },
     "fileList": {
       "stageAll": "すべてステージ",
-      "mergedCleanly": "競合なくマージ済み",
       "unstageAll": "すべてのステージを解除",
       "onThisBranch": "このブランチ {{count}}",
       "versusBase": "{{base}} と比較"

@@ -6050,7 +6050,6 @@
     },
     "fileList": {
       "stageAll": "暫存全部",
-      "mergedCleanly": "無衝突合併",
       "unstageAll": "全部取消暫存",
       "onThisBranch": "此分支上 {{count}}",
       "versusBase": "對比 {{base}}"
