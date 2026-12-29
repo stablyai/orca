@@ -41,6 +41,20 @@ export function GeneralConfirmationsSection({
         updateSettings({ skipDeleteWorktreeConfirm: !settings.skipDeleteWorktreeConfirm })
     },
     {
+      ...entries.forceDelete,
+      checked: !settings.alwaysForceDeleteWorktrees,
+      onChange: () =>
+        updateSettings({ alwaysForceDeleteWorktrees: !settings.alwaysForceDeleteWorktrees })
+    },
+    {
+      ...entries.preservedBranch,
+      checked: !settings.alwaysForceDeletePreservedBranches,
+      onChange: () =>
+        updateSettings({
+          alwaysForceDeletePreservedBranches: !settings.alwaysForceDeletePreservedBranches
+        })
+    },
+    {
       ...entries.automation,
       checked: !settings.skipDeleteAutomationConfirm,
       onChange: () =>
@@ -61,6 +75,14 @@ export function GeneralConfirmationsSection({
       ...entries.phone,
       checked: !settings.skipRemovePhoneConfirm,
       onChange: () => updateSettings({ skipRemovePhoneConfirm: !settings.skipRemovePhoneConfirm })
+    },
+    {
+      ...entries.codexReset,
+      checked: !settings.skipCodexRateLimitResetConfirm,
+      onChange: () =>
+        updateSettings({
+          skipCodexRateLimitResetConfirm: !settings.skipCodexRateLimitResetConfirm
+        })
     }
   ].filter((row) => matchesSettingsSearch(query, row))
   if (rows.length === 0) {

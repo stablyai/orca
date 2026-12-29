@@ -1041,7 +1041,12 @@
         "title": "確認",
         "running": "実行中のチャットまたはターミナルを閉じるとき",
         "chat": "チャットの削除",
-        "phone": "スマートフォンを削除するとき"
+        "phone": "スマートフォンを削除するとき",
+        "forceDelete": "ワークスペースを強制削除するとき",
+        "forceDeleteHelp": "未コミットの変更は失われます。",
+        "preservedBranch": "保持したブランチを削除するとき",
+        "codexReset": "Codex の制限をリセットするとき",
+        "codexResetHelp": "リセット枠を 1 回使用します。"
       },
       "pages": {
         "folder": "ワークスペースフォルダー",
