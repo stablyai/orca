@@ -17,6 +17,7 @@ import {
   deleteNativeChatComposerDraftsOwnedBy
 } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
 import {
+  approvalWordsDraftScopeKey,
   questionAnswerDraftScopeKey,
   structuredAgentSessionDraftScopeKey,
   structuredAgentSessionIdOfDraftScope
@@ -85,6 +86,7 @@ export function deleteWorkspaceChatDrafts(keys: WorkspaceChatDraftKeys): void {
     const sessionId = structuredAgentSessionIdOfDraftScope(key)
     if (sessionId !== null) {
       deleteNativeChatComposerDraft(questionAnswerDraftScopeKey(sessionId))
+      deleteNativeChatComposerDraft(approvalWordsDraftScopeKey(sessionId))
     }
   }
   for (const tabId of keys.terminalTabIds) {

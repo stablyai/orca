@@ -128,11 +128,13 @@ function finish(
 
 async function handleAgentPicker(
   ctx: SessionOptionApplyContext,
-  midSession: Extract<CatalogMidSessionApply, { kind: 'agent-picker' }>
+  midSession: Extract<CatalogMidSessionApply, { kind: 'agent-picker' }>,
+  optionId: string
 ): Promise<SessionOptionSetResult> {
-  await (midSession.delivery
-    ? ctx.dispatchCommand(midSession.command, { delivery: midSession.delivery })
-    : ctx.dispatchCommand(midSession.command))
+  await ctx.dispatchCommand(midSession.command, {
+    delivery: midSession.delivery,
+    keepUnsentText: optionId === 'effort'
+  })
   ctx.clearModelTruth()
   const snapshot = ctx.publish()
   ctx.onAgentPicker?.()
@@ -177,7 +179,7 @@ async function dispatchLiveCommand(
         detectAgentInteraction,
         expectedChoiceLabel
       })
-    : await ctx.dispatchCommand(command)
+    : await ctx.dispatchCommand(command, { keepUnsentText: args.optionId === 'effort' })
 }
 
 function applyDispatchOutcome(
@@ -298,7 +300,7 @@ async function applyInvokeAction(
     if (ctx.mode !== 'live') {
       throw new SessionOptionApplyError('afterStartOnly')
     }
-    return handleAgentPicker(ctx, apply.midSession)
+    return handleAgentPicker(ctx, apply.midSession, id)
   }
   if (!isFlipOnlyMidSession(apply.midSession)) {
     throw new SessionOptionApplyError('valueRequired')

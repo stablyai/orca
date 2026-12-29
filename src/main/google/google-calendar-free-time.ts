@@ -15,8 +15,9 @@ const DEFAULT_DAYS = 7
 const MAX_PEOPLE = 49
 const MAX_SLOTS = 10
 const PER_DAY = 3
+const MINUTE_MS = 60_000
 // Picks within a day sit at least this far apart, so the choices differ.
-const SPREAD_MS = 90 * 60_000
+const SPREAD_MS = 90 * MINUTE_MS
 
 const Busy = lazyZodSchema(() => z.object({ start: z.string(), end: z.string() }))
 const FreeBusySchema = lazyZodSchema(() =>
@@ -155,9 +156,18 @@ function freeSlots(args: {
   timeZone: string
   busy: { start: number; end: number }[]
 }): FreeSlot[] {
-  const length = args.minutes * 60_000
-  const step = (args.minutes < 30 ? 15 : 30) * 60_000
+  const length = args.minutes * MINUTE_MS
+  const step = (args.minutes < 30 ? 15 : 30) * MINUTE_MS
+  const busy = args.busy
+    .filter((span) => Number.isFinite(span.start) && Number.isFinite(span.end))
+    .sort((left, right) => left.start - right.start)
   const slots: FreeSlot[] = []
+  const addSlot = (start: number) => {
+    slots.push({
+      start: new Date(start).toISOString(),
+      end: new Date(start + length).toISOString()
+    })
+  }
   for (
     let day = zonedDate(args.from, args.timeZone);
     slots.length < MAX_SLOTS && zonedInstant(day, '00:00', args.timeZone) < args.to;
@@ -181,15 +191,31 @@ function freeSlots(args: {
       if (start < args.from || start < last + SPREAD_MS) {
         continue
       }
-      if (args.busy.some((span) => span.start < end && span.end > start)) {
+      if (busy.some((span) => span.start < end && span.end > start)) {
         continue
       }
-      slots.push({ start: new Date(start).toISOString(), end: new Date(end).toISOString() })
+      addSlot(start)
       picked += 1
       last = start
       if (slots.length >= MAX_SLOTS) {
         break
       }
+    }
+    if (picked > 0) {
+      continue
+    }
+    // A gap can fit the duration without starting on the grid. The CLI displays whole minutes.
+    let start = Math.ceil(Math.max(open, args.from) / MINUTE_MS) * MINUTE_MS
+    for (const span of busy) {
+      if (start + length > close || span.start >= start + length) {
+        break
+      }
+      if (span.end > start) {
+        start = Math.ceil(span.end / MINUTE_MS) * MINUTE_MS
+      }
+    }
+    if (start + length <= close) {
+      addSlot(start)
     }
   }
   return slots
