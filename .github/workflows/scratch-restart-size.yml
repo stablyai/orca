@@ -1,0 +1,26 @@
+name: scratch restart size
+on:
+  push:
+    branches: [nwparker/scratch-xterm-screen]
+    paths: [.github/workflows/scratch-restart-size.yml]
+permissions:
+  contents: read
+jobs:
+  size:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env: { ORCA_BACKGROUND_LAUNCH: '1', SKIP_BUILD: '1', VITE_EXPOSE_STORE: 'true', NODE_OPTIONS: '--max-old-space-size=4096' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: electron }
+      - shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin 936d16c9b179710a104ad5d117e773a95efef05b
+          git checkout FETCH_HEAD -- src/packages/xterm
+          node config/scripts/workspace-package-build/build-workspace-packages.mjs
+          node config/scripts/desktop-build/execution/run-electron-vite-build.mjs --mode e2e
+          pnpm run build:cli
+          pnpm exec playwright test tests/e2e/scratch-xterm/restart-size.spec.ts --config tests/playwright.config.ts --project=electron-headless --workers=2 --reporter=list
