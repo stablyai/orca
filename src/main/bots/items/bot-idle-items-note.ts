@@ -53,7 +53,9 @@ export function botIdleItemsNote(
   sessionId: string,
   idle: readonly BotIdleItemInChat[],
   sessionForChat: (chatId: string) => string | null,
-  recordedIdle?: string | null
+  recordedIdle: string | null | undefined,
+  /** Its last way out: how this bot asks its owner. */
+  askOwner: string
 ): BotTurnNote | null {
   const own = idle.filter((item) => sessionForChat(item.chatId) === sessionId)
   const said = memo.get(sessionId) ?? parseIdleMemo(recordedIdle)
@@ -64,7 +66,7 @@ export function botIdleItemsNote(
     return null
   }
   const itemArg = fresh.length === 1 ? String(fresh[0]) : '<n>'
-  const fix = `Otherwise start the work, set Waiting with what wakes you, or set Needs you. If an agent already running in a terminal is doing it, link that agent with \`worker-start --terminal <handle> --item ${itemArg} --spec '...'\`.`
+  const fix = `Otherwise start the work, set Waiting with what wakes you, or ${askOwner}. If an agent already running in a terminal is doing it, link that agent with \`worker-start --terminal <handle> --item ${itemArg} --spec '...'\`.`
   const text =
     fresh.length === 1
       ? `[Orca: Item ${fresh[0]} is In progress with no live worker or wake-up linked. If you are doing it in this chat, carry on. ${fix}]`
