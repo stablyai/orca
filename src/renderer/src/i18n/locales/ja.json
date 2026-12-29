@@ -35298,7 +35298,7 @@
       "namesAnd": "、",
       "namesAndOneOther": "{{first}}、{{second}}、他 1 人",
       "namesAndOthers": "{{first}}、{{second}}、他 {{count}} 人",
-      "accessWarning": "共有相手は {{name}} を通じて {{host}} とアカウントを同じ権限で使用できます。",
+      "accessWarning": "共有相手は、{{host}}とあなたのアカウントに、あなたと同じようにアクセスできる場合があります。",
       "back": "戻る",
       "give": {
         "files": "コマンドを実行し、すべてのファイルを変更する",
@@ -35310,7 +35310,6 @@
         "warning": "このコンピューター上でオーナーと同じアクセス権が付与されます。"
       },
       "teammate": "チームメイト",
-      "accessWarningTeam": "チーム管理者とチーム外の人は、{{host}}とあなたのアカウントにあなたと同じようにアクセスできます。",
       "everyone": {
         "title": "チーム全員",
         "tooMany": "{{team}}は人数が多すぎます。ボットを共有できるのは{{max}}人までです。",

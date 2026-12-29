@@ -35090,7 +35090,7 @@
       "namesAnd": " 和 ",
       "namesAndOneOther": "{{first}}、{{second}} 和另外 1 人",
       "namesAndOthers": "{{first}}、{{second}} 和另外 {{count}} 人",
-      "accessWarning": "你分享的對象會透過 {{name}} 使用 {{host}} 與你的帳戶，並擁有與你相同的存取權限。",
+      "accessWarning": "你分享的對象可能對{{host}}和你的帳號擁有與你相同的存取權限。",
       "back": "返回",
       "give": {
         "files": "執行指令並變更你的任何檔案",
@@ -35102,7 +35102,6 @@
         "warning": "對方將擁有與你在這台電腦上相同的存取權限。"
       },
       "teammate": "隊友",
-      "accessWarningTeam": "團隊管理員和團隊以外的人對{{host}}和你的帳號擁有與你相同的存取權限。",
       "everyone": {
         "title": "團隊所有人",
         "tooMany": "{{team}} 的人數過多。一個機器人最多可與 {{max}} 人共用。",

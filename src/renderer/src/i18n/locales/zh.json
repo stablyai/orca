@@ -35171,7 +35171,7 @@
       "namesAnd": " 和 ",
       "namesAndOneOther": "{{first}}、{{second}} 和另外 1 人",
       "namesAndOthers": "{{first}}、{{second}} 和另外 {{count}} 人",
-      "accessWarning": "获得共享权限的人可以通过 {{name}} 使用 {{host}} 和你的账户，拥有与你相同的访问权限。",
+      "accessWarning": "你分享的对象可能对{{host}}和你的账户拥有与你相同的访问权限。",
       "back": "返回",
       "give": {
         "files": "运行命令，更改你的任何文件",
@@ -35183,7 +35183,6 @@
         "warning": "他们在这台电脑上将拥有与你相同的访问权限。"
       },
       "teammate": "队友",
-      "accessWarningTeam": "团队管理员和团队以外的人对{{host}}和你的账户拥有与你相同的访问权限。",
       "everyone": {
         "title": "团队所有人",
         "tooMany": "{{team}} 的人数过多。一个机器人最多可与 {{max}} 人共享。",

@@ -35238,7 +35238,7 @@
       "namesAnd": " and ",
       "namesAndOneOther": "{{first}}, {{second}} and 1 other",
       "namesAndOthers": "{{first}}, {{second}} and {{count}} others",
-      "accessWarning": "People you share with use {{host}} and your accounts through {{name}}, with the same access you have.",
+      "accessWarning": "People you share with can have the same access to {{host}} and your accounts as you.",
       "back": "Back",
       "give": {
         "files": "Run commands and change any of your files",
@@ -35259,7 +35259,6 @@
         "leftOutMany": "{{people}} people on {{team}} don’t have {{agent}} yet. A bot can be shared with up to {{max}}.",
         "what": "Members of {{team}} can use {{agent}}. Its admins can also change it and use {{host}}."
       },
-      "accessWarningTeam": "Team admins and people from outside the team have the same access to {{host}} and your accounts as you.",
       "member": "Member"
     },
     "sharingPage": {

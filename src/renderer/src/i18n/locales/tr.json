@@ -35005,7 +35005,7 @@
       "namesAnd": " ve ",
       "namesAndOneOther": "{{first}}, {{second}} ve 1 kişi daha",
       "namesAndOthers": "{{first}}, {{second}} ve {{count}} kişi daha",
-      "accessWarning": "Paylaştığınız kişiler, sizinle aynı erişim düzeyine sahip olarak {{name}} aracılığıyla {{host}} ana makinesini ve hesaplarınızı kullanır.",
+      "accessWarning": "Paylaştığınız kişiler, {{host}} ve hesaplarınız için sizinle aynı erişime sahip olabilir.",
       "back": "Geri",
       "give": {
         "files": "Komut çalıştırabilir ve tüm dosyalarınızı değiştirebilir",
@@ -35017,7 +35017,6 @@
         "warning": "Bu bilgisayarda sizinle aynı erişime sahip olacaklar."
       },
       "teammate": "Ekip arkadaşı",
-      "accessWarningTeam": "Ekip yöneticileri ve ekip dışından kişiler, {{host}} ve hesaplarınız için sizinle aynı erişime sahiptir.",
       "everyone": {
         "title": "Ekipteki herkes",
         "tooMany": "{{team}} ekibinde çok fazla kişi var. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",

@@ -35792,7 +35792,7 @@
       "namesAnd": " e ",
       "namesAndOneOther": "{{first}}, {{second}} e mais 1 pessoa",
       "namesAndOthers": "{{first}}, {{second}} e mais {{count}} pessoas",
-      "accessWarning": "As pessoas com quem você compartilha usam {{host}} e suas contas por meio de {{name}}, com o mesmo acesso que você tem.",
+      "accessWarning": "As pessoas com quem você compartilha podem ter o mesmo acesso que você a {{host}} e às suas contas.",
       "back": "Voltar",
       "give": {
         "files": "Executar comandos e alterar qualquer arquivo seu",
@@ -35804,7 +35804,6 @@
         "warning": "Elas terão o mesmo acesso que você tem neste computador."
       },
       "teammate": "Colega de equipe",
-      "accessWarningTeam": "Os administradores da equipe e as pessoas de fora da equipe têm o mesmo acesso que você a {{host}} e às suas contas.",
       "everyone": {
         "title": "Todos da equipe",
         "tooMany": "{{team}} tem pessoas demais. Um bot pode ser compartilhado com até {{max}}.",
