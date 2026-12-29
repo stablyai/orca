@@ -84,6 +84,7 @@ export function buildDefaultSettings(args: {
     primarySelectionMiddleClickPasteDefaultedForTerminalDefaults:
       args.primarySelectionMiddleClickPaste,
     terminalFontSize: 14,
+    terminalFontZoomStep: 1,
     terminalFontFamily: args.terminalFontFamily,
     terminalFontWeight: args.terminalFontWeight,
     terminalFontWeightWindowsRegular: args.terminalFontWeightWindowsRegular,
