@@ -84,12 +84,27 @@ function remarkHtmlAsWritten() {
     })
 }
 
+// Markdown drops cells beyond the header's, such as after an unescaped pipe in code.
+function remarkSurplusTableCells() {
+  return (tree: Root): void =>
+    visit(tree, 'table', (table) => {
+      const columns = table.children[0].children.length
+      for (const row of table.children) {
+        const surplus = row.children.splice(columns)
+        for (const cell of surplus) {
+          row.children[columns - 1].children.push({ type: 'text', value: ' | ' }, ...cell.children)
+        }
+      }
+    })
+}
+
 // Reading a SOUL.md must not fetch remote media, so pictures and videos stay links.
 const SOUL_MARKDOWN: CommentMarkdownExtension = {
   // The tag filter would escape `<script>` a second time.
   remarkPlugins: [
     [remarkGfmTagFilter, false],
     remarkUnusedDefinitionsAsWritten,
+    remarkSurplusTableCells,
     remarkHtmlAsWritten
   ],
   extraFlowSyntaxMarkers: [],
