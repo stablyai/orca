@@ -1,12 +1,19 @@
 import { randomUUID } from 'node:crypto'
-import type { OrcadDaemonHealthVerdict } from '../../../shared/remote-runtime/orcad-distribution/orcad-health-types'
+import type { OrcadDaemonHealthVerdict } from '#shared/remote-runtime/orcad-distribution/orcad-health-types'
 import { existsSync, readFileSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
-import { encodeNdjson } from '../../../shared/json-stream/main-process-ndjson-framer'
+import { encodeNdjson } from '#shared/json-stream/main-process-ndjson-framer'
 import { ptySpawnHealthPlatformCoverage } from './daemon-health-identity'
-import { daemonSocketDirIsTrusted } from '../endpoint/publication/daemon-socket-endpoint-path'
+import {
+  daemonSocketConnectPath,
+  daemonSocketDirIsTrusted
+} from '../endpoint/publication/daemon-socket-endpoint-path'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import type { HelloMessage, HelloResponse } from '../protocol/daemon-hello-protocol'
+import type {
+  DaemonEndpointIdentity,
+  HelloMessage,
+  HelloResponse
+} from '../protocol/daemon-hello-protocol'
 import type {
   SystemResolverHealth,
   SystemResolverHealthResult
@@ -15,7 +22,7 @@ import type {
 const HEALTH_CHECK_TIMEOUT_MS = 3_000
 const RESOLVER_HEALTH_CHECK_TIMEOUT_MS = 3_000
 // SIGSTOP also blocks listSessions; inject failure so e2e can test preserving live sessions reliably.
-export const E2E_FORCE_DAEMON_HEALTH_UNREACHABLE_ENV = 'ORCA_E2E_FORCE_DAEMON_HEALTH_UNREACHABLE'
+const E2E_FORCE_DAEMON_HEALTH_UNREACHABLE_ENV = 'ORCA_E2E_FORCE_DAEMON_HEALTH_UNREACHABLE'
 
 // Rejected means handshake refusal or malformed reply; unreachable includes live but slow daemons.
 export type DaemonHealth = OrcadDaemonHealthVerdict
@@ -36,9 +43,25 @@ function readPtySpawnHealthCoverage(
   return coverage === 'pty-spawn' || coverage === 'handshake' ? coverage : fallback
 }
 
+function isDaemonEndpointIdentity(value: unknown): value is DaemonEndpointIdentity {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'pid' in value &&
+    typeof value.pid === 'number' &&
+    Number.isSafeInteger(value.pid) &&
+    value.pid > 0 &&
+    'startedAtMs' in value &&
+    typeof value.startedAtMs === 'number' &&
+    'launchNonce' in value &&
+    typeof value.launchNonce === 'string'
+  )
+}
+
 export function checkDaemonHealthWithCoverage(
   socketPath: string,
-  tokenPath: string
+  tokenPath: string,
+  onLiveOwnerObserved?: (owner: DaemonEndpointIdentity) => void
 ): Promise<DaemonHealthCheck> {
   return new Promise((resolve) => {
     // Missing coverage from older Windows daemons proves only the handshake, never PTY spawning.
@@ -123,6 +146,9 @@ export function checkDaemonHealthWithCoverage(
             settle({ verdict: 'rejected', coverage: fallbackCoverage })
             return
           }
+          if (isDaemonEndpointIdentity(message.daemonIdentity)) {
+            onLiveOwnerObserved?.(message.daemonIdentity)
+          }
           // Ping cannot detect stale cwd or PTY-helper failures; check spawn prerequisites before reuse.
           sock?.write(encodeNdjson({ id: 'health-1', type: 'ptySpawnHealth' }))
           continue
@@ -146,7 +172,7 @@ export function checkDaemonHealthWithCoverage(
       settle({ verdict: 'unreachable', coverage: fallbackCoverage })
       return
     }
-    sock = connect({ path: socketPath })
+    sock = connect({ path: daemonSocketConnectPath(socketPath) })
     sock.on('error', onError)
     sock.on('close', onError)
     sock.on('connect', onConnect)
@@ -158,13 +184,10 @@ export function checkDaemonHealthWithCoverage(
 
 export async function checkDaemonHealth(
   socketPath: string,
-  tokenPath: string
+  tokenPath: string,
+  onLiveOwnerObserved?: (owner: DaemonEndpointIdentity) => void
 ): Promise<DaemonHealth> {
-  return (await checkDaemonHealthWithCoverage(socketPath, tokenPath)).verdict
-}
-
-export async function healthCheckDaemon(socketPath: string, tokenPath: string): Promise<boolean> {
-  return (await checkDaemonHealth(socketPath, tokenPath)) === 'healthy'
+  return (await checkDaemonHealthWithCoverage(socketPath, tokenPath, onLiveOwnerObserved)).verdict
 }
 
 function isSystemResolverHealth(value: unknown): value is SystemResolverHealth {

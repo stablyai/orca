@@ -5,7 +5,7 @@ import { PluginCategoryIcon } from './PluginCategoryBadge'
 import type { PluginListEntry } from './plugin-list-entries'
 import { pluginFilterCategories, type PluginListFilter } from './plugin-list-filter'
 
-/** One category at a time as always-visible chips; clicking the active one returns to all. */
+/** A chart can select several kinds together. A new chip replaces the selection. */
 export function PluginCategoryChips({
   entries,
   filter,
@@ -22,12 +22,12 @@ export function PluginCategoryChips({
   }
   return (
     <ToggleGroup
-      type="single"
+      type="multiple"
       variant="segmented"
       size="xs"
       spacing={1}
-      value={[...filter.categories][0] ?? ''}
-      onValueChange={(next) => onChange({ ...filter, categories: new Set(next ? [next] : []) })}
+      value={[...filter.categories]}
+      onValueChange={(next) => onChange({ ...filter, categories: new Set(next.slice(-1)) })}
       aria-label={t('auto.components.settings.PluginFilterPopover.kind', 'Category')}
       className="flex-wrap"
     >

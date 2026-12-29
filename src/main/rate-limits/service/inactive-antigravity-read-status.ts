@@ -1,21 +1,22 @@
-import type { InactiveAntigravityUsageRecordInput } from '../../antigravity/native-account-inactive-usage'
+import type { InactiveAntigravityUsageRecordInput } from '../../antigravity/accounts/native-account-inactive-usage'
+import { supportsInactiveAntigravityUsageOnPlatform } from '../providers/antigravity/antigravity-usage-command'
 import type {
   AntigravityAccountUsage,
   InactiveAntigravityRead,
   InactiveAntigravityReadStatus,
   RateLimitRuntimeTarget
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 type Status = InactiveAntigravityReadStatus
 
-/** Inactive reads run only on a non-Windows host target; elsewhere every inactive account is never read. */
+/** Inactive reads run only on supported host platforms; elsewhere every inactive account is never read. */
 export function publishedInactiveAntigravityReads(
   readStatus: ReadonlyMap<string, Status>,
   target: RateLimitRuntimeTarget,
   accounts: readonly AntigravityAccountUsage[],
   platform: NodeJS.Platform = process.platform
 ): InactiveAntigravityRead[] {
-  return target.runtime === 'host' && platform !== 'win32'
+  return target.runtime === 'host' && supportsInactiveAntigravityUsageOnPlatform(platform)
     ? [...readStatus].map(([accountId, status]) => ({ accountId, status }))
     : neverReadAntigravityAccounts(accounts)
 }

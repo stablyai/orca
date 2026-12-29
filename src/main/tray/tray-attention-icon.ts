@@ -16,7 +16,7 @@ export function tintTrayTemplateForAttention(
     return base
   }
 
-  const bitmap = Buffer.from(base.toBitmap({ scaleFactor }))
+  const bitmap = base.toBitmap({ scaleFactor })
   for (let offset = 0; offset < bitmap.length; offset += 4) {
     // Premultiplied alpha uses coverage for light channels; 0xff would overbrighten antialiased edges.
     const channel = useLightGlyph ? bitmap[offset + 3] : 0x00
@@ -39,7 +39,7 @@ export function composeTrayAttentionIcon(base: NativeImage): NativeImage {
   }
 
   // Keep Electron's BGRA format through the bitmap round trip.
-  const bitmap = Buffer.from(base.toBitmap())
+  const bitmap = base.toBitmap()
   const dotRadius = Math.max(2, Math.round(Math.min(width, height) * 0.2))
   const ringRadius = dotRadius + 1
   // Top-right badge preserves the main bottom-left glyph; only the outer ring may clip a corner pixel.

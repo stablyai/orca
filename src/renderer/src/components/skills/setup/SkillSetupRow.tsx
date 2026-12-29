@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 
 export function SkillSetupRow({
+  checklist = false,
   title,
   description,
   actions,
@@ -9,6 +10,7 @@ export function SkillSetupRow({
   children,
   className
 }: {
+  checklist?: boolean
   title: ReactNode
   description?: ReactNode
   actions: ReactNode
@@ -17,15 +19,23 @@ export function SkillSetupRow({
   className?: string
 }): React.JSX.Element {
   return (
-    <div data-settings-row="" className={cn('min-w-0 py-2.5', className)}>
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm">{title}</p>
+    <div
+      data-settings-row={checklist ? undefined : ''}
+      className={cn('min-w-0', !checklist && 'py-2.5', className)}
+    >
+      <div
+        className={cn(
+          'flex justify-between gap-4',
+          checklist ? 'flex-wrap items-start gap-y-2' : 'items-center'
+        )}
+      >
+        <div className={cn('min-w-0', checklist ? 'flex-[1_1_16rem]' : 'flex-1')}>
+          <p className={cn('text-sm', checklist && 'font-medium')}>{title}</p>
           {description ? (
             <p className="mt-0.5 text-settings-detail text-muted-foreground">{description}</p>
           ) : null}
         </div>
-        {actions}
+        {checklist ? <div className="max-w-full">{actions}</div> : actions}
       </div>
       {error ? (
         <p className="mt-1 text-settings-detail text-destructive wrap-anywhere">{error}</p>

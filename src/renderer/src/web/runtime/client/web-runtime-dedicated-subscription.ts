@@ -102,12 +102,19 @@ export async function enrollWebRuntimeSubscription({
   throwIfSignalAborted(options?.signal)
   options?.assertCurrent?.()
   const id = nextId()
-  const subscription = { id, method, params, callbacks, needsReplay: false }
+  const subscription = {
+    id,
+    method,
+    params,
+    callbacks,
+    needsReplay: false,
+    awaitingFirstResponse: true
+  }
   subscriptions.set(id, subscription)
   if (
     !sendEncrypted({
       id,
-      deviceToken: deviceToken,
+      deviceToken,
       method,
       params
     })
@@ -122,7 +129,7 @@ export async function enrollWebRuntimeSubscription({
       if (teardown) {
         sendEncrypted({
           id: nextId(),
-          deviceToken: deviceToken,
+          deviceToken,
           method: teardown.method,
           params: teardown.params
         })

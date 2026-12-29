@@ -236,7 +236,7 @@ export async function generateBranchName(input: {
     ? { success: true, slug, rawOutput: result.rawOutput, agentLabel: result.agentLabel }
     : {
         success: false,
-        error: 'Generated branch name was empty after sanitization.',
+        ...textGenerationFailure('branchNameEmptyAfterSanitization'),
         failureOutput:
           captureAgentGenerationFailureOutput(
             result.agentLabel ?? params.agentId,

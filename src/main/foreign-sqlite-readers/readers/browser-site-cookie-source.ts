@@ -4,18 +4,16 @@ import SyncDatabase from '../../sqlite/sync-database'
 import type { SiteCookieSource } from '../browser-site-cookie-source-result'
 import {
   CHROMIUM_BROWSERS,
-  detectFirefox,
   type DetectedBrowser
 } from '../../browser/cookies/sources/browser-cookie-source-profiles'
 import {
-  detectInstalledBrowserByFamily,
+  detectChromiumBrowser,
+  detectFirefox,
   selectBrowserProfile
 } from '../../browser/cookies/sources/browser-cookie-detection'
 import { firefoxInstallLocations } from '../../browser/cookies/sources/firefox-profiles-ini'
 import { createHistorySnapshot } from './browser-history-snapshot'
 import { newestImportableCookieAt } from './browser-site-cookie-query'
-
-export { newestImportableCookieAt }
 
 type ProfileReadResult = { ok: true; newest: number | null } | { ok: false }
 
@@ -29,7 +27,11 @@ function readProfile(
   try {
     // A copy, because the browser may hold its database locked while it runs.
     snapshot = createHistorySnapshot(cookiesPath)
-    const db = new SyncDatabase(snapshot.databasePath, { readonly: true, fileMustExist: true })
+    const db = new SyncDatabase(snapshot.databasePath, {
+      foreignReadOnly: true,
+      fileMustExist: true,
+      timeout: 250
+    })
     try {
       return { ok: true, newest: newestImportableCookieAt(db, browserFamily, site, nowMs) }
     } finally {
@@ -91,9 +93,7 @@ function isFirefoxDatabaseUnderRoot(cookiesPath: string): boolean {
 async function detectSourceBrowsers(): Promise<DetectedBrowser[]> {
   // Why no Safari: reading its container can raise a macOS privacy prompt, never acceptable unasked.
   const found = await Promise.all([
-    ...CHROMIUM_BROWSERS.map((browser) =>
-      detectInstalledBrowserByFamily(browser.family).catch(() => null)
-    ),
+    ...CHROMIUM_BROWSERS.map((browser) => detectChromiumBrowser(browser).catch(() => null)),
     detectFirefox().catch(() => null)
   ])
   return found.filter((browser): browser is DetectedBrowser => browser !== null)

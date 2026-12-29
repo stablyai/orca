@@ -5,7 +5,7 @@ import type {
   BrowserImportCategoryStatus
 } from '../../../../../shared/browser/import/browser-data-import-types'
 import { useTranslate } from '@/i18n/use-translate'
-import { BROWSER_IMPORT_CATEGORY_ORDER } from './browser-data-import-model'
+import { BROWSER_IMPORT_CATEGORY_ORDER } from '@/lib/browser/cookies/browser-data-import-model'
 
 type BrowserDataImportResultsCardProps = {
   results: BrowserDataImportCategoryResults
@@ -99,7 +99,8 @@ export function BrowserDataImportResultsCard({
             r.status === 'error'
               ? null
               : t('browser.import.result.passwordsCount', '{{count}} passwords added', {
-                  count: r.imported
+                  count: r.imported,
+                  defaultValue_one: '{{count}} password added'
                 })
           return (
             <div key={category} className="space-y-1.5 px-3.5 py-3">
@@ -125,7 +126,8 @@ export function BrowserDataImportResultsCard({
             r.status === 'error'
               ? null
               : t('browser.import.result.cookiesCount', '{{count}} cookies imported', {
-                  count: r.importedCookies
+                  count: r.importedCookies,
+                  defaultValue_one: '{{count}} cookie imported'
                 })
           return (
             <div key={category} className="space-y-1.5 px-3.5 py-3">
@@ -160,7 +162,10 @@ export function BrowserDataImportResultsCard({
               {r.error ? <p className="text-xs text-destructive wrap-anywhere">{r.error}</p> : null}
               {!r.error ? (
                 <p className="text-xs text-muted-foreground">
-                  {t('browser.import.result.historyCount', '{{count}} pages imported', { count })}
+                  {t('browser.import.result.historyCount', '{{count}} pages imported', {
+                    count,
+                    defaultValue_one: '{{count}} page imported'
+                  })}
                 </p>
               ) : null}
             </div>

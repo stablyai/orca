@@ -18,6 +18,7 @@ export type PackRepackMaintenanceOutcome =
   | 'repacked'
   | 'repacked_unindexed'
   | 'no_progress'
+  | 'below_severe_threshold'
   | 'below_threshold'
   | 'opted_out'
   | 'protected'

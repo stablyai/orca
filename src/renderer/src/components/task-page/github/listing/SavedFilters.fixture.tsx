@@ -1,16 +1,14 @@
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { TaskPageGitHubSavedFilters } from './SavedFilters'
 
 const appliedTaskSearch = 'is:pr is:open author:@me status:failure'
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the menu reads only these fields; the apply handler is never fired by this static fixture.
-const model = {
-  activeGithubTaskKind: 'prs',
-  appliedTaskSearch,
-  taskSearchInput: appliedTaskSearch,
-  applyGithubTaskQuery: () => {}
-} as unknown as TaskPageComposerActionsModel
+const groups = {
+  githubSearch: { appliedTaskSearch, taskSearchInput: appliedTaskSearch },
+  githubMutations: { activeGithubTaskKind: 'prs' },
+  githubSearchActions: { applyGithubTaskQuery: () => {} }
+} as unknown as Parameters<typeof TaskPageGitHubSavedFilters>[0]['groups']
 
 const store = {
   settings: {
@@ -36,7 +34,7 @@ export const menu = defineFixture({
   store,
   render: () => (
     <div className="min-h-80 p-4">
-      <TaskPageGitHubSavedFilters model={model} />
+      <TaskPageGitHubSavedFilters groups={groups} />
     </div>
   ),
   interact: openMenu
@@ -47,7 +45,7 @@ export const saveDialog = defineFixture({
   store,
   render: () => (
     <div className="min-h-96 p-4">
-      <TaskPageGitHubSavedFilters model={model} />
+      <TaskPageGitHubSavedFilters groups={groups} />
     </div>
   ),
   interact: async (frame) => {

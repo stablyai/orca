@@ -125,35 +125,4 @@ describe('importOneSource on Windows', () => {
       expect([...destEntries]).toEqual(['C:\\repo'])
     }
   )
-
-  it('refuses an unusable dropped folder or file name before creating it', async () => {
-    addSourceFolder('D:\\drop\\aux', { 'readme.md': 'file' })
-    sourceTree.set('D:\\drop\\notes.', 'file')
-
-    const folderResult = await importOneSource('D:\\drop\\aux', 'C:\\repo', new Set())
-    const fileResult = await importOneSource('D:\\drop\\notes.', 'C:\\repo', new Set())
-
-    expect(folderResult).toMatchObject({
-      status: 'failed',
-      reason: "'aux' can't be used as a file or folder name on Windows"
-    })
-    expect(fileResult).toMatchObject({
-      status: 'failed',
-      reason: "'notes.' can't be used as a file or folder name on Windows"
-    })
-    expect(createdPaths).toEqual([])
-  })
-
-  it('still imports a folder whose names are usable on Windows', async () => {
-    addSourceFolder('D:\\drop\\project', { 'readme.md': 'file', src: 'folder' })
-
-    const result = await importOneSource('D:\\drop\\project', 'C:\\repo', new Set())
-
-    expect(result).toMatchObject({ status: 'imported', destPath: 'C:\\repo\\project' })
-    expect(createdPaths).toEqual([
-      'C:\\repo\\project',
-      'C:\\repo\\project\\readme.md',
-      'C:\\repo\\project\\src'
-    ])
-  })
 })

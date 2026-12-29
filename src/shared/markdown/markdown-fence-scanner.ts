@@ -34,48 +34,53 @@ export function hasBacktick(content: string, start: number, end: number): boolea
   return false
 }
 
-/** Tracks fenced blocks using the editor parser's closing rules. */
-export function createMarkdownFenceTracker(): MarkdownFenceTracker {
-  let marker = ''
-  let length = 0
+class MarkdownFenceTrackerImpl implements MarkdownFenceTracker {
+  private marker = ''
+  private length = 0
+  insideFence = false
 
-  return {
-    get insideFence(): boolean {
-      return length > 0
-    },
-    consume(line: string): boolean {
-      return this.consumeRange(line, 0, line.length)
-    },
-    consumeRange(content: string, lineStart: number, lineEnd: number): boolean {
-      FENCE_LINE.lastIndex = lineStart
-      const match = FENCE_LINE.exec(content)
-      if (!match || match.index !== lineStart || match[0].length > lineEnd - lineStart) {
+  consume(line: string): boolean {
+    return this.consumeRange(line, 0, line.length)
+  }
+
+  consumeRange(content: string, lineStart: number, lineEnd: number): boolean {
+    FENCE_LINE.lastIndex = lineStart
+    const match = FENCE_LINE.exec(content)
+    if (!match || match.index !== lineStart || match[0].length > lineEnd - lineStart) {
+      return false
+    }
+    const lineMarker = match[1][0]
+    const lineLength = match[1].length
+    const suffixStart = lineStart + match[0].length
+
+    if (this.length > 0) {
+      if (
+        lineMarker !== this.marker ||
+        lineLength < this.length ||
+        !hasClosingFenceSuffix(content, suffixStart, lineEnd)
+      ) {
+        // A fence-shaped line that does not close the open fence is literal code.
         return false
       }
-      const lineMarker = match[1][0]
-      const lineLength = match[1].length
-      const suffixStart = lineStart + match[0].length
-
-      if (length > 0) {
-        if (
-          lineMarker === marker &&
-          lineLength >= length &&
-          hasClosingFenceSuffix(content, suffixStart, lineEnd)
-        ) {
-          marker = ''
-          length = 0
-        }
-        return true
-      }
-
-      if (lineMarker === '`' && hasBacktick(content, suffixStart, lineEnd)) {
-        return false
-      }
-      marker = lineMarker
-      length = lineLength
+      this.marker = ''
+      this.length = 0
+      this.insideFence = false
       return true
     }
+
+    if (lineMarker === '`' && hasBacktick(content, suffixStart, lineEnd)) {
+      return false
+    }
+    this.marker = lineMarker
+    this.length = lineLength
+    this.insideFence = true
+    return true
   }
+}
+
+/** Tracks fenced blocks using the editor parser's closing rules. */
+export function createMarkdownFenceTracker(): MarkdownFenceTracker {
+  return new MarkdownFenceTrackerImpl()
 }
 
 // Native scan: these run over whole documents, so per-character JS is too costly.

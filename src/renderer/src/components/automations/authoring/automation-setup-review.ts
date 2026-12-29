@@ -1,7 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
-import { isDesktopHookRepoTrusted } from '@/runtime/repo-hooks/hook-script-confirmation'
 import {
   confirmCreatedWorktreeSetupContent,
   ensureHooksApproved,
@@ -23,7 +22,8 @@ type SetupReviewSaveContext = {
 export function approveAutomationSetup(
   repoId: string,
   hostId: ExecutionHostId | undefined,
-  baseBranch: string | null | undefined
+  baseBranch: string | null | undefined,
+  review?: 'automation'
 ): Promise<HookTrustApproval> {
   const createSource = { kind: 'base' as const, baseBranch: baseBranch?.trim() || undefined }
   return ensureHooksApproved(
@@ -35,39 +35,40 @@ export function approveAutomationSetup(
     undefined,
     undefined,
     createSource,
-    'automation'
+    'automation',
+    review
   )
 }
 
-/** A skipped setup still waiting for approval; null once the automation approves that content. */
+/** A pinned setup whose skipped commands can be reviewed against the saved pin. */
 export type PendingAutomationSetupReview = { content: SetupTrustMismatch | null }
 
-export function pendingAutomationSetupReview(
+export function automationRunSetupReview(
   automation: Pick<Automation, 'setupDecision' | 'setupTrustHash' | 'workspaceMode'>,
   skipped: { skipped: boolean; content?: SetupTrustMismatch | null }
-): PendingAutomationSetupReview | null {
+): PendingAutomationSetupReview | 'approved' | null {
+  // Unpinned runs rely on host trust. Historical commands must not replace that policy.
   if (
     !skipped.skipped ||
     automation.workspaceMode !== 'new_per_run' ||
-    automation.setupDecision !== 'run'
+    automation.setupDecision !== 'run' ||
+    !automation.setupTrustHash
   ) {
     return null
   }
   const content = skipped.content ?? null
-  // Why: hosts only skip for a stored hash, so with none the skipped content has since been trusted.
-  return !automation.setupTrustHash || content?.contentHash === automation.setupTrustHash
-    ? null
-    : { content }
+  return content?.contentHash === automation.setupTrustHash ? 'approved' : { content }
 }
 
 export function pendingAutomationSetupReviewFromSummary(
   automation: Pick<Automation, 'setupDecision' | 'setupTrustHash' | 'workspaceMode'>,
   summary: AutomationUsageSummary | null
 ): PendingAutomationSetupReview | null {
-  return pendingAutomationSetupReview(automation, {
+  const review = automationRunSetupReview(automation, {
     skipped: summary?.lastRunSetupSkipped === true,
     content: summary?.lastRunSetupSkippedContent
   })
+  return review === 'approved' ? null : review
 }
 
 /**
@@ -89,11 +90,7 @@ export async function reviewAutomationSkippedSetup(
   if (approval.decision !== 'run' || approval.approvedContentHash === undefined) {
     return
   }
-  if (
-    await saveSetupTrustHash(
-      automationSetupPin(getAutomationRunRepoId(automation), approval.approvedContentHash)
-    )
-  ) {
+  if (await saveSetupTrustHash(automationSetupPin(approval))) {
     toast.success(
       translate(
         'automations.setupTrust.approved',
@@ -132,17 +129,26 @@ export async function confirmAutomationSaveSetup(
         args.baseBranch
       )
   const approval = trust ?? reviewTrust
-  return {
-    trust: approval,
-    setupTrustHash: automationSetupPin(args.repoId, approval?.approvedContentHash)
+  if (approval?.skipReason === 'inspection-failed') {
+    throw new Error(
+      translate(
+        'components.newWorkspace.setupCheckFailed',
+        'Could not check setup configuration. Try again.'
+      )
+    )
   }
+  // Project approval is revocable and cannot grant or replace a durable automation pin.
+  if (approval?.projectSetupApproved) {
+    return {
+      trust,
+      setupTrustHash: context.local.targetEdited ? undefined : args.automation?.setupTrustHash
+    }
+  }
+  return { trust: approval, setupTrustHash: automationSetupPin(approval) }
 }
 
-/** Only a repo trusted for automations runs later setup unpinned; any other approval keeps its content pin. */
-function automationSetupPin(repoId: string, approvedContentHash: string | undefined) {
-  return isDesktopHookRepoTrusted(useAppStore.getState(), repoId, 'automation')
-    ? undefined
-    : approvedContentHash
+function automationSetupPin(approval: HookTrustApproval | null) {
+  return approval?.repoWideTrusted ? undefined : approval?.approvedContentHash
 }
 
 /**
@@ -175,6 +181,8 @@ async function reconfirmSkippedSetup(
         hostId,
         'automation'
       )
-    : await approveAutomationSetup(repoId, hostId, baseBranch)
-  return approval.decision === 'run' ? approval : null
+    : await approveAutomationSetup(repoId, hostId, baseBranch, 'automation')
+  return approval.decision === 'run' || approval.skipReason === 'inspection-failed'
+    ? approval
+    : null
 }

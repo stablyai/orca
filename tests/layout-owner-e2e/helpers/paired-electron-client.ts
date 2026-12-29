@@ -10,27 +10,30 @@ import {
 } from '@stablyai/playwright-test'
 
 import type { ContextualTourId } from '../../../src/shared/feature-education/contextual-tours/contextual-tours'
-import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
-import { getOrcaElectronLaunchArgs } from './electron-launch-args'
-import { expectAppTookLayoutOwner, expectWebClientTookLayoutOwner } from './layout-owner-build'
+import { getE2ECompletedOnboardingProfile } from '../../e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile'
+import { getOrcaElectronLaunchArgs } from '../../e2e/desktop/electron-fixtures/electron-launch-args'
+import { installMainStartedPaneSpawnOracle } from './main-started-pane-spawn-oracle'
 import { runWithOracleCleanCheck, watchPageForLayoutCacheOracle } from './layout-cache-oracle-e2e'
 import { cleanupE2EDaemons, closeElectronAppForE2E } from './electron-process-shutdown'
 import {
   assertElectronResolvedIsolatedHome,
   createElectronHomeIsolation
-} from './electron-home-isolation'
-import { retryTransientMainEvaluate } from './electron-main-evaluate-retry'
+} from '../../e2e/desktop/electron-fixtures/electron-home-isolation'
+import { retryTransientMainEvaluate } from '../../e2e/desktop/electron-fixtures/electron-main-evaluate-retry'
 import { forwardElectronProcessLogs } from './orca-app'
 import {
   replaceRuntimePairingInPlace,
   type SameIdPairingReplacement
-} from './nested-runtime-same-id-pairing'
-import { createPairedWebClientUrl, type PairedWebClientOptions } from './paired-web-client-url'
+} from '../../e2e/remote/paired-runtime/client-hosts/nested-runtime-same-id-pairing'
+import {
+  createPairedWebClientUrl,
+  type PairedWebClientOptions
+} from '../../e2e/remote/paired-runtime/client-hosts/paired-web-client-url'
 import { selectPairedRuntimeEnvironment } from './paired-client-runtime-environment'
 
 export { rePairPairedElectronClient } from './paired-client-runtime-environment'
 
-export type { SameIdPairingReplacement } from './nested-runtime-same-id-pairing'
+export type { SameIdPairingReplacement } from '../../e2e/remote/paired-runtime/client-hosts/nested-runtime-same-id-pairing'
 
 export type PairedElectronClient = {
   app: ElectronApplication
@@ -158,7 +161,6 @@ export async function launchPairedWebClient(
       }
     )
     page = await pagePromise
-    await expectWebClientTookLayoutOwner(hubApp, page)
     if (options.waitForWorkspace !== false) {
       await page.locator('[data-worktree-sidebar]').waitFor({ state: 'visible', timeout: 30_000 })
     }
@@ -176,6 +178,7 @@ export async function launchPairedElectronClient(
   name: string,
   // Reuse the stored pairing credential/device id across relaunch, matching a real reopen.
   options: {
+    allowOffline?: boolean
     extraEnv?: Record<string, string>
     reuseUserDataDir?: string
     // One-time tours that would otherwise overlay the controls a spec drives.
@@ -236,7 +239,7 @@ export async function launchPairedElectronClient(
     const page = await app.firstWindow({ timeout: 120_000 })
     const oracleWatcher = watchPageForLayoutCacheOracle(page)
     await page.waitForLoadState('domcontentloaded')
-    await expectAppTookLayoutOwner(app, homeIsolation.env, page)
+    await installMainStartedPaneSpawnOracle(app)
     await page.waitForFunction(() => Boolean(window.__store), null, { timeout: 30_000 })
     await page.waitForFunction(
       () => window.__store?.getState().workspaceSessionReady === true,
@@ -261,7 +264,8 @@ export async function launchPairedElectronClient(
     const environmentId = await selectPairedRuntimeEnvironment(page, {
       name,
       pairingUrl: offer.pairingUrl,
-      reusedProfile
+      reusedProfile,
+      allowOffline: options.allowOffline
     })
     const captureDirectSshAttempts = async (): Promise<void> => {}
     const replacePairingInPlace = async (

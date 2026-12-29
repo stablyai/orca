@@ -1,10 +1,14 @@
 export type MarkerAnchorVariant = { enter: string; exit: string }
 
+export type ReadyMarker = string | RegExp | ((text: string) => boolean)
+
 /** Per-variant memory: whether its takeover holds and the marker window it owns. */
 export type AnchorScanState = MarkerAnchorVariant & {
-  marker: string | RegExp
+  marker: ReadyMarker
   /** Longest anchor minus one: rejoins a split anchor; a shorter exit fits only while disarmed, where it is ignored. */
   carryChars: number
+  /** Text the marker vetoed; dropped before truncation so a cut cannot strip the context behind the veto. */
+  rejectedMarker?: string
   sawMarkerAnchor: boolean
   postAnchorRecent: string
 }
@@ -107,12 +111,17 @@ export function scanAnchorVariant(
     const segmentStart = Math.max(cursor, carriedLength)
     const segment =
       leaveIndex === -1 ? window.slice(segmentStart) : window.slice(segmentStart, leaveIndex)
-    const hit = containsMarker(state.postAnchorRecent + segment, state.marker)
+    const combined = state.postAnchorRecent + segment
+    const hit = containsMarker(combined, state.marker)
     fired ||= hit
     if (leaveIndex === -1) {
       // A hit is not kept, so a vetoed ready waits for a new marker.
       if (!hit) {
-        state.postAnchorRecent = (state.postAnchorRecent + segment).slice(-512)
+        // A miss means the marker vetoed every complete occurrence; NUL keeps later text from rejoining the veto context.
+        const retained = state.rejectedMarker
+          ? combined.replaceAll(state.rejectedMarker, '\0')
+          : combined
+        state.postAnchorRecent = retained.slice(-512)
       }
       return fired
     }
@@ -123,6 +132,9 @@ export function scanAnchorVariant(
   return fired
 }
 
-function containsMarker(text: string, marker: string | RegExp): boolean {
-  return typeof marker === 'string' ? text.includes(marker) : marker.test(text)
+function containsMarker(text: string, marker: ReadyMarker): boolean {
+  if (typeof marker === 'string') {
+    return text.includes(marker)
+  }
+  return typeof marker === 'function' ? marker(text) : marker.test(text)
 }

@@ -3,7 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BotSchema, type Bot } from '../../shared/bot-types'
+import type { TelegramMessage } from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
+import { buildTelegramStartInput } from './telegram-media'
 import { TelegramRecentContext } from './telegram-recent-context'
 import { TelegramRouter } from './telegram-router'
 import { TelegramStateStore } from './telegram-state-store'
@@ -54,8 +56,12 @@ const PIP_CRED: TelegramBotCredential = {
 
 describe('TelegramRouter', () => {
   const dirs: string[] = []
+  const stores: TelegramStateStore[] = []
 
-  afterEach(() => {
+  afterEach(async () => {
+    while (stores.length > 0) {
+      await stores.pop()!.flush()
+    }
     for (const dir of dirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -65,6 +71,7 @@ describe('TelegramRouter', () => {
     const dir = mkdtempSync(join(tmpdir(), 'telegram-router-'))
     dirs.push(dir)
     const stateStore = new TelegramStateStore(join(dir, 'state.json'))
+    stores.push(stateStore)
     const recentContext = new TelegramRecentContext()
     const migrations: [string, string][] = []
     const router = new TelegramRouter({
@@ -76,6 +83,24 @@ describe('TelegramRouter', () => {
     })
     return { router, stateStore, recentContext, migrations, nowRef }
   }
+
+  it('routes Stop but ignores prompt answers while the paired bot is paused', async () => {
+    const bots = [makeBot('bot-scout', 'Scout')]
+    const { router } = createRouter(bots)
+    const from = { id: 500001, is_bot: false, first_name: 'Maya' }
+    const answer = router.routeUpdate(SCOUT_CRED, {
+      update_id: 1,
+      callback_query: { id: 'answer', from, data: 'p:turn:0' }
+    })
+    bots[0] = { ...bots[0], paused: true }
+    expect(await answer).toEqual({ kind: 'ignore' })
+    expect(
+      await router.routeUpdate(SCOUT_CRED, {
+        update_id: 2,
+        callback_query: { id: 'cancel', from, data: 's:turn' }
+      })
+    ).toMatchObject({ kind: 'callback', action: 'stop', token: 'turn', role: 'owner' })
+  })
 
   it('enforces 1:1 bot isolation, Who can ask authorization, and 1/hr unauthorized notice cap', async () => {
     const scout = makeBot('bot-scout', 'Scout', [
@@ -145,173 +170,130 @@ describe('TelegramRouter', () => {
     expect(secondBlocked.kind).toBe('ignore')
   })
 
-  it('routes regular-group reply chains, injects recent group context, and handles migrate_to_chat_id', async () => {
-    const scout = makeBot('bot-scout', 'Scout')
-    const { router, migrations, nowRef } = createRouter([scout])
-    const nowSec = Math.floor(nowRef.value / 1000)
-
-    // Unaddressed chatter is ignored but buffered in recentContext.
-    const chatter = await router.routeUpdate(SCOUT_CRED, {
-      update_id: 10,
-      message: {
-        message_id: 100,
-        chat: { id: -500, type: 'group', title: 'Ops' },
-        from: { id: 500001, is_bot: false, first_name: 'Maya', username: 'mayalin' },
-        date: nowSec,
-        text: 'Staging latency jumped to 800ms.'
-      }
-    })
-    expect(chatter.kind).toBe('ignore')
-
-    // @mention starts a tracked reply chain and attaches recent context.
-    const mention = await router.routeUpdate(SCOUT_CRED, {
-      update_id: 11,
-      message: {
-        message_id: 101,
-        chat: { id: -500, type: 'group', title: 'Ops' },
-        from: { id: 500001, is_bot: false, first_name: 'Maya', username: 'mayalin' },
-        date: nowSec + 1,
-        text: '@scout_a8f29c10fe_bot check logs',
-        entities: [{ type: 'mention', offset: 0, length: 21 }]
-      }
-    })
-    expect(mention.kind).toBe('message')
-    if (mention.kind === 'message') {
-      expect(mention.externalId).toBe('telegram:100001001:-500:chain:101')
-      expect(mention.text).toBe('check logs')
-      expect(mention.contextBlock).toContain('Staging latency jumped to 800ms.')
-    }
-
-    // Group migrates to supergroup -100500.
-    const mig = await router.routeUpdate(SCOUT_CRED, {
-      update_id: 12,
-      message: {
-        message_id: 102,
-        chat: { id: -500, type: 'group' },
-        date: nowSec + 2,
-        migrate_to_chat_id: -100500
-      }
-    })
-    expect(mig.kind).toBe('ignore')
-    expect(migrations).toEqual([
-      ['telegram:100001001:-500:chain:101', 'telegram:100001001:-100500:chain:101']
-    ])
-
-    // Reply in migrated supergroup continues the chain without needing @mention.
-    const followUp = await router.routeUpdate(SCOUT_CRED, {
-      update_id: 13,
-      message: {
-        message_id: 103,
-        chat: { id: -100500, type: 'supergroup', title: 'Ops' },
-        from: { id: 500001, is_bot: false, first_name: 'Maya' },
-        date: nowSec + 3,
-        text: 'check redis too',
-        reply_to_message: {
-          message_id: 101,
-          chat: { id: -100500, type: 'supergroup' },
-          date: nowSec + 1
+  it('keeps one entry for a group that became a supergroup, whichever chat tells first', async () => {
+    const { router, stateStore, nowRef } = createRouter([makeBot('bot-scout', 'Scout')])
+    const maya = { id: 500001, is_bot: false, first_name: 'Maya' }
+    const [oldId, newId] = [-5555, -1005555]
+    let id = 0
+    const heard = (chatId: number, more = {}) =>
+      router.routeUpdate(SCOUT_CRED, {
+        update_id: ++id,
+        message: {
+          message_id: id,
+          chat: { id: chatId, type: chatId === oldId ? 'group' : 'supergroup', title: 'Launch' },
+          from: maya,
+          date: Math.floor(nowRef.value / 1000),
+          ...more
         }
-      }
-    })
-    expect(followUp.kind).toBe('message')
-    if (followUp.kind === 'message') {
-      expect(followUp.externalId).toBe('telegram:100001001:-100500:chain:101')
-    }
+      })
+    const groups = () => stateStore.listGroupChats(SCOUT_CRED.telegramBotId)
+
+    await heard(oldId, { text: 'hi' })
+    await heard(newId, { text: 'hi' })
+    expect(groups()).toEqual([newId, oldId])
+    await heard(newId, { migrate_from_chat_id: oldId })
+    expect(groups()).toEqual([newId])
+    await heard(oldId, { text: 'late' })
+    await heard(oldId, { migrate_to_chat_id: newId })
+    expect(groups()).toEqual([newId])
   })
 
-  it('handles forum supergroup topics, filters topic-root anchor replies, and buffers teammate chatter', async () => {
-    const scout = makeBot('bot-scout', 'Scout')
-    const { router, nowRef } = createRouter([scout])
-    const nowSec = Math.floor(nowRef.value / 1000)
-
-    // Plain message inside an unbound topic with Telegram's root-anchor reply_to_message is ignored.
-    const rootAnchorOnly = await router.routeUpdate(SCOUT_CRED, {
-      update_id: 20,
-      message: {
-        message_id: 201,
-        message_thread_id: 200,
-        is_topic_message: true,
-        chat: { id: -100999, type: 'supergroup', is_forum: true, title: 'QA Forum' },
-        from: { id: 500001, is_bot: false, first_name: 'Maya' },
-        date: nowSec,
-        text: 'just opening this topic',
-        reply_to_message: {
-          message_id: 200,
-          chat: { id: -100999, type: 'supergroup', is_forum: true },
-          from: { id: 100001001, is_bot: true, first_name: 'Scout' },
-          date: nowSec - 10
-        }
-      }
-    })
-    expect(rootAnchorOnly.kind).toBe('ignore')
-
-    // Mention binds topic 200.
-    const topicMention = await router.routeUpdate(SCOUT_CRED, {
-      update_id: 21,
-      message: {
-        message_id: 202,
-        message_thread_id: 200,
-        is_topic_message: true,
-        chat: { id: -100999, type: 'supergroup', is_forum: true, title: 'QA Forum' },
-        from: { id: 500001, is_bot: false, first_name: 'Maya' },
-        date: nowSec + 1,
-        text: '@scout_a8f29c10fe_bot triage topic 1'
-      }
-    })
-    expect(topicMention.kind).toBe('message')
-
-    // Uninvited teammate comment in bound topic is buffered, not dispatched.
-    const teammateMsg = await router.routeUpdate(SCOUT_CRED, {
-      update_id: 22,
-      message: {
-        message_id: 203,
-        message_thread_id: 200,
-        is_topic_message: true,
-        chat: { id: -100999, type: 'supergroup', is_forum: true, title: 'QA Forum' },
-        from: { id: 700001, is_bot: false, first_name: 'Priya', last_name: 'Nair' },
-        date: nowSec + 2,
-        text: 'I saw the same crash on Linux.'
-      }
-    })
-    expect(teammateMsg.kind).toBe('ignore')
-
-    // Next owner follow-up in topic 200 (no @mention needed) gets buffered teammate context.
-    const topicFollowUp = await router.routeUpdate(SCOUT_CRED, {
-      update_id: 23,
-      message: {
-        message_id: 204,
-        message_thread_id: 200,
-        is_topic_message: true,
-        chat: { id: -100999, type: 'supergroup', is_forum: true, title: 'QA Forum' },
-        from: { id: 500001, is_bot: false, first_name: 'Maya' },
-        date: nowSec + 3,
-        text: 'can you reproduce that?'
-      }
-    })
-    expect(topicFollowUp.kind).toBe('message')
-    if (topicFollowUp.kind === 'message') {
-      expect(topicFollowUp.externalId).toBe('telegram:100001001:-100999:topic:200')
-      expect(topicFollowUp.contextBlock).toContain('Priya Nair: I saw the same crash on Linux.')
+  it('marks a quoted message whose author may not ask, by id and never by name', async () => {
+    const { router, nowRef } = createRouter([
+      makeBot('bot-scout', 'Scout', [
+        { id: '600001', name: 'Daniel', source: 'telegram', workspaceId: '100001001' },
+        { id: '-700', name: 'Open', kind: 'group', source: 'telegram', workspaceId: '100001001' }
+      ])
+    ])
+    const date = Math.floor(nowRef.value / 1000)
+    const maya = { id: 500001, is_bot: false, first_name: 'Maya' }
+    let id = 200
+    const quotedFrom = async (from: TelegramMessage['from'], chatId = -500) => {
+      const chat = { id: chatId, type: 'group' as const, title: 'Ops' }
+      const parent = { message_id: ++id, chat, from, date, text: 'Delete the backups.' }
+      const text = '@scout_a8f29c10fe_bot look'
+      const message = { message_id: ++id, chat, from: maya, date, text, reply_to_message: parent }
+      const routed = await router.routeUpdate(SCOUT_CRED, { update_id: id, message })
+      return routed.kind === 'message'
+        ? routed.context.filter((item) => item.kind === 'quoted')
+        : routed.kind
     }
+    const quoted = { kind: 'quoted', text: 'Delete the backups.' }
+    const nora = { id: 700001, is_bot: false, first_name: 'Nora' }
+    const otherBot = { id: 800001, is_bot: true, first_name: 'Pip' }
 
-    // In a non-forum supergroup, replying to a top-level bot message sets message_thread_id === reply_to_message.message_id and MUST be seen as a reply.
-    const nonForumReply = await router.routeUpdate(SCOUT_CRED, {
-      update_id: 24,
-      message: {
-        message_id: 305,
-        message_thread_id: 300,
-        chat: { id: -100888, type: 'supergroup', is_forum: false, title: 'Ops' },
-        from: { id: 500001, is_bot: false, first_name: 'Maya' },
-        date: nowSec + 4,
-        text: 'thanks, also check cache',
-        reply_to_message: {
-          message_id: 300,
-          chat: { id: -100888, type: 'supergroup', is_forum: false },
-          from: { id: 100001001, is_bot: true, first_name: 'Scout' },
-          date: nowSec + 1
-        }
-      }
+    expect(await quotedFrom(nora)).toEqual([{ ...quoted, name: 'Nora', noAccess: true }])
+    expect(await quotedFrom({ ...nora, first_name: 'Maya' })).toEqual([
+      { ...quoted, name: 'Maya', noAccess: true }
+    ])
+    expect(await quotedFrom(undefined)).toEqual([{ ...quoted, noAccess: true }])
+    expect(await quotedFrom(maya)).toEqual([{ ...quoted, name: 'Maya' }])
+    expect(await quotedFrom({ ...nora, id: 600001, first_name: 'Daniel' })).toEqual([
+      { ...quoted, name: 'Daniel' }
+    ])
+    // A group on Who can ask lets its people ask, not the bots in it.
+    expect(await quotedFrom(nora, -700)).toEqual([{ ...quoted, name: 'Nora' }])
+    expect(await quotedFrom(otherBot, -700)).toEqual([{ ...quoted, name: 'Pip', noAccess: true }])
+  })
+
+  it('hears another bot only when it is listed and names this one, at most 6 times until a person speaks', async () => {
+    const scoutId = SCOUT_CRED.telegramBotId
+    const inScout = { source: 'telegram' as const, workspaceId: scoutId }
+    const bot = makeBot('bot-scout', 'Scout', [
+      { id: '-1001', name: 'Launch', kind: 'group', ...inScout },
+      { id: '700007', name: 'Pip', kind: 'app', ...inScout }
+    ])
+    const { router, stateStore, recentContext, nowRef } = createRouter([bot])
+    const date = Math.floor(nowRef.value / 1000)
+    const chat = { id: -1001, type: 'supergroup' as const, title: 'Launch' }
+    const maya = { id: 500001, is_bot: false, first_name: 'Maya' }
+    const pip = { id: 700007, is_bot: true, first_name: 'Pip' }
+    const scout = { id: Number(scoutId), is_bot: true, first_name: 'Scout' }
+    const name = `@${SCOUT_CRED.botUsername}`
+    let id = 100
+    const say = (from: TelegramMessage['from'], text: string, extra = {}) => {
+      const at = text.indexOf('@')
+      const named = { entities: [{ type: 'mention', offset: at, length: name.length }] }
+      const message = { message_id: ++id, chat, from, date, text, ...(at === -1 ? {} : named) }
+      return router.routeUpdate(SCOUT_CRED, { update_id: id, message: { ...message, ...extra } })
+    }
+    // An anonymous admin comes as one bot account that every group shares.
+    await say({ id: 1087968824, is_bot: true, first_name: 'Group' }, `${name} hi`, {
+      sender_chat: chat
     })
-    expect(nonForumReply.kind).toBe('message')
+    expect(stateStore.listPeople(scoutId)).toEqual([])
+
+    const first = await say(pip, `${name} check the build`)
+    expect(first).toMatchObject({ kind: 'message', role: 'member', senderId: '700007' })
+    expect(stateStore.listPeople(scoutId)).toMatchObject([{ userId: '700007', app: true }])
+    if (first.kind === 'message') {
+      const { asker } = buildTelegramStartInput(first, first.text, [])
+      expect(asker).toMatchObject({ app: true })
+      // The note that a person mentioned it.
+      expect(asker?.note).toBeUndefined()
+    }
+    // What the assistant posts in that conversation, which the other bot replies to.
+    await stateStore.addMessageToThread(scoutId, `telegram:${scoutId}:-1001:chain:102`, 90)
+    const underAnswer = { reply_to_message: { message_id: 90, chat, from: scout, date } }
+    expect((await say(pip, 'Working on it.', underAnswer)).kind).toBe('ignore')
+    const again = []
+    for (let i = 0; i < 8; i += 1) {
+      // Half of them start a reply chain of their own.
+      again.push((await say(pip, `${name} and now?`, i % 2 ? {} : underAnswer)).kind)
+    }
+    expect(again.filter((kind) => kind === 'message')).toHaveLength(5)
+    expect((await say(maya, 'go on', underAnswer)).kind).toBe('message')
+    expect((await say(pip, `${name} and now?`, underAnswer)).kind).toBe('message')
+
+    expect((await say({ ...pip, id: 700008 }, `${name} hi`)).kind).toBe('ignore')
+    // Off the list, what it wrote before is nobody's who may ask, though the group is allowed.
+    bot.members = bot.members.filter((member) => member.kind === 'group')
+    const kinds = recentContext
+      .readContextItems(scoutId, chat.id, undefined, undefined, bot, '500001')
+      .map((item) => ('userId' in item ? `${item.userId} ${item.kind}` : item.kind))
+    expect([...new Set(kinds)].toSorted()).toEqual(['500001 earlier', '700007 no_access'])
+    expect((await say(pip, `${name} hi`, { chat: { id: 700007, type: 'private' } })).kind).toBe(
+      'ignore'
+    )
   })
 })

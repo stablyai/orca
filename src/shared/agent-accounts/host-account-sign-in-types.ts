@@ -39,8 +39,9 @@ export type HostAccountSignInStatus = {
   prompt?: HostAccountSignInPrompt
   /** English text; older clients show it as-is. */
   error?: string
-  /** Set when `error` is Orca's own HOST_ACCOUNT_SIGN_IN_FAILURE_COPY text; absent from older hosts. */
+  /** Set when `error` is Orca's own HOST_ACCOUNT_SIGN_IN_FAILURE_COPY or HOST_COPY text; absent from older hosts. */
   errorCode?: string
+  errorParams?: Record<string, string>
   claude?: ClaudeRateLimitAccountsState
   codex?: CodexRateLimitAccountsState
 }

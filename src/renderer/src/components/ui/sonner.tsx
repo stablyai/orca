@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { useRef, type SyntheticEvent } from 'react'
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { MODAL_OVERLAY_CHILD_SELECTOR } from '@/lib/overlay-interaction/body-overlay-attributes'
 import {
   NOTIFICATION_CARD_STACK_BOTTOM,
@@ -64,7 +64,7 @@ const TOASTER_STYLE: React.CSSProperties & Record<`--${string}`, string> = {
 
 const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
   const t = useTranslate()
-  const theme = useAppStore((s) => s.settings?.theme) || 'system'
+  const theme = useAppStoreKey('settings', (settings) => settings?.theme) || 'system'
   const wrapperRef = useRef<HTMLDivElement>(null)
   useNotificationCardLayoutVarReader(wrapperRef)
   const { raised, trackActionOverModal } = useToasterModalLayer(wrapperRef)

@@ -10,22 +10,22 @@ export function acceptedAnswerSender(
   role: string,
   caller?: OrchestrationCallerIdentity
 ): () => string | undefined {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const binding = () => {
     try {
       if (role.startsWith('run:')) {
-        const run = db.getRun(role.slice(4))
+        const run = db.runs.getRun(role.slice(4))
         return run
           ? {
               ...runCoordinatorKey(run),
               generation: run.consumer_generation,
               incarnation: run.coordinator_handle
-                ? runtime.getTerminalProcessIncarnation(run.coordinator_handle)
+                ? runtime.parts.records.getTerminalProcessIncarnation(run.coordinator_handle)
                 : null
             }
           : null
       }
-      const dispatch = db.getDispatchContextById(role.slice(9))
+      const dispatch = db.dispatches.getDispatchContextById(role.slice(9))
       return dispatch
         ? {
             terminalHandle: dispatch.assignee_handle,
@@ -43,8 +43,8 @@ export function acceptedAnswerSender(
   const actorObservation = () =>
     caller?.terminalHandle
       ? {
-          paneKey: runtime.getTerminalPaneKey(caller.terminalHandle),
-          incarnation: runtime.getTerminalProcessIncarnation(caller.terminalHandle)
+          paneKey: runtime.parts.records.getTerminalPaneKey(caller.terminalHandle),
+          incarnation: runtime.parts.records.getTerminalProcessIncarnation(caller.terminalHandle)
         }
       : null
   const expected = JSON.stringify(binding())
@@ -69,7 +69,7 @@ export function acceptedAnswerSender(
           caller.paneKey &&
           !isEquivalentPaneKey(
             caller.paneKey,
-            runtime.getTerminalPaneKey(caller.terminalHandle) ?? ''
+            runtime.parts.records.getTerminalPaneKey(caller.terminalHandle) ?? ''
           )
         ) {
           return
@@ -84,7 +84,7 @@ export function acceptedAnswerSender(
         terminalHandle: actor.terminalHandle,
         orcaSessionId: actor.orcaSessionId
       }
-      const snapshot = runtime.orchestrationSenderNames.snapshotOf(
+      const snapshot = runtime.parts.mail.orchestrationSenderNames.snapshotOf(
         caller ? { ...party, address: caller.address } : party
       )
       return JSON.stringify({

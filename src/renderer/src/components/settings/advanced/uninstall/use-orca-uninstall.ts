@@ -1,21 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import type {
-  OrcaUninstallFinishAction,
-  OrcaUninstallPlan,
-  OrcaUninstallRunStepArgs,
-  OrcaUninstallStep
+import {
+  ORCA_UNINSTALL_STEPS,
+  type OrcaUninstallFinishAction,
+  type OrcaUninstallPlan,
+  type OrcaUninstallRunStepArgs,
+  type OrcaUninstallStep
 } from '../../../../../../shared/uninstall/orca-uninstall-types'
+import {
+  getOrcaUninstallStepStates,
+  markOrcaUninstallStepFailed
+} from '../../../../../../shared/uninstall/orca-uninstall-steps'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
-import {
-  markOrcaUninstallStepFailed,
-  mergeOrcaUninstallStepResult,
-  runOrcaUninstallSteps,
-  shouldRemoveHookScriptsAfterAgentRetry
-} from './orca-uninstall-plan-state'
+import { mergeOrcaUninstallStepResult } from './orca-uninstall-plan-state'
 
-export type OrcaUninstallPhase = 'idle' | 'running' | 'done'
+export type OrcaUninstallPhase = 'idle' | 'reconfirm' | 'running' | 'done'
+
+function reviewPhase(plan: OrcaUninstallPlan): OrcaUninstallPhase {
+  const hasResults = ORCA_UNINSTALL_STEPS.some((step) =>
+    getOrcaUninstallStepStates(plan, step).some(
+      (state) => state === 'removed' || state === 'error' || state === 'kept-shared'
+    )
+  )
+  return hasResults ? 'reconfirm' : 'idle'
+}
 
 export type OrcaUninstallModel = {
   plan: OrcaUninstallPlan | null
@@ -37,7 +46,7 @@ export function orcaUninstallRetryKey(step: OrcaUninstallStep, id?: string): str
 const failureDetail = (): string =>
   translate('settings.uninstall.stepFailed', 'Orca could not finish this step.')
 
-/** Loads the plan on mount (the collapsed summary names every part) and drives the step runner. */
+/** Main owns cleanup through Settings unmounts. This view observes progress and submits retries. */
 export function useOrcaUninstall(): OrcaUninstallModel {
   const mountedRef = useMountedRef()
   const [plan, setPlan] = useState<OrcaUninstallPlan | null>(null)
@@ -45,6 +54,7 @@ export function useOrcaUninstall(): OrcaUninstallModel {
   const [phase, setPhase] = useState<OrcaUninstallPhase>('idle')
   const [runningStep, setRunningStep] = useState<OrcaUninstallStep | null>(null)
   const [retrying, setRetrying] = useState<ReadonlySet<string>>(() => new Set())
+  const loadGeneration = useRef(0)
   const planRef = useRef<OrcaUninstallPlan | null>(null)
 
   const applyPlan = useCallback((next: OrcaUninstallPlan): void => {
@@ -52,17 +62,35 @@ export function useOrcaUninstall(): OrcaUninstallModel {
     setPlan(next)
   }, [])
 
+  const review = useCallback(
+    (next: OrcaUninstallPlan) => {
+      applyPlan(next)
+      setRunningStep(null)
+      setRetrying(new Set())
+      setPhase(reviewPhase(next))
+      toast.info(
+        translate(
+          'settings.uninstall.planChanged',
+          'The uninstall plan changed. Review it and confirm again.'
+        )
+      )
+    },
+    [applyPlan]
+  )
+
   const reload = useCallback((): void => {
+    const generation = ++loadGeneration.current
     setLoadFailed(false)
     window.api.orcaUninstall.getPlan().then(
       (next) => {
-        if (mountedRef.current) {
+        if (mountedRef.current && generation === loadGeneration.current) {
           applyPlan(next)
+          setPhase(next.completed ? 'done' : reviewPhase(next))
         }
       },
       (error) => {
         console.error('[uninstall] failed to read the uninstall plan:', error)
-        if (mountedRef.current) {
+        if (mountedRef.current && generation === loadGeneration.current) {
           setLoadFailed(true)
         }
       }
@@ -74,78 +102,112 @@ export function useOrcaUninstall(): OrcaUninstallModel {
   }, [reload])
 
   const start = useCallback((): void => {
-    const initial = planRef.current
-    if (!initial || phase !== 'idle') {
+    const planId = plan?.planId
+    if (!planId || (phase !== 'idle' && phase !== 'reconfirm')) {
       return
     }
+    loadGeneration.current += 1
     setPhase('running')
-    void runOrcaUninstallSteps(
-      initial,
-      (args) => window.api.orcaUninstall.runStep(args),
-      failureDetail(),
-      (next, step) => {
+    void (async () => {
+      let committed: Awaited<ReturnType<typeof window.api.orcaUninstall.commitPlan>>
+      try {
+        committed = await window.api.orcaUninstall.commitPlan(planId, (next, step) => {
+          if (mountedRef.current) {
+            applyPlan(next)
+            setRunningStep(step)
+          }
+        })
+      } catch (error) {
+        console.error('[uninstall] failed to validate uninstall plan:', error)
         if (mountedRef.current) {
-          applyPlan(next)
-          setRunningStep(step)
+          setRunningStep(null)
+          toast.error(failureDetail())
+          setLoadFailed(true)
+          setPhase(reviewPhase(plan))
         }
+        return
       }
-    ).then(() => {
-      if (mountedRef.current) {
-        setPhase('done')
+      if (!mountedRef.current) {
+        return
       }
-    })
-  }, [applyPlan, mountedRef, phase])
+      if (committed.status === 'reconfirm') {
+        review(committed.plan)
+        return
+      }
+      applyPlan(committed.plan)
+      setRunningStep(null)
+      setPhase('done')
+    })()
+  }, [applyPlan, mountedRef, phase, plan, review])
 
   const retry = useCallback(
     (args: OrcaUninstallRunStepArgs): void => {
-      const run = (stepArgs: OrcaUninstallRunStepArgs): void => {
-        const keys = stepArgs.only?.map((id) => orcaUninstallRetryKey(stepArgs.step, id)) ?? [
-          orcaUninstallRetryKey(stepArgs.step)
-        ]
-        setRetrying((prev) => new Set([...prev, ...keys]))
-        const fold = (update: (current: OrcaUninstallPlan) => OrcaUninstallPlan): void => {
-          if (mountedRef.current && planRef.current) {
-            // Into the latest plan, since retries can finish out of order.
-            applyPlan(update(planRef.current))
-          }
-        }
-        window.api.orcaUninstall
-          .runStep(stepArgs)
-          .then(
-            (next) => {
-              fold((current) => mergeOrcaUninstallStepResult(current, next, stepArgs))
-              // The run kept the scripts for the agent that failed; now nothing uses them.
-              if (
-                stepArgs.step === 'agent-hooks' &&
-                mountedRef.current &&
-                planRef.current &&
-                shouldRemoveHookScriptsAfterAgentRetry(planRef.current)
-              ) {
-                run({ step: 'hook-scripts' })
-              }
-            },
-            (error) => {
-              console.error(`[uninstall] retry of ${stepArgs.step} failed:`, error)
-              fold((current) => markOrcaUninstallStepFailed(current, stepArgs, failureDetail()))
-            }
-          )
-          .finally(() => {
-            if (mountedRef.current) {
-              setRetrying((prev) => new Set([...prev].filter((key) => !keys.includes(key))))
-            }
-          })
+      const planId = plan?.planId
+      if (!planId || phase !== 'done') {
+        return
       }
-      run(args)
+      const keys = args.only?.map((id) => orcaUninstallRetryKey(args.step, id)) ?? [
+        orcaUninstallRetryKey(args.step)
+      ]
+      setRetrying((prev) => new Set([...prev, ...keys]))
+      const fold = (update: (current: OrcaUninstallPlan) => OrcaUninstallPlan): void => {
+        if (mountedRef.current && planRef.current?.planId === planId) {
+          // Into the latest plan, since retries can finish out of order.
+          applyPlan(update(planRef.current))
+        }
+      }
+      window.api.orcaUninstall
+        .runStep({ ...args, planId })
+        .then(
+          (next) => {
+            if (!mountedRef.current || planRef.current?.planId !== planId) {
+              return
+            }
+            if (next.status === 'reconfirm') {
+              review(next.plan)
+              return
+            }
+            fold((current) => mergeOrcaUninstallStepResult(current, next.plan, args))
+          },
+          (error) => {
+            console.error(`[uninstall] retry of ${args.step} failed:`, error)
+            fold((current) => markOrcaUninstallStepFailed(current, args, failureDetail()))
+          }
+        )
+        .finally(() => {
+          if (mountedRef.current) {
+            setRetrying((prev) => new Set([...prev].filter((key) => !keys.includes(key))))
+          }
+        })
     },
-    [applyPlan, mountedRef]
+    [applyPlan, mountedRef, phase, plan, review]
   )
 
-  const finish = useCallback((action: OrcaUninstallFinishAction): void => {
-    window.api.orcaUninstall.finish(action).catch((error) => {
-      console.error(`[uninstall] finish(${action}) failed:`, error)
-      toast.error(translate('settings.uninstall.finishFailed', 'Orca could not do that.'))
-    })
-  }, [])
+  const finish = useCallback(
+    (action: OrcaUninstallFinishAction): void => {
+      const planId = plan?.planId
+      if (!planId || phase !== 'done') {
+        return
+      }
+      window.api.orcaUninstall
+        .finish(action, planId)
+        .then((updated) => {
+          if (!updated || !mountedRef.current || planRef.current?.planId !== planId) {
+            return
+          }
+          if (updated.planId === planId) {
+            applyPlan(updated)
+          } else {
+            review(updated)
+          }
+        })
+        .catch((error) => {
+          console.error(`[uninstall] finish(${action}) failed:`, error)
+          toast.error(translate('settings.uninstall.finishFailed', 'Orca could not do that.'))
+        })
+    },
+    [applyPlan, mountedRef, phase, plan, review]
+  )
 
   return { plan, loadFailed, phase, runningStep, retrying, start, retry, reload, finish }
 }

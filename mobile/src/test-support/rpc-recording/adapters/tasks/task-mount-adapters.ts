@@ -4,6 +4,7 @@ import type * as UseMobileTasksClientSettingsActionsModule from '../../../../tas
 import { hookMount } from '../../react-mounting/hook-mount'
 import type { MountOptions } from '../../module-mounting/mounted-operation-module'
 import { observableModel } from '../../react-mounting/observable-model'
+import { stubOpenProjectRow } from '../../react-mounting/open-project-row-model'
 import type { operationModuleLoader } from '../../module-mounting/operation-module-loader'
 import type { MountAdapter } from '../../scenarios/recording-scenario'
 
@@ -33,6 +34,7 @@ export function taskMountAdapters(
         client: context.client,
         activeGitHubProjectHost: 'github.enterprise.test'
       })
+      stubOpenProjectRow(model)
       if (options.reference) {
         model.taskOperations = {
           projectMutation: modules
@@ -145,19 +147,17 @@ export function taskMountAdapters(
       })
       let actions: ReturnType<typeof usePreferences>
       const hook = hookMount(() => {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder supplies only the members the hook reads.
-        actions = usePreferences(model as unknown as Parameters<typeof usePreferences>[0])
+        // oxlint-disable typescript/consistent-type-assertions -- SAFETY: the recorder supplies only the members the hook reads.
+        actions = usePreferences(
+          model as unknown as Parameters<typeof usePreferences>[0],
+          model as unknown as Parameters<typeof usePreferences>[1]
+        )
+        // oxlint-enable typescript/consistent-type-assertions
       })
       return {
-        action(name, args) {
+        action(name) {
           if (name === 'mount') {
             return hook.mount()
-          }
-          if (name === 'write') {
-            return actions.persistDefaultGitHubPreset(
-              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the preset arrives from the scenario JSON as a string.
-              args.preset as Parameters<typeof actions.persistDefaultGitHubPreset>[0]
-            )
           }
           if (name === 'resume') {
             return actions.persistTaskResumeState({ githubItemsPreset: 'issues' })

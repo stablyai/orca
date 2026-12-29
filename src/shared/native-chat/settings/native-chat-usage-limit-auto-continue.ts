@@ -36,7 +36,9 @@ export function lowerSwitchFloorForCut(
     | undefined,
   turnEndedAt: number | undefined
 ): AutomaticAccountSwitchFloors | undefined {
-  const switchProvider = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.find((p) => p === provider)
+  // OpenCode 2 chats share OpenCode's saved profiles.
+  const key = provider === 'opencode2' ? 'opencode' : provider
+  const switchProvider = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.find((p) => p === key)
   if (
     !switchProvider ||
     turnEndedAt === undefined ||

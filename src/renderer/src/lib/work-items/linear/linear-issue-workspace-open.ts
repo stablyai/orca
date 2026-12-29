@@ -2,12 +2,9 @@ import { toast } from 'sonner'
 
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
-import {
-  activateAndRevealFolderWorkspace,
-  activateAndRevealWorktree
-} from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   findLinearIssueWorkspaceAttachment,
   type LinearIssueAttachmentRef
@@ -33,18 +30,11 @@ export function openLinearIssueWorkspaceOrStart(
     return 'started'
   }
 
-  const workspaceScope = parseWorkspaceKey(attached.id)
-  const activation =
-    workspaceScope?.type === 'folder'
-      ? activateAndRevealFolderWorkspace(workspaceScope.folderWorkspaceId, {
-          navigationIntent: 'user-open',
-          ...(attached.hostId ? { executionHostId: attached.hostId } : {})
-        })
-      : activateAndRevealWorktree(attached.id, {
-          navigationIntent: 'user-open',
-          ...(attached.hostId ? { executionHostId: attached.hostId } : {})
-        })
-  if (activation === false) {
+  const activation = activateAndRevealWorkspaceWithOutcome(attached.id, {
+    navigationIntent: 'user-open',
+    ...(attached.hostId ? { executionHostId: attached.hostId } : {})
+  })
+  if (!workspaceNavigationRequested(activation)) {
     toast.error(
       translate(
         'auto.lib.linear.issue.workspace.open.4f2c1d8a3b',

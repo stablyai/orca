@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { OSC52_CLIPBOARD_SETTING_ID } from './osc52-clipboard-setting-anchor'
 import { appStoreActions } from '@/store/actions'
@@ -15,7 +16,7 @@ export function shouldShowOsc52ClipboardDefaultOnNotice(input: {
 }
 
 export function useOsc52ClipboardDefaultOnNotice(persistedUIReady: boolean): void {
-  const noticePending = useAppStore((s) => s.osc52ClipboardDefaultOnNoticePending)
+  const noticePending = useAppStoreKey('osc52ClipboardDefaultOnNoticePending')
   const clearNotice = appStoreActions.clearOsc52ClipboardDefaultOnNotice
 
   useEffect(() => {

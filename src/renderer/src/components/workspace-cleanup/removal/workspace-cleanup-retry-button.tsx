@@ -14,7 +14,7 @@ import { DialogCancel } from '@/components/ui/dialog-parts'
 import { OverlayFocusScope } from '@/components/ui/use-overlay-focus-scope'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { getWorkspaceCleanupCandidateAccessibleName } from '../candidate-list/workspace-cleanup-host-label'
@@ -34,8 +34,8 @@ export function WorkspaceCleanupRetryButton({
   const submitted = React.useRef(false)
   const parentScope = React.useContext(OverlayFocusScope)
   const title = t('components.workspace.cleanup.browse.deleteAnyway', 'Delete anyway')
-  const busy = useAppStore((state) =>
-    isWorkspaceCleanupRemovalBusy(candidate, state.deleteStateByWorktreeId)
+  const busy = useAppStoreKey('deleteStateByWorktreeId', (deleteStateByWorktreeId) =>
+    isWorkspaceCleanupRemovalBusy(candidate, deleteStateByWorktreeId)
   )
   return (
     <Dialog

@@ -12,6 +12,8 @@ const WORKER_READY_WAIT_MS = 500
 
 function withDeadline<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   if (timeoutMs <= 0) {
+    // The caller falls back on rejection, so a late failure of the dropped promise must stay handled.
+    promise.catch(() => {})
     return Promise.reject(new Error('Worker provider launch timed out'))
   }
   let timer: NodeJS.Timeout | undefined
@@ -84,6 +86,9 @@ export async function launchProviderOwnerOnWorker(
     const path = await listener.listen()
     if (owner.canceled) {
       throw new Error('Provider launch canceled')
+    }
+    if (remainingMs() === 0) {
+      throw new Error('Worker provider launch timed out')
     }
     const { pid } = await withDeadline(
       spawnProviderOwnerOnWorkerThread({

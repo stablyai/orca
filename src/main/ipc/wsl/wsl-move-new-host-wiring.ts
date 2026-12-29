@@ -1,13 +1,8 @@
-/** Production ports for R38: the moved distros to check at startup, and the Move to a new host. */
-import {
-  WSL_MOVE_CUTOVER_PHASES,
-  wslMoveJournalKey
-} from '../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveOrchestratorRecord } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
-import {
-  wslMovedProjectKey,
-  type WslMovedProject
-} from '../../../shared/wsl-move/wsl-moved-project'
+/** Production ports for a replaced distro: the moved distros to check at startup, and the Move to a new host. */
+import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
+import { WSL_MOVE_CUTOVER_PHASES, wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMovedProjectKey, type WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
 import { currentWslMoveOrchestrator } from './wsl-move-orchestrator-start'
 import { readWslMoveOrchestratorRecords } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
 import { scanWslMoveCutovers } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
@@ -17,8 +12,9 @@ import {
 } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-new-host-release'
 import { wslMoveRowKey } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-retained-source'
 import type { Store } from '../../persistence/loading-store/store'
+import { forgetOtherDistrosHostRepoCatalog } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import { isLocalWslMoveRow } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { setWslHostDistroId } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { setWslHostDistroId } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { readWslDistroRegistrations } from '../../wsl/discovery/wsl-distro-registry-id'
 import { readWslFoldersPresent } from './wsl-move-new-host-folders'
 import { runWslMoveHostAutomationsExclusive } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-host-automations-lock'
@@ -30,12 +26,15 @@ import { readWslMoveNewHostWhenReady } from './wsl-move-new-host-ready'
 import { readWslDistroRunningState } from '../../wsl/discovery/wsl-background-distro-gate'
 import { isNoBootRefusal } from '../../wsl/orcad/wsl-orcad-connection-errors'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
-import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
+import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-environment-id'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import {
-  holdWslMoveWindowWrites,
-  reloadWslMoveWindowWithWritesHeld
+  isWslMoveWindowWriteHeld,
+  lockWslMoveWindows,
+  reloadWslMoveWindowsNow,
+  unlockWslMoveWindows
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
+import { unsavedFilesReloadLoses } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-unsaved-text'
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
 
@@ -48,7 +47,9 @@ export async function withoutRemovedWslMovedProjects(
   userDataPath: string
 ): Promise<WslMovedProject[]> {
   const records =
-    currentWslMoveOrchestrator()?.list() ?? (await readWslMoveOrchestratorRecords(userDataPath))
+    currentWslMoveOrchestrator()?.list() ??
+    (await readWslMoveOrchestratorRecords(userDataPath)) ??
+    []
   return filterRemovedWslMovedProjects(projects, records)
 }
 
@@ -88,18 +89,17 @@ export function movedWslDistros(userDataPath: string): string[] {
 
 type NewHostStore = Pick<
   Store,
+  | 'getWorkspaceSession'
   | 'getRepos'
   | 'getFolderWorkspaces'
   | 'listAutomations'
   | 'updateAutomations'
-  | 'advanceAutomationNextRuns'
   | 'flushPendingOrThrowAsync'
->
-
-type AutomationsHere = Pick<
-  WslMoveHostAutomationPorts,
-  'listHere' | 'setHere' | 'advanceHere' | 'flushHere'
->
+> &
+  StorePartsPick<{
+    automations: 'advanceAutomationNextRuns'
+    hostRepoCatalogSnapshots: 'getHostRepoCatalogSnapshots' | 'setHostRepoCatalogSnapshot'
+  }>
 
 /**
  * A re-take is starting: the automations its dropped moves turned off here turn back on, so the
@@ -117,8 +117,8 @@ export async function turnOnWslMoveRetakeAutomations(
   })
 }
 
-/** The automation writes undo used. */
-export function wslMoveAutomationsHere(store: NewHostStore): AutomationsHere {
+/** This profile's automation writes, as a re-take turns its dropped moves' copies back on. */
+export function wslMoveAutomationsHere(store: NewHostStore): WslMoveHostAutomationPorts {
   return {
     listHere: () => store.listAutomations(),
     setHere: (updates) => {
@@ -138,7 +138,7 @@ export function wslMoveAutomationsHere(store: NewHostStore): AutomationsHere {
     },
     advanceHere: (ids) => {
       if (ids.length > 0) {
-        store.advanceAutomationNextRuns(new Set(ids))
+        store.parts.automations.advanceAutomationNextRuns(new Set(ids))
       }
     },
     flushHere: () => store.flushPendingOrThrowAsync()
@@ -169,7 +169,7 @@ export function releaseWslMovesForNewHostNow(
             throw error
           }
           const host = await driverDeps().connectHost(distro)
-          return host
+          return host && host !== 'no-answer'
             ? { environmentId: host.environmentId, holding: await host.readHolding() }
             : null
         },
@@ -179,8 +179,15 @@ export function releaseWslMovesForNewHostNow(
       }),
     readRegistrations: () => readWslDistroRegistrations(),
     foldersPresent: (environmentId, paths) => readWslFoldersPresent(environmentId, distro, paths),
-    adoptDistroGuid: (environmentId, distroGuid) =>
-      setWslHostDistroId(userDataPath, environmentId, distroGuid),
+    adoptDistroGuid: async (environmentId, distroGuid) => {
+      await setWslHostDistroId(userDataPath, environmentId, distroGuid)
+      // An earlier Connect may already have saved the new distro's own lists; those stay.
+      forgetOtherDistrosHostRepoCatalog(
+        store.parts.hostRepoCatalogSnapshots,
+        environmentId,
+        distroGuid
+      )
+    },
     localRowKeys: () =>
       new Set([
         ...store
@@ -192,10 +199,18 @@ export function releaseWslMovesForNewHostNow(
           .filter(isLocalWslMoveRow)
           .map(({ id }) => wslMoveRowKey({ kind: 'folder', id }))
       ]),
-    reloadWindow: () =>
-      new Promise<void>((resolve) => {
-        holdWslMoveWindowWrites()
-        reloadWslMoveWindowWithWritesHeld(resolve)
-      })
+    lockWindow: async () => {
+      const { saved, unsavedFiles } = await lockWslMoveWindows('give-back')
+      // A later window save can remove an earlier draft, so the store has the last word.
+      if (
+        !saved ||
+        isWslMoveWindowWriteHeld() ||
+        unsavedFilesReloadLoses(unsavedFiles, store.getWorkspaceSession()).length > 0
+      ) {
+        throw new Error('window_not_saved')
+      }
+    },
+    unlockWindow: unlockWslMoveWindows,
+    reloadWindow: reloadWslMoveWindowsNow
   })
 }

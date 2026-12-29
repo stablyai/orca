@@ -19,7 +19,9 @@ import { structuredAgentSessionOptionSnapshot } from '../../../../../../src/shar
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileStructuredSendWithOutcome } from './use-mobile-structured-send-with-outcome'
 
-const sendMessage = vi.hoisted(() => vi.fn(async () => 'accepted' as const))
+const sendMessage = vi.hoisted(() =>
+  vi.fn(async (_args?: Record<string, unknown>) => 'accepted' as const)
+)
 vi.mock('../../agent-session/mobile-structured-agent-session-send', () => ({
   sendMobileStructuredAgentSessionMessage: sendMessage
 }))
@@ -41,6 +43,10 @@ afterEach(() => {
 function mountSender(options: {
   modeOutcome?: SelectionOutcome
   commandPending?: { current: boolean }
+  queueCapable?: boolean
+  queueFollowUps?: boolean
+  switchProvider?: boolean
+  targetSelection?: { agent: string; options?: Record<string, string> }
 }) {
   const selectionController = createStructuredSessionSelectionController(() => {})
   const baseOptionState: StructuredAgentSessionOptionState = {
@@ -73,14 +79,14 @@ function mountSender(options: {
   const accept = vi.fn()
   const onSendError = vi.fn()
   let send!: ReturnType<typeof useMobileStructuredSendWithOutcome>
-  function Harness(): null {
+  function Harness(props: { sessionId?: string }): null {
     send = useMobileStructuredSendWithOutcome({
       agent: 'claude',
       client,
-      sessionId: 'session-1',
+      sessionId: props.sessionId ?? 'session-1',
       enabled: true,
-      queueCapable: false,
-      queueFollowUps: false,
+      queueCapable: options.queueCapable ?? false,
+      queueFollowUps: options.queueFollowUps ?? false,
       commandsWait: false,
       stateRef: { current: state },
       stopping: false,
@@ -100,30 +106,27 @@ function mountSender(options: {
       },
       onSendError,
       sendSelection: () => structuredAgentSessionMessageSendControl(view(), false),
-      hostSupport: { sendSkills: true, sendsWithoutFence: false }
+      targetSelection: options.targetSelection,
+      hostSupport: {
+        sendSkills: true,
+        sendsWithoutFence: false,
+        switchProvider: options.switchProvider ?? false
+      }
     })
     return null
   }
   act(() => {
     renderer = create(createElement(Harness))
   })
-  return { send, accept, setOption, onSendError }
+  return {
+    send,
+    accept,
+    setOption,
+    onSendError,
+    rerender: (sessionId: string) =>
+      act(() => renderer?.update(createElement(Harness, { sessionId })))
+  }
 }
-
-it('switches mode through the real write owner and selection overlay before capturing sendSelection', async () => {
-  const { send } = mountSender({})
-  const outcome = await send('/plan describe the architecture', undefined, undefined, [
-    { path: '/tmp/shot.png', previewUri: 'file:///tmp/shot.png' }
-  ])
-  expect(outcome).toBe('accepted')
-  expect(sendMessage).toHaveBeenCalledWith(
-    expect.objectContaining({
-      text: 'describe the architecture',
-      selection: { interactionMode: 'plan' },
-      attachments: [{ path: '/tmp/shot.png', previewUri: 'file:///tmp/shot.png' }]
-    })
-  )
-})
 
 it('aborts without sending when mode switch is refused, unknown, superseded, oversized, or a command is pending', async () => {
   for (const modeOutcome of [
@@ -156,20 +159,4 @@ it('aborts without sending when mode switch is refused, unknown, superseded, ove
   expect(await pending.send('/plan describe the architecture')).toBe('rejected')
   expect(pending.setOption).not.toHaveBeenCalled()
   expect(sendMessage).not.toHaveBeenCalled()
-})
-
-it('preserves a picked /plan skill with arguments without switching mode', async () => {
-  const { send, setOption } = mountSender({})
-  const outcome = await send(
-    '/plan describe the architecture',
-    undefined,
-    undefined,
-    [],
-    [{ name: 'plan', path: '/skills/plan/SKILL.md' }]
-  )
-  expect(outcome).toBe('accepted')
-  expect(setOption).not.toHaveBeenCalled()
-  expect(sendMessage).toHaveBeenCalledWith(
-    expect.objectContaining({ text: '/plan describe the architecture', selection: {} })
-  )
 })

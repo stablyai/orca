@@ -10,7 +10,7 @@ import {
 import { createPortal } from 'react-dom'
 import type { BrowserPageContextMenuState } from '../../describe-page/browser-page-types'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { issueBrowserGuestNavigation } from '../../host-guest/metadata/browser-guest-metadata-cache'
+import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { openLinkInNewBrowserTab } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
 import { normalizeExternalBrowserUrl } from '../../../../../../shared/browser/navigation/browser-url'
 import { getRemoteRoutedOpenableExternalUrl } from '../../describe-page/browser-page-url-display'
@@ -191,7 +191,14 @@ export function BrowserPageContextMenu({
     y: number
   }): BrowserPageContextMenuActions => ({
     edit: (command) => webviewRef.current?.[command](),
-    replaceMisspelling: (word) => webviewRef.current?.replaceMisspelling(word),
+    replaceMisspelling: (word) => {
+      const menuId = contextMenu.editable?.spelling.frameMenuId
+      if (menuId !== undefined) {
+        void window.api.browser.replaceFrameMisspelling({ browserPageId, menuId, word })
+      } else {
+        webviewRef.current?.replaceMisspelling(word)
+      }
+    },
     addWordToDictionary: (word) =>
       void window.api.browser.addWordToDictionary({ browserPageId, word }),
     openInNewTab: (url, activate) =>

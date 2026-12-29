@@ -2,6 +2,11 @@ import { useEffect, useRef } from 'react'
 import type { WslHostConnectionState } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { PtyTransport } from '../../pty-transport-types'
 
+type RetriablePane = Pick<
+  PtyTransport,
+  'getRuntimeEnvironmentId' | 'retryRecovery' | 'reopenAfterHostReturned'
+>
+
 /** Arms on a stop or while WSL hosts are off and the host is not Ready; fires once that host is Ready. */
 export function wslHostReturnStep(
   armedFor: string | null,
@@ -28,7 +33,7 @@ export function useRetryPanesWhenWslHostReturns(
   status: WslHostConnectionState | undefined,
   /** WSL hosts off and the owner host not Ready: its refusals end when it reaches Ready. */
   refusedUntilReady: boolean,
-  paneTransports: { readonly current: ReadonlyMap<number, PtyTransport> },
+  paneTransports: { readonly current: ReadonlyMap<number, RetriablePane> },
   /** Clears the refusal errors from the panes; they are no longer true. */
   onHostReturned?: () => void
 ): void {
@@ -45,11 +50,12 @@ export function useRetryPanesWhenWslHostReturns(
       const paneEnvironmentId = transport.getRuntimeEnvironmentId
         ? transport.getRuntimeEnvironmentId()
         : ownerEnvironmentId
-      if (paneEnvironmentId == null || paneEnvironmentId === ownerEnvironmentId) {
-        // Why both: a refused connect left the pane idle, with no retry armed to resume.
-        if (!transport.retryRecovery?.()) {
-          transport.reopenAfterHostReturned?.()
-        }
+      // Why both: a refused connect left the pane idle, with no retry armed to resume.
+      if (
+        (paneEnvironmentId == null || paneEnvironmentId === ownerEnvironmentId) &&
+        !transport.retryRecovery?.()
+      ) {
+        transport.reopenAfterHostReturned?.()
       }
     }
   }, [status, refusedUntilReady, ownerEnvironmentId, paneTransports, onHostReturned])

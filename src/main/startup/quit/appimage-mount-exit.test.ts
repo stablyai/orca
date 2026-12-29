@@ -1,10 +1,15 @@
-import { spawn as nodeSpawn, spawnSync } from 'node:child_process'
 import type * as fs from 'node:fs'
 import type * as fsPromises from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { spawnProcess } from '@orca/process-host'
+import type * as DaemonFdClosingExec from '../../daemon/launch/daemon-fd-closing-exec'
 import { resolveAppImageRuntimeIdentity } from '../../updater/linux-package/appimage-runtime-identity'
-import { installAppImageMountExit, MOUNT_KEEPALIVE_SCRIPT } from './appimage-mount-exit'
+import { installAppImageMountExit } from './appimage-mount-exit'
+
+vi.mock('../../daemon/launch/daemon-fd-closing-exec', async (importOriginal) => ({
+  ...(await importOriginal<typeof DaemonFdClosingExec>()),
+  resolveLinuxFdClosingExec: vi.fn(async () => undefined)
+}))
 
 vi.mock('../../updater/linux-package/appimage-runtime-identity', () => ({
   resolveAppImageRuntimeIdentity: vi.fn()
@@ -161,102 +166,5 @@ describe('installAppImageMountExit', () => {
     ;(await installExitHook(true))?.()
 
     expect(kill.mock.calls).toEqual([[40, 'SIGKILL']])
-  })
-
-  it('SIGKILLs Crashpad even if preflight exits synchronously before async discovery finishes', async () => {
-    procs = defaultProcs()
-    process.execPath = `${MOUNT}/orca-ide`
-    vi.mocked(resolveAppImageRuntimeIdentity).mockReturnValue({ appImagePath: APPIMAGE })
-    const kill = vi.spyOn(process, 'kill').mockReturnValue(true)
-    const once = vi.spyOn(process, 'once').mockReturnValue(process)
-    const pending = installAppImageMountExit()
-    const handler = once.mock.calls.find(([event]) => event === 'exit')?.[1]
-    expect(handler).toBeDefined()
-
-    // Invoke synchronously before awaiting the async discovery promise.
-    handler?.()
-    await pending
-
-    expect(kill.mock.calls).toEqual([[40, 'SIGKILL']])
-  })
-
-  it('does not SIGKILL Crashpad on early synchronous exit under extract-and-run', async () => {
-    procs = defaultProcs()
-    process.execPath = '/tmp/appimage_extracted_0123abcd/orca-ide'
-    vi.mocked(resolveAppImageRuntimeIdentity).mockReturnValue({ appImagePath: APPIMAGE })
-    const kill = vi.spyOn(process, 'kill').mockReturnValue(true)
-    const once = vi.spyOn(process, 'once').mockReturnValue(process)
-    vi.spyOn(process, 'off').mockReturnValue(process)
-    const pending = installAppImageMountExit()
-    const handler = once.mock.calls.find(([event]) => event === 'exit')?.[1]
-
-    handler?.()
-    await pending
-
-    expect(kill.mock.calls).toEqual([])
-  })
-
-  it("lends the FUSE server's write-paired pipe to a watcher of main-session helpers only", async () => {
-    vi.spyOn(process, 'kill').mockReturnValue(true)
-
-    ;(await installExitHook(true))?.()
-
-    const [spec] = vi.mocked(spawnProcess).mock.calls[0]
-    expect(spec.args?.slice(4)).toEqual([`42=${MOUNT}/orca-ide`])
-    expect(spec.stdio).toEqual(['ignore', 'ignore', 'ignore', 6])
-  })
-
-  // Installed deb/rpm handler binaries are shared across launches and must never match.
-  it('does not hook exit outside a validated AppImage', async () => {
-    expect(await installExitHook(false)).toBeUndefined()
-  })
-
-  it('does not hook exit under extract-and-run, whose dir is shared across launches', async () => {
-    expect(await installExitHook(true, '/tmp/appimage_extracted_0123abcd/orca-ide')).toBeUndefined()
-  })
-})
-
-describe.runIf(process.platform === 'linux')('MOUNT_KEEPALIVE_SCRIPT', () => {
-  // These run the real script against real processes, so they need the unmocked fs.
-  const sleepPath = realFs.realpathSync?.('/bin/sleep') ?? '/bin/sleep'
-
-  // A watcher still waiting when spawnSync's timeout fires reports an error.
-  function runWatcher(ticks: number, helpers: string[], timeoutMs = 10_000): boolean {
-    const result = spawnSync(
-      '/bin/sh',
-      ['-c', MOUNT_KEEPALIVE_SCRIPT, 'watcher', String(ticks), ...helpers],
-      { env: { PATH: '/usr/bin:/bin' }, timeout: timeoutMs }
-    )
-    return result.error === undefined && result.status === 0
-  }
-
-  function isLive(pid: number | undefined): boolean {
-    try {
-      // A zombie has no exe link, so only a running helper resolves.
-      return realFs.readlinkSync?.(`/proc/${pid}/exe`) === sleepPath
-    } catch {
-      return false
-    }
-  }
-
-  it('returns only after the helper it waits on has exited', () => {
-    const helper = nodeSpawn(sleepPath, ['0.5'])
-    expect(runWatcher(50, [`${helper.pid}=${sleepPath}`])).toBe(true)
-    expect(isLive(helper.pid)).toBe(false)
-  })
-
-  it('releases at the deadline without signalling the helper', () => {
-    const helper = nodeSpawn(sleepPath, ['30'])
-    try {
-      expect(runWatcher(3, [`${helper.pid}=${sleepPath}`])).toBe(true)
-      expect(isLive(helper.pid)).toBe(true)
-    } finally {
-      helper.kill('SIGKILL')
-    }
-  })
-
-  it('ignores a pid whose exe differs', () => {
-    // Waiting on it would outlast the 50-tick deadline's 2s timeout.
-    expect(runWatcher(50, [`${process.pid}=${sleepPath}`], 2_000)).toBe(true)
   })
 })

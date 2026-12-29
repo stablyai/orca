@@ -10,6 +10,11 @@ import {
 } from '../../../agent-session/requests/prompts/agent-session-question-answer'
 import type { NativeChatAskRowSubject } from './native-chat-ask-row'
 import { nativeChatQuestionOptionLabel } from './native-chat-question-option-label'
+import {
+  approvalJournalOptionLabel,
+  type NativeChatApprovalJournalSay
+} from '../approvals/native-chat-approval-journal-copy'
+import { sayNativeChatApprovalEnglish } from '../native-chat-interactive-prompt'
 
 /** Desktop's fallbacks for its translations; the phone's words. */
 export const NATIVE_CHAT_RECEIPT_COPY = {
@@ -51,7 +56,8 @@ export type NativeChatReceiptAnswer = {
 }
 
 export function nativeChatReceiptAnswers(
-  body: NativeChatResolvedPrompt
+  body: NativeChatResolvedPrompt,
+  say: NativeChatApprovalJournalSay = sayNativeChatApprovalEnglish
 ): NativeChatReceiptAnswer[] {
   if (body.resolution.state !== 'resolved') {
     return []
@@ -91,8 +97,9 @@ export function nativeChatReceiptAnswers(
     })
   }
   const option = body.options.find((option) => option.id === selected)
+  const label = option ? approvalJournalOptionLabel(option, say) : null
   const { feedback } = body.resolution
-  const answer = option && feedback ? `${option.label} · ${feedback}` : (option?.label ?? null)
+  const answer = label !== null && feedback ? `${label} · ${feedback}` : label
   return [{ key: 'answer', question: null, answer }]
 }
 

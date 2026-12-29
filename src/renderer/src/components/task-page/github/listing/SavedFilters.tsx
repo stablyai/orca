@@ -1,10 +1,11 @@
 // @protected-copy scope=file
 import { translate } from '@/i18n/i18n'
 import { useState } from 'react'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { TaskPageSavedQueryFilters } from '@/components/task-page/saved-filters/TaskPageSavedQueryFilters'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { scopeGitHubTaskSearch } from '../../../../../../shared/work-items/task-github-search'
 import {
@@ -53,15 +54,17 @@ async function persistGitHubSavedFilters(
 }
 
 export function TaskPageGitHubSavedFilters({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'githubSearch' | 'githubMutations' | 'githubSearchActions'>
 }): React.JSX.Element {
   const t = useTranslate()
-  const storedFilters = useAppStore((s) => s.settings?.githubSavedFilters)
+  const storedFilters = useAppStoreKey('settings', (settings) => settings?.githubSavedFilters)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
-  const { activeGithubTaskKind, appliedTaskSearch, taskSearchInput, applyGithubTaskQuery } = model
+  const { appliedTaskSearch, taskSearchInput } = groups.githubSearch
+  const { activeGithubTaskKind } = groups.githubMutations
+  const { applyGithubTaskQuery } = groups.githubSearchActions
   const filters = normalizeGitHubSavedFilters(storedFilters)
   // Why scoped: a saved query without is:pr/is:issue should reopen the tab it was saved from.
   const currentQuery = scopeGitHubTaskSearch(taskSearchInput, activeGithubTaskKind)
@@ -101,7 +104,8 @@ export function TaskPageGitHubSavedFilters({
           'github.savedFilters.description',
           'Give this GitHub search query a name for quick access.'
         ),
-        queryLabel: t('github.savedFilters.queryLabel', 'Query')
+        queryLabel: t('github.savedFilters.queryLabel', 'Query'),
+        queryTooLong: t('github.savedFilters.queryTooLong', 'Shorten the search query.')
       }}
       onApply={async (filter) => applyGithubTaskQuery(filter.query)}
       onCreate={(filter) =>

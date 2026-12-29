@@ -1,4 +1,5 @@
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
+import { movedDistroFolder, movedFolderPath } from '#shared/wsl-move/moved-folder-path'
 import type { SessionMeta } from '../storage/terminal-history-metadata'
 import type { TerminalModes } from '../../protocol/terminal-modes'
 import type { TerminalOwner } from '../../../../shared/terminal/pty/lifecycle/terminal-owner'
@@ -6,8 +7,9 @@ import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-fi
 import type { TerminalHistoryLogContents } from '../storage/terminal-history-log'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT as DAEMON_RESTORE_SCROLLBACK_ROWS } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { historyReplayWindowsPty } from '../../protocol/daemon-history-replay-pty'
+import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { ColdRestoreReplayWriter } from './cold-restore-replay-writer'
-import { DurableHistoryReplayEmulator } from './durable-history-replay-emulator'
+import type { DurableHistoryReplayEmulator } from './durable-history-replay-emulator'
 import { replayIncrementalLogBatches } from './terminal-history-probe'
 
 export type ColdRestoreInfo = {
@@ -75,6 +77,13 @@ type RestoredSnapshot = {
   terminalOwner?: TerminalOwner
 }
 
+/** A recorded folder, or its new place when the workspace moved since. */
+export function restoredFolder(cwd: string, { movedFolders }: SessionMeta): string {
+  return movedFolders
+    ? (movedFolderPath(cwd, movedFolders) ?? movedDistroFolder(cwd, movedFolders) ?? cwd)
+    : cwd
+}
+
 export function coldRestoreInfoFromSnapshot(
   snapshot: RestoredSnapshot,
   cwd: string | null,
@@ -88,7 +97,7 @@ export function coldRestoreInfoFromSnapshot(
     scrollbackAnsi,
     oscLinks: snapshot.oscLinks,
     rehydrateSequences: snapshot.rehydrateSequences,
-    cwd: cwd ?? meta.cwd,
+    cwd: restoredFolder(cwd ?? meta.cwd, meta),
     cols: snapshot.cols,
     rows: snapshot.rows,
     scrollbackLines: snapshot.scrollbackLines,
@@ -112,7 +121,11 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
   continueLogReplay?: IncrementalLogReplayContinuation
 }): Promise<IncrementalLogRestore> {
   const { meta, checkpoint, log, wslDistro, continueLogReplay } = opts
-  const emulator = new DurableHistoryReplayEmulator({
+  const emulation = await loadHeadlessEmulator().catch(() => null)
+  if (!emulation) {
+    return { restoreInfo: null, readFailed: true }
+  }
+  const emulator = new emulation.DurableHistoryReplayEmulator({
     cols: checkpoint?.cols ?? meta.cols,
     rows: checkpoint?.rows ?? meta.rows,
     scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
@@ -146,7 +159,10 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
         emulator,
         replay,
         lastBatchSeq: lastBatch.seq,
-        cwd: emulator.getCwd() ?? meta.lastProbedCwd ?? checkpoint?.cwd ?? meta.cwd,
+        cwd: restoredFolder(
+          emulator.getCwd() ?? meta.lastProbedCwd ?? checkpoint?.cwd ?? meta.cwd,
+          meta
+        ),
         resizeModel: meta.resizeModel
       })
       if (continued) {

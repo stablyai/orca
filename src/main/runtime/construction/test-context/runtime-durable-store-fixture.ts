@@ -1,6 +1,3 @@
-import { noteRequestWrite } from '../../../persistence/request-write-scope'
-import type { DurableProfileStateMutation } from '../../../persistence/loading-store/store-runtime-state'
-import { profileStateWriterFailureOutcome } from '../../../persistence/profile-state/writer/profile-state-writer-errors'
 import { resolveHostId } from '../../../persistence/loading-store/workspace-sessions/session-host-partitions'
 import {
   admitPaneToSession,
@@ -12,95 +9,66 @@ import type {
   CommandOf,
   LayoutRefusalCode
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { withInMemorySessions } from './in-memory-session-store-fixture'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   clearReplacedPaneBinding,
   replacedPaneBindingState
 } from '../../../persistence/loading-store/terminal-bindings/replaced-pane-binding'
 
-/** Keep runtime fakes on the same reserved, durable-before-ack contract as Store. */
-export function withDurableRuntimeStore<
-  T extends {
-    flushOrThrow?: () => void
-    flushPendingOrThrowAsync?: (options?: { drainToStableGeneration?: boolean }) => Promise<void>
+type FakeSessions = {
+  getWorkspaceSession?: (hostId?: string) => WorkspaceSessionState
+  parts?: {
+    sessionSnapshots?: {
+      setWorkspaceSession?: (session: WorkspaceSessionState, hostId?: string) => void
+    }
   }
->(store: T) {
-  let pending = Promise.resolve()
-  const durable = Object.assign(store, {
-    runDurableMutation<Value>(mutate: () => DurableProfileStateMutation<Value>): Promise<Value> {
-      const write = pending.then(async () => {
-        const mutation = mutate()
-        if (mutation.persist === false) {
-          return mutation.value
+}
+
+/** Keep runtime fakes on the same reserved, durable-before-ack contract as Store. */
+export function withDurableRuntimeStore<T extends object>(fakeStore: T) {
+  const store = withInMemorySessions(fakeStore)
+  return Object.assign(store, {
+    parts: {
+      ...store.parts,
+      ptyBindings: {
+        ...store.parts.ptyBindings,
+        /** The Store's binding-only retirement, over the fake's own session accessors. */
+        retirePtyBinding(
+          binding: { worktreeId: string; tabId: string; leafId: string; ptyId: string },
+          hostId?: string | null,
+          fence?: { incarnationId: string | undefined }
+        ): Promise<boolean> {
+          return store.runDurableMutation(() => {
+            const resolved = resolveHostId(hostId)
+            const session = store.getWorkspaceSession(resolved)
+            const state = replacedPaneBindingState(session, binding)
+            if (state === 'unbound') {
+              return { value: true, persist: 'if-dirty' }
+            }
+            if (
+              state === 'taken' ||
+              (fence &&
+                session.terminalPtyIncarnationsByPaneKey?.[`${binding.tabId}:${binding.leafId}`] !==
+                  fence.incarnationId)
+            ) {
+              return { value: false, persist: false }
+            }
+            store.parts.sessionSnapshots.setWorkspaceSession(
+              clearReplacedPaneBinding(session, { ...binding, parentTabId: binding.tabId }),
+              resolved
+            )
+            return { value: true }
+          })
         }
-        try {
-          if (store.flushPendingOrThrowAsync) {
-            await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
-          } else {
-            store.flushOrThrow?.()
-          }
-        } catch (error) {
-          if (profileStateWriterFailureOutcome(error) !== 'indeterminate') {
-            mutation.rollback?.()
-          }
-          throw error
-        }
-        return mutation.value
-      })
-      pending = write.then(
-        () => {},
-        () => {}
-      )
-      // As the Store's: the request that queued it waits for it.
-      noteRequestWrite(write)
-      return write
-    },
-    /** The Store's binding-only retirement, over the fake's own session accessors. */
-    retirePtyBinding(
-      binding: { worktreeId: string; tabId: string; leafId: string; ptyId: string },
-      hostId?: string | null,
-      fence?: { incarnationId: string | undefined }
-    ): Promise<boolean> {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fakes that reach retirement are Store-shaped sessions; the accessors are optional and checked before use.
-      const sessions = store as {
-        getWorkspaceSession?: (hostId?: string) => WorkspaceSessionState
-        setWorkspaceSession?: (session: WorkspaceSessionState, hostId?: string) => void
       }
-      return durable.runDurableMutation(() => {
-        const resolved = resolveHostId(hostId)
-        const session = sessions.getWorkspaceSession?.(resolved)
-        if (!session) {
-          return { value: true, persist: 'if-dirty' }
-        }
-        const state = replacedPaneBindingState(session, binding)
-        if (state === 'unbound') {
-          return { value: true, persist: 'if-dirty' }
-        }
-        if (
-          state === 'taken' ||
-          (fence &&
-            session.terminalPtyIncarnationsByPaneKey?.[`${binding.tabId}:${binding.leafId}`] !==
-              fence.incarnationId)
-        ) {
-          return { value: false, persist: false }
-        }
-        sessions.setWorkspaceSession?.(
-          clearReplacedPaneBinding(session, { ...binding, parentTabId: binding.tabId }),
-          resolved
-        )
-        return { value: true }
-      })
     }
   })
-  return durable
 }
 
 /** Gives a runtime fake the Store's pane admission, over the fake's own session accessors. */
 export function withRuntimePaneAdmission<
-  T extends {
-    getWorkspaceSession?: (hostId?: string) => WorkspaceSessionState
-    setWorkspaceSession?: (session: WorkspaceSessionState, hostId?: string) => void
-  }
+  T extends FakeSessions & { parts: { ptyBindings: object } }
 >(store: T) {
   const commit = <V>(
     hostId: string | undefined,
@@ -109,11 +77,11 @@ export function withRuntimePaneAdmission<
     const resolved = resolveHostId(hostId)
     const { value, session } = change(store.getWorkspaceSession!(resolved))
     if (session) {
-      store.setWorkspaceSession!(session, resolved)
+      store.parts!.sessionSnapshots!.setWorkspaceSession!(session, resolved)
     }
     return value
   }
-  return Object.assign(store, {
+  Object.assign(store.parts.ptyBindings, {
     admitTerminalPane: async (admission: TerminalPaneAdmission, hostId?: string) =>
       commit(hostId, (session) => admitPaneToSession(resolveHostId(hostId), session, admission)),
     withdrawTerminalPane: async (
@@ -129,4 +97,5 @@ export function withRuntimePaneAdmission<
             : withdrawPaneFromSession(resolveHostId(hostId), session, pane)
       )
   })
+  return store
 }

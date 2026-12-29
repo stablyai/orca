@@ -1,15 +1,15 @@
-import type { AgentSessionBackgroundTask } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
+import type { AgentSessionBackgroundTask } from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
 import {
   boundCodexCommandDescription,
   codexChildCommandDescription
-} from '../../../../shared/agent-hook-listener/providers/codex/codex-child-command-description'
+} from '#shared/agent-hook-listener/providers/codex/codex-child-command-description'
 import type { CodexBackgroundTaskEvent } from './codex-background-task-frames'
 import { readRecord, readString } from '../../app-server/codex-item-field-readers'
 import '../items/codex-structured-item-translation'
 import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 import type { CodexAbandonedCommand } from '../prompts/codex-prompt-registry'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
-import { codexPrimaryCommandTaskId } from '../../../../shared/agent-session/view/structured-session-foreground-commands'
+import { codexPrimaryCommandTaskId } from '#shared/agent-session/view/structured-session-foreground-commands'
 import { codexCommandOutlivesTurn } from '../items/codex-command-lifecycle'
 import { codexExactCommandDisplay } from './codex-command-exact-display'
 import {
@@ -29,8 +29,15 @@ type Command = {
   task: AgentSessionBackgroundTask
   /** Codex's id for the command's process, which a background-terminal stop names. */
   processId?: string
+  /** A start with a process ID, or a listing, proves a process ran, so an unlisted one has ended. */
+  ranProcess: boolean
   /** This accepted start; every restatement of the command carries the same one. */
   occurrence: StructuredCommandOccurrence
+}
+
+export type CodexListedBackgroundTerminals = {
+  itemIds: ReadonlySet<string>
+  processIds: ReadonlySet<string>
 }
 
 export type CodexBackgroundCommandChange =
@@ -44,14 +51,14 @@ export type CodexBackgroundCommandChange =
       /** Weak, so a queued edge never keeps the command or its text alive. */
       occurrence?: WeakRef<StructuredCommandOccurrence>
     }
-  | { type: 'ended'; threadId: string; taskId: string }
+  | { type: 'ended'; threadId: string; itemId: string; taskId: string }
 
 export class CodexBackgroundCommandTracker {
   private readonly commands = new Map<string, Command>()
   private readonly byThread = new Map<string, Set<string>>()
   private readonly settled = new Set<string>()
-  /** Commands without a process ID that outlived their turn, which only Codex's terminal list
-   *  proves live. A start arriving after its turn ended is never marked: it can be a yielded
+  /** Commands that outlived their turn, which only Codex's terminal list proves live. A start
+   *  without a process that arrives after its turn ended is never marked: it can be a yielded
    *  code-mode cell's approval still pending, which no list names yet. */
   private readonly unproven = new Set<string>()
 
@@ -78,7 +85,8 @@ export class CodexBackgroundCommandTracker {
     return this.liveChange(command)
   }
 
-  /** A surviving process becomes background work when the turn that launched it ends. */
+  /** A surviving process becomes background work when the turn that launched it ends. Codex can drop
+   *  its exit at any later time, so each primary turn end asks about every such process again. */
   endTurn(threadId: string, turnId: string): CodexBackgroundCommandChange[] {
     const backgrounded: CodexBackgroundCommandChange[] = []
     for (const key of this.byThread.get(threadId) ?? []) {
@@ -92,10 +100,15 @@ export class CodexBackgroundCommandTracker {
         !command.backgrounded
       ) {
         command.backgrounded = true
-        if (command.processId === undefined) {
+        this.unproven.add(key)
+        backgrounded.push(this.liveChange(command))
+      }
+    }
+    if (threadId === this.primaryThreadId) {
+      for (const [key, command] of this.commands) {
+        if (command.backgrounded && command.ranProcess) {
           this.unproven.add(key)
         }
-        backgrounded.push(this.liveChange(command))
       }
     }
     this.rememberSettled(this.turnKey(threadId, turnId))
@@ -133,11 +146,23 @@ export class CodexBackgroundCommandTracker {
   endUnlisted(
     threadId: string,
     itemIds: readonly string[],
-    listedItems: ReadonlySet<string>
-  ): CodexBackgroundCommandChange[] {
-    return itemIds.flatMap((itemId) =>
-      listedItems.has(itemId) ? [] : (this.end(this.commandKey(threadId, itemId)) ?? [])
-    )
+    listed: CodexListedBackgroundTerminals
+  ): Extract<CodexBackgroundCommandChange, { type: 'ended' }>[] {
+    // An older Codex lists terminals without their items, so any of them may be the command.
+    const unnamed = listed.itemIds.size < listed.processIds.size
+    return itemIds.flatMap((itemId) => {
+      const key = this.commandKey(threadId, itemId)
+      const command = this.commands.get(key)
+      if (!command) {
+        return []
+      }
+      const alive =
+        command.processId !== undefined
+          ? listed.processIds.has(command.processId)
+          : unnamed || listed.itemIds.has(itemId)
+      command.ranProcess ||= listed.itemIds.has(itemId)
+      return alive ? [] : (this.end(key) ?? [])
+    })
   }
 
   private liveChange(command: Command): Extract<CodexBackgroundCommandChange, { type: 'started' }> {
@@ -209,9 +234,9 @@ export class CodexBackgroundCommandTracker {
 
   clear(): CodexBackgroundCommandChange[] {
     const ended = [...this.commands.values()].map(
-      ({ threadId, task, occurrence }): CodexBackgroundCommandChange => {
+      ({ threadId, itemId, task, occurrence }): CodexBackgroundCommandChange => {
         endStructuredCommandOccurrence(occurrence)
-        return { type: 'ended', threadId, taskId: task.id }
+        return { type: 'ended', threadId, itemId, taskId: task.id }
       }
     )
     this.commands.clear()
@@ -222,7 +247,7 @@ export class CodexBackgroundCommandTracker {
   }
 
   /** Retires the key so a replayed frame cannot start the command again. */
-  private end(key: string): CodexBackgroundCommandChange | null {
+  private end(key: string): Extract<CodexBackgroundCommandChange, { type: 'ended' }> | null {
     const existing = this.commands.get(key)
     if (existing) {
       endStructuredCommandOccurrence(existing.occurrence)
@@ -236,7 +261,12 @@ export class CodexBackgroundCommandTracker {
     }
     this.rememberSettled(key)
     return existing
-      ? { type: 'ended', threadId: existing.threadId, taskId: existing.task.id }
+      ? {
+          type: 'ended',
+          threadId: existing.threadId,
+          itemId: existing.itemId,
+          taskId: existing.task.id
+        }
       : null
   }
 
@@ -302,6 +332,7 @@ export class CodexBackgroundCommandTracker {
         ...(description ? { description } : {})
       },
       ...(processId !== undefined ? { processId } : {}),
+      ranProcess: processId !== undefined,
       // Replaced by the tracker only when it accepts this start.
       occurrence: createStructuredCommandOccurrence(null)
     }

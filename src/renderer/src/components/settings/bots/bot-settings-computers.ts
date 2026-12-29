@@ -7,6 +7,7 @@ import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execut
 import { useTranslate } from '@/i18n/use-translate'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   readBotHostIds,
   readUpdateNeededBotHosts,
@@ -52,7 +53,7 @@ export type BotSettingsAccount = {
   hostName: string | null
   /** Every computer here on this account, this one first. */
   computers: string[]
-  /** Those computers' ids, whose bots all share the account's Slack, Linear and GitHub. */
+  /** Those computers' ids, `hostId` first, whose bots all share the account's Slack, Linear and GitHub. */
   hostIds: ExecutionHostId[]
   /** This computer's own account. */
   own: boolean
@@ -120,7 +121,10 @@ export function useBotSettingsAccounts(
 ): BotSettingsAccount[] {
   const servers = computers.filter((computer) => !computer.local && computer.state === 'live')
   const statuses = useBotHostOrcaAccounts(servers.map((computer) => computer.hostId))
-  const ownEmail = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.email ?? null)
+  const ownEmail = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.email ?? null
+  )
   const own = computers.find((computer) => computer.local)
   const accounts = new Map<string | null, BotSettingsAccount>()
   if (own) {

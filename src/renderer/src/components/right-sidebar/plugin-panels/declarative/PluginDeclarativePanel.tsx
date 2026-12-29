@@ -18,7 +18,7 @@ import { usePluginDeclarativeState } from './use-plugin-declarative-state'
 import { useReportDeclarativePanelDraw } from '../health/use-plugin-panel-draw-report'
 import { usePluginDeclarativeImages } from './use-plugin-declarative-images'
 import { usePluginPanelActDriver } from '../health/plugin-panel-act-driver'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   PluginDeclarativeIssueNotice,
   PluginDeclarativeReloadedNotice
@@ -64,7 +64,7 @@ export function PluginDeclarativePanel({
   const sendToGuest = useCallback((event: string, payload: unknown) => {
     pluginFrameWindowOf(frameRef.current)?.postMessage(pluginEvent(event, payload), '*')
   }, [])
-  const sidebarOpen = useAppStore((store) => store.rightSidebarOpen)
+  const sidebarOpen = useAppStoreKey('rightSidebarOpen')
   const windowVisible = useSyncExternalStore(
     subscribeDocumentVisibility,
     () => document.visibilityState !== 'hidden'

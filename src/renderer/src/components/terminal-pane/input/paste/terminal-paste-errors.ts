@@ -1,5 +1,15 @@
 import type { TerminalPasteExecutionReason } from './terminal-paste-model'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+
+export function formatClipboardImagePasteError(error: unknown): string {
+  const detail = readIpcErrorDetail(error) ?? String(error)
+  return translate(
+    'auto.components.terminal.pane.pasteErrors.imagePasteFailed',
+    'Image paste failed: {{detail}}',
+    { detail }
+  )
+}
 
 export function formatTerminalPasteExecutionError(
   reason: TerminalPasteExecutionReason | undefined

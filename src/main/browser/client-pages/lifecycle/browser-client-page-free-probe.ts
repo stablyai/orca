@@ -1,7 +1,14 @@
 import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
-import { browserGuestShowsFormPost } from '../../guest-lifecycle/browser-guest-freeing'
+import { isBlankBrowserUrl } from '../../../../shared/browser/browser-blank-page'
+import {
+  browserGuestShowsFormPost,
+  captureFreeableBrowserGuest
+} from '../../guest-lifecycle/browser-guest-freeing'
+import { captureBrowserGuestHistory } from '../../guest-lifecycle/browser-guest-history-snapshot'
+import type { History } from '../../guest-lifecycle/browser-page-memory-state'
 import { attemptBrowserGuestUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
+import { noteBrowserPageGuestEvicted } from '../../extensions/tabs-and-windows/browser-extension-unloaded-pages'
 import type { BrowserClientPageMemorySaverHost } from './browser-client-page-freed-operations'
 import { commitFreedLivePage } from './browser-client-page-freed-operations'
 import type { FreedPage } from './browser-client-page-freed-record'
@@ -43,16 +50,8 @@ export async function probeAndFreeBrowserClientPage(input: {
   canClose: () => boolean
 }): Promise<boolean> {
   const { browserPageId, page, guest, host } = input
-  const currentUrl = guest.getURL()
-  const normalizedUrl = currentUrl ? normalizeBrowserNavigationUrl(currentUrl) : null
-  if (
-    browserGuestShowsFormPost(guest) ||
-    !normalizedUrl ||
-    normalizedUrl.startsWith('file:') ||
-    currentUrl.length > BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH
-  ) {
-    return false
-  }
+  let currentUrl: string
+  let history: History | null
   const abortController = new AbortController()
   let committed = false
   let resolveProbe!: () => void
@@ -67,7 +66,27 @@ export async function probeAndFreeBrowserClientPage(input: {
   try {
     const outcome = await attemptBrowserGuestUnload(guest, {
       signal: abortController.signal,
-      canClose: input.canClose,
+      prepare: async (signal) => {
+        currentUrl = guest.getURL()
+        const normalizedUrl = currentUrl ? normalizeBrowserNavigationUrl(currentUrl) : null
+        if (
+          browserGuestShowsFormPost(guest) ||
+          !normalizedUrl ||
+          normalizedUrl.startsWith('file:') ||
+          currentUrl.length > BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH
+        ) {
+          return false
+        }
+        return captureFreeableBrowserGuest(guest, signal, () => {
+          history = isBlankBrowserUrl(currentUrl) ? null : captureBrowserGuestHistory(guest)
+          return true
+        })
+      },
+      canClose: () =>
+        host.pages.get(browserPageId) === page &&
+        !input.lifetimeSignal.aborted &&
+        input.canClose() &&
+        !browserGuestShowsFormPost(guest),
       onDestroyed: () => {
         if (host.pages.get(browserPageId) !== page || input.lifetimeSignal.aborted) {
           return
@@ -77,6 +96,7 @@ export async function probeAndFreeBrowserClientPage(input: {
           page,
           guest,
           currentUrl,
+          history,
           pages: host.pages,
           freedPages: input.freedPages,
           failedPages: host.failedPages,
@@ -85,7 +105,11 @@ export async function probeAndFreeBrowserClientPage(input: {
         })
       }
     })
-    return outcome === 'destroyed' && committed
+    if (outcome === 'destroyed' && committed) {
+      noteBrowserPageGuestEvicted(browserPageId)
+      return true
+    }
+    return false
   } finally {
     if (input.probing.get(browserPageId) === probeEntry) {
       input.probing.delete(browserPageId)

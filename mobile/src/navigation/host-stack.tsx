@@ -12,6 +12,8 @@ export const HostStack = memo(function HostStack({ animation }: { animation: Hos
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: colors.bgBase },
+        // iOS 26 also goes back from a swipe mid-screen, which left chats by accident. The edge swipe stays.
+        fullScreenGestureEnabled: false,
         // Swap tablet detail panes instantly so slides cannot reveal the outgoing pane’s underlying screen; phones retain native slides.
         animation
       }}

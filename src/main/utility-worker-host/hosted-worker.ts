@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { deserialize } from 'node:v8'
 import type { Worker } from 'node:worker_threads'
-import { unrefTimer } from '../../shared/timers/unref-timer'
+import { parseStructuredJson } from '#shared/runtime/structured-json-codec'
+import { unrefTimer } from '#shared/timers/unref-timer'
 import type {
   UtilityWorkerFailure,
   UtilityWorkerPort,
@@ -25,6 +26,7 @@ function restoreFailure(failure: UtilityWorkerFailure): Error {
 export type HostedWorkerSupervisor = {
   startFailed(error: NodeJS.ErrnoException | undefined): void
   portLost(): void
+  terminating(): void
   outOfMemory(): void
   exited(worker: HostedWorker): void
   /** Main consumed a reply the host held against its relay budget. */
@@ -45,6 +47,7 @@ export class HostedWorker extends EventEmitter {
   /** Loaded (or answered): a death now may be real work dying, never a reason to move in-process. */
   heard = false
   terminating = false
+  readonly spawnedAt = Date.now()
   lastReplyType: string | null = null
   receivedBytes = 0
   unreleasedBytes = 0
@@ -101,6 +104,7 @@ export class HostedWorker extends EventEmitter {
     }
     if (this.exitCode === undefined) {
       this.send({ type: 'terminate' })
+      this.supervisor.terminating()
     }
     return this.exited.promise
   }
@@ -198,7 +202,7 @@ export class HostedWorker extends EventEmitter {
       this.jsonChunks = []
       size = Buffer.byteLength(joined, 'utf8')
       try {
-        message = JSON.parse(joined)
+        message = parseStructuredJson(joined)
       } catch (error) {
         this.ackNow(charged)
         if (!this.terminating) {

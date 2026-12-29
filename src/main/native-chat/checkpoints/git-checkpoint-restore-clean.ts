@@ -2,6 +2,7 @@ import { rm } from 'node:fs/promises'
 import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
 import { assertParentContainedInRoot } from './git-checkpoint-file-identity'
 import { discoverCleanTargetsPreservingLfs } from './git-checkpoint-clean-discovery'
+import type { FindOlderFiles } from './git-checkpoint-clean-older-files'
 import { isCaseVariantGitAttributesPath } from './git-checkpoint-lfs-filters'
 import {
   isEffectiveGitAttributesPath,
@@ -70,7 +71,7 @@ export async function preflightCleanAndSeedLiveLfs(input: {
   }
 }
 
-/** Discover exact non-LFS untracked paths and atomically move them into `backup` (never deleting unbacked saves). */
+/** Discover exact non-LFS untracked paths and atomically move them into `backup` (never deleting unbacked saves). Returns whether Git should look again. */
 export async function cleanByAtomicMove(input: {
   target: CheckpointGitTarget
   longPaths: readonly string[]
@@ -82,8 +83,10 @@ export async function cleanByAtomicMove(input: {
   getLiveAttrsGitArgs?: () => readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
   backup: RawWorkspaceBackup
+  assertFolderHolds?: () => Promise<void>
+  findOlderFiles?: FindOlderFiles
 }): Promise<boolean> {
-  const { targets, attrPaths } = await discoverCleanTargetsPreservingLfs({
+  const { targets, keptFolderTargets, attrPaths } = await discoverCleanTargetsPreservingLfs({
     ...input,
     liveAttrsEnv: input.getLiveAttrsEnv?.(),
     liveAttrsGitArgs: input.getLiveAttrsGitArgs?.(),
@@ -92,17 +95,24 @@ export async function cleanByAtomicMove(input: {
   if (attrPaths.length > 0) {
     await input.syncLiveAttributes?.(attrPaths)
   }
-  let movedAny = false
+  let lookAgain = false
   for (const candidate of targets) {
+    // Per file: the search took a while, and a sibling worktree can hold the same names.
+    await input.assertFolderHolds?.()
     const outcome = await input.backup.moveOutPath(input.target.cwd, candidate, input.wslDistro)
     if (outcome === 'invalid') {
       throw new Error(`Could not move untracked path during restore: ${candidate}`)
     }
-    if (outcome === 'moved') {
-      movedAny = true
+    // A program may still write to it, as in a renamed log folder, which must not fail the rewind.
+    if (outcome === 'changed' && !keptFolderTargets.has(candidate)) {
+      throw new Error(`Untracked file was modified after rewind started: ${candidate}`)
+    }
+    // Windows can call a file missing that Git still lists, as behind a Linux symlink.
+    if (outcome === 'moved' || outcome === 'missing') {
+      lookAgain = true
     }
   }
-  return movedAny
+  return lookAgain
 }
 
 /** Clean untracked non-LFS paths when restoring without a rollback backup. */
@@ -116,8 +126,9 @@ export async function cleanWithoutBackup(input: {
   getLiveAttrsEnv?: () => NodeJS.ProcessEnv | undefined
   getLiveAttrsGitArgs?: () => readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
+  findOlderFiles?: FindOlderFiles
 }): Promise<boolean> {
-  const { targets, skippedLfs, attrPaths } = await discoverCleanTargetsPreservingLfs({
+  const { targets, keptFiles, attrPaths } = await discoverCleanTargetsPreservingLfs({
     ...input,
     liveAttrsEnv: input.getLiveAttrsEnv?.(),
     liveAttrsGitArgs: input.getLiveAttrsGitArgs?.(),
@@ -129,7 +140,7 @@ export async function cleanWithoutBackup(input: {
   if (attrPaths.length > 0) {
     await input.syncLiveAttributes?.(attrPaths)
   }
-  if (!skippedLfs && input.lfsFilters.length === 0) {
+  if (!keptFiles && input.lfsFilters.length === 0) {
     const cleaned = await runCheckpointGit(
       input.target,
       [...input.longPaths, 'clean', '-fd', '--', '.'],
@@ -164,16 +175,18 @@ export async function runRestoreCleanPasses(input: {
   getLiveAttrsGitArgs?: () => readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
   backup: RawWorkspaceBackup | undefined
+  assertFolderHolds?: () => Promise<void>
   recreateWorkspace: () => Promise<unknown>
+  findOlderFiles?: FindOlderFiles
 }): Promise<void> {
   await input.recreateWorkspace()
   if (input.backup) {
-    let moved = await cleanByAtomicMove({ ...input, backup: input.backup })
-    for (let pass = 1; pass < 4 && moved; pass++) {
+    let lookAgain = await cleanByAtomicMove({ ...input, backup: input.backup })
+    for (let pass = 1; pass < 4 && lookAgain; pass++) {
       await input.recreateWorkspace()
-      moved = await cleanByAtomicMove({ ...input, backup: input.backup })
+      lookAgain = await cleanByAtomicMove({ ...input, backup: input.backup })
     }
-    if (moved) {
+    if (lookAgain) {
       await input.recreateWorkspace()
       const remaining = await discoverCleanTargetsPreservingLfs({
         ...input,

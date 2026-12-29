@@ -1,12 +1,15 @@
 import {
   isBrowserSiteColorScheme,
   type BrowserSiteDisplay
-} from '../../../../shared/browser/site-settings/browser-site-display'
-import { normalizeBrowserPageZoomLevel } from '../../../../shared/browser/site-settings/browser-page-zoom'
+} from '#shared/browser/site-settings/browser-site-display'
+import { normalizeBrowserPageZoomLevel } from '#shared/browser/site-settings/browser-page-zoom'
 import { createBrowserProfileSiteStore } from '../browser-profile-site-store'
 
-function parseSiteDisplay(value: unknown): BrowserSiteDisplay | null {
-  if (!value || typeof value !== 'object') {
+// Drop the legacy shared local-files key so old global display settings do not linger.
+const LEGACY_LOCAL_FILES_SITE_KEY = 'file://'
+
+function parseSiteDisplay(value: unknown, site: string): BrowserSiteDisplay | null {
+  if (site === LEGACY_LOCAL_FILES_SITE_KEY || !value || typeof value !== 'object') {
     return null
   }
   const display: BrowserSiteDisplay = {}
@@ -42,7 +45,7 @@ export function updateBrowserSiteDisplay(
   site: string,
   update: BrowserSiteDisplay
 ): void {
-  store.set(profileId, site, parseSiteDisplay({ ...store.get(profileId, site), ...update }))
+  store.update(profileId, site, (current) => parseSiteDisplay({ ...current, ...update }, site))
 }
 
 export function forgetBrowserSiteDisplay(profileId: string): void {

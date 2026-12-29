@@ -1,4 +1,4 @@
-import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostedPageInventory } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserExecutionHostGrantRegistry } from './browser-execution-host-grant-registry'
 import type { BrowserHostCommandLedger } from '../commands/browser-host-command-ledger'
 import type { BrowserHostFence, BrowserHostFenceReason } from './browser-host-lease-fence'
@@ -29,6 +29,13 @@ export type BrowserHostLeaseIdentity = Pick<
   BrowserHostLease,
   'authorityEpoch' | 'browserHostClientId' | 'browserHostGeneration' | 'pairedDeviceId'
 >
+
+/** Leases are scoped per authenticated pairing/grant so one desktop profile can hold several connections. */
+export function browserHostLeaseKey(
+  identity: Pick<BrowserHostLease, 'pairedDeviceId' | 'browserHostClientId'>
+): string {
+  return `${identity.pairedDeviceId}\u0000${identity.browserHostClientId}`
+}
 
 export type BrowserHostCommandResultIdentity = BrowserHostLeaseIdentity &
   Pick<BrowserHostLease, 'connectionId'>

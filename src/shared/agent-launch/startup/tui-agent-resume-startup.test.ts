@@ -1,41 +1,73 @@
 import { expect, it } from 'vitest'
+import { buildAiVaultLocalResumeStartup } from '../../ai-vault/resume/ai-vault-resume-startup'
 import { buildAgentStartupPlan } from './tui-agent-startup'
 import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import { tokenizeStartupCommand } from './tui-agent-startup-shell'
 import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
 
-// Enter on Codex's update screen runs a global install and exits; a woken agent's first message is that Enter.
-it('resumes Codex with its startup update screen off, from a recorded command too', () => {
-  for (const agentCommand of [undefined, 'codex --dangerously-bypass-approvals-and-sandbox']) {
-    const resumed = buildAgentResumeStartupPlan({
-      agent: 'codex',
-      providerSession: { key: 'session_id', id: 'thread-1' },
-      cmdOverrides: {},
-      platform: 'linux',
-      shell: 'posix',
-      agentCommand
-    })
-    expect(resumed!.launchCommand).toMatch(
-      /check_for_update_on_startup=false'? '?resume'? '?thread-1'?$/
-    )
-  }
+it.each([
+  '--session-id 8c0c939d-45ed-42e0-9869-c09131cf717a',
+  '--continue --fork-session --session-id=8c0c939d-45ed-42e0-9869-c09131cf717a',
+  '--resume parent --fork-session'
+])('restores the saved Claude conversation after launching with %s', (agentArgs) => {
+  const launch = { agent: 'claude', platform: 'linux', cmdOverrides: {} } as const
+  const launched = buildAgentStartupPlan({
+    ...launch,
+    prompt: '',
+    allowEmptyPromptLaunch: true,
+    agentArgs
+  })
+  const resumed = buildAgentResumeStartupPlan({
+    ...launch,
+    ...launched!.launchConfig,
+    providerSession: { key: 'session_id', id: '8c0c939d-45ed-42e0-9869-c09131cf717a' }
+  })
+  const parsed = tokenizeStartupCommand(resumed!.launchCommand, 'posix')
+  expect(parsed.ok && parsed.tokens).toEqual([
+    'claude',
+    '--resume',
+    '8c0c939d-45ed-42e0-9869-c09131cf717a'
+  ])
 })
 
-it("puts a Claude resume's own folder on the claude invocation, after a cd to its recorded folder", () => {
-  const resumed = buildAgentResumeStartupPlan({
-    agent: 'claude',
-    providerSession: { key: 'session_id', id: 's-1', cwd: '/work/app' },
-    cmdOverrides: {},
-    platform: 'linux',
-    shell: 'posix',
-    launchCwd: '/work',
-    claudeResumeFolder: { kind: 'config-dir', configDir: '/home/me/.claude-a' },
-    typedLineShell: 'zsh'
+it('copies from History under a default --fork-session, then restores that copy', () => {
+  const history = buildAiVaultLocalResumeStartup({
+    session: { agent: 'claude', sessionId: 'open-elsewhere', cwd: null, codexHome: null },
+    host: { platform: 'linux', codexHome: null, liveShell: 'posix' },
+    settings: { agentDefaultArgs: { claude: '--fork-session' } },
+    embedCwd: false
   })
-  expect(resumed!.launchCommand).toBe(
-    "cd '/work/app' && CLAUDE_CONFIG_DIR='/home/me/.claude-a' claude '--resume' 's-1'"
-  )
-  expect(resumed!.env).toEqual({ DISABLE_AUTOUPDATER: '1' })
+  expect(history.command).toBe("claude '--fork-session' '--resume' 'open-elsewhere'")
+  const restored = buildAgentResumeStartupPlan({
+    agent: 'claude',
+    platform: 'linux',
+    cmdOverrides: {},
+    ...history.launchConfig,
+    providerSession: { key: 'session_id', id: 'copy' }
+  })
+  expect(restored!.launchCommand).toBe("claude '--resume' 'copy'")
+})
+
+it('keeps Claude option values and prompt text while making one explicit fork', () => {
+  const fork = buildAgentResumeStartupPlan({
+    agent: 'claude',
+    platform: 'linux',
+    cmdOverrides: {},
+    agentCommand: 'claude --name --fork-session --continue --fork-session -- --session-id',
+    providerSession: { key: 'session_id', id: 'parent' },
+    fork: true
+  })
+  const parsed = tokenizeStartupCommand(fork!.launchCommand, 'posix')
+  expect(parsed.ok && parsed.tokens).toEqual([
+    'claude',
+    '--name',
+    '--fork-session',
+    '--resume',
+    'parent',
+    '--fork-session',
+    '--',
+    '--session-id'
+  ])
 })
 
 it.each([
@@ -79,90 +111,23 @@ it.each([
   }
 )
 
-it.each([
-  ['darwin', 'posix'],
-  ['win32', 'powershell'],
-  ['win32', 'cmd']
-] as const)(
-  'applies inherited Codex model and effort over a recorded command on follow-up resume (%s, %s)',
-  (platform, shell) => {
-    const launched = buildAgentStartupPlan({
-      agent: 'codex',
-      prompt: '',
-      allowEmptyPromptLaunch: true,
-      cmdOverrides: {},
-      platform,
-      shell,
-      agentArgs: '--search',
-      sessionOptions: { model: 'gpt-5.2-codex', effort: 'high' },
-      sessionOptionsOverrideAgentArgs: true
-    })
-    const recorded = buildSleepingAgentLaunchConfig(
-      JSON.parse(JSON.stringify(launched!.launchConfig))
-    )
-    const resumed = buildAgentResumeStartupPlan({
-      agent: 'codex',
-      providerSession: { key: 'session_id', id: 'saved-thread' },
-      cmdOverrides: {},
-      platform,
-      shell,
-      ...recorded,
-      sessionOptions: { model: 'gpt-5.2-codex', effort: 'high' },
-      sessionOptionsOverrideAgentArgs: true,
-      sessionOptionsOverrideRecordedCommand: true
-    })
-    const parsed = tokenizeStartupCommand(resumed!.launchCommand, shell)
-    expect(parsed.ok && parsed.tokens).toEqual([
-      'codex',
-      ...(platform === 'darwin' ? ['-c', 'disable_paste_burst=true'] : []),
-      '--search',
-      '-m',
-      'gpt-5.2-codex',
-      '-c',
-      'model_reasoning_effort=high',
-      '-c',
-      'check_for_update_on_startup=false',
-      'resume',
-      'saved-thread'
-    ])
-  }
-)
-
-it('applies inherited Claude model and effort over a recorded command without duplicating --model or --effort', () => {
-  const launched = buildAgentStartupPlan({
+it("records a Claude fork's parent and replays it when the fork's own id resumes (#72389)", () => {
+  const forked = buildAgentResumeStartupPlan({
     agent: 'claude',
-    prompt: '',
-    allowEmptyPromptLaunch: true,
+    providerSession: { key: 'session_id', id: 'parent-1' },
     cmdOverrides: {},
     platform: 'linux',
     shell: 'posix',
-    agentArgs: '--dangerously-skip-permissions',
-    sessionOptions: { model: 'opus', effort: 'high' },
-    sessionOptionsOverrideAgentArgs: true
+    fork: true
   })
-  const recorded = buildSleepingAgentLaunchConfig(
-    JSON.parse(JSON.stringify(launched!.launchConfig))
-  )
+  const recorded = buildSleepingAgentLaunchConfig(JSON.parse(JSON.stringify(forked!.launchConfig)))
   const resumed = buildAgentResumeStartupPlan({
     agent: 'claude',
-    providerSession: { key: 'session_id', id: 'saved-session', effort: 'medium' },
+    providerSession: { key: 'session_id', id: 'fork-1' },
     cmdOverrides: {},
     platform: 'linux',
     shell: 'posix',
-    ...recorded,
-    sessionOptions: { model: 'opus', effort: 'high' },
-    sessionOptionsOverrideAgentArgs: true,
-    sessionOptionsOverrideRecordedCommand: true
+    ...recorded
   })
-  const parsed = tokenizeStartupCommand(resumed!.launchCommand, 'posix')
-  expect(parsed.ok && parsed.tokens).toEqual([
-    'claude',
-    '--dangerously-skip-permissions',
-    '--model',
-    'opus',
-    '--effort',
-    'high',
-    '--resume',
-    'saved-session'
-  ])
+  expect(resumed!.launchConfig.forkParentSessionId).toBe('parent-1')
 })

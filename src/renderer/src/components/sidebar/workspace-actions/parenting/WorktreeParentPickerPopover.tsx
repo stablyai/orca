@@ -12,7 +12,7 @@ import { toast } from 'sonner'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   useAllWorktrees,
   useWorktreeMap
@@ -127,8 +127,8 @@ export function WorktreeParentPickerPopover({
   const worktrees = useAllWorktrees()
   const worktreeMap = useWorktreeMap()
   const repoMap = useRepoMap()
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const lineageById = useAppStore((s) => s.worktreeLineageById)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const lineageById = useAppStoreKey('worktreeLineageById')
   const assignWorktreeParent = appStoreActions.assignWorktreeParent
   const assignCrossStoreWorktreeParent = appStoreActions.assignCrossStoreWorktreeParent
   const parentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
@@ -245,12 +245,17 @@ export function WorktreeParentPickerPopover({
   )
   const activeIndex = clampWorktreeParentPickerIndex(highlightedIndex, filtered.length)
 
+  const getItemKey = useCallback(
+    (index: number) => (filtered[index] ? getWorktreeHostIdentity(filtered[index]) : index),
+    [filtered]
+  )
+
   const virtualizer = useVirtualizer({
     count: filtered.length,
     getScrollElement: () => listRef.current,
     estimateSize: () => PICKER_ROW_HEIGHT,
     overscan: PICKER_ROW_OVERSCAN,
-    getItemKey: (index) => (filtered[index] ? getWorktreeHostIdentity(filtered[index]) : index),
+    getItemKey,
     // Seed viewport height because the popover measures next frame and would otherwise paint blank.
     initialRect: { width: 0, height: PICKER_LIST_MAX_HEIGHT }
   })

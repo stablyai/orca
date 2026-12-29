@@ -1,5 +1,5 @@
 import { Settings } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -16,7 +16,7 @@ import { canOpenAgentDashboardPopout } from './agent-dashboard-open-mode'
 import { appStoreActions } from '@/store/actions'
 
 type AgentDashboardSettingsMenuProps = {
-  /** Hand off to the pop-out after switching modes; omitted by the pop-out itself, which hides the mode picker. */
+  /** Hand off to the pop-out after switching modes; omitted by the pop-out itself. */
   onSwitchToPopout?: () => void
   /** Let the host reserve the next outside click for menu dismissal, matching the workspace board. */
   onOpenChange?: (open: boolean) => void
@@ -28,8 +28,14 @@ export function AgentDashboardSettingsMenu({
   onOpenChange
 }: AgentDashboardSettingsMenuProps): React.JSX.Element {
   const t = useTranslate()
-  const mode = useAppStore((s) => s.settings?.experimentalAgentDashboardMode ?? 'in-window')
-  const showIdle = useAppStore((s) => s.settings?.experimentalAgentDashboardShowIdle === true)
+  const mode = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalAgentDashboardMode ?? 'in-window'
+  )
+  const showIdle = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalAgentDashboardShowIdle === true
+  )
   const updateSettings = appStoreActions.updateSettings
 
   const handleModeChange = (next: AgentDashboardMode): void => {
@@ -62,7 +68,7 @@ export function AgentDashboardSettingsMenu({
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" sideOffset={8} collisionPadding={8} className="w-72 p-2">
-        {onSwitchToPopout && canOpenAgentDashboardPopout() ? (
+        {canOpenAgentDashboardPopout() ? (
           <>
             <div className="flex items-start justify-between gap-3 rounded-md px-1.5 py-1.5">
               <span className="min-w-0 space-y-0.5">

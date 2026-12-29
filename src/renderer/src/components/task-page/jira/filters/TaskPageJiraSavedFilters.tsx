@@ -51,7 +51,8 @@ export function TaskPageJiraSavedFilters({
           'auto.components.TaskPageJiraSavedFilters.466c1b12ce',
           'Give this JQL query a name for quick access.'
         ),
-        queryLabel: t('auto.components.TaskPageJiraSavedFilters.42ce360813', 'JQL')
+        queryLabel: t('auto.components.TaskPageJiraSavedFilters.42ce360813', 'JQL'),
+        queryTooLong: t('jira.filters.tooLong', 'Shorten the JQL query.')
       }}
       onApply={async ({ id }) => {
         const filter = filters.find((item) => item.id === id)

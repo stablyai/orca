@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import { serializeSshTargetConnectionSettings } from '#shared/remote-runtime/ssh/ssh-target-connection-settings'
 import { useAppStore } from '@/store/index'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useTranslate } from '@/i18n/use-translate'
 import { isConnectingSshStatus } from '../../../../ssh/ssh-connection-recoverability'
 import { formatSshUserFacingError } from './ssh-user-facing-error'
@@ -12,10 +14,15 @@ type TestOutcome = { ok: true } | { ok: false; message: string }
 
 // Cap concurrent SSH sessions so Select All cannot dial the entire config at once.
 const BULK_TEST_CONCURRENCY = 4
+const TEST_SUCCESS_MS = 3500
 
-export function useSshTargetTests(): {
+export function useSshTargetTests(targets: readonly SshTarget[]): {
   testingIds: ReadonlySet<string>
-  testOne: (targetId: string) => Promise<void>
+  /** Hosts whose current connection settings just passed; kept here because filtering or scrolling unmounts a row. */
+  passedIds: ReadonlySet<string>
+  /** Must stay mounted while rows come and go, so a pass is always announced. */
+  passedStatusRegion: React.JSX.Element
+  testOne: (target: SshTarget) => Promise<void>
   testMany: (targets: readonly SshTarget[]) => Promise<void>
   bulkTesting: boolean
 } {
@@ -24,6 +31,54 @@ export function useSshTargetTests(): {
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [testingIds, setTestingIds] = useState<ReadonlySet<string>>(new Set())
   const [bulkTesting, setBulkTesting] = useState(false)
+  // Keyed by host id; the value is what was tested, so an edited host never shows an old pass.
+  const [passedSettings, setPassedSettings] = useState<ReadonlyMap<string, string>>(new Map())
+  const passedIds = useMemo(
+    () =>
+      new Set(
+        targets
+          .filter(
+            (target) =>
+              passedSettings.has(target.id) &&
+              passedSettings.get(target.id) === serializeSshTargetConnectionSettings(target)
+          )
+          .map((target) => target.id)
+      ),
+    [targets, passedSettings]
+  )
+  const targetsRef = useRef(targets)
+  useEffect(() => {
+    targetsRef.current = targets
+  }, [targets])
+  const passedTimersRef = useRef(new Map<string, number>())
+  const {
+    announce,
+    clear: clearAnnouncement,
+    statusRegion: passedStatusRegion
+  } = useStatusAnnouncement(TEST_SUCCESS_MS)
+
+  useEffect(() => {
+    const timers = passedTimersRef.current
+    return () => timers.forEach((timer) => window.clearTimeout(timer))
+  }, [])
+
+  const clearPassed = (targetId: string): void => {
+    window.clearTimeout(passedTimersRef.current.get(targetId))
+    passedTimersRef.current.delete(targetId)
+    setPassedSettings((prev) =>
+      prev.has(targetId) ? new Map([...prev].filter(([id]) => id !== targetId)) : prev
+    )
+  }
+
+  const showPassed = (targetId: string, testedSettings: string): void => {
+    clearPassed(targetId)
+    setPassedSettings((prev) => new Map(prev).set(targetId, testedSettings))
+    passedTimersRef.current.set(
+      targetId,
+      window.setTimeout(() => clearPassed(targetId), TEST_SUCCESS_MS)
+    )
+    announce(t('auto.components.settings.SshPane.81d08bcddf', 'Connection successful'))
+  }
 
   const setTesting = (ids: readonly string[], testing: boolean): void => {
     if (!mountedRef.current) {
@@ -44,6 +99,7 @@ export function useSshTargetTests(): {
 
   const runTest = async (targetId: string): Promise<TestOutcome> => {
     setTesting([targetId], true)
+    clearPassed(targetId)
     try {
       const result = await window.api.ssh.testConnection({ targetId })
       recordFeatureInteraction('ssh')
@@ -68,13 +124,18 @@ export function useSshTargetTests(): {
     }
   }
 
-  const testOne = async (targetId: string): Promise<void> => {
-    const outcome = await runTest(targetId)
+  const testOne = async (target: SshTarget): Promise<void> => {
+    clearAnnouncement()
+    const testedSettings = serializeSshTargetConnectionSettings(target)
+    const outcome = await runTest(target.id)
     if (!mountedRef.current) {
       return
     }
     if (outcome.ok) {
-      toast.success(t('auto.components.settings.SshPane.81d08bcddf', 'Connection successful'))
+      const current = targetsRef.current.find((candidate) => candidate.id === target.id)
+      if (current && serializeSshTargetConnectionSettings(current) === testedSettings) {
+        showPassed(target.id, testedSettings)
+      }
     } else {
       toast.error(outcome.message)
     }
@@ -146,5 +207,5 @@ export function useSshTargetTests(): {
     }
   }
 
-  return { testingIds, testOne, testMany, bulkTesting }
+  return { testingIds, passedIds, passedStatusRegion, testOne, testMany, bulkTesting }
 }

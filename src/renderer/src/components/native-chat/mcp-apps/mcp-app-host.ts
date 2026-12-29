@@ -12,6 +12,7 @@ import {
   type McpAppHostExtras
 } from './mcp-app-host-extras'
 import { jsonFitsBudget } from './mcp-app-json-budget'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Measured in JSON characters: counting UTF-8 bytes would encode every message once more.
 const MAX_MESSAGE_CHARS = 256 * 1024
@@ -43,7 +44,7 @@ export type McpAppHostOptions = {
   csp: McpAppCsp | undefined
   post: (message: unknown) => void
   hostContext: () => McpAppHostContext
-  callTool: (name: string, args: Params) => Promise<McpAppToolResult>
+  callTool: (name: string, args: Params, signal?: AbortSignal) => Promise<McpAppToolResult>
   readResource: (uri: string) => Promise<unknown>
   openLink: (url: string) => Promise<void>
   onSizeChanged: (height: number) => void
@@ -61,9 +62,6 @@ export type McpAppHost = {
   dispose: () => void
 }
 
-const isRecord = (value: unknown): value is Params =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 const isId = (value: unknown): value is JsonRpcId =>
   typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))
 
@@ -76,7 +74,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   let disposed = false
   let toolCall: { input: unknown; result: McpAppToolResult | null } | null = null
   let toolCallSent = false
-  let pending = 0
+  const pending = new Set<{ id: JsonRpcId; controller: AbortController }>()
   let sentContext: McpAppHostContext | null = null
   let nextHostRequest = 0
   let appDisplayModes: string[] | undefined
@@ -99,35 +97,36 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
     }
     toolCallSent = true
     notify('ui/notifications/tool-input', {
-      arguments: isRecord(toolCall.input) ? toolCall.input : {}
+      arguments: isPlainRecord(toolCall.input) ? toolCall.input : {}
     })
     if (toolCall.result) {
       notify('ui/notifications/tool-result', toolCall.result)
     }
   }
 
-  const answer = (id: JsonRpcId, run: () => Promise<unknown>): void => {
-    if (pending >= MAX_PENDING_REQUESTS) {
+  const answer = (id: JsonRpcId, run: (signal: AbortSignal) => Promise<unknown>): void => {
+    if (pending.size >= MAX_PENDING_REQUESTS) {
       fail(id, -32000, 'Too many requests in flight.')
       return
     }
-    pending += 1
-    void run().then(
-      (result) => {
-        pending -= 1
-        respond(id, result)
-      },
-      (error: unknown) => {
-        pending -= 1
-        fail(id, -32000, errorMessage(error))
+    const request = { id, controller: new AbortController() }
+    pending.add(request)
+    const settle = (send: () => void): void => {
+      pending.delete(request)
+      if (!request.controller.signal.aborted) {
+        send()
       }
+    }
+    void run(request.controller.signal).then(
+      (result) => settle(() => respond(id, result)),
+      (error: unknown) => settle(() => fail(id, -32000, errorMessage(error)))
     )
   }
 
   const handleRequest = (id: JsonRpcId, method: string, params: Params): void => {
     switch (method) {
       case 'ui/initialize': {
-        const declared = isRecord(params.appCapabilities)
+        const declared = isPlainRecord(params.appCapabilities)
           ? params.appCapabilities.availableDisplayModes
           : undefined
         appDisplayModes = Array.isArray(declared)
@@ -155,11 +154,11 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
       case 'tools/call': {
         const name = params.name
         const args = params.arguments ?? {}
-        if (typeof name !== 'string' || name.trim() === '' || !isRecord(args)) {
+        if (typeof name !== 'string' || name.trim() === '' || !isPlainRecord(args)) {
           fail(id, -32602, 'tools/call needs a tool name and object arguments.')
           return
         }
-        answer(id, () => options.callTool(name, args))
+        answer(id, (signal) => options.callTool(name, args, signal))
         return
       }
       case 'resources/read': {
@@ -196,7 +195,14 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   }
 
   const handleNotification = (method: string, params: Params): void => {
-    if (method === 'ui/notifications/initialized' && !initialized) {
+    if (method === 'notifications/cancelled' && isId(params.requestId)) {
+      // The app dropped its response handler; keep the in-flight slot occupied until work settles.
+      pending.forEach((request) => {
+        if (request.id === params.requestId) {
+          request.controller.abort()
+        }
+      })
+    } else if (method === 'ui/notifications/initialized' && !initialized) {
       initialized = true
       sendToolCall()
       host.updateHostContext()
@@ -207,9 +213,14 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
     }
   }
 
+  const abortPending = (): void => {
+    pending.forEach((request) => request.controller.abort())
+    pending.clear()
+  }
+
   const host: McpAppHost = {
     receive: (data) => {
-      if (disposed || !isRecord(data) || data.jsonrpc !== '2.0') {
+      if (disposed || !isPlainRecord(data) || data.jsonrpc !== '2.0') {
         return
       }
       const requestId = isId(data.id) && typeof data.method === 'string' ? data.id : undefined
@@ -240,7 +251,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
       }
       // postMessage keeps `undefined`, which the RPC's JSON codec refuses; act on the JSON form.
       const parsed: unknown = JSON.parse(json)
-      const params = isRecord(parsed) && isRecord(parsed.params) ? parsed.params : {}
+      const params = isPlainRecord(parsed) && isPlainRecord(parsed.params) ? parsed.params : {}
       if (requestId !== undefined) {
         handleRequest(requestId, data.method, params)
       } else {
@@ -286,6 +297,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
         const finish = (): void => {
           clearTimeout(timer)
           disposed = true
+          abortPending()
           resolve()
         }
         // An app that never initialized has nothing to save and may not be listening.
@@ -303,9 +315,8 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
       }),
     dispose: () => {
       disposed = true
-      for (const finish of hostRequests.values()) {
-        finish()
-      }
+      abortPending()
+      hostRequests.forEach((finish) => finish())
       hostRequests.clear()
     }
   }

@@ -1,6 +1,8 @@
 // An agent's sharing, in two groups. Teammates use this agent: the same people list as the Share
 // dialog. Share a copy lets anyone make their own copy: Create copy link, or its live link with the
 // copy icon and ⋯ (Update link in place, Change what's included… in the copy dialog, Stop sharing…).
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { useState } from 'react'
 import {
   ExternalLink,
@@ -28,7 +30,7 @@ import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { Bot } from '../../../../../shared/bot-types'
-import { useOrcaCloudSignedOut } from '../orca-cloud-signed-out'
+import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { BotShareOfflineRow } from '../sharing/BotShareDialog'
 import { BotSharePreview } from '../sharing/BotShareFlow'
 import { updateBotShareInPlace } from '../sharing/bot-share-update-in-place'
@@ -38,8 +40,8 @@ import { useBotShareLink, type BotShareLink, type LinkRead } from '../sharing/us
 import { TeamShareAddField } from '../team-share/BotTeamShareAddField'
 import { TeamSharePeopleList, TeamShareRowsInset } from '../team-share/BotTeamShareRows'
 import { useBotTeamShareList } from '../team-share/use-bot-team-share-list'
-import { useBotHostLabel } from '../use-bot-host-label'
-import type { BotSettingsPage } from './bot-settings-place'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
+import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
 import { botSharingState, botSharingValue } from './bot-sharing-state'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotCopyLinkOnlySharingView } from './BotCopyLinkOnlySharingView'
@@ -54,7 +56,7 @@ export function BotSharingGroup({
   open: (page: BotSettingsPage) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { read } = useBotShareLink(bot, undefined, useOrcaCloudSignedOut())
+  const { read } = useBotShareLink(bot, undefined, useOrcaCloudSignedOut(bot.hostId))
   // Sharing off: the row tells only of the link, whatever share list is stored.
   const shares = useTeamSharingOffered() ? bot.shares : undefined
   const state = botSharingState(shares, read.kind === 'read' ? read.link : undefined)
@@ -75,14 +77,20 @@ export function BotSharingGroup({
 }
 
 export function BotSharingPage({ bot }: { bot: Bot }): React.JSX.Element {
-  const linkState = useBotShareLink(bot, undefined, useOrcaCloudSignedOut())
+  const linkState = useBotShareLink(bot, undefined, useOrcaCloudSignedOut(bot.hostId))
   const [open, setOpen] = useState<'dialog' | 'stop' | null>(null)
   // The link was just updated in place, so its caption says just now.
+  const mounted = useMountedRef()
+  const { announce, clear, statusRegion } = useStatusAnnouncement(
+    4000,
+    'block text-xs text-status-success'
+  )
   const [updatedHere, setUpdatedHere] = useState(false)
   const [updating, setUpdating] = useState(false)
   const t = useTranslate()
   const link = linkState.read.kind === 'read' ? linkState.read.link : null
   const update = async (current: BotShareLink): Promise<void> => {
+    clear()
     setUpdating(true)
     const result = await updateBotShareInPlace(bot, current)
     setUpdating(false)
@@ -91,9 +99,15 @@ export function BotSharingPage({ bot }: { bot: Bot }): React.JSX.Element {
         linkState.setLink(result.link)
         setUpdatedHere(true)
         return
-      case 'upToDate':
-        toast.message(t('bots.sharingPage.alreadyUpToDate', 'The link is already up to date'))
+      case 'upToDate': {
+        const message = t('bots.sharingPage.alreadyUpToDate', 'The link is already up to date')
+        if (mounted.current) {
+          announce(message)
+        } else {
+          toast.message(message)
+        }
         return
+      }
       case 'secret':
         // The dialog shows the secret and where it is.
         setOpen('dialog')
@@ -115,6 +129,7 @@ export function BotSharingPage({ bot }: { bot: Bot }): React.JSX.Element {
             read={linkState.read}
             reread={linkState.reread}
             otherLinks={linkState.otherLinks}
+            updateStatus={statusRegion}
             updatedHere={updatedHere}
             updating={updating}
             onCreate={() => setOpen('dialog')}
@@ -136,7 +151,10 @@ export function BotSharingPage({ bot }: { bot: Bot }): React.JSX.Element {
           bot={bot}
           linkState={linkState}
           onClose={() => setOpen(null)}
-          onChanged={() => setUpdatedHere(false)}
+          onChanged={() => {
+            clear()
+            setUpdatedHere(false)
+          }}
         />
       ) : null}
       {open === 'stop' && link ? (
@@ -145,6 +163,7 @@ export function BotSharingPage({ bot }: { bot: Bot }): React.JSX.Element {
           shareId={link.shareId}
           bot={bot}
           onStopped={() => {
+            clear()
             setOpen(null)
             setUpdatedHere(false)
             linkState.setLink(null)
@@ -157,7 +176,7 @@ export function BotSharingPage({ bot }: { bot: Bot }): React.JSX.Element {
 }
 
 const INSET_LIST_HAIRLINES =
-  "[&>li+li]:relative [&>li+li]:before:pointer-events-none [&>li+li]:before:absolute [&>li+li]:before:top-0 [&>li+li]:before:right-0 [&>li+li]:before:left-14 [&>li+li]:before:border-t [&>li+li]:before:border-border [&>li+li]:before:content-['']"
+  "[&>li:not(:first-child)]:relative [&>li:not(:first-child)]:before:pointer-events-none [&>li:not(:first-child)]:before:absolute [&>li:not(:first-child)]:before:top-0 [&>li:not(:first-child)]:before:right-0 [&>li:not(:first-child)]:before:left-14 [&>li:not(:first-child)]:before:border-t [&>li:not(:first-child)]:before:border-border [&>li:not(:first-child)]:before:content-['']"
 
 function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
@@ -201,6 +220,7 @@ function BotShareLinkView({
   reread,
   otherLinks,
   updatedHere,
+  updateStatus,
   updating,
   onCreate,
   onUpdate,
@@ -210,6 +230,7 @@ function BotShareLinkView({
   read: LinkRead
   reread: () => void
   otherLinks: boolean
+  updateStatus: React.ReactNode
   updatedHere: boolean
   updating: boolean
   onCreate: () => void
@@ -267,7 +288,15 @@ function BotShareLinkView({
     .join(' · ')
   const moreLabel = t('bots.sharingPage.linkActions', 'Link actions')
   return (
-    <SettingsInsetGroup title={title} foot={caption}>
+    <SettingsInsetGroup
+      title={title}
+      foot={
+        <>
+          {caption}
+          {updateStatus}
+        </>
+      }
+    >
       <div
         data-inset-row=""
         data-row-icon=""
@@ -277,13 +306,7 @@ function BotShareLinkView({
         <span className="min-w-0 flex-1 truncate font-mono text-xs">
           {link.url.replace(/^https:\/\//, '')}
         </span>
-        <ShareLinkCopyButton
-          onCopy={() =>
-            void window.api.ui
-              .writeClipboardText(link.url)
-              .then(() => toast.success(t('bots.share.linkCopied', 'Link copied')))
-          }
-        />
+        <ShareLinkCopyButton url={link.url} />
         <DropdownMenu>
           <Tooltip>
             <TooltipTrigger asChild>

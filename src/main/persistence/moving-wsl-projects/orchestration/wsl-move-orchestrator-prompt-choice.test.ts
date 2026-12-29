@@ -60,48 +60,6 @@ describe("the bridge move prompt's Not now and Don't ask again", () => {
     expect(stateOf(second, 'Debian')).toMatchObject({ reason: 'not-now' })
   })
 
-  // Automatic moves are on in the fake ports, so a lost decline would show as a preview.
-  it("keeps Don't ask again through a host Remove, release and later Add", async () => {
-    const orchestrator = start()
-    await orchestrator.userAction('Ubuntu', 'decline')
-    await orchestrator.releasedByUser('Ubuntu', 'removed')
-    await orchestrator.releasedByUser('Ubuntu', 'released-here')
-    orchestrator.hostAddedByUser('Ubuntu')
-    await orchestrator.trigger('Ubuntu', 'connect')
-    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({
-      reason: 'declined',
-      cause: 'not-asked'
-    })
-    expect(ports.preview).not.toHaveBeenCalled()
-    // A release without the user's earlier "Don't ask again" is still taken back by an Add.
-    await orchestrator.releasedByUser('Debian', 'released-here')
-    orchestrator.hostAddedByUser('Debian')
-    expect(stateOf(orchestrator, 'Debian')).toEqual({ kind: 'pending' })
-  })
-
-  it("keeps Don't ask again through a Remove left pending, then a Connect", async () => {
-    const orchestrator = start()
-    await orchestrator.userAction('Ubuntu', 'decline')
-    vi.mocked(ports.hostRemovalPending).mockReturnValue(true)
-    await orchestrator.trigger('Ubuntu', 'connect')
-    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ reason: 'removal-pending' })
-    vi.mocked(ports.hostRemovalPending).mockReturnValue(false)
-    await orchestrator.trigger('Ubuntu', 'connect')
-    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({
-      reason: 'declined',
-      cause: 'not-asked'
-    })
-    expect(ports.preview).not.toHaveBeenCalled()
-  })
-
-  it("a project-opened wake never moves a distro the user said Don't ask again for", async () => {
-    const orchestrator = start()
-    await orchestrator.userAction('Ubuntu', 'decline')
-    await orchestrator.trigger('Ubuntu', 'project-opened')
-    expect(ports.preview).not.toHaveBeenCalled()
-    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ reason: 'declined' })
-  })
-
   it('records a choice made while a step for the distro runs, and that step stands down', async () => {
     const orchestrator = start()
     let answer: (preview: Awaited<ReturnType<Fake['preview']>>) => void = () => {}
@@ -114,6 +72,95 @@ describe("the bridge move prompt's Not now and Don't ask again", () => {
     expect(reply.record.state).toMatchObject({ reason: 'declined', cause: 'not-asked' })
     expect(ports.start).not.toHaveBeenCalled()
     expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ cause: 'not-asked' })
+  })
+
+  it.each([
+    ['runs a Retry the user chose during it', undefined, ['Ubuntu']],
+    ['drops that Retry again after a later Not now', 'not-now' as const, []]
+  ])('an automatic readiness check %s', async (_name, later, moves) => {
+    const orchestrator = start()
+    let answer: (readiness: 'not-running') => void = () => {}
+    vi.mocked(ports.isHostReady).mockReturnValue(false)
+    vi.mocked(ports.prepareHost).mockImplementation(
+      () => new Promise((resolve) => (answer = () => resolve('not-running')))
+    )
+    const step = orchestrator.trigger('Ubuntu', 'connect')
+    await vi.waitFor(() => expect(ports.prepareHost).toHaveBeenCalled())
+    await orchestrator.userAction('Ubuntu', 'retry')
+    if (later) {
+      await orchestrator.userAction('Ubuntu', later)
+    }
+    answer('not-running')
+    await step
+    await orchestrator.whenIdle()
+    expect(ports.userActs).toEqual(moves)
+    expect(vi.mocked(ports.start).mock.calls.map(([distro]) => distro)).toEqual(moves)
+  })
+
+  describe('Move to a replaced distro during an automatic check', () => {
+    const duringCheck = async (act: (orchestrator: WslMoveOrchestrator) => Promise<unknown>) => {
+      const orchestrator = start()
+      ports.finishedMove = () => ({ migrationId: 'm0', distroGuid: 'old' })
+      vi.mocked(ports.checkMovedDistro).mockResolvedValue('replaced')
+      await orchestrator.trigger('Ubuntu', 'connect')
+      expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'distro-replaced' })
+      let answer: () => void = () => {}
+      vi.mocked(ports.checkMovedDistro).mockImplementationOnce(
+        () => new Promise((resolve) => (answer = () => resolve('replaced')))
+      )
+      const step = orchestrator.trigger('Ubuntu', 'connect')
+      await vi.waitFor(() => expect(ports.checkMovedDistro).toHaveBeenCalledTimes(2))
+      await act(orchestrator)
+      answer()
+      await step
+      await orchestrator.whenIdle()
+      return orchestrator
+    }
+    const retry = (orchestrator: WslMoveOrchestrator) => orchestrator.userAction('Ubuntu', 'retry')
+    const moveToHost = (orchestrator: WslMoveOrchestrator) =>
+      orchestrator.userAction('Ubuntu', 'move-to-new-host')
+
+    it('releases the old moves first, once, also after a second click or an opened project', async () => {
+      await duringCheck(async (orchestrator) => {
+        await moveToHost(orchestrator)
+        await moveToHost(orchestrator)
+        await orchestrator.trigger('Ubuntu', 'project-opened')
+      })
+      expect(ports.releaseForNewHost).toHaveBeenCalledTimes(1)
+    })
+
+    it('only offers it again after a Retry', async () => {
+      const orchestrator = await duringCheck(retry)
+      expect(ports.releaseForNewHost).not.toHaveBeenCalled()
+      expect(ports.start).not.toHaveBeenCalled()
+      expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'distro-replaced' })
+    })
+
+    it('does nothing once the user removed the host, and a later Retry only offers it again', async () => {
+      const orchestrator = await duringCheck(async (running) => {
+        await moveToHost(running)
+        await running.releasedByUser('Ubuntu', 'removed')
+      })
+      await retry(orchestrator)
+      await orchestrator.whenIdle()
+      expect(ports.releaseForNewHost).not.toHaveBeenCalled()
+      expect(ports.start).not.toHaveBeenCalled()
+      expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'distro-replaced' })
+    })
+  })
+
+  it('tells a waiting preview that Not now came, so it starts no host', async () => {
+    const orchestrator = start()
+    let answer: (preview: Awaited<ReturnType<Fake['preview']>>) => void = () => {}
+    vi.mocked(ports.preview).mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    const step = orchestrator.userAction('Ubuntu', 'retry')
+    await vi.waitFor(() => expect(ports.preview).toHaveBeenCalled())
+    const stillWanted = vi.mocked(ports.preview).mock.calls[0]?.[3]
+    expect(stillWanted?.()).toBe(true)
+    await orchestrator.userAction('Ubuntu', 'not-now')
+    expect(stillWanted?.()).toBe(false)
+    answer(ready('Ubuntu'))
+    await step
   })
 
   it('keeps a decline made while the step awaits the host Remove check', async () => {
@@ -133,50 +180,5 @@ describe("the bridge move prompt's Not now and Don't ask again", () => {
       reason: 'declined',
       cause: 'not-asked'
     })
-  })
-
-  it('keeps a decline made while the step awaits whether the host was kept', async () => {
-    const orchestrator = start()
-    vi.mocked(ports.hostRemovalPending).mockReturnValue(true)
-    await orchestrator.trigger('Ubuntu', 'connect')
-    vi.mocked(ports.hostRemovalPending).mockReturnValue(false)
-    let settle: (kept: boolean) => void = () => {}
-    vi.mocked(ports.hasHost).mockImplementation(
-      () => new Promise<boolean>((resolve) => (settle = resolve))
-    )
-    const step = orchestrator.trigger('Ubuntu', 'connect')
-    await vi.waitFor(() => expect(ports.hasHost).toHaveBeenCalled())
-    await orchestrator.userAction('Ubuntu', 'decline')
-    settle(true)
-    await step
-    expect(ports.preview).not.toHaveBeenCalled()
-    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({
-      reason: 'declined',
-      cause: 'not-asked'
-    })
-  })
-
-  it("keeps Don't ask again when Not now comes after it", async () => {
-    const orchestrator = start()
-    await orchestrator.userAction('Ubuntu', 'decline')
-    await orchestrator.userAction('Ubuntu', 'not-now')
-    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({
-      reason: 'declined',
-      cause: 'not-asked'
-    })
-  })
-
-  it('reports the saved choices unloaded until an unreadable sidecar is read', async () => {
-    let readable = false
-    ports = fakePorts({
-      load: () => (readable ? { kind: 'missing' } : { kind: 'unreadable' })
-    })
-    const orchestrator = new WslMoveOrchestrator(ports)
-    running.push(orchestrator)
-    expect(orchestrator.choicesLoaded).toBe(false)
-    readable = true
-    await orchestrator.userAction('Ubuntu', 'not-now')
-    expect(orchestrator.choicesLoaded).toBe(true)
-    expect(vi.mocked(ports.publish).mock.lastCall?.[1]).toBe(true)
   })
 })

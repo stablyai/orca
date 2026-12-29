@@ -2,7 +2,11 @@ import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-con
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import { dirname } from '@/lib/path'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
+import {
+  isWindowsAbsolutePathLike,
+  normalizeRelativePath,
+  relativePathInsideRoot
+} from '../../../../../../shared/file-access/cross-platform-path'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { MarkdownPreviewSourceOpenFile } from '../render-tree/markdown-preview-types'
 
@@ -65,11 +69,8 @@ export function findMarkdownPreviewOpenedEditFileId(
 }
 
 function normalizeMarkdownPreviewAbsolutePath(absolutePath: string): string {
-  return absolutePath.replaceAll('\\', '/')
-}
-
-function normalizeMarkdownPreviewRelativePath(relativePath: string): string {
-  return relativePath.replaceAll('\\', '/').replace(/^\/+/, '')
+  // Why: a backslash is a file-name character on POSIX, so only Windows-spelled paths split on it.
+  return isWindowsAbsolutePathLike(absolutePath) ? absolutePath.replaceAll('\\', '/') : absolutePath
 }
 
 function isMarkdownPreviewAbsolutePathLike(path: string): boolean {
@@ -93,7 +94,7 @@ export function deriveMarkdownPreviewSourceRoot(
   const normalizedFilePath = normalizeMarkdownPreviewAbsolutePath(filePath)
   const normalizedRelativePath =
     relativePath && !isMarkdownPreviewAbsolutePathLike(relativePath)
-      ? normalizeMarkdownPreviewRelativePath(relativePath)
+      ? normalizeRelativePath(relativePath, filePath)
       : ''
 
   if (normalizedRelativePath) {

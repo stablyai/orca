@@ -90,11 +90,7 @@ export async function refresh(environmentId: string): Promise<SavedFilterSetting
     return null
   }
   const before = ++filterRevision
-  const result = await callRuntimeResult<{ settings: SavedFilterSettings }>(
-    'settings.get',
-    undefined,
-    15_000
-  )
+  const result = await callRuntimeResult('settings.get', undefined, 15_000)
   if (
     before !== revision() ||
     pairingKey(environment) !== pairingKey(requireActiveEnvironmentOrNull())
@@ -128,7 +124,7 @@ export function startWrite(
   return (reply) => settleReply(reply, environment, sent, revisionAtWrite)
 }
 
-/** Takes the list out of an update reply, so browser storage keeps only the browser's own list. */
+/** Shows the list from an update reply, unless a newer one arrived. */
 async function settleReply(
   reply: SavedFilterSettings,
   environment: StoredWebRuntimeEnvironment,
@@ -136,7 +132,6 @@ async function settleReply(
   revisionAtWrite: number
 ): Promise<void> {
   const filters = reply.githubSavedFilters
-  delete reply.githubSavedFilters
   // Why the pairing check: a reply from a host that is no longer active must not cancel the active host's read.
   if (
     !sent.githubSavedFilters ||

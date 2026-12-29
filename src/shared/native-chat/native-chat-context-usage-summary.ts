@@ -9,7 +9,13 @@ export type NativeChatContextUsageSummary = {
   percentage: number
   estimated: boolean
   /** Largest first, as a share of the window; empty rows are dropped, and deferred rows sit outside the used total. */
-  rows: readonly { name: string; tokens: number; percentage: number; deferred?: true }[]
+  rows: readonly {
+    id?: string
+    name: string
+    tokens: number
+    percentage: number
+    deferred?: true
+  }[]
 }
 
 /** Past this the window is nearly spent, so the ring turns red to say so. */
@@ -52,6 +58,7 @@ export function summarizeContextUsage(
     rows: usage.categories
       .filter((row) => row.tokens > 0)
       .map((row) => ({
+        ...(row.id ? { id: row.id } : {}),
         name: row.name,
         tokens: row.tokens,
         percentage: rowPercentage(row.tokens, usage.windowTokens),

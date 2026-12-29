@@ -6,11 +6,13 @@ import type { AssertNoMissingKeys, AssertNoMissingValues } from './ui-state-sche
 
 // Main-only UI fields never arrive from clients; parity checks enforce their deliberate omission from the strict schema.
 type MainOwnedUIState =
+  | 'botSidebarFolders'
   | 'jiraSavedFilterState'
   | 'jiraQuickFilterState'
   | '_explorerDisplayRootMigrated'
   | 'trayMinimizeNoticeShown'
   | 'dashboardPopoutBounds'
+  | 'petWindowAnchor'
   | 'windowFullScreen'
   | '_expandedWorktreeCardPropertiesDefaulted'
   | '_jiraIssueWorktreeCardPropertyDefaulted'
@@ -21,6 +23,11 @@ type MainOwnedUIState =
   | 'starNagCompleted'
   | 'starNagDeferredUntil'
   | 'starNagAgentValueMomentAppVersion'
+  | 'starNagCleanAgentRuns'
+  // Decided by the desktop at launch; a paired client must not mark onboarding settled.
+  | 'onboardingSettled'
+  | 'launchesSinceOnboardingClosed'
+  | 'onboardingLastLaunchId'
   // Desktop-local replay queue: a paired client must not overwrite it.
   | 'pendingRuntimeRepoRemovals'
   // The moved-to-WSL list exists only on the desktop that moved the projects.

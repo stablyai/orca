@@ -1,3 +1,4 @@
+import { bindCodexUser, codexLoginFields, savedCodexUser } from '../credentials/saved-codex-user'
 import { isDeepStrictEqual } from 'node:util'
 import type {
   CodexManagedAccount,
@@ -5,6 +6,7 @@ import type {
   CodexSystemDefaultIdentity
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { defaultProviderAccountOrder } from '#shared/agent-accounts/provider-account-order'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
@@ -12,7 +14,10 @@ import type { CodexRuntimeHomeService } from '../runtime-home-service'
 import type { CodexConfigMirror } from '../managed-homes/codex-config-mirror'
 import type { CodexAuthIdentity as ResolvedCodexIdentity } from '../credentials/codex-auth-identity'
 import { codexAuthIdentityContradictsAccount } from '../credentials/codex-auth-identity'
-import { hasStoredCodexSubscription } from '../credentials/managed-codex-auth-readiness'
+import {
+  hasStoredCodexSubscription,
+  matchesNamedCodexIdentity
+} from '../credentials/managed-codex-auth-readiness'
 import type { CodexAccountServiceLifecycle } from './codex-account-service-types'
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
 import {
@@ -61,14 +66,15 @@ export class CodexAccountSelection {
 
   async snapshot(): Promise<CodexRateLimitAccountsState> {
     const settings = this.dependencies.store.getSettings()
+    const selection = normalizeCodexRuntimeSelection(settings)
     return {
-      accounts: settings.codexManagedAccounts
-        .map((account) =>
+      accounts: defaultProviderAccountOrder(
+        settings.codexManagedAccounts.map((account) =>
           toCodexManagedAccountSummary(account, settings.managedAccountDisplayNames)
         )
-        .sort((a, b) => b.updatedAt - a.updatedAt),
-      activeAccountId: normalizeCodexRuntimeSelection(settings).host,
-      activeAccountIdsByRuntime: normalizeCodexRuntimeSelection(settings),
+      ),
+      activeAccountId: selection.host,
+      activeAccountIdsByRuntime: { host: selection.host, wsl: selection.wsl },
       systemDefault: await this.dependencies.resolveSystemDefault()
     }
   }
@@ -194,7 +200,8 @@ export class CodexAccountSelection {
     const nextSelection = setSelectedCodexAccountIdForTarget(
       normalizeCodexRuntimeSelection(previousSettings),
       accountId,
-      effectiveTarget
+      effectiveTarget,
+      beforeCommit ? 'automatic' : 'person'
     )
     const patch = {
       activeCodexManagedAccountId:
@@ -216,7 +223,8 @@ export class CodexAccountSelection {
       // Keep System default's last reading on its row, as an outgoing saved account's is kept.
       this.startQuotaRefresh(
         outgoingAccountId ?? hostSystemDefaultUsageId('codex', effectiveTarget),
-        effectiveTarget
+        effectiveTarget,
+        beforeCommit ? { skipFetch: true } : undefined
       )
     }
     return this.snapshot()
@@ -230,7 +238,8 @@ export class CodexAccountSelection {
   // A `codex login` run inside a managed home swaps its account; label the row with what actually runs (#22284).
   private adoptManagedHomeIdentities(): void {
     const settings = this.dependencies.store.getSettings()
-    let changed = false
+    let learnedUserId = false
+    let labelChanged = false
     const accounts = settings.codexManagedAccounts.map((account) => {
       // WSL homes are read over UNC, which can block when the distro is stopped.
       if (account.managedHomeRuntime === 'wsl' || parseWslUncPath(account.managedHomePath)) {
@@ -242,24 +251,36 @@ export class CodexAccountSelection {
       } catch {
         return account
       }
+      if (
+        !savedCodexUser(account) &&
+        account.signedOutAt === undefined &&
+        identity.chatgptUserId &&
+        matchesNamedCodexIdentity(identity, account)
+      ) {
+        const chatgptUser = bindCodexUser(account, identity.chatgptUserId)
+        if (chatgptUser) {
+          learnedUserId = true
+          return { ...account, chatgptUser }
+        }
+      }
       if (!identity.email || !codexAuthIdentityContradictsAccount(identity, account)) {
         return account
       }
       console.warn(
         '[codex-accounts] Managed home holds a different Codex login; updating its label'
       )
-      changed = true
+      labelChanged = true
       return {
         ...account,
-        email: identity.email,
-        providerAccountId: identity.providerAccountId,
-        workspaceLabel: identity.workspaceLabel,
-        workspaceAccountId: identity.workspaceAccountId,
+        ...codexLoginFields(identity, account.lastAuthenticatedAt),
         updatedAt: Date.now()
       }
     })
-    if (changed) {
-      this.saveSettings({ codexManagedAccounts: accounts })
+    if (labelChanged || learnedUserId) {
+      this.dependencies.store.updateSettings(
+        { codexManagedAccounts: accounts },
+        { notifyListeners: labelChanged }
+      )
     }
   }
 
@@ -284,10 +305,11 @@ export class CodexAccountSelection {
 
   private startQuotaRefresh(
     outgoingAccountId: string | null | undefined,
-    target: CodexAccountSelectionTarget | undefined
+    target: CodexAccountSelectionTarget | undefined,
+    options?: { skipFetch?: boolean }
   ): void {
     void this.dependencies.rateLimits
-      .refreshForCodexAccountChange(outgoingAccountId, target)
+      .refreshForCodexAccountChange(outgoingAccountId, target, options)
       .catch((error) => {
         console.error('[codex-accounts] Quota refresh after account change failed:', error)
       })

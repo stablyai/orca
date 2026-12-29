@@ -1,9 +1,11 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   createRuntimeGitLabApi,
   RuntimeCapabilityMissingError,
   type GitLabApi
 } from './runtime-gitlab-api'
+import type { WebGitLabRuntimeMethod } from '@/web/preload-api/gitlab/web-gitlab-routes'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import {
   runtimeEnvironmentCapabilityProof,
@@ -54,10 +56,21 @@ function runtimeGitLabApi(
 ): GitLabApi {
   const target = { kind: 'environment', environmentId } as const
   return createRuntimeGitLabApi({
-    call: async (method, params, options) => {
+    call: async <Method extends WebGitLabRuntimeMethod>(
+      method: Method,
+      params?: unknown,
+      options?: { requiredCapability?: RuntimeCapability }
+    ): Promise<RpcResultByMethod[Method]> => {
       const timeoutMs = method === 'gitlab.jobTrace' ? JOB_TRACE_TIMEOUT_MS : GITLAB_RPC_TIMEOUT_MS
       if (!options?.requiredCapability) {
-        return callRuntimeRpc(target, method, withSourceRepo(params, sourceRepoId), { timeoutMs })
+        return callRuntimeRpc<RpcResultByMethod[Method]>(
+          target,
+          method,
+          withSourceRepo(params, sourceRepoId),
+          {
+            timeoutMs
+          }
+        )
       }
       const proof = await capabilityProof(
         environmentId,
@@ -68,11 +81,16 @@ function runtimeGitLabApi(
         throw new RuntimeCapabilityMissingError()
       }
       // Served by the runtime and pairing that answered, never one that replaced them meanwhile.
-      return callRuntimeRpc(target, method, withSourceRepo(params, sourceRepoId), {
-        timeoutMs,
-        expectedEnvironmentPairingRevision: proof.pairingRevision,
-        expectedEnvironmentRuntimeId: proof.runtimeId
-      })
+      return callRuntimeRpc<RpcResultByMethod[Method]>(
+        target,
+        method,
+        withSourceRepo(params, sourceRepoId),
+        {
+          timeoutMs,
+          expectedEnvironmentPairingRevision: proof.pairingRevision,
+          expectedEnvironmentRuntimeId: proof.runtimeId
+        }
+      )
     },
     supportsCapability: (capability) =>
       runtimeEnvironmentSupportsCapability(environmentId, capability)

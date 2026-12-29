@@ -1,7 +1,7 @@
 import type { Element, Root, RootContent } from 'hast'
 import { useEffect, useState } from 'react'
 import { translate } from '@/i18n/i18n'
-import { visit, EXIT, SKIP } from 'unist-util-visit'
+import { visit, EXIT } from 'unist-util-visit'
 import type { VFile } from 'vfile'
 import type { typesetChatMath } from './chat-markdown-math-typeset'
 
@@ -59,13 +59,25 @@ function isUnbreakableInlineMath(content: RootContent[]): boolean {
   return parts === 1
 }
 
+function visitMathElements(
+  parent: Root | Element,
+  replace: (element: Element, index: number, parent: Root | Element) => boolean
+): void {
+  for (let index = 0; index < parent.children.length; index++) {
+    const child = parent.children[index]!
+    if (child.type === 'element' && !replace(child, index, parent)) {
+      visitMathElements(child, replace)
+    }
+  }
+}
+
 /** Sanitized input enters KaTeX; invalid formulas keep readable source without error UI. */
 function rehypeChatMath(
   typeset: Typeset | undefined,
   parsed: { complete: boolean }
 ): (tree: Root, file: VFile) => void {
   return (tree, file) => {
-    visit(tree, 'element', (element, index, parent) => {
+    visitMathElements(tree, (element, index, parent) => {
       const mathElement =
         element.tagName === 'pre'
           ? element.children.find(
@@ -74,14 +86,12 @@ function rehypeChatMath(
           : element
       const classes = mathElement?.properties.className
       if (
-        !parent ||
-        index === undefined ||
         !Array.isArray(classes) ||
         !classes.some((name) =>
           ['language-math', 'math-inline', 'math-display'].includes(String(name))
         )
       ) {
-        return
+        return false
       }
       const authored = file.data.chatMathSources?.get(element.position?.start.offset ?? -1)
       const source =
@@ -151,7 +161,7 @@ function rehypeChatMath(
             : content
       }
       parent.children[index] = wrapper
-      return SKIP
+      return true
     })
   }
 }

@@ -1,13 +1,15 @@
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { isFreshNonDoneAgentStatus } from '../../../shared/agent-status/contracts/agent-status-freshness'
-import { getTuiAgentRestSignal } from '../../../shared/agent-status/title/tui-agent-rest-signal'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { isFreshNonDoneAgentStatus } from '#shared/agent-status/contracts/agent-status-freshness'
+import { getTuiAgentRestSignal } from '#shared/agent-status/title/tui-agent-rest-signal'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import {
   findReusableAutomationRun,
   type ReusableAutomationRun
-} from '../../../shared/automations/history/automation-session-reuse'
+} from '#shared/automations/history/automation-session-reuse'
+import { readCodexPaneAccount } from '../../codex/configuration/homes/codex-pane-account-registry'
+import { isStaleCodexPaneRecord } from '../../codex/configuration/homes/codex-stale-pane-accounts'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { deliverTerminalAgentLaunchPrompt } from '../../runtime/rpc/methods/agent-launch/agent-launch-terminal-prompt'
 import { AutomationDispatchRefusedError } from '../dispatch/automation-launch-runner'
@@ -25,7 +27,7 @@ async function probeUnreportedPaneIdle(
   signal: AbortSignal
 ): Promise<'idle' | 'busy' | 'fallback'> {
   try {
-    const wait = await runtime.waitForTerminal(session.handle, {
+    const wait = await runtime.parts.input.waitForTerminal(session.handle, {
       condition: 'tui-idle',
       timeoutMs: UNREPORTED_IDLE_PROBE_TIMEOUT_MS,
       signal
@@ -45,6 +47,21 @@ async function probeUnreportedPaneIdle(
     }
     throw error
   }
+}
+
+async function launchedOnAnotherCodexAccount(
+  runtime: OrcaRuntimeService,
+  agentId: Automation['agentId'],
+  ptyId: string
+): Promise<boolean> {
+  if (agentId !== 'codex') {
+    return false
+  }
+  const record = await readCodexPaneAccount(ptyId)
+  return (
+    record !== undefined &&
+    isStaleCodexPaneRecord(record, runtime.parts.host.requireStore().getSettings())
+  )
 }
 
 export async function sendToReusableSession(
@@ -75,7 +92,7 @@ export async function sendToReusableSession(
     currentRunId: request.run.id,
     runs: request.runs,
     agentStatusForPane: (paneKey) => {
-      const row = runtime
+      const row = runtime.parts.agents
         .getAgentStatusRowsForPane(paneKey)
         .filter((entry) => !entry.providerSessionOnly)
         .toSorted((left, right) => right.receivedAt - left.receivedAt)[0]
@@ -98,10 +115,13 @@ export async function sendToReusableSession(
     },
     liveSession: (previous) => {
       const handle = runOwnHandle(runtime, previous)
-      const liveWorktreeId = handle ? runtime.getTerminalWorktreeIdForHandle(handle) : null
+      const liveWorktreeId = handle
+        ? runtime.parts.records.getTerminalWorktreeIdForHandle(handle)
+        : null
       const liveHostId = handle
-        ? runtime.getPtyExecutionHostMetadata(runtime.getTerminalPtyIdForHandle(handle))
-            .executionHostId
+        ? runtime.parts.launches.getPtyExecutionHostMetadata(
+            runtime.parts.records.getTerminalPtyIdForHandle(handle)
+          ).executionHostId
         : undefined
       return handle && liveWorktreeId === worktreeId && liveHostId === physicalHostId
         ? { handle, previous }
@@ -117,7 +137,10 @@ export async function sendToReusableSession(
 
   if (candidate.kind === 'busy') {
     // A crashed/exited agent can leave a stale busy hook row behind; bare shell opens a fresh tab.
-    const foreground = await runtime.readLaunchedAgentForeground(ptyId, automation.agentId)
+    const foreground = await runtime.parts.agents.readLaunchedAgentForeground(
+      ptyId,
+      automation.agentId
+    )
     request.gate.check()
     if (foreground === 'shell') {
       return null
@@ -130,7 +153,7 @@ export async function sendToReusableSession(
     if (getTuiAgentRestSignal(automation.agentId) === 'none') {
       return null
     }
-    const hasOtherProviderAgent = runtime
+    const hasOtherProviderAgent = runtime.parts.agents
       .getAgentStatusRowsForPane(session.previous.terminalPaneKey)
       .some(
         (row) =>
@@ -142,7 +165,10 @@ export async function sendToReusableSession(
     if (hasOtherProviderAgent) {
       return null
     }
-    const foreground = await runtime.readCommandMarkForeground(ptyId, automation.agentId)
+    const foreground = await runtime.parts.agents.readCommandMarkForeground(
+      ptyId,
+      automation.agentId
+    )
     request.gate.check()
     // Without a status row, require exact agent proof so we never paste into bare shells or other programs.
     if (foreground !== 'agent') {
@@ -158,12 +184,21 @@ export async function sendToReusableSession(
     }
   }
 
+  // Why after the busy checks: a busy stale pane still refuses so one worktree never runs twice;
+  // only an idle pane on the account selected before a switch is left for a fresh launch.
+  const staleCodexAccount = await launchedOnAnotherCodexAccount(runtime, automation.agentId, ptyId)
+  request.gate.check()
+  if (staleCodexAccount) {
+    return null
+  }
+
   const delivered = await deliverTerminalAgentLaunchPrompt({
     signal: request.gate.signal,
     runtime,
     handle: session.handle,
     agent: automation.agentId,
     freshLaunch: false,
+    refuseComposerDraft: true,
     text,
     // Windows cannot prove which agent is foreground; refuse only a proven shell.
     unprovableHost: 'write-unless-shell'
@@ -172,7 +207,8 @@ export async function sendToReusableSession(
     request.gate.check()
     if (
       !runOwnHandle(runtime, session.previous) ||
-      (await runtime.readLaunchedAgentForeground(ptyId, automation.agentId)) === 'shell'
+      (await runtime.parts.agents.readLaunchedAgentForeground(ptyId, automation.agentId)) ===
+        'shell'
     ) {
       request.gate.check()
       return null

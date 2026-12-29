@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { CircleAlert, Loader2 } from 'lucide-react'
+import { CopyActionButton } from '@/components/clipboard/CopyActionButton'
 import { Button } from '../ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { MobileRelayMintFailure } from '../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../orca-profiles/OrcaSignInProgress'
 import { relayClockSkewMessage } from './relay-clock-skew-message'
@@ -21,14 +22,16 @@ export function MobileRelayMintFailureNotice({
   failure: MobileRelayMintFailure
   onUseLan: () => void
   onRetry: () => void
-  onCopyDiagnostics: () => void
+  onCopyDiagnostics: () => Promise<boolean>
   className?: string
   compact?: boolean
   busy?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
-  const browserWaiting = useAppStore((state) => Boolean(state.orcaProfileSignInProgress?.link))
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
+  const browserWaiting = useAppStoreKey('orcaProfileSignInProgress', (orcaProfileSignInProgress) =>
+    Boolean(orcaProfileSignInProgress?.link)
+  )
   const providerMissing = failure.stage === 'provider_missing'
   // Why: a signed-out Relay fails every mint; "retry or use LAN" hides the one action that works.
   const signInPrompt = relaySignInPrompt(authStatus?.state, failure.code)
@@ -103,10 +106,15 @@ export function MobileRelayMintFailureNotice({
                 )
               : failure.code === 'relay_clock_skew' && failure.clockOffsetMs !== undefined
                 ? relayClockSkewMessage(failure.clockOffsetMs, t)
-                : t(
-                    'auto.components.mobile.MobileRelayMintFailureNotice.body',
-                    'Retry, or use LAN to pair over Tailscale or the same Wi‑Fi.'
-                  )
+                : failure.code === 'relay_tls_untrusted'
+                  ? t(
+                      'auto.components.mobile.MobileRelayMintFailureNotice.certificateBody',
+                      'Orca couldn’t verify the server’s certificate. Try another network or use LAN to pair over Tailscale or the same Wi‑Fi.'
+                    )
+                  : t(
+                      'auto.components.mobile.MobileRelayMintFailureNotice.body',
+                      'Retry, or use LAN to pair over Tailscale or the same Wi‑Fi.'
+                    )
 
   return (
     <div
@@ -169,17 +177,17 @@ export function MobileRelayMintFailureNotice({
                 : t('auto.components.mobile.MobileRelayMintFailureNotice.retry', 'Retry Relay')}
             </Button>
           ) : null}
-          <Button
-            type="button"
+          <CopyActionButton
+            key={failure.code}
             size={compact ? 'xs' : 'sm'}
-            variant="ghost"
-            onClick={onCopyDiagnostics}
+            variant="ghost-muted"
+            copy={onCopyDiagnostics}
           >
             {t(
               'auto.components.mobile.MobileRelayMintFailureNotice.copyDiagnostics',
               'Copy diagnostics'
             )}
-          </Button>
+          </CopyActionButton>
         </div>
         {canSignIn && browserWaiting ? <OrcaSignInWaitNotice /> : null}
       </div>

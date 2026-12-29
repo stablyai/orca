@@ -4,7 +4,12 @@ import { isAskUserQuestionTool } from '../../../agent-status/lifecycle/agent-que
 import { CODEX_ASYNC_QUESTION_TOOL } from './codex-async-question-input'
 import { OMP_ASK_TOOL } from './omp-ask-form-input'
 import { parseAskFromToolInput } from '../native-chat-ask'
-import { isToolCallBlock, type NativeChatBlock } from '../../native-chat-types'
+import {
+  isTextBlock,
+  isToolCallBlock,
+  isToolResultBlock,
+  type NativeChatBlock
+} from '../../native-chat-types'
 import { pairToolBlocks } from '../../tools/native-chat-tool-pairs'
 
 export const NATIVE_CHAT_ASK_ROW_COPY = {
@@ -27,6 +32,30 @@ export function isNativeChatAskCall(block: NativeChatBlock): boolean {
       block.name === CODEX_ASYNC_QUESTION_TOOL ||
       // OMP's tool has a generic name, so it counts only when its input reads as questions.
       (block.name === OMP_ASK_TOOL && parseAskFromToolInput(block.name, block.input) !== null))
+  )
+}
+
+/** Codex writes a question it asks without waiting as the message's own text, so its call adds nothing
+ *  to draw. Any other text beside the call (a reply it was folded under) leaves the call in place, as
+ *  does a result of its own, which would be left without its call. */
+export function isAskWrittenInProse(
+  block: NativeChatBlock,
+  blocks: readonly NativeChatBlock[]
+): boolean {
+  if (
+    !isToolCallBlock(block) ||
+    block.name !== CODEX_ASYNC_QUESTION_TOOL ||
+    block.state === 'failed'
+  ) {
+    return false
+  }
+  const questions = askCallQuestions(block)
+  return (
+    questions.length > 0 &&
+    !blocks.some((other) => isToolResultBlock(other) && other.callId === block.callId) &&
+    blocks.some(
+      (words) => isTextBlock(words) && questions.every((question) => words.text.includes(question))
+    )
   )
 }
 

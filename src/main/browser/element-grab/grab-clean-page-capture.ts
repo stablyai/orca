@@ -31,9 +31,8 @@ function once(run: () => void): () => void {
 /**
  * Cancellation does not end the wait. The caller's admission stays held until Electron settles the
  * readback or the deadline abandons it, so no successor arm or capture starts while native work is
- * in flight. The guest's native capture lane is shared with the paint lease's visibility restore:
- * Draw waits (within its deadline) for a capture already in flight, and its own readback keeps the
- * restore from submitting until it settles. A cancelled capture's late bytes are dropped.
+ * in flight. Draw waits (within its deadline) for a native capture already in flight on the guest's
+ * capture lane. A cancelled capture's late bytes are dropped.
  */
 export async function captureCleanGuestPage(
   guest: ReadbackGuest,
@@ -48,7 +47,7 @@ export async function captureCleanGuestPage(
   }
   let releasePaint: () => void
   try {
-    // Taking the lease first cancels a restore that has not been submitted yet.
+    // Taking the lease first cancels a pending re-throttle.
     releasePaint = holdPaint()
   } catch {
     return null

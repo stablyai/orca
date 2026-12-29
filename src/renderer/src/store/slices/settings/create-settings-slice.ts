@@ -1,6 +1,12 @@
+import {
+  appRailRefreshVersion,
+  mergeAppRailSettings,
+  refreshAppRailSettings,
+  trackAppRailSettingsWrite
+} from '../ui/app-rail-preview-preferences'
 import { normalizeNativeChatAppearanceSettings } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreSet } from '../../types'
 import { runtimeStatusSubscriptionsFor } from '../runtime-status/views/runtime-status-subscriptions'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { toast } from 'sonner'
@@ -8,6 +14,7 @@ import {
   clearRuntimeCompatibilityCache,
   markRuntimeEnvironmentCompatible
 } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { assertRuntimeStatusCompatible } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -139,24 +146,38 @@ function normalizeSettingsUpdates(
 }
 
 async function persistSettingsUpdates(
-  set: ownerHydration.SettingsStateSetter,
+  set: AppStoreSet,
   updates: Partial<GlobalSettings>,
-  currentSettings: GlobalSettings | null,
-  supportedRuntimeEnvironmentId: string | null,
-  sourceDefaultsSupportedRuntimeEnvironmentId: string | null,
+  get: () => AppState,
   shouldPublish: () => boolean,
   onAcknowledged?: (settings: GlobalSettings) => void
 ): Promise<void> {
+  const state = get()
+  const { settings: currentSettings, appRailPreview } = state
   const normalizedUpdates = normalizeSettingsUpdates(updates, currentSettings)
-  await persistVisibilityAwareSettings({
+  const write = persistVisibilityAwareSettings({
     normalizedUpdates,
     currentSettings,
-    supportedRuntimeEnvironmentId,
-    sourceDefaultsSupportedRuntimeEnvironmentId,
+    supportedRuntimeEnvironmentId: state.worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId,
+    sourceDefaultsSupportedRuntimeEnvironmentId:
+      state.worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId,
     shouldPublish,
     onAcknowledged,
     set
   })
+  if (updates.experimentalAppRail === true && updates.experimentalActivityCenter === true) {
+    let published = false
+    try {
+      await write
+      published = shouldPublish()
+    } finally {
+      if (!published) {
+        await refreshAppRailSettings(set, get)
+      }
+    }
+    return
+  }
+  return appRailPreview ? trackAppRailSettingsWrite(set, appRailPreview, updates, write) : write
 }
 
 async function verifyRuntimeEnvironmentReachable(environmentId: string | null): Promise<void> {
@@ -211,14 +232,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
     )
     const visibilityOwnerHostId = getSettingsFocusedExecutionHostId(get().settings)
     try {
-      await persistSettingsUpdates(
-        set,
-        updates,
-        get().settings,
-        get().worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId,
-        get().worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId,
-        shouldPublish
-      )
+      await persistSettingsUpdates(set, updates, get, shouldPublish)
       if ('worktreeVisibilityDefaults' in updates) {
         await get().fetchAllWorktrees({ visibilityOwnerHostId })
       }
@@ -232,15 +246,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
       'activeRuntimeEnvironmentId' in updates || 'worktreeVisibilityDefaults' in updates
     )
     const visibilityOwnerHostId = getSettingsFocusedExecutionHostId(get().settings)
-    await persistSettingsUpdates(
-      set,
-      updates,
-      get().settings,
-      get().worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId,
-      get().worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId,
-      shouldPublish,
-      onAcknowledged
-    )
+    await persistSettingsUpdates(set, updates, get, shouldPublish, onAcknowledged)
     if ('worktreeVisibilityDefaults' in updates) {
       await get().fetchAllWorktrees({ visibilityOwnerHostId })
     }
@@ -262,6 +268,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
       if (!shouldPublish()) {
         return true
       }
+      const railVersion = appRailRefreshVersion(get)
       const nextSettings = await window.api.settings.setActiveRuntimeEnvironmentPreference({
         environmentId: nextId
       })
@@ -277,7 +284,10 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
           return true
         }
         set((state) => ({
-          settings: hydrated.settings,
+          settings:
+            state.settings && railVersion !== appRailRefreshVersion(get)
+              ? mergeAppRailSettings(hydrated.settings, state.settings)
+              : hydrated.settings,
           worktreeVisibilityDefaultsByHost: ownerHydration.mergeHydratedOwnerDefaults(
             state.worktreeVisibilityDefaultsByHost,
             atStart,
@@ -300,7 +310,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
     } catch (err) {
       console.error('Failed to switch runtime environment:', err)
       toast.error(translate('auto.store.slices.settings.e12dab333b', 'Failed to switch servers'), {
-        description: err instanceof Error ? err.message : String(err)
+        description: readIpcErrorDetail(err) ?? (err instanceof Error ? undefined : String(err))
       })
       return false
     }

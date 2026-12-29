@@ -126,6 +126,8 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         delete localUpdates.nativeChatAutoContinueAfterUsageLimit
         if (runtimeEnvironment) {
           delete localUpdates.worktreeVisibilityDefaults
+          delete localUpdates.workspaceDir
+          delete localUpdates.nestWorkspaces
         }
         // The host owns the list, so a rejected write must not look saved here.
         if (savedFilters.hostStoresFilters(runtimeEnvironment)) {
@@ -146,7 +148,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           activeRuntimeEnvironmentId
         })
         writeStoredSettings(next, activeRuntimeEnvironmentId)
-        return savedFilters.project(next, requireActiveEnvironmentOrNull())
+        return settingsForActiveVisibilityOwner(next)
       },
       updatePRBotAuthorOverride: async (args) =>
         savedFilters.project(
@@ -190,6 +192,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           active: false
         }
       },
+      needsScreenOn: async () => false,
       onChanged: () => noopUnsubscribe
     }
   }

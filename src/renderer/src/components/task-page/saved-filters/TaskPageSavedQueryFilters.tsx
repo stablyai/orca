@@ -1,3 +1,4 @@
+import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
 import { isUtf8ByteLengthWithinLimit } from '../../../../../shared/text/utf8-byte-limits'
 import { useState } from 'react'
 import { Check, ListFilter, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -60,6 +61,7 @@ export type SavedQueryFilterCopy = {
   editTitle: string
   description: string
   queryLabel: string
+  queryTooLong: string
 }
 
 type TaskPageSavedQueryFiltersProps = {
@@ -113,13 +115,18 @@ export function TaskPageSavedQueryFilters({
           filter.id !== draft.id && normalizedName(filter.name) === normalizedName(draft.name)
       )
     : false
-  const canSubmit = Boolean(
+  const [attempted, setAttempted] = useSubmitAttempt(draft !== null)
+  const nameError = useFieldError(attempted && !draft?.name.trim())
+  const queryTooLong = draft && !isQueryWithinLimit(draft.query, limits)
+  const queryError = useFieldError(
+    attempted && (!draft?.query.trim() || (queryTooLong && copy.queryTooLong))
+  )
+  const canSubmit =
     draft?.name.trim() &&
     draft.name.length <= limits.maxNameLength &&
     draft.query.trim() &&
-    isQueryWithinLimit(draft.query, limits) &&
+    !queryTooLong &&
     !duplicateName
-  )
 
   const openCreateDialog = (): void => {
     setPopoverOpen(false)
@@ -138,7 +145,8 @@ export function TaskPageSavedQueryFilters({
   }
 
   const saveDraft = async (): Promise<void> => {
-    if (!draft || !canSubmit) {
+    setAttempted(true)
+    if (!draft || disabled || !canSubmit) {
       return
     }
     const value = { name: draft.name.trim(), query: draft.query.trim() }
@@ -263,7 +271,7 @@ export function TaskPageSavedQueryFilters({
               variant="ghost"
               size="sm"
               className="w-full justify-start"
-              disabled={disabled || loading || !currentQuery.trim() || filterLimitReached}
+              disabled={disabled || loading || filterLimitReached}
               onClick={openCreateDialog}
             >
               <Plus />
@@ -281,6 +289,7 @@ export function TaskPageSavedQueryFilters({
           </DialogHeader>
 
           <form
+            noValidate
             className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault()
@@ -299,12 +308,14 @@ export function TaskPageSavedQueryFilters({
                 disabled={disabled}
                 value={draft?.name ?? ''}
                 aria-invalid={duplicateName || undefined}
+                {...nameError.props}
                 onChange={(event) =>
                   setDraft((current) =>
                     current ? { ...current, name: event.target.value } : current
                   )
                 }
               />
+              {nameError.hint}
               {duplicateName ? (
                 <p role="alert" className="text-xs text-destructive">
                   {t(
@@ -319,6 +330,7 @@ export function TaskPageSavedQueryFilters({
               <Label htmlFor={`${fieldIdPrefix}-saved-filter-query`}>{copy.queryLabel}</Label>
               <Textarea
                 id={`${fieldIdPrefix}-saved-filter-query`}
+                {...queryError.props}
                 required
                 rows={5}
                 maxLength={limits.maxQueryChars ?? limits.maxQueryBytes}
@@ -331,6 +343,7 @@ export function TaskPageSavedQueryFilters({
                 }
                 variant="code"
               />
+              {queryError.hint}
             </div>
 
             {error ? (
@@ -361,7 +374,7 @@ export function TaskPageSavedQueryFilters({
                 <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(null)}>
                   {t('auto.components.TaskPageJiraSavedFilters.a62f9db53d', 'Cancel')}
                 </Button>
-                <Button type="submit" size="sm" disabled={disabled || !canSubmit}>
+                <Button type="submit" size="sm" disabled={disabled}>
                   {draft?.mode === 'edit'
                     ? t('auto.components.TaskPageJiraSavedFilters.c77189bc0c', 'Update filter')
                     : t('auto.components.TaskPageJiraSavedFilters.19af906d12', 'Save filter')}

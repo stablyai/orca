@@ -294,11 +294,22 @@ function releasedAgentSessionLease(
  *  identity leaves out, so a reused pid never reads as that agent. */
 function relayedPlacement(
   { agentStartTimeMs, ...launch }: Extract<AgentSessionRunPlacementLaunch, { kind: 'relayed' }>,
-  args: { fence: number; process: AgentSessionProcessIdentity }
+  args: { fence: number; process: AgentSessionProcessIdentity; record: AgentSessionRecord }
 ): AgentSessionRunPlacement {
   const agent =
     agentStartTimeMs !== undefined && args.process.processStartTimeMs === null
       ? { ...args.process, processStartTimeMs: agentStartTimeMs }
       : args.process
-  return { ...launch, fence: args.fence, agent }
+  const previous = agentSessionRunPlacement(args.record)
+  const sameRun =
+    previous?.kind === 'relayed' &&
+    previous.daemon.instance === launch.daemon.instance &&
+    previous.relayId === launch.relayId &&
+    previous.workload === launch.workload
+  return {
+    ...launch,
+    fence: args.fence,
+    agent,
+    ...(sameRun ? { launchFence: previous.launchFence ?? previous.fence } : {})
+  }
 }

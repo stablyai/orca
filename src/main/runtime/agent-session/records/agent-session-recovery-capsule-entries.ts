@@ -1,16 +1,16 @@
 // Parse recovery offers/failures, including legacy layouts, from files written by independently versioned hosts.
 
-import { readAgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionAnyRefusalDetails } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
+import { readAgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionAnyRefusalDetails } from '#shared/agent-session/failures/agent-session-refusal-details'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   AGENT_SESSION_RESUME_FAILURE_OUTCOMES,
   MAX_RESUME_MARKER_ITEM_ID_LENGTH,
   parseAgentSessionResumeMarker,
   type AgentSessionResumeFailureOutcome,
   type AgentSessionResumeMarker
-} from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+} from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 
 const RESUME_ACTION_LEASE_TTL_MS = 10 * 60 * 1000
 export const MAX_FAILURE_FIELD_LENGTH = 512
@@ -278,6 +278,7 @@ function abandonedBy(
   ]
   const sessions = [...state.entries, ...state.failed].filter(({ marker }) => removed(marker))
   return {
+    removed: sessions.map(({ marker }) => marker),
     count: new Set(sessions.map(({ marker }) => marker.sessionId)).size,
     abandoned
   }
@@ -287,6 +288,10 @@ function abandonedBy(
  *  continued is removed too, but its work goes on. */
 export type AbandonedOffer = { marker: AgentSessionResumeMarker; unconfirmed?: true }
 
-export type RecoveryDismissal = { count: number; abandoned: AbandonedOffer[] }
+export type RecoveryDismissal = {
+  removed?: AgentSessionResumeMarker[]
+  count: number
+  abandoned: AbandonedOffer[]
+}
 
 export const NO_RECOVERY_DISMISSAL: RecoveryDismissal = { count: 0, abandoned: [] }

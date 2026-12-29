@@ -14,10 +14,11 @@ import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-a
 import { useAppStore } from '../../../../store/index'
 import { resolveNativeChatFileLink, type NativeChatResolvedFileLink } from './native-chat-file-link'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
-import { resolveNativeChatHttpLinkSourceOwner } from './native-chat-http-link-source-owner'
+import { resolveNativeChatHttpLinkSourceOwner } from '@/lib/browser/navigation/native-chat-http-link-source-owner'
 import { canOpenRemoteLinkInWorkspaceBrowser } from '@/lib/browser/workspace/workspace-browser-route-eligibility'
 import { openNativeChatWebLink } from './native-chat-web-link-actions'
 import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
+import { wakeWslMovedChatHost } from './wsl-moved-chat-host-access'
 import type { Translate } from '@/i18n/use-translate'
 
 export function resolveNativeChatHttpLinkRouting(
@@ -49,7 +50,11 @@ export function nativeChatFileOpenDeps(
     runtimeEnvironmentId: context.runtimeEnvironmentId,
     hostFileOnly: true,
     sourceTabId: context.sourceTabId,
-    onOpenFailure: (failure) => showFileLinkOpenFailureToast(target.absolutePath, failure)
+    onOpenFailure: (failure) => showFileLinkOpenFailureToast(target.absolutePath, failure),
+    ...(context.wslMove && context.runtimeEnvironmentId
+      ? { wakeHost: wakeWslMovedChatHost(context.runtimeEnvironmentId) }
+      : {}),
+    ...(context.openInOwnerWindow ? { openInOwnerWindow: context.openInOwnerWindow } : {})
   }
 }
 
@@ -82,45 +87,28 @@ export function nativeChatLinkActions(
     const target = resolveNativeChatFileLink(href, context)
     return target ? nativeChatFileLinkActions(target, context, t) : null
   }
-  if (route.kind !== 'web' || !/^https?:/i.test(route.url)) {
+  if (context.wslMove || route.kind !== 'web' || !/^https?:/i.test(route.url)) {
     return null
   }
-  const routing = resolveNativeChatHttpLinkRouting(
-    useAppStore.getState(),
-    context.worktreeId,
+  const state = useAppStore.getState()
+  const { worktreeId, sourceTabId, openWebInOwnerWindow } =
+    context.resolveWebLinkSource?.(state) ?? context
+  const { sourceOwner, destinations } = resolveNativeChatHttpLinkRouting(
+    state,
+    worktreeId,
     route.url
   )
+  const source = { worktreeId, sourceTabId, sourceOwner, openWebInOwnerWindow }
   return {
     destination: route.url,
     kind: 'url',
     ...buildHttpLinkActions(
-      routing.destinations,
-      (destination) =>
-        openNativeChatWebLink(
-          route.url,
-          {
-            worktreeId: context.worktreeId,
-            sourceTabId: context.sourceTabId,
-            sourceOwner: routing.sourceOwner
-          },
-          destination
-        ),
+      destinations,
+      (destination) => openNativeChatWebLink(route.url, source, destination),
       {
-        worktreeId: context.worktreeId,
-        sourceTabId: context.sourceTabId,
-        sourceOwner: routing.sourceOwner,
+        ...source,
         url: route.url,
-        openInSourceGroup: () =>
-          openNativeChatWebLink(
-            route.url,
-            {
-              worktreeId: context.worktreeId,
-              sourceTabId: context.sourceTabId,
-              sourceOwner: routing.sourceOwner
-            },
-            'orca',
-            true
-          )
+        openInSourceGroup: () => openNativeChatWebLink(route.url, source, 'orca', true)
       },
       t
     )

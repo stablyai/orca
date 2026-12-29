@@ -10,7 +10,7 @@ import type {
   SkillSourceKind
 } from '../../../../../shared/skills/discovery/skills'
 import { ORCHESTRATION_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
-import { markOrchestrationSetupComplete } from '@/components/orchestration/setup/orchestration-setup-state'
+import { markOrchestrationSetupComplete } from '@/lib/skills/orchestration-setup-state'
 import {
   discoverInstalledAgentSkills,
   getCachedSkillDiscovery,
@@ -58,6 +58,7 @@ export type InstalledAgentSkillState = {
   settled: boolean
   // A negative this scan cannot vouch for: render it as unknown, not as undone.
   installedUnverifiable: boolean
+  scanFailed: boolean
   error: string | null
   skills: readonly DiscoveredSkill[]
   sources: readonly SkillDiscoverySource[]
@@ -129,7 +130,9 @@ export function useInstalledAgentSkillNames(
   const { enabled = true, discoveryTarget, sourceKinds, agent } = options
   const skillNamesKey = skillNames.map(normalizeSkillName).join('\n')
   const candidateSkillNames = useMemo(() => skillNamesKey.split('\n'), [skillNamesKey])
-  const activeRuntimeTarget = useActiveSkillDiscoveryRuntimeTarget()
+  const activeRuntimeTarget = useActiveSkillDiscoveryRuntimeTarget(
+    options.runtimeTarget === undefined
+  )
   const runtimeTarget =
     options.runtimeTarget === undefined ? activeRuntimeTarget : options.runtimeTarget
   const discoveryTargetKey = runtimeTarget

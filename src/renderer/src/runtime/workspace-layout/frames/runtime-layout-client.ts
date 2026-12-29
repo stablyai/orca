@@ -4,13 +4,13 @@ import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc
 import {
   isKnownWorkspaceLayoutFrameType,
   readWorkspaceLayoutFramePosition,
+  readWorkspaceLayoutFrameSourcePosition,
   readWorkspaceLayoutStreamFrame,
   type WorkspaceLayoutChangeFrame,
   type WorkspaceLayoutStreamFrame
 } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeRuntimeRpc } from '../../rpc/subscriptions/runtime-rpc-subscribe'
-import { exposeLocalLayoutStreamE2EEnd } from '../testing/local-layout-stream-e2e-end'
 
 /** `lost`: the stream ended without a refusal and the client stopped. `refused`: the host answered
  *  that it will never serve this stream, so the client stopped. */
@@ -36,13 +36,13 @@ const RESYNC_BUDGET = 3
  */
 export function subscribeRuntimeLayout(
   target: RuntimeClientTarget,
-  params: { workspaces?: 'all' | string[] },
+  params: { workspaces?: 'all' | string[]; environmentId?: string },
   onFrame: (frame: WorkspaceLayoutChangeFrame) => void,
   onStatus: (status: RuntimeLayoutStreamStatus) => void,
   /** Each frame's stream position, a skipped frame's too: a reply may name any frame. A frame
    *  that sends the stream back for a snapshot reports none; the snapshot's position covers it. */
-  onPosition?: (seq: number) => void
-): { close: () => void } {
+  onPosition?: (seq: number, isSnapshot?: boolean) => void
+): { close: () => void; resync?: (reason?: unknown) => void; redraw?: () => void } {
   // Bumped whenever a stream is given up, so its late callbacks change nothing.
   let generation = 0
   let handle: { unsubscribe: () => void } | null = null
@@ -56,6 +56,8 @@ export function subscribeRuntimeLayout(
   let resyncs = 0
   /** The budget ran out: until a records frame applies cleanly, snapshots keep the backoff. */
   let storm = false
+  /** A redraw asked for before the snapshot: the one on its way may be from before the ask. */
+  let redrawsNext = false
 
   const setStatus = (status: RuntimeLayoutStreamStatus): void => {
     state = status.state
@@ -106,19 +108,29 @@ export function subscribeRuntimeLayout(
     resyncs += 1
     console.warn('[workspace-layout] layout stream resubscribes:', reason)
     release()
-    void open()
+    void open(true)
+  }
+
+  /** A fresh snapshot of what main holds; the stream is sound, so its server is not asked and no budget is spent. */
+  const redraw = (): void => {
+    if (state === 'connecting') {
+      redrawsNext = true
+    } else if (state === 'live') {
+      release()
+      void open()
+    }
   }
 
   const receive = (streamGeneration: number, value: unknown): void => {
     if (streamGeneration !== generation) {
       return
     }
-    if (import.meta.env.MODE === 'e2e' && target.kind === 'local') {
-      exposeLocalLayoutStreamE2EEnd(value)
-    }
     const seq = readWorkspaceLayoutFramePosition(value)
+    const sourceSeq = readWorkspaceLayoutFrameSourcePosition(value)
+    let isSnapshot = false
     try {
       const frame = readWorkspaceLayoutStreamFrame(value)
+      isSnapshot = frame?.type === 'snapshot'
       // A newer host's frame type is skipped; a malformed frame of a known type lost a change.
       if (frame || isKnownWorkspaceLayoutFrameType(value)) {
         deliver(streamGeneration, frame)
@@ -132,8 +144,9 @@ export function subscribeRuntimeLayout(
         lastSeq = seq
       }
     } finally {
-      if (seq !== undefined && streamGeneration === generation) {
-        onPosition?.(seq)
+      const position = sourceSeq ?? seq
+      if (position !== undefined && streamGeneration === generation) {
+        onPosition?.(position, isSnapshot)
       }
     }
   }
@@ -178,13 +191,18 @@ export function subscribeRuntimeLayout(
       return
     }
     onFrame(frame)
+    if (redrawsNext) {
+      redraw()
+    }
   }
 
-  const open = async (): Promise<void> => {
+  const open = async (refresh = false): Promise<void> => {
     const streamGeneration = ++generation
+    redrawsNext = false
     setStatus({ state: 'connecting' })
+    const subscribeParams = refresh && params.environmentId ? { ...params, refresh: true } : params
     try {
-      const opened = await subscribeRuntimeRpc(target, 'layout.subscribe', params, {
+      const opened = await subscribeRuntimeRpc(target, 'layout.subscribe', subscribeParams, {
         onEvent: (result) => receive(streamGeneration, result),
         onError: (error) => lose(streamGeneration, error),
         onClose: () => lose(streamGeneration)
@@ -209,6 +227,12 @@ export function subscribeRuntimeLayout(
       } else if (state === 'connecting' || state === 'live') {
         stop({ state: 'closed' })
       }
-    }
+    },
+    resync: (reason: unknown = new Error('layout stream stalled')) => {
+      if (state === 'connecting' || state === 'live') {
+        resync(generation, reason)
+      }
+    },
+    redraw
   }
 }

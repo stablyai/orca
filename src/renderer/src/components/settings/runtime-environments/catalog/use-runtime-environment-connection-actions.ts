@@ -1,6 +1,7 @@
-import { useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import { useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { extractRuntimeTransportDiagnostics } from '@/runtime/hosts/connections/runtime-status-probe-diagnostics'
 import { useAppStore } from '@/store/index'
@@ -28,7 +29,9 @@ export function useRuntimeEnvironmentConnectionActions({
   getEnvironmentLabel
 }: RuntimeEnvironmentConnectionActionParams) {
   const t = useTranslate()
-  const [connectingId, setConnectingId] = useState<string | null>(null)
+  // A Connect can outlast its limit while a stopped server starts, so several can run at once.
+  const [connectingIds, setConnectingIds] = useState<ReadonlySet<string>>(new Set())
+  const disconnectRequestedRef = useRef(new Set<string>())
   const [switchingValue, setSwitchingValue] = useState<string | null>(null)
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null)
   const [switchError, setSwitchError] = useState<string | null>(null)
@@ -36,6 +39,7 @@ export function useRuntimeEnvironmentConnectionActions({
   const disconnectEnvironment = async (
     environment: PublicKnownRuntimeEnvironment
   ): Promise<boolean> => {
+    disconnectRequestedRef.current.add(environment.id)
     setDisconnectingId(environment.id)
     setSwitchError(null)
     try {
@@ -63,13 +67,13 @@ export function useRuntimeEnvironmentConnectionActions({
       }
       return true
     } catch (error) {
+      disconnectRequestedRef.current.delete(environment.id)
       const message =
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.disconnectFailed',
-              'Failed to disconnect server.'
-            )
+        readIpcErrorDetail(error) ??
+        t(
+          'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.disconnectFailed',
+          'Failed to disconnect server.'
+        )
       if (mountedRef.current) {
         setSwitchError(message)
         toast.error(message)
@@ -85,8 +89,8 @@ export function useRuntimeEnvironmentConnectionActions({
   const connectEnvironment = async (
     environment: PublicKnownRuntimeEnvironment
   ): Promise<boolean> => {
-    setConnectingId(environment.id)
-    setSwitchError(null)
+    disconnectRequestedRef.current.delete(environment.id)
+    setConnectingIds((current) => new Set(current).add(environment.id))
     try {
       const response = await window.api.runtimeEnvironments.connect({
         selector: environment.id,
@@ -111,13 +115,12 @@ export function useRuntimeEnvironmentConnectionActions({
       if (compatibility.kind === 'blocked') {
         const message = describeRuntimeCompatBlock(compatibility)
         if (mountedRef.current) {
-          setSwitchError(message)
           toast.error(message)
         }
         return false
       }
       await refreshRuntimeSidebar(environment.id)
-      if (mountedRef.current) {
+      if (mountedRef.current && !disconnectRequestedRef.current.has(environment.id)) {
         toast.success(
           t(
             'auto.components.settings.RuntimeEnvironmentsPane.runtimeReachable',
@@ -128,13 +131,15 @@ export function useRuntimeEnvironmentConnectionActions({
       }
       return true
     } catch (error) {
+      if (disconnectRequestedRef.current.has(environment.id)) {
+        return false
+      }
       const message =
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.connectFailed',
-              'Failed to connect server.'
-            )
+        readIpcErrorDetail(error) ??
+        t(
+          'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.connectFailed',
+          'Failed to connect server.'
+        )
       const remoteControl = extractRuntimeTransportDiagnostics(error)
       await useAppStore.getState().readRuntimeHostStatusSnapshots()
       if (mountedRef.current) {
@@ -148,13 +153,12 @@ export function useRuntimeEnvironmentConnectionActions({
             error: message
           }
         }))
-        setSwitchError(message)
         toast.error(message)
       }
       return false
     } finally {
       if (mountedRef.current) {
-        setConnectingId(null)
+        setConnectingIds((current) => new Set([...current].filter((id) => id !== environment.id)))
       }
     }
   }
@@ -192,12 +196,11 @@ export function useRuntimeEnvironmentConnectionActions({
       return false
     } catch (error) {
       const message =
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.switchFailed',
-              'Failed to switch servers.'
-            )
+        readIpcErrorDetail(error) ??
+        t(
+          'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.switchFailed',
+          'Failed to switch servers.'
+        )
       if (mountedRef.current) {
         setSwitchError(message)
         toast.error(message)
@@ -211,7 +214,7 @@ export function useRuntimeEnvironmentConnectionActions({
   }
 
   return {
-    connectingId,
+    connectingIds,
     switchingValue,
     disconnectingId,
     switchError,

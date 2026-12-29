@@ -39,4 +39,27 @@ describe('resolveClaudePaneFolder', () => {
       )
     ).toEqual({ kind: 'account', accountId: 'win' })
   })
+
+  it('keeps literal backslashes in POSIX config folders', () => {
+    const host: ClaudeHostFolders = { accounts: [], systemDefaultHome: '/Users/alice/.claude' }
+    const slashed = saved('slashed', { managedAuthPath: '/Users/alice/.claude/work' })
+    const backslashed = saved('backslashed', { managedAuthPath: '/Users/alice/.claude\\work' })
+
+    expect(
+      resolveClaudePaneFolder(
+        '/Users/alice/.claude\\work/projects/repo/s.jsonl',
+        [slashed],
+        host,
+        'darwin'
+      )
+    ).toEqual({ kind: 'own-folder' })
+    expect(
+      resolveClaudePaneFolder(
+        '/Users/alice/.claude\\work/projects/repo/s.jsonl',
+        [slashed, backslashed],
+        host,
+        'darwin'
+      )
+    ).toEqual({ kind: 'account', accountId: 'backslashed' })
+  })
 })

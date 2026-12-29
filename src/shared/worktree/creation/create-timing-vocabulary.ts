@@ -34,6 +34,8 @@ export const PREPARED_CHECKOUT_MISS_REASONS = [
   'wsl_distro_mismatch',
   'prepare_failed',
   'finalize_failed',
+  /** Git config has `includeIf.onbranch`, so a detached checkout may not match the target branch. */
+  'branch_config',
   'checkout_existing_branch',
   'sparse_checkout'
 ] as const

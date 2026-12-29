@@ -75,8 +75,10 @@ function revokedLiveSummary(summary: AgentSessionStatusSummary): AgentSessionSta
   if (
     !summary.hostExecutionOwned &&
     !summary.stopping &&
+    !summary.compacting &&
     !summary.restartResume &&
     !summary.usageLimitSwitch &&
+    !summary.steering &&
     summary.runtimePermission === null
   ) {
     return null
@@ -84,9 +86,12 @@ function revokedLiveSummary(summary: AgentSessionStatusSummary): AgentSessionSta
   const {
     hostExecutionOwned: _owned,
     hostExecutionPhase: _phase,
+    startingMcpServers: _startingMcpServers,
     stopping: _stopping,
+    compacting: _compacting,
     restartResume: _restartResume,
     usageLimitSwitch: _usageLimitSwitch,
+    steering: _steering,
     ...retained
   } = summary
   return { ...retained, runtimePermission: null }

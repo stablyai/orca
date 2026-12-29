@@ -22,8 +22,6 @@ import {
 } from './mobile-file-preview-highlight-blocks'
 import type { MobileDiffLine } from '../../source-control/review/diff-state/mobile-diff-lines'
 
-export { PREVIEW_HIGHLIGHT_BLOCK_LINES }
-
 export type MobileFilePreviewDocument = {
   readonly lineCount: number
   readonly blockCount: number
@@ -288,7 +286,10 @@ export function createMobileFilePreviewDocument(
       text: lineText,
       oldLineNumber: lineNumber,
       newLineNumber: lineNumber,
-      segments: segmentsForLineRange(text, lineStart, lineEnd, spans),
+      segments:
+        spans === null && lineText
+          ? [{ kind: 'plain', text: lineText }]
+          : segmentsForLineRange(text, lineStart, lineEnd, spans),
       highlighted: spans !== null
     }
     setPreviewLru(cache, index, row, PREVIEW_LINE_CACHE_LIMIT)

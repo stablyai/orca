@@ -1,18 +1,14 @@
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import type { RuntimeWorktreeListResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import {
   isWslUncPathForCallerLinuxPath,
   isWslUncPathForLinuxMountedPath
-} from '../../shared/file-access/wsl-path-aliases'
+} from '#shared/file-access/wsl-path-aliases'
 import type { RuntimeClient } from '../runtime/client'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 
 async function listFolderPaths(client: RuntimeClient): Promise<string[]> {
   try {
-    const { result } = await client.call<{ folderWorkspaces: FolderWorkspace[] }>(
-      'folderWorkspace.list'
-    )
+    const { result } = await client.call('folderWorkspace.list')
     return result.folderWorkspaces.map((folder) => folder.folderPath)
   } catch (error) {
     // An older host has no folder catalog; its worktrees still translate.
@@ -46,7 +42,7 @@ export async function resolveCallerDistroPathSelector(
     return selector
   }
   const [worktrees, folderPaths] = await Promise.all([
-    client.call<RuntimeWorktreeListResult>('worktree.list', { limit: 10_000 }),
+    client.call('worktree.list', { limit: 10_000 }),
     listFolderPaths(client)
   ])
   const matches = [

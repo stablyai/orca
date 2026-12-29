@@ -13,24 +13,35 @@ import { NativeChatMessageList } from '../../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import { NativeChatPaneHeader } from './NativeChatPaneHeader'
 
-export const splitShortcut = defineFixture({
-  width: 420,
-  render: () => (
-    <div className="relative bg-background p-6 pb-20">
-      <NativeChatPaneHeader
-        tabId="fixture-chat"
-        worktreeId="fixture-workspace"
-        groupId="fixture-group"
-        nativeChat={{ sessionId: 'fixture-session', agent: undefined }}
-        focused
-        colorScheme={undefined}
-      />
-    </div>
-  ),
-  interact: (frame) => {
-    frame.querySelector<HTMLButtonElement>('button[aria-label="Split Chat Right"]')?.focus()
-  }
-})
+function splitScene(width: number, height: number) {
+  return defineFixture({
+    width: width + 48,
+    render: () => (
+      <div className="bg-background p-6 pb-20">
+        <div
+          data-native-chat-root="true"
+          className="relative bg-chat-pane ring-1 ring-border"
+          style={{ width, height }}
+        >
+          <NativeChatPaneHeader
+            tabId="fixture-chat"
+            worktreeId="fixture-workspace"
+            groupId="fixture-group"
+            nativeChat={{ sessionId: 'fixture-session', agent: undefined }}
+            focused
+            colorScheme={undefined}
+          />
+        </div>
+      </div>
+    ),
+    interact: (frame) => {
+      frame.querySelector<HTMLButtonElement>('button[aria-label^="Split "]')?.focus()
+    }
+  })
+}
+
+export const splitShortcut = splitScene(420, 240)
+export const splitShortcutTall = splitScene(320, 440)
 
 export const settings = defineFixture({
   ...splitShortcut,

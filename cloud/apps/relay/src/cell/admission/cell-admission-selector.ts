@@ -1,19 +1,15 @@
-import { createHash } from 'node:crypto'
 import type { RelayDatabase, SqlRow } from '../../database/database.js'
+import {
+  decodeMembership,
+  encodeMembership,
+  membershipSha256,
+  normalizeMembership,
+  type CellAdmissionMembership
+} from './cell-admission-membership.js'
 
-export const CELL_ADMISSION_STATES = [
-  'existing-only',
-  'migration-only',
-  'general'
-] as const
+export const CELL_ADMISSION_STATES = ['existing-only', 'migration-only', 'general'] as const
 
 export type CellAdmissionState = (typeof CELL_ADMISSION_STATES)[number]
-
-export type CellAdmissionMembership = {
-  existingOnly: string[]
-  migrationOnly: string[]
-  general: string[]
-}
 
 export type CellAdmissionSelector = {
   generation: number
@@ -83,12 +79,13 @@ export async function cellAdmissionState(
   cellId: string
 ): Promise<CellAdmissionState> {
   const row = (
-    await database.query(
-      `SELECT admission_state FROM relay_cell_admission WHERE cell_id = ?`,
-      [cellId]
-    )
+    await database.query(`SELECT admission_state FROM relay_cell_admission WHERE cell_id = ?`, [
+      cellId
+    ])
   )[0]
-  if (!row) throw new Error('cell_admission_missing')
+  if (!row) {
+    throw new Error('cell_admission_missing')
+  }
   return admissionState(row)
 }
 
@@ -125,7 +122,9 @@ export async function setCellAdmissionBeforeBoundary(
      WHERE cell_id = ?`,
     [enabledForState(state), now, enabledForState(state), cellId]
   )
-  if (integer(updated[0]!, 'changes') !== 1) throw new Error('cell_not_found')
+  if (integer(updated[0]!, 'changes') !== 1) {
+    throw new Error('cell_not_found')
+  }
   await ensureCellAdmission(transaction, cellId, state, now)
   await transaction.query(
     `UPDATE relay_cell_admission
@@ -224,11 +223,7 @@ export class RelayCellAdmissionSelector {
         for (const cellId of cellIds) {
           // Update stamp atomically with state: named isolates preserve prior stamp, leaving migration-only clears it, unnamed migration-only preserves it.
           const marker =
-            state === 'migration-only'
-              ? rollIsolated.has(cellId)
-                ? 'stamp'
-                : 'keep'
-              : 'clear'
+            state === 'migration-only' ? (rollIsolated.has(cellId) ? 'stamp' : 'keep') : 'clear'
           await transaction.query(
             `UPDATE relay_cell_admission
              SET updated_at = CASE WHEN admission_state <> ? THEN ? ELSE updated_at END,
@@ -254,14 +249,7 @@ export class RelayCellAdmissionSelector {
         `UPDATE relay_admission_selectors
          SET generation = ?, attempt_id = ?, membership_json = ?, updated_at = ?
          WHERE selector_id = ? AND generation = ?`,
-        [
-          intendedGeneration,
-          input.attemptId,
-          encoded,
-          now,
-          SELECTOR_ID,
-          input.expectedGeneration
-        ]
+        [intendedGeneration, input.attemptId, encoded, now, SELECTOR_ID, input.expectedGeneration]
       )
       if (integer(updated[0]!, 'changes') !== 1) {
         throw new Error('admission_selector_generation_mismatch')
@@ -287,14 +275,18 @@ export class RelayCellAdmissionSelector {
       await transaction.queryLocked(`SELECT cell_id FROM relay_cells ORDER BY cell_id ASC`)
       const selector = await lockedSelector(transaction)
       await requireSelectorMatchesAdmission(transaction, selector)
-      if (!attemptId) return { selector, intent: null }
+      if (!attemptId) {
+        return { selector, intent: null }
+      }
       const row = (
         await transaction.queryLocked(
           `SELECT * FROM relay_admission_selector_intents WHERE attempt_id = ?`,
           [attemptId]
         )
       )[0]
-      if (!row) return { selector, intent: null }
+      if (!row) {
+        return { selector, intent: null }
+      }
       const membership = decodeMembership(text(row, 'membership_json'))
       const previousMembership = decodeMembership(text(row, 'previous_membership_json'))
       const intendedGeneration = integer(row, 'intended_generation')
@@ -380,7 +372,9 @@ function requireExpectedMembership(
   selector: CellAdmissionSelector,
   expectedSha256: string | undefined
 ): void {
-  if (expectedSha256 === undefined) return
+  if (expectedSha256 === undefined) {
+    return
+  }
   if (
     !/^[a-f0-9]{64}$/.test(expectedSha256) ||
     membershipSha256(encodeMembership(selector.membership)) !== expectedSha256
@@ -389,18 +383,11 @@ function requireExpectedMembership(
   }
 }
 
-function membershipSha256(encoded: string): string {
-  return createHash('sha256').update(encoded).digest('hex')
-}
-
-export async function lockedSelector(
-  transaction: RelayDatabase
-): Promise<CellAdmissionSelector> {
+export async function lockedSelector(transaction: RelayDatabase): Promise<CellAdmissionSelector> {
   let row = (
-    await transaction.queryLocked(
-      `SELECT * FROM relay_admission_selectors WHERE selector_id = ?`,
-      [SELECTOR_ID]
-    )
+    await transaction.queryLocked(`SELECT * FROM relay_admission_selectors WHERE selector_id = ?`, [
+      SELECTOR_ID
+    ])
   )[0]
   if (!row) {
     const membership = await currentMembership(transaction)
@@ -417,7 +404,9 @@ export async function lockedSelector(
       )
     )[0]
   }
-  if (!row) throw new Error('admission_selector_missing')
+  if (!row) {
+    throw new Error('admission_selector_missing')
+  }
   return {
     generation: integer(row, 'generation'),
     attemptId: optionalText(row, 'attempt_id'),
@@ -437,7 +426,9 @@ async function currentMembership(database: RelayDatabase): Promise<CellAdmission
     migrationOnly: [],
     general: []
   }
-  for (const row of rows) membership[keyForState(admissionState(row))].push(text(row, 'cell_id'))
+  for (const row of rows) {
+    membership[keyForState(admissionState(row))].push(text(row, 'cell_id'))
+  }
   return membership
 }
 
@@ -449,19 +440,6 @@ export async function requireSelectorMatchesAdmission(
   if (encodeMembership(current) !== encodeMembership(selector.membership)) {
     throw new Error('admission_selector_membership_drift')
   }
-}
-
-export function normalizeMembership(
-  input: CellAdmissionMembership
-): CellAdmissionMembership {
-  const membership = {
-    existingOnly: [...input.existingOnly].sort(),
-    migrationOnly: [...input.migrationOnly].sort(),
-    general: [...input.general].sort()
-  }
-  const all = [...membership.existingOnly, ...membership.migrationOnly, ...membership.general]
-  if (new Set(all).size !== all.length) throw new Error('admission_selector_duplicate_cell')
-  return membership
 }
 
 function requireExactMembership(rows: SqlRow[], membership: CellAdmissionMembership): void {
@@ -476,9 +454,7 @@ function requireExactMembership(rows: SqlRow[], membership: CellAdmissionMembers
   }
 }
 
-function membershipEntries(
-  membership: CellAdmissionMembership
-): Array<[CellAdmissionState, string[]]> {
+function membershipEntries(membership: CellAdmissionMembership): [CellAdmissionState, string[]][] {
   return [
     ['existing-only', membership.existingOnly],
     ['migration-only', membership.migrationOnly],
@@ -486,36 +462,17 @@ function membershipEntries(
   ]
 }
 
-export function encodeMembership(membership: CellAdmissionMembership): string {
-  return JSON.stringify(normalizeMembership(membership))
-}
-
-export function decodeMembership(value: string): CellAdmissionMembership {
-  const parsed = JSON.parse(value) as Partial<CellAdmissionMembership>
-  if (
-    !Array.isArray(parsed.existingOnly) ||
-    !Array.isArray(parsed.migrationOnly) ||
-    !Array.isArray(parsed.general) ||
-    [...parsed.existingOnly, ...parsed.migrationOnly, ...parsed.general].some(
-      (cellId) => typeof cellId !== 'string'
-    )
-  ) {
-    throw new Error('admission_selector_invalid_membership')
-  }
-  return normalizeMembership({
-    existingOnly: parsed.existingOnly as string[],
-    migrationOnly: parsed.migrationOnly as string[],
-    general: parsed.general as string[]
-  })
-}
-
 function admissionState(row: SqlRow): CellAdmissionState {
   return parseCellAdmissionState(text(row, 'admission_state'))
 }
 
 function keyForState(state: CellAdmissionState): keyof CellAdmissionMembership {
-  if (state === 'existing-only') return 'existingOnly'
-  if (state === 'migration-only') return 'migrationOnly'
+  if (state === 'existing-only') {
+    return 'existingOnly'
+  }
+  if (state === 'migration-only') {
+    return 'migrationOnly'
+  }
   return 'general'
 }
 
@@ -536,18 +493,24 @@ function validateAttempt(input: {
 }
 
 function optionalText(row: SqlRow, field: string): string | null {
-  if (row[field] === null || row[field] === undefined) return null
+  if (row[field] === null || row[field] === undefined) {
+    return null
+  }
   return text(row, field)
 }
 
 function integer(row: SqlRow, field: string): number {
   const value = Number(row[field])
-  if (!Number.isSafeInteger(value)) throw new Error(`invalid integer field ${field}`)
+  if (!Number.isSafeInteger(value)) {
+    throw new Error(`invalid integer field ${field}`)
+  }
   return value
 }
 
 function text(row: SqlRow, field: string): string {
   const value = row[field]
-  if (typeof value !== 'string') throw new Error(`invalid text field ${field}`)
+  if (typeof value !== 'string') {
+    throw new Error(`invalid text field ${field}`)
+  }
   return value
 }

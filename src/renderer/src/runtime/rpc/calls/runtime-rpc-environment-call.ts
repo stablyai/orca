@@ -20,6 +20,9 @@ async function callRuntimeEnvironmentOnce(args: {
   background?: boolean
   /** The user asked for it: it may wake a WSL host Orca stopped idle. */
   wake?: boolean
+  /** An explicit act, not an inferred gesture: it may reconnect a host whose server is down. */
+  personAsked?: boolean
+  directSendQueuedAt?: number
   /** An orchestration write's retry key. Not with `signal`: the abortable path carries none. */
   orchestrationRequestId?: string
 }): Promise<unknown> {
@@ -34,7 +37,8 @@ async function callRuntimeEnvironmentOnce(args: {
       args.expectedEnvironmentRuntimeId,
       args.background,
       args.wake,
-      args.responseTimeoutMs
+      args.responseTimeoutMs,
+      args.personAsked
     )
   }
   return window.api.runtimeEnvironments.call({
@@ -47,6 +51,10 @@ async function callRuntimeEnvironmentOnce(args: {
     expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
     ...(args.background ? { background: true } : {}),
     ...(args.wake ? { wake: true } : {}),
+    ...(args.personAsked ? { personAsked: true } : {}),
+    ...(args.directSendQueuedAt !== undefined
+      ? { directSendQueuedAt: args.directSendQueuedAt }
+      : {}),
     ...(args.orchestrationRequestId ? { orchestrationRequestId: args.orchestrationRequestId } : {})
   })
 }

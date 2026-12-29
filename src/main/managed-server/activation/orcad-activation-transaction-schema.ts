@@ -49,12 +49,19 @@ export const OrcadActivationTransactionSchema = lazyZodSchema(() => {
       z.object({
         ...commonFields,
         operation: z.literal('activate'),
-        phase: z.enum(['prepared', 'incumbent-stopped', 'snapshot-captured', 'candidate-ready']),
+        phase: z.enum([
+          'prepared',
+          'stop-requested',
+          'incumbent-stopped',
+          'snapshot-captured',
+          'candidate-ready'
+        ]),
         candidateVersion: RemoteVersionSchema,
         /** Absent in older journals; null when the activating app reported no version. */
         candidateAppVersion: z.string().min(1).nullable().optional(),
         recordAfter: z.unknown().nullable(),
         snapshot: SnapshotVerdictSchema,
+        stopRequest: OrcadManagedStopRequestSchema.optional(),
         candidateProcess: z
           .object({
             pid: z.number().int().positive(),
@@ -116,21 +123,25 @@ export const OrcadActivationTransactionSchema = lazyZodSchema(() => {
         }
         return
       }
+      const stopPhase = transaction.operation === 'activate' ? 'stop-requested' : 'prepared'
       if (
-        transaction.operation === 'rollback' &&
-        transaction.stopRequest &&
-        (transaction.phase !== 'prepared' ||
-          transaction.stopRequest.schemaVersion !== 2 ||
-          transaction.stopRequest.transactionId !== transaction.transactionId ||
-          transaction.stopRequest.version !== transaction.incumbentVersion)
+        (transaction.phase === 'stop-requested' && !transaction.stopRequest) ||
+        (transaction.stopRequest &&
+          (transaction.phase !== stopPhase ||
+            transaction.stopRequest.schemaVersion !== 2 ||
+            transaction.stopRequest.transactionId !== transaction.transactionId ||
+            (transaction.operation === 'rollback' &&
+              transaction.stopRequest.version !== transaction.incumbentVersion)))
       ) {
         context.addIssue({
           code: 'custom',
-          message: 'Stop request does not match the prepared rollback'
+          message: 'Stop request does not match the prepared transaction'
         })
       }
       const beforeVerdict =
-        transaction.phase === 'prepared' || transaction.phase === 'incumbent-stopped'
+        transaction.phase === 'prepared' ||
+        transaction.phase === 'stop-requested' ||
+        transaction.phase === 'incumbent-stopped'
       const verdict =
         transaction.operation === 'activate' ? transaction.snapshot : transaction.rescue
       if (beforeVerdict && verdict.state !== 'pending') {

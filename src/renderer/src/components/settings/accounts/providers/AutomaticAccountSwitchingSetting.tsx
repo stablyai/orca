@@ -1,3 +1,4 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -10,11 +11,10 @@ import {
   type AutomaticAccountSwitchProvider
 } from '../../../../../../shared/settings/host-owned-settings'
 import type { PausedAccounts } from '../../../../../../shared/settings/paused-accounts'
-import { useServerSettingValue, type HostSettingsReply } from '../../host-scope/use-host-setting'
+import { useServerSettingValue } from '../../host-scope/use-host-setting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsTitleWithBadge } from '../../form-controls/SettingsTitleWithBadge'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import type { AccountsPanePaused, AccountsPaneSectionModel } from '../accounts-pane-types'
 
 const EMPTY_PAUSED_ACCOUNTS: PausedAccounts = {}
@@ -133,17 +133,38 @@ export function AutomaticAccountSwitchingSetting({
   const badge = t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
   return (
     <div id="accounts-automatic-switch" className="scroll-mt-6">
-      <SettingsGroup>
-        <SearchableSetting title={label} forceVisible>
-          <SettingsSwitchRow
-            label={<SettingsTitleWithBadge title={label} badge={badge} />}
-            ariaLabel={label}
-            checked={enabled}
-            disabled={saving}
-            onChange={() => startTransition(() => saveSetting(!enabled))}
-          />
-        </SearchableSetting>
-      </SettingsGroup>
+      <SearchableSetting title={label} forceVisible>
+        <SettingsSwitchRow
+          label={
+            <SettingsTitleWithBadge
+              title={
+                <>
+                  <span className="@max-[440px]/providers:hidden">{label}</span>
+                  <span className="@min-[440px]/providers:hidden">
+                    {t('accounts.directory.autoShort', 'Auto-switch')}
+                  </span>
+                </>
+              }
+              badge={badge}
+            />
+          }
+          description={
+            enabled
+              ? t(
+                  'accounts.directory.order',
+                  'Drag to set priority when Claude, Codex or Antigravity has two or more saved accounts. You can still switch to paused accounts manually.'
+                )
+              : t(
+                  'accounts.directory.auto',
+                  'Try the next eligible account when a usage limit is reached.'
+                )
+          }
+          ariaLabel={label}
+          checked={enabled}
+          disabled={saving}
+          onChange={() => startTransition(() => saveSetting(!enabled))}
+        />
+      </SearchableSetting>
     </div>
   )
 }

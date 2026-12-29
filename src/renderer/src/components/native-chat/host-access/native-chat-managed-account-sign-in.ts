@@ -22,11 +22,12 @@ export function useManagedAccountSignIn(
   // view, a remounted one included, would cancel the first login.
   const signingIn = useClaudeAccountSigningIn(accountId)
   // Kept with the chat tab: a sign-in that finishes while the chat is switched away still shows on return.
+  // Keyed by account, so signing in a second one keeps the first one's result.
   const [signedInFor, setSignedInFor] = useNativeChatViewState<{
     accountId: string
     failure: unknown
     rows: number
-  } | null>('claude-signed-in', null)
+  } | null>(accountId ? `claude-signed-in:${accountId}` : undefined, null)
   const signIn = useCallback(() => {
     if (!accountId || !beginClaudeAccountSignIn(accountId)) {
       return
