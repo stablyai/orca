@@ -111,8 +111,8 @@ function runOwnsChat(
   record: Pick<AgentSessionRecord, 'sessionId' | 'createdAt'>,
   from: number
 ): boolean {
-  return runtime
-    .listAutomationRuns()
+  return runtime.parts.commands.automations
+    .listRuns()
     .some(
       (run) =>
         run.chatSessionId === record.sessionId &&

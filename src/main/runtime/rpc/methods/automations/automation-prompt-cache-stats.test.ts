@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { summarizePromptCache } from '#shared/agent-usage/prompt-cache/prompt-cache-stats'
 import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
 import type { RpcContext } from '../../core'
 import { AUTOMATION_PROMPT_CACHE_STATS_METHOD } from './automation-prompt-cache-stats'
@@ -29,6 +30,21 @@ vi.mock('./worker-usage-read', () => ({
   })
 }))
 
+const turnSummary = summarizePromptCache([{ resumed: true, tokens: null }])
+
+vi.mock('../../../orchestration/db/reader-worker/orchestration-reader-client', () => ({
+  orchestrationReader: () => ({
+    read: async () => ({
+      byBot: [{ botId: 'bot-2', summary: turnSummary }],
+      byProvider: [{ provider: 'claude', summary: turnSummary }]
+    })
+  })
+}))
+
+vi.mock('../../../../bots/turns/bot-turn-usage-recorder', () => ({
+  botTurnUsageRecording: () => false
+}))
+
 const run = (id: string, automationId: string) => ({
   id,
   automationId,
@@ -39,8 +55,9 @@ const run = (id: string, automationId: string) => ({
 })
 
 describe('automation prompt cache stats', () => {
-  // Automations and bots come from the automation history; workers from Dispatch usage.
-  it('reports automations, bots and workers in one breakdown', async () => {
+  // Automations and bot runs come from the automation history, bot chat turns from the turn
+  // ledger, workers from Dispatch usage.
+  it('reports automations, bot runs, bot chat turns and workers in one breakdown', async () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these.
     const runtime = {
       parts: {
@@ -53,7 +70,15 @@ describe('automation prompt cache stats', () => {
             listRuns: () => [run('run-1', 'auto-1'), run('run-2', 'auto-2')]
           }
         },
-        bots: { records: { list: () => [{ id: 'bot-1', name: 'Helper' }] } }
+        bots: {
+          records: {
+            list: () => [
+              { id: 'bot-1', name: 'Helper' },
+              { id: 'bot-2', name: 'Chatter' }
+            ]
+          }
+        },
+        orchestration: { getOrchestrationDb: () => null }
       }
     } as unknown as RpcContext['runtime']
 
@@ -65,10 +90,12 @@ describe('automation prompt cache stats', () => {
     expect(result.rows.map(({ source, agent }) => `${source}:${agent}`).sort()).toEqual([
       'automations:claude',
       'bots:antigravity',
+      'bots:claude',
       'workers:grok'
     ])
     expect(result.items.map(({ kind, label }) => `${kind}:${label}`).sort()).toEqual([
       'automation:Nightly',
+      'bot:Chatter',
       'bot:Helper',
       'workers:grok'
     ])

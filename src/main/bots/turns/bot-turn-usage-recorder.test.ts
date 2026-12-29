@@ -47,8 +47,8 @@ describe('bot chat turn usage', () => {
     const db = openDb()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder reads only these.
     const runtime = {
-      listAutomationRuns: () => [],
       parts: {
+        commands: { automations: { listRuns: () => [] } },
         bots: { records: { list: () => [] } },
         orchestration: { getOrchestrationDb: () => db }
       }
@@ -95,8 +95,8 @@ describe('bot chat turn usage', () => {
     const db = openDb()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder reads only these.
     const runtime = {
-      listAutomationRuns: () => [],
       parts: {
+        commands: { automations: { listRuns: () => [] } },
         bots: { records: { list: () => [] } },
         orchestration: { getOrchestrationDb: () => db }
       }
@@ -138,8 +138,8 @@ describe('bot chat turn usage', () => {
     const db = openDb()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder reads only these.
     const runtime = {
-      listAutomationRuns: () => [],
       parts: {
+        commands: { automations: { listRuns: () => [] } },
         bots: { records: { list: () => [] } },
         orchestration: { getOrchestrationDb: () => db }
       }
