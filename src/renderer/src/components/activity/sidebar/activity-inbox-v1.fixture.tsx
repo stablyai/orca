@@ -145,7 +145,7 @@ function InboxPreview({
       <ActivityInboxViewSwitch
         view={view}
         onChange={noop}
-        trailing={view === 'notifications' ? null : <ActivityInboxGuideButton onClick={noop} />}
+        trailing={<ActivityInboxGuideButton available={view !== 'notifications'} onClick={noop} />}
       />
       {failedHosts ? <ActivityInboxMessagesReadFailed hosts={failedHosts} /> : null}
       <ActivityInboxToolbar
@@ -171,7 +171,7 @@ function InboxPreview({
           className="group/inbox isolate px-1.5 pb-2"
           data-picking={pickedEntries.length > 0 ? 'true' : undefined}
         >
-          {guide ? <ActivityInboxGuide onClose={noop} /> : null}
+          <ActivityInboxGuide shown={guide} onClose={noop} />
           {shown.map((entry, index) => (
             <ActivityInboxEntryRow
               key={entry.key}

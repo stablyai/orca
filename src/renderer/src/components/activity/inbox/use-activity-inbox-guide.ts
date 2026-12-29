@@ -9,19 +9,29 @@ export function useActivityInboxGuide({
   view,
   searchQuery,
   setSearchQuery,
-  scrollRef
+  scrollRef,
+  hasRows
 }: {
   view: ActivityInboxView
   searchQuery: string
   setSearchQuery: (query: string) => void
   scrollRef: RefObject<HTMLDivElement | null>
-}): { available: boolean; shown: boolean; show: () => void; close: () => void } {
+  hasRows: boolean
+}): {
+  available: boolean
+  shown: boolean
+  coversEmpty: boolean
+  show: () => void
+  close: () => void
+} {
   const ready = useAppStoreKey('persistedUIReady')
   const hidden = useAppStoreKey('activityGuideHidden')
   const available = ready && GUIDE_VIEWS.has(view)
+  const shown = available && !hidden && searchQuery.trim().length === 0
   return {
     available,
-    shown: available && !hidden && searchQuery.trim().length === 0,
+    shown,
+    coversEmpty: shown && !hasRows,
     show: () => {
       appStoreActions.setActivityGuideHidden(false)
       setSearchQuery('')

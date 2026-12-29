@@ -399,7 +399,7 @@ export default function ActivityInbox({
   // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
   const filtersApplied =
     effectiveStatusFilter(view, statusFilter) !== 'all' || searchQuery.trim().length > 0
-  const guide = useActivityInboxGuide({ view, searchQuery, setSearchQuery, scrollRef })
+  const guide = useActivityInboxGuide({ view, searchQuery, setSearchQuery, scrollRef, hasRows })
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {headerActions}
@@ -415,7 +415,7 @@ export default function ActivityInbox({
       <ActivityInboxViewSwitch
         view={view}
         onChange={appStoreActions.setActivityInboxView}
-        trailing={guide.available ? <ActivityInboxGuideButton onClick={guide.show} /> : null}
+        trailing={<ActivityInboxGuideButton available={guide.available} onClick={guide.show} />}
       />
       {messagesUnknown ? <ActivityInboxMessagesReadFailed hosts={messageReadFailures} /> : null}
       {messagesOmitted > 0 ? <ActivityInboxMessagesOmitted count={messagesOmitted} /> : null}
@@ -444,7 +444,7 @@ export default function ActivityInbox({
         tabIndex={-1}
         className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pt-1.5 pb-2 outline-none scrollbar-sleek"
       >
-        {guide.shown ? <ActivityInboxGuide onClose={guide.close} /> : null}
+        <ActivityInboxGuide shown={guide.shown} onClose={guide.close} />
         {shownEntries.length > 0 ? (
           <ActivityInboxRowHandlersContext.Provider value={actions.rowHandlers}>
             <div
@@ -471,8 +471,9 @@ export default function ActivityInbox({
               />
             </div>
           </ActivityInboxRowHandlersContext.Provider>
-        ) : listPending || messagesUnknown || (guide.shown && !hasRows) ? null : (
+        ) : listPending || messagesUnknown ? null : (
           <ActivityInboxEmpty
+            hidden={guide.coversEmpty}
             messagesOnly={messagesOnly}
             onClearFilters={hasRows && filtersApplied ? clearFilters : undefined}
             onShowRead={unreadsOnly && hasRows ? () => setUnreadsOnly(false) : undefined}

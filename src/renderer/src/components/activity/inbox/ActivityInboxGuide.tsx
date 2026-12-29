@@ -9,8 +9,17 @@ import { useTranslate } from '@/i18n/use-translate'
 // Pasted into an agent's instructions, so it stays English whatever language Orca shows.
 const AGENT_INSTRUCTIONS = `If you have the orca-cli skill, use it to leave me notes and questions in Orca's Activity, apart from your chat replies: a note when a task is finished or something unexpected changes it, a question when a decision of mine can wait while you work on. Remove a question once I have answered it. The skill names the command to run here, and its guide (\`skills get orca-cli\`, "Tell your user something") has the exact commands and how often to send.`
 
-export function ActivityInboxGuide({ onClose }: { onClose: () => void }): React.JSX.Element {
+export function ActivityInboxGuide({
+  shown,
+  onClose
+}: {
+  shown: boolean
+  onClose: () => void
+}): React.JSX.Element | null {
   const t = useTranslate()
+  if (!shown) {
+    return null
+  }
   const close = t('activityInbox.guide.close', 'Close')
   return (
     <section
@@ -74,8 +83,17 @@ export function ActivityInboxGuide({ onClose }: { onClose: () => void }): React.
   )
 }
 
-export function ActivityInboxGuideButton({ onClick }: { onClick: () => void }): React.JSX.Element {
+export function ActivityInboxGuideButton({
+  available,
+  onClick
+}: {
+  available: boolean
+  onClick: () => void
+}): React.JSX.Element | null {
   const t = useTranslate()
+  if (!available) {
+    return null
+  }
   const about = t('activityInbox.guide.open', 'About messages')
   return (
     <Tooltip>
