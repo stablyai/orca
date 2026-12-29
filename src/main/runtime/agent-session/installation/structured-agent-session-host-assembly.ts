@@ -39,7 +39,14 @@ import { installProviderRelayDurability } from '../../../provider-relay/app-prov
 import { readProviderDetachedJobs } from '../../../provider-process/provider-detached-jobs'
 import { installProviderRelayRecords } from '../../../provider-relay/provider-relay-placed-records'
 import type { StructuredAgentAdapterContext } from './structured-agent-runtime-registration-types'
-import { STRUCTURED_AGENT_RUNTIME_REGISTRATIONS } from './structured-agent-runtime-registrations'
+import {
+  createCustomAcpRuntimeRegistration,
+  STRUCTURED_AGENT_RUNTIME_REGISTRATIONS
+} from './structured-agent-runtime-registrations'
+import {
+  customAcpRegistryEntries,
+  onCustomAcpAgentsChanged
+} from '../../../acp/launch/custom-acp-launch-registry'
 import { createStructuredAgentSessionLifecycleDelivery } from '../lifecycle/structured-agent-session-lifecycle-delivery'
 import { createStructuredAgentSessionDispatchFollowUps } from '../lifecycle/structured-agent-session-dispatch-followups'
 import type { CatalogOwner } from '../model-catalog/structured-agent-model-catalog-wiring'
@@ -48,6 +55,83 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
 import { wslMovedChatCheckpointFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { createHostSidecarPromptSuggestions } from '../../../native-chat/prompt-suggestions/structured-prompt-suggestion-host-factory'
+
+type StructuredAdapterInstance = ReturnType<
+  (typeof STRUCTURED_AGENT_RUNTIME_REGISTRATIONS)[number]['createAdapter']
+>
+
+function createDynamicCustomAcpAdapterPool(
+  agents: StructuredAgentRegistry,
+  context: StructuredAgentAdapterContext
+) {
+  const entries = new Map<
+    string,
+    {
+      signature: string
+      launchSignature: string
+      adapter: StructuredAdapterInstance
+      unbindCommands?: () => void
+    }
+  >()
+  // Keep replaced or removed adapters alive until host shutdown so in-flight turns finish cleanly.
+  const retired = new Set<StructuredAdapterInstance>()
+  const retireAdapter = (adapter: StructuredAdapterInstance): void => {
+    retired.add(adapter)
+    void adapter.atRestCommands?.closeAll?.().catch(() => {})
+  }
+  const sync = (bindCommands: boolean): void => {
+    const nextEntries = customAcpRegistryEntries()
+    const nextIds = new Set(nextEntries.map((entry) => entry.config.id))
+    for (const [agent, existing] of entries.entries()) {
+      if (!nextIds.has(agent)) {
+        existing.unbindCommands?.()
+        agents.deleteDynamic(agent)
+        entries.delete(agent)
+        retireAdapter(existing.adapter)
+      }
+    }
+    for (const entry of nextEntries) {
+      const existing = entries.get(entry.config.id)
+      if (existing && existing.signature === entry.signature) {
+        continue
+      }
+      const runtimeRegistration = createCustomAcpRuntimeRegistration(entry.spec)
+      if (existing && existing.launchSignature === entry.launchSignature) {
+        agents.setDynamic({ definition: runtimeRegistration.definition, adapter: existing.adapter })
+        existing.signature = entry.signature
+        continue
+      }
+      if (existing) {
+        existing.unbindCommands?.()
+        retireAdapter(existing.adapter)
+      }
+      const createdAdapter = runtimeRegistration.createAdapter(context)
+      agents.setDynamic({ definition: runtimeRegistration.definition, adapter: createdAdapter })
+      entries.set(entry.config.id, {
+        signature: entry.signature,
+        launchSignature: entry.launchSignature,
+        adapter: createdAdapter,
+        ...(bindCommands
+          ? { unbindCommands: bindAtRestCommandContexts([createdAdapter.atRestCommands]) }
+          : {})
+      })
+    }
+  }
+  return {
+    sync,
+    activeAdapters: (): StructuredAdapterInstance[] => [...entries.values()].map((e) => e.adapter),
+    retiredAdapters: (): StructuredAdapterInstance[] => [...retired],
+    adapters: (): StructuredAdapterInstance[] => [
+      ...[...entries.values()].map((e) => e.adapter),
+      ...retired
+    ],
+    unbindAllCommands: (): void => {
+      for (const entry of entries.values()) {
+        entry.unbindCommands?.()
+      }
+    }
+  }
+}
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
@@ -62,9 +146,10 @@ export async function installOnJournal(
     logger: deps.logger,
     // An agent that publishes an observed exit only after its own close work drains it here.
     drainObservedExits: async () => {
-      await Promise.all(
-        registrations.map(({ adapter }) => adapter.drainObservedExits?.() ?? Promise.resolve())
-      )
+      await Promise.all([
+        ...registrations.map(({ adapter }) => adapter.drainObservedExits?.() ?? Promise.resolve()),
+        ...dynamicAgents.adapters().map((item) => item.drainObservedExits?.() ?? Promise.resolve())
+      ])
     }
   })
   const context: StructuredAgentAdapterContext = {
@@ -83,9 +168,18 @@ export async function installOnJournal(
     ({ definition, createAdapter }) => ({ definition, adapter: createAdapter(context) })
   )
   const agents = new StructuredAgentRegistry(registrations)
-  const adapter = new StructuredAgentSessionAdapterRouter(agents, async () => {
-    await Promise.all(registrations.map((registration) => registration.adapter.closeAll()))
-  })
+  const dynamicAgents = createDynamicCustomAcpAdapterPool(agents, context)
+  dynamicAgents.sync(false)
+  const adapter = new StructuredAgentSessionAdapterRouter(
+    agents,
+    async () => {
+      await Promise.all([
+        ...registrations.map((registration) => registration.adapter.closeAll()),
+        ...dynamicAgents.adapters().map((item) => item.closeAll())
+      ])
+    },
+    () => dynamicAgents.retiredAdapters()
+  )
   const providerNaming = createStructuredAgentSessionProviderNaming({
     adapter,
     logger: deps.logger
@@ -115,12 +209,14 @@ export async function installOnJournal(
     ...(deps.idleCompaction ? { idleCompaction: deps.idleCompaction } : {}),
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
+    resolveLaunchEnv: (provider) => context.environment.resolveAgentEnvironment(provider),
     resolveWorkspacePath: deps.resolveWorkspacePath,
     checkpointFolder: wslMovedChatCheckpointFolder,
     ...(deps.createWorkspacePathResolver
       ? { createWorkspacePathResolver: deps.createWorkspacePathResolver }
       : {}),
     ...(deps.isWorkspaceGone ? { isWorkspaceGone: deps.isWorkspaceGone } : {}),
+    openCodeProfileStatus: deps.openCodeProfileStatus,
     ...(deps.resolveSwitchAccountHome
       ? { resolveSwitchAccountHome: deps.resolveSwitchAccountHome }
       : {}),
@@ -220,6 +316,7 @@ export async function installOnJournal(
   let stopTurnAttention: (() => void) | undefined
   let stopChatFileSweep: (() => void) | undefined
   let stopCommands: (() => void) | undefined
+  let stopCustomAcpSync: (() => void) | undefined
   let detachCatalog: (() => void) | undefined
   const stopOwnedWork = (): Promise<void> => {
     stopAccountRecovery?.()
@@ -229,7 +326,9 @@ export async function installOnJournal(
     stopTurnAttention?.()
     const namingStopped = providerNaming.stop()
     detachCatalog?.()
+    stopCustomAcpSync?.()
     stopCommands?.()
+    dynamicAgents.unbindAllCommands()
     stopChatFileSweep?.()
     deps.turnContext?.dispose?.()
     deps.attentionDelivery?.clear()
@@ -251,6 +350,7 @@ export async function installOnJournal(
         id: 'host-turn-attention',
         routeWorkerPrompt: (event) => onTurnAttention(event, installed.readStatusSummary),
         includePrompts: true,
+        includeRaisedTogether: true,
         emit: (event) => onTurnAttention(event, installed.readStatusSummary)
       })
     }
@@ -286,9 +386,11 @@ export async function installOnJournal(
     })
     bindHostChatFileCleanup(installedHost, chatFileCleanup)
     stopChatFileSweep = chatFileCleanup.start()
-    stopCommands = bindAtRestCommandContexts(
-      registrations.map(({ adapter }) => adapter.atRestCommands)
-    )
+    stopCommands = bindAtRestCommandContexts([
+      ...registrations.map(({ adapter }) => adapter.atRestCommands),
+      ...dynamicAgents.activeAdapters().map((item) => item.atRestCommands)
+    ])
+    stopCustomAcpSync = onCustomAcpAgentsChanged(() => dynamicAgents.sync(true))
     detachCatalog = catalogOwner.attach({ store, host })
     void host.deps.modelCatalog?.prewarm()
     setStructuredAgentSessionHost(host)
@@ -303,7 +405,7 @@ export async function installOnJournal(
     journalDatabase,
     waitForRecovery: lifecycle.drain,
     drainPendingWrites: createPendingWritesDrainer(
-      registrations.map(({ adapter }) => adapter),
+      () => [...registrations.map(({ adapter }) => adapter), ...dynamicAgents.adapters()],
       store,
       deps.logger
     ),

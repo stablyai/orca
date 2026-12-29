@@ -109,7 +109,11 @@ export function jumpToTabIndexFromShortcut(index: number): void {
 export function navigateWorktreeHistoryFromShortcut(direction: 'back' | 'forward'): void {
   const store = useAppStore.getState()
   // Why: mirror the title-bar arrows and in-renderer shortcut availability across all platforms.
-  if (selectPendingCreationShown(store) || !canNavigateWorktreeHistory(store)) {
+  if (
+    selectPendingCreationShown(store) ||
+    !canNavigateWorktreeHistory(store) ||
+    isModalBackdropShown()
+  ) {
     return
   }
   if (direction === 'back') {
