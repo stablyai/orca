@@ -50,7 +50,7 @@ function ModScene({
     return (
       <iframe
         aria-hidden
-        title=""
+        title="mod-backdrop"
         // SECURITY: never add allow-same-origin or allow-scripts; plugin markup is untrusted.
         sandbox=""
         referrerPolicy="no-referrer"
