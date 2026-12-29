@@ -34,6 +34,10 @@ type StartAudioCaptureOptions = {
   onCaptureLost?: () => void
   /** Fires when the host's session accepts no more audio (cloud upload cap) */
   onAudioLimitReached?: () => void
+  /** Fires when a frame never reaches the host: its feed failed, or startup buffering outgrew its cap */
+  onAudioDropped?: () => void
+  /** Gets each frame's feed to the host, with its loss handling, so a send can wait for it to settle */
+  trackFeed?: (feed: Promise<unknown>) => void
   /** Sees every 16 kHz frame as it's captured, before any buffering */
   onFrame?: (samples: Float32Array) => void
 }
@@ -98,8 +102,10 @@ export function useAudioCapture(publishMeter?: DictationMeterPublisher) {
     bufferedAudioSecondsRef.current -= chunk.samples.length / DICTATION_SAMPLE_RATE
   }, [])
 
+  /** True when the oldest audio had to go to make room. */
   const appendBufferedAudioChunk = useCallback(
-    (chunk: BufferedAudioChunk) => {
+    (chunk: BufferedAudioChunk): boolean => {
+      let dropped = false
       bufferedAudioRef.current.push(chunk)
       bufferedAudioBytesRef.current += chunk.samples.byteLength
       bufferedAudioSecondsRef.current += chunk.samples.length / DICTATION_SAMPLE_RATE
@@ -111,22 +117,27 @@ export function useAudioCapture(publishMeter?: DictationMeterPublisher) {
           bufferedAudioSecondsRef.current > MAX_BUFFERED_AUDIO_SECONDS)
       ) {
         removeOldestBufferedAudioChunk()
+        dropped = true
       }
+      return dropped
     },
     [removeOldestBufferedAudioChunk]
   )
 
   // The one place a 16 kHz frame leaves capture: the startup buffer or the speech host.
   const deliverFrame = useCallback(
-    (samples: Float32Array, onAudioLimitReached?: () => void) => {
+    (samples: Float32Array, options: StartAudioCaptureOptions) => {
       if (bufferAudioRef.current) {
-        appendBufferedAudioChunk({ samples, sessionId: sessionIdRef.current })
+        if (appendBufferedAudioChunk({ samples, sessionId: sessionIdRef.current })) {
+          options.onAudioDropped?.()
+        }
         return
       }
-      void window.api.speech
+      const feed = window.api.speech
         .feedAudio(samples, DICTATION_SAMPLE_RATE, sessionIdRef.current)
-        .then((limitReached) => limitReached && onAudioLimitReached?.())
-        .catch(() => undefined)
+        .then((limitReached) => limitReached && options.onAudioLimitReached?.())
+        .catch(() => options.onAudioDropped?.())
+      options.trackFeed?.(feed)
     },
     [appendBufferedAudioChunk]
   )
@@ -208,7 +219,7 @@ export function useAudioCapture(publishMeter?: DictationMeterPublisher) {
           }
           capturedChunkCountRef.current += 1
           options.onFrame?.(data.samples)
-          deliverFrame(data.samples, options.onAudioLimitReached)
+          deliverFrame(data.samples, options)
         }
 
         source.connect(processor)

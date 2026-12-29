@@ -282,8 +282,10 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
         onInterrupted: () => {
           captureInterrupted.current = true
         },
-        onCaptureLost: () => stopEarly(kept.lostCapture, showMicrophoneDisconnectedToast),
-        onAudioLimitReached: () => stopEarly(kept.reachedHostLimit, showCloudLimitToast)
+        onCaptureLost: () => stopEarly(kept.lostAudio, showMicrophoneDisconnectedToast),
+        onAudioLimitReached: () => stopEarly(kept.reachedHostLimit, showCloudLimitToast),
+        onAudioDropped: kept.lostAudio,
+        trackFeed: kept.feeds.track
       })
       if (!isCurrent()) {
         return

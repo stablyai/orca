@@ -12,8 +12,12 @@ import {
   watchComposerTakeover,
   watchRecordingForTakeover
 } from './dictation-composer-takeover'
+import { isElementVisible } from './dictation-pill-anchor'
 
 export type DictationAutoSendCountdown = { deadline: number; delayMs: number }
+
+// A frame whose feed is still out this long after the deadline counts as lost.
+const FEEDS_SETTLE_GRACE_MS = 1000
 
 /** The countdown's send on its way through the composer's render; either call ends the takeover watch. */
 export type AutoSendHandoff = {
@@ -44,6 +48,7 @@ export function offerComposerAutoSend(
 
 type AutoSendWatch = {
   run: number
+  kept: DictationKeptRecording
   root: HTMLElement
   /** False once the user took over, the run was dropped, or its send was claimed. */
   live: boolean
@@ -51,6 +56,20 @@ type AutoSendWatch = {
   /** The send is waiting for the composer's render, so the watch outlives the session. */
   handedOff: boolean
   stopWatching: () => void
+}
+
+// Read again when the send is claimed: anything may have changed since Stop.
+function stillSends(watch: AutoSendWatch): boolean {
+  const voice = useAppStore.getState().settings?.voice
+  return (
+    watch.live &&
+    !watch.kept.cutOff &&
+    !isRecordingKeptAsDraft(watch.kept) &&
+    voice?.enabled === true &&
+    voice.autoSendAfterDictation === true &&
+    composerAutoSends.has(watch.root) &&
+    isElementVisible(watch.root)
+  )
 }
 
 /** "Send when dictation ends": from Stop, a countdown in the pill, then the composer's own Send. */
@@ -121,7 +140,9 @@ export function useDictationAutoSend(keptRef: RefObject<DictationKeptRecording |
       const target = kept?.target
       if (
         sessionId === null ||
-        (kept !== null && (kept.cutOff || isRecordingKeptAsDraft(kept))) ||
+        kept === null ||
+        kept.cutOff ||
+        isRecordingKeptAsDraft(kept) ||
         !voice?.enabled ||
         !voice.autoSendAfterDictation ||
         target?.kind !== 'composer' ||
@@ -133,6 +154,7 @@ export function useDictationAutoSend(keptRef: RefObject<DictationKeptRecording |
       }
       const watch: AutoSendWatch = {
         run,
+        kept,
         root: target.root,
         live: true,
         endCountdown: null,
@@ -160,25 +182,30 @@ export function useDictationAutoSend(keptRef: RefObject<DictationKeptRecording |
     }
     const handoff: AutoSendHandoff = {
       claim: () => {
-        const wanted = watch.live
+        const wanted = stillSends(watch)
         dispose()
         return wanted
       },
       dispose
     }
     const delayMs = dictationAutoSendDelayMs(useAppStore.getState().settings?.voice)
+    // A frame lost after Stop marks the recording cut off once its feed settles; Enter and Send don't wait.
+    const whole = watch.kept.feeds.settled(delayMs + FEEDS_SETTLE_GRACE_MS)
     setAutoSend({ deadline: performance.now() + delayMs, delayMs })
     return new Promise<(() => void) | null>((resolve) => {
       const timer = window.setTimeout(() => {
-        const send = composerAutoSends.get(watch.root)
-        resolve(
-          send
-            ? () => {
-                watch.handedOff = true
-                send(handoff)
-              }
-            : null
-        )
+        void whole.then((settled) => {
+          const send = composerAutoSends.get(watch.root)
+          if (!settled || !send || !stillSends(watch)) {
+            dispose()
+            resolve(null)
+            return
+          }
+          resolve(() => {
+            watch.handedOff = true
+            send(handoff)
+          })
+        })
       }, delayMs)
       watch.endCountdown = () => {
         window.clearTimeout(timer)

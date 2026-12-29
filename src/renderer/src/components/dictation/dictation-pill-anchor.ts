@@ -103,7 +103,7 @@ function resolveAnchorElement(anchor: DictationPillAnchor): HTMLElement | null {
   return element?.isConnected ? element : null
 }
 
-function isElementVisible(element: HTMLElement): boolean {
+export function isElementVisible(element: HTMLElement): boolean {
   if (!element.isConnected || element.closest('[inert]') !== null) {
     return false
   }
