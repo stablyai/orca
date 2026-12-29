@@ -82,13 +82,12 @@ function shownCopy(current: MessageIdentity | null, next: MessageIdentity): Mess
   if (!current) {
     return next
   }
-  // A compacted tool result paints as its archived original, never a later shortened copy
+  // A later slot can hold a shortened tool result even after another compaction archives it
   // (hermes_state_compaction_display.not_a_later_tool_copy_sql).
   if (
     current.role === 'tool' &&
     current.active === 0 &&
     current.compacted === 1 &&
-    next.active === 1 &&
     (next.display_order ?? 0) > (current.display_order ?? 0)
   ) {
     return current
