@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { botHostGeneration, onBotHostCameBack } from '@/lib/bot-host-link-read'
@@ -52,17 +52,21 @@ const readPage = (host: OwnerMessageHost, before?: ArchivedOwnerMessage) =>
     before: before && { closedAt: before.closedAt, id: before.id }
   })
 
-const olderThan = (message: ArchivedOwnerMessage, cursor: ArchivedOwnerMessage): boolean =>
-  message.closedAt < cursor.closedAt ||
-  (message.closedAt === cursor.closedAt && message.id > cursor.id)
-
-function withNewest(held: LoadedArchive | null, page: OwnerMessageArchive): LoadedArchive {
-  const last = page.messages.at(-1)
-  if (!page.truncated || !last) {
-    return { messages: page.messages, more: false }
+async function readLoaded(host: OwnerMessageHost, wanted: number): Promise<LoadedArchive> {
+  const messages: ArchivedOwnerMessage[] = []
+  const seen = new Set<string>()
+  let more = true
+  while (more && (messages.length === 0 || messages.length < wanted)) {
+    const page = await readPage(host, messages.at(-1))
+    for (const message of page.messages) {
+      if (!seen.has(message.id)) {
+        seen.add(message.id)
+        messages.push(message)
+      }
+    }
+    more = page.truncated && page.messages.length > 0
   }
-  const older = (held?.messages ?? []).filter((message) => olderThan(message, last))
-  return { messages: [...page.messages, ...older], more: older.length > 0 ? held!.more : true }
+  return { messages, more }
 }
 
 export const archivedBodyKey = ({ id, closedAt }: ArchivedOwnerMessage): string =>
@@ -80,9 +84,11 @@ export function useOwnerMessageArchive(host: OwnerMessageHost): OwnerMessageArch
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
   const [goneSources, setGoneSources] = useState<readonly GoneSource[]>([])
   const [bodies, setBodies] = useState<ReadonlyMap<string, string>>(new Map())
+  const wanted = useRef(OWNER_MESSAGE_ARCHIVE_PAGE)
 
   // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- cleanup clears the one refresh timer that later() re-arms.
   useEffect(() => {
+    wanted.current = OWNER_MESSAGE_ARCHIVE_PAGE
     let live = true
     let timer: ReturnType<typeof setTimeout> | undefined
     let reading = false
@@ -96,9 +102,9 @@ export function useOwnerMessageArchive(host: OwnerMessageHost): OwnerMessageArch
       again = false
       const generation = botHostGeneration(host.hostId)
       try {
-        const page = await readPage(host)
+        const archive = await readLoaded(host, wanted.current)
         if (live && generation === botHostGeneration(host.hostId)) {
-          setLoaded((held) => withNewest(held, page))
+          setLoaded(archive)
           setFailed(false)
         } else {
           again = live
@@ -144,16 +150,21 @@ export function useOwnerMessageArchive(host: OwnerMessageHost): OwnerMessageArch
     setShowingOlder(true)
     void readPage(host, oldest)
       .then(
-        (page) =>
-          setLoaded((held) =>
-            held?.messages.at(-1) === oldest
-              ? { messages: [...held.messages, ...page.messages], more: page.truncated }
-              : held
-          ),
+        (page) => {
+          wanted.current = loadedCount + page.messages.length
+          setLoaded((held) => {
+            if (held?.messages.at(-1) !== oldest) {
+              return held
+            }
+            const ids = new Set(held.messages.map((message) => message.id))
+            const messages = [...held.messages, ...page.messages.filter((m) => !ids.has(m.id))]
+            return { messages, more: page.truncated }
+          })
+        },
         (error: unknown) => console.warn('Failed to read archived agent messages:', error)
       )
       .finally(() => setShowingOlder(false))
-  }, [host, oldest])
+  }, [host, loadedCount, oldest])
 
   const failDelete = useCallback(
     (error: unknown) =>

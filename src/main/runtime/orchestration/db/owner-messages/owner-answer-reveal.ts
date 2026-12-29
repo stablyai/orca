@@ -3,7 +3,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { isSameAgent, type OwnerMessageAsker, type OwnerMessageRow } from './owner-message-rows'
 
 export function questionAnswerNotice(questionId: string): string {
-  return `Your owner answered question ${questionId}. Orca shows the answer only to the agent that asked: here, when that agent checks its mail, and in its \`orca question list\`.`
+  return `Your owner answered question ${questionId}. Orca shows the answer to the agent that asked: here, when that agent checks its mail, and in its \`orca question list\`.`
 }
 
 function answerBody(questionId: string, text: string): string {
