@@ -10,9 +10,12 @@ import type {
 import type { JournalThreadGoalSource } from '../../agent-session-journal/projection/journal-thread-goal-source'
 import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
-import type {
-  AgentSessionThreadGoalChange,
-  AgentSessionThreadGoalResult
+import { getAgentSessionAttachmentStore } from '../../agent-session-attachments/agent-session-attachment-store-registry'
+import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
+import {
+  AGENT_SESSION_THREAD_GOAL_OBJECTIVE_MAX_LENGTH as INLINE_LIMIT,
+  type AgentSessionThreadGoalChange,
+  type AgentSessionThreadGoalResult
 } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
@@ -69,6 +72,20 @@ function objectiveIdentity(clientOperationId: string): AgentJournalItemIdentity 
   return { provider: 'orca', clientMessageId: `thread-goal:${clientOperationId}` }
 }
 
+function exceedsInlineLimit(text: string): boolean {
+  if (text.length <= INLINE_LIMIT) {
+    return false
+  }
+  // Only the first limit + 1 code points matter, even for a large paste.
+  let count = 0
+  for (const _char of text) {
+    if (++count > INLINE_LIMIT) {
+      return true
+    }
+  }
+  return false
+}
+
 export async function performThreadGoalChange(
   ctx: AgentSessionTurnContext,
   input: { clientOperationId: string; change: AgentSessionThreadGoalChange; signal?: AbortSignal }
@@ -95,6 +112,7 @@ export async function performThreadGoalChange(
   }
   const identity = objectiveIdentity(input.clientOperationId)
   let replacesGoal = false
+  let reference: string | undefined
   if (change.kind === 'set') {
     // Read before the objective message lands; it is not a goal transition.
     replacesGoal = (await ctx.journal.reads.threadGoalSource()).goal !== null
@@ -104,13 +122,46 @@ export async function performThreadGoalChange(
     throwIfSignalAborted(input.signal)
     if (change.kind === 'set') {
       try {
-        // An objective naming a pasted file keeps it for the chat, as a sent message does.
+        if (exceedsInlineLimit(change.objective)) {
+          if (ctx.agent !== 'codex') {
+            return refused('requestMalformed', 'The goal exceeds the inline objective limit.')
+          }
+          const store = getAgentSessionAttachmentStore()
+          if (!store) {
+            return refused(
+              'journalWriteFailed',
+              'Cannot save a long goal without chat attachments.'
+            )
+          }
+          let path: string
+          try {
+            path = await store.storeFile('goal-objective.md', Buffer.from(change.objective))
+          } catch (error) {
+            ctx.logger.warn('saving a long goal failed', {
+              scope: 'goal-attachment',
+              sessionId: ctx.sessionId,
+              error
+            })
+            return refused('journalWriteFailed', 'Could not save the full goal. Try again.')
+          }
+          reference = `Read and follow the complete objective in ${formatNativeChatFileReference(path)}`
+          if (exceedsInlineLimit(reference)) {
+            return refused('journalWriteFailed', 'The goal attachment path is too long.')
+          }
+          throwIfSignalAborted(input.signal)
+        }
+        // Claim the file with the goal so the attachment sweep keeps it for this chat.
         await ctx.journal.appendClaimingAttachments(
           identity,
           {
             kind: 'message',
             role: 'user',
-            blocks: [{ type: 'text', text: change.objective }],
+            blocks: [
+              {
+                type: 'text',
+                text: reference ? `${change.objective}\n\n${reference}` : change.objective
+              }
+            ],
             sentAs: 'goal'
           },
           { fence: ctx.fence, turnScope: await readContextStructuredAgentSessionTurnScope(ctx) }
@@ -145,7 +196,7 @@ export async function performThreadGoalChange(
     const result = await ctx.adapter.changeThreadGoal({
       sessionId: ctx.sessionId,
       fence: ctx.fence,
-      change,
+      change: reference ? { kind: 'set', objective: reference } : change,
       replacesGoal,
       executionOptions: captured.options,
       signal: input.signal

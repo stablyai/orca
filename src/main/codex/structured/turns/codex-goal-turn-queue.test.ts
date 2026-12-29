@@ -1,7 +1,7 @@
 // Codex starts a goal's next turn within milliseconds, so a queued message that waited for an idle
 // chat could miss turn after turn. It joins the goal's own turns; a person's turn still ends first.
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -26,6 +26,12 @@ import {
 } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import { readRecord } from '../../app-server/codex-item-field-readers'
+
+import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
+import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { ThreadGoalParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { isStructuredAgentSessionGoalSetCommand } from '#shared/agent-session/view/structured-agent-session-composer'
+import { structuredAgentSessionGoalObjective } from '#shared/agent-session/view/structured-agent-session-goal-mode'
 
 const THREAD = 'thread-goal'
 const SESSION = 'goal-chat'
@@ -67,6 +73,20 @@ function createFakeCodex() {
         const sent = readRecord(params)
         if (method === 'thread/start') {
           return { thread: { id: THREAD, turns: [] }, model: 'gpt-5-codex' }
+        }
+        if (method === 'thread/goal/set') {
+          const goal = {
+            threadId: THREAD,
+            objective: sent.objective,
+            status: 'active',
+            createdAt: 1,
+            updatedAt: 1,
+            tokensUsed: 0,
+            timeUsedSeconds: 0,
+            tokenBudget: null
+          }
+          emit('thread/goal/updated', { turnId: null, goal })
+          return { goal }
         }
         if (method === 'turn/start') {
           start(PERSON_TURN)
@@ -138,6 +158,7 @@ async function openGoalChat() {
     }))
   })
   cleanup = async () => {
+    setAgentSessionAttachmentStore(null)
     await host.close(SESSION, 'user-close')
     await closeTestAgentSessionDatabase(root)
     await rm(root, { recursive: true, force: true })
@@ -205,6 +226,22 @@ async function openGoalChat() {
     })
   return {
     codex,
+    reads,
+    root,
+    submitGoal: (objective: string) => {
+      const change = { kind: 'set' as const, objective }
+      const envelope = {
+        sessionId: SESSION,
+        clientOperationId: operationId(),
+        expectedRuntimeFence: store.getRecord(SESSION)!.lease.runtimeFence,
+        payloadFingerprint: computeAgentSessionPayloadFingerprint({
+          method: 'agentSession.threadGoal',
+          sessionId: SESSION,
+          fields: { change }
+        })
+      }
+      return host.mutations.changeThreadGoal(caller, ThreadGoalParams.parse({ envelope, change }))
+    },
     send,
     accepted,
     queueTwo,
@@ -276,4 +313,39 @@ it('never cancels a goal turn for a message queued after an approval mode change
   expect(await first()).toMatchObject({ state: 'waiting' })
   expect(codex.interrupts).toEqual([])
   expect(codex.steers).toEqual([])
+})
+
+it('routes a pasted multiline goal intact and keeps the last Unicode code point inline', async () => {
+  const { submitGoal, reads, settle } = await openGoalChat()
+  const objective = `${'🙂'.repeat(3998)}\n终`
+  const draft = `/goal ${objective}`
+  expect(isStructuredAgentSessionGoalSetCommand(draft)).toBe(true)
+  expect(await submitGoal(structuredAgentSessionGoalObjective(draft))).toMatchObject({ ok: true })
+  await settle()
+  expect((await reads.threadGoalSource()).goal?.objective).toBe(objective)
+  const messages: unknown[] = []
+  await reads.visitItems({ kinds: ['message'] }, (_id, _sequence, body) => {
+    messages.push(body)
+  })
+  expect(messages).toMatchObject([
+    { role: 'user', sentAs: 'goal', blocks: [{ type: 'text', text: objective }] }
+  ])
+})
+
+it('keeps a 4001-code-point goal readable after retrying with attachments available', async () => {
+  const { submitGoal, reads, root, settle } = await openGoalChat()
+  const objective = `${'a'.repeat(3998)}\n终🙂`
+  expect(await submitGoal(objective)).toMatchObject({ ok: false })
+  expect((await reads.threadGoalSource()).goal).toBeNull()
+  setAgentSessionAttachmentStore(
+    new AgentSessionAttachmentStore(join(root, 'goal files'), {
+      hasSession: (id) => id === SESSION
+    })
+  )
+  expect(await submitGoal(objective)).toMatchObject({ ok: true })
+  await settle()
+  const reference = (await reads.threadGoalSource()).goal?.objective ?? ''
+  const path = /@"([^"]+)"$/.exec(reference)?.[1]
+  expect(path).toBeDefined()
+  expect(await readFile(path!, 'utf8')).toBe(objective)
 })
