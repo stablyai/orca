@@ -216,13 +216,23 @@ function addSavedLoads(
   }
 }
 
-// Without createRequire only `require`, `require.resolve` and `import` load anything.
+const NEEDS_PARSER = [
+  // Match a possible call, including (0, m.createRequire)(...), without parsing entire bundles for regex literals.
+  /createRequire[\s/()?]/,
+  // Comments, optional calls and extra parentheses around the loader or its argument.
+  /\b(?:require|import)\s*(?:\/[*/]|\?\.|\)\s*[(?/)]|\(\s*[(/])/,
+  /\brequire\s*\.|\bfrom\s*\/[*/]/,
+  // An escaped ASCII letter can hide a loader name. Let the parser decode escaped requests too.
+  /\\u(?:00|\{0*)(?:[46][1-9a-f]|[57][0-9a])/i,
+  /(?:\b(?:require|import)\s*\(\s*["'`]|\b(?:import|from)\s*["'])[^"'`\n]*\\/
+]
+
 const MODULE_EDGE_RE =
-  /(?:\brequire(?:\.resolve)?\s*\(|\bimport\s*\(?|\bfrom)\s*(?:\/\*[^*]*\*\/\s*)*(["'`])((?:\.|\/|file:|[A-Za-z]:|(?:node:)?electron(?:\/|\1))[^"'`\n]*)/g
+  /(?:\brequire\s*\(|\bimport\s*\(?|\bfrom)\s*(["'`])((?:\.|\/|%|file:|[A-Za-z]:|(?:node:)?electron(?:\/|\1))[^"'`\n]*)/g
 
 /** Quoted requests that could be module edges, or null when only a parse can tell. */
 function possibleRequests(code: string): string[] | null {
-  if (code.includes('createRequire')) {
+  if (NEEDS_PARSER.some((pattern) => pattern.test(code))) {
     return null
   }
   const requests = Array.from(code.matchAll(MODULE_EDGE_RE), (match) => match[2]!)
@@ -230,7 +240,7 @@ function possibleRequests(code: string): string[] | null {
 }
 
 // Audit Rolldown's emitted static and literal module edges, including deferred requires.
-// plain-node-entry-smoke-guard.ts checks runtime env preservation across all 33 built CLI entries.
+// plain-node-entry-smoke-guard.ts checks runtime env preservation across the built CLI entries.
 function readChunk(file: string, root: string, exact: boolean) {
   const targets = new Set<string>()
   let electron = false
