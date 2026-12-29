@@ -23,6 +23,7 @@ import posthogDarkLogo from '@/assets/connector-brands/posthog-dark.svg'
 import sentryLogo from '@/assets/connector-brands/sentry.svg'
 import slackLogo from '@/assets/connector-brands/slack.svg'
 import stripeLogo from '@/assets/connector-brands/stripe.svg'
+import sunoCnLogo from '@/assets/connector-brands/suno-cn.svg'
 import supabaseLogo from '@/assets/connector-brands/supabase.svg'
 import todoistLogo from '@/assets/connector-brands/todoist.svg'
 import vercelLogo from '@/assets/connector-brands/vercel.svg'
@@ -73,12 +74,24 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   zapier: { logo: zapierLogo },
   granola: { logo: granolaLogo, darkLogo: granolaDarkLogo },
   intercom: { logo: intercomLogo, whiteMark: true },
-  playwright: { logo: playwrightLogo }
+  playwright: { logo: playwrightLogo },
+  'suno-cn': { logo: sunoCnLogo }
+}
+
+const brandKey = (id: string): string => id.toLowerCase().replace(/[^a-z0-9]/g, '')
+const BRANDS_BY_KEY: ReadonlyMap<string, { id: string; brand: BotAppBrand }> = new Map(
+  Object.entries(BRANDS).map(([id, brand]) => [brandKey(id), { id, brand }])
+)
+
+function brandOf(id: string): { id: string; brand: BotAppBrand } | null {
+  const brand = BRANDS[id]
+  return brand ? { id, brand } : (BRANDS_BY_KEY.get(brandKey(id)) ?? null)
 }
 
 /** Whether `id` (a connector, BOT_MCP_APPS id or known tool) has a brand mark. */
 export function hasBotAppBrand(id: string): boolean {
-  return Boolean(BRANDS[id]?.logo ?? BRANDS[id]?.Icon)
+  const brand = brandOf(id)?.brand
+  return Boolean(brand?.logo ?? brand?.Icon)
 }
 
 /** A connector's black-and-white mark in the text colour, as a chat row's icon; nothing without one. */
@@ -107,7 +120,8 @@ export function BotAppBrandLogo({
   size?: 'xs' | 'sm' | 'md' | 'catalog' | 'lg'
 }): React.JSX.Element {
   const bare = useContext(BotLogoBare)
-  const brand = BRANDS[app.id]
+  const found = brandOf(app.id)
+  const brand = found?.brand
   const Icon = app.Icon ?? brand?.Icon
   if (size === 'xs' || bare) {
     const box = size === 'xs' ? 'size-3.5' : 'size-5'
@@ -160,7 +174,7 @@ export function BotAppBrandLogo({
           />
         )
       }
-      tile={LOGO_TILES.brand[app.id]}
+      tile={LOGO_TILES.brand[found?.id ?? app.id]}
       size={size}
     />
   )

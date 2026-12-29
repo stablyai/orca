@@ -8400,6 +8400,7 @@
     },
     "apps": {
       "line": {
+        "suno-cn": "Şarkı, şarkı sözü ve yapay zekâ müzik klipleri yazın",
         "vercel": "Dağıtımları kontrol edin ve günlüklerini okuyun",
         "sentry": "Hataları ve arkalarındaki olayları inceleyin",
         "datadog": "Günlükleri, metrikleri ve monitörleri arayın",

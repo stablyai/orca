@@ -28471,6 +28471,7 @@
       "accessNotAllowed": "未獲准存取。",
       "signInExpired": "登入已過期。",
       "line": {
+        "suno-cn": "創作歌曲、歌詞與 AI 音樂影片",
         "vercel": "查看部署並閱讀其記錄",
         "sentry": "調查錯誤及其背後的事件",
         "datadog": "搜尋記錄、指標和監控",

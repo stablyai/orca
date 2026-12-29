@@ -7815,6 +7815,7 @@
     },
     "apps": {
       "line": {
+        "suno-cn": "Écrire des chansons, des paroles et des clips musicaux avec IA",
         "vercel": "Vérifiez les déploiements et lisez leurs journaux",
         "sentry": "Examinez les erreurs et les événements qui les causent",
         "datadog": "Recherchez dans les journaux, les métriques et les moniteurs",
