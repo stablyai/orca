@@ -45,16 +45,29 @@ export function useRepositoryHookSettingsDraft({
   const localCommandsRepoIdentityRef = useRef(repoHostIdentity)
   const localCommandsDraftDirtyRef = useRef(false)
   const localCommandsAutosaveTimerRef = useRef<number | null>(null)
-  const persistRef = useRef(onUpdateHookSettings)
+  // Keep subsequent full-settings writes behind the policy save, including script autosaves.
+  const pendingPolicy = useRef<Promise<RepoHookSettings['setupTrustPolicy']> | null>(null)
+  const persist = useCallback(
+    (settings: RepoHookSettings) => {
+      const pending = pendingPolicy.current
+      return pending
+        ? pending.then((setupTrustPolicy) =>
+            onUpdateHookSettings({ ...settings, setupTrustPolicy })
+          )
+        : onUpdateHookSettings(settings)
+    },
+    [onUpdateHookSettings]
+  )
   const lastPersistRef = useRef<void | Promise<unknown>>(undefined)
-  const localCommandsPersistForRepoRef = useRef(onUpdateHookSettings)
+  const persistRef = useRef(persist)
+  const localCommandsPersistForRepoRef = useRef(persist)
   const onSaveFailedRef = useRef(onSaveFailed)
   const [scriptSaveStatus, setScriptSaveStatus] = useState<ScriptSaveStatuses>({})
 
   useEffect(() => {
-    persistRef.current = onUpdateHookSettings
+    persistRef.current = persist
     onSaveFailedRef.current = onSaveFailed
-  }, [onUpdateHookSettings, onSaveFailed])
+  }, [persist, onSaveFailed])
 
   useEffect(() => {
     if (scriptSaveStatus.setup !== 'saved' && scriptSaveStatus.archive !== 'saved') {
@@ -155,32 +168,44 @@ export function useRepositoryHookSettingsDraft({
       hookSettingsDraftRef.current = next
       setHookSettingsDraft(next)
       localCommandsDraftDirtyRef.current = false
-      reportSave(persistRef.current(next))
+      if (updates.setupTrustPolicy === undefined) {
+        reportSave(persistRef.current(next))
+        return
+      }
+      const savedPolicy = repo.hookSettings?.setupTrustPolicy ?? 'always'
+      const saving = Promise.resolve(onUpdateHookSettings(next))
+      reportSave(saving)
+      const pending = saving.then(
+        (saved) => (saved === false ? savedPolicy : updates.setupTrustPolicy),
+        () => savedPolicy
+      )
+      pendingPolicy.current = pending
+      void pending.then((setupTrustPolicy) => {
+        if (pendingPolicy.current === pending) {
+          pendingPolicy.current = null
+          syncHookSettingsDraft({ ...hookSettingsDraftRef.current, setupTrustPolicy })
+        }
+      })
     },
-    [reportSave]
+    [onUpdateHookSettings, repo.hookSettings, reportSave, syncHookSettingsDraft]
   )
 
   useEffect(() => {
     const next = getHookSettingsDraft(repo.hookSettings)
     if (localCommandsRepoIdentityRef.current === repoHostIdentity) {
-      localCommandsPersistForRepoRef.current = onUpdateHookSettings
-      if (!localCommandsDraftDirtyRef.current) {
+      localCommandsPersistForRepoRef.current = persist
+      if (!localCommandsDraftDirtyRef.current && !pendingPolicy.current) {
         syncHookSettingsDraft(next)
       }
       return
     }
     flushScriptDraft(localCommandsPersistForRepoRef.current)
+    pendingPolicy.current = null
     localCommandsRepoIdentityRef.current = repoHostIdentity
-    localCommandsPersistForRepoRef.current = onUpdateHookSettings
+    localCommandsPersistForRepoRef.current = persist
     hookSettingsDraftRef.current = next
     setHookSettingsDraft(next)
-  }, [
-    flushScriptDraft,
-    onUpdateHookSettings,
-    repo.hookSettings,
-    repoHostIdentity,
-    syncHookSettingsDraft
-  ])
+  }, [flushScriptDraft, persist, repo.hookSettings, repoHostIdentity, syncHookSettingsDraft])
 
   return {
     hookSettingsDraft,

@@ -103,7 +103,8 @@ export type UnattendedSetupTrustContext = {
 export function resolveUnattendedSetupLaunch(
   repo: WorkspaceHookOwner,
   requested?: SetupDecision,
-  trust?: UnattendedSetupTrustContext
+  trust?: UnattendedSetupTrustContext,
+  approvalTiming: 'dispatch' | 'check-at-creation' = 'dispatch'
 ): UnattendedSetupLaunch {
   if (requested === 'run' || requested === 'skip') {
     return { decision: requested }
@@ -117,9 +118,19 @@ export function resolveUnattendedSetupLaunch(
   if (policy === 'local-only') {
     return { decision: 'run' }
   }
+  // Only creation hosts that recheck committed trust may defer a version decision.
+  if (
+    approvalTiming === 'check-at-creation' &&
+    repo.hookSettings?.setupTrustPolicy === 'per-version'
+  ) {
+    return { decision: 'run' }
+  }
   const trustedHooks = trust?.trustedOrcaHooks
   if (trustedHooks) {
-    if (canUseRepoWideTrust(trustedHooks, trust?.repos ?? [repo], repo.id)) {
+    if (
+      repo.hookSettings?.setupTrustPolicy !== 'per-version' &&
+      canUseRepoWideTrust(trustedHooks, trust?.repos ?? [repo], repo.id, { scriptKind: 'setup' })
+    ) {
       return { decision: 'run' }
     }
     const approvedSetupHashes = approvedOrcaHookContentHashes(trustedHooks, repo.id, 'setup')

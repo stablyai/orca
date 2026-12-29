@@ -1,3 +1,4 @@
+import type { OrcaHookTrustRepoRef } from '../../../../src/shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import {
   PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY,
@@ -37,7 +38,7 @@ export function readSetupTrustMismatch(result: unknown): SetupTrustMismatch | un
 
 export function createdSetupReviewPrompt(args: {
   repo: { id: string; displayName: string }
-  repos: readonly { id: string }[]
+  repos: readonly OrcaHookTrustRepoRef[]
   trust: PersistedTrustedOrcaHooks
   mismatch: SetupTrustMismatch
 }): OrcaHookTrustPrompt {
@@ -49,7 +50,7 @@ export function createdSetupReviewPrompt(args: {
     scriptContent: args.mismatch.scriptContent,
     contentHash: args.mismatch.contentHash,
     previouslyApproved: wasOrcaHookPreviouslyApproved(args.trust, args.repo.id, 'setup'),
-    versionOnly: usesVersionedOrcaHookTrust(args.repos, args.repo.id)
+    versionOnly: usesVersionedOrcaHookTrust(args.repos, args.repo.id, 'setup')
   }
 }
 

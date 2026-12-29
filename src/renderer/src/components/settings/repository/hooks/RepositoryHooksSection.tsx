@@ -4,7 +4,8 @@ import type {
   OrcaHooks,
   RepoHookSettings,
   SetupAgentStartupPolicy,
-  SetupRunPolicy
+  SetupRunPolicy,
+  SetupTrustPolicy
 } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import {
   isProjectGroupHookTrustKey,
@@ -121,6 +122,7 @@ export function RepositoryHooksSection({
     hookSettingsDraft.setupRunPolicy ?? 'run-by-default'
   const selectedSetupAgentStartupPolicy: SetupAgentStartupPolicy =
     hookSettingsDraft.setupAgentStartupPolicy ?? 'start-immediately'
+  const selectedSetupTrustPolicy: SetupTrustPolicy = repo.hookSettings?.setupTrustPolicy ?? 'always'
   const hookPolicy = repositoryHookPolicyView({
     hookSettingsDraft,
     yamlHooks,
@@ -163,6 +165,16 @@ export function RepositoryHooksSection({
             hostId={selectedHostId}
             hasSharedScript={hookPolicy.hasSharedScript && !isProjectGroupOwner}
             hasSharedSetup={hookPolicy.hasSharedSetupTrust}
+            hasSharedArchive={hookPolicy.hasSharedArchiveScript}
+            currentSetupContentHash={hookPolicy.sharedSetupTrustHash}
+            setupTrustPolicy={selectedSetupTrustPolicy}
+            showSetupTrustPolicyToggle={
+              !isProjectGroupOwner &&
+              (hookPolicy.hasSharedSetupTrust || selectedSetupTrustPolicy === 'per-version')
+            }
+            onSetupTrustPolicyChange={(setupTrustPolicy) =>
+              updateHookSettingsPolicyDraft({ setupTrustPolicy })
+            }
             forceVisible={forceVisible}
           />
         ) : null}
