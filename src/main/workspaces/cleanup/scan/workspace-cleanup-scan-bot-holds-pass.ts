@@ -66,11 +66,11 @@ export function createManualScanBotHoldsPass(args: {
   let existingBotItemsStorePromise:
     | Promise<Pick<BotItemsRemote, 'activeCleanupHolds'> | null>
     | undefined
-  const readExistingBotItemsStore = args.runtime.botItems
+  const readExistingBotItemsStore = args.runtime.parts.bots.botItems
     ? () => {
         if (!existingBotItemsStorePromise) {
           try {
-            existingBotItemsStorePromise = args.runtime.botItems!.existingStore(false)
+            existingBotItemsStorePromise = args.runtime.parts.bots.botItems!.existingStore(false)
           } catch (error) {
             existingBotItemsStorePromise = Promise.reject(error)
           }

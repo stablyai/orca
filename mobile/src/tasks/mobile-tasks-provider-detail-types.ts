@@ -219,6 +219,7 @@ export type DetailPayload =
       body: string
       bodyUnavailable?: boolean
       comments: DetailComment[]
+      commentsLoaded?: boolean
       labels: string[]
       assignees: string[]
       reviewDecision?: string | null
@@ -251,6 +252,7 @@ export type DetailPayload =
       provider: 'linear'
       description: string
       comments: DetailComment[]
+      commentsLoaded?: false
       labels: string[]
       assignee?: string
       project?: LinearProject
@@ -260,6 +262,7 @@ export type DetailPayload =
       provider: 'jira'
       description: string
       comments: DetailComment[]
+      commentsLoaded?: false
       labels: string[]
       assignee?: string
       projectName: string
