@@ -36,4 +36,10 @@ const C = {
     await start('6 the same once more'); await quit()
   }
 }
-export async function run() { app(); log('stand-in agent ' + q.buildAgent()); await cases(...Object.entries(C)) }
+/** only the profile that wakes the distro, for the stack of the call that does it */
+const S = { 'saved WSL chat': async () => {
+  q.hold(D); log(q.guest(D, 'guest-811.sh', 'wake', 'unusedwake', '', '').slice(0, 200)); mkdirSync(W, { recursive: true }); q.sh('git', ['init', '-q', '-b', 'main', W]); q.sh('git', ['-C', W, '-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'base'])
+  await step('open Orca, distro running', () => q.startApp(TAG, { ORCA_WSL_MOVE_AUTO: '0' })); await step('settings', q.basics); const win = await project(W, true), wsl = await project(PROJECT, false); await q.openWorkspace(wsl); await sleep(4000); await chat('turn-1 wsl'); await sleep(4000); await q.openWorkspace(win); await sleep(3000); await quit()
+  await start('5 a saved WSL chat, C: in front'); await quit(); await start('6 the same once more'); await quit()
+} }
+export async function run(only) { app(); log('stand-in agent ' + q.buildAgent()); await cases(...Object.entries(only === 'chat' ? S : C)) }
