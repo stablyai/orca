@@ -196,6 +196,8 @@ export type StructuredAgentSessionStatusProjection = Pick<
   /** Idle-only latest-request verdict: turn outcome, host-observed end if absent, or refused-send failure. */
   turnOutcome?: AgentTurnOutcome
   statusStartedAt?: number
+  /** Set only by the host's journal reads. */
+  personSentAt?: number
   /** The newest async question still waiting for the person's next message; set by the host's
    *  journal reads and folded with the person's Skip into the published `awaitsAnswer`. */
   openAsyncQuestion?: AgentSessionAwaitedQuestion

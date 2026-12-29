@@ -186,7 +186,12 @@ export function useAutomationEditorActions({
         ...current,
         projectId,
         workspaceId: currentDefaultWorktree?.id ?? '',
-        baseBranch: ''
+        baseBranch: '',
+        // Undefined lets the new project's own setup default apply.
+        setupDecision:
+          editingAutomationId === null && current.projectId !== projectId
+            ? undefined
+            : current.setupDecision
       }))
       void fetchWorktrees(projectId, worktreeFetchOptions).then(() => {
         const latestWorktrees = selectWorktreesByRepo(useAppStore.getState())[projectId] ?? []

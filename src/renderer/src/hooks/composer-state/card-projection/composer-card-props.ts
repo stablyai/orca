@@ -39,6 +39,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     selectedRepoProjectId,
     selectedRepoRequiresConnection,
     selectedTargetNeedsVisibleHost,
+    restoringEphemeralVmRecipe,
     selectedRepoSshStatus,
     setSelectedEphemeralVmRecipeId
   } = groups.runtimeTargetSelection
@@ -73,9 +74,9 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     setAdvancedOpen,
     setCreateMultiple
   } = groups.asyncComposerState
-  const { workspaceSeedName, groupSetup } = groups.derivedComposerState
-  const { detectedAgentIds, sparseCheckout } = groups
-  const { onConnectSelectedProjectGroup, onConnectSelectedRepo } = groups.hostRuntimeEffects
+  const { workspaceSeedName } = groups.derivedComposerState
+  const { detectedAgentIds, groupSetup, sparseCheckout } = groups
+  const { onConnectSelectedProjectGroup, onConnectSelectedRepo } = groups.sshConnectActions
   const { handleBranchNameOverrideChange, handleNameValueChange } = groups.sourceIdentityActions
   const { handleFolderSourceRepoChange, handleProjectHostSetupChange, handleRepoChange } =
     groups.targetChangeActions
@@ -113,7 +114,9 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     selectedTargetNeedsVisibleHost,
     sparseError: sparseCheckout.error
   })
-  const createDisabled = isProjectGroupTarget ? folderCreateDisabled : repoCreateDisabled
+  const createDisabled = isProjectGroupTarget
+    ? folderCreateDisabled
+    : repoCreateDisabled || restoringEphemeralVmRecipe
   const cardProps: ComposerCardSourceProps & ComposerCardActionProps = {
     eligibleRepos: isProjectGroupTarget
       ? folderSourceRepos
@@ -177,7 +180,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
               }) !== false
             ) {
               closeModal()
-              onCreated?.()
+              onCreated?.('elsewhere')
             }
           }
         : undefined,

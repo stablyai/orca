@@ -1,6 +1,6 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
-import type { ProjectThreadReplyActionsModel } from './use-mobile-tasks-project-thread-reply-actions'
+import type { ProjectRowEditorsModel } from './use-project-row-editors'
 import { useCallback } from 'react'
 import type {
   GitHubIssueType,
@@ -18,7 +18,7 @@ import {
 } from './mobile-task-project-board-operations'
 import { projectRowTaskItem, useProjectBoardTaskSync } from './use-project-board-task-sync'
 
-export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyActionsModel) {
+export function useMobileTasksProjectMetadataActions(model: ProjectRowEditorsModel) {
   const {
     activeGitHubProjectHost,
     client,
@@ -328,11 +328,8 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
     [activeGitHubProjectHost, client, projectMutating]
   )
   return {
-    ...model,
     mutateProjectRowMetadata,
     mutateProjectRowField,
     mutateProjectRowIssueType
   }
 }
-
-export type ProjectMetadataActionsModel = ReturnType<typeof useMobileTasksProjectMetadataActions>
