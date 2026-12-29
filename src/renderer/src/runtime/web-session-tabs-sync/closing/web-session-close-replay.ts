@@ -40,7 +40,7 @@ export type WebSessionCloseReplay = {
   hostTabIds: readonly string[]
   intentKey: string
   force?: true
-  pinConfirmed?: boolean
+  pinConfirmed?: true
 }
 
 // Session-scoped on purpose: after a reload a held close starts a fresh attempt count.
@@ -149,7 +149,7 @@ export function holdWebSessionCloseForReplay(
       closedAt: Date.now(),
       ...(owner.pairingRevision !== undefined ? { pairingRevision: owner.pairingRevision } : {}),
       ...(options.force ? { force: true as const } : {}),
-      ...(options.pinConfirmed !== undefined ? { pinConfirmed: options.pinConfirmed } : {})
+      ...(options.pinConfirmed ? { pinConfirmed: true as const } : {})
     })
   )
 }
@@ -207,7 +207,7 @@ export function takeDueWebSessionCloseReplays(
       hostTabIds: intent.hostTabIds,
       intentKey,
       ...(intent.force ? { force: true as const } : {}),
-      ...(intent.pinConfirmed !== undefined ? { pinConfirmed: intent.pinConfirmed } : {})
+      ...(intent.pinConfirmed ? { pinConfirmed: true as const } : {})
     })
   }
   if (dropped.length > 0) {

@@ -49,14 +49,14 @@ export class ListedDocumentClose {
   private closeChat(
     worktreeId: string,
     tab: Extract<DocumentAsk['tab'], { type: 'agent-session' }>,
-    options: MobileSessionTabCloseOptions
+    { reason, force, pinConfirmed }: MobileSessionTabCloseOptions
   ): Promise<boolean> {
     const { window, host, sessions, tabs } = this.deps
     return closeMobileStructuredSessionPresentation({
       tab,
       worktreeId,
-      reason: options.reason,
-      pinConfirmed: options.pinConfirmed ?? options.force,
+      reason,
+      consent: { force, pinConfirmed },
       local: () => sessions.workspaceSessions.tryGetHostId(worktreeId) === LOCAL_EXECUTION_HOST_ID,
       rows: () => tabs.mobileSessionTabsByWorktree.get(worktreeId)?.tabs,
       notifier: window.windowNotifierFor(worktreeId),
@@ -86,7 +86,7 @@ export class ListedDocumentClose {
       },
       worktreeId,
       tab,
-      { force, pinConfirmed }
+      force
     )
     return true
   }

@@ -24,7 +24,8 @@ import type { TerminalEditorCloseQueueController } from './use-terminal-editor-c
 
 export type TerminalEditorCloseDialogActionsInput = Pick<
   TerminalEditorCloseQueueController,
-  | 'queuedEditorCloseTab'
+  | 'queuedEditorCloseTabId'
+  | 'isQueuedPinConfirmed'
   | 'isWindowClosePrompt'
   | 'cancelNativeWindowClose'
   | 'advanceEditorCloseQueue'
@@ -64,7 +65,8 @@ export function useTerminalEditorCloseDialogActions(
 ) {
   const {
     advanceEditorCloseQueue,
-    queuedEditorCloseTab,
+    queuedEditorCloseTabId,
+    isQueuedPinConfirmed,
     isWindowClosePrompt,
     cancelNativeWindowClose,
     closedReactionsRef,
@@ -85,8 +87,7 @@ export function useTerminalEditorCloseDialogActions(
     }
     isClosingRef.current = true
     const fileId = saveDialogFileId
-    const request = queuedEditorCloseTab(fileId)
-    const { tabId, forcePinnedClose } = request ?? {}
+    const tabId = queuedEditorCloseTabId(fileId)
     const file = useAppStore.getState().openFiles.find((candidate) => candidate.id === fileId)
     if (!file) {
       settleQueuedClose(fileId)
@@ -96,22 +97,13 @@ export function useTerminalEditorCloseDialogActions(
     }
 
     const keepsTab = isWindowClosePrompt(fileId)
-    const windowClose = windowCloseAfterDirtyRef.current
-    let waitingForSave = true
-    const isCurrent = () =>
-      waitingForSave &&
-      (keepsTab
-        ? windowCloseAfterDirtyRef.current === windowClose && isWindowClosePrompt(fileId)
-        : queuedEditorCloseTab(fileId) === request &&
-          pendingEditorCloseQueueRef.current.includes(fileId))
     setSaveDialogFileId(null)
     let notClosedReason: 'blocked-stale' | 'not-utf8' | 'not-saved' | null = null
     const answered = new Promise<boolean>((resolve) => {
       const detail: EditorSaveAndCloseDetail = {
         fileId,
         tabId,
-        forcePinnedClose,
-        isCurrent,
+        pinConfirmed: isQueuedPinConfirmed(tabId),
         onNotClosed: (reason) => {
           notClosedReason = reason
           resolve(false)
@@ -126,13 +118,6 @@ export function useTerminalEditorCloseDialogActions(
       answered,
       inFlightSaveFileIdRef
     )
-    const stillCurrent = isCurrent()
-    waitingForSave = false
-    if (!stillCurrent) {
-      isClosingRef.current = false
-      advanceEditorCloseQueue()
-      return
-    }
     if (!saved) {
       if (!useAppStore.getState().openFiles.some((candidate) => candidate.id === fileId)) {
         settleQueuedClose(fileId)
@@ -167,11 +152,11 @@ export function useTerminalEditorCloseDialogActions(
     releaseCloseDialogGuardAfterDebounce()
   }, [
     advanceEditorCloseQueue,
-    queuedEditorCloseTab,
+    queuedEditorCloseTabId,
+    isQueuedPinConfirmed,
     isWindowClosePrompt,
     inFlightSaveFileIdRef,
     isClosingRef,
-    pendingEditorCloseQueueRef,
     releaseCloseDialogGuardAfterDebounce,
     saveDialogFileId,
     setSaveDialogFileId,
@@ -193,22 +178,23 @@ export function useTerminalEditorCloseDialogActions(
       releaseCloseDialogGuardAfterDebounce()
       return
     }
-    const { tabId, forcePinnedClose } = queuedEditorCloseTab(fileId) ?? {}
+    const tabId = queuedEditorCloseTabId(fileId)
     const state = useAppStore.getState()
     const tab = tabId ? editorCloseTarget(state, tabId).tab : undefined
     if (tabId && (!tab || !editorTabNeedsSavePrompt(state, tab))) {
       if (tab) {
-        state.closeUnifiedTab(tab.id, { forcePinnedClose })
+        state.closeUnifiedTab(tab.id, { pinConfirmed: isQueuedPinConfirmed(tab.id) })
       }
     } else {
-      await discardEditorFileChangesAndClose(fileId, tabId, forcePinnedClose)
+      await discardEditorFileChangesAndClose(fileId, tabId)
     }
     settleQueuedClose(fileId)
     advanceEditorCloseQueue()
     releaseCloseDialogGuardAfterDebounce()
   }, [
     advanceEditorCloseQueue,
-    queuedEditorCloseTab,
+    queuedEditorCloseTabId,
+    isQueuedPinConfirmed,
     isWindowClosePrompt,
     isClosingRef,
     releaseCloseDialogGuardAfterDebounce,
@@ -250,8 +236,8 @@ export function useTerminalEditorCloseDialogActions(
       if (onClosed) {
         closedReactionsRef.current.set(fileId, onClosed)
       }
-      const { tabId, forcePinnedClose } = customEvent.detail
-      queueEditorCloseRequests([tabId ?? fileId], forcePinnedClose ? tabId : undefined)
+      const { tabId, pinConfirmed } = customEvent.detail
+      queueEditorCloseRequests([tabId ?? fileId], pinConfirmed)
     }
     window.addEventListener(
       ORCA_EDITOR_REQUEST_FILE_CLOSE_EVENT,

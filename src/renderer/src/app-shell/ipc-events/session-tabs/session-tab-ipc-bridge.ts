@@ -119,19 +119,10 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
         return
       }
       const visibleId = browserTarget?.workspaceId ?? localTabId
-      const pinConsent = pinConfirmed ?? force
-      if (
-        !browserTarget &&
-        !pinConsent &&
-        isUnifiedTabPinned(store, worktreeId, visibleId) &&
-        shouldConfirmPinnedTabClose(store)
-      ) {
-        respond(SESSION_TAB_CLOSE_PINNED_ERROR)
-        return
-      }
       const closeUnlessPinned = (): void => {
         const currentStore = useAppStore.getState()
-        const isPinned = !pinConsent && isUnifiedTabPinned(currentStore, worktreeId, visibleId)
+        const isPinned =
+          !force && !pinConfirmed && isUnifiedTabPinned(currentStore, worktreeId, visibleId)
         const unsentNotes = browserTarget
           ? hasUnsentBrowserNotes(currentStore, browserTarget.workspaceId)
           : false

@@ -118,10 +118,10 @@ export type TabsSlice = {
       /** Whether an editor tab (kept by main) or a chat (kept by this window) can be reopened.
        *  Absent: an editor as the window's own list would, a chat never. */
       recordClose?: 'user' | 'cleanup'
-      /** The originating user's close passed the pin guard. */
-      forcePinnedClose?: boolean
       /** User confirmed Don't Save; force-retire any host-held unsaved draft for mirrored editor tabs. */
       discardUnsavedDraft?: boolean
+      /** The close passed the pin guard, so a remote host need not refuse the pin. */
+      pinConfirmed?: boolean
     }
   ) => { closedTabId: string; wasLastTab: boolean; worktreeId: string } | null
   reorderUnifiedTabs: (

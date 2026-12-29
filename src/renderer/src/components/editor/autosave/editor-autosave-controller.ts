@@ -57,14 +57,8 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     if (!(event instanceof CustomEvent)) {
       return
     }
-    const {
-      fileId,
-      tabId,
-      forcePinnedClose,
-      isCurrent,
-      onNotClosed,
-      onSavedOpen
-    }: EditorSaveAndCloseDetail = event.detail
+    const { fileId, tabId, pinConfirmed, onNotClosed, onSavedOpen }: EditorSaveAndCloseDetail =
+      event.detail
     const file = store.getState().openFiles.find((openFile) => openFile.id === fileId)
     if (!file) {
       return
@@ -73,8 +67,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     flushPendingEditorBuffer(store.getState(), file.id)
     const draft = store.getState().editorDrafts[fileId]
     // Bytes custom editors keep their edits outside editorDrafts; the queue writes those.
-    const hasLocalDraft = draft !== undefined || hasEditorBytesDraft(fileId)
-    if (hasLocalDraft) {
+    if (draft !== undefined || hasEditorBytesDraft(fileId)) {
       try {
         // Close only after a written result so refusals retain the tab and edits.
         const result = await queueSave(file, draft ?? '')
@@ -86,21 +79,16 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
         onNotClosed?.('not-saved')
         return
       }
-    }
-    if (!isCurrent()) {
-      onNotClosed?.('not-saved')
-      return
+    } else if (onSavedOpen) {
+      // The unsaved text is only on the host, so the file stays dirty here; don't ask again.
+      dropEditsOnClose(fileId)
     }
     if (onSavedOpen) {
-      if (!hasLocalDraft) {
-        // The text is only on the host. Leave it there and skip this window's repeated prompt.
-        dropEditsOnClose(fileId)
-      }
       onSavedOpen()
       return
     }
     if (tabId) {
-      store.getState().closeUnifiedTab(tabId, { forcePinnedClose })
+      store.getState().closeUnifiedTab(tabId, { pinConfirmed })
     } else {
       store.getState().closeFile(fileId)
     }

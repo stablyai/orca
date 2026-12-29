@@ -238,12 +238,12 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
       command.bulk || command.skipEmptyCheck
         ? undefined
         : captureWorkspaceEmptiedReaction(target.worktreeId)
-    const close = (forcePinnedClose?: boolean) =>
+    const close = (pinConfirmed = false) =>
       commands.closeItem(tab.id, {
         whenEmptied,
         skipRunningProcessConfirm: command.bulk,
         beforeClose: command.beforeClose,
-        forcePinnedClose
+        pinConfirmed
       })
     if (tab.contentType === 'terminal' || command.bulk) {
       close()

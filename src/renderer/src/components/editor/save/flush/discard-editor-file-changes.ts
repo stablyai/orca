@@ -59,13 +59,12 @@ export async function discardEditorBuffer(fileId: string): Promise<() => void> {
 /** "Don't Save": drop unsaved edits, let saves already writing finish, then close the tab. */
 export async function discardEditorFileChangesAndClose(
   fileId: string,
-  tabId?: string,
-  forcePinnedClose?: boolean
+  tabId?: string
 ): Promise<void> {
   const release = await discardEditorBuffer(fileId)
   try {
     if (tabId) {
-      useAppStore.getState().closeUnifiedTab(tabId, { discardUnsavedDraft: true, forcePinnedClose })
+      useAppStore.getState().closeUnifiedTab(tabId, { discardUnsavedDraft: true })
     } else {
       useAppStore.getState().closeFile(fileId, { discardUnsavedDraft: true })
     }

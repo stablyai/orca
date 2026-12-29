@@ -4,11 +4,7 @@ import type {
   RuntimeMobileSessionFileTab,
   RuntimeMobileSessionMarkdownTab
 } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import {
-  SESSION_TAB_CLOSE_PINNED_ERROR,
-  SESSION_TAB_NOT_FOUND_ERROR,
-  type SessionTabCloseConsent
-} from '#shared/workspace-layout/client-views/session-tab-close'
+import { SESSION_TAB_NOT_FOUND_ERROR } from '../../../../shared/workspace-layout/client-views/session-tab-close'
 import { editorTabFile } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import { holdsUnsavedText } from '../../../../shared/workspace-session/repeated-editor-files'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -33,7 +29,7 @@ export async function closeMobileEditorSessionTab(
   ops: MobileEditorSessionCloseOps,
   worktreeId: string,
   tab: MobileEditorSessionTab,
-  { force, pinConfirmed }: SessionTabCloseConsent
+  force: boolean | undefined
 ): Promise<void> {
   let windowError: Error | undefined
   if (windowOwns(worktreeId) && ops.closeSessionTabInWindow) {
@@ -50,17 +46,9 @@ export async function closeMobileEditorSessionTab(
       windowError = error
     }
   }
-  const refusePinned = !(pinConfirmed ?? force)
-  const mainClosed = await closeEditorRowInMainLayout(
-    host,
-    ops,
-    worktreeId,
-    tab,
-    force,
-    refusePinned
-  )
   const closed =
-    mainClosed ?? retireHeadlessMobileSessionEditorTab(host, worktreeId, tab, force, refusePinned)
+    (await closeEditorRowInMainLayout(host, ops, worktreeId, tab, force)) ??
+    retireHeadlessMobileSessionEditorTab(host, worktreeId, tab, force)
   if (!closed) {
     throw windowError ?? new Error('runtime_unavailable')
   }
@@ -71,8 +59,7 @@ async function closeEditorRowInMainLayout(
   ops: MobileEditorSessionCloseOps,
   worktreeId: string,
   tab: MobileEditorSessionTab,
-  force: boolean | undefined,
-  refusePinned: boolean
+  force: boolean | undefined
 ): Promise<true | null> {
   if (!ops.ownsMainLayoutTab(worktreeId, tab.id)) {
     return null
@@ -84,7 +71,6 @@ async function closeEditorRowInMainLayout(
     type: 'closeTabs',
     workspace: worktreeId,
     tabIds: [tab.id],
-    refusePinned,
     ...(force ? { force: true } : isDirty ? { dirtyTabIds: [tab.id] } : {})
   })
   if (!reply.ok && reply.code === 'workspace_not_found') {
@@ -92,7 +78,7 @@ async function closeEditorRowInMainLayout(
   }
   const refusal = reply.ok ? reply.result.refused?.[0]?.code : reply.code
   if (refusal) {
-    throw new Error(refusal === 'tab_pinned' ? SESSION_TAB_CLOSE_PINNED_ERROR : refusal)
+    throw new Error(refusal)
   }
   return true
 }

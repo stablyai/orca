@@ -33,14 +33,14 @@ export function createWorkspaceTabCloseCommands({
     entityId: string,
     closingTabId: string,
     whenEmptied: (() => void) | null,
-    forcePinnedClose?: boolean
+    pinConfirmed: boolean | undefined
   ) => {
     const otherReference = editorContentIsReferenced(useAppStore.getState(), entityId, closingTabId)
     if (!otherReference && needsSavePromptOnClose(useAppStore.getState(), entityId)) {
       // Why: route through Terminal.tsx so the unsaved-confirmation save/discard queue stays centralized across all close paths.
       requestEditorFileClose(entityId, {
         tabId: closingTabId,
-        forcePinnedClose,
+        pinConfirmed,
         ...(whenEmptied ? { onClosed: whenEmptied } : {})
       })
       return false
@@ -55,7 +55,7 @@ export function createWorkspaceTabCloseCommands({
       whenEmptied?: () => void
       skipRunningProcessConfirm?: boolean
       beforeClose?: () => boolean
-      forcePinnedClose?: boolean
+      pinConfirmed?: boolean
     }
   ) => {
     const item = groupTabs.find((candidate) => candidate.id === itemId)
@@ -63,7 +63,7 @@ export function createWorkspaceTabCloseCommands({
       return
     }
     const whenEmptied = opts?.whenEmptied ?? null
-    const forcePinnedClose = opts?.forcePinnedClose
+    const pinConfirmed = opts?.pinConfirmed
     if (item.contentType === 'agent-session') {
       const close = () => {
         const state = useAppStore.getState()
@@ -73,7 +73,7 @@ export function createWorkspaceTabCloseCommands({
         if (isBotChatTab(live ?? item, state)) {
           return
         }
-        if (state.closeUnifiedTab(item.id, { recordClose: 'user', forcePinnedClose })) {
+        if (state.closeUnifiedTab(item.id, { recordClose: 'user', pinConfirmed })) {
           whenEmptied?.()
         }
       }
@@ -172,8 +172,8 @@ export function createWorkspaceTabCloseCommands({
         if (!live || !isEditorTabContentType(live.contentType)) {
           return
         }
-        if (closeEditorIfUnreferenced(live.entityId, item.id, whenEmptied, forcePinnedClose)) {
-          closeUnifiedTab(item.id, { forcePinnedClose })
+        if (closeEditorIfUnreferenced(live.entityId, item.id, whenEmptied, pinConfirmed)) {
+          closeUnifiedTab(item.id, { pinConfirmed })
           whenEmptied?.()
         }
       })

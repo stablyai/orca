@@ -31,8 +31,16 @@ export function useTerminalEditorCloseQueue(controller: TerminalEditorCloseFound
     setSaveDialogFileId,
     windowCloseAfterDirtyRef
   } = controller
-  const closeTabs = useRef(new Map<string, { tabId?: string; forcePinnedClose?: boolean }>())
-  const queuedEditorCloseTab = useCallback((fileId: string) => closeTabs.current.get(fileId), [])
+  const closeTabIds = useRef(new Map<string, string>())
+  const queuedEditorCloseTabId = useCallback(
+    (fileId: string) => closeTabIds.current.get(fileId),
+    []
+  )
+  const pinConfirmedTabIds = useRef(new Set<string>())
+  const isQueuedPinConfirmed = useCallback(
+    (tabId: string | undefined) => tabId !== undefined && pinConfirmedTabIds.current.has(tabId),
+    []
+  )
   /** A closing window only asks about its files; a queued tab was asked to close. */
   const isWindowClosePrompt = useCallback(
     (fileId: string) =>
@@ -68,7 +76,7 @@ export function useTerminalEditorCloseQueue(controller: TerminalEditorCloseFound
 
   const settleQueuedClose = useCallback(
     (fileId: string) => {
-      closeTabs.current.delete(fileId)
+      closeTabIds.current.delete(fileId)
       pendingEditorCloseQueueRef.current = pendingEditorCloseQueueRef.current.filter(
         (queuedId) => queuedId !== fileId
       )
@@ -90,7 +98,7 @@ export function useTerminalEditorCloseQueue(controller: TerminalEditorCloseFound
         settleQueuedClose(fileId)
         continue
       }
-      const { tabId, forcePinnedClose } = queuedEditorCloseTab(fileId) ?? {}
+      const tabId = closeTabIds.current.get(fileId)
       const tab = tabId ? editorCloseTarget(state, tabId).tab : undefined
       if (tabId && !tab) {
         settleQueuedClose(fileId)
@@ -98,7 +106,7 @@ export function useTerminalEditorCloseQueue(controller: TerminalEditorCloseFound
       }
       if (tab ? !editorTabNeedsSavePrompt(state, tab) : !needsSavePromptOnClose(state, fileId)) {
         if (tab) {
-          state.closeUnifiedTab(tab.id, { forcePinnedClose })
+          state.closeUnifiedTab(tab.id, { pinConfirmed: isQueuedPinConfirmed(tab.id) })
         } else {
           closeFile(fileId)
         }
@@ -111,8 +119,8 @@ export function useTerminalEditorCloseQueue(controller: TerminalEditorCloseFound
   }, [
     closeFile,
     inFlightSaveFileIdRef,
+    isQueuedPinConfirmed,
     pendingEditorCloseQueueRef,
-    queuedEditorCloseTab,
     settleQueuedClose
   ])
 
@@ -123,13 +131,13 @@ export function useTerminalEditorCloseQueue(controller: TerminalEditorCloseFound
       return
     }
     if (!nextFileId && pendingWindowClose) {
-      closeTabs.current.clear()
+      closeTabIds.current.clear()
       nextFileId = filesToAskAboutOnClose(useAppStore.getState())[0]?.id ?? null
     }
     if (nextFileId) {
       const state = useAppStore.getState()
       const file = openFileIndex(state.openFiles).get(nextFileId)
-      const tabId = queuedEditorCloseTab(nextFileId)?.tabId
+      const tabId = closeTabIds.current.get(nextFileId)
       const tab = tabId ? editorCloseTarget(state, tabId).tab : undefined
       const workspaceId = tab?.worktreeId ?? file?.worktreeId ?? state.activeWorktreeId
       if (workspaceId && pendingWindowClose?.stateBefore.has(workspaceId) === false) {
@@ -156,7 +164,6 @@ export function useTerminalEditorCloseQueue(controller: TerminalEditorCloseFound
     getNextQueuedEditorClose,
     inFlightSaveFileIdRef,
     proceedToNativeWindowClose,
-    queuedEditorCloseTab,
     setActiveFile,
     setActiveTabType,
     setSaveDialogFileId,
@@ -164,20 +171,25 @@ export function useTerminalEditorCloseQueue(controller: TerminalEditorCloseFound
   ])
 
   const queueEditorCloseRequests = useCallback(
-    (fileIds: string[], confirmedTabId?: string) => {
+    (fileIds: string[], pinConfirmed = false) => {
       const state = useAppStore.getState()
       if (pendingEditorCloseQueueRef.current.length === 0) {
-        closeTabs.current.clear()
+        closeTabIds.current.clear()
       }
       const requests = fileIds.flatMap((id) => {
         const { file, tab } = editorCloseTarget(state, id)
         if (!file) {
           return []
         }
-        closeTabs.current.set(file.id, {
-          tabId: tab?.id,
-          forcePinnedClose: confirmedTabId !== undefined && confirmedTabId === tab?.id
-        })
+        if (tab) {
+          closeTabIds.current.set(file.id, tab.id)
+          pinConfirmedTabIds.current.delete(tab.id)
+          if (pinConfirmed) {
+            pinConfirmedTabIds.current.add(tab.id)
+          }
+        } else {
+          closeTabIds.current.delete(file.id)
+        }
         return [file.id]
       })
       pendingEditorCloseQueueRef.current = appendUniqueOpenFileIds(
@@ -228,7 +240,8 @@ export function useTerminalEditorCloseQueue(controller: TerminalEditorCloseFound
   )
 
   return {
-    queuedEditorCloseTab,
+    queuedEditorCloseTabId,
+    isQueuedPinConfirmed,
     isWindowClosePrompt,
     waitForFileClosed,
     settleQueuedClose,

@@ -1,5 +1,3 @@
-import { callRuntimeRpcResponse } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { SessionTabCloseConsent } from '#shared/workspace-layout/client-views/session-tab-close'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type {
   RuntimeMobileSessionTabCloseResult,
@@ -87,20 +85,22 @@ export async function activateWebRuntimeSessionTabWithOutcome(
 type TabOutcome = 'applied' | 'unknown-tab' | 'failed'
 export type WebRuntimeSessionTabCloseOutcome = TabOutcome
 
-export async function closeWebRuntimeSessionTab(
-  args: SessionTabCloseConsent & {
-    worktreeId: string
-    tabId: string
-    environmentId?: string | null
-    reason: RuntimeSessionTabCloseReason
-    publicationEpoch?: string | null
-    terminalHandle?: string | null
-    /** A replay's pairing; the call is refused if the environment was re-paired since. */
-    expectedPairingRevision?: number
-    /** A held close re-sent, not a fresh click; marked so only to hosts that accept the mark. */
-    replay?: true
-  }
-): Promise<WebRuntimeSessionTabCloseOutcome> {
+export async function closeWebRuntimeSessionTab(args: {
+  worktreeId: string
+  tabId: string
+  environmentId?: string | null
+  reason: RuntimeSessionTabCloseReason
+  publicationEpoch?: string | null
+  terminalHandle?: string | null
+  /** A replay's pairing; the call is refused if the environment was re-paired since. */
+  expectedPairingRevision?: number
+  /** The user confirmed closing a pinned tab; sent only to hosts that honour it. */
+  force?: boolean
+  /** The user confirmed only the pin; the host still refuses to drop unsaved text. */
+  pinConfirmed?: boolean
+  /** A held close re-sent, not a fresh click; marked so only to hosts that accept the mark. */
+  replay?: true
+}): Promise<WebRuntimeSessionTabCloseOutcome> {
   return callWebRuntimeSessionTabMethod('session.tabs.close', args)
 }
 
@@ -124,8 +124,8 @@ export async function replayWebSessionTabCloses(
       ...(replay.owner.pairingRevision !== undefined
         ? { expectedPairingRevision: replay.owner.pairingRevision }
         : {}),
-      force: replay.force,
-      pinConfirmed: replay.pinConfirmed
+      ...(replay.force ? { force: true } : {}),
+      ...(replay.pinConfirmed ? { pinConfirmed: true } : {})
     })
     const settled = settleWebSessionCloseReplay(
       appPairedTerminalTabCloseIntentStore,
@@ -158,7 +158,7 @@ function resolveTabEnvironmentId(environmentId: string | null | undefined): stri
 
 async function callWebRuntimeSessionTabMethod(
   method: 'session.tabs.activate' | 'session.tabs.close',
-  args: SessionTabCloseConsent & {
+  args: {
     worktreeId: string
     tabId: string
     environmentId?: string | null
@@ -168,6 +168,8 @@ async function callWebRuntimeSessionTabMethod(
     leafId?: string | null
     expectedCurrentLocalTabId?: string | null
     expectedPairingRevision?: number
+    force?: boolean
+    pinConfirmed?: boolean
     replay?: true
   }
 ): Promise<TabOutcome> {
@@ -244,41 +246,36 @@ async function callWebRuntimeSessionTabMethod(
         args.expectedCurrentLocalTabId
       )
     }
-    const tabParams = { worktree: toRuntimeWorktreeSelector(args.worktreeId), tabId: hostTabId }
-    const response =
-      isClose && !isLifecycleClose && (args.force || args.pinConfirmed !== undefined || args.replay)
-        ? await callRuntimeRpcResponse(
-            { kind: 'environment', environmentId },
-            'session.tabs.close',
-            tabParams,
-            {
-              expectedEnvironmentPairingRevision: intentOwner.pairingRevision,
-              timeoutMs: WEB_SESSION_TAB_RPC_TIMEOUT_MS,
-              paramsForStatus: (status) => ({ ...tabParams, ...userTabCloseParams(status, args) })
+    const userCloseParams =
+      isClose && !isLifecycleClose ? await userTabCloseParams(environmentId, args) : {}
+    const response = await callEnvironment({
+      // Generation cutover must fail closed before old hosts’ destructive legacy close handlers; they lack this additive method.
+      method: isLifecycleClose ? 'session.tabs.closeLifecycle' : method,
+      params: {
+        worktree: toRuntimeWorktreeSelector(args.worktreeId),
+        tabId: hostTabId,
+        ...(method === 'session.tabs.activate'
+          ? {
+              ...(args.leafId ? { leafId: args.leafId } : {}),
+              // Why: the additive navigation target protects new hosts while notifyClients:false protects old hosts.
+              notifyClients: false,
+              navigation: 'caller' as const,
+              // Tab clicks, shortcuts and palette picks must wake slept panes.
+              intent: 'user' as const
             }
-          )
-        : await callEnvironment({
-            // Lifecycle closes need incarnation evidence; old hosts lack this additive method.
-            method: isLifecycleClose ? 'session.tabs.closeLifecycle' : method,
-            params: {
-              ...tabParams,
-              ...(method === 'session.tabs.activate'
-                ? {
-                    ...(args.leafId ? { leafId: args.leafId } : {}),
-                    notifyClients: false,
-                    navigation: 'caller' as const,
-                    intent: 'user' as const
-                  }
-                : { reason: args.reason }),
-              ...(isLifecycleClose
-                ? {
-                    publicationEpoch: args.publicationEpoch,
-                    terminal: args.terminalHandle
-                  }
-                : {})
-            },
-            timeoutMs: WEB_SESSION_TAB_RPC_TIMEOUT_MS
-          })
+          : {}),
+        ...(isLifecycleClose
+          ? {
+              reason: args.reason,
+              publicationEpoch: args.publicationEpoch,
+              terminal: args.terminalHandle
+            }
+          : isClose
+            ? userCloseParams
+            : {})
+      },
+      timeoutMs: WEB_SESSION_TAB_RPC_TIMEOUT_MS
+    })
     const result = unwrapRuntimeRpcResult(
       response as RuntimeRpcResponse<RuntimeMobileSessionTabCloseResult | undefined>
     )

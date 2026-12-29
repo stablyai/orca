@@ -6,8 +6,9 @@ export const SESSION_TAB_CLOSE_PINNED_ERROR = 'session_tab_close_pinned'
 export const EDITOR_TAB_UNSAVED_DRAFT_ERROR = 'editor_tab_has_unsaved_draft'
 
 export type SessionTabCloseConsent = {
-  /** Explicit discard, also pin consent on the legacy wire when pinConfirmed is absent. */
+  /** The caller already confirmed this close: its pin, and losing its unsaved text. */
   force?: boolean
+  /** The caller confirmed only the pin; unsaved text still refuses the close. */
   pinConfirmed?: boolean
 }
 

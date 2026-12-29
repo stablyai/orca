@@ -20,7 +20,7 @@ import {
 
 type EditorTabRetirementOptions = {
   readonly discardUnsavedDraft?: boolean
-  readonly forcePinnedClose?: boolean
+  readonly pinConfirmed?: boolean
 }
 
 export function shouldRememberEditorTab(file: OpenFile, drafts: AppState['editorDrafts']): boolean {
@@ -123,7 +123,7 @@ export function editorTabsRetirement(
       ) {
         notifyHostOfMirroredEditorClose(before, tab.worktreeId, file.id, tab.id, {
           force: discarding,
-          pinConfirmed: !!options?.forcePinnedClose
+          pinConfirmed: options?.pinConfirmed
         })
       }
     }

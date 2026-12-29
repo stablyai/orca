@@ -1,9 +1,9 @@
-import {
-  SESSION_TAB_CLOSE_TIMEOUT_ERROR,
-  type SessionTabCloseConsent,
-  type SessionTabCloseRequest,
-  type SessionTabCloseResponse
-} from '#shared/workspace-layout/client-views/session-tab-close'
+import type {
+  SessionTabCloseConsent,
+  SessionTabCloseRequest,
+  SessionTabCloseResponse
+} from '../../../shared/workspace-layout/client-views/session-tab-close'
+import { SESSION_TAB_CLOSE_TIMEOUT_ERROR } from '../../../shared/workspace-layout/client-views/session-tab-close'
 import { requestRendererReply } from './renderer-reply-request'
 import type { RendererRelayWindow, RendererReplySource } from './renderer-reply-source'
 
@@ -25,7 +25,8 @@ export async function requestSessionTabCloseFromRenderer(
       tabId,
       worktreeId,
       expiresAt: Date.now() + SESSION_TAB_CLOSE_CONFIRMATION_MS,
-      ...options
+      ...(options.force ? { force: true } : {}),
+      ...(options.pinConfirmed ? { pinConfirmed: true } : {})
     } satisfies Omit<SessionTabCloseRequest, 'requestId'>,
     timeoutMs: SESSION_TAB_CLOSE_CONFIRMATION_MS + SESSION_TAB_CLOSE_RESPONSE_GRACE_MS,
     timeoutError: SESSION_TAB_CLOSE_TIMEOUT_ERROR

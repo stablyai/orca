@@ -5,7 +5,6 @@ import type * as MutationClient from '@/runtime/files/mutations/runtime-file-mut
 import { createRuntimeEnvironmentSshSlice } from '@/store/slices/ssh/runtime-environment-ssh'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
-import { ORCA_EDITOR_SAVE_AND_CLOSE_EVENT } from '@/lib/editor/autosave/editor-autosave'
 import { attachEditorAutosaveController } from './editor-autosave-controller'
 import {
   createEditorStore,
@@ -132,57 +131,6 @@ it('does not reload Orca Web over unsaved text, which its saved session cannot h
     expect(await requestLazyChunkRecoveryReload(window)).toBe('checkpoint-refused')
     expect(reload).not.toHaveBeenCalled()
   } finally {
-    detach()
-  }
-})
-
-it('keeps the file open when a cancelled Save and Close writes after cancellation', async () => {
-  const path = '/repo/file.ts'
-  const disk = stubEditorWindowWithDisk(createFakeEditorDisk({ [path]: 'before' }))
-  const store = createEditorStore()
-  store.getState().openFile({
-    filePath: path,
-    relativePath: 'file.ts',
-    worktreeId: 'wt-1',
-    language: 'typescript',
-    mode: 'edit'
-  })
-  store.setState({ activeWorktreeId: null })
-  const { id } = store.getState().openFiles[0]
-  const started = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<void>()
-  disk.fs.writeFile.mockImplementationOnce(async () => {
-    started.resolve()
-    await release.promise
-    disk.files.set(path, 'edited')
-    return { ok: true }
-  })
-  const detach = attachEditorAutosaveController(withLoadedBaselines(store, disk))
-  let current = true
-  let result: string | undefined
-  try {
-    store.getState().setEditorDraft(id, 'edited')
-    store.getState().markFileDirty(id, true)
-    window.dispatchEvent(
-      new CustomEvent(ORCA_EDITOR_SAVE_AND_CLOSE_EVENT, {
-        detail: {
-          fileId: id,
-          isCurrent: () => current,
-          onNotClosed: (reason: string) => {
-            result = reason
-          }
-        }
-      })
-    )
-    await started.promise
-    current = false
-    release.resolve()
-    await vi.waitFor(() => expect(store.getState().editorDrafts[id]).toBeUndefined())
-    expect(result).toBe('not-saved')
-    expect(disk.files.get(path)).toBe('edited')
-    expect(store.getState().openFiles.map((file) => file.id)).toEqual([id])
-  } finally {
-    release.resolve()
     detach()
   }
 })

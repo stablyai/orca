@@ -30,9 +30,7 @@ export const SESSION_TABS_MOVE_PANE_TO_NEW_TAB_RUNTIME_CAPABILITY =
   'session-tabs.move-pane-to-new-tab.v1' as const
 
 export const SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY = 'session-tabs.close-intent.v1' as const
-// Separate consent to close a pinned tab from permission to discard a draft.
-export const SESSION_TAB_CLOSE_PIN_CONSENT_RUNTIME_CAPABILITY =
-  'session-tabs.close-pin-consent.v1' as const
+// Gate force on confirmed pinned closes; old hosts drop it and refuse. Both build variants honor it.
 export const SESSION_TAB_CLOSE_FORCE_RUNTIME_CAPABILITY = 'session-tabs.close-force.v1' as const
 // Replay held closes as replay only where supported; old hosts accept user only.
 export const SESSION_TAB_CLOSE_REPLAY_REASON_RUNTIME_CAPABILITY =
@@ -77,7 +75,6 @@ export const SESSION_TABS_RUNTIME_CAPABILITIES = [
   QODER_OWNED_TERMINAL_CREATE_CAPABILITY,
   SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY,
   SESSION_TAB_CLOSE_FORCE_RUNTIME_CAPABILITY,
-  SESSION_TAB_CLOSE_PIN_CONSENT_RUNTIME_CAPABILITY,
   SESSION_TAB_CLOSE_REPLAY_REASON_RUNTIME_CAPABILITY,
   SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY,
   SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY,
