@@ -26,9 +26,8 @@ import { useAddRepoWslHostOffer } from '../host-selection/use-add-repo-wsl-host-
 import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { usePickedFolderHostSelection } from '../host-selection/use-picked-folder-host-selection'
 import { appStoreActions } from '@/store/actions'
-import { getCloneDestinationAutoFill } from '../create/clone-defaults'
+import { hasUnsavedAddRepoDraft } from './add-repo-unsaved-draft'
 
-// oxlint-disable-next-line complexity -- entry modes share one outside-dismiss draft guard
 export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps) {
   const isOpen = useAppStoreKey('activeModal', (activeModal) =>
     hosted ? hosted.open : activeModal === 'add-repo'
@@ -286,27 +285,20 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
   const directEntry = modalPaths.entryRequest !== null
   const chromeOpen = isOpen && (!suppressStartStep || step !== 'add' || startStepNotice !== null)
 
-  const defaultCloneDestination =
-    getCloneDestinationAutoFill({
-      step,
-      cloneDestination: '',
-      activeRuntimeEnvironmentId: selectedRuntimeEnvironmentId,
-      workspaceDir: settings?.workspaceDir,
-      cloneStepAutoFilled: false
-    })?.destination ?? ''
-  // Keep all entry modes in one guard so outside clicks never discard a typed add-project draft.
-  const hasUnsavedDraft =
-    (Boolean(serverPath.trim()) && prefilledServerPath !== serverPath) ||
-    Boolean(cloneUrl.trim()) ||
-    (Boolean(cloneDestination.trim()) &&
-      cloneDestination.trim() !== defaultCloneDestination.trim()) ||
-    remotePath.trim() !== '~/' ||
-    Boolean(createRepo.createName.trim()) ||
-    (Boolean(createRepo.createParent.trim()) &&
-      createRepo.createParent.trim() !== createDefaultParent.trim()) ||
-    createRepo.createKindChoice !== null ||
-    Boolean(nestedGroupName.trim()) ||
-    nestedSelectedPaths.size > 0
+  const hasUnsavedDraft = hasUnsavedAddRepoDraft({
+    step,
+    serverPath,
+    prefilledServerPath,
+    cloneUrl,
+    cloneDestination,
+    activeRuntimeEnvironmentId: selectedRuntimeEnvironmentId,
+    workspaceDir: settings?.workspaceDir,
+    remotePath,
+    createName: createRepo.createName,
+    createParent: createRepo.createParent,
+    createDefaultParent,
+    createKindChoice: createRepo.createKindChoice
+  })
   const serverBusy = isAddingServerPath || windowsDrive.busy
   const isBusy = isAdding || isCloning || serverBusy || isAddingRemote || createRepo.isCreating
   const openManageHosts = useManageHostsSettingsAction(hasUnsavedDraft, resetState)
