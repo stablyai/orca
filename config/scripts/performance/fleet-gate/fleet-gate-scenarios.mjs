@@ -405,12 +405,28 @@ async function dismissOverlays(page) {
 // Two workspace cards whose centres a tip or notice doesn't cover: the click must land on the card itself.
 function uncoveredCardPair(page) {
   return page.evaluate(() => {
-    const active = window.__store.getState().activeWorktreeId
+    const state = window.__store.getState()
+    const active = state.activeWorktreeId
     const ids = []
     for (const card of document.querySelectorAll('[data-worktree-id]')) {
       const id = card.getAttribute('data-worktree-id')
       const rect = card.getBoundingClientRect()
       if (id && id !== active && rect.height > 0 && rect.top >= 0 && rect.bottom <= innerHeight) {
+        const groups = state.groupsByWorktree[id] ?? []
+        const group =
+          groups.length === 1
+            ? groups[0]
+            : groups.find((entry) => entry.id === state.activeGroupIdByWorktree[id])
+        const tab = state.unifiedTabsByWorktree[id]?.find(
+          (entry) => entry.id === group?.activeTabId
+        )
+        if (
+          group?.activeTabId &&
+          tab?.contentType !== 'terminal' &&
+          tab?.contentType !== 'agent-session'
+        ) {
+          continue
+        }
         const surface =
           card.querySelector('[data-worktree-title-inline-rename]') ??
           card.querySelector('[data-worktree-card-surface]')
@@ -454,7 +470,10 @@ async function switchWorkspaces({ page, windowMs }) {
   }
   if (pair.length < 2) {
     const why = await cardBlocker(page)
-    return { note: `no two clickable cards: ${why}`, undriven: `no two clickable cards (${why})` }
+    return {
+      note: `no two clickable cards with supported tabs: ${why}`,
+      undriven: `no two clickable cards with supported tabs (${why})`
+    }
   }
   const started = Date.now()
   const deadline = started + windowMs

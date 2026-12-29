@@ -18,27 +18,57 @@ export async function timeInput(page, target, send) {
       // Hit testing respects the window and every clipping scroll ancestor.
       return w > 0 && h > 0 && el.contains(document.elementFromPoint(x + w / 2, y + h / 2))
     }
-    const content = terminal?.querySelector('.xterm-rows') ?? root
-    const range = document.createRange()
-    const text = () => {
-      if (!terminal) {
-        return root.value ?? root.textContent
-      }
-      const cursor = content.querySelector('.xterm-cursor')
-      if (!cursor) {
+    const cellBox = (term, col, row) => {
+      const screen = term.element.querySelector('.xterm-screen')?.getBoundingClientRect()
+      if (!screen || row < 0 || row >= term.rows) {
         return null
       }
-      range.setStart(content, 0)
-      range.setEndBefore(cursor)
-      return range.toString()
+      const cellWidth = screen.width / term.cols
+      const cellHeight = screen.height / term.rows
+      return {
+        x: screen.x + col * cellWidth,
+        y: screen.y + row * cellHeight,
+        width: cellWidth,
+        height: cellHeight
+      }
     }
-    const before = key && text()
-    if (before === null) {
-      throw new Error('Missing terminal cursor')
+    const terminalPanes = (tabId) => window.__paneManagers?.get(tabId)?.getPanes() ?? []
+    const term = terminal
+      ? terminalPanes(
+          terminal.closest('[data-terminal-overlay-tab-id]')?.dataset.terminalOverlayTabId
+        ).find((pane) => pane.terminal.element === terminal)?.terminal
+      : null
+    if (terminal && !term) {
+      throw new Error('Missing focused terminal buffer')
     }
+    const buffer = term?.buffer.active
+    const wrap = buffer && buffer.cursorX === term.cols
+    const col = wrap ? 0 : buffer?.cursorX
+    const line = buffer && buffer.baseY + buffer.cursorY + Number(wrap)
+    const text = () => root.value ?? root.textContent
+    const before = key && !term ? text() : null
+    let renderedEcho = false
+    const render = term?.onRender(({ start, end }) => {
+      const current = term.buffer.active
+      const row = line - current.viewportY
+      if (start <= row && row <= end) {
+        renderedEcho =
+          current.baseY + current.cursorY === line &&
+          current.cursorX === col + 1 &&
+          current.getLine(line)?.getCell(col)?.getChars() === key
+      }
+    })
+    const range = document.createRange()
     const visible = () => {
       if (key) {
-        if (document.activeElement !== focused || text() !== before + key) {
+        if (document.activeElement !== focused) {
+          return false
+        }
+        if (term) {
+          const box = cellBox(term, col, line - term.buffer.active.viewportY)
+          return renderedEcho && box && hit(terminal, box)
+        }
+        if (text() !== before + key) {
           return false
         }
         if (spawn) {
@@ -52,7 +82,7 @@ export async function timeInput(page, target, send) {
           const row = root.closest('[data-worktree-sidebar] [data-worktree-row-key]')
           return hit(root, rect) && hit(row)
         }
-        const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT)
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
         let offset = before.length
         while (walker.nextNode()) {
           const node = walker.currentNode
@@ -88,9 +118,23 @@ export async function timeInput(page, target, send) {
       const tab = state.unifiedTabsByWorktree[id]?.find((t) => t.id === group.activeTabId)
       if (tab?.contentType === 'terminal') {
         const pane = overlay('terminal-overlay-tab-id', tab.entityId)
-        const rows = pane?.querySelectorAll('.xterm-rows > div') ?? []
-        return [...rows].some(
-          (row) => row.textContent.trim() && hit(row.closest('.xterm'), row.getBoundingClientRect())
+        return (
+          pane &&
+          terminalPanes(tab.entityId).some(({ terminal: target }) => {
+            if (!pane.contains(target.element)) {
+              return false
+            }
+            const active = target.buffer.active
+            for (let row = 0; row < target.rows; row++) {
+              const text = active.getLine(active.viewportY + row)?.translateToString(true)
+              const col = text?.search(/\S/) ?? -1
+              const box = col >= 0 && cellBox(target, col, row)
+              if (box && hit(target.element, box)) {
+                return true
+              }
+            }
+            return false
+          })
         )
       }
       return hit(
@@ -98,6 +142,7 @@ export async function timeInput(page, target, send) {
       )
     }
     if (visible()) {
+      render?.dispose()
       throw new Error('Clock target already visible')
     }
     let start
@@ -119,6 +164,7 @@ export async function timeInput(page, target, send) {
     let frame = requestAnimationFrame(check)
     const cancel = () => {
       cancelAnimationFrame(frame)
+      render?.dispose()
       window.removeEventListener(event, begin, true)
       clearTimeout(timer)
       resolve(null)
@@ -176,34 +222,50 @@ export async function startReading(app, page, cdp, result, spawn) {
   const frames = []
   const count = () => frames.push(Date.now())
   cdp.on('Page.screencastFrame', count)
-  const { fps, end } = await page.evaluate(async () => {
-    const el = document.body.appendChild(document.createElement('div'))
-    el.style.cssText = 'position:fixed;top:0;width:20px;height:20px;background:black;z-index:9999'
-    const { promise, resolve } = Promise.withResolvers()
-    const deadline = setTimeout(resolve, 5000)
-    let frame
-    const ticks = []
-    function tick() {
-      const now = Date.now()
-      ticks.push(now)
-      el.style.transform = `translateX(${now % 500}px)`
-      const fps = ticks.filter((t) => t > now - 1000).length
-      if (now - ticks[0] >= 1000 && fps >= 55 && fps <= 65) {
-        resolve()
+  let validation
+  let fps = 0
+  result.frames = 0
+  try {
+    validation = await page.evaluateHandle(() => {
+      const el = document.body.appendChild(document.createElement('div'))
+      el.style.cssText = 'position:fixed;top:0;width:20px;height:20px;background:black;z-index:9999'
+      const ticks = []
+      let frame
+      function tick() {
+        const now = Date.now()
+        ticks.push(now)
+        el.style.transform = `translateX(${now % 500}px)`
+        frame = requestAnimationFrame(tick)
       }
       frame = requestAnimationFrame(tick)
+      return {
+        sample() {
+          const end = Date.now()
+          return {
+            end,
+            fps: end - ticks[0] < 1000 ? 0 : ticks.filter((t) => t > end - 1000).length
+          }
+        },
+        cancel() {
+          cancelAnimationFrame(frame)
+          el.remove()
+        }
+      }
+    })
+    const deadline = Date.now() + 5000
+    do {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      const sample = await validation.evaluate((v) => v.sample())
+      fps = sample.fps
+      result.frames = frames.filter((t) => t > sample.end - 1000 && t <= sample.end).length
+    } while ((fps < 55 || fps > 65 || result.frames < 20) && Date.now() < deadline)
+  } finally {
+    cdp.off('Page.screencastFrame', count)
+    if (validation) {
+      await validation.evaluate((v) => v.cancel()).finally(() => validation.dispose())
     }
-    frame = requestAnimationFrame(tick)
-    await promise
-    cancelAnimationFrame(frame)
-    clearTimeout(deadline)
-    el.remove()
-    const end = Date.now()
-    return { fps: ticks.filter((t) => t > end - 1000).length, end }
-  })
-  cdp.off('Page.screencastFrame', count)
+  }
   result.fps = fps
-  result.frames = frames.filter((t) => t > end - 1000 && t <= end).length
   const note = `${result.arm} unloaded: ${fps} callbacks, ${result.frames} screencast frames in 1 s`
   if (fps < 55 || fps > 65 || result.frames < 20) {
     throw new Error(`INCOMPLETE: ${note}`)
