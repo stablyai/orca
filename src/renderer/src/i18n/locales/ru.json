@@ -6178,7 +6178,7 @@
         "8ff6fdc368": "Создание…",
         "919a20dd5b": "Введите {{value0}}",
         "56cdb413a2": "Значения через запятую",
-        "1f0fce91e3": "Выбрать {{value0}}",
+        "1f0fce91e3": "Выбор: {{value0}}",
         "cbcdcbe244": "Загрузка обязательных полей Jira…",
         "34d97ca682": "Что происходит?",
         "f161bf9ede": "Описание (необязательно)",
@@ -7127,7 +7127,7 @@
         },
         "cleanup": {
           "WorkspaceCleanupDialog": {
-            "bbb1ab6a6f": "Выбрать {{value0}}",
+            "bbb1ab6a6f": "Выбор: {{value0}}",
             "7eee951968": "Сканирование рабочих пространств",
             "191f0bc98e": "Закрыть",
             "662b8ec3f8": "Не удалось проверить рабочие пространства для очистки",
@@ -8182,7 +8182,7 @@
             "c5135e7e4a": "Проверка размеров рабочих пространств. Можно уйти с этой страницы.",
             "0990a63160": "Размеры рабочих пространств ещё не проверены.",
             "977bdf9a36": "Нет элементов верхнего уровня для отображения.",
-            "0d1c78d749": "Выбрать {{value0}}",
+            "0d1c78d749": "Выбор: {{value0}}",
             "removedFromSpace_one": "Из раздела «Место на диске» удалено {{count}} рабочее пространство.",
             "removedFromSpace_other": "Из раздела «Место на диске» удалено {{count}} рабочего пространства.",
             "removedFromSpace_few": "Из раздела «Место на диске» удалено {{count}} рабочих пространства.",
@@ -9072,7 +9072,7 @@
         },
         "SkillCard": {
           "d25a1b8ae6": "Поделиться навыком",
-          "01c5a16e01": "Выбрать {{value0}}"
+          "01c5a16e01": "Выбор: {{value0}}"
         },
         "SkillInstallDialog": {
           "39acb9e8f4": "Установить навык",
@@ -9869,7 +9869,7 @@
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Перевести рабочее пространство в сон",
-          "alsoSleeps": "Копия на {{hosts}} тоже перейдёт в сон",
+          "alsoSleeps": "Копия ({{hosts}}) тоже перейдёт в сон",
           "cancel": "Отмена",
           "confirm": "В сон"
         },
@@ -10732,17 +10732,17 @@
           "markAsUnread": "Отметить как непрочитанное"
         },
         "NewExternalWorktreesInboxLine": {
-          "9f2d4c8b17": "Всегда скрывать внешние рабочие деревья для {{value0}}",
+          "9f2d4c8b17": "Всегда скрывать внешние рабочие деревья для репозитория «{{value0}}»",
           "c3e8a1f4b2": "Больше не показывать",
-          "6c07f3a91e": "{{value0}} на {{value1}}",
+          "6c07f3a91e": "{{value0}} ({{value1}})",
           "hiddenWorktreesNoun_one": "скрытое рабочее дерево",
           "hiddenWorktreesNoun_other": "скрытого рабочего дерева",
           "hiddenWorktreesNoun_few": "скрытых рабочих дерева",
           "hiddenWorktreesNoun_many": "скрытых рабочих деревьев",
-          "reviewHiddenWorktrees_one": "Проверить {{count}} скрытое рабочее дерево в {{scope}}",
-          "reviewHiddenWorktrees_other": "Проверить {{count}} скрытого рабочего дерева в {{scope}}",
-          "reviewHiddenWorktrees_few": "Проверить {{count}} скрытых рабочих дерева в {{scope}}",
-          "reviewHiddenWorktrees_many": "Проверить {{count}} скрытых рабочих деревьев в {{scope}}"
+          "reviewHiddenWorktrees_one": "Проверить {{count}} скрытое рабочее дерево в репозитории «{{scope}}»",
+          "reviewHiddenWorktrees_other": "Проверить {{count}} скрытого рабочего дерева в репозитории «{{scope}}»",
+          "reviewHiddenWorktrees_few": "Проверить {{count}} скрытых рабочих дерева в репозитории «{{scope}}»",
+          "reviewHiddenWorktrees_many": "Проверить {{count}} скрытых рабочих деревьев в репозитории «{{scope}}»"
         },
         "NoticeHostGlyph": {
           "hostDisconnected": "{{hostName}} отключён",
@@ -12905,7 +12905,7 @@
           "18968ede9e": "Ошибка",
           "removing": "Удаление…",
           "testing": "Проверка…",
-          "select": "Выбрать {{label}}",
+          "select": "Выбор: {{label}}",
           "orcaServer": "Сервер Orca",
           "moreActions": "Другие действия для {{label}}",
           "testConnection": "Проверить подключение",
@@ -23374,7 +23374,7 @@
           "expired": "Истёк"
         },
         "ArtifactListRow": {
-          "select": "Выбрать {{name}}"
+          "select": "Выбор: {{name}}"
         },
         "ArtifactListSelectionBar": {
           "delete": "Удалить",
@@ -24089,7 +24089,7 @@
       "assignToMe": "Назначить мне ({{name}})"
     },
     "jiraUserPicker": {
-      "select": "Выбрать {{value0}}",
+      "select": "Выбор: {{value0}}",
       "search": "Поиск пользователей",
       "empty": "Пользователи не найдены",
       "useKnownId": "Использовать известный ID пользователя «{{value0}}»"
@@ -26819,7 +26819,7 @@
         "host": {
           "label": "Компьютер: {{value0}}",
           "unknown": "Неизвестный компьютер",
-          "candidateName": "{{value0}} на {{value1}}"
+          "candidateName": "{{value0}} ({{value1}})"
         },
         "stopAgents": {
           "descriptionOne": "Удаление остановит текущую работу агента.",
@@ -26843,7 +26843,7 @@
           "localFilesSection": "Локальные файлы будут потеряны",
           "back": "Назад",
           "deletePermanently": "Удалить навсегда",
-          "retryDescription": "Это действие навсегда удалит {{name}} и его локальные файлы.",
+          "retryDescription": "Это действие навсегда удалит рабочее пространство «{{name}}» и его локальные файлы.",
           "showMore": "Показать ещё {{count}}"
         },
         "review": {
@@ -33890,7 +33890,7 @@
         "cancel": "Отменить",
         "done": "Готово",
         "more": "Ещё",
-        "select": "Выбрать {{title}}",
+        "select": "Выбор: {{title}}",
         "waitingOn": {
           "automation": "автоматизация",
           "calendarEvent": "событие календаря",
@@ -38029,7 +38029,7 @@
     "ownership": {
       "showAction": "Показать",
       "moveFailedTitle": "Не удалось переместить рабочее пространство в окно",
-      "reparentedTitle": "{{name}} перемещено в {{window}} вместе с родителем",
+      "reparentedTitle": "Рабочее пространство «{{name}}» перемещено в окно «{{window}}» вместе с родителем",
       "moveFailedNoActiveWorkspace": "Выберите рабочее пространство перед перемещением в новое окно",
       "moveFailedArchived": "Архивные рабочие пространства нельзя открыть в новом окне"
     },
@@ -38044,15 +38044,15 @@
   },
   "ownership": {
     "createdElsewhere": {
-      "title": "{{name}} создано в {{window}}",
+      "title": "Рабочее пространство «{{name}}» создано в окне «{{window}}»",
       "projectDescription": "{{project}} находится в отдельном окне.",
       "show": "Показать",
       "openWindow": "Открыть {{window}}",
-      "agentLaunchFailedTitle": "Не удалось запустить агента в {{window}}",
-      "agentLaunchFailedWithReason": "{{name}} создано, но агент не запустился: {{reason}}",
-      "agentLaunchFailedDescription": "{{name}} создано, но агент не запустился. Откройте его, чтобы запустить агента вручную.",
-      "agentLaunchTimedOutTitle": "Истекло время ожидания {{window}}",
-      "agentLaunchTimedOutDescription": "{{name}} создано, но {{window}} не подтвердило запуск агента. Откройте {{window}} для проверки перед повторным запуском.",
+      "agentLaunchFailedTitle": "Не удалось запустить агента в окне «{{window}}»",
+      "agentLaunchFailedWithReason": "Рабочее пространство «{{name}}» создано, но агент не запустился: {{reason}}",
+      "agentLaunchFailedDescription": "Рабочее пространство «{{name}}» создано, но агент не запустился. Откройте его, чтобы запустить агента вручную.",
+      "agentLaunchTimedOutTitle": "Истекло время ожидания окна «{{window}}»",
+      "agentLaunchTimedOutDescription": "Рабочее пространство «{{name}}» создано, но окно «{{window}}» не подтвердило запуск агента. Откройте окно «{{window}}» для проверки перед повторным запуском.",
       "promptCopied": "Запрос скопирован в буфер обмена",
       "copyPrompt": "Копировать запрос",
       "launchUnavailable": "Запуск агента в другом окне недоступен.",
@@ -38076,10 +38076,10 @@
     "showWindow": "Показать окно",
     "moveBack": "Вернуть",
     "moveBackFailed": "Не удалось вернуть вкладки.",
-    "chip_one": "{{count}} вкладка в {{window}}",
-    "chip_few": "{{count}} вкладки в {{window}}",
-    "chip_many": "{{count}} вкладок в {{window}}",
-    "chip_other": "{{count}} вкладок в {{window}}",
+    "chip_one": "{{count}} вкладка ({{window}})",
+    "chip_few": "{{count}} вкладки ({{window}})",
+    "chip_many": "{{count}} вкладок ({{window}})",
+    "chip_other": "{{count}} вкладок ({{window}})",
     "hostOutdated": "Обновите Orca на сервере этого рабочего пространства, чтобы переносить его вкладки между окнами."
   },
   "wslHostWindowsDriveFolder": {
