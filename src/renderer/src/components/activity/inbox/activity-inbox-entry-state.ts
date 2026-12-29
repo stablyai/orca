@@ -23,12 +23,7 @@ export function isActivityInboxEntryUnread(entry: ActivityInboxEntry): boolean {
 }
 
 export function needsActivityInboxAttention(entry: ActivityInboxEntry): boolean {
-  return (
-    !hasReadState(entry) ||
-    entry.todo === true ||
-    !entry.read ||
-    (entry.kind === 'agent' && entry.waitsForYou === true)
-  )
+  return !hasReadState(entry) || entry.todo === true || !entry.read
 }
 
 /** A live agent turn (a failed main agent with subagents still running) keeps its row until it settles. */

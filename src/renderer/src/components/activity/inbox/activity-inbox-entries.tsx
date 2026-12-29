@@ -73,8 +73,6 @@ export type ActivityInboxEntry =
       read: boolean
       /** Blocked on you: it stays until answered, opened or not. */
       todo?: true
-      /** The agent waits on your answer or permission, live or gone quiet; not a restart. */
-      waitsForYou?: true
       /** The bot whose workspace the agent runs in: its row is the bot's. */
       bot: Bot | null
       gone?: true
@@ -155,7 +153,6 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
         a.thread === b.thread &&
         a.ask === b.ask &&
         a.todo === b.todo &&
-        a.waitsForYou === b.waitsForYou &&
         a.bot === b.bot
       )
     case 'item':

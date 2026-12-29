@@ -59,6 +59,16 @@ export function effectiveStatusFilter(
   return view === 'messages' ? 'all' : statusFilter
 }
 
+// A pane to restart is Orca's ask, not the agent's.
+function asksYouNow(entry: ActivityInboxEntry): boolean {
+  return (
+    entry.kind === 'agent' &&
+    entry.todo === true &&
+    !entry.gone &&
+    entry.thread.migrationUnsupportedPtyId === undefined
+  )
+}
+
 export function matchesActivityInboxView(
   entry: ActivityInboxEntry,
   view: ActivityInboxView
@@ -69,8 +79,7 @@ export function matchesActivityInboxView(
   if (entry.kind === 'message') {
     return view === 'messages'
   }
-  // An agent waiting on your answer or permission is also a message to you; it stays in Notifications too.
-  return view === 'notifications' || (entry.kind === 'agent' && entry.waitsForYou === true && !entry.gone)
+  return view === 'notifications' || asksYouNow(entry)
 }
 
 export function matchesActivityInboxStatusFilter(

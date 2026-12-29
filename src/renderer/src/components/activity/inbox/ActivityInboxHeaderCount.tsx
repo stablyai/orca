@@ -3,11 +3,7 @@ import { createPortal } from 'react-dom'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 
-type CountedRow = Pick<ActivityInboxEntry, 'gone' | 'openedOnly'> & {
-  read?: boolean
-  todo?: true
-  waitsForYou?: true
-}
+type CountedRow = Pick<ActivityInboxEntry, 'gone' | 'openedOnly'> & { read?: boolean; todo?: true }
 
 type ActivityCountStyle = React.CSSProperties & { '--activity-count': number }
 
@@ -20,7 +16,7 @@ export function ActivityInboxHeaderCount({
 }: {
   /** The rows the list shows. */
   rows: readonly CountedRow[]
-  /** Under Unreads, a read row that is no to-do and waits on no one is listed only because it was opened. */
+  /** Under Unreads, a read row that is no to-do is listed only because it was opened. */
   unreadsOnly?: boolean
   target: HTMLElement | null | undefined
   pending?: boolean
@@ -30,9 +26,7 @@ export function ActivityInboxHeaderCount({
     () =>
       rows.reduce(
         (total, entry) =>
-          entry.gone ||
-          entry.openedOnly ||
-          (unreadsOnly && entry.read && !entry.todo && !entry.waitsForYou)
+          entry.gone || entry.openedOnly || (unreadsOnly && entry.read && !entry.todo)
             ? total
             : total + 1,
         0

@@ -54,7 +54,7 @@ export function activityInboxKind(thread: AgentPaneThread): ActivityInboxKind | 
 /**
  * An agent blocked on you right now (a live question or permission ask, or a pane that must be restarted): a to-do,
  * like an access request. It stays listed, and lights the dot, until it is answered, read or not; Mark all read
- * leaves it alone. A wait whose agent went quiet is news: once read it no longer lights the dot.
+ * leaves it alone. Only a wait whose agent went quiet is news that leaves once read.
  */
 export function isActivityInboxToDo(thread: AgentPaneThread): boolean {
   if (thread.migrationUnsupportedPtyId !== undefined) {
@@ -63,18 +63,6 @@ export function isActivityInboxToDo(thread: AgentPaneThread): boolean {
   return (
     activityInboxKind(thread) === 'ask' &&
     (thread.currentAgentState === 'waiting' || thread.currentAgentState === 'blocked')
-  )
-}
-
-/**
- * The agent waits on your answer or permission, even once quiet; a pane to restart is Orca's ask, not the agent's.
- * An agent that exited drops its pane's status row, and its last question, left in the events, waits on no one.
- */
-export function activityInboxWaitsForYou(thread: AgentPaneThread): boolean {
-  return (
-    thread.migrationUnsupportedPtyId === undefined &&
-    (thread.currentAgentEntry !== null || thread.paneEntry !== undefined) &&
-    activityInboxKind(thread) === 'ask'
   )
 }
 
@@ -94,8 +82,8 @@ function isChildWorkerThread(thread: AgentPaneThread): boolean {
 }
 
 /**
- * Whether one pane lights the dot, by the list's status and `activityInboxKind` rules, so it never lights for a row
- * the list leaves out; a read wait whose agent went quiet stays listed but no longer lights it. Only the current turn counts.
+ * Whether one pane lights the dot, by the same rules the list's status and `activityInboxKind` use, so the dot
+ * never lights for a row the list leaves out (or misses one it lists). Only the current turn counts.
  */
 // 'failed' is an outcome the list keeps even for a bot: a failure is something only you can fix.
 function paneAttention(
