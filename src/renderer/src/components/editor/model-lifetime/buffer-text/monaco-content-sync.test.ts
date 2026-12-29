@@ -2,6 +2,7 @@
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { syncContentOnMount, syncContentUpdate } from './monaco-content-sync'
+import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import { stubCanvasMeasureText } from '@/test-support/monaco/canvas-measure-text-stub'
 
 const models: monaco.editor.ITextModel[] = []
@@ -47,6 +48,58 @@ it('replaces only changed lines, keeping marks on unchanged lines below and one 
   model.undo()
   expect(model.getValue()).toBe('one\r\ntwo\r\nthree\r\nkeep\r\nend')
 })
+
+it('keeps typed text on its line when lines are added to the file above and below it', () => {
+  const { model, editorInstance } = createEditor('one\ntwo\nthree')
+  editorInstance.setPosition({ lineNumber: 3, column: 'three'.length + 1 })
+
+  syncContentUpdate(editorInstance, 'new\none\ntwo\nthree')
+  editorInstance.trigger('keyboard', 'type', { text: ' is' })
+  syncContentUpdate(editorInstance, 'new\none\ntwo\nthree is\nend')
+  editorInstance.trigger('keyboard', 'type', { text: ' mine' })
+
+  expect(model.getValue()).toBe('new\none\ntwo\nthree is mine\nend')
+})
+
+it('does not type over a line added right below a selected line', () => {
+  const { model, editorInstance } = createEditor('a\nb\nSEL\nd')
+  editorInstance.setSelection(new monaco.Range(3, 1, 4, 1))
+
+  syncContentUpdate(editorInstance, 'a\nb\nSEL\nAGENT\nd')
+  editorInstance.trigger('keyboard', 'type', { text: 'Z' })
+
+  expect(model.getValue()).toBe('a\nb\nZAGENT\nd')
+})
+
+it.each(['update', 'mount'])(
+  'keeps appended text when deleting a selected final line after %s',
+  (path) => {
+    // Why: Monaco grows a selection that ends where text arrives, so Backspace deleted the appended line.
+    const before = 'requests\npytest\n'
+    const after = `${before}ruff\n`
+    const { model, editorInstance } = createEditor(before)
+    const split = monaco.editor.create(document.createElement('div'), { model })
+    editors.push(split)
+    editorInstance.setSelection(new monaco.Selection(2, 1, 3, 1))
+    split.setSelection(new monaco.Selection(3, 1, 2, 1))
+
+    const unregister = editorModelRegistry.register(monaco)
+    try {
+      if (path === 'update') {
+        syncContentUpdate(editorInstance, after, 'undoable', { diskText: true })
+      } else {
+        syncContentOnMount(editorInstance, after, 'undoable', undefined, { diskText: true })
+      }
+    } finally {
+      unregister()
+    }
+
+    expect(editorInstance.getSelection()?.toString()).toBe('[2,1 -> 3,1]')
+    split.trigger('keyboard', 'deleteLeft', {})
+
+    expect(model.getValue()).toBe('requests\nruff\n')
+  }
+)
 
 it.each([
   { name: 'LF over CRLF', model: 'one\r\ntwo\r\n', disk: 'one\nTWO\n', eol: '\n' },

@@ -173,7 +173,7 @@ export async function fillMuseViewGap(input: {
   mspSessionId: string
   after: string | undefined
   next: string | undefined
-  onNotification: (method: string, params: unknown) => void
+  onNotification: (method: string, params: unknown, cursor?: string) => void
 }): Promise<void> {
   const { connection, mspSessionId, after, next, onNotification } = input
   if (!after || connection.closed) {
@@ -193,7 +193,7 @@ export async function fillMuseViewGap(input: {
         break
       }
       if (typeof ev.method === 'string') {
-        onNotification(ev.method, ev.params)
+        onNotification(ev.method, ev.params, ev.viewCursor)
       }
     }
   } catch {

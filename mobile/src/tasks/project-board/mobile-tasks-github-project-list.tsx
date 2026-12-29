@@ -1,6 +1,8 @@
 import { projectContentField } from '../../../../src/shared/github/projects/project-content-field'
 import { EMPTY_PROJECT_GROUP_KEY } from '../../../../src/shared/github/projects/project-group-sort'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { ProjectBoard } from './use-project-board'
+import type { ProjectBoardSheetModel } from './project-board-sheet-model'
 import { View, Text, Pressable, FlatList } from 'react-native'
 import { spacing, type MobileColorScheme, pressedStyle } from '../../theme/mobile-theme'
 import { ChevronDown, Inbox } from 'lucide-react-native'
@@ -13,7 +15,8 @@ import {
 } from '../../components/feedback/MobileStateView'
 import { clearMobileTasksSearch } from '../screen/mobile-tasks-search-control'
 import { projectGroupMeta, projectFieldDisplayLabel } from './mobile-tasks-project-fields'
-import { formatUpdatedAt, projectRowStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
+import { projectRowStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
+import { useTaskAge } from '../item-detail/use-task-age'
 import { getRepoBadgeColor } from '../repositories/mobile-tasks-repository-presentation'
 import type { GitHubProjectField, GitHubProjectRow } from '../mobile-tasks-view-state-types'
 
@@ -52,7 +55,8 @@ function isProjectFieldEmpty(row: GitHubProjectRow, field: GitHubProjectField): 
 }
 
 export function renderMobileTasksGitHubProjectList(
-  model: ConnectionPresentationModel,
+  model: ConnectionPresentationModel & ProjectBoard,
+  openRow: (row: GitHubProjectRow) => void,
   colorScheme: MobileColorScheme,
   bottomBarHeight: number
 ) {
@@ -176,9 +180,9 @@ export function renderMobileTasksGitHubProjectList(
         return (
           <ProjectRow
             model={model}
+            onOpen={openRow}
             row={entry.row}
             projectTitle={githubProjectTable.project.title}
-            age={formatUpdatedAt(entry.row.updatedAt, t)}
           />
         )
       }}
@@ -188,24 +192,24 @@ export function renderMobileTasksGitHubProjectList(
 
 function ProjectRow({
   model,
+  onOpen,
   row,
-  projectTitle,
-  age
+  projectTitle
 }: {
-  model: ConnectionPresentationModel
+  model: ProjectBoardSheetModel
+  onOpen: (row: GitHubProjectRow) => void
   row: GitHubProjectRow
   projectTitle: string
-  age: string
 }) {
-  const { colors, styles, t, findProjectRowRepo, githubProjectSummaryFields, setProjectRowItem } =
-    model
+  const age = useTaskAge(row.updatedAt)
+  const { colors, styles, t, findProjectRowRepo, githubProjectSummaryFields } = model
   const count = githubProjectSummaryFields.length - 4
   const repo = findProjectRowRepo(row)
   return (
     <Pressable
       style={({ pressed }) => [styles.taskRow, pressed && styles.taskRowPressed]}
       onPress={() => {
-        setProjectRowItem(row)
+        onOpen(row)
       }}
     >
       <View style={styles.taskIcon}>
