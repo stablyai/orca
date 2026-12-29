@@ -42,6 +42,7 @@ export type ProcessMetadata = {
   commandLine?: string
   cwd?: string
   terminalWorktreeId?: string
+  terminalPtyId?: string
 }
 
 type RememberedListenerMetadata = ProcessMetadata & {
@@ -103,6 +104,7 @@ export function rememberListenerMetadata(ports: readonly RawListeningPort[]): vo
       commandLine: port.commandLine,
       cwd: port.cwd,
       terminalWorktreeId: port.terminalWorktreeId,
+      terminalPtyId: port.terminalPtyId,
       probedAtScan
     })
   }
@@ -155,7 +157,8 @@ export function partitionListenersNeedingMetadata(
       hydrated.push({
         ...port,
         commandLine: port.commandLine ?? remembered.commandLine,
-        cwd: port.cwd ?? remembered.cwd
+        cwd: port.cwd ?? remembered.cwd,
+        terminalPtyId: port.terminalPtyId ?? remembered.terminalPtyId
       })
       continue
     }
@@ -174,7 +177,8 @@ export function recallListenerMetadata(port: RawListeningPort): RawListeningPort
     processName: port.processName ?? remembered.processName,
     commandLine: port.commandLine ?? remembered.commandLine,
     cwd: port.cwd ?? remembered.cwd,
-    terminalWorktreeId: port.terminalWorktreeId ?? remembered.terminalWorktreeId
+    terminalWorktreeId: port.terminalWorktreeId ?? remembered.terminalWorktreeId,
+    terminalPtyId: port.terminalPtyId ?? remembered.terminalPtyId
   }
 }
 

@@ -176,7 +176,8 @@ export function enrichPort(
     const entry: CachedAdvertisedUrl | undefined = urlWatcher?.lookup(
       owner.worktreeId,
       port.port,
-      mode === 'live' ? port.pid : undefined
+      mode === 'live' ? port.pid : undefined,
+      port.terminalPtyId
     )
     const listenerPid =
       entry?.validatedListenerPid ??
@@ -210,14 +211,17 @@ export function reconcileAdvertisedUrls(
   fullScan = false,
   isCurrent?: (worktreeId: string) => boolean
 ): void {
-  const observationsByWorktree = new Map<string, { port: number; pid?: number }[]>()
+  const observationsByWorktree = new Map<
+    string,
+    { port: number; pid?: number; terminalPtyId?: string }[]
+  >()
   if (urlWatcher.getTrackedWorktreeIds && scannedWorktreeIds) {
     for (const { port, owner } of ports) {
       if (!owner) {
         continue
       }
       const list = observationsByWorktree.get(owner.worktreeId) ?? []
-      list.push({ port: port.port, pid: port.pid })
+      list.push({ port: port.port, pid: port.pid, terminalPtyId: port.terminalPtyId })
       observationsByWorktree.set(owner.worktreeId, list)
     }
     for (const worktreeId of urlWatcher.getTrackedWorktreeIds()) {
@@ -231,7 +235,9 @@ export function reconcileAdvertisedUrls(
     }
     for (const { port, owner } of ports) {
       if (owner) {
-        observationsByWorktree.get(owner.worktreeId)?.push({ port: port.port, pid: port.pid })
+        observationsByWorktree
+          .get(owner.worktreeId)
+          ?.push({ port: port.port, pid: port.pid, terminalPtyId: port.terminalPtyId })
       }
     }
   }

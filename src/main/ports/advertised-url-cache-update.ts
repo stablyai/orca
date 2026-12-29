@@ -100,8 +100,9 @@ export function considerAdvertisedUrl(args: {
   if (
     existing &&
     (reprint
-      ? existing.validatedListenerPid !== undefined &&
-        existing.validatedListenerPid === candidate.snapshotListenerPid
+      ? existing.pendingReprint === true ||
+        (existing.validatedListenerPid !== undefined &&
+          existing.validatedListenerPid === candidate.snapshotListenerPid)
       : !shouldReplace(existing, candidate))
   ) {
     if (reprint) {

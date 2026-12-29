@@ -51,6 +51,7 @@ export type AdvertisedUrlChangeEvent = {
 export type AdvertisedUrlListenerObservation = {
   port: number
   pid?: number
+  terminalPtyId?: string
 }
 
 export type AdvertisedUrlWatcherOptions = {
@@ -209,12 +210,27 @@ export class AdvertisedUrlWatcher {
     }
   }
 
-  lookup(worktreeId: string, port: number, currentListenerPid?: number): AdvertisedUrl | undefined {
+  lookup(
+    worktreeId: string,
+    port: number,
+    currentListenerPid?: number,
+    listenerPtyId?: string
+  ): AdvertisedUrl | undefined {
     const entry = this.cache.get(cacheKey(worktreeId, port))
     if (entry && currentListenerPid !== undefined) {
-      if (entry.validatedListenerPid === undefined || entry.pendingReprint) {
+      if (entry.pendingReprint) {
+        const sameListener =
+          entry.validatedListenerPid !== undefined &&
+          entry.validatedListenerPid === currentListenerPid
+        if (!sameListener && (listenerPtyId === undefined || listenerPtyId !== entry.ptyId)) {
+          // A reprint can only re-pin to a listener owned by the same terminal.
+          this.invalidate(worktreeId, port)
+          return undefined
+        }
         entry.validatedListenerPid = currentListenerPid
         entry.pendingReprint = false
+      } else if (entry.validatedListenerPid === undefined) {
+        entry.validatedListenerPid = currentListenerPid
       } else if (entry.validatedListenerPid !== currentListenerPid) {
         // A changed listener PID invalidates the old banner.
         this.invalidate(worktreeId, port)
@@ -252,17 +268,20 @@ export class AdvertisedUrlWatcher {
     }
     this.reconcileObservedWorkspaces(
       'local',
-      new Map([...observations].map(([id, listeners]) => [id, observedListenersByPort(listeners)]))
+      new Map([...observations].map(([id, listeners]) => [id, observedListenersByPort(listeners)])),
+      listenerPtyIdsByWorktree(observations)
     )
   }
 
   private reconcileObservedWorkspaces(
     source: AdvertisedUrlScanSnapshot['source'],
-    observations: ReadonlyMap<string, Map<number, number | undefined>>
+    observations: ReadonlyMap<string, Map<number, number | undefined>>,
+    listenerPtyIds?: ReadonlyMap<string, ReadonlyMap<number, string | undefined>>
   ): void {
     const removedEvents = evictAdvertisedUrlsAfterScan({
       source,
       observations,
+      listenerPtyIds,
       cache: this.cache,
       validationBaselines: this.validationBaselines,
       startupAbsentAllowances: this.startupAbsentAllowances
@@ -316,6 +335,27 @@ export class AdvertisedUrlWatcher {
     this.startupAbsentAllowances.clear()
     this.announcedExternalOrigins.clear()
   }
+}
+
+function listenerPtyIdsByWorktree(
+  observations: ReadonlyMap<string, readonly AdvertisedUrlListenerObservation[]>
+): Map<string, Map<number, string | undefined>> {
+  const result = new Map<string, Map<number, string | undefined>>()
+  for (const [worktreeId, listeners] of observations) {
+    const byPort = new Map<number, string | undefined>()
+    for (const observation of listeners) {
+      if (
+        !byPort.has(observation.port) ||
+        byPort.get(observation.port) === observation.terminalPtyId
+      ) {
+        byPort.set(observation.port, observation.terminalPtyId)
+      } else {
+        byPort.set(observation.port, undefined)
+      }
+    }
+    result.set(worktreeId, byPort)
+  }
+  return result
 }
 
 /** Process-wide singleton fed by the runtime and read by scanner enrichment. */
