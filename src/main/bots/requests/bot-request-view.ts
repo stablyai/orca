@@ -9,6 +9,7 @@ import type {
   AutomationTriggeredBy,
   BotRequestAsker
 } from '../../../shared/bots/access/bot-acts-for'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { BotRequestPurpose } from './bot-request-policy'
 import type { BotGroupPeerScope } from '../../../shared/bots/groups/bot-group-schema'
 import { clipAtWord } from '../../../shared/text/surrogate-safe-text-slice'
@@ -171,8 +172,6 @@ const TITLE_MAX = 80
 /** A sender's share of a title, so the subject always has room. */
 const TITLE_SENDER_MAX = 40
 
-/** A request chat's title: a bot's own new chat is named for its subject alone; another sender's
- *  names who sent it first. Cut on a word, within the sidebar's room. */
 export function botRequestChatTitle(
   record: Pick<
     BotRequestRecord,
@@ -185,13 +184,17 @@ export function botRequestChatTitle(
   >,
   from: string,
   botId: string,
-  subject: string
+  subject: string,
+  format?: GlobalSettings['botRequestChatTitleFormat']
 ): string {
-  if (record.fromBotId === botId) {
+  if (record.fromBotId === botId || (format === 'subject-only' && subject.trim())) {
     return clipAtWord(subject, TITLE_MAX)
   }
-  const sender = `${clipAtWord(botRequestSenderName(record, from), TITLE_SENDER_MAX)}: `
-  return `${sender}${clipAtWord(subject, TITLE_MAX - sender.length)}`
+  const sender = clipAtWord(botRequestSenderName(record, from), TITLE_SENDER_MAX)
+  if (format === 'subject-first' && subject.trim()) {
+    return `${clipAtWord(subject, TITLE_MAX - sender.length - 3)} (${sender})`
+  }
+  return `${sender}: ${clipAtWord(subject, TITLE_MAX - sender.length - 2)}`
 }
 
 /** What the receiving bot reads beside the message. */

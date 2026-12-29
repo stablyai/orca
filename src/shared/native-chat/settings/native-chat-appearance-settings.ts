@@ -29,6 +29,7 @@ export type NativeChatGlobalSettings = {
   nativeChatAppearance?: NativeChatAppearanceSettings
   /** Off keeps chats unnamed without running a naming agent. Absent means on. */
   nativeChatAutoName?: boolean
+  botRequestChatTitleFormat?: 'sender-first' | 'subject-first' | 'subject-only'
   /** Antigravity chats name themselves with agy, on the chat's own sign-in. Absent means off. */
   antigravityChatNaming?: boolean
   /** Explicit per-agent overrides of the default surface. */

@@ -1,5 +1,6 @@
 /** Chat naming runs on the host, so a WSL host follows this desktop's chat naming switches and recipe. */
 import {
+  HOST_BOT_REQUEST_CHAT_TITLE_FORMAT_RUNTIME_CAPABILITY,
   HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY,
   HOST_CHAT_AUTO_NAME_SETTING_RUNTIME_CAPABILITY,
   HOST_CHAT_NAMING_RECIPE_SETTING_RUNTIME_CAPABILITY
@@ -8,6 +9,7 @@ import {
   HostChatNamingUpdateSchema,
   type HostChatNamingUpdate
 } from '../../../shared/settings/host-chat-naming-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { WslOrcadHostAccountPush } from './wsl-orcad-host-account-push'
 import {
   createWslOrcadHostPushQueue,
@@ -18,6 +20,7 @@ import {
 const queue = createWslOrcadHostPushQueue()
 
 export type WslHostChatNaming = {
+  botRequestChatTitleFormat?: GlobalSettings['botRequestChatTitleFormat']
   nativeChatAutoName: boolean
   antigravityChatNaming: boolean
   chatNaming?: HostChatNamingUpdate
@@ -37,13 +40,16 @@ export function pushWslOrcadHostChatAutoName(
       const verdicts = [
         await push.hostSupports(HOST_CHAT_AUTO_NAME_SETTING_RUNTIME_CAPABILITY),
         await push.hostSupports(HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY),
-        await push.hostSupports(HOST_CHAT_NAMING_RECIPE_SETTING_RUNTIME_CAPABILITY)
+        await push.hostSupports(HOST_CHAT_NAMING_RECIPE_SETTING_RUNTIME_CAPABILITY),
+        await push.hostSupports(HOST_BOT_REQUEST_CHAT_TITLE_FORMAT_RUNTIME_CAPABILITY)
       ]
       if (verdicts.includes('unknown')) {
         // Unknown capabilities are not proof of an old host; fail so the push retries.
         throw new Error('The host did not report its capabilities.')
       }
-      const [autoName, antigravity, recipe] = verdicts.map((verdict) => verdict === 'supported')
+      const [autoName, antigravity, recipe, requestTitle] = verdicts.map(
+        (verdict) => verdict === 'supported'
+      )
       // An older host refuses a key it doesn't know (settings.update is strict).
       const naming = readNaming()
       let validatedChatNaming: HostChatNamingUpdate | undefined
@@ -59,6 +65,9 @@ export function pushWslOrcadHostChatAutoName(
         }
       }
       const updates = {
+        ...(requestTitle && naming.botRequestChatTitleFormat
+          ? { botRequestChatTitleFormat: naming.botRequestChatTitleFormat }
+          : {}),
         ...(autoName ? { nativeChatAutoName: naming.nativeChatAutoName } : {}),
         ...(antigravity ? { antigravityChatNaming: naming.antigravityChatNaming } : {}),
         ...(validatedChatNaming !== undefined ? { chatNaming: validatedChatNaming } : {})

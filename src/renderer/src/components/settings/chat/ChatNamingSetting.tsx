@@ -9,7 +9,9 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { useId } from 'react'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
+import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SourceControlActionRecipeRow } from '../source-control/SourceControlActionRecipeRow'
 import { useGlobalTextActionRecipeDraft } from '../source-control/use-global-text-action-recipe-draft'
 import { CustomAgentCommandField } from '../source-control/CustomAgentCommandField'
@@ -67,6 +69,14 @@ export function ChatNamingSetting({
   const settingAvailable = followsThisComputer ? true : hostScope.available
   const updateFailedMessage = getHostSettingUpdateFailedMessage(hostLabel, t)
 
+  const requestTitle = useHostSetting({
+    owner: settingOwner,
+    available: settingAvailable,
+    settingKey: 'botRequestChatTitleFormat',
+    localSettings: settings,
+    updateLocalSettings: updateSettings,
+    updateFailedMessage
+  })
   const autoName = useHostSetting({
     owner: settingOwner,
     available: settingAvailable,
@@ -220,6 +230,12 @@ export function ChatNamingSetting({
         />
         <span ref={clearDirtyOnUnmount} />
       </SearchableSetting>
+      <BotRequestTitleSetting
+        requestTitle={requestTitle}
+        hostLabel={hostLabel}
+        followsDescription={followsThisComputer ? followsDescription : undefined}
+        disabled={followsThisComputer || !hostScope.available}
+      />
       {/* Manual names need it too; a chosen naming agent names Antigravity chats instead. */}
       {showAntigravityRow ? (
         <SettingsSwitchRow
@@ -365,4 +381,61 @@ function antigravityNamingCopy(
         'Antigravity names chats from the first message using your Google account’s Antigravity quota.'
       )
   }
+}
+
+function BotRequestTitleSetting({
+  requestTitle,
+  hostLabel,
+  followsDescription,
+  disabled
+}: {
+  requestTitle: ReturnType<typeof useHostSetting<'botRequestChatTitleFormat'>>
+  hostLabel: string
+  followsDescription?: string
+  disabled: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const titleLabelId = useId()
+  return (
+    <SettingsRow
+      labelId={titleLabelId}
+      label={t('settings.chat.names.botRequest', 'Bot request titles')}
+      description={
+        followsDescription
+          ? followsDescription
+          : requestTitle.setting.state === 'unsupported'
+            ? getHostSettingUnsupportedNote(hostLabel, t)
+            : t(
+                'settings.chat.names.botRequestDescription',
+                'Applies to new handoff and question chats. The message still shows the sender.'
+              )
+      }
+      control={
+        <Select
+          value={requestTitle.setting.state === 'ready' ? requestTitle.setting.value : ''}
+          disabled={disabled || requestTitle.setting.state !== 'ready' || requestTitle.readOnly}
+          onValueChange={(value) => {
+            if (value === 'sender-first' || value === 'subject-first' || value === 'subject-only') {
+              void requestTitle.update(value)
+            }
+          }}
+        >
+          <SelectTrigger size="sm" aria-labelledby={titleLabelId}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="sender-first">
+              {t('settings.chat.names.senderFirst', 'Sender: Subject')}
+            </SelectItem>
+            <SelectItem value="subject-first">
+              {t('settings.chat.names.subjectFirst', 'Subject (Sender)')}
+            </SelectItem>
+            <SelectItem value="subject-only">
+              {t('settings.chat.names.subjectOnly', 'Subject only')}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      }
+    />
+  )
 }

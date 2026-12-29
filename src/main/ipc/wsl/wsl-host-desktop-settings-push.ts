@@ -110,6 +110,7 @@ export function pushHostChatAutoName(
     () => {
       const settings = store.getSettings()
       return {
+        botRequestChatTitleFormat: settings.botRequestChatTitleFormat ?? 'sender-first',
         nativeChatAutoName: settings.nativeChatAutoName !== false,
         antigravityChatNaming: settings.antigravityChatNaming === true,
         chatNaming: projectWslHostChatNamingPush(settings)

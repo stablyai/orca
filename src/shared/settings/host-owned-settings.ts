@@ -166,6 +166,10 @@ const HOST_OWNED_SETTINGS = {
   deleteOrcaChatsWithWorkspace: hostSwitch(false),
   deleteAgentTranscriptsWithWorkspace: hostSwitch(false),
   nativeChatAutoName: hostSwitch(true),
+  botRequestChatTitleFormat: hostSetting(
+    () => z.enum(['sender-first', 'subject-first', 'subject-only']),
+    'sender-first'
+  ),
   nativeChatResumeWorkOnRestart: hostSwitch(false),
   antigravityChatNaming: hostSwitch(false),
   nativeChatAutoContinueAfterUsageLimit: hostSwitch(true),

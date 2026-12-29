@@ -11,6 +11,11 @@ export const getChatNamingSearchEntry = createLocalizedCatalog((): SettingsSearc
     'Titles default to the first message. Use Antigravity for its chats or set a custom naming recipe in Advanced.'
   ),
   keywords: searchKeywords([
+    ['settings.chat.names.botRequest', 'Bot request titles'],
+    [
+      'settings.chat.names.botRequestDescription',
+      'Applies to new handoff and question chats. The message still shows the sender.'
+    ],
     ['settings.chat.names.enable', 'Name chats automatically'],
     ['settings.chat.names.searchAgent', 'agent'],
     ['settings.chat.names.antigravity', 'Generate chat titles with Antigravity'],
