@@ -95,8 +95,10 @@ export type WorktreeCreationRequest = {
       artifactUrl: string | null
     }
   }
-  /** What an issue command allowed by saved trust was made from, to check it again. */
+  /** What the issue command is made from; a retry reads and checks it again. */
   issueCommandSource?: NonNullable<WorktreeCreationRequest['hookPreparation']>['issueCommand']
+  /** The command text allowed with Run once: a retry does not ask about this same text again. */
+  issueCommandAllowedOnce?: string
   sparseCheckout?: CreateSparseCheckoutRequest
   telemetrySource?: WorkspaceCreateTelemetrySource
   linkedIssue?: number

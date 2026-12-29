@@ -277,7 +277,7 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
   startWorktreeCreation(creationId, request)
 }
 
-/** Trust may have been revoked since the issue command was prepared. */
+/** The command's text or its trust may have changed since it was prepared. */
 function withIssueCommandRecheck(request: WorktreeCreationRequest): WorktreeCreationRequest {
   return request.issueCommandSource
     ? {

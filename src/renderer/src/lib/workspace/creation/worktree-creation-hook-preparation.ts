@@ -55,13 +55,15 @@ export async function prepareWorktreeCreationHooks(
   const { setupDecision, trustDecision } = confirmed
   let issueCommand = request.issueCommand
   let issueCommandSource: WorktreeCreationRequest['issueCommandSource']
+  let { issueCommandAllowedOnce } = request
   if (preparation.issueCommand && preparation.executionHostId && trustDecision !== 'skip') {
     const confirmed = await readAndConfirmRuntimeIssueCommand(
       useAppStore.getState,
       request.repoId,
       preparation.executionHostId,
       isCancelled,
-      trustContext
+      trustContext,
+      issueCommandAllowedOnce
     )
     if (isCancelled()) {
       return null
@@ -72,8 +74,12 @@ export async function prepareWorktreeCreationHooks(
       template: confirmed.template,
       trustDecision: confirmed.trustDecision
     })
-    if (issueCommand && confirmed.canBeRevoked) {
+    // An unreadable command is left out of this attempt only; a declined one is not asked about again.
+    if (confirmed.answer !== 'declined') {
       issueCommandSource = preparation.issueCommand
+    }
+    if (confirmed.answer === 'once') {
+      issueCommandAllowedOnce = confirmed.template
     }
   }
 
@@ -100,6 +106,7 @@ export async function prepareWorktreeCreationHooks(
     ...(ephemeralVmRecipe ? { ephemeralVmRecipe } : {}),
     hookPreparation: undefined,
     issueCommandSource,
+    issueCommandAllowedOnce,
     executionHostId: request.executionHostId ?? preparation.executionHostId,
     setupDecision,
     ...pickApprovedSetupHashes(confirmed),

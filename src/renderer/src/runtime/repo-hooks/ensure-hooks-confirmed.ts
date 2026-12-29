@@ -47,7 +47,8 @@ export async function readAndConfirmRuntimeIssueCommand(
   repoId: string,
   hostId: ExecutionHostId,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
-  context: HookTrustContext = 'workspace'
+  context: HookTrustContext = 'workspace',
+  allowedOnce?: string
 ): Promise<ConfirmedRuntimeIssueCommand> {
   const result = await readRuntimeIssueCommandForTrust(getState(), repoId, hostId)
   return enqueueTrustPrompt(async () => ({
@@ -60,7 +61,8 @@ export async function readAndConfirmRuntimeIssueCommand(
       hostId,
       result,
       isCancelled,
-      context
+      context,
+      allowedOnce
     ))
   }))
 }
