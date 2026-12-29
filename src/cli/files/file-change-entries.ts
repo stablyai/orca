@@ -1,4 +1,3 @@
-import { FOLDER_PROJECT_STATUS_READ_ERROR } from '#shared/git/status/folder-project-status-read-error'
 import { isRemoteExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { GitStatusEntry } from '../../shared/git/status/git-status-types'
 import type { MultiRepoRepositoryStatus } from '../../shared/project/source-control/multi-repo-source-control-types'
@@ -57,10 +56,10 @@ export async function readFileChanges(client: RuntimeClient, selector: string) {
       includeUpstreamStatus: false,
       wakeWslDistro: true
     })
-    // Git words a checkout's missing .git the same way, but only a folder project's row has no HEAD.
-    const isFolderProject =
-      !row.head && status.result.readError === FOLDER_PROJECT_STATUS_READ_ERROR
-    const readError = isFolderProject ? undefined : status.result.readError
+    // A checkout missing its .git fails the same way, but only a plain folder's row has no HEAD.
+    const isPlainFolder =
+      !row.head && /^fatal: not a git repository \(or any /im.test(status.result.readError ?? '')
+    const readError = isPlainFolder ? undefined : status.result.readError
     return { status, worktree: selector, readError }
   }
   if (isRemoteExecutionHostId(row.hostId)) {
