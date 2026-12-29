@@ -2,6 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { hydrateStartupSessionStores } from '@/app-shell/startup/startup-session-stores'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { installFocusedHostGestureWake } from '@/runtime/rpc/calls/focused-host-gesture-wake'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { registerWslHostIpcBridge } from './wsl-host-ipc-bridge'
@@ -20,15 +23,23 @@ const row = (name: string) => ({
 })
 const reports: { environmentId: string | null; automatic?: boolean }[] = []
 const unsubs: (() => void)[] = []
+const inputListeners = new Map<string, (event: { isTrusted: boolean }) => void>()
+const sent: { method: string; wake?: boolean }[] = []
 
 beforeEach(() => {
   reports.length = 0
+  sent.length = 0
   vi.stubGlobal('window', {
     dispatchEvent: () => true,
-    addEventListener: () => {},
+    addEventListener: (type: string, listener: (event: { isTrusted: boolean }) => void) =>
+      inputListeners.set(type, listener),
     removeEventListener: () => {},
     api: {
       runtimeEnvironments: {
+        call: async (request: (typeof sent)[number]) => {
+          sent.push(request)
+          throw new Error('stopped')
+        },
         wslHosts: {
           onStatusChanged: () => () => {},
           getStatuses: async () => [],
@@ -101,4 +112,41 @@ it("reports a deletion's successor as automatic, and an unmarked open as the use
   leaveActiveWorktreeBeingDeleted([target])
   expect(useAppStore.getState().activeWorktreeId).toBe('repo::/other')
   expect(reports.slice(1)).toEqual([{ environmentId: 'wsl:qarun', automatic: true }])
+})
+
+it("counts no click made before Orca's own switch as one on the stopped host it lands on", async () => {
+  vi.stubGlobal('navigator', { userAgent: 'test', userActivation: { isActive: true } })
+  unsubs.push(installFocusedHostGestureWake())
+  const wakes = async (): Promise<boolean> => {
+    sent.length = 0
+    await callRuntimeRpc(
+      { kind: 'environment', environmentId: 'wsl:qarun' },
+      'status.get',
+      {}
+    ).catch(() => {})
+    expect(sent.length).toBeGreaterThan(0)
+    return sent.some((request) => request.wake === true)
+  }
+  const switchByOrca = (name: string): void =>
+    void runAsAutomaticWorkspaceOpen(() =>
+      useAppStore.getState().setActiveWorktree(`repo::/${name}`, hostId)
+    )
+
+  switchByOrca('other')
+  expect(await wakes()).toBe(false)
+  inputListeners.get('pointerdown')?.({ isTrusted: true })
+  expect(await wakes()).toBe(true)
+
+  useAppStore.getState().setActiveWorktree(null)
+  switchByOrca('other')
+  switchByOrca('restored')
+  expect(await wakes()).toBe(false)
+  activateAndRevealWorktree('repo::/restored', { executionHostId: hostId })
+  expect(await wakes()).toBe(true)
+
+  // A host that is no WSL host keeps counting the click.
+  useAppStore.setState({ activeWorktreeId: null, runtimeEnvironments: [] })
+  useAppStore.setState({ runtimeEnvironmentCatalogHydrated: false })
+  switchByOrca('other')
+  expect(await wakes()).toBe(true)
 })

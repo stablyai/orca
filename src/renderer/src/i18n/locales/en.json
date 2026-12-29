@@ -28352,6 +28352,10 @@
       "sharedWindowsHistory": "Orca can’t safely restart Codex on the selected account. Try Restart again, or open a new Codex pane.",
       "title": "Codex account switched",
       "keepOld": "Keep old",
+      "heldProgram": "{{program}} is running in its terminal in {{workspace}}. Nothing was stopped.",
+      "heldShell": "Another program or shell is still running in its terminal in {{workspace}}. Nothing was stopped.",
+      "heldTitleMany": "{{count}} terminals weren't restarted",
+      "heldMany": "Other programs or shells are still running in them. Nothing was stopped.",
       "cancel": "Cancel",
       "restarting": "Restarting…",
       "restartAllCount": "Restart all ({{count}})",
@@ -28605,7 +28609,6 @@
     "retryLoad": "Retry loading presets",
     "fullCheckout": "Full checkout",
     "fullShort": "Full",
-    "checkoutPreset": "Checkout preset",
     "search": "Find a preset…",
     "noMatches": "No matching presets.",
     "allFiles": "All repository files",
@@ -28625,7 +28628,8 @@
   "accounts": {
     "heldForUnsentText": {
       "title": "{{agent}} wasn't moved to the new account",
-      "description": "Its prompt in {{workspace}} may have unsent text."
+      "description": "Its prompt in {{workspace}} may have unsent text.",
+      "descriptionUnnamed": "Its prompt may have unsent text."
     },
     "directory": {
       "selected": "Current accounts",
@@ -29108,6 +29112,7 @@
       "createdBranchSkipped": "Setup didn't run: this workspace's branch has different orca.yaml setup commands than the ones you approved.",
       "runFailed": "Could not start setup.",
       "changedAgain": "Setup didn't run: this workspace's orca.yaml changed again since you reviewed it.",
+      "checkFailed": "Setup didn't run: Orca couldn't check the setup for {{repo}}.",
       "hostUnsupported": "Approved. Update Orca on the workspace host to run setup for an existing workspace.",
       "reviewAction": "Review setup",
       "branchDiffersTitle": "This workspace's branch has different setup commands",
@@ -29956,6 +29961,7 @@
     "blockerHint": {
       "chatWorking": "Let it finish, or stop it in the chat, then check again.",
       "agentWorking": "Let it finish, or stop it in its terminal, then check again.",
+      "openCodeService": "OpenCode is still running in the background. Run `opencode service stop` in this terminal to stop it. This also stops OpenCode's work in other terminals.",
       "processRunning": "Stop the program (for example a dev server or editor), then check again.",
       "agentNotResumable": "Exit the agent in its terminal, then check again.",
       "unverifiable": "Wait a moment, then check again. Nothing is stopped to make the move happen.",
