@@ -9,7 +9,7 @@ import {
 } from './golden-stub-agent'
 import {
   getFirstWslDistro,
-  keepDefaultWslDistroRunning,
+  keepFirstWslDistroRunning,
   removeWslGoldenStubAgent,
   stageWslGoldenStubAgent,
   useWslRuntimeForActiveProject
@@ -32,7 +32,7 @@ const wslTest = test.extend<{ runningDistro: void }>({
   runningDistro: [
     // oxlint-disable-next-line no-empty-pattern -- Playwright requires a destructured first argument.
     async ({}, use) => {
-      const release = await keepDefaultWslDistroRunning()
+      const release = await keepFirstWslDistroRunning()
       await use()
       await release()
     },
