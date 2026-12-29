@@ -237,7 +237,7 @@ describe('desktop staged reply policy', () => {
   })
 
   it.each(['shared', 'dedicated'])(
-    'reassembles a large session list over %s control without recording a bot item',
+    'reads a large session list over %s control up to its cap without recording a bot item',
     async (route) => {
       const list = {
         sessions: [{ sessionId: 's1', title: makeLargePayload(5 * 1024 * 1024).text }]
@@ -250,13 +250,17 @@ describe('desktop staged reply policy', () => {
         server.dispatch(m, p, env, caps)
       )
 
-      const response =
+      const request = () =>
         route === 'shared'
-          ? await handleDesktopSharedControlRequest(raw, () => () => {}, method, params, 15_000)
-          : await sendDesktopOneShotRequest(CONN, { method, params, timeoutMs: 15_000 })
+          ? handleDesktopSharedControlRequest(raw, () => () => {}, method, params, 15_000)
+          : sendDesktopOneShotRequest(CONN, { method, params, timeoutMs: 15_000 })
 
-      expect(response.ok).toBe(true)
-      expect(response.ok && response.result).toEqual(list)
+      expect(await request()).toMatchObject({ ok: true, result: list })
+
+      list.sessions[0]!.title = makeLargePayload(7 * 1024 * 1024).text
+      server.calls.length = 0
+      expect(await request()).toMatchObject({ ok: false, error: { code: 'reply_too_large' } })
+      expect(server.calls).toHaveLength(1)
       expect(telemetryMocks.recordRemoteOutcome).not.toHaveBeenCalled()
     }
   )
