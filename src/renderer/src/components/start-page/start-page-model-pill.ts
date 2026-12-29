@@ -18,7 +18,8 @@ type Options = Readonly<Record<string, string>>
 /** Without a listed model a chat draws no controls, yet it starts with the level and Fast chosen for it. */
 function chosenWithoutControls(
   { effort, fastMode }: Options,
-  catalog: AgentSessionOptionCatalog | null | undefined
+  catalog: AgentSessionOptionCatalog | null | undefined,
+  say: NativeChatSessionOptionSay
 ): SessionOptionDescriptor[] {
   const base = { valueSource: 'dispatched', transport: 'agent-session', settable: false } as const
   const drawn: SessionOptionDescriptor[] = []
@@ -30,7 +31,7 @@ function chosenWithoutControls(
     drawn.push({
       ...base,
       id: 'effort',
-      label: 'Effort',
+      label: say('effort'),
       category: 'thought_level',
       kind: {
         type: 'select',
@@ -43,7 +44,7 @@ function chosenWithoutControls(
     drawn.push({
       ...base,
       id: 'fastMode',
-      label: 'Fast mode',
+      label: say('fastMode'),
       category: 'mode',
       kind: { type: 'boolean', currentValue: true }
     })
@@ -103,7 +104,7 @@ export function startPageModelPill({
       ? drawn
       : [
           ...drawn,
-          ...chosenWithoutControls(chosen, catalog).filter(
+          ...chosenWithoutControls(chosen, catalog, say).filter(
             ({ id }) => !drawn.some((option) => option.id === id)
           )
         ]
