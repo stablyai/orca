@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { MobileImageCountError } from '../../../../files/attachments/mobile-agent-image-fit'
 import { LogicalClientSuspendedError } from '../../../../transport/connection/logical-client-suspended-error'
 import { markRpcDeliveryUnknown } from '../../../../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcResponse } from '../../../../transport/rpc/rpc-wire-types'
@@ -50,6 +51,26 @@ function upload(host: ReturnType<typeof flakyHost>, waitForReconnect: () => Prom
   })
   return { run, uploaded }
 }
+
+it('keeps a selected video after a photo hits the draft image limit', async () => {
+  const files: string[] = []
+  const run = uploadMobileNativeChatImages('library', {
+    client: flakyHost([]).client,
+    attachmentSessionId: 'session',
+    getConnectionId: async () => null,
+    remainingImageSlots: () => 0,
+    pickImages: () => [
+      { base64: 'AAAA', hasMore: true },
+      { base64: 'BBBB', fileName: 'recording.mov', mime: 'video/quicktime' }
+    ],
+    uploadFile: async (file) => {
+      files.push(file.fileName)
+    }
+  })
+
+  await expect(run).rejects.toBeInstanceOf(MobileImageCountError)
+  expect(files).toEqual(['recording.mov'])
+})
 
 describe('a pick that crosses a network switch', () => {
   it('lands every photo once the connection is back', async () => {

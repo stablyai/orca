@@ -53,10 +53,10 @@ type AttachmentAttempt = { cancelFrame: (() => void) | null }
 function formatAttachedCountSummary(attachedCount: number): string {
   const names =
     attachedCount === 1
-      ? translate('session.queuedMessageCardRow.images_one', '{{count}} image', {
+      ? translate('sourceControl.commitDetail.files_one', '{{count}} file', {
           count: attachedCount
         })
-      : translate('session.queuedMessageCardRow.images_other', '{{count}} images', {
+      : translate('sourceControl.commitDetail.files_other', '{{count}} files', {
           count: attachedCount
         })
   return translate('chat.receipt.attachedFiles', 'Attached: {{names}}', { names })

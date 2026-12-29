@@ -105,8 +105,8 @@ export function useMobileNativeChatImageUpload(args: {
         AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT -
         countMobileNativeChatDraftImagesWithRecoverableSends(destination.scope) -
         countNativeChatDraftImagesInFlight(destination.scope)
-      // Refuse before opening the picker or mutating pending state when no slot is left.
-      if (availableSlots() < 1) {
+      const attachVideo = source === 'library' && attachmentSessionId ? attachPickedFile : undefined
+      if (!attachVideo && availableSlots() < 1) {
         onError?.()
         showToast(
           translate(
@@ -127,8 +127,6 @@ export function useMobileNativeChatImageUpload(args: {
       let uploadError: unknown = null
       const reservation = createNativeChatDraftImageReservation(destination)
       try {
-        const attachVideo =
-          source === 'library' && attachmentSessionId ? attachPickedFile : undefined
         await uploadMobileNativeChatImages(source, {
           ...(attachVideo
             ? {
@@ -261,7 +259,7 @@ export function useMobileNativeChatImageUpload(args: {
         }
         if (message === CLIPBOARD_IMAGE_TOO_LARGE_ERROR) {
           showToast(
-            source === 'library' && attachmentSessionId && attachPickedFile
+            attachVideo
               ? mobileFileLimitMessage(null)
               : translate('chat.useImageUpload.imageTooLarge', 'Image too large to attach'),
             1500

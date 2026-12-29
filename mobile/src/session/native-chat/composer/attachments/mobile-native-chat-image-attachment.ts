@@ -139,9 +139,13 @@ export async function uploadMobileNativeChatImages<S>(
   if (canContinue?.() === false) {
     return uploaded
   }
-  if (slots() < 1) {
-    throw new MobileImageCountError()
+  const checkPickerCapacity = (): void => {
+    if (!uploadFile && slots() < 1) {
+      throw new MobileImageCountError()
+    }
   }
+  checkPickerCapacity()
+  let skippedPhoto = false
   const picked = await pickImages(source)
   if (canContinue?.() === false) {
     return uploaded
@@ -166,7 +170,12 @@ export async function uploadMobileNativeChatImages<S>(
       continue
     }
     if (slots() < 1) {
-      throw new MobileImageCountError()
+      if (!uploadFile) {
+        throw new MobileImageCountError()
+      }
+      // A later video in this pick can still use the file path.
+      skippedPhoto = true
+      continue
     }
     const fitted =
       fitImages !== undefined
@@ -220,9 +229,12 @@ export async function uploadMobileNativeChatImages<S>(
     if (canContinue?.() === false) {
       break
     }
-    if (!uploadFile && pickedImage.hasMore && slots() < 1) {
-      throw new MobileImageCountError()
+    if (pickedImage.hasMore) {
+      checkPickerCapacity()
     }
+  }
+  if (skippedPhoto) {
+    throw new MobileImageCountError()
   }
   return uploaded
 }
