@@ -182,4 +182,35 @@ describe('resolveProjectRuntimeContext', () => {
       vi.useRealTimers()
     }
   })
+
+  it('ignores an agent folder or certificate path of a Windows machine on POSIX only', async () => {
+    const kept = {
+      SSL_CERT_FILE: '///etc/ssl/ca.crt',
+      CLAUDE_CONFIG_DIR: '//srv/claude',
+      WINDOWS_OUT: 'C:\\out',
+      LOCALAPPDATA: 'C:\\Users\\dev\\AppData\\Local'
+    }
+    const windows = {
+      CODEX_HOME: 'C:\\Users\\dev\\.codex',
+      MIMOCODE_HOME: 'c:/Users/dev/.mimo',
+      SSL_CERT_DIR: '\\\\nas\\certs'
+    }
+    const project = { ...sampleProject, config: { envVars: { ...kept, ...windows } } }
+    const envOn = async (platform: NodeJS.Platform) => {
+      const spy = vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
+      try {
+        const context = await resolveProjectRuntimeContext({
+          store: { ...makeStore(), getProjects: () => [project] },
+          projectId: project.id,
+          principal: { kind: 'chat' }
+        })
+        return context.env
+      } finally {
+        spy.mockRestore()
+      }
+    }
+    expect(await envOn('linux')).toEqual(kept)
+    expect(await envOn('darwin')).toEqual(kept)
+    expect(await envOn('win32')).toEqual({ ...kept, ...windows })
+  })
 })

@@ -4,6 +4,7 @@ import {
   githubPullRequestChecksSchema,
   githubPullRequestFileContentsSchema,
   githubPullRequestMergeSchema,
+  gitlabMergeRequestMergeSchema,
   hostedIssueCreatedSchema,
   linearIssueCreatedSchema,
   taskItemMutationSchema
@@ -181,6 +182,6 @@ export const gitlabMergeRequestMerge = bindDeferredRpcOperation(
     method: 'gitlab.mergeMR',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
+    read: rpcResultVariant('gitlab-merge-request-merge', gitlabMergeRequestMergeSchema)
   })
 )

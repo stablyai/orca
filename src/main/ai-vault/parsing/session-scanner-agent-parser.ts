@@ -192,5 +192,7 @@ export async function parseAgentSessionFile(
         : parseVibeSessionFile(candidate.file, platform, messages, signal)
     case 'dsh':
       return parseDshSessionFile(candidate.file, platform, messages, signal, onSkippedRecords)
+    default:
+      return null
   }
 }

@@ -101,6 +101,12 @@ it('keeps an include filter for a folder whose name starts with #', async () => 
   expect(await matchesByFile('1;$', '#drafts/**')).toEqual([['#drafts/note.txt', [[1, 5, 2]]]])
 })
 
+it('searches the root folder when the include is ./', async () => {
+  // Why: rg reads `./` as a gitignore line that matches no file, so every result disappeared.
+  const result = await search('1;$', './')
+  expect(result.files.map((file) => file.relativePath)).toEqual(['unix.txt', 'win.txt'])
+})
+
 it('searches every folder named in the include, at any depth, and matches nothing for a bare /', async () => {
   for (const dir of ['src', 'packages/app/src', 'other']) {
     mkdirSync(join(root, dir), { recursive: true })
@@ -154,7 +160,14 @@ it('applies a typed (NFC) include or exclude to a folder name stored decomposed 
   const files = async (includePattern?: string, excludePattern?: string) =>
     (
       await runBundledRipgrepTextSearch({
-        options: { query: '1;$', rootPath: root, useRegex: true, includePattern, excludePattern },
+        options: {
+          query: '1;$',
+          rootPath: root,
+          useRegex: true,
+          includePattern,
+          excludePattern,
+          includeSkipsIgnored: true
+        },
         rootPath: root,
         resultRootPath: root,
         onSpawn: () => () => undefined
@@ -167,6 +180,7 @@ it('applies a typed (NFC) include or exclude to a folder name stored decomposed 
   writeFileSync(join(root, '.gitignore'), 'generated.txt\n')
   writeFileSync(join(root, folder, 'generated.txt'), 'a = 1;\n')
   expect(await files('./café')).toEqual(['café/menu.txt'])
+  expect(await files('café/**/*.txt')).toEqual(['café/menu.txt'])
 
   const composed = join(root, 'café')
   if (!existsSync(composed)) {
@@ -174,6 +188,7 @@ it('applies a typed (NFC) include or exclude to a folder name stored decomposed 
     writeFileSync(join(composed, 'own.txt'), 'a = 1;\n')
     expect(await files('./café')).toEqual(['café/own.txt'])
     expect(await files(`./${folder}`)).toEqual(['café/menu.txt'])
+    expect((await files('café/**/*.txt')).sort()).toEqual(['café/menu.txt', 'café/own.txt'])
   }
 })
 
