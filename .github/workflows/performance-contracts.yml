@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare locale selection and full Electron main builds
+run-name: Check asynchronous locale scans and full main builds
 on:
   workflow_dispatch:
 
@@ -39,8 +39,8 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 340c47a7c6a4e843f3fa9562fff9fdf95bf53e28
-          fetch-depth: 2
+          ref: 58223ac6132bbec4ab01903e4ab8b0a7d7e12fc4
+          fetch-depth: 3
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
@@ -50,8 +50,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 340c47a7c6a4e843f3fa9562fff9fdf95bf53e28
-          test "$(git rev-parse HEAD^)" = d07d407d82bddeaebc909ecfe6954818b7770158
+          test "$(git rev-parse HEAD)" = 58223ac6132bbec4ab01903e4ab8b0a7d7e12fc4
+          test "$(git rev-parse HEAD~2)" = d07d407d82bddeaebc909ecfe6954818b7770158
           export RUNDIR="$RUNNER_TEMP/main-locales"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/meter.py" <<'PROBE'
@@ -146,6 +146,43 @@ jobs:
           assert.equal(await load(path.resolve(files,'en.json')),null)
           console.log('LOCALES',version,catalogs.length,bytes,count,digest.digest('hex'),[afterStart-start,afterLoads-afterStart,end-afterLoads].map(Math.round).join(' '))
           PROBE
+          cat > "$RUNDIR/pending.mjs" <<'PROBE'
+          import {strict as assert} from 'node:assert'
+          import {setTimeout as delay} from 'node:timers/promises'
+          import {syncBuiltinESMExports} from 'node:module'
+          import {pathToFileURL} from 'node:url'
+          import path from 'node:path'
+          import fs from 'node:fs'
+          import asyncFS from 'node:fs/promises'
+          const roots=['src/main','src/shared'].map(dir=>path.resolve(dir)+path.sep)
+          const match=file=>typeof file==='string' && roots.some(root=>file.startsWith(root)) && /\.[cm]?[jt]sx?$/.test(file)
+          const read=asyncFS.readFile, sync=fs.readFileSync
+          let inflight=0,high=0,delayed=0,count=0,yielded=false
+          asyncFS.readFile=async function(file,...args) {
+           if(!match(file))return read.call(this,file,...args)
+           count++
+           inflight++
+           high=Math.max(high,inflight)
+           try{
+            if(delayed<96){
+             delayed++
+             setImmediate(()=>{yielded=true})
+             await delay(5)
+            }
+            return await read.call(this,file,...args)
+           }finally{inflight--}
+          }
+          fs.readFileSync=function(file,...args) {
+           if(match(file))throw Error('source scan blocked the event loop')
+           return sync.call(this,file,...args)
+          }
+          syncBuiltinESMExports()
+          const {createMainLocaleSubsetPlugin}=await import(pathToFileURL(path.resolve('config/build-plugins/main-locale-subset.ts')))
+          const plugin=createMainLocaleSubsetPlugin()
+          await plugin.buildStart.call({meta:{watchMode:false}})
+          assert(count>10000 && delayed===96 && yielded && inflight===0)
+          console.log('ASYNC',process.argv[2],count,'source reads',high,'overlapped',delayed,'delayed')
+          PROBE
           cat > "$RUNDIR/edge.mjs" <<'PROBE'
           import { readFileSync,rmSync,writeFileSync } from 'node:fs'
           import { createHash,randomUUID } from 'node:crypto'
@@ -224,19 +261,20 @@ jobs:
           config/scripts/preflight/changed-checks/check-changed-selection.mjs
           config/tsconfig.node.json
           )
-          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' "${files[@]}")"
+          test "$(git diff --name-only HEAD~2 HEAD)" = "$(printf '%s\n' "${files[@]}")"
           test "${#files[@]}" = 7
           for file in "${files[@]}";do [[ "$file" = config/* ]];done
           trap 'git restore --source=HEAD --worktree -- "${files[@]}"' EXIT
           if [[ "$PAIR" = head-first ]]; then a=after;b=before;else a=before;b=after;fi
           select_revision(){
            local rev=HEAD
-           if [[ "$1" = before ]];then rev=HEAD^;fi
+           if [[ "$1" = before ]];then rev=HEAD~2;fi
            git restore --source="$rev" --worktree -- "${files[@]}"
           }
           for version in "$a" "$b";do
            select_revision "$version"
            node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$d/edge.mjs" |tee "$d/sources-$version"
+           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$d/pending.mjs" "$version"
            RECORD=1 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$d/scan.mjs" "$version"
           done
           cmp "$d/sources-before" "$d/sources-after"
