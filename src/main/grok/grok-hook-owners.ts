@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { orcaUserDir } from '../credentials/orca-user-directory'
 
@@ -22,11 +21,13 @@ function ownerPath(directory = ownerDirectory()): string {
   return join(directory, `owner-${ownerToken}.json`)
 }
 
-export function registerGrokHookOwner(): void {
+export async function registerGrokHookOwner(existingOnly = false): Promise<void> {
   const directory = ownerDirectory()
-  mkdirSync(directory, { recursive: true })
+  if (!existingOnly) {
+    await mkdir(directory, { recursive: true })
+  }
   try {
-    writeFileSync(ownerPath(directory), ownerRecord, createOwner)
+    await writeFile(ownerPath(directory), ownerRecord, createOwner)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
       throw error
@@ -40,14 +41,9 @@ export function retainSharedGrokHookOwner(): void {
   if (registered || joining) {
     return
   }
-  joining = writeFile(ownerPath(), ownerRecord, createOwner)
-    .then(() => {
-      registered = true
-    })
+  joining = registerGrokHookOwner(true)
     .catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'EEXIST') {
-        registered = true
-      } else if (error.code !== 'ENOENT') {
+      if (error.code !== 'ENOENT') {
         console.warn('[grok] failed to retain the shared hook:', error)
       }
     })

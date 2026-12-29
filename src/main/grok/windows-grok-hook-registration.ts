@@ -107,7 +107,7 @@ export async function resumeWindowsGrokRegistration(
   }
   if (registration === key) {
     if ((await scriptStillExists(configPath)) && enabled()) {
-      registerGrokHookOwner()
+      await registerGrokHookOwner()
     }
     return
   }
@@ -132,7 +132,7 @@ export async function resumeWindowsGrokRegistration(
   if (!enabled()) {
     return
   }
-  registerGrokHookOwner()
+  await registerGrokHookOwner()
   try {
     if (
       !(await writeHooksJsonAsync(configPath, config, {

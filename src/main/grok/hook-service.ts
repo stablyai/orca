@@ -1,5 +1,5 @@
-import { lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { lstatSync, readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type {
   AgentHookInstallState,
@@ -155,7 +155,14 @@ export class GrokHookService {
   }
 
   async install(options?: InstallOptions): Promise<AgentHookInstallStatus> {
-    return withWindowsGrokRegistration(() => this.installLocal(options))
+    const launch = withWindowsGrokRegistration(() => this.installLocal(options))
+    if (process.platform === 'win32') {
+      this.windowsLaunch = launch.then(
+        () => {},
+        () => {}
+      )
+    }
+    return launch
   }
 
   private async installLocal(options?: InstallOptions): Promise<AgentHookInstallStatus> {
@@ -192,13 +199,16 @@ export class GrokHookService {
       getGrokManagedCommand(scriptPath),
       getGrokManagedScriptFileName()
     )
-    writeManagedScript(scriptPath, getGrokManagedScript())
-    mkdirSync(dirname(configPath), { recursive: true })
     const ownsWindowsHook = process.platform === 'win32'
     try {
       if (ownsWindowsHook) {
-        registerGrokHookOwner()
+        await registerGrokHookOwner()
+        if (options?.shouldContinue?.() === false) {
+          await unregisterGrokHookOwner()
+          return notInstalledStatus(configPath)
+        }
       }
+      writeManagedScript(scriptPath, getGrokManagedScript())
       if (!writeHooksJson(configPath, config, { computedFrom: snapshot.raw })) {
         if (ownsWindowsHook) {
           await unregisterGrokHookOwner()
@@ -206,10 +216,9 @@ export class GrokHookService {
         return notInstalledStatus(configPath, 'Grok hook config changed during installation')
       }
       if (ownsWindowsHook) {
-        this.windowsLaunch = rememberWindowsGrokLaunch(configPath).catch((error: unknown) => {
+        await rememberWindowsGrokLaunch(configPath).catch((error: unknown) => {
           console.warn('[grok] could not remember the Windows registration:', error)
         })
-        await this.windowsLaunch
       }
       if (configIsSymlink) {
         await clearGrokConfigMarker(configPath, 'symlink')
