@@ -2042,6 +2042,9 @@
       "viewedFile": "{{path}} viewed"
     },
     "native-chat": {
+      "reasoning": "Reasoning",
+      "thought": "Thought",
+      "thoughtForDuration": "Thought for {{duration}}",
       "botFold": {
         "count": "{{count}} updates",
         "memoryUpdated": "Memory updated",
@@ -8438,6 +8441,7 @@
       "hostOffline": "{{bot}}’s computer is offline",
       "errors": {
         "notFound": "This webhook was deleted.",
+        "goneOrNotShared": "This webhook was deleted or isn’t shared with you.",
         "unavailable": "Webhooks aren’t available right now."
       },
       "calls": {

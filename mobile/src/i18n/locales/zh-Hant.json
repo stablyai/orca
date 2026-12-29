@@ -2443,6 +2443,9 @@
       "viewedFile": "{{path}} 已檢視"
     },
     "native-chat": {
+      "reasoning": "推理",
+      "thought": "已思考",
+      "thoughtForDuration": "思考了 {{duration}}",
       "botRuns": {
         "today": "今天",
         "yesterday": "昨天",
@@ -3348,7 +3351,10 @@
       "pinsNotSaved": "無法儲存固定項目",
       "unpinnedOne": "已取消固定 {{name}}",
       "cantReachMany": "無法連線至 {{count}} 台電腦。恢復連線後會顯示其 bots。",
-      "allBots": "所有 bots"
+      "allBots": "所有 bots",
+      "viewAll": "檢視全部",
+      "viewAllNeedsYou": "檢視全部「{{title}}」，{{asks}}，{{bots}}",
+      "searchNeedsYou": "在「需要你」中搜尋"
     },
     "computers": {
       "pairComputer": "配對電腦"
