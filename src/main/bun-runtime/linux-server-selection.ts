@@ -15,7 +15,7 @@ import { getActiveStagedHelperPolicy } from './bun-aot-staged-rollout'
  */
 export type LinuxServerSelection = 'on' | 'off' | 'leave'
 
-type LinuxServerSwitch = 'linux-server' | 'linux-server-arm64'
+type LinuxServerSwitch = 'linux-server-v2' | 'linux-server-arm64-v2'
 
 let select: ((helper: LinuxServerSwitch) => LinuxServerSelection) | null = null
 let selectTerminals: (() => LinuxServerSelection) | null = null
@@ -25,7 +25,7 @@ const isArm64 = (target: NodeRuntimeTarget): boolean => target.startsWith('linux
 export function linuxServerSelection(target: NodeRuntimeTarget): LinuxServerSelection {
   return process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1'
     ? 'leave'
-    : (select?.(isArm64(target) ? 'linux-server-arm64' : 'linux-server') ?? 'off')
+    : (select?.(isArm64(target) ? 'linux-server-arm64-v2' : 'linux-server-v2') ?? 'off')
 }
 
 /** The same choice for the terminals of a Bun server; only `leave` takes a host off it. Arm64 keeps them on Node. */

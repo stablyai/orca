@@ -9,9 +9,9 @@ export const BOT_HOME_ROTATION_METHOD = defineMethod({
   callers: { phone: 'execution-host', teammate: 'refused' },
   params: BotHomeRotationSet,
   handler: async (params, { runtime }) => {
-    runtime.bots.assertEnabled()
+    runtime.parts.bots.records.assertEnabled()
     return {
-      bot: await runtime.bots.update(params.botId, (current) => ({
+      bot: await runtime.parts.bots.records.update(params.botId, (current) => ({
         homeRotation: patchedHomeRotationSetting(current.homeRotation?.setting, params.patch)
       }))
     }

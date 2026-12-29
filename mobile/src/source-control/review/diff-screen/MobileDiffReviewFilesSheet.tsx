@@ -12,6 +12,7 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../../../src/shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '../../../../../src/shared/locale-lowercase-index'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import {
   mobileDiffReviewItemSubtitle,
@@ -61,12 +62,12 @@ export function MobileDiffReviewFilesSheet({
   const [query, setQuery] = useState('')
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const rows = useMemo(() => {
-    const composedQuery = toComposedSearchQuery(query.trim())
+    const composedQuery = toComposedSearchQuery(foldSearchText(query.trim()))
     const entries: TreeEntry[] = queue
       .filter(
         (item) =>
           !composedQuery.lower ||
-          includesComposedSearchText(item.filePath.toLowerCase(), composedQuery)
+          includesComposedSearchText(foldSearchText(item.filePath), composedQuery)
       )
       .map((item) => ({ path: item.filePath, item }))
     // Folders come first, as on desktop; files inside a folder keep the queue's next/previous order.

@@ -1,5 +1,4 @@
-import type { ProjectRepositoryResolutionModel } from '../project-board/use-mobile-tasks-project-repository-resolution'
-import type { GitHubProjectSettings } from '../project-board/github-project-reference'
+import type { ItemReviewersModel } from '../item-detail/use-mobile-tasks-item-reviewers'
 import {
   approvedCreateSetup,
   persistSetupHookTrustApproval,
@@ -13,16 +12,13 @@ import { taskSettingsWrite, taskUiStateWrite } from './mobile-task-runtime-opera
 import { patchTaskHydration, type TaskHydration } from './task-queries'
 import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query'
 
-export function useMobileTasksClientSettingsActions(model: ProjectRepositoryResolutionModel) {
+export function useMobileTasksClientSettingsActions(model: ItemReviewersModel) {
   const {
     client,
     clientRef,
     repos,
-    githubProjectFieldVisibilityScope,
     hostId,
     setGithubPages,
-    setGithubProjectHiddenFieldIdsByView,
-    setGithubProjectSettings,
     setGithubRepoSlugCache,
     setGithubRepoSources,
     setGithubSourceErrors,
@@ -97,31 +93,6 @@ export function useMobileTasksClientSettingsActions(model: ProjectRepositoryReso
     [client, keepUi, taskUiReady]
   )
 
-  const toggleGitHubProjectFieldVisibility = useCallback(
-    (fieldId: string) => {
-      if (!githubProjectFieldVisibilityScope) {
-        return
-      }
-      setGithubProjectHiddenFieldIdsByView((current) => {
-        const hidden = new Set(current[githubProjectFieldVisibilityScope] ?? [])
-        if (hidden.has(fieldId)) {
-          hidden.delete(fieldId)
-        } else {
-          hidden.add(fieldId)
-        }
-        const next = { ...current }
-        if (hidden.size === 0) {
-          delete next[githubProjectFieldVisibilityScope]
-        } else {
-          next[githubProjectFieldVisibilityScope] = [...hidden]
-        }
-        persistTaskResumeState({ githubProjectHiddenFieldIdsByView: next })
-        return next
-      })
-    },
-    [githubProjectFieldVisibilityScope, persistTaskResumeState]
-  )
-
   const persistRepoSelection = useCallback(
     (selection: Set<string>, allRepos: RepoSummary[]) => {
       if (!client || !taskUiReady) {
@@ -132,20 +103,6 @@ export function useMobileTasksClientSettingsActions(model: ProjectRepositoryReso
       keepSettings({ defaultRepoSelection: nextSelection })
       void taskSettingsWrite.request(client, { defaultRepoSelection: nextSelection }).catch(() => {
         // The local repo picker already reflects the choice.
-      })
-    },
-    [client, keepSettings, taskUiReady]
-  )
-
-  const persistGitHubProjectSettings = useCallback(
-    (nextSettings: GitHubProjectSettings) => {
-      setGithubProjectSettings(nextSettings)
-      if (!client || !taskUiReady) {
-        return
-      }
-      keepSettings({ githubProjects: nextSettings })
-      void taskSettingsWrite.request(client, { githubProjects: nextSettings }).catch(() => {
-        // Project selection remains usable in this session.
       })
     },
     [client, keepSettings, taskUiReady]
@@ -180,9 +137,7 @@ export function useMobileTasksClientSettingsActions(model: ProjectRepositoryReso
     resetGitHubItemsState,
     boundClient,
     persistTaskResumeState,
-    toggleGitHubProjectFieldVisibility,
     persistRepoSelection,
-    persistGitHubProjectSettings,
     persistSetupHookTrust
   }
 }

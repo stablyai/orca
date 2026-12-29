@@ -41,7 +41,7 @@ it('keeps reply-only authority after trimming, deleting the bot and reopening di
     expect(restored.get('bot').homeSummary?.runs).toEqual([])
     expect(() =>
       assertLookAroundMayCall(
-        { lookAround: restored },
+        { parts: { bots: { lookAround: restored } } },
         {
           method: 'orchestration.dispatch',
           orchestrationCompatibilityEvidence: { agentSessionId: 'first' }

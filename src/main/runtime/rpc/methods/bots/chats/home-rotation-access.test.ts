@@ -34,7 +34,8 @@ it('lets an owner phone save rotation while neither shared mutation path can alt
     { clientKind: 'mobile', pairedDeviceId: 'owner-phone' }
   )
   expect(saved).toMatchObject({ ok: true })
-  const stored = () => r.runtime.bots.list().find((bot) => bot.id === TEAMMATE.botId)?.homeRotation
+  const stored = () =>
+    r.runtime.parts.bots.records.list().find((bot) => bot.id === TEAMMATE.botId)?.homeRotation
   expect(stored()?.setting).toEqual(setting)
   const before = JSON.stringify(stored())
   for (const homeRotation of [{ ...setting, on: false }, null]) {

@@ -41,9 +41,13 @@ export type McpConnectCaller = {
 }
 
 type CallerRuntime = {
-  bots: Pick<BotController, 'enabled' | 'list'>
-  lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfReplyOnly'>
-  parts: { catalog: Pick<WorkspaceLookupsPart, 'listRepos'> }
+  parts: {
+    bots: {
+      records: Pick<BotController, 'enabled' | 'list'>
+      lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfReplyOnly'>
+    }
+    catalog: Pick<WorkspaceLookupsPart, 'listRepos'>
+  }
   listProjects?: () => readonly Project[]
   listVisibleProjectHostSetups?: () => readonly ProjectHostSetup[]
 }
@@ -63,8 +67,8 @@ function callerTarget(
   const session = caller.callerSessionId
   if (
     session &&
-    (runtime.lookAround.botOfLook(session) !== null ||
-      runtime.lookAround.botOfReplyOnly(session) !== null)
+    (runtime.parts.bots.lookAround.botOfLook(session) !== null ||
+      runtime.parts.bots.lookAround.botOfReplyOnly(session) !== null)
   ) {
     throw notForCaller('A read-only session gets no MCP servers.')
   }
@@ -78,8 +82,8 @@ function callerTarget(
     byToken.kind === 'bot'
       ? byToken.bot
       : (botOfCaller(runtime, session, undefined) ??
-        (runtime.bots.enabled()
-          ? botOfHomeWorkspace(runtime.bots.list(), caller.workspaceId)
+        (runtime.parts.bots.records.enabled()
+          ? botOfHomeWorkspace(runtime.parts.bots.records.list(), caller.workspaceId)
           : null))
   if (bot) {
     if (!bot.hostMcpServers) {

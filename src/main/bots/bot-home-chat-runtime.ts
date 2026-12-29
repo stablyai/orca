@@ -27,20 +27,20 @@ export function runtimeBotChats(
   return botChatSessions({
     bots: automatic
       ? {
-          list: () => runtime.bots.list(),
+          list: () => runtime.parts.bots.records.list(),
           setHome: (id, of, sessionId, agent) => {
-            const bot = runtime.bots.list().find((entry) => entry.id === id)
+            const bot = runtime.parts.bots.records.list().find((entry) => entry.id === id)
             if (!bot || !automatic.admit()) {
               throw new Error('home_rotation_changed')
             }
-            return runtime.bots.setHome(id, of, sessionId, agent, bot)
+            return runtime.parts.bots.records.setHome(id, of, sessionId, agent, bot)
           }
         }
-      : runtime.bots,
+      : runtime.parts.bots.records,
     ...(automatic
       ? { replacementVisibility: 'preserve' as const, replacementSource: automatic.liveSessionId }
       : {}),
-    moveRunChat: (run, from, to) => runtime.moveAutomationRunChat(run, from, to),
+    moveRunChat: (run, from, to) => runtime.parts.commands.automations.moveRunChat(run, from, to),
     host: async () => (awaitedHost = await requireStructuredHost(runtime)),
     createChat: async (bot, sessionId, of) => {
       if (automatic && !automatic.admit()) {
@@ -98,7 +98,7 @@ export function runtimeBotChats(
       }
       return { stopped: structuredSessionCloseSettled(live) }
     },
-    holdQuestions: (sessionId) => runtime.holdQuestionSession?.(sessionId) ?? (() => {}),
+    holdQuestions: (sessionId) => runtime.parts.bots.holdQuestionSession(sessionId),
     handOverRuns: (bot, of, replaced, next) =>
       handOverReplacedBotChatRuns(runtime, bot, automatic?.liveSessionId() ?? replaced, next, of),
     dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced),

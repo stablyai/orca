@@ -9,7 +9,11 @@ import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable
 import { SUGGESTION_SOURCES } from '../../../shared/bots/look-around/bot-look-around'
 import { backgroundRunSessionIds, EMPTY_BOT_LOOK, type BotLookState } from './bot-look-around-state'
 import type { BackgroundRuns } from '../automations/bot-background-run-history'
-import { lookFailureIsQuiet, usageLimitNotedBefore } from './bot-look-around-failures'
+import {
+  lookFailureIsQuiet,
+  nightlyRunFailureIsQuiet,
+  usageLimitNotedBefore
+} from './bot-look-around-failures'
 import { backgroundRunSlept } from '../automations/bot-background-run'
 import {
   backgroundRunMembershipChanged,
@@ -189,8 +193,9 @@ export class BotLookAroundStore {
 
   /** A look's or a tidy-up's turn is no news when it succeeds, whatever it ended with (its owner
    *  hears through Up next or memory History), when the host slept during it (it is missed and
-   *  tried again), when it fails under `lookFailureIsQuiet`, and when a look's usage limit follows
-   *  another's; any other session's turn is news. */
+   *  tried again), when a look fails under `lookFailureIsQuiet` or its usage limit follows
+   *  another's, and when a tidy-up fails under `nightlyRunFailureIsQuiet`; any other session's turn
+   *  is news. */
   lookTurnIsQuiet(
     sessionId: string,
     outcome: 'success' | 'failure',
@@ -211,8 +216,10 @@ export class BotLookAroundStore {
       runs !== undefined &&
       (outcome === 'success' ||
         backgroundRunSlept(sessionId) ||
-        lookFailureIsQuiet(runs, sessionId) ||
-        (look !== null && usageLimited && usageLimitNotedBefore(runs.runs, sessionId)))
+        (look !== null
+          ? lookFailureIsQuiet(runs, sessionId) ||
+            (usageLimited && usageLimitNotedBefore(runs.runs, sessionId))
+          : nightlyRunFailureIsQuiet(runs, sessionId, usageLimited)))
     )
   }
 

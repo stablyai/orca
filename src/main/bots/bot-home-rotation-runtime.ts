@@ -32,7 +32,7 @@ async function checkpoint(
   bot: Bot,
   sessionIds: readonly string[]
 ): Promise<void> {
-  const items = await runtime.botItems.existingStore()
+  const items = await runtime.parts.bots.botItems.existingStore()
   const listed = items ? await items.openInChats(bot.id, sessionIds, 20) : { items: [], total: 0 }
   const text = [
     '# Home rotation checkpoint',
@@ -60,10 +60,10 @@ async function checkpoint(
 
 /** One pass on the existing automation tick; durable Home creation times consume daily slots. */
 export async function tickBotHomeRotation(runtime: OrcaRuntimeService): Promise<void> {
-  if (ticking.has(runtime) || !runtime.bots.enabled() || isHostShuttingDown()) {
+  if (ticking.has(runtime) || !runtime.parts.bots.records.enabled() || isHostShuttingDown()) {
     return
   }
-  const candidates = runtime.bots
+  const candidates = runtime.parts.bots.records
     .list()
     .filter((bot) => !bot.paused && bot.chatSessionId && bot.homeRotation?.setting.on)
   expireHomeSummary(runtime, candidates)
@@ -86,10 +86,10 @@ export async function tickBotHomeRotation(runtime: OrcaRuntimeService): Promise<
         }
         const generation = power.epoch()
         const allowed = () => {
-          const current = runtime.bots.list().find((bot) => bot.id === candidate.id)
+          const current = runtime.parts.bots.records.list().find((bot) => bot.id === candidate.id)
           return (
             !isHostShuttingDown() &&
-            runtime.bots.enabled() &&
+            runtime.parts.bots.records.enabled() &&
             current === candidate &&
             !current?.paused &&
             current?.chatSessionId === expected &&
@@ -163,7 +163,7 @@ export async function tickBotHomeRotation(runtime: OrcaRuntimeService): Promise<
               const current = async () =>
                 allowed() && sameJournalCursor(prepared.source.cursor, await reads.cursor())
               await saveHomeSummary(
-                runtime.bots.memory,
+                runtime.parts.bots.records.memory,
                 localBotHomeFilesystem,
                 candidate.id,
                 botHomeFolder(candidate),

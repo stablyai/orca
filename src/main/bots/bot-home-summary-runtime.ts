@@ -62,11 +62,11 @@ export function expireHomeSummary(runtime: OrcaRuntimeService, bots: readonly Bo
 
 export function homeSummaryMayPrepare(runtime: OrcaRuntimeService, bot: Bot): boolean {
   const queue = homeSummaryQueue(runtime)
-  const runs = runtime.lookAround.get(bot.id).homeSummary?.runs ?? []
+  const runs = runtime.parts.bots.lookAround.get(bot.id).homeSummary?.runs ?? []
   return (
     !queue.running &&
     !queue.ready &&
-    !runtime.unsettledBotSessions.has(bot.id, botTurns.running) &&
+    !runtime.parts.bots.unsettledBotSessions.has(bot.id, botTurns.running) &&
     !runs.some((run) => run.endedAt === undefined && botTurns.running(run.sessionId)) &&
     Date.now() - (runs.at(-1)?.startedAt ?? 0) >= RETRY_MS
   )
@@ -118,14 +118,14 @@ async function runHomeSummary(
   let unwatchSource: (() => void) | undefined
   let error = 'Home context summary did not complete.'
   try {
-    runtime.lookAround.update(bot.id, (state) => ({
+    runtime.parts.bots.lookAround.update(bot.id, (state) => ({
       state: {
         ...state,
         homeSummary: withBackgroundRun(state.homeSummary ?? { runs: [] }, sessionId, Date.now(), 10)
       },
       result: undefined
     }))
-    if ((await setupWithinLimit(runtime.lookAround.requireFlushed())) === 'timed_out') {
+    if ((await setupWithinLimit(runtime.parts.bots.lookAround.requireFlushed())) === 'timed_out') {
       return null
     }
     const host = await setupWithinLimit(requireStructuredHostUnlessShuttingDown(runtime))
@@ -210,7 +210,7 @@ async function runHomeSummary(
     } finally {
       start?.dispose()
       watch.end()
-      runtime.lookAround.update(bot.id, (state) => ({
+      runtime.parts.bots.lookAround.update(bot.id, (state) => ({
         state: {
           ...state,
           homeSummary: {
@@ -224,7 +224,12 @@ async function runHomeSummary(
         },
         result: undefined
       }))
-      runtime.unsettledBotSessions.finish(bot.id, sessionId, botTurns.running, sessions.release)
+      runtime.parts.bots.unsettledBotSessions.finish(
+        bot.id,
+        sessionId,
+        botTurns.running,
+        sessions.release
+      )
     }
   }
 }

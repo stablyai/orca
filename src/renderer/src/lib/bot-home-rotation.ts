@@ -1,4 +1,3 @@
-import type { Bot } from '#shared/bot-types'
 import type { BotHomeRotation } from '#shared/bots/bot-home-rotation'
 import { callBotRpc, type BotRef } from './bot-hosts'
 import { publishBots, readHostBots } from './bot-catalog-snapshot'
@@ -10,7 +9,7 @@ export async function setBotHomeRotation(
 ): Promise<void> {
   const end = beginBotHostUpdate(target.hostId)
   try {
-    const { bot } = await callBotRpc<{ bot: Bot }>(target, 'bots.homeRotation.set', {
+    const { bot } = await callBotRpc(target, 'bots.homeRotation.set', {
       botId: target.id,
       patch
     })
