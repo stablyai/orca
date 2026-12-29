@@ -20883,8 +20883,6 @@
           "912e136cd9": "傳送",
           "a743da52ff": "展開詳情",
           "a41fb5376e": "收合詳情",
-          "5ae84475cc": "關閉",
-          "b06e13fcf7": "關閉代理程式",
           "0272969e28": "傳送給該代理程式",
           "justNow": "剛剛",
           "timeAgo": "{{duration}} 前",
@@ -24411,7 +24409,6 @@
         "paused": "目標已暫停",
         "blocked": "目標受阻",
         "limited": "目標受限",
-        "attachmentsUnsupported": "在設定目標之前刪除附件。",
         "checks_other": "{{count}} 次檢查",
         "last-check": "最近一次目標檢查",
         "checks_one": "{{count}} 次檢查"
@@ -27394,6 +27391,12 @@
         "addedCount_one": "已加入 {{count}} 個檔案",
         "addedCount_other": "已加入 {{count}} 個檔案",
         "moreFailures": "…還有 {{count}} 個"
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "關閉",
+        "closeAgent": "關閉 Agent"
       }
     }
   },
@@ -36001,6 +36004,7 @@
     "contactBot": "bot",
     "reasoning": "推理",
     "openInTerminal": "在終端機中開啟",
+    "terminalIgnoresModel": "{{agent}} 在終端機中使用自己的模型。你的選擇僅適用於聊天。",
     "bots": "Bots",
     "models": "模型",
     "searchBotsAndModels": "搜尋 Bots 與模型",
