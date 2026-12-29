@@ -9,10 +9,10 @@ export function botShareCreateDeps(
   remoteOffer = false
 ): BotShareCreateDeps {
   return {
-    bots: runtime.bots,
+    bots: runtime.parts.bots.records,
     filesystem: localBotHomeFilesystem,
     botsRoot: () => botsRootFolder(),
-    reviewed: async (reviewId) => (await runtime.botShares()).reviewed(reviewId),
+    reviewed: async (reviewId) => (await runtime.parts.bots.botShares()).reviewed(reviewId),
     createPausedSchedule: async (bot, schedule) => {
       await runtime.createAutomation(
         {

@@ -44,23 +44,25 @@ import {
 } from '../../../../../telegram/telegram-token-connect'
 import type { RpcContext } from '../../../core'
 import { defineMethod } from '../../../core'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 type TelegramRpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
 const ok = <T>(value: T): TelegramRpcResult<T> => ({ ok: true, value })
 const fail = <T>(error: string): TelegramRpcResult<T> => ({ ok: false, error })
 
 const updateBot =
-  (ctx: RpcContext) => (id: string, u: Parameters<typeof ctx.runtime.bots.update>[1]) =>
-    ctx.runtime.bots.update(id, u)
+  (ctx: RpcContext) =>
+  (id: string, u: Parameters<typeof ctx.runtime.parts.bots.records.update>[1]) =>
+    ctx.runtime.parts.bots.records.update(id, u)
 const pairingClient = (ctx: RpcContext) =>
-  createTelegramPairingClient({ cloud: () => ctx.runtime.getConnectorCloud() })
+  createTelegramPairingClient({ cloud: () => ctx.runtime.parts.bots.getConnectorCloud() })
 
 const telegramRpc = createLocalConnectorRpc<RpcContext, TelegramHostService, TelegramBotCredential>(
   {
     offError: BOT_TELEGRAM_OFF,
     isEnabled: telegramConnectorOn,
-    getHost: (ctx) => ctx.runtime.telegramHost,
-    getLifecycle: (ctx) => ctx.runtime.telegramHostLifecycle,
+    getHost: (ctx) => ctx.runtime.parts.bots.telegramHost,
+    getLifecycle: (ctx) => ctx.runtime.parts.bots.telegramHostLifecycle,
     isTeammate: (ctx) => botShareScopeOf(ctx) !== null,
     teammateAnswer: botShareLocalConnectorAnswer,
     overwriteCredentials: (filePath, cred) =>
@@ -75,7 +77,7 @@ export const BOT_TELEGRAM_METHODS = [
     share: SHARE_SCOPED,
     callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: null,
-    handler: async (_p, ctx) =>
+    handler: async (_p, ctx): Promise<RpcResultByMethod['bots.telegram.state']> =>
       viewedAnswer(
         await telegramRpc.readState(ctx, (host) => ({ bots: host.listBotStatuses() }), {
           bots: []
@@ -89,10 +91,13 @@ export const BOT_TELEGRAM_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramStartPairing,
-    handler: ({ botId, replaceTelegramBotId, profilePhotoJpeg }, ctx) =>
+    handler: (
+      { botId, replaceTelegramBotId, profilePhotoJpeg },
+      ctx
+    ): Promise<RpcResultByMethod['bots.telegram.startPairing']> =>
       telegramRpc.withSetupHost(ctx, async () => {
-        const bot = ctx.runtime.bots.list().find((e) => e.id === botId)
-        const account = ctx.runtime.getConnectorCloud()?.knownAccount?.()
+        const bot = ctx.runtime.parts.bots.records.list().find((e) => e.id === botId)
+        const account = ctx.runtime.parts.bots.getConnectorCloud()?.knownAccount?.()
         return bot
           ? startTelegramPairing(pairingClient(ctx), bot, replaceTelegramBotId, undefined, {
               account,
@@ -107,7 +112,10 @@ export const BOT_TELEGRAM_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramPairingId,
-    handler: async ({ pairingId }, ctx) => {
+    handler: async (
+      { pairingId },
+      ctx
+    ): Promise<RpcResultByMethod['bots.telegram.pollPairing']> => {
       holdToSharedAgent(ctx, telegramPairingBotId(pairingId))
       return telegramRpc.withSetupHost(ctx, async (host, recovery) =>
         ok(
@@ -116,8 +124,8 @@ export const BOT_TELEGRAM_METHODS = [
             host: host ?? recovery!.overwriteAndStart,
             updateBot: updateBot(ctx),
             pairingId,
-            apiBaseUrl: ctx.runtime.telegramHostLifecycle?.endpointOverride,
-            getCurrentAccount: () => ctx.runtime.getConnectorCloud()?.knownAccount?.()
+            apiBaseUrl: ctx.runtime.parts.bots.telegramHostLifecycle?.endpointOverride,
+            getCurrentAccount: () => ctx.runtime.parts.bots.getConnectorCloud()?.knownAccount?.()
           })
         )
       )
@@ -129,7 +137,10 @@ export const BOT_TELEGRAM_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramPairingId,
-    handler: async ({ pairingId }, ctx) => {
+    handler: async (
+      { pairingId },
+      ctx
+    ): Promise<RpcResultByMethod['bots.telegram.cancelPairing']> => {
       holdToSharedAgent(ctx, telegramPairingBotId(pairingId))
       return telegramRpc.withSetupHost(ctx, async () => {
         cancelTelegramPairing(pairingId)
@@ -143,7 +154,10 @@ export const BOT_TELEGRAM_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramPairingId,
-    handler: async ({ pairingId }, ctx) => {
+    handler: async (
+      { pairingId },
+      ctx
+    ): Promise<RpcResultByMethod['bots.telegram.clearWebhookAndConnect']> => {
       holdToSharedAgent(ctx, telegramPairingBotId(pairingId))
       return telegramRpc.withSetupHost(ctx, async (host, recovery) =>
         ok(
@@ -151,7 +165,7 @@ export const BOT_TELEGRAM_METHODS = [
             host: host ?? recovery!.overwriteAndStart,
             updateBot: updateBot(ctx),
             pairingId,
-            apiBaseUrl: ctx.runtime.telegramHostLifecycle?.endpointOverride
+            apiBaseUrl: ctx.runtime.parts.bots.telegramHostLifecycle?.endpointOverride
           })
         )
       )
@@ -163,9 +177,12 @@ export const BOT_TELEGRAM_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramConnectToken,
-    handler: ({ botId, token, replaceTelegramBotId }, ctx) =>
+    handler: (
+      { botId, token, replaceTelegramBotId },
+      ctx
+    ): Promise<RpcResultByMethod['bots.telegram.connectToken']> =>
       telegramRpc.withSetupHost(ctx, async (host, recovery) => {
-        const bots = ctx.runtime.bots.list()
+        const bots = ctx.runtime.parts.bots.records.list()
         const bot = bots.find((e) => e.id === botId)
         return bot
           ? connectTelegramWithToken({
@@ -175,7 +192,7 @@ export const BOT_TELEGRAM_METHODS = [
               bot,
               token,
               replaceTelegramBotId,
-              apiBaseUrl: ctx.runtime.telegramHostLifecycle?.endpointOverride
+              apiBaseUrl: ctx.runtime.parts.bots.telegramHostLifecycle?.endpointOverride
             })
           : fail('bot_not_found')
       })
@@ -186,7 +203,7 @@ export const BOT_TELEGRAM_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramId,
-    handler: ({ telegramBotId }, ctx) =>
+    handler: ({ telegramBotId }, ctx): Promise<RpcResultByMethod['bots.telegram.claimState']> =>
       telegramRpc.withHost(ctx, async (host) => telegramClaimState(host, telegramBotId))
   }),
   defineMethod({
@@ -195,7 +212,7 @@ export const BOT_TELEGRAM_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramId,
-    handler: ({ telegramBotId }, ctx) =>
+    handler: ({ telegramBotId }, ctx): Promise<RpcResultByMethod['bots.telegram.checkPrivacy']> =>
       telegramRpc.withHost(ctx, async (host) => ok(await checkTelegramPrivacy(host, telegramBotId)))
   }),
   defineMethod({
@@ -204,7 +221,7 @@ export const BOT_TELEGRAM_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramId,
-    handler: ({ telegramBotId }, ctx) =>
+    handler: ({ telegramBotId }, ctx): Promise<RpcResultByMethod['bots.telegram.retry']> =>
       telegramRpc.withHost(ctx, async (host) =>
         host.retryPoller(telegramBotId) ? ok(undefined) : fail('not_connected')
       )
@@ -216,7 +233,10 @@ export const BOT_TELEGRAM_METHODS = [
     // Gated on bots.chat-app-people.v1; older hosts refuse it here.
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotTelegramPeople,
-    handler: ({ telegramBotId, query, apps }, ctx) =>
+    handler: (
+      { telegramBotId, query, apps },
+      ctx
+    ): Promise<RpcResultByMethod['bots.telegram.people']> =>
       telegramRpc.withHost(ctx, async (host) => {
         const { people } = await listTelegramCandidatePeople(host, telegramBotId, query)
         return ok({ people: people.filter((person) => apps || !person.app) })
@@ -228,7 +248,10 @@ export const BOT_TELEGRAM_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramDisconnect,
-    handler: ({ botId, telegramBotId }, ctx) =>
+    handler: (
+      { botId, telegramBotId },
+      ctx
+    ): Promise<RpcResultByMethod['bots.telegram.disconnect']> =>
       telegramRpc.withHost(ctx, async (host) => {
         await disconnectTelegramBot(host, updateBot(ctx), botId, telegramBotId)
         return ok(undefined)
@@ -240,7 +263,10 @@ export const BOT_TELEGRAM_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramId,
-    handler: ({ telegramBotId }, ctx) =>
+    handler: (
+      { telegramBotId },
+      ctx
+    ): Promise<RpcResultByMethod['bots.telegram.exportDiagnostics']> =>
       telegramRpc.withHost(ctx, async (h) => {
         const bundle = buildTelegramDiagnosticsBundle({
           telegramBotId,

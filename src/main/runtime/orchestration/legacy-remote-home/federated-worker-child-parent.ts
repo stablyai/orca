@@ -1,4 +1,5 @@
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
+import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { WorkspaceLookupsPart } from '../../workspaces/catalog/workspace-lookups-part'
 import type { RuntimeProjectsPart } from '../../repositories/runtime-projects-part'
 import type { OrchestrationEntryCaller } from '../addressing/orchestration-caller-identity'
@@ -25,10 +26,13 @@ const sessionIdOf = (from: string): string | undefined =>
  * A server without cross-machine parents still gets the worker, as a top-level worktree with a warning.
  */
 export async function resolveFederatedChildParent(args: {
-  runtime: DispatchCallerWorkspaceRuntime &
-    Pick<OrcaRuntimeService, 'resolveActorBotOwner' | 'getRuntimeId' | 'bots'> & {
-      parts: { catalog: Pick<WorkspaceLookupsPart, 'showManagedWorktree'> }
+  runtime: DispatchCallerWorkspaceRuntime & {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'records' | 'resolveActorBotOwner'>
+      host: Pick<RuntimeHostPart, 'getRuntimeId'>
+      catalog: Pick<WorkspaceLookupsPart, 'showManagedWorktree'>
     }
+  }
   projects: Pick<RuntimeProjectsPart, 'resolveCallerParentForAnotherStore'>
   worktree: 'new-child' | 'new-top-level'
   from: string
@@ -64,8 +68,10 @@ export async function resolveFederatedChildParent(args: {
   }
   const callerAgentSessionId = sessionIdOf(args.from)
   const readActorOwner = async () =>
-    runtime.resolveActorBotOwner
-      ? await runtime.resolveActorBotOwner(callerId, callerAgentSessionId).catch(() => undefined)
+    runtime.parts.bots.resolveActorBotOwner
+      ? await runtime.parts.bots
+          .resolveActorBotOwner(callerId, callerAgentSessionId)
+          .catch(() => undefined)
       : undefined
   if (topLevel) {
     const botOwner = await readActorOwner()
@@ -92,7 +98,10 @@ export async function resolveFederatedChildParent(args: {
       envParentWorkspace: `id:${callerId}`,
       ...(callerAgentSessionId ? { callerAgentSessionId } : {})
     },
-    await readCallerStoreInstallationId(runtime.getRuntimeId(), getCanonicalUserDataPath())
+    await readCallerStoreInstallationId(
+      runtime.parts.host.getRuntimeId(),
+      getCanonicalUserDataPath()
+    )
   )
   if ('reason' in resolved) {
     throw new OrchestrationError(

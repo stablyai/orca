@@ -14,21 +14,16 @@ import { usePointerHeadedToSetup, useSetupFitsBeside } from './agent-model-setup
 import { agentPickBlocked } from './AgentLaunchOpenIn'
 import { keepOpenedSurface, ownDraft } from './agent-model-own-draft'
 import { agentLaunchSetupEditable, agentLaunchSetupState } from './agent-launch-setup-state'
-import {
-  AGENT_SETTINGS_CHOICE,
-  choiceMatches,
-  setupRowKey,
-  type AgentPickerChoice
-} from './agent-picker-search-rows'
-import { chatUnavailableLabel } from './launch-menu/agent-menu-row-presentation'
+import { AGENT_SETTINGS_CHOICE, type AgentPickerChoice } from './agent-picker-search-rows'
+import { pickerModelName, rowDetail } from './agent-launch-model-label'
+import { agentModelSearchSections } from './agent-model-search-rows'
+import { agentStartBlocked, agentStartDetail } from './agent-model-start-detail'
 import { isTypedCharacterKey } from './use-agent-launch-picker-typed-query'
+import { usePickerRowDraft } from './use-picker-row-draft'
 import { useSetupModelHighlight } from './use-setup-model-highlight'
 import type { AgentLaunchPickerDropdownPick } from './AgentLaunchPickerDropdown'
 import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
-import { searchAgentPickerModelsForgivingly } from '#shared/agent-launch/picker/agent-launch-picker-forgiving-search'
 import { listAgentPickerEntries } from '#shared/agent-launch/picker/agent-launch-picker-listing'
-import { agentMenuRowTooOld } from '#shared/agent-launch/picker/agent-launch-picker-rows'
-import { filterAgentPickerEntries } from '#shared/agent-launch/picker/agent-launch-picker-search'
 import {
   agentPickerModelRowKey,
   agentPickerModelRows,
@@ -87,6 +82,7 @@ export function AgentModelPicker({
   const [pinned, setPinned] = useState<string>()
   const [allBots, setAllBots] = useState(false)
   const [allModels, setAllModels] = useState(false)
+  const [allAgents, setAllAgents] = useState(false)
   const [moved, setMoved] = useState<string>()
   // A searched row names a level, which editing its setup replaces.
   const [edited, setEdited] = useState<string>()
@@ -120,6 +116,9 @@ export function AgentModelPicker({
     setEdited(undefined)
   }
   const take = (next: AgentPickerEntry, picked: AgentPickerDraft): void => {
+    if (disabled) {
+      return
+    }
     keepOpenedSurface(draftScope, next.agent, picked.surface)
     onPick(next.agent, picked, next, picked.surface)
   }
@@ -139,19 +138,18 @@ export function AgentModelPicker({
   }
 
   const listed = useMemo(() => listAgentPickerEntries(entries, '', [agent]), [entries, agent])
-  const agentRow = (row: AgentPickerEntry): Row => ({
-    key: agentPickerModelRowKey(row.agent),
-    icon: <AgentVariantIcon agent={row.agent} size={16} className="size-4 shrink-0" />,
-    label: row.label,
-    detail: row.rows.some(agentMenuRowTooOld)
-      ? chatUnavailableLabel('too-old', t)
-      : row.catalogRead === 'pending'
-        ? t('agentPicker.catalogLoading', 'Loading models…')
-        : undefined,
-    disabled: agentPickBlocked(row, ownDraft(row, value, draftScope).surface),
-    setup: { entry: row },
-    onSelect: (close) => pick(row, undefined, close)
-  })
+  const agentRow = (row: AgentPickerEntry): Row => {
+    const detail = agentStartDetail(row, t)
+    return {
+      key: agentPickerModelRowKey(row.agent),
+      icon: <AgentVariantIcon agent={row.agent} size={16} className="size-4 shrink-0" />,
+      label: row.label,
+      detail,
+      disabled: agentPickBlocked(row, ownDraft(row, value, draftScope).surface),
+      setup: { entry: row },
+      onSelect: (close) => pick(row, undefined, close)
+    }
+  }
   const choiceRow = (choice: AgentPickerChoice, detail?: string): Row => ({
     key: choice.id,
     icon: choice.icon,
@@ -169,36 +167,52 @@ export function AgentModelPicker({
     const named = new Map<string, number>()
     for (const { entry: from, model } of [...models.leading, ...models.more]) {
       if (model && leads.has(from.agent)) {
-        named.set(model.label, (named.get(model.label) ?? 0) + 1)
+        const { name } = pickerModelName(from, model)
+        named.set(name, (named.get(name) ?? 0) + 1)
       }
     }
-    const modelRow = ({ key, entry: from, model }: AgentPickerModelRow): Row =>
-      model
-        ? {
-            ...agentRow(from),
-            key,
-            label: model.label,
-            // Its icon says enough for a leading agent, unless two of them offer one model.
-            detail: leads.has(from.agent) && named.get(model.label) === 1 ? undefined : from.label,
-            setup: { entry: from, patch: { model: model.id } },
-            onSelect: (close) => pick(from, { model: model.id }, close)
-          }
-        : agentRow(from)
+    const modelRow = ({ key, entry: from, model }: AgentPickerModelRow): Row => {
+      if (!model) {
+        return agentRow(from)
+      }
+      const { name, provider } = pickerModelName(from, model)
+      // Its icon says enough for a leading agent, unless two of them offer one model.
+      const agentName = leads.has(from.agent) && named.get(name) === 1 ? undefined : from.label
+      return {
+        ...agentRow(from),
+        key,
+        label: name,
+        detail: rowDetail(provider, agentName),
+        setup: { entry: from, patch: { model: model.id } },
+        onSelect: (close) => pick(from, { model: model.id }, close)
+      }
+    }
     const contacts = choices.filter((choice) => choice.id !== AGENT_SETTINGS_CHOICE)
     const contactsShown = contacts.filter((choice) => allBots || !choice.searchOnly)
-    const every = [...models.leading, ...models.others, ...models.more]
+    const listsModel = ({ model, entry: from }: AgentPickerModelRow): boolean =>
+      model !== undefined || (from.catalogRead === 'pending' && !agentStartBlocked(from))
+    const leading = models.leading.filter(listsModel)
+    const others = models.others.filter(listsModel)
+    const every = [...leading, ...others, ...models.more]
     const kept = pinned ?? currentKey
+    const isKept = ({ key, entry: from }: AgentPickerModelRow): boolean =>
+      key === kept || from.agent === agent
     const modelsShown = allModels
       ? every
       : [
-          ...models.leading,
-          ...models.others.filter(
-            ({ key, entry: from }, index) =>
-              key === kept || from.agent === agent || index < FEWEST_MODELS - models.leading.length
-          )
+          ...leading,
+          ...others.filter((row, index) => isKept(row) || index < FEWEST_MODELS - leading.length)
         ]
+    // An agent that lists no models is not one, so it never sits among them.
+    const agents = [...models.leading, ...models.others].filter((row) => !listsModel(row))
+    const agentsShown = agents.filter(
+      (row, index) => allAgents || isKept(row) || index < FEWEST_MODELS - modelsShown.length
+    )
     const unlisted: Row[] =
-      entry && currentKey && currentModel && !every.some((row) => row.key === currentKey)
+      entry &&
+      currentKey &&
+      currentModel &&
+      ![...every, ...agents].some((row) => row.key === currentKey)
         ? [
             {
               ...agentRow(entry),
@@ -221,54 +235,44 @@ export function AgentModelPicker({
             }
           ]
         : []),
-      {
-        key: 'models',
-        title: t('agentPicker.models', 'Models'),
-        rows: [...modelsShown.map(modelRow), ...unlisted],
-        more: every.length - modelsShown.length,
-        onMore: () => setAllModels(true)
-      },
+      ...(every.length || unlisted.length
+        ? [
+            {
+              key: 'models',
+              title: t('agentPicker.models', 'Models'),
+              rows: [...modelsShown.map(modelRow), ...unlisted],
+              more: every.length - modelsShown.length,
+              onMore: () => setAllModels(true)
+            }
+          ]
+        : []),
+      ...(agents.length
+        ? [
+            {
+              key: 'agents',
+              title: t('agentPicker.agents', 'Agents'),
+              rows: agentsShown.map(modelRow),
+              more: agents.length - agentsShown.length,
+              onMore: () => setAllAgents(true)
+            }
+          ]
+        : []),
       ...(blankTerminal ? [{ key: 'blank', rows: [choiceRow(blankTerminal)] }] : [])
     ]
   }
-  const searchRows = (): Row[] => {
-    const setups = searchAgentPickerModelsForgivingly(entries, query)
-    const withModels = new Set(setups.map((setup) => setup.entry.agent))
-    return [
-      ...filterAgentPickerEntries(entries, query)
-        .filter(
-          (found) =>
-            !withModels.has(found.agent) &&
-            (found.surfaces.length > 0 || found.rows.some(agentMenuRowTooOld))
-        )
-        .map(agentRow),
-      ...setups.map((setup): Row => {
-        const level = setup.model.efforts.find(
-          (effort) => effort.value === setup.choices.options?.effort
-        )?.label
-        return {
-          ...agentRow(setup.entry),
-          key: setupRowKey(setup),
-          label: setup.model.label,
-          detail: [setup.entry.label, level].filter(Boolean).join(' · '),
-          current:
-            !level && agentPickerModelRowKey(setup.entry.agent, setup.model.id) === currentKey,
-          setup: { entry: setup.entry, patch: setup.choices },
-          onSelect: (close) => pick(setup.entry, setup.choices, close)
-        }
-      }),
-      ...choices
-        .filter((choice) =>
-          choiceMatches(
-            { ...choice, label: [choice.label, choice.searchDetail].filter(Boolean).join(' ') },
-            query
-          )
-        )
-        .map((choice) => choiceRow(choice, choice.searchDetail)),
-      ...(blankTerminal && choiceMatches(blankTerminal, query) ? [choiceRow(blankTerminal)] : [])
-    ]
-  }
-  const sections = searching ? [{ key: 'found', rows: searchRows() }] : homeSections()
+  const sections = searching
+    ? agentModelSearchSections({
+        entries,
+        query,
+        currentKey,
+        choices,
+        blankTerminal,
+        agentRow,
+        choiceRow,
+        pick,
+        t
+      })
+    : homeSections()
   const rows = sections.flatMap((section) => section.rows)
   const currentRow = searching ? undefined : rows.find((row) => row.key === startKey)
   // Under the list, the setup is reached across other rows, so it stays the picked model's.
@@ -281,15 +285,7 @@ export function AgentModelPicker({
     shown?.setup?.patch && shown.key !== currentKey && shown.key !== edited
       ? JSON.stringify(shown.setup.patch)
       : undefined
-  const shownDraft = useMemo(() => {
-    if (!shownEntry) {
-      return undefined
-    }
-    const base = ownDraft(shownEntry, value, draftScope)
-    return shownPatch
-      ? applyAgentPickerEdit(shownEntry, base, { kind: 'choice', patch: JSON.parse(shownPatch) })
-      : base
-  }, [shownEntry, shownPatch, value, draftScope])
+  const shownDraft = usePickerRowDraft(shownEntry, shownPatch, value, draftScope)
   const editShown = (next: AgentPickerDraft): void => {
     if (shown && shownEntry) {
       onSelectAgent(shownEntry.agent)
@@ -365,7 +361,7 @@ export function AgentModelPicker({
           // Before a search, Enter on a row that cannot be picked yet only closes the menu.
           const fallback =
             shown && (!shown.disabled || !searching) ? shown : rows.find((row) => !row.disabled)
-          if (fallback && !fallback.disabled) {
+          if (!disabled && fallback && !fallback.disabled) {
             selectRow(fallback, fallback.current ?? fallback.key === currentKey, true)
           } else if (!searching) {
             onClose()
