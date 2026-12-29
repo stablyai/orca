@@ -1,9 +1,9 @@
-import type { BotSidebarWorkspaceLike } from '../../../src/shared/bots/sidebar/bot-sidebar-chat-groups'
-import { getBotWorkerWorktrees } from '../../../src/shared/bots/workspaces/bot-homes'
-import type { BotSidebarView } from '../../../src/shared/bots/sidebar/bot-sidebar-view'
-import type { WorkspaceLineage } from '../../../src/shared/worktree/lineage-types'
-import { workspaceKeyOfRow } from '../../../src/shared/workspace/identity/workspace-scope'
-import type { Worktree as HostWorktree } from '../../../src/shared/worktree/types'
+import type { BotSidebarWorkspaceLike } from '../../../../src/shared/bots/sidebar/bot-sidebar-chat-groups'
+import { getBotWorkerWorktrees } from '../../../../src/shared/bots/workspaces/bot-homes'
+import type { BotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
+import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
+import { workspaceKeyOfRow } from '../../../../src/shared/workspace/identity/workspace-scope'
+import type { Worktree as HostWorktree } from '../../../../src/shared/worktree/types'
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { isWorktreeActive } from '../worktree/workspace-list/workspace-row-filtering'
 import {
@@ -18,7 +18,7 @@ import {
 import {
   countLiveBotWorkspaces,
   type BotWorkspaceLiveCounts
-} from '../../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
+} from '../../../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
 import { botLineLanes, lanesNeedingYouFirst } from '../../../../src/shared/bots/work/bot-line-lanes'
 import { asHostWorktree } from '../../worktree/catalog/host-worktree-from-row'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
@@ -29,11 +29,11 @@ import {
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '../../../../../src/shared/execution-host/execution-host'
 import {
   composeWorktreeHostIdentity,
   getWorktreeHostIdentity
-} from '../../../../src/shared/worktree/host-qualified-identity'
+} from '../../../../../src/shared/worktree/host-qualified-identity'
 
 /** The list's nesting as the phone's resolver places it over every listed store, keyed by host
  * identity: the same parents its project list draws, so each bot branch reads them. */

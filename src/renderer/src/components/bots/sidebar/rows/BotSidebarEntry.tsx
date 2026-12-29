@@ -103,7 +103,8 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   const listsUnderRow = !windowMarkerKey && botListsUnderRow({ folded, hostDown: offline })
   const chatTree = useBotOwnChatTree(listsUnderRow ? bot : null)
   const hasWorkspaceLinks =
-    (bot as Bot & { hasChatWorkspaceLinks?: boolean }).hasChatWorkspaceLinks === true
+    Object.hasOwn(bot, 'hasChatWorkspaceLinks') &&
+    Reflect.get(bot, 'hasChatWorkspaceLinks') === true
   const kept = useKeptBotChatTree(
     folded && !offline && !windowMarkerKey && hasWorkspaceLinks ? bot : null,
     folded
