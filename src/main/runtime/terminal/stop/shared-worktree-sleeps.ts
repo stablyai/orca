@@ -10,7 +10,7 @@ import { isWorkspaceSelectorNotFound } from '../../workspaces/catalog/workspace-
 export type SharedWorktreeSleepsHost = {
   getRepos(): readonly LaunchHostRepo[]
   resolveWorkspaceSelector(selector: string): Promise<ResolvedWorktree>
-  /** This computer's saved row, read without Git; null while the workspace is being created. */
+  /** The saved row of a workspace only this computer can own, read without Git; null while it is being created. */
   savedLocalWorktree(worktreeId: string): ResolvedWorktree | null
 }
 

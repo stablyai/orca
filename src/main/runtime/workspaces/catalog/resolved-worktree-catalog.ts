@@ -320,9 +320,13 @@ export class ResolvedWorktreeCatalog {
     return this.store ? resolvedWorktreeForHost(this.store, worktreeId, hostId) : null
   }
 
-  /** This computer's saved row, read without Git; null while the workspace is being created. */
+  /** The saved row of a workspace only this computer can own, read without Git; null while it is being created. */
   savedLocal(worktreeId: string): ResolvedWorktree | null {
-    const row = this.forHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
+    const owner = this.store && resolveWorktreeMetaOwner(this.store, worktreeId)
+    const row =
+      owner?.hostId === LOCAL_EXECUTION_HOST_ID
+        ? this.forHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
+        : null
     return row && withoutInFlightWorktreeCreates(row.repoId, [row]).length > 0 ? row : null
   }
 }
