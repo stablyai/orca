@@ -19,6 +19,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   return { ...actual, spawn: spawnMock }
 })
 vi.mock('../../pty/environment/windows-path-registry-reader', () => ({
+  invalidateWindowsEnvironmentRegistryCache: vi.fn(),
   readWindowsPathRegistry: readRegistryMock
 }))
 
