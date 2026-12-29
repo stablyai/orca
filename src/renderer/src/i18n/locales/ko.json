@@ -35982,7 +35982,8 @@
         "otherHost": "이 봇은 다른 컴퓨터에 속해 있습니다. 그 컴퓨터에서 연결하세요.",
         "ownerSetsUp": "지금은 이 봇의 소유자만 Teams에서 설정할 수 있습니다.",
         "signInBusy": "다른 사람이 이 소유자의 봇을 위해 Microsoft에 로그인하고 있습니다. 몇 분 후에 다시 시도하세요.",
-        "ownerUpdates": "먼저 이 봇의 소유자가 Orca를 업데이트해야 합니다."
+        "ownerUpdates": "먼저 이 봇의 소유자가 Orca를 업데이트해야 합니다.",
+        "signInReplaced": "이 소유자의 봇을 위한 다른 로그인이 시작되어 내 로그인이 종료되었습니다. 몇 분 후에 다시 시도하세요."
       },
       "status": {
         "attention": "확인 필요",

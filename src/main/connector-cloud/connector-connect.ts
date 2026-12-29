@@ -10,6 +10,7 @@ import type {
 } from '#shared/connectors/connector-connect-result'
 import {
   CONNECT_ACCOUNT_CHANGED,
+  CONNECT_REPLACED,
   type ConnectorConnectSource
 } from '../../shared/connectors/connector-cloud-contract'
 import {
@@ -69,8 +70,29 @@ const running = new Map<
 let lastStart: Promise<unknown> = Promise.resolve()
 // When a client-return trip stops accepting its result, and the key its login is sealed to; only
 // such a trip redeems.
-type Fallback = { until: number; loginKey: LoginKey | null; startedBy?: string }
+type Fallback = {
+  until: number
+  loginKey: LoginKey | null
+  startedBy?: string
+  ended: PromiseWithResolvers<ConnectorTripResult>
+}
 const fallbacks = new Map<ConnectorConnectSource, Fallback>()
+
+/** `error`: why its result is no longer taken; null once it was redeemed. */
+function endFallback(source: ConnectorConnectSource, error: string | null): void {
+  const fallback = fallbacks.get(source)
+  fallbacks.delete(source)
+  fallback?.ended.resolve(error === null ? { ok: true, value: null } : { ok: false, error })
+}
+
+/** The end of the client-return trip `startedBy` waits on; null without one. */
+export function connectorReturnEnd(
+  source: ConnectorConnectSource,
+  startedBy: string | undefined
+): Promise<ConnectorTripResult> | null {
+  const fallback = fallbacks.get(source)
+  return fallback && fallback.startedBy === startedBy ? fallback.ended.promise : null
+}
 
 /** Who began the trip now running or awaiting its return: `startedBy`, or 'owner'; null without one. */
 export function connectorTripStarter(source: ConnectorConnectSource): string | null {
@@ -87,7 +109,7 @@ export function cancelConnectorConnect(source: ConnectorConnectSource, startedBy
     trip?.controller.abort()
   }
   if (fallbacks.get(source)?.startedBy === startedBy) {
-    fallbacks.delete(source)
+    endFallback(source, FLOW_ERRORS.cancelled)
   }
 }
 
@@ -96,7 +118,9 @@ export function cancelConnectorConnectsForAccountChange(): void {
   for (const { controller } of running.values()) {
     controller.abort(CONNECT_ACCOUNT_CHANGED)
   }
-  fallbacks.clear()
+  for (const source of fallbacks.keys()) {
+    endFallback(source, CONNECT_ACCOUNT_CHANGED)
+  }
 }
 
 // Opens and keeps the login the redeem carries, which only this computer's key opens; the
@@ -135,14 +159,14 @@ export async function redeemConnectorFallback(
     return { ok: false, error: EXPIRED }
   }
   if (!fallback || fallback.until <= Date.now()) {
-    fallbacks.delete(source)
+    endFallback(source, EXPIRED)
     return { ok: false, error: EXPIRED }
   }
   const redeemed = await client.redeemConnect(source, result)
   // Cancelled or replaced meanwhile: a newer trip keeps its return, and its login is not overwritten.
   const current = fallbacks.get(source) === fallback
   if (redeemed.ok && current) {
-    fallbacks.delete(source)
+    endFallback(source, null)
   }
   return await keptLogin(redeemed, fallback.loginKey, current ? keepLogin : undefined)
 }
@@ -176,10 +200,10 @@ export async function connectConnector(
     startedBy?: string
   }
 ): Promise<ConnectorTripResult> {
-  running.get(source)?.controller.abort()
-  fallbacks.delete(source)
-  const controller = new AbortController()
   const { startedBy } = options
+  // Somebody else's goes on until this one has really started.
+  cancelConnectorConnect(source, startedBy)
+  const controller = new AbortController()
   running.set(source, { controller, startedBy })
   const nonce = base64Url(randomBytes(32))
   const loginKey = options.keepLogin ? createConnectLoginKey() : null
@@ -187,7 +211,7 @@ export async function connectConnector(
   let fallback: Fallback | null = null
   const clearFallback = (): void => {
     if (fallback && fallbacks.get(source) === fallback) {
-      fallbacks.delete(source)
+      endFallback(source, FLOW_ERRORS.cancelled)
     }
   }
 
@@ -212,12 +236,18 @@ export async function connectConnector(
     if (!started.ok) {
       throw new Error(started.error)
     }
+    for (const [other, { startedBy: who }] of fallbacks) {
+      if (who !== startedBy) {
+        endFallback(other, CONNECT_REPLACED)
+      }
+    }
     // Cancelled while the cloud answered: no browser for a trip nobody waits on.
     if (controller.signal.aborted) {
       throw new Error(FLOW_ERRORS.cancelled)
     }
     if (clientReturn) {
-      fallback = { until: Date.now() + CONNECT_TIMEOUT_MS, loginKey, startedBy }
+      const until = Date.now() + CONNECT_TIMEOUT_MS
+      fallback = { until, loginKey, startedBy, ended: Promise.withResolvers() }
       fallbacks.set(source, fallback)
     }
     await options.openExternal(started.value.authorizeUrl)

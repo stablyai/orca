@@ -466,6 +466,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.teams.redeem': CALLERS_9,
   'bots.teams.setUp': CALLERS_9,
   'bots.teams.state': CALLERS_9,
+  'bots.teams.wait': CALLERS_9,
   'bots.telegram.cancelPairing': CALLERS_9,
   'bots.telegram.checkPrivacy': CALLERS_9,
   'bots.telegram.claimState': CALLERS_9,

@@ -1709,6 +1709,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.teams.redeem': BotTeamsRedeem,
   'bots.teams.setUp': BotTeamsSetUp,
   'bots.teams.state': BotTeamsBot,
+  'bots.teams.wait': BotTeamsBot,
   'bots.telegram.cancelPairing': BotTelegramPairingId,
   'bots.telegram.checkPrivacy': BotTelegramId,
   'bots.telegram.claimState': BotTelegramId,

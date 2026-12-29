@@ -36544,7 +36544,8 @@
         "otherHost": "Este bot pertence a outro computador. Conecte-o lá.",
         "ownerSetsUp": "Por enquanto, só o proprietário deste bot pode configurá-lo no Teams.",
         "signInBusy": "Outra pessoa está entrando na Microsoft para um bot deste proprietário. Tente de novo em alguns minutos.",
-        "ownerUpdates": "O proprietário deste bot precisa atualizar o Orca primeiro."
+        "ownerUpdates": "O proprietário deste bot precisa atualizar o Orca primeiro.",
+        "signInReplaced": "Seu login terminou porque outro começou para um bot deste proprietário. Tente de novo em alguns minutos."
       },
       "status": {
         "attention": "Precisa de atenção",

@@ -1589,6 +1589,7 @@
     "bots.teams.errors.ownerUpdates",
     "bots.teams.errors.rateLimited",
     "bots.teams.errors.signInBusy",
+    "bots.teams.errors.signInReplaced",
     "bots.teams.errors.signedOut",
     "bots.teams.errors.unanswered",
     "bots.teams.errors.unknownBot",

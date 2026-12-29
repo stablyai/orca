@@ -83,6 +83,11 @@ function knownTeamsError(code: string, hostName: string | null): string | null {
         'bots.teams.errors.ownerUpdates',
         'The owner of this bot has to update Orca first.'
       )
+    case 'sign_in_replaced':
+      return translate(
+        'bots.teams.errors.signInReplaced',
+        'Your sign-in ended because another one for a bot of this owner began. Try again in a few minutes.'
+      )
     case 'sign_in_busy':
       return translate(
         'bots.teams.errors.signInBusy',

@@ -35862,7 +35862,8 @@
         "otherHost": "Dieser Bot gehört zu einem anderen Computer. Verbinde ihn dort.",
         "ownerSetsUp": "Vorerst kann nur der Eigentümer diesen Bot in Teams einrichten.",
         "signInBusy": "Jemand anderes meldet sich gerade für einen Bot dieses Eigentümers bei Microsoft an. Versuche es in ein paar Minuten noch einmal.",
-        "ownerUpdates": "Der Eigentümer dieses Bots muss Orca zuerst aktualisieren."
+        "ownerUpdates": "Der Eigentümer dieses Bots muss Orca zuerst aktualisieren.",
+        "signInReplaced": "Deine Anmeldung wurde beendet, weil eine andere für einen Bot dieses Eigentümers begonnen hat. Versuche es in ein paar Minuten noch einmal."
       },
       "status": {
         "attention": "Braucht Aufmerksamkeit",

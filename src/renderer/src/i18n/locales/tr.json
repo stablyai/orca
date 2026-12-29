@@ -35732,7 +35732,8 @@
         "otherHost": "Bu bot başka bir bilgisayara ait. Bağlantıyı orada kurun.",
         "ownerSetsUp": "Şimdilik bu botu Teams’te yalnızca sahibi kurabilir.",
         "signInBusy": "Şu anda başka biri bu sahibin bir botu için Microsoft’ta oturum açıyor. Birkaç dakika sonra yeniden deneyin.",
-        "ownerUpdates": "Önce bu botun sahibi Orca’yı güncellemeli."
+        "ownerUpdates": "Önce bu botun sahibi Orca’yı güncellemeli.",
+        "signInReplaced": "Bu sahibin bir botu için başka bir oturum açma başladığından sizinki sona erdi. Birkaç dakika sonra yeniden deneyin."
       },
       "status": {
         "attention": "İlgilenilmesi gerekiyor",

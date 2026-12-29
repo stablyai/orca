@@ -118,7 +118,15 @@ it('ends a teammate’s sign-in only for the teammate who began it', async () =>
   expect(await setUp(CY)).toEqual({ ok: false, error: 'sign_in_busy' })
   expect(asked).toEqual([])
   expect(await setUp(BO)).toMatchObject({ ok: true })
+  // The owner's that never started takes nothing away; once it has, the teammate's own window is told.
+  const waiting = call('bots.teams.wait', { botId: 'scout' }, BO)
+  answers[`${TEAMS}/setup`] = { ok: false, status: 429, error: 'rate_limited' }
+  expect(await setUp(OWNER, { returnTo: 'client' })).toMatchObject({ ok: false })
+  expect(await setUp(CY)).toEqual({ ok: false, error: 'sign_in_busy' })
+  answers[`${TEAMS}/setup`] = { ok: true, value: PAGE }
   expect(await setUp(OWNER, { returnTo: 'client' })).toMatchObject({ ok: true })
+  const replaced = { ok: false, error: 'sign_in_replaced' }
+  expect(await waiting).toEqual({ state: 'done', result: replaced })
   expect(await setUp(BO)).toEqual({ ok: false, error: 'sign_in_busy' })
   await call('bots.connect.cancel', { source: 'teams' }, OWNER)
 

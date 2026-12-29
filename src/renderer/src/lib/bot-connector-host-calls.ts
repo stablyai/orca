@@ -372,11 +372,16 @@ export function connectorTripCalls(
     expectedEnvironmentPairingRevision === undefined
       ? undefined
       : { expectedEnvironmentPairingRevision }
-  // A teammate's own trip on a shared bot's host, which takes nothing else of theirs. It ends at their
-  // browser, so that host has nothing to wait for.
+  // A teammate's own trip on a shared bot's host, which takes nothing else of theirs.
   const shared = source === 'teams' ? sharedBotHostOf(hostId) : null
   const own = shared && {
-    wait: async () => ({ state: 'done' as const, result: { ok: true as const, value: null } }),
+    wait: () =>
+      callRuntimeRpc(
+        botHostTarget(hostId),
+        'bots.teams.wait',
+        { botId: shared.botId },
+        { timeoutMs: TRIP_WAIT_TIMEOUT_MS, ...scope }
+      ),
     cancel: () => call(hostId, 'bots.teams.cancel', { botId: shared.botId }, undefined, scope),
     redeem: (result: string) =>
       call(hostId, 'bots.teams.redeem', { botId: shared.botId, result }, undefined, scope)

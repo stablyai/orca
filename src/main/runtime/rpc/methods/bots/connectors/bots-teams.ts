@@ -37,7 +37,10 @@ import {
   connectorTripStarter,
   redeemConnectorFallback
 } from '../../../../../connector-cloud/connector-connect'
-import { startConnectorTrip } from '../../../../../connector-cloud/connector-connect-trips'
+import {
+  startConnectorTrip,
+  waitConnectorReturn
+} from '../../../../../connector-cloud/connector-connect-trips'
 import { defineMethod, type RpcContext } from '../../../core'
 import { withHostCloudClient } from './bots-slack'
 import { recordTeams, savedOf, teamsDisconnects } from './teams-record'
@@ -202,7 +205,7 @@ export const BOT_TEAMS_METHODS = [
         if (startedBy && !takesTeamsTeammateSetup(features)) {
           return { ok: false, error: BOT_TEAMS_OWNER_SETS_UP }
         }
-        // The owner is never kept waiting: theirs ends a teammate's, who can start again.
+        // The owner is never kept waiting: once theirs has started, a teammate's ends and says so.
         const running = connectorTripStarter('teams')
         if (startedBy && running && accountOf(running) !== accountOf(startedBy)) {
           return { ok: false, error: BOT_TEAMS_SIGN_IN_BUSY }
@@ -230,7 +233,16 @@ export const BOT_TEAMS_METHODS = [
       return tripAnswer(context, answer)
     }
   }),
-  // The two ways a teammate's own setup of the shared bot ends here.
+  // A teammate's own setup of the shared bot: whether it still stands, and the two ways it ends here.
+  defineMethod({
+    name: 'bots.teams.wait',
+    permission: 'accounts-admin',
+    share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: BotTeamsBot,
+    handler: (_params, context): Promise<RpcResultByMethod['bots.teams.wait']> =>
+      waitConnectorReturn('teams', teammateOf(context), context.signal)
+  }),
   defineMethod({
     name: 'bots.teams.redeem',
     permission: 'accounts-admin',

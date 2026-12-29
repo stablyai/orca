@@ -13,6 +13,7 @@ import {
   type ClientLoopback,
   type ConnectAddAccess,
   connectConnector,
+  connectorReturnEnd,
   type ConnectReturnTo,
   type KeepConnectLogin
 } from './connector-connect'
@@ -94,15 +95,34 @@ export async function waitConnectorTrip(
   signal?: AbortSignal
 ): Promise<ConnectorTripWait> {
   const trip = trips.get(tripId)
-  if (!trip) {
+  return await waitSlice(
+    trip?.ended.then(() => trip.result),
+    signal
+  )
+}
+
+/** The same for the trip `startedBy` finishes in their own browser: done once it was redeemed or given up. */
+export async function waitConnectorReturn(
+  source: ConnectorConnectSource,
+  startedBy: string | undefined,
+  signal?: AbortSignal
+): Promise<ConnectorTripWait> {
+  return await waitSlice(connectorReturnEnd(source, startedBy) ?? undefined, signal)
+}
+
+async function waitSlice(
+  ended: Promise<ConnectorTripResult | null> | undefined,
+  signal?: AbortSignal
+): Promise<ConnectorTripWait> {
+  if (!ended) {
     return { state: 'done', result: { ok: false, error: 'expired' } }
   }
   let timer: ReturnType<typeof setTimeout> | undefined
-  const sliced = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, WAIT_SLICE_MS)
-    signal?.addEventListener('abort', () => resolve(), { once: true })
+  const sliced = new Promise<null>((resolve) => {
+    timer = setTimeout(resolve, WAIT_SLICE_MS, null)
+    signal?.addEventListener('abort', () => resolve(null), { once: true })
   })
-  await Promise.race([trip.ended, sliced])
+  const result = await Promise.race([ended, sliced])
   clearTimeout(timer)
-  return trip.result ? { state: 'done', result: trip.result } : { state: 'waiting' }
+  return result ? { state: 'done', result } : { state: 'waiting' }
 }

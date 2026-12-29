@@ -150,6 +150,7 @@ export type ConnectorRpcResults = {
   'bots.teams.offered': BotSlackResult<TeamsOffered | undefined>
   'bots.teams.redeem': BotSlackResult<ConnectorLinkedAccount>
   'bots.teams.cancel': BotSlackResult<undefined>
+  'bots.teams.wait': ConnectorTripWait
   'bots.teams.state': BotSlackResult<{ companies: ConnectorBotTeamsCompany[] }>
   'bots.teams.setUp': BotSlackResult<Partial<ConnectorBotTeamsSetupResponse> & ConnectorTripStart>
   'bots.teams.disconnect': BotSlackResult<ConnectorBotTeamsRemoveResponse | undefined>

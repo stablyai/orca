@@ -715,6 +715,7 @@ describe('the share guard', () => {
         'bots.teams.setUp',
         'bots.teams.redeem',
         'bots.teams.cancel',
+        'bots.teams.wait',
         'bots.update'
       ].sort()
     )
