@@ -523,8 +523,12 @@ describe('bots.workerArchiveRead remote and federation (#88729)', () => {
     )
     const reopen = vi.spyOn(f.runtime.parts.mobileTerminals, 'resumeAgentSessionInWorkspace')
 
-    const result = await openClosedWorkerTerminal(f.runtime, f.db, 'term_disp-reopen-guard')
-    expect(result).toBeNull()
+    await expect(
+      openClosedWorkerTerminal(f.runtime, f.db, 'term_disp-reopen-guard')
+    ).rejects.toMatchObject({
+      code: 'checkout_identity_changed',
+      data: { effectsApplied: false }
+    })
     expect(reopen).not.toHaveBeenCalled()
   })
 
@@ -643,8 +647,12 @@ describe('bots.workerArchiveRead remote and federation (#88729)', () => {
     )
     const reopen = vi.spyOn(f.runtime.parts.mobileTerminals, 'resumeAgentSessionInWorkspace')
 
-    const result = await openClosedWorkerTerminal(f.runtime, f.db, 'term_disp-same-sec')
-    expect(result).toBeNull()
+    await expect(
+      openClosedWorkerTerminal(f.runtime, f.db, 'term_disp-same-sec')
+    ).rejects.toMatchObject({
+      code: 'checkout_identity_changed',
+      data: { effectsApplied: false }
+    })
     expect(reopen).not.toHaveBeenCalled()
   })
 
@@ -703,7 +711,12 @@ describe('bots.workerArchiveRead remote and federation (#88729)', () => {
         ptyId: 'pty-reopened-orig'
       })
 
-    expect(await openClosedWorkerTerminal(f.runtime, f.db, 'term_disp-inst-id')).toBeNull()
+    await expect(
+      openClosedWorkerTerminal(f.runtime, f.db, 'term_disp-inst-id')
+    ).rejects.toMatchObject({
+      code: 'checkout_identity_changed',
+      data: { effectsApplied: false }
+    })
     expect(reopen).not.toHaveBeenCalled()
 
     expect(await openClosedWorkerTerminal(f.runtime, f.db, 'term_disp-inst-id')).toEqual({

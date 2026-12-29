@@ -12,6 +12,8 @@ import { createWorkerReleaseFixture } from '../../orchestration/worker/release/w
 import { WorkspaceAgentSessionResume } from '../../../../session-lifecycle/projection/resume-agent-session-in-workspace'
 import { AgentSessionResumeClaims } from '../../../../session-lifecycle/projection/agent-session-resume-claims'
 import { openClosedWorkerTerminal } from '../../orchestration/worker/follow-up/closed-worker-terminal'
+import { ORCHESTRATION_CALLER_METHODS } from '../../orchestration/caller-show'
+import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { mapRuntimeError } from '../../../responses/rpc-response'
 import { OwnedMobileTerminals } from '../../../../terminal/launch/owned-mobile-terminals'
 
@@ -448,6 +450,7 @@ describe('worker archive execution boundaries (#88729)', () => {
       createTerminal
     })
 
+    vi.spyOn(f.runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue(db)
     vi.spyOn(f.runtime.parts.records, 'getLiveTerminalPaneKey').mockReturnValue(null)
     vi.spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace').mockImplementation(
       async () =>
@@ -552,5 +555,163 @@ describe('worker archive execution boundaries (#88729)', () => {
       })
     ).rejects.toThrow('checkout_identity_changed')
     expect(createTerminal).not.toHaveBeenCalled()
+  })
+
+  it('rejects real orchestration.partyOpen with checkout_identity_changed on both isOriginalCheckout checks instead of returning stale exact', async () => {
+    const partyOpen = ORCHESTRATION_CALLER_METHODS.find(
+      (method) => method.name === 'orchestration.partyOpen'
+    )
+    expect(partyOpen).toBeDefined()
+    const f = createWorkerReleaseFixture()
+    const { db } = openFileDb()
+    f.db.close()
+    f.db = db
+    const createdAt = '2026-12-28 12:00:00'
+    db.db.prepare(`INSERT INTO runs (id, objective) VALUES ('run-po', 'PartyOpen test')`).run()
+    db.db
+      .prepare(
+        `INSERT INTO tasks (id, run_id, task_title, display_name, spec, status)
+         VALUES ('task-po', 'run-po', 'PO', 'PO', 'spec', 'completed')`
+      )
+      .run()
+    db.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (id, run_id, task_id, creator_orca_session_id, assignee_handle, status)
+         VALUES ('disp-po', 'run-po', 'task-po', 'sess-home', 'term-po', 'completed')`
+      )
+      .run()
+    db.db
+      .prepare(
+        `INSERT INTO worker_dispatches (dispatch_id, state, stage, worktree_id, agent_terminal_handle, setup_state, effects, residual_resources, start_options)
+         VALUES ('disp-po', 'succeeded', 'settled', 'repo::/wt/po', 'term-po', 'not_applicable', '[]', '[]', '{}')`
+      )
+      .run()
+    db.db
+      .prepare(
+        `INSERT INTO worker_terminal_resources (
+          id, origin_dispatch_id, owner_dispatch_id, worktree_id, worktree_instance_id,
+          terminal_handle, pane_key, process_incarnation, host_scope, ownership_state, release_state,
+          created_at, resume_session
+        ) VALUES (
+          'res-po', 'disp-po', 'disp-po', 'repo::/wt/po', 'inst-original',
+          'term-po', 'pane-po', 'pty-po:1', '{"kind":"local","hostId":"local"}', 'released', 'released',
+          ?, ?
+        )`
+      )
+      .run(
+        createdAt,
+        JSON.stringify({
+          agent: 'claude',
+          providerSession: { key: 'session_id', id: 'sess-po-1' },
+          connectionId: null
+        })
+      )
+    vi.spyOn(f.runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue(db)
+    vi.spyOn(f.runtime.parts.records, 'getLiveTerminalPaneKey').mockReturnValue(null)
+    vi.spyOn(f.runtime.parts.records, 'getTerminalPaneKey').mockReturnValue(null)
+    vi.spyOn(f.runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
+    const resumeSpy = vi
+      .spyOn(f.runtime.parts.mobileTerminals, 'resumeAgentSessionInWorkspace')
+      .mockResolvedValue({
+        ok: true,
+        handle: 'term-po-reopened',
+        paneKey: 'pane-po-reopened',
+        ptyId: 'pty-po-reopened'
+      })
+    const showWorkspace = vi.spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes minimal local RpcContext consumed by partyOpen handler.
+    const ctx = {
+      runtime: f.runtime,
+      caller: { kind: 'local' }
+    } as never
+    const params = { address: 'dispatch:disp-po', messageIds: [] }
+    const ws = (instanceId: string) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: checkout guard reads only id, instanceId, and createdAt.
+      ({
+        id: 'repo::/wt/po',
+        instanceId,
+        createdAt: Date.parse('2026-12-28T12:00:00.250Z')
+      }) as never
+
+    // First isOriginalCheckout (closed-worker-terminal.ts:55) rejects after locateParty saw exact.
+    showWorkspace
+      .mockResolvedValueOnce(ws('inst-original'))
+      .mockResolvedValueOnce(ws('inst-swap-1'))
+    let firstErr: unknown
+    try {
+      await partyOpen!.handler(params, ctx)
+    } catch (error) {
+      firstErr = error
+    }
+    expect(firstErr).toMatchObject({
+      code: 'checkout_identity_changed',
+      data: { effectsApplied: false }
+    })
+    expect(mapRuntimeError('req-po-1', { runtimeId: 'rt-test' }, firstErr)).toMatchObject({
+      ok: false,
+      error: { code: 'checkout_identity_changed', data: { effectsApplied: false } }
+    })
+    expect(resumeSpy).not.toHaveBeenCalled()
+
+    // Second isOriginalCheckout (closed-worker-terminal.ts:67) rejects after lookup yields.
+    showWorkspace
+      .mockResolvedValueOnce(ws('inst-original'))
+      .mockResolvedValueOnce(ws('inst-original'))
+      .mockResolvedValueOnce(ws('inst-swap-2'))
+    let secondErr: unknown
+    try {
+      await partyOpen!.handler(params, ctx)
+    } catch (error) {
+      secondErr = error
+    }
+    expect(secondErr).toMatchObject({
+      code: 'checkout_identity_changed',
+      data: { effectsApplied: false }
+    })
+    expect(mapRuntimeError('req-po-2', { runtimeId: 'rt-test' }, secondErr)).toMatchObject({
+      ok: false,
+      error: { code: 'checkout_identity_changed', data: { effectsApplied: false } }
+    })
+    expect(resumeSpy).not.toHaveBeenCalled()
+
+    // Earlier uncertain reopen failure keeps uncertain state: later swap must NOT claim effectsApplied=false.
+    showWorkspace
+      .mockResolvedValueOnce(ws('inst-original'))
+      .mockResolvedValueOnce(ws('inst-original'))
+      .mockResolvedValueOnce(ws('inst-original'))
+    resumeSpy.mockRejectedValueOnce(new OrchestrationError('worker_reopen_failed', 'Ambiguous'))
+    await expect(partyOpen!.handler(params, ctx)).rejects.toMatchObject({
+      code: 'worker_reopen_failed'
+    })
+    showWorkspace
+      .mockResolvedValueOnce(ws('inst-original'))
+      .mockResolvedValueOnce(ws('inst-swap-3'))
+    let uncertainErr: unknown
+    try {
+      await partyOpen!.handler(params, ctx)
+    } catch (error) {
+      uncertainErr = error
+    }
+    expect(uncertainErr).toMatchObject({ code: 'checkout_identity_changed' })
+    expect(mapRuntimeError('req-po-3', { runtimeId: 'rt-test' }, uncertainErr)).toMatchObject({
+      ok: false,
+      error: { code: 'checkout_identity_changed' }
+    })
+    expect(uncertainErr).not.toMatchObject({ data: { effectsApplied: false } })
+    // Re-running on original checkout with the held uncertain mutationId succeeds once.
+    showWorkspace
+      .mockResolvedValueOnce(ws('inst-original'))
+      .mockResolvedValueOnce(ws('inst-original'))
+      .mockResolvedValueOnce(ws('inst-original'))
+    resumeSpy.mockResolvedValueOnce({
+      ok: true,
+      handle: 'term-po-reopened',
+      paneKey: 'pane-po-reopened',
+      ptyId: 'pty-po-reopened'
+    })
+    await expect(partyOpen!.handler(params, ctx)).resolves.toEqual({
+      location: { kind: 'terminal', handle: 'term-po-reopened' }
+    })
+    expect(resumeSpy).toHaveBeenCalledTimes(2)
   })
 })

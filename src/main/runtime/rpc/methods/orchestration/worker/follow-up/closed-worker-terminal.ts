@@ -34,6 +34,16 @@ async function isOriginalCheckout(
   )
 }
 
+function checkoutIdentityChangedError(noEffects: boolean): OrchestrationError {
+  return new OrchestrationError(
+    'checkout_identity_changed',
+    noEffects
+      ? 'The worker checkout changed before reopening; nothing was started.'
+      : 'The worker checkout changed before reopening.',
+    noEffects ? { effectsApplied: false } : undefined
+  )
+}
+
 /** Null keeps the lookup's answer: the worker's terminal is still there, or its conversation cannot resume here. */
 export async function openClosedWorkerTerminal(
   runtime: OrcaRuntimeService,
@@ -52,8 +62,9 @@ export async function openClosedWorkerTerminal(
   ) {
     return null
   }
+  const hadUncertain = uncertain.has(resource.id)
   if (!(await isOriginalCheckout(runtime, resource))) {
-    return null
+    throw checkoutIdentityChangedError(!hadUncertain)
   }
   const mutationId = uncertain.get(resource.id) ?? randomUUID()
   uncertain.set(resource.id, mutationId)
@@ -65,8 +76,10 @@ export async function openClosedWorkerTerminal(
   }
   // Revalidate immediately before spawning so a checkout swap during lookup cannot resume in a replacement.
   if (!(await isOriginalCheckout(runtime, resource))) {
-    uncertain.delete(resource.id)
-    return null
+    if (!hadUncertain) {
+      uncertain.delete(resource.id)
+    }
+    throw checkoutIdentityChangedError(!hadUncertain)
   }
   let reopened
   try {

@@ -205,9 +205,12 @@ export async function openStructuredAgentSession(
   if (!current()) {
     return { kind: 'superseded' }
   }
+  const fallbackOnForbidden = deps.fallbackOnForbidden !== false
   const resolved = await resolveStructuredSessionOpenSource(
     source,
-    source.kind === 'sender' && deps.open ? openingOrLocating(deps.open, deps.locate) : deps.locate
+    source.kind === 'sender' && deps.open
+      ? openingOrLocating(deps.open, deps.locate, fallbackOnForbidden)
+      : deps.locate
   )
   if (!current()) {
     return { kind: 'superseded' }
@@ -219,7 +222,8 @@ export async function openStructuredAgentSession(
     if (
       source.kind === 'sender' &&
       resolved.kind === 'failed' &&
-      (resolved.failure.code === 'method_not_found' || resolved.failure.code === 'forbidden')
+      (resolved.failure.code === 'method_not_found' ||
+        (fallbackOnForbidden && resolved.failure.code === 'forbidden'))
     ) {
       const root = source.party.orcaSessionId
       if (root) {
@@ -316,7 +320,8 @@ export async function openStructuredAgentSession(
 /** Older hosts refuse the opening call, so they keep answering the plain lookup. */
 function openingOrLocating(
   open: NonNullable<StructuredSessionOpenDeps['open']>,
-  locate: StructuredSessionOpenDeps['locate']
+  locate: StructuredSessionOpenDeps['locate'],
+  fallbackOnForbidden = true
 ): StructuredSessionOpenDeps['locate'] {
   return async (address, messageIds) => {
     let opened: Located
@@ -325,7 +330,8 @@ function openingOrLocating(
     } catch (error) {
       opened = structuredSessionOpenFailure(error)
     }
-    return 'reason' in opened && (opened.code === 'method_not_found' || opened.code === 'forbidden')
+    return 'reason' in opened &&
+      (opened.code === 'method_not_found' || (fallbackOnForbidden && opened.code === 'forbidden'))
       ? locate(address, messageIds)
       : opened
   }

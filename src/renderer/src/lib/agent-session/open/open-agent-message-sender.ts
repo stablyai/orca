@@ -169,7 +169,8 @@ export async function openOrchestrationDispatch(
   host: RuntimeClientTarget,
   feedback?: { open?: StructuredSessionOpenFeedback; terminal?: TerminalFocusFeedback },
   pairedServer?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: { fallbackOnForbidden?: boolean }
 ): Promise<boolean> {
   const terminal = feedback?.terminal ?? {
     lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, label, feedback?.open)
@@ -187,7 +188,17 @@ export async function openOrchestrationDispatch(
         pairedServer,
         deps: sessionOpenDeps(signal),
         feedback: feedback?.open,
-        retry: () => openOrchestrationDispatch(address, label, host, feedback, pairedServer)
+        fallbackOnForbidden: options?.fallbackOnForbidden,
+        retry: () =>
+          openOrchestrationDispatch(
+            address,
+            label,
+            host,
+            feedback,
+            pairedServer,
+            undefined,
+            options
+          )
       }
     )
     if (signal?.aborted) {

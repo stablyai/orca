@@ -467,7 +467,8 @@ export async function openOrchestrationWorkerWithArchivePreview(args: {
       }
     },
     undefined,
-    signal
+    signal,
+    { fallbackOnForbidden: false }
   )
   return fallback ?? opened
 }

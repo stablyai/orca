@@ -64,6 +64,8 @@ export type StructuredSessionOpenDeps = {
   locate: (address: string, messageIds: readonly string[]) => Promise<Located>
   /** A sender's lookup that may also open a closed worker's conversation; older hosts lack it. */
   open?: (address: string, messageIds: readonly string[]) => Promise<Located>
+  /** When false, a forbidden refusal stops immediately instead of falling back to locate or sender handles. */
+  fallbackOnForbidden?: boolean
   tabs: (target: StructuredSessionOpenTarget) => readonly StructuredSessionOpenTab[]
   refresh: (target: StructuredSessionOpenTarget) => Promise<void>
   activate: (

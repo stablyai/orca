@@ -1,11 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { toast } from 'sonner'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { openStructuredAgentSession } from '../../../shared/agent-session/view/open-structured-agent-session'
 import { openOrchestrationWorker } from './open-orchestration-worker'
 import type { BotWorkerArchiveModalRequest } from './bot-worker-archive-modal'
 
 const callRuntimeRpcMock = vi.fn()
 const focusTerminalMock = vi.fn()
+
+vi.mock('sonner', () => ({
+  toast: {
+    error: vi.fn(),
+    info: vi.fn(),
+    success: vi.fn()
+  }
+}))
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (...args: unknown[]) => callRuntimeRpcMock(...args)
@@ -77,6 +87,7 @@ describe('openOrchestrationWorker reopen checkout mismatch fallback (#88729)', (
   beforeEach(() => {
     callRuntimeRpcMock.mockReset()
     focusTerminalMock.mockReset()
+    vi.mocked(toast.error).mockReset()
     seedOriginalWorktree()
   })
 
@@ -108,7 +119,7 @@ describe('openOrchestrationWorker reopen checkout mismatch fallback (#88729)', (
     ])
   })
 
-  it('does not open archive preview on uncertain checkout_identity_changed (missing effectsApplied=false)', async () => {
+  it('does not open archive preview on uncertain checkout_identity_changed (missing or true effectsApplied)', async () => {
     const previews: BotWorkerArchiveModalRequest[] = []
     callRuntimeRpcMock
       .mockResolvedValueOnce({
@@ -121,6 +132,25 @@ describe('openOrchestrationWorker reopen checkout mismatch fallback (#88729)', (
 
     await clickWorker(previews)
 
+    expect(callRuntimeRpcMock).toHaveBeenCalledTimes(2)
+    expect(focusTerminalMock).not.toHaveBeenCalled()
+    expect(previews).toHaveLength(0)
+
+    callRuntimeRpcMock.mockReset()
+    callRuntimeRpcMock
+      .mockResolvedValueOnce({
+        location: null,
+        lost: 'terminal',
+        checkoutIdentity: 'exact',
+        worktreeInstanceId: 'inst-orig'
+      })
+      .mockRejectedValueOnce(
+        rpcFailure('checkout_identity_changed', 'Checkout changed', { effectsApplied: true })
+      )
+
+    await clickWorker(previews)
+
+    expect(callRuntimeRpcMock).toHaveBeenCalledTimes(2)
     expect(focusTerminalMock).not.toHaveBeenCalled()
     expect(previews).toHaveLength(0)
   })
@@ -144,7 +174,7 @@ describe('openOrchestrationWorker reopen checkout mismatch fallback (#88729)', (
     expect(previews).toHaveLength(0)
   })
 
-  it('does not open archive preview on forbidden permission refusal', async () => {
+  it('stops immediately on forbidden without relocating, reading transcript, or opening archive while showing permission toast', async () => {
     const previews: BotWorkerArchiveModalRequest[] = []
     callRuntimeRpcMock
       .mockResolvedValueOnce({
@@ -156,11 +186,48 @@ describe('openOrchestrationWorker reopen checkout mismatch fallback (#88729)', (
       .mockRejectedValueOnce(
         rpcFailure('forbidden', 'Permission denied', { effectsApplied: false })
       )
+      .mockResolvedValueOnce({
+        location: null,
+        lost: 'terminal',
+        checkoutIdentity: 'exact',
+        worktreeInstanceId: 'inst-orig'
+      })
 
-    await clickWorker(previews)
+    const opened = await clickWorker(previews)
 
+    expect(opened).toBe(false)
+    expect(callRuntimeRpcMock).toHaveBeenCalledTimes(2)
+    expect(callRuntimeRpcMock.mock.calls.map((call) => call[1])).toEqual([
+      'orchestration.partyLocation',
+      'orchestration.partyOpen'
+    ])
     expect(focusTerminalMock).not.toHaveBeenCalled()
     expect(previews).toHaveLength(0)
+    expect(toast.error).toHaveBeenCalledWith('Permission denied.')
+  })
+
+  it('preserves forbidden locate fallback for unrelated non-worker callers', async () => {
+    const locate = vi.fn().mockResolvedValue({ location: { kind: 'terminal', handle: 'term-1' } })
+    const open = vi.fn().mockRejectedValue({ code: 'forbidden' })
+    const result = await openStructuredAgentSession(
+      {
+        kind: 'sender',
+        party: { address: 'dispatch:disp-other', terminalHandle: null, orcaSessionId: null },
+        messageIds: []
+      },
+      {
+        locate,
+        open,
+        tabs: () => [],
+        refresh: async () => {},
+        activate: () => false,
+        reveal: async () => ({ reason: 'unknown', beforeEffects: true })
+      }
+    )
+
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(locate).toHaveBeenCalledTimes(1)
+    expect(result).toEqual({ kind: 'terminal', handle: 'term-1' })
   })
 
   it('focuses the reopened terminal normally when partyOpen succeeds on the original checkout', async () => {
