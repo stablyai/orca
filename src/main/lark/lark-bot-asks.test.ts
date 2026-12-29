@@ -162,20 +162,25 @@ describe('another bot asking on Feishu/Lark', () => {
     await vi.waitFor(() => expect(lines()).toHaveLength(1))
     expect(JSON.stringify(lines())).toContain('Another bot has asked me 6 times in a row')
     expect(JSON.stringify(lines())).not.toContain('<at')
-    // The bot that stopped hears a person who tags only the other one, and says so once more later.
-    await h.push(APP_SCOUT, {
-      id: 'om_to_pip',
-      threadId: 'omt_om_kickoff',
-      rootId: 'om_kickoff',
-      text: '@_user_1 carry on',
-      botOpenId: PIP.seenByOther,
-      botName: 'Pip'
-    })
+    // Scout hears a person who tags only Pip.
+    const toPip = (id: string, text: string) =>
+      h.push(APP_SCOUT, {
+        id,
+        threadId: 'omt_om_kickoff',
+        rootId: 'om_kickoff',
+        text,
+        botOpenId: PIP.seenByOther,
+        botName: 'Pip'
+      })
     const inThread = { threadId: 'omt_om_kickoff', rootId: 'om_kickoff' }
+    // A tag alone says nothing, so the next request is Scout's own stop after Pip's.
+    await toPip('om_tag', '@_user_1')
+    await ask(h, { id: 'om_after_tag', ...inThread })
+    await toPip('om_to_pip', '@_user_1 carry on')
     for (let i = 0; i < 9; i += 1) {
       await ask(h, { id: `om_more_${i}`, ...inThread })
     }
-    await vi.waitFor(() => expect(lines()).toHaveLength(2))
+    await vi.waitFor(() => expect(lines()).toHaveLength(3))
     await personAsks(h, last + 1 + MAX_BOT_ASKS_IN_A_ROW + 1)
   })
 

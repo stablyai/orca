@@ -270,6 +270,16 @@ export function stripMention(
   return (out + text.slice(from)).trim()
 }
 
+/** Whether a message's text says anything but whom it is for. */
+export const hasWordsBesideTags = (msg: TelegramMessage): boolean =>
+  (msg.entities ?? msg.caption_entities ?? [])
+    .filter(({ type }) => type === 'mention' || type === 'text_mention')
+    .reduceRight(
+      (text, { offset, length }) => text.slice(0, offset) + text.slice(offset + length),
+      msg.text ?? msg.caption ?? ''
+    )
+    .trim() !== ''
+
 /** Whether a message's text says anything but the assistant's own name. */
 export function hasWordsOfItsOwn(
   msg: TelegramMessage,
