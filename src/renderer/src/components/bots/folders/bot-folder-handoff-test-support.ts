@@ -11,6 +11,7 @@ import {
 import { workspaceIdentityOf, type WindowFolds } from '#shared/window-ownership/window-claims'
 import type { FolderLayout } from './bot-sidebar-folders'
 import {
+  installBotFolderMirror,
   readBotFolderEntryFolded,
   readBotFolders,
   toggleBotFolder,
@@ -191,6 +192,35 @@ export function mainWindow(folded: boolean, mirror: 'current' | 'delayed' | 'fai
     }
   }
   return { folder, handoff, api: window.api }
+}
+
+export async function delayedMoveAfterMirrorFailure(laterToggles: number): Promise<WindowFolds> {
+  const { api } = mainWindow(true)
+  const finish = deferSaves()
+  const stop = installBotFolderMirror()
+  try {
+    await setImmediate()
+    vi.stubGlobal('api', {
+      ...api,
+      ui: {
+        set: async () => {
+          throw new Error('mirror unavailable')
+        }
+      }
+    })
+    unfoldBotFolder('runtime:other/reviewer', () => true)
+    await finish()
+    expect(readBotFolders()[0]?.folded).toBe(false)
+    const moving = captureMove(true)
+    vi.stubGlobal('api', api)
+    for (let i = 0; i < laterToggles; i++) {
+      toggleBotFolder(readBotFolders()[0]!)
+      await finish()
+    }
+    return moving
+  } finally {
+    stop()
+  }
 }
 
 export function seedFoldedSiblings(count: number): void {

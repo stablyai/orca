@@ -325,14 +325,23 @@ function validInterval(item: unknown): item is FoldInterval {
   )
 }
 
-function intervals(layout: StoredHistory, waits?: Map<string, number[]>) {
+type FoldDelays = { delayedFolds?: number[]; failedMirrorAt?: number }
+
+function intervals(layout: StoredHistory, waits?: Map<string, FoldDelays>) {
   const result = new Map<string, FoldInterval[]>()
   if (!Array.isArray(layout.folders)) {
     return result
   }
   for (const folder of layout.folders) {
-    if (waits && typeof folder?.id === 'string' && Array.isArray(folder.delayedFolds)) {
-      waits.set(folder.id, folder.delayedFolds.slice(-recentCompletions).filter(Number.isFinite))
+    if (waits && typeof folder?.id === 'string') {
+      if (Array.isArray(folder.delayedFolds)) {
+        waits.set(folder.id, {
+          delayedFolds: folder.delayedFolds.slice(-recentCompletions).filter(Number.isFinite)
+        })
+      }
+      if (Number.isFinite(folder.failedMirrorAt)) {
+        waits.set(folder.id, { ...waits.get(folder.id), failedMirrorAt: folder.failedMirrorAt })
+      }
     }
     const prior: unknown = folder?.priorFold
     if (
@@ -389,15 +398,16 @@ export function savedClicks(raw: string | null, onGap?: HistoryGap): SavedClick[
   return raw?.includes('"recentFolds"') ? restoredChanges(JSON.parse(raw), onGap) : []
 }
 
-function compact(history: FoldInterval[], delayed?: readonly number[]) {
+function compact(history: FoldInterval[], delays?: FoldDelays) {
   if (history.length > recentCompletions) {
     // A move can sample a stale mirror or a provisional value while the lock is queued.
-    const pinned = new Set(delayed)
+    const pinned = new Set(delays?.delayedFolds)
     const middle = history.slice(1, -1)
-    const reserved = middle.filter(([from]) => pinned.has(from)).slice(2 - recentCompletions)
-    const free = recentCompletions - 2 - reserved.length
-    const others = free ? middle.filter(([from]) => !pinned.has(from)).slice(-free) : []
-    const kept = new Set([...reserved, ...others])
+    const priority = ([from]: FoldInterval) =>
+      from === delays?.failedMirrorAt ? 2 : Number(pinned.has(from))
+    const kept = new Set(
+      middle.toSorted((a, b) => priority(a) - priority(b)).slice(2 - recentCompletions)
+    )
     history = [history[0]!, ...middle.filter((entry) => kept.has(entry)), history.at(-1)!]
   }
   const [from, until, before] = history.at(-1)!
@@ -411,7 +421,7 @@ function storeChanges(
   next: FolderLayout,
   changes: SavedClick[],
   displaced: Map<string, FoldInterval[]>,
-  waits: Map<string, number[]>
+  waits: Map<string, FoldDelays>
 ) {
   for (const [id, at, before] of changes.slice(0, -recentCompletions)) {
     const history = displaced.get(id) ?? []
@@ -420,11 +430,11 @@ function storeChanges(
   }
   const folders = next.folders.map((folder) => {
     const entries = displaced.get(folder.id)
-    const delayedFolds = waits.get(folder.id)
-    if (!entries && !delayedFolds) {
+    const delays = waits.get(folder.id)
+    if (!entries && !delays) {
       return folder
     }
-    return { ...folder, ...(entries && compact(entries, delayedFolds)), delayedFolds }
+    return { ...folder, ...(entries && compact(entries, delays)), ...delays }
   })
   return { ...next, folders, recentFolds: changes.slice(-recentCompletions) }
 }
@@ -436,13 +446,21 @@ export function withFoldHistory(
   next: FolderLayout,
   foldedAt?: number,
   committedAt = performance.timeOrigin + performance.now(),
-  delayed = false
+  delayed = false,
+  failedMirrorAt?: number
 ): FolderLayout & { recentFolds?: SavedClick[] } {
   const stored: StoredHistory =
     before.folders.length && raw?.includes('"recentFolds"') ? JSON.parse(raw) : {}
   let recentFolds = recentChanges(stored)
-  const waits = new Map<string, number[]>()
+  const waits = new Map<string, FoldDelays>()
   const displaced = intervals(stored, waits)
+  if (failedMirrorAt !== undefined) {
+    for (const [id, at] of recentFolds) {
+      if (at === failedMirrorAt) {
+        waits.set(id, { ...waits.get(id), failedMirrorAt })
+      }
+    }
+  }
   const previous = new Map(before.folders.map(({ id, folded }) => [id, folded]))
   const changedAt = foldedAt ?? committedAt
   for (const { id, folded } of next.folders) {
@@ -450,7 +468,11 @@ export function withFoldHistory(
     if (prior !== undefined && prior !== folded) {
       recentFolds.push([id, changedAt, prior])
       if (delayed) {
-        waits.set(id, [...(waits.get(id) ?? []), changedAt].slice(-recentCompletions))
+        const delays = waits.get(id)
+        waits.set(id, {
+          ...delays,
+          delayedFolds: [...(delays?.delayedFolds ?? []), changedAt].slice(-recentCompletions)
+        })
       }
     }
   }

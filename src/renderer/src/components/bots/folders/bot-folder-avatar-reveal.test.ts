@@ -35,6 +35,7 @@ import {
   saveUnrelatedFolds,
   workspaces,
   deferSaves,
+  delayedMoveAfterMirrorFailure,
   notifyHandoff,
   rejectWrites,
   waitForDeparture
@@ -413,6 +414,11 @@ it.each([
     expect(receivingBotFolderOrigins()).toEqual([])
   }
 )
+
+it('keeps a saved reveal when the move sampled a failed mirror before later toggles', async () => {
+  const moving = await delayedMoveAfterMirrorFailure(64)
+  expect(arrive(moving, 'empty')).toBe(false)
+})
 
 it('settles a delayed move using the reveal before a returning member closes the folder', async () => {
   const { folder } = mainWindow(false)
