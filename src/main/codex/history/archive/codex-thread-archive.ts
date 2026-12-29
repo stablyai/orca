@@ -5,6 +5,7 @@ import { readOwnedHostCodexManagedHome } from '../../../codex-accounts/managed-h
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { listHostCodexRolloutHomeSources } from '../cleanup/codex-host-rollout-homes'
 import { findCodexArchivedRollout } from '../rollouts/codex-store-rollout'
+import { recordArchivedWorkerThread } from './codex-archived-worker-threads'
 import { runCodexThreadCommand } from './codex-thread-command'
 
 const THREAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -42,7 +43,7 @@ async function archiveWithRetries(threadId: string, job: ArchiveJob): Promise<vo
       if (job.cancelled) {
         return true
       }
-      job.running = runCodexThreadCommand('archive', threadId, getSystemCodexHomePath())
+      job.running = archiveRecordedThread(threadId)
       return job.running
     })
     queue = turn.then(() => undefined)
@@ -52,12 +53,28 @@ async function archiveWithRetries(threadId: string, job: ArchiveJob): Promise<vo
   }
 }
 
+async function archiveRecordedThread(threadId: string): Promise<boolean> {
+  try {
+    await recordArchivedWorkerThread(threadId)
+  } catch (error) {
+    // Unrecorded, the archive would drop the conversation from Session History.
+    console.warn('[codex] could not record a worker thread to archive', threadId, error)
+    return false
+  }
+  return runCodexThreadCommand('archive', threadId, getSystemCodexHomePath())
+}
+
 /** Call before resuming a thread: drops its pending archive and waits out one already running. */
 export async function cancelCodexThreadArchive(threadId: string): Promise<void> {
-  const job = jobs.get(threadId.toLowerCase())
+  const id = threadId.toLowerCase()
+  const job = jobs.get(id)
   if (job) {
     job.cancelled = true
     await job.running
+    // Its retry wait may outlast the follow-up, whose own release must be able to archive again.
+    if (jobs.get(id) === job) {
+      jobs.delete(id)
+    }
   }
 }
 

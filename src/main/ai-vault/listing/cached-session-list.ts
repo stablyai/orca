@@ -22,6 +22,7 @@ import {
   resetAiVaultSessionSourcesForTests,
   resolveLocalAiVaultScanRoots
 } from '../discovery/ai-vault-scan-roots'
+import { readArchivedWorkerThreadIds } from '../../codex/history/archive/codex-archived-worker-threads'
 import { cursorChatAcpSessions } from '../structured-sessions/cursor-chat-acp-sessions'
 import {
   attachAiVaultScopeCwdAliases,
@@ -114,6 +115,13 @@ export async function listAiVaultSessions(
         includeAntigravitySummaryReaders: true,
         includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true
       })
+      const archivedCodexThreadIds = await readArchivedWorkerThreadIds().then(
+        (ids) => [...ids],
+        (error: unknown) => {
+          console.warn('[ai-vault] could not read the Codex workers Orca archived', error)
+          return []
+        }
+      )
       const scanProgressWithAliases: LocalAiVaultScanProgressHandle = {
         ...scanProgress,
         partialSessions: (sessions) => {
@@ -134,7 +142,8 @@ export async function listAiVaultSessions(
           scopeOnly: args?.scopeOnly,
           ...roots,
           // Listing only: search has no conversation to index in these sessions.
-          cursorAcpSessions: cursorChatAcpSessions()
+          cursorAcpSessions: cursorChatAcpSessions(),
+          archivedCodexThreadIds
         },
         scanSignal,
         scanProgressWithAliases

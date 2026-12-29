@@ -4,7 +4,12 @@ import { withoutRecordedCodexScripts } from '#shared/native-chat/tools/native-ch
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { resolveNativeChatTranscriptAgent } from '../../../../../shared/native-chat/native-chat-agent-support'
 import type { OrchestrationWorkerReadFallbackReason } from '../../../../../shared/orchestration/workers/orchestration-worker-output'
-import { resolveSessionFilePath } from '../../../../native-chat/session-file-resolver'
+import { findCodexArchivedRollout } from '../../../../codex/history/rollouts/codex-store-rollout'
+import {
+  hostCodexSessionsDirs,
+  resolveSessionFilePath
+} from '../../../../native-chat/session-file-resolver'
+import { needsWslHostResolution } from '../../../../native-chat/transcript-discovery/host-readable-transcript-path'
 import {
   nativeChatLineDecoderForAgent,
   type NativeChatLineDecoder
@@ -90,6 +95,9 @@ export async function readWorkerTranscript(args: {
       wslDistro: args.wslDistro,
       includeCompressedCodex: true
     })
+    if (!filePath && transcriptAgent === 'codex' && !readsWslTranscript(args)) {
+      filePath = await findArchivedCodexTranscript(args.sessionId)
+    }
   } catch {
     return { ok: false, reason: 'transcript_unreadable', warnings: [] }
   }
@@ -103,6 +111,23 @@ export async function readWorkerTranscript(args: {
   return args.offset === undefined && args.expectedSourceFingerprint === undefined
     ? readInitialWorkerTranscriptReusing(resolvedPath, [limit, decode], read)
     : read()
+}
+
+function readsWslTranscript(args: { transcriptPath?: string; wslDistro?: string }): boolean {
+  return Boolean(
+    args.wslDistro?.trim() || (args.transcriptPath && needsWslHostResolution(args.transcriptPath))
+  )
+}
+
+/** Orca archives a finished worker's thread, and a reference may hold only the thread's id. */
+async function findArchivedCodexTranscript(threadId: string): Promise<string | null> {
+  for (const sessionsDir of hostCodexSessionsDirs()) {
+    const archived = await findCodexArchivedRollout(sessionsDir, threadId)
+    if (archived) {
+      return archived
+    }
+  }
+  return null
 }
 
 function serializedTranscriptBytes(messages: readonly NativeChatMessage[]): number {

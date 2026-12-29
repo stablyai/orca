@@ -49,7 +49,8 @@ export async function nameCodexThread(threadId: string, name: string): Promise<v
   }
 }
 
-/** Codex's terminal names a thread after its clipped first prompt; any other name is someone's choice. */
+/** Codex's terminal names a thread after its first prompt, ending a clipped one with an ellipsis; any
+ *  other name is someone's choice. */
 function hasChosenName(result: unknown): boolean {
   const thread = field(result, 'thread')
   const name = field(thread, 'name')
@@ -57,10 +58,15 @@ function hasChosenName(result: unknown): boolean {
   if (typeof name !== 'string' || !name.trim()) {
     return false
   }
-  const clipped = singleLine(name)
-    .replace(/(?:…|\.\.\.)$/, '')
-    .trimEnd()
-  return typeof preview !== 'string' || !singleLine(preview).startsWith(clipped)
+  if (typeof preview !== 'string') {
+    return true
+  }
+  const title = singleLine(name)
+  const prompt = singleLine(preview)
+  const automatic = title.endsWith('\u2026')
+    ? prompt.startsWith(title.slice(0, -1).trimEnd())
+    : title === prompt
+  return !automatic
 }
 
 function field(value: unknown, key: string): unknown {
