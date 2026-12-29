@@ -36658,7 +36658,6 @@
     "archiveDeleteNo": "Cancel",
     "archiveDeleteBySource": "Delete by source",
     "archiveDeleteExplained": "Deletes archived messages only. Agent chats are not affected.",
-    "retry": "Try again",
     "today": "Today",
     "yesterday": "Yesterday",
     "archiveDeleteFailed": "Could not delete from the archive.",
