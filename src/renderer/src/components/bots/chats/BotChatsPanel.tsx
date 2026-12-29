@@ -33,7 +33,11 @@ import {
 } from '../core/use-bot-usage-limit-stops'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { BotChatTreeWorkerRow } from '../chat-tree/BotChatTreeWorkerRow'
-import { BotChatPaging, CHAT_NOTE as NOTE, ChatsReadNote } from '../chat-tree/BotChatRowControls'
+import {
+  BotChatPaging,
+  CHAT_NOTE as NOTE,
+  ChatsReadNote
+} from '@/components/bots/chat-tree/BotChatRowControls'
 import { useBotOwnChatTree } from '../chat-tree/use-bot-chat-tree'
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { BotPanelHeader } from '../panel/BotPanelHeader'
