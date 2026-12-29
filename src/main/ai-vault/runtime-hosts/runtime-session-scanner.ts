@@ -28,6 +28,7 @@ import type {
   AiVaultSessionTitlesResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { parseAiVaultListResult } from '../listing/session-list-result-validation'
+import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { parseAiVaultSessionTitlesResult } from '../session-titles/session-title-result-validation'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import type {
@@ -110,7 +111,7 @@ export async function scanRuntimeAiVaultSessions(
   )
   if (response.ok === true) {
     try {
-      const parsed = parseAiVaultListResult(response.result)
+      const parsed = await parseAiVaultListResult(response.result, options.signal)
       if (parsed.unchanged) {
         if (parsed.fingerprint !== args.afterFingerprint) {
           throw new Error('Unchanged response did not match the requested fingerprint')
@@ -137,6 +138,7 @@ export async function scanRuntimeAiVaultSessions(
         ]
       }
     } catch (error) {
+      throwIfAiVaultScanCancelled(options.signal)
       return runtimeScanIssueResult({
         executionHostId,
         environmentId,
