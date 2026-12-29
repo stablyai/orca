@@ -18,8 +18,10 @@ import type {
   WorkspaceCardFacts,
   WorkspaceCardStyle
 } from '../../../../../../shared/workspace-cards/workspace-card-facts'
+import { DEFAULT_WORKSPACE_STATUS_ID } from '#shared/workspace/status/workspace-statuses'
 import { AgentMarkIcon } from '../activity/AgentMarkIcon'
 import { WorktreeCardSlot } from '../slots/WorktreeCardSlot'
+import { WorkspaceStatusLabel } from '../../workspace-status/presentation/WorkspaceStatusLabel'
 import StatusIndicator from '../surface/StatusIndicator'
 import {
   getWorktreeCardFrameGeometry,
@@ -42,6 +44,8 @@ const REVIEW = { provider: 'github', state: 'open', status: 'success' } as const
 const PROJECT = 'storefront'
 const BRANCH = 'fix-checkout-total'
 const AGENT = 'claude'
+// A blank label shows the shipped, translated name.
+const STATUS = { id: DEFAULT_WORKSPACE_STATUS_ID, label: '' }
 
 type SampleCard = {
   newStyle: boolean
@@ -79,6 +83,7 @@ const SAMPLE_PARTS: Readonly<Record<string, CardInlineElement<SampleCard>['rende
     />
   ),
   ProjectNameBadge: () => <Badge variant="projectName">{PROJECT}</Badge>,
+  WorkspaceStatus: () => <WorkspaceStatusLabel status={STATUS} />,
   Branch: () => branch,
   IdentityLabel: () => branch,
   Indicators: () => <ReviewIcon review={REVIEW} className="size-3.5" />,
@@ -147,6 +152,7 @@ function sampleFacts(
       path: '',
       branch: BRANCH,
       identity: BRANCH,
+      workspaceStatus: STATUS.id,
       isMain: false,
       isSparse: false,
       detachedHead: false,

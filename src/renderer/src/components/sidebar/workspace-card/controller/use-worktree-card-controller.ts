@@ -21,7 +21,13 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   const isWindowMarker = Boolean(props.windowMarkerOwnerKey || props.windowMarkerLabel)
   const effectiveIsActive = isWindowMarker ? false : props.isActive
   const effectiveIsActiveSurface = isWindowMarker ? false : props.isActiveSurface
-  const foundation = useWorktreeCardFoundation({ worktree, repo, compactLine, renameRowKey })
+  const foundation = useWorktreeCardFoundation({
+    worktree,
+    repo,
+    compactLine,
+    hideWorkspaceStatus: props.hideWorkspaceStatus,
+    renameRowKey
+  })
   const review = useWorktreeCardReviewDetails({
     worktree,
     repo,

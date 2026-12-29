@@ -9,6 +9,7 @@ export type WorkspaceCardShowOptions = {
   unread: boolean
   ci: boolean
   branch: boolean
+  workspaceStatus: boolean
   issue: boolean
   linearIssue: boolean
   jiraIssue: boolean
@@ -36,6 +37,8 @@ export type WorkspaceCardFacts = {
     branch: string
     /** Branch, or the folder path where project groups show it; null when neither applies. */
     identity: string | null
+    /** Board status id; null while the card doesn't show it. */
+    workspaceStatus: string | null
     isMain: boolean
     isSparse: boolean
     detachedHead: boolean

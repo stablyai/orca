@@ -70,6 +70,7 @@ function WorkspaceKanbanCard({
         worktree={worktree}
         repo={repo}
         showProjectNameBadge={showProjectNameBadge}
+        hideWorkspaceStatus
         isActive={isActive}
         isMultiSelected={isSelected}
         selectedWorktrees={contextWorktrees}

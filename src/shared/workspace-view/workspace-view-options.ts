@@ -80,7 +80,8 @@ export const WORKSPACE_CARD_DISPLAY_CHOICES = [
   { id: 'ports', label: 'Ports' },
   { id: 'inline-agents', label: 'Agent statuses' },
   { id: 'host', label: 'Host' },
-  { id: 'branch', label: 'Branch name' }
+  { id: 'branch', label: 'Branch name' },
+  { id: 'workspace-status', label: 'Workspace status' }
 ] as const satisfies readonly WorkspaceViewChoice<WorktreeCardProperty>[]
 
 /** Return "hover" for compact properties, otherwise the shown count or null for none. */

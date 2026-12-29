@@ -107,7 +107,8 @@ export function cardDisplayChoices(
       host: t('hostScreen.workspaceOptionControls.host', 'Host'),
       branch: hasProjectGroups
         ? t('hostScreen.workspaceOptionControls.branchFolderPath', 'Branch / folder path')
-        : t('hostScreen.workspaceOptionControls.branchName', 'Branch name')
+        : t('hostScreen.workspaceOptionControls.branchName', 'Branch name'),
+      'workspace-status': t('hostScreen.workspaceOptionControls.status', 'Status')
     })
   )
 }

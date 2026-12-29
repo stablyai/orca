@@ -190,6 +190,7 @@ export function renderFolderWorkspaceOption(args: {
           onImmediateActivate={activationDisabled ? undefined : ctx.onImmediateActivate}
           activationRowKey={rowKey}
           renameRowKey={rowKey}
+          hideWorkspaceStatus={!pinned && ctx.groupBy === 'workspace-status'}
           inPinnedSection={pinned}
           pinnedFolderGroupName={pinned ? row.projectGroup.name : undefined}
           activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(row) : 'primary'}

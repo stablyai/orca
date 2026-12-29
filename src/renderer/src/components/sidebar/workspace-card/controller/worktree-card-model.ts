@@ -38,6 +38,8 @@ export type WorktreeCardProps = {
   showProjectName?: boolean
   /** List-level flag: ungrouped list with 2+ projects shows the project name badge on line 2. */
   showProjectNameBadge?: boolean
+  /** The list already groups by board status, so the card leaves its own out. */
+  hideWorkspaceStatus?: boolean
   /** One Compact line whatever the card setting, the project as muted text at its end. */
   compactLine?: boolean
   /** A line under a bot: the bot's computer. A line on another paired server names that server. */
