@@ -294,7 +294,8 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
       false
     ],
     ['garbage in the log', Buffer.alloc(64, 7), false],
-    ['garbage in the log and the app dying before the first save', Buffer.alloc(64, 7), true]
+    ['garbage in the log and the app dying before the first save', Buffer.alloc(64, 7), true],
+    ['the app dying before the first save', Buffer.alloc(0), true]
   ])('keeps every readable old row over two restarts after %s', async (_, tail, appDies) => {
     const { restart, crashApp, print, printAndSleep, historyPath } = restartableHost()
     const pane = { sessionId: 'pane', cols: 80, rows: 24 }
@@ -311,7 +312,8 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     const unsaved = Array.from({ length: appDies ? 1500 : 0 }, (_row, i) => `NEW-${i}-`)
     print(unsaved.map((row) => `${row}\r\n`).join(''))
     if (appDies) {
-      await crashApp().spawn(pane)
+      // Attach-only reads no files first; the damaged case needs that read.
+      await crashApp().spawn({ ...pane, attachOnly: tail.length === 0 })
     }
     print('LATE-OUTPUT\r\n')
     // No snapshot first: reading one would itself save.
@@ -319,7 +321,7 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
 
     const third = await restart()
     const restored = (await third.spawn(pane)).coldRestore?.scrollback ?? ''
-    expect(restored).toMatch(/ROW-0-[^]*ROW-2999-[^]*FIRST-OUTPUT[^]*SECOND-OUTPUT[^]*LATE-OUTPUT/)
+    expect(restored).toMatch(/ROW-0-[^]*ROW-2999-[^]*FIRST-OUTPUT\r\nSECOND-OUTPUT[^]*LATE-OUTPUT/)
     // Each once and in order: the daemon alone keeps only about 1,000 rows.
     expect(restored.match(/NEW-\d+-/g) ?? []).toEqual(unsaved)
     expect(restored.match(/ROW-\d+-/g)).toHaveLength(3000)
