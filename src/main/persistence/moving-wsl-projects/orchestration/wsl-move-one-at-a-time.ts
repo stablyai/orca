@@ -16,6 +16,8 @@ export class WslMoveOneAtATime {
 
   /** Resolves on this distro's turn; false when it gave the turn up. */
   take(key: string): Promise<boolean> {
+    // Held from the step's start when the user's ask lapsed during it: never wait for itself.
+    this.release(key)
     if (this.running.size === 0) {
       this.takeAtOnce(key)
       return Promise.resolve(true)

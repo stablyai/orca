@@ -342,7 +342,8 @@ export class WslMoveOrchestrator {
 
   private step(key: string, wake: WslMoveOrchestratorWake): Promise<void> {
     const { distro, trigger, newHost } = wake
-    if (trigger === 'user') {
+    // Also a wake that resumes the move they asked for.
+    if (trigger === 'user' || this.recordFor(key, distro).userAsked) {
       this.turns.takeAtOnce(key)
     }
     // A step that waited for the user to step away checks again on its own timer (see away.ts).

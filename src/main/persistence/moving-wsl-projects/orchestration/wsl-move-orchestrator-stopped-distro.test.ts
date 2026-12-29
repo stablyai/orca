@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { WSL_MOVE_TURN_LIMIT_MS } from './wsl-move-one-at-a-time'
-import { fakePorts, moved, stateOf } from './wsl-move-orchestrator.test-support'
+import { WSL_MOVE_USER_ASK_LAPSE_MS } from './wsl-move-orchestrator-retake'
+import { blocker, fakePorts, moved, ready, stateOf } from './wsl-move-orchestrator.test-support'
 import { stage2Harness, type Stage2Harness } from './wsl-move-orchestrator-stage2.test-support'
 
 const FIVE_MINUTES = 5 * 60_000
@@ -178,5 +179,36 @@ describe('the check of every distro', () => {
     finishUbuntu()
     await checked
     expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ kind: 'done' })
+  })
+
+  it('waits for a move the user asked for that resumes by itself', async () => {
+    vi.mocked(ports.preview).mockResolvedValueOnce(ready('Debian', [blocker]))
+    await orchestrator.userAction('Debian', 'retry')
+    await orchestrator.whenIdle()
+    expect(stateOf(orchestrator, 'Debian')).toMatchObject({ kind: 'deferred' })
+
+    let finishDebian = (): void => {}
+    vi.mocked(ports.start).mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (finishDebian = resolve))
+      return moved
+    })
+    void orchestrator.trigger('Debian', 'connect')
+    await ports.advance(0)
+    expect(started()).toEqual(['Debian'])
+    const checked = orchestrator.trigger('Ubuntu', 'launch-check')
+    await ports.advance(0)
+    expect(started()).toEqual(['Debian'])
+    finishDebian()
+    await checked
+    expect(started()).toEqual(['Debian', 'Ubuntu'])
+  })
+
+  it('never waits for itself when what the user asked for lapsed', async () => {
+    ports.isHostReady = () => true
+    vi.mocked(ports.preview).mockResolvedValueOnce(ready('Debian', [blocker]))
+    await orchestrator.userAction('Debian', 'retry')
+    await orchestrator.whenIdle()
+    await ports.advance(WSL_MOVE_USER_ASK_LAPSE_MS)
+    expect(started()).toEqual(['Debian'])
   })
 })

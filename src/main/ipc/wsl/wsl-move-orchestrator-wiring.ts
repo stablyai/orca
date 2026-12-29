@@ -23,7 +23,10 @@ import {
   readUnsettledWslMove,
   settleWslMoveOnly
 } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-settle'
-import { wslMoveDistroMappedDrivesLastKnown } from './wsl-move-mapped-drive-ports'
+import {
+  wslMoveDistroKnownMappedDrives,
+  wslMoveDistroMappedDrivesLastKnown
+} from './wsl-move-mapped-drive-ports'
 import { mayHaveLocalWslMoveWork } from './wsl-move-local-work'
 import { onNextWslMappedDriveAnswer } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { WslMoveOrchestrator } from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
@@ -118,10 +121,8 @@ function createOrchestrator(
       await isDistroInUse(store, userDataPath, distro, () =>
         wslMoveDistroMappedDrivesLastKnown(store, distro, check)
       ),
-    hasUnmovedProject: (distro) => {
-      const drives = wslMoveDistroMappedDrivesLastKnown(store, distro)
-      return hasUnmovedWslProject(store, distro, drives === 'unverifiable' ? [] : drives)
-    },
+    hasUnmovedProject: (distro) =>
+      hasUnmovedWslProject(store, distro, wslMoveDistroKnownMappedDrives(store, distro).mapped),
     mayHaveWork: async (distro) => {
       const mayHaveWork = await mayHaveLocalWslMoveWork(store, userDataPath, distro)
       if (!mayHaveWork) {
