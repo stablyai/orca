@@ -37313,6 +37313,8 @@
     "noMatchesHelp": "請嘗試減少關鍵字，或貼上連結。",
     "showClosedIssues": "顯示已關閉的議題",
     "showClosedPullRequests": "顯示已合併與已關閉",
-    "noTypedSources": "尚無議題或 PR"
+    "noTypedSources": "尚無議題或 PR",
+    "alwaysStartNew": "一律從新工作區開始？",
+    "alwaysStartLast": "一律從上次的工作區開始？"
   }
 }

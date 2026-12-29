@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
 import type { NewWorkspaceComposerCardProps } from '../new-workspace/composer/new-workspace-composer-card-props'
 import { CONTACTS, REPO, SHOT } from './start-page-fixture-data'
@@ -79,6 +80,22 @@ export const lastWorkspaceOpen = defineFixture({
     </div>
   ),
   interact: () => openWhere()
+})
+export const asksDefaultPlace = defineFixture({
+  ...FRAME,
+  store: {
+    ...FRAME.store,
+    settings: { ...getDefaultSettings(''), experimentalUnifiedSidebar: true }
+  },
+  render: () => (
+    <div className="min-h-[460px]">
+      <StartPage />
+    </div>
+  ),
+  interact: () =>
+    openWhere(() =>
+      document.querySelector<HTMLElement>('[cmdk-item][data-value="last-workspace"]')?.click()
+    )
 })
 export const manyWorkspacesOpen = defineFixture({
   ...FRAME,

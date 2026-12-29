@@ -393,6 +393,7 @@ export function useStartPage(args: StartPageArgs) {
                   // A project group or a disposable machine has only a new one to offer.
                   value={placement.offered ? placement.workspace : null}
                   workspaces={placement.offered ? placement.workspaces : NO_WORKSPACES}
+                  readLastUsed={placement.readLastUsed}
                   isGit={cardProps.selectedRepoIsGit}
                   projectGroup={!!projectGroupId}
                   onChange={(workspace) => {
