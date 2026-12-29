@@ -250,6 +250,8 @@ describe.each(['tr-TR', 'en-US'])('bot names on a %s system', (systemLocale) => 
 it('keeps a picked reply on Alice when the draft quotes another recipient', () => {
   for (const text of [
     "Rewrite '@everyone please review' for me",
+    'Reformule « @everyone merci de vérifier »',
+    'Übersetze „@everyone bitte prüfen“',
     '请翻译「@Bob 看一下」',
     '引用『@everyone 明天开会』',
     '帮我润色‘@Bob 先别提交’',
