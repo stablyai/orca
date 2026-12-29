@@ -15,8 +15,7 @@ import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/w
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import {
   getSharedWorkspaceStatus,
-  isContextWorktreeDeletable,
-  shouldRemoveProjectFromContextMenu
+  isContextWorktreeDeletable
 } from './worktree-context-menu-policy'
 import {
   type OpenedWorktreeDeleteTarget,
@@ -179,7 +178,6 @@ export function useWorktreeContextMenuModel({
       }),
     [activeContextWorktrees, repoMap]
   )
-  const removesProject = shouldRemoveProjectFromContextMenu(repo, worktree)
   const { sleepLabel, deleteLabel } = getWorktreeContextMenuBatchLabels(
     {
       isMultiContext,
@@ -379,7 +377,6 @@ export function useWorktreeContextMenuModel({
     parentPickerOpen,
     projectGroups,
     ptyIdsByTabId,
-    removesProject,
     repo,
     scopeRef,
     setContextWorktrees,

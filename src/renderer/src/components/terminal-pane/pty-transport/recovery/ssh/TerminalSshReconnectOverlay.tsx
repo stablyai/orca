@@ -7,7 +7,8 @@ import { SshHostNodeMirrorAction } from '@/components/ssh-host-recovery/SshHostN
 import { SshHostMoveAnywayButton } from '@/components/ssh-host-recovery/SshHostMoveAnywayAction'
 import { OpenPlainSshTerminalButton } from '@/components/plain-ssh-terminal/OpenPlainSshTerminalButton'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+import { getSelectedWorktreeFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import type { SshConnectionStatus } from '../../../../../../../shared/remote-runtime/ssh/ssh-types'
 import {
   toRuntimeExecutionHostId,
@@ -36,7 +37,6 @@ type TerminalSshReconnectOverlayProps = {
   status: SshConnectionStatus
   // Keep failure detail beneath the action sentence because it can carry the terminal’s only host-key remedy.
   error?: string | null
-  // Removed targets cannot reconnect; offer workspace removal instead.
   targetRemoved?: boolean
   worktreeId?: string
   // Route server-owned targets and failed-connect resync through that environment’s RPC/state bucket.
@@ -84,6 +84,25 @@ function messageForStatus(
   }
 }
 
+function messageForRemovedHost(primary: boolean | undefined, t: Translate): string {
+  if (primary === undefined) {
+    return t(
+      'auto.components.terminal.pane.TerminalSshReconnectOverlay.removedUnknownWorkspace',
+      "Orca can't identify this workspace on the removed SSH host, so removal is disabled. You can close this terminal tab."
+    )
+  }
+  if (primary) {
+    return t(
+      'auto.components.terminal.pane.TerminalSshReconnectOverlay.removedPrimaryWorkspace',
+      "You can't remove the primary workspace separately. You can close this tab. Use the project header menu only if you can select this SSH host alone under Hosts."
+    )
+  }
+  return t(
+    'auto.components.terminal.pane.TerminalSshReconnectOverlay.removedBody',
+    'The SSH host for this workspace was removed, so it can no longer connect. Remove the workspace to clear it — remote files are left untouched.'
+  )
+}
+
 export function TerminalSshReconnectOverlay({
   targetId,
   targetLabel,
@@ -106,6 +125,15 @@ export function TerminalSshReconnectOverlay({
   const executionHostId = sshOwnerEnvironmentId
     ? toRuntimeExecutionHostId(sshOwnerEnvironmentId)
     : toSshExecutionHostId(targetId)
+  const removedHostPrimary = useAppStoreFieldsWhen(
+    targetRemoved,
+    ['worktreesByRepo'],
+    (state) =>
+      worktreeId
+        ? getSelectedWorktreeFromState(state, worktreeId, executionHostId)?.isMainWorktree
+        : undefined,
+    undefined
+  )
 
   const handleConnect = useCallback(async () => {
     if (isSshConnectInFlight(targetId) || isConnectingSshStatus(status)) {
@@ -186,10 +214,7 @@ export function TerminalSshReconnectOverlay({
           </div>
           <div className="mt-0.5 text-xs leading-5 text-muted-foreground">
             {targetRemoved
-              ? t(
-                  'auto.components.terminal.pane.TerminalSshReconnectOverlay.removedBody',
-                  'The SSH host for this workspace was removed, so it can no longer connect. Remove the workspace to clear it — remote files are left untouched.'
-                )
+              ? messageForRemovedHost(removedHostPrimary, t)
               : messageForStatus(status, targetLabel, t)}
           </div>
           {/* Keep the full host-key remedy visible; removed targets already have their own explanation. */}
@@ -223,7 +248,7 @@ export function TerminalSshReconnectOverlay({
             </div>
           ) : null}
         </div>
-        {targetRemoved ? (
+        {removedHostPrimary ? null : targetRemoved ? (
           <Button
             className="shrink-0"
             size="sm"
@@ -231,7 +256,7 @@ export function TerminalSshReconnectOverlay({
             onClick={
               worktreeId ? () => runSelectedWorktreeDelete(worktreeId, executionHostId) : undefined
             }
-            disabled={!worktreeId}
+            disabled={removedHostPrimary !== false}
           >
             {t(
               'auto.components.terminal.pane.TerminalSshReconnectOverlay.removeWorkspaceButton',
