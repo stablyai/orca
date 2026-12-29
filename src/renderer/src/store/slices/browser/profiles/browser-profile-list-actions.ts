@@ -1,3 +1,4 @@
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { BrowserSlice } from '../browser-slice-contract'
 import type {
@@ -126,6 +127,22 @@ export function createBrowserProfileListActions(
       const runtimeEnvironmentId =
         parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
       if (runtimeEnvironmentId) {
+        // Creating a profile can populate the cache while the host listing is still pending.
+        const setPending = (pending: boolean): void => {
+          const current = get().pendingBrowserProfileLists
+          if (Boolean(current[hostId]) !== pending) {
+            set({
+              pendingBrowserProfileLists: replaceRecordEntries<true | undefined>(current, [
+                [hostId, pending ? true : null]
+              ])
+            })
+          }
+        }
+        if (
+          !get().browserSessionProfilesByHostId[hostId]?.some((profile) => profile.id === 'default')
+        ) {
+          setPending(true)
+        }
         try {
           const pairingRevision = captureRuntimeEnvironmentRequestRevision(runtimeEnvironmentId)
           const result = await callRuntimeRpc(
@@ -157,6 +174,10 @@ export function createBrowserProfileListActions(
           // A host removed while its listing was out keeps no empty list behind.
           if (isLatest() && !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)) {
             set((s) => profileListByHostUpdate(s, [], hostId))
+          }
+        } finally {
+          if (isLatest()) {
+            setPending(false)
           }
         }
         return

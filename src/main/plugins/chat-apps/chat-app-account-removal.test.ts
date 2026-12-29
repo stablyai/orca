@@ -152,11 +152,14 @@ describe('Removing the accounts of a chat app', () => {
     }
     const messaging: Partial<BotMessagingHosts> = {}
     const runtime = {
-      parts: { bots: messaging },
-      bots: {
-        update: (...input: Parameters<BotController['update']>) => controller.update(...input)
-      },
-      notifyBotsChanged: vi.fn()
+      parts: {
+        bots: Object.assign(messaging, {
+          notifyBotsChanged: vi.fn(),
+          records: {
+            update: (...input: Parameters<BotController['update']>) => controller.update(...input)
+          }
+        })
+      }
     }
     const host = () => messaging.chatAppHostLifecycle!
     const start = () => {
@@ -215,7 +218,7 @@ describe('Removing the accounts of a chat app', () => {
       bots,
       store,
       disconnect: (id: string) => remove!.handler({ botId: 'bot-1', accountId: id }, context),
-      update: runtime.bots.update,
+      update: runtime.parts.bots.records.update,
       host,
       start,
       connect,

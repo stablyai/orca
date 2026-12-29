@@ -1,4 +1,5 @@
 import { resolveWorkItemSourceRow } from './work-item-source-selection'
+import { parseGitLabIssueOrMRLink } from '#shared/new-workspace/gitlab-links'
 import { useCallback, useEffect, useMemo } from 'react'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -86,8 +87,16 @@ export function useWorkItemSourceSearch({
     const timer = window.setTimeout(() => setLinearUrlLoadingFeedbackQuery(linearQuery), 200)
     return () => window.clearTimeout(timer)
   }, [linearLoading, setLinearUrlLoadingFeedbackQuery, linearQuery, linearUrlIntentOwnsInput])
+  const gitlabLinkOwnsInput = useMemo(
+    () =>
+      sourceQueryWithinLimit &&
+      foundation.mode === 'smart' &&
+      parseGitLabIssueOrMRLink(foundation.debouncedQuery) !== null,
+    [foundation.debouncedQuery, foundation.mode, sourceQueryWithinLimit]
+  )
   const shouldQueryGithub =
     sourceQueryWithinLimit &&
+    !gitlabLinkOwnsInput &&
     !repoBackedSourcesDisabled &&
     !foundation.jiraSource.intent &&
     !linearUrlIntentOwnsInput &&

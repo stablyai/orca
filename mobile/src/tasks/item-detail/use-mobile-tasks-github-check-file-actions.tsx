@@ -43,6 +43,7 @@ export type useMobileTasksGithubCheckFileActionsInput = Pick<
   | 'setDetailPayload'
   | 'setDetailRefreshSeq'
   | 'setError'
+  | 'clearErrors'
   | 'setExpandedPrFilePath'
   | 'tryBeginMutation'
   | 'setPrFileCommentDrafts'
@@ -63,6 +64,7 @@ export function useMobileTasksGithubCheckFileActions<
     setDetailPayload,
     setDetailRefreshSeq,
     setError,
+    clearErrors,
     setExpandedPrFilePath,
     tryBeginMutation,
     setPrFileCommentDrafts,
@@ -77,7 +79,7 @@ export function useMobileTasksGithubCheckFileActions<
     if (!finish) {
       return
     }
-    setError('')
+    clearErrors(item)
     const isCurrent = claimPublication(item, detailPayload)
     try {
       const reply = await githubPullRequestChecksRerun.request(
@@ -104,7 +106,7 @@ export function useMobileTasksGithubCheckFileActions<
         return
       }
       triggerError()
-      setError(errorMessageOr(err, rerunChecksFailed))
+      setError(errorMessageOr(err, rerunChecksFailed), item)
     } finally {
       finish()
     }
@@ -126,7 +128,8 @@ export function useMobileTasksGithubCheckFileActions<
         translate(
           'tasks.itemActions.syncViewedStateUnavailable',
           'Unable to sync viewed state for this pull request.'
-        )
+        ),
+        item
       )
       return
     }
@@ -135,7 +138,7 @@ export function useMobileTasksGithubCheckFileActions<
     if (!finish) {
       return
     }
-    setError('')
+    clearErrors(item)
     const isCurrent = claimPublication(item, detailPayload)
     try {
       const reply = await githubPullRequestFileViewedWrite.request(
@@ -180,7 +183,8 @@ export function useMobileTasksGithubCheckFileActions<
       setError(
         errorMessageOr(err, () =>
           translate('tasks.itemActions.updateViewedStateFailed', 'Failed to update viewed state')
-        )
+        ),
+        item
       )
     } finally {
       finish()
@@ -198,7 +202,7 @@ export function useMobileTasksGithubCheckFileActions<
       if (!finish) {
         return
       }
-      setError('')
+      clearErrors(item)
       const isCurrent = claimPublication(item, detailPayload)
       try {
         const reply = await githubReviewThreadResolve.request(
@@ -238,7 +242,7 @@ export function useMobileTasksGithubCheckFileActions<
           return
         }
         triggerError()
-        setError(errorMessageOr(err, updateReviewThreadFailed))
+        setError(errorMessageOr(err, updateReviewThreadFailed), item)
       } finally {
         finish()
       }
@@ -259,11 +263,12 @@ export function useMobileTasksGithubCheckFileActions<
         translate(
           'tasks.itemActions.loadFileContentsUnavailable',
           'Unable to load file contents for this pull request.'
-        )
+        ),
+        item
       )
       return
     }
-    setError('')
+    clearErrors(item)
     const request = beginFileLoad(
       file.path,
       claimPublication(item, detailPayload),
@@ -297,7 +302,8 @@ export function useMobileTasksGithubCheckFileActions<
       setError(
         errorMessageOr(err, () =>
           translate('tasks.itemActions.loadFileContentsFailed', 'Failed to load file contents')
-        )
+        ),
+        item
       )
     } finally {
       request.finish()
@@ -333,7 +339,8 @@ export function useMobileTasksGithubCheckFileActions<
         translate(
           'tasks.itemActions.missingPrHeadSha',
           'Unable to comment without the PR head SHA.'
-        )
+        ),
+        item
       )
       return
     }
@@ -346,7 +353,7 @@ export function useMobileTasksGithubCheckFileActions<
     if (!finish) {
       return
     }
-    setError('')
+    clearErrors(item)
     const isCurrent = claimPublication(item, detailPayload)
     try {
       const reply = await githubReviewCommentWrite.request(
@@ -388,7 +395,7 @@ export function useMobileTasksGithubCheckFileActions<
         return
       }
       triggerError()
-      setError(errorMessageOr(err, addReviewCommentFailed))
+      setError(errorMessageOr(err, addReviewCommentFailed), item)
     } finally {
       finish()
     }

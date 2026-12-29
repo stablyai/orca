@@ -1,4 +1,4 @@
-import type { ManagedPane, PaneSplitOptions } from './pane-manager-types'
+import type { ManagedPane, PaneCloseOptions, PaneSplitOptions } from './pane-manager-types'
 import type { PaneManagerHost } from './pane-manager-host'
 import type { SplitPaneAroundLeafIdsOptions } from './pane-layout/pane-subtree-split'
 import {
@@ -67,11 +67,12 @@ export function splitPaneAroundLeafIdsOnManager(
 export function closePaneOnManager(
   host: PaneManagerHost,
   paneId: number,
-  closedByUser?: boolean
+  options?: PaneCloseOptions
 ): void {
   closeManagedPane({
     paneId,
-    closedByUser,
+    closedByUser: options?.closedByUser,
+    equalize: options?.equalize,
     activePaneId: host.getActivePaneId(),
     panes: host.panes,
     root: host.root,

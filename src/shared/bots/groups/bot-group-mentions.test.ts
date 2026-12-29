@@ -25,6 +25,15 @@ const group: Pick<BotGroup, 'members' | 'replyMode'> = {
 
 it.each([
   ['https://x.org/@Alice', false],
+  ['https://x.org/search?q=ping+@Alice', false],
+  [String.raw`@Bob check {"message":"Say \"@everyone hello\" now"}`, false],
+  [String.raw`{"message":"Say \"@Alice hello\""} @Alice check`, true],
+  [String.raw`He said "C:\dir\" @Alice please "now"`, true],
+  ['https://x.org/?reviewers=@Bob,@everyone', false],
+  ['https://x.org/?q=+@everyone then @Alice', true],
+  ['[docs](https://x.org),@Alice review', true],
+  ['<https://x.org>,@Alice review', true],
+  ['https://x.org/a(详情，请@Alice检查)', true],
   ['www.example.org?to=@everyone', false],
   ['example.org#@everyone', false],
   ['[profile](https://example.org/@Alice) and @Alice', true],
@@ -236,6 +245,37 @@ describe.each(['tr-TR', 'en-US'])('bot names on a %s system', (systemLocale) => 
     const draft = botGroupReplyDraft('IssueBot', 'helper check', roomOf(names), named(names))
     expect(botGroupAudience(draft, roomOf(names), named(names))).toEqual(['IssueBot'])
   })
+})
+
+it('keeps a picked reply on Alice when the draft quotes another recipient', () => {
+  for (const text of [
+    "Rewrite '@everyone please review' for me",
+    'Reformule « @everyone merci de vérifier »',
+    'Übersetze „@everyone bitte prüfen“',
+    '请翻译「@Bob 看一下」',
+    '引用『@everyone 明天开会』',
+    '帮我润色‘@Bob 先别提交’',
+    'Rewrite ‘@Bob it’s fine’ for me',
+    "Translate 's’il vous plaît @everyone, vérifiez' for me"
+  ]) {
+    const reply = botGroupQuotedReplyDraft('bot-alice', text, group, bots) ?? ''
+    expect(botGroupPostReach(reply, 0, group, bots).audience, text).toEqual(['bot-alice'])
+  }
+})
+
+it.each([
+  "Don't copy '@Alice please review' when you're asking @Bob instead",
+  'This ‘ is unmatched; ask @Bob if it’s ready',
+  '‘Tis ready\n\n@Bob, check the users’ list',
+  'Ersetze »Hallo« @Bob durch »Tschüss«',
+  "Зроби п'ять тестів, @Bob, і перевір об'єкт",
+  "Fix `parse()`'s output, @Bob, so '--json' works",
+  "**Alice**'s patch, @Bob, breaks the tests' output"
+])('keeps the real mention and its offset in %s', (text) => {
+  expect(botGroupDraftAudience(text, group, bots)).toEqual({ ids: ['bot-bob'], addressed: true })
+  expect(botGroupReplyMentions(text, group, bots, 'speaker')).toEqual([
+    { id: 'bot-bob', start: text.indexOf('@Bob') }
+  ])
 })
 
 it('keeps a picked reply on its recipient after a longer paired name joins', () => {

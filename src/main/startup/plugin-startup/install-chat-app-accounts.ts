@@ -19,7 +19,7 @@ export function installChatAppAccounts(
       botBeingDeleted: isBotHandoverSuppressed,
       listAccounts: async (botId, accounts) => {
         try {
-          await runtime.bots.update(botId, (bot) =>
+          await runtime.parts.bots.records.update(botId, (bot) =>
             isDeepStrictEqual(botPluginAccounts(bot), accounts)
               ? null
               : { pluginAccounts: accounts }
@@ -37,7 +37,7 @@ export function installChatAppAccounts(
       received: async () => {
         throw new Error('this Orca cannot answer in chat app plugins yet')
       },
-      onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] })
+      onStateChanged: () => runtime.parts.bots.notifyBotsChanged({ kinds: ['settings'] })
     }
   })
 }
