@@ -1,5 +1,3 @@
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'
 import { WorktreeRemovalPtyStop } from '../../workspaces/removal/worktree-removal-pty-stop'
 import { CoordinatorPaneRetirement } from '../lifecycle/coordinator-pane-retirement'
 import { ExactTerminalStop } from './exact-terminal-stop'
@@ -86,10 +84,7 @@ export function createTerminalStopControls(
     {
       getRepos: () => host.store?.getRepos() ?? [],
       resolveWorkspaceSelector: (selector) => catalog.resolveWorkspaceSelector(selector),
-      savedLocalWorktree: (worktreeId) => {
-        const row = catalog.worktreeCatalog.forHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
-        return row && withoutInFlightWorktreeCreates(row.repoId, [row]).length > 0 ? row : null
-      }
+      savedLocalWorktree: (worktreeId) => catalog.worktreeCatalog.savedLocal(worktreeId)
     },
     worktreeTerminalSleep
   )

@@ -319,4 +319,10 @@ export class ResolvedWorktreeCatalog {
   forHost(worktreeId: string, hostId: ExecutionHostId): ResolvedWorktree | null {
     return this.store ? resolvedWorktreeForHost(this.store, worktreeId, hostId) : null
   }
+
+  /** This computer's saved row, read without Git; null while the workspace is being created. */
+  savedLocal(worktreeId: string): ResolvedWorktree | null {
+    const row = this.forHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
+    return row && withoutInFlightWorktreeCreates(row.repoId, [row]).length > 0 ? row : null
+  }
 }
