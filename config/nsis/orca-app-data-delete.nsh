@@ -33,11 +33,13 @@
     ; Passed by variable: cmd would expand a % or ! in the path itself and delete another folder.
     StrCpy $0 $APPDATA
     System::Call 'kernel32::SetEnvironmentVariableW(w "ORCA_UNINSTALL_APPDATA", w r0)'
+    ; Only below a full path (C:\x or \\server): with an empty one, rd would delete \Orca on the current drive.
     ReadEnvStr $1 "ORCA_UNINSTALL_APPDATA"
+    StrCpy $2 $0 "" 3
     ${if} $1 != $0
+    ${orIf} $2 == ""
       StrCpy $0 ""
     ${endIf}
-    ; Only below a full path (C:\x or \\server): with an empty one, rd would delete \Orca on the current drive.
     StrCpy $1 $0 2 1
     StrCpy $2 $0 2
     ${if} $1 == ":\"
