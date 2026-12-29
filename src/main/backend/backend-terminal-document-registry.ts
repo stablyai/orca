@@ -200,9 +200,11 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
   }
 }
 
-export function sendTerminalSideEffects(batch: TerminalSideEffectBatch): void {
+export function sendTerminalSideEffects(batch: TerminalSideEffectBatch): boolean {
   if (!windowHearsPty(batch.ptyId)) {
-    return
+    return false
   }
-  resolvePtyHolderWindow(batch.ptyId)?.webContents.send('pty:sideEffect', batch)
+  const window = resolvePtyHolderWindow(batch.ptyId)
+  window?.webContents.send('pty:sideEffect', batch)
+  return !!window
 }

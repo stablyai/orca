@@ -40,6 +40,7 @@ type PtyOnListener = Parameters<PtyIpcSurface['on']>[1]
 type Direct = Required<BackendDocumentDirect>
 
 export type BackendTerminalIpcHost = {
+  deliverBell(ptyId: string, emit: () => void): boolean
   isVisible(window: PtyRendererDelivery): boolean
   getSettings(): Pick<GlobalSettings, 'terminalMainSideEffectAuthority'> | undefined
   direct: Direct
@@ -100,6 +101,7 @@ export function createBackendTerminalIpcHost(
     }
   }
 
+  let sendingBell: string | undefined
   let documents: BackendTerminalDocumentRegistry | undefined
   let adopted: BackendAdoptedPtys | undefined
   let windowSurface: BackendDesktopWindowSurface | null = null
@@ -159,13 +161,33 @@ export function createBackendTerminalIpcHost(
   }
 
   return {
+    deliverBell(ptyId, emit) {
+      // The tracker flushes synchronously, but it catches failed port sends.
+      sendingBell = ptyId
+      try {
+        emit()
+        return sendingBell === undefined
+      } finally {
+        sendingBell = undefined
+      }
+    },
     isVisible(window) {
       const key = documents?.windowKeyOfSender(window.webContents)
       return !!key && !!windowSurface?.isWindowVisible?.(key)
     },
     getSettings: () => documents?.getSettings(),
     desktopTerminal: {
-      sendTerminalSideEffects,
+      sendTerminalSideEffects(batch) {
+        const sent = sendTerminalSideEffects(batch)
+        if (
+          sent &&
+          sendingBell === batch.ptyId &&
+          batch.facts.some((fact) => fact.kind === 'bell')
+        ) {
+          sendingBell = undefined
+        }
+        return sent
+      },
       onInstalled(session, hooks) {
         adopted?.dispose()
         adopted =

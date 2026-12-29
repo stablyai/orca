@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { paneKeyPtyId } from '../pty/pane/key-state'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
-import { installBackendAgentStatusPublisher } from './backend-core-ipc-registration'
+import { backendAgentStatusPublisher } from './backend-core-ipc-registration'
 import type { BackendServiceCleanup } from './service-composition'
 import { getPtyHostBindings } from '../runtime/terminal/pty/pty-host-bindings'
 import { BackendServerPreview } from './backend-server-preview'
@@ -515,36 +515,40 @@ it('rings for a live approval but not when a replacement core restores it', asyn
   try {
     for (const restarted of [false, true]) {
       const agentHookServer = new AgentHookServer()
+      const host = createBackendTerminalIpcHost()
       const runtime = new OrcaRuntimeService(null, undefined, {
-        onTerminalSideEffects: ({ facts, ptyId }) => {
-          for (const fact of facts) {
-            if (fact.kind === 'bell') {
-              bells.push(ptyId)
-            }
+        onTerminalSideEffects: (batch) => {
+          if (
+            host.desktopTerminal.sendTerminalSideEffects(batch) &&
+            batch.facts.some((fact) => fact.kind === 'bell')
+          ) {
+            bells.push(batch.ptyId)
           }
         }
       })
-      runtime.parts.output.setDesktopTerminalConsumerAvailable(true)
+      const session = createPtyIpcSession({ runtime })
+      wirePtyIpcSession(session)
+      host.desktopTerminal.onInstalled(session)
+      host.direct.onAdmit(document(1, 'main'), () => true)
       const cleanups: BackendServiceCleanup[] = []
       try {
+        const publish = backendAgentStatusPublisher(() => {}, host)(agentHookServer, (cleanup) =>
+          cleanups.push(cleanup)
+        )
         await agentHookServer.start({ userDataPath, env: 'production' })
-        installBackendAgentStatusPublisher({
-          runtime,
-          agentHookServer,
-          hostSend: () => {},
-          terminal: { isVisible: () => false, getSettings: () => undefined },
-          registerCleanup: (cleanup) => cleanups.push(cleanup)
-        })
-        if (!restarted) {
-          agentHookServer.ingestTerminalStatus({
-            paneKey,
-            payload: { agentType: 'droid', state: 'blocked', prompt: 'Review', toolName: 'Bash' }
-          })
-          expect(agentHookServer.flushStatusPersistSync()).toBe(true)
-        } else {
+        publish(runtime)
+        if (restarted) {
           expect(agentHookServer.getStatusSnapshot()).toMatchObject([
             { state: 'blocked', restoredUnconfirmed: true }
           ])
+          expect(bells).toEqual(['folder:demo@@pty'])
+        }
+        agentHookServer.ingestTerminalStatus({
+          paneKey,
+          payload: { agentType: 'droid', state: 'blocked', prompt: 'Review', toolName: 'Bash' }
+        })
+        if (!restarted) {
+          expect(agentHookServer.flushStatusPersistSync()).toBe(true)
         }
         expect(bells).toEqual(['folder:demo@@pty'])
       } finally {
@@ -552,6 +556,7 @@ it('rings for a live approval but not when a replacement core restores it', asyn
           await cleanup({ failed: false })
         }
         agentHookServer.stop()
+        host.dispose()
       }
     }
   } finally {
