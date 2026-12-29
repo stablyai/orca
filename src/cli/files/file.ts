@@ -184,9 +184,9 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
   'file open-changed': async (ctx) => {
     const mode = getOpenChangedMode(ctx.flags)
     const selector = await getFileWorktreeSelector(ctx)
-    const { worktree, status } = await readFileChanges(ctx.client, selector)
-    if ('readError' in status.result && status.result.readError) {
-      throw new RuntimeClientError('runtime_error', status.result.readError)
+    const { worktree, status, readError } = await readFileChanges(ctx.client, selector)
+    if (readError) {
+      throw new RuntimeClientError('runtime_error', readError)
     }
     const opened: FileOpenRecord[] = []
     const skipped: FileOpenRecord[] = []
