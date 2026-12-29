@@ -27,7 +27,7 @@ function withoutOptionalEscapes(markdown: string): string {
 
 // Tiptap writes the rest of a partly overlapping italic or bold run as HTML, which this editor reopens as raw tags.
 const HTML_EMPHASIS = /<(?:em|strong)>/
-const NEEDS_BLOCK_PROOF = /\\[_[\]~`*]|<(?:em|strong)>/
+const OPTIONAL_ESCAPE = /\\[_[\]~`*]/
 
 /** Everything a block shows. Marks on spaces are left out: the serializer moves edge spaces out of bold and italic. */
 function shownContent(block: ProseMirrorNode): string {
@@ -92,11 +92,15 @@ export function preserveLiteralMarkdownSource(
   }
 
   let markdownEmphasisOnly = false
+  let wroteHtmlEmphasis = false
   // Also private to @tiptap/markdown; recheck on upgrade.
   const htmlReopenTags: (markType: string) => { open: string; close: string } | undefined =
     manager['getHtmlReopenTags'].bind(manager)
-  manager['getHtmlReopenTags'] = (markType: string) =>
-    markdownEmphasisOnly ? undefined : htmlReopenTags(markType)
+  manager['getHtmlReopenTags'] = (markType: string) => {
+    const tags = markdownEmphasisOnly ? undefined : htmlReopenTags(markType)
+    wroteHtmlEmphasis ||= tags !== undefined
+    return tags
+  }
 
   const renderWithoutHtmlEmphasis = (renderBlock: () => string): string => {
     markdownEmphasisOnly = true
@@ -135,7 +139,7 @@ export function preserveLiteralMarkdownSource(
   manager.renderNodeToMarkdown = (node, ...args) => {
     const markdown = render(node, ...args)
     const block = blocks?.get(node)
-    if (!block || !NEEDS_BLOCK_PROOF.test(markdown)) {
+    if (!block || !(OPTIONAL_ESCAPE.test(markdown) || HTML_EMPHASIS.test(markdown))) {
       return markdown
     }
     // Retain existing large paragraph/heading fidelity; cap only the expanded validation.
@@ -183,8 +187,9 @@ export function preserveLiteralMarkdownSource(
   const serialize = (document: ProseMirrorNode): string => {
     const json = document.toJSON()
     prepareMarkdownCodeSpans(json)
+    wroteHtmlEmphasis = false
     const markdown = manager.serialize(json)
-    if (!NEEDS_BLOCK_PROOF.test(markdown)) {
+    if (!wroteHtmlEmphasis && !OPTIONAL_ESCAPE.test(markdown)) {
       return markdown
     }
     // Reference definitions can change inline meaning across block boundaries.
