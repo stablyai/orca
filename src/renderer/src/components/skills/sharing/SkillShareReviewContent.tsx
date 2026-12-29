@@ -158,7 +158,7 @@ export function SkillSharePublishProgress({
         <div
           role="progressbar"
           aria-labelledby="skill-share-progress-label"
-          className="indeterminate-progress-track relative h-2 w-full overflow-hidden rounded-full bg-primary/20"
+          className="relative h-2 w-full overflow-hidden rounded-full bg-primary/20"
         >
           <div className="h-full w-2/5 animate-[skill-update-slide_1.35s_ease-in-out_infinite] rounded-full bg-primary motion-reduce:w-full motion-reduce:animate-none motion-reduce:opacity-40" />
         </div>
