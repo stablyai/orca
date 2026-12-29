@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { preflightProfileStateRuntime } from '../../persistence/profile-state/startup/profile-state-runtime-preflight'
-import { hasErrorCode } from '../../../shared/errors/errno-code'
+import { hasErrorCode } from '#shared/errors/errno-code'
 import {
   ORCAD_ARTIFACT_IDENTITY_MESSAGE,
   ORCAD_ARTIFACTS_ALTERED_MESSAGE,

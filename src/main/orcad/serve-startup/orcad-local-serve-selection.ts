@@ -98,7 +98,7 @@ export async function selectServeRuntime(
     runtime = join(slotDir, orcadStandaloneExecutable(target))
   } else {
     try {
-      runtime = resolveBundledOrcadRuntime(slotDir)
+      runtime = resolveBundledOrcadRuntime(slotDir)?.runtime ?? null
     } catch (error) {
       return electron(`the orcad slot is incomplete: ${errorMessage(error)}`)
     }

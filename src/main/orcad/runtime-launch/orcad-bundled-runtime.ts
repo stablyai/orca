@@ -23,7 +23,7 @@ type BundledRuntime = {
 }
 
 /** Null for unpackaged entries; reject torn/foreign runtime references in packaged slots. Keep in step with launcher.cjs. */
-function resolveBundledRuntime(directory: string): BundledRuntime | null {
+export function resolveBundledOrcadRuntime(directory: string): BundledRuntime | null {
   const markerPath = join(directory, ORCAD_NODE_RUNTIME_MARKER_FILENAME)
   const targetPath = join(directory, ORCAD_SERVER_TARGET_FILENAME)
   const hasMarker = existsSync(markerPath)
@@ -63,10 +63,6 @@ function resolveBundledRuntime(directory: string): BundledRuntime | null {
   return { runtime, asset }
 }
 
-export function resolveBundledOrcadRuntime(directory: string): string | null {
-  return resolveBundledRuntime(directory)?.runtime ?? null
-}
-
 export function resolveBundledOrcadSlot(script = process.argv[1]): string {
   return resolveOrcadInstallRoot(
     isBunCompiledExecutable(script) ? script : script && realpathSync(script)
@@ -74,8 +70,8 @@ export function resolveBundledOrcadSlot(script = process.argv[1]): string {
 }
 
 export function isRunningAsBundledOrcadRuntime(directory: string): boolean {
-  const runtime = resolveBundledOrcadRuntime(directory)
-  return runtime !== null && realpathSync(process.execPath) === realpathSync(runtime)
+  const bundled = resolveBundledOrcadRuntime(directory)
+  return bundled !== null && realpathSync(process.execPath) === realpathSync(bundled.runtime)
 }
 
 /** Reject substituted runtimes before opening profile state. */
@@ -92,7 +88,7 @@ export function assertOrcadServerRuntime(): void {
     )
   }
   const directory = resolveBundledOrcadSlot()
-  const bundled = resolveBundledRuntime(directory)
+  const bundled = resolveBundledOrcadRuntime(directory)
   if (bundled && !isRunningAsBundledOrcadRuntime(directory)) {
     throw new OrcadBundledRuntimeError('Start the Orca server with its bundled Node.js runtime')
   }
