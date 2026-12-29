@@ -90,7 +90,6 @@ export function useTaskPageLinearCreationState(
     newLinearIssueProjects,
     setNewLinearIssueProjects,
     newLinearIssueProjectsLoading,
-    newLinearIssueProjectsFailed,
     setNewLinearIssueProjectsLoading
   } = useNewLinearIssueProjects({
     open: newLinearIssueOpen && linearConnected,
@@ -202,7 +201,6 @@ export function useTaskPageLinearCreationState(
       newLinearIssueProjects,
       setNewLinearIssueProjects,
       newLinearIssueProjectsLoading,
-      newLinearIssueProjectsFailed,
       setNewLinearIssueProjectsLoading,
       newLinearStates,
       newLinearMembers,

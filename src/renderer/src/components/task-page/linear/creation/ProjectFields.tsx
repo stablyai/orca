@@ -107,7 +107,6 @@ export function TaskPageLinearProjectFields({
           <LinearProjectFieldOptions
             title={t('auto.components.TaskPage.34da8ac06c', 'Lead')}
             loading={newLinearProjectMembers.loading}
-            error={newLinearProjectMembers.error}
           >
             <LinearProjectFieldOption
               selected={newLinearProjectLeadId === null}
@@ -142,7 +141,6 @@ export function TaskPageLinearProjectFields({
           <LinearProjectFieldOptions
             title={t('auto.components.TaskPage.d6cda23ef1', 'Members')}
             loading={newLinearProjectMembers.loading}
-            error={newLinearProjectMembers.error}
           >
             {newLinearProjectMembers.data.map((member) => {
               const selected = newLinearProjectMemberIds.includes(member.id)
@@ -175,7 +173,6 @@ export function TaskPageLinearProjectFields({
           <LinearProjectFieldOptions
             title={t('auto.components.TaskPage.d0ca4aa1d0', 'Labels')}
             loading={newLinearProjectLabels.loading}
-            error={newLinearProjectLabels.error}
           >
             {newLinearProjectLabels.data.length === 0 && !newLinearProjectLabels.error ? (
               <div className="px-2 py-2 text-xs text-muted-foreground">
