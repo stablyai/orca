@@ -40,6 +40,12 @@ function isSavedWithoutText(section: DiffSection): boolean {
   return !section.dirty && !!section.diffResult && isPrunedTextDiffResult(section.diffResult)
 }
 
+// Keyed by the loaded result a save replaces; outlives the view, whose remembered sections miss a save that ends after it closed.
+const writtenByLoadedResult = new WeakMap<
+  GitDiffResult,
+  { operation: DiffSection['operation']; content: string }
+>()
+
 type SectionSaveTrigger = Extract<EditorSaveTrigger, 'user' | 'stage' | 'autosave'>
 
 export function useCombinedDiffSectionSave({
@@ -56,10 +62,6 @@ export function useCombinedDiffSectionSave({
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
 }) {
   const modifiedEditorsRef = useRef<Map<number, monacoEditor.IStandaloneCodeEditor>>(new Map())
-  // Keyed by the loaded result a save replaces, so it lasts exactly until the sections hold that save.
-  const writtenByLoadedResultRef = useRef(
-    new WeakMap<GitDiffResult, { operation: DiffSection['operation']; content: string }>()
-  )
   const runSectionSave = useCallback(
     async (
       sectionKey: string,
@@ -78,7 +80,7 @@ export function useCombinedDiffSectionSave({
       // written to) disk, unless a large diff pruned it, in which case no version is known.
       // Why first: an earlier save of this section may have written it before state caught up.
       const previousWrite = section.diffResult
-        ? writtenByLoadedResultRef.current.get(section.diffResult)
+        ? writtenByLoadedResult.get(section.diffResult)
         : undefined
       const writtenContent =
         previousWrite?.operation === operation ? previousWrite.content : undefined
@@ -181,7 +183,7 @@ export function useCombinedDiffSectionSave({
         }
         const replacedResult = sectionsRef.current[savedIndex].diffResult
         if (replacedResult) {
-          writtenByLoadedResultRef.current.set(replacedResult, { operation, content })
+          writtenByLoadedResult.set(replacedResult, { operation, content })
         }
         setSections((prev) =>
           prev.map((s) => {

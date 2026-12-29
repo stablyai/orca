@@ -406,3 +406,28 @@ it('auto saves what was typed while the auto save before it was writing', async 
     turnOffAutoSave()
   }
 })
+
+// Data loss: the reopened view took its own save for unsaved text and wrote it over a later undo on disk.
+it('does not repeat an auto save that ended after its view closed', async () => {
+  let finishWrite = (): void => {}
+  const writing = new Promise<void>((resolve) => (finishWrite = resolve))
+  const turnOffAutoSave = turnOnAutoSave()
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' }, () => writing)
+  try {
+    const closed = renderSectionSave(() => {})
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    const [remembered] = closed.result.current.sections
+    closed.unmount()
+    finishWrite()
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(disk.files.get('/repo/edited.ts')).toBe('typed, not saved\n')
+
+    disk.files.set('/repo/edited.ts', 'on disk\n')
+    const { result } = renderSectionSave(() => {}, null, remembered)
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    expect(disk.files.get('/repo/edited.ts')).toBe('on disk\n')
+    expect(result.current.sections).toMatchObject([{ dirty: true, saveConflict: true }])
+  } finally {
+    turnOffAutoSave()
+  }
+})
