@@ -69,6 +69,8 @@ import type { WslMoveKeptEditsSetting } from '../wsl-move/wsl-move-kept-edit'
 import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
 import type { DefaultWorktreeHostSettings } from '../execution-host/default-worktree-host'
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
+import type { CustomAcpAgentsSettings } from '../acp/custom-acp-agents'
+import type { CustomCliAgentsSettings } from '../agent-launch/custom-cli-agents'
 
 type DesktopWindowSettings = {
   /** Windows/Linux: close (X) hides to tray instead of quitting; Linux falls back to minimizing if no tray host is confirmed. */
@@ -138,6 +140,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   UiLanguageSettings &
   ChatDeleteSettings &
   MobilePairingRelaySettings &
+  CustomAcpAgentsSettings &
+  CustomCliAgentsSettings &
   FloatingWorkspaceRolloutSettings &
   WorkspaceBoardRolloutSettings &
   WslDriveLegacyGitSetting & {
@@ -161,8 +165,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     /** Experimental: threads and workspaces share one sidebar list. Unset means no choice, so a
      *  later default can still apply. */
     experimentalUnifiedSidebar?: boolean
-    /** Experimental: braille dots replace the ring on agents at work. Saved as on in new
-     *  profiles; unset means no choice. Read it through newAgentLoaderEnabled. */
+    /** Experimental: braille dots replace the ring on agents at work. On unless switched off;
+     *  read it through newAgentLoaderEnabled. */
     experimentalNewAgentLoader?: boolean
     /** Absent until a choice is made in the Unified sidebar. */
     unifiedSidebarView?: Partial<UnifiedSidebarView>
