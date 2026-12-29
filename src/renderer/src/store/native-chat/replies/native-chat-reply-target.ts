@@ -1,27 +1,24 @@
 // A message the next send replies to, kept per draft scope apart from the draft record so the
-// draft schema stays unchanged. A chat's or group's is saved beside its draft, so it outlives a reload,
-// a restart or a move to another window as the draft does. A pane's address can change, so its reply
-// stays in this window's memory.
+// draft schema stays unchanged. Each window keeps its own unsent reply in memory, and
+// nothing another window does changes it. A chat's or group's is also saved, and read back once when
+// the window's drafts load.
 
-import { useMemo, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import * as z from 'zod'
-import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '#shared/native-chat/input/drafts/draft-namespace'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { persistNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import {
-  subscribeToNativeChatComposerDraft,
-  updateNativeChatComposerDraft
-} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import {
-  replyTargetDraftScopeKey,
-  structuredAgentSessionIdOfDraftScope
+  draftScopeOfReplyTarget,
+  replyTargetDraftScopeKey
 } from '@/store/native-chat/drafts/native-chat-draft-scope'
-import {
-  readNativeChatDraftCache,
-  writeNativeChatDraftCache
-} from '@/store/native-chat/drafts/native-chat-draft-views'
 import type { NativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { nativeChatReplyExcerpt, nativeChatReplyQuoteOf } from './native-chat-reply-quote'
-import { resolveNativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import {
+  installNativeChatDraftRecord,
+  nextSavedAt,
+  records,
+  resolveNativeChatComposerDraftOwner
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 
 /** The message Reply was picked on. */
 export type NativeChatReplySource = {
@@ -102,33 +99,63 @@ const SavedReply = lazyZodSchema(() =>
   })
 )
 
-/** Where the scope's reply is saved; null when it stays in `targets`. */
-function savedReplyScope(scopeKey: string): string | null {
-  const conversationId = scopeKey.startsWith(BOT_GROUP_DRAFT_SCOPE_PREFIX)
-    ? scopeKey.slice(BOT_GROUP_DRAFT_SCOPE_PREFIX.length)
-    : structuredAgentSessionIdOfDraftScope(scopeKey)
-  return conversationId === null ? null : replyTargetDraftScopeKey(conversationId)
-}
-
-/** The scope's reply as it is kept: the saved text, or the one in this window's memory. */
-function heldReply(scopeKey: string): NativeChatReplyTarget | string | null {
-  const savedScope = savedReplyScope(scopeKey)
-  return savedScope ? readNativeChatDraftCache(savedScope) : (targets.get(scopeKey) ?? null)
-}
-
-function parseHeldReply(held: NativeChatReplyTarget | string | null): NativeChatReplyTarget | null {
-  if (typeof held !== 'string') {
-    return held
-  }
+function parseSavedReply(text: string): NativeChatReplyTarget | undefined {
   try {
-    return (held && SavedReply.safeParse(JSON.parse(held)).data) || null
+    return SavedReply.safeParse(JSON.parse(text)).data
   } catch {
-    return null
+    return undefined
+  }
+}
+
+function saveReply(scopeKey: string, target: NativeChatReplyTarget): void {
+  const savedKey = replyTargetDraftScopeKey(scopeKey)
+  if (savedKey) {
+    const { owner, ...reply } = target
+    installNativeChatDraftRecord(savedKey, {
+      text: JSON.stringify(reply),
+      images: [],
+      savedAt: nextSavedAt(),
+      ...(owner ? { owner } : {})
+    })
+    persistNativeChatComposerDraft(savedKey, 'immediate')
+  }
+}
+
+/** Drops this window's reply and its saved copy, but not one another window has saved since. */
+function forgetReply(scopeKey: string): void {
+  const target = targets.get(scopeKey)
+  targets.delete(scopeKey)
+  const savedKey = replyTargetDraftScopeKey(scopeKey)
+  const saved = savedKey && records.get(savedKey)
+  if (target && savedKey && saved && parseSavedReply(saved.text)?.id === target.id) {
+    installNativeChatDraftRecord(savedKey)
+    persistNativeChatComposerDraft(savedKey, 'immediate')
+  }
+}
+
+/** Takes over the replies an earlier run saved, once, except where this window already decided. */
+export function restoreSavedNativeChatReplies(): void {
+  const saved = [...records]
+    .filter(([key]) => draftScopeOfReplyTarget(key) !== null)
+    .sort(([, a], [, b]) => a.savedAt - b.savedAt)
+  for (const [key, { text, owner }] of saved) {
+    const scopeKey = draftScopeOfReplyTarget(key)
+    const reply = parseSavedReply(text)
+    if (scopeKey === null || !reply || custody.has(scopeKey)) {
+      continue
+    }
+    // Decided, so removing the workspace also stops a refused send from putting it back.
+    decide(scopeKey)
+    targets.set(scopeKey, owner ? { ...reply, owner } : reply)
+    if (owner) {
+      custodyOwners.set(scopeKey, owner)
+    }
+    notify(scopeKey)
   }
 }
 
 export function readNativeChatReplyTarget(scopeKey: string): NativeChatReplyTarget | null {
-  return parseHeldReply(heldReply(scopeKey))
+  return targets.get(scopeKey) ?? null
 }
 
 /** `ephemeral`: the scope lives only while an editor is open, so its reply is never saved. */
@@ -146,13 +173,9 @@ export function setNativeChatReplyTarget(
   // the workspace forgets it.
   const owner = target.owner ?? resolveNativeChatComposerDraftOwner(scopeKey)
   targets.delete(scopeKey)
-  const savedScope = savedReplyScope(scopeKey)
-  if (savedScope) {
-    // At once, so another window's returning send already sees it.
-    updateNativeChatComposerDraft(savedScope, { text: JSON.stringify(target) }, 'immediate')
-  } else {
-    targets.set(scopeKey, owner && !target.owner ? { ...target, owner } : target)
-  }
+  const held = owner && !target.owner ? { ...target, owner } : target
+  targets.set(scopeKey, held)
+  saveReply(scopeKey, held)
   if (owner) {
     custodyOwners.set(scopeKey, owner)
   }
@@ -160,7 +183,7 @@ export function setNativeChatReplyTarget(
   const durable = [...targets.keys()].filter((key) => !ephemeral.has(key))
   const evicted = durable.slice(0, Math.max(0, durable.length - NATIVE_CHAT_REPLY_TARGETS_MAX))
   for (const key of evicted) {
-    targets.delete(key)
+    forgetReply(key)
   }
   notify(scopeKey)
   // A mounted strip for a dropped scope must not keep showing a reply the send can no longer read.
@@ -215,8 +238,7 @@ export function restoreNativeChatReplyTarget(
       current.agentLabel === target.agentLabel
     )
   }
-  // A reply in the slot was picked since, perhaps in another window.
-  if (takenAt !== undefined && (current || nativeChatReplyCustody(scopeKey) !== takenAt)) {
+  if (takenAt !== undefined && nativeChatReplyCustody(scopeKey) !== takenAt) {
     return false
   }
   setNativeChatReplyTarget(scopeKey, target)
@@ -252,7 +274,7 @@ export function clearNativeChatReplyTargetsWhere(
     return
   }
   for (const key of removed) {
-    targets.delete(key)
+    forgetReply(key)
   }
   for (const key of removed) {
     notify(key)
@@ -273,22 +295,12 @@ export function releaseNativeChatReplyScope(scopeKey: string): void {
 
 /** Clears the scope's target; with `id`, only when it is still that target, so a newer Reply survives a send. */
 export function clearNativeChatReplyTarget(scopeKey: string, id?: string): boolean {
-  const current = readNativeChatReplyTarget(scopeKey)
+  const current = targets.get(scopeKey)
   if (!current || (id !== undefined && current.id !== id)) {
     return false
   }
   cancelled.delete(scopeKey)
-  targets.delete(scopeKey)
-  const savedScope = savedReplyScope(scopeKey)
-  if (savedScope) {
-    // One from an earlier run was never picked here; removing its workspace must still decide it.
-    const owner = resolveNativeChatComposerDraftOwner(scopeKey)
-    custody.set(scopeKey, nativeChatReplyCustody(scopeKey))
-    if (owner) {
-      custodyOwners.set(scopeKey, owner)
-    }
-    writeNativeChatDraftCache(savedScope, '')
-  }
+  forgetReply(scopeKey)
   notify(scopeKey)
   return true
 }
@@ -304,12 +316,7 @@ export function subscribeToNativeChatReplyTarget(
     listeners.set(scopeKey, set)
   }
   set.add(listener)
-  const savedScope = savedReplyScope(scopeKey)
-  const stopSaved = savedScope && subscribeToNativeChatComposerDraft(savedScope, listener)
   return () => {
-    if (stopSaved) {
-      stopSaved()
-    }
     set.delete(listener)
     if (set.size === 0) {
       listeners.delete(scopeKey)
@@ -318,11 +325,10 @@ export function subscribeToNativeChatReplyTarget(
 }
 
 export function useNativeChatReplyTarget(scopeKey: string): NativeChatReplyTarget | null {
-  const held = useSyncExternalStore(
+  return useSyncExternalStore(
     (listener) => subscribeToNativeChatReplyTarget(scopeKey, listener),
-    () => heldReply(scopeKey)
+    () => readNativeChatReplyTarget(scopeKey)
   )
-  return useMemo(() => parseHeldReply(held), [held])
 }
 
 /** Splits a sent reply back into the user's words and the reply it carried, so they can be edited

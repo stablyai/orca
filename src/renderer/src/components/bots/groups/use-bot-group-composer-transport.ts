@@ -11,6 +11,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { botFailure, botFailureText } from '../../../../../shared/bots/core/bot-failure-copy'
 import { botGroupCompactCommand } from '../../../../../shared/bots/groups/bot-group-compact-command'
 import {
+  botGroupDraftAudience,
   botGroupQuotedReplyDraft,
   roomMentions
 } from '../../../../../shared/bots/groups/bot-group-mentions'
@@ -194,14 +195,16 @@ export function useBotGroupComposerTransport(props: {
       : {}),
     capturePresentation: chosen?.capturePresentation ?? (() => () => true),
     addressReply: (text, botId) => {
-      // A restored reply can precede the bot list; unaddressed, its words would go to the default bot.
-      const isMember = group?.members.some((member) => member.botId === botId)
-      if (isMember && !bots.some((bot) => bot.id === botId)) {
-        return { error: botFailureText(botFailure('groupBotUnavailable'), t) }
-      }
       const sent = group && botId ? botGroupQuotedReplyDraft(botId, text, group, bots) : text
       if (sent === null) {
         return { error: botFailureText(botFailure('groupMentionAmbiguous'), t) }
+      }
+      if (group && botId && sent === text) {
+        const audience = botGroupDraftAudience(text, group, bots)
+        // The replied-to bot has left or is not loaded yet; the room's default must not get its words.
+        if (audience !== 'invalid' && !audience.addressed) {
+          return { error: botFailureText(botFailure('groupBotUnavailable'), t) }
+        }
       }
       const command = group && botGroupCompactCommand(sent, roomMentions(sent, group, bots))
       return { text: sent, ...(command ? { command: true } : {}) }
