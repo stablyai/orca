@@ -15,6 +15,7 @@ import {
   type WebRuntimeClientError
 } from './web-runtime-client-error'
 import type { WebRuntimeAuthPlan } from '../security/web-runtime-credential-source'
+import { onWebPageResume } from './web-page-resume'
 import { WebRuntimeConnectionTimers } from './web-runtime-connection-timers'
 import type { PairedE2EEClientHandshake } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import { withWebClientUpgradeMarker } from '../../../../../shared/remote-runtime/pairing/web-origin-security'
@@ -42,6 +43,7 @@ export class WebRuntimeConnectionTransport {
   private requestCounter = 0
   private reconnectAttempt = 0
   private intentionallyClosed = false
+  private stopResumeWatch: (() => void) | null = null
   private readonly timers = new WebRuntimeConnectionTimers()
   private readonly subscriptionRegistry: WebRuntimeSubscriptionRegistry
   readonly requestRegistry: WebRuntimeRequestRegistry
@@ -289,7 +291,22 @@ export class WebRuntimeConnectionTransport {
       RECONNECT_DELAYS_MS[Math.min(this.reconnectAttempt, RECONNECT_DELAYS_MS.length - 1)]
     )
     this.reconnectAttempt += 1
-    this.timers.arm('reconnect', delay, () => this.openConnection())
+    this.timers.arm('reconnect', delay, () => this.reconnectNow())
+    this.stopResumeWatch = onWebPageResume(() => {
+      this.reconnectAttempt = 0
+      this.reconnectNow()
+    })
+  }
+
+  private reconnectNow(): void {
+    this.timers.clear('reconnect')
+    this.clearResumeWatch()
+    this.openConnection()
+  }
+
+  private clearResumeWatch(): void {
+    this.stopResumeWatch?.()
+    this.stopResumeWatch = null
   }
 
   nextId(): string {
@@ -299,6 +316,7 @@ export class WebRuntimeConnectionTransport {
 
   private clearTimers(): void {
     this.timers.clearAll()
+    this.clearResumeWatch()
     this.heartbeat.clear()
   }
 }
