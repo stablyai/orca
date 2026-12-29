@@ -100,6 +100,7 @@ export function MobileTasksLegacySurface({
     toggleGitHubStatus,
     toggleGitLabStatus
   } = screen
+  const { githubProjectTable } = projectBoard
   const { mergeProjectGitHubPullRequest, mutateProjectRowIssueOrPr } = projectRow
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -186,7 +187,7 @@ export function MobileTasksLegacySurface({
           {!error &&
           provider === 'github' &&
           githubMode === 'project' &&
-          projectBoard.githubProjectTable?.parentFieldDropped === true ? (
+          githubProjectTable?.parentFieldDropped === true ? (
             <View style={styles.projectDataNotice}>
               <AlertTriangle size={15} color={colors.statusAmber} />
               <Text style={styles.projectDataNoticeText}>
