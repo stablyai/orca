@@ -357,29 +357,16 @@ export function pruneCountBaseline(root, baselinePath, header, current) {
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
   const baseline = parseCountBaseline(text)
   const notes = parseCountNotes(text)
-  const renames = renamedSinceBase(root)
-  const moved = new Set(renames.map(([from]) => from))
-  const losesRow = [...baseline.keys()].some((key) => {
-    // Rows keyed `rule:file` never move, so the rule name is no path to look for.
-    const [rel] = key.split(':')
-    return (
-      rel.includes('/') &&
-      !current.get(key) &&
-      !moved.has(rel) &&
-      !fs.existsSync(path.join(root, rel))
-    )
-  })
-  // Git reports no rename to a file it does not know yet.
-  if (losesRow && listNewFiles(root, []).length > 0) {
-    console.error('Stage your new files first (git add), so a renamed file keeps its row.')
-    process.exit(1)
-  }
-  for (const [fromFile, toFile] of renames) {
+  const carried = new Set()
+  for (const [fromFile, toFile] of renamedSinceBase(root)) {
     // Rows keyed `file:detail` move with their file too.
     for (const from of [...baseline.keys()].filter(
       (key) => key === fromFile || key.startsWith(`${fromFile}:`)
     )) {
       const to = `${toFile}${from.slice(fromFile.length)}`
+      if (current.get(to)) {
+        carried.add(from)
+      }
       if (!baseline.has(to) && !current.get(from)) {
         baseline.set(to, baseline.get(from))
         if (notes.has(from)) {
@@ -387,6 +374,17 @@ export function pruneCountBaseline(root, baselinePath, header, current) {
         }
       }
     }
+  }
+  const losesRow = [...parseCountBaseline(text).keys()].some((key) => {
+    // Rows keyed `rule:file` never move, so the rule name is no path to look for.
+    const [rel] = key.split(':')
+    const gone = rel.includes('/') && !fs.existsSync(path.join(root, rel))
+    return gone && !current.get(key) && !carried.has(key)
+  })
+  // Git reports no rename to a file it does not know yet.
+  if (losesRow && listNewFiles(root, []).length > 0) {
+    console.error('Stage your new files first (git add), so a renamed file keeps its row.')
+    process.exit(1)
   }
   const pruned = new Map(
     [...baseline].map(([rel, allowed]) => [rel, Math.min(allowed, current.get(rel) ?? 0)])
