@@ -49,6 +49,44 @@ function Shortcut({ keys, doubleTap }: { keys?: string[]; doubleTap?: boolean })
   return keys?.length ? <ShortcutKeyCombo keys={keys} doubleTap={doubleTap} size="chip" /> : null
 }
 
+function navigateProjectRow(event: React.KeyboardEvent<HTMLFieldSetElement>, stackedChat: boolean) {
+  const { key, target, currentTarget } = event
+  if (
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    !key.startsWith('Arrow')
+  ) {
+    return
+  }
+  // Search and its submenu bubble through the fieldset from a portal.
+  if (!(target instanceof HTMLButtonElement) || !currentTarget.contains(target)) {
+    return
+  }
+  if (key === 'ArrowDown' && target.hasAttribute('data-project-combobox-root')) {
+    event.preventDefault()
+    target.click()
+    return
+  }
+  const buttons = Array.from(currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled'))
+  const index = buttons.indexOf(target)
+  let next: HTMLButtonElement | undefined
+  if (key === 'ArrowRight') {
+    next = buttons[(index + 1) % buttons.length]
+  } else if (key === 'ArrowLeft') {
+    next = buttons.at(index - 1)
+  } else if (stackedChat && key === 'ArrowUp' && index > 0) {
+    next = buttons[0]
+  } else if (stackedChat && key === 'ArrowDown' && index === 0) {
+    next = buttons[1]
+  }
+  if (next) {
+    event.preventDefault()
+    next.focus()
+  }
+}
+
 export function StartPageProjectPicker({
   projects,
   disabled,
@@ -131,49 +169,11 @@ export function StartPageProjectPicker({
     [measured, scope, handleShortcut]
   )
 
-  function handleNavigation(event: React.KeyboardEvent<HTMLFieldSetElement>) {
-    const { key, target, currentTarget } = event
-    if (
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.shiftKey ||
-      !key.startsWith('Arrow')
-    ) {
-      return
-    }
-    // Search and its submenu bubble through the fieldset from a portal.
-    if (!(target instanceof HTMLButtonElement) || !currentTarget.contains(target)) {
-      return
-    }
-    if (key === 'ArrowDown' && target.hasAttribute('data-project-combobox-root')) {
-      event.preventDefault()
-      openSearchRef.current?.()
-      return
-    }
-    const buttons = Array.from(currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled'))
-    const index = buttons.indexOf(target)
-    let next: HTMLButtonElement | undefined
-    if (key === 'ArrowRight') {
-      next = buttons[(index + 1) % buttons.length]
-    } else if (key === 'ArrowLeft') {
-      next = buttons.at(index - 1)
-    } else if (stacked && onChat && key === 'ArrowUp' && index > 0) {
-      next = buttons[0]
-    } else if (stacked && onChat && key === 'ArrowDown' && index === 0) {
-      next = buttons[1]
-    }
-    if (next) {
-      event.preventDefault()
-      next.focus()
-    }
-  }
-
   return (
     <fieldset
       ref={ref}
       disabled={disabled}
-      onKeyDown={handleNavigation}
+      onKeyDown={(event) => navigateProjectRow(event, stacked && Boolean(onChat))}
       data-contextual-tour-target="workspace-creation-project"
       className={cn('mb-2 flex min-w-0 items-center justify-center gap-1.5', stacked && 'flex-col')}
     >
