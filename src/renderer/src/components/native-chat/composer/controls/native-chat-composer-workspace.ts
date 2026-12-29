@@ -29,6 +29,7 @@ import {
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { createNativeChatTabOwnerSelector } from '@/lib/agent-session/tab-identity/native-chat-tab-owner'
 import { FILE_LINK_CONTEXT_INPUT_KEYS } from '../../links/actions/native-chat-file-link-context'
+import { findNativeChatMovedCheckout } from '../../pane/routing/native-chat-moved-checkout'
 import { resolveNativeChatTabDirectory } from '../../pane/routing/native-chat-tab-directory'
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -127,13 +128,22 @@ export function createNativeChatComposerWorkspaceSelector(
       const host = pendingOwner
         ? pendingOwner.hostId
         : (explicitHost ?? getKnownExecutionHostIdForWorktree(state, worktreeId))
-      const path = worktreeId ? resolveNativeChatTabDirectory(state, tabId, worktreeId, host) : null
+      const ownPath = worktreeId
+        ? resolveNativeChatTabDirectory(state, tabId, worktreeId, host)
+        : null
+      // A moved chat's agent still works in the checkout it started in.
+      const movedCheckout =
+        ownPath && worktreeId
+          ? findNativeChatMovedCheckout(state, tabId, worktreeId, host ?? null)
+          : null
+      const path = movedCheckout?.path ?? ownPath
       const row =
-        path && worktreeId
+        movedCheckout ??
+        (path && worktreeId
           ? isFloatingWorkspaceId(worktreeId)
             ? floatingWorkspaceToWorktree(path)
             : findKnownWorktreeById(catalog, worktreeId, host ?? undefined)
-          : undefined
+          : undefined)
       const repo = row
         ? findIndexedRepoOwnerForHost(state.repos, row.repoId, host ?? 'local')
         : undefined
