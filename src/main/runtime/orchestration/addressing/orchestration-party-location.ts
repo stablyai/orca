@@ -4,8 +4,10 @@ import {
   type OrcaSessionId
 } from '#shared/agent-session/identity/orca-session-address'
 import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
+import { isTerminalHandle } from '#shared/terminal/terminal-handle-prefix'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { resolveOrchestrationParty } from './orchestration-party'
+import { readMessageSenderDispatch } from '../db/messages/message-sender-dispatch'
 import { getRemoteDispatch } from '../db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../db/remote-owned/remote-run-links'
 import { OrchestrationError } from '../orchestration-error'
@@ -29,8 +31,37 @@ export function locateOrchestrationParty(
   deps: PartyLocationDeps,
   messageIds: readonly string[] = []
 ): OrchestrationPartyLocationResult {
+  const { db } = deps
+  const pairedServer = (id: string, mail?: { runId: string; taskId: string }) => {
+    const owned = db && getRemoteDispatch(db, id)
+    if (!owned || (mail && (owned.run_id !== mail.runId || owned.task_id !== mail.taskId))) {
+      return
+    }
+    const link = getRemoteRunLink(db, owned.conversation_id)
+    // Imported mail can only route through the original, still-open pairing.
+    if (
+      mail &&
+      (link?.state !== 'open' ||
+        link.environment_id !== owned.environment_id ||
+        link.run_id !== owned.run_id ||
+        !link.peer_fingerprint)
+    ) {
+      return
+    }
+    return {
+      location: null,
+      pairedServer: owned.environment_id,
+      ...(link?.peer_fingerprint ? { pairedServerFingerprint: link.peer_fingerprint } : {})
+    }
+  }
   if (address.startsWith('dispatch:')) {
-    return locateDispatchAssignee(address.slice('dispatch:'.length), deps)
+    const id = address.slice('dispatch:'.length)
+    const assignee = locateDispatchAssignee(id, deps)
+    if (typeof assignee !== 'string') {
+      return assignee ?? pairedServer(id) ?? { location: null }
+    }
+    address = assignee
+    messageIds = []
   }
   let party: ReturnType<typeof resolveOrchestrationParty>
   try {
@@ -46,7 +77,7 @@ export function locateOrchestrationParty(
     return locateSession(party.orcaSessionId, deps.records)
   }
   return party.terminalHandle
-    ? locateTerminal(party.terminalHandle, deps, messageIds)
+    ? locateTerminal(party.terminalHandle, deps, messageIds, pairedServer)
     : { location: null, lost: 'terminal' }
 }
 
@@ -54,27 +85,51 @@ export function locateOrchestrationParty(
 function locateTerminal(
   handle: string,
   deps: PartyLocationDeps,
-  messageIds: readonly string[]
+  messageIds: readonly string[],
+  pairedServer: (
+    id: string,
+    mail: { runId: string; taskId: string }
+  ) => OrchestrationPartyLocationResult | undefined
 ): OrchestrationPartyLocationResult {
   if (deps.terminalPaneKey(handle) !== null) {
     return { location: { kind: 'terminal', handle } }
   }
+  let paired: OrchestrationPartyLocationResult | undefined
+  const { db } = deps
   for (const messageId of messageIds) {
-    const message = deps.db?.inbox.getMessageById(messageId)
-    const paneKey = message?.from_handle === handle ? message.sender_pane_key : null
+    const message = db?.inbox.getMessageById(messageId)
+    if (!db || message?.from_handle !== handle) {
+      continue
+    }
+    const paneKey = message.sender_pane_key
     const live = paneKey ? deps.terminalHandleForPaneKey(paneKey) : null
     if (live) {
       return { location: { kind: 'terminal', handle: live } }
     }
+    const worker = !paneKey && isTerminalHandle(handle) && readMessageSenderDispatch(db, messageId)
+    if (!worker) {
+      continue
+    }
+    const server = pairedServer(worker.dispatchId, { runId: message.run_id, taskId: worker.taskId })
+    if (
+      paired &&
+      server &&
+      (paired.pairedServer !== server.pairedServer ||
+        paired.pairedServerFingerprint !== server.pairedServerFingerprint)
+    ) {
+      // Conflicting servers rule out a redirect, but a later message may name a live local pane.
+      paired = { location: null }
+    }
+    paired ??= server
   }
-  return { location: null, lost: 'terminal' }
+  return paired ?? { location: null, lost: 'terminal' }
 }
 
-/** Resolve assignee pane, handle, remote attachment or placed worker; absence at a federated Run home never proves worker exit. */
+/** A handle needs normal party resolution. Only an absent local assignment can belong to a paired server. */
 function locateDispatchAssignee(
   dispatchId: string,
   deps: PartyLocationDeps
-): OrchestrationPartyLocationResult {
+): OrchestrationPartyLocationResult | string | undefined {
   const dispatch = deps.db?.dispatches.getDispatchContextById(dispatchId)
   // A worker started on a paired server runs there; only an ordinary remote terminal opens directly.
   const federated = dispatch
@@ -117,21 +172,9 @@ function locateDispatchAssignee(
     remote?.terminal_handle ??
     (dispatch ? startingWorkerHandle(dispatchId, deps.db) : null)
   if (handle && !handle.startsWith('dispatch:')) {
-    return locateOrchestrationParty(handle, deps)
+    return handle
   }
-  // One a paired server owns is recorded here without its location: only that server knows it.
-  const owned = !dispatch && !remote && deps.db ? getRemoteDispatch(deps.db, dispatchId) : undefined
-  if (!owned) {
-    return { location: null }
-  }
-  const peerFingerprint = deps.db
-    ? getRemoteRunLink(deps.db, owned.conversation_id)?.peer_fingerprint
-    : undefined
-  return {
-    location: null,
-    pairedServer: owned.environment_id,
-    ...(peerFingerprint ? { pairedServerFingerprint: peerFingerprint } : {})
-  }
+  return dispatch || remote ? { location: null } : undefined
 }
 
 /** A starting worker gets its assignee only at hand-over; its placed terminal or chat is recorded first. */

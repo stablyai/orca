@@ -50,13 +50,14 @@ function findTerminalHandleTarget(
 
 export function focusRendererTerminalHandle(
   handle: string,
-  runtimeEnvironmentId?: string | null
+  runtimeEnvironmentId?: string | null,
+  sameHostOnly = false
 ): boolean {
   const store = useAppStore.getState()
   // A handle printed on one host may point at a terminal on another paired host.
   const target =
     findTerminalHandleTarget(handle, store, runtimeEnvironmentId) ??
-    findTerminalHandleTarget(handle, store, undefined)
+    (sameHostOnly ? null : findTerminalHandleTarget(handle, store, undefined))
   if (!target) {
     return false
   }
