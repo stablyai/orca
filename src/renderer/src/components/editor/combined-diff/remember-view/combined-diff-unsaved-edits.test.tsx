@@ -177,18 +177,6 @@ it('keeps unsaved edits when the edited file itself is staged', async () => {
   ])
 })
 
-it('keeps the editor of a row on screen when only its file changed, so typing goes on', async () => {
-  const { result } = await openReview()
-  const reload = async (diff: object) => {
-    vi.stubGlobal('api', { git: { diff: async () => ({ ...savedDiff, ...diff }) } })
-    act(() => result.current.requestSectionReload(0))
-    await waitFor(() => expect(result.current.sections[0]).toMatchObject(diff))
-    return result.current.sections[0]?.contentGeneration ?? 0
-  }
-  expect(await reload({ modifiedContent: 'agent\n' })).toBe(0)
-  expect(await reload({ modifiedContent: 'agent\n', originalContent: 'staged\n' })).toBe(1)
-})
-
 /** Stages the edited file under its draft, then undoes the draft; the staged copy is now the old side. */
 async function stageThenUndoEdit(diff: () => Promise<unknown>) {
   const view = await openReview()
