@@ -1,3 +1,4 @@
+import type { StartPageProjects } from '@/lib/workspace/creation/start-page-project-order'
 import type { RefObject } from 'react'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { QuickSubmitOptions } from './composer-state/submission/quick-creation-request'
@@ -20,6 +21,7 @@ export type ComposerCardProps = ComposerCardSourceProps & ComposerCardActionProp
 
 export type UseComposerStateResult = {
   cardProps: ComposerCardProps
+  projectChips?: StartPageProjects
   composerRef: RefObject<HTMLDivElement | null>
   nameInputRef: RefObject<HTMLInputElement | null>
   submitQuick: (agent: TuiAgent | null, options?: QuickSubmitOptions) => Promise<void>
@@ -39,6 +41,7 @@ export function useComposerState(options: ComposerStateInput): UseComposerStateR
   const { cardProps, createDisabled } = buildComposerCardProps(groups)
   return {
     cardProps,
+    projectChips: groups.composerTargetStore.projectChips,
     composerRef: groups.asyncComposerState.composerRef,
     nameInputRef: groups.asyncComposerState.nameInputRef,
     submitQuick: groups.quickSubmitAction.submitQuick,

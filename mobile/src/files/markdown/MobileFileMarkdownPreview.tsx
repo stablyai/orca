@@ -27,7 +27,8 @@ type Props = {
   connected: boolean
   worktreeId?: string
   initialLine?: number
-  onOpenFile?: (pathText: string) => void
+  initialAnchor?: string
+  onOpenFile?: (pathText: string, anchor?: string) => void
 }
 
 export function MobileFileMarkdownPreview({
@@ -37,6 +38,7 @@ export function MobileFileMarkdownPreview({
   truncated,
   byteLength,
   initialLine,
+  initialAnchor,
   client,
   connected,
   worktreeId,
@@ -47,6 +49,7 @@ export function MobileFileMarkdownPreview({
   const scrollRef = useRef<ScrollViewInstance>(null)
   return mode === 'preview' ? (
     <ScrollView
+      key={relativePath}
       ref={scrollRef}
       style={styles.scroll}
       contentContainerStyle={[
@@ -60,6 +63,7 @@ export function MobileFileMarkdownPreview({
         textScale={MOBILE_MARKDOWN_DOCUMENT_SCALE}
         onOpenFile={onOpenFile}
         scrollView={scrollRef}
+        initialAnchor={initialAnchor}
         documentImages={worktreeId !== undefined}
         renderImage={
           worktreeId

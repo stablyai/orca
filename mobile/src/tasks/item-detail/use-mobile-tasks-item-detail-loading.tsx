@@ -286,6 +286,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
           provider: 'linear',
           description: issue.description ?? '',
           comments,
+          ...(accepted.accepted ? {} : { commentsLoaded: false }),
           labels: issue.labels ?? [],
           assignee: issue.assignee?.displayName,
           project: issue.project,
