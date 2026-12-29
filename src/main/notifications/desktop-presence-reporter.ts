@@ -107,13 +107,13 @@ export function startDesktopPresenceReporter(
       back: () => void
       tick: () => void
     }) => () => void
-    onSample?: () => void
+    onSample: () => void
   }
 ): () => void {
   const reporter = createDesktopPresenceReporter(deps)
   const timer = setInterval(() => {
     reporter.tick()
-    deps.onSample?.()
+    deps.onSample()
   }, SAMPLE_INTERVAL_MS)
   timer.unref?.()
   const unsubscribe = deps.subscribePowerEvents({

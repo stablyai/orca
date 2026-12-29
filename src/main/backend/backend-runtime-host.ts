@@ -225,7 +225,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   )
   registerCleanup(() => setManagedBrowserProfileDeleter(null))
   let httpClient: ReturnType<typeof installBackendHttpClient> | undefined
-  registerCleanup(installBackendPowerSignals({ registrar: coreIpcHost.registrar, notifyHost }))
+  registerCleanup(installBackendPowerSignals({ registrar: coreIpcHost.registrar, callHost }))
   await activateBackendRuntime(
     {
       userDataPath: config.paths.userData,

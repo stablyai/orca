@@ -17,16 +17,17 @@ import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-ru
 
 export function installBackendPowerSignals({
   registrar,
-  notifyHost
+  callHost
 }: {
   registrar: Pick<BackendCoreIpcHost['registrar'], 'on' | 'removeListener'>
-  notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
+  callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
 }): () => void {
-  const stopHolds = forwardBackgroundRuns(notifyHost)
+  const holds = forwardBackgroundRuns(callHost)
   let away: boolean | undefined
   let recent: boolean | undefined
   let hot = false
   const stop = startDesktopPresenceReporter({
+    onSample: holds.sync,
     readAway: (seconds) => (seconds === undefined ? away : recent),
     listTargets: listCapableSharedControlSockets,
     subscribePowerEvents(handlers) {
@@ -38,6 +39,7 @@ export function installBackendPowerSignals({
         thermal: unknown,
         lock: unknown
       ): void => {
+        holds.connected()
         away = typeof idle === 'boolean' ? idle : undefined
         recent = typeof fresh === 'boolean' ? fresh : undefined
         hot = thermal === true
@@ -88,35 +90,54 @@ export function installBackendPowerSignals({
   })
   return () => {
     stop()
-    stopHolds()
+    holds.dispose()
   }
 }
 
 function forwardBackgroundRuns(
-  notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
-): () => void {
+  callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
+) {
   let runs = 0
   let sequence = 0
-  const setHeld = (held: boolean): void => {
-    void notifyHost({ op: 'backgroundRunAwake', sequence: ++sequence, held })
+  let sent: boolean | undefined = false
+  let connected = false
+  const sync = (): void => {
+    const held = runs > 0
+    if (!connected || held === sent) {
+      return
+    }
+    sent = held
+    const current = ++sequence
+    void callHost({ op: 'backgroundRunAwake', sequence: current, held }).catch(() => {
+      // Retry only the latest transition on the next presence tick if the control queue was full.
+      if (sequence === current) {
+        sent = undefined
+      }
+    })
   }
   installBackgroundRunAwakeHold(() => {
-    if (++runs === 1) {
-      setHeld(true)
-    }
+    runs++
+    sync()
     let released = false
     return () => {
-      if (!released && --runs === 0) {
-        setHeld(false)
+      if (!released && runs > 0) {
+        released = true
+        runs--
+        sync()
       }
-      released = true
     }
   })
-
-  return () => {
-    installBackgroundRunAwakeHold(null)
-    if (runs > 0) {
-      setHeld(false)
+  return {
+    sync,
+    connected() {
+      connected = true
+      sync()
+    },
+    dispose() {
+      installBackgroundRunAwakeHold(null)
+      runs = 0
+      sync()
+      connected = false
     }
   }
 }
