@@ -6894,6 +6894,7 @@
       "cancel": "取消",
       "name": "名稱",
       "back": "返回",
+      "automationGone": "此自動化已不存在",
       "automations": "自動化",
       "runs": "執行",
       "refresh": "重新整理",
