@@ -315,7 +315,7 @@ export const SECRET_REQUEST_METHODS = [
           }
         }
         signal?.addEventListener('abort', end, { once: true })
-        runtime.registerSubscriptionCleanup(
+        runtime.parts.events.subscriptions.register(
           `secret-requests-${connectionId ?? 'inproc'}-${++subscriptionSeq}`,
           end,
           connectionId,
@@ -332,7 +332,7 @@ export const SECRET_REQUEST_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: SecretRequestsUnsubscribeParams,
     handler: ({ subscriptionId }, { runtime, connectionId }) => {
-      runtime.releaseSubscriptionByRequest(connectionId, subscriptionId)
+      runtime.parts.events.subscriptions.releaseByRequest(connectionId, subscriptionId)
       return { unsubscribed: true }
     }
   })
