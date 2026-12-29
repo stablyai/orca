@@ -69,7 +69,7 @@ import { useBotPeoplePick } from '../access/BotPersonPickItems'
 import { BotItemsSection } from '../items/list/BotItemsSection'
 import { BotItemsReadFailed } from '../items/list/BotItemsReadFailed'
 import { beginItemChatFollow, useItemChatFollow } from '../items/opening/bot-item-beside-chat-open'
-import { BotItemOwnerCheck } from '../items/bot-item-owner-check'
+import { BotItemOwnerCheck, checkMovedItemOwner } from '../items/bot-item-owner-check'
 import { BotItemPane } from '../items/BotItemPane'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/opening/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
@@ -257,7 +257,8 @@ function BotActivityTab({
     readOnly ? null : openUid,
     itemBot,
     false,
-    setMovedTo
+    setMovedTo,
+    checkMovedItemOwner
   )
   const listedOpenItem = openUid
     ? (list.items.find((item) => item.uid === openUid) ??
