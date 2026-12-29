@@ -319,7 +319,7 @@ export class ZcodeStructuredSession {
   }
 
   async cancelTurn(turnId?: string): Promise<AgentSessionCancelOutcome> {
-    if (!this._providerSessionId || this._closing || this._rootExited) {
+    if (!this._providerSessionId || this._rootExited) {
       return { cancelled: false }
     }
     this._acceptingPrompts = false
