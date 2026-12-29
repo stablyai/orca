@@ -3,7 +3,8 @@ import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-sta
 import {
   flattenTerminalQuickCommand,
   flattenTerminalQuickCommandForReportedShell,
-  loadTerminalQuickCommands
+  loadTerminalQuickCommands,
+  type TerminalQuickCommandDelivery
 } from './terminal-quick-commands'
 
 it.each<[string, NodeJS.Platform | undefined, string[], string]>([
@@ -258,7 +259,7 @@ it.each<[string, string[], string]>([
     { id: 'id', label: 'Label', command: lines.join('\r\n'), appendEnter: true },
     'linux',
     undefined,
-    true
+    'paste'
   )
   expect(command).toBe(expected)
 })
@@ -388,7 +389,11 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
 })
 
 it('keeps the lines of a script with a here-document, and the text in it', () => {
-  const run = (appendEnter: boolean, takesBracketedPaste?: boolean) =>
+  const run = (
+    appendEnter: boolean,
+    delivery?: TerminalQuickCommandDelivery,
+    hostPlatform: NodeJS.Platform = 'darwin'
+  ) =>
     flattenTerminalQuickCommand(
       {
         id: 'id',
@@ -396,15 +401,19 @@ it('keeps the lines of a script with a here-document, and the text in it', () =>
         command: "cat > a.sh <<-'END'; cat <<B # two\n\t# it's kept\n\tEND\nb\nB\nsh a.sh # run it",
         appendEnter
       },
-      'darwin',
-      undefined,
-      takesBracketedPaste
+      hostPlatform,
+      'posix',
+      delivery
     ).command
   const script = "cat > a.sh <<-'END'; cat <<B \n\t# it's kept\n\tEND\nb\nB\nsh a.sh "
   expect(run(true)).toBe(script)
-  expect(run(false, true)).toBe(script)
-  // Typed line by line, an insert would run.
-  expect(run(false)).not.toContain('\n')
+  expect(run(false, 'paste')).toBe(script)
+  expect(run(true, 'paste', 'win32')).toBe(script)
+  // Typed lines complete at tabs, feed `read`, and run an insert.
+  const joined = "cat > a.sh <<-'END'; cat <<B; END; b; B; sh a.sh"
+  expect(run(true, 'typed')).toBe(joined)
+  expect(run(true, 'startup', 'win32')).toBe(joined)
+  expect(run(false)).toBe(joined)
 })
 
 it.each([
