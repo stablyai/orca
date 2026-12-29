@@ -115,34 +115,47 @@ function undoListEdit<T>(current: T[], before: T[], edited: T[], keyOf: (item: T
   return [...kept, ...without(removed, kept)]
 }
 
+type RowContent = GitHubProjectRow['content']
+
+export type ProjectRowContentEdit = {
+  cacheKey: string
+  rowId: string
+  before: RowContent
+  edited: RowContent
+}
+
+function undoContentEdit(
+  content: RowContent,
+  { before, edited }: ProjectRowContentEdit
+): RowContent {
+  return {
+    ...content,
+    title: content.title === edited.title ? before.title : content.title,
+    body: content.body === edited.body ? before.body : content.body,
+    labels: undoListEdit(content.labels, before.labels, edited.labels, (l) => l.name),
+    assignees: undoListEdit(content.assignees, before.assignees, edited.assignees, (u) => u.login)
+  }
+}
+
 /** Takes back only what a refused edit changed; other edits of the row may have been saved meanwhile. */
 export function undoRowContentEdit(
   set: (fn: (s: AppState) => Partial<AppState>) => void,
   get: () => AppState,
-  cacheKey: string,
-  before: GitHubProjectRow,
-  edited: GitHubProjectRow
+  refused: ProjectRowContentEdit,
+  pendingEdits: ProjectRowContentEdit[]
 ): void {
-  const row = get().projectViewCache[cacheKey]?.data?.rows.find((r) => r.id === before.id)
-  if (!row) {
-    return
-  }
-  const { title, body, labels, assignees } = row.content
-  applyRowPatch(set, cacheKey, row.id, {
-    ...row,
-    content: {
-      ...row.content,
-      title: title === edited.content.title ? before.content.title : title,
-      body: body === edited.content.body ? before.content.body : body,
-      labels: undoListEdit(labels, before.content.labels, edited.content.labels, (l) => l.name),
-      assignees: undoListEdit(
-        assignees,
-        before.content.assignees,
-        edited.content.assignees,
-        (u) => u.login
-      )
+  const { cacheKey, rowId } = refused
+  // Later edits started from the refused values, so their own undo must not bring them back.
+  for (const later of pendingEdits.slice(pendingEdits.indexOf(refused) + 1)) {
+    if (later.cacheKey === cacheKey && later.rowId === rowId) {
+      later.before = undoContentEdit(later.before, refused)
+      later.edited = undoContentEdit(later.edited, refused)
     }
-  })
+  }
+  const row = get().projectViewCache[cacheKey]?.data?.rows.find((r) => r.id === rowId)
+  if (row) {
+    applyRowPatch(set, cacheKey, rowId, { ...row, content: undoContentEdit(row.content, refused) })
+  }
 }
 
 export function parseSlugAndNumber(
