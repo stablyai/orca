@@ -67,7 +67,11 @@ function quoted(message: Message, said: string): string {
   ].join('\n')
 }
 
-function escapeHtml(value: string): string {\n  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\\"', '&quot;')\n}\n\nfunction forwarded(message: Message, body: string): string {
+function escapeHtml(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\\"', '&quot;')
+}
+
+function forwarded(message: Message, body: string): string {
   return [
     '---------- Forwarded message ---------',
     `From: ${header(message, 'From') ?? ''}`,
