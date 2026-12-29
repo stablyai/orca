@@ -23093,7 +23093,6 @@
       "errors": {
         "hostChangedInFlight": "執行 {{method}} 期間主機已變更；請重新整理以確認是否已執行。",
         "linearFilterUpdateRequired": "必須更新此遠端執行環境才能篩選 Linear 議題。",
-        "quickOpenUpdateRequired": "「快速開啟」搜尋需要較新版本的配對 Orca 主機。請更新遠端主機並重新連線。",
         "remoteDownloadUpdateRequired": "遠端檔案下載需要較新版本的 Orca 伺服器。請更新無頭伺服器後再試一次。"
       },
       "repoHooks": {
@@ -28464,8 +28463,6 @@
       "title": "要讓 Claude Code 配合你的 Orca 主題嗎？",
       "description": "這台電腦上的 Claude Code 會使用你的終端機顏色並跟隨主題變更，包括在 Orca 之外。你可以在「設定」中變更此項。",
       "accept": "配合主題",
-      "accepted": "Claude Code 主題同步已開啟",
-      "acceptedDescription": "這台電腦上新的 Claude Code 工作階段會使用你的 Orca 主題。",
       "decline": "不用了",
       "failed": "無法開啟 Claude Code 主題同步",
       "failedDescription": "請在「設定」中開啟。"
@@ -28924,7 +28921,6 @@
       "notSignedIn": "{{agent}} 用量已用完。請先重新登入你的其他帳戶，Orca 才能切換。",
       "couldNotCheck": "無法檢查其他 {{agent}} 帳戶，因此此對話維持使用目前帳戶。",
       "historyCannotMove": "{{agent}} 用量已用完，但此對話無法切換到其他帳戶繼續。請開始新對話以使用其他帳戶。",
-      "onwardMoved": "{{from}} 已登出，已切換至 {{to}}。",
       "onwardStopped": "{{from}} 已登出，且沒有其他可用的 {{agent}} 帳戶。請登入 {{from}} 以繼續。",
       "staysOnProfile": "此對話會繼續使用 {{from}}。新對話將使用 {{to}}。"
     },
@@ -30008,6 +30004,8 @@
       "terminalEqualizePaneSizes": "平均分配窗格大小",
       "terminalExpandPane": "展開／收合窗格",
       "chatFind": "在聊天中尋找",
+      "chatIncreaseEffort": "提高推理強度",
+      "chatDecreaseEffort": "降低推理強度",
       "terminalToggleNativeChat": "在聊天介面與終端機之間切換",
       "terminalClosePane": "關閉作用中的窗格",
       "terminalCopySessionId": "複製工作階段 ID",

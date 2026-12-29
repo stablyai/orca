@@ -225,6 +225,24 @@ describe('bots.telegram.* RPCs', () => {
     expect(host.getCredential('777001')?.botId).toBe('bot-other')
   })
 
+  it('puts back the credential there was when a reconnect can’t be saved', async () => {
+    const connect = (botId: string, updateBot: () => Promise<void>) =>
+      finishTelegramConnect({
+        host,
+        updateBot,
+        input: { botId, token: TOKEN, botUsername: 'scout_a8f29c10fe_bot' },
+        apiBaseUrl: fake.baseUrl
+      })
+    await connect('bot-other', async () => {})
+    const before = host.getCredential('777001')
+    const refused = connect(bot.id, async () => {
+      throw new Error('denied')
+    })
+    await refused.catch(() => undefined)
+    expect(before?.botId).toBe('bot-other')
+    expect(host.getCredential('777001')).toMatchObject({ botId: 'bot-other', botToken: TOKEN })
+  })
+
   it('keeps the burned pairing token in memory on transient getMe failure and purges orphan credentials on start', async () => {
     const ctx = makeCtx(host)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow heterogeneous RPC union in test

@@ -59,8 +59,11 @@ const fail = <T>(error: string): TelegramRpcResult<T> => ({ ok: false, error })
 const updateBot =
   (ctx: RpcContext) =>
   async (id: string, u: Parameters<typeof ctx.runtime.parts.bots.records.update>[1]) => {
-    requireStillFullAccess(ctx)
-    return await ctx.runtime.parts.bots.records.update(id, u)
+    // Asked in its turn, as the edit is made: it may have waited.
+    return await ctx.runtime.parts.bots.records.update(id, (saved) => {
+      requireStillFullAccess(ctx)
+      return typeof u === 'function' ? u(saved) : u
+    })
   }
 const pairingClient = (ctx: RpcContext) =>
   createTelegramPairingClient({ cloud: () => ctx.runtime.parts.bots.getConnectorCloud() })

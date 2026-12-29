@@ -22934,7 +22934,6 @@
       "errors": {
         "hostChangedInFlight": "L'hôte a changé pendant l'exécution de {{method}} ; actualisez pour vérifier si l'opération a bien été exécutée.",
         "linearFilterUpdateRequired": "Cet environnement d'exécution distant doit être mis à jour pour filtrer les issues Linear.",
-        "quickOpenUpdateRequired": "La recherche Quick Open nécessite un hôte Orca appairé plus récent. Mettez à jour l'hôte distant et reconnectez-vous.",
         "remoteDownloadUpdateRequired": "Le téléchargement de fichiers distants nécessite un serveur Orca plus récent. Mettez à jour le serveur headless et réessayez."
       },
       "repoHooks": {
@@ -29187,7 +29186,6 @@
       "notSignedIn": "{{agent}} n’a plus de quota. Vos autres comptes doivent être reconnectés avant qu’Orca puisse basculer.",
       "couldNotCheck": "Impossible de vérifier les autres comptes {{agent}} ; ce chat reste donc sur celui-ci.",
       "historyCannotMove": "{{agent}} n’a plus de quota, mais ce chat ne peut pas continuer sur un autre compte. Démarrez un nouveau chat pour en utiliser un.",
-      "onwardMoved": "{{from}} est déconnecté. Basculé sur {{to}}.",
       "onwardStopped": "{{from}} est déconnecté et aucun autre compte {{agent}} n’est prêt. Connectez-vous à {{from}} pour continuer.",
       "staysOnProfile": "Ce chat reste sur {{from}}. Les nouveaux chats utilisent {{to}}."
     },
@@ -29435,8 +29433,6 @@
       "title": "Accorder Claude Code à votre thème Orca ?",
       "description": "Claude Code sur cet ordinateur utiliserait les couleurs de votre terminal et suivrait les changements de thème, y compris en dehors d'Orca. Vous pouvez modifier ce choix dans les Paramètres.",
       "accept": "Accorder le thème",
-      "accepted": "La synchronisation du thème Claude Code est activée",
-      "acceptedDescription": "Les nouvelles sessions Claude Code sur cet ordinateur utilisent votre thème Orca.",
       "decline": "Non merci",
       "failed": "Impossible d'activer la synchronisation du thème Claude Code",
       "failedDescription": "Activez-la dans les Paramètres."
@@ -30478,6 +30474,8 @@
       "terminalEqualizePaneSizes": "Égaliser la taille des volets",
       "terminalExpandPane": "Agrandir / réduire le volet",
       "chatFind": "Rechercher dans le chat",
+      "chatIncreaseEffort": "Augmenter l’effort de raisonnement",
+      "chatDecreaseEffort": "Réduire l’effort de raisonnement",
       "terminalToggleNativeChat": "Basculer entre l'interface de chat et le terminal",
       "terminalClosePane": "Fermer le volet actif",
       "terminalCopySessionId": "Copier l'ID de session",
