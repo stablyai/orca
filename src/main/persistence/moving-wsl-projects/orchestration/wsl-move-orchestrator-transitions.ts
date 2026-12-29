@@ -218,7 +218,8 @@ function outcomeRecord(
             },
             now,
             // Refused after the move slept the user's terminals: an attempt, counted in total.
-            context.paused && outcome.reason === 'export-incomplete'
+            context.paused &&
+              (outcome.reason === 'export-incomplete' || outcome.reason === 'manifest-too-large')
               ? { attempts: record.attempts + 1, appVersion }
               : {}
           )

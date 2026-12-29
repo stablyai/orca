@@ -122,6 +122,15 @@ export type WslMovePreview =
     }
   | WslMoveRefusal
 
+/** What fills most of a manifest; telemetry sends these as they are. */
+export const WSL_MOVE_MANIFEST_PART_VALUES = [
+  'run_history',
+  'workspace_details',
+  'tabs',
+  'other'
+] as const
+export type WslMoveManifestPart = (typeof WSL_MOVE_MANIFEST_PART_VALUES)[number]
+
 export type WslMoveScopeCounts = { workspaces: number; terminals: number; chats: number }
 
 export type WslMoveRefusal = {
@@ -130,6 +139,8 @@ export type WslMoveRefusal = {
   /** User-facing, for `wsl_move_manifest_too_large` and `connect_failed`. */
   message?: string
   blockers?: WslMoveBlocker[]
+  /** With `wsl_move_manifest_too_large`, for telemetry. */
+  largestPart?: WslMoveManifestPart
   /** User-facing, for `wsl_move_export_incomplete`, and the workspaces `wsl_move_pause_failed` left awake. */
   reasons?: string[]
   detail?: string
