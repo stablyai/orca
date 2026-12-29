@@ -7,6 +7,7 @@ import { fileExplorerIndent } from '../tree/file-explorer-indent'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { FileExplorerRow, type FileExplorerRowProps } from './FileExplorerRow'
 import { InlineInputRow, type InlineInput } from '../mutations/file-explorer-inline-input-row'
+import type { IgnoreFileEntry } from '../mutations/file-explorer-ignore-file'
 import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-decoration'
 import {
   getPathDecoration,
@@ -29,6 +30,7 @@ type NodeActions = {
   onViewFile: (node: TreeNode) => void
   onContextMenuSelect: (node: TreeNode) => void
   onCopyPaths: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
+  onAddToIgnore: (node: TreeNode, entry: IgnoreFileEntry) => void
   onAddFolderAsProject: (node: TreeNode) => void
   onOpenInTerminal: (node: TreeNode) => void
   onRequestDelete: (node: TreeNode) => void
@@ -161,6 +163,7 @@ const VirtualFileExplorerRow = React.memo(function VirtualFileExplorerRow(
       onViewFile={() => props.onViewFile(node)}
       onContextMenuSelect={() => props.onContextMenuSelect(node)}
       onCopyPaths={(pathKind) => props.onCopyPaths(node, pathKind)}
+      onAddToIgnore={(entry) => props.onAddToIgnore(node, entry)}
       onAddFolderAsProject={() => props.onAddFolderAsProject(node)}
       onOpenInTerminal={() => props.onOpenInTerminal(node)}
       onRequestDelete={() => props.onRequestDelete(node)}
@@ -202,6 +205,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
     onStartNew,
     onStartRename,
     onDuplicate,
+    onAddToIgnore,
     onAddFolderAsProject,
     canAddFolderAsProject,
     onOpenInTerminal,
@@ -225,6 +229,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
     resolveDragSourceOwner(rowProjection, dirCache, paths)
   )
   const moveDrop = useLatestHandler(onMoveDrop)
+  const addToIgnore = useLatestHandler(onAddToIgnore)
   const requestDelete = useLatestHandler(onRequestDelete)
 
   return (
@@ -326,6 +331,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               onStartNew={onStartNew}
               onStartRename={onStartRename}
               onDuplicate={onDuplicate}
+              onAddToIgnore={addToIgnore}
               onAddFolderAsProject={onAddFolderAsProject}
               canAddAsProject={canAddFolderAsProject(n)}
               onOpenInTerminal={onOpenInTerminal}

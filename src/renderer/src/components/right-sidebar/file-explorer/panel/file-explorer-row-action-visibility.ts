@@ -30,6 +30,16 @@ export function shouldShowRemoteDownloadAction(
   )
 }
 
+/** Ignore files live at the local repo root; SSH, paired runtimes and the web client have no root write path here. */
+export function shouldShowAddToIgnoreAction(node: TreeNode, connectionId?: string | null): boolean {
+  return (
+    !connectionId &&
+    !node.outsideProject &&
+    (node.operationOwner === undefined || node.operationOwner.kind === 'local') &&
+    (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ !== true
+  )
+}
+
 export function shouldShowCopyFileAction(
   node: TreeNode,
   connectionId?: string | null,

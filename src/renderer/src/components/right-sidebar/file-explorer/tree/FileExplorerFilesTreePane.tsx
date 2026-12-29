@@ -100,6 +100,7 @@ export function FileExplorerFilesTreePane({
     handleStartRename,
     handleContextMenuDelete,
     handleDuplicate,
+    handleAddToIgnore,
     handleRowClick,
     handleRowDoubleClick,
     handleCollapseFolderSubtree,
@@ -228,6 +229,7 @@ export function FileExplorerFilesTreePane({
           onStartNew={startNew}
           onStartRename={handleStartRename}
           onDuplicate={handleDuplicate}
+          onAddToIgnore={handleAddToIgnore}
           onAddFolderAsProject={handleAddFolderAsProject}
           canAddFolderAsProject={(node) => canShowAddAsProjectAction(node, activeRepo)}
           onOpenInTerminal={handleOpenInTerminal}

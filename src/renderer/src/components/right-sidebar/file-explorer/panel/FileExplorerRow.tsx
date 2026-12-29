@@ -21,6 +21,7 @@ import { createMultiSelectDragGhost } from '../mutations/file-explorer-multi-dra
 import { isFileExplorerSecondaryClick } from '../selection/file-explorer-selection'
 import { canDragOutFile, writeFileExplorerDragOut } from '../mutations/file-explorer-drag-out'
 import { FileExplorerRowContextMenu } from './file-explorer-row-context-menu'
+import type { IgnoreFileEntry } from '../mutations/file-explorer-ignore-file'
 
 export type FileExplorerRowProps = {
   node: TreeNode
@@ -57,6 +58,7 @@ export type FileExplorerRowProps = {
   onStartNew: (type: 'file' | 'folder', dir: string, depth: number) => void
   onStartRename: (node: TreeNode) => void
   onDuplicate: (node: TreeNode) => void
+  onAddToIgnore: (entry: IgnoreFileEntry) => void
   onAddFolderAsProject: () => void
   canAddAsProject: boolean
   onOpenInTerminal: () => void
@@ -103,6 +105,7 @@ export function FileExplorerRow({
   onStartNew,
   onStartRename,
   onDuplicate,
+  onAddToIgnore,
   onAddFolderAsProject,
   canAddAsProject,
   onOpenInTerminal,
@@ -319,6 +322,7 @@ export function FileExplorerRow({
           onStartNew={onStartNew}
           onStartRename={onStartRename}
           onDuplicate={onDuplicate}
+          onAddToIgnore={onAddToIgnore}
           onAddFolderAsProject={onAddFolderAsProject}
           canAddAsProject={canAddAsProject}
           onOpenInTerminal={onOpenInTerminal}
