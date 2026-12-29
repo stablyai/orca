@@ -15,10 +15,8 @@ export async function readBotItemsOfDispatches(
   if (links.length === 0) {
     return new Map()
   }
-  const { items } = await remote.viewRows([...new Set(links.map((link) => link.itemUid))])
-  const owned = new Map(
-    items.flatMap((item) => (item.ownerBotId === botId ? [[item.uid, item] as const] : []))
-  )
+  const items = await remote.tagFacts(botId, [...new Set(links.map((link) => link.itemUid))])
+  const owned = new Map(items.map((item) => [item.uid, item]))
   return new Map(
     links.flatMap((link) => {
       const item = owned.get(link.itemUid)

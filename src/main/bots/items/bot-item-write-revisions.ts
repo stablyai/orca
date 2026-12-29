@@ -43,6 +43,7 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   chatsWithWork: 'none',
   stopped: 'none',
   markFacts: 'none',
+  tagFacts: 'none',
   ownerStatusTargets: 'none',
   viewRows: 'none',
   showRows: 'none',

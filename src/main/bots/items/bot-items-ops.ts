@@ -33,6 +33,7 @@ const BOT_ITEMS_READ_OPS = [
   'chatsWithWork',
   'stopped',
   'markFacts',
+  'tagFacts',
   'ownerStatusTargets',
   'viewRows',
   'showRows',
