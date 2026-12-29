@@ -1,9 +1,11 @@
 // Per-tab diffing for incremental desktop-only overlay patches on pure-client paired servers.
 
 import type { AppState } from '@/store/types'
+import type { BrowserPageAnnotation } from '#shared/browser/element-grab/browser-grab-types'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   pureClientDraftTabKey,
+  type PureClientBrowserAnnotations,
   type PureClientDesktopBrowserTabMeta,
   type PureClientDesktopOverlayPatch,
   type PureClientDraft,
@@ -32,6 +34,10 @@ export type TrackedPages = {
   readonly pagesRef: readonly BrowserPage[]
   readonly handlesRef: AppState['remoteBrowserPageHandlesByPageId']
   readonly annotationsRef: AppState['browserAnnotationsByPageId']
+}
+export type TrackedAnnotations = {
+  readonly ref: readonly BrowserPageAnnotation[]
+  readonly worktreeId: string
 }
 
 function sameDraftMeta(a: PureClientDraft, b: PureClientDraft): boolean {
@@ -63,11 +69,13 @@ export function goneWorkspaces(
   state: Pick<AppState, 'groupsByWorktree'>,
   environmentId: string,
   sentDrafts: ReadonlyMap<string, TrackedDraft>,
-  sentPages: ReadonlyMap<string, TrackedPages>
+  sentPages: ReadonlyMap<string, TrackedPages>,
+  sentAnnotations?: ReadonlyMap<string, TrackedAnnotations>
 ): string[] {
   const sent = new Set([
     ...[...sentDrafts.values()].flatMap(({ entry, inTab }) => (inTab ? [entry.worktreeId] : [])),
-    ...[...sentPages.values()].flatMap(({ pagesRef }) => pagesRef[0]?.worktreeId ?? [])
+    ...[...sentPages.values()].flatMap(({ pagesRef }) => pagesRef[0]?.worktreeId ?? []),
+    ...[...(sentAnnotations?.values() ?? [])].map(({ worktreeId }) => worktreeId)
   ])
   const hostId = toRuntimeExecutionHostId(environmentId)
   return [...sent].filter(
@@ -165,23 +173,55 @@ export function diffDraftOverlayEntries(
   }
 }
 
+function collectNonDesktopAnnotations(
+  state: AppState,
+  pages: readonly BrowserPage[],
+  worktreeId: string,
+  sentAnnotations: Map<string, TrackedAnnotations>,
+  activeAnnotationPageIds: Set<string>,
+  browserAnnotationsSet: Record<string, PureClientBrowserAnnotations>
+): void {
+  for (const page of pages) {
+    const notes = state.browserAnnotationsByPageId[page.id]
+    if (!notes || notes.length === 0) {
+      continue
+    }
+    activeAnnotationPageIds.add(page.id)
+    const prev = sentAnnotations.get(page.id)
+    if (prev && prev.ref === notes && prev.worktreeId === worktreeId) {
+      continue
+    }
+    sentAnnotations.set(page.id, { ref: notes, worktreeId })
+    browserAnnotationsSet[page.id] = { worktreeId, annotations: notes }
+  }
+}
+
 export function diffBrowserOverlayEntries(
   state: AppState,
   environmentId: string,
   sentPages: Map<string, TrackedPages>,
-  sentMeta: Map<string, PureClientDesktopBrowserTabMeta>
+  sentMeta: Map<string, PureClientDesktopBrowserTabMeta>,
+  sentAnnotations = new Map<string, TrackedAnnotations>()
 ): Pick<
   PureClientDesktopOverlayPatch,
-  'browserPagesSet' | 'browserPagesRemove' | 'browserTabMetaSet' | 'browserTabMetaRemove'
+  | 'browserPagesSet'
+  | 'browserPagesRemove'
+  | 'browserTabMetaSet'
+  | 'browserTabMetaRemove'
+  | 'browserAnnotationsSet'
+  | 'browserAnnotationsRemove'
 > {
   const browserPagesSet: Record<string, readonly BrowserPage[]> = {}
   const browserPagesRemove: string[] = []
   const browserTabMetaSet: Record<string, PureClientDesktopBrowserTabMeta> = {}
   const browserTabMetaRemove: string[] = []
+  const browserAnnotationsSet: Record<string, PureClientBrowserAnnotations> = {}
+  const browserAnnotationsRemove: string[] = []
   const activePageWorktreeById = new Map<string, string>()
+  const activeAnnotationPageIds = new Set<string>()
   const rawChanged: Record<string, BrowserPage[]> = {}
   for (const [wsId, pages] of Object.entries(state.browserPagesByWorkspace)) {
-    if (!pages || pages.length === 0 || !areDesktopPages(state, pages)) {
+    if (!pages || pages.length === 0) {
       continue
     }
     const worktreeId = pages[0]?.worktreeId
@@ -189,6 +229,17 @@ export function diffBrowserOverlayEntries(
       !worktreeId ||
       mirroredRuntimeEnvironmentIdForWorkspace(state, worktreeId) !== environmentId
     ) {
+      continue
+    }
+    if (!areDesktopPages(state, pages)) {
+      collectNonDesktopAnnotations(
+        state,
+        pages,
+        worktreeId,
+        sentAnnotations,
+        activeAnnotationPageIds,
+        browserAnnotationsSet
+      )
       continue
     }
     activePageWorktreeById.set(wsId, worktreeId)
@@ -252,11 +303,19 @@ export function diffBrowserOverlayEntries(
       browserTabMetaRemove.push(wsId)
     }
   }
+  for (const pageId of sentAnnotations.keys()) {
+    if (!activeAnnotationPageIds.has(pageId)) {
+      sentAnnotations.delete(pageId)
+      browserAnnotationsRemove.push(pageId)
+    }
+  }
   return {
     ...(Object.keys(browserPagesSet).length > 0 ? { browserPagesSet } : {}),
     ...(browserPagesRemove.length > 0 ? { browserPagesRemove } : {}),
     ...(Object.keys(browserTabMetaSet).length > 0 ? { browserTabMetaSet } : {}),
-    ...(browserTabMetaRemove.length > 0 ? { browserTabMetaRemove } : {})
+    ...(browserTabMetaRemove.length > 0 ? { browserTabMetaRemove } : {}),
+    ...(Object.keys(browserAnnotationsSet).length > 0 ? { browserAnnotationsSet } : {}),
+    ...(browserAnnotationsRemove.length > 0 ? { browserAnnotationsRemove } : {})
   }
 }
 

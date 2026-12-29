@@ -32,12 +32,15 @@ import { useAgentRowConversationName } from '@/components/dashboard/rows/use-age
 import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import { agentRowDisplayDotState } from '../../../../../shared/agent-row-dot-state'
+import type { AgentDotState } from '#shared/agent-dot-state'
+import type { CrossWindowNotesSendTarget } from '#shared/window-ownership/window-ownership-contracts'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { agentSendDisabledReasonLabel } from '@/lib/agent-session/messaging/agent-send-disabled-reason-label'
 import { addQuoteToAgent } from '@/components/native-chat/selection-quotes/native-chat-workspace-selection'
 import React, { useCallback } from 'react'
-import { useNotesSendTargets } from './use-notes-send-targets'
+import { useCrossWindowNotesSendTargets, useNotesSendTargets } from './use-notes-send-targets'
 
 export function ReviewNotesSendMenuContent({
   worktreeId,
@@ -76,7 +79,11 @@ export function ReviewNotesSendMenuContent({
 
   const runNotesSend = useCallback(
     (
-      send: () => Promise<ActiveAgentNotesSendResult>,
+      send: () => Promise<{
+        status: ActiveAgentNotesSendResult['status']
+        code?: string
+        disabledReason?: string
+      }>,
       onSent: () => void,
       options: { explicitTarget?: boolean; structured?: boolean } = {}
     ) => {
@@ -105,10 +112,11 @@ export function ReviewNotesSendMenuContent({
 
           // Use a typed toast update; toast.message preserves the loading spinner.
           toast.info(
-            activeAgentNotesSendFailureMessage(result.status, {
-              explicitTarget: options.explicitTarget,
-              code: result.code
-            }),
+            result.disabledReason ??
+              activeAgentNotesSendFailureMessage(result.status, {
+                explicitTarget: options.explicitTarget,
+                code: result.code
+              }),
             { id: pending }
           )
         })
@@ -172,6 +180,55 @@ export function ReviewNotesSendMenuContent({
     )
   }
 
+  const sendToCrossWindowAgentTarget = (
+    target: CrossWindowNotesSendTarget,
+    workspaceId: string,
+    prompt: string
+  ): void => {
+    const sendAcrossWindows = window.api?.ownership?.sendNotesToAgent
+    if (!sendAcrossWindows || !prompt.trim() || target.status !== 'eligible') {
+      return
+    }
+    const hostId = getExecutionHostIdForWorktree(useAppStore.getState(), workspaceId)
+    const request = {
+      windowKey: target.windowKey,
+      workspace: { hostId, workspaceKey: workspaceId },
+      paneKey: target.paneKey,
+      target: target.messageTarget,
+      prompt,
+      mode
+    } as const
+    if (mode === 'add-to-chat') {
+      void sendAcrossWindows(request).then((result) => {
+        if (result.status !== 'sent') {
+          toast.info(
+            result.disabledReason ??
+              activeAgentNotesSendFailureMessage(result.status, {
+                explicitTarget: true,
+                subject: 'selection'
+              })
+          )
+        }
+      })
+      return
+    }
+    if (canSendPrompt && !canSendPrompt()) {
+      return
+    }
+    runNotesSend(
+      () => sendAcrossWindows(request),
+      () => {
+        onPromptDelivered?.()
+        track('agent_prompt_sent', {
+          agent_kind: agentKindForAgentType(target.agentType),
+          launch_source: launchSource,
+          request_kind: 'followup'
+        })
+      },
+      { explicitTarget: true, structured: target.messageTarget.kind === 'structured-session' }
+    )
+  }
+
   return (
     <>
       <DropdownMenuLabel>
@@ -180,13 +237,19 @@ export function ReviewNotesSendMenuContent({
           : t('auto.components.editor.ReviewNotesSendMenuContent.03378aea75', 'Send notes to')}
       </DropdownMenuLabel>
       {placement ? (
-        <WorkspaceSendTargets {...placement} now={now} onSend={sendToAgentTarget} />
+        <WorkspaceSendTargets
+          {...placement}
+          now={now}
+          onSend={sendToAgentTarget}
+          onSendCrossWindow={sendToCrossWindowAgentTarget}
+        />
       ) : null}
       <WorkspaceSendTargets
         workspaceId={worktreeId}
         prompt={prompt}
         now={now}
         onSend={sendToAgentTarget}
+        onSendCrossWindow={sendToCrossWindowAgentTarget}
       />
       {memberReason ? null : (
         <>
@@ -217,14 +280,23 @@ function WorkspaceSendTargets({
   workspaceId,
   prompt,
   now,
-  onSend
+  onSend,
+  onSendCrossWindow
 }: {
   workspaceId: string
   prompt: string
   now: number
   onSend: (target: NotesSendAgentTarget, workspaceId: string, prompt: string) => void
+  onSendCrossWindow: (
+    target: CrossWindowNotesSendTarget,
+    workspaceId: string,
+    prompt: string
+  ) => void
 }): React.JSX.Element[] {
-  return useNotesSendTargets(workspaceId).map(({ target, agent }) => {
+  const localTargets = useNotesSendTargets(workspaceId)
+  const crossWindowTargets = useCrossWindowNotesSendTargets(workspaceId)
+  const localPaneKeys = new Set(localTargets.map(({ target }) => target.paneKey))
+  const localItems = localTargets.map(({ target, agent }) => {
     const itemProps = {
       target,
       now,
@@ -237,6 +309,22 @@ function WorkspaceSendTargets({
       <AgentTargetMenuItem key={target.paneKey} {...itemProps} agent={null} name="" />
     )
   })
+  const remoteItems = crossWindowTargets
+    .filter((target) => !localPaneKeys.has(target.paneKey))
+    .map((target) => (
+      <AgentTargetMenuItem
+        key={`${target.windowKey}:${target.paneKey}`}
+        target={target}
+        agent={null}
+        name={target.name}
+        dotStateOverride={target.dotState}
+        timestampMsOverride={target.timestampMs}
+        now={now}
+        disabled={!prompt.trim() || target.status !== 'eligible'}
+        onSend={() => onSendCrossWindow(target, workspaceId, prompt)}
+      />
+    ))
+  return [...localItems, ...remoteItems]
 }
 
 function resolveCurrentSendTargetEligibility(
@@ -291,15 +379,28 @@ function AgentTargetMenuItem({
   target,
   agent,
   name,
+  dotStateOverride,
+  timestampMsOverride,
   now,
   disabled,
   onSend
-}: AgentTargetMenuItemProps & { name: string }): React.JSX.Element {
+}: AgentTargetMenuItemProps & {
+  name: string
+  dotStateOverride?: AgentDotState
+  timestampMsOverride?: number | null
+}): React.JSX.Element {
   const t = useTranslate()
   const tabTitle = target.tabTitle.trim()
   const typeLabel = formatAgentTypeLabel(target.agentType ?? agent?.agentType)
-  const state = agent ? agentRowDisplayDotState(agent) : 'idle'
-  const timeAgo = agent ? formatAgentRelativeTime(agent, now, t) : null
+  const state = dotStateOverride ?? (agent ? agentRowDisplayDotState(agent) : 'idle')
+  const timeAgo =
+    timestampMsOverride !== undefined
+      ? timestampMsOverride !== null
+        ? formatTimeAgo(timestampMsOverride, now, t)
+        : null
+      : agent
+        ? formatAgentRelativeTime(agent, now, t)
+        : null
   const disabledReason =
     target.status === 'disabled' && target.disabledReason
       ? agentSendDisabledReasonLabel(target.disabledReason, t)

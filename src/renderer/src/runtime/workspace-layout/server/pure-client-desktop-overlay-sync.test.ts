@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { browserPageNote } from '@/store/workspace-layout/frames/testing/browser-page-note.test-fixture'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { PureClientDesktopOverlayPatch } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { AppState } from '@/store/types'
@@ -300,6 +301,47 @@ describe('createPureClientDesktopOverlaySync', () => {
     overlaySync.sync({ ...typed, openFiles: [...typed.openFiles, open('/srv/ws-1/b.txt', false)] })
     overlaySync.dispose()
     expect(patches).toEqual([])
+  })
+
+  it('syncs browser annotations on paired-server client-hosted pages and removes them when cleared', () => {
+    const remotePage: BrowserPage = {
+      id: 'remote-page-1',
+      workspaceId: 'remote-btab-1',
+      worktreeId: WORKTREE_ID,
+      url: 'http://localhost:3000',
+      title: 'Dev App',
+      loading: false,
+      faviconUrl: null,
+      canGoBack: false,
+      canGoForward: false,
+      loadError: null,
+      createdAt: 1,
+      browserRuntimeEnvironmentId: ENV_ID
+    }
+    const note = browserPageNote('remote-page-1', 'align header')
+    const base = makeBaseState()
+    const withNote: AppState = {
+      ...base,
+      browserPagesByWorkspace: { 'remote-btab-1': [remotePage] },
+      remoteBrowserPageHandlesByPageId: {
+        'remote-page-1': { environmentId: ENV_ID, remotePageId: 'remote-page-1' }
+      },
+      browserAnnotationsByPageId: { 'remote-page-1': [note] }
+    }
+    const patches: PureClientDesktopOverlayPatch[] = []
+    const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
+      debounceMs: 0,
+      sendPatch: (_envId, patch) => patches.push(patch)
+    })
+    overlaySync.sync(withNote, true)
+    expect(patches[0]?.browserPagesSet).toBeUndefined()
+    expect(patches[0]?.browserAnnotationsSet).toEqual({
+      'remote-page-1': { worktreeId: WORKTREE_ID, annotations: [note] }
+    })
+
+    overlaySync.sync({ ...withNote, browserAnnotationsByPageId: {} }, true)
+    expect(patches[1]?.browserAnnotationsRemove).toEqual(['remote-page-1'])
+    overlaySync.dispose()
   })
 })
 
