@@ -64,6 +64,8 @@ const json = (out) => { try { return JSON.parse(out.slice(out.indexOf('{'))) } c
 const agentSend = (x, to, token) => runs(x, token, `agent send orca_session_id:${to.id} ${token} --json`), word = (x) => `qam-${x.tag}-${++x.n}`
 /** the Task's status in the command's answer, whatever the order of the fields */
 const statusIn = (out, id) => { let s; const walk = (v) => { if (!v || typeof v !== 'object') return; if ((v.id === id || v.taskId === id) && typeof v.status === 'string') s ??= v.status; Object.values(v).forEach(walk) }; walk(json(out)); return s }
+/** every prompt with this text, whole, and when the agents got it */
+const arrivals = (t, token) => { for (const l of lines(INPUTS).filter((l) => l.includes(token) && !l.includes('run: '))) log(`INPUT ${t}: ${l.slice(0, 1800)}`); log(`TURNS ${t}: ` + J(q.agentLogAll().filter((l) => l.includes(token)).map((l) => l.replace(/\s+/g, ' ').slice(0, 160)), 2500)) }
 const mustStop = async (t) => { await stop(); list('before ' + t) }
 const C = {
   'cases 1 and 2': async () => { const x = await setup('a'); await restart(x); await quiet('case 1', x.t0); const m = await send(x); await held('case 1: mail to an idle chat in a stopped distro, three repeats of the list', x, m, 110000); verdict("case 1: the sender's answer names the distro", names(m.receipt), m.receipt.slice(0, 600)); await arrives('case 2: the distro is started from a terminal', [m.token], x) },
@@ -90,7 +92,7 @@ const C = {
     const x = await setup('r'), token = word(x), run = json(await runs(x, 'objective', `orchestration run-create --objective objective-${x.tag} --json`))?.result?.runId, task = json(await runs(x, token, `orchestration task-create --spec ${token} ${run ? '--run ' + run : ''} --json`))?.result?.taskId; if (!task) throw new Error('SETUP: no Task'); await mustStop('send 3')
     const go = () => runs(x, task, `orchestration dispatch --task ${task} --to orca_session_id:${x.to.id} --inject --json`), state = async () => statusIn(await runs(x, task, `orchestration task-list ${run ? '--run ' + run : ''} --json`), task)
     const o1 = await go(), w = await watch(45000); list('after send 3'); const s1 = await state(); verdict('send 3: dispatch --inject to the stopped distro is refused and says why', refusal(o1) && names(o1), o1.slice(0, 600)); verdict('send 3: the distro stays stopped, the Task is still ready', !w.started && got(token) === 0 && s1 === 'ready', { ...w, task: s1, arrivals: got(token) }); if (w.started) await stop()
-    q.hold(D); const o2 = await go(), ms = await until(() => got(token) > 0, 90000); await sleep(30000); verdict('send 3: after the start the same Task is handed over once', !refusal(o2) && got(token) === 1, { arrivals: got(token), afterMs: ms, task: await state(), answer: o2.slice(0, 400) })
+    q.hold(D); const o2 = await go(), ms = await until(() => got(token) > 0, 90000); await sleep(30000); arrivals('send 3', token); verdict('send 3: after the start the same Task is handed over once', !refusal(o2) && got(token) === 1, { arrivals: got(token), afterMs: ms, task: await state(), answer: o2.slice(0, 400) })
   },
   'send 4': async () => {
     const x = await setup('s'), token = word(x); await open(x.from.path); await js(`const t=(g().tabsByWorktree[g().activeWorktreeId]||[])[0];if(t)g().setActiveTab?.(t.id);await zz(3000);return 1`); const screen = () => js(`return [...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).map(e=>e.innerText).join('\\n')`)
@@ -101,7 +103,7 @@ const C = {
   'send 5': async () => {
     const x = await setup('t', { twin: true }), a = word(x), b = word(x), run = json(await runs(x, 'objective', `orchestration run-create --objective objective-${x.tag} --json`))?.result?.runId, task = json(await runs(x, b, `orchestration task-create --spec ${b} ${run ? '--run ' + run : ''} --json`))?.result?.taskId; await mustStop('send 5')
     const o1 = await agentSend(x, x.win, a), m1 = await until(() => got(a) > 0, 60000); await sleep(8000); verdict('send 5: agent send to a chat on C: works with the distro stopped', !refusal(o1) && got(a) === 1, { arrivals: got(a), afterMs: m1, answer: o1.slice(0, 300) })
-    const o2 = task ? await runs(x, task, `orchestration dispatch --task ${task} --to orca_session_id:${x.win.id} --inject --json`) : '', m2 = await until(() => got(b) > 0, 60000), w = await watch(20000); list('after send 5'); verdict('send 5: dispatch --inject to a chat on C: works with the distro stopped', task ? !refusal(o2) && got(b) === 1 : null, { arrivals: got(b), afterMs: m2, answer: o2.slice(0, 300) }); verdict('send 5: the distro stays stopped', !w.started, w)
+    const o2 = task ? await runs(x, task, `orchestration dispatch --task ${task} --to orca_session_id:${x.win.id} --inject --json`) : '', m2 = await until(() => got(b) > 0, 60000), w = await watch(20000); list('after send 5'); arrivals('send 5', b); verdict('send 5: dispatch --inject to a chat on C: works with the distro stopped', task ? !refusal(o2) && got(b) === 1 : null, { arrivals: got(b), afterMs: m2, answer: o2.slice(0, 300) }); verdict('send 5: the distro stays stopped', !w.started, w)
   },
   // #90893: a worker started by an agent
   'workers': async () => {
@@ -126,6 +128,22 @@ const C = {
     const W = await task('windows'), o6 = await runs(x, W, `orchestration worker-start --task ${W} --worktree "path:${x.win.path}" --agent claude --json`), w6 = await watch(20000); await q.shot('worker-6'); verdict('worker 6, a Windows project with the distro stopped: starts, the distro stays stopped', !refusal(o6) && !w6.started, { ...w6, answer: o6.slice(0, 500), task: await state(W) }); if (w6.started) await stop()
     q.hold(D); const after = git(); verdict('no worktree, branch or folder is left of the refused starts', after === before, after === before ? '' : after)
     for (const k of ['existing workspace', 'new worktree']) { const o = await runs(x, ids[k], start(k, ids[k], 'b')); await sleep(15000); verdict(`worker 5, ${k}: the distro was just started, the same Task starts`, !refusal(o) && await state(ids[k]) !== 'ready', { task: await state(ids[k]), answer: o.slice(0, 600) }); await q.shot('worker-5-' + k.replace(' ', '-')) } log('GIT at the end\n' + git())
+  },
+  // #90893: a person types the worker start in each Windows shell while the distro is stopped; the shell may show the command as its title
+  'person': async () => {
+    const x = await setup('y'), dir = `C:\\mh${x.tag}`; writeFileSync(join(q.bin, 'orca.cmd'), `@node "${CLI}" %*\r\n`)
+    const enter = async (text) => { await js(`const t=[...document.querySelectorAll('.xterm-helper-textarea')].find(e=>e.closest('.xterm')?.offsetParent);t?.focus();return !!t`); await q.type(text); const k = await q.win(); await k.press('Enter', 13); k.close() }, screen = async () => String(await js(`return [...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).map(e=>e.innerText).join('\\n')`))
+    const read = (f) => { try { return JSON.parse(readFileSync(join(dir, f), 'utf8').replace(/^\uFEFF/, '').replace(/^[^{]*/, '')) } catch { try { return JSON.parse(readFileSync(join(dir, f), 'utf16le').replace(/^[^{]*/, '')) } catch { return null } } }
+    for (const shell of ['cmd.exe', 'powershell.exe', 'pwsh.exe']) try {
+      if (up()) await stop(); await open(x.from.path); const tab = await js(`const t=g().createTab(g().activeWorktreeId,undefined,A.s);await zz(1500);const id=t?.id??t;g().setActiveTab?.(id);await zz(6000);return id`, { s: shell }), n = shell.replace('.exe', ''); await sleep(3000)
+      const title = () => js(`const t=Object.values(g().tabsByWorktree).flat().find(t=>t.id===A.id);return t?[t.title,t.customTitle??null,t.defaultTitle??null].join(' / '):'NO TAB'`, { id: tab }), idle = await title()
+      await enter(`orca orchestration run-create --objective person-${n}-${x.tag} --json > ${dir}\\run-${n}.json`); await until(() => read(`run-${n}.json`) !== null, 45000); const run = read(`run-${n}.json`)?.result?.runId
+      await enter(`orca orchestration task-create --spec person-${n}-${x.tag}${run ? ' --run ' + run : ''} --json > ${dir}\\task-${n}.json`); await until(() => read(`task-${n}.json`) !== null, 45000); const T = read(`task-${n}.json`)?.result?.taskId; if (!T) { await q.shot('person-setup-' + n); throw new Error('SETUP: no Task: ' + (await screen()).slice(-400)) }
+      if (up()) { log('the distro runs already before the worker start'); await stop() } await mustStop('person ' + n); await sleep(3000)
+      const titles = new Set(); let on = true; const eyes = (async () => { while (on) { titles.add(await title().catch(() => '?')); await sleep(150) } })()
+      await enter(`orca orchestration worker-start --agent claude --task ${T} --worktree "path:${x.to.path}"`); const ran = await until(() => up(), 60000); await sleep(25000); on = false; await eyes; const seen = (await screen()).replace(/\s+/g, ' ').slice(-900); await q.shot('person-' + n)
+      log(`TITLES ${n}: idle ${J(idle)}; while it runs ${J([...titles], 1500)}`); log(`SCREEN ${n} ${seen}`); verdict(`person, ${shell}: a typed worker start is not refused and starts the distro`, ran !== null && !/does not start a distro|not running/i.test(seen), { startedAfterMs: ran, titles: [...titles].slice(0, 8), seen: seen.slice(-500) })
+    } catch (e) { verdict(`person, ${shell}`, null, String(e.stack).slice(0, 700)) }
   },
   'case 9': async () => {
     const x = await setup('i'); await restart(x); const m = await send(x); if (!(await held('case 9: mail waits', x, m, 30000))) await stop()
