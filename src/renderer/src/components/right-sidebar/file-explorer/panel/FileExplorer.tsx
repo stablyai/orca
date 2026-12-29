@@ -428,11 +428,8 @@ function FileExplorer({ onMount }: { onMount?: () => void }): React.JSX.Element 
   if (!repo || !worktree?.taskFolderRoot || owner.kind !== 'runtime' || owner.readOnly) {
     return panel
   }
-  const members = worktree.taskFolderMembers?.filter((member) => member.kind === 'git')
+  const members = worktree.taskFolderMembers?.filter((member) => member.kind === 'git') ?? []
   const anchorPath = isFolderRepo(repo) ? null : worktree.path
-  if (!members?.length || (anchorPath && members.length === 1)) {
-    return panel
-  }
   const key = JSON.stringify([
     'files',
     owner,

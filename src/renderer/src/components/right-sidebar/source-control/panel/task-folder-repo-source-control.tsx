@@ -3,7 +3,7 @@ import { worktreeGitRows } from '@/lib/workspace/ownership/worktree-git-rows'
 import { resolveRepoWorktreeLaunchPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Activity, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { TaskFolderRepoPicker } from './task-folder-repo-picker'
 import { RefreshCw } from 'lucide-react'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -94,21 +94,31 @@ export function TaskFolderRepoSourceControl({
       )
   )
   const anchorKey = anchorPath ? taskPathKey(anchorPath, platform) : null
-  const anchor = anchorKey
+  const gitAnchor = anchorKey
     ? gitMembers.find((member) => taskPathKey(member.checkoutPath, platform) === anchorKey)
     : undefined
-  const selected =
-    gitMembers.find((member) => member.checkoutPath === picked) ?? anchor ?? gitMembers[0]
+  const anchor: TaskFolderMemberCheckout | undefined =
+    gitAnchor ??
+    (renderFiles
+      ? {
+          kind: 'folder',
+          memberId: activeWorktree.id,
+          displayName: activeRepo.displayName,
+          sourcePath: activeRepo.path,
+          checkoutPath: activeWorktree.path,
+          relativePath: '.'
+        }
+      : undefined)
+  const choices = anchor && !gitAnchor ? [anchor, ...gitMembers] : gitMembers
+  const selected = choices.find((member) => member.checkoutPath === picked) ?? anchor ?? choices[0]
 
   const pick = (checkoutPath: string): void => {
     selectedRepoByTask.set(taskKey, checkoutPath)
     setPicked(checkoutPath)
   }
 
-  const content =
-    selected === anchor ? (
-      children
-    ) : (
+  const companion =
+    selected === anchor ? null : (
       <TaskFolderCompanion
         key={selected.checkoutPath}
         activeRepo={activeRepo}
@@ -122,10 +132,15 @@ export function TaskFolderRepoSourceControl({
     )
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TaskFolderRepoPicker gitMembers={gitMembers} selected={selected} pick={pick} />
+      {!renderFiles || choices.length > 1 ? (
+        <TaskFolderRepoPicker gitMembers={choices} selected={selected} pick={pick} />
+      ) : null}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {renderFiles ? (
-          content
+          <>
+            <Activity mode={selected === anchor ? 'visible' : 'hidden'}>{children}</Activity>
+            {companion}
+          </>
         ) : (
           <TaskFolderMemberReview
             key={selected.checkoutPath}
@@ -139,7 +154,7 @@ export function TaskFolderRepoSourceControl({
             }
             member={selected}
           >
-            {content}
+            {selected === anchor ? children : companion}
           </TaskFolderMemberReview>
         )}
       </div>

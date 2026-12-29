@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useFileExplorerStatPath } from '../tree/use-file-explorer-stat-path'
 import { ArrowUp, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -113,17 +114,33 @@ function Directory({
       live = false
     }
   }, [worktreeId, worktree.path, path, cursor, environmentId])
-  function open(node: TreeNode) {
+  const statPath = useFileExplorerStatPath(worktreeId, worktree.path)
+  const activation = useRef(0)
+  useLayoutEffect(
+    () => () => {
+      activation.current++
+    },
+    []
+  )
+  async function open(node: TreeNode) {
+    const request = ++activation.current
     try {
+      if (node.isSymlink) {
+        requireMatchingFileExplorerOperationRoute(worktreeId, node.operationOwner)
+      }
+      const target = node.isSymlink ? await statPath(node.path) : undefined
+      if (activation.current !== request) {
+        return
+      }
       requireMatchingFileExplorerOperationRoute(worktreeId, node.operationOwner)
-      if (node.isDirectory) {
+      if (target?.isDirectory ?? node.isDirectory) {
         enter(node.path)
         return
       }
       appStoreActions.openFile(
         {
           filePath: node.path,
-          relativePath: node.relativePath,
+          relativePath: target?.escapesWorktree ? node.path : node.relativePath,
           worktreeId,
           language: detectLanguage(node.path),
           mode: 'edit',
@@ -132,6 +149,9 @@ function Directory({
         { executionHostId, placementWorkspaceId, preview: true }
       )
     } catch {
+      if (activation.current !== request) {
+        return
+      }
       toast.error(
         t(
           'fileExplorer.member.openError',
@@ -154,7 +174,7 @@ function Directory({
             variant="ghost-inset"
             size="sm"
             className="h-[26px] w-full justify-start"
-            onClick={() => open(node)}
+            onClick={() => void open(node)}
           >
             {node.isDirectory ? (
               <FolderIcon open={false} className="size-4 shrink-0" />
