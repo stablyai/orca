@@ -271,7 +271,7 @@ export class ChatAppWorkingPosts {
       this.tries.set(live, [...tries, at])
       clearTimeout(this.waits.get(account)?.timer)
       const isLimit = said.kind === 'later'
-      const ms = (isLimit && said.afterMs) || RETRY_MS
+      const ms = (isLimit ? said.afterMs : undefined) ?? RETRY_MS
       const again = () => this.waits.delete(account) && this.clean(account)
       const timer = setTimeout(again, Math.min(Math.max(ms, 1_000), 60 * RETRY_MS))
       timer.unref?.()

@@ -260,7 +260,8 @@ declare module 'orca/chat' {
 
   // A chat gets a new id, such as a group that grows. Orca goes on there: who may ask, and answers
   // that wait. Report it before the first message with the new id, as often as the app says it. If a
-  // post fails because of it, report it and answer `later`. Orca does nothing yet when the bot joins
+  // post fails because of it, report it and answer `later` with 0. An older post that is not there
+  // any more cannot be changed or removed: answer `never`. Orca does nothing yet when the bot joins
   // or leaves.
 
   export interface Chat {

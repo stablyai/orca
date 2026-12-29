@@ -245,7 +245,7 @@ it('takes a post away by itself when the limit of the app is over, and not befor
   app = (call) => {
     tries += Number(call === 'remove')
     return call === 'remove' && tries === 1
-      ? Promise.resolve({ kind: 'later', afterMs: 1_200 })
+      ? Promise.resolve({ kind: 'later', afterMs: 0 })
       : undefined
   }
   answer('q1')
