@@ -10,7 +10,7 @@ import type { MobileComposerSource } from '../source-selection/use-mobile-compos
 import type { LauncherBoxModel } from './LauncherBox'
 import { LauncherDetailsSheet } from './LauncherDetailsSheet'
 import { LauncherPickers } from './LauncherPickers'
-import { pickLauncherPlace, type LauncherBoxArgs } from './launcher-box-choices'
+import { pickLauncherGroup, pickLauncherPlace, type LauncherBoxArgs } from './launcher-box-choices'
 import type { launcherNavigation } from './launcher-navigation'
 import type { useLauncher } from './use-launcher'
 
@@ -90,10 +90,7 @@ export function LauncherSheets(props: {
         onAddProject={addProject.available ? () => addProject.open('choose', 'project') : undefined}
         onPickRepo={props.onPickRepo}
         onPickGroup={(picked) => {
-          // A group's workspace takes a name only: a source picked for a repo would show but not be sent.
-          composer.handleClearSmartNameSelection()
-          bots.pick(null)
-          groupPick.pick(picked)
+          pickLauncherGroup({ composer, bots, groupPick }, picked)
         }}
         placement={placement}
         selectedRepoIsGit={selectedRepoIsGit}
