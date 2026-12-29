@@ -1,4 +1,4 @@
-import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import { PipelineTrustDialog, type PipelineTrustRequest } from './PipelineTrustDialog'
 
 const request: PipelineTrustRequest = {
@@ -10,6 +10,7 @@ const request: PipelineTrustRequest = {
     version: 1,
     id: 'review',
     name: 'Implement and verify',
+    inputs: { task: { type: 'string', required: false, default: 'fix-login' } },
     stages: [
       {
         id: 'implement',
@@ -20,7 +21,7 @@ const request: PipelineTrustRequest = {
         effort: 'high',
         permission: 'full-access',
         worktree: 'current',
-        prompt: 'Implement the requested change, then report completion.',
+        prompt: 'Implement {{inputs.task}}, then report completion.',
         account: 'work'
       },
       {

@@ -83,7 +83,7 @@ function applyInputs(definition: PipelineDefinition, given: ManualPipelineParams
     }
   }
   for (const [key, input] of Object.entries(definition.inputs ?? {})) {
-    const value = given?.[key] ?? input.default
+    const value = (given && Object.hasOwn(given, key) ? given[key] : undefined) ?? input.default
     if (value === undefined) {
       if (input.required) {
         refuse(`Missing pipeline input: ${key}`)
@@ -120,7 +120,7 @@ function prepareAgentStages(
   definition: PipelineDefinition,
   fullAccessApproved: boolean
 ): void {
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
   for (const stage of definition.stages) {
     if (stage.type !== 'agent') {
       continue
@@ -245,6 +245,8 @@ export async function runManualPipeline(runtime: OrcaRuntimeService, params: Man
   }
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const runs = pipelineRuns(db)
+  // Open the pipeline store first, so an unusable pipelines.db refuses before any Run exists.
+  await runs.activeRunIds()
   const coordinator = pipelineCoordinatorHandle(randomUUID())
   const orchestrationRun = db.runs.createRun({
     objective: prepared.definition.name,

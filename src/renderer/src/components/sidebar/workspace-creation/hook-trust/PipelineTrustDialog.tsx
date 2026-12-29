@@ -71,6 +71,23 @@ export function PipelineTrustDialog({
           </DialogDescription>
         </DialogHeader>
         <p className="break-words text-sm font-medium">{definition.name}</p>
+        {Object.keys(definition.inputs ?? {}).length > 0 && (
+          <div className="space-y-1 text-xs">
+            <p className="text-muted-foreground">
+              {t(
+                'pipelines.trust.inputs',
+                'Inputs fill agent prompts as text. A run can replace these defaults.'
+              )}
+            </p>
+            <ul className="space-y-0.5 font-mono">
+              {Object.entries(definition.inputs ?? {}).map(([key, input]) => (
+                <li key={key} className="break-words">
+                  {key} ({input.type}): {input.default === undefined ? '—' : String(input.default)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <ol className="space-y-3 text-xs">
           {definition.stages.map((stage) => (
             <li key={stage.id} className="space-y-1">

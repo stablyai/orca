@@ -2,7 +2,7 @@
 // time (the client serializes them), each answered by one store call.
 import { parentPort } from 'node:worker_threads'
 import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-ledger'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { PipelineStore } from './pipeline-store'
 import type { PipelineStoreRequest, PipelineStoreResponse } from './pipeline-store-protocol'
 

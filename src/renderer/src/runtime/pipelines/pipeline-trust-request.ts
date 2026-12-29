@@ -26,7 +26,7 @@ export function pipelineTrust(event: RuntimeClientEvent, environmentId?: string)
   if (event.type !== 'pipelineTrustRequested') {
     return false
   }
-  if (!useAppStore.getState().activeModal) {
+  if (useAppStore.getState().activeModal === 'none') {
     useAppStore
       .getState()
       .openModal('confirm-orca-yaml-hooks', { pipelineTrust: event, environmentId })

@@ -142,9 +142,17 @@ export class PipelineDriver {
     }
     const message = errorMessage(error)
     try {
+      if ((await this.runs.requireRun(runId)).status === 'cancelling') {
+        // An unconfirmed stop leaves the Run cancelling, so cancel can be resumed.
+        return
+      }
       for (const stage of await this.runs.stages(runId)) {
         if (stage.status !== 'starting') {
           continue
+        }
+        if (!(await this.stopAcceptedWorker(stage))) {
+          // A worker that may still run keeps its stage open for the next wake or restart to settle.
+          return
         }
         if (this.db.tasks.getTask(stage.task_id)?.status === 'ready') {
           this.db.taskStatus.updateTaskStatus(stage.task_id, 'failed', message)
@@ -154,6 +162,25 @@ export class PipelineDriver {
       await this.runs.setStatus(runId, 'failed')
     } catch (storeError) {
       console.warn('[pipelines] Could not record the failed Run', runId, storeError)
+    }
+  }
+
+  /** Stops a worker the stage already started; true when none is left running. */
+  private async stopAcceptedWorker(stage: PipelineStageRow): Promise<boolean> {
+    const dispatch = this.db.dispatches.getDispatchContext(stage.task_id)
+    if (
+      !dispatch ||
+      (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
+      !this.db.workerDispatches.getWorkerDispatch(dispatch.id)
+    ) {
+      return true
+    }
+    try {
+      const receipt = await stopWorkerAndHelpers(this.runtime, dispatch.id, undefined)
+      return receipt.alreadySettled || receipt.state === 'stopped'
+    } catch (error) {
+      console.warn('[pipelines] Could not stop the stage worker', dispatch.id, error)
+      return false
     }
   }
 
@@ -171,17 +198,8 @@ export class PipelineDriver {
   private async cancelActive(runId: string): Promise<void> {
     const stages = await this.runs.stages(runId)
     for (const stage of stages) {
-      const dispatch = this.db.dispatches.getDispatchContext(stage.task_id)
-      if (
-        !dispatch ||
-        (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
-        !this.db.workerDispatches.getWorkerDispatch(dispatch.id)
-      ) {
-        continue
-      }
-      const receipt = await stopWorkerAndHelpers(this.runtime, dispatch.id, undefined)
-      if (!receipt.alreadySettled && receipt.state !== 'stopped') {
-        throw new Error(`Worker stop is unconfirmed: ${dispatch.id}`)
+      if (!(await this.stopAcceptedWorker(stage))) {
+        throw new Error(`Worker stop is unconfirmed for stage ${stage.stage_id}`)
       }
     }
     for (const stage of stages) {
@@ -333,14 +351,19 @@ export class PipelineDriver {
     spec: Extract<PipelineDefinition['stages'][number], { type: 'command' }>,
     worktreeId: string
   ): Promise<void> {
+    const controller = new AbortController()
+    this.commands.set(runId, controller)
+    // A cancel that landed before the controller existed could not abort it; never start the command.
+    if ((await this.runs.requireRun(runId)).status === 'cancelling') {
+      this.commands.delete(runId)
+      return
+    }
     this.db.dispatches.createDispatchContext({
       taskId: stage.task_id,
       assigneeHandle: `pipeline-command:${runId}:${stage.stage_id}`,
       creator: { kind: 'system', starter: 'owner' },
       maxDepth: 1
     })
-    const controller = new AbortController()
-    this.commands.set(runId, controller)
     await this.setStage(stage, 'running')
     try {
       const outcome = await runPipelineCommand(this.runtime, worktreeId, spec, controller.signal)

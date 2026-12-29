@@ -219,6 +219,7 @@ async function launchWorkerAgent(
             params: args.params,
             agent,
             accountEnv: args.resources.accountEnv,
+            pipelinePermission: args.params.pipelinePermission,
             // The executor withholds the startup agent exactly when the worker is to be a session.
             withAgentTerminal: startupAgent !== undefined,
             promisedAgentChat,

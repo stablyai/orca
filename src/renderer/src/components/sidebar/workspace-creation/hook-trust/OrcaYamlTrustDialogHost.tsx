@@ -19,7 +19,7 @@ export function OrcaYamlTrustDialogHost(): React.JSX.Element | null {
   useEffect(
     () =>
       window.api.runtime.onPipelineTrustRequested?.((request) => {
-        if (!useAppStore.getState().activeModal) {
+        if (useAppStore.getState().activeModal === 'none') {
           appStoreActions.openModal('confirm-orca-yaml-hooks', { pipelineTrust: request })
         }
       }),

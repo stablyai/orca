@@ -2276,6 +2276,7 @@
     "pipelines.trust.elevated",
     "pipelines.trust.fullAccess",
     "pipelines.trust.hash",
+    "pipelines.trust.inputs",
     "pipelines.trust.limits",
     "pipelines.trust.permission",
     "pipelines.trust.resources",

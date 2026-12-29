@@ -37450,6 +37450,7 @@
     "trust": {
       "title": "Trust this pipeline version?",
       "description": "Review the commands and agent permissions before approving. Approval applies to this content hash only. Run the pipeline again after approval.",
+      "inputs": "Inputs fill agent prompts as text. A run can replace these defaults.",
       "permission": "Permission",
       "resources": "Skill / account",
       "timeout": "Timeout (minutes)",

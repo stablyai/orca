@@ -51,7 +51,10 @@ export async function startPipelineAgent(args: {
     coordinator: null,
     existingTask: task,
     orchestrationMutation: mutation,
-    mode: decideWorkerStartMode({ params, settings: readWorkerStartModeSettings(runtime) }),
+    mode: decideWorkerStartMode({
+      params,
+      settings: readWorkerStartModeSettings(runtime.parts.host)
+    }),
     parentPermission: { agent: spec.agent, mode: spec.permission },
     systemCreator: { kind: 'system', starter: 'owner' },
     systemCoordinatorWorktreeId: run.worktree_id

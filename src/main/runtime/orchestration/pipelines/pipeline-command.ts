@@ -16,7 +16,6 @@ import { resolveLocalProjectRuntimeForWorktreeId } from '../../../workspaces/exe
 import { resolveGitBashPathAsync } from '../../../pty/shell-startup/git-bash'
 import { scriptDeclaresPosixShell } from '#shared/workspace-setup/setup-script-shebang'
 import { buildWslExecArgs } from '#shared/shell/wsl/wsl-login-shell-command'
-import { toLinuxPath } from '#shared/file-access/wsl-paths'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { mergePersistedWindowsPathAsync } from '../../../pty/environment/windows-environment-path'
 import { createWindowsAppPathSnapshot } from '../../../pty/environment/windows-app-path'
@@ -53,7 +52,10 @@ export async function runPipelineCommand(
   ) {
     throw new Error('Command cwd escapes its worktree')
   }
-  const resolution = resolveLocalProjectRuntimeForWorktreeId(runtime.requireStore(), worktreeId)
+  const resolution = resolveLocalProjectRuntimeForWorktreeId(
+    runtime.parts.host.requireStore(),
+    worktreeId
+  )
   if (resolution?.status === 'repair-required') {
     throw new Error('The workspace execution runtime needs repair')
   }
@@ -93,20 +95,21 @@ export async function runPipelineCommand(
       throw new Error('Cannot resolve the named WSL execution environment')
     }
     const termination = wsl ? createWslProcessGroupTermination(wsl.distro) : undefined
-    const guestArgs = guest
-      ? [
-          guest.envBinary,
-          `PATH=${guest.path}`,
-          ...Object.entries(setupEnv).map(([key, value]) => `${key}=${toLinuxPath(value)}`),
-          'ORCA_BACKGROUND_LAUNCH=1',
-          'bash',
-          '-c',
-          'cd -- "$1" && exec bash "$2"',
-          'orca-pipeline',
-          toLinuxPath(cwd),
-          toLinuxPath(path)
-        ]
-      : []
+    const guestArgs =
+      guest && wsl
+        ? [
+            guest.envBinary,
+            `PATH=${guest.path}`,
+            ...Object.entries(setupEnv).map(([key, value]) => `${key}=${wsl.toShellPath(value)}`),
+            'ORCA_BACKGROUND_LAUNCH=1',
+            'bash',
+            '-c',
+            'cd -- "$1" && exec bash "$2"',
+            'orca-pipeline',
+            wsl.toShellPath(cwd),
+            wsl.toShellPath(path)
+          ]
+        : []
     const result = await runProcess(
       {
         program: host ? host.program : (bash ?? path),

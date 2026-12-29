@@ -14,6 +14,8 @@ import {
   PipelineValidate
 } from '#shared/rpc-contract/pipelines/pipeline-params'
 import { withPipelineApproved } from '#shared/pipelines/pipeline-trust'
+import { isPersonCaller } from '../orchestration/access/worker-approval-access'
+import { updateStoreUIWithHookTrust } from '../../../client/mutate-trusted-orca-hooks'
 import { runManualPipeline } from '../../../orchestration/pipelines/manual-pipeline'
 import { pipelineRuns } from '../../../orchestration/pipelines/store/pipeline-store-client'
 import { pipelineDriver } from '../../../orchestration/pipelines/pipeline-driver'
@@ -69,8 +71,9 @@ export const PIPELINE_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: PipelineApprove,
-    handler: async ({ repo, id, hash, fullAccess }, { runtime, caller }) => {
-      if (caller?.kind !== 'desktop' && !(caller?.kind === 'paired-device' && !caller.agent)) {
+    handler: async ({ repo, id, hash, fullAccess }, context) => {
+      const { runtime } = context
+      if (context.plugin || !isPersonCaller(context)) {
         throw new InvalidArgumentError(
           'Pipeline trust requires an interactive Orca client; the CLI cannot grant trust'
         )
@@ -88,10 +91,11 @@ export const PIPELINE_METHODS = [
           'Pipeline changed while it was being reviewed; review the current definition again'
         )
       }
-      const { commands } = runtime.parts
-      commands.updateUIState({
+      const store = runtime.parts.host.requireStore()
+      // Durable before success: a failed save rolls the approval back instead of losing it on restart.
+      await updateStoreUIWithHookTrust(store, {
         trustedOrcaHooks: withPipelineApproved(
-          commands.getUIState().trustedOrcaHooks ?? {},
+          store.getUI?.().trustedOrcaHooks ?? {},
           selected.id,
           id,
           hash,
