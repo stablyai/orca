@@ -161,8 +161,18 @@ async function commitParent(
   commit: string,
   options: GitRuntimeOptions
 ): Promise<string> {
-  const parents = await git(cwd, ['rev-list', '--parents', '-n', '1', commit, '--'], options)
-  return parents.trim().split(' ')[1] ?? (await emptyTree(cwd, options))
+  // The raw header, since a shallow clone hides a boundary commit's parent from rev-list.
+  const header = (await git(cwd, ['cat-file', 'commit', commit], options)).split('\n\n')[0]
+  const parent = /^parent ([0-9a-f]+)$/m.exec(header)?.[1]
+  if (!parent) {
+    return emptyTree(cwd, options)
+  }
+  await git(cwd, ['cat-file', '-e', `${parent}^{commit}`], options).catch(() => {
+    throw new AiReviewDiffError(
+      `The parent of ${commit} is not in this clone. Fetch more history to review this commit.`
+    )
+  })
+  return parent
 }
 
 async function snapshotDiff(
