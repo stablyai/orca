@@ -29,7 +29,7 @@ import {
   type ZoneEntry
 } from './diff-comment-view-zone-entry'
 import type { DiffCommentLineRange, DiffCommentLineTarget } from './diff-comment-line-range'
-import { onProgrammaticContentChange } from '../editor/model-lifetime/buffer-text/monaco-programmatic-sync'
+import { onOutsideOrHistoryChange } from '../editor/model-lifetime/buffer-text/monaco-programmatic-sync'
 import { useDiffCommentDraftZone } from './diff-comment-draft-zone'
 
 type DecoratorArgs = {
@@ -437,13 +437,13 @@ export function useDiffCommentDecorator({
     if (!editor || monacoModelIdentity === undefined) {
       return
     }
-    const outsideText = onProgrammaticContentChange(editor, () => {
+    const contentChange = onOutsideOrHistoryChange(editor, () => {
       const zones = [...zonesRef.current.values()]
       if (zones.length > 0) {
         editor.changeViewZones((accessor) => zones.forEach((z) => accessor.layoutZone(z.zoneId)))
       }
     })
-    return () => outsideText.dispose()
+    return () => contentChange.dispose()
   }, [editor, monacoModelIdentity])
 
   // Resolve scroll requests here after layout or in onDomNodeTop before layout, sharing pendingScrollRef.

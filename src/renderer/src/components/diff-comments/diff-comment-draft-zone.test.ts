@@ -186,6 +186,10 @@ it.each([
     rerender({ text: 'new\nnew\none\ntwo\nthree\nfour' })
 
     expect(lastDraftCard().draft).toEqual(row.saved)
+    act(() => editor.trigger('test', 'undo', null))
+    expect(lastDraftCard().draft).toEqual(row.note)
+    act(() => editor.trigger('test', 'redo', null))
+    expect(lastDraftCard().draft).toEqual(row.saved)
     await act(() => opened.context.onSubmit('note'))
     expect(onCreateComment).toHaveBeenCalledExactlyOnceWith({ ...row.saved, body: 'note' })
     unmount()

@@ -2,7 +2,7 @@ import type { GitHubImageIntake } from '@/components/github/use-github-image-upl
 import { useCallback, useEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import type { editor as monacoEditor } from 'monaco-editor'
-import { onProgrammaticContentChange } from '../editor/model-lifetime/buffer-text/monaco-programmatic-sync'
+import { onOutsideOrHistoryChange } from '../editor/model-lifetime/buffer-text/monaco-programmatic-sync'
 import {
   renderDiffCommentDraftCard,
   type DiffCommentDraftCardContext
@@ -337,12 +337,12 @@ export function useDiffCommentDraftZone({
     if (!editor) {
       return
     }
-    const outsideText = onProgrammaticContentChange(editor, () => {
+    const contentChange = onOutsideOrHistoryChange(editor, () => {
       if (draftZoneRef.current) {
         reanchorDiffCommentDraft(draftZoneRef.current)
       }
     })
-    return () => outsideText.dispose()
+    return () => contentChange.dispose()
   }, [editor])
 
   useEffect(() => {
