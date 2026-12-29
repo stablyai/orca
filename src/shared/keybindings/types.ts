@@ -196,6 +196,8 @@ export type KeybindingDefinition = {
   allowShiftOnlyKeybindings?: boolean
   // For handlers that read raw key events, which never carry a detected double-tap.
   rejectDoubleTapKeybindings?: boolean
+  // For handlers that run after the chat box's own Escape, which stops the agent.
+  rejectEscapeKeybindings?: boolean
   conflictGroup?: string
   conflictGroups?: readonly KeybindingScope[]
   implicitDefaultYields?: boolean
@@ -239,6 +241,7 @@ export type NormalizeKeybindingOptions = {
   allowBareKeybindings?: boolean
   allowShiftOnlyKeybindings?: boolean
   rejectDoubleTapKeybindings?: boolean
+  rejectEscapeKeybindings?: boolean
 }
 
 export type KeybindingValidationResult =

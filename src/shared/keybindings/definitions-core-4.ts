@@ -65,7 +65,8 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     // Why: Shift+Tab as in the Claude Code and Codex CLIs; the composer keeps it for list outdent and open pickers.
     defaultBindings: platformBindings(['Shift+Tab']),
     allowShiftOnlyKeybindings: true,
-    rejectDoubleTapKeybindings: true
+    rejectDoubleTapKeybindings: true,
+    rejectEscapeKeybindings: true
   },
   {
     id: 'chat.increaseEffort',

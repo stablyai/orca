@@ -23,6 +23,8 @@ const REASON_COPY: Record<KeybindingReasonCode, () => string> = {
     translate('settings.shortcuts.validation.digitKeyRequired', REASON_EN.digitKeyRequired),
   modifierOnly: () =>
     translate('settings.shortcuts.validation.modifierOnly', REASON_EN.modifierOnly),
+  escapeUnsupported: () =>
+    translate('settings.shortcuts.validation.escapeUnsupported', REASON_EN.escapeUnsupported),
   doubleTapUnsupported: () =>
     translate('settings.shortcuts.validation.doubleTapUnsupported', REASON_EN.doubleTapUnsupported),
   invalidBindingValue: () =>
