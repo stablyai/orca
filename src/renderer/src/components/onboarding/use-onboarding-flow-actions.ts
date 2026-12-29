@@ -12,7 +12,12 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { buildWindowsTerminalSnapshotPayload } from './windows-terminal-onboarding-telemetry'
-import { persistStep, type PersistCurrentStepResult } from './use-onboarding-flow-persistence'
+import {
+  onboardingPermissionSettingsUpdate,
+  persistStep,
+  type PersistCurrentStepResult
+} from './use-onboarding-flow-persistence'
+import { savedYoloPermissions } from './use-onboarding-yolo-permissions'
 import { STEPS, type AgentSurface, type StepNumber } from './use-onboarding-flow-types'
 import { captureThemeLookSettings } from './onboarding-theme-look-settings'
 import {
@@ -55,6 +60,8 @@ type OnboardingFlowActionsArgs = {
   setStepIndex: Dispatch<SetStateAction<number>>
   selectedAgent: TuiAgent | null
   agentSurface: AgentSurface
+  yoloPermissions: boolean
+  yoloPermissionsChosen: { readonly current: boolean }
   themeLookBaseline: GlobalSettings | null
   setTheme: Dispatch<SetStateAction<GlobalSettings['theme']>>
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
@@ -82,6 +89,8 @@ export function useOnboardingFlowActions({
   setStepIndex,
   selectedAgent,
   agentSurface,
+  yoloPermissions,
+  yoloPermissionsChosen,
   themeLookBaseline,
   setTheme,
   updateSettings,
@@ -187,7 +196,8 @@ export function useOnboardingFlowActions({
       !canNavigate() ||
       nextInFlightRef.current ||
       busyLabel ||
-      currentStep.id === 'notifications'
+      currentStep.id === 'notifications' ||
+      (currentStep.id === 'agent' && yoloPermissionsChosen.current && !settings)
     ) {
       return
     }
@@ -210,6 +220,15 @@ export function useOnboardingFlowActions({
         selectedAgent,
         agentSurface,
         settings,
+        permissionUpdate:
+          // Setting up later saves an opt-out, but never grants more access than was saved.
+          stepId === 'agent' && settings && !yoloPermissions && savedYoloPermissions(settings)
+            ? onboardingPermissionSettingsUpdate(
+                settings,
+                yoloPermissions,
+                yoloPermissionsChosen.current
+              )
+            : {},
         setTheme,
         applyTheme: applyDocumentTheme,
         updateSettings,
@@ -263,7 +282,9 @@ export function useOnboardingFlowActions({
     setError,
     setTheme,
     themeLookBaseline,
-    worktreeId
+    worktreeId,
+    yoloPermissions,
+    yoloPermissionsChosen
   ])
 
   const dismissOnboarding = useCallback(
