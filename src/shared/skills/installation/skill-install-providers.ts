@@ -96,6 +96,14 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     workspaceSegments: ['.kiro', 'skills'],
     homeEnv: 'KIRO_HOME'
   },
+  // Hermes loads its home skills folder; workspace roots require explicit trust in Hermes.
+  {
+    id: 'hermes',
+    displayName: 'Hermes',
+    globalSegments: ['.hermes', 'skills'],
+    workspaceSegments: null,
+    homeEnv: 'HERMES_HOME'
+  },
   {
     id: 'antigravity',
     displayName: 'Antigravity',

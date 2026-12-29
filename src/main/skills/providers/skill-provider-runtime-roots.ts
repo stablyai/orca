@@ -1,5 +1,8 @@
+import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import path, { isAbsolute, join, posix, resolve } from 'node:path'
+import path, { dirname, isAbsolute, join, posix, resolve } from 'node:path'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
+import { resolveHermesActiveProfileHome } from '#shared/hermes/hermes-active-profile-home'
 import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { restoreOrStripOverlayEnv } from '../../../shared/agent-launch/startup/agent-overlay-env'
@@ -8,17 +11,16 @@ import { readEnvironmentVariable } from '../../../shared/shell/launch/environmen
 import { SKILL_INSTALL_PROVIDERS } from '../../../shared/skills/installation/skill-install-providers'
 import { buildWslCapturedLoginShellCommand } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
-import {
-  type DefaultHermesHomeInput,
-  resolveDefaultHermesHome
-} from '../../hermes/hermes-default-home'
+import { resolveDefaultHermesHomeAsync } from '../../hermes/hermes-default-home'
 import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import { qoderUserConfigDir } from '../../qoder/qoder-config-dir'
 import { qwenTrustConfigDir } from '../../qwen-code/qwen-config-dir'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
+import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import type { SkillProviderRootOverrides } from './skill-provider-destinations'
 
 const PROVIDER_ROOT_MAX_LENGTH = 32_768
+const HERMES_PROFILE_CHECK_TIMEOUT_MS = 1_000
 const WSL_ENV_PROBE_TIMEOUT_MS = 8_000
 const WSL_ENV_PROBE_VALUE_MAX_LENGTH = 4_096
 // Room for rc output ahead of the fence; a clipped fence reads as a failed probe.
@@ -63,23 +65,15 @@ export function resolveEnvironmentSkillProviderRoots(
   env: NodeJS.ProcessEnv = process.env,
   userHome: string = homedir()
 ): SkillProviderRootOverrides {
+  const resolvedUserHome = resolve(userHome)
   const roots: SkillProviderRootOverrides = {}
   for (const provider of SKILL_INSTALL_PROVIDERS) {
     const home = provider.homeEnv ? normalizedRoot(env[provider.homeEnv]) : null
-    if (home && isUsableProviderHome(home, resolve(userHome), path)) {
+    if (home && isUsableProviderHome(home, resolvedUserHome, path)) {
       roots[provider.id] = join(home, 'skills')
     }
   }
   return roots
-}
-
-// HERMES_HOME and DSH_HOME relocate their agent homes; honor them without adding install-provider overrides.
-export function resolveEnvironmentHomeSkillsRoot(
-  variable: 'HERMES_HOME' | 'DSH_HOME',
-  env: NodeJS.ProcessEnv = process.env
-): string | null {
-  const agentHome = normalizedRoot(env[variable])
-  return agentHome ? join(agentHome, 'skills') : null
 }
 
 // Pi and Prime Agent expand a leading `~` themselves; Copilot and Droid read it as a relative path.
@@ -173,10 +167,6 @@ export function resolveHomeSkillFolderRoot(
     : join(homeDir, ...defaultSegments)
 }
 
-export function resolveDefaultHermesSkillsRoot(input: DefaultHermesHomeInput): string {
-  return join(resolveDefaultHermesHome(input), 'skills')
-}
-
 export function resolveQoderSkillsRoot(
   homeDir: string = homedir(),
   env: NodeJS.ProcessEnv = process.env
@@ -240,6 +230,58 @@ export function withClaudeSkillProviderRoot(
 ): SkillProviderRootOverrides {
   const configDirectory = normalizedRoot(claudeConfigDirectory ?? undefined)
   return configDirectory ? { ...roots, claude: join(configDirectory, 'skills') } : roots
+}
+
+async function isExistingDirectoryAsync(candidate: string): Promise<boolean> {
+  return stat(candidate).then(
+    (entry) => entry.isDirectory(),
+    () => false
+  )
+}
+
+/** Resolve Hermes' Windows `%LOCALAPPDATA%\hermes` default and, for installs, its sticky `active_profile`. */
+export async function withHermesSkillProviderRoot(
+  roots: SkillProviderRootOverrides,
+  homeDirectory: string,
+  options: { followActiveProfile?: boolean; env?: NodeJS.ProcessEnv } = {}
+): Promise<SkillProviderRootOverrides> {
+  const env = options.env ?? process.env
+  const resolvedUserHome = resolve(homeDirectory)
+  const defaultDotfolder = join(homeDirectory, '.hermes')
+  let baseHome: string
+  if (roots.hermes) {
+    baseHome = dirname(roots.hermes)
+  } else {
+    const resolvedDefault = await withTimeoutResult(
+      resolveDefaultHermesHomeAsync({
+        env,
+        homeDir: homeDirectory,
+        directoryExists: isExistingDirectoryAsync
+      }),
+      HERMES_PROFILE_CHECK_TIMEOUT_MS
+    )
+    baseHome = resolvedDefault.ok ? resolvedDefault.value : defaultDotfolder
+  }
+  let resolvedHome = baseHome
+  // Reading active_profile on a WSL share could start a stopped distro.
+  if (options.followActiveProfile !== false && !wslDistroForPath(baseHome)) {
+    const active = await withTimeoutResult(
+      resolveHermesActiveProfileHome(baseHome),
+      HERMES_PROFILE_CHECK_TIMEOUT_MS
+    )
+    if (active.ok) {
+      resolvedHome = active.value
+    }
+  }
+  if (resolve(resolvedHome) === resolve(defaultDotfolder)) {
+    return roots
+  }
+  if (roots.hermes && resolvedHome === baseHome) {
+    return roots
+  }
+  return isUsableProviderHome(resolvedHome, resolvedUserHome, path)
+    ? { ...roots, hermes: join(resolvedHome, 'skills') }
+    : roots
 }
 
 type WslEnvironmentProbe = (distro: string) => Promise<string | null>

@@ -10,7 +10,8 @@ import {
 } from '../../claude-accounts/profiles/claude-profile-paths'
 import {
   resolveEnvironmentSkillProviderRoots,
-  withClaudeSkillProviderRoot
+  withClaudeSkillProviderRoot,
+  withHermesSkillProviderRoot
 } from '../providers/skill-provider-runtime-roots'
 import type { BundledSkillServiceInput } from './bundled-skill-installation'
 import type { BundledSkillTargetRequest } from './bundled-skill-targets'
@@ -45,13 +46,16 @@ export async function localBundledSkillInput(options: {
     agents,
     providerRootOverrides:
       destination.scope === 'global'
-        ? withClaudeSkillProviderRoot(
-            resolveEnvironmentSkillProviderRoots(process.env, destination.homeDirectory),
-            options.claudeConfigDirectory ??
-              resolveClaudeDefaultHome(
-                destination.homeDirectory,
-                readUserClaudeConfigDir(process.env)
-              )
+        ? await withHermesSkillProviderRoot(
+            withClaudeSkillProviderRoot(
+              resolveEnvironmentSkillProviderRoots(process.env, destination.homeDirectory),
+              options.claudeConfigDirectory ??
+                resolveClaudeDefaultHome(
+                  destination.homeDirectory,
+                  readUserClaudeConfigDir(process.env)
+                )
+            ),
+            destination.homeDirectory
           )
         : {},
     stateDirectory: join(options.userDataPath, 'skill-installs'),

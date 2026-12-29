@@ -20,7 +20,10 @@ import {
 import { withHermesActiveProfile } from '../discovery/skill-relocated-home-roots'
 import type { ResolvedSkillDiscoveryTarget } from '../discovery/skill-discovery-target'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
-import { resolveEnvironmentSkillProviderRoots } from '../providers/skill-provider-runtime-roots'
+import {
+  resolveEnvironmentSkillProviderRoots,
+  withHermesSkillProviderRoot
+} from '../providers/skill-provider-runtime-roots'
 
 /** Rebuild roots from target, repos and provider overrides on the delete host; trusting client roots could authorize out-of-root deletion. */
 export type SkillDeleteRootSet = {
@@ -65,7 +68,12 @@ export async function buildSkillDeleteRootSet(input: {
   const home = input.homeDir ?? homedir()
   const cwd = input.target.cwd
   const providerRootOverrides =
-    input.providerRootOverrides ?? resolveEnvironmentSkillProviderRoots()
+    input.providerRootOverrides ??
+    (await withHermesSkillProviderRoot(
+      resolveEnvironmentSkillProviderRoots(process.env, home),
+      home,
+      { followActiveProfile: false }
+    ))
   const [claudePluginRoots, antigravityPluginRoots] = await Promise.all([
     discoverClaudePluginSkillSources({
       claudeConfigDir: resolveClaudeConfigDir(home, providerRootOverrides.claude),

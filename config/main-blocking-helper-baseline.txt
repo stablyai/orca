@@ -1472,8 +1472,6 @@
 3 src/main/shell-environment/windows-shell-path-hydration.ts
 2 src/main/skills/cloud/skill-cloud-auth.ts
 1 src/main/skills/cloud/skill-cloud-package-service.ts
-1 src/main/skills/discovery/skill-discovery-sources.ts
-1 src/main/skills/providers/skill-provider-runtime-roots.ts
 1 src/main/speech/dictation-cleanup-service.ts
 2 src/main/speech/speech-vad-model.ts
 4 src/main/speech/stt-gpu-failure-marker.ts

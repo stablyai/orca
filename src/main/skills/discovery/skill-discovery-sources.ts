@@ -20,8 +20,6 @@ import { isSkillFolderOwnerOthersRead } from '../../../shared/native-chat/input/
 import { stablePathId } from './skill-discovery-classification'
 import { resolveXdgAppConfigDirectory } from '../../../shared/agent-launch/environment/xdg-app-config-directory'
 import {
-  resolveDefaultHermesSkillsRoot,
-  resolveEnvironmentHomeSkillsRoot,
   resolveEnvironmentSkillProviderRoots,
   resolveHomeSkillFolderRoot,
   resolveOpenCodeSkillsRoots,
@@ -152,12 +150,9 @@ export function buildSkillDiscoverySources(
   const home = args.homeDir ?? homedir()
   const cwd = args.cwd ?? process.cwd()
   const providerRootOverrides =
-    args.providerRootOverrides ?? (args.pathApi ? {} : resolveEnvironmentSkillProviderRoots())
+    args.providerRootOverrides ??
+    (args.pathApi ? {} : resolveEnvironmentSkillProviderRoots(process.env, home))
   // Read host env overrides only on this process's host; a custom path adapter describes another host with POSIX defaults.
-  const hermesSkillsRoot = args.pathApi
-    ? pathApi.join(home, '.hermes', 'skills')
-    : (resolveEnvironmentHomeSkillsRoot('HERMES_HOME') ??
-      resolveDefaultHermesSkillsRoot({ homeDir: home }))
   const qwenCodeSkillsRoot = args.pathApi
     ? pathApi.join(home, '.qwen', 'skills')
     : resolveQwenCodeSkillsRoot(home)
@@ -235,7 +230,6 @@ export function buildSkillDiscoverySources(
         'opencode'
       )
     ),
-    source('home-hermes', 'Hermes home', hermesSkillsRoot, 'home', ['agent-skills'], 'hermes'),
     // Cursor writes its own built-in skills here; they cannot be deleted like a user's.
     source(
       'home-cursor-builtin',

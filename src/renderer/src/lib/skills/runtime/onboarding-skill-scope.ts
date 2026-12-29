@@ -9,8 +9,8 @@ type OnboardingSkillScope = {
 }
 
 /** Scope readiness to the default agent so a skill only another agent reads is not Done. Chat
- *  installs for that agent; Terminal adds it to the detected agents. Other hosts plan for the
- *  agents they detect. */
+ *  installs for that agent (or detected local agents when none maps to a provider); Terminal adds
+ *  it to the detected agents. Other hosts plan for the agents they detect. */
 export function resolveOnboardingSkillScope(input: {
   selectedAgent: TuiAgent | undefined
   chat: boolean
@@ -22,7 +22,11 @@ export function resolveOnboardingSkillScope(input: {
   if (chat) {
     return {
       agent: selectedAgent,
-      target: waitingForChatCatalog || !provider ? null : { kind: 'local', agent: provider }
+      target: waitingForChatCatalog
+        ? null
+        : provider
+          ? { kind: 'local', agent: provider }
+          : { kind: 'local' }
     }
   }
   if (provider && projectTarget?.kind === 'local') {
