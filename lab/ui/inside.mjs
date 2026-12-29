@@ -359,6 +359,7 @@ const METER = `function () {
     let top = end - 1
     for (let i = end - 1; i > 0; i--) {
       if (/-42$|^\\S+:.*\\$ /.test(rows[i - 1]) || rows[i] === '1') break
+      if (rows[i] === '995501' || rows[i] === '997001') { if (/^\\d+$/.test(rows[i - 1]) && +rows[i - 1] > +rows[i]) odd('repeats', i); if (!/^\\d+$/.test(rows[i - 1])) break }
       const a = rows[i - 1], c = rows[i]; top = i - 1
       if (!/^\\d+$/.test(a)) odd('changed', i - 1)
       else if (/^\\d+$/.test(c) && +c !== +a + 1) odd(+c <= +a ? 'repeats' : 'missing', i)

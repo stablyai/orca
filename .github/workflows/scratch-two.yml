@@ -21,7 +21,7 @@ jobs:
     strategy: { fail-fast: false, max-parallel: 4, matrix: { job: '${{ fromJSON(needs.plan.outputs.jobs) }}' } }
     name: ${{ matrix.job.server }} ${{ matrix.job.second }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 170
     env: { GH_TOKEN: '${{ github.token }}', SERVER: '${{ matrix.job.server }}', SECOND: '${{ matrix.job.second }}', MODE: '${{ matrix.job.server }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
     steps:
       - uses: actions/checkout@v6
@@ -53,7 +53,7 @@ jobs:
           export SIZE=$(jq -c .size lab/two/run.json); cd lab/two; bad=0
           for arm in main both; do
             export L="$HOME/lab-$arm" O="$HOME/out/$arm"; mkdir -p "$L" "$O"; ssh-keygen -q -t ed25519 -N '' -f "$L/key"
-            ( . "$HOME/pairs/$arm/test"; PW_TEST_SCREENSHOT_NO_FONTS_READY=1 ARM=$arm LABHOME="$L" OUT="$O" timeout 3000 node two.mjs ) || { echo "$arm ended with $?"; bad=1; }
+            ( . "$HOME/pairs/$arm/test"; PW_TEST_SCREENSHOT_NO_FONTS_READY=1 ARM=$arm LABHOME="$L" OUT="$O" timeout 4500 node two.mjs ) || { echo "$arm ended with $?"; bad=1; }
             pkill -f orca-ide || true; sleep 3
             docker exec h1 bash -c 'cd /home/tester/.orca-remote && tar -czf - $(find . -maxdepth 3 \( -name "*.log*" -o -name "*.json" \) -size -5M)' > "$O/host.tgz" || true
             rm -rf "$L" "$L"-*

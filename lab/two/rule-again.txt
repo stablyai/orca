@@ -1,0 +1,25 @@
+RECONNECT ROUNDS WITH THE FIRST-PICTURE FIX. Written before the builds with the fix are ready and before any round with them. The verdict of the first counted run stays: NOT MET (rule.txt).
+WHAT IS NEW: #89021 at 1e3b7836349. After the first picture of a connect the server no longer sends output that the picture shows, and sends only the rest of a block that the picture ends in.
+BUILDS, all from main c8f48c7bbe9: main as it is; both = #89021 (1e3b7836349) + #91471 (997343053c9). The same packages, host, two viewers and driver as in part 1.
+JOBS: 4, server on Node or Bun, second viewer a window or a phone; in each job main and then both, one after the other.
+ROUNDS for each build in each job
+  40  away and back, flood of 1,000,000 numbers at 0.35 MB/s, as in the rounds that failed: 20 for each viewer
+  20  away and back, steady: 3,000 numbers, a hundred a second, line by line, so that every line stays in the history and a repeat stays visible: 10 for each viewer
+  3   first connect while it runs: a viewer that has never seen the host (a new desktop profile, or a phone paired anew) connects during 4,500 numbers at the same slow rate
+  2   first connect, quiet: the same viewer connects first, then a natural flood
+NUMBER. The fault came in 3 of 36 rounds in which a window reconnected. With the fix a window reconnects in 120 flood rounds. At that rate 36 rounds show it with 95.6 %, 100 with 99.98 %, 120 with 99.997 %. If none shows, the rate is below 2.5 % with 95 %
+  confidence. The steady rounds (60 with a window, 20 with a phone) and the first connects are extra; they are too few to say how rare a fault there is.
+READ: as in part 1, every row that each terminal holds at the end and the rows around every joint while it runs, for the phone also all text between two pictures.
+FAILS if a build of both has, in any round and in either viewer, one repeated, missing or changed line, a row check that could not be made, an end marker or a next command that does not show, or a disturbed viewer: pictures, gaps or losses, or a pause above
+  1 s that main does not have at least as often, in a viewer that stayed.
+main has no limit; its faults are listed beside it.
+IS THE CASE THERE? After each reconnect of a window the positions of the picture and of the next blocks are kept. A block that ends at or before the picture's end, or that starts before it and ends after it, is the old fault's cause. main must show at least one
+  in its 120 flood rounds, else the run says nothing about the cause and I say so; both must show none.
+VOID: a missing round, two shells instead of one, the wrong app or server file, the server is another process at the end, a run that did not finish.
+TRIAL: the same driver on the older builds with 2 + 1 + 1 + 1 rounds, not counted. Its faults are reported.
+Judged once.
+
+PART 2 on the new head, Node host:
+  macOS, counted: 10 paced rounds in which the window stands still, 5 natural, the limits of rule.txt part 2, stretched 3.1 times. The second trial (run 52629035882) had 3 real losses in 2 forced rounds and 0 wrong lines, but the server on the small Linux machine
+  was replaced once during the self-test, after a pause of 46 s in which nothing came. The app says "it had stopped without an idle-stop record". Why is not known, the host's logs were not kept. They are now. If the server is replaced again the half is not met.
+  Windows, short repeat: 4 forced rounds and 2 natural; every forced round must have a real loss, 0 wrong lines. The counted Windows half of 52629116197 was made with the older head and is reported as such.

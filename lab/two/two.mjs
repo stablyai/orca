@@ -19,8 +19,8 @@ function worker(name, file, env) {
   const ask = async (op, ...args) => { await up; return new Promise((ok, no) => { wait.set(++n, [ok, no, op]); c.send({ id: n, op, args }) }) }
   return new Proxy({ name, child: c }, { get: (o, k) => (k in o ? o[k] : k === 'then' ? undefined : (...a) => ask(k, ...a)) })
 }
-const desktop = (name, display) => {
-  const h = `${LABHOME}-${name}`, o = `${OUT}/${name}`
+const desktop = (name, display, home = name) => {
+  const h = `${LABHOME}-${home}`, o = `${OUT}/${home}`
   fs.mkdirSync(`${h}/run`, { recursive: true, mode: 0o700 }); fs.mkdirSync(o, { recursive: true })
   for (const f of ['key', 'key.pub']) fs.copyFileSync(`${LABHOME}/${f}`, `${h}/${f}`)
   fs.chmodSync(`${h}/key`, 0o600)
@@ -36,6 +36,7 @@ function judge(rows, id) {
   let top = end - 1
   for (let i = end - 1; i > 0; i--) {
     if (/-42$|^\S+:.*\$ /.test(rows[i - 1]) || rows[i] === '1') break
+    if (rows[i] === '995501' || rows[i] === '997001') { if (/^\d+$/.test(rows[i - 1]) && +rows[i - 1] > +rows[i]) odd('repeats', i); if (!/^\d+$/.test(rows[i - 1])) break }
     const a = rows[i - 1], c = rows[i]; top = i - 1
     if (!/^\d+$/.test(a)) odd('changed', i - 1)
     else if (/^\d+$/.test(c) && +c !== +a + 1) odd(+c <= +a ? 'repeats' : 'missing', i)
@@ -56,9 +57,9 @@ function phoneViewer() {
     }
   })
 }
-const flood = { paced: 'python3 /usr/local/bin/pace.py 1', slow: 'python3 /usr/local/bin/pace.py 0.35', natural: 'seq 1 1000000', repeats: 'seq 1 999500; seq 999490 1000000', missing: 'seq 1 999500; seq 999510 1000000' }
+const flood = { paced: 'python3 /usr/local/bin/pace.py 1', slow: 'python3 /usr/local/bin/pace.py 0.35', natural: 'seq 1 1000000', steady: 'python3 /usr/local/bin/pace.py steady 997001', long: 'python3 /usr/local/bin/pace.py steady 995501', repeats: 'seq 1 999500; seq 999490 1000000', missing: 'seq 1 999500; seq 999510 1000000' }
 const faults = (r) => r.lines.repeats + r.lines.missing + r.lines.changed + (r.nearRepeats ?? 0) + (r.nearMissing ?? 0) + (r.nearEvicted ?? 0) + (r.nearBehind ?? 0) + (r.textRepeats ?? 0) + (r.textMissing ?? 0) + (r.textChanged ?? 0)
-let a, b, count = 0
+let a, b, late = null, count = 0
 // A slower host needs a longer stall for the same amount of missed output (rule.txt, part 2).
 const STRETCH = +(process.env.STRETCH ?? 1)
 async function round(kind, output, { victim = null, act = null, cutsBoth = false, by = null } = {}) {
@@ -68,17 +69,18 @@ async function round(kind, output, { victim = null, act = null, cutsBoth = false
   try {
     // A person who types on the phone opens the terminal there; that gives the phone the terminal's size.
     if (by?.kind === 'phone') { await by.close(); await by.open(); await by.subscribe(); await sleep(1500) }
-    for (const v of vs) await v.start()
+    for (const v of vs) if (v !== late) await v.start()
     const t = Date.now()
     await typist.type(`${flood[output]}; echo done-${id}-$((40+2))`)
     r.typedMs = Date.now() - t
     if (act) await act(r, (ms) => sleep(Math.max(0, t + r.typedMs + ms - Date.now())))
-    await Promise.all(vs.map((v) => v.seen(`done-${id}-42`, output === 'slow' ? 45000 : 33000 + 7000 * (STRETCH - 1)).then(() => (r[`${v.name}ShownMs`] = Date.now() - t), async (e) => { r[`${v.name}NotShown`] = e.message.slice(0, 200) })))
+    await Promise.all(vs.map((v) => v.seen(`done-${id}-42`, output === 'slow' ? 45000 : output === 'steady' ? 60000 : output === 'long' ? 90000 : 33000 + 7000 * (STRETCH - 1)).then(() => (r[`${v.name}ShownMs`] = Date.now() - t), async (e) => { r[`${v.name}NotShown`] = e.message.slice(0, 200) })))
     await sleep(700)
     for (const v of vs) {
       if (v.kind === 'window') await v.meter()
       const s = (r.viewers[v.name] = await v.read(id))
       s.faults = faults(s)
+      if (/away|first connect/.test(kind) && v.kind === 'window') { const l = await v.log(), i = l.findIndex((e) => e[1] === 'picture'); s.joint = i < 0 ? null : l.slice(i, i + 6) }
       s.lost = (s.losses?.length ?? 0) + (s.gaps > 0 ? s.gaps : 0)
       const odd = s.faults || r[`${v.name}NotShown`] || (victim && victim !== v.name && (s.pictures || s.gaps || s.lost))
       if (odd) { fs.writeFileSync(`${OUT}/odd-${n}-${v.name}.json`, JSON.stringify({ r, log: await v.log().catch(String), rows: v.kind === 'phone' ? (await v.rows()).slice(-400) : null })); if (v.kind === 'window') await v.shot(`odd-${n}`) }
@@ -108,13 +110,36 @@ const resizeTwice = (v) => async (r, at) => {
   v.kind === 'window' ? await v.size(1600, 1000) : await v.size(48, 40)
   await sleep(1200); r.sizes.push(real())
 }
-const leave = (v) => async (r, at) => {
-  await at(1500)
+const leave = (v, after = 1500) => async (r, at) => {
+  await at(after)
   const t = Date.now()
   await v.disconnect(); r.awayMs = [Date.now() - t]
   await sleep(1000)
   await v.back(r)
   r.awayMs.push(Date.now() - t)
+}
+/** A viewer that has never seen this host: a new desktop profile, or a phone that is paired anew. */
+async function firstConnect(quiet) {
+  const i = R.rounds.filter((r) => r.kind.startsWith('first connect')).length, old = b, r0 = {}
+  if (old.kind === 'window') await old.quit()
+  else await old.close()
+  old.child.kill('SIGKILL')
+  await sleep(1500)
+  if (old.kind === 'window') {
+    b = desktop('second', ':98', `fresh${i}`)
+    must((await b.launch(SERVER === 'bun')) === PAIR.appVersion, 'the fresh app has another version')
+    await b.addHost()
+    b.arrive = async () => { r0.connect = await b.connect(); r0.open = await b.open(); await b.meter(); await b.start() }
+  } else {
+    b = phoneViewer()
+    b.arrive = async () => { await b.start(); const o = await a.offer(); await b.pair(o.pairingUrl, `runtime:${encodeURIComponent(R.setup.connect.env)}`); r0.phone = await b.subscribe((await b.list())[0].handle) }
+  }
+  if (quiet) { await b.arrive(); await round('first connect, quiet', 'natural', { victim: b.name, by: a }) }
+  else {
+    late = b
+    await round('first connect, while it runs', 'long', { victim: b.name, by: a, act: async (r, at) => { await at(3000); await b.arrive(); Object.assign(r, r0) } })
+    late = null
+  }
 }
 const release = await serveRelease()
 let ok = false
@@ -169,6 +194,9 @@ try {
   for (let i = 0; i < SIZE.natural; i++) await round('natural', 'natural')
   for (const v of [a, b].filter(Boolean)) for (let i = 0; i < SIZE.resize; i++) await round('resized', 'paced', { victim: v.name, by: v, act: resizeTwice(v) })
   for (const v of [b, a].filter(Boolean)) for (let i = 0; i < SIZE.leave; i++) await round('away and back', 'slow', { victim: v.name, act: leave(v), cutsBoth: v === a && b.kind === 'phone' })
+  for (const v of ALONE ? [] : [b, a]) for (let i = 0; i < (SIZE.steady ?? 0); i++) await round('away and back, steady', 'steady', { victim: v.name, act: leave(v, 8000), cutsBoth: v === a && b.kind === 'phone' })
+  for (let i = 0; i < (SIZE.fresh ?? 0); i++) await firstConnect(false)
+  for (let i = 0; i < (SIZE.quiet ?? 0); i++) await firstConnect(true)
   S.hostAfter = proof(); must(S.hostAfter.pid === S.host.pid, 'the server is another process')
   R.done = ok = true
 } catch (e) { R.fatal = String(e.stack ?? e).slice(0, 1500); log('FATAL', R.fatal); for (const v of [a, b]) if (v?.kind === 'window') await Promise.race([v.shot('fatal').catch(() => {}), sleep(12000)]) }

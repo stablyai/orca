@@ -1,13 +1,43 @@
 {
- "name": "two-counted",
+ "name": "again-trial",
  "appRun": 52560112864,
  "serverRun": 52560112890,
  "jobs": [
-  { "server": "node", "second": "window" },
-  { "server": "node", "second": "phone" },
-  { "server": "bun", "second": "window" },
-  { "server": "bun", "second": "phone" }
+  {
+   "server": "node",
+   "second": "window"
+  },
+  {
+   "server": "node",
+   "second": "phone"
+  },
+  {
+   "server": "bun",
+   "second": "window"
+  },
+  {
+   "server": "bun",
+   "second": "phone"
+  }
  ],
- "arms": { "main": { "app": "main", "server": "main" }, "both": { "app": "both", "server": "both" } },
- "size": { "control": 3, "still": 10, "natural": 10, "resize": 6, "leave": 6 }
+ "arms": {
+  "main": {
+   "app": "main",
+   "server": "main"
+  },
+  "both": {
+   "app": "both",
+   "server": "both"
+  }
+ },
+ "size": {
+  "control": 0,
+  "still": 0,
+  "natural": 0,
+  "resize": 0,
+  "leave": 2,
+  "steady": 1,
+  "fresh": 1,
+  "quiet": 1
+ }
 }
