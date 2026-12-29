@@ -29,7 +29,8 @@ function oneLine(value: string): string {
 /** RFC 2047 encoded words, each under the 75-character limit, split between characters. */
 export function encodeHeaderText(value: string): string {
   const text = oneLine(value)
-  if (ASCII.test(text)) {
+  // A folded subject token still needs one leading space on its continuation line.
+  if (text.length < 998 && ASCII.test(text)) {
     return text
   }
   const words: string[] = []

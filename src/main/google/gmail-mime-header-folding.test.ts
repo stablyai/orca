@@ -53,6 +53,14 @@ it('keeps encoded message headers within the RFC 2047 physical-line limit', () =
   expect(unfoldedHeaders).toContain(' <recipient@example.com>\r\nSubject:')
 })
 
+it('preserves an unbroken 998-character subject without an oversized continuation', () => {
+  const subject = 'x'.repeat(998)
+  const headers = headerBlock(buildMimeMessage({ ...draft, subject }))
+  expect(maxLineBytes(headers)).toBeLessThanOrEqual(998)
+  const words = [...headers.matchAll(/=\?UTF-8\?B\?([^?]+)\?=/g)]
+  expect(words.map((word) => Buffer.from(word[1]!, 'base64').toString()).join('')).toBe(subject)
+})
+
 it('folds recipient and threading lists without changing whitespace or header boundaries', () => {
   const recipients = Array.from({ length: 40 }, (_, index) => `person-${index}@example.com`)
   const references = Array.from(
