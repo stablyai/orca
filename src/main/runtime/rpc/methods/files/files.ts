@@ -364,7 +364,7 @@ export const FILE_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: FileUnwatch,
     handler: async (params, { runtime }) => {
-      await runtime.cleanupSubscriptionAndWait(params.subscriptionId)
+      await runtime.parts.events.subscriptions.cleanupAndWait(params.subscriptionId)
       return { unsubscribed: true }
     }
   })
