@@ -11,6 +11,7 @@ import {
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import {
   type AgentLaunchSettingsOwner,
+  forgetHostAgentLaunchReads,
   readHostAgentLaunchDefaults,
   subscribeHostAgentLaunchSettings
 } from './agent-launch-settings-transport'
@@ -113,7 +114,7 @@ function refresh(entry: Resource): void {
     }
   )
 }
-subscribeHostAgentLaunchSettings((owner) => {
+function invalidate(owner: AgentLaunchSettingsOwner): void {
   const entry = snapshotByEnvironment.get(owner.environmentId)
   if (!entry || entry.owner.pairingRevision !== owner.pairingRevision) {
     return
@@ -124,7 +125,14 @@ subscribeHostAgentLaunchSettings((owner) => {
   } else {
     forget(owner.environmentId)
   }
-})
+}
+subscribeHostAgentLaunchSettings(invalidate)
+
+export function hostAgentAvailabilityChanged(environmentId: string): void {
+  // A read shared with another caller can outlive the preference owner's abort.
+  forgetHostAgentLaunchReads(environmentId)
+  invalidate({ environmentId, pairingRevision: getRuntimeEnvironmentRevision(environmentId) })
+}
 
 export function resource(owner: AgentLaunchSettingsOwner): Resource {
   const key = snapshotKey(owner.environmentId, owner.pairingRevision, owner.runtimeId)

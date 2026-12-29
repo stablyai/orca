@@ -48,6 +48,14 @@ type InFlightLaunchSettingsRead = {
 
 const inFlightLaunchSettingsReads = new Map<string, InFlightLaunchSettingsRead>()
 
+export function forgetHostAgentLaunchReads(environmentId: string): void {
+  for (const [key, entry] of inFlightLaunchSettingsReads) {
+    if (entry.environmentId === environmentId) {
+      inFlightLaunchSettingsReads.delete(key)
+    }
+  }
+}
+
 function launchSettingsOwnerKey(owner: AgentLaunchSettingsOwner): string {
   return JSON.stringify([owner.environmentId, owner.pairingRevision, owner.runtimeId])
 }
@@ -278,11 +286,7 @@ export async function mutateHostAgentLaunchSettings(
     { expectedEnvironmentPairingRevision: owner.pairingRevision, signal, timeoutMs: 15_000 }
   )
   if (!signal?.aborted) {
-    for (const [key, entry] of inFlightLaunchSettingsReads) {
-      if (entry.environmentId === owner.environmentId) {
-        inFlightLaunchSettingsReads.delete(key)
-      }
-    }
+    forgetHostAgentLaunchReads(owner.environmentId)
     settingsListeners.forEach((listener) => listener(owner, mutation))
   }
   return result.settings
