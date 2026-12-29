@@ -61,13 +61,15 @@ const RELAY_CREDENTIAL_SELF_METHODS: ReadonlySet<string> = new Set([
   'pairing.provisionRelay'
 ])
 
-// A connection that could not even ask for these would read as an unpaired or too old host.
+// A connection that could not even ask for these would read as an unpaired or too old host. An upload
+// the pause cut off is given up, so it holds no place until it runs out.
 const CONNECTION_METHODS: ReadonlySet<string> = new Set([
   'status.get',
   'runtime.clientCapabilities.update',
   'pairing.getEndpoints',
   'pairing.provisionRelay',
-  'pairing.renewPhonePass'
+  'pairing.renewPhonePass',
+  'agentSessionAttachment.uploadAbort'
 ])
 
 /** Mobile checks unknown methods by name because older phones interpret forbidden as unsupported; other callers retain method_not_found. */

@@ -121,6 +121,14 @@ async function setUpSlackApp(
 // `accounts-admin`: these hold the host's integration credentials (rpc-method-permission.ts).
 /** By bot and Slack team: ending an older code must not end somebody's newer one. */
 const newestHandOff = new Map<string, symbol>()
+const handOffTurns = new Map<string, Promise<unknown>>()
+
+/** One at a time for a link, so the last one asked for is the newest the cloud made. */
+function inHandOffTurn<T>(link: string, run: () => Promise<T>): Promise<T> {
+  const turn = (handOffTurns.get(link) ?? Promise.resolve()).then(run, run)
+  handOffTurns.set(link, turn)
+  return turn
+}
 
 export const BOT_SLACK_METHODS = [
   defineMethod({
@@ -243,12 +251,17 @@ export const BOT_SLACK_METHODS = [
       const code = Symbol(link)
       const handOff = () =>
         withHostCloudClient(context, (client) => client.handOffSlackApp(botId, teamId))
-      const answer = await (cloud ? cloud.withConnection(handOff) : handOff())
-      if (answer.ok) {
-        newestHandOff.set(link, code)
-      }
+      const answer = await inHandOffTurn(link, async () => {
+        const made = await (cloud ? cloud.withConnection(handOff) : handOff())
+        if (made.ok) {
+          newestHandOff.set(link, code)
+        }
+        return made
+      })
       // The cloud takes only the newest code, so one more, given to nobody, ends this one.
-      endSignInWithAccess(context, () => (newestHandOff.get(link) === code ? handOff() : undefined))
+      endSignInWithAccess(context, () =>
+        inHandOffTurn(link, async () => (newestHandOff.get(link) === code ? handOff() : undefined))
+      )
       return answer
     }
   }),

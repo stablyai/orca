@@ -134,8 +134,8 @@ export function telegramUnlinkEdit(saved: Bot, telegramBotId: string): Partial<B
   }
 }
 
-/** The credential first, then the record. A record write that fails or has no room takes back a
- *  credential this pairing added, so neither is ever left without the other; then a replaced link's
+/** The credential first, then the record. A record write that fails or has no room puts back
+ *  the credential there was, or none, so neither is ever left without the other; then a replaced link's
  *  own credential goes. Null when the record had no room. */
 export async function commitTelegramLink(
   host: Pick<TelegramHostService, 'attachBot' | 'detachBot' | 'getCredential'>,
@@ -143,15 +143,16 @@ export async function commitTelegramLink(
   cred: TelegramBotCredential,
   replace: string | undefined
 ): Promise<{ status: ConnectorTelegramBotStatus; hadLink: boolean } | null> {
-  const added = !host.getCredential(cred.telegramBotId)
+  const previous = host.getCredential(cred.telegramBotId)
   const status = await host.attachBot(cred)
   let saved = false
   let hadLink = false
   try {
     ;({ saved, hadLink } = await saveTelegramLink(updateBot, cred, replace))
   } finally {
-    if (!saved && added) {
-      await host.detachBot(cred.telegramBotId).catch(() => undefined)
+    if (!saved) {
+      const undone = previous ? host.attachBot(previous) : host.detachBot(cred.telegramBotId)
+      await undone.catch(() => undefined)
     }
   }
   if (!saved) {
