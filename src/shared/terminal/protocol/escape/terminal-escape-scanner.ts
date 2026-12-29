@@ -12,10 +12,8 @@ const NON_CSI_RE = /\x1b(?!\[)/
 const CSI_RE = /^\x1b\[([?>=<]?)([0-9:;]*)([ -/]*[@-~])/
 const UNFINISHED_CSI_RE = /^\x1b\[[?>=<]?[0-9:;]*[ -/]*$/
 // Terminal control strings (titles, graphics, queries) never paint their payload text.
-// Only OSC accepts BEL; CAN/SUB/C1 ST/7-bit ST and interrupting non-ST ESC end any control string.
-const OSC_RE = /^\x1b\][^\x07\x18\x1a\x1b\x9c]*(?:[\x07\x18\x1a\x9c]|\x1b\\|(?=\x1b(?!\\|$)))/
-const CONTROL_STRING_RE =
-  /^\x1b[PX^_][^\x18\x1a\x1b\x9c]*(?:[\x18\x1a\x9c]|\x1b\\|(?=\x1b(?!\\|$)))/
+const STRING_RE =
+  /^\x1b(?:\][^\x07\x18\x1a\x1b\x9c]*(?:[\x07\x18\x1a\x9c]|\x1b\\|(?=\x1b(?!\\|$)))|[PX^_][^\x18\x1a\x1b\x9c]*(?:[\x18\x1a\x9c]|\x1b\\|(?=\x1b(?!\\|$))))/
 const STRING_START_RE = /^\x1b[\]PX^_]/
 
 type TerminalEscapeObserver = {
@@ -39,7 +37,7 @@ export function createTerminalEscapeScanner(observer: TerminalEscapeObserver): {
       )
     },
     observe(data: string): void {
-      const input = carry + data
+      let input = carry + data
       carry = ''
       let index = 0
       while (index < input.length) {
@@ -50,7 +48,7 @@ export function createTerminalEscapeScanner(observer: TerminalEscapeObserver): {
         }
         observer.onText(input.slice(index, escapeAt))
         const rest = input.slice(escapeAt)
-        const sequence = CSI_RE.exec(rest) ?? OSC_RE.exec(rest) ?? CONTROL_STRING_RE.exec(rest)
+        const sequence = CSI_RE.exec(rest) ?? STRING_RE.exec(rest)
         if (sequence) {
           if (sequence[0][1] === '[') {
             observer.onCsi(sequence[1], sequence[2], sequence[3])
@@ -77,12 +75,28 @@ export function createTerminalEscapeScanner(observer: TerminalEscapeObserver): {
           index = end + 1
           continue
         }
-        index = escapeAt + (rest[1] === ESC ? 1 : 2)
+        let next = escapeAt + 1
+        while (classifyTerminalEscapeIntroducer(input.charCodeAt(next)) === 'execute') {
+          if (input.charCodeAt(next) === 0x18 || input.charCodeAt(next) === 0x1a) {
+            break
+          }
+          next += 1
+        }
+        if (next > escapeAt + 1) {
+          observer.onText(input.slice(escapeAt + 1, next).replaceAll(/[^\n]/g, ''))
+          input = ESC + input.slice(next)
+          index = 0
+          continue
+        }
+        index = escapeAt + 2
       }
     }
   }
 }
 
 function isUnfinishedEscape(rest: string): boolean {
-  return rest.length <= MAX_CARRIED_ESCAPE_CHARS && (rest === ESC || UNFINISHED_CSI_RE.test(rest))
+  if (rest.length > MAX_CARRIED_ESCAPE_CHARS) {
+    return false
+  }
+  return rest === ESC || UNFINISHED_CSI_RE.test(rest)
 }

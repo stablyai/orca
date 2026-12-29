@@ -67,4 +67,19 @@ describe('createTerminalEscapeScanner', () => {
       ]
     })
   })
+
+  it('keeps ESC pending across executable control bytes and DEL, including across chunks', () => {
+    expect(scan('\x1b]old\x1b\t', ']secret\x07visible')).toEqual({
+      text: 'visible',
+      csiCalls: []
+    })
+    expect(scan('A\x1b\x7f', '[31mB\x1b\t\x18[32mC')).toEqual({
+      text: 'AB[32mC',
+      csiCalls: [['', '31', 'm']]
+    })
+    expect(scan('A\x1b\r\n', '7B\x1b\n', '[31mC')).toEqual({
+      text: 'A\nB\nC',
+      csiCalls: [['', '31', 'm']]
+    })
+  })
 })
