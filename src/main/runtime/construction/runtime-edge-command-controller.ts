@@ -16,7 +16,11 @@ import {
 } from './lazy-edge-command-bindings'
 
 type PublicMethods<T> = Pick<T, keyof T>
-type BrowserSurface = Omit<PublicMethods<RuntimeBrowserCommands>, 'browserScreencast'> & {
+type PasswordLoginCommand = 'browserPasswordLogins' | 'browserPasswordLogin'
+type BrowserSurface = Omit<
+  PublicMethods<RuntimeBrowserCommands>,
+  'browserScreencast' | PasswordLoginCommand
+> & {
   browserScreencast(
     params: Parameters<RuntimeBrowserCommands['browserScreencast']>[0],
     options: {
@@ -143,8 +147,6 @@ const BROWSER_COMMAND_NAMES = [
   'browserDownload',
   'browserHighlight',
   'browserExec',
-  'browserPasswordLogins',
-  'browserPasswordLogin',
   'browserTabCreate',
   'browserOpenUrlOnClient',
   'browserTabSetProfile',
@@ -193,6 +195,8 @@ export class RuntimeEdgeCommandController {
   private screencastsPromise: Promise<RuntimeBrowserScreencastController> | null = null
   private readonly screencastDeps: ScreencastDependencies
   readonly surface: RuntimeEdgeCommandSurface
+  /** Saved-login sign-in, called on the browser part instead of the runtime. */
+  readonly passwordLogins: Pick<RuntimeBrowserCommands, PasswordLoginCommand>
 
   constructor(args: {
     browserHost: RuntimeBrowserCommandHost
@@ -208,6 +212,12 @@ export class RuntimeEdgeCommandController {
     this.screencastDeps = {
       ...args.screencast,
       getCommands: () => args.getBrowserCommands?.() ?? this.browser
+    }
+    this.passwordLogins = {
+      browserPasswordLogins: (params) =>
+        runWithRequestedPageUrl(params, () => this.browser.browserPasswordLogins(params)),
+      browserPasswordLogin: (params, bot) =>
+        runWithRequestedPageUrl(params, () => this.browser.browserPasswordLogin(params, bot))
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bound name lists are checked against the classes above; spreading loses their key types.
     this.surface = {
