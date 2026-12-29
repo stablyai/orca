@@ -89,13 +89,23 @@ describe('buildEnvironmentSetupAgentPrompt', () => {
       failure: {
         step: 'Run setup',
         error: 'Authorization: Bearer 12|header-tail',
-        log: [`TLS_SECRET=${pemBlock}`, 'X_TOKEN: Bearer assigned-tail', 'done'].join('\n')
+        log: [
+          `TLS_SECRET=${pemBlock}`,
+          'X_TOKEN: Bearer assigned-tail',
+          'token_type: bearer\naccess_token: next-line-tail',
+          'TOKEN: Bearer password: same-line-tail',
+          'TOKEN: Bearer x-api-key: hyphen-name-tail',
+          'done'
+        ].join('\n')
       }
     })
 
     expect(prompt).not.toContain('header-tail')
     expect(prompt).not.toContain('MIIEvQIBADANBgkqhkiG9w0BAQEFAASC')
     expect(prompt).not.toContain('assigned-tail')
+    expect(prompt).not.toContain('next-line-tail')
+    expect(prompt).not.toContain('same-line-tail')
+    expect(prompt).not.toContain('hyphen-name-tail')
     expect(prompt).toContain('done')
   })
 })

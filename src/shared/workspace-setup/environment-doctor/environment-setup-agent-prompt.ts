@@ -16,8 +16,12 @@ const MAX_ERROR_CHARS = 500
 const SAFE_RECIPE_ID = /^[A-Za-z0-9._-]{1,128}$/
 // Unquoted secrets common in provisioning output; the shared redactor covers URLs and JSON fields.
 const BEARER_TOKEN = /\b(authorization\s*:\s*(?:bearer|token|basic)\s+)\S+/gi
-const SECRET_ASSIGNMENT =
-  /\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|API[_-]KEY|ACCESS_KEY)[A-Z0-9_]*\s*[=:]\s*)("[^"]*"|'[^']*'|\S+)/gi
+const SECRET_NAME = String.raw`[A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|API[_-]KEY|ACCESS_KEY)[A-Z0-9_]*\s*[=:]`
+// A Bearer value stops short of a word that names the next secret, so that one is matched too.
+const SECRET_ASSIGNMENT = new RegExp(
+  String.raw`\b(${SECRET_NAME}\s*)("[^"]*"|'[^']*'|-----BEGIN [A-Z ]+-----[\s\S]*?(?:-----END [A-Z ]+-----|$)|bearer[^\S\r\n]+(?!\S*?\b${SECRET_NAME})\S+|\S+)`,
+  'gi'
+)
 
 /** The agent loads the guide through the CLI, so the skill does not have to be installed first. */
 export function buildEnvironmentSetupAgentPrompt(args: {
@@ -68,10 +72,10 @@ function oneLine(text: string): string {
 
 function redact(text: string): string {
   // A fence inside the log would close ours and let log text read as instructions.
-  // Provider tokens go before assignments, which hide only the first word of a PEM or Bearer value.
-  return redactEphemeralVmRecipeDiagnosticText(
-    redactProviderTokens(text.replace(BEARER_TOKEN, '$1[redacted]'))
-  )
-    .replace(SECRET_ASSIGNMENT, '$1[redacted]')
-    .replace(/```/g, "'''")
+  // Assignments go before provider tokens, whose Bearer pattern would swallow the next secret's name.
+  return redactProviderTokens(
+    redactEphemeralVmRecipeDiagnosticText(text)
+      .replace(BEARER_TOKEN, '$1[redacted]')
+      .replace(SECRET_ASSIGNMENT, '$1[redacted]')
+  ).replace(/```/g, "'''")
 }
