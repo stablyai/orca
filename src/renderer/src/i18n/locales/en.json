@@ -4270,7 +4270,6 @@
           "wslMappedDriveBoundaryNoHost": "Add it from \\\\wsl.localhost\\{{distro}} instead to run Git on its own path.",
           "moveProjectFailed": "Could not move project",
           "moveToGroupOtherHost": "Could not move project to group",
-          "moveToGroupOtherHostDesc": "The computer this project runs on does not have this group. A project can only join groups saved on its own computer.",
           "pendingRemovalRefused": "The server kept a project you removed while it was offline",
           "removeProjectHostUnreachable": "Its server can’t be reached. Remove it from this desktop now, and Orca removes it from the server when it reconnects.",
           "removeProjectLocallyNow": "Remove from this desktop now",
@@ -37659,5 +37658,10 @@
     "menuItem": "Move to Workspace…",
     "title": "Move Tab to Workspace",
     "description": "Choose a workspace on the same host."
+  },
+  "projectGroups": {
+    "moveToGroup": {
+      "hostCouldNotSaveGroupCopy": "The computer this project runs on could not save this group. Update Orca on that computer and try again."
+    }
   }
 }

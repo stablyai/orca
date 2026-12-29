@@ -3,10 +3,8 @@ import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { selectProjectGroupRemovalTargets } from './project-group-removal-targets'
 import {
-  isProjectGroupJoinableFromCatalog,
   projectGroupMatchesOwnerHost,
-  resolveProjectGroupOwnerHostId,
-  runtimeTargetForProjectGroupOwner
+  resolveProjectGroupOwnerHostId
 } from './project-group-owner-routing'
 import {
   findRepoForHost,
@@ -15,14 +13,21 @@ import {
 } from '../repos/repo-host-identity'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { ipcOrRuntimeTargetForHostId } from '../../runtime/rpc/targets/runtime-client-target'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { ProjectRemovalFailure, RepoSlice } from '../repos/repo-state'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type {
+  DeleteProjectGroupWithContainedProjectsOptions,
+  DeleteProjectGroupWithContainedProjectsResult,
+  ProjectRemovalFailure,
+  RepoSlice
+} from '@/store/repos/repo-state'
 import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalog-identity'
-import { forgetRemovedWorkspaceContent } from '../slices/worktrees/teardown/removed-workspace-kept-content'
-import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 import { getLastRootProjectRank } from '#shared/sidebar-list/sections/root-project-order'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { applyProjectGroupDeleteCascade } from './project-group-removal-state'
+import {
+  ensureProjectGroupOnHost,
+  getProjectGroupDeleteHostIds,
+  mergeProjectGroupDeleteResults
+} from './project-group-host-copies'
+import { deleteProjectGroupOnHost } from './project-group-host-delete'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { notifyProjectMoveFailed } from './project-move-failure-toast'
@@ -34,8 +39,8 @@ function notifyProjectGroupOnOtherHost(): void {
     translate('auto.store.slices.repos.moveToGroupOtherHost', 'Could not move project to group'),
     {
       description: translate(
-        'auto.store.slices.repos.moveToGroupOtherHostDesc',
-        'The computer this project runs on does not have this group. A project can only join groups saved on its own computer.'
+        'projectGroups.moveToGroup.hostCouldNotSaveGroupCopy',
+        'The computer this project runs on could not save this group. Update Orca on that computer and try again.'
       )
     }
   )
@@ -54,6 +59,102 @@ export function createProjectGroupMutationActions(
 > {
   // Places given to moves that are still saving, so a second one lands after the first.
   const savingRootOrders = new Set<number>()
+  const deleteProjectGroupWithContainedProjectsOnHost = async (
+    groupId: string,
+    options: DeleteProjectGroupWithContainedProjectsOptions
+  ): Promise<DeleteProjectGroupWithContainedProjectsResult> => {
+    const ownerHostId = resolveProjectGroupOwnerHostId(get(), groupId, options.hostId)
+    const targets = selectProjectGroupRemovalTargets(
+      get().projectGroups,
+      get().repos,
+      groupId,
+      ownerHostId
+    )
+    const requestedProjectIds = options.removeContainedProjects ? targets.projectIds : []
+    if (!targets.groupExists) {
+      return {
+        status: 'missing-group',
+        groupId,
+        requestedProjectIds,
+        removedProjectIds: [],
+        failedProjectRemovals: []
+      }
+    }
+
+    const deleted = await deleteProjectGroupOnHost(set, get, groupId, ownerHostId ?? undefined)
+    if (!deleted) {
+      return {
+        status: 'group-delete-failed',
+        groupId,
+        requestedProjectIds,
+        removedProjectIds: [],
+        failedProjectRemovals: []
+      }
+    }
+
+    if (!options.removeContainedProjects) {
+      return {
+        status: 'deleted-group',
+        groupId,
+        requestedProjectIds,
+        removedProjectIds: [],
+        failedProjectRemovals: []
+      }
+    }
+
+    const removedProjectIds: string[] = []
+    const failedProjectRemovals: ProjectRemovalFailure[] = []
+    // Cascade captured members by host; same-ID rows outside this group on other hosts must survive.
+    const membersById = new Map<string, Repo[]>()
+    for (const member of targets.projects) {
+      const row = findRepoForHost(get().repos, member.id, { hostId: member.hostId })
+      if (row) {
+        membersById.set(member.id, [...(membersById.get(member.id) ?? []), row])
+      }
+    }
+    for (const projectId of new Set(targets.projectIds)) {
+      const members = membersById.get(projectId) ?? []
+      // Why: an unstamped group already routes to the focused host, so only that host's member is removed.
+      const focusedMember = ownerHostId
+        ? null
+        : findRepoForHost(members, projectId, { settings: get().settings })
+      const removable = ownerHostId ? members : focusedMember ? [focusedMember] : []
+      const removableHostIds = removable.map((row) => getRepoExecutionHostId(row))
+      for (const hostId of removableHostIds) {
+        try {
+          await get().removeProject(projectId, {
+            hostId,
+            confirmedDiscards: options.confirmedDiscards
+          })
+        } catch (err) {
+          console.error('Failed to remove contained project:', err)
+        }
+      }
+      // Why: an ambiguous unstamped member with no focused-host row was left in place, so it counts as remaining.
+      const stillExists =
+        (members.length > 0 && removableHostIds.length === 0) ||
+        removableHostIds.some((hostId) =>
+          get().repos.some((repo) => repoMatchesHostIdentity(repo, projectId, hostId))
+        )
+      if (stillExists) {
+        failedProjectRemovals.push({
+          projectId,
+          reason: 'Project remained in Orca after removeProject completed.'
+        })
+      } else {
+        removedProjectIds.push(projectId)
+      }
+    }
+
+    return {
+      status: 'deleted-group',
+      groupId,
+      requestedProjectIds,
+      removedProjectIds,
+      failedProjectRemovals
+    }
+  }
+
   return {
     createProjectGroup: async (name, hostId) => {
       try {
@@ -107,135 +208,31 @@ export function createProjectGroupMutationActions(
       get().updateProjectGroups([{ groupId, updates, hostId: options?.hostId }]),
 
     deleteProjectGroup: async (groupId, options) => {
-      try {
-        const ownerHostId = resolveProjectGroupOwnerHostId(get(), groupId, options?.hostId)
-        const target = runtimeTargetForProjectGroupOwner(get(), groupId, options?.hostId)
-        if (!target) {
-          return false
-        }
-        const deleted =
-          target.kind === 'local'
-            ? await window.api.projectGroups.delete({ groupId })
-            : (
-                await callRuntimeRpc(
-                  target,
-                  'projectGroup.delete',
-                  { groupId },
-                  { timeoutMs: 15_000 }
-                )
-              ).deleted
-        if (!deleted) {
-          return false
-        }
-        const before = selectFolderWorkspaces(get())
-        set((s) => applyProjectGroupDeleteCascade(s, groupId, ownerHostId))
-        if (target.kind === 'environment') {
-          const left = new Set(selectFolderWorkspaces(get()))
-          forgetRemovedWorkspaceContent(
-            target.environmentId,
-            before.flatMap((row) => (left.has(row) ? [] : [folderWorkspaceKey(row.id)]))
-          )
-        }
-        return true
-      } catch (err) {
-        console.error('Failed to delete project group:', err)
-        return false
-      }
+      const hostIds = getProjectGroupDeleteHostIds(get().projectGroups, groupId, options?.hostId)
+      const deleted = await Promise.all(
+        hostIds.map((hostId) => deleteProjectGroupOnHost(set, get, groupId, hostId))
+      )
+      return deleted.every(Boolean)
     },
 
     deleteProjectGroupWithContainedProjects: async (groupId, options) => {
-      const ownerHostId = resolveProjectGroupOwnerHostId(get(), groupId, options.hostId)
-      const targets = selectProjectGroupRemovalTargets(
+      const results: DeleteProjectGroupWithContainedProjectsResult[] = []
+      // Sequential: a failure stops here, and a retry finds only the copies still left.
+      for (const hostId of getProjectGroupDeleteHostIds(
         get().projectGroups,
-        get().repos,
         groupId,
-        ownerHostId
-      )
-      const requestedProjectIds = options.removeContainedProjects ? targets.projectIds : []
-      if (!targets.groupExists) {
-        return {
-          status: 'missing-group',
-          groupId,
-          requestedProjectIds,
-          removedProjectIds: [],
-          failedProjectRemovals: []
+        options.hostId
+      )) {
+        const result = await deleteProjectGroupWithContainedProjectsOnHost(groupId, {
+          ...options,
+          hostId
+        })
+        if (result.status === 'group-delete-failed') {
+          return result
         }
+        results.push(result)
       }
-
-      const deleted = await get().deleteProjectGroup(groupId, {
-        hostId: ownerHostId ?? undefined
-      })
-      if (!deleted) {
-        return {
-          status: 'group-delete-failed',
-          groupId,
-          requestedProjectIds,
-          removedProjectIds: [],
-          failedProjectRemovals: []
-        }
-      }
-
-      if (!options.removeContainedProjects) {
-        return {
-          status: 'deleted-group',
-          groupId,
-          requestedProjectIds,
-          removedProjectIds: [],
-          failedProjectRemovals: []
-        }
-      }
-
-      const removedProjectIds: string[] = []
-      const failedProjectRemovals: ProjectRemovalFailure[] = []
-      // Cascade captured members by host; same-ID rows outside this group on other hosts must survive.
-      const membersById = new Map<string, Repo[]>()
-      for (const member of targets.projects) {
-        const row = findRepoForHost(get().repos, member.id, { hostId: member.hostId })
-        if (row) {
-          membersById.set(member.id, [...(membersById.get(member.id) ?? []), row])
-        }
-      }
-      for (const projectId of new Set(targets.projectIds)) {
-        const members = membersById.get(projectId) ?? []
-        // Why: an unstamped group already routes to the focused host, so only that host's member is removed.
-        const focusedMember = ownerHostId
-          ? null
-          : findRepoForHost(members, projectId, { settings: get().settings })
-        const removable = ownerHostId ? members : focusedMember ? [focusedMember] : []
-        const removableHostIds = removable.map((row) => getRepoExecutionHostId(row))
-        for (const hostId of removableHostIds) {
-          try {
-            await get().removeProject(projectId, {
-              hostId,
-              confirmedDiscards: options.confirmedDiscards
-            })
-          } catch (err) {
-            console.error('Failed to remove contained project:', err)
-          }
-        }
-        // Why: an ambiguous unstamped member with no focused-host row was left in place, so it counts as remaining.
-        const stillExists =
-          (members.length > 0 && removableHostIds.length === 0) ||
-          removableHostIds.some((hostId) =>
-            get().repos.some((repo) => repoMatchesHostIdentity(repo, projectId, hostId))
-          )
-        if (stillExists) {
-          failedProjectRemovals.push({
-            projectId,
-            reason: 'Project remained in Orca after removeProject completed.'
-          })
-        } else {
-          removedProjectIds.push(projectId)
-        }
-      }
-
-      return {
-        status: 'deleted-group',
-        groupId,
-        requestedProjectIds,
-        removedProjectIds,
-        failedProjectRemovals
-      }
+      return mergeProjectGroupDeleteResults(groupId, results)
     },
 
     moveProjectToGroup: async (project, groupId, order, options) => {
@@ -253,7 +250,8 @@ export function createProjectGroupMutationActions(
         if (!repo || !repoHostId || !target) {
           return fail(notifyProjectMoveFailed)
         }
-        if (groupId && !isProjectGroupJoinableFromCatalog(get().projectGroups, groupId, target)) {
+        // A group saved on another host gets a same-id copy here, so the sidebar keeps one group.
+        if (groupId && !(await ensureProjectGroupOnHost(set, get, groupId, target))) {
           return fail(notifyProjectGroupOnOtherHost)
         }
         if (groupId === null && order === undefined) {

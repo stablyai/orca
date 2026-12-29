@@ -180,6 +180,7 @@ export type ProjectGroupsApi = {
   checkHooks: (args: { groupId: string; background?: boolean }) => Promise<GroupHookCheckResult>
   list: () => Promise<ProjectGroup[]>
   create: (args: {
+    id?: string
     name: string
     parentPath?: string | null
     connectionId?: string | null
