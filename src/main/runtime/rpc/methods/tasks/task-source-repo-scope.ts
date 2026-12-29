@@ -41,9 +41,6 @@ function isPathInsideRoot(candidate: string, root: string): boolean {
 }
 
 function pickRepoForHost(matches: readonly Repo[], selector: string, hostId?: string): Repo {
-  if (matches.length === 1) {
-    return matches[0]
-  }
   const callerHostId = hostId?.trim() || LOCAL_EXECUTION_HOST_ID
   const onCallerHost = matches.filter((repo) =>
     isOnCallerHost(getRepoExecutionHostId(repo), callerHostId)
@@ -51,8 +48,13 @@ function pickRepoForHost(matches: readonly Repo[], selector: string, hostId?: st
   if (onCallerHost.length === 1) {
     return onCallerHost[0]
   }
+  if (onCallerHost.length > 1) {
+    throw new InvalidArgumentError(
+      `Multiple repositories match "${selector}". Pass a repository ID instead.`
+    )
+  }
   throw new InvalidArgumentError(
-    `Multiple repositories match "${selector}". Pass a repository ID instead.`
+    `Repository "${selector}" is not on the current host (${callerHostId}). Pass a repository ID instead.`
   )
 }
 

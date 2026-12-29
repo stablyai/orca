@@ -646,7 +646,104 @@ describe('unified task source aggregator', () => {
         repo: '/code/app',
         hostId: 'local'
       })
-    ).rejects.toThrow(/Multiple repositories match/)
+    ).rejects.toThrow(/not on the current host/)
+
+    // A sole path or displayName match on another host must not be selected silently; explicit ID still works.
+    await expect(
+      listUnifiedTaskSources(createDeps({ listRepos: () => [sshRepo] }), {
+        repo: '/code/app',
+        hostId: 'local'
+      })
+    ).rejects.toThrow(/Pass a repository ID/)
+    await expect(
+      listUnifiedTaskSources(createDeps({ listRepos: () => [sshRepo] }), {
+        repo: 'app-ssh',
+        hostId: 'local'
+      })
+    ).rejects.toThrow(/Pass a repository ID/)
+    const crossHostById = await listUnifiedTaskSources(createDeps({ listRepos: () => [sshRepo] }), {
+      repo: 'repo-ssh',
+      hostId: 'local'
+    })
+    expect(crossHostById.scopedRepoId).toBe('repo-ssh')
+
+    // Chained unsupported plugin owners must keep falling back until a built-in handler serves the repo.
+    const overlapPlugin2: PluginTaskSourceEntry = {
+      sourceKey: 'plugin:acme.gh-mirror-2/gh2',
+      pluginKey: 'acme.gh-mirror-2',
+      pluginSourceId: 'gh2',
+      title: 'GH Mirror 2',
+      repoHosts: ['github.com'],
+      hasWorker: true,
+      hasWorkspaceRead: true
+    }
+    const chainedRun = await listUnifiedTasks(
+      createDeps({
+        listRepos: () => [ghRepo],
+        listPluginTaskSources: async () => [overlapPlugin, overlapPlugin2],
+        listGitHubRepoWorkItems: async () => ({
+          items: [
+            {
+              id: 'gh-chained-1',
+              type: 'issue',
+              number: 99,
+              title: 'Reached GitHub after two unsupported plugins',
+              state: 'open',
+              url: 'https://github.com/acme/orca/issues/99',
+              author: 'alice',
+              labels: [],
+              updatedAt: '2026-12-29T10:00:00Z'
+            }
+          ]
+        }),
+        queryPluginTaskSource: async () => ({ status: 'unsupported', message: 'No handler' })
+      }),
+      { allSources: true }
+    )
+    expect(chainedRun.items.map((item) => `${item.sourceId}:${item.key}`)).toEqual(['github:#99'])
+
+    // Plugin discovery failure must not block built-in queries and remains visible in source diagnostics.
+    const failingDiscoveryDeps = createDeps({
+      listRepos: () => [ghRepo],
+      listPluginTaskSources: async () => {
+        throw new Error('plugin runtime bootstrap failed')
+      },
+      listGitHubRepoWorkItems: async () => ({
+        items: [
+          {
+            id: 'gh-disc-1',
+            type: 'issue',
+            number: 101,
+            title: 'Built-in still works',
+            state: 'open',
+            url: 'https://github.com/acme/orca/issues/101',
+            author: 'bob',
+            labels: [],
+            updatedAt: '2026-12-29T11:00:00Z'
+          }
+        ]
+      })
+    })
+    const autoWithDiscoveryFailure = await listUnifiedTasks(failingDiscoveryDeps, {
+      allSources: true
+    })
+    expect(autoWithDiscoveryFailure.items.map((item) => item.key)).toEqual(['#101'])
+    expect(autoWithDiscoveryFailure.sources).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          sourceId: 'plugin:runtime/discovery',
+          status: 'error',
+          message: expect.stringContaining('plugin runtime bootstrap failed')
+        })
+      ])
+    )
+    const explicitBuiltinWithDiscoveryFailure = await listUnifiedTasks(failingDiscoveryDeps, {
+      source: 'github'
+    })
+    expect(explicitBuiltinWithDiscoveryFailure.items.map((item) => item.key)).toEqual(['#101'])
+    await expect(listUnifiedTasks(failingDiscoveryDeps, { source: 'gongfeng' })).rejects.toThrow(
+      /plugin runtime bootstrap failed/
+    )
 
     // Linear workspace errors propagate into the source report instead of silently succeeding.
     const linearFailed = await listUnifiedTasks(

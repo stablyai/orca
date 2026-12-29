@@ -260,6 +260,31 @@ describe('task source handlers (built-in + plugin remote ownership)', () => {
     expect(autoGithub.consumedRepos).toEqual([])
     expect(autoGithub.excludedByOtherOwners.map((r) => r.id)).toEqual(['gh'])
     expect(manualGithub.consumedRepos.map((r) => r.id)).toEqual(['gh'])
+
+    // In auto mode, an unmatched repo is dispatched to at most one fallback owner.
+    const fallbackPlugin = {
+      sourceKey: 'plugin:acme.fallback/all' as const,
+      title: 'Fallback Tracker',
+      fallback: true as const
+    }
+    const fallbackRegistry = createTaskSourceHandlerRegistry({
+      visibleTaskProviders: ['github', 'gitlab'],
+      pluginTaskSources: [fallbackPlugin]
+    })
+    expect(
+      fallbackRegistry.selectReposForSource('github', [unknownCorpRepo], { mode: 'auto' })
+        .consumedRepos
+    ).toEqual([])
+    expect(
+      fallbackRegistry
+        .selectReposForSource('gitlab', [unknownCorpRepo], { mode: 'auto' })
+        .consumedRepos.map((r) => r.id)
+    ).toEqual(['corp'])
+    expect(
+      fallbackRegistry.selectReposForSource(fallbackPlugin.sourceKey, [unknownCorpRepo], {
+        mode: 'auto'
+      }).consumedRepos
+    ).toEqual([])
   })
 
   it('resolves preferred source for a preselected repo via handler ownership without hijacking account-scoped defaults', () => {

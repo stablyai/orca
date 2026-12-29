@@ -28,7 +28,8 @@ import {
   type SingleSourceQueryResult,
   type TaskSourceQueryDeps
 } from './task-source-queries'
-import { mergeTaskSourceQueryResult } from './task-source-query-filters'
+import { errorMessage, mergeTaskSourceQueryResult } from './task-source-query-filters'
+import { InvalidArgumentError } from '../../core'
 import {
   resolveRequestedSourceHandler,
   resolveScopedRepos,
@@ -71,6 +72,7 @@ export type ListUnifiedTasksRequest = {
 
 const DEFAULT_TASK_LIST_LIMIT = 50
 const DEFAULT_PLUGIN_TIMEOUT_MS = 15_000
+const PLUGIN_DISCOVERY_ERROR_SOURCE_ID: TaskSourceId = 'plugin:runtime/discovery'
 
 function buildRegistry(
   visibleTaskProviders: readonly TaskProvider[],
@@ -87,12 +89,24 @@ function buildRegistry(
   })
 }
 
+async function discoverPluginTaskSourcesSafe(
+  listPluginTaskSources: () => Promise<PluginTaskSourceEntry[]>
+): Promise<{ plugins: PluginTaskSourceEntry[]; discoveryError?: string }> {
+  try {
+    return { plugins: await listPluginTaskSources() }
+  } catch (error) {
+    return { plugins: [], discoveryError: errorMessage(error) }
+  }
+}
+
 export async function listUnifiedTaskSources(
   deps: TaskSourceAggregatorDeps,
   request: ListUnifiedTaskSourcesRequest = {}
 ): Promise<ListUnifiedTaskSourcesResult> {
   const visibleSet = new Set<TaskProvider>(deps.getVisibleTaskProviders())
-  const plugins = await deps.listPluginTaskSources()
+  const { plugins, discoveryError } = await discoverPluginTaskSourcesSafe(
+    deps.listPluginTaskSources
+  )
   const pluginsByKey = new Map<TaskSourceId, PluginTaskSourceEntry>(
     plugins.map((entry) => [entry.sourceKey, entry] as const)
   )
@@ -137,6 +151,19 @@ export async function listUnifiedTaskSources(
     }
   })
 
+  if (discoveryError) {
+    sources.push({
+      sourceId: PLUGIN_DISCOVERY_ERROR_SOURCE_ID,
+      label: 'Plugins',
+      kind: 'plugin',
+      scope: 'repo',
+      visible: true,
+      supportsList: false,
+      matchedRepoIds: [],
+      note: `Plugin task source discovery failed: ${discoveryError}`
+    })
+  }
+
   return {
     sources,
     ...(scopedRepo ? { scopedRepoId: scopedRepo.id, scopedRepoName: scopedRepo.displayName } : {})
@@ -148,7 +175,9 @@ export async function listUnifiedTasks(
   request: ListUnifiedTasksRequest = {}
 ): Promise<UnifiedTaskListResult> {
   const visibleProviders = deps.getVisibleTaskProviders()
-  const plugins = await deps.listPluginTaskSources()
+  const { plugins, discoveryError } = await discoverPluginTaskSourcesSafe(
+    deps.listPluginTaskSources
+  )
   const pluginsByKey = new Map<TaskSourceId, PluginTaskSourceEntry>(
     plugins.map((entry) => [entry.sourceKey, entry] as const)
   )
@@ -169,9 +198,18 @@ export async function listUnifiedTasks(
   let selectedHandlers: TaskSourceHandler[]
   let routingRegistry: TaskSourceHandlerRegistry
   if (request.source) {
-    selectedHandlers = [
-      resolveRequestedSourceHandler(request.source, allRegistry.handlers, pluginsByKey)
-    ]
+    try {
+      selectedHandlers = [
+        resolveRequestedSourceHandler(request.source, allRegistry.handlers, pluginsByKey)
+      ]
+    } catch (error) {
+      if (discoveryError && error instanceof InvalidArgumentError) {
+        throw new InvalidArgumentError(
+          `${error.message} Plugin task source discovery also failed: ${discoveryError}`
+        )
+      }
+      throw error
+    }
     routingRegistry = allRegistry
   } else {
     routingRegistry = activeRegistry
@@ -270,44 +308,79 @@ export async function listUnifiedTasks(
     }
   }
 
-  // If an auto-routed plugin worker does not implement tasks.list, retry its repos on remaining fallback handlers.
-  if (!request.source && remainingTimeoutMs() > 0) {
+  if (!request.source && discoveryError) {
+    results.push({
+      items: [],
+      report: {
+        sourceId: PLUGIN_DISCOVERY_ERROR_SOURCE_ID,
+        label: 'Plugins',
+        kind: 'plugin',
+        scope: 'repo',
+        status: 'error',
+        itemCount: 0,
+        repoIds: [],
+        message: `Plugin task source discovery failed: ${discoveryError}`
+      }
+    })
+  }
+
+  // If auto-routed plugin workers do not implement tasks.list, keep retrying orphaned repos on remaining handlers.
+  if (!request.source) {
     const unsupportedPluginIds = new Set<TaskSourceId>()
-    const orphanedById = new Map<string, Repo>()
+    let pendingOrphans = new Map<string, Repo>()
     for (let i = 0; i < initialPairs.length; i++) {
       const { handler, targetRepos } = initialPairs[i]
       if (handler.kind === 'plugin' && results[i].report.status === 'unsupported') {
         unsupportedPluginIds.add(handler.id)
         for (const repo of targetRepos) {
-          orphanedById.set(repo.id, repo)
+          pendingOrphans.set(repo.id, repo)
         }
       }
     }
-    if (unsupportedPluginIds.size > 0 && orphanedById.size > 0) {
-      const orphanedRepos = [...orphanedById.values()]
+
+    while (pendingOrphans.size > 0 && remainingTimeoutMs() > 0) {
+      const orphanedRepos = [...pendingOrphans.values()]
       const fallbackRegistry = buildRegistry(
         visibleProviders,
         queryablePlugins.filter((plugin) => !unsupportedPluginIds.has(plugin.sourceKey))
       )
+      const roundPairs = fallbackRegistry.handlers
+        .filter((handler) => handler.scope === 'repo')
+        .flatMap((handler) => {
+          const alreadyQueried = queriedRepoIdsBySource.get(handler.id)
+          const retryRepos = fallbackRegistry
+            .selectReposForSource(handler.id, orphanedRepos, { mode: 'auto' })
+            .consumedRepos.filter((repo) => !alreadyQueried?.has(repo.id))
+          return retryRepos.length > 0 ? [{ handler, retryRepos }] : []
+        })
+      if (roundPairs.length === 0) {
+        break
+      }
+      for (const { handler, retryRepos } of roundPairs) {
+        const seen = queriedRepoIdsBySource.get(handler.id) ?? new Set<string>()
+        for (const repo of retryRepos) {
+          seen.add(repo.id)
+        }
+        queriedRepoIdsBySource.set(handler.id, seen)
+      }
       const fallbackResults = await Promise.all(
-        fallbackRegistry.handlers
-          .filter((handler) => handler.scope === 'repo')
-          .map(async (handler) => {
-            const alreadyQueried = queriedRepoIdsBySource.get(handler.id)
-            const retryRepos = fallbackRegistry
-              .selectReposForSource(handler.id, orphanedRepos, { mode: 'auto' })
-              .consumedRepos.filter((repo) => !alreadyQueried?.has(repo.id))
-            if (retryRepos.length === 0) {
-              return null
-            }
-            return { handler, result: await runHandler(handler, retryRepos) }
-          })
+        roundPairs.map(async ({ handler, retryRepos }) => ({
+          handler,
+          retryRepos,
+          result: await runHandler(handler, retryRepos)
+        }))
       )
-      for (const entry of fallbackResults) {
-        if (entry) {
-          mergeTaskSourceQueryResult(results, entry.result)
+      const nextOrphans = new Map<string, Repo>()
+      for (const { handler, retryRepos, result } of fallbackResults) {
+        mergeTaskSourceQueryResult(results, result)
+        if (handler.kind === 'plugin' && result.report.status === 'unsupported') {
+          unsupportedPluginIds.add(handler.id)
+          for (const repo of retryRepos) {
+            nextOrphans.set(repo.id, repo)
+          }
         }
       }
+      pendingOrphans = nextOrphans
     }
   }
 

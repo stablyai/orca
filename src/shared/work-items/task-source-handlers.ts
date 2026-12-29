@@ -247,6 +247,18 @@ export function createTaskSourceHandlerRegistry(options: {
     return winner
   }
 
+  const fallbackOwnerForRepo = (
+    repo: TaskSourceRepoCandidate,
+    remote: TaskSourceRemoteInfo
+  ): TaskSourceHandler | null => {
+    for (const candidate of handlers) {
+      if (candidate.scope === 'repo' && candidate.matchRepo(repo, remote) === 'fallback') {
+        return candidate
+      }
+    }
+    return null
+  }
+
   const selectReposForSource = <R extends TaskSourceRepoCandidate>(
     sourceId: TaskSourceId,
     repos: readonly R[],
@@ -278,9 +290,13 @@ export function createTaskSourceHandlerRegistry(options: {
         excludedByOtherOwners.push(repo)
         continue
       }
-      if (handler.kind === 'plugin') {
-        // Automatic routing only dispatches unmatched repos to plugins that explicitly opted into fallback.
-        if (handler.isFallback || (!autoMode && !handler.hasDeclaredHosts)) {
+      if (autoMode) {
+        // Automatic routing gives each unmatched repo to at most one fallback owner.
+        if (fallbackOwnerForRepo(repo, remote)?.id === handler.id) {
+          consumedRepos.push(repo)
+        }
+      } else if (handler.kind === 'plugin') {
+        if (handler.isFallback || !handler.hasDeclaredHosts) {
           consumedRepos.push(repo)
         }
       } else {
