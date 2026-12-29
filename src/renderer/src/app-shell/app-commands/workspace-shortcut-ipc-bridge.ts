@@ -13,7 +13,10 @@ import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
 import { toggleQuickOpenFromShortcut } from './quick-open-command'
-import { requestStartPageProjectShortcut } from '@/lib/workspace/creation/start-page-project-shortcut'
+import {
+  requestStartPageProjectShortcut,
+  START_PAGE_PROJECT_DIGITS
+} from '@/lib/workspace/creation/start-page-project-shortcut'
 import {
   selectGroupIdBehindStartPage,
   selectPendingCreationShown
@@ -64,11 +67,8 @@ export function jumpToWorktreeIndexFromShortcut(index: number): void {
   if (store.activeView !== 'terminal' || isModalBackdropShown()) {
     return
   }
-  const digit = index + 1
-  if (
-    (digit === 1 || digit === 2 || digit === 3) &&
-    requestStartPageProjectShortcut(shownStartPage(store.startPages), digit)
-  ) {
+  const digit = START_PAGE_PROJECT_DIGITS[index]
+  if (digit && requestStartPageProjectShortcut(shownStartPage(store.startPages), digit)) {
     return
   }
   const visibleTargets = getVisibleWorktreeShortcutTargets()

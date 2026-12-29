@@ -17,6 +17,7 @@ import type { StartPageProjects } from '@/lib/workspace/creation/start-page-proj
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import {
   registerStartPageProjectPicker,
+  START_PAGE_PROJECT_DIGITS,
   type StartPageProjectShortcut
 } from '@/lib/workspace/creation/start-page-project-shortcut'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -67,7 +68,9 @@ export function StartPageProjectPicker({
   const mac = getShortcutPlatform() === 'darwin'
   const remaining = width - (onChat ? (mac ? 140 : 180) : 0) - (mac ? 128 : 148)
   const capacity = Math.floor(remaining / (mac ? 120 : 140))
-  const slots = ranked.slice(0, Math.max(1, Math.min(3, capacity)))
+  // A narrow row can move projects into More without changing their shortcuts.
+  const numbered = ranked.slice(0, START_PAGE_PROJECT_DIGITS.length)
+  const slots = numbered.slice(0, Math.max(1, capacity))
   const stacked = capacity < 1 && ranked.length > 0
   const selected = picker.value
   const outside =
@@ -85,7 +88,7 @@ export function StartPageProjectPicker({
       : t('appRail.more', 'More')
   function numberHint(index: number) {
     return index >= 0 && modifiers.length ? (
-      <Shortcut keys={[...modifiers, String(index + 1)]} />
+      <Shortcut keys={[...modifiers, String(START_PAGE_PROJECT_DIGITS[index])]} />
     ) : null
   }
   function chat() {
@@ -113,7 +116,7 @@ export function StartPageProjectPicker({
       }
       chat()
     } else {
-      const option = visible[action - 1]
+      const option = numbered[action - 1]
       if (!option) {
         return false
       }
@@ -215,7 +218,7 @@ export function StartPageProjectPicker({
               id === null ? (
                 <Shortcut {...shortcuts.chat} />
               ) : (
-                numberHint(visible.findIndex((option) => option.id === id))
+                numberHint(numbered.findIndex((option) => option.id === id))
               ),
             searchHint: <Shortcut {...shortcuts.search} />
           }}

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'
+import { START_PAGE_PROJECT_DIGITS } from '@/lib/workspace/creation/start-page-project-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAmbiguousProjectOptionIds, projectComboboxSections } from './project-combobox-matching'
 import {
@@ -92,8 +93,14 @@ export default function ProjectCombobox({
   const hasAddProjectRow = Boolean(onAddProject || addProjectMenu)
   const hasManageProjectsRow = Boolean(onManageProjects)
   const sectionsFor = useCallback(
-    (query: string) => projectComboboxSections(options, query, recentIds),
-    [options, recentIds]
+    (query: string) =>
+      projectComboboxSections(
+        options,
+        query,
+        recentIds,
+        searchInMenu ? START_PAGE_PROJECT_DIGITS.length : undefined
+      ),
+    [options, recentIds, searchInMenu]
   )
   // Derive keys from the displayed sections: folder grouping changes raw rank order, so keyboard selection must follow what users see.
   const deriveRowKeys = useCallback(
