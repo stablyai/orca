@@ -8713,6 +8713,7 @@
       "controlBriefIfAddedOnHost": "你新增的人可以在 {{computer}} 上以你的身分操作。",
       "yourComputer": "你的電腦",
       "reachDiscord": "以 {{name}} 的身分在 Discord 發文",
+      "reachTeams": "以 {{name}} 的身分在 Microsoft Teams 中發文",
       "reachTelegram": "以 {{name}} 的身分在 Telegram 發文",
       "reachLark": "以 {{name}} 的身分在 Feishu / Lark 發文",
       "titleManyGroups": "要授予 {{count}} 個群組存取 {{name}} 的權限嗎？",

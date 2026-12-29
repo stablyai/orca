@@ -20,7 +20,8 @@ export function runtimeBotWaits(runtime: OrcaRuntimeService): AutomationOnceEffe
   // Never fails the expiry it reports.
   const expiredCard = async (automation: Automation): Promise<void> => {
     const target = automation.bot
-    const bot = target && runtime.bots.list().find((entry) => entry.id === target.botId)
+    const bot =
+      target && runtime.parts.bots.records.list().find((entry) => entry.id === target.botId)
     if (!target || !bot) {
       return
     }

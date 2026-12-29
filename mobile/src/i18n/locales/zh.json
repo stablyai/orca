@@ -8667,6 +8667,7 @@
       "controlBriefIfAddedOnHost": "你添加的人可以在{{computer}}上以你的身份操作",
       "yourComputer": "你的电脑",
       "reachDiscord": "以 {{name}} 的身份在 Discord 中发送消息",
+      "reachTeams": "以 {{name}} 的身份在 Microsoft Teams 中发帖",
       "reachTelegram": "以 {{name}} 的身份在 Telegram 中发送消息",
       "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息",
       "titleManyGroups": "允许 {{count}} 个群组访问 {{name}} 吗？",

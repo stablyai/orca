@@ -127,11 +127,15 @@ export function alertBotCouldNotStart(
 export function runtimeBotRunRefusals(
   runtime: OrcaRuntimeService
 ): (automation: Pick<Automation, 'name' | 'bot'>, error: string) => void {
-  return botRunRefusalAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
+  return botRunRefusalAlerts(runtimeBotOwnerNotice(runtime), () =>
+    runtime.parts.bots.records.list()
+  )
 }
 
 export function runtimeBotRunsNotLaunched(
   runtime: OrcaRuntimeService
 ): (automation: Pick<Automation, 'name' | 'bot'>) => void {
-  return botRunNotLaunchedAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
+  return botRunNotLaunchedAlerts(runtimeBotOwnerNotice(runtime), () =>
+    runtime.parts.bots.records.list()
+  )
 }
