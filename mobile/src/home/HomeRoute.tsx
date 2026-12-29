@@ -22,6 +22,7 @@ import { useAppInForeground } from './use-app-in-foreground'
 import { useHomePageSwap, type HomePage } from './use-home-page-swap'
 import { useHomeSparePage } from './use-home-spare-page'
 import { useNextHomePage } from './use-next-home-page'
+import { DismissOnceOpened } from '../new-workspace/sent/DismissOnceOpened'
 import { usePageHomeOnboarding } from './use-page-home-onboarding'
 
 // A launch that reopened another screen draws Home once that one is up, or as soon as it is asked for.
@@ -129,6 +130,7 @@ function PageHome(props: {
   ]
   return (
     <View style={{ flex: 1 }}>
+      <DismissOnceOpened />
       {pages.map(({ page, tab, waiting }) => (
         <View
           key={page.buildId}
