@@ -285,7 +285,6 @@ async function setupPlatformPane(
       ctx.metadataLeafId = LEAF_ID
       ctx.env = { ...ctx.env, ORCA_PANE_KEY: PANE_KEY }
       ctx.codexHomeLaunchStartedAt = new Date(2)
-      ctx.spawnOptions.env = ctx.env
       beforeCommit?.(ctx)
       await commitRuntimePtySpawn(ctx)
       return { id }
@@ -387,6 +386,7 @@ it.each([
       } else if (mode === 'unverified') {
         launch.codexResumeHome = null
       } else if (mode === 'foreign home') {
+        ctx.isDaemonHostSpawn = true
         ctx.spawnOptions.env = { CODEX_HOME: join(dataDir, 'foreign') }
       } else if (mode === 'unchanged') {
         launch.providerSession = original.providerSession
