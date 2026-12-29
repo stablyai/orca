@@ -51,7 +51,7 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
   const pane = readCursorPane(terminal)
   if (pane) {
     const context = readTerminalGridCursorLineContext(pane, rowsAroundCursor)
-    return context && { ...context, splitScreen: true }
+    return context && { ...context, paneColumns: pane.columns }
   }
   // Live screen and IME reads avoid computing clipped columns.
   if (options?.clipToGrid) {

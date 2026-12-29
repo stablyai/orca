@@ -1,3 +1,4 @@
+import type { TerminalPaneColumns } from './terminal-composer-draft'
 import type {
   TerminalCursorCell,
   TerminalCursorContextSource,
@@ -42,7 +43,7 @@ function paneLine<Cell extends TerminalCursorCell>(
  *  read as a screen of its own; null when it splits none. */
 export function readCursorPane<Cell extends TerminalCursorCell>(
   terminal: TerminalCursorContextSource<Cell>
-): TerminalCursorContextSource<Cell> | null {
+): (TerminalCursorContextSource<Cell> & { columns: TerminalPaneColumns }) | null {
   const buffer = terminal.buffer.active
   const lineAt = (row: number) => buffer.getLine(buffer.baseY + row)
   if (buffer.type !== 'alternate' || !lineAt(0)?.translateToString(true).includes(PANE_RULE)) {
@@ -79,6 +80,7 @@ export function readCursorPane<Cell extends TerminalCursorCell>(
     start += 1
   }
   return {
+    columns: { start, end },
     cols: end - start,
     rows: terminal.rows,
     modes: terminal.modes,

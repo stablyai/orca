@@ -18,7 +18,7 @@ export function isCodexInputElsewhere(
   }
   const top = pane.rows[0]?.trimEnd() ?? ''
   // Codex shows its cursor only in the composer or search box that takes the text.
-  if ((pane.splitScreen && pane.cursorHidden) || CODEX_SIDEBAR_TABS_RE.test(top)) {
+  if ((pane.paneColumns && pane.cursorHidden) || CODEX_SIDEBAR_TABS_RE.test(top)) {
     return true
   }
   if (isCursorInAgentComposer(pane, 'codex')) {
@@ -26,7 +26,7 @@ export function isCodexInputElsewhere(
   }
   return (
     CODEX_COMMAND_CENTER_RE.test(top) ||
-    (pane.splitScreen === true &&
+    (pane.paneColumns !== undefined &&
       showsOpenCodexMenu({ lines: [...pane.rows, ...pane.rowsBelow], alternateScreen: true }))
   )
 }

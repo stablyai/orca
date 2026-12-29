@@ -250,7 +250,7 @@ export class TerminalScreens {
       return null
     }
     const pane = state.emulator.getCursorLineContext()
-    if (pane?.splitScreen && !pane.cursorHidden) {
+    if (pane?.paneColumns && !pane.cursorHidden) {
       return [...pane.rows, ...pane.rowsBelow].filter((row) => row.trim())
     }
     // Why unawaited writeChain: callers are synchronous; a grid one chunk behind is re-read next poll.
