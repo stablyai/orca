@@ -15,10 +15,21 @@ export type RepoUnreadChange = {
   after: RepoUnread | undefined
 }
 
-/** Unread worktrees per repo; a write recounts only the repos whose rows it replaced. */
-export function createRepoUnreadCounts() {
-  const unreadByRepo = new Map<string, RepoUnread>()
+type RepoUnreadCounts = {
+  total: () => number
   /** Only the repos that have such rows. */
+  hiddenUnreadByRepo: ReadonlyMap<string, readonly Worktree[]>
+  /** `previousBuckets` is null when every row must be recounted. 'all' when any repo may have changed. */
+  update: (
+    buckets: WorktreeBuckets,
+    previousBuckets: WorktreeBuckets | null,
+    scopeOf: () => WorktreeCountScope
+  ) => readonly RepoUnreadChange[] | 'all'
+}
+
+/** Unread worktrees per repo; a write recounts only the repos whose rows it replaced. */
+export function createRepoUnreadCounts(): RepoUnreadCounts {
+  const unreadByRepo = new Map<string, RepoUnread>()
   const hiddenUnreadByRepo = new Map<string, readonly Worktree[]>()
   let total = 0
 
@@ -45,14 +56,9 @@ export function createRepoUnreadCounts() {
 
   return {
     total: () => total,
-    hiddenUnreadByRepo: hiddenUnreadByRepo as ReadonlyMap<string, readonly Worktree[]>,
+    hiddenUnreadByRepo,
 
-    /** `previousBuckets` is null when every row must be recounted. 'all' when any repo may have changed. */
-    update: (
-      buckets: WorktreeBuckets,
-      previousBuckets: WorktreeBuckets | null,
-      scopeOf: () => WorktreeCountScope
-    ): readonly RepoUnreadChange[] | 'all' => {
+    update: (buckets, previousBuckets, scopeOf) => {
       if (buckets === previousBuckets) {
         return []
       }
