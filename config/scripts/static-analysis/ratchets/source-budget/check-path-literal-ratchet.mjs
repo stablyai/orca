@@ -4,6 +4,7 @@ import { parse } from 'jsonc-parser'
 import {
   isProductTypeScriptPath,
   listTrackedFiles,
+  listWorkingTreeFiles,
   readTrackedSources,
   readTrackedSourcesMatching,
   runEntryRatchet
@@ -137,8 +138,15 @@ export function liveGateReferences(text) {
     .join('\n')
 }
 
+/** Without files deleted on disk, so a reference to a moved file fails before the move is staged. */
+function listPresentFiles(root, folder) {
+  // Not a look at the disk: a sparse checkout also lacks files that nobody deleted.
+  const deleted = new Set(listTrackedFiles(root, ['--deleted', '--', folder]))
+  return listWorkingTreeFiles(root, [folder]).filter((file) => !deleted.has(file))
+}
+
 function collectMissingCommentDocs(root) {
-  const docs = new Set(listTrackedFiles(root, ['docs']))
+  const docs = new Set(listPresentFiles(root, 'docs'))
   const sources = readTrackedSourcesMatching(root, ['src'], ['docs/'], isProductTypeScriptPath)
   return [...sources].flatMap(([rel, text]) =>
     [...extractCommentDocReferences(text)]
@@ -148,7 +156,7 @@ function collectMissingCommentDocs(root) {
 }
 
 export function collectUnresolvedPathLiterals(root = process.cwd()) {
-  const resolves = createPathResolver(listTrackedFiles(root, ['src']))
+  const resolves = createPathResolver(listPresentFiles(root, 'src'))
   const entries = collectMissingCommentDocs(root)
   for (const [rel, source] of readTrackedSources(root, SCAN_ROOTS, isScannedPath)) {
     const text = rel === GATE_MANIFEST ? liveGateReferences(source) : source
