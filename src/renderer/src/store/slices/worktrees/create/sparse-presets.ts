@@ -169,12 +169,16 @@ export const createSparsePresetsSlice: StateCreator<AppState, [], [], SparsePres
     if (state.sparsePresetsByRepo[key] === undefined && !state.sparsePresetsLoadingByRepo[key]) {
       return
     }
-    const presets = await listRuntimeSparsePresets(LOCAL_EXECUTION_HOST_ID, repoId)
-    set((s) =>
-      s.sparsePresetsByRepo[key] === undefined
-        ? s
-        : { sparsePresetsByRepo: { ...s.sparsePresetsByRepo, [key]: presets } }
-    )
+    try {
+      const presets = await listRuntimeSparsePresets(LOCAL_EXECUTION_HOST_ID, repoId)
+      set((s) =>
+        s.sparsePresetsByRepo[key] === undefined
+          ? s
+          : { sparsePresetsByRepo: { ...s.sparsePresetsByRepo, [key]: presets } }
+      )
+    } catch (err) {
+      console.error(`Failed to refresh sparse presets for repo ${repoId}:`, err)
+    }
   },
 
   saveSparsePreset: async (args) => {
