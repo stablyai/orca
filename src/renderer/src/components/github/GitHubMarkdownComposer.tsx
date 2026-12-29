@@ -87,6 +87,7 @@ function GitHubRichMarkdownComposer({
   className,
   disabled = false,
   autoFocus = false,
+  focusRef,
   onSubmitShortcut,
   layout = 'stacked',
   previewGithubRepo = null,
@@ -299,14 +300,7 @@ function GitHubRichMarkdownComposer({
     editor.setEditable(!disabled, false)
   }, [disabled, editor])
 
-  // `onCreate` focuses a new editor; this one was open before its owner asked for the keyboard.
-  const wasAutoFocus = useRef(autoFocus)
-  useEffect(() => {
-    if (autoFocus && !wasAutoFocus.current) {
-      editorRef.current?.commands.focus('end')
-    }
-    wasAutoFocus.current = autoFocus
-  }, [autoFocus])
+  useImperativeHandle(focusRef, () => () => editorRef.current?.commands.focus('end'), [])
 
   useEffect(() => {
     if (editor) {

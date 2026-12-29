@@ -1,7 +1,9 @@
-import { useEffect, useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { getEnvironmentRuntimeIdentityKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { useGitHubWorkItemTarget } from '@/lib/work-items/github/github-work-item-target-context'
 import {
+  discardUnsentReviewText,
+  hasUnsentReviewText,
   useHasUnsentReviewText,
   useUnsentReviewText
 } from '@/lib/source-control/review/comments/use-unsent-review-text'
@@ -19,11 +21,32 @@ function useGitHubItemKey(): string | null {
     : null
 }
 
-/** Whether a reply waits in memory, so its box shows again when the user comes back. */
-export function useHasUnsentGitHubReply(commentId: number): boolean {
+/** A comment's reply box: open while the user replies, or while its unsent text waits in memory. */
+export function useGitHubReplyBox(
+  commentId: number,
+  replying: boolean,
+  onToggleReply: (commentId: number) => void
+) {
   const itemKey = useGitHubItemKey()
   const instanceId = useId()
-  return useHasUnsentReviewText(`${itemKey ?? instanceId}\0reply:${commentId}`)
+  const key = `${itemKey ?? instanceId}\0reply:${commentId}`
+  const hasEntry = useHasUnsentReviewText(key)
+  const open = replying || hasEntry
+  const focusRef = useRef<(() => void) | null>(null)
+
+  const pressReply = (): void => {
+    const hasText = hasUnsentReviewText(key)
+    if (hasText) {
+      focusRef.current?.()
+    } else {
+      discardUnsentReviewText(key)
+    }
+    // Only an open box without text closes.
+    if (replying !== (hasText || !open)) {
+      onToggleReply(commentId)
+    }
+  }
+  return { open, focusRef, pressReply }
 }
 
 /** One text box of the open issue or pull request; its unsent text outlives the page. */

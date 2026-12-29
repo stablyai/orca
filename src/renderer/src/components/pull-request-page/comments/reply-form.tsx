@@ -1,8 +1,9 @@
 import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import { useGitHubImagePending } from '@/components/github/use-github-image-uploads'
+import { focusTextareaAtEnd } from '@/components/github/focus-textarea-at-end'
 import type { GitHubImageUploadAddress } from '@/components/github/github-image-upload'
 import { useUnsentGitHubText } from '@/components/github/use-unsent-github-text'
-import React, { useCallback, useEffect, useRef } from 'react'
+import React, { useCallback, useEffect, useImperativeHandle, useRef } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -18,6 +19,7 @@ import { MentionTextarea } from '../mentions/textarea'
 export function CommentReplyForm({
   commentId,
   autoFocus,
+  focusRef,
   className,
   imageUploadAddress,
   placeholder,
@@ -28,6 +30,7 @@ export function CommentReplyForm({
   commentId: number
   /** False when only the unsent text opens the form, so coming back moves neither focus nor scroll. */
   autoFocus: boolean
+  focusRef: React.Ref<() => void>
   imageUploadAddress?: GitHubImageUploadAddress
   className?: string
   placeholder: string
@@ -52,6 +55,7 @@ export function CommentReplyForm({
       textareaRef.current?.focus()
     }
   }, [autoFocus])
+  useImperativeHandle(focusRef, () => () => focusTextareaAtEnd(textareaRef.current), [])
 
   const submit = useCallback(async () => {
     const bodyState = getCommentBodySubmitState(body)

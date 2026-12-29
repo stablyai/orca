@@ -1,6 +1,7 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useImperativeHandle, useRef } from 'react'
 import { cn } from '@/lib/class-names'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
+import { focusTextareaAtEnd } from './focus-textarea-at-end'
 import { GitHubImageTextarea } from './GitHubImageTextarea'
 import type { GitHubImageUploadAddress } from './github-image-upload'
 
@@ -15,6 +16,8 @@ export type GitHubMarkdownSourceComposerProps = {
   className?: string
   disabled?: boolean
   autoFocus?: boolean
+  /** Moves the keyboard to the end of the text. */
+  focusRef?: React.Ref<() => void>
   onSubmitShortcut?: () => void
 }
 
@@ -37,16 +40,12 @@ export function GitHubMarkdownSourceComposer({
   className,
   disabled = false,
   autoFocus = false,
+  focusRef,
   onSubmitShortcut
 }: GitHubMarkdownSourceComposerProps): React.JSX.Element {
   const uploadPending = useRef(false)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
-  // The attribute focuses only a new box, not one that is open when its owner asks for the keyboard.
-  useEffect(() => {
-    if (autoFocus) {
-      textareaRef.current?.focus()
-    }
-  }, [autoFocus])
+  useImperativeHandle(focusRef, () => () => focusTextareaAtEnd(textareaRef.current), [])
   return (
     <div
       className={cn(GITHUB_MARKDOWN_COMPOSER_FRAME_CLASS_NAME, disabled && 'opacity-60', className)}
