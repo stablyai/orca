@@ -35,11 +35,23 @@ export function hostClockField(
   return hostClock ? { hostClock } : {}
 }
 
-export function lastAutomationResultId(
-  items: readonly AgentJournalRenderItem[]
-): string | undefined {
-  return items.findLast((item) => 'automationResult' in item.body && item.body.automationResult)
-    ?.itemId
+// Bounded frames can deliver the row before the cursor that covers it. Keep the previous
+// observation stable until the final frame, even when it contains only unrelated rows.
+export function automationResultObservation(
+  items: readonly AgentJournalRenderItem[],
+  cursor: NonNullable<StructuredAgentSessionState['cursor']>,
+  pending?: StructuredAgentSessionState['pendingAutomationResult']
+): Pick<StructuredAgentSessionState, 'lastAutomationResultId' | 'pendingAutomationResult'> {
+  const row = items.findLast(
+    (item) => 'automationResult' in item.body && item.body.automationResult
+  )
+  const result = row ? { itemId: row.itemId, sequence: row.sequence, epoch: cursor.epoch } : pending
+  if (!result || result.epoch !== cursor.epoch) {
+    return {}
+  }
+  return result.sequence <= cursor.sequence
+    ? { lastAutomationResultId: result.itemId, pendingAutomationResult: undefined }
+    : { pendingAutomationResult: result }
 }
 
 export function replacePage(
@@ -50,7 +62,7 @@ export function replacePage(
 ): StructuredAgentSessionState {
   return {
     epoch: page.epoch,
-    lastAutomationResultId: lastAutomationResultId(page.items),
+    ...automationResultObservation(page.items, page.liveCursor ?? page.window.nextCursor),
     cursor: page.liveCursor ?? page.window.nextCursor,
     fence,
     items: [...page.items].sort(compareAgentJournalItems),

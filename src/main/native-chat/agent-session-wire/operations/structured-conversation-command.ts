@@ -65,6 +65,13 @@ export function runStructuredConversationCommand(
   )
 }
 
+// A committed clear can lose its report while settlement reads the live head. Keep only
+// unreported commits, scoped to this store. A retry's current cursor can cover newer cards.
+const unreportedClears = new WeakMap<
+  object,
+  Map<string, { contextId: string; cursor: AgentJournalCursor }>
+>()
+
 async function clearUnderSerialize(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
@@ -81,7 +88,7 @@ async function clearUnderSerialize(
       : null
   }
   let clear: AgentSessionConversationClear | null = null
-  let clearCursor: AgentJournalCursor | undefined
+  const contextId = contextIdForClear(caller.callerKey, clientOperationId)
   const result = await admitAndRunAgentSessionMutation({
     store,
     adapter: context.deps.adapter,
@@ -167,7 +174,9 @@ async function clearUnderSerialize(
           { kind: 'context-clear', boundary: providerContextBoundaryForClear(clear) },
           () => ({ receipt: ctx.operationReceipt })
         )
-        clearCursor = commit.cursor
+        const pending = unreportedClears.get(store) ?? new Map()
+        pending.set(sessionId, { contextId, cursor: commit.cursor })
+        unreportedClears.set(store, pending)
         return { ok: true, value: completed }
       }
     }
@@ -182,12 +191,13 @@ async function clearUnderSerialize(
         { scope: 'conversation-name', sessionId, error }
       )
     }
-    reportContextCleared(
-      context,
-      sessionId,
-      contextIdForClear(caller.callerKey, clientOperationId),
-      clearCursor
-    )
+    const pending = unreportedClears.get(store)
+    const commit = pending?.get(sessionId)
+    const cursor = commit?.contextId === contextId ? commit.cursor : undefined
+    reportContextCleared(context, sessionId, contextId, cursor)
+    if (cursor) {
+      pending?.delete(sessionId)
+    }
   }
   return result.ok &&
     'runtimeFence' in result.value &&

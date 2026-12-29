@@ -10,7 +10,8 @@ import { sharedBotHostFor } from '../../hosts/shared-bot-hosts/shared-bot-host-c
 export async function acknowledgeStructuredAgentSessionAttention(
   target: RuntimeClientTarget,
   sessionId: string,
-  observedCursor: AgentJournalCursor
+  observedCursor: AgentJournalCursor,
+  only?: 'homeResult'
 ): Promise<boolean> {
   // Host read marks belong to the owner; a teammate's reads retire only their own desktop alerts.
   if (sharedBotHostFor(target) !== null) {
@@ -28,7 +29,8 @@ export async function acknowledgeStructuredAgentSessionAttention(
     }
     const result = await callRuntimeRpc(target, 'agentSession.acknowledgeAttention', {
       sessionId,
-      observedCursor: capturedCursor
+      observedCursor: capturedCursor,
+      ...(only ? { homeResultOnly: true as const } : {})
     })
     return result.acknowledged
   } catch (error) {

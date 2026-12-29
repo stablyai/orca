@@ -250,7 +250,8 @@ export const createWorkspaceAttentionSlice: StateCreator<
         void acknowledgeStructuredAgentSessionAttention(
           botTarget(bot),
           bot.chatSessionId,
-          bot.unreadHomeResult.cursor
+          bot.unreadHomeResult.cursor,
+          'homeResult'
         )
       }
       const before = get()

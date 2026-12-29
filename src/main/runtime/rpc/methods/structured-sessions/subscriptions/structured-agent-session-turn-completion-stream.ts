@@ -33,25 +33,32 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
       ctx
     ): Promise<RpcResultByMethod['agentSession.acknowledgeAttention']> => {
       requireStructuredCapability(ctx)
-      const host = getStructuredAgentSessionHost()
-      const scope = host
-        ? host.reads.attentionReads.sessionLocation(params.sessionId)
-        : (await ctx.runtime.parts.host.openAgentSessionRecordStore()).getConversation(
-            params.sessionId
-          )?.location
-      ctx.runtime.acknowledgeNotificationAttention(
-        {
-          reads: [
-            {
-              sessionId: params.sessionId,
-              observedCursor: params.observedCursor,
-              ...(scope ? { scope } : {})
-            }
-          ]
-        },
-        ctx.callerScope
-      )
-      if (ctx.callerScope?.kind !== 'bot-share') {
+      if (!params.homeResultOnly) {
+        const host = getStructuredAgentSessionHost()
+        const scope = host
+          ? host.reads.attentionReads.sessionLocation(params.sessionId)
+          : (await ctx.runtime.parts.host.openAgentSessionRecordStore()).getConversation(
+              params.sessionId
+            )?.location
+        ctx.runtime.acknowledgeNotificationAttention(
+          {
+            reads: [
+              {
+                sessionId: params.sessionId,
+                observedCursor: params.observedCursor,
+                ...(scope ? { scope } : {})
+              }
+            ]
+          },
+          ctx.callerScope
+        )
+      }
+      // Phone views already require a visible tail. A desktop pane can acknowledge
+      // prompts and turns while its reader is still parked in history.
+      if (
+        (params.homeResultOnly || ctx.clientKind === 'mobile') &&
+        ctx.callerScope?.kind !== 'bot-share'
+      ) {
         const botId = ctx.runtime.parts.bots.records.homeResults.read(
           params.sessionId,
           params.observedCursor
