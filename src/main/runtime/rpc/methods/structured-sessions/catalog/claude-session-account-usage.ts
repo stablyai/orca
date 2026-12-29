@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import { applyAgentCopy, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
+import { applyAgentCopyById, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '#shared/agent-accounts/host-system-default-usage'
 import {
   acquiredAgentSessionAccount,
@@ -56,6 +56,22 @@ function sameHome(left: string, right: string): boolean {
   )
 }
 
+/** The login a copy brings itself, which wins over the selected account at its next start. */
+function copyLogin({ record, runtime }: Parameters<SessionAccountUsageReader>[0]) {
+  const env = record.agentCopy
+    ? findAgentCopy(runtime.parts.host.requireStore().getSettings(), record.agentCopy)?.env
+    : undefined
+  const accountEnv = claudeCopyAccountEnv(env, undefined)
+  if (!accountEnv) {
+    return undefined
+  }
+  const home = defaultClaudeConfigDir(accountEnv)
+  return {
+    recipe: { route: 'system' as const, home, configDir: home },
+    hasToken: Boolean(readEnvironmentVariable(accountEnv, 'CLAUDE_CODE_OAUTH_TOKEN'))
+  }
+}
+
 export const readClaudeAccountUsage: SessionAccountUsageReader = async (request) => {
   const { store } = request.host.deps
   const liveAccount = () => {
@@ -66,7 +82,16 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async (request)
       : null
   }
   const running = liveAccount()
-  const result = await readUsage(request, running?.recipe)
+  const own = copyLogin(request)
+  if (own?.hasToken && running?.recipe.route !== 'managed') {
+    // A bare token names no account, and the folder's own login is not the one in use.
+    return {
+      status: 'ok',
+      account: { kind: 'unknown' },
+      rateLimits: makeClaudeUsageResult('unavailable', null, {})
+    }
+  }
+  const result = await readUsage(request, running?.recipe ?? own?.recipe)
   return liveAccount()?.spawnToken === running?.spawnToken ? result : { status: 'failed' }
 }
 
@@ -74,9 +99,10 @@ async function readUsage(
   { record, runtime, signal }: Parameters<SessionAccountUsageReader>[0],
   running: ClaudeAccountRecipe | undefined
 ): ReturnType<SessionAccountUsageReader> {
-  const saved = runtime.parts.host.requireStore().getSettings()
-  const copy = record.agentCopy ? findAgentCopy(saved, record.agentCopy) : undefined
-  const settings = copy ? applyAgentCopy(saved, copy) : saved
+  const settings = applyAgentCopyById(
+    runtime.parts.host.requireStore().getSettings(),
+    record.agentCopy
+  )
   const inherited = await createStructuredAgentEnvironmentResolvers({
     prewarm: false,
     resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings)
@@ -86,22 +112,12 @@ async function readUsage(
     structuredAgentSettingsEnv('claude', settings),
     process.platform
   )
-  const copyAccountEnv = claudeCopyAccountEnv(copy?.env, env)
-  if (
-    running?.route !== 'managed' &&
-    readEnvironmentVariable(copy?.env ?? {}, 'CLAUDE_CODE_OAUTH_TOKEN')?.trim()
-  ) {
-    // A bare token names no account, and the folder's own login is not the one in use.
-    return {
-      status: 'ok',
-      account: { kind: 'unknown' },
-      rateLimits: makeClaudeUsageResult('unavailable', null, {})
-    }
-  }
-  const copyHome = copyAccountEnv && defaultClaudeConfigDir(copyAccountEnv)
   const router = getClaudeProfileRouter()
   if (!router) {
-    const home = copyHome ?? requireLegacyAgentSessionAccountHome(record.accountHome).path
+    const home =
+      record.agentCopy && running
+        ? running.home
+        : requireLegacyAgentSessionAccountHome(record.accountHome).path
     const guestEnv = withClaudeConfigDirEnv(env, home)
     const email = (
       await folderLogin(readEnvironmentVariable(guestEnv, 'CLAUDE_CONFIG_DIR', process.platform))
@@ -112,11 +128,7 @@ async function readUsage(
       rateLimits: makeClaudeUsageResult('unavailable', null, {})
     }
   }
-  // A copy at rest starts in its own folder, whichever account is selected.
-  const next = copyHome
-    ? { route: 'system' as const, home: copyHome, configDir: copyHome }
-    : undefined
-  const profile = await usageProfile(router, settings, env, running ?? next)
+  const profile = await usageProfile(router, settings, env, running)
   if (!profile) {
     return {
       status: 'ok',

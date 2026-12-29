@@ -72,6 +72,7 @@ function setup() {
   return (agentCopy: string | undefined, live?: Partial<AgentSessionRecord>) => {
     const atRest = agentSessionLeaseFixture({ claimStatus: 'released', ownerProcess: null })
     const record = { ...agentSessionRecordFixture(atRest), agentCopy, ...live }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reader uses only these parts of the host and runtime.
     return readClaudeAccountUsage({
       record,
       host: { deps: { store: { hostId: 'local', getRecord: () => record } } },
