@@ -330,15 +330,7 @@ export function createPluginWorkerChatConnections(
       if (method === CHAT_HOST_METHODS.refused) {
         const call = read(method, chatRefusedParamsSchema, params)
         if (!('refusal' in call)) {
-          const { live, params: refused } = call
-          const { chat, isGroup, detail } = refused.refusal
-          log('warn', `a message was not taken: ${detail}`)
-          if (chat && isGroup) {
-            void growsNow(live, { id: chat, kind: 'group' })
-          }
-          void live.started.promise.then(
-            () => live.over || live.input.listener.refused(refused.refusal)
-          )
+          tellRefusal(call.live, call.params.refusal, log)
         }
         return Promise.resolve(CLOSED)
       }
@@ -395,6 +387,16 @@ function growsNow(live: Live, chat: ChatIncoming['chat'], hasGrown = false): Pro
   const saved = live.input.listener.grew(chat, hasGrown)
   saved.catch(() => undefined)
   return saved
+}
+
+/** A message is lost, but not the word that its chat is a group. */
+function tellRefusal(live: Live, refusal: ChatRefusal, log: PluginWorkerLogSink): void {
+  const { chat, isGroup, detail } = refusal
+  log('warn', `a message was not taken: ${detail}`)
+  if (chat && isGroup) {
+    void growsNow(live, { id: chat, kind: 'group' })
+  }
+  void live.started.promise.then(() => live.over || live.input.listener.refused(refusal))
 }
 
 /** What people do beside writing. */
