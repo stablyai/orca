@@ -86,11 +86,11 @@ function getFirstChildSize(
 }
 
 /** Keeps each nested ratio, except where it would push a pane below its floor. */
-export function resizeNestedPanes({ split }: PaneDragExtent, size: number): void {
-  if (!split) {
+export function resizeNestedPanes(extent: PaneDragExtent | null, size: number): void {
+  if (!extent?.split) {
     return
   }
-  const { element, first, second, firstExtent, secondExtent, sharedAxis } = split
+  const { element, first, second, firstExtent, secondExtent, sharedAxis } = extent.split
   if (!sharedAxis) {
     resizeNestedPanes(firstExtent, size)
     resizeNestedPanes(secondExtent, size)
@@ -115,7 +115,7 @@ export function resizeNestedPanes({ split }: PaneDragExtent, size: number): void
     second.style.flex = `${1 - firstSize / available} 1 0%`
     sharedAxis.adjusted = true
   } else {
-    restoreSplitFlex(split)
+    restoreSplitFlex(extent.split)
   }
   resizeNestedPanes(firstExtent, firstSize)
   resizeNestedPanes(secondExtent, available - firstSize)
@@ -134,11 +134,11 @@ function restoreSplitFlex({ element, first, second, sharedAxis }: NestedSplit): 
   sharedAxis.adjusted = false
 }
 
-export function restoreNestedPanes({ split }: PaneDragExtent): void {
-  if (!split) {
+export function restoreNestedPanes(extent: PaneDragExtent | null): void {
+  if (!extent?.split) {
     return
   }
-  restoreSplitFlex(split)
-  restoreNestedPanes(split.firstExtent)
-  restoreNestedPanes(split.secondExtent)
+  restoreSplitFlex(extent.split)
+  restoreNestedPanes(extent.split.firstExtent)
+  restoreNestedPanes(extent.split.secondExtent)
 }

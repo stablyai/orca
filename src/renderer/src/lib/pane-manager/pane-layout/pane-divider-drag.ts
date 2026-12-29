@@ -104,10 +104,8 @@ export function attachDividerDrag(
       }
       prevEl.style.flex = `${newPrev} 1 0%`
       nextEl.style.flex = `${newNext} 1 0%`
-      if (prevExtent && nextExtent) {
-        resizeNestedPanes(prevExtent, newPrev)
-        resizeNestedPanes(nextExtent, newNext)
-      }
+      resizeNestedPanes(prevExtent, newPrev)
+      resizeNestedPanes(nextExtent, newNext)
     }
   })
 
@@ -170,10 +168,8 @@ export function attachDividerDrag(
       if (didMove && prevEl && nextEl) {
         prevEl.style.flex = prevInitialFlex
         nextEl.style.flex = nextInitialFlex
-        if (prevExtent && nextExtent) {
-          restoreNestedPanes(prevExtent)
-          restoreNestedPanes(nextExtent)
-        }
+        restoreNestedPanes(prevExtent)
+        restoreNestedPanes(nextExtent)
       }
     }
 
