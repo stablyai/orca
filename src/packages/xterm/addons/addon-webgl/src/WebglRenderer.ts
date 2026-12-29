@@ -46,6 +46,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
   private _rowHasBlinkingCells: boolean[] = [];
   private _rowHasBlinkingCellsCount: number = 0;
   private _workCell: ICellData = new CellData();
+  private _joinWordCell: ICellData = new CellData();
   private _cellColorResolver: CellColorResolver;
 
   private _canvas: HTMLCanvasElement;
@@ -719,13 +720,30 @@ export class WebglRenderer extends Disposable implements IRenderer {
     this._textBlinkStateManager.setNeedsBlinkInViewport(this._rowHasBlinkingCellsCount > 0);
   }
 
-  // Orca: the space-separated words of a joined range that share one selection state and miss the cursor.
+  // Orca: the words of a rejected joined range that share one selection state, underline and link,
+  // and miss the cursor.
   private _findJoinableWords(line: IBufferLine, range: [number, number], row: number, cursorX: number): [number, number][] {
     const words: [number, number][] = [];
+    const cell = this._joinWordCell;
     let start = range[0];
+    let ext = 0;
+    let urlId = 0;
     for (let x = range[0]; x <= range[1]; x++) {
-      if (x < range[1] && line.getString(x) !== ' ') {
-        continue;
+      let isSpace = true;
+      if (x < range[1]) {
+        line.loadCell(x, cell);
+        isSpace = cell.getChars() === ' ';
+        if (!isSpace) {
+          const cellExt = cell.hasExtendedAttrs() ? cell.extended.ext : 0;
+          const cellUrlId = cell.hasExtendedAttrs() ? cell.extended.urlId : 0;
+          if (x === start || (cellExt === ext && cellUrlId === urlId)) {
+            ext = cellExt;
+            urlId = cellUrlId;
+            continue;
+          }
+          ext = cellExt;
+          urlId = cellUrlId;
+        }
       }
       if (x - start > 1 && (cursorX < start || cursorX >= x)) {
         const selected = this._model.selection.isCellSelected(this._terminal, start, row);
@@ -737,7 +755,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
           words.push([start, x]);
         }
       }
-      start = x + 1;
+      start = isSpace ? x + 1 : x;
     }
     return words;
   }
@@ -836,6 +854,8 @@ export class JoinedCellData extends AttributeData implements ICellData {
     super();
     this.fg = firstCell.fg;
     this.bg = firstCell.bg;
+    // Orca: keep underline style, underline color and link of the joined cells.
+    this.extended = firstCell.extended.clone();
     this.combinedData = chars;
     this._width = width;
   }

@@ -11,7 +11,9 @@ const BETWEEN = `(?:[${PUNCTUATION}]| (?! ))+`
 const TRAILING = '[,.!?;:\'"()\\u2019\\u201D\\u0964\\u0965]*'
 const INDIC_PHRASE = new RegExp(`${WORD}(?:${BETWEEN}${WORD})*${TRAILING}`, 'gu')
 
-// Why: each joined range is one atlas glyph, so long phrases split at a space to keep glyphs small.
+// Why: each joined range is one atlas glyph, so long phrases split at a space, or else between
+// clusters, to keep glyphs small. A single cluster longer than this stays whole, as cutting it would
+// break its shape.
 const MAX_RANGE_LENGTH = 48
 
 export function containsIndicScriptText(text: string): boolean {
@@ -34,16 +36,26 @@ export function findIndicPhraseRanges(text: string): [number, number][] {
   for (const match of text.matchAll(INDIC_PHRASE)) {
     let start = match.index
     const end = start + match[0].length
+    let clusters: ClusterStarts | undefined
     while (end - start > MAX_RANGE_LENGTH) {
-      const space = text.lastIndexOf(' ', start + MAX_RANGE_LENGTH)
-      const cut = space > start ? space : lastClusterBoundary(text, start, end)
+      const space = lastSpace(text, start, start + MAX_RANGE_LENGTH)
+      if (space > start) {
+        if (space - start > 1) {
+          ranges.push([start, space])
+        }
+        start = space + 1
+        continue
+      }
+      clusters ??= new ClusterStarts(match[0], match.index)
+      const cut = clusters.cut(start, start + MAX_RANGE_LENGTH, end)
       if (cut <= start) {
         break
       }
       if (cut - start > 1) {
         ranges.push([start, cut])
       }
-      start = cut === space ? cut + 1 : cut
+      // An oversized cluster can end right before a space, which starts no range.
+      start = text.charCodeAt(cut) === 0x20 ? cut + 1 : cut
     }
     if (end - start > 1) {
       ranges.push([start, end])
@@ -52,24 +64,57 @@ export function findIndicPhraseRanges(text: string): [number, number][] {
   return ranges
 }
 
-let graphemes: Intl.Segmenter | null | undefined
-
-// A word with no space is cut between clusters, never inside a conjunct or before a mark.
-function lastClusterBoundary(text: string, start: number, end: number): number {
-  if (graphemes === undefined) {
-    graphemes =
-      typeof Intl.Segmenter === 'function'
-        ? new Intl.Segmenter('en', { granularity: 'grapheme' })
-        : null
-  }
-  let cut = start
-  if (graphemes) {
-    for (const { index } of graphemes.segment(text.slice(start, end))) {
-      if (index > MAX_RANGE_LENGTH) {
-        break
-      }
-      cut = start + index
+// Searches only the window, so splitting a long phrase stays linear.
+function lastSpace(text: string, start: number, limit: number): number {
+  for (let index = limit; index > start; index--) {
+    if (text.charCodeAt(index) === 0x20) {
+      return index
     }
   }
-  return cut
+  return -1
+}
+
+let graphemes: Intl.Segmenter | null | undefined
+
+// Walks a phrase's cluster starts once, so a word with no space is cut between clusters, never
+// inside a conjunct or before a mark.
+class ClusterStarts {
+  private readonly segments: Iterator<Intl.SegmentData> | undefined
+  private readonly offset: number
+  private next = -1
+
+  constructor(phrase: string, offset: number) {
+    this.offset = offset
+    if (graphemes === undefined) {
+      graphemes =
+        typeof Intl.Segmenter === 'function'
+          ? new Intl.Segmenter('en', { granularity: 'grapheme' })
+          : null
+    }
+    this.segments = graphemes?.segment(phrase)[Symbol.iterator]()
+  }
+
+  // The last cluster start in (start, limit], or the end of an oversized cluster at start.
+  cut(start: number, limit: number, end: number): number {
+    if (!this.segments) {
+      return start
+    }
+    let cut = start
+    for (;;) {
+      if (this.next <= start) {
+        const segment = this.segments.next()
+        this.next = segment.done ? end : this.offset + segment.value.index
+        if (segment.done) {
+          break
+        }
+        continue
+      }
+      if (this.next > limit) {
+        break
+      }
+      cut = this.next
+      this.next = -1
+    }
+    return cut > start ? cut : this.next
+  }
 }
