@@ -135,7 +135,19 @@ export function removeLayoutLeaves(
       first: finish(first, current.direction),
       second: finish(second, current.direction)
     }
-    if (changed?.has(first) || changed?.has(second)) {
+    if (
+      changed &&
+      (changed.has(first) ||
+        changed.has(second) ||
+        (current.first.type === 'split' &&
+          current.first.direction !== current.direction &&
+          first.type === 'split' &&
+          first.direction === current.direction) ||
+        (current.second.type === 'split' &&
+          current.second.direction !== current.direction &&
+          second.type === 'split' &&
+          second.direction === current.direction))
+    ) {
       changed.add(next)
     }
     return next
