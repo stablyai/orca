@@ -7,6 +7,7 @@ import {
 import { registerManagedHostAgentHookStatusReader } from '../../runtime/hosts/management/managed-host-agent-hook-status-registry'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { clearPublishedManagedServer } from '../../ssh/application/ssh-renderer-broadcast'
+import { registerPairedRuntimeBrowserNextTabPlacement } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 
 export type LazyRuntimeEnvironmentHandlersOptions = {
   store: Store
@@ -59,6 +60,17 @@ export function registerLazyRuntimeEnvironmentHandlers(
   options: LazyRuntimeEnvironmentHandlersOptions
 ): void {
   const { store, getUserDataPath, invalidateTransport } = options
+
+  registerPairedRuntimeBrowserNextTabPlacement(async (environmentId) => {
+    const { prepareRuntimeEnvironmentBrowserPlacement } =
+      await import('../../runtime/environments/browser-hosting/runtime-environment-browser-placement')
+    return prepareRuntimeEnvironmentBrowserPlacement(getUserDataPath(), {
+      selector: environmentId,
+      preference: 'auto',
+      enabled: store.getSettings().browserClientHostedRemoteEnabled !== false,
+      requireStatus: true
+    })
+  })
 
   registerLazyIpcHandleGroup(
     [

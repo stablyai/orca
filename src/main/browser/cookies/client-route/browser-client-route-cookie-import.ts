@@ -17,7 +17,10 @@ import { releaseEvictedBrowserRoutePartitionStorage } from '../../routing/partit
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { validateBrowserRouteProfile } from '../../routing/sessions/browser-route-profile-validation'
 import { BrowserClientProfileMetadata } from '#shared/browser/client-hosting/browser-client-profile-switch-protocol'
-import { getPairedRuntimeBrowserClientRouteIdentity } from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import {
+  getPairedRuntimeBrowserClientRouteIdentity,
+  nextTabClientRouteIdentity
+} from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import { browserClientPageCookieJar } from '../../client-pages/lifecycle/browser-client-page-cookie-jars'
 
@@ -55,7 +58,10 @@ async function importIntoClientRoutePartition(
   target: ClientRouteCookieImportTarget,
   resolveSource: () => Promise<RouteCookieImportSource | BrowserCookieImportFailure>
 ): Promise<BrowserCookieImportResult | null> {
-  const routeIdentity = getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
+  const routeIdentity =
+    target.browserPageId === undefined
+      ? await nextTabClientRouteIdentity(target.environmentId)
+      : getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
   if (!routeIdentity) {
     // A page's import never falls back to the server's own store.
     return target.browserPageId === undefined ? null : browserCookieImportFailure('connectionEnded')
