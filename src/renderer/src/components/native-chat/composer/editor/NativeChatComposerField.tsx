@@ -38,7 +38,7 @@ import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-jo
 
 function noop(): void {}
 
-function pressedEffortStep(event: KeyboardEvent): 1 | -1 | null {
+export function pressedEffortStep(event: KeyboardEvent): 1 | -1 | null {
   const platform = getShortcutPlatform()
   const { keybindings } = useAppStore.getState()
   if (keybindingMatchesAction('chat.increaseEffort', event, platform, keybindings)) {

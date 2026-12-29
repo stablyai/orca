@@ -487,7 +487,10 @@ export function AgentModelPicker({
         beside={beside}
         rootRef={root}
         anchorRef={shownRow}
-        anchorKey={shown ? `${searching ? 's' : 'h'}:${shown.key}` : undefined}
+        // Rows that load above the shown one move it, so its place counts too.
+        anchorKey={
+          shown ? `${searching ? 's' : 'h'}:${rows.indexOf(shown)}:${shown.key}` : undefined
+        }
         label={shown?.label}
         hasQuery={Boolean(query)}
         onClose={onClose}

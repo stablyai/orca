@@ -8426,10 +8426,6 @@
           "openTerminalWarning_other": "Se cerrarán {{count}} terminales abiertos en este proyecto.",
           "openTerminalWarning_many": "Se cerrarán {{count}} terminales abiertos en este proyecto."
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "Ocultar de la barra lateral",
-          "88d402b71d": "Lista de configuración inicial"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "Mostrar menos",
           "showMore_one": "Mostrar {{count}} línea más",
@@ -9741,8 +9737,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Completa los flujos de trabajo principales que hacen útil a Orca para trabajar con agentes en paralelo.",
-            "48a9e5ef2d": "Primeros pasos",
-            "f3b5ffb2a6": "Ocultar lista"
+            "48a9e5ef2d": "Primeros pasos"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value0}} de {{value1}} pasos de configuración completos"
@@ -31457,7 +31452,13 @@
       "autoMovedNoticeSkippedNamed_one": "{{count}} proyecto permaneció en este equipo porque su carpeta ya es un proyecto en el host de WSL: {{names}}. Quita la copia que no necesites. Para conservar la copia de este equipo, quita primero el proyecto en el host {{distro}} y luego usa Mover proyectos en ese host en Ajustes.",
       "autoMovedNoticeSkippedNamed_many": "{{count}} proyectos permanecieron en este equipo porque su carpeta ya es un proyecto en el host de WSL: {{names}}. Quita la copia que no necesites. Para conservar la copia de este equipo, quita primero el proyecto en el host {{distro}} y luego usa Mover proyectos en ese host en Ajustes.",
       "autoMovedNoticeSkippedNamed_other": "{{count}} proyectos permanecieron en este equipo porque su carpeta ya es un proyecto en el host de WSL: {{names}}. Quita la copia que no necesites. Para conservar la copia de este equipo, quita primero el proyecto en el host {{distro}} y luego usa Mover proyectos en ese host en Ajustes.",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} y {{others}} más"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} y {{others}} más",
+      "autoMovedNoticeChats_one": "Tu chat abierto sigue en este equipo. Lo encontrarás en la barra lateral, en Movidos a hosts de WSL.",
+      "showChats_one": "Mostrar chat",
+      "autoMovedNoticeChats_many": "Tus chats abiertos siguen en este equipo. Los encontrarás en la barra lateral, en Movidos a hosts de WSL.",
+      "showChats_many": "Mostrar chats",
+      "autoMovedNoticeChats_other": "Tus chats abiertos siguen en este equipo. Los encontrarás en la barra lateral, en Movidos a hosts de WSL.",
+      "showChats_other": "Mostrar chats"
     },
     "bridgePrompt": {
       "label": "Mover proyectos al host {{distro}}",
@@ -35616,7 +35617,8 @@
         "settingUp": "Configurando",
         "reconnectAccount": "Reconectar {{email}}",
         "chooseAccounts": "Elegir cuentas…",
-        "accounts": "Cuentas"
+        "accounts": "Cuentas",
+        "whoNoteOwner": "Cualquiera que pueda preguntar a {{name}} puede pedirle que lea y envíe el correo, el calendario y los archivos de {{owner}}."
       },
       "copied": "Copiado. Envíalo a tu administrador de Google.",
       "share": {
@@ -36659,6 +36661,11 @@
         "ask": "Pide a {{owner}} que inicie sesión en Microsoft una vez. Hasta entonces, {{name}} no puede responder en Teams.",
         "unnamed": "El propietario de este bot tiene que iniciar sesión en Microsoft una vez. Hasta entonces, {{name}} no puede responder en Teams."
       }
+    },
+    "member": {
+      "askAdmin": "Solo un administrador puede hacer esto. Pídeselo a {{names}}.",
+      "adminOnly": "Solo un administrador puede hacer esto.",
+      "teamPaused": "El equipo de este agente no puede comprobar tu equipo de trabajo en este momento. Podrás volver a usar el agente cuando pueda hacerlo."
     }
   },
   "plugins": {
@@ -37462,8 +37469,7 @@
     "orcaFail": "Error al actualizar Orca",
     "prep": "Preparando…",
     "ready": "Orca listo",
-    "readyTitle": "Orca v{{v}} listo",
-    "restart": "Reiniciar"
+    "readyTitle": "Orca v{{v}} listo"
   },
   "window": {
     "workspaceHeader": {
@@ -37932,6 +37938,8 @@
     "noProject": "Sin proyecto",
     "command": "Comando a ejecutar",
     "commandPlaceholder": "Comando a ejecutar (opcional)",
+    "openBrowser": "Abrir navegador",
+    "newFile": "Nuevo archivo",
     "disconnected": "{{name}} está desconectado.",
     "branchInUse": "Un espacio de trabajo ya tiene {{branch}}.",
     "taskPlaceholder": "Describe una tarea, / para habilidades, @ para archivos",
