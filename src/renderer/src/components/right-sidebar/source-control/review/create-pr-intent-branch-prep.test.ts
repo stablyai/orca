@@ -204,7 +204,7 @@ it.each(['full', 'capped', 'new'])('stops when a save exposes a file: %s', async
           ]
           store.setState({
             gitStatusByWorktree: { 'wt-1': entries },
-            gitStatusHugeByWorktree: { 'wt-1': capped }
+            gitStatusHugeByWorktree: capped ? { 'wt-1': { limit: 1 } } : {}
           })
           return {
             status: {

@@ -103,10 +103,10 @@ function showEditedFileAsUnstaged(): void {
   })
 }
 
-const stageEditedFile = (repoTarget: RuntimeClientTarget, connectionId?: string): Promise<boolean> =>
+const stageEditedFile = (target: RuntimeClientTarget, connectionId?: string): Promise<boolean> =>
   act(() =>
     saveEditorsBeforeStage(
-      { worktreeId: file.worktreeId, worktreePath: '/repo', repoTarget, connectionId },
+      { worktreeId: file.worktreeId, worktreePath: '/repo', repoTarget: target, connectionId },
       ['edited.ts']
     )
   )
