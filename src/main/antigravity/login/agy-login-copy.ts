@@ -28,6 +28,8 @@ import {
 } from '../credentials/native-credential-slot'
 import { resolveAgyCopySlot } from './agy-login-copy-slot'
 import {
+  keepAgyLoginOutOf,
+  letAgyLoginInto,
   markAgyLoginAbsent,
   publishStrandedAgyLogin,
   unmarkAgyLoginAbsent
@@ -129,6 +131,7 @@ export async function copyAgyLoginIntoAppDataDir(
   let staleCopyNeedsReplacement = false
   try {
     await sweepTemps(folder)
+    await letAgyLoginInto(folder)
     // Before the copy below replaces or removes it.
     await publishStrandedAgyLogin([folder], userHome, undefined, env)
     const keyringBypassed = google ? await antigravityUsesFileStoreAsync(env) : false
@@ -186,12 +189,14 @@ export async function copyAgyLoginIntoAppDataDir(
     if (!login) {
       staleCopyNeedsReplacement ||= Boolean(entry)
       await settleCopiedSlot(folder, null, false)
-      // Unmarked, a login agy strands here later is left as it was before Orca recovered any; agy
-      // on its unified login reads no legacy one, so none it strands then is to be recovered.
+      // Only a legacy login agy strands here on macOS is recovered. Any other must not get here.
+      const recovers = slot !== 'unified' && process.platform === 'darwin'
       await (
-        slot === 'unified' || keyringBypassed
-          ? unmarkAgyLoginAbsent(folder)
-          : markAgyLoginAbsent(folder, env)
+        recovers && !keyringBypassed
+          ? markAgyLoginAbsent(folder, env)
+          : unmarkAgyLoginAbsent(folder).then(() =>
+              keyringBypassed ? undefined : keepAgyLoginOutOf(folder)
+            )
       ).catch((error: unknown) => {
         console.warn('[antigravity] chat home not marked as holding no login:', error)
       })
