@@ -35,6 +35,8 @@ Per job the difference `fix` minus `main`; over the jobs the mean and the two-si
 
 ## Limits
 
+Noise run: three identical copies of `main` per job, as many servers as in the judged run; each copy counts as `same` against the first.
+
 Recipe, fixed now: the limit of a row is the two-sided 95% range of one job's `same` minus `main` in the noise run (Student's t, standard deviation of the shapes pooled per processor type). Memory never above 2% or 2 MB, the larger. For overlap: the 95% range of the difference between two random halves of the sham moments, for each of p50, p99 and max.
 
 Number of jobs: so many that the interval is at most half the limit, from the same noise; between 4 and 12 per shape and processor type.

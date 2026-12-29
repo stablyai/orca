@@ -53,7 +53,7 @@ jobs:
             gh run download -R "$GITHUB_REPOSITORY" "$V" -n "split-$ARCH-$K" -D ~/dl; tar --zstd -xf ~/dl/slot.tar.zst -C slots; rm ~/dl/slot.tar.zst
           done
           find slots -maxdepth 1 -type f -exec mv {} . \;
-          cp -r --reflink=never slots/main slots/same
+          for C in $(jq -r '.copies[]' run.json); do cp -r --reflink=never slots/main "slots/$C"; done
           for K in $(ls slots); do cp -r --reflink=never slots/$K slots/.$K; rm -r slots/$K; mv slots/.$K slots/$K; done
           sudo sync; echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null; find slots -type f -exec cat {} + > /dev/null; du -sh slots/*; free -m | head -3
       - run: |
