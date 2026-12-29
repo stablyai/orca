@@ -24,26 +24,36 @@ type AskerFilter = (asker: AnsweredAsker) => boolean
 
 const isProcessAsker: AskerFilter = (asker) => asker.asker_process !== null
 
-async function takeBackAnswersOfEndedProcessAskers(
-  db: OrchestrationDb,
-  which: AskerFilter
-): Promise<void> {
+async function endedAnswerMails(askers: readonly AnsweredAsker[]): Promise<Set<string>> {
   const ended = new Set<string>()
-  for (const asker of readUnreadAnswerAskers(db).filter(which)) {
+  for (const asker of askers) {
     const process = parseAskerProcess(asker.asker_process)
     if (process && (await askerProcessRuns(process)) === false) {
       ended.add(asker.mail_id)
     }
   }
-  if (ended.size > 0 && !db.isClosed) {
-    withdrawAnswersOfGoneAskers(db, (asker) => ended.has(asker.mail_id))
-  }
+  return ended
 }
 
-function recheck(db: OrchestrationDb, which: AskerFilter): void {
-  void takeBackAnswersOfEndedProcessAskers(db, which).catch((error) =>
-    console.warn('[orchestration] failed to recheck asking agents', error)
-  )
+function recheckAnswerAskers(db: OrchestrationDb | null, which: AskerFilter): void {
+  if (!db || db.isClosed) {
+    return
+  }
+  try {
+    const askers = readUnreadAnswerAskers(db).filter(which)
+    if (askers.length === 0) {
+      return
+    }
+    void endedAnswerMails(askers)
+      .then((ended) => {
+        if (ended.size > 0 && !db.isClosed) {
+          withdrawAnswersOfGoneAskers(db, (asker) => ended.has(asker.mail_id))
+        }
+      })
+      .catch((error) => console.warn('[orchestration] failed to recheck asking agents', error))
+  } catch (error) {
+    console.warn('[orchestration] failed to read unread answers', error)
+  }
 }
 
 /** `exited`: the terminal's own process is proven gone, with every agent in it. */
@@ -52,18 +62,17 @@ export function takeBackAnswersOfFinishedTerminal(
   ptyId: string,
   exited: boolean
 ): void {
-  if (!db || db.isClosed) {
-    return
-  }
   const which: AskerFilter = (asker) =>
     isProcessAsker(asker) &&
     asker.asker_incarnation !== null &&
     ptyIdOfIncarnation(asker.asker_incarnation) === ptyId
+  if (!exited) {
+    recheckAnswerAskers(db, which)
+    return
+  }
   try {
-    if (exited) {
+    if (db && !db.isClosed) {
       withdrawAnswersOfGoneAskers(db, which)
-    } else if (readUnreadAnswerAskers(db).some(which)) {
-      recheck(db, which)
     }
   } catch (error) {
     console.warn('[orchestration] failed to take back answers of a finished terminal', error)
@@ -72,14 +81,5 @@ export function takeBackAnswersOfFinishedTerminal(
 
 /** A shell without command marks never says that an agent in it ended. */
 export function recheckEndedProcessAskers(db: OrchestrationDb | null): void {
-  if (!db || db.isClosed) {
-    return
-  }
-  try {
-    if (readUnreadAnswerAskers(db).some(isProcessAsker)) {
-      recheck(db, isProcessAsker)
-    }
-  } catch (error) {
-    console.warn('[orchestration] failed to read unread answers', error)
-  }
+  recheckAnswerAskers(db, isProcessAsker)
 }

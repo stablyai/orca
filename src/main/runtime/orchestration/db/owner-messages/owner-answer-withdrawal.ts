@@ -94,11 +94,12 @@ function askersOfLaunch(db: OrchestrationDb, launch: EndedLaunch): AnsweredAsker
 
 /** Read or not: the next agent in its pane has the same handle. Returns how many questions reopened. */
 export function withdrawLaunchAnswers(db: OrchestrationDb, launch: EndedLaunch): number {
-  if (askersOfLaunch(db, launch).length === 0) {
+  const askers = askersOfLaunch(db, launch)
+  if (askers.length === 0) {
     return 0
   }
   const reopened = runLifecycleWriteTransaction(db.db, 'withdraw_question_answers', () =>
-    retireAnswerMail(db, askersOfLaunch(db, launch))
+    retireAnswerMail(db, askers)
   )
   announceReopened(db, reopened)
   return reopened
@@ -108,11 +109,12 @@ export function withdrawAnswersOfGoneAskers(
   db: OrchestrationDb,
   gone: (asker: AnsweredAsker) => boolean
 ): number {
-  if (!readUnreadAnswerAskers(db).some(gone)) {
+  const askers = readUnreadAnswerAskers(db).filter(gone)
+  if (askers.length === 0) {
     return 0
   }
   const reopened = runLifecycleWriteTransaction(db.db, 'withdraw_question_answers', () =>
-    retireAnswerMail(db, readUnreadAnswerAskers(db).filter(gone))
+    retireAnswerMail(db, askers)
   )
   announceReopened(db, reopened)
   return reopened
