@@ -9,6 +9,7 @@ import {
   type AgentJournalTurnLifecycle
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnUsage } from '#shared/agent-session/journal/agent-journal-turn-lifecycle'
 import {
   agentJournalTurnBody,
   readAgentJournalTurn
@@ -34,7 +35,7 @@ export type ProviderTimelineTurnEnd =
       steered?: true
       endInferred?: true
       durationMs?: number
-      turnUsage?: import('../../../shared/agent-session/journal/agent-journal-turn-lifecycle').AgentJournalTurnUsage
+      turnUsage?: AgentJournalTurnUsage
     }
   | { state: 'unverifiable' }
 

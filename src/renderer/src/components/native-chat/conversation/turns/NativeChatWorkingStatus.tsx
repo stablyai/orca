@@ -10,7 +10,7 @@ import {
   NATIVE_CHAT_TURN_STATUS_COPY
 } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { AgentTurnOutcome } from '../../../../../../shared/agent-status/lifecycle/agent-turn-outcome'
-import type { AgentJournalTurnUsage } from '../../../../../../shared/agent-session/journal/agent-journal-turn-lifecycle'
+import type { AgentJournalTurnUsage } from '#shared/agent-session/journal/agent-journal-turn-lifecycle'
 import { useNativeChatElapsedSeconds } from './use-native-chat-elapsed-seconds'
 import { NativeChatTimelineRightSlot } from '../../messages/events/native-chat-timeline-row'
 

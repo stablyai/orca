@@ -298,7 +298,14 @@ export function acpTurnEndEvents(
   turn: string,
   { stopReason, at, durationMs, hookBlock, cancel, turnUsage }: AcpTurnEnding
 ): ProviderTimelineEvent[] {
-  const end = acpTurnEnd(turn, hookBlock ? 'end_turn' : stopReason, at, durationMs, cancel, turnUsage)
+  const end = acpTurnEnd(
+    turn,
+    hookBlock ? 'end_turn' : stopReason,
+    at,
+    durationMs,
+    cancel,
+    turnUsage
+  )
   const body = hookBlock && hookOutcomeRowBody('blocked', [hookBlock.reason ?? ''])
   return body
     ? [{ type: 'item.update', item: `hook-block:${turn}`, body, join: { thread, turn } }, end]
