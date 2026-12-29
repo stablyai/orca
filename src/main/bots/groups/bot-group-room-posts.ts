@@ -69,7 +69,7 @@ export async function postAsGroupBot(
       if (!room.members.some((member) => member.botId === actor.id)) {
         throw new InvalidArgumentError(`${actor.name} is not a member of this room.`)
       }
-      const bots = groups.runtime.bots.list()
+      const bots = groups.runtime.parts.bots.records.list()
       const listening = (botId: string) =>
         bots.some((bot) => bot.id === botId && !bot.paused) &&
         room.members.some(

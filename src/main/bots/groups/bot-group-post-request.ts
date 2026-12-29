@@ -31,7 +31,7 @@ export function assertGroupPostRequest(
   if (!member || areGroupSessionsStopped(groups, sessions, sequence)) {
     throw new InvalidArgumentError('The request this post belongs to was stopped.')
   }
-  const bot = groups.runtime.bots.list().find((entry) => entry.id === member.botId)
+  const bot = groups.runtime.parts.bots.records.list().find((entry) => entry.id === member.botId)
   if (!bot || bot.paused) {
     throw new InvalidArgumentError('A paused bot can’t post.')
   }

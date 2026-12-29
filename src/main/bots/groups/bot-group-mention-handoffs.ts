@@ -59,7 +59,7 @@ export async function handOffGroupMentions(
     if (speaking.answer !== undefined && requester) {
       mailed.add(requester.id)
     }
-    const bots = groups.runtime.bots.list()
+    const bots = groups.runtime.parts.bots.records.list()
     const named =
       active(turn.botId, turn.sessionId) && !isGroupRequestChainStopped(groups, root, rootSequence)
         ? botGroupReplyMentions(await blankMarkdown(reply.full), room, bots, turn.botId).filter(

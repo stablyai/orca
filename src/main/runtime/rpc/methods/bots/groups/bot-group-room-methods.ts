@@ -44,7 +44,7 @@ export async function roomCaller(
   params: { groupId?: string; threadId?: string },
   context: Pick<RpcContext, 'runtime' | 'caller' | 'orchestrationCaller' | 'plugin'>
 ): Promise<RoomCaller> {
-  context.runtime.bots.assertEnabled()
+  context.runtime.parts.bots.records.assertEnabled()
   const threadId = params.threadId === 'main' ? undefined : params.threadId
   // Room storage may create the orchestration DB synchronously.
   const [bots] = await Promise.all([loadBotSubsystems(), loadOrchestrationDbClass()])
@@ -58,7 +58,9 @@ export async function roomCaller(
     return { groups, actor: { id: null, name: 'Owner' }, groupId: params.groupId, threadId }
   }
   const found = isBotGroupMemberSession(sessionId) ? groups.store.memberOf(sessionId) : null
-  const bot = found && context.runtime.bots.list().find((entry) => entry.id === found.member.botId)
+  const bot =
+    found &&
+    context.runtime.parts.bots.records.list().find((entry) => entry.id === found.member.botId)
   if (!found || !bot || (params.groupId && params.groupId !== found.group.id)) {
     throw new InvalidArgumentError(
       'Only a bot in the group can do this, from its chat in one of the group’s rooms.'

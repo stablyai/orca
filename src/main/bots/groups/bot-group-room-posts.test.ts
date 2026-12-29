@@ -40,7 +40,9 @@ const session = (sessionId: string) =>
 
 it('places a bot by its verified session, never by the group it names', async () => {
   const { groups, append } = setup({
-    bots: { enabled: () => true, assertEnabled: () => {}, list: () => [SCOUT] }
+    parts: {
+      bots: { records: { enabled: () => true, assertEnabled: () => {}, list: () => [SCOUT] } }
+    }
   })
   append(room('release'), 'reply-1')
   append(room('payroll'))
@@ -181,7 +183,7 @@ it('gives a post one thread, whose members read that post first as its author’
     groups,
     { ...group, members: [{ botId: 'scout', sessionId: 'bot-group-member-new' }] },
     'thread-1',
-    groups.runtime.bots.list(),
+    groups.runtime.parts.bots.records.list(),
     ['scout']
   )
   expect([...contexts.values()].map((context) => JSON.parse(context))).toEqual([
@@ -194,10 +196,14 @@ it('gives a post one thread, whose members read that post first as its author’
 it('has the bot a thread was opened on answer there, until the thread chooses otherwise', async () => {
   const GUS = { id: 'gus', name: 'Gus' }
   const { groups, store, append } = setup({
-    bots: {
-      enabled: () => true,
-      assertEnabled: () => {},
-      list: () => [SCOUT, GUS].map((bot) => ({ ...bot, hostId: 'local' }))
+    parts: {
+      bots: {
+        records: {
+          enabled: () => true,
+          assertEnabled: () => {},
+          list: () => [SCOUT, GUS].map((bot) => ({ ...bot, hostId: 'local' }))
+        }
+      }
     }
   })
   const post = append(room('release'), 'reply-1')
@@ -288,7 +294,7 @@ it('sends a correction to a member that already read the post, once', async () =
       groups,
       store.get('release'),
       undefined,
-      groups.runtime.bots.list(),
+      groups.runtime.parts.bots.records.list(),
       ['scout']
     )
     return [...contexts.values()].map((context) => JSON.parse(context))
@@ -425,10 +431,14 @@ it('never sends a scheduled post its owner removed while it waited its turn', as
     vi.useRealTimers()
   })
   const { db, groups, store, append } = setup({
-    bots: {
-      enabled: () => true,
-      assertEnabled: () => {},
-      list: () => [{ ...SCOUT, hostId: 'local', agent: 'claude', avatar: null }]
+    parts: {
+      bots: {
+        records: {
+          enabled: () => true,
+          assertEnabled: () => {},
+          list: () => [{ ...SCOUT, hostId: 'local', agent: 'claude', avatar: null }]
+        }
+      }
     }
   })
   const asked = append(room('release'), 'reply-1')
@@ -475,10 +485,14 @@ it('leaves a post scheduled again under its id to its own time', async () => {
     vi.useRealTimers()
   })
   const { db, groups, store, append } = setup({
-    bots: {
-      enabled: () => true,
-      assertEnabled: () => {},
-      list: () => [{ ...SCOUT, hostId: 'local', agent: 'claude', avatar: null }]
+    parts: {
+      bots: {
+        records: {
+          enabled: () => true,
+          assertEnabled: () => {},
+          list: () => [{ ...SCOUT, hostId: 'local', agent: 'claude', avatar: null }]
+        }
+      }
     }
   })
   const asked = append(room('release'), 'reply-1')
@@ -518,10 +532,14 @@ it('sends a scheduled post though the group changed while it waited its turn', a
     vi.useRealTimers()
   })
   const { db, groups, store, append } = setup({
-    bots: {
-      enabled: () => true,
-      assertEnabled: () => {},
-      list: () => [{ ...SCOUT, hostId: 'local', agent: 'claude', avatar: null }]
+    parts: {
+      bots: {
+        records: {
+          enabled: () => true,
+          assertEnabled: () => {},
+          list: () => [{ ...SCOUT, hostId: 'local', agent: 'claude', avatar: null }]
+        }
+      }
     }
   })
   const asked = append(room('release'), 'reply-1')
@@ -625,9 +643,13 @@ it('ends a bot’s own posts, those it scheduled too, with a person’s Stop of 
 
 it('ends a turn a bot’s post woke in another thread with a Stop of the room it came from', async () => {
   const { groups, store, append } = setup({
-    bots: {
-      enabled: () => true,
-      list: () => [SCOUT, { id: 'gus', name: 'Gus' }]
+    parts: {
+      bots: {
+        records: {
+          enabled: () => true,
+          list: () => [SCOUT, { id: 'gus', name: 'Gus' }]
+        }
+      }
     }
   })
   const asked = append(room('release'), 'reply-1')

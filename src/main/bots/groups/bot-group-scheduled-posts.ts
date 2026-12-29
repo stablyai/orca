@@ -56,7 +56,7 @@ async function postDue(groups: BotGroupRuntime): Promise<void> {
     return
   }
   posting.add(groups)
-  let blocked = !groups.runtime.bots.enabled()
+  let blocked = !groups.runtime.parts.bots.records.enabled()
   try {
     const due = blocked
       ? []
