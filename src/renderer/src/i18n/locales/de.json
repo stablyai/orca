@@ -24400,8 +24400,6 @@
         "chip": "Ziel",
         "exitMode": "Zielmodus verlassen",
         "sentAsGoal": "Als Ziel gesendet",
-        "collapse": "Vollständiges Ziel ausblenden",
-        "expand": "Vollständiges Ziel anzeigen",
         "pause": "Ziel pausieren",
         "resume": "Ziel fortsetzen",
         "pursuing": "Ziel",
@@ -24411,7 +24409,8 @@
         "limited": "Ziel: Limit erreicht",
         "checks_one": "{{count}} Prüfung",
         "checks_other": "{{count}} Prüfungen",
-        "last-check": "Letzte Zielprüfung"
+        "last-check": "Letzte Prüfung",
+        "original": "Ursprüngliches Ziel"
       },
       "piGoal": {
         "label": "Ziel",

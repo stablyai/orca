@@ -23196,8 +23196,6 @@
         "chip": "목표",
         "exitMode": "목표 모드 종료",
         "sentAsGoal": "목표로 보냄",
-        "collapse": "전체 목표 숨기기",
-        "expand": "전체 목표 표시",
         "pause": "목표 일시 중지",
         "resume": "목표 재개",
         "pursuing": "목표",
@@ -23206,8 +23204,9 @@
         "limited": "목표 제한됨",
         "checks_one": "확인 {{count}}회",
         "checks_other": "확인 {{count}}회",
-        "last-check": "마지막 목표 확인",
-        "set": "목표"
+        "last-check": "마지막 확인",
+        "set": "목표",
+        "original": "원래 목표"
       },
       "fileLinks": {
         "notFound": "파일을 찾을 수 없습니다: {{value0}}",

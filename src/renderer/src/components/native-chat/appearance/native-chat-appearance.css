@@ -387,7 +387,8 @@
   timeline-scope: --native-chat-question-scroll;
 }
 
-[data-native-chat-dock-fit~='dock'] [data-native-chat-dock] {
+[data-native-chat-dock-fit~='dock'] [data-native-chat-dock],
+.native-chat-goal-scroll {
   mask-image: linear-gradient(
     to bottom,
     black calc(100% - min(var(--native-chat-scroll-fade), 35%)),

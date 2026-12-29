@@ -25689,8 +25689,6 @@
         "chip": "Objetivo",
         "exitMode": "Sair do modo de objetivo",
         "sentAsGoal": "Enviado como objetivo",
-        "collapse": "Ocultar objetivo completo",
-        "expand": "Mostrar objetivo completo",
         "pause": "Pausar objetivo",
         "resume": "Retomar objetivo",
         "pursuing": "Objetivo",
@@ -25701,7 +25699,8 @@
         "checks_one": "{{count}} verificação",
         "checks_other": "{{count}} verificações",
         "checks_many": "{{count}} verificações",
-        "last-check": "Última verificação do objetivo"
+        "last-check": "Última verificação",
+        "original": "Objetivo original"
       },
       "piGoal": {
         "label": "Objetivo",

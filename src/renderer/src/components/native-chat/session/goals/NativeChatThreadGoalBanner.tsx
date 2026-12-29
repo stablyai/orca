@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, Goal, Pause, Play, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
@@ -14,14 +14,16 @@ import {
 } from '../../../../../../shared/agent-session/thread-goals/agent-session-thread-goal'
 import type { AgentSessionThreadGoalChange } from '../../../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import { formatAgentSessionThreadGoalElapsed } from '../../../../../../shared/agent-session/view/agent-session-thread-goal-presentation'
+import { keepFocusOnPress } from '../../viewport/scroll/native-chat-floating-button'
+import { NativeChatThreadGoalDetails, type ThreadGoalTab } from './NativeChatThreadGoalDetails'
 import { nativeChatThreadGoalStatusLabel } from './native-chat-thread-goal-presentation'
+import { useThreadGoalEscape } from './use-thread-goal-escape'
 
 function GoalAction(props: {
   label: string
   disabled: boolean
   onClick: () => void
   children: React.ReactNode
-  expanded?: boolean
 }): React.JSX.Element {
   return (
     <Tooltip>
@@ -31,7 +33,6 @@ function GoalAction(props: {
           variant="ghost"
           size="icon-xs"
           aria-label={props.label}
-          aria-expanded={props.expanded}
           disabled={props.disabled}
           onClick={props.onClick}
         >
@@ -45,6 +46,7 @@ function GoalAction(props: {
   )
 }
 
+/** One status line above the composer; opening it shows the latest check, or the goal while there is none. */
 export function NativeChatThreadGoalBanner(props: {
   goal: AgentSessionGoalDisplay
   objectiveContent?: React.ReactNode
@@ -65,6 +67,10 @@ export function NativeChatThreadGoalBanner(props: {
   const t = useTranslate()
   const { goal, onChange } = props
   const [expanded, setExpanded] = useState(false)
+  const [tab, setTab] = useState<ThreadGoalTab>('original')
+  const detailsId = useId()
+  const toggleRef = useRef<HTMLButtonElement>(null)
+  useThreadGoalEscape(expanded, toggleRef, () => setExpanded(false))
   const { runningTurn } = props
   const now = useNow(1_000, props.isVisible && goal.status === 'active' && runningTurn !== null)
   const label = nativeChatThreadGoalStatusLabel(goal.status, runningTurn !== null, t)
@@ -81,27 +87,58 @@ export function NativeChatThreadGoalBanner(props: {
   const elapsed = formatAgentSessionThreadGoalElapsed(
     agentSessionThreadGoalElapsedSeconds(goal, now, runningTurn)
   )
-  const expandLabel = expanded
-    ? t('components.native-chat.goal.collapse', 'Hide full goal')
-    : t('components.native-chat.goal.expand', 'Show full goal')
+  const alert = goal.status !== 'active' && goal.status !== 'paused'
+  const toggle = (): void => {
+    // Chosen on opening only, so a check that arrives later never replaces the goal being read.
+    if (!expanded) {
+      setTab(goal.lastCheck ? 'check' : 'original')
+    }
+    setExpanded(!expanded)
+  }
   return (
     <NativeChatComposerTabStrip layout="stack" data-native-chat-thread-goal={goal.status}>
-      <div className="flex items-start gap-2 py-1 pr-1 pl-3">
-        <Goal aria-hidden className="mt-1 size-3.5 shrink-0" />
-        <p className={cn('min-w-0 flex-1 py-0.5', expanded ? 'break-words' : 'truncate')}>
-          <span className="font-semibold text-foreground">{label}</span>{' '}
-          <span>{props.objectiveContent ?? goal.objective}</span>
-          <span className="tabular-nums">{` • ${elapsed}`}</span>
-        </p>
-        {goal.checks ? (
-          <span className="shrink-0 py-0.5 tabular-nums">
-            {t('components.native-chat.goal.checks', '{{count}} checks', {
-              count: goal.checks,
-              defaultValue_one: '{{count}} check'
-            })}
+      <div
+        className={cn(
+          'flex min-h-8 items-center gap-1 px-1.5 py-1',
+          expanded && '@max-[17rem]/composer-tray-stack:flex-wrap'
+        )}
+      >
+        <button
+          ref={toggleRef}
+          type="button"
+          className={cn(
+            'flex min-h-6 min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-2 rounded-md px-1.5 text-left hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            expanded && '@max-[17rem]/composer-tray-stack:basis-full'
+          )}
+          aria-expanded={expanded}
+          aria-controls={expanded ? detailsId : undefined}
+          onMouseDown={keepFocusOnPress}
+          onClick={toggle}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <Goal aria-hidden className="size-3.5 shrink-0" />
+            <span className={cn('font-medium', alert ? 'text-chat-warning' : 'text-foreground')}>
+              {label}
+            </span>
           </span>
-        ) : null}
-        <div className="flex shrink-0 items-center">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="tabular-nums">
+              {elapsed}
+              {goal.checks
+                ? ` • ${t('components.native-chat.goal.checks', '{{count}} checks', {
+                    count: goal.checks,
+                    defaultValue_one: '{{count}} check'
+                  })}`
+                : null}
+            </span>
+            {expanded ? (
+              <ChevronUp aria-hidden className="size-3 shrink-0" />
+            ) : (
+              <ChevronDown aria-hidden className="size-3 shrink-0" />
+            )}
+          </span>
+        </button>
+        {expanded ? (
           <GoalAction
             label={t('components.native-chat.goal.clear', 'Clear goal')}
             disabled={agentCommandUnavailable}
@@ -109,43 +146,33 @@ export function NativeChatThreadGoalBanner(props: {
           >
             <Trash2 className="size-3.5" />
           </GoalAction>
-          {statusChange === 'paused' ? (
-            <GoalAction
-              label={t('components.native-chat.goal.pause', 'Pause goal')}
-              disabled={false}
-              onClick={() => onChange({ kind: 'status', status: 'paused' })}
-            >
-              <Pause className="size-3.5" />
-            </GoalAction>
-          ) : statusChange === 'active' ? (
-            <GoalAction
-              label={t('components.native-chat.goal.resume', 'Resume goal')}
-              disabled={props.startsHeld === true || agentCommandUnavailable}
-              onClick={() => onChange({ kind: 'status', status: 'active' })}
-            >
-              <Play className="size-3.5" />
-            </GoalAction>
-          ) : null}
+        ) : null}
+        {statusChange === 'paused' ? (
           <GoalAction
-            label={expandLabel}
+            label={t('components.native-chat.goal.pause', 'Pause goal')}
             disabled={false}
-            expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
+            onClick={() => onChange({ kind: 'status', status: 'paused' })}
           >
-            {expanded ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+            <Pause className="size-3.5" />
           </GoalAction>
-        </div>
+        ) : statusChange === 'active' ? (
+          <GoalAction
+            label={t('components.native-chat.goal.resume', 'Resume goal')}
+            disabled={props.startsHeld === true || agentCommandUnavailable}
+            onClick={() => onChange({ kind: 'status', status: 'active' })}
+          >
+            <Play className="size-3.5" />
+          </GoalAction>
+        ) : null}
       </div>
-      {goal.lastCheck ? (
-        <Collapse open={expanded}>
-          <div className="max-h-40 overflow-y-auto px-3 pt-1 pb-2 whitespace-pre-wrap break-words text-sm text-foreground scrollbar-sleek">
-            <p className="mb-1 text-xs font-semibold text-muted-foreground">
-              {t('components.native-chat.goal.last-check', 'Last goal check')}
-            </p>
-            {goal.lastCheck}
-          </div>
-        </Collapse>
-      ) : null}
+      <Collapse open={expanded} id={detailsId}>
+        <NativeChatThreadGoalDetails
+          lastCheck={goal.lastCheck}
+          objective={props.objectiveContent ?? goal.objective}
+          tab={tab}
+          onTabChange={setTab}
+        />
+      </Collapse>
     </NativeChatComposerTabStrip>
   )
 }
