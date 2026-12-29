@@ -8,6 +8,7 @@ import { OptionPager, useOptionPager } from '../../components/bottom-drawer/Bott
 import { CountBadge } from '../../components/feedback/CountBadge'
 import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { NavBar } from '../../components/nav-bar/NavBar'
+import { NAV_BAR_BUTTON_SIZE, NAV_BAR_ICON_SIZE } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useBackClaim } from '../../navigation/use-back-claim'
@@ -49,7 +50,48 @@ type NeedsYouOpts = {
   onBarHeight: (height: number) => void
 }
 
+const TRAILING_EDGE_INSET = (NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
+const OVERLAY_SELECTOR = '[aria-modal="true"], [role="dialog"], [role="menu"], [role="menuitem"]'
+const EDITABLE_SELECTOR = 'input, textarea, [contenteditable="true"]'
 const rowKey = (row: HomeBotRow) => row.key
+
+function focusNode(node: HostInstance | null): void {
+  if (node && typeof HTMLElement !== 'undefined' && node instanceof HTMLElement) {
+    node.focus({ preventScroll: true })
+  } else {
+    node?.focus()
+  }
+}
+
+function useNeedsYouWebEscape(screenActive: boolean, onClear: () => void, onClose: () => void) {
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !screenActive || typeof window === 'undefined') {
+      return
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        (typeof document !== 'undefined' && document.querySelector(OVERLAY_SELECTOR) !== null)
+      ) {
+        return
+      }
+      event.preventDefault()
+      const field = event.target instanceof HTMLElement && event.target.closest(EDITABLE_SELECTOR)
+      if (field instanceof HTMLElement) {
+        if ('value' in field && typeof field.value === 'string' && field.value !== '') {
+          onClear()
+        }
+        field.blur()
+        return
+      }
+      onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [screenActive, onClear, onClose])
+}
 
 /** Lifecycle hook for pushed Needs you list: pager, Back claim, return focus, and home wrapper. */
 export function useNeedsYouFullList(tab: NeedsYouTab, opts: NeedsYouOpts) {
@@ -95,13 +137,7 @@ export function useNeedsYouFullList(tab: NeedsYouTab, opts: NeedsYouOpts) {
       allBotsHeading: allBotsHeadingRef,
       tabHeader: mainRef
     }[target].current
-    const frame = requestAnimationFrame(() => {
-      if (node && typeof HTMLElement !== 'undefined' && node instanceof HTMLElement) {
-        node.focus({ preventScroll: true })
-      } else {
-        node?.focus()
-      }
-    })
+    const frame = requestAnimationFrame(() => focusNode(node))
     return () => cancelAnimationFrame(frame)
   }, [isOpen, listedRows, asks, places])
   const screenActive = active && tab.screenFocused !== false
@@ -159,10 +195,18 @@ function NeedsYouFullPage({
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const [query, setQuery] = useState('')
+  const backRef = useRef<HostInstance>(null)
   const swipeRef = useRef(false)
   const { active, bottomInset, onOpenBot } = tab
   const { listedRows, folders, asks, askCount, askingBotIds, pins, barHeight, onBarHeight } = opts
   const { places, onPin } = pins
+  const screenActive = active && tab.screenFocused !== false
+  const clearQuery = useCallback(() => setQuery(''), [])
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => focusNode(backRef.current))
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  useNeedsYouWebEscape(screenActive, clearQuery, onClose)
   const { asking, pinnedAsks } = useMemo(
     () => collectUnpinnedAskingBots(listedRows, asks, places),
     [listedRows, asks, places]
@@ -228,6 +272,7 @@ function NeedsYouFullPage({
           grouped
           leading={
             <Pressable
+              ref={backRef}
               accessibilityRole="button"
               accessibilityLabel={t('bots.shared.back', 'Back to bots')}
               onPress={onClose}
@@ -240,17 +285,26 @@ function NeedsYouFullPage({
             </Pressable>
           }
           center={
-            <View
-              accessible
+            <Text
               accessibilityRole="header"
               accessibilityLabel={headerLabel}
-              style={styles.fullTitleRow}
+              style={styles.fullTitle}
+              numberOfLines={1}
             >
-              <Text style={styles.fullTitle} numberOfLines={1}>
-                {copy.title}
-              </Text>
-              <CountBadge count={unpinnedAskCount} />
-            </View>
+              {copy.title}
+            </Text>
+          }
+          trailing={
+            unpinnedAskCount > 0 ? (
+              <View
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                aria-hidden
+                style={styles.trailingBadge}
+              >
+                <CountBadge count={unpinnedAskCount} />
+              </View>
+            ) : null
           }
         />
         {asking.length === 0 ? (
@@ -262,7 +316,7 @@ function NeedsYouFullPage({
           />
         ) : filtered.length === 0 && query.trim() !== '' ? (
           <MobileNoMatchState
-            onClear={() => setQuery('')}
+            onClear={clearQuery}
             bottomInset={fullSearchable ? barHeight : bottomInset}
           />
         ) : (
@@ -297,6 +351,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   fullPage: { flex: 1, backgroundColor: colors.groupedPage },
   backButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
   backText: { ...type.navAction, color: colors.accentBlue, flexShrink: 1 },
-  fullTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm, maxWidth: '100%' },
-  fullTitle: { ...type.navTitle, color: colors.textPrimary, flexShrink: 1 }
+  fullTitle: { ...type.navTitle, color: colors.textPrimary, flexShrink: 1 },
+  trailingBadge: { marginRight: TRAILING_EDGE_INSET }
 }))
