@@ -34,9 +34,9 @@ import { fingerprintAuthenticatedPairingCredential } from '../../rpc/server/pair
 import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-switch'
 
 export type TeammateViewHost = {
-  runtime: Pick<OrcaRuntimeService, 'onBotsWritten' | 'cleanupSubscriptionsForConnection'> & {
+  runtime: Pick<OrcaRuntimeService, 'cleanupSubscriptionsForConnection'> & {
     parts: {
-      bots: Pick<RuntimeBotsPart, 'records'>
+      bots: Pick<RuntimeBotsPart, 'records' | 'onBotsWritten'>
       host: Pick<RuntimeHostPart, 'getRuntimeId'>
       tabs: Pick<SessionTabListsPart, 'forgetClientNavigationState'>
     }
@@ -76,7 +76,7 @@ export function setTeammateViewHost(next: TeammateViewHost | null): void {
   }
   // A share that ends or is declined ends its views' streams, as its devices' sockets end; sharing
   // turned off ends them all.
-  const stopBots = next.runtime.onBotsWritten(() => endViewsWithoutShare(next))
+  const stopBots = next.runtime.parts.bots.onBotsWritten(() => endViewsWithoutShare(next))
   const stopSwitch = onTeamSharingSwitched(() => endViewsWithoutShare(next))
   stopWatchingShares = () => {
     stopBots()

@@ -1156,7 +1156,6 @@
       "clear": "Очистить цель",
       "expand": "Показать полную цель",
       "collapse": "Скрыть полную цель",
-      "attachmentsUnsupported": "Уберите вложения перед постановкой цели.",
       "pause": "Приостановить",
       "resume": "Возобновить",
       "checks_one": "{{count}} проверка",
@@ -3484,7 +3483,10 @@
       "pinPlace": "Закреплено, {{position}} из {{count}}",
       "pinnedOne": "Закреплено: {{name}}",
       "pinsNotSaved": "Не удалось сохранить закрепление",
-      "unpinnedOne": "Закрепление снято: {{name}}"
+      "unpinnedOne": "Закрепление снято: {{name}}",
+      "viewAll": "Показать все",
+      "viewAllNeedsYou": "Показать все: {{title}}, {{asks}}, {{bots}}",
+      "searchNeedsYou": "Поиск в «Ждёт вас»"
     },
     "computers": {
       "pairComputer": "Сопрячь компьютер"
@@ -7263,6 +7265,7 @@
       "loadMoreWorkspaces": "Загрузить ещё рабочие пространства",
       "installAndEnableAnAgentOnThisHostThenRetry": "Установите и включите агента на этом хосте, затем повторите попытку.",
       "loadingAutomations": "Загрузка автоматизаций…",
+      "automationGone": "Эта автоматизация больше не существует",
       "recentRuns": "Недавние запуски",
       "outcome": "Результат",
       "allOutcomes": "Все результаты",

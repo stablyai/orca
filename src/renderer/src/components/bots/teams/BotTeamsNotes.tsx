@@ -41,12 +41,15 @@ function useUnreadableTeams(
 export function BotTeamsNotes({
   name,
   problem,
+  ownerNote,
   oldName,
   onUpdated,
   unreadableTeams
 }: {
   name: string
   problem: Omit<TeamsNote, 'key'> | null
+  /** What the bot's owner has to do before it answers anybody. */
+  ownerNote: Omit<TeamsNote, 'key'> | null
   /** Its button, while Teams shows an old name. */
   oldName: TeamsNote['button'] | null
   /** Set once Teams shows the new name; called when that was read. */
@@ -57,6 +60,7 @@ export function BotTeamsNotes({
   const unreadable = useUnreadableTeams(name, unreadableTeams)
   const notes: TeamsNote[] = [
     ...(problem ? [{ key: 'problem', ...problem }] : []),
+    ...(ownerNote ? [{ key: 'owner', ...ownerNote }] : []),
     ...(oldName
       ? [
           {

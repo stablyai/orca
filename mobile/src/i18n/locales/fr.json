@@ -1210,7 +1210,6 @@
       "clear": "Effacer l'objectif",
       "expand": "Afficher l'objectif complet",
       "collapse": "Masquer l'objectif complet",
-      "attachmentsUnsupported": "Supprimez les pièces jointes avant de définir un objectif.",
       "pause": "Mettre en pause",
       "resume": "Reprendre",
       "checks_many": "{{count}} vérifications",
