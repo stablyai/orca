@@ -1,14 +1,1 @@
-{
- "adhoc": "1.4.326",
- "helper_run": "",
- "check": [
-  {
-   "os": "macos-15-intel",
-   "part": "slowctl"
-  },
-  {
-   "os": "macos-15",
-   "part": "slowctl"
-  }
- ]
-}
+{"adhoc":"1.4.326","helper_run":"","check":[{"os":"macos-15-intel","part":"quittime"}]}
