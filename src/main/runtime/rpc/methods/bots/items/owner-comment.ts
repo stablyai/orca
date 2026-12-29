@@ -64,7 +64,7 @@ async function postOwnerComment(
       local: caller?.kind === 'desktop',
       claim: getAgentSessionAttachmentClaimer(),
       chat: async () => {
-        const bot = runtime.bots.list().find((entry) => entry.id === item.ownerBotId)
+        const bot = runtime.parts.bots.records.list().find((entry) => entry.id === item.ownerBotId)
         return bot
           ? { sessionId: await botMailSession(runtime, bot, item.chatId), title: null }
           : null

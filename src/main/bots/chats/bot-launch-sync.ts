@@ -99,9 +99,13 @@ async function syncGroupSeats(
       ...(changedBy ? { changedBy } : {})
     })
   }
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   // A paused bot's queued post would fail for good if its queue looked now.
-  if (previousSetup?.agent === committed.agent || bot?.paused || !runtime.bots.enabled()) {
+  if (
+    previousSetup?.agent === committed.agent ||
+    bot?.paused ||
+    !runtime.parts.bots.records.enabled()
+  ) {
     return
   }
   // A post held by the old agent's usage limit can start on the new one now.
@@ -125,7 +129,7 @@ export function syncBotLaunchOptions(
       if (!host) {
         return 'host_unavailable'
       }
-      const bot = runtime.bots.list().find((entry) => entry.id === botId)
+      const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
       if (!bot || bot.agent !== committed.agent) {
         return 'superseded'
       }

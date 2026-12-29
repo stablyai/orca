@@ -97,8 +97,8 @@ export function usePairedServerRig() {
     })
     vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue(machine)
     vi.spyOn(runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
-    vi.spyOn(runtime.bots, 'list').mockReturnValue(bots)
-    vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
+    vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue(bots)
+    vi.spyOn(runtime.parts.bots.records, 'enabled').mockReturnValue(true)
     vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
       undefined
     )

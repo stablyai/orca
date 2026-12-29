@@ -9,6 +9,7 @@ import type { AntigravityChatSignInControls } from '../../../provider-accounts/u
 import { AccountCard, AccountCardPlaceholder, AccountCardTag } from '../account-card'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { SavedAccountList } from '../provider-account-list'
+import { AgyFailedListFocus } from './agy-failed-list-focus'
 import { AntigravityAgySignedInCard } from './AntigravityAgySignedInCard'
 import {
   AntigravitySavedAccountCard,
@@ -162,7 +163,18 @@ export function AntigravityAgyAccountRows({
         attention
         detail={<ActionError message={error.message} />}
         actions={
-          <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => run('List')}>
+          // aria-disabled, not disabled: a disabled button would drop keyboard focus mid-retry.
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            className="aria-disabled:cursor-default"
+            aria-disabled={busy || undefined}
+            onClick={() => {
+              if (!busy) {
+                run('List')
+              }
+            }}
+          >
             <RefreshCw />
             {t('accounts.antigravity.retry', 'Retry')}
           </Button>
@@ -365,7 +377,7 @@ export function AntigravityAgyAccountRows({
       </p>
     )
   }
-  return <>{cards}</>
+  return <AgyFailedListFocus failed={Boolean(error && !state)}>{cards}</AgyFailedListFocus>
 }
 
 /** Detail lines that each start on their own line once they don't fit side by side. */

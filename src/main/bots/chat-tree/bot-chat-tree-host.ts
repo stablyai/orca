@@ -321,7 +321,7 @@ export function runtimeBotChatTreeHost(
 export function runtimeBotChatTreeIndex(runtime: OrcaRuntimeService): BotChatTreeIndex {
   const activity = runtimeBotActivityHost(runtime)
   return createBotChatTreeIndex({
-    bots: () => runtime.bots.list(),
+    bots: () => runtime.parts.bots.records.list(),
     records: readAgentSessionRecordStore,
     db: () => runtime.parts.orchestration.getOrchestrationDb(),
     backgroundRuns: runtime.lookAround,

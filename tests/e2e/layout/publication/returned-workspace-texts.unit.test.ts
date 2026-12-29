@@ -33,6 +33,7 @@ import {
   runtimeStatusEntry,
   settle
 } from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
+import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draft-save'
 import { mergeFetchedWorktrees } from '@/store/slices/worktrees/listing/fetched-worktree-merge'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
@@ -316,6 +317,7 @@ beforeEach(async () => {
       worktrees: {},
       session: {
         get: async () => partitions.readLastSeenSession(HOST) ?? getDefaultWorkspaceSession(),
+        flush: async () => partitions.overlay.flushOrThrow(),
         savePureClientDesktopOverlay: async (
           _env: string,
           patch: PureClientDesktopOverlayPatch
@@ -335,7 +337,9 @@ beforeEach(async () => {
   vi.spyOn(toast, 'dismiss').mockReturnValue('notice')
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: true })
   hostPublishes({ key: HERE, withFile: false }, { key: AWAY, withFile: true })
+  registerSessionWriteFlush(async () => {})
   useAppStore.setState({
+    hydrationSucceeded: true,
     repos: [
       {
         id: 'repo',
@@ -715,6 +719,24 @@ it('recovers a text when the host refuses to send its layouts', async () => {
   await vi.waitFor(() => expect(mocks.recoveredCopies).toHaveLength(2))
 })
 
+it("keeps a server's text until the new file with it is saved", async () => {
+  vi.spyOn(console, 'warn').mockReturnValue()
+  const flush = vi.spyOn(window.api.session, 'flush').mockRejectedValue(new Error('disk full'))
+  await closeSecondWindowOverDisconnect()
+  await startAgain(async () => {
+    partitions.onPureClientActivated(ENV)
+    setHostStatus(false)
+    await settle()
+    mocks.refuse()
+  })
+  await vi.waitFor(() => expect(flush).toHaveBeenCalled())
+  expect(mocks.recoveredCopies).toHaveLength(2)
+  expect(allKeptTexts().toSorted()).toEqual(['typed', 'typed in the second window'])
+  flush.mockResolvedValue()
+  await vi.waitFor(() => expect(allKeptTexts()).toEqual([]), { timeout: 5_000 })
+  expect(mocks.recoveredCopies).toHaveLength(2)
+})
+
 it('keeps a text whose own tab closes while another waiting text opens', async () => {
   let finishCopy = (): void => {}
   mocks.copyCreated = new Promise((resolve) => (finishCopy = resolve))
@@ -740,7 +762,11 @@ it('keeps a text whose own tab closes while another waiting text opens', async (
   finishCopy()
   await vi.waitFor(() => expect(shownTexts().waiting).toEqual([]))
   await settle()
-  expect(keptTexts(AWAY)).toEqual(['typed'])
+  const kept = partitions.readDesktopOverlay(ENV)?.openFilesWithDrafts?.[AWAY]
+  expect(kept?.map((file) => [file.filePath, file.dirtyDraftContent])).toEqual([
+    [FILE, 'typed'],
+    ['/away/recovered-1.txt', 'other']
+  ])
 
   hostPublishes({ key: HERE, withFile: false }, { key: AWAY, withFile: true })
   hostLists(HERE, AWAY)
