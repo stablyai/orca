@@ -37,6 +37,7 @@ import { IMessageIcon } from '../../icons/IMessageIcon'
 import { LarkIcon } from '../../icons/LarkIcon'
 import { SlackIcon } from '../../icons/SlackIcon'
 import { LinearIcon } from '../../icons/LinearIcon'
+import { TeamsIcon } from '../../icons/TeamsIcon'
 import { TelegramIcon } from '../../icons/TelegramIcon'
 import { BARE_LOGO_BOX, BotAppLogo, BotLogoBare } from './BotAppRow'
 import { cn } from '@/lib/class-names'
@@ -56,6 +57,7 @@ type BotAppBrand = {
 /** By connector id or BOT_MCP_APPS id; a new MCP app adds its logo here, and its tile to LOGO_TILES.brand. */
 const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   slack: { logo: slackLogo, Icon: SlackIcon },
+  teams: { Icon: TeamsIcon },
   discord: { Icon: DiscordIcon },
   telegram: { logo: telegramLogo, Icon: TelegramIcon },
   imessage: { logo: imessageLogo, Icon: IMessageIcon },
