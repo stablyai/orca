@@ -65,6 +65,7 @@ type Call = {
   rows?: () => ProcessTableRow[]
   fails?: boolean
   authorityPaneKey?: string
+  paneShowsAgent?: boolean
 }
 
 function call(options: Call = {}): Promise<unknown> {
@@ -83,6 +84,7 @@ function call(options: Call = {}): Promise<unknown> {
         verifyOrchestrationCompatibilityCaller: () => null,
         getOrchestrationDispatchAuthority: () => authority
       },
+      agents: { isTerminalRunningAgent: async () => options.paneShowsAgent ?? false },
       ptyHost: {
         ptyController: {
           listProcesses: async () => [{ id: 'pty_a', rootProcessId: 100, cwd: '', title: '' }]
@@ -136,6 +138,18 @@ describe.skipIf(process.platform === 'win32')(
       const rows = withRows((r) =>
         r.pid === 200 ? { ...r, command: '/home/me/.local/share/claude/versions/2.1.354' } : r
       )
+      await expect(call({ pid: 220, rows })).resolves.toMatchObject({ handTypedAgent: 'claude' })
+    })
+
+    it('is accepted under a tool-named agent when the pane shows an agent', async () => {
+      const rows = withRows((r) => (r.tty === 'ttys001' ? { ...r, tpgid: 405 } : r))
+      await expect(call({ pid: 410, rows, paneShowsAgent: true })).resolves.toMatchObject({
+        handTypedAgent: 'rovo'
+      })
+    })
+
+    it('names the distinct agent above a tool-named one', async () => {
+      const rows = withRows((r) => (r.pid === 210 ? { ...r, command: 'vibe' } : r))
       await expect(call({ pid: 220, rows })).resolves.toMatchObject({ handTypedAgent: 'claude' })
     })
 

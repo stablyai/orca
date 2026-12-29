@@ -1,3 +1,4 @@
+import { GENERIC_PROCESS_NAME_AGENTS } from '#shared/agent-status/process/agent-process-recognition'
 import { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { readLocalPtyRootPid } from '../../../terminal/wait/launched-agent-foreground'
 import {
@@ -29,7 +30,7 @@ export async function handTypedAgentOf(
   ) {
     return null
   }
-  const { orchestration, ptyHost } = runtime.parts
+  const { orchestration, ptyHost, agents } = runtime.parts
   const authority = orchestration.getOrchestrationDispatchAuthority(terminalHandle)
   if (
     !authority?.ptyId ||
@@ -44,6 +45,19 @@ export async function handTypedAgentOf(
     () => undefined
   )
   const agent = rootPid ? await readPaneFrontAgentAbove(rootPid, callerPid) : null
+  // As settled-prompt-agent.ts does: a shared process name needs the pane's title or hook evidence too.
+  if (
+    agent &&
+    GENERIC_PROCESS_NAME_AGENTS.has(agent.agent) &&
+    !(await agents
+      .isTerminalRunningAgent(terminalHandle, {
+        retryForegroundWrappers: false,
+        foregroundProcess: null
+      })
+      .catch(() => false))
+  ) {
+    return null
+  }
   const current = orchestration.getOrchestrationDispatchAuthority(terminalHandle)
   return agent &&
     current?.processIncarnation === authority.processIncarnation &&
