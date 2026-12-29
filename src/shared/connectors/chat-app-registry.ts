@@ -6,6 +6,7 @@ import {
   botTelegramBots,
   type Bot
 } from '../bot-types'
+import { CONNECTOR_CLOUD_DISCORD_POST_FEATURE, listsTeams } from '../connector-cloud-features'
 import type { CoreChatVerb } from './connector-action-metadata'
 import { parseLinearIssueInput } from '../linear/links'
 import {
@@ -33,6 +34,8 @@ export type ChatAppDescriptor = {
   readonly command: string | null
   /** CLI verbs advertised in per-bot rules, look-around reads, and cross-app refusal hints. */
   readonly verbs?: readonly CoreChatVerb[]
+  /** What Orca Cloud must list before a run's results can go to one of its channels. */
+  readonly resultsFeature?: string
   /** True when the app is strictly paired-owner-only via `orca bot post --to owner`. */
   readonly ownerOnly?: true
   /** True while the cloud switches the app on per account: its command stays out of help and lists, and
@@ -51,7 +54,8 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     source: 'discord',
     label: CONNECTOR_SOURCE_NAMES.discord,
     command: 'discord',
-    verbs: ['read']
+    verbs: ['read'],
+    resultsFeature: CONNECTOR_CLOUD_DISCORD_POST_FEATURE
   },
   lark: {
     source: 'lark',
@@ -242,10 +246,17 @@ export function botConnectedChatApps(
   return connected
 }
 
-/** The connected chat apps whose channels or groups a bot's results can go to. A window can't tell whether
- *  the cloud still lists Teams, so it takes a saved company as enough; the host has the last word. */
-export function botResultApps(bot: BotChatAppLinks, cloudHasTeams = true): ChatAppSource[] {
-  return botConnectedChatApps(bot, { cloudHasTeams }).filter((app) =>
-    CHAT_APPS[app].verbs?.includes('post')
-  )
+/** The connected chat apps whose channels or groups a bot's results can go to. A window can't tell what the
+ *  cloud lists, so it leaves that out and takes a saved link as enough; the host has the last word. */
+export function botResultApps(
+  bot: BotChatAppLinks,
+  cloudFeatures?: ReadonlySet<string>
+): ChatAppSource[] {
+  const cloudHasTeams = !cloudFeatures || listsTeams(cloudFeatures)
+  return botConnectedChatApps(bot, { cloudHasTeams }).filter((app) => {
+    const { verbs, resultsFeature } = CHAT_APPS[app]
+    return resultsFeature
+      ? !cloudFeatures || cloudFeatures.has(resultsFeature)
+      : verbs?.includes('post')
+  })
 }

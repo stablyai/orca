@@ -470,7 +470,7 @@ describe('orca telegram actions via connector.act', () => {
     const find = resultPlaceLookup(
       runtime,
       () => null,
-      () => false
+      () => null
     )
     const place = { channel: ref, ref, label: 'Launch (Telegram group)' }
     fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, SAM, Number(SCOUT)])

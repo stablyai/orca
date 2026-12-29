@@ -51,10 +51,11 @@ export function resultPlaceApp(place: ChannelResult): ChatAppSource {
 export function resultPlaceLookup(
   runtime: LocalChatActionRuntime,
   cloud: () => ConnectorRefResolver | null,
-  cloudHasTeams: () => boolean
+  cloudFeatures: () => ReadonlySet<string> | null
 ): ResultPlaceLookup {
   return async (bot, askers, written, inSlack) => {
-    const connected = botResultApps(bot, cloudHasTeams())
+    const features = cloudFeatures() ?? new Set<string>()
+    const connected = botResultApps(bot, features)
     const findIn = async (app: ChatAppSource): Promise<ChannelResult> => {
       const { ref, label } = isLocalChatAppSource(app)
         ? await localPlace(runtime, app, bot, written, askers)
@@ -68,7 +69,7 @@ export function resultPlaceLookup(
     if (named) {
       const app = connected.find((each) => each === named)
       if (!app) {
-        throw new Error(notAPlaceOf(bot, named))
+        throw new Error(notAPlaceOf(bot, named, features))
       }
       return await findIn(app)
     }
@@ -107,13 +108,20 @@ export function resultPlaceLookup(
   }
 }
 
-function notAPlaceOf(bot: Bot, source: keyof typeof CONNECTOR_SOURCE_NAMES): string {
+function notAPlaceOf(
+  bot: Bot,
+  source: keyof typeof CONNECTOR_SOURCE_NAMES,
+  features: ReadonlySet<string>
+): string {
   const name = CONNECTOR_SOURCE_NAMES[source]
   const app = isChatAppSource(source) ? CHAT_APPS[source] : null
   if (app?.ownerOnly) {
     return `Results go to no group in ${name}; --results-to owner sends them to your owner there.`
   }
-  return app?.verbs?.includes('post')
+  if (app?.resultsFeature && !features.has(app.resultsFeature)) {
+    return `Results can't go to a channel in ${name} yet: this computer's Orca Cloud doesn't support it.`
+  }
+  return app?.resultsFeature || app?.verbs?.includes('post')
     ? `${bot.name} isn't connected to ${name}, so its results can't go there.`
     : `Results can't go to a channel in ${name} yet.`
 }
