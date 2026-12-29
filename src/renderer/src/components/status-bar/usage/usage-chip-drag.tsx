@@ -44,9 +44,10 @@ export function useUsageChipPress(open: boolean, setOpen?: (open: boolean) => vo
       }
     },
     onDragStart: () => {
-      // Why: a focused chat box would take the Escape that cancels the drag and stop its agent.
-      if (document.activeElement instanceof HTMLElement) {
-        document.activeElement.blur()
+      // Why: a focused chat box takes Escape and stops its agent; blurring a frame can cancel the drag.
+      const focused = document.activeElement
+      if (focused instanceof HTMLElement && focused.tagName !== 'IFRAME') {
+        focused.blur()
       }
       opensOnClick.current = false
       setOpen?.(false)
