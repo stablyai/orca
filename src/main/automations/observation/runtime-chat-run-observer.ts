@@ -51,7 +51,7 @@ export async function observeAutomationChatRun(
   if (!host || !run.chatSessionId) {
     throw new Error('Chat session unavailable')
   }
-  const store = await runtime.openAgentSessionRecordStore()
+  const store = await runtime.parts.host.openAgentSessionRecordStore()
   const agent =
     tuiAgentDisplayName(store.getConversation(run.chatSessionId)?.provider ?? 'Agent') ?? 'Agent'
   const messageId = resolveAutomationChatRunMessageId(store, run, sentByRun)
@@ -64,11 +64,11 @@ export async function observeAutomationChatRun(
   const sessionId = run.chatSessionId
   const automation =
     options?.automation ??
-    runtime
-      .requireStore?.()
+    runtime.parts.host
+      .requireStore()
       .listAutomations()
       .find((entry) => entry.id === run.automationId)
-  await ownerNoticeDatabaseLoading(run, automation, runtime.bots?.list() ?? [])
+  await ownerNoticeDatabaseLoading(run, automation, runtime.parts.bots.records.list())
   return new Promise((resolve, reject) => {
     let release: (() => void) | undefined
     let stopTurnEnds: (() => void) | undefined
@@ -82,7 +82,7 @@ export async function observeAutomationChatRun(
       run,
       sessionId,
       automation,
-      bots: runtime.bots?.list() ?? [],
+      bots: runtime.parts.bots.records.list(),
       host,
       deps: runtimeNoticeDeps(runtime),
       getTurnItemId: () => turnItemId,

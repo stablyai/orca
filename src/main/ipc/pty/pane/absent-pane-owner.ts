@@ -36,7 +36,7 @@ function releaseAbsentPaneProcess(
   runtime: OrcaRuntimeService | undefined,
   owner: AbsentPaneOwner
 ): void {
-  const settleStop = runtime?.intentionalPtyStops?.mark(
+  const settleStop = runtime?.parts.records.intentionalPtyStops.mark(
     owner.ptyId,
     'replaced',
     owner.incarnationId ?? null

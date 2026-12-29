@@ -1,5 +1,6 @@
 import type { Language, Node, Parser, Query, Tree } from '@vscode/tree-sitter-wasm'
 import { getGrammarSpec, type TreeSitterGrammarId } from './language-grammar-registry'
+import { findScope, hasPythonExportConflict } from './lexical-name-scope'
 
 export type SymbolDefinitionSite = {
   /** 1-based line number. */
@@ -280,14 +281,65 @@ export function collectSymbolCaptures(
   }
 }
 
+/** Only follow a single unconditional rename. A competing import (including a star)
+ * or a platform-dependent branch needs the workspace search to keep all candidates. */
+export async function findPythonReexportAlias(sourceText: string, symbolName: string) {
+  return withParsedTree(
+    'python',
+    sourceText,
+    (tree, grammar) => {
+      const captures = !tree.rootNode.hasError && collectSymbolCaptures(tree, grammar, symbolName)
+      if (
+        !captures ||
+        captures.definitionNodes.some(
+          (node) => !node.parent || findScope(node.parent)?.type !== 'function_definition'
+        )
+      ) {
+        return null
+      }
+      const bindings = captures.importNodes.filter(
+        (node) => bindsPythonName(node, symbolName) && isVisibleImport(node)
+      )
+      const statement = bindings[0]
+      if (
+        bindings.length !== 1 ||
+        statement?.parent?.type !== 'module' ||
+        statement.type !== 'import_from_statement'
+      ) {
+        return null
+      }
+      const specifier = statement.childForFieldName('module_name')?.text
+      const names = pythonNamesBoundTo(statement, symbolName)
+      const importedName = names[0]?.childForFieldName('name')?.text
+      if (
+        names.length !== 1 ||
+        !specifier?.startsWith('.') ||
+        /^\.+$/.test(specifier) ||
+        !importedName ||
+        importedName === symbolName
+      ) {
+        return null
+      }
+      return hasPythonExportConflict(sourceText, symbolName, statement)
+        ? null
+        : { specifier, importedName }
+    },
+    null
+  )
+}
+
 /** `import a.b` binds `a`, `import X as Y` binds `Y`, and `import *` may bind any name. */
 function bindsPythonName(statement: Node, symbolName: string): boolean {
   return (
     statement.namedChildren.some((child) => child?.type === 'wildcard_import') ||
-    statement
-      .childrenForFieldName('name')
-      .some((name) => (name?.childForFieldName('alias') ?? name?.firstChild)?.text === symbolName)
+    pythonNamesBoundTo(statement, symbolName).length > 0
   )
+}
+
+function pythonNamesBoundTo(statement: Node, symbolName: string) {
+  return statement
+    .childrenForFieldName('name')
+    .filter((name) => (name?.childForFieldName('alias') ?? name?.firstChild)?.text === symbolName)
 }
 
 /** An import inside a function binds its name only there; one in a class body is not visible even in its methods. */
