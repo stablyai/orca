@@ -334,9 +334,9 @@ export type DispatchContextRow = DispatchBriefRowFields & {
   for_message_id: string | null
   /** 1 when this worker, and every worker it starts, starts as a chat wherever one can run. */
   chat_lineage: 1 | null
-  /** The chats (JSON, /clear roots) whose handed-over work it was started for, for their docks; a retry
-   *  or follow-up inherits it. Null when none, or not known. */
-  handed_over_by: string | null
+  /** The one handoff mail it was started for, when certain; a retry or follow-up keeps its
+   *  predecessor's, none included. */
+  handoff_message_id: string | null
   /** Whom it acts for (JSON, as `bot_conversation_acts_for`), stamped when it was made from its
    *  creator: the creating Dispatch's stamp, else the creating chat's record. Null: the owner, as
    *  every Dispatch from before teammates. */

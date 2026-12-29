@@ -7,6 +7,7 @@ import { assertBotItemLinkRoom } from '../../../../../bots/items/bot-items-input
 import { lineageAncestors } from '../../../../../bots/items/bot-item-dispatch-facts'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../../../core'
+import { botItemHandoffMailId } from '#shared/bots/items/bot-item-note-runs'
 import { itemsWriter } from './items-caller'
 import { resolveItem } from './write-support'
 
@@ -25,8 +26,8 @@ export async function checkedWorkerOrigin(
   origin: string
   itemUid: string
   linkedItem: LinkedBotItem
-  /** The chat that made the item for this one (`bot item add --for`). */
-  itemMadeByChat?: string
+  /** The mail that handed the item over (`bot item add --for`), and the chat holding the item now. */
+  itemHandoff?: { messageId: string; chatId: string }
   itemWaitEvent?: number
 }> {
   if (!origin.startsWith(BOT_ITEM_ORIGIN_PREFIX)) {
@@ -59,7 +60,9 @@ export async function checkedWorkerOrigin(
   return {
     origin: `${BOT_ITEM_ORIGIN_PREFIX}${item.uid}`,
     itemUid: item.uid,
-    itemMadeByChat: item.madeBy?.chatId,
+    ...(item.madeBy
+      ? { itemHandoff: { messageId: botItemHandoffMailId(item.uid), chatId: item.chatId } }
+      : {}),
     // An implicit follow-up inherits the same origin, but only an explicit one takes up this wait.
     itemWaitEvent:
       linked && item.status === 'waiting' && item.ownerBotId === writer.bot.id

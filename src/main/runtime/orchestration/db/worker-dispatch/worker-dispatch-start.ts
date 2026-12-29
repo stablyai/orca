@@ -17,7 +17,7 @@ import {
 } from '../dispatch-context/worker-follow-up-lineage'
 import { assertAnswerContinuesWorker } from '../dispatch-context/answered-worker-continuation'
 import { requireRetainedWorkerTerminal } from '../worker-terminal/worker-terminal-transfer'
-import { handedOverStamp, refreshHandedOverDocks } from '../dispatch-context/handed-over-chats'
+import { refreshHandoffSenderDock } from '../../dock/worker-dock-delegations'
 import { isQuestionLinkInferred } from '../questions/inferred-question-link'
 import type { StartingWorkerDispatchParams } from './starting-worker-dispatch-params'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
@@ -219,7 +219,8 @@ export class WorkerStartStore extends OrchestrationStore {
           forMessageId: params.forMessageId ?? earlierLink?.for_message_id ?? null,
           chatLineage:
             params.chatLineage === true || earlierDispatches.some((row) => row.chat_lineage === 1),
-          handedOverBy: handedOverStamp(params.handedOverBy, earlierDispatches),
+          handoffMessageId:
+            params.handoffMessageId ?? earlierDispatches[0]?.handoff_message_id ?? null,
           ...creator
         })
         if (params.takesMailOf) {
@@ -283,7 +284,7 @@ export class WorkerStartStore extends OrchestrationStore {
         this.orchestration.hasAnyDispatchContextsCache = true
         const dispatch = this.orchestration.dispatches.getDispatchContextById(id)!
         this.orchestration.workerDockSources?.changedDispatch(id)
-        refreshHandedOverDocks(this.orchestration, dispatch)
+        refreshHandoffSenderDock(this.orchestration, dispatch)
         return {
           dispatch,
           worker: this.orchestration.workerDispatches.getWorkerDispatch(id)!,

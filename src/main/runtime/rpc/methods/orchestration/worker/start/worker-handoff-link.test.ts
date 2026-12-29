@@ -8,7 +8,7 @@ import type { StructuredAgentSessionHost } from '../../../../../../native-chat/a
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { readWorkerDock } from '../../../../../orchestration/dock/worker-dock-read'
-import { readHandedOverBy } from './worker-handoff-link'
+import { handoffOfWorkerStart } from './worker-handoff-link'
 
 const MAPLE = testOrcaSessionId('00000001')
 const CEDAR = testOrcaSessionId('00000002')
@@ -91,43 +91,41 @@ function turn(session: string, ...mail: string[]) {
   })
 }
 
+/** A start as worker-start makes it: a follow-up or retry never reads the turn. */
 async function start(
-  options: { session?: string; followUpOf?: string; originRef?: string; madeBy?: string } = {}
+  options: {
+    session?: string
+    followUpOf?: string
+    retryOf?: string
+    item?: { messageId: string; chatId: string }
+  } = {}
 ) {
-  const { session = CEDAR, followUpOf, originRef, madeBy } = options
-  const handedOverBy = await readHandedOverBy(
-    runtime,
-    db,
-    session,
-    originRef ? { origin: originRef, itemMadeByChat: madeBy } : undefined
-  )
-  const run = db.runs.createRun({
+  const { session = CEDAR, followUpOf, retryOf, item } = options
+  const handoffMessageId =
+    followUpOf || retryOf ? undefined : await handoffOfWorkerStart(runtime, db, session, item)
+  const earlier = retryOf ? db.dispatches.getDispatchContextById(retryOf) : undefined
+  return db.workerStarts.createStartingWorkerDispatch({
+    creator: { kind: 'session', orcaSessionId: CEDAR },
+    maxDepth: 5,
+    ...(earlier ? { taskId: earlier.task_id } : { taskSpec: 'Tidy' }),
+    taskRunId: earlier?.run_id ?? cedarRun().id,
+    startOptions: {},
+    handoffMessageId,
+    followUpOf,
+    retryOf
+  }).dispatch.id
+}
+
+const cedarRun = () =>
+  db.runs.createRun({
     objective: 'Garden',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: CEDAR
   })
-  return db.workerStarts.createStartingWorkerDispatch({
-    creator: { kind: 'session', orcaSessionId: CEDAR },
-    maxDepth: 5,
-    taskSpec: 'Tidy',
-    taskRunId: run.id,
-    startOptions: {},
-    handedOverBy,
-    followUpOf,
-    originRef
-  }).dispatch.id
-}
 
-/** A worker's report to the chat that started it. */
-const report = (dispatch: string) =>
-  db.messages.insertMessage({
-    from: 'term_worker',
-    to: `orca_session_id:${CEDAR}`,
-    subject: 'Done',
-    type: 'worker_done',
-    senderDispatchId: dispatch
-  }).id
+const settle = (dispatch: string, state: 'succeeded' | 'failed') =>
+  db.db.prepare('UPDATE worker_dispatches SET state = ? WHERE dispatch_id = ?').run(state, dispatch)
 
 const pill = (chat: string) =>
   readWorkerDock(db, {
@@ -154,35 +152,52 @@ it('counts the two workers started for the handoffs, not the seven of other jobs
   expect(pill(MAPLE)).toEqual([[CEDAR, 2]])
 })
 
-it('keeps handoffs of two chats apart while both are open, through reports and items', async () => {
+it('keeps two open handoffs apart, and counts for neither when one turn took both', async () => {
   const maple = handOver(MAPLE)
   const birch = handOver(BIRCH)
   turn(CEDAR, maple)
-  const worker = await start({ originRef: 'bot-item:one' })
+  await start()
   turn(CEDAR, birch)
   await start()
-  // Later turns: the first worker's report, then an owner's message on the same item.
-  turn(CEDAR, report(worker))
+  turn(CEDAR, maple, birch)
   await start()
-  turn(CEDAR)
-  await start({ originRef: 'bot-item:one' })
-  await start({ originRef: 'bot-item:two', madeBy: BIRCH })
-  expect(pill(MAPLE)).toEqual([[CEDAR, 3]])
-  expect(pill(BIRCH)).toEqual([[CEDAR, 2]])
+  await start()
+  expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
+  expect(pill(BIRCH)).toEqual([[CEDAR, 1]])
 })
 
-it('leaves out an unrelated worker reporting after the handoff, and counts its follow-up for the handoff', async () => {
+it('keeps what a retried or continued worker had, whatever handoff the turn took', async () => {
   turn(CEDAR)
   const older = await start()
   turn(CEDAR, handOver(MAPLE))
-  await start()
-  turn(CEDAR, report(older))
-  await start()
-  expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
-  db.db.prepare("UPDATE worker_dispatches SET state = 'succeeded' WHERE dispatch_id = ?").run(older)
-  turn(CEDAR, handOver(MAPLE))
+  const mapleWorker = await start()
+  settle(older, 'succeeded')
+  settle(mapleWorker, 'failed')
+  db.db
+    .prepare(
+      "UPDATE tasks SET status = 'failed' WHERE id = (SELECT task_id FROM dispatch_contexts WHERE id = ?)"
+    )
+    .run(mapleWorker)
+  turn(CEDAR, handOver(BIRCH))
+  await start({ retryOf: mapleWorker })
   await start({ followUpOf: older })
-  expect(pill(MAPLE)).toEqual([[CEDAR, 2]])
+  expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
+  expect(pill(BIRCH)).toEqual([])
+})
+
+it('counts a worker on an item handed to this chat, through its Run too, until the item moves', async () => {
+  const run = cedarRun()
+  const messageId = db.messages.insertMessage({
+    from: `orca_session_id:${MAPLE}`,
+    to: `run:${run.id}`,
+    subject: 'New item: Tidy the seed list',
+    type: 'handoff',
+    runId: run.id
+  }).id
+  turn(CEDAR)
+  await start({ item: { messageId, chatId: `run:${run.id}` } })
+  await start({ item: { messageId, chatId: BIRCH } })
+  expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
 })
 
 it('still counts for the handoff after the receiving chat is cleared', async () => {
@@ -207,8 +222,6 @@ it('keeps a finished handoff’s own running worker and none started later', asy
   turn(CEDAR)
   await start()
   expect(pill(MAPLE)).toEqual([[CEDAR, 1]])
-  db.db
-    .prepare("UPDATE worker_dispatches SET state = 'succeeded' WHERE dispatch_id = ?")
-    .run(worker)
+  settle(worker, 'succeeded')
   expect(pill(MAPLE)).toEqual([])
 })

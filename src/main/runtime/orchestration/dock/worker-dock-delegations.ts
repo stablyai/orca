@@ -2,6 +2,8 @@
 // sender's island can show the work running in the chat it handed work to. Written in the mail's own
 // savepoint; bot handoffs from before this existed are backfilled once, in bounded pages.
 import type { OrchestrationDb } from '../db/orchestration-db'
+import type { DispatchContextRow } from '../db/orchestration-records'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
 import { currentRunCoordinatorOrcaSessionId } from '../db/runs/run-coordinator-orca-session'
 import { workerSeatGrabSql } from '../db/runs/run-coordinator-mail-routing'
@@ -18,9 +20,10 @@ const PRUNE_EVERY_MS = 60 * 60_000
 /** Earlier bot requests read per backfill page, newest first; each page commits on its own. */
 export const WORKER_DOCK_BACKFILL_PAGE = 500
 
-/** Whether a Dispatch was started for work the relation's sender handed over (`handed_over_by`). */
+/** Whether a Dispatch was started for a handoff mail of the relation's sender. */
 export const workerDockHandedOverSql = (relation: string, dispatch: string) =>
-  `EXISTS (SELECT 1 FROM json_each(${dispatch}.handed_over_by) WHERE value = ${relation}.source)`
+  `EXISTS (SELECT 1 FROM messages handoff WHERE handoff.id = ${dispatch}.handoff_message_id
+     AND handoff.from_handle = '${ORCA_SESSION_ADDRESS_PREFIX}' || ${relation}.source)`
 
 /** Running workers of a relation's target that the relation counts (before aging, which is JS's). */
 export const workerDockRelationWorkersSql = (relation: string) => `
@@ -57,7 +60,7 @@ function root(sessionId: string | null | undefined): string | null {
 }
 
 /** The chat a stored recipient names: a session, a Dispatch's assignee, or a local Run's coordinator. */
-function storedRecipient(db: OrchestrationDb, to: string): string | null {
+export function storedRecipient(db: OrchestrationDb, to: string): string | null {
   const session = parseOrcaSessionAddress(to)
   if (session) {
     return session
@@ -112,6 +115,20 @@ function upsert(
     .run(source, target, at, messageId)
   // An older repeat of a pair leaves the newer relation as it was: nothing for anyone to re-read.
   return Number(written.changes) > 0
+}
+
+/** A worker started for a handoff: its sender's island looks again, however old the handoff is. */
+export function refreshHandoffSenderDock(
+  db: OrchestrationDb,
+  dispatch: Pick<DispatchContextRow, 'handoff_message_id'>
+): void {
+  const handoff = dispatch.handoff_message_id
+    ? db.inbox.getMessageById(dispatch.handoff_message_id)
+    : undefined
+  const sender = handoff && root(parseOrcaSessionAddress(handoff.from_handle))
+  if (sender) {
+    db.workerDockSources?.invalidate(sender)
+  }
 }
 
 const pruned = new WeakMap<OrchestrationDb, Map<string, number>>()

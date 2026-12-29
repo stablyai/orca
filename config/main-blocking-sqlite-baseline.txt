@@ -338,7 +338,6 @@
 4 src/main/runtime/rpc/methods/orchestration/messaging/worker-ask-notices.ts
 2 src/main/runtime/rpc/methods/orchestration/worker-dock-methods.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/release/chat-worker-release-sleep.ts
-4 src/main/runtime/rpc/methods/orchestration/worker/start/worker-handoff-link.ts # two small indexed reads of the orchestration DB, once per worker start; that DB has no asynchronous reader
 8 src/main/runtime/rpc/methods/orchestration/worker/start/worker-question-link.ts
 8 src/main/runtime/workspaces/lineage/runtime-bot-worktree-lineage-controller.ts
 2 src/main/runtime/workspaces/removal/live-child-worker-refusal.ts

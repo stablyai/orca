@@ -25,8 +25,8 @@ export type FederatedWorkerStartRequest = {
   callerSession?: OrchestrationEntryCaller
   /** Who the call came from (`startingDispatchCreator`): whose work this worker is. */
   callerScope?: RpcCallerScope
-  /** The chats whose handed-over work this worker is for (`readHandedOverBy`). */
-  handedOverBy?: readonly string[]
+  /** The handoff mail this worker is started for (`handoffOfWorkerStart`). */
+  handoffMessageId?: string
 }
 
 export function workerFederationProtocol(capabilities: RuntimeStatus['capabilities']) {

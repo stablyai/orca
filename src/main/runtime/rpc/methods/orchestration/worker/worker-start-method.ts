@@ -36,7 +36,7 @@ import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
 import { prepareCodeWorkTip } from './start/worker-code-work-tip'
-import { readHandedOverBy } from './start/worker-handoff-link'
+import { handoffOfWorkerStart } from './start/worker-handoff-link'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
 
 type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
@@ -104,12 +104,15 @@ export async function startWorker(
     coordinator,
     followUp?.of
   )
-  const handedOverBy = await readHandedOverBy(
-    runtime,
-    db,
-    sessionCallerOf(orchestrationCaller)?.sessionId,
-    checked
-  )
+  const handoffMessageId =
+    followUp || params.retryOf
+      ? undefined
+      : await handoffOfWorkerStart(
+          runtime,
+          db,
+          sessionCallerOf(orchestrationCaller)?.sessionId,
+          checked?.itemHandoff
+        )
   const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
   if (params.on) {
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.
@@ -123,7 +126,7 @@ export async function startWorker(
       orchestrationMutation,
       callerSession: orchestrationCaller,
       callerScope: ctx.callerScope,
-      handedOverBy
+      handoffMessageId
     })
     await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
     const placed = receipt && typeof receipt === 'object' ? { ...receipt, mode } : receipt
@@ -148,7 +151,7 @@ export async function startWorker(
     chatLineage,
     helperCreator,
     itemWaitEvent: checked?.itemWaitEvent,
-    handedOverBy,
+    handoffMessageId,
     followUp
   })
   await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
