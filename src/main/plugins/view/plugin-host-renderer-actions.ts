@@ -2,23 +2,26 @@ import {
   PLUGIN_VIEW_NO_WORKSPACE_CODE,
   type PluginChatMessageOutcome,
   type PluginViewReply,
+  type PluginViewWslHost,
   type PluginViewRequestBody
 } from '../../../shared/plugins/view/plugin-view-protocol'
 import type { PluginCommandAliasActionId } from '../../../shared/plugins/contributions/plugin-command-actions'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 
+type WslHosts = readonly PluginViewWslHost[] | null
+
 /** What a worker's `editor.open` and `commands.run` ask of Orca's window. */
 export type PluginHostRendererActions = {
-  openFile(worktreeId: string, relativePath: string): Promise<void>
+  openFile(worktreeId: string, relativePath: string, wslHosts: WslHosts): Promise<void>
   runAction(action: PluginCommandAliasActionId): Promise<void>
-  openFolderWorkspace(folderWorkspaceId: string): Promise<void>
+  openFolderWorkspace(folderWorkspaceId: string, wslHosts: WslHosts): Promise<void>
+  openWslHostWorkspace(workspaceId: string, wslHosts: WslHosts): Promise<void>
   /** What became of `messageId`; undefined without one. */
-  openChat(chat: {
-    workspaceId: string
-    sessionId: string
-    messageId?: string
-  }): Promise<PluginChatMessageOutcome | undefined>
+  openChat(
+    chat: { workspaceId: string; sessionId: string; messageId?: string },
+    wslHosts: WslHosts
+  ): Promise<PluginChatMessageOutcome | undefined>
 }
 
 /** Sends one request to the main window's renderer; null when there is no window to ask. */
@@ -56,12 +59,15 @@ async function ask(body: PluginViewRequestBody): Promise<void> {
 export function getPluginHostRendererActions(): PluginHostRendererActions | null {
   return request
     ? {
-        openFile: (worktreeId, relativePath) =>
-          ask({ kind: 'open-file', worktreeId, relativePath }),
+        openFile: (worktreeId, relativePath, wslHosts) =>
+          ask({ kind: 'open-file', worktreeId, relativePath, wslHosts }),
         runAction: (action) => ask({ kind: 'run-action', action }),
-        openFolderWorkspace: (folderWorkspaceId) =>
-          ask({ kind: 'open-folder-workspace', folderWorkspaceId }),
-        openChat: async (chat) => (await askForReply({ kind: 'open-chat', ...chat })).message
+        openFolderWorkspace: (folderWorkspaceId, wslHosts) =>
+          ask({ kind: 'open-folder-workspace', folderWorkspaceId, wslHosts }),
+        openWslHostWorkspace: (workspaceId, wslHosts) =>
+          ask({ kind: 'open-wsl-host-workspace', workspaceId, wslHosts }),
+        openChat: async (chat, wslHosts) =>
+          (await askForReply({ kind: 'open-chat', ...chat, wslHosts })).message
       }
     : null
 }

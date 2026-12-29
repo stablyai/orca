@@ -2,12 +2,13 @@ import { readFile } from 'node:fs/promises'
 import { isIP } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   normalizeProxyUrl,
   PROXY_ENV_KEYS,
-  withDefaultHttpProxyScheme
-} from '../../../shared/network/network-proxy'
+  withDefaultHttpProxyScheme,
+  withExplicitProxyPort
+} from '#shared/network/network-proxy'
 import { abortSignalWithTimeout } from '../../lib/abort-signal-with-timeout'
 import type { WslResult, WslSpec } from '../execution/wsl-runner'
 import { readWslMirroredNetworking } from './wsl-mirrored-networking'
@@ -139,8 +140,9 @@ export function rewriteEnvLoopbackProxyUrls(
   for (const { key, parsed } of loopbackEntries) {
     parsed.hostname = host
     const normalized = normalizeProxyUrl(parsed.toString())
-    if (normalized.ok && normalized.value && normalized.value !== next[key]) {
-      next[key] = normalized.value
+    const proxyUrl = withExplicitProxyPort(normalized.value)
+    if (proxyUrl && proxyUrl !== next[key]) {
+      next[key] = proxyUrl
       changed = true
     }
   }

@@ -5,7 +5,6 @@ import {
   type PluginViewRequest
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import type { Bot } from '../../../../../shared/bot-types'
-import { canonicalExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { openReviewedBotChat } from '@/components/bots/chats/bot-session-open'
 import { resolveWorkspaceAction } from '@/components/bots/work/workspace-agent-target'
@@ -22,10 +21,10 @@ import { terminalEnvironmentId } from '@/lib/agent-session/open/paired-server-op
 import { readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
-import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
-import { fail, resolveWorkspace } from './plugin-view-host-actions'
+import { fail } from './plugin-view-host-actions'
+import { resolvePluginHostWorkspace } from './plugin-view-host-workspace'
 
 type OpenChatRequest = Extract<PluginViewRequest, { kind: 'open-chat' }>
 
@@ -90,13 +89,11 @@ function focusedChat(): Shown {
 
 async function openWorkspaceAgent(request: OpenChatRequest): Promise<Shown | null> {
   const { workspaceId, sessionId } = request
-  const workspace = resolveWorkspace(workspaceId)
-  const host =
-    workspace &&
-    ipcOrRuntimeTargetForHostId(
-      canonicalExecutionHostId(workspace.hostId) ??
-        getExecutionHostIdForWorktree(useAppStore.getState(), workspace.id)
-    )
+  const workspace = resolvePluginHostWorkspace(workspaceId, request.wslHosts)
+  if ('code' in workspace) {
+    return null
+  }
+  const host = ipcOrRuntimeTargetForHostId(workspace.hostId)
   if (!host) {
     return null
   }

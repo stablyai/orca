@@ -1,7 +1,7 @@
 import type {
   DelegatedMobileDeviceSyncResult,
   DelegatedPhone
-} from '../../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+} from '#shared/remote-runtime/pairing/delegated-mobile-device-contract'
 import type { DeclaredDesktopClients } from './declared-desktop-clients'
 import { droppedDelegatedPhones, mayMintDelegatedDevices } from './delegated-mobile-devices'
 import type { DeviceEntry } from './device-entry'

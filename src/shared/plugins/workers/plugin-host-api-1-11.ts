@@ -1,3 +1,4 @@
-/** Release floor for host API 1.11 (`workspace.open({ sessionId, messageId })`), for plugins that
- *  require it in `engines.orca`; the next release after 1.4.316. */
-export const PLUGIN_HOST_API_1_11_SINCE = '1.4.317'
+/** Release floor for host API 1.11 (`workspace.list` lists WSL hosts' workspaces and
+ *  `workspace.open` opens them, and opens a chat with `sessionId` and `messageId`), for plugins
+ *  that require it in `engines.orca`. */
+export const PLUGIN_HOST_API_1_11_SINCE = '1.4.328'

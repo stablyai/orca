@@ -5,7 +5,11 @@ import { PLUGIN_WORKSPACE_ACTION_HANDLERS } from './plugin-host-workspace-method
 const open = PLUGIN_WORKSPACE_ACTION_HANDLERS['workspace.open']
 
 function context() {
-  const runtimeRpc = vi.fn(async () => ({}))
+  // How the runtime answers for a workspace only a paired computer lists.
+  const runtimeRpc = vi.fn(async () => {
+    throw new Error('selector_not_found')
+  })
+  const movedTo = vi.fn(async () => null)
   const openChat = vi.fn(async (chat: { messageId?: string }) =>
     chat.messageId ? 'not_found' : undefined
   )
@@ -13,7 +17,7 @@ function context() {
   const ctx = {
     pluginId: 'p',
     surface: 'worker',
-    services: { runtimeRpc, renderer: { openChat } },
+    services: { runtimeRpc, renderer: { openChat }, wslHosts: { list: async () => [], movedTo } },
     scope: { assertActive: () => {} }
   } as unknown as PluginHostMethodContext
   return { ctx, runtimeRpc, openChat }
@@ -29,6 +33,16 @@ it('opens the named chat and says what became of the message', async () => {
   expect(chat.ok && (await chat.execute(ctx))).toEqual({ value: { opened: true } })
   expect(openChat).toHaveBeenCalledTimes(2)
   expect(runtimeRpc).not.toHaveBeenCalled()
+})
+
+it("opens a paired computer's chat, whose workspace this one does not list", async () => {
+  const { ctx, openChat } = context()
+  const call = open.prepare({ workspaceId: 'identity:wt2:env-1:uuid-1', sessionId: 's' })
+  expect(call.ok && (await call.execute(ctx))).toEqual({ value: { opened: true } })
+  expect(openChat).toHaveBeenCalledWith(
+    { workspaceId: 'identity:wt2:env-1:uuid-1', sessionId: 's' },
+    []
+  )
 })
 
 it('refuses a message without its chat instead of opening the workspace', async () => {

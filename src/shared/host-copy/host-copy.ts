@@ -1,5 +1,7 @@
+import { ACCOUNT_SIGN_IN_HOST_COPY } from './account-sign-in-host-copy'
 import { ANTIGRAVITY_HOST_COPY } from './antigravity-host-copy'
 import { GOOGLE_HOST_COPY } from './google-host-copy'
+import { TOOL_INPUT_HOST_COPY } from './tool-input-host-copy'
 
 /**
  * English a host builds for another device to show (a phone or a paired desktop). Hosts never
@@ -11,6 +13,11 @@ export const HOST_COPY = {
   mcpServerRemoved: 'Orca removed this server. Your next message restarts the chat without it.',
   claudeUnrenderableContent: 'Claude sent content Orca cannot display yet',
   commandNotStarted: 'The command has not started yet.',
+  chatCopyNoConversation: 'This chat has no saved conversation to copy.',
+  chatCopySaveUnconfirmed:
+    'Could not confirm this conversation was saved. Try again after the agent responds.',
+  chatCopyNotOnHost: 'This chat has no saved conversation available on this host.',
+  chatCopyAfterRewind: 'Send a message after rewinding this chat, then open it in a terminal.',
   piDialogTooLarge:
     'Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.',
   skillSourceRepo: 'Repo {{name}}',
@@ -23,11 +30,29 @@ export const HOST_COPY = {
     'This device has an invalid organization policy ({{error}}). Contact your IT administrator.',
   orcaAccountOrgNotApproved:
     'This device is managed by your organization. Sign in with an account belonging to an approved organization.',
+  claudeLoginAlreadyUsed:
+    'You signed in as {{login}}, which another Claude account already uses. Sign in again as {{account}}.',
+  claudeLoginMismatch:
+    'You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.',
+  claudeAccountAlreadyAdded: 'This Claude account is already added.',
   gitAmInProgress: 'Finish or abort the git am in progress before committing.',
   noMergeInProgress: 'There is no merge in progress.',
   rebaseStateChanged: 'Rebase state changed while checking.',
+  workspacePortInvalidTarget: 'Invalid process or port.',
+  workspacePortCannotStopSelf: 'Orca cannot stop its own process.',
+  workspacePortOwnershipTimeout: 'Port ownership verification timed out. Rescan and try again.',
+  workspacePortNotListening: 'The port is no longer listening.',
+  workspacePortLocalOwnedOnly: 'Only workspace-owned local processes can be stopped here.',
+  workspacePortOwnershipChanged: 'Workspace ownership changed. Rescan before stopping the process.',
+  workspacePortStopFailed: 'Failed to stop the process.',
+  workspacePortHostMismatch:
+    'This port was found on a different host than the workspace runs on. Rescan first.',
+  workspacePortSshStopUnsupported: 'Stopping processes on an SSH host is not supported yet.',
+  workspacePortNotOnServer: 'This workspace does not run on this server.',
+  ...ACCOUNT_SIGN_IN_HOST_COPY,
   ...ANTIGRAVITY_HOST_COPY,
-  ...GOOGLE_HOST_COPY
+  ...GOOGLE_HOST_COPY,
+  ...TOOL_INPUT_HOST_COPY
 } as const
 
 export type HostCopyCode = keyof typeof HOST_COPY
@@ -44,6 +69,9 @@ export type GitHostCopyCode = Extract<
   HostCopyCode,
   'gitAmInProgress' | 'noMergeInProgress' | 'rebaseStateChanged'
 >
+
+/** Orca's own refusals to stop a workspace port; the OS's message never carries a code. */
+export type WorkspacePortHostCopyCode = Extract<HostCopyCode, `workspacePort${string}`>
 
 /** A commit or merge result: `error` stays English for older readers and logs. */
 export type GitCommitOutcome = { success: boolean; error?: string; errorCode?: string }

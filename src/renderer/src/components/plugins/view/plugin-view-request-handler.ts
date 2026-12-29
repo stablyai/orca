@@ -36,11 +36,17 @@ import { pluginPanelNotShownReason } from './plugin-view-shown'
 import { endPluginShotReplay, replayPluginPanel } from './plugin-view-replay'
 import { showWorkspaceForFile } from './plugin-view-editor-workspace'
 import { captureOpenEditor } from './plugin-view-editor-capture'
-import { planEditorShotCleanup, runEditorShotCleanup } from './plugin-view-editor-shot-cleanup'
+import {
+  planEditorShotCleanup,
+  runEditorShotCleanup,
+  waitForEditorShotRemovals,
+  type EditorShotCleanup
+} from './plugin-view-editor-shot-cleanup'
 import { captureChrome } from './plugin-view-chrome-capture'
 import { pickWorkspaceToShow } from './plugin-view-workspace-pick'
 import {
   openFolderWorkspace,
+  openWslHostWorkspace,
   openWorkspaceFile,
   pluginEditorOpened,
   runBuiltInAction
@@ -196,6 +202,7 @@ async function openEditor(
       `This window does not list ${pluginKey}/${editorId} yet.`
     )
   }
+  await waitForEditorShotRemovals()
   if (useAppStore.getState().activeView === 'settings') {
     useAppStore.getState().closeSettingsPage()
   }
@@ -204,6 +211,17 @@ async function openEditor(
   const workspace = await showWorkspaceForFile(paths, request.fallbackFolder)
   if (!workspace) {
     return fail(requestId, PLUGIN_VIEW_NO_WORKSPACE_CODE, NO_EDITOR_WORKSPACE_MESSAGE)
+  }
+  const cleanup: EditorShotCleanup = {
+    fileId: null,
+    openedByShot: false,
+    scratch: capture?.scratch === true && workspace.addedRepoId !== undefined,
+    worktreeId: workspace.worktreeId,
+    temporaryRepoId: workspace.addedRepoId ?? null,
+    previousWorktreeId
+  }
+  if (capture) {
+    planEditorShotCleanup(capture.captureId, cleanup)
   }
   const openBefore = new Set(useAppStore.getState().openFiles.map((file) => file.id))
   const fileId = await useAppStore.getState().openFile(
@@ -223,12 +241,8 @@ async function openEditor(
   if (!capture) {
     return { requestId, ok: true }
   }
-  planEditorShotCleanup(capture.captureId, {
-    fileId,
-    openedByShot: !openBefore.has(fileId) && !capture.keepOpen,
-    scratchRepoId: capture.scratch ? (workspace.addedRepoId ?? null) : null,
-    previousWorktreeId
-  })
+  cleanup.fileId = fileId
+  cleanup.openedByShot = !openBefore.has(fileId) && !capture.keepOpen
   return captureOpenEditor(requestId, fileId, capture)
 }
 
@@ -251,6 +265,8 @@ export async function handlePluginViewRequest(
         return runBuiltInAction(request)
       case 'open-folder-workspace':
         return openFolderWorkspace(request)
+      case 'open-wsl-host-workspace':
+        return openWslHostWorkspace(request)
       case 'open-chat':
         return await openPluginChat(request)
       case 'end-capture': {

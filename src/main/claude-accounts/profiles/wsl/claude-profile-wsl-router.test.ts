@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type * as ClaudeAccountFolder from '../../sign-in/claude-account-folder'
 import type { ClaudeProfileRouterSettings } from '../routing/claude-profile-router'
+import { WslAddressChecks } from './claude-profile-wsl-address'
 import { ClaudeWslProfileRouter } from './claude-profile-wsl-router'
 
 const { getWslHomeAsync, readClaudeFolderLoginAsync, lstat } = vi.hoisted(() => ({
@@ -111,6 +112,61 @@ it('shares a slow guest check across launches and joins it before setup and remo
   }
 })
 
+it('uses guest System default without setup for unsaved, host, or other-distro WSL selections while keeping sign-in', async () => {
+  savedRouter()
+  const hostAccount = {
+    ...SAVED_ACCOUNT,
+    id: 'host-acct',
+    managedAuthRuntime: 'host' as const,
+    wslDistro: undefined
+  }
+  const debianAccount = { ...SAVED_ACCOUNT, id: 'debian-acct', wslDistro: 'Debian' }
+  for (const selectedId of ['ghost', 'host-acct', 'debian-acct']) {
+    guest.helper.mockClear()
+    const router = makeRouter({
+      claudeManagedAccounts: [SAVED_ACCOUNT, hostAccount, debianAccount],
+      activeClaudeManagedAccountId: null,
+      activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: selectedId } }
+    })
+    const prep = await router.prepareLaunch('Ubuntu')
+    expect(prep.provenance).toBe('wsl:Ubuntu:system')
+    expect(prep.envPatch.CLAUDE_CONFIG_DIR).toBeUndefined()
+    expect(
+      guest.helper.mock.calls.filter(
+        ([call]) => call.helperArgs.length !== 4 || call.helperArgs[2] !== 'check:address'
+      )
+    ).toEqual([])
+    expect(guest.helper.mock.calls.flatMap((c) => c[0].helperArgs)).not.toContain(selectedId)
+  }
+  // Legacy saved WSL account without stored distro keeps routing as in v1.4.323.
+  const legacyWsl = { ...SAVED_ACCOUNT, id: 'legacy-wsl', wslDistro: undefined }
+  const legacyRouter = makeRouter({
+    claudeManagedAccounts: [legacyWsl],
+    activeClaudeManagedAccountId: null,
+    activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: 'legacy-wsl' } }
+  })
+  const legacyPrep = await legacyRouter.prepareLaunch('Ubuntu')
+  expect(legacyPrep.provenance).toBe('profile:legacy-wsl:wsl:Ubuntu')
+  expect(legacyPrep.envPatch.CLAUDE_CONFIG_DIR).toBe(
+    '/home/alice/.local/share/orca/claude-profiles/legacy-wsl/home'
+  )
+
+  // Control: sign-in in progress still runs guest setup for a provisional ID.
+  guest.helper.mockClear()
+  const router = makeRouter({
+    claudeManagedAccounts: [],
+    activeClaudeManagedAccountId: null,
+    activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: {} }
+  })
+  await router.prepareAccount('Ubuntu', 'signin-provisional')
+  expect(guest.helper).toHaveBeenCalledWith(
+    expect.objectContaining({
+      distro: 'Ubuntu',
+      helperArgs: ['/home/alice', 'Ubuntu', 'signin-provisional']
+    })
+  )
+})
+
 it('sets up the folder for a launch that joined a background setup the distro stop ended', async () => {
   vi.useFakeTimers()
   try {
@@ -132,4 +188,51 @@ it('sets up the folder for a launch that joined a background setup the distro st
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('never touches a distro that stopped during a usage read', async () => {
+  // The background address scan checks for itself and would interleave here.
+  const scan = vi.spyOn(WslAddressChecks.prototype, 'scan').mockResolvedValue()
+  let touches = 0
+  let stopAfter = Infinity
+  const late: string[] = []
+  const touch =
+    <T>(name: string, answer: T) =>
+    async () => {
+      if (touches >= stopAfter) {
+        late.push(name)
+      }
+      touches += 1
+      return answer
+    }
+  const read = async (usage: 'selected' | 'other', stop: number): Promise<number> => {
+    const router = savedRouter()
+    touches = 0
+    stopAfter = stop
+    const requireRunning = async () => {
+      if (touches >= stopAfter) {
+        throw new Error('stopped')
+      }
+    }
+    guest.guard.mockImplementation(requireRunning)
+    getWslHomeAsync.mockImplementation(touch('home', String.raw`\\wsl.localhost\Ubuntu\home\alice`))
+    // No own login yet, so System default's is read too.
+    readClaudeFolderLoginAsync.mockImplementation(touch('login', null))
+    lstat.mockImplementation(touch('stat', { isDirectory: () => true }))
+    await (usage === 'selected'
+      ? router.preparation('Ubuntu')
+      : router.accountUsagePreparation('Ubuntu', SAVED_ACCOUNT.id, requireRunning))
+    return touches
+  }
+  for (const [usage, total] of [
+    ['selected', 4],
+    ['other', 3]
+  ] as const) {
+    await expect(read(usage, Infinity)).resolves.toBe(total)
+    for (let stop = 0; stop < total; stop += 1) {
+      await read(usage, stop).catch(() => {})
+    }
+  }
+  scan.mockRestore()
+  expect(late).toEqual([])
 })

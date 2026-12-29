@@ -31,9 +31,10 @@ afterEach(() => {
 it('asks the window that holds the chat, for the workspace ids plugins are given', async () => {
   const runtime = new OrcaRuntimeService(partialRuntimeStore())
   const listed = { id: 'repo-1::/work/a', host: 'runtime:env-1' as const }
-  const held = runtime.resolveWorkspaceIdentity(listed.id, listed.host)
-  vi.spyOn(runtime.windowOwnership, 'hasNonMainOwners').mockReturnValue(true)
-  vi.spyOn(runtime.windowOwnership.groups, 'ownerOfTab').mockImplementation((workspace, tabId) =>
+  const { catalog, window } = runtime.parts
+  const held = catalog.resolveWorkspaceIdentity(listed.id, listed.host)
+  vi.spyOn(window.windowOwnership, 'hasNonMainOwners').mockReturnValue(true)
+  vi.spyOn(window.windowOwnership.groups, 'ownerOfTab').mockImplementation((workspace, tabId) =>
     JSON.stringify(workspace) === JSON.stringify(held) &&
     tabId === structuredAgentSessionTabId('chat-1')
       ? 'second'
@@ -41,7 +42,7 @@ it('asks the window that holds the chat, for the workspace ids plugins are given
   )
   let published = true
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binding reads only these fields of a listed workspace.
-  vi.spyOn(runtime, 'peekPublishedWorkspaceFileTarget').mockImplementation(((request: {
+  vi.spyOn(catalog, 'peekPublishedWorkspaceFileTarget').mockImplementation(((request: {
     workspaceId?: string
   }) =>
     !published
@@ -51,13 +52,13 @@ it('asks the window that holds the chat, for the workspace ids plugins are given
         : null) as never)
   // A change while it looks can drop the list again, so its own answer is what counts.
   const lookUp = vi
-    .spyOn(runtime, 'showManagedWorktree')
+    .spyOn(catalog, 'showManagedWorktree')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binding reads only the id and host.
     .mockResolvedValue({ id: listed.id, hostId: listed.host } as never)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: opening a chat calls no plugin service method.
   bindPluginDesktopViews(false, {} as PluginService, () => null, runtime)
   const open = (workspaceId: string) =>
-    getPluginHostRendererActions()!.openChat({ workspaceId, sessionId: 'chat-1' })
+    getPluginHostRendererActions()!.openChat({ workspaceId, sessionId: 'chat-1' }, null)
 
   await open('identity:wt2:env-1:uuid-1')
   expect(vi.mocked(requestPluginViewFromRenderer).mock.lastCall![0]).toEqual({ key: 'second' })

@@ -37,7 +37,7 @@ vi.mock('@/lib/workspace/ownership/route-bot-open', () => ({ routeBotOpen: vi.fn
 const LOCAL = 'repo-1::/work/a'
 const PAIRED = 'repo-2::/work/b'
 const open = (workspaceId: string, messageId?: string) =>
-  openPluginChat({ kind: 'open-chat', requestId: 'r', workspaceId, sessionId: 'root', messageId })
+  openPluginChat({ kind: 'open-chat', requestId: 'r', workspaceId, sessionId: 'root', messageId, wslHosts: [] })
 const hostAsked = () => vi.mocked(openDesktopStructuredSession).mock.lastCall?.[1]?.target
 
 beforeEach(() => {

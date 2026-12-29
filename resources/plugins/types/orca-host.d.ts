@@ -160,19 +160,19 @@ declare module 'orca/host' {
       result: { revision: string; themeId: string; mode: "dark" | "light"; delivery: "published" }
       surfaces: "worker"
     }
-    /** Lists every workspace, Git worktrees and folders, on every host Orca reaches; `includeStatus` (host API 1.7) adds each one's agent status. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine. Since host API 1.3. */
+    /** Lists every workspace, Git worktrees and folders, on this machine and its SSH hosts, then (host API 1.11) those of this computer's running WSL hosts; `skippedHosts` names the WSL hosts that are not running or did not answer. Listing never starts a WSL host. Workspaces on other paired computers are not listed. `includeStatus` (host API 1.7) adds each one's agent status, except on WSL hosts. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine. Since host API 1.3; `skippedHosts` extended in 1.11. */
     "workspace.list": {
       params: { includeStatus?: boolean } | undefined
-      result: { workspaces: { id: string; kind: "worktree" | "folder"; name: string; project?: string | null; projectId?: string | null; path: string; branch: string | null; hostId: string | null; status?: { state: "working" | "permission" | "done" | "active" | "inactive"; unread: boolean; terminalCount: number; lastActivityAt: number | null } }[]; truncated: boolean; statusTruncated?: boolean }
+      result: { workspaces: { id: string; kind: "worktree" | "folder"; name: string; project?: string | null; projectId?: string | null; path: string; branch: string | null; hostId: string | null; status?: { state: "working" | "permission" | "done" | "active" | "inactive"; unread: boolean; terminalCount: number; lastActivityAt: number | null } }[]; truncated: boolean; statusTruncated?: boolean; skippedHosts?: { hostId: string; reason: "offline" | "timeout" | "error" }[] }
       surfaces: "worker"
     }
-    /** Lists your projects (repositories and folders) on every host; `id` is what `workspace.list` rows name as `projectId`. `hostId` is always named: `local`, `ssh:…` or `runtime:…`. Since host API 1.7. */
+    /** Lists your projects (repositories and folders) on this machine and its SSH hosts, not yet those on WSL hosts or other paired computers; `id` is what `workspace.list` rows name as `projectId`. `hostId` is always named: `local`, `ssh:…` or `runtime:…`. Since host API 1.7. */
     "project.list": {
       params: Record<string, never> | undefined
       result: { projects: { id: string; name: string; kind: "git" | "folder"; hostId: string | null; path: string; hidden?: boolean }[]; truncated: boolean }
       surfaces: "worker"
     }
-    /** Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace needs the desktop app. `sessionId` (an agent's Orca session ID) shows that chat's tab instead, opening it if it is closed, and `messageId` (the chat's own id for a message) jumps to it; both need the desktop app. `message` then says whether the message was `shown`, `not_found`, or `unknown` when Orca could not tell in time or another Orca window took the chat. The session picks the chat; the workspace only says which host has it. Since host API 1.3; `sessionId` since 1.11; `messageId` since 1.11. */
+    /** Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) one on a WSL host, needs the desktop app. One on a WSL host opens only while that host is running. An id that workspaces on two hosts share (a `folder:` id names no host) is refused. `sessionId` (an agent's Orca session ID) shows that chat's tab instead, opening it if it is closed, and `messageId` (the chat's own id for a message) jumps to it; both need the desktop app. `message` then says whether the message was `shown`, `not_found`, or `unknown` when Orca could not tell in time or another Orca window took the chat. The session picks the chat; the workspace only says which host has it. Since host API 1.3; `sessionId` since 1.11; `messageId` since 1.11; `workspaceId` extended in 1.11. */
     "workspace.open": {
       params: { workspaceId: string; sessionId?: string; messageId?: string }
       result: { opened: true; message?: "shown" | "not_found" | "unknown" }
@@ -202,7 +202,7 @@ declare module 'orca/host' {
       result: { terminalId: string }
       surfaces: "worker"
     }
-    /** Opens a file of a workspace in an editor tab of Orca's window; desktop app only. `workspace.open` shows the workspace. Since host API 1.3. */
+    /** Opens a file of a workspace in an editor tab of Orca's window; desktop app only. `workspace.open` shows the workspace. A file on a WSL host opens only while that host is running. Since host API 1.3. */
     "editor.open": {
       params: { workspaceId: string; path: string }
       result: { opened: true }

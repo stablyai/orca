@@ -4,6 +4,7 @@ import type { AutomationBotTarget } from '../../automation-bot-target'
 import { BOT_AGENTS, type Bot, type BotAgent } from '../../bot-types'
 import { BotLaunchSchema, botLaunchFromChoices } from '../chats/bot-launch'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { ULTRACODE_EFFORT } from '../../native-chat/input/session-options/native-chat-effort-levels'
 
 /** An agent with the launch that belongs to it; a launch never rides into another agent. */
 export const BotAgentSetupSchema = lazyZodSchema(() =>
@@ -17,6 +18,14 @@ function launchKey(setup: BotAgentSetup | undefined): string {
     a.localeCompare(b)
   )
   return JSON.stringify([setup?.agent ?? null, setup?.launch?.model ?? null, options])
+}
+
+// A later Settings save supersedes the confirmation even if it cannot sync to Home.
+export function botHomeSwitchKey(
+  bot: Pick<Bot, 'agent' | 'launch' | 'launchRevision'>,
+  agent: string
+): string {
+  return `${agent}/${bot.launchRevision ?? 0}/${launchKey(bot)}`
 }
 
 export function sameBotAgentSetup(
@@ -88,6 +97,9 @@ export function mergeBotAgentSetup(
       delete options.effort
     } else {
       options.effort = edit.effort
+      if (edit.effort === ULTRACODE_EFFORT) {
+        delete options.ultracode
+      }
     }
   }
   const launch = botLaunchFromChoices({ ...(model ? { model } : {}), options })

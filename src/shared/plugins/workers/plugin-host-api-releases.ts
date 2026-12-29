@@ -13,7 +13,8 @@ import { pluginHostMethodSinceFor, type PluginHostMethodSpec } from './plugin-ho
 /**
  * The first Orca release offering each Host API minor, indexed by minor. Why a table: authors
  * declare `engines.orca`, not a minor, so the validator needs the release a method arrived in.
- * Method floors use `since`/`framesSince`; `paramsSince` is ignored, as a param cannot be seen statically.
+ * Method floors use `since`/`framesSince`; `paramsSince` and `extendedSince` are ignored, as
+ * a param or result field cannot be seen statically.
  * Minors 0–6 come from the release tags: the first `v1.4.*` whose method table had that minor.
  */
 export const PLUGIN_HOST_API_MINOR_SINCE: readonly string[] = [

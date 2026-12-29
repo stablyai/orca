@@ -1,12 +1,18 @@
+import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { Automation } from '../../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { WslMoveRequest } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import {
+  orcadMigrationManifestBlobs,
+  withOrcadMigrationAutomationRunHistory
+} from '#shared/orcad-migration/orcad-migration-automation-run-history'
+import { advertisedOrcadMigrationBlobCapabilities } from '#shared/orcad-migration/orcad-migration-blob-transfer'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WslMoveRequest } from '#shared/wsl-move/wsl-move-driver-types'
 import { collectOrcadMigrationSourceDormantState } from '../../migrating-orcad-catalog/source/dormancy/orcad-source-dormant-state'
 import {
   type TerminalScrollbackSnapshotStorage,
@@ -99,6 +105,8 @@ function setup(
     heldByHost: [],
     refused: []
   }
+  const capabilities: string[] = []
+  const hostCapabilities: readonly string[] = capabilities
   const run = (
     planned: Partial<WslMovePlan> = {},
     request: Partial<WslMoveRequest> = {},
@@ -117,14 +125,14 @@ function setup(
       {
         plan: { ...plan, ...planned },
         driveWorkspaces,
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the export reads only the host's id.
-        host: { environmentId: 'wsl:Ubuntu' } as WslMoveHost,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the export reads only the host's id and capabilities.
+        host: { environmentId: 'wsl:Ubuntu', capabilities: hostCapabilities } as WslMoveHost,
         migrationId: 'm1',
         startedAt: new Date(0),
         request: { distro: 'Ubuntu', ...request }
       }
     )
-  return { state, exportManifest, run }
+  return { state, exportManifest, run, capabilities }
 }
 
 /** `transferable: false` is one the host could never schedule, which blocks its project. */
@@ -482,6 +490,30 @@ describe('a planned move whose saved state can not all be exported', () => {
     }))
     expect(await run()).toMatchObject({ outcome: 'refused', code: 'wsl_move_manifest_too_large' })
     expect(exportManifest).toHaveBeenCalledTimes(1)
+  })
+
+  it('signs the runs it leaves out of the manifest, and keeps them inline for an older host', async () => {
+    const { state, run, capabilities } = setup(['a'])
+    state.automations = [automation('nightly', 'a')]
+    state.automationRuns = [runIn('nightly', 'a')]
+    const moved = { id: 'nightly-run', workspaceId: 'a::/home/dev/a' }
+    expect(await run()).toMatchObject({
+      exported: { manifest: { payload: { dormantState: { automationRuns: [moved] } } } }
+    })
+    capabilities.push(...advertisedOrcadMigrationBlobCapabilities({ wslHost: true }))
+    const result = await run()
+    if ('outcome' in result || !result.exported.runHistory) {
+      throw new Error('expected the runs beside the manifest')
+    }
+    const { manifest, runHistory } = result.exported
+    expect(manifest.payload.dormantState?.automationRuns).toBeUndefined()
+    expect(orcadMigrationManifestBlobs(manifest)).toEqual([runHistory.descriptor])
+    expect(createHash('sha256').update(runHistory.bytes).digest('hex')).toBe(
+      runHistory.descriptor.sha256
+    )
+    expect(
+      withOrcadMigrationAutomationRunHistory(manifest, runHistory.bytes.toString('utf8'))
+    ).toMatchObject({ payload: { dormantState: { automationRuns: [moved] } } })
   })
 
   it('never splits a move of too many projects', async () => {
