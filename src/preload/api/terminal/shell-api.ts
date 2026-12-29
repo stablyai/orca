@@ -24,6 +24,8 @@ export type ShellApi = {
     request: ShellOpenExternalEditorRequest
   ) => Promise<ShellOpenExternalEditorResult>
   openUrl: (url: string) => Promise<void>
+  /** Desktop only: opens a validated local web-document file:// URL in the default browser. */
+  openLocalBrowserFile?: (url: string) => Promise<boolean>
   /** Desktop only: hands a validated mailto: URL to the mail app. */
   openMailto?: (url: string) => Promise<void>
   /** Desktop only: opens a forward's local URL, choosing 127.0.0.1 when another app holds [::1]. */

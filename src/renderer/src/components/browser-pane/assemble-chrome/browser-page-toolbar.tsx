@@ -262,6 +262,7 @@ export function BrowserPageToolbar({
         canShowDiscoveryHint: isActive
       }}
       notes={notes}
+      openExternal={{ onOpen: onOpenExternal }}
       overflowMenu={(overflow) => (
         <BrowserToolbarMenu
           extensionDiscoveryTarget={extensionDiscoveryTarget}

@@ -2,7 +2,39 @@ import { useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } fro
 import { BROWSER_CHROME_ADDRESS_SLOT_ATTRIBUTE } from '../address-bar/browser-chrome-address-slot'
 
 /** Compaction stages run in priority order (lowest priority folds first) so the address bar keeps room. */
-export type BrowserChromeFoldStage = 'extensions' | 'annotate' | 'forward' | 'reload' | 'back'
+export type BrowserChromeFoldStage =
+  | 'extensions'
+  | 'openExternal'
+  | 'annotate'
+  | 'forward'
+  | 'reload'
+  | 'back'
+
+const BASE_FOLD_STAGES: readonly BrowserChromeFoldStage[] = [
+  'annotate',
+  'forward',
+  'reload',
+  'back'
+]
+
+/** Build the ordered fold stages for the active optional toolbar controls. */
+export function buildBrowserChromeFoldStages({
+  hasExtensions,
+  hasOpenExternal
+}: {
+  hasExtensions: boolean
+  hasOpenExternal: boolean
+}): readonly BrowserChromeFoldStage[] {
+  const stages: BrowserChromeFoldStage[] = []
+  if (hasExtensions) {
+    stages.push('extensions')
+  }
+  if (hasOpenExternal) {
+    stages.push('openExternal')
+  }
+  stages.push(...BASE_FOLD_STAGES)
+  return stages
+}
 
 /** Below this the host and path stop being readable, so lower-priority controls fold before the address shrinks further. */
 export const BROWSER_CHROME_ADDRESS_MIN_WIDTH_PX = 192

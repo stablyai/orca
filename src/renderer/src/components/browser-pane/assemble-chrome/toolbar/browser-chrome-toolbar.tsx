@@ -1,13 +1,15 @@
 import { useRef } from 'react'
-import { ArrowLeft, ArrowRight, RefreshCw, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ExternalLink, RefreshCw, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   BrowserNavigationControlRow,
   type BrowserNavigationControls
 } from './browser-navigation-control-row'
 import {
-  type BrowserChromeFoldStage,
+  buildBrowserChromeFoldStages,
   useBrowserChromeToolFold
 } from './use-browser-chrome-tool-fold'
 import {
@@ -18,14 +20,6 @@ import {
   type BrowserChromeNoteActions
 } from './browser-annotate-tool-button'
 import { MarkupDrawButton } from '../../annotate/markup-tools/MarkupDrawButton'
-
-const BASE_FOLD_STAGES: readonly BrowserChromeFoldStage[] = [
-  'annotate',
-  'forward',
-  'reload',
-  'back'
-]
-const EXTENSION_FOLD_STAGES: readonly BrowserChromeFoldStage[] = ['extensions', ...BASE_FOLD_STAGES]
 
 export type BrowserChromeOverflowMenuProps = {
   triggerRef: React.RefObject<HTMLButtonElement | null>
@@ -54,6 +48,7 @@ export function BrowserChromeToolbar({
   markup,
   notes,
   shareControl,
+  openExternal,
   overflowMenu,
   showTourAnchors = false
 }: {
@@ -77,6 +72,8 @@ export function BrowserChromeToolbar({
   notes?: BrowserChromeNoteActions | null
   /** Share beside a document chip, which can't hold a nested button the way the address field does. */
   shareControl?: React.ReactNode
+  /** Inline "Open in default browser" action; omitted on surfaces that don't expose it (e.g., document previews). */
+  openExternal?: { onOpen: (() => void) | null } | null
   overflowMenu: (props: BrowserChromeOverflowMenuProps) => React.ReactNode
   /** Only the browsing pane anchors the contextual tour; a second anchor would steal its steps. */
   showTourAnchors?: boolean
@@ -86,12 +83,20 @@ export function BrowserChromeToolbar({
   const overflowTriggerRef = useRef<HTMLButtonElement>(null)
   const folded = useBrowserChromeToolFold(
     rowRef,
-    extensionActions == null ? BASE_FOLD_STAGES : EXTENSION_FOLD_STAGES
+    buildBrowserChromeFoldStages({
+      hasExtensions: extensionActions != null,
+      hasOpenExternal: openExternal != null
+    })
   )
   const backFolded = folded.has('back')
   const forwardFolded = folded.has('forward')
   const reloadFolded = folded.has('reload')
   const annotateFolded = folded.has('annotate')
+  const openExternalFolded = folded.has('openExternal')
+  const openExternalLabel = t(
+    'auto.components.browser.pane.BrowserPane.0f41bf80c7',
+    'Open in default browser'
+  )
   const showFoldedReload = reloadFolded && includeReloadInOverflow
   const hasFoldedNavigation = backFolded || forwardFolded || showFoldedReload
 
@@ -163,6 +168,27 @@ export function BrowserChromeToolbar({
             surfaceActive={markup.canShowDiscoveryHint}
           />
         )
+      ) : null}
+      {openExternal && !openExternalFolded ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            {/* Why: wrap in a span so the tooltip still fires when disabled. */}
+            <span className="inline-flex shrink-0">
+              <Button
+                size="icon-xs"
+                variant="muted-field-icon"
+                disabled={!openExternal.onOpen}
+                onClick={() => openExternal.onOpen?.()}
+                aria-label={openExternalLabel}
+              >
+                <ExternalLink className="size-3.5" />
+              </Button>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={4}>
+            {openExternalLabel}
+          </TooltipContent>
+        </Tooltip>
       ) : null}
       <span
         className="flex shrink-0 items-center"

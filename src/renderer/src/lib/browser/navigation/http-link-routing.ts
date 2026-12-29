@@ -150,6 +150,24 @@ export async function openSystemHttpLinkReportingOutcome(url: string): Promise<b
   }
 }
 
+/** Open a validated local web-document `file:` URL in the system default browser (desktop only). */
+export async function openLocalBrowserFileInSystemBrowser(url: string): Promise<boolean> {
+  const opener = window.api.shell.openLocalBrowserFile
+  if (!opener) {
+    return false
+  }
+  try {
+    const opened = await opener(url)
+    if (!opened) {
+      showBrowserOpenFailure(null)
+    }
+    return opened
+  } catch {
+    showBrowserOpenFailure(null)
+    return false
+  }
+}
+
 export type HttpLinkDestination = 'orca-browser' | 'system-browser' | 'none'
 
 // Route only external http(s); file/markdown targets stay with resolveMarkdownLinkTarget. Modifier-held resolves the user’s Shift choice; forceSystemBrowser is unconditional.

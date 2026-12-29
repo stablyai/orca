@@ -6,17 +6,20 @@ import { BrowserChromeToolbar } from './browser-chrome-toolbar'
 import type { GrabIntent } from '../../../../../../shared/browser/element-grab/browser-grab-types'
 
 const noop = (): void => {}
+const defaultOpenExternal = { onOpen: noop }
 
 function Toolbar({
   annotationCount = 0,
   activeIntent = null,
   drawing = false,
-  url = 'http://localhost:5173/panes'
+  url = 'http://localhost:5173/panes',
+  openExternal = defaultOpenExternal
 }: {
   annotationCount?: number
   activeIntent?: GrabIntent | null
   drawing?: boolean
   url?: string
+  openExternal?: { onOpen: (() => void) | null } | null
 }): React.JSX.Element {
   const inputRef = useRef<HTMLInputElement>(null)
   return (
@@ -49,6 +52,7 @@ function Toolbar({
       }}
       markup={{ active: drawing, disabled: false, onToggle: noop, canShowDiscoveryHint: false }}
       notes={{ onCopyAll: noop, onClear: noop }}
+      openExternal={openExternal}
       overflowMenu={(overflow) => (
         <DocPreviewOverflowMenu
           previewId="fixture-preview"
@@ -68,6 +72,21 @@ function Toolbar({
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 150))
 
 export const idle = defineFixture({ width: 640, render: () => <Toolbar /> })
+
+export const openExternalDisabled = defineFixture({
+  width: 640,
+  render: () => <Toolbar url="about:blank" openExternal={{ onOpen: null }} />
+})
+
+export const localFileOpenExternal = defineFixture({
+  width: 640,
+  render: () => (
+    <Toolbar
+      url="file:///D:/Desktop/demos/fliggy-fusion-v5/index.html"
+      openExternal={defaultOpenExternal}
+    />
+  )
+})
 
 export const withNotes = defineFixture({
   width: 640,

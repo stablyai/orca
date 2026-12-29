@@ -39,6 +39,7 @@ import { localFileUriPath, resolveOwnedPathTarget } from './shell-owned-path-tar
 import { inspectLinkedFile } from './linked-file-inspection'
 import { registerShellPathExistenceHandlers } from './shell-path-existence-handlers'
 import { openInFileManager } from './shell-file-manager-open'
+import { openLocalBrowserFile } from './open-local-browser-file'
 import { registerShellUncConfirmationHandler } from './shell-unc-confirmation-handler'
 
 const REPO_ICON_IMAGE_MIME_TYPES: Record<string, string> = {
@@ -180,6 +181,10 @@ export function registerShellHandlers(
 
     return shell.openExternal(parsed.toString())
   })
+
+  ipc.handle('shell:openLocalBrowserFile', (_event, rawUrl: string): Promise<boolean> =>
+    openLocalBrowserFile(core, rawUrl)
+  )
 
   ipc.handle('shell:openMailto', (_event, rawUrl: string) => {
     const url = safeMailtoUrl(rawUrl)

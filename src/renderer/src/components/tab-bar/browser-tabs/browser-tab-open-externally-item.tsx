@@ -7,11 +7,8 @@ import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/
 import { getBrowserPageRuntimeEnvironmentId } from '../../../../../shared/browser/browser-page-runtime-owner'
 import { getBrowserPagesForWorkspace } from '../../browser-pane/assemble-chrome/browser-pane-page-selection'
 import { getLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
-import {
-  getOpenableExternalUrl,
-  getRemoteRoutedOpenableExternalUrl,
-  getSshRoutedOpenableExternalUrl
-} from '../../browser-pane/describe-page/browser-page-url-display'
+import { openLocalBrowserFileInSystemBrowser } from '@/lib/browser/navigation/http-link-routing'
+import { resolveBrowserTabExternalOpen } from '../../browser-pane/describe-page/browser-page-url-display'
 import {
   useSshRoutedPagePortForwards,
   useSshWorkspaceBrowsesThroughHost
@@ -45,25 +42,22 @@ export function BrowserTabOpenExternallyItem({
   const sshRouted = useSshWorkspaceBrowsesThroughHost(tab.worktreeId) && !serverHosted
   const sshPortForwards = useSshRoutedPagePortForwards(tab.worktreeId, sshRouted)
   const liveUrl = getLiveBrowserUrl(tab.id) ?? tab.url
-  const externalUrl = serverHosted
-    ? getRemoteRoutedOpenableExternalUrl(liveUrl)
-    : sshRouted
-      ? getSshRoutedOpenableExternalUrl(liveUrl, sshPortForwards)
-      : getOpenableExternalUrl(liveUrl)
+  const openLocalFileUrl =
+    typeof window.api.shell.openLocalBrowserFile === 'function'
+      ? (url: string): void => void openLocalBrowserFileInSystemBrowser(url)
+      : undefined
+  const openAction = resolveBrowserTabExternalOpen({
+    liveUrl,
+    serverHosted,
+    sshRouted,
+    clientHosted: Boolean(tab.clientHost || tab.isPairedDesktopPage),
+    sshPortForwards,
+    openExternalUrl: onOpen,
+    openSshRoutedUrl: openSshRoutedUrlInSystemBrowser,
+    openLocalFileUrl
+  })
   return (
-    <ContextMenuItem
-      onSelect={() => {
-        if (!externalUrl) {
-          return
-        }
-        if (sshRouted) {
-          openSshRoutedUrlInSystemBrowser(externalUrl, sshPortForwards)
-        } else {
-          onOpen(externalUrl)
-        }
-      }}
-      disabled={!externalUrl}
-    >
+    <ContextMenuItem onSelect={() => openAction?.()} disabled={!openAction}>
       <ExternalLink className="size-3.5" />
       {t('auto.components.tab.bar.BrowserTab.6e0bc8f3a8', 'Open in browser')}
     </ContextMenuItem>

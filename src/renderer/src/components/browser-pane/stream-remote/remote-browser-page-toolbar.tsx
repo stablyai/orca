@@ -215,6 +215,7 @@ export function RemoteBrowserPageToolbar({
       notes={annotateTools.notes}
       // The page runs in the host's browser, whose extensions this desktop can't drive.
       extensionActions={null}
+      openExternal={{ onOpen: onOpenExternal }}
       overflowMenu={(overflow) => (
         <BrowserToolbarMenu
           currentProfileId={currentProfileId}
