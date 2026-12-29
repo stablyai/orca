@@ -1,0 +1,114 @@
+# SCRATCH, never merged: unsigned macOS and Windows packages of the build in lab/two/os-builds.json. Steps are copied from the hourly builds.
+name: scratch two os build
+on:
+  push:
+    branches: [nwparker/scratch-bun-server-ui]
+    paths: [lab/two/os-builds.json]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', NODE_OPTIONS: --max-old-space-size=4096 }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { commit: '${{ steps.m.outputs.commit }}', version: '${{ steps.m.outputs.version }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: jq -r '"commit=\(.commit)", "version=\(.version)"' lab/two/os-builds.json >> "$GITHUB_OUTPUT"
+  template:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { TARGET: linux-x64-glibc, ORCA_ORCAD_STANDALONE_BUN: '0' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { ref: '${{ needs.plan.outputs.commit }}', persist-credentials: false }
+      - uses: pnpm/setup@v2
+        with: { install: false }
+      - uses: actions/setup-node@v6
+        with: { node-version-file: package.json, package-manager-cache: false }
+      - run: |
+          npm install -g node-gyp@11.5.0
+          echo "npm_config_node_gyp=$(npm root -g)/node-gyp/bin/node-gyp.js" >> "$GITHUB_ENV"
+          (cd native && rustup toolchain install && rustup target add x86_64-unknown-linux-musl)
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/native-build/build-orca-sidecar.mjs
+      - run: if [ -f .github/scripts/install-desktop-dependencies.sh ]; then bash .github/scripts/install-desktop-dependencies.sh; else pnpm install --frozen-lockfile; fi
+      - run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot="$TARGET"
+          pnpm build:orcad-template --targets "$TARGET"
+          grep -q recoveryRepeats out/orcad-template/orcad-server.js; tar -cf template.tar -C out orcad-template
+      - uses: actions/upload-artifact@v7
+        with: { name: os-template, path: template.tar, if-no-files-found: error, retention-days: 14 }
+  mac:
+    needs: [plan, template]
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { ref: '${{ needs.plan.outputs.commit }}', persist-credentials: false }
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v6
+        with: { node-version-file: package.json, package-manager-cache: false }
+      - run: if [ -f .github/scripts/install-desktop-dependencies.sh ]; then bash .github/scripts/install-desktop-dependencies.sh; else pnpm install --frozen-lockfile --cpu=current,x64; fi
+      - uses: ./.github/actions/install-mobile-dependencies
+      - run: pnpm build:release
+        env: { ORCA_RELEASE_JAVASCRIPT_BUILD_IDENTITY: dev }
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+      - uses: actions/download-artifact@v8
+        with: { name: os-template, path: .build/os-template }
+      - name: Package
+        env: { ORCA_BUILD_COMMIT: '${{ needs.plan.outputs.commit }}', ORCA_BUNDLED_BUN_AOT_RUNTIME: .build/bun-aot-runtime/orca-runtime-darwin-x64, ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '1' }
+        run: |
+          set -euo pipefail
+          tar -xf .build/os-template/template.tar -C out
+          # Only the lab host's platform was built, so only that one is checked.
+          v=config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs; perl -pi -e "s/const expectedTargets = .*/const expectedTargets = ['linux-x64-glibc']/" $v; grep -n "const expectedTargets = \['linux" $v
+          pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dir --x64 --publish never -c.extraMetadata.version='${{ needs.plan.outputs.version }}'
+          A=dist/mac/Orca.app; ls $A/Contents/Resources/orcad-template/targets
+          n=$(grep -rl takePushedImageEndInside $A/Contents/Resources/app.asar.unpacked/out/renderer | wc -l); echo "files with the app change: $n"; [ "$n" -gt 0 ]
+          tar -C dist/mac -czf mac.tgz Orca.app
+      - uses: actions/upload-artifact@v7
+        with: { name: app-mac-both, path: mac.tgz, compression-level: 0, if-no-files-found: error, retention-days: 14 }
+  win:
+    needs: [plan, template]
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env: { JOBS: max, ORCA_WIN_HOURLY: '1', ORCA_HOURLY_BUILD_VERSION: '${{ needs.plan.outputs.version }}' }
+    defaults: { run: { shell: bash } }
+    steps:
+      - run: git config --global checkout.workers 0; echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+        with: { ref: '${{ needs.plan.outputs.commit }}', persist-credentials: false }
+      - uses: pnpm/setup@v2
+        with: { install: false }
+      - id: setup-node
+        uses: actions/setup-node@v6
+        with: { node-version-file: package.json, package-manager-cache: false }
+      - run: for h in windows/build-windows-cli-launcher windows/build-windows-agent-hook build-orca-terminal-host build-orca-sidecar; do node config/scripts/native-build/$h.mjs; done
+      - run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          if [ -d node_modules/bun ]; then pnpm rebuild bun; fi
+          pnpm run --if-present build:packages
+      - uses: ./.github/actions/prepare-native-runtime
+        with: { native-runtime: electron, node-version: '${{ steps.setup-node.outputs.node-version }}', persist-native-cache: 'false' }
+      - uses: ./.github/actions/install-mobile-dependencies
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+      - run: pnpm build:release
+        env: { ORCA_RELEASE_JAVASCRIPT_BUILD_IDENTITY: dev }
+      - uses: actions/download-artifact@v8
+        with: { name: os-template, path: .build/os-template }
+      - name: Package
+        env: { ORCA_BUILD_COMMIT: '${{ needs.plan.outputs.commit }}', ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1', ORCA_BUNDLED_BUN_AOT_RUNTIME: .build/bun-aot-runtime/orca-runtime-win32-x64.exe, ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '1' }
+        run: |
+          set -euo pipefail
+          tar -xf .build/os-template/template.tar -C out
+          v=config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs; perl -pi -e "s/const expectedTargets = .*/const expectedTargets = ['linux-x64-glibc']/" $v; grep -n "const expectedTargets = \['linux" $v
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
+          ls -l dist
+          n=$(grep -rl takePushedImageEndInside dist/win-unpacked/resources/app.asar.unpacked/out/renderer | wc -l); echo "files with the app change: $n"; [ "$n" -gt 0 ]
+          mkdir up; cp dist/*etup*.exe up/ || cp dist/*.exe up/
+      - uses: actions/upload-artifact@v7
+        with: { name: app-win-both, path: up, compression-level: 0, if-no-files-found: error, retention-days: 14 }
