@@ -32,13 +32,11 @@ export class PhoneTerminalFloor {
   ) {}
 
   // Apply the most recent actor's viewport and earliest valid restore baseline; return whether no fit override remains, including failed-restore rollback (#7588).
-  async applyDisplayMode(ptyId: string): Promise<boolean> {
+  async applyDisplayMode(ptyId: string, actorId?: string): Promise<boolean> {
     const { records, phones, phoneFits, layouts, displayModes, desktopTakeBack, phoneFit } =
       this.parts
     const mode = displayModes.get(ptyId)
     const inner = phones.subscribers.get(ptyId)
-    const subscriber = inner ? pickMostRecentActor(inner) : null
-    const subscriberRecord = subscriber && inner ? inner.get(subscriber.clientId) : null
 
     if (mode === 'desktop') {
       if (phoneFits.savedBaseline(ptyId)) {
@@ -74,14 +72,16 @@ export class PhoneTerminalFloor {
         layouts.notifyModeChange(ptyId, mode)
       }
     } else {
-      // Auto fits only a measured subscriber that has not yet been fitted.
-      if (subscriberRecord && !subscriberRecord.wasResizedToPhone) {
-        const viewport = subscriberRecord.viewport
-        if (viewport) {
-          await phoneFit.subscribe(ptyId, subscriberRecord.clientId, viewport)
-          // Report the same no-held-override postcondition for auto mode too.
-          return !records.fitOverrides.has(ptyId)
-        }
+      const clientId = actorId ?? (inner && pickMostRecentActor(inner)?.clientId)
+      const subscriberRecord = clientId ? inner?.get(clientId) : null
+      // A surviving phone can have been fitted before a peer took over the grid.
+      if (
+        subscriberRecord?.viewport &&
+        (!subscriberRecord.wasResizedToPhone ||
+          records.fitOverrides.get(ptyId)?.clientId !== subscriberRecord.clientId)
+      ) {
+        await phoneFit.subscribe(ptyId, subscriberRecord.clientId, subscriberRecord.viewport)
+        return !records.fitOverrides.has(ptyId)
       }
       layouts.notifyModeChange(ptyId, mode)
     }
@@ -131,7 +131,7 @@ export class PhoneTerminalFloor {
       if (currentMode === 'desktop') {
         displayModes.commit(ptyId, 'auto')
       }
-      await this.applyDisplayMode(ptyId)
+      await this.applyDisplayMode(ptyId, sub?.clientId)
     }
     // Newer input or disconnect can supersede an asynchronous phone-fit.
     if (!isCurrent() || !phones.isPresent(ptyId, clientId)) {
@@ -147,14 +147,18 @@ export class PhoneTerminalFloor {
     viewport: { cols: number; rows: number },
     claim = false
   ): Promise<{ updated: boolean; applied: boolean }> {
-    const { records, phones, drivers, displayModes, phoneFit } = this.parts
+    const { records, phones, drivers, displayModes, phoneFit, layouts } = this.parts
     const inner = phones.subscribers.get(ptyId)
     const sub = inner?.get(clientId)
-    if (!sub) {
+    if (!inner || !sub) {
       return { updated: false, applied: false }
     }
-    // Backfill a desktop baseline only when releasing a Restore hold; Auto claims fit below and explicit Desktop stays passive.
-    if (claim && displayModes.releaseDesktopRestoreHold(ptyId)) {
+    const restored = claim && displayModes.releaseDesktopRestoreHold(ptyId)
+    const mode = displayModes.get(ptyId)
+    if (claim && mode === 'desktop') {
+      return { updated: true, applied: false }
+    }
+    if (restored) {
       const sz = records.rendererSizes.get(ptyId) ?? this.host.getTerminalSize(ptyId)
       sub.previousCols ??= sz?.cols ?? null
       sub.previousRows ??= sz?.rows ?? null
@@ -162,32 +166,33 @@ export class PhoneTerminalFloor {
     sub.viewport = viewport
     sub.lastActedAt = Date.now()
 
-    const mode = displayModes.get(ptyId)
-    if (mode === 'desktop') {
-      // Watching at desktop dims — viewport is informational only.
+    const driver = drivers.get(ptyId)
+    if (mode === 'desktop' || (!claim && driver.kind === 'desktop')) {
       return { updated: true, applied: false }
     }
-    if (!claim && drivers.get(ptyId).kind === 'desktop') {
-      return { updated: true, applied: false }
+    if (claim && driver.kind === 'mobile' && driver.clientId === clientId) {
+      const fit = records.fitOverrides.get(ptyId)
+      const size = this.host.getTerminalSize(ptyId)
+      if (
+        fit?.clientId === clientId &&
+        fit.cols === viewport.cols &&
+        fit.rows === viewport.rows &&
+        size?.cols === viewport.cols &&
+        size.rows === viewport.rows &&
+        !layouts.hasPendingPhoneFit(ptyId)
+      ) {
+        return { updated: true, applied: false }
+      }
     }
-    // Drive PTY dims by the most-recent-actor (just updated to this client).
-    const winner = pickMostRecentActor(inner!)
+    // A direct claim wins even when two phones acted in the same millisecond.
+    const winner = claim ? sub : pickMostRecentActor(inner)
     if (!winner) {
       return { updated: false, applied: false }
     }
-    const winnerSub = inner!.get(winner.clientId)
-    const driveViewport = winnerSub?.viewport ?? viewport
-    const { cols: clampedCols, rows: clampedRows } = clampTerminalViewport(
-      driveViewport.cols,
-      driveViewport.rows
-    )
-
+    const { cols, rows } = inner.get(winner.clientId)?.viewport ?? viewport
     return {
       updated: true,
-      applied: await phoneFit.fit(ptyId, winner.clientId, {
-        cols: clampedCols,
-        rows: clampedRows
-      })
+      applied: await phoneFit.fit(ptyId, winner.clientId, clampTerminalViewport(cols, rows))
     }
   }
 }
