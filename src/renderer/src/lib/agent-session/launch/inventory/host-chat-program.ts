@@ -178,9 +178,14 @@ export function chosenAgentChatUnlearned(
   store: AgentLaunchRouteStore,
   chosen: TuiAgent | 'blank' | null | undefined,
   detected: readonly TuiAgent[] | null,
-  workspace: ProspectiveWorkspace
+  workspace: ProspectiveWorkspace,
+  settledOnly = false
 ): boolean {
-  return !!chosen && chosen !== 'blank' && agentChoicePending(store, chosen, workspace, detected)
+  return (
+    !!chosen &&
+    chosen !== 'blank' &&
+    agentChoicePending(store, chosen, workspace, detected, undefined, settledOnly)
+  )
 }
 
 /** Offers may include setup-capable chats; automatic candidates remain the original inventory. */

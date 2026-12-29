@@ -71,11 +71,19 @@ export function resolveDefaultAgentForWorkspace(args: {
   detectedAgentIds: readonly TuiAgent[] | null | undefined
   disabledTuiAgents: readonly TuiAgent[] | null | undefined
   chatIn?: { store: AgentLaunchRouteStore; workspace: ProspectiveWorkspace }
+  settledOnly?: boolean
 }): TuiAgent | null {
   const { chatIn } = args
   const chosenUsable = (agent: TuiAgent): boolean =>
     !!chatIn &&
-    agentChoiceMayOpenAsChat(chatIn.store, agent, chatIn.workspace, args.detectedAgentIds ?? null)
+    agentChoiceMayOpenAsChat(
+      chatIn.store,
+      agent,
+      chatIn.workspace,
+      args.detectedAgentIds ?? null,
+      undefined,
+      args.settledOnly
+    )
   return pickTuiAgent(
     args.defaultTuiAgent,
     args.detectedAgentIds ?? [],

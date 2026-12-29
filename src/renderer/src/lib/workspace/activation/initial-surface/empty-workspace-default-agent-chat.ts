@@ -51,7 +51,7 @@ export function emptyWorkspaceDefaultChatAwaitsDetection(worktreeId: string): bo
   return (
     detected === null ||
     (!!detected &&
-      chosenAgentChatUnlearned(state, host?.preferences.defaultTuiAgent, detected, workspace))
+      chosenAgentChatUnlearned(state, host?.preferences.defaultTuiAgent, detected, workspace, true))
   )
 }
 
