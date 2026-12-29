@@ -17,8 +17,8 @@ export type AutomationRunPlace = { path: string; wslDistro: string | undefined }
 /** Runs before a manual run is saved; a throw refuses it. No places: nothing starts on this computer. */
 export type BeforeManualRun = (places: AutomationRunPlace[]) => Promise<void>
 
-/** Where a manual run starts, and where it creates its workspace when each run gets a new one. */
-export function manualRunPlaces(
+/** Where a run starts, and where it creates its workspace when each run gets a new one. */
+export function automationRunPlaces(
   store: Store,
   automation: Automation,
   target: RunTarget
@@ -34,7 +34,7 @@ export function manualRunPlaces(
     : [place]
 }
 
-export function automationRunPlace(store: Store, target: RunTarget): AutomationRunPlace | null {
+function automationRunPlace(store: Store, target: RunTarget): AutomationRunPlace | null {
   if (!runsOnThisComputer(target)) {
     return null
   }

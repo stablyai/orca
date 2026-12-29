@@ -23111,14 +23111,12 @@
         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
         "title": "上下文",
         "estimated": "根据上一次响应的估算值",
-        "deferredNote": "按需加载，不计入已用总量",
+        "onDemand": "按需加载，不计入用量",
         "percentLabel": "上下文已用 {{percent}}%",
         "categories": {
           "systemPrompt": "系统提示词",
           "systemTools": "系统工具",
-          "deferredSystemTools": "系统工具（按需加载）",
           "mcpTools": "MCP 工具",
-          "deferredMcpTools": "MCP 工具（按需加载）",
           "mcpInstructions": "MCP 指令",
           "customAgents": "自定义智能体",
           "memoryFiles": "记忆文件",
@@ -25331,7 +25329,8 @@
         "localOnlyNotice": "兼容性设置仅适用于此电脑。{{host}} 保留自己的设置。"
       },
       "repositoryHooks": {
-        "availableEnvVars": "可用的环境变量"
+        "availableEnvVars": "可用的环境变量",
+        "saveFailed": "{{name}} 的钩子设置可能尚未保存。请检查后重试。"
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "批准",
@@ -30482,7 +30481,6 @@
     "contactGroup": "Bot 群组",
     "contactBot": "Bot",
     "reasoning": "推理",
-    "openInTerminal": "在终端中打开",
     "commandNotRunnable": "无法运行命令",
     "otherAgents": "其他智能体",
     "terminalIgnoresModel": "{{agent}} 在终端中使用自己的模型。你的选择仅适用于聊天。",
@@ -37017,6 +37015,14 @@
     "stopUnconfirmed": "无法确认智能体是否已停止。请再次选择“删除对话”。",
     "closeError": "无法关闭对话。",
     "deleteError": "无法删除对话。",
+    "deleteMenu": "删除对话",
+    "deleteCountMenu": "删除 {{count}} 个对话",
+    "deleteCount": "删除 {{count}} 个对话",
+    "deleteCountTitle": "删除 {{count}} 个对话？",
+    "deleteWorkspace": "这会关闭所有标签页，停止正在运行的任务，并丢弃未发送的消息。已保存的会话记录会保留。",
+    "filesKept": "在此创建的文件会保留。",
+    "showFiles": "显示文件",
+    "filesStayOnHost": "{{hosts}} 上的文件会保留。",
     "doneError": "无法保存对话状态。",
     "closed": "已关闭",
     "open": "已打开",
@@ -37274,10 +37280,12 @@
     "taskPlaceholderFiles": "描述任务，@ 引用文件",
     "baseBranchLookupFailedHelp": "请重试，或在选项中选择其他起始分支。",
     "missingBaseBranchHelp": "请先创建初始提交（例如在 main 上），或在选项中选择其他起始分支，然后重试。",
+    "moreProjects": "另有 {{count}} 个",
     "projectOrFolder": "项目或文件夹",
     "clearProject": "不关联项目",
     "startFrom": "基于",
     "whereSearch": "搜索工作区",
+    "recentPlaces": "最近",
     "namedPlace": "{{place}}“{{name}}”",
     "findSource": "搜索议题、PR 和分支",
     "findGroupSource": "搜索议题和 PR",
@@ -37317,6 +37325,16 @@
     "noMatchesHelp": "请尝试减少关键词，或粘贴链接。",
     "showClosedIssues": "显示已关闭的议题",
     "showClosedPullRequests": "显示已合并和已关闭",
-    "noTypedSources": "暂无议题或拉取请求"
+    "noTypedSources": "暂无议题或拉取请求",
+    "alwaysStartNew": "始终从新工作区开始？",
+    "alwaysStartLast": "始终从上次工作区开始？"
+  },
+  "tabMove": {
+    "busy": "此标签页仍在启动。请稍后重试。",
+    "stays": "此标签页属于其所在的工作区，无法移动。",
+    "unsaved": "请先保存此文件，再将其移到其他窗口。",
+    "alreadyOpen": "此文件已在该工作区中打开。",
+    "failed": "无法将标签页移到该工作区。",
+    "otherHost": "标签页只能在同一主机上的工作区之间移动。"
   }
 }
