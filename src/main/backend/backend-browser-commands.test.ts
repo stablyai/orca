@@ -351,10 +351,13 @@ it('holds a rebound SSH partition until the replacement core confirms its listen
       }
     }
   } as Electron.Session
-  function boot(reply: Promise<typeof address>) {
+  function boot(reply: Promise<typeof address>, onOpen?: () => void) {
     const { port1, port2 } = new MessageChannel()
     const desktop = new BackendPortRpc(wrap(port1), 'desktop', async () => null)
-    const core = new BackendPortRpc(wrap(port2), 'core', () => reply)
+    const core = new BackendPortRpc(wrap(port2), 'core', () => {
+      onOpen?.()
+      return reply
+    })
     hostedBrowserReady(desktop)
     return () => {
       hostedBrowserDisconnected(desktop)
@@ -369,13 +372,17 @@ it('holds a rebound SSH partition until the replacement core confirms its listen
     await route.start()
     route.bindSession(session)
     stop()
-    stop = boot(confirmation.promise)
-    const opening = route.start()
+    const started = Promise.withResolvers<void>()
+    stop = boot(confirmation.promise, started.resolve)
+    const opening = route.resume()
+    await started.promise
     // A second prepare can write the remembered proxy just before binding again.
     await session.setProxy({ proxyRules: 'socks5://127.0.0.1:42123' })
     const release = route.bindSession(session)
     expect(proxy).toBe('socks5://127.0.0.1:0')
     expect(gated).toBe(true)
+    stop()
+    stop = boot(confirmation.promise)
     confirmation.resolve(address)
     await opening
     expect(proxy).toBe('socks5://127.0.0.1:42123')

@@ -11,12 +11,18 @@ import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-
 type Listener = { receive(event: HostedEvent): unknown; lost(): void }
 const listeners = new Map<string, Listener>()
 let current: BackendPortRpc | undefined
+let readiness = Promise.withResolvers<void>()
+
+export function hostedBrowserReadiness(): Promise<void> {
+  return readiness.promise
+}
 
 export function hostedBrowserDisconnected(control: BackendPortRpc): void {
   if (control !== current) {
     return
   }
   current = undefined
+  readiness = Promise.withResolvers<void>()
   clearTimeout(retry)
   retry = undefined
   const previous = [...listeners.values()]
@@ -33,6 +39,7 @@ export function hostedBrowserReady(control: BackendPortRpc): void {
     hostedBrowserDisconnected(current)
   }
   current = control
+  readiness.resolve()
   for (const restart of hostedSshRoutes) {
     restart()
   }

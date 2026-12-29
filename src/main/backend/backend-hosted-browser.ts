@@ -264,7 +264,7 @@ export function createHostedBrowserSockets(
         call.port &&
         error instanceof Error &&
         'code' in error &&
-        error.code === 'EADDRINUSE'
+        (error.code === 'EADDRINUSE' || (call.op === 'sshRoute' && error.code === 'EACCES'))
       ) {
         return { occupied: true }
       }

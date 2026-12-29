@@ -2,7 +2,7 @@ import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { getSshTargetRegistryStore } from '../../../ssh/targets/ssh-target-registry'
 
 export type BrowserSshTargets = {
-  getSshTarget(id: string): Promise<SshTarget | null>
+  getSshTarget(id: string, signal?: AbortSignal): Promise<SshTarget | null>
   listLocalSshTargetIds(): Promise<string[]>
 }
 
@@ -12,9 +12,12 @@ export function setBrowserSshTargets(source: BrowserSshTargets | undefined): voi
   backend = source
 }
 
-export async function browserSshTarget(id: string): Promise<SshTarget | undefined> {
+export async function browserSshTarget(
+  id: string,
+  signal?: AbortSignal
+): Promise<SshTarget | undefined> {
   return backend
-    ? ((await backend.getSshTarget(id)) ?? undefined)
+    ? ((await backend.getSshTarget(id, signal)) ?? undefined)
     : getSshTargetRegistryStore()?.getTarget(id)
 }
 

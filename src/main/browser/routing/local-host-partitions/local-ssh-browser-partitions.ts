@@ -92,6 +92,7 @@ export function localSshBrowserProfileIdForSession(webSession: Session): string 
 
 // Verify the proxy before exposing the partition to the renderer.
 export async function prepareLocalSshBrowserPartition(input: {
+  signal?: AbortSignal
   targetId: string
   browserProfileId: string
   /** The error card's "Try anyway" bypasses the forwarding probe. */
@@ -122,7 +123,7 @@ export async function prepareLocalSshBrowserPartition(input: {
     })
   }
   const prepared = await pending.promise
-  await resumeLocalSshBrowserRoute(input.targetId)
+  await resumeLocalSshBrowserRoute(input.targetId, input.signal)
   if (preparedByIdentityKey.get(identityKey) !== pending) {
     throw new Error('browser_local_route_target_invalid')
   }
@@ -299,15 +300,20 @@ browserSessionRegistry.onProfileDeleted = async (profileId) => {
   try {
     await releasePreparedPartitions((pending) => pending.browserProfileId === profileId, partitions)
   } finally {
-    // A jar an earlier launch or a Settings import bound has no prepared record; find it by host.
-    // Runs even when a prepared jar failed to release, so the profile's other jars still go.
-    const targetIds = await browserSshTargetIds()
-    for (const bound of boundLocalSshBrowserPartitionsForProfile(targetIds, profileId)) {
-      partitions.add(bound)
-    }
+    // A failed target read must not strand cookies in the jars we already know.
     await releaseEvictedBrowserRoutePartitionStorage(
       [...partitions],
       isBrowserRoutePartitionRetainedByAnyOwner
     )
+    const targetIds = await browserSshTargetIds()
+    const remaining = boundLocalSshBrowserPartitionsForProfile(targetIds, profileId).filter(
+      (partition) => !partitions.has(partition)
+    )
+    if (remaining.length) {
+      await releaseEvictedBrowserRoutePartitionStorage(
+        remaining,
+        isBrowserRoutePartitionRetainedByAnyOwner
+      )
+    }
   }
 }

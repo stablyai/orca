@@ -13,7 +13,8 @@ import {
   type BrowserRouteViewer
 } from '../browser/routing/sessions/browser-route-session-policy'
 import { cutBrowserSession } from '../browser/sessions/requests/browser-session-request-gate'
-import { openHostedHandle } from './backend-hosted-browser-control'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { hostedBrowserReadiness, openHostedHandle } from './backend-hosted-browser-control'
 
 export function hostedLease({
   environmentId,
@@ -94,6 +95,7 @@ export function hostedRoute(
   let handle: ReturnType<typeof openHostedHandle> | undefined
   let address: Address | undefined
   let pending: Promise<Address> | undefined
+  const closing = new AbortController()
   let closed = false
   let held = false
   let generation = 0
@@ -147,16 +149,13 @@ export function hostedRoute(
       }
       assertCurrent()
       if ('gone' in next) {
-        if (next.gone === true && request.op === 'sshRoute') {
+        if (request.op === 'sshRoute') {
           closed = true
           ssh?.gone()
         }
         throw new Error('browser_local_route_target_invalid')
       }
       if ('occupied' in next) {
-        if (ssh && next.occupied !== true) {
-          throw new Error('Invalid browser route response')
-        }
         if (ssh && address) {
           await ssh.closeGuests(sessions.keys())
           assertCurrent()
@@ -229,9 +228,25 @@ export function hostedRoute(
       }
       return result
     },
-    async resume() {
-      if (held) {
-        await start()
+    async resume(timeout?: AbortSignal) {
+      if (!held) {
+        return
+      }
+      const signal = AbortSignal.any([closing.signal, timeout ?? AbortSignal.timeout(60_000)])
+      while (held) {
+        const ready = hostedBrowserReadiness()
+        await waitForPromiseWithSignal(ready, signal)
+        if (!held || ready !== hostedBrowserReadiness()) {
+          continue
+        }
+        try {
+          await waitForPromiseWithSignal(start(), signal)
+        } catch (error) {
+          // Retry only if the core changed while this open was pending.
+          if (closed || ready === hostedBrowserReadiness()) {
+            throw error
+          }
+        }
       }
     },
     bindSession(session: Electron.Session) {
@@ -255,8 +270,16 @@ export function hostedRoute(
     },
     async close() {
       closed = true
+      closing.abort()
       suspend()
-      await handle?.close()
+      try {
+        await handle?.close()
+      } catch (error) {
+        if (request.op !== 'sshRoute') {
+          throw error
+        }
+        console.warn('[browser] Failed to close SSH route', error)
+      }
     }
   }
 }

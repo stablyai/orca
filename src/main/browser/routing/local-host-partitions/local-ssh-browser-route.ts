@@ -144,7 +144,7 @@ export class LocalSshBrowserRoute {
 
 export type HostedSshBrowserRoute = Pick<LocalSshBrowserRoute, 'close' | 'probeForwarding'> & {
   listen(): Promise<BrowserRouteProxyEndpoint>
-  resume(): Promise<void>
+  resume(signal?: AbortSignal): Promise<void>
 }
 
 let createHostedRoute: ((id: string) => HostedSshBrowserRoute) | undefined
@@ -154,9 +154,12 @@ export function setHostedSshBrowserRouteFactory(factory: typeof createHostedRout
 
 const routesByTargetId = new Map<string, LocalSshBrowserRoute | HostedSshBrowserRoute>()
 
-export function resumeLocalSshBrowserRoute(targetId: string): Promise<void> | undefined {
+export function resumeLocalSshBrowserRoute(
+  targetId: string,
+  signal?: AbortSignal
+): Promise<void> | undefined {
   const route = routesByTargetId.get(targetId)
-  return route && 'resume' in route ? route.resume() : undefined
+  return route && 'resume' in route ? route.resume(signal) : undefined
 }
 
 export async function localSshBrowserRouteDependencies(): Promise<LocalSshBrowserRouteDependencies> {

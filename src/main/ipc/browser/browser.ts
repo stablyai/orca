@@ -162,13 +162,15 @@ export function registerBrowserHandlers(
       }
       const { requireLocalSshBrowserRouteTarget } =
         await import('../../browser/routing/local-host-partitions/local-ssh-browser-route')
+      const signal = AbortSignal.timeout(60_000)
       requireLocalSshBrowserRouteTarget(
-        await browserSshTarget(args.targetId),
+        await browserSshTarget(args.targetId, signal),
         args.expectedSshTargetGeneration
       )
       const { prepareLocalSshBrowserPartition } =
         await import('../../browser/routing/local-host-partitions/local-ssh-browser-partitions')
       return prepareLocalSshBrowserPartition({
+        signal,
         targetId: args.targetId,
         browserProfileId:
           typeof args.browserProfileId === 'string' && args.browserProfileId.length > 0
