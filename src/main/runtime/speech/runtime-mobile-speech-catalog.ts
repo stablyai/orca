@@ -1,5 +1,5 @@
 import type { OpenAiSpeechKeyStatus } from '#shared/rpc-contract/speech/speech-rpc-results'
-import type { VoiceSettings } from '../../../shared/speech/speech-types'
+import type { SpeechModelManifest, VoiceSettings } from '../../../shared/speech/speech-types'
 import { stopAfterSilenceSeconds } from '../../../shared/speech/dictation/dictation-silence-stop'
 import type {
   RuntimeSpeechModelSummary,
@@ -40,6 +40,15 @@ import {
   hasOpenAiSpeechApiKey
 } from '../../speech/openai-api-key-store'
 import { saveVerifiedOpenAiSpeechApiKey } from '../../speech/openai-api-key-verification'
+
+/** Phones list models by label alone, so models that share a name also name their languages. */
+function mobileSpeechModelLabel(manifest: SpeechModelManifest): string {
+  if (!manifest.languageSpecific) {
+    return manifest.label
+  }
+  const names = new Intl.DisplayNames('en', { type: 'language' })
+  return `${manifest.label} (${manifest.languages.map((code) => names.of(code)).join(', ')})`
+}
 
 export class RuntimeMobileSpeechCatalog {
   constructor(private readonly getStore: () => RuntimeStore | null) {}
@@ -89,7 +98,7 @@ export class RuntimeMobileSpeechCatalog {
       const state = stateById.get(manifest.id)
       return {
         id: manifest.id,
-        label: manifest.label,
+        label: mobileSpeechModelLabel(manifest),
         // Older phones know only these two; both cloud providers transcribe on this host.
         provider: isLocalSpeechModel(manifest) ? 'local' : 'openai',
         sizeBytes: manifest.sizeBytes ?? null,

@@ -26413,7 +26413,7 @@
             "whisperTurbo": "Most languages, about 100. Slow without a GPU.",
             "senseVoice": "Fast. For Chinese, Japanese and Korean.",
             "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese.",
-            "tinyAsr": "Small download that runs without a GPU. Words appear as you speak.",
+            "tinyAsr": "For {{languages}}. Small download, no GPU needed.",
             "whisperTinyTrial": "Small download. Good for trying dictation out."
           },
           "teamLocalOnly": "Cloud speech models and AI cleanup are turned off by your team."

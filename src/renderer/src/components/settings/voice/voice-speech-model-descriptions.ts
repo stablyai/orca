@@ -1,10 +1,12 @@
 import type { SpeechModelManifest } from '../../../../../shared/speech/speech-types'
+import { languageDisplayName } from '@/i18n/ui-intl-formatters'
 import type { Translate } from '@/i18n/use-translate'
 
 /** One line on what a model is good at; claims follow the catalog's languages and Orca's speech bench. */
 export function speechModelDescription(
   manifest: SpeechModelManifest,
-  t: Translate
+  t: Translate,
+  intlLocale: string
 ): string | undefined {
   if (manifest.provider === 'openai') {
     return t('components.settings.voice.models.sendsToOpenAi', 'Sends your audio to OpenAI.')
@@ -18,7 +20,12 @@ export function speechModelDescription(
   if (manifest.type === 'tinyasr') {
     return t(
       'components.settings.voice.models.about.tinyAsr',
-      'Small download that runs without a GPU. Words appear as you speak.'
+      'For {{languages}}. Small download, no GPU needed.',
+      {
+        languages: new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(
+          manifest.languages.map((code) => languageDisplayName(code, intlLocale))
+        )
+      }
     )
   }
   const languages = manifest.languages.length

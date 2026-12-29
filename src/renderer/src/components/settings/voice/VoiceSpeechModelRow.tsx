@@ -1,5 +1,5 @@
 import { Check, Loader2, Trash2 } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../ui/button'
 import { SettingsBadge } from '../form-controls/SettingsFormControls'
@@ -45,6 +45,7 @@ export function VoiceSpeechModelRow({
   onSetUp
 }: VoiceSpeechModelRowProps): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const modelLabel = speechModelLabel(manifest, t)
   const isCloud = manifest.provider !== 'local'
   const retired = quality === null
@@ -53,7 +54,7 @@ export function VoiceSpeechModelRow({
   const needsUpdate = state?.needsUpdate === true && !downloading
   const totalMb = Math.round((manifest.sizeBytes ?? 0) / 1_000_000)
 
-  let subline: React.ReactNode = speechModelDescription(manifest, t)
+  let subline: React.ReactNode = speechModelDescription(manifest, t, intlLocale)
   if (retired) {
     subline = t(
       'components.settings.voice.models.retired',

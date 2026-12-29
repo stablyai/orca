@@ -90,7 +90,7 @@ export const TINYASR_SPEECH_MODELS: SpeechModelManifest[] = TINYASR_MODELS.map(
     ]
     return {
       id: `tinyasr-${name}`,
-      label: `TinyASR ${languages.join('/').toUpperCase()}`,
+      label: 'TinyASR',
       type: 'tinyasr',
       provider: 'local',
       language: languages.length === 1 ? languages[0] : 'multilingual',

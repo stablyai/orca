@@ -45,13 +45,7 @@ function local(
 }
 
 const tinyAsr = (name: string, sizeBytes: number): SpeechModelManifest => ({
-  ...local(
-    `tinyasr-${name}`,
-    `TinyASR ${name.replaceAll('-', '/').toUpperCase()}`,
-    sizeBytes,
-    name.split('-'),
-    []
-  ),
+  ...local(`tinyasr-${name}`, 'TinyASR', sizeBytes, name.split('-'), []),
   type: 'tinyasr',
   languageSpecific: true
 })
@@ -89,6 +83,7 @@ const catalog: SpeechModelManifest[] = [
   ),
   local('whisper-tiny', 'Whisper Tiny', 45_981_088, ['en', 'ko'], rates({ en: 13, ko: 24.9 })),
   tinyAsr('en-es-it-pt', 35_019_903),
+  tinyAsr('en-ru-uk', 36_218_997),
   tinyAsr('ko', 40_589_708),
   {
     id: 'openai-gpt-transcribe',

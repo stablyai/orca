@@ -63,7 +63,7 @@ export const senseVoiceFrench = defineFixture({
 export const tinyAsrAuto = defineFixture({
   width: 640,
   render: render('auto', {
-    ...model('TinyASR EN/RU/UK', 'tinyasr', ['en', 'ru', 'uk']),
+    ...model('TinyASR', 'tinyasr', ['en', 'ru', 'uk']),
     languageSpecific: true
   })
 })
