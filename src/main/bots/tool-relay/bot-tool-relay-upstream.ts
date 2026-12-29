@@ -5,7 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   isAbortSignalReason,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import { defaultProxySession } from '../../network/electron-default-proxy-session'
 import { getMainHttpClient } from '../../network/http-client'
 import {

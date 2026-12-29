@@ -198,10 +198,6 @@ const extraMetadata = buildElectronBuilderExtraMetadata({
 // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
 const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
 const appId = 'com.stablyai.orca'
-const featureWallResources = {
-  from: 'resources/onboarding/feature-wall',
-  to: 'onboarding/feature-wall'
-}
 // Freshness checks need immutable build identity, not skill bytes or runtime network access.
 const skillFreshnessResources = {
   from: 'resources/skills',
@@ -433,7 +429,7 @@ module.exports = {
     '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,CHANGELOG.md,README.md}',
     '!{.env,.env.*,.npmrc,pnpm-lock.yaml}',
     '!tsconfig.json',
-    // Feature media is read from process.resourcesPath via extraResources; exclude duplicate sources.
+    // Only the READMEs show this media.
     '!resources/onboarding/feature-wall/**',
     '!resources/skills/**',
     '!resources/native-chat-visuals/**',
@@ -467,6 +463,7 @@ module.exports = {
     'out/main/codex/**',
     // The CLI loads the socket-dir check; tsc-emitted output also needs its mode constants beside it.
     'out/main/daemon/endpoint/publication/daemon-{socket-endpoint-path,private-file-modes}.js',
+    'out/main/daemon/executable-host/linux/orcad-node-partner-daemon.js',
     'out/main/copilot/**',
     'out/main/cursor/**',
     'out/main/droid/**',
@@ -509,6 +506,9 @@ module.exports = {
     'out/main/computer-sidecar.js',
     'out/main/parcel-watcher-process-entry.js',
     'out/main/orcad/orcad-local-serve-selection-entry.js',
+    'out/main/orcad/instance-lock/orcad-instance-lock.js',
+    'out/main/orcad/instance-lock/orcad-instance-lock-record.js',
+    'out/main/orcad/instance-lock/orcad-process-start-time.js',
     'out/main/orcad/instance-lock/orcad-stale-lock-reclaim.js',
     'out/main/orcad/profile-state/orcad-host-identity-reset.js',
     'out/main/managed-server/orcad-serve-update-runtime.js',
@@ -991,8 +991,7 @@ module.exports = {
       {
         from: 'native/computer-use-windows/runtime.ps1',
         to: 'computer-use-windows/runtime.ps1'
-      },
-      featureWallResources
+      }
     ]
   },
   nsis: {
@@ -1024,8 +1023,8 @@ module.exports = {
         rank: 'Alternate'
       }))
     ],
-    // Set for ONNX Runtime (#22690, #39135), now gone; transcribe-cpp needs 11.0, Electron 12.0. Kept until
-    // Kelvin decides. The update-manifest gate reads this from Info.plist.
+    // Set for ONNX Runtime (#22690, #39135), now gone; transcribe-cpp needs 11.0, Electron 12.0. Not lowered
+    // since. The update-manifest gate reads this from Info.plist.
     minimumSystemVersion: '13.4',
     icon: 'resources/build/icon.icns',
     entitlements: 'resources/build/entitlements.mac.plist',
@@ -1074,8 +1073,7 @@ module.exports = {
       {
         from: 'native/menu-bar-macos/.build/release/Orca Menu Bar.app',
         to: 'Orca Menu Bar.app'
-      },
-      featureWallResources
+      }
     ],
     // macOS 26 UNUserNotificationCenter aborts helpers launched from Resources; execute from Contents/MacOS (#7929).
     extraFiles: [
@@ -1127,8 +1125,8 @@ module.exports = {
     background: 'resources/build/dmg-background.png',
     iconSize: 96,
     contents: [
-      { x: 132, y: 133 },
-      { x: 388, y: 133, type: 'link', path: '/Applications' }
+      { x: 144, y: 149 },
+      { x: 456, y: 149, type: 'link', path: '/Applications' }
     ]
   },
   linux: {
@@ -1178,8 +1176,7 @@ module.exports = {
       {
         from: 'native/linux-launcher-badge/launcher-badge.py',
         to: 'linux-launcher-badge/launcher-badge.py'
-      },
-      featureWallResources
+      }
     ],
     // Keep local artifacts aligned with the release pipeline.
     target: ['AppImage', 'deb', 'rpm'],

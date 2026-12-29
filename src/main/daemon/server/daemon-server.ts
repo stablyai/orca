@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Socket } from 'node:net'
+import { DaemonAbandonedProfileWatch } from './daemon-abandoned-profile-watch'
 import { DaemonClientConnections } from './daemon-client-connections'
 import { createDaemonSessionStreams } from './daemon-session-streams'
 import type { BackgroundTransientFactRelay } from '../transport/stream/daemon-background-transient-facts'
@@ -56,6 +57,7 @@ export class DaemonServer {
   private readonly connections: DaemonClientConnections
   private readonly endpoint: DaemonEndpointLifecycle
   private readonly lifecycle: DaemonServerLifecycle
+  private readonly abandonedProfile: DaemonAbandonedProfileWatch
   private readonly admission: DaemonTerminalAdmission
   private readonly requestRouter: DaemonRequestRouter
   private readonly providerWork: Parameters<typeof answerProviderRequest>[3]
@@ -164,8 +166,10 @@ export class DaemonServer {
           this.lifecycle.onAuthenticatedPair()
         }
       },
-      onLastAuthenticatedClientDisconnected: () =>
-        this.lifecycle.onLastAuthenticatedClientDisconnected(),
+      onLastAuthenticatedClientDisconnected: () => {
+        this.lifecycle.onLastAuthenticatedClientDisconnected()
+        this.abandonedProfile.start()
+      },
       onControlRequest: (socket, clientId, request) => {
         // Unhandled request rejections are fatal to the daemon.
         this.handleRequest(socket, clientId, request).catch((error: unknown) => {
@@ -187,7 +191,21 @@ export class DaemonServer {
       publishEndpointOwnership: options.publishEndpointOwnership ?? (() => {}),
       log: this.log,
       isServing: () => this.lifecycle.isAcceptingWork(),
-      onOwnershipLost: () => this.lifecycle.onEndpointOwnershipLost()
+      onOwnershipLost: () => {
+        this.lifecycle.onEndpointOwnershipLost()
+        this.abandonedProfile.start()
+      }
+    })
+    this.abandonedProfile = new DaemonAbandonedProfileWatch({
+      tokenPath: () => this.endpoint.tokenPath,
+      endpointLost: () => this.endpoint.lost,
+      headlessTestProfile:
+        process.env.ORCA_E2E_HEADLESS === '1' ? process.env.ORCA_E2E_USER_DATA_DIR : undefined,
+      canRetire: () => this.hasNoClients() && this.admission.inFlight === 0 && !this.handover.busy,
+      onAbandoned: () => {
+        this.log.log('shutdown', { reason: 'profile-folder-gone' })
+        this.lifecycle.finishRpcShutdownWithoutReply(this.lifecycle.beginOrdinaryShutdownFence())
+      }
     })
     const lifecycleClock = options.initialAdoptionTestConfig?.clock ?? {
       setTimeout: (cb: () => void, ms: number) => setTimeout(cb, ms).unref(),
@@ -238,7 +256,17 @@ export class DaemonServer {
       relays: this.relays
     }
     this.requestRouter = createDaemonServerRequestRouter(routerDeps)
-    const deps = { ...routerDeps, endpoint: this.endpoint, launchEndpoint: options }
+    const deps = {
+      host: routerDeps.host,
+      connections: routerDeps.connections,
+      admission: routerDeps.admission,
+      relays: routerDeps.relays,
+      lifecycle: routerDeps.lifecycle,
+      log: routerDeps.log,
+      streamDataBatcher: routerDeps.streamDataBatcher,
+      endpoint: this.endpoint,
+      launchEndpoint: options
+    }
     this.handoverCtx = buildDaemonHandoverContext(deps, this.automaticWork)
     this.stopStreamBacklogProbe = startDaemonStreamBacklogProbe(
       daemonClientBacklogSampler(this.connections, this.streamDataBatcher, this.transientFactRelay)
@@ -261,19 +289,23 @@ export class DaemonServer {
 
   shutdown = (): Promise<void> => this.lifecycle.shutdown()
 
+  private hasNoClients(): boolean {
+    return this.connections.transportCount === 0 && this.connections.size === 0
+  }
+
   private isIdle(): boolean {
-    const noClients = this.connections.transportCount === 0 && this.connections.size === 0
     return (
       this.admission.inFlight === 0 &&
       !this.handover.busy &&
       !this.host.hasLiveSessions() &&
-      (this.endpoint.lost || noClients || this.handover.isDrainingForRelays) &&
+      (this.endpoint.lost || this.hasNoClients() || this.handover.isDrainingForRelays) &&
       this.relays.idle()
     )
   }
 
-  private disposeResources = (): Promise<void> =>
-    disposeDaemonServerResources({
+  private disposeResources = (): Promise<void> => {
+    this.abandonedProfile.stop()
+    return disposeDaemonServerResources({
       terminalPolicy: this.terminalPolicy,
       endpoint: this.endpoint,
       stopStreamBacklogProbe: this.stopStreamBacklogProbe,
@@ -287,6 +319,7 @@ export class DaemonServer {
       automaticWork: this.automaticWork,
       connections: this.connections
     })
+  }
 
   private handleRequest(socket: Socket, clientId: string, request: DaemonRequest): Promise<void> {
     return answerDaemonControlRequest(

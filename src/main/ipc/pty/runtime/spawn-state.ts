@@ -1,3 +1,4 @@
+import type { EarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import type { TerminalViewAttributes } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
@@ -13,12 +14,15 @@ import type {
   PtySpawnOptions
 } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
+import type {
+  CodexPaneAccountRecord,
+  CodexPaneHomeRoute
+} from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { StablePaneOwner } from '../pane/stable-owner'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
-import type { AdoptStablePaneResult } from '../ipc/spawn-types'
+import type { AdoptStablePaneResult } from '../spawn/spawn-types'
 import type { PtyBindingSourceExpectation } from '../../../persistence/loading-store/terminal-bindings/pty-binding-refusals'
 import type { TerminalPanePlacement } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { ResumeSpawnAdmission } from '../../../pty/host-env/saved-resume-admission'
@@ -92,6 +96,7 @@ export type RuntimePtySpawnState = {
   env: Record<string, string> | undefined
   requestedAgentTeamsPath: string | undefined
   selectedCodexHomePath: string | null
+  codexLaunchAccount: CodexPaneAccountRecord | null
   codexResumeHomeSelected: boolean
   agentResumeUnavailable: boolean
   codexResumeArgvDropped: boolean
@@ -122,6 +127,7 @@ export type RuntimePtySpawnState = {
   pendingRegistrationPtyId: string | null
   pendingRegistrationClaim?: PtyRegistrationClaim
   provedSnapshotSeq: number | undefined
+  earlyOutput: EarlyAttachOutput | undefined
   preparedProvisionalExecutionContext: boolean
   releaseWorktreeSpawn: (() => void) | undefined
   reportPtySpawnCommitted: () => void
@@ -178,6 +184,8 @@ export type RuntimePtySpawnArgs = {
   launcherColorQueryReplies?: { foreground?: string; background?: string }
   /** That launcher's palette and cursor, so its PTY's OSC 4/12 agree with its OSC 10/11. */
   launcherViewAttributes?: TerminalViewAttributes
+  /** The launcher's paired device id, whose current theme the PTY's owner answers with. */
+  launcherColorKey?: string
   agentSessionEnsure?: {
     claim: AgentSessionExecutionClaim
     surface: AgentSessionSurfaceBinding
@@ -252,6 +260,7 @@ export function createRuntimePtySpawnState(
     env: undefined,
     requestedAgentTeamsPath: undefined,
     selectedCodexHomePath: null,
+    codexLaunchAccount: null,
     codexResumeHomeSelected: false,
     agentResumeUnavailable: false,
     codexResumeArgvDropped: false,
@@ -273,6 +282,7 @@ export function createRuntimePtySpawnState(
     rejectedRegistrationCandidate: null,
     pendingRegistrationPtyId: null,
     provedSnapshotSeq: undefined,
+    earlyOutput: undefined,
     preparedProvisionalExecutionContext: false,
     releaseWorktreeSpawn: undefined,
     reportPtySpawnCommitted: () => {},

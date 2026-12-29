@@ -1,37 +1,36 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import {
-  workspaceIdentityOf,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
-import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import { getExecutionHostIdFromWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   collectLayoutLeafIdsInOrder,
   collectTerminalLayoutPaneLeafIds,
   resolveRootlessTerminalLayoutLeafId
-} from '../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { loadWorkspaceLayoutWithoutReport } from '../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { recordLayoutFallback } from '../../../shared/workspace-layout/layout-fallback-counters'
+} from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
 import {
   leafShareRef,
   rowShareRef
-} from '../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-slice'
 import {
   cachedSessionRefsForSession,
   loadTiedSlice,
   MAX_ADAPTIVE_SLICED_WORKSPACES,
   tieWorkspaces
-} from '../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
-import { MAX_SLICED_WORKSPACES } from '../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
-import { nameBasedLoadContext } from '../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { isMainLayoutCacheOracleEnabled } from '../terminal/surface/layout-cache-oracle-gate'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-ties'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { MAX_SLICED_WORKSPACES } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { isMainLayoutCacheOracleEnabled } from '../../persistence/terminal-topology/layout-cache-oracle-gate'
 import {
   peekSavedPartition,
   readSavedPartition,
   type SavedPartitionCacheOwner
 } from '../terminal/surface/saved-partition-layout-cache'
+import type { PartitionLoad } from '../terminal/surface/workspace-layout-partition-reload'
 import {
   buildTerminalGroupIdByEntityId,
   resolveWorkspaceShareForKey,
@@ -132,155 +131,82 @@ export function addStoredTabsAndLeaves(
   }
 }
 
-/**
- * Partition terminal tab and leaf IDs across owned vs foreign workspaces using the canonical
- * loaded layout model so reminted pane IDs match `windowViewRecordOf`.
- * Loads only the workspaces touched by `record` (and any tied workspaces) instead of the whole partition.
- */
-export function collectPartitionedTabAndLeafIds(
-  stored: WorkspaceSessionState,
-  record: WindowViewRecord,
-  isOwned: (workspaceKey: string) => boolean,
-  partition: ExecutionHostId,
-  hints?: {
-    foreignWorkspaces: readonly string[]
-    ownedWorkspaces: readonly string[]
-    allRecordWorkspacesOwned: boolean
-  },
-  cacheOwner?: SavedPartitionCacheOwner | null
-): {
+type TabAndLeafOwnership = {
   ownedTabIds: Set<string>
   foreignTabIds: Set<string>
   ownedLeafIds: Set<string>
   foreignLeafIds: Set<string>
-} {
-  const ownedTabIds = new Set<string>()
-  const foreignTabIds = new Set<string>()
-  const ownedLeafIds = new Set<string>()
-  const foreignLeafIds = new Set<string>()
-  const recordTabIds = [
-    ...Object.keys(record.panes ?? {}),
-    ...Object.keys(record.terminalRows ?? {})
-  ]
-  const recordLeafIds = Object.keys(record.scrollback ?? {})
-  if (recordTabIds.length === 0 && recordLeafIds.length === 0) {
-    return { ownedTabIds, foreignTabIds, ownedLeafIds, foreignLeafIds }
+}
+
+type RecordWorkspaceHints = {
+  foreignWorkspaces: readonly string[]
+  ownedWorkspaces: readonly string[]
+  allRecordWorkspacesOwned: boolean
+}
+
+type RecordIds = { tabIds: readonly string[]; leafIds: readonly string[] }
+
+type IsOwnedWorkspace = (workspaceKey: string) => boolean
+
+function emptyOwnership(): TabAndLeafOwnership {
+  return {
+    ownedTabIds: new Set(),
+    foreignTabIds: new Set(),
+    ownedLeafIds: new Set(),
+    foreignLeafIds: new Set()
   }
-  const ctx = nameBasedLoadContext()
-  // Reuse the single cached saved-partition load on large records instead of re-loading the whole partition.
-  const cachedPartition =
-    cacheOwner && record.workspaces.length > MAX_SLICED_WORKSPACES
-      ? (peekSavedPartition(partition, stored, cacheOwner) ??
-        (record.workspaces.length > MAX_ADAPTIVE_SLICED_WORKSPACES
-          ? readSavedPartition(partition, stored, cacheOwner).load
-          : null))
-      : null
-  if (cachedPartition) {
-    const refs = cachedPartition.refs
-    if (refs) {
-      for (const tabId of recordTabIds) {
-        for (const wsKey of refs.byKey.keysFor(rowShareRef(tabId))) {
-          ;(isOwned(wsKey) ? ownedTabIds : foreignTabIds).add(tabId)
-        }
-      }
-      for (const leafId of recordLeafIds) {
-        for (const wsKey of refs.byKey.keysFor(leafShareRef(leafId))) {
-          ;(isOwned(wsKey) ? ownedLeafIds : foreignLeafIds).add(leafId)
-        }
-      }
-      if (
-        (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-        isMainLayoutCacheOracleEnabled()
-      ) {
-        const expected = collectPartitionedTabAndLeafIds(
-          stored,
-          record,
-          isOwned,
-          partition,
-          hints,
-          null
-        )
-        for (const tabId of recordTabIds) {
-          if (
-            ownedTabIds.has(tabId) !== expected.ownedTabIds.has(tabId) ||
-            foreignTabIds.has(tabId) !== expected.foreignTabIds.has(tabId)
-          ) {
-            throw new Error(
-              `[layout-cache-oracle] fence tab partition mismatch host=${partition} tabId=${tabId}`
-            )
-          }
-        }
-        for (const leafId of recordLeafIds) {
-          if (
-            ownedLeafIds.has(leafId) !== expected.ownedLeafIds.has(leafId) ||
-            foreignLeafIds.has(leafId) !== expected.foreignLeafIds.has(leafId)
-          ) {
-            throw new Error(
-              `[layout-cache-oracle] fence leaf partition mismatch host=${partition} leafId=${leafId}`
-            )
-          }
-        }
-      }
-      return { ownedTabIds, foreignTabIds, ownedLeafIds, foreignLeafIds }
-    }
-    const loaded = cachedPartition.loaded
-    for (const [workspaceKey, workspace] of Object.entries(loaded.layout.workspaces)) {
-      const owned = isOwned(workspaceKey)
-      const tabSet = owned ? ownedTabIds : foreignTabIds
-      const leafSet = owned ? ownedLeafIds : foreignLeafIds
-      for (const tab of workspace.tabs) {
-        if (tab.kind !== 'terminal') {
-          continue
-        }
-        tabSet.add(tab.entityId)
-        for (const leafId of collectLayoutLeafIdsInOrder(tab.panes.root)) {
-          leafSet.add(leafId)
-        }
-      }
-    }
-    for (const [workspaceKey, tabs] of Object.entries(stored.tabsByWorktree ?? {})) {
-      const owned = isOwned(workspaceKey)
-      addStoredTabsAndLeaves(
-        stored,
-        tabs,
-        owned ? ownedTabIds : foreignTabIds,
-        owned ? ownedLeafIds : foreignLeafIds
-      )
-    }
-    return { ownedTabIds, foreignTabIds, ownedLeafIds, foreignLeafIds }
+}
+
+/** Large records reuse the cached load of the whole partition. Only the largest ones fill that cache. */
+function savedLoadForLargeRecord(
+  stored: WorkspaceSessionState,
+  workspaceCount: number,
+  partition: ExecutionHostId,
+  cacheOwner: SavedPartitionCacheOwner | null | undefined
+): PartitionLoad | null {
+  if (!cacheOwner || workspaceCount <= MAX_SLICED_WORKSPACES) {
+    return null
   }
-  const seedRefs = [...recordTabIds.map(rowShareRef), ...recordLeafIds.map(leafShareRef)]
-  let seedWorkspaces: readonly string[] | null = record.workspaces
-  if (record.workspaces.length > MAX_SLICED_WORKSPACES && hints) {
-    const cached = cachedSessionRefsForSession(stored, partition)
-    const allLeavesIndexed =
-      cached !== null &&
-      recordLeafIds.every((leafId) => cached.refs.keysFor(leafShareRef(leafId)).size > 0)
-    const maxHintSeeds = MAX_SLICED_WORKSPACES / 2
-    if (
-      cached &&
-      hints.foreignWorkspaces.length <= maxHintSeeds &&
-      (hints.allRecordWorkspacesOwned || allLeavesIndexed)
-    ) {
-      seedWorkspaces = hints.foreignWorkspaces
-    } else if (cached && hints.ownedWorkspaces.length <= maxHintSeeds && allLeavesIndexed) {
-      seedWorkspaces = hints.ownedWorkspaces
-    } else {
-      seedWorkspaces = null
+  const cached = peekSavedPartition(partition, stored, cacheOwner)
+  if (cached || workspaceCount <= MAX_ADAPTIVE_SLICED_WORKSPACES) {
+    return cached
+  }
+  return readSavedPartition(partition, stored, cacheOwner).load
+}
+
+function ownershipFromRefs(
+  { byKey }: NonNullable<PartitionLoad['refs']>,
+  { tabIds, leafIds }: RecordIds,
+  isOwned: IsOwnedWorkspace
+): TabAndLeafOwnership {
+  const ids = emptyOwnership()
+  for (const tabId of tabIds) {
+    for (const workspaceKey of byKey.keysFor(rowShareRef(tabId))) {
+      ;(isOwned(workspaceKey) ? ids.ownedTabIds : ids.foreignTabIds).add(tabId)
     }
   }
-  const tied = seedWorkspaces
-    ? tieWorkspaces([stored], seedWorkspaces, seedRefs, partition, { adaptiveCap: true })
-    : null
-  const sliced = tied ? loadTiedSlice(partition, stored, tied, ctx, { forRead: true }) : null
-  if (!sliced) {
-    recordLayoutFallback('window_view_fence.partition_ids_whole_load')
+  for (const leafId of leafIds) {
+    for (const workspaceKey of byKey.keysFor(leafShareRef(leafId))) {
+      ;(isOwned(workspaceKey) ? ids.ownedLeafIds : ids.foreignLeafIds).add(leafId)
+    }
   }
-  const loaded = sliced?.loaded ?? loadWorkspaceLayoutWithoutReport(partition, stored, ctx)
-  for (const [workspaceKey, workspace] of Object.entries(loaded.layout.workspaces)) {
-    const owned = isOwned(workspaceKey)
-    const tabSet = owned ? ownedTabIds : foreignTabIds
-    const leafSet = owned ? ownedLeafIds : foreignLeafIds
+  return ids
+}
+
+/** `tabsByWorktree` adds the saved rows and panes of the same workspaces, which can differ from the loaded ones. */
+function ownershipFromLayout(
+  { layout }: Pick<LoadedWorkspaceLayoutRead, 'layout'>,
+  stored: WorkspaceSessionState,
+  tabsByWorktree: WorkspaceSessionState['tabsByWorktree'] | undefined,
+  isOwned: IsOwnedWorkspace
+): TabAndLeafOwnership {
+  const ids = emptyOwnership()
+  const setsFor = (workspaceKey: string): [Set<string>, Set<string>] =>
+    isOwned(workspaceKey)
+      ? [ids.ownedTabIds, ids.ownedLeafIds]
+      : [ids.foreignTabIds, ids.foreignLeafIds]
+  for (const [workspaceKey, workspace] of Object.entries(layout.workspaces)) {
+    const [tabSet, leafSet] = setsFor(workspaceKey)
     for (const tab of workspace.tabs) {
       if (tab.kind !== 'terminal') {
         continue
@@ -291,15 +217,127 @@ export function collectPartitionedTabAndLeafIds(
       }
     }
   }
-  const storedTabs = sliced ? sliced.slice.tabsByWorktree : stored.tabsByWorktree
-  for (const [workspaceKey, tabs] of Object.entries(storedTabs ?? {})) {
-    const owned = isOwned(workspaceKey)
-    addStoredTabsAndLeaves(
-      stored,
-      tabs,
-      owned ? ownedTabIds : foreignTabIds,
-      owned ? ownedLeafIds : foreignLeafIds
-    )
+  for (const [workspaceKey, tabs] of Object.entries(tabsByWorktree ?? {})) {
+    addStoredTabsAndLeaves(stored, tabs, ...setsFor(workspaceKey))
   }
-  return { ownedTabIds, foreignTabIds, ownedLeafIds, foreignLeafIds }
+  return ids
+}
+
+function assertSameOwnership(
+  actual: TabAndLeafOwnership,
+  expected: TabAndLeafOwnership,
+  { tabIds, leafIds }: RecordIds,
+  partition: ExecutionHostId
+): void {
+  for (const tabId of tabIds) {
+    if (
+      actual.ownedTabIds.has(tabId) !== expected.ownedTabIds.has(tabId) ||
+      actual.foreignTabIds.has(tabId) !== expected.foreignTabIds.has(tabId)
+    ) {
+      throw new Error(
+        `[layout-cache-oracle] fence tab partition mismatch host=${partition} tabId=${tabId}`
+      )
+    }
+  }
+  for (const leafId of leafIds) {
+    if (
+      actual.ownedLeafIds.has(leafId) !== expected.ownedLeafIds.has(leafId) ||
+      actual.foreignLeafIds.has(leafId) !== expected.foreignLeafIds.has(leafId)
+    ) {
+      throw new Error(
+        `[layout-cache-oracle] fence leaf partition mismatch host=${partition} leafId=${leafId}`
+      )
+    }
+  }
+}
+
+/** The workspaces a slice starts from, or null when a slice would be too large or could miss an ID. */
+function seedWorkspacesFor(
+  stored: WorkspaceSessionState,
+  record: WindowViewRecord,
+  leafIds: readonly string[],
+  partition: ExecutionHostId,
+  hints: RecordWorkspaceHints | undefined
+): readonly string[] | null {
+  if (record.workspaces.length <= MAX_SLICED_WORKSPACES || !hints) {
+    return record.workspaces
+  }
+  const cached = cachedSessionRefsForSession(stored, partition)
+  if (!cached) {
+    return null
+  }
+  // One side is enough: a slice adds every holder of an indexed ID, and a full owner keeps any ID not known as foreign.
+  const allLeavesIndexed = leafIds.every(
+    (leafId) => cached.refs.keysFor(leafShareRef(leafId)).size > 0
+  )
+  const maxHintSeeds = MAX_SLICED_WORKSPACES / 2
+  if (
+    hints.foreignWorkspaces.length <= maxHintSeeds &&
+    (hints.allRecordWorkspacesOwned || allLeavesIndexed)
+  ) {
+    return hints.foreignWorkspaces
+  }
+  return hints.ownedWorkspaces.length <= maxHintSeeds && allLeavesIndexed
+    ? hints.ownedWorkspaces
+    : null
+}
+
+/**
+ * Partition terminal tab and leaf IDs across owned vs foreign workspaces using the canonical
+ * loaded layout model so reminted pane IDs match `windowViewRecordOf`.
+ * Loads only the workspaces touched by `record` (and any tied workspaces) instead of the whole partition.
+ */
+export function collectPartitionedTabAndLeafIds(
+  stored: WorkspaceSessionState,
+  record: WindowViewRecord,
+  isOwned: IsOwnedWorkspace,
+  partition: ExecutionHostId,
+  hints?: RecordWorkspaceHints,
+  cacheOwner?: SavedPartitionCacheOwner | null
+): TabAndLeafOwnership {
+  const recordIds: RecordIds = {
+    tabIds: [...Object.keys(record.panes ?? {}), ...Object.keys(record.terminalRows ?? {})],
+    leafIds: Object.keys(record.scrollback ?? {})
+  }
+  const { tabIds, leafIds } = recordIds
+  if (tabIds.length === 0 && leafIds.length === 0) {
+    return emptyOwnership()
+  }
+
+  const saved = savedLoadForLargeRecord(stored, record.workspaces.length, partition, cacheOwner)
+  if (saved?.refs) {
+    const ids = ownershipFromRefs(saved.refs, recordIds, isOwned)
+    if (
+      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+      isMainLayoutCacheOracleEnabled()
+    ) {
+      const expected = collectPartitionedTabAndLeafIds(
+        stored,
+        record,
+        isOwned,
+        partition,
+        hints,
+        null
+      )
+      assertSameOwnership(ids, expected, recordIds, partition)
+    }
+    return ids
+  }
+  if (saved) {
+    return ownershipFromLayout(saved.loaded, stored, stored.tabsByWorktree, isOwned)
+  }
+
+  const context = nameBasedLoadContext()
+  const seedWorkspaces = seedWorkspacesFor(stored, record, leafIds, partition, hints)
+  const seedRefs = [...tabIds.map(rowShareRef), ...leafIds.map(leafShareRef)]
+  const tied =
+    seedWorkspaces &&
+    tieWorkspaces([stored], seedWorkspaces, seedRefs, partition, { adaptiveCap: true })
+  const sliced = tied && loadTiedSlice(partition, stored, tied, context, { forRead: true })
+  if (sliced) {
+    return ownershipFromLayout(sliced.loaded, stored, sliced.slice.tabsByWorktree, isOwned)
+  }
+  recordLayoutFallback('window_view_fence.partition_ids_whole_load')
+  const loaded = loadWorkspaceLayoutWithoutReport(partition, stored, context)
+  return ownershipFromLayout(loaded, stored, stored.tabsByWorktree, isOwned)
 }

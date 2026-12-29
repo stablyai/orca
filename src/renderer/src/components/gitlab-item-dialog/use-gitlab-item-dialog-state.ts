@@ -1,12 +1,24 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  hasUnsentReviewText,
+  useUnsentReviewText
+} from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { KeyedEntityStore } from '@/store/keyed-subscriptions/keyed-entity-store'
 import type {
   GitLabAssignableUser,
   GitLabWorkItemDetails
 } from '../../../../shared/gitlab/gitlab-types'
 import type { JobTraceState } from './gitlab-item-dialog-parts'
 
-export function useGitLabItemDialogState(itemId: string | null, detailsOwner: string | null) {
+type InlineCommentDraft = {
+  filePath: string
+  line: string
+}
+
+const inlineCommentDrafts = new KeyedEntityStore<InlineCommentDraft>()
+
+export function useGitLabItemDialogState(detailsOwner: string | null) {
   const [details, setDetails] = useState<GitLabWorkItemDetails | null>(null)
   const [shownOwner, setShownOwner] = useState(detailsOwner)
   if (shownOwner !== detailsOwner) {
@@ -22,16 +34,9 @@ export function useGitLabItemDialogState(itemId: string | null, detailsOwner: st
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [refreshNonce, setRefreshNonce] = useState(0)
-  const [commentDraftState, setCommentDraftState] = useState<{
-    itemId: string | null
-    value: string
-  }>(() => ({ itemId, value: '' }))
-  const commentDraft = commentDraftState.itemId === itemId ? commentDraftState.value : ''
-  if (commentDraftState.itemId !== itemId) {
-    // Reset before paint so switching items cannot post the prior item’s draft to the new target.
-    setCommentDraftState({ itemId, value: '' })
-  }
-  const [commentSubmitting, setCommentSubmitting] = useState(false)
+  const comment = useUnsentReviewText(`gitlab\0${detailsOwner}\0comment`)
+  const inlineCommentKey = `gitlab\0${detailsOwner}\0inline`
+  const inlineComment = useUnsentReviewText(inlineCommentKey)
   const [resolvingThreadId, setResolvingThreadId] = useState<string | null>(null)
   const [editingDetails, setEditingDetails] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
@@ -44,10 +49,62 @@ export function useGitLabItemDialogState(itemId: string | null, detailsOwner: st
   const [reviewerOptionsLoading, setReviewerOptionsLoading] = useState(false)
   const [reviewerUpdating, setReviewerUpdating] = useState(false)
   const [reviewerDraftId, setReviewerDraftId] = useState('')
-  const [inlineCommentFilePath, setInlineCommentFilePath] = useState('')
-  const [inlineCommentLine, setInlineCommentLine] = useState('')
-  const [inlineCommentBody, setInlineCommentBody] = useState('')
-  const [inlineCommentSubmitting, setInlineCommentSubmitting] = useState(false)
+  const inlineCommentDraft = useSyncExternalStore(
+    useCallback(
+      (listener: () => void) => {
+        const unsubscribe = inlineCommentDrafts.subscribeKey(detailsOwner ?? '', listener)
+        return () => {
+          unsubscribe()
+          if (detailsOwner && !hasUnsentReviewText(inlineCommentKey)) {
+            inlineCommentDrafts.delete(detailsOwner)
+          }
+        }
+      },
+      [detailsOwner, inlineCommentKey]
+    ),
+    () => (detailsOwner ? inlineCommentDrafts.get(detailsOwner) : undefined)
+  )
+  // A kept file may have left the merge request since.
+  const inlineCommentFilePath =
+    details?.files?.find((file) => file.path === inlineCommentDraft?.filePath)?.path ?? ''
+  const inlineCommentLine = inlineCommentDraft?.line ?? ''
+  const setInlineCommentFilePath = useCallback(
+    (filePath: string) => {
+      if (!detailsOwner) {
+        return
+      }
+      inlineCommentDrafts.set(detailsOwner, {
+        filePath,
+        line: inlineCommentDrafts.get(detailsOwner)?.line ?? ''
+      })
+    },
+    [detailsOwner]
+  )
+  const setInlineCommentLine = useCallback(
+    (line: string) => {
+      if (!detailsOwner) {
+        return
+      }
+      inlineCommentDrafts.set(detailsOwner, {
+        filePath: inlineCommentDrafts.get(detailsOwner)?.filePath ?? '',
+        line
+      })
+    },
+    [detailsOwner]
+  )
+  const clearInlineCommentTarget = useCallback(
+    (posted: InlineCommentDraft) => {
+      // While the sheet is open the target stays for the next comment on the same file.
+      if (!detailsOwner || inlineCommentDrafts.keyListenerCount(detailsOwner) > 0) {
+        return
+      }
+      const current = inlineCommentDrafts.get(detailsOwner)
+      if (current?.filePath === posted.filePath && current.line === posted.line) {
+        inlineCommentDrafts.delete(detailsOwner)
+      }
+    },
+    [detailsOwner]
+  )
   const [expandedJobId, setExpandedJobId] = useState<number | null>(null)
   const [jobTraceById, setJobTraceById] = useState<Record<number, JobTraceState>>({})
   const [retryingJobId, setRetryingJobId] = useState<number | null>(null)
@@ -58,28 +115,23 @@ export function useGitLabItemDialogState(itemId: string | null, detailsOwner: st
     const owner = detailsOwnerRef.current
     return () => mountedRef.current && detailsOwnerRef.current === owner
   }, [mountedRef])
-  const updateCommentDraft = useCallback(
-    (value: string): void => {
-      setCommentDraftState({ itemId, value })
-    },
-    [itemId]
-  )
 
   return {
     actionInFlight,
     bodyDraft,
     claimDetailsOwner,
-    commentDraft,
-    commentSubmitting,
+    clearInlineCommentTarget,
+    commentDraft: comment.body,
+    commentSubmitting: comment.sending,
     details,
     detailsSaving,
     editingDetails,
     error,
     expandedJobId,
-    inlineCommentBody,
+    inlineCommentBody: inlineComment.body,
     inlineCommentFilePath,
     inlineCommentLine,
-    inlineCommentSubmitting,
+    inlineCommentSubmitting: inlineComment.sending,
     jobTraceById,
     labelDraft,
     labelOptions,
@@ -93,19 +145,18 @@ export function useGitLabItemDialogState(itemId: string | null, detailsOwner: st
     reviewerOptions,
     reviewerOptionsLoading,
     reviewerUpdating,
+    sendComment: comment.send,
+    sendInlineComment: inlineComment.send,
     setActionInFlight,
     setBodyDraft,
-    setCommentDraftState,
-    setCommentSubmitting,
     setDetails,
     setDetailsSaving,
     setEditingDetails,
     setError,
     setExpandedJobId,
-    setInlineCommentBody,
+    setInlineCommentBody: inlineComment.setBody,
     setInlineCommentFilePath,
     setInlineCommentLine,
-    setInlineCommentSubmitting,
     setJobTraceById,
     setLabelDraft,
     setLabelOptions,
@@ -120,7 +171,7 @@ export function useGitLabItemDialogState(itemId: string | null, detailsOwner: st
     setReviewerUpdating,
     setTitleDraft,
     titleDraft,
-    updateCommentDraft
+    updateCommentDraft: comment.setBody
   }
 }
 

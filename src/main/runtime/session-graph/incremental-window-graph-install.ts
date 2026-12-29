@@ -1,8 +1,8 @@
 // Incremental main-surface window graph installer (O(touched + dirty-PTY leaves)).
 
-import type { RuntimeSyncedTab } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeSyncedTab } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
-import { isMainLayoutCacheOracleEnabled } from '../terminal/surface/layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../persistence/terminal-topology/layout-cache-oracle-gate'
 import * as windowGraphLeaves from './window-graph-stale-leaves'
 import { addSurvivingRemovedPtyIds, patchLeafPtyIndex } from './incremental-leaf-pty-index'
 import { verifyIncrementalInstallAgainstFullWalk } from './incremental-window-graph-oracle'

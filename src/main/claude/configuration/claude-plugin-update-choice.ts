@@ -1,30 +1,23 @@
-import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
-} from '../../../shared/shell/launch/environment-overlay'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+} from '#shared/shell/launch/environment-overlay'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { disablesUpdates } from '../../agent-cli-update/agent-cli-auto-update-admission'
-import { captureLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
-import { loadWindowsNativeRegistry } from '../../windows/windows-native-registry'
-import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { captureLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
 import { resolveClaudeGlobalConfigFileAsync } from './claude-folder-trust-file-async'
 import { resolveClaudeGitTrustRoot } from './claude-git-trust-root'
-import { claudeManagedSettingsDir, claudeManagedSettingsFile } from './claude-managed-settings-file'
 import {
-  claudeMacOsPolicyPlists,
-  MAX_CLAUDE_POLICY_BYTES,
-  readClaudeMacOsPolicyPlist,
-  readClaudeWindowsPolicyValues
-} from './claude-os-policy-settings'
+  claudeManagedPolicyMatches,
+  claudeSettingsFileMatches,
+  readClaudeSettingsText
+} from './claude-managed-policy-sources'
 
 const LOOKUP_DEADLINE_MS = 1_500
 
@@ -62,62 +55,6 @@ function settingsChoosePluginUpdates(json: string): boolean {
   )
 }
 
-async function absentAsNull<T>(read: Promise<T>): Promise<T | null> {
-  try {
-    return await read
-  } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return null
-    }
-    throw error
-  }
-}
-
-async function readSettingsText(file: string): Promise<string | null> {
-  if (
-    process.platform === 'win32' &&
-    (parseWslUncPath(file) || (await blockedWslDistroForPath(file)))
-  ) {
-    throw new Error(`Claude settings are inside WSL: ${file}`)
-  }
-  const info = await absentAsNull(stat(file))
-  if (info && (!info.isFile() || info.size > MAX_CLAUDE_POLICY_BYTES)) {
-    throw new Error(`Unreadable Claude settings: ${file}`)
-  }
-  return info && absentAsNull(readFile(file, 'utf8'))
-}
-
-async function settingsFileChooses(file: string): Promise<boolean> {
-  const text = await readSettingsText(file)
-  return text !== null && settingsChoosePluginUpdates(text)
-}
-
-async function managedFilesChoose(env: NodeJS.ProcessEnv): Promise<boolean> {
-  const dropInDir = join(claudeManagedSettingsDir(env), 'managed-settings.d')
-  const dropIns = (await absentAsNull(readdir(dropInDir))) ?? []
-  const files = dropIns
-    .filter((name) => name.endsWith('.json'))
-    .map((name) => join(dropInDir, name))
-  const chosen = await Promise.all(
-    [claudeManagedSettingsFile(env), ...files].map(settingsFileChooses)
-  )
-  return chosen.includes(true)
-}
-
-async function osPolicyChooses(): Promise<boolean> {
-  if (process.platform === 'darwin') {
-    const profiles = await Promise.all(claudeMacOsPolicyPlists().map(readClaudeMacOsPolicyPlist))
-    return profiles.some((json) => json !== null && settingsChoosePluginUpdates(json))
-  }
-  if (process.platform !== 'win32') {
-    return false
-  }
-  const registry = loadWindowsNativeRegistry()
-  return [registry.HK.LM, registry.HK.CU]
-    .flatMap((root) => readClaudeWindowsPolicyValues(registry, root))
-    .some((value) => settingsChoosePluginUpdates(z.string().parse(value)))
-}
-
 async function globalConfigChooses(env: NodeJS.ProcessEnv, cwd: string): Promise<boolean> {
   const windows = process.platform === 'win32'
   const file = await resolveClaudeGlobalConfigFileAsync({
@@ -128,7 +65,7 @@ async function globalConfigChooses(env: NodeJS.ProcessEnv, cwd: string): Promise
     cwd
   })
   // This file holds every project's history, so scan it rather than parse it on a terminal start.
-  const text = (await readSettingsText(file)) ?? ''
+  const text = (await readClaudeSettingsText(file)) ?? ''
   return (
     /"autoUpdates"\s*:\s*false/.test(text) &&
     // The native installer writes this pair itself; it leaves updates on.
@@ -165,9 +102,10 @@ async function hostChooses(
     )
   ])
   const chosen = await Promise.all([
-    ...[...settingsFiles].map(settingsFileChooses),
-    managedFilesChoose(env),
-    osPolicyChooses(),
+    ...[...settingsFiles].map((file) =>
+      claudeSettingsFileMatches(file, settingsChoosePluginUpdates)
+    ),
+    claudeManagedPolicyMatches(settingsChoosePluginUpdates, env),
     globalConfigChooses(env, cwd)
   ])
   return chosen.includes(true)

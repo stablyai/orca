@@ -1,7 +1,7 @@
 // Stage 2's own moves sleep the user's terminals: they wait for the user to be away, spend an
 // attempt only when they paused terminals, and stop for good after a few or on a duplicate path.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { fakePorts, moved, stateOf, type Fake } from './wsl-move-orchestrator.test-support'
 import type { WslMovePresence } from './wsl-move-orchestrator-ports'

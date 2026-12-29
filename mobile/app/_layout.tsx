@@ -36,6 +36,10 @@ import { ensureDesktopNotificationChannel } from '../src/notifications/foregroun
 import { loadHostCatalog } from '../src/host-catalog/host-store'
 import { LaunchPlaceRestore } from '../src/navigation/restore/LaunchPlaceRestore'
 import { LAUNCH_PLACE_KEY, launchPlaceReady } from '../src/navigation/restore/launch-place-session'
+import { launchPlaceReopened } from '../src/navigation/restore/launch-reopened'
+import { revealHome } from '../src/home/launch-cover'
+import { homeInView, homeReady, startHomeLaunch } from '../src/home/home-launch'
+import { APP_PAGE_RECORD_KEY } from '../src/mobile-web-shell/app-page/app-page-record'
 import { usePairingLinks } from '../src/navigation/use-pairing-links'
 import { readWorkspaceRouteExecutionHost } from '../src/navigation/route-param-reader'
 import { consumeInitialLaunchIntent } from '../src/navigation/initial-launch-intent'
@@ -44,8 +48,7 @@ import { appUpdateChecker, isRetiredGithubAndroidApp } from '../src/app-update/a
 import { phoneAccount } from '../src/account/phone-account'
 import { PhoneComputersUpkeep } from '../src/account/computers/PhoneComputersUpkeep'
 import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
-import { SideSafeArea } from '../src/layout/side-safe-area'
-import { useBelowTopBarGestureResponseDistance } from '../src/navigation/below-top-bar-gesture-response-distance'
+import { NavigatorSideArea, screenSideAreaLayout } from '../src/layout/screen-side-area'
 import { BotLinkRouter } from '../src/bots/links/BotLinkRouter'
 import { SideRailProvider } from '../src/layout/side-rail'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
@@ -77,7 +80,8 @@ const bootPreferences = multiGetAsyncStorage([
   FEED_PREVIEW_LAYOUT_KEY,
   HOME_TAB_ORDER_KEY,
   LAUNCH_PLACE_KEY,
-  HOME_BOT_PINS_KEY
+  HOME_BOT_PINS_KEY,
+  APP_PAGE_RECORD_KEY
 ]).catch((): readonly (string | null)[] => [])
 // Apply the phone's scheme before the first render; the saved choice lands under the splash.
 const appearanceReady = startMobileAppearance(
@@ -91,6 +95,8 @@ seedHomeTabOrder(bootPreferences.then(([, , , tabOrder = null]) => tabOrder))
 // No default: a failed read isn't an empty list of pins.
 seedHomeBotPins(bootPreferences.then((values): string | null | undefined => values[5]))
 const storedLaunchPlace = bootPreferences.then(([, , , , place = null]) => place)
+// Home's page starts loading here, ahead of every screen, so it is close to drawn when Home mounts.
+startHomeLaunch(bootPreferences.then(([, , , , , , page = null]) => page))
 
 // Create orca-desktop channel at boot: background FCM can arrive before socket subscription, and Android drops unknown-channel pushes.
 void ensureDesktopNotificationChannel().catch(() => {})
@@ -154,7 +160,6 @@ function NotificationViewingTracker() {
 export default function RootLayout() {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const belowTopBar = useBelowTopBarGestureResponseDistance()
   const colorScheme = useMobileColorScheme()
   const statusBarStyle = colorScheme === 'dark' ? 'light' : 'dark'
   useFollowDeviceUiLocale()
@@ -263,10 +268,15 @@ export default function RootLayout() {
       return
     }
     splashHiddenRef.current = true
-    await Promise.all([appearanceReady, languageReady, launchPlaceReady()])
+    await Promise.all([
+      appearanceReady,
+      languageReady,
+      launchPlaceReady().then(() => (launchPlaceReopened() ? undefined : homeReady()))
+    ])
     // Let the language switch and the reopened screen commit before revealing the first frame.
     await new Promise((resolve) => requestAnimationFrame(resolve))
     // Kick off native splash-hide immediately so a startDeviceStore() error can never leave the splash stuck.
+    void revealHome(homeInView).catch(() => {})
     const splashHide = SplashScreen.hideAsync().catch(() => {})
     try {
       startDeviceStore()
@@ -287,8 +297,9 @@ export default function RootLayout() {
           <NativeScreenErrorBoundary>
             <ThemeProvider value={navigationThemeForScheme(colorScheme)}>
               <SideRailProvider>
-                <SideSafeArea>
+                <NavigatorSideArea>
                   <Stack
+                    screenLayout={screenSideAreaLayout}
                     screenOptions={{
                       headerStyle: { backgroundColor: colors.bgPanel },
                       headerTintColor: colors.textPrimary,
@@ -331,23 +342,24 @@ export default function RootLayout() {
                     <Stack.Screen name="sign-in" options={{ headerShown: false }} />
                     <Stack.Screen name="sign-in-company" options={{ headerShown: false }} />
                     <Stack.Screen name="account" options={{ headerShown: false }} />
-                    {/* A session with nothing under it in the host stack (a bot opened from Home) pops this screen instead. */}
+                    <Stack.Screen name="open-computer" options={{ headerShown: false }} />
+                    {/* A chat opened from Home is all this holds, so a swipe back from it pops the whole screen. */}
                     <Stack.Screen
                       name="h"
-                      options={{ headerShown: false, gestureResponseDistance: belowTopBar }}
+                      options={{ headerShown: false, fullScreenGestureEnabled: false }}
                     />
                     <Stack.Screen
                       name="new-workspace"
                       options={{
                         headerShown: false,
-                        // Draws nothing of its own: the drawer is the page's, over Home.
+                        // Draws nothing of its own: the launcher draws its own backdrop over Home.
                         presentation: 'transparentModal',
                         animation: 'none',
                         contentStyle: { backgroundColor: 'transparent' }
                       }}
                     />
                   </Stack>
-                </SideSafeArea>
+                </NavigatorSideArea>
                 {/* Last, so its waiting drawer sits above whatever screen the link landed on. */}
                 <BotLinkRouter />
               </SideRailProvider>

@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { AgentProcessVerdict } from '../../../shared/agent-status/process/agent-process-presence'
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { AgentProcessVerdict } from '#shared/agent-status/process/agent-process-presence'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   setupTerminals,
   WORKTREE_ID
@@ -32,9 +32,12 @@ async function finishedRunBesideAnotherTerminal({
     throw new Error('the fixture bound no terminals')
   }
   const { ptyId, paneKey } = runTerminal
-  runtime.attachWindow(1)
-  await runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
-  runtime.terminalRunFacts.recordSpawnCommit({ id: ptyId, incarnationId: 'run-incarnation' })
+  runtime.parts.graph.attachWindow(1)
+  await runtime.parts.graph.syncWindowGraph(1, { tabs: [], leaves: [] })
+  runtime.parts.records.terminalRunFacts.recordSpawnCommit({
+    id: ptyId,
+    incarnationId: 'run-incarnation'
+  })
   rows.push({
     paneKey,
     worktreeId: WORKTREE_ID,
@@ -47,7 +50,7 @@ async function finishedRunBesideAnotherTerminal({
     connectionId: null
   })
   const live = new Set([ptyId, other.ptyId])
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -59,7 +62,7 @@ async function finishedRunBesideAnotherTerminal({
       }
       live.delete(id)
       rows.length = 0
-      await runtime.onPtyExit(id, 0)
+      await runtime.parts.exits.onPtyExit(id, 0)
       return true
     }
   })
@@ -161,7 +164,7 @@ it('leaves a run running when its user opens it while the sleep is prepared', as
         return null
       }
     })
-  openByUser = (id) => runtime.terminalRunFacts.recordUserOpen(id)
+  openByUser = (id) => runtime.parts.records.terminalRunFacts.recordUserOpen(id)
 
   expect(await retention.drain()).toBe(0)
 

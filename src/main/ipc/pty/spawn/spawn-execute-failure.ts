@@ -24,7 +24,7 @@ type PtySpawnExecuteState = {
 
 export function cancelRegistration(ctx: PtySpawnExecuteState): void {
   if (ctx.pendingRegistrationPtyId) {
-    ctx.deps.runtime?.cancelPendingPtyRegistration?.(
+    ctx.deps.runtime?.parts.registry.cancelPendingPtyRegistration(
       ctx.pendingRegistrationPtyId,
       ctx.rejectedRegistrationCandidate?.incarnationId,
       ctx.pendingRegistrationClaim
@@ -50,7 +50,7 @@ export function failPtySpawnExecute(
     (lane.ownsNewSession || ctx.preparedProvisionalExecutionContext) &&
     ctx.effectiveSessionAppId
   ) {
-    runtime?.preparePtyExecutionContext?.(ctx.effectiveSessionAppId, null, {
+    runtime?.parts.ptyHost.ptyExecutionContexts.prepare(ctx.effectiveSessionAppId, null, {
       resetIncarnation: true
     })
   }

@@ -24,7 +24,10 @@ export async function readHookScriptContentForApproval(args: {
   createSource?: SetupHooksCreateSource
   preinspectedHooks?: OrcaHooks | null
   pairing?: { isCurrent: () => boolean }
-}): Promise<{ ok: true; scriptContent: string } | { ok: false; approval: HookTrustApproval }> {
+}): Promise<
+  | { ok: true; scriptContent: string; unreadable?: true }
+  | { ok: false; approval: HookTrustApproval }
+> {
   try {
     if (args.scriptKind === 'issueCommand') {
       const result = await readRuntimeIssueCommand(args.inspectedHostId, args.repoId, {
@@ -48,10 +51,11 @@ export async function readHookScriptContentForApproval(args: {
     const sourcePolicy = resolveHookCommandSourcePolicy(repo?.hookSettings?.commandSourcePolicy, {
       hasLocalScript: Boolean(localScript)
     })
-    if (sourcePolicy === 'local-only') {
+    if (args.scriptKind !== 'vmRecipe' && sourcePolicy === 'local-only') {
       return { ok: false, approval: RUN_ANY }
     }
     let yamlHooks: OrcaHooks | null
+    let unreadable = false
     if (args.preinspectedHooks !== undefined) {
       yamlHooks = args.preinspectedHooks
     } else {
@@ -64,6 +68,7 @@ export async function readHookScriptContentForApproval(args: {
         return { ok: false, approval: skipHookApproval('inspection-failed') }
       }
       yamlHooks = (result.hooks as OrcaHooks | null) ?? null
+      unreadable = result.unreadable === true
     }
     const yamlScripts: Partial<Record<OrcaHookTrustKind, string>> | undefined = yamlHooks?.scripts
     const scriptContent =
@@ -72,7 +77,7 @@ export async function readHookScriptContentForApproval(args: {
         : args.scriptKind === 'vmRecipe'
           ? getVmRecipeTrustContent(yamlHooks)
           : (yamlScripts?.[args.scriptKind] ?? '').trim()
-    return { ok: true, scriptContent }
+    return { ok: true, scriptContent, ...(unreadable ? { unreadable: true } : {}) }
   } catch {
     return { ok: false, approval: skipHookApproval('inspection-failed') }
   }

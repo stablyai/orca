@@ -1,14 +1,15 @@
 /** The server asks for a cutover by leaving an intent and exiting cleanly; anything else that ends it is a failed install the next server must report. */
+import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../../shared/app-lifecycle/launch/single-instance-exit-code'
+import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '#shared/app-lifecycle/launch/single-instance-exit-code'
 import {
   orcadPendingActivationPath,
   orcadUpdateNoticePath,
   parseOrcadPendingActivationIntent,
   type OrcadPendingActivationIntent,
   type OrcadUpdateFailureNotice
-} from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+} from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 
 export type ServeChildExit = {
   pid: number | null
@@ -75,6 +76,31 @@ export async function refusePendingOrcadActivationIntent(
     `Update to ${intent.candidateAppVersion} was not installed: ${why}`
   )
   await consumePendingOrcadActivationIntent(userDataPath)
+}
+
+/** The next server reads the notice only once, at startup; a reason the failed cutover left itself is more exact and stays. */
+export async function reportInterruptedOrcadUpdate(
+  userDataPath: string,
+  targetVersion: string,
+  message: string
+): Promise<void> {
+  if (!existsSync(orcadUpdateNoticePath(userDataPath))) {
+    await writeOrcadUpdateFailureNotice(userDataPath, targetVersion, message)
+  }
+  await consumePendingOrcadActivationIntent(userDataPath)
+}
+
+/** A request whose server is gone is stale; while that server lives, its supervisor may still act on it. */
+export async function reportAbandonedOrcadActivationIntent(userDataPath: string): Promise<void> {
+  const raw = await readFile(orcadPendingActivationPath(userDataPath), 'utf8').catch(() => null)
+  const intent = raw === null ? null : parseOrcadPendingActivationIntent(raw)
+  if (intent && isProcessGone(intent.incumbentPid)) {
+    await reportInterruptedOrcadUpdate(
+      userDataPath,
+      intent.candidateAppVersion,
+      `Update to ${intent.candidateAppVersion} was not installed: the server that requested it stopped first.`
+    )
+  }
 }
 
 /** Honors an intent only for the exact server that wrote it and then exited cleanly by itself. */

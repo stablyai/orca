@@ -2,6 +2,7 @@ import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout
 import type { AgentResume } from '../agent-session/lifecycle/agent-resume-contract'
 import type { RuntimeBrowser } from '../browser/runtime-browser-contract'
 import type { RuntimeHost } from '../construction/runtime-host-contract'
+import type { RuntimeOrchestration } from '../orchestration/runtime-orchestration-contract'
 import type { Late } from '../parts/late'
 import type { PaneRestarts } from '../session-lifecycle/pane-restarts-contract'
 import type { RestoredPanes } from '../session-lifecycle/restored-panes-contract'
@@ -12,9 +13,12 @@ import type {
   WindowLayoutCommand
 } from '../terminal/layout/runtime-layout-apply'
 import type { PtyHost } from '../terminal/lifecycle/pty-host-contract'
+import type { PtyRegistry } from '../terminal/lifecycle/pty-registry-contract'
+import type { ChatTabsPart } from '../session-tabs/chat/chat-tabs-part'
 import type { TerminalQueries } from '../terminal/query/terminal-queries-contract'
 import type { TerminalRecords } from '../terminal/records/terminal-records-contract'
 import type { TerminalStops } from '../terminal/stop/terminal-stops-contract'
+import type { MainSurfaces } from '../terminal/surface/main-surfaces-contract'
 import type { LayoutStreamSubscription } from '../terminal/surface/remote-layout-subscription-pool'
 import type { LayoutListener } from '../terminal/surface/window-layout-subscription-pool'
 import type {
@@ -61,6 +65,8 @@ export type WorkspaceLayouts = {
 }
 
 export type WorkspaceLayoutsDeps = {
+  orchestration: RuntimeOrchestration
+  mainSurfaces: MainSurfaces
   window: RuntimeWindow
   host: RuntimeHost
   records: TerminalRecords
@@ -77,22 +83,11 @@ export type WorkspaceLayoutsDeps = {
   >
   launches: Late<TerminalLaunches, 'awaitsAgentTab' | 'noteAgentTabOpened'>
   resume: Late<AgentResume, 'inResumeRecordOrder'>
-  restarts: Late<PaneRestarts, 'isPaneReplacing' | 'pendingPaneMove'>
+  restarts: Late<
+    PaneRestarts,
+    'isPaneReplacing' | 'movePaneLaunchFacts' | 'pendingPaneMove' | 'restartCodexPane'
+  >
   stops: Late<TerminalStops, 'stopLayoutCommandTerminals'>
+  registry: Late<PtyRegistry, 'recordPtyWorktree'>
+  chats: Late<ChatTabsPart, 'workspaceChatRecords'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const WORKSPACE_LAYOUTS_API = [
-  'answerLayoutWrite',
-  'applyLayoutCommand',
-  'getRemoteLayoutSnapshots',
-  'hasLayoutSubscription',
-  'noteWindowLayoutSubscriptionClosed',
-  'noteWindowLayoutSubscriptionOpened',
-  'onLayoutSubscriptionReady',
-  'remoteServerLayouts',
-  'splitWorkspaces',
-  'subscribeWorkspaceLayouts',
-  'subscribeWorkspaceLayoutsForWindow',
-  'workspaceLayoutReads'
-] as const

@@ -2,13 +2,13 @@ import { spawnProcess } from '@orca/process-host'
 import { dirname } from 'node:path'
 import process from 'node:process'
 import { utilityProcess, type MessagePortMain, type UtilityProcess } from 'electron'
-import type { CrashReportBreadcrumbData } from '../../shared/crash-reporting/crash-reporting'
+import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
 import {
   desktopAppResourcesPathEnv,
   resolveReadyDesktopBunAotRuntimePath
-} from '../../shared/runtime/desktop-bun-aot-runtime'
-import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
-import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
+} from '#shared/runtime/desktop-bun-aot-runtime'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import { createBackendParentIpcBridge } from '../backend/backend-ipc-port'
 import { withInheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import type { HostedWorker } from './hosted-worker'
@@ -37,11 +37,14 @@ export type Host = {
   /** Highest sampled total heap in this host process; triggers faster idle exit after bursts. */
   peakHeapBytes: number
   idleExitShortened: boolean
+  /** Replaced for new work; it stops once its last live worker ends. */
+  detached?: boolean
 }
 
 const HOST_IDLE_EXIT_MS = 30_000
 const HOST_HIGH_MEMORY_IDLE_BYTES = 128 * 2 ** 20
 const HOST_HIGH_MEMORY_IDLE_EXIT_MS = 2_000
+const DETACHED_HOST_EXIT_MS = 2_000
 
 /** Exits bloated idle hosts quickly so burst allocator pages return to the OS. */
 export function scheduleHostIdleExit(host: Host, onIdle: () => void): void {
@@ -58,6 +61,15 @@ export function scheduleHostIdleExit(host: Host, onIdle: () => void): void {
     },
     highMemory ? HOST_HIGH_MEMORY_IDLE_EXIT_MS : HOST_IDLE_EXIT_MS
   )
+  host.idleTimer.unref?.()
+}
+
+/** A detached host may never confirm a terminate, so workers already told to stop don't hold it. */
+export function scheduleDetachedHostExit(host: Host, onExit: () => void): void {
+  if (host.retired || host.idleTimer || ![...host.workers.values()].every((w) => w.terminating)) {
+    return
+  }
+  host.idleTimer = setTimeout(onExit, DETACHED_HOST_EXIT_MS)
   host.idleTimer.unref?.()
 }
 
@@ -84,10 +96,6 @@ export function recordHostHeapSample(
     host.idleTimer = undefined
     scheduleHostIdleExit(host, onIdle)
   }
-}
-
-export function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }
 
 export function spawnUtilityWorkerHostProcess(

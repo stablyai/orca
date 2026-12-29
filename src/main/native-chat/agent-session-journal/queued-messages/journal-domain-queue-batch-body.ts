@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { typedOnAnotherDevice } from '../../../bots/turns/bot-typed-in-orca'
 import {
   personTypistOf,
@@ -12,6 +13,7 @@ import {
   MAX_PROMPT_BYTES,
   SendBodyStructure
 } from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { offsetSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { QueuedMessageRow } from './queued-message-table'
 import {
   QUEUE_BATCH_BLOCK_COPY,
@@ -54,7 +56,9 @@ export function combinedQueueBody(
       text = []
     }
   }
+  let imagesBefore = 0
   for (const [index, { body }] of cards.entries()) {
+    const imageCount = body.blocks.filter((block) => block.type === 'image-ref').length
     const typist = typistOtherThanViewer(personTypistOf(body.typedBy), undefined)?.name.replace(
       /[\r\n]+/g,
       ' '
@@ -69,7 +73,7 @@ export function combinedQueueBody(
           if (adjacentText) {
             appendText('\n')
           }
-          appendText(block.text)
+          appendText(offsetSentImagePromptMarkers(block.text, imageCount, imagesBefore))
           adjacentText = true
         }
       } else {
@@ -79,6 +83,7 @@ export function combinedQueueBody(
         adjacentText = false
       }
     }
+    imagesBefore += imageCount
     if (body.skills) {
       skills.push(...body.skills)
     }
@@ -93,12 +98,21 @@ export function combinedQueueBody(
   if (!parsed.success) {
     refuseBatch('limits')
   }
+  const sender = cards[0]?.body.typedBy
+  const oneSender = cards.every(({ body }) => isDeepStrictEqual(body.typedBy, sender))
   const typedBy =
+    (oneSender ? sender : undefined) ??
     cards.find(typedOnAnotherDevice)?.body.typedBy ??
     cards.find(({ body }) => body.typedBy?.by === 'agent')?.body.typedBy
   const normalizedTypedBy =
     typedBy?.by === 'device'
-      ? { by: 'device' as const, deviceId: typedBy.deviceId, own: typedBy.own }
+      ? {
+          by: 'device' as const,
+          deviceId: typedBy.deviceId,
+          own: typedBy.own,
+          // Several senders' message is no one account's.
+          ...(oneSender ? { accountId: typedBy.accountId } : {})
+        }
       : typedBy
   return { ...parsed.data, ...(normalizedTypedBy ? { typedBy: normalizedTypedBy } : {}) }
 }

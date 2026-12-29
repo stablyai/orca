@@ -160,7 +160,26 @@ describe('RichMarkdownParagraph block-marker escaping', () => {
         content: indented.slice(0, 1)
       })
       expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
-        'Title\n=====\n\n- one\n- total = w * h * 2\n\nend\n\ntotal = w * h * 2\n\n\n\n\\- return my_sum\n'
+        'Title\n=====\n\n* one\n* total = w * h * 2\n\nend\n\ntotal = w * h * 2\n\n\n\n\\- return my_sum\n'
+      )
+    })
+  })
+
+  it('leaves the wrapped lines of a list alone when an item is split in front of a space', () => {
+    const source = '* one. two\n  goes on\n* three\n  goes on\n'
+    withEditor(source, (editor) => {
+      const refs = {
+        originalSourceRef: { current: source },
+        baseCanonicalRef: { current: editor.getMarkdown() },
+        lastCommittedMarkdownRef: { current: source }
+      }
+      editor
+        .chain()
+        .setTextSelection(3 + 'one.'.length)
+        .splitListItem('listItem')
+        .run()
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+        '* one.\n* two\n  goes on\n* three\n  goes on\n'
       )
     })
   })

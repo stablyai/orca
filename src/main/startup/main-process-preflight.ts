@@ -1,3 +1,4 @@
+import { defaultAgyUnifiedLogin } from '../antigravity/credentials/native-credential-slot'
 import { installElectronNativeServices } from '../host/electron-native-services'
 import { captureBackendBootstrap } from '../backend-desktop/backend-supervisor'
 import { app } from 'electron'
@@ -32,7 +33,7 @@ import { configureLinuxDevShmUsage } from './linux-runtime/linux-dev-shm-policy'
 import {
   isStartupDiagnosticsEnabled,
   logStartupDiagnostic
-} from './diagnostics/startup-diagnostics'
+} from '../diagnostics/startup-diagnostics'
 import { startEventLoopDelayProbe } from '../diagnostics/event-loop-delay-probe'
 import { readMainPowerContext } from '../power/read-main-power-context'
 import {
@@ -43,13 +44,17 @@ import {
 import { setSpawnObserver } from '@orca/process-host/spawn-observer'
 import { installMainProcessLaunchers } from './main-process-launchers'
 import { reserveServeStdoutForReadiness } from '../server/serve-stdout-boundary'
-import { createServeDesktopActivationGate } from './serve-launch/serve-desktop-activation'
+import {
+  createServeDesktopActivationGate,
+  type DesktopActivationRequest
+} from './serve-launch/serve-desktop-activation'
 import {
   shouldBypassSingleInstanceLock,
   shouldSkipSingleInstanceLock,
   acquireSingleInstanceLock,
   logSingleInstanceLockBypass,
-  logSingleInstanceLockFailure
+  logSingleInstanceLockFailure,
+  type SecondInstanceLaunchKind
 } from './profile-startup/single-instance-lock'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -93,8 +98,8 @@ import {
 import { ensureWindowsAppDataPath } from './windows-startup/windows-app-data-path'
 
 export type MainProcessPreflightOptions = {
-  focusExistingWindow: (request: { background?: boolean }) => void
-  requestDesktopActivation: (argv?: readonly string[]) => void
+  focusExistingWindow: (request: DesktopActivationRequest) => void
+  requestDesktopActivation: (argv: readonly string[], launchKind?: SecondInstanceLaunchKind) => void
 }
 
 export function runMainProcessPreflight(options: MainProcessPreflightOptions): boolean {
@@ -158,6 +163,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   installUnhandledRejectionLogging()
   // Expose version without Electron imports for main/daemon TERM_PROGRAM_VERSION.
   process.env.ORCA_APP_VERSION = app.getVersion()
+  defaultAgyUnifiedLogin(process.env)
   configureRemoteServerUpdater(
     {
       getSnapshot: async (runtimeId) =>
@@ -174,7 +180,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   patchPackagedProcessPath()
   // The synchronous seed covers early IPC; packaged login-shell hydration adds rc PATH later.
   if (app.isPackaged && process.platform !== 'win32') {
-    void import('./shell-environment/hydrate-shell-path').then(
+    void import('../shell-environment/hydrate-shell-path').then(
       async ({ hydrateShellPath, mergePathSegments }) => {
         const result = await hydrateShellPath()
         if (result.ok) {
