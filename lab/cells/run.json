@@ -1,12 +1,13 @@
 {
-  "from": "",
-  "runners": ["ubuntu-24.04", "ubuntu-24.04-arm", "windows-2025", "macos-15"],
-  "linux": ["ubuntu-24.04", "ubuntu-24.04-arm"],
+  "from": "52475677712",
+  "linux": [],
   "mac": ["macos-15"],
   "windows": ["windows-2025"],
-  "n": [1, 2, 3, 4, 5, 6, 7, 8],
-  "macn": [1, 2, 3, 4, 5, 6, 7, 8],
-  "rounds": "rule",
-  "memory": 1,
-  "arms": "base,same,fix"
+  "n": [1],
+  "macn": [1],
+  "rounds": "3",
+  "memory": 0,
+  "arms": "base,same",
+  "trace": "1",
+  "only": { "page": "" }
 }
