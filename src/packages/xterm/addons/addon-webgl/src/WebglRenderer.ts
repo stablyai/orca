@@ -34,8 +34,9 @@ const enum Constants {
 
 // Orca: what an Indic phrase can hold besides Indic text. Symbols such as | keep their cells.
 const PHRASE_PUNCTUATION = /^[\p{P} ]/u;
-// Orca: blinking text gets its own phrase, so hiding it doesn't move the letters next to it.
+// Orca: blinking and concealed text get their own phrase, as a hidden glyph has no width to fit.
 const PHRASE_BLINK = 0x4000000;
+const PHRASE_CONCEALED = 0x10000000;
 // Orca: a default color means the theme background, or the theme foreground when inverse.
 const PHRASE_INVERSE = 0x8000000;
 const PHRASE_COLOR_MASK = Attributes.CM_MASK | Attributes.RGB_MASK;
@@ -614,13 +615,14 @@ export class WebglRenderer extends Disposable implements IRenderer {
         }
 
         // Orca: an Indic phrase is placed cell by cell and then fitted to its cells as a whole. Other
-        // text, two spaces, a new background, blinking and the cursor end it, so letters stay on their colors.
+        // text, two spaces, a new background, blinking or concealed text and the cursor end it.
         firstCharCode = chars.charCodeAt(0);
         isIndic = firstCharCode >= 0x0900 && firstCharCode < 0x0E00;
         if (isIndic || inPhrase && cell.getWidth() > 0) {
           // The painted background is the foreground color when inverse.
           const color = cell.isInverse() ? (cell.fg & PHRASE_COLOR_MASK) | PHRASE_INVERSE : cell.bg & PHRASE_COLOR_MASK;
-          const bg = showCursor && isCursorRow && x === cursorX ? NaN : color | (cell.isBlink() ? PHRASE_BLINK : 0);
+          const bg = showCursor && isCursorRow && x === cursorX ? NaN :
+            color | (cell.isBlink() ? PHRASE_BLINK : 0) | (cell.isInvisible() ? PHRASE_CONCEALED : 0);
           if (inPhrase && (bg !== phraseBg || isPhraseSpace && chars === ' ' || !isIndic && !PHRASE_PUNCTUATION.test(chars))) {
             this._glyphRenderer.value!.fitPhrase();
             inPhrase = false;

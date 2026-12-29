@@ -836,6 +836,10 @@ export class TextureAtlas implements ITextureAtlas {
             wasFilled = true;
             break;
           case UnderlineStyle.DOTTED:
+            // Orca: the last cell of an Indic glyph can be narrower than one dot, so keep dots inside it.
+            const dottedClip = new Path2D();
+            dottedClip.rect(xChLeft, yTopDefault - lineWidth, xChRight - xChLeft, lineWidth * 2);
+            this._tmpCtx.clip(dottedClip);
             const offsetWidth = nextOffset === 0 ? 0 :
               (nextOffset >= lineWidth ? lineWidth * 2 - nextOffset : lineWidth - nextOffset);
               // a line and a gap.
