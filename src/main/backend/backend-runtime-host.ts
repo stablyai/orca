@@ -113,8 +113,6 @@ export async function startDesktopBackendRuntimeHost(args: {
   if (config.orcaRootTrace) {
     adoptOrcaRootTraceAtEntry(config.orcaRootTrace)
   }
-  // Main skips its foundation when the backend owns the core: its WSL steps run at the store load.
-  setDesktopCoreWslStartup(createBackendWslStartup(config.paths.userData, progress))
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
@@ -122,6 +120,15 @@ export async function startDesktopBackendRuntimeHost(args: {
     control,
     abortSignal,
     registerCleanup
+  )
+  setDesktopCoreWslStartup(
+    createBackendWslStartup(
+      config,
+      progress,
+      callHost,
+      (reason, recoveryCreatedAt) =>
+        void notifyHost({ op: 'restartToFinishMove', reason, recoveryCreatedAt })
+    )
   )
   const hostSend = (
     senderId: number | null,

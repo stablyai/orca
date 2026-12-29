@@ -1,6 +1,7 @@
 import { noteWindowSessionSaveUnchangedIfLoaded } from '../../browser/extensions/browser-extension-runtime-hooks'
 import { unloadedPageIds } from '../../browser/extensions/tabs-and-windows/browser-extension-unloaded-pages'
-import { WSL_HOST_HANDLER_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
+import { isOutdatedMovePage } from './backend-wsl-move-windows'
+import { WSL_MOVE_CALLS, WSL_HOST_HANDLER_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
 import { STAR_NAG_IPC_CHANNELS } from '#shared/feature-education/star-nag/star-nag-channels'
 import { admitResourceView } from './backend-resource-view'
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
@@ -67,6 +68,7 @@ const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>([
 ])
 const FULL_TRUST_IPC_CHANNELS = new Set<string>([
   ...WSL_HOST_HANDLER_CHANNELS,
+  ...WSL_MOVE_CALLS,
   ...ORCA_UNINSTALL_IPC_CHANNELS,
   ...BACKEND_EMULATOR_INVOKES,
   ...STAR_NAG_IPC_CHANNELS,
@@ -75,6 +77,18 @@ const FULL_TRUST_IPC_CHANNELS = new Set<string>([
   ...SPEECH_IPC_CHANNELS,
   'slackHandOff:redeem'
 ])
+
+function skipOutdatedMoveWrite(channel: BackendCoreIpcInvokeChannel, sender: WebContents): boolean {
+  return (
+    (channel === 'session:set' ||
+      channel === 'session:patch' ||
+      channel === 'session:patch-entries' ||
+      channel === 'ui:set' ||
+      channel === 'ui:patchActivityMarks' ||
+      channel === 'session:save-pure-client-desktop-overlay') &&
+    isOutdatedMovePage(sender.id)
+  )
+}
 
 function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInvokeChannel) {
   if (channel.startsWith('worktrees:')) {
@@ -117,6 +131,9 @@ export function createBackendCoreIpcForwarder(
   ): Promise<unknown> => {
     if (!isCurrentRenderer(event)) {
       throw new Error(`Core IPC call (${channel}) must originate from the current main frame`)
+    }
+    if (skipOutdatedMoveWrite(channel, event.sender)) {
+      return channel.startsWith('session:') ? { status: 'skipped' } : undefined
     }
     if (channel === 'telemetry:countOpen' && !isTrustedBrowserRenderer(event.sender)) {
       return
@@ -199,6 +216,9 @@ export function createBackendCoreIpcForwarder(
   ): Promise<unknown> => {
     const resourceView =
       channel === 'memory:getSnapshot' && admitResourceView(event.sender, args[0])
+    if (channel === 'wslMove:recordStoreRewritten' && senderWindow?.kind === 'main') {
+      event.sender.session.flushStorageData()
+    }
     options.trackSender(event.sender)
     const provision: BackendRpcDispatch | undefined =
       channel === 'ephemeralVm:provision' ? {} : undefined

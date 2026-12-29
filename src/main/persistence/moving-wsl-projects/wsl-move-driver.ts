@@ -153,7 +153,8 @@ async function runMove(
   if (otherDistro) {
     return otherDistro
   }
-  if (signal.aborted || deps.mayPause?.() === false) {
+  // Asked only while not cancelled, and a cancel during the question still counts.
+  if (signal.aborted || (await deps.mayPause?.()) === false || signal.aborted) {
     return refusal('wsl_move_cancelled')
   }
   deps.progress({ distro, step: 'pausing-terminals', migrationId })

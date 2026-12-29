@@ -107,6 +107,8 @@ export type BackendBootstrap = {
   desktopLaunchId?: string
   browserHostClientId?: string
   backendRestarted?: boolean
+  /** When the first runtime reached ready this launch, in milliseconds since the epoch. */
+  coreReadyAt?: number
   restartElevatedTerminals?: boolean
   sshHolds?: unknown
   preferredSystemLanguages?: string[]
@@ -114,6 +116,7 @@ export type BackendBootstrap = {
     state: 'open' | 'serve-only' | 'closed'
     policy: 'allow' | 'block' | 'missing' | null
     movedProjects: 'keep' | 'bring-back'
+    autoMove?: { atLaunch: number; confirmed: boolean; liveCap: number | null }
     bridgeOffline?: boolean
   }
   desktopOwner?: BackendDesktopOwner

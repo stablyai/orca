@@ -1,8 +1,9 @@
 import { acceptSavedBrowserTabs } from '../../browser/extensions/tabs-and-windows/backend-saved-browser-tabs'
+import { noteMoveMessage, handleMoveWindowAction } from './backend-wsl-move-windows'
 import { routeWslHostSend } from './backend-wsl-signals'
 export { forwardFocusAndWslSignalsToBackend } from './backend-wsl-signals'
 import { readDesktopMetrics } from './backend-resource-view'
-import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
+import { SENDER_ONLY_HOST_SEND_CHANNELS } from './backend-sender-only-channels'
 import {
   setInstalledBunAotRuntimePath,
   setBunAotHelpersHeld
@@ -26,19 +27,13 @@ import {
   requestMobilePairingUiOpen
 } from '../../window/activation/background-window-open'
 import { backgroundRunAwake } from './backend-power'
-import { BACKEND_FILESYSTEM_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
-import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-notebook-ipc-channels'
-import { BACKEND_SKILLS_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-skills-ipc-channels'
 import {
   isCatalogBroadcast,
   type BackendRuntimeCoreIpcHostParams,
   type JiraImageGrantSnapshot
 } from '../../../shared/backend/backend-runtime-contract'
 import type { BackendWindowHostAction } from '../../../shared/backend/backend-window-host-contract'
-import {
-  BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS,
-  lookupWindowRelayChannel
-} from '#shared/backend/backend-window-relay-channels'
+import { lookupWindowRelayChannel } from '#shared/backend/backend-window-relay-channels'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
@@ -85,20 +80,6 @@ let windowHostActionHandler: DesktopWindowHostActionHandler | null = null
 let settingsSnapshotHandler: DesktopSettingsSnapshotHandler | null = null
 let uiStateChangedHandler: DesktopUiStateChangedHandler | null = null
 
-const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
-  'orcaUninstall:progress',
-  'ownership:createdElsewhere',
-  'repos:clone-progress',
-  'projectGroups:scanNestedProgress',
-  'workspaceCleanup:scanProgress',
-  'workspaceSpace:progress',
-  ...BACKEND_EMULATOR_PUSHES,
-  ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
-  ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
-  ...BACKEND_SKILLS_HOST_SEND_CHANNELS,
-  ...BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS
-])
-
 function refusedWindowRelaySend(
   parsed: Extract<BackendRuntimeCoreIpcHostParams, { op: 'send' }>
 ): string | null {
@@ -110,15 +91,20 @@ function refusedWindowRelaySend(
       : 'missing-sender'
   }
   const target = webContents.fromId(parsed.senderId)
-  return !target
-    ? 'missing-webcontents'
-    : target.isDestroyed()
-      ? 'destroyed-webcontents'
-      : windowOfSender(target)?.trust !== 'full'
-        ? 'non-full-window'
-        : sendToSenderWindow(target, parsed.channel, ...parsed.args)
-          ? null
-          : 'send-failed'
+  if (!target) {
+    return 'missing-webcontents'
+  }
+  if (target.isDestroyed()) {
+    return 'destroyed-webcontents'
+  }
+  if (windowOfSender(target)?.trust !== 'full') {
+    return 'non-full-window'
+  }
+  if (!sendToSenderWindow(target, parsed.channel, ...parsed.args)) {
+    return 'send-failed'
+  }
+  noteMoveMessage(target, parsed.channel, parsed.args[0])
+  return null
 }
 
 export function setDesktopWindowHostActionHandler(
@@ -217,6 +203,18 @@ export async function handleDesktopHostAction(
     }
     return null
   }
+  if (
+    parsed.op === 'markMovePagesOutdated' ||
+    parsed.op === 'wslMovePresence' ||
+    parsed.op === 'reloadForMove'
+  ) {
+    return handleMoveWindowAction(parsed)
+  }
+  if (parsed.op === 'wslMoveBrowser') {
+    const { handleBackendWslMoveBrowser } = await import('./backend-wsl-move-browser')
+    signal?.throwIfAborted()
+    return handleBackendWslMoveBrowser(parsed.action)
+  }
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
   }
@@ -295,6 +293,13 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'appMetrics') {
     return readDesktopMetrics()
+  }
+  if (parsed.op === 'restartToFinishMove') {
+    const { restartToFinishMove } = await import('../wsl/restart-to-finish-move')
+    if (!signal?.aborted) {
+      restartToFinishMove(undefined, parsed.reason, parsed.recoveryCreatedAt)
+    }
+    return null
   }
   if (parsed.op === 'desktopAway') {
     return getRuntimeDesktopSurface().isAwayForMobileNotifications?.() ?? null

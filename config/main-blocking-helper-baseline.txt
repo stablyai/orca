@@ -74,6 +74,7 @@
 5 src/main/backend/backend-entry.ts
 1 src/main/backend/backend-ipc-rows.ts # one-shot catalog Git router registration moved from backend-runtime-host.ts (3 -> 2)
 2 src/main/backend/backend-runtime-host.ts # one-shot backend utility startup via activateBackendRuntime and acquireProfileStateRuntimeAdmission
+1 src/main/backend/backend-wsl-move-ipc-registration.ts # one-shot move registration in the backend utility, as in main. Startup removes orphan scrollback asynchronously, each move disposes its own spool at the end
 1 src/main/backend/backend-wsl-startup.ts # one-shot backend core startup: main's WSL steps (UNC conversion, move recovery), run here when main skips its foundation
 12 src/main/backend/core-runtime-activation.ts # +1 one-shot: registerRuntimeMetadataCleanup, which only runs its delete at the end of shutdown
 2 src/main/backend/core-runtime.ts

@@ -1,9 +1,14 @@
 import {
+  onWslMoveAutoMoveChanged,
+  resolvedWslMoveAutoMove
+} from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
+import { releaseLostCoreMoves } from './backend-wsl-move-windows'
+import {
   oncePerDistro,
   WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL
 } from '#shared/remote-runtime/wsl-hosts/wsl-orcad-account-notice'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
-import { sendToAllFullWindows } from '../../window/app-window-routing'
+import { sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
 import { app } from 'electron'
 import type { BackendSupervisor } from '../../backend-desktop/backend-supervisor'
 import { runAfterFirstAppWindowPaint } from '../../startup/main-window/first-window-deferral'
@@ -45,7 +50,7 @@ export function forwardFocusAndWslSignalsToBackend(
   }
   const onFocus = (): void => notify(BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL, [])
   app.on('browser-window-focus', onFocus)
-  if (process.platform !== 'win32') {
+  if (process.platform !== 'win32' && import.meta.env.MODE !== 'e2e') {
     return () => app.off('browser-window-focus', onFocus)
   }
   void state.initialProxyApplicationReady.then(async () => {
@@ -59,7 +64,12 @@ export function forwardFocusAndWslSignalsToBackend(
   let disposed = false
   const sync = (): void => {
     if (!disposed && backend.getConnectionState().connected) {
-      notify('wsl:desktopState', [painted, auto, wslHostsAcceptNewWork()])
+      notify('wsl:desktopState', [
+        painted,
+        auto,
+        wslHostsAcceptNewWork(),
+        resolvedWslMoveAutoMove().liveCap
+      ])
     }
   }
   const stopAwake = awake?.subscribe(({ mode }) => {
@@ -68,8 +78,15 @@ export function forwardFocusAndWslSignalsToBackend(
       sync()
     }
   })
+  const stopMoves = onWslMoveAutoMoveChanged(sync)
   const stopPolicy = onWslHostsNewWorkChanged(sync)
-  const stopConnection = backend.onConnectionStateChanged(sync)
+  const stopConnection = backend.onConnectionStateChanged(() => {
+    // A cancelled quit can defer recovery until the next connection.
+    if (!isQuitting()) {
+      releaseLostCoreMoves()
+    }
+    sync()
+  })
   sync()
   runAfterFirstAppWindowPaint(() => {
     painted = true
@@ -81,6 +98,7 @@ export function forwardFocusAndWslSignalsToBackend(
   return () => {
     app.off('browser-window-focus', onFocus)
     disposed = true
+    stopMoves()
     stopPolicy()
     stopAwake?.()
     stopConnection()
@@ -95,6 +113,14 @@ const notifyAccountNotApplied = oncePerDistro((distro) =>
 export function routeWslHostSend(
   parsed: Extract<BackendRuntimeCoreIpcHostParams, { op: 'send' }>
 ): boolean {
+  if (parsed.channel === 'wslMove:progress' || parsed.channel === 'wslMoveOrchestrator:status') {
+    sendToMainWindow(parsed.channel, ...parsed.args)
+    return true
+  }
+  if (parsed.channel === 'wslMove:stayedWorkspaces') {
+    sendToAllFullWindows(parsed.channel, ...parsed.args)
+    return true
+  }
   if (parsed.channel === WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL) {
     const event = parsed.args[0]
     if (

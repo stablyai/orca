@@ -20,6 +20,9 @@ import type { WindowListUIStore } from '../../window/window-list/window-list-met
 import { isAnyWindowStatusBarVisible } from '../../window/window-list/window-status-bar-visibility'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
+// A new window has no previous URL, so the document reload tracker does not see its first load.
+const firstLoads = new WeakSet<WebContents>()
+
 export function windowTableRowOf(
   entry: AppWindowEntry | null,
   isLoading?: (windowId: number) => boolean,
@@ -48,7 +51,8 @@ export function windowTableRowOf(
     minimized:
       !destroyed &&
       (typeof entry.window.isMinimized === 'function' ? entry.window.isMinimized() : false),
-    loading: isLoading?.(windowId) ?? false
+    loading: isLoading?.(windowId) ?? false,
+    firstLoad: firstLoads.has(entry.window.webContents)
   }
 }
 
@@ -91,7 +95,7 @@ function serializeVisibilityState(state: BackendWindowVisibilityState): string {
   const rows = state.windows
     .map(
       (r) =>
-        `${r.windowKey}\0${r.kind}\0${r.rendererId}\0${r.windowId}\0${+r.crashed}\0${+r.focused}\0${r.focusRank}\0${+(r.visible ?? false)}\0${+(r.minimized ?? false)}\0${+r.loading}`
+        `${r.windowKey}\0${r.kind}\0${r.rendererId}\0${r.windowId}\0${+r.crashed}\0${+r.focused}\0${r.focusRank}\0${+(r.visible ?? false)}\0${+(r.minimized ?? false)}\0${+r.loading}\0${+(r.firstLoad ?? false)}`
     )
     .join('|')
   const labels = [
@@ -188,7 +192,11 @@ export function installBackendWorktreeVisibility(
     shown.add(this)
     publish(this)
   }
-  function watch(window: BrowserWindow) {
+  function loaded(this: WebContents) {
+    firstLoads.delete(this)
+    refresh()
+  }
+  function watch(window: BrowserWindow, firstLoad: boolean) {
     window.on('show', reveal)
     window.on('restore', reveal)
     window.on('hide', refresh)
@@ -197,7 +205,10 @@ export function installBackendWorktreeVisibility(
     window.on('blur', refresh)
     contents.set(window, window.webContents)
     window.webContents.on('render-process-gone', refresh)
-    window.webContents.on('did-finish-load', refresh)
+    if (firstLoad) {
+      firstLoads.add(window.webContents)
+    }
+    window.webContents.on('did-finish-load', loaded)
   }
   function unwatch(window: BrowserWindow) {
     window.off('show', reveal)
@@ -207,17 +218,17 @@ export function installBackendWorktreeVisibility(
     window.off('focus', focus)
     window.off('blur', refresh)
     contents.get(window)?.off('render-process-gone', refresh)
-    contents.get(window)?.off('did-finish-load', refresh)
+    contents.get(window)?.off('did-finish-load', loaded)
   }
   for (const { window } of fullAppWindows()) {
-    watch(window)
+    watch(window, !window.webContents.getURL() || window.webContents.isLoadingMainFrame())
   }
   const unsubscribe = onAppWindowsChanged(({ type, entry }) => {
     if (entry.trust !== 'full') {
       return
     }
     if (type === 'registered') {
-      watch(entry.window)
+      watch(entry.window, true)
     } else {
       unwatch(entry.window)
     }

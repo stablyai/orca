@@ -75,6 +75,7 @@ const rowZ = () =>
     focused: z.boolean(),
     focusRank: u().optional(),
     loading: z.boolean(),
+    firstLoad: z.boolean().optional(),
     visible: z.boolean().optional(),
     minimized: z.boolean().optional()
   })

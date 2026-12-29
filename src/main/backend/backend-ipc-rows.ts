@@ -164,6 +164,10 @@ export async function registerBackendIpcRows(
       ? createBackendLimitsWindowSync(services.accountServices.rateLimits, hostSend)
       : undefined
   })
+  if (process.platform === 'win32' || import.meta.env.MODE === 'e2e') {
+    const { registerBackendWslMoves } = await import('./backend-wsl-move-ipc-registration')
+    registerBackendWslMoves(options, relays.moveWindows)
+  }
   senderCleanups.push(relays.onSenderCleanup)
   registerCleanup(relays.dispose)
   relays.afterFirstWindow(registerBackendStarNag(options, relays.starNagWindows))

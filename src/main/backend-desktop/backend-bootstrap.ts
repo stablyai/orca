@@ -61,7 +61,8 @@ export function sendBackendBootstrap(
   role: BackendSupervisorRole,
   options: BackendSupervisorOptions | undefined,
   onFailure: () => void,
-  windowRestoresTerminals: boolean
+  windowRestoresTerminals: boolean,
+  coreReadyAt?: number
 ): () => void {
   const backendRestarted = role === 'runtime' && hasBootstrappedRuntime
   const restartElevatedTerminals =
@@ -111,6 +112,7 @@ export function sendBackendBootstrap(
                 desktopPid: process.pid,
                 systemPrefersDark: nativeTheme.shouldUseDarkColors,
                 windowRestoresTerminals,
+                coreReadyAt,
                 windowRestore: options?.readWindowRestore?.(),
                 pluginShortcuts: options?.readPluginShortcuts?.()
               }

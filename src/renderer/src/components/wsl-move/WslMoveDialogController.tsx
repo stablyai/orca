@@ -2,7 +2,7 @@ import React, { Suspense, useEffect, useRef } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useWslMoveDialogStore } from './wsl-move-dialog-store'
+import { getWslMoveDialog, useWslMoveDialogStore } from './wsl-move-dialog-store'
 import { collectWslMoveSleptPaneBindings } from './wsl-move-slept-pane-bindings'
 import { followWslMoveOrchestratorStatus } from './wsl-move-orchestrator-status'
 import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/workspace-switch-user-act'
@@ -69,16 +69,36 @@ export default function WslMoveDialogController(): React.JSX.Element | null {
     }
   }, [activePath])
   // An automatic move needs this window's slept-pane bindings, as the dialog's start does.
-  useEffect(
-    () =>
+  useEffect(() => {
+    const subscribe = () =>
       window.api.wslMove.onOrchestratorSleptPanesRequest((requestId) => {
         void window.api.wslMove.answerOrchestratorSleptPanes(
           requestId,
           collectWslMoveSleptPaneBindings(useAppStore.getState())
         )
-      }),
-    []
-  )
+      })
+    let stop = subscribe()
+    const unsubscribe = window.api.agentStatus.onBackendReady?.(() => {
+      stop()
+      stop = subscribe()
+      const last = reported.current
+      if (last) {
+        last.byUser = false
+        void window.api.wslMove.orchestratorProjectOpened(last.distro, false).catch(() => {})
+      }
+      const dialog = getWslMoveDialog()
+      if (dialog.stage === 'running' && dialog.adopted && dialog.progress) {
+        adoptWslMoveProgress({
+          ...dialog.progress,
+          result: { outcome: 'refused', code: 'wsl_move_unavailable', detail: 'start-failed' }
+        })
+      }
+    })
+    return () => {
+      stop()
+      unsubscribe?.()
+    }
+  }, [])
   return open ? (
     <RecoverableRenderErrorBoundary boundaryId="modal.wsl-move" surface="modal" compact>
       <Suspense fallback={null}>
