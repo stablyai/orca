@@ -1,5 +1,5 @@
-import { sidebarWorkspacePlacement } from './bot-sidebar-workspace-placement'
-import React, { useEffect, useMemo } from 'react'
+import { sidebarWorkspacePlacement } from '../../bot-sidebar-workspace-placement'
+import React, { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
@@ -8,28 +8,32 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
-import type { Bot } from '../../../../shared/bot-types'
-import type { BotChatWorkspaceLink } from '../../../../shared/bots/bot-chat-tree'
-import type { Worktree } from '../../../../shared/worktree/types'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { getLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import type { BotChatWorkspaceLink } from '#shared/bots/chat-tree/bot-chat-tree'
+import type { Worktree } from '#shared/worktree/types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { getLineageGroupKey } from '#shared/sidebar-list/sections/group-keys'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   capBotWorkspaceLines,
   countLiveBotWorkspaces
-} from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
+} from '#shared/bots/sidebar/bot-sidebar-workspaces'
 import { BotSidebarDragFrame } from '../ordering/BotSidebarDragFrame'
 import { BotRow } from './BotRow'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
-import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
-import type { BotLineLive } from '../../../../shared/bots/bot-sidebar-chat-groups'
+import { botListsUnderRow } from '#shared/bots/sidebar/bot-sidebar-tree'
+import type { BotLineLive } from '#shared/bots/sidebar/bot-sidebar-chat-groups'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useBotOwnChatTree, useKeptBotChatTree } from './use-bot-chat-tree'
-import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import {
+  useBotOwnChatTree,
+  useKeptBotChatTree,
+  type BotChatTree
+} from '../../chat-tree/use-bot-chat-tree'
+import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
-import { useBotStatusWorkers } from '@/lib/bot-own-work'
+import { useBotOwnChats, useBotStatusWorkers } from '@/lib/bot-own-work'
 import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
@@ -97,9 +101,14 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   const folded = alwaysExpanded ? false : foldedInStore
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const listsUnderRow = !windowMarkerKey && botListsUnderRow({ folded, hostDown: offline })
-  const tree = useBotOwnChatTree(listsUnderRow ? bot : null)
-  const kept = useKeptBotChatTree(offline || windowMarkerKey ? null : bot, folded)
-  const links = kept?.workspaceLinks ?? tree.workspaceLinks
+  const chatTree = useBotOwnChatTree(listsUnderRow ? bot : null)
+  const hasWorkspaceLinks =
+    (bot as Bot & { hasChatWorkspaceLinks?: boolean }).hasChatWorkspaceLinks === true
+  const kept = useKeptBotChatTree(
+    folded && !offline && !windowMarkerKey && hasWorkspaceLinks ? bot : null,
+    folded
+  )
+  const links = listsUnderRow ? chatTree.workspaceLinks : kept?.workspaceLinks
   const catalog = useAppStoreKeyWhen(
     Boolean(links?.length),
     'worktreesByRepo',
@@ -124,6 +133,13 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
     [statusWorkspaces]
   )
   const entryKey = botSidebarEntryKey(bot)
+  const loading = listsUnderRow && chatTree.state === 'loading'
+  const hasContent = listsUnderRow && (chatTree.chats.length > 0 || workspaces.length > 0)
+  const listOpen = listsUnderRow && !loading && hasContent
+  const [renderedChatTree, setRenderedChatTree] = useState(chatTree)
+  if (listOpen && renderedChatTree !== chatTree) {
+    setRenderedChatTree(chatTree)
+  }
   useBotEntryShortcutWorkersLifecycle(onShortcutWorkersChange, entryKey, listsUnderRow)
   useEffect(() => {
     setBotSidebarChildren(entryKey, {
@@ -196,7 +212,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
               }
         }
       />
-      {!listsUnderRow ? null : (
+      <Collapse open={listOpen}>
         <div
           className={cn(
             // Nested workspace rows' spacing, so a selected row's highlight clears its neighbours.
@@ -207,7 +223,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
         >
           <BotSidebarList
             bot={bot}
-            chatTree={tree}
+            chatTree={renderedChatTree}
             workspaceLinksByHost={placement.workspaceLinksByHost}
             linkedChats={placement.linkedChats}
             workspaces={workspaces}
@@ -222,7 +238,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
             onShortcutWorkersChange={onShortcutWorkersChange}
           />
         </div>
-      )}
+      </Collapse>
     </BotSidebarDragFrame>
   )
 })
@@ -246,7 +262,7 @@ export function BotSidebarList({
   onShortcutWorkersChange
 }: {
   bot: Bot
-  chatTree: ReturnType<typeof useBotOwnChatTree>
+  chatTree: BotChatTree
   linkedChats: ReadonlySet<string> | undefined
   workspaceLinksByHost: ReadonlyMap<string, BotChatWorkspaceLink> | undefined
   workspaces: Worktree[]
@@ -262,6 +278,7 @@ export function BotSidebarList({
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const ownChats = useBotOwnChats(bot)
   const entryKey = botSidebarEntryKey(bot)
   const {
     showAllWorkspaces,
@@ -297,6 +314,7 @@ export function BotSidebarList({
       <BotSidebarChats
         bot={bot}
         tree={chatTree}
+        ownChats={ownChats}
         workspaces={workspaces}
         allWorkspaces={allWorkspaces}
         lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}

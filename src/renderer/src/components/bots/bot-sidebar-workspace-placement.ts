@@ -1,12 +1,12 @@
-import type { Worktree } from '../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { BotChatWorkspaceLink } from '../../../../shared/bots/bot-chat-tree'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { BotChatWorkspaceLink } from '#shared/bots/chat-tree/bot-chat-tree'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
-import { placeLinkedWorkspaces } from '../../../../shared/bots/bot-linked-workspace-placement'
-import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { placeLinkedWorkspaces } from '#shared/bots/bot-linked-workspace-placement'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 
 const NO_LINKED_ROOTS: Worktree[] = []
 

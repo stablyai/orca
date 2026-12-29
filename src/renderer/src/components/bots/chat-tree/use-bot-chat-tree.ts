@@ -1,25 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { BOT_WORK_KINDS } from '../../../../shared/bots/bot-change-scope'
+import { BOT_WORK_KINDS } from '#shared/bots/core/bot-change-scope'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../../shared/bot-types'
+import { onBotsChanged } from '@/lib/bots-changed-window-event'
+import type { Bot } from '#shared/bot-types'
 import {
   CHAT_TREE_CAPS,
   botOwnChatTree,
   orderBotChats,
   type BotChatTreeRead,
   type BotChatTreeWorker
-} from '../../../../../shared/bots/chat-tree/bot-chat-tree'
-import {
-  botChatTreeCursor,
-  mergeShownFinished
-} from '../../../../../shared/bots/chat-tree/bot-chat-tree-model'
-import { shownRowCount } from '../../../../../shared/list-overflow'
-import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
-import { copyUtf16SuffixToOwnedString } from '../../../../../shared/text/owned-utf16-suffix'
+} from '#shared/bots/chat-tree/bot-chat-tree'
+import { botChatTreeCursor, mergeShownFinished } from '#shared/bots/chat-tree/bot-chat-tree-model'
+import { shownRowCount } from '#shared/list-overflow'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
+import { copyUtf16SuffixToOwnedString } from '#shared/text/owned-utf16-suffix'
 import {
   createBotHostRead,
   useBotHostRead,
@@ -32,8 +30,8 @@ import {
   type BotChatChanges
 } from '../sidebar/use-bot-chat-changes'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { withViewerChatTabs } from '../../../../../shared/bots/sidebar/bot-sidebar-chat-groups'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { withViewerChatTabs } from '#shared/bots/sidebar/bot-sidebar-chat-groups'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 /** Work changes come in bursts, so reads start at most this often. */
 const CHAT_TREE_MIN_READ_GAP_MS = 1000
@@ -110,7 +108,7 @@ export function useKeptBotChatTree(bot: Bot | null, folded: boolean) {
 
 export type BotChatTree = Pick<
   BotChatTreeRead,
-  'chats' | 'workspaceChats' | 'workspaceChatsByHost' | 'workspaceLinks'
+  'chats' | 'workspaceChats' | 'workspaceChatsByHost' | 'workspaceTasks' | 'workspaceLinks'
 > & {
   /** Reads the chat's next 8 finished workers onto its list. */
   loadMore: (chatId: string) => void
@@ -239,6 +237,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
     chats,
     workspaceChats: read?.workspaceChats ?? NO_WORKSPACES,
     ...(read?.workspaceChatsByHost ? { workspaceChatsByHost: read.workspaceChatsByHost } : {}),
+    ...(read?.workspaceTasks ? { workspaceTasks: read.workspaceTasks } : {}),
     workspaceLinks: read?.workspaceLinks,
     loadMore,
     state,

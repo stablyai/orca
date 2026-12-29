@@ -12,15 +12,15 @@ import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-re
 import {
   chatPaneKey,
   structuredAgentSessionTabId
-} from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { getLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
+} from '#shared/agent-session/view/structured-agent-session-projection'
+import { getLineageGroupKey } from '#shared/sidebar-list/sections/group-keys'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
-import { BotSidebarEntry } from './BotSidebarEntry'
-import { SidebarBotsSection } from './SidebarBotsSection'
-import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../shared/bots/bot-sidebar-view'
-import { chat } from './bot-sidebar-entry-fixture'
+import { BotSidebarEntry } from './sidebar/rows/BotSidebarEntry'
+import { SidebarBotsSection } from './sidebar/SidebarBotsSection'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '#shared/bots/sidebar/bot-sidebar-view'
+import { chat } from './sidebar/rows/bot-sidebar-entry-fixture'
 
 const server = environment('sample')
 const online = { status: { ...status(server.id), capabilities: ['bots.mobile.v1'] }, checkedAt: 1 }

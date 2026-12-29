@@ -3,6 +3,7 @@ import { shallow } from '@/store/shallow'
 import type { AppState } from '@/store/types'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../../shared/bot-types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
@@ -64,13 +65,16 @@ function createVisibleSelector(
   ordered: Worktree[],
   activeLine: Worktree | undefined,
   ownershipIndex: ReturnType<typeof useWindowOwnershipIndex>,
-  homeExecutionHostId: FolderWorkspace['executionHostId']
+  homeExecutionHostId: FolderWorkspace['executionHostId'],
+  linkedRoots: readonly Worktree[] | undefined
 ): (s: SleepingStateInput) => Worktree[] {
+  const linked = new Set(linkedRoots?.map(getWorktreeHostIdentity))
   let last = ordered
   return oncePerSnapshot((s: SleepingStateInput) => {
     const visible = ordered.filter(
       (worktree) =>
         worktree === activeLine ||
+        (linked.size > 0 && linked.has(getWorktreeHostIdentity(worktree))) ||
         getSidebarWorkspaceMarkerWindowKey(
           worktree.id,
           worktree.hostId ?? homeExecutionHostId,
@@ -91,14 +95,19 @@ function createVisibleSelector(
 export function useBotSidebarEntryWorkspaces(
   bot: Bot,
   home: FolderWorkspace,
-  ignoreSleepingWorkers = false
+  ignoreSleepingWorkers = false,
+  linkedRoots?: readonly Worktree[]
 ): {
   ordered: Worktree[]
   workspaces: Worktree[]
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   activeLine: Worktree | undefined
 } {
-  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(bot, home)
+  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(
+    bot,
+    home,
+    linkedRoots
+  )
   const ordered = useBotWorkspaceOrder(childWorktrees)
   // Keep the line containing the active workspace visible, including a nested active child.
   const selectActiveLine = useMemo(
@@ -118,8 +127,9 @@ export function useBotSidebarEntryWorkspaces(
   const ownershipIndex = useWindowOwnershipIndex()
   const checkSleep = hideSleeping && ordered.length > 0
   const selectVisible = useMemo(
-    () => createVisibleSelector(ordered, activeLine, ownershipIndex, home.executionHostId),
-    [ordered, activeLine, ownershipIndex, home.executionHostId]
+    () =>
+      createVisibleSelector(ordered, activeLine, ownershipIndex, home.executionHostId, linkedRoots),
+    [ordered, activeLine, ownershipIndex, home.executionHostId, linkedRoots]
   )
   const workspaces = useAppStoreFieldsWhen(
     checkSleep,

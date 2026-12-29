@@ -3,7 +3,7 @@ import { readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-sna
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { useShallow } from '@/store/shallow'
-import { chatTreeRead } from './use-bot-chat-tree'
+import { chatTreeRead } from './chat-tree/use-bot-chat-tree'
 
 type ListedBot = BotRef & { hasChatWorkspaceLinks?: boolean }
 
