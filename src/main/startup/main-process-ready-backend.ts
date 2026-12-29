@@ -10,8 +10,8 @@ import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import {
-  registerLazyPetWindowHandlers,
   registerLazyActivityWindowHandlers,
+  registerLazyPetWindowHandlers,
   registerLazyWorkspaceSpaceWindowHandlers
 } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
 import { registerRendererShutdownCheckpointHandler } from '../ipc/renderer-shutdown-checkpoint'

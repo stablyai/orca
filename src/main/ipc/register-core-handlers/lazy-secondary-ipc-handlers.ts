@@ -28,7 +28,10 @@ export const WORKSPACE_SPACE_WINDOW_IPC_CHANNELS = [
 
 export const ACTIVITY_WINDOW_IPC_CHANNELS = [
   'activityWindow:open',
-  'activityWindow:openAgent'
+  'activityWindow:openAgent',
+  'activityWindow:receiveMirror',
+  'activityWindow:mirrorRequest',
+  'activityWindow:publishMirror'
 ] as const
 
 export function registerLazyActivityWindowHandlers(
@@ -146,19 +149,13 @@ export function registerLazySecondaryIpcHandlers(
       ipc
     )
   })
-  registerLazyActivityWindowHandlers(
-    async () => {
-      const { createStoreNativeSettingsProjection } =
-        await import('../../core-desktop/native-settings-projection')
-      return createStoreNativeSettingsProjection(store)
-    },
-    () => keybindings?.getOverrides()
-  )
-  registerLazyPetWindowHandlers(async () => {
+  const loadNativeSettings = async (): Promise<NativeSettingsProjection> => {
     const { createStoreNativeSettingsProjection } =
       await import('../../core-desktop/native-settings-projection')
     return createStoreNativeSettingsProjection(store)
-  })
+  }
+  registerLazyActivityWindowHandlers(loadNativeSettings, () => keybindings?.getOverrides())
+  registerLazyPetWindowHandlers(loadNativeSettings)
   registerLazyIpcHandleGroup(TERMINAL_PREVIEW_IPC_CHANNELS, async (ipc) => {
     const { registerTerminalPreviewHandlers } = await import('../terminal-views/terminal-preview')
     const { senderIs } = await import('../../window/app-window-registry')

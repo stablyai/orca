@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import type { ActivityAgentTarget } from '#shared/agent-status/presentation/activity-agent-target'
+import type { ActivityAgentTarget } from '#shared/window-ownership/activity-agent-target'
 import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
@@ -16,9 +16,8 @@ import { useAppStore } from '@/store/index'
 import { worktreeCatalogConfirmsAbsence } from '@/store/slices/worktrees/listing/worktree-catalog-absence'
 import { revealFloatingWorkspacePanel } from '@/store/workspaces/floating/floating-workspace-panel-reveal'
 
-/** The Activity window draws no agent: the window that does comes forward and opens it. */
 export function openAgentInItsWindow(target: ActivityAgentTarget): void {
-  void window.api.activityWindow
+  void window.api.activityWindowView
     ?.openAgent(target)
     .catch((error: unknown) => {
       console.error('[activity] could not open the agent in its window', error)

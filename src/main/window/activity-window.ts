@@ -1,23 +1,34 @@
-import { app, webContents, type BrowserWindow, type WebContents } from 'electron'
+import type { BrowserWindow, WebContents } from 'electron'
 import type { KeybindingOverrides } from '#shared/keybindings/types'
+import {
+  parseActivityMirrorUpdate,
+  type ActivityMirrorFrame,
+  type ActivityMirrorRequest
+} from '#shared/window-ownership/activity-window-mirror'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { translateMain } from '../i18n/main-i18n'
 import { openAppWindow } from './app-window-factory'
 import {
   appWindowByKey,
-  appWindowOfKind,
   fullAppWindows,
   hasFullTrustWindow,
-  isFullAppWindowKind,
-  onAppWindowsChanged
+  isAppWindowRendererCrashed,
+  mainWindowWebContents,
+  onAppWindowsChanged,
+  windowOfSender,
+  type AppWindowEntry
 } from './app-window-registry'
+
+let receiver: WebContents | null = null
+let sharedStatusesWindowKey: string | null = null
+const watchedPublishers = new Set<number>()
 
 export function createOrFocusActivityWindow(
   nativeSettings: NativeSettingsProjection,
   getKeybindings?: () => KeybindingOverrides | undefined
 ): BrowserWindow {
-  const open = appWindowOfKind('activity')
-  const window = openAppWindow({
+  let stopFollowing: (() => void) | null = null
+  return openAppWindow({
     kind: 'activity',
     html: 'index.html',
     restore: 'own',
@@ -32,46 +43,121 @@ export function createOrFocusActivityWindow(
         })
     },
     nativeSettings,
-    getKeybindings
+    getKeybindings,
+    onOpened: (window) => {
+      window.setAlwaysOnTop(true, 'floating')
+      window.webContents.on('render-process-gone', stopMirror)
+      window.on('focus', () => {
+        if (window.webContents.isCrashed()) {
+          window.webContents.reload()
+        }
+      })
+      stopFollowing = onAppWindowsChanged(({ type, entry }) => {
+        if (type !== 'unregistered' || entry.trust !== 'full' || window.isDestroyed()) {
+          return
+        }
+        if (!hasFullTrustWindow()) {
+          window.close()
+        } else if (!appWindowByKey(entry.windowKey)) {
+          publisherGone(entry.windowKey)
+        }
+      })
+    },
+    onClosed: () => {
+      stopFollowing?.()
+      stopMirror()
+    }
   })
-  if (window !== open) {
-    // Kept over every app's windows, like a palette: macOS floats it, Windows and X11 keep it topmost; Wayland ignores it.
-    window.setAlwaysOnTop(true, 'floating')
-    followWorkspaceWindows(window)
-  }
-  return window
 }
 
-/** It lists the workspace windows' agents: it drops a closed window's and closes with the last one. */
-function followWorkspaceWindows(window: BrowserWindow): void {
-  const unsubscribe = onAppWindowsChanged(({ type, entry }) => {
-    if (type !== 'unregistered' || !isFullAppWindowKind(entry.kind) || window.isDestroyed()) {
-      return
-    }
-    if (!hasFullTrustWindow()) {
-      window.close()
-    } else if (!appWindowByKey(entry.windowKey)) {
-      window.webContents.send('activityWindow:windowClosed', entry.windowKey)
-    }
+function liveReceiver(): WebContents | null {
+  return receiver && !receiver.isDestroyed() && !receiver.isCrashed() ? receiver : null
+}
+
+function publisherOf(sender: WebContents): AppWindowEntry | null {
+  const entry = windowOfSender(sender)
+  return entry?.trust === 'full' && !isAppWindowRendererCrashed(entry) ? entry : null
+}
+
+function sharedStatusesWindow(): string | null {
+  const current = sharedStatusesWindowKey ? appWindowByKey(sharedStatusesWindowKey) : null
+  if (current && !isAppWindowRendererCrashed(current)) {
+    return current.windowKey
+  }
+  const windows = fullAppWindows().filter((entry) => !isAppWindowRendererCrashed(entry))
+  const main = mainWindowWebContents()
+  sharedStatusesWindowKey =
+    (windows.find((entry) => entry.webContentsId === main?.id) ?? windows[0])?.windowKey ?? null
+  return sharedStatusesWindowKey
+}
+
+function requestFor(entry: AppWindowEntry): ActivityMirrorRequest {
+  return { sharedStatuses: sharedStatusesWindow() === entry.windowKey }
+}
+
+function stopMirror(): void {
+  receiver = null
+  sharedStatusesWindowKey = null
+  for (const entry of fullAppWindows()) {
+    entry.window.webContents.send('activityWindow:mirrorStop')
+  }
+}
+
+function publisherGone(windowKey: string): void {
+  liveReceiver()?.send('activityWindow:windowGone', windowKey)
+  if (sharedStatusesWindowKey !== windowKey) {
+    return
+  }
+  sharedStatusesWindowKey = null
+  const next = sharedStatusesWindow()
+  const entry = next ? appWindowByKey(next) : null
+  if (entry && liveReceiver()) {
+    entry.window.webContents.send('activityWindow:mirrorRequest', requestFor(entry))
+  }
+}
+
+function watchPublisher(entry: AppWindowEntry): void {
+  const contents = entry.window.webContents
+  if (watchedPublishers.has(contents.id)) {
+    return
+  }
+  watchedPublishers.add(contents.id)
+  const onGone = (): void => publisherGone(entry.windowKey)
+  contents.on('render-process-gone', onGone)
+  contents.once('destroyed', () => {
+    watchedPublishers.delete(contents.id)
+    contents.off('render-process-gone', onGone)
   })
-  // A crashed renderer stays registered for its reload, but its rows are no longer current.
-  const onRendererGone = (_event: unknown, contents: WebContents): void => {
-    const gone = fullAppWindows().find((candidate) => candidate.webContentsId === contents.id)
-    if (gone && !window.isDestroyed()) {
-      window.webContents.send('activityWindow:windowClosed', gone.windowKey)
+}
+
+export function receiveActivityMirror(sender: WebContents): void {
+  if (windowOfSender(sender)?.kind !== 'activity') {
+    return
+  }
+  receiver = sender
+  for (const entry of fullAppWindows()) {
+    if (!isAppWindowRendererCrashed(entry)) {
+      watchPublisher(entry)
+      entry.window.webContents.send('activityWindow:mirrorRequest', requestFor(entry))
     }
   }
-  // Its own pagehide notice never comes after a crash, so the workspace windows hear it from here.
-  const tellPublishers = (): void => {
-    for (const entry of fullAppWindows()) {
-      webContents.fromId(entry.webContentsId)?.send('activityWindow:activityGone')
-    }
+}
+
+export function activityMirrorRequestFor(sender: WebContents): ActivityMirrorRequest | null {
+  const entry = publisherOf(sender)
+  if (!entry || !liveReceiver()) {
+    return null
   }
-  window.webContents.on('render-process-gone', tellPublishers)
-  app.on('render-process-gone', onRendererGone)
-  window.once('closed', () => {
-    unsubscribe()
-    app.off('render-process-gone', onRendererGone)
-    tellPublishers()
-  })
+  watchPublisher(entry)
+  return requestFor(entry)
+}
+
+export function relayActivityMirrorUpdate(sender: WebContents, raw: unknown): void {
+  const entry = publisherOf(sender)
+  const target = liveReceiver()
+  const update = entry && target ? parseActivityMirrorUpdate(raw) : null
+  if (entry && target && update) {
+    const frame: ActivityMirrorFrame = { ...update, windowKey: entry.windowKey }
+    target.send('activityWindow:mirrorFrame', frame)
+  }
 }
