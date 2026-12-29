@@ -37,6 +37,9 @@ export function getRenderRowSidebarKey(row: RenderRow): string | null {
   if (row.type === 'new-external-worktrees-inbox') {
     return row.key
   }
+  if (row.type === 'project-bot-chat') {
+    return row.key
+  }
   return null
 }
 

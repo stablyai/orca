@@ -3,29 +3,20 @@ import { join } from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
 import {
   capProjectSharedMemoryText,
-  formatProjectBotHandoffBridge,
   formatProjectSharedMemoryBlock,
   PROJECT_SHARED_MEMORY_MAX_BYTES,
   PROJECT_SHARED_MEMORY_MAX_LINES
 } from '../../../shared/bots/workspaces/project-shared-memory'
+import { isProjectOwnedBot } from '../../../shared/bots/workspaces/project-bot'
 import {
-  findProjectBot,
-  findProjectBotForFolderWorkspace,
-  findProjectIdForRepo,
-  isProjectOwnedBot
-} from '../../../shared/bots/workspaces/project-bot'
-import {
-  getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeId } from '../../../shared/worktree/id'
 import { botHomeFolder } from './bot-home'
+import {
+  resolveProjectBotForWorkspace,
+  type ProjectBotWorkspaceStore
+} from './bot-project-session-context'
 
 const READ_OVERHEAD_BYTES = 1024
 
@@ -90,20 +81,9 @@ async function readBoundedUtf8File(
   }
 }
 
-export type ProjectSharedMemoryStore = {
-  getBots?: () => readonly Bot[]
-  getRepo?: (repoId: string) => Repo | undefined
-  getRepos?: () => readonly Repo[]
-  getProjects?: () => readonly Project[]
-  getProjectHostSetups?: () => readonly ProjectHostSetup[]
-  getFolderWorkspace?: (
-    id: string
-  ) =>
-    | Pick<FolderWorkspace, 'id' | 'projectId' | 'botOwner' | 'connectionId' | 'executionHostId'>
-    | undefined
-}
+export type ProjectSharedMemoryStore = ProjectBotWorkspaceStore
 
-/** Reads and formats a local Project Bot's MEMORY.md (read-only, never SOUL.md) plus its reverse handoff coordination bridge. */
+/** Reads and formats a local Project Bot's concise read-only MEMORY.md (never SOUL.md) for dispatched workers. */
 export async function readProjectBotSharedMemory(args: {
   bot: Pick<Bot, 'name' | 'folder' | 'projectId' | 'projectOwned' | 'hostId'> &
     Partial<Pick<Bot, 'paused'>>
@@ -113,102 +93,55 @@ export async function readProjectBotSharedMemory(args: {
   maxBytes?: number
 }): Promise<string | null> {
   const { bot } = args
-  if (!isProjectOwnedBot(bot) || bot.hostId !== LOCAL_EXECUTION_HOST_ID || !bot.name.trim()) {
+  if (
+    !isProjectOwnedBot(bot) ||
+    bot.hostId !== LOCAL_EXECUTION_HOST_ID ||
+    !bot.name.trim() ||
+    !bot.folder?.trim()
+  ) {
     return null
   }
-  const bridge = bot.paused ? null : formatProjectBotHandoffBridge({ botName: bot.name })
-  let memoryBlock: string | null = null
-  if (bot.folder?.trim()) {
-    const maxBytes = args.maxBytes ?? PROJECT_SHARED_MEMORY_MAX_BYTES
-    const maxLines = args.maxLines ?? PROJECT_SHARED_MEMORY_MAX_LINES
-    const memoryPath = join(botHomeFolder(bot, args.botsRoot), 'MEMORY.md')
-    const read = await readBoundedUtf8File(memoryPath, maxBytes)
-    const capped = read
-      ? capProjectSharedMemoryText(read.text, {
-          maxLines,
-          maxBytes,
-          sourceTruncated: read.sourceTruncated
-        })
-      : null
-    if (capped) {
-      memoryBlock = formatProjectSharedMemoryBlock({
-        projectName: args.projectName,
-        botName: bot.name,
-        content: capped.text,
-        truncated: capped.truncated,
-        omittedLines: capped.omittedLines
+  const maxBytes = args.maxBytes ?? PROJECT_SHARED_MEMORY_MAX_BYTES
+  const maxLines = args.maxLines ?? PROJECT_SHARED_MEMORY_MAX_LINES
+  const memoryPath = join(botHomeFolder(bot, args.botsRoot), 'MEMORY.md')
+  const read = await readBoundedUtf8File(memoryPath, maxBytes)
+  const capped = read
+    ? capProjectSharedMemoryText(read.text, {
+        maxLines,
+        maxBytes,
+        sourceTruncated: read.sourceTruncated
       })
-    }
+    : null
+  if (!capped) {
+    return null
   }
-  if (memoryBlock && bridge) {
-    return `${memoryBlock}\n\n${bridge}`
-  }
-  return memoryBlock ?? bridge
+  return formatProjectSharedMemoryBlock({
+    projectName: args.projectName,
+    botName: bot.name,
+    content: capped.text,
+    truncated: capped.truncated,
+    omittedLines: capped.omittedLines
+  })
 }
 
-/** Resolves read-only shared project MEMORY.md for a local Git worktree or non-bot folder workspace; null elsewhere. */
+/** Resolves concise read-only shared project MEMORY.md for dispatched workers in a local Git worktree or non-bot folder workspace; null elsewhere. */
 export async function resolveWorkspaceProjectSharedMemory(args: {
   workspaceId: string
   executionHostId?: ExecutionHostId
   store: ProjectSharedMemoryStore | undefined
   botsRoot?: string
 }): Promise<string | null> {
-  const { workspaceId, executionHostId, store } = args
-  if (
-    !store ||
-    !workspaceId ||
-    isFloatingWorkspaceId(workspaceId) ||
-    (executionHostId && executionHostId !== LOCAL_EXECUTION_HOST_ID)
-  ) {
-    return null
-  }
-  const bots = store.getBots?.() ?? []
-  if (bots.length === 0) {
-    return null
-  }
-  const projects = store.getProjects?.() ?? []
-  const projectHostSetups = store.getProjectHostSetups?.() ?? []
-  let projectBot: Bot | null = null
-
-  const parsed = parseWorkspaceKey(workspaceId)
-  if (parsed?.type === 'folder') {
-    // Bot homes already load their own writable MEMORY.md in the bot preamble.
-    if (bots.some((entry) => entry.folderWorkspaceId === parsed.folderWorkspaceId)) {
-      return null
-    }
-    const folderWorkspace = store.getFolderWorkspace?.(parsed.folderWorkspaceId)
-    if (
-      !folderWorkspace ||
-      folderWorkspace.connectionId ||
-      (folderWorkspace.executionHostId &&
-        folderWorkspace.executionHostId !== LOCAL_EXECUTION_HOST_ID)
-    ) {
-      return null
-    }
-    projectBot = findProjectBotForFolderWorkspace({ folderWorkspace, bots })
-  } else {
-    const worktree = splitWorktreeId(workspaceId)
-    if (!worktree?.repoId) {
-      return null
-    }
-    const repo =
-      store.getRepo?.(worktree.repoId) ??
-      store.getRepos?.().find((entry) => entry.id === worktree.repoId)
-    if (!repo || getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
-      return null
-    }
-    const projectId = findProjectIdForRepo(repo, projects, projectHostSetups)
-    if (!projectId) {
-      return null
-    }
-    projectBot = findProjectBot(bots, projectId, LOCAL_EXECUTION_HOST_ID)
-  }
-
-  if (!projectBot || projectBot.hostId !== LOCAL_EXECUTION_HOST_ID) {
+  const projectBot = resolveProjectBotForWorkspace({
+    workspaceId: args.workspaceId,
+    executionHostId: args.executionHostId,
+    store: args.store
+  })
+  if (!projectBot) {
     return null
   }
   const projectName =
-    projects.find((entry) => entry.id === projectBot.projectId)?.displayName ?? null
+    args.store?.getProjects?.().find((entry) => entry.id === projectBot.projectId)?.displayName ??
+    null
   return readProjectBotSharedMemory({
     bot: projectBot,
     projectName,

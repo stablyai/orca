@@ -36,10 +36,15 @@ export function botChatHostDeps(
       }
       const { resolveChatProjectEnv } =
         await import('../../agent-session/environment/chat-project-env')
-      return resolveChatProjectEnv(record, store(), bots.botGroupHomeIds, {
+      const chatEnv = await resolveChatProjectEnv(record, store(), bots.botGroupHomeIds, {
         read: () => orchestration.getExistingOrchestrationDbForReceipts(),
         path: () => orchestration.orchestrationDbPath()
       })
+      if (!wired.isProjectBotSession(record)) {
+        return chatEnv
+      }
+      const botEnv = await wired.resolveSessionEnv(record, launch)
+      return { ...botEnv, ...chatEnv }
     },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
       mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),
@@ -82,6 +87,7 @@ function wireBotSessions(
     clientName: (installationId) => listeningClients(host.key, installationId)[0]?.name ?? null,
     scrubToolSecrets: (bot, agent) => bots.scrubBotToolSecrets(bot, agent),
     imessageBotId: () => bots.imessageHost?.connectedBotId() ?? null,
-    orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts()
+    orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts(),
+    groupHomeIds: bots.botGroupHomeIds
   })
 }

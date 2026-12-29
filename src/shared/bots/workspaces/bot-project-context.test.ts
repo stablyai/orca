@@ -16,8 +16,10 @@ import {
   pickProjectBotName,
   projectBotHostKey,
   resolveProjectBotPrimaryWorktree,
-  resolveProjectBotWorkingDirectory
+  resolveProjectBotWorkingDirectory,
+  selectProjectBotSidebarSubChats
 } from './project-bot'
+import type { BotChatTreeChat } from '../chat-tree/bot-chat-tree'
 import {
   capProjectSharedMemoryText,
   formatProjectSharedMemoryBlock,
@@ -587,5 +589,67 @@ describe('Bot optional Project binding', () => {
     expect(hidden.has(getWorktreeHostIdentity(parkwayChild))).toBe(false)
     // Normal upper-sidebar Bot's child worktree remains hidden from Projects (shown under upper Bots).
     expect(hidden.has(getWorktreeHostIdentity(watsyChild))).toBe(true)
+  })
+
+  it('surfaces active and recent non-Home, non-group Project Bot sub-chats for the sidebar while excluding home, closed, group, and stale threads', () => {
+    const now = 1_800_000_000_000
+    const hour = 60 * 60 * 1000
+    const makeChat = (
+      overrides: Partial<BotChatTreeChat> & { chatId: string }
+    ): BotChatTreeChat => ({
+      title: overrides.chatId,
+      origin: 'side',
+      live: 'idle',
+      lastActiveAt: now - hour,
+      unread: false,
+      closed: false,
+      running: [],
+      runningTotal: 0,
+      finished: [],
+      finishedTotal: 0,
+      failedTotal: 0,
+      ...overrides
+    })
+
+    const chats: BotChatTreeChat[] = [
+      makeChat({ chatId: 'chat-home', origin: 'home', live: 'replying', lastActiveAt: now }),
+      makeChat({ chatId: 'chat-teammate-home', homeOf: 'Alex', lastActiveAt: now }),
+      makeChat({
+        chatId: 'bot-group-member-1234',
+        origin: 'side',
+        live: 'replying',
+        lastActiveAt: now
+      }),
+      makeChat({ chatId: 'chat-closed', closed: true, lastActiveAt: now }),
+      makeChat({ chatId: 'chat-needs', live: 'needs-you', lastActiveAt: now - 5 * hour }),
+      makeChat({
+        chatId: 'chat-replying',
+        origin: 'automation',
+        live: 'replying',
+        lastActiveAt: now - 2 * hour
+      }),
+      makeChat({ chatId: 'chat-unread', unread: true, lastActiveAt: now - 6 * hour }),
+      makeChat({ chatId: 'chat-active-old', lastActiveAt: now - 72 * hour }),
+      ...Array.from({ length: 7 }, (_, i) =>
+        makeChat({ chatId: `chat-idle-${i}`, lastActiveAt: now - (i + 1) * hour })
+      ),
+      makeChat({ chatId: 'chat-stale', lastActiveAt: now - 49 * hour })
+    ]
+
+    const surfaced = selectProjectBotSidebarSubChats(chats, {
+      now,
+      activeChatId: 'chat-active-old'
+    })
+    expect(surfaced.map((chat) => chat.chatId)).toEqual([
+      'chat-needs',
+      'chat-replying',
+      'chat-unread',
+      'chat-active-old',
+      'chat-idle-0',
+      'chat-idle-1',
+      'chat-idle-2',
+      'chat-idle-3',
+      'chat-idle-4'
+    ])
   })
 })

@@ -50,6 +50,7 @@ export function resolveProjectBotHeaderPresentation(
     }
   }
   const isActive = Boolean(
+    !projectBot.subChatActive &&
     ctx.activeWorktreeId &&
     physicalWorkspaceOf(ctx.activeWorktreeId) === folderWorkspaceKey(projectBot.home.id) &&
     (!ctx.activeWorkspaceExecutionHostId ||

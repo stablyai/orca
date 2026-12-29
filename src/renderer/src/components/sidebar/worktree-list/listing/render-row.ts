@@ -1,5 +1,6 @@
 import { createStringListFingerprinter } from '#shared/text/string-fingerprint'
 import type { Bot } from '#shared/bot-types'
+import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
 import type { GroupHeaderRow } from '#shared/sidebar-list/row-types'
@@ -8,13 +9,29 @@ export type ProjectBotHeaderBinding = {
   projectId: string
   bot: Bot
   home: FolderWorkspace
+  /** True when a surfaced non-Home sub-chat row under this header is the active tab in the bot's home. */
+  subChatActive?: boolean
+}
+
+export type ProjectBotChatRow = {
+  type: 'project-bot-chat'
+  key: string
+  projectId: string
+  bot: Bot
+  home: FolderWorkspace
+  chat: BotChatTreeChat
+  groupDepth: number
+  isActive: boolean
 }
 
 export type ProjectBotHeaderRow = Extract<HostSectionRow, { type: 'header' }> & {
   projectBot?: ProjectBotHeaderBinding
 }
 
-export type RenderRow = Exclude<HostSectionRow, { type: 'header' }> | ProjectBotHeaderRow
+export type RenderRow =
+  | Exclude<HostSectionRow, { type: 'header' }>
+  | ProjectBotHeaderRow
+  | ProjectBotChatRow
 
 export function getHeaderProjectBot(
   row: GroupHeaderRow | ProjectBotHeaderRow
@@ -42,6 +59,9 @@ export function getRenderRowKey(row: RenderRow): string {
     return row.key
   }
   if (row.type === 'project-window-marker') {
+    return row.key
+  }
+  if (row.type === 'project-bot-chat') {
     return row.key
   }
   return `wt:${row.rowKey}`

@@ -1,5 +1,7 @@
 import type { Bot } from '../core/bot-record-schemas'
 import { BOT_NAME_MAX_LENGTH } from '../core/bot-record-schemas'
+import type { BotChatTreeChat } from '../chat-tree/bot-chat-tree'
+import { isBotGroupMemberSession } from '../groups/bot-group'
 import {
   getConnectionExecutionHostId,
   getRepoExecutionHostId,
@@ -446,4 +448,72 @@ export function findProjectBotForFolderWorkspace<
       ? folderWorkspace.executionHostId
       : undefined
   return findProjectBot(bots, folderWorkspace.projectId, preferredHostId)
+}
+
+export const PROJECT_BOT_SIDEBAR_SUBCHATS = {
+  maxIdle: 5,
+  windowMs: 48 * 60 * 60 * 1000
+} as const
+
+function subChatPriority(chat: Pick<BotChatTreeChat, 'live' | 'unread' | 'unseen'>): number {
+  if (chat.live === 'needs-you') {
+    return 0
+  }
+  if (chat.live === 'replying') {
+    return 1
+  }
+  if (chat.unread || chat.unseen) {
+    return 2
+  }
+  return 3
+}
+
+/** Selects active/recent non-Home, non-group sub-chats of a Project Bot to surface under its Project header. */
+export function selectProjectBotSidebarSubChats<C extends BotChatTreeChat>(
+  chats: readonly C[],
+  options: {
+    now: number
+    activeChatId?: string | null
+    windowMs?: number
+    maxIdle?: number
+  }
+): C[] {
+  const windowMs = options.windowMs ?? PROJECT_BOT_SIDEBAR_SUBCHATS.windowMs
+  const maxIdle = options.maxIdle ?? PROJECT_BOT_SIDEBAR_SUBCHATS.maxIdle
+  const pinned: C[] = []
+  const recentIdle: C[] = []
+
+  for (const chat of chats) {
+    if (
+      chat.origin === 'home' ||
+      chat.homeOf !== undefined ||
+      chat.closed ||
+      isBotGroupMemberSession(chat.chatId)
+    ) {
+      continue
+    }
+    const isPinned =
+      chat.live !== 'idle' ||
+      chat.unread ||
+      chat.unseen === true ||
+      chat.tab === true ||
+      chat.running.length > 0 ||
+      (options.activeChatId !== undefined &&
+        options.activeChatId !== null &&
+        (chat.chatId === options.activeChatId || chat.liveSessionId === options.activeChatId))
+    if (isPinned) {
+      pinned.push(chat)
+    } else if (options.now - chat.lastActiveAt <= windowMs) {
+      recentIdle.push(chat)
+    }
+  }
+
+  const compare = (a: C, b: C): number =>
+    subChatPriority(a) - subChatPriority(b) ||
+    b.lastActiveAt - a.lastActiveAt ||
+    a.chatId.localeCompare(b.chatId)
+
+  pinned.sort(compare)
+  recentIdle.sort(compare)
+  return [...pinned, ...recentIdle.slice(0, maxIdle)]
 }

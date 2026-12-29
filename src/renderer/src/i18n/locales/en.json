@@ -456,6 +456,9 @@
       "enable": "Enable Project Bot",
       "settings": "Project Bot Settings"
     },
+    "worktreeCard": {
+      "activeWorker": "Active worker"
+    },
     "unified": {
       "show": "Show",
       "agentStatus": "Agent status",

@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import type React from 'react'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { RenderRow } from '../listing/render-row'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import {
@@ -18,7 +18,7 @@ export function useWorkspaceStatusRowDrag(args: {
   session: WorktreeDragSession
   runtime: WorktreeDragRuntime
   scrollRef: React.RefObject<HTMLDivElement | null>
-  rows: HostSectionRow[]
+  rows: RenderRow[]
   groupBy: WorktreeGroupBy
   onMoveWorktreeToStatus: (worktreeId: string, status: WorkspaceStatus) => void
   onPinWorktree: (worktreeId: string) => void

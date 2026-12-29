@@ -50,6 +50,8 @@ export type WorktreeCardMetaBadgesProps = {
   cliProvenance?: CliWorkspaceProvenance | null
   /** The bot whose worker made the workspace. */
   bot?: Pick<Bot, 'id' | 'name' | 'avatar' | 'hostId'> | null
+  /** True when an active dispatched orchestration worker is currently running in this worktree. */
+  activeWorker?: boolean
 }
 
 export type WorktreeCardMetaBadgesRootProps = WorktreeCardMetaBadgesProps &

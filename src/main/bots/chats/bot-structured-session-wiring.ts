@@ -61,7 +61,9 @@ import {
 } from '../workspaces/bot-project-runtime-env'
 import {
   getBotMcpWorkspaceKey,
-  resolveProjectBotSessionCwd
+  resolveProjectBotForWorkspace,
+  resolveProjectBotSessionCwd,
+  type ProjectBotWorkspaceStore
 } from '../workspaces/bot-project-session-context'
 import {
   resolveWorkspaceProjectSharedMemory,
@@ -76,6 +78,50 @@ const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
 /** A bot as the session host's wiring sees it. */
 export type WiredBot = Bot
 
+function resolveSessionBotForRecord(
+  record: Pick<AgentSessionRecord, 'sessionId' | 'location'>,
+  lookup: ReturnType<typeof createBotLookupIndex<Bot>>,
+  store: ProjectBotWorkspaceStore,
+  orchestrationDb?: () => SessionPartyReader | null,
+  groupHomeIds?: () => readonly string[]
+): Bot | null {
+  const home = lookup.byHome(record.location.workspaceId)
+  if (home) {
+    return home
+  }
+  const projectBot = resolveProjectBotForWorkspace({
+    workspaceId: record.location.workspaceId,
+    executionHostId: record.location.executionHostId,
+    store,
+    groupHomeIds: groupHomeIds?.()
+  })
+  return projectBot && !isWorkerSession(record.sessionId, orchestrationDb) ? projectBot : null
+}
+
+function createBotLinkedSkillsSync(
+  getStore: () => { getRepos: () => readonly Repo[] } & BotProjectRuntimeEnvStore,
+  withChoices: (bot: Bot) => Bot & { choices: BotWorkChoices }
+) {
+  return async (bot: Bot) => {
+    const store = getStore()
+    const ids = mergeBotEffectiveSkillRepoIds(bot, store)
+    const disabled = getBotProjectDisabledSkills(bot, store)
+    const { linked, unread, offline } = await linkedSkillProjects(
+      { ...bot, skillProjects: ids },
+      store.getRepos(),
+      botLinkedSkillsFolder(bot.id),
+      disabled
+    )
+    // An unread project counts as not scanned, so a turn lists it once its distro runs.
+    return {
+      linked: { ...linked, codeWork: withChoices(bot).choices.codeWork },
+      ids: ids.filter((id) => !unread.includes(id)),
+      disabled,
+      offline
+    }
+  }
+}
+
 export function botStructuredSessionWiring(
   deps: BotProviderSwitchSyncOptions & {
     /** The host's bots, and its projects, which bots link for skills. */
@@ -84,9 +130,10 @@ export function botStructuredSessionWiring(
       getRepos: () => readonly Repo[]
       getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0] &
         NewChatPermissionSettings &
-        BotWorkChoiceDefaults
+        BotWorkChoiceDefaults & { botsEnabled?: boolean }
     } & BotProjectRuntimeEnvStore &
-      ProjectSharedMemoryStore
+      ProjectSharedMemoryStore &
+      ProjectBotWorkspaceStore
     /** First-run setup's end, each bot's MEMORY.md, and what a Home Chat's switch or clear saves. */
     bots: Pick<BotController, 'endFirstRun' | 'memory' | 'setHome' | 'homeCleared'>
     /** The bot's chats as a turn end reads them. */
@@ -116,6 +163,8 @@ export function botStructuredSessionWiring(
     imessageBotId?: () => string | null
     /** The orchestration database, once one exists: it names the workers started in a bot's home. */
     orchestrationDb?: () => SessionPartyReader | null
+    /** Active bot group home folder ids so group homes never resolve as Project worktree sub-sessions. */
+    groupHomeIds?: () => readonly string[]
   }
 ): Required<
   Pick<
@@ -139,7 +188,10 @@ export function botStructuredSessionWiring(
     | 'quietTurnEnd'
     | 'isBotHome'
   >
-> {
+> & {
+  /** True when a non-home session is an owner Project Bot worktree/folder sub-session (never a dispatched worker). */
+  isProjectBotSession: (record: Pick<AgentSessionRecord, 'sessionId' | 'location'>) => boolean
+} {
   const lookup = createBotLookupIndex(() => deps.store().getBots())
   const botById = (botId: string) => lookup.byId(botId)
   const withChoices = (bot: Bot) => ({
@@ -150,8 +202,10 @@ export function botStructuredSessionWiring(
     const bot = botById(botId)
     return bot ? withChoices(bot) : null
   }
-  const botOfRecord = (r: Pick<AgentSessionRecord, 'location'>) =>
+  const homeBotOfRecord = (r: Pick<AgentSessionRecord, 'location'>) =>
     lookup.byHome(r.location.workspaceId)
+  const sessionBotOfRecord = (r: Pick<AgentSessionRecord, 'sessionId' | 'location'>): Bot | null =>
+    resolveSessionBotForRecord(r, lookup, deps.store(), deps.orchestrationDb, deps.groupHomeIds)
   const readOnlySession = (id: string): 'look-around' | 'reply-only' | null =>
     deps.lookAround.botOfLook(id) !== null
       ? 'look-around'
@@ -160,7 +214,7 @@ export function botStructuredSessionWiring(
         : null
   const ownSkills = createBotOwnSkillsTurnSync({
     botById,
-    botOfRecord,
+    botOfRecord: sessionBotOfRecord,
     isReadOnlySession: (id) => readOnlySession(id) !== null,
     scrubToolSecrets: deps.scrubToolSecrets,
     platform: deps.platform ?? process.platform
@@ -247,24 +301,7 @@ export function botStructuredSessionWiring(
     })
   })
   /** The bot's linked-skills folder brought up to date; rejects when it can't be. */
-  const syncLinkedSkills = async (bot: Bot) => {
-    const store = deps.store()
-    const ids = mergeBotEffectiveSkillRepoIds(bot, store)
-    const disabled = getBotProjectDisabledSkills(bot, store)
-    const { linked, unread, offline } = await linkedSkillProjects(
-      { ...bot, skillProjects: ids },
-      store.getRepos(),
-      botLinkedSkillsFolder(bot.id),
-      disabled
-    )
-    // An unread project counts as not scanned, so a turn lists it once its distro runs.
-    return {
-      linked: { ...linked, codeWork: withChoices(bot).choices.codeWork },
-      ids: ids.filter((id) => !unread.includes(id)),
-      disabled,
-      offline
-    }
-  }
+  const syncLinkedSkills = createBotLinkedSkillsSync(deps.store, withChoices)
   const mentions = createBotSessionMentions({ botById, ...deps })
   const sessionInstructions = createBotSessionInstructionsResolver(turnContext, {
     ...deps,
@@ -288,7 +325,7 @@ export function botStructuredSessionWiring(
       return resolveProjectBotSessionCwd(bot, deps.store())
     },
     resolveSessionEnv: (record, launch) =>
-      resolveBotSessionEnv(botOfRecord(record), deps.store(), record.provider, launch),
+      resolveBotSessionEnv(sessionBotOfRecord(record), deps.store(), record.provider, launch),
     // The agent turned its roots down after launch: its next turn gets the list.
     reportSessionLinkedSkills: (sessionId, linkedSkills) => {
       // Later links reach it as a list with paths; an empty folder left it nothing to resend.
@@ -301,20 +338,23 @@ export function botStructuredSessionWiring(
     prepareSessionLaunch: ownSkills.prepareSessionLaunch,
     ...createBotProviderSwitchWiring({
       ...deps,
-      botOfRecord,
+      botOfRecord: homeBotOfRecord,
       onSessionObserved: ownSkills.noteSession,
       getSettings: () => deps.store().getSettings?.() ?? {}
     }),
-    onContextCleared: createBotContextClearedHook({ ...deps, botOfRecord }),
+    onContextCleared: createBotContextClearedHook({ ...deps, botOfRecord: homeBotOfRecord }),
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
     resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
-      const bot = botOfRecord(record)
+      const bot = sessionBotOfRecord(record)
+      const isWorktreeSubsession = bot !== null && homeBotOfRecord(record) === null
       const { tools, launched } = await sessionMcpLaunchTools(bot, record, launchDirectory, {
         relays,
         ...(spawnToken ? { spawnToken } : {}),
-        isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true,
+        isHostMcpEnabled: () => sessionBotOfRecord(record)?.hostMcpServers === true,
         ...(bot ? { workspaceKey: getBotMcpWorkspaceKey(bot, deps.store()) } : {}),
-        ...(bot && isProjectOwnedBot(bot) ? { botHomeDirectory: botHomeFolder(bot) } : {})
+        ...(bot && (isProjectOwnedBot(bot) || isWorktreeSubsession)
+          ? { botHomeDirectory: botHomeFolder(bot) }
+          : {})
       })
       launchedTools.set(record.sessionId, launched)
       if (launched && bot) {
@@ -339,7 +379,7 @@ export function botStructuredSessionWiring(
       }
     },
     resolveSessionOwnSkills: async (record) => {
-      const bot = botOfRecord(record)
+      const bot = sessionBotOfRecord(record)
       return bot
         ? botOwnSkillFolders(botHomeFolder(bot)).catch((error: unknown) => {
             console.warn("[bots] the bot's own skills could not be read", bot.id, error)
@@ -348,11 +388,11 @@ export function botStructuredSessionWiring(
         : []
     },
     prepareSessionLinkedSkills: async (record) => {
-      const bot = botOfRecord(record)
+      const bot = sessionBotOfRecord(record)
       return bot ? (await syncLinkedSkills(bot)).linked : NO_LINKED_SKILLS
     },
     resolveSessionLinkedSkills: async (record) => {
-      const bot = botOfRecord(record)
+      const bot = sessionBotOfRecord(record)
       if (!bot) {
         return NO_LINKED_SKILLS
       }
@@ -404,6 +444,8 @@ export function botStructuredSessionWiring(
     readOnlySession,
     quietTurnEnd: (id, outcome, usageLimited) =>
       deps.lookAround.lookTurnIsQuiet(id, outcome, usageLimited === true),
-    isBotHome: (workspaceId) => lookup.byHome(workspaceId) !== null
+    isBotHome: (workspaceId) => lookup.byHome(workspaceId) !== null,
+    isProjectBotSession: (record) =>
+      homeBotOfRecord(record) === null && sessionBotOfRecord(record) !== null
   }
 }

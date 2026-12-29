@@ -13,6 +13,7 @@ import {
   type BotHomeFilesystem,
   localBotHomeFilesystem
 } from '../workspaces/bot-home'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { isProjectOwnedBot } from '../../../shared/bots/workspaces/project-bot'
 import type { BotTurnContext } from '../turns/bot-turn-context'
 import type { BotProjectRuntimeEnvStore } from '../workspaces/bot-project-runtime-env'
@@ -81,8 +82,9 @@ export function isWorkerSession(
 }
 
 /** A session's instructions by role: a worker in a bot's home gets only its linked skills and Bound
- *  Project; a bot chat gets the preamble too, bound to its turn context and live iMessage pairing;
- *  a non-bot worktree/folder session gets read-only shared Project MEMORY.md when its Project has a Project Bot. */
+ *  Project; a bot chat (including an owner Project Bot worktree sub-session) gets the full preamble
+ *  bound to its turn context and live iMessage pairing; a dispatched worker in a Project worktree
+ *  gets concise read-only shared Project MEMORY.md. */
 export function createBotSessionInstructionsResolver(
   context: Pick<BotTurnContext, 'launched' | 'workerLaunched' | 'linkedSkillsLaunched'>,
   deps: {
@@ -130,8 +132,10 @@ export function createBotSessionInstructionsResolver(
         ? appendBotBoundProjectInstructions(linkedSkills, bot, deps.store())
         : buildBotBoundProjectInstructions(bot, deps.store())
     }
+    const isWorktreeSubsession =
+      folderWorkspaceKey(bot.folderWorkspaceId) !== record.location.workspaceId
     const homeDirectory =
-      isProjectOwnedBot(bot) && bot.folder
+      (isProjectOwnedBot(bot) || isWorktreeSubsession) && bot.folder
         ? (deps.botHomeDirectory?.({ folder: bot.folder }) ?? botHomeFolder({ folder: bot.folder }))
         : undefined
     const instructions = await botSessionInstructions(
@@ -141,7 +145,12 @@ export function createBotSessionInstructionsResolver(
       launchDirectory,
       linkedSkills,
       localBotHomeFilesystem,
-      homeDirectory
+      homeDirectory,
+      {
+        botId: bot.id,
+        isProjectBot: isProjectOwnedBot(bot),
+        isWorktreeSubsession
+      }
     )
     return appendBotBoundProjectInstructions(instructions, bot, deps.store())
   }
@@ -170,7 +179,12 @@ export async function botSessionInstructions(
   linkedSkills: string | null = null,
   fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
   /** Managed bot home (`~/.orca/bots/<slug>`) when decoupled from `launchDirectory`. */
-  botHomeDirectory?: string
+  botHomeDirectory?: string,
+  projectBotSession?: {
+    botId?: string
+    isProjectBot?: boolean
+    isWorktreeSubsession?: boolean
+  }
 ): Promise<string | null> {
   let neverLinked = false
   const homeFolder = botHomeDirectory ?? launchDirectory
@@ -181,6 +195,9 @@ export async function botSessionInstructions(
       workspaceId: record.location.workspaceId,
       launchDirectory,
       ...(botHomeDirectory ? { botHomeDirectory } : {}),
+      ...(projectBotSession?.botId ? { botId: projectBotSession.botId } : {}),
+      ...(projectBotSession?.isProjectBot ? { isProjectBot: true } : {}),
+      ...(projectBotSession?.isWorktreeSubsession ? { isWorktreeSubsession: true } : {}),
       provider: record.provider,
       imessageBotId: record.imessageBotId,
       location: record.location

@@ -21,6 +21,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { closeFinishedBotChat } from '../chats/bot-finished-chat-close'
 import { botOfSession } from '../chats/bot-session-tabs'
 import { createBotIdleItemChatRouter } from '../chats/bot-idle-item-chat'
+import { isWorkspaceOwnedByProjectBot } from '../workspaces/bot-project-session-context'
 import { botSessionAgent } from './bot-preamble'
 import { loadedBotGroups } from '../groups/bot-group-runtime-registry'
 import { settleRefusedGroupSwitch } from '../groups/bot-group-stopped-turn'
@@ -173,7 +174,20 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       const bot = bots.byId(botId)
       const records = bot ? readAgentSessionRecordStore() : null
       return bot && records
-        ? routeIdleItem(bot, records, sessionId, candidates, runtime.parts.bots.records.list())
+        ? routeIdleItem(
+            bot,
+            records,
+            sessionId,
+            candidates,
+            runtime.parts.bots.records.list(),
+            (workspaceId) =>
+              isWorkspaceOwnedByProjectBot(
+                bot,
+                { workspaceId },
+                runtime.parts.host.store,
+                runtime.parts.bots.botGroupHomeIds()
+              )
+          )
         : undefined
     },
     mailItemUids: (from) => mailItemUids(runtime.parts.orchestration.getOrchestrationDb(), from),

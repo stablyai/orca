@@ -25,6 +25,8 @@ import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-seconda
 import { useWorktreeBot } from '@/components/bots/workspaces/use-worktree-bot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
+import { selectWorktreeAgentOrchestrationIndex } from '@/runtime/agent-orchestration/worktree-agent-orchestration-index'
+import { hasUnsettledOrchestrationDispatch } from '#shared/agent-status/contracts/agent-status-types'
 
 export function useWorktreeCardSecondaryDetails({
   worktree,
@@ -82,6 +84,18 @@ export function useWorktreeCardSecondaryDetails({
   const metaBot = useWorktreeBot(
     worktree,
     showBot && showBotOwner && settings?.botsEnabled !== false
+  )
+  const hasActiveWorker = useAppStoreFields(
+    [
+      'agentStatusByPaneKey',
+      'runtimeAgentOrchestrationByPaneKey',
+      'tabsByWorktree',
+      'unifiedTabsByWorktree'
+    ],
+    (state) => {
+      const record = selectWorktreeAgentOrchestrationIndex(state).get(worktree.id)
+      return record ? Object.values(record).some(hasUnsettledOrchestrationDispatch) : false
+    }
   )
   const metaComment = showComment ? hoverComment : null
   const showInlineAgentList = cardDetails.inlineAgents
@@ -245,7 +259,8 @@ export function useWorktreeCardSecondaryDetails({
       comment: metaComment,
       automationProvenance: metaAutomationProvenance,
       cliProvenance: metaCliProvenance,
-      bot: metaBot
+      bot: metaBot,
+      activeWorker: hasActiveWorker
     })
   const hasPorts = showPorts && workspacePorts.length > 0
   const cacheStartedAt = usePromptCacheCountdownStartedAt(worktree.id, showAggregateCacheTimer)
@@ -267,6 +282,7 @@ export function useWorktreeCardSecondaryDetails({
     metaAutomationProvenance,
     metaCliProvenance,
     metaBot,
+    hasActiveWorker,
     metaComment,
     showInlineAgentList,
     inlineAgentRows,
