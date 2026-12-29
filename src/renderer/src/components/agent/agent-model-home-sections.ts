@@ -1,7 +1,8 @@
 import type { Translate } from '@/i18n/use-translate'
-import type {
-  AgentModelPickerRow as Row,
-  AgentModelPickerSectionContent as Section
+import {
+  PENDING_GROUP_ROWS,
+  type AgentModelPickerRow as Row,
+  type AgentModelPickerSectionContent as Section
 } from './AgentModelPickerSection'
 import { pickerModelName, rowDetail } from './agent-launch-model-label'
 import { agentStartBlocked, agentUnavailableLabel } from './agent-model-start-detail'
@@ -28,6 +29,7 @@ const BOTS = 'bots'
 export function agentModelHomeSections({
   entries,
   grouped,
+  pendingGroups,
   current,
   kept,
   startModels,
@@ -43,6 +45,8 @@ export function agentModelHomeSections({
   entries: readonly AgentPickerEntry[]
   /** The agents with a group of their own, fixed while the menu is open. */
   grouped: ReadonlySet<TuiAgent>
+  /** Groups that started pending in this opening keep their reserved height until expanded. */
+  pendingGroups?: ReadonlySet<TuiAgent>
   current: AgentModelIdentity | undefined
   /** A row that stays listed where it was, though another is picked since. */
   kept: AgentModelIdentity | undefined
@@ -88,11 +92,11 @@ export function agentModelHomeSections({
     onSelect: () => onPick(entry)
   })
   /** `inLine`: under the agent's own row, which already has the agent's key. */
-  const listedRows = (entry: AgentPickerEntry, inLine = false): Row[] => {
+  const listedRows = (entry: AgentPickerEntry, inLine = false, maxRows?: number): Row[] => {
     const keptModel = kept?.agent === entry.agent ? kept.model : undefined
-    const { top, more } = agentPickerGroupModels(entry, keptModel)
+    const { top: baseTop, more: baseMore } = agentPickerGroupModels(entry, keptModel)
     const open = expanded.has(entry.agent)
-    const known = [...top, ...more]
+    const known = [...baseTop, ...baseMore]
     // The agent's own pick, where neither its list nor a saved pick says which model that is.
     const offersDefault =
       startModels.get(entry.agent) === undefined &&
@@ -103,34 +107,72 @@ export function agentModelHomeSections({
     const unlisted = [...new Set([keptModel, isIn(entry) ? current?.model : undefined])].filter(
       (id): id is string => id !== undefined && !known.some((model) => model.id === id)
     )
-    return [
+    const prefix: Row[] = [
       ...(known.length && (offersDefault || isCurrent(entry.agent))
         ? [{ ...defaultRow(entry), ...(inLine ? { key: `default:${entry.agent}` } : {}) }]
         : []),
-      ...unlisted.map((model): Row => ({
-        ...agentRow(entry),
-        key: agentPickerModelRowKey(entry.agent, model),
-        label: savedModelLabel(entry.agent, model),
-        detail: undefined,
-        current: isCurrent(entry.agent, model),
-        setup: { entry, patch: { model } },
-        onSelect: () => onPick(entry, model)
-      })),
+      ...unlisted.map(
+        (model): Row => ({
+          ...agentRow(entry),
+          key: agentPickerModelRowKey(entry.agent, model),
+          label: savedModelLabel(entry.agent, model),
+          detail: undefined,
+          current: isCurrent(entry.agent, model),
+          setup: { entry, patch: { model } },
+          onSelect: () => onPick(entry, model)
+        })
+      )
+    ]
+    let top = baseTop
+    let hiddenCount = baseMore.length
+    let firstHidden = baseMore[0]?.id
+    const capped =
+      maxRows !== undefined && prefix.length + baseTop.length + (baseMore.length ? 1 : 0) > maxRows
+    // A group that started pending keeps its reserved row count until the user expands it.
+    if (capped && !open) {
+      const pinned = new Set(
+        [keptModel, isIn(entry) ? current?.model : undefined].filter(
+          (id): id is string => id !== undefined
+        )
+      )
+      const budget = Math.max(0, maxRows - prefix.length - 1)
+      const pinnedCount = top.filter((model) => pinned.has(model.id)).length
+      let unpinnedBudget = Math.max(0, budget - pinnedCount)
+      const keptTop: AgentPickerModel[] = []
+      let demotedCount = 0
+      let firstDemoted: string | undefined
+      for (const model of top) {
+        if (keptTop.length < budget && (pinned.has(model.id) || unpinnedBudget > 0)) {
+          if (!pinned.has(model.id)) {
+            unpinnedBudget--
+          }
+          keptTop.push(model)
+        } else {
+          firstDemoted ??= model.id
+          demotedCount++
+        }
+      }
+      top = keptTop
+      hiddenCount += demotedCount
+      firstHidden = firstDemoted ?? firstHidden
+    }
+    return [
+      ...prefix,
       ...modelRows(entry, open ? known : top),
-      ...(more.length
+      ...(hiddenCount || (open && capped)
         ? [
             {
               key: `more:${entry.agent}`,
               label: open
                 ? t('agentPicker.fewerModels', 'Fewer models')
                 : t('agentPicker.moreModelsWithCount', 'More models ({{total}})', {
-                    total: more.length
+                    total: hiddenCount
                   }),
               toggles: open ? ('open' as const) : ('closed' as const),
               onSelect: () =>
                 onToggle(
                   entry.agent,
-                  open ? undefined : agentPickerModelRowKey(entry.agent, more[0]?.id)
+                  open ? undefined : agentPickerModelRowKey(entry.agent, firstHidden)
                 )
             }
           ]
@@ -138,7 +180,8 @@ export function agentModelHomeSections({
     ]
   }
   const group = (entry: AgentPickerEntry): Section => {
-    const rows = listedRows(entry)
+    const reserved = pendingGroups?.has(entry.agent) === true
+    const rows = listedRows(entry, false, reserved ? PENDING_GROUP_ROWS : undefined)
     const loading = !agentPickerListsModels(entry) && entry.catalogRead === 'pending'
     return {
       key: entry.agent,
@@ -148,7 +191,8 @@ export function agentModelHomeSections({
         rows.length ? agentUnavailableLabel(entry.catalog.unavailable, t) : undefined
       ),
       rows: rows.length || loading ? rows : [agentRow(entry)],
-      loading
+      loading,
+      reservedHeight: reserved || loading
     }
   }
   /** One row for good: models that load later open under it instead of moving the rows below. */

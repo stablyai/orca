@@ -61,13 +61,19 @@ const unanswered = ({ catalog, catalogRead }: AgentPickerEntry): boolean =>
   !catalog.unavailable &&
   !catalog.listingInProgress
 
+type GroupedAgents = {
+  grouped: ReadonlySet<TuiAgent>
+  pendingGroups: ReadonlySet<TuiAgent>
+}
+
 /** The agents that get a group, decided once the first answers are in; undefined until then. */
 function useGroupedAgents(
   entries: readonly AgentPickerEntry[],
   agent: TuiAgent | null,
-  loading: boolean
-): ReadonlySet<TuiAgent> | undefined {
-  const [grouped, setGrouped] = useState<ReadonlySet<TuiAgent>>()
+  loading: boolean,
+  listedAgents: ReadonlyMap<TuiAgent, string | undefined>
+): GroupedAgents | undefined {
+  const [frozen, setFrozen] = useState<GroupedAgents>()
   const [waited, setWaited] = useState(false)
   useEffect(() => {
     if (loading) {
@@ -76,10 +82,21 @@ function useGroupedAgents(
     const timer = setTimeout(() => setWaited(true), SETTLE_MS)
     return () => clearTimeout(timer)
   }, [loading])
-  if (!grouped && !loading && (waited || !entries.some(unanswered))) {
-    setGrouped(agentPickerGroupedAgents(entries, agent))
+  if (!frozen && !loading && (waited || !entries.some(unanswered))) {
+    const grouped = agentPickerGroupedAgents(entries, agent)
+    const pendingGroups = new Set(
+      entries
+        .filter(
+          (entry) =>
+            grouped.has(entry.agent) &&
+            entry.catalogRead === 'pending' &&
+            !listedAgents.has(entry.agent)
+        )
+        .map((entry) => entry.agent)
+    )
+    setFrozen({ grouped, pendingGroups })
   }
-  return grouped
+  return frozen
 }
 
 /** One search over the user's bots and every agent's models, grouped by agent. */
@@ -152,7 +169,6 @@ export function AgentModelPicker({
     () => orderAgentPickerGroups(listAgentPickerEntries(entries, '', [agent])),
     [entries, agent]
   )
-  const grouped = useGroupedAgents(listed, agent, loading)
   const startModels = useMemo(
     () =>
       new Map(
@@ -164,6 +180,8 @@ export function AgentModelPicker({
       ),
     [listed, value, draftScope, disabled]
   )
+  const groups = useGroupedAgents(listed, agent, loading, startModels)
+  const grouped = groups?.grouped
 
   const take = (next: AgentPickerEntry, picked: AgentPickerDraft): void => {
     if (disabled) {
@@ -225,10 +243,11 @@ export function AgentModelPicker({
         pick,
         t
       })
-    : grouped
+    : groups
       ? agentModelHomeSections({
           entries: listed,
-          grouped,
+          grouped: groups.grouped,
+          pendingGroups: groups.pendingGroups,
           current,
           kept: keptFrom ?? current,
           startModels,
