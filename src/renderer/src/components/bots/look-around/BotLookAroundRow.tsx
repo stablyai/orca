@@ -135,7 +135,10 @@ export function LookAroundRow({
           {setting.on ? (
             <BotRowIconButton label={lookNow.label} disabled={looking} onClick={lookNowClicked}>
               {looking ? (
-                <AgentWorkingSpinner size={12} classic={<LoaderCircle className="animate-spin" />} />
+                <AgentWorkingSpinner
+                  size={12}
+                  classic={<LoaderCircle className="animate-spin" />}
+                />
               ) : (
                 <RefreshCw />
               )}
