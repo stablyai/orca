@@ -225,6 +225,7 @@ export function buildWorkspaceKanbanSidebarDropUpdates(args: {
   })
   const order = writeManualOrder
     ? buildManualOrderUpdatesForGroupDrop({
+        sortBy: args.sortBy,
         groups: args.groups,
         targetGroupKey: args.status,
         // Rank only the copies this drop writes, not a same-id twin on another host.

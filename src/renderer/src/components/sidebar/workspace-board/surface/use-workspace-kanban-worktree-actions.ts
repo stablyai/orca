@@ -140,6 +140,7 @@ export function useWorkspaceKanbanWorktreeActions(args: {
         drop.writeManualOrder ?? shouldWriteDropManualOrder(worktreeKeys, drop.status)
       const order = writeManualOrder
         ? buildManualOrderUpdatesForGroupDrop({
+            sortBy: args.sortBy,
             groups: args.boardDragGroups,
             targetGroupKey: drop.status,
             draggedIds: worktreeKeys,

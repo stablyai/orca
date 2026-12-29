@@ -113,6 +113,7 @@ export function moveWorktreeIdsWithinGroup(
 }
 
 export function buildManualOrderUpdatesForVisibleGroups(args: {
+  sortBy: string
   groups: readonly WorktreeDragGroup[]
   sourceGroupKey: string
   draggedIds: readonly string[]
@@ -153,7 +154,7 @@ export function buildManualOrderUpdatesForVisibleGroups(args: {
       orderedIds,
       // Cards dragged along from other groups keep their place, so their ranks stay too.
       movedIds: args.draggedIds.filter((id) => sourceIds.has(id)),
-      rankByWorktreeId: args.rankByWorktreeId,
+      rankByWorktreeId: args.sortBy === 'manual' ? args.rankByWorktreeId : undefined,
       allWorktreeIds: args.allWorktreeIds,
       now: args.now
     })
@@ -161,6 +162,7 @@ export function buildManualOrderUpdatesForVisibleGroups(args: {
 }
 
 export function buildManualOrderUpdatesForGroupDrop(args: {
+  sortBy: string
   groups: readonly WorktreeDragGroup[]
   targetGroupKey: string
   draggedIds: readonly string[]
@@ -232,7 +234,7 @@ export function buildManualOrderUpdatesForGroupDrop(args: {
     updates: buildSparseManualOrderUpdates({
       orderedIds,
       movedIds: orderedDraggedIds,
-      rankByWorktreeId: args.rankByWorktreeId,
+      rankByWorktreeId: args.sortBy === 'manual' ? args.rankByWorktreeId : undefined,
       allWorktreeIds: args.allWorktreeIds,
       now: args.now
     })

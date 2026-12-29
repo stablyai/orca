@@ -133,7 +133,7 @@ export function moveWorktreeToStatus(
 }
 
 export function moveWorktreesToStatusAtIndex(
-  { workspaceStatuses }: WorktreeStatusMutationContext,
+  { workspaceStatuses, sortBy }: WorktreeStatusMutationContext,
   requestedDrop: WorktreeStatusDropAtIndexArgs
 ): void {
   const { worktreeIds: requestedIds, status, draggedCopies } = requestedDrop
@@ -151,6 +151,7 @@ export function moveWorktreesToStatusAtIndex(
     dropArgs.sourceGroupKey ? getDragGroupHostHeaderKey(dropArgs.sourceGroupKey) : null
   )
   const order = buildManualOrderUpdatesForGroupDrop({
+    sortBy,
     groups: dropArgs.groups,
     targetGroupKey,
     draggedIds: draggedKeys,
@@ -185,11 +186,12 @@ export function pinWorktrees(
 }
 
 export function reorderWorktrees(
-  { workspaceStatuses }: WorktreeStatusMutationContext,
+  { workspaceStatuses, sortBy }: WorktreeStatusMutationContext,
   reorderArgs: WorktreeReorderArgs
 ): void {
   const manualOrderCatalog = readManualOrderCatalog()
   const result = buildManualOrderUpdatesForVisibleGroups({
+    sortBy,
     groups: reorderArgs.groups,
     sourceGroupKey: reorderArgs.sourceGroupKey,
     draggedIds: reorderArgs.draggedKeys,
