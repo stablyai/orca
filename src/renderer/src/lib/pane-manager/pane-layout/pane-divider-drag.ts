@@ -235,12 +235,14 @@ export function attachDividerDrag(
     const direction = isVertical ? 'vertical' : 'horizontal'
     const prevMinimum = getMinimumPaneExtent(previousPane, direction)
     const nextMinimum = getMinimumPaneExtent(nextPane, direction)
-    minPrev = prevMinimum
-    maxPrev = measuredTotalSize - nextMinimum
     if (prevMinimum + nextMinimum > measuredTotalSize) {
-      // Tiny restored layouts may only have room to grow an undersized subtree.
-      minPrev = Math.min(minPrev, prevSize)
-      maxPrev = Math.max(maxPrev, prevSize)
+      // Without room for every nested pane, keep the divider free to move both ways.
+      minPrev = Math.min(MIN_PANE_SIZE, measuredTotalSize / 2)
+      maxPrev = measuredTotalSize - minPrev
+    } else {
+      // A nested side already below its minimum must not jump when the drag starts.
+      minPrev = Math.max(MIN_PANE_SIZE, Math.min(prevMinimum, prevSize))
+      maxPrev = measuredTotalSize - Math.max(MIN_PANE_SIZE, Math.min(nextMinimum, nextSize))
     }
 
     divider.setPointerCapture(e.pointerId)
