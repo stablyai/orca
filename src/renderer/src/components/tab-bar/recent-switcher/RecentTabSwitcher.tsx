@@ -16,6 +16,7 @@ import type { WindowWorkspaceRef } from '../../../../../shared/window-ownership/
 import type { OtherWindowTabOverview } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import {
   focusWindowByKey,
+  isCurrentTabWindowWorkspace,
   splitWindowsElsewhere,
   workspaceRefForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
@@ -173,12 +174,13 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         })
       }
 
-      // First open on a split workspace: append tabs held by other windows once fetched.
+      // First open on a split workspace or from a tab window (its owner isn't in the split list): append other windows' tabs.
       if (
         !current &&
         !isFloating &&
         targetRef &&
-        splitWindowsElsewhere(targetRef.workspaceKey, targetRef.hostId).length > 0 &&
+        (isCurrentTabWindowWorkspace(targetRef.workspaceKey, targetRef.hostId) ||
+          splitWindowsElsewhere(targetRef.workspaceKey, targetRef.hostId).length > 0) &&
         typeof window !== 'undefined' &&
         typeof window.api?.ownership?.listOtherWindowTabs === 'function'
       ) {
