@@ -125,6 +125,14 @@ describe('telegram-format', () => {
     )
   })
 
+  it('keeps a leading indented fence literal but renders the same fence under a list step', () => {
+    const example = '    ```ts\n    x < y\n    ```'
+    expect(markdownToTelegramHtml(example)).toBe('<pre><code>```ts\nx &lt; y\n```</code></pre>')
+    expect(markdownToTelegramHtml(`1. Run this\n\n${example}`)).toBe(
+      '1. Run this\n\n<pre><code class="language-ts">x &lt; y</code></pre>'
+    )
+  })
+
   it('parses multi-backtick inline code spans per CommonMark rules', () => {
     expect(markdownToTelegramHtml('Use `` `foo` `` or ``a`b`` here')).toBe(
       'Use <code>`foo`</code> or <code>a`b</code> here'

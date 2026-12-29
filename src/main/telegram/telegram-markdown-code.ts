@@ -33,6 +33,17 @@ function isClosingFence(line: string, fence: CodeFence): boolean {
   return run !== undefined && run.startsWith(fence.char) && run.length >= fence.length
 }
 
+// Bots often indent a real fence under a list item or a step title, even across blank lines.
+// Only a leading example has no such context. Stop at the first preceding nonblank line.
+function startsReply(lines: readonly string[], start: number): boolean {
+  for (let i = start - 1; i >= 0; i--) {
+    if (lines[i]?.trim()) {
+      return false
+    }
+  }
+  return true
+}
+
 /** Reads the fenced code block opening at lines[start]; an unclosed fence runs to the end. */
 export function readFencedCodeBlock(
   lines: readonly string[],
@@ -48,6 +59,13 @@ export function readFencedCodeBlock(
   while (i < lines.length && !isClosingFence(lines[i] ?? '', fence)) {
     codeLines.push((lines[i] ?? '').replace(fenceIndent, ''))
     i += 1
+  }
+  // An indented example includes both fence lines. An outdented body is a real code block.
+  if (fence.indent >= 4 && lines[i]?.startsWith('    ') && startsReply(lines, start)) {
+    const example = lines.slice(start, i + 1)
+    if (example.every((line) => line.startsWith('    ') || !line.trim())) {
+      return { lang: '', codeLines: example.map((line) => line.slice(4)), nextLine: i + 1 }
+    }
   }
   return {
     lang: fence.lang,
