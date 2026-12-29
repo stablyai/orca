@@ -34,6 +34,7 @@ export type ComposerAgentPick = {
 }
 
 export type ComposerModalData = {
+  restoreBrowserFocus?: boolean
   directSetup?: DirectWorkItemSetupRequest
   prefilledName?: string
   /** Unified sidebar only: the task typed for the agent. */
