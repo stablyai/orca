@@ -86,7 +86,7 @@ function toVimPos(viewModel: ViewModel, lineNumber: number, column: number): Vim
   return VimMode.Pos(position.lineNumber - 1, position.column - 1)
 }
 
-// Where each editor's last gj/gk landed, and the display column it was aiming for.
+// Where each editor's last gj/gk or 2g$ landed, and the display column it was aiming for.
 const lastMoves = new WeakMap<VimState, { to: VimPos; goalColumn: number }>()
 
 function findGoalColumn(
@@ -98,7 +98,7 @@ function findGoalColumn(
 ): number {
   const lastMove = lastMoves.get(vim)
   if (
-    vim.lastMotion === moveByDisplayLines &&
+    (vim.lastMotion === moveByDisplayLines || vim.lastMotion === moveToWrappedLineEnd) &&
     lastMove?.to.line === head.line &&
     lastMove.to.ch === head.ch
   ) {
@@ -202,15 +202,32 @@ const moveToWrappedLineStart: Motion = (cm, head, { firstNonBlank }) => {
   return toVimPos(viewModel, lineNumber, column)
 }
 
-const moveToWrappedLineEnd: Motion = (cm, head, { repeat }, _vim, inputState) => {
+const moveToWrappedLineEnd: Motion = (cm, head, { repeat }, vim, inputState) => {
   const viewModel = getViewModel(cm.editor)
   const wanted = toViewPosition(viewModel, head).lineNumber + repeat - 1
   const target = findTargetLine(cm.editor, viewModel, wanted, !!inputState?.operator)
-  return target === null ? null : toVimPos(viewModel, target, Infinity)
+  if (target === null) {
+    return null
+  }
+  const to = toVimPos(viewModel, target, Infinity)
+  // In Vim a counted g$ keeps later gj/gk at the row end; a plain g$ keeps the column it reached.
+  if (repeat > 1 && isWrapped(cm.editor)) {
+    rememberGoal(viewModel, vim, to, Infinity)
+  } else {
+    lastMoves.delete(vim)
+  }
+  return to
 }
 
+let defined = false
+
 /** monaco-vim binds these keys but ignores soft wrap, so they act on whole file lines. */
-export function defineVimDisplayLineMotions(): void {
+export function defineVimDisplayLineMotions(codeEditor: editor.ICodeEditor): void {
+  // The keymap is shared by every editor. Without Monaco's private view model, keep the built-in keys.
+  if (defined || !('_getViewModel' in codeEditor)) {
+    return
+  }
+  defined = true
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: monaco-vim always sets this static API; its published types omit it.
   const { Vim } = VimMode as unknown as { Vim: VimApi }
   // Keeps the built-in name because j and k check it to preserve the column.
