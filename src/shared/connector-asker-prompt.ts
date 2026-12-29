@@ -43,6 +43,9 @@ const APP_ROLE = ', another app your owner lets ask you (not a person, not your 
 // Source-assigned ids only: a value with anything else is left out rather than escaped.
 const SOURCE_ID = /^[A-Za-z0-9._/#-]+$/
 const DISCORD_USER_ID = /^\d{17,19}$/
+const CHANNEL_KINDS: ReadonlySet<string> = new Set(['channel', 'public_channel', 'private_channel'])
+// A channel's id, which `orca teams post` takes; a chat's (…@thread.v2) names no place to post in.
+const TEAMS_CHANNEL_ID = /^19:[\w-]+@thread\.(?:tacv2|skype)$/
 const LABEL = /^\[Orca: [^\n]*\]$/
 const OPENER = /^<{3,}$/
 
@@ -57,7 +60,9 @@ function placeText(source: ConnectorSource, asker: ConnectorAsker): string {
   if (discordPlace) {
     return `${discordPlace} (${PLACE_KINDS[kind]})`
   }
-  const shown = kind === 'direct_message' ? null : sourceId(id)
+  const isId =
+    source === 'teams' ? CHANNEL_KINDS.has(kind) && TEAMS_CHANNEL_ID.test(id) : SOURCE_ID.test(id)
+  const shown = kind === 'direct_message' || !isId ? null : id
   if (shown === null) {
     return PLACE_KINDS[kind]
   }

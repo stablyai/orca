@@ -184,8 +184,9 @@ export function StartPagePlacementMenu({
         key={row?.id ?? NEW_WORKSPACE}
         id={row?.id ?? NEW_WORKSPACE}
         icon={<PlaceIcon row={row} isGit={isGit} />}
-        title={name}
+        title={row ? <PlaceTitle title={name} /> : name}
         detail={row?.isMainWorktree || isFoundByBranch ? branch : undefined}
+        emphasis={row === null}
         // Something to make rather than a place to be in; the chip says when it is the choice.
         selected={row !== null && value === row}
         reserveSettings={row === null}
@@ -381,7 +382,7 @@ export function StartPagePlacementMenu({
         ref={setList}
         animateHeight
         // Ends halfway through a row, which shows that there are more.
-        className="max-h-[min(20.25rem,calc(var(--radix-popover-content-available-height)-2.5rem))] scroll-py-1.5"
+        className="max-h-[min(21.875rem,calc(var(--radix-popover-content-available-height)-2.5rem))] scroll-py-1.5"
       >
         {query ? (
           <CommandGroup variant="search">{results()}</CommandGroup>
@@ -406,7 +407,13 @@ export function StartPagePlacementMenu({
             {recent.length > 0 ? (
               <>
                 <CommandSeparator className="mx-0 mb-1.5" />
-                <CommandGroup variant="search">{places}</CommandGroup>
+                <CommandGroup variant="search">
+                  {/* Not `heading`: cmdk scrolls to it when a windowed row is hovered. */}
+                  <div className="px-2 pt-1.5 pb-1 text-2xs font-medium text-muted-foreground">
+                    {t('startPage.recentPlaces', 'Recent')}
+                  </div>
+                  {places}
+                </CommandGroup>
               </>
             ) : null}
           </>
@@ -456,30 +463,47 @@ function OptionsButton({
   )
 }
 
+/** Steps back the owner that branch names share, so the part that differs stands out. */
+function PlaceTitle({ title }: { title: string }): React.JSX.Element {
+  const leafAt = /^\S+\/[^\s/]+$/.test(title) ? title.lastIndexOf('/') + 1 : 0
+  return (
+    <>
+      {leafAt > 0 ? <span className="text-muted-foreground">{title.slice(0, leafAt)}</span> : null}
+      {title.slice(leafAt)}
+    </>
+  )
+}
+
 function PlaceItem({
   id,
   icon,
   title,
   detail,
+  emphasis = false,
   selected = false,
   reserveSettings,
   onSelect
 }: {
   id: string
   icon: React.ReactNode
-  title: string
+  title: React.ReactNode
   detail?: string
+  emphasis?: boolean
   selected?: boolean
   reserveSettings?: boolean
   onSelect: () => void
 }): React.JSX.Element {
   return (
     <CommandItem value={id} selection="subtle" density="search" onSelect={onSelect}>
-      <span className="text-muted-foreground">{icon}</span>
+      <span className={emphasis ? undefined : 'text-muted-foreground'}>{icon}</span>
       <span className={cn('flex min-w-0 flex-1 gap-1.5', reserveSettings && 'mr-7')}>
-        <span className="max-w-full shrink-0 truncate">{title}</span>
+        <span className={cn('max-w-full shrink-0 truncate', emphasis && 'font-medium')}>
+          {title}
+        </span>
         {detail ? (
-          <span className="ml-auto min-w-0 truncate text-muted-foreground">{detail}</span>
+          <span className="ml-auto min-w-0 truncate text-xs leading-4 text-muted-foreground">
+            {detail}
+          </span>
         ) : null}
       </span>
       {selected ? <Check className="size-3.5 text-muted-foreground" /> : null}
