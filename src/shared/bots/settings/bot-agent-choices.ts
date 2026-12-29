@@ -302,12 +302,12 @@ export function botAgentAvailability(
  *  for one it only offers to install first. */
 export function botAgentsNotRunnable(
   model: BotAgentMenuModel
-): Partial<Record<BotAgent, ChatUnavailableReason | 'off'>> {
+): Record<string, ChatUnavailableReason | 'off'> {
   if (model.state === 'loading') {
     return {}
   }
   const runnable = botAgentChoices(model, undefined, true)
-  const unavailable: Partial<Record<BotAgent, ChatUnavailableReason | 'off'>> = {}
+  const unavailable: Record<string, ChatUnavailableReason | 'off'> = {}
   for (const agent of BOT_AGENTS) {
     if (!runnable.includes(agent)) {
       const check = botAgentAvailability(agent, model, runnable)

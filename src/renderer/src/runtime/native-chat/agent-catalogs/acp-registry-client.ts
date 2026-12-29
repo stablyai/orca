@@ -9,14 +9,14 @@ import {
   type AcpRegistryProbeResult
 } from '#shared/acp/acp-registry-types'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 
 const ACP_REGISTRY_INSTALL_RESPONSE_TIMEOUT_MS = 11 * 60_000
 const ACP_REGISTRY_PROBE_RESPONSE_TIMEOUT_MS = 30_000
 
 export function isAcpRegistryMethodUnsupported(error: unknown): boolean {
-  return error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
+  return isMethodMissing(error, HOSTS_BEFORE.v1_4_327)
 }
 
 export function readAcpRegistryCatalog(

@@ -24,7 +24,6 @@ const RESERVED_SHELL_PROCESS_NAMES = new Set([
   'conhost'
 ])
 
-let configs: readonly CustomCliAgentConfig[] = []
 let byId = new Map<string, CustomCliAgentConfig>()
 let byProcess = new Map<string, string>()
 let lastSignature = '[]'
@@ -63,16 +62,11 @@ export function syncCustomCliProcessConfigs(
       }
     }
   }
-  configs = normalized
   byId = nextById
   byProcess = nextByProcess
   lastSignature = nextSignature
   syncCustomCliAgentLabels(normalized)
   return true
-}
-
-export function getCustomCliAgentConfigs(): readonly CustomCliAgentConfig[] {
-  return configs
 }
 
 export function getCustomCliAgentConfig(id: string): CustomCliAgentConfig | null {

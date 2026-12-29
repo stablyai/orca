@@ -29,7 +29,7 @@ import {
 import type { TerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
 
 /** New Agent for a team Member: a side chat with the bot, or why there is none here. False for others. */
-export function startsMemberSideChat(workspaceId: string, agent: TuiAgent | null): boolean {
+export function startsMemberSideChat(workspaceId: string, agent: string | null): boolean {
   const reason = workspaceMemberReason(useAppStore.getState(), workspaceId)
   const bot = reason && resolveWorkspaceAgent(readBots(), workspaceId)?.agent
   const chosen = agent ?? (bot ? bot.agent : null)
