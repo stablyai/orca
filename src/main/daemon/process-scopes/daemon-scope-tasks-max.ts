@@ -2,7 +2,7 @@ import { access, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { cgroupPathFromProcLine } from './daemon-user-manager-lifetime'
 import {
   DAEMON_SCOPE_UNIT_PREFIX,

@@ -81,7 +81,3 @@ export function requiredDate(value: unknown, label: string): string {
   }
   return result
 }
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}

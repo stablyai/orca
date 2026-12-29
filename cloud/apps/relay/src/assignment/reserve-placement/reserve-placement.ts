@@ -1,5 +1,9 @@
 import type { RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
-import { CELL_INTAKE_BURST, CELL_RESERVE_TTL_MS, type ReserveOutcome } from '../../cell/reservations/cell-reserve-contract.js'
+import {
+  CELL_INTAKE_BURST,
+  CELL_RESERVE_TTL_MS,
+  type ReserveOutcome
+} from '../../cell/reservations/cell-reserve-contract.js'
 
 // Directors estimate/pick from their own maps; cells decide bookings. Simulation drives this same pure logic.
 
@@ -22,7 +26,7 @@ export type PlacementCell = {
   polledAt: number | null
   seats: number
   bookings: number
-  // Cell-reported placement ceiling; undefined from a cell that predates step 5.
+  // Cell-reported placement ceiling; undefined from a cell too old to report it.
   ceiling?: number
   intakePerSec: number
   intakeTokens: number
@@ -86,11 +90,17 @@ export class ReservePlacer {
         this.hasSeat(cell) &&
         this.hasBudget(cell, now)
     )
-    if (candidates.length === 0) return null
+    if (candidates.length === 0) {
+      return null
+    }
     const first = candidates[Math.floor(this.random() * candidates.length)]!
-    if (candidates.length === 1) return first
+    if (candidates.length === 1) {
+      return first
+    }
     let second = candidates[Math.floor(this.random() * (candidates.length - 1))]!
-    if (second === first) second = candidates[candidates.length - 1]!
+    if (second === first) {
+      second = candidates.at(-1)!
+    }
     const ratio = (cell: PlacementCell) => this.load(cell) / cell.ceiling!
     return ratio(second) < ratio(first) ? second : first
   }
@@ -111,20 +121,34 @@ export class ReservePlacer {
     let calls = 0
     while (calls < RESERVE_MAX_TRIES) {
       const cell = this.pick(input.cells, input.region, tried)
-      if (!cell) break
+      if (!cell) {
+        break
+      }
       tried.add(cell.cellId)
       const countedAt = this.countBooking(cell)
       calls += 1
       const answer = await input.reserve(cell.cellId, epoch)
-      if (answer.outcome === 'ok') return { kind: 'placed', cellId: cell.cellId, epoch, calls }
+      if (answer.outcome === 'ok') {
+        return { kind: 'placed', cellId: cell.cellId, epoch, calls }
+      }
       this.uncountBooking(cell, countedAt)
-      if (answer.outcome === 'intake') this.drain(cell)
-      else refused.add(cell.cellId)
-      if (answer.outcome === 'seated-newer' && 'epoch' in answer && typeof answer.epoch === 'number') {
+      if (answer.outcome === 'intake') {
+        this.drain(cell)
+      } else {
+        refused.add(cell.cellId)
+      }
+      if (
+        answer.outcome === 'seated-newer' &&
+        'epoch' in answer &&
+        typeof answer.epoch === 'number'
+      ) {
         epoch = Math.max(epoch, answer.epoch + 1)
       }
     }
-    return this.fallback(input.cells, input.region, calls, { regionFull: input.regionFull, refused })
+    return this.fallback(input.cells, input.region, calls, {
+      regionFull: input.regionFull,
+      refused
+    })
   }
 
   // Try regional DB cells before pacing budget-only reserve shortages; otherwise database placement may spill.
@@ -137,23 +161,38 @@ export class ReservePlacer {
     const now = this.now()
     const databaseCells =
       !options.regionFull &&
-      cells.some((cell) => !cell.reserve && cell.region === region && cell.general && !cell.draining)
-    if (databaseCells) return { kind: 'database', calls }
+      cells.some(
+        (cell) => !cell.reserve && cell.region === region && cell.general && !cell.draining
+      )
+    if (databaseCells) {
+      return { kind: 'database', calls }
+    }
     let refillMs: number | null = null
     for (const cell of cells) {
-      if (options.refused?.has(cell.cellId)) continue
-      if (!this.isCandidate(cell, region, now) || !this.hasSeat(cell)) continue
+      if (options.refused?.has(cell.cellId)) {
+        continue
+      }
+      if (!this.isCandidate(cell, region, now) || !this.hasSeat(cell)) {
+        continue
+      }
       const estimate = this.refill(cell, now)
       const rate = this.ratePerSec(cell)
-      if (rate <= 0) continue
+      if (rate <= 0) {
+        continue
+      }
       const waitMs = (Math.max(0, 1 - estimate.tokens) / rate) * 1_000
       refillMs = refillMs === null ? waitMs : Math.min(refillMs, waitMs)
     }
-    if (refillMs === null) return { kind: 'database', calls }
+    if (refillMs === null) {
+      return { kind: 'database', calls }
+    }
     const seconds = Math.ceil(refillMs / 1_000)
     return {
       kind: 'pace',
-      retryAfterSeconds: Math.min(RESERVE_PACE_MAX_SECONDS, Math.max(RESERVE_PACE_MIN_SECONDS, seconds)),
+      retryAfterSeconds: Math.min(
+        RESERVE_PACE_MAX_SECONDS,
+        Math.max(RESERVE_PACE_MIN_SECONDS, seconds)
+      ),
       calls
     }
   }
@@ -164,14 +203,18 @@ export class ReservePlacer {
     let reserveFree = 0
     let databaseFree = 0
     for (const cell of cells) {
-      if (cell.region !== region || !cell.general || cell.draining) continue
+      if (cell.region !== region || !cell.general || cell.draining) {
+        continue
+      }
       if (cell.reserve) {
         if (this.isCandidate(cell, region, now)) {
           reserveFree += this.free(cell)
         }
         continue
       }
-      if (cell.ceiling === undefined) return 0
+      if (cell.ceiling === undefined) {
+        return 0
+      }
       databaseFree += Math.max(0, cell.ceiling - cell.seats)
     }
     const total = reserveFree + databaseFree
@@ -201,11 +244,12 @@ export class ReservePlacer {
 
   private ownBookingsSince(cell: PlacementCell): number {
     const estimate = this.estimates.get(cell.cellId)
-    if (!estimate) return 0
+    if (!estimate) {
+      return 0
+    }
     const now = this.now()
     const since = cell.polledAt ?? -Infinity
-    return estimate.ownBookings.filter((at) => at >= since && at > now - CELL_RESERVE_TTL_MS)
-      .length
+    return estimate.ownBookings.filter((at) => at >= since && at > now - CELL_RESERVE_TTL_MS).length
   }
 
   // Remember exact added entry so refusal cannot undo another concurrent call’s booking.
@@ -214,7 +258,9 @@ export class ReservePlacer {
     estimate.tokens = Math.max(0, estimate.tokens - 1)
     const at = this.now()
     estimate.ownBookings.push(at)
-    if (estimate.ownBookings.length > 1_000) estimate.ownBookings.shift()
+    if (estimate.ownBookings.length > 1_000) {
+      estimate.ownBookings.shift()
+    }
     return at
   }
 
@@ -223,7 +269,9 @@ export class ReservePlacer {
     const estimate = this.refill(cell, this.now())
     // A poll may already have dropped it; then there is nothing of this call's to remove.
     const index = estimate.ownBookings.lastIndexOf(at)
-    if (index >= 0) estimate.ownBookings.splice(index, 1)
+    if (index !== -1) {
+      estimate.ownBookings.splice(index, 1)
+    }
     estimate.tokens = Math.min(this.burst(), estimate.tokens + 1)
   }
 
@@ -234,6 +282,8 @@ export class ReservePlacer {
 
 export function mintEpoch(knownEpochs: Iterable<number>): number {
   let highest = 0
-  for (const epoch of knownEpochs) highest = Math.max(highest, epoch)
+  for (const epoch of knownEpochs) {
+    highest = Math.max(highest, epoch)
+  }
   return highest + 1
 }

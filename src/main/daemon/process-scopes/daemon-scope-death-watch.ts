@@ -32,6 +32,16 @@ fi
 exec systemctl --user --no-block stop "$2"
 `
 
+export function systemctlEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {}
+  for (const [key, value] of Object.entries(process.env)) {
+    if (key !== 'DBUS_SESSION_BUS_ADDRESS') {
+      env[key] = value
+    }
+  }
+  return env
+}
+
 type ScopeDeathWatchOptions = {
   /** Stopping the owned daemon scope also reaps its bound terminal slice. */
   daemonScope: string | null
@@ -45,8 +55,6 @@ export function startDaemonScopeDeathWatch(options: ScopeDeathWatchOptions): Chi
   if (!unit) {
     return null
   }
-  const env = { ...process.env }
-  delete env.DBUS_SESSION_BUS_ADDRESS
   try {
     const child = (options.spawn ?? spawnProcess)({
       program: '/bin/sh',
@@ -58,7 +66,7 @@ export function startDaemonScopeDeathWatch(options: ScopeDeathWatchOptions): Chi
         unit,
         ownerFilePath ?? ''
       ],
-      env,
+      env: systemctlEnv(),
       detached: true,
       stdio: ['pipe', 'ignore', 'ignore']
     })

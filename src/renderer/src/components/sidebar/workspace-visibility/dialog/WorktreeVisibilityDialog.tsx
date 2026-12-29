@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import {
@@ -50,20 +51,22 @@ import { createWorktreeVisibilitySourceMutation } from '../sources/worktree-visi
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { appStoreActions } from '@/store/actions'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 export default function WorktreeVisibilityDialog(): React.JSX.Element | null {
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const updateRepo = appStoreActions.updateRepo
   const fetchWorktrees = appStoreActions.fetchWorktrees
   const detectedWorktreesByRepo = useAppStore((s) => selectDetectedWorktreesByRepo(s))
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const [actionState, setActionState] = useState<NewExternalWorktreesInboxActionState | null>(null)
   const [busyPath, setBusyPath] = useState<string | null>(null)
   const [isToggling, setIsToggling] = useState(false)
   const [listState, setListState] = useState<'checking' | 'ready' | 'failed'>('checking')
+  const [hasAddSourceDraft, setHasAddSourceDraft] = useState(false)
 
   const isOpen = activeModal === 'worktree-visibility'
   const repoId = typeof modalData.repoId === 'string' ? modalData.repoId : ''
@@ -331,11 +334,20 @@ export default function WorktreeVisibilityDialog(): React.JSX.Element | null {
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && closeModal()}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          setHasAddSourceDraft(false)
+          closeModal()
+        }
+      }}
+    >
       <DialogContent
         surface="opaque-panel"
         // Bounded so a long list scrolls inside its own region instead of growing the dialog.
         className="flex max-h-[64vh] flex-col sm:max-w-[520px]"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => hasAddSourceDraft)}
         onEscapeKeyDown={(event) => {
           // Esc in the folder field cancels the field, not the dialog.
           if (event.target instanceof Element && event.target.closest('[data-add-source-form]')) {
@@ -358,6 +370,7 @@ export default function WorktreeVisibilityDialog(): React.JSX.Element | null {
           onAdd={handleAddSource}
           onRemove={(source) => void handleRemoveSource(source)}
           onRetry={() => void handleRetryList()}
+          onAddSourceDraftChange={setHasAddSourceDraft}
         />
       </DialogContent>
     </Dialog>

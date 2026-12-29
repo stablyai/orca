@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { classifyTransitionRequirements } from '../../../../../../shared/jira/jira-transition-fields'
 import type {
   JiraIssue,
@@ -15,7 +16,6 @@ import { TaskPageJiraBoard, jiraBoardIssueRefKey } from './task-page-jira-board'
 import type { TaskPageJiraBoardSection } from './task-page-jira-board-sections'
 import { JiraBoardMoveDialog, type JiraBoardMovePrompt } from './task-page-jira-board-move-dialog'
 import { applyJiraBoardMove, getJiraBoardMoveTransitions } from './task-page-jira-board-move'
-import { formatRelativeTime } from '../../task-page-source-context'
 import {
   enqueueJiraIssueMutation,
   jiraIssueRequestScope
@@ -129,12 +129,11 @@ export function TaskPageJiraBoardView({
               ...current,
               selected: transition,
               error:
-                error instanceof Error
-                  ? error.message
-                  : t(
-                      'auto.components.taskPageJiraBoard.changeStatusFailed',
-                      'Failed to change status.'
-                    )
+                readIpcErrorDetail(error) ??
+                t(
+                  'auto.components.taskPageJiraBoard.changeStatusFailed',
+                  'Failed to change status.'
+                )
             }
           : null
       )
@@ -212,12 +211,8 @@ export function TaskPageJiraBoardView({
         transitions: [],
         loading: false,
         error:
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.jiraIssue.loadStatusChangesFailed',
-                'Failed to load status changes.'
-              )
+          readIpcErrorDetail(error) ??
+          t('auto.components.jiraIssue.loadStatusChangesFailed', 'Failed to load status changes.')
       })
     }
   }
@@ -232,7 +227,6 @@ export function TaskPageJiraBoardView({
         showSiteContext={showSiteContext}
         onOpenIssue={onOpenIssue}
         onStartWorkspace={onStartWorkspace}
-        formatUpdatedAt={formatRelativeTime}
         updatingIssueKeys={
           new Set(
             loading || !target
@@ -248,6 +242,9 @@ export function TaskPageJiraBoardView({
         prompt={prompt}
         pending={pending}
         onClose={close}
+        onBack={() =>
+          setPrompt((current) => (current ? { ...current, selected: null, error: null } : null))
+        }
         onChoose={(transition) => {
           if (prompt) {
             void choose(prompt.issue, transition)

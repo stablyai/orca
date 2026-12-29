@@ -14,6 +14,7 @@ import { isRuntimeFileWriteRefusal } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
 import { REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+import { formatFileSize } from '../../../../../shared/text/format-bytes'
 import {
   FILE_WRITE_OK,
   FileWriteRefusedError,
@@ -31,9 +32,10 @@ function remoteWriteTooLargeError(content: string): Error | null {
     return null
   }
   const bytes = new TextEncoder().encode(JSON.stringify(content)).length
+  // Why: size rounds up and limit down, so a refused size never reads at or below its limit.
   return bytes > REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES
     ? new Error(
-        `File is too large to save to a remote Orca server (${Math.ceil(bytes / 1024)} KB; the limit is ${REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES / 1024} KB).`
+        `File is too large to save to a remote Orca server (${formatFileSize(bytes, 'up')}; the limit is ${formatFileSize(REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES, 'down')}).`
       )
     : null
 }
@@ -54,7 +56,15 @@ export async function writeRuntimeFile(
   access?: LocalFileAccess,
   diskPrecondition?: FileWriteDiskPrecondition,
   /** Runs at the last moment before the bytes are sent; throwing aborts the write. */
-  beforeSend?: () => void
+  beforeSend?: () => void,
+  options?: {
+    /**
+     * A staged save whose commit reply is lost reads the file back and counts as written when the
+     * host holds the sent text. Not for a restore whose reversal deletes the file: matching text
+     * is no proof that it wrote it.
+     */
+    recoverLostReply?: boolean
+  }
 ): Promise<FileWriteResult> {
   const remoteArgs = getRemoteFileArgs(context, filePath)
   if (!remoteArgs) {
@@ -72,20 +82,22 @@ export async function writeRuntimeFile(
       )
     )
   }
+  const remoteContext = { ...context, target: remoteArgs.target }
   const tooLarge = remoteWriteTooLargeError(content)
   if (tooLarge) {
-    const target = remoteArgs.target
     const location = withSshMutationExpectation(context, {
       worktree: remoteArgs.worktreeSelector,
       relativePath: remoteArgs.relativePath
     })
     return writeRemoteFileStaged(
-      target,
+      remoteContext,
+      filePath,
       location,
       content,
       diskPrecondition,
       () => tooLarge,
-      beforeSend
+      beforeSend,
+      options?.recoverLostReply
     )
   }
   const params = withSshMutationExpectation(context, {
@@ -105,7 +117,7 @@ export async function writeRuntimeFile(
     return FILE_WRITE_OK
   }
   return writeRemoteFileIfUnchanged(
-    { ...context, target: remoteArgs.target },
+    remoteContext,
     filePath,
     content,
     params,
@@ -263,7 +275,7 @@ export async function deleteRuntimeRelativePath(
     'files.delete',
     withSshMutationExpectation(context, {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      relativePath: normalizeRelativePath(relativePath),
+      relativePath: normalizeRelativePath(relativePath, context.worktreePath),
       recursive
     }),
     15_000

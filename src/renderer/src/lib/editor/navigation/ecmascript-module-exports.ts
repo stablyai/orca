@@ -1,9 +1,11 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
 import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
-import type { LocalSymbolImport } from './import-path-resolver'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
+import { NAMED_REEXPORT_PATTERN, parseNamedReexportItem } from './named-reexport-specifiers'
 import {
   collectSymbolCaptures,
+  isEcmascriptMember,
+  isModuleLevelDefinition,
   isOversizedOrMinifiedSource,
   nodeToSite,
   withParsedTree,
@@ -19,26 +21,25 @@ type BarrelReexportLink = {
 
 const MAX_STAR_REEXPORTS_PER_FILE = 8
 const MAY_CONTAIN_STAR_REEXPORT = /\bexport\s+(?:type\s+)?\*/
-const NAMED_REEXPORT_PATTERN =
-  /^[^\S\r\n]*export\s+(?:type\s+)?\{([^};]{0,2048})\}\s*from\s*['"]([^'"\n]{1,512})['"]/gm
 const NAMESPACE_REEXPORT_PATTERN =
   /^[^\S\r\n]*export\s+(?:type\s+)?\*\s+as\s+([$\w]+)\s+from\s*['"]([^'"\n]{1,512})['"]/gm
 const WILDCARD_REEXPORT_PATTERN = /^[^\S\r\n]*export\s+\*\s+from\s*['"]([^'"\n]{1,512})['"]/gm
-const ALIAS_EXPORT_PATTERN = /^([$\w]+)\s+as\s+([$\w]+)$/
+const TYPE_WILDCARD_REEXPORT_PATTERN =
+  /^[^\S\r\n]*export\s+type\s+\*\s+from\s*['"]([^'"\n]{1,512})['"]/gm
 const DEFAULT_EXPORT_LINE_PATTERN = /\bexport\s+default\b/
 const LOCAL_DEFAULT_ALIAS = /\bas\s+default\b/
 const LINE_EXPORT_PREFIX = /^[^\S\r\n]*export\s+(?!default\b)/
-// Covers realistic re-exports (body capped at 2048, specifier at 512); a longer one is missed and falls back.
-const MAX_REEXPORT_STATEMENT_CHARS = 4096
 
 type ModuleExports = {
   links: BarrelReexportLink[]
-  /** Local binding behind `export { local as symbolName }`. */
+  /** Local binding behind `export { local as symbolName }` or `export default local`. */
   localExport: string | null
   /** Definitions of the local name (`localExport ?? symbolName`). */
   sites: SymbolDefinitionSite[]
   /** The subset of `sites` declared by a top-level non-default `export` statement; when set, `links` and `localExport` are left empty. */
   exportedSites: SymbolDefinitionSite[]
+  /** The `export default local` line, for when `local` leads to no declaration. */
+  defaultExportLine?: SymbolDefinitionSite[]
 }
 
 export const NO_MODULE_EXPORTS: ModuleExports = {
@@ -85,21 +86,22 @@ function followsBareExportKeyword(statement: Node): boolean {
   return parts.length === 1 && parts[0]?.type === 'identifier' && parts[0].text === 'export'
 }
 
-function findDefaultExportSites(tree: Tree): SymbolDefinitionSite[] {
-  for (const child of tree.rootNode.namedChildren) {
-    if (!child || child.type !== 'export_statement') {
-      continue
-    }
-    if (!child.children.some((part) => part?.type === 'default')) {
-      continue
-    }
-    const targetNode =
-      child.childForFieldName('declaration')?.childForFieldName('name') ??
-      child.childForFieldName('value') ??
-      child
-    return [nodeToSite(targetNode)]
+type DefaultExportTarget = { sites: SymbolDefinitionSite[]; identifierName: string | null }
+
+function findDefaultExportTarget(tree: Tree): DefaultExportTarget {
+  const statement = tree.rootNode.namedChildren.find(
+    (child) =>
+      child?.type === 'export_statement' && child.children.some((part) => part?.type === 'default')
+  )
+  if (!statement) {
+    return { sites: [], identifierName: null }
   }
-  return []
+  const declarationName = statement.childForFieldName('declaration')?.childForFieldName('name')
+  const value = statement.childForFieldName('value')
+  return {
+    sites: [nodeToSite(declarationName ?? value ?? statement)],
+    identifierName: !declarationName && value?.type === 'identifier' ? value.text : null
+  }
 }
 
 /**
@@ -152,10 +154,9 @@ function scanReexportLinks(
   const code = stripScriptComments(statementText, false)
   for (const [, body, specifier] of code.matchAll(NAMED_REEXPORT_PATTERN)) {
     for (const rawItem of body.split(',')) {
-      const item = rawItem.replace(/^\s*type\s+/, '').trim()
-      const alias = ALIAS_EXPORT_PATTERN.exec(item)
-      if (item && (alias ? alias[2] : item) === symbolName) {
-        links.push({ specifier, exportedName: alias ? alias[1] : item })
+      const parsed = parseNamedReexportItem(rawItem)
+      if (parsed?.exportedName === symbolName) {
+        links.push({ specifier, exportedName: parsed.sourceName })
       }
     }
   }
@@ -164,53 +165,12 @@ function scanReexportLinks(
       links.push({ specifier, exportedName: symbolName, isNamespace: true })
     }
   }
-  for (const [, specifier] of code.matchAll(WILDCARD_REEXPORT_PATTERN)) {
-    addWildcard(specifier)
-  }
-}
-
-/** Finds the `export { ... } from` binding of `symbolName` in the statement spanning the 1-based cursor, scanning a bounded window. */
-export function findNamedReexportAtCursor(
-  sourceText: string,
-  lineNumber: number,
-  column: number,
-  symbolName: string
-): LocalSymbolImport | null {
-  let lineStart = 0
-  for (let line = 1; line < lineNumber; line++) {
-    lineStart = sourceText.indexOf('\n', lineStart) + 1
-    if (lineStart === 0) {
-      return null
+  // Plain stars go first: hover follows only the first link, and the per-file limit is shared.
+  for (const pattern of [WILDCARD_REEXPORT_PATTERN, TYPE_WILDCARD_REEXPORT_PATTERN]) {
+    for (const [, specifier] of code.matchAll(pattern)) {
+      addWildcard(specifier)
     }
   }
-  const cursor = lineStart + column - 1
-  const searchFrom = Math.max(0, cursor - MAX_REEXPORT_STATEMENT_CHARS)
-  if (lineStart < searchFrom) {
-    return null
-  }
-  // Statements begin at a line start, so the window opens at the first one in range.
-  const windowStart = searchFrom === 0 ? 0 : sourceText.indexOf('\n', searchFrom - 1) + 1
-  const scanText = sourceText.slice(windowStart, cursor + MAX_REEXPORT_STATEMENT_CHARS)
-  for (const match of scanText.matchAll(NAMED_REEXPORT_PATTERN)) {
-    const start = windowStart + match.index
-    if (start > cursor) {
-      break
-    }
-    // Monaco reports the word at its right edge too, so the statement end counts as inside.
-    if (cursor <= start + match[0].length) {
-      const links: BarrelReexportLink[] = []
-      scanReexportLinks(match[0], symbolName, links, () => {})
-      const link = links[0]
-      return link
-        ? {
-            specifier: link.specifier,
-            importedName: link.exportedName,
-            ...(link.exportedName === 'default' ? { isDefault: true } : {})
-          }
-        : null
-    }
-  }
-  return null
 }
 
 /** Reads top-level `export ... from` links and the `export { local as symbolName }` entry. */
@@ -296,31 +256,49 @@ export function readModuleExports(
     sourceText,
     (tree, grammar) => {
       const hasUnparsedStatements = tree.rootNode.hasError
-      const readDefinitions = (name: string): Pick<ModuleExports, 'sites' | 'exportedSites'> => {
-        const definitionNodes = collectSymbolCaptures(tree, grammar, name).definitionNodes
+      const readDefinitions = (name: string) => {
+        const definitionNodes = collectSymbolCaptures(tree, grammar, name)?.definitionNodes ?? []
         const exportedNodes = definitionNodes.filter(
           (node) =>
             isExportedBinding(node) ||
             (hasUnparsedStatements && isExportedInUnparsedStatement(node, sourceText))
         )
-        return {
-          sites: definitionNodes.map(nodeToSite),
-          exportedSites: exportedNodes.map(nodeToSite)
-        }
+        return { definitionNodes, exportedSites: exportedNodes.map(nodeToSite) }
       }
       // A module exports a name once, so an exported declaration needs no export statement walk.
       const ownDefinitions = symbolName === 'default' ? null : readDefinitions(symbolName)
       if (ownDefinitions && ownDefinitions.exportedSites.length > 0) {
-        return { ...NO_MODULE_EXPORTS, ...ownDefinitions }
+        const { definitionNodes, exportedSites } = ownDefinitions
+        return { ...NO_MODULE_EXPORTS, sites: definitionNodes.map(nodeToSite), exportedSites }
       }
       const { links, localExport } = readExportStatements(tree.rootNode, symbolName, followStars)
       const localName = localExport ?? symbolName
       if (localName === 'default') {
-        return { links, localExport, sites: findDefaultExportSites(tree), exportedSites: [] }
+        const { identifierName, sites } = findDefaultExportTarget(tree)
+        if (!identifierName) {
+          return { links, localExport, sites, exportedSites: [] }
+        }
+        const definitionNodes =
+          collectSymbolCaptures(tree, grammar, identifierName)?.definitionNodes ?? []
+        return {
+          links,
+          localExport: identifierName,
+          sites: definitionNodes.filter(isModuleLevelDefinition).map(nodeToSite),
+          exportedSites: [],
+          defaultExportLine: sites
+        }
       }
-      const definitions =
+      const { definitionNodes, exportedSites } =
         ownDefinitions && localName === symbolName ? ownDefinitions : readDefinitions(localName)
-      return { links, localExport, ...definitions }
+      // `export { name }` names a binding, never a member; ambient methods also yield to `export *` and other definitions.
+      const bindings = definitionNodes.filter(
+        ({ parent }) =>
+          !parent ||
+          !(localExport ? isEcmascriptMember(parent) : parent.type === 'method_signature')
+      )
+      const localNodes =
+        localExport || links.length > 0 || bindings.length > 0 ? bindings : definitionNodes
+      return { links, localExport, sites: localNodes.map(nodeToSite), exportedSites }
     },
     NO_MODULE_EXPORTS
   )

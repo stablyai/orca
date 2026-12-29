@@ -1,4 +1,4 @@
-import { BrowserWindow, Notification, ipcMain, powerMonitor } from 'electron'
+import { BaseWindow, Notification, ipcMain, powerMonitor } from 'electron'
 import { readDesktopAwayState } from '../../notifications/desktop-away-state'
 import { closeDesktopNotification } from '../../notifications/desktop-notification'
 import type { Store } from '../../persistence/loading-store/store'
@@ -12,10 +12,15 @@ import type {
 import { isNotificationAttentionAcknowledgement } from '../../../shared/notifications/notification-settings-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { setTrayAttention } from '../../tray/system-tray'
+import {
+  findNotificationTargetWindow,
+  scopeNotificationRequestToOwner
+} from './notification-owner-routing'
 import { isMainWindowVisible } from '../../window/visibility/main-window-visibility'
 import { activeNotificationsById } from './native-notification-lifecycle'
 import { removeReadMacosNotifications } from './macos-notification-center'
 import type { createNotificationDeliveryService } from '../../notifications/notification-delivery-service'
+import { isPhoneFinishSnoozed } from '../../runtime/push/notifications/thread-notification-snoozes'
 import {
   createAnnouncedNotificationRegistry,
   type AnnouncedNotification
@@ -23,6 +28,7 @@ import {
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { isStructuredAttentionRead } from '../../../shared/agent-session/view/agent-session-attention'
 import { registerStructuredPromptSettleHandlers } from './structured-prompt-settle-ipc'
+import { isOwnerWorkPane } from '../../bots/team-share/work-person'
 
 const NOTIFICATION_PERMISSION_IPC_CHANNELS = [
   'notifications:openSystemSettings',
@@ -83,7 +89,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
         byPane.set(entry.paneKey, entries)
       }
       if (!entry.origin && !entry.pendingOnly) {
-        runtime?.dismissMobileNotification(entry.id)
+        runtime?.parts.events.mobileNotifications.dismiss(entry.id)
       }
     }
     for (const [paneKey, entries] of byPane) {
@@ -101,12 +107,12 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
     }
     const retired = announced.takeAcknowledged(acknowledgement, executionHost)
     if (executionHost) {
-      runtime?.retireNotificationAttention?.(acknowledgement, executionHost)
+      runtime?.parts.events.mobileNotifications.acknowledgeAttention(acknowledgement, executionHost)
     }
     return { dismissed: retireAnnouncements(retired) }
   }
   stopRuntimeAttentionEvents?.()
-  stopRuntimeAttentionEvents = runtime?.onClientEvent?.(
+  stopRuntimeAttentionEvents = runtime?.parts.events.clientEvents.on(
     (event) => {
       if (event.type === 'notificationAttentionAcknowledged') {
         acknowledge(event.acknowledgement)
@@ -116,7 +122,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
   )
   stopSettledPromptEvents?.()
   // An answered prompt retires the banner its viewer kept, whichever device answered it.
-  stopSettledPromptEvents = runtime?.onStructuredPromptsSettled?.((state) => {
+  stopSettledPromptEvents = runtime?.parts.events.promptSettlements.onSettled((state) => {
     retireAnnouncements(announced.takeSettledPrompts(state))
   })
 
@@ -162,7 +168,10 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
           retired.set(entry.id, entry)
         }
         if (read) {
-          runtime?.retireNotificationAttention?.({ reads: [read] }, read.executionHost)
+          runtime?.parts.events.mobileNotifications.acknowledgeAttention(
+            { reads: [read] },
+            read.executionHost
+          )
         }
       }
       return {
@@ -184,8 +193,8 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
         import('./notification-permission-probe'),
         import('./native-notification-delivery'),
         import('../../external-conversations/external-conversation-links'),
-        import('../../../shared/bots/bot-lookup-index'),
-        import('../../../shared/bots/bot-group'),
+        import('../../../shared/bots/core/bot-lookup-index'),
+        import('../../../shared/bots/groups/bot-group'),
         import('../../../shared/agent-session/view/chat-pane-address'),
         import('../../../shared/workspace/identity/person-workspace-key')
       ]).then(
@@ -202,18 +211,26 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
         ]) => {
           const botLookup = createBotLookupIndex(() => store.getBots())
           return createService({
+            isPhoneFinishSnoozed: (paneKey, news) => isPhoneFinishSnoozed(store, paneKey, news),
             readNotificationSettings: () => store.getSettings().notifications,
-            findActiveWindow: () =>
-              BrowserWindow.getAllWindows().find((window) => !window.isDestroyed()) ?? null,
+            findActiveWindow: (request) =>
+              findNotificationTargetWindow(request, runtime?.parts.catalog),
             isWindowVisible: isMainWindowVisible,
+            isAppFocused: () => BaseWindow.getFocusedWindow() !== null,
             setTrayAttention,
             isNotificationSupported: () => Notification.isSupported(),
             dispatchMobileNotification: runtime
-              ? (payload) => runtime.dispatchMobileNotification(payload)
+              ? (payload) => runtime.parts.events.mobileNotifications.dispatch(payload)
               : null,
             readAuthorizationStatus: readNotificationAuthorizationStatus,
             recordDeliveryOutcome: recordNotificationDeliveryOutcome,
-            deliverNative: deliverNativeNotification,
+            deliverNative: (args, notificationOptions, settings) =>
+              deliverNativeNotification(
+                args,
+                notificationOptions,
+                settings,
+                runtime?.parts.catalog
+              ),
             platform: process.platform,
             now: () => Date.now(),
             wasRead: announced.wasRead,
@@ -226,14 +243,12 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
               const sessionId =
                 request.structuredOrigin?.sessionId ??
                 (request.paneKey ? chatPaneKeySessionId(request.paneKey) : null)
-              if (isBotGroupMemberSession(sessionId)) {
-                return true
-              }
-              if (request.executionHost) {
-                return false
-              }
-              return [request.structuredOrigin?.scope.workspaceId, request.worktreeId].some(
-                (id) => id !== undefined && botLookup.byHome(physicalWorkspaceOf(id)) !== null
+              return (
+                isBotGroupMemberSession(sessionId) ||
+                (!request.executionHost &&
+                  [request.structuredOrigin?.scope.workspaceId, request.worktreeId].some(
+                    (id) => id !== undefined && botLookup.byHome(physicalWorkspaceOf(id)) !== null
+                  ))
               )
             },
             reserveNative: (request) => {
@@ -285,9 +300,19 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
   ipcMain.removeHandler('notifications:dispatch')
   ipcMain.handle(
     'notifications:dispatch',
-    async (_event, args: NotificationDispatchRequest): Promise<NotificationDispatchResult> => {
+    async (event, args: NotificationDispatchRequest): Promise<NotificationDispatchResult> => {
+      if (
+        runtime &&
+        !args.executionHost &&
+        args.paneKey &&
+        !isOwnerWorkPane(runtime, args.paneKey, args.worktreeId)
+      ) {
+        return { delivered: false, reason: 'host-muted' }
+      }
       const deliveryService = await getDeliveryService()
-      return deliveryService.dispatch(args)
+      return deliveryService.dispatch(
+        scopeNotificationRequestToOwner(event.sender, args, runtime?.parts.catalog)
+      )
     }
   )
 

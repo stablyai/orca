@@ -1,3 +1,4 @@
+import { nativeChatListlessModellessOptions } from '../../../native-chat/input/session-options/native-chat-session-option-values-without-model'
 import type {
   AgentSessionOptionCatalog,
   CatalogModel,
@@ -30,6 +31,10 @@ import { structuredAgentSessionPermissionDescriptor } from '../permissions/struc
 import { structuredAgentSessionInteractionDescriptor } from '../permissions/agent-session-interaction-mode'
 import type { StructuredAgentSessionOptionState } from '../structured-agent-session-options'
 import { modelPlaceholder } from './structured-agent-session-model-placeholder'
+import {
+  ULTRACODE_EFFORT,
+  ULTRACODE_EFFORT_LEVEL
+} from '../../../native-chat/input/session-options/native-chat-effort-levels'
 
 /** A session that lists no models picks one itself; display-only, so Send never captures it. */
 const AGENT_CHOSEN_MODEL: SessionOptionDescriptor = {
@@ -184,7 +189,22 @@ function drawnModelControls(state: StructuredAgentSessionOptionState) {
       values = { ...values, effort: { ...requested, value: effort } }
     }
   }
-  return { catalog, models, ...shown, controls, values }
+  return { catalog, models, ...shown, controls, values: withOwnUltracode(controls, values) }
+}
+
+/** A chat saved before Ultracode was a setting of its own holds it as an effort. */
+function withOwnUltracode(
+  controls: readonly CatalogOption[],
+  values: Readonly<Record<string, TrackedNativeChatSessionOption>>
+): Readonly<Record<string, TrackedNativeChatSessionOption>> {
+  const { effort } = values
+  return effort?.value === ULTRACODE_EFFORT && controls.some(({ id }) => id === 'ultracode')
+    ? {
+        ...values,
+        effort: { ...effort, value: ULTRACODE_EFFORT_LEVEL },
+        ultracode: values.ultracode ?? { ...effort, value: true }
+      }
+    : values
 }
 
 /** Without model evidence, a saved speed some model lists stays shown so Standard can turn it off. */
@@ -215,22 +235,20 @@ function modelOptionSnapshot(state: StructuredAgentSessionOptionState): SessionO
     return [modelPlaceholder(state)]
   }
   const { catalog, models, shown, controlsModelId, isCliDefault, controls, values } = drawn
-  const snapshot =
-    models.length === 0
-      ? []
-      : nativeChatSessionOptionDescriptors({
-          agent: state.record.agent,
-          catalog,
-          models,
-          legacyInventory: catalog.models,
-          mode: 'live',
-          modelLabel: 'Model',
-          liveTransport: 'agent-session',
-          model: shown,
-          controls,
-          values,
-          modelIsCliDefault: isCliDefault
-        })
+  const snapshot = nativeChatSessionOptionDescriptors({
+    agent: state.record.agent,
+    catalog,
+    models,
+    legacyInventory: catalog.models,
+    mode: 'live',
+    modelLabel: 'Model',
+    liveTransport: 'agent-session',
+    model: shown,
+    controlsModelId,
+    controls: models.length === 0 ? nativeChatListlessModellessOptions(catalog) : controls,
+    values,
+    modelIsCliDefault: isCliDefault
+  })
   if (snapshot.length === 0 && state.catalogSource !== 'live') {
     return [modelPlaceholder(state)]
   }
@@ -242,7 +260,9 @@ function modelOptionSnapshot(state: StructuredAgentSessionOptionState): SessionO
     snapshot,
     state.record.agent
   )
-  return snapshot.length === 0 ? [AGENT_CHOSEN_MODEL, ...shownSnapshot] : shownSnapshot
+  return snapshot.length === 0 || models.length === 0
+    ? [AGENT_CHOSEN_MODEL, ...shownSnapshot]
+    : shownSnapshot
 }
 
 /** The pill and the checked row name the fallback; an unlisted one is named like the agent's listed rows. */
@@ -280,7 +300,7 @@ export function lockedStructuredAgentSessionOptionSnapshot(
   capabilitiesOnly = false
 ): SessionOptionDescriptor[] {
   return snapshot.map((descriptor) =>
-    capabilitiesOnly && !['effort', 'serviceTier', 'fastMode'].includes(descriptor.id)
+    capabilitiesOnly && !['effort', 'ultracode', 'serviceTier', 'fastMode'].includes(descriptor.id)
       ? descriptor
       : { ...descriptor, settable: false, disabledReason: 'available-after-session-start' }
   )
@@ -311,6 +331,6 @@ export function canSetStructuredAgentSessionOption(
     (['model', 'effort', 'serviceTier', 'personality'].includes(id) &&
       typeof value === 'string' &&
       value.length > 0) ||
-    (id === 'fastMode' && typeof value === 'boolean')
+    ((id === 'fastMode' || id === 'ultracode') && typeof value === 'boolean')
   )
 }

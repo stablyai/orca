@@ -1,5 +1,5 @@
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
-import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
+import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-adapter-options'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 
 export class DaemonRouterRetirement {
@@ -138,7 +138,9 @@ export class DaemonRouterRetirement {
             return false
           }
           const identity =
-            adapter.getDaemonIdentity() ?? adapter.getLastAuthenticatedDaemonIdentity()
+            adapter.getLatestObservedDaemonIdentity?.() ??
+            adapter.getDaemonIdentity() ??
+            adapter.getLastAuthenticatedDaemonIdentity()
           return identity?.launchNonce !== expected.get(adapter)
         })
       ) {

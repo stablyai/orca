@@ -1,8 +1,5 @@
-import { parseRoutableExecutionHostId } from '../../shared/execution-host/execution-host'
-import {
-  windowsPathAccess,
-  type WindowsPathAccess
-} from '../../shared/file-access/windows-path-access'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
+import { windowsPathAccess, type WindowsPathAccess } from '#shared/file-access/windows-path-access'
 import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
 
 export async function resolveWindowsPathAccess(

@@ -3,8 +3,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readdir, readFile, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { linkWithoutReplacing } from '../../filesystem/link-without-replacing'
 
 const HELD_MARKER = '.orca-publishing'

@@ -4,11 +4,13 @@ import { toOpenConflictMetadata } from '@/store/slices/editor/git/git-status-rec
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { joinGitFilePath } from '@/lib/path'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
 import { ConflictBanner, ConflictPlaceholderView, ConflictReviewPanel } from './ConflictComponents'
 import { ImageViewer, MonacoEditor } from '../editor-lazy-views'
+import { EditorLoadingFallback } from '../loading/EditorLoadingFallback'
 import { EditorFileLoadErrorView } from '../loading/EditorFileLoadErrorView'
 import {
   HOST_STARTED,
@@ -20,6 +22,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { NOTEBOOK_RAW_TEXT_MAX_CHARS } from '../../../../../shared/editor/notebooks/notebook-size-limits'
 import type { EditorConflictNavigation } from './useEditorConflictNavigation'
 import { appStoreActions } from '@/store/actions'
+import { matchesPendingEditorReveal } from '../panel/pending-editor-reveal-match'
 
 // Retry is a user act: it may start a stopped WSL distro.
 
@@ -57,7 +60,7 @@ export function EditorConflictReviewSurface({
   const openConflictReview = appStoreActions.openConflictReview
   const closeFile = appStoreActions.closeFile
   // Follow shared-record view ownership changes even when no other selector updates.
-  useAppStore((s) => s.editorBufferViews)
+  useAppStoreKey('editorBufferViews')
   const setRightSidebarTab = appStoreActions.setRightSidebarTab
   const selectedConflictReviewFile = activeFile.conflictReview?.selectedFileId
     ? (openFiles.find((file) => file.id === activeFile.conflictReview?.selectedFileId) ?? null)
@@ -216,6 +219,7 @@ export function EditorConflictReviewSurface({
         )}
         <div className={autoHeight ? 'shrink-0' : 'min-h-0 flex-1'}>
           <MonacoEditor
+            fallback={<EditorLoadingFallback />}
             key={`${viewStateScopeId}:${contentFile.id}:${viewStateKeySuffix}`}
             fileId={contentFile.id}
             filePath={contentFile.filePath}
@@ -307,15 +311,4 @@ export function EditorConflictReviewSurface({
       onReturnToSourceControl={() => setRightSidebarTab('source-control')}
     />
   )
-}
-
-function matchesPendingEditorReveal(
-  reveal: PendingEditorReveal | null,
-  file: Pick<OpenFile, 'id' | 'filePath'>,
-  viewStateId: string
-): reveal is PendingEditorReveal {
-  if (!reveal || (reveal.viewStateId && reveal.viewStateId !== viewStateId)) {
-    return false
-  }
-  return reveal.fileId ? reveal.fileId === file.id : reveal.filePath === file.filePath
 }

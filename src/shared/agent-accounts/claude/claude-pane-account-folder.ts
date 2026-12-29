@@ -3,14 +3,23 @@ import type {
   ClaudeManagedAccount,
   ClaudeRateLimitAccountsState
 } from '../managed-account-types'
-import { isCaseInsensitiveRuntimeRoot } from '../../file-access/cross-platform-path'
+import {
+  isCaseInsensitiveRuntimeRoot,
+  isWindowsAbsolutePathLike
+} from '../../file-access/cross-platform-path'
 
-/** Fold case by the path's owner: Windows drive/UNC folders, never a WSL guest's Linux folders. */
+/** Slash-fold only Windows drive/UNC folders, so a POSIX Claude config folder keeps its literal backslash. */
+export function claudeConfigFolderKey(path: string): string {
+  const separated = isWindowsAbsolutePathLike(path) ? path.replace(/\\/g, '/') : path
+  return separated.replace(/\/+$/, '')
+}
+
+/** Fold separators and case by the path's owner: Windows drive/UNC folders, never POSIX or WSL Linux folders. */
 function normalizeFolder(path: string, platform: NodeJS.Platform): string {
-  const slashed = path.replace(/\\/g, '/').replace(/\/+$/, '')
+  const normalized = claudeConfigFolderKey(path)
   return platform === 'win32' && isCaseInsensitiveRuntimeRoot(path)
-    ? slashed.toLowerCase()
-    : slashed
+    ? normalized.toLowerCase()
+    : normalized
 }
 
 /** Resolve the account actually used at launch; an account without its own login may use System default (null). */

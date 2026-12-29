@@ -38,7 +38,8 @@ export class RemoteRuntimeSubscriptionRequestChannel {
   send = (
     method: string,
     params: unknown,
-    timeoutMs: number
+    timeoutMs: number,
+    idlePassive?: boolean
   ): Promise<RuntimeRpcResponse<unknown>> => {
     if (!isSafeTimerDelayMs(timeoutMs)) {
       return Promise.reject(
@@ -73,6 +74,7 @@ export class RemoteRuntimeSubscriptionRequestChannel {
         deviceToken: pairedRuntimeConnectionToken(this.options.connection),
         method,
         params,
+        idlePassive,
         // Why: the host closes the shared socket on an oversized frame, ending the subscription too.
         maxBytes: REMOTE_RUNTIME_MAX_INBOUND_REQUEST_JSON_BYTES
       })

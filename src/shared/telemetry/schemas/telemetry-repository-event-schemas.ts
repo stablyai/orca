@@ -290,3 +290,18 @@ export const addRepoNestedImportResultSchema = lazyZodSchema(() =>
     .strict()
     .superRefine(validateNestedRepoCountBuckets)
 )
+
+export const MULTI_REPO_PROJECT_CHANGED_ACTIONS = ['members_added', 'group_upgraded'] as const
+export type MultiRepoProjectChangedAction = (typeof MULTI_REPO_PROJECT_CHANGED_ACTIONS)[number]
+
+export const multiRepoProjectChangedSchema = lazyZodSchema(() =>
+  z
+    .object({
+      action: z.enum(MULTI_REPO_PROJECT_CHANGED_ACTIONS),
+      member_count_bucket: nestedRepoCountBucketSchema,
+      added_count_bucket: nestedRepoCountBucketSchema,
+      was_multi_repo: z.boolean(),
+      nth_repo_added: nthRepoAddedSchema
+    })
+    .strict()
+)

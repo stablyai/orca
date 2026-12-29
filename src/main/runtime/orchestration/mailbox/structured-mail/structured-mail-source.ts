@@ -1,5 +1,5 @@
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
 import { AGENT_STATUS_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -14,8 +14,8 @@ import {
 } from '../formatting/message-formatting'
 import { structuredAgentSessionBlocksTooLarge } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
-import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
-import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
+import type { BotItemReportFact } from '../../../../../shared/bots/items/bot-item-report-hint'
+import type { BotItemOwner } from '../../../../../shared/bots/items/bot-item-owner'
 import {
   structuredMailBatchSource,
   structuredMailSource,
@@ -53,6 +53,7 @@ export function structuredMailMessage(input: {
   itemOwner?: BotItemOwner | null
   /** The chat reading it. */
   sessionId?: string
+  statusRule?: string
   /** The reading chat's bound conversation and whether its answer to this mail lands there. */
   conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   provenanceCache?: StructuredMailProvenanceCache
@@ -63,7 +64,7 @@ export function structuredMailMessage(input: {
     const formatting = {
       cliCommand: input.cliCommand,
       followUp: input.followUp,
-      peerMail: input.db
+      senderRecords: input.db
     }
     const formatted = formatMessageBannerWithContent(input.message, formatting)
     const whole = [{ type: 'text' as const, text: formatted.text }]
@@ -124,9 +125,11 @@ export function withConversationNotes(
   from: ReturnType<typeof structuredMailSource>,
   {
     cliCommand,
+    statusRule = AGENT_STATUS_RULE,
     conversationPlace
   }: {
     cliCommand: OrchestrationCliCommand
+    statusRule?: string
     conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   },
   sender: string
@@ -151,6 +154,6 @@ export function withConversationNotes(
   if (itemMail || bound?.answersThere) {
     return [placed]
   }
-  const rule = `[Agent mail. ${AGENT_STATUS_RULE}]`
+  const rule = `[Agent mail. ${statusRule}]`
   return [[{ type: 'text', text: `${text}\n\n${place ? `${rule}\n${place}` : rule}` }], placed]
 }

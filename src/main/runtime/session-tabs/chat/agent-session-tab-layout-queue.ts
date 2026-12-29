@@ -3,12 +3,15 @@ import { savedSessionId } from '../../agent-session/lifecycle/saved-structured-a
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { placeHeldEmptyGroups } from '../../../../shared/workspace-layout/tab-groups/held-empty-groups'
+import type { PartitionHeldLayout } from '../../../persistence/loading-store/workspace-sessions/held-layouts'
 import type { SavedPartitionCacheOwner } from '../../terminal/surface/saved-partition-layout-cache'
 import {
   chatTabLayoutCommand,
   loadChatTabLayout,
   type ChatTabChange,
-  type ChatTabLayoutCommand
+  type ChatTabLayoutCommand,
+  type OwnerPlacementVisibilityFor
 } from './agent-session-tab-layout'
 
 const MAX_STALE_PLACEMENT_RETRIES = 3
@@ -26,10 +29,14 @@ export function createChatTabLayoutQueue(deps: {
   hostIdOf: (worktreeId: string) => WorkspaceSessionPartitionId
   /** Owning store for incremental saved-partition caching; released with the store. */
   cacheOwner?: () => SavedPartitionCacheOwner | null
+  heldLayoutsOf?: (hostId: WorkspaceSessionPartitionId) => PartitionHeldLayout | undefined
+  ownerPlacementVisibilityFor?: OwnerPlacementVisibilityFor
   apply: (
     command: ChatTabLayoutCommand,
     run?: { admit: (partitions?: readonly WorkspaceSessionState[]) => boolean }
   ) => Promise<LayoutApplyReply>
+  /** Optional batched commit for multi-change restoration; returning false falls back to `apply`. */
+  applyBatch?: (changes: readonly QueuedChatTabChange[]) => Promise<boolean>
 }) {
   let queue: Promise<void> = Promise.resolve()
   const pending = new Set<QueuedChatTabChange>()
@@ -45,11 +52,19 @@ export function createChatTabLayoutQueue(deps: {
       worktreeId,
       deps.cacheOwner?.()
     )
+    const saved = loaded.layout.workspaces[worktreeId]
+    // Saves drop empty split groups, so a chat launched from one would open in the active group instead.
+    const workspace =
+      saved && 'open' in change && change.open.placement?.groupId
+        ? placeHeldEmptyGroups(saved, deps.heldLayoutsOf?.(hostId)?.[worktreeId]?.emptyGroups)
+            .workspace
+        : saved
     return chatTabLayoutCommand(
-      loaded.layout.workspaces[worktreeId],
+      workspace,
       activeGroupId,
       worktreeId,
-      change
+      change,
+      deps.ownerPlacementVisibilityFor
     )
   }
   const enqueue = (
@@ -70,7 +85,49 @@ export function createChatTabLayoutQueue(deps: {
         console.warn('[agent-session-tabs] reading chat tab changes failed:', error)
         return
       }
-      for (const queued of changes) {
+      let runChanges = changes
+      if (deps.applyBatch && changes.length > 1) {
+        const actionable: QueuedChatTabChange[] = []
+        const mutatedWorktrees = new Set<string>()
+        for (const queued of changes) {
+          try {
+            if (queued.eligible && !queued.eligible()) {
+              pending.delete(queued)
+              continue
+            }
+            if (commandNow(queued) !== null) {
+              actionable.push(queued)
+              mutatedWorktrees.add(queued.worktreeId)
+            } else if (mutatedWorktrees.has(queued.worktreeId)) {
+              actionable.push(queued)
+            } else {
+              pending.delete(queued)
+            }
+          } catch (error) {
+            pending.delete(queued)
+            console.warn('[agent-session-tabs] a chat tab change failed:', error)
+          }
+        }
+        if (actionable.length === 0) {
+          return
+        }
+        if (actionable.length > 1) {
+          let handled = false
+          try {
+            handled = await deps.applyBatch(actionable)
+          } catch (error) {
+            console.warn('[agent-session-tabs] a chat tab batch failed:', error)
+          }
+          if (handled) {
+            for (const queued of actionable) {
+              pending.delete(queued)
+            }
+            return
+          }
+        }
+        runChanges = actionable
+      }
+      for (const queued of runChanges) {
         try {
           let placementRetries = 0
           for (let step = 0; step < 2;) {

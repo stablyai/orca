@@ -9,7 +9,8 @@ import {
 import { automationCanonicalLaunchSetup } from '../../../shared/automations/launch/automation-canonical-launch-setup'
 import type {
   Automation,
-  AutomationUpdateInput
+  AutomationUpdateInput,
+  SentAutomation
 } from '../../../shared/automations/automation-definition'
 import { normalizeAutomationPrecheck } from '../../../shared/automations/launch/automation-precheck'
 import { assertAutomationExtraAgentArgs } from '../../../shared/automations/launch/automation-extra-agent-args-record'
@@ -203,7 +204,7 @@ export function mergeAutomationUpdate(
         : false,
     ...updatedAutomationSchedule(current, definedUpdates, operations.storageAuthority),
     updatedAt: Date.now()
-  }
+  } satisfies SentAutomation
   if (retainContexts && !Object.hasOwn(current, 'sourceContext')) {
     delete merged.sourceContext
   }

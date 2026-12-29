@@ -1,7 +1,9 @@
 import { useMemo } from 'react'
-import { Folder, GitBranch, GitCommitHorizontal, Server } from 'lucide-react'
+import { Check, Folder, GitBranch, GitCommitHorizontal, Server } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
 import { toast } from 'sonner'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
+import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -54,7 +56,6 @@ export function NativeChatComposerWorkspace({
     hostId,
     machine,
     checkout,
-    kind,
     path,
     branch,
     head
@@ -83,26 +84,11 @@ export function NativeChatComposerWorkspace({
           )
         : undefined
   const identityCopyValue = identity?.kind === 'branch' ? identity.branchName : head
-  const copyValue = async (value: string | undefined): Promise<void> => {
-    if (!value) {
-      return
-    }
-    try {
-      await window.api.ui.writeClipboardText(value)
-      toast.success(t('components.native-chat.copyMessage.copied', 'Copied'))
-    } catch {
-      toast.error(t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy'))
-    }
+  const onCopyError = () => {
+    toast.error(t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy'))
   }
-  // Why: for a plain folder the folder icon is literally the kind, so "· Folder" only repeats it.
-  // Worktrees and main checkouts reuse that icon, so they keep a suffix to tell them apart.
-  const kindLabel =
-    kind === 'folder'
-      ? null
-      : kind === 'main'
-        ? t('components.native-chat.composerWorkspace.mainCheckout', 'Main checkout')
-        : t('components.native-chat.composerWorkspace.worktree', 'Worktree')
-
+  const identityCopy = useClipboardTextCopyFeedback(identityCopyValue ?? '', { onCopyError })
+  const copiedLabel = t('components.native-chat.copyMessage.copied', 'Copied')
   const copyIdentityButton =
     identity && label ? (
       <Tooltip>
@@ -117,9 +103,11 @@ export function NativeChatComposerWorkspace({
               'Copy {{value0}}',
               { value0: label }
             )}
-            onClick={() => void copyValue(identityCopyValue)}
+            onClick={() => void identityCopy.copyText()}
           >
-            {identity.kind === 'branch' ? (
+            {identityCopy.status === 'copied' ? (
+              <Check className="size-3 text-status-success" aria-hidden />
+            ) : identity.kind === 'branch' ? (
               <GitBranch className="size-3" aria-hidden />
             ) : (
               <GitCommitHorizontal className="size-3" aria-hidden />
@@ -138,7 +126,7 @@ export function NativeChatComposerWorkspace({
       {hostId && (
         <span
           className={
-            identity
+            identity || (creationId && !rowWorktreeId)
               ? 'hidden min-w-0 max-w-40 shrink items-center gap-1 @lg:flex'
               : 'hidden min-w-0 max-w-40 shrink items-center gap-1 @sm:flex'
           }
@@ -156,38 +144,25 @@ export function NativeChatComposerWorkspace({
       {checkout && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              className={
-                identity
-                  ? 'hidden h-5.5 min-w-0 max-w-56 shrink justify-start @sm:flex'
-                  : 'h-5.5 min-w-0 max-w-56 shrink justify-start'
-              }
-              aria-label={t(
-                'components.native-chat.composerWorkspace.copyIdentity',
-                'Copy {{value0}}',
-                { value0: checkout }
+            <span
+              tabIndex={0}
+              className={cn(
+                'h-5.5 min-w-0 max-w-56 items-center gap-1 rounded-md px-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                identity ? 'hidden @sm:flex' : 'flex'
               )}
-              onClick={() => void copyValue(checkout)}
             >
-              <Folder className="size-3" aria-hidden />
+              <Folder className="size-3 shrink-0" aria-hidden />
               <span className={FOOTER_TEXT}>{checkout}</span>
-              {kindLabel && (
-                <span
-                  className={`${FOOTER_TEXT} max-w-[max(0px,calc(100%_-_var(--spacing)*5))] shrink-0 font-normal text-chat-foreground-faint`}
-                >
-                  · {kindLabel}
-                </span>
-              )}
-            </Button>
+            </span>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={4}>
-            {path}
+            {path ?? checkout}
           </TooltipContent>
         </Tooltip>
       )}
+      <span role="status" className="sr-only">
+        {identityCopy.status === 'copied' && copiedLabel}
+      </span>
       <NativeChatSlackMirrorItem />
       {identity && (
         <div className="flex min-w-[min(100%,calc(var(--spacing)*18))] flex-1 items-center">
@@ -206,7 +181,6 @@ export function NativeChatComposerWorkspace({
               branch={identity.branchName}
               turnActive={isWorking}
               textClassName={FOOTER_TEXT}
-              onCopyBranch={() => void copyValue(identity.branchName)}
               fallback={copyIdentityButton}
             />
           ) : (

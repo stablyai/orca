@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
-import { Link, Loader2, LogIn, MoreHorizontal, Pause, Pencil, Play, Trash2 } from 'lucide-react'
+import { type ComponentProps, useRef, useState } from 'react'
+import { Link, LogIn, MoreHorizontal, Pause, Pencil, Play, Trash2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
+import { LoadingSpinner } from '../../ui/LoadingSpinner'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,6 +12,19 @@ import {
   DropdownMenuTrigger
 } from '../../ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
+
+export type AccountRowMenuItems = Pick<
+  ComponentProps<typeof AccountRowMoreMenu>,
+  'accountLabel' | 'rename' | 'pause' | 'remove'
+>
+
+/** Signing in again: a button on the row when required, otherwise an item in its menu. */
+export type AccountRowSignIn = {
+  required: boolean
+  disabled: boolean
+  pending: boolean
+  onSignIn: () => void
+}
 
 export function AccountRowMoreMenu({
   accountLabel,
@@ -75,27 +89,28 @@ export function AccountRowMoreMenu({
         setOpen(nextOpen)
       }}
     >
-      <Tooltip open={open ? false : undefined}>
+      <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
-              variant="ghost-muted"
-              size="icon-xs"
+              variant="ghost-muted-inset"
+              size="icon-toolbar"
               disabled={allDisabled}
               aria-label={t('accounts.rowMenu.moreActionsFor', 'More actions for {{label}}', {
                 label: accountLabel
               })}
               onClick={(event) => event.stopPropagation()}
-              className="size-[26px]"
             >
-              <MoreHorizontal className="size-3.5" />
+              <MoreHorizontal className="size-4" />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent side="top" sideOffset={4}>
-          {t('accounts.rowMenu.moreActions', 'More actions')}
-        </TooltipContent>
+        {!open && (
+          <TooltipContent side="top" sideOffset={4}>
+            {t('accounts.rowMenu.moreActions', 'More actions')}
+          </TooltipContent>
+        )}
       </Tooltip>
       <DropdownMenuContent
         align="end"
@@ -126,7 +141,7 @@ export function AccountRowMoreMenu({
             onSelect={signInAgain.onSignInAgain}
           >
             {signInAgain.pending ? (
-              <Loader2 className="size-3.5 animate-spin" />
+              <LoadingSpinner className="size-3.5" />
             ) : (
               <LogIn className="size-3.5" />
             )}

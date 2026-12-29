@@ -5,6 +5,7 @@ import type { BuiltInWindowsTerminalShell } from '../../../../../shared/shell/la
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 
 export type TabCreateMenuOptionKind =
+  | 'choose-simulator-device'
   | 'go-to-simulator'
   | 'new-browser'
   | 'new-markdown'
@@ -52,6 +53,12 @@ export function isTabCreateMenuQueryTooLarge(
 ): boolean {
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
+
+/** Drop `.exe` so the extension token does not match every shell option. */
+function windowsShellExecutableName(shell: BuiltInWindowsTerminalShell): string {
+  return shell.replace(/\.exe$/i, '')
+}
+
 function scoreMenuOption(query: string, option: TabCreateMenuOption): number {
   const normalizedQuery = normalizeMatchQuery(query)
   if (!normalizedQuery) {
@@ -95,7 +102,8 @@ export function buildTabCreateMenuOptions(
           t('auto.components.tab.bar.tab.create.menu.options.9630dd5494', 'shell'),
           t('auto.components.tab.bar.tab.create.menu.options.a094576900', 'new terminal'),
           entry.label,
-          label
+          label,
+          windowsShellExecutableName(entry.shell)
         ]
       })
     }
@@ -178,6 +186,17 @@ export function buildTabCreateMenuOptions(
         t('auto.components.tab.bar.tab.create.menu.options.14965cc123', 'mobile')
       ]
     })
+    if (!context.simulatorIsGoTo) {
+      options.push({
+        id: 'choose-simulator-device',
+        kind: 'choose-simulator-device',
+        label: t('emulator.menu.chooseDevice', 'Choose Emulator Device…'),
+        keywords: [
+          t('auto.components.tab.bar.tab.create.menu.options.bbaf4f85a4', 'mobile emulator'),
+          t('auto.components.tab.bar.tab.create.menu.options.a63847a742', 'simulator')
+        ]
+      })
+    }
   }
 
   return options

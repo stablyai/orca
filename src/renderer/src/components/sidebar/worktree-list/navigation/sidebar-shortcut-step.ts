@@ -1,18 +1,18 @@
 import { useAppStore } from '@/store'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
+import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { readBotsKeyboardCycleEntries } from './bots-keyboard-cycle-entries'
 import {
   getSidebarCycleStopIdentity,
   resolveCycledSidebarStop,
   type SidebarCycleStop
 } from './sidebar-section-keyboard-cycle'
-import { selectSidebarBotsShown } from './sidebar-keyboard-cycle-state'
+import { selectSidebarProjectsShown } from './sidebar-keyboard-cycle-state'
 import type { resolveCycledWorkspaceRow } from './worktree-keyboard-cycle'
 import type { RenderedWorkspaceRow } from './worktree-sidebar-row-preference'
 
@@ -37,10 +37,18 @@ export type SidebarStepTarget = {
  * step in Projects, as arrows in the focused list do.
  */
 export function stepSidebarWorkspace(
-  args: CycleArgs & { withBots: boolean }
+  args: CycleArgs & { withBots: boolean; onFocusProjectWindow?: () => void }
 ): SidebarStepTarget | null {
   const stop = resolveSidebarStop(args, new Set())
-  return stop ? toTarget(stop, args, new Set()) : null
+  if (!stop) {
+    return null
+  }
+  if (stop.section === 'project-window') {
+    args.onFocusProjectWindow?.()
+    void focusWindowByKey(stop.windowKey)
+    return null
+  }
+  return toTarget(stop, args, new Set())
 }
 
 function resolveSidebarStop(
@@ -52,17 +60,14 @@ function resolveSidebarStop(
     ...args,
     botsEntries: args.withBots ? readBotsKeyboardCycleEntries() : [],
     botsFirst: !state.sidebarProjectsFirst,
-    // From the store, not the lazy Bots section: a fold must hold before that section first mounts.
-    projectsShown: !(
-      selectSidebarBotsShown(state) && state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
-    ),
+    projectsShown: selectSidebarProjectsShown(state),
     skipIdentities
   })
 }
 
 function toTarget(
-  stop: SidebarCycleStop,
-  args: CycleArgs & { withBots: boolean },
+  stop: Exclude<SidebarCycleStop, { section: 'project-window' }>,
+  args: CycleArgs & { withBots: boolean; onFocusProjectWindow?: () => void },
   failed: Set<string>
 ): SidebarStepTarget {
   if (stop.section === 'projects') {
@@ -96,7 +101,10 @@ function toTarget(
     activate: () => {
       if (entry.open()) {
         // Reveal the opened bot even if the virtual list still needs to mount its row.
-        requestScrollToCurrentWorkspaceReveal({ highlight: false })
+        requestScrollToCurrentWorkspaceReveal({
+          highlight: false,
+          keyboardBotEntryKey: entry.entryKey
+        })
         return
       }
       // A row that can't open yet must not swallow the press: the next would land on it again.
@@ -110,6 +118,11 @@ function toTarget(
         failed
       )
       if (next) {
+        if (next.section === 'project-window') {
+          args.onFocusProjectWindow?.()
+          void focusWindowByKey(next.windowKey)
+          return
+        }
         toTarget(next, args, failed).activate()
       }
     }

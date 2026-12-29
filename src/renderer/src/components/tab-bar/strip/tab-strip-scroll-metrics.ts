@@ -12,7 +12,7 @@ export const EMPTY_TAB_STRIP_OVERFLOW_STATE: TabStripOverflowState = {
 
 /** A mouse wheel only scrolls vertically; turn it sideways on a horizontal strip. */
 export function scrollStripSidewaysOnWheel(el: HTMLElement, event: WheelEvent): boolean {
-  if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
+  if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
     return false
   }
   event.preventDefault()

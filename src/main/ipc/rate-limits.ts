@@ -1,13 +1,12 @@
 import { ipcMain } from 'electron'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type {
+  HeldTargetUsageLogins,
   RateLimitRuntimeTarget,
   RateLimitState,
   RuntimeTargetUsageProvider,
-  TargetUsageReadProvider,
-  UseClaudeResetGrantRequest
+  TargetUsageReadProvider
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
-import { UseClaudeResetGrantParams } from '../../shared/rpc-contract/accounts/accounts-params'
 import type { CodexAccountService } from '../codex-accounts/service'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { getSelectedClaudeAccountIdForTarget } from '../claude-accounts/selection/runtime-selection'
@@ -20,13 +19,7 @@ export async function refreshDesktopUsage(
   displayedAccounts: readonly RuntimeTargetUsageProvider[]
 ): Promise<RateLimitState> {
   const state = await withCodexUsageRetry(() => rateLimits.refresh(displayedAccounts))
-  // Opened lists push their own updates. Keep login holds and slow probes off the active refresh path.
-  if (displayedAccounts.includes('claude') && state.inactiveClaudeAccounts.length) {
-    void rateLimits.fetchInactiveClaudeAccountsOnOpen().catch(() => {})
-  }
-  if (displayedAccounts.includes('codex') && state.inactiveCodexAccounts.length) {
-    void rateLimits.fetchInactiveCodexAccountsOnOpen().catch(() => {})
-  }
+  // Displayed provider rows can have closed submenus. Claude and Codex read saved accounts on open.
   if (
     state.inactiveAntigravityReads?.length ||
     state.antigravityAccounts?.some((account) => !account.active)
@@ -56,9 +49,6 @@ export function registerRateLimitHandlers(
   // Why: managed desktop resets must share the mobile mutation queue and durable ledger.
   ipc.handle('rateLimits:consumeCodexResetCredit', () =>
     codexAccounts.consumeCurrentRateLimitResetCredit()
-  )
-  ipc.handle('rateLimits:useClaudeResetGrant', (_event, rawRequest: UseClaudeResetGrantRequest) =>
-    rateLimits.useClaudeResetGrant(UseClaudeResetGrantParams.parse(rawRequest))
   )
   ipc.handle('rateLimits:refreshClaudeForTarget', (_event, target: RateLimitRuntimeTarget) =>
     rateLimits.refreshClaudeForTarget(target, true)
@@ -93,7 +83,8 @@ export function registerRateLimitHandlers(
       _event,
       target: RateLimitRuntimeTarget,
       providers: TargetUsageReadProvider[],
-      explicit?: boolean
+      explicit?: boolean,
+      heldLogins?: HeldTargetUsageLogins
     ) =>
       rateLimits.readUsageForRuntimeTarget(
         target,
@@ -105,7 +96,8 @@ export function registerRateLimitHandlers(
             codex: getSelectedCodexAccountIdForTarget(settings, target)
           }
         },
-        explicit === true
+        explicit === true,
+        heldLogins
       )
   )
   // Isolated from Claude/Codex so slow WSL agy probes never delay fast OAuth/account reads.

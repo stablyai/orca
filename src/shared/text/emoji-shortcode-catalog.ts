@@ -8,7 +8,7 @@ export type EmojiShortcodeDataset = Readonly<Record<string, string | readonly st
 
 let loadDataset: (() => EmojiShortcodeDataset) | null = null
 
-/** Renderer needs eager synchronous data or it persists literal :wink: during load. Inject main’s lazy require to avoid bundling/parsing 166KB at launch. */
+/** Each process injects its own loader so neither parses the 166KB dataset at launch. */
 export function setEmojiShortcodeDatasetLoader(load: () => EmojiShortcodeDataset): void {
   loadDataset = load
 }
@@ -69,6 +69,10 @@ function primaryShortcode(shortcodes: readonly string[]): string {
 }
 
 export function replaceKnownEmojiWithShortcodes(input: string): string {
+  // Why: every catalog emoji matches containsEmoji, so plain names never build the catalog.
+  if (!containsEmoji(input)) {
+    return input
+  }
   const { primaryShortcodeByEmoji, segmenter } = loadCatalog()
   return Array.from(segmenter.segment(input), ({ segment }) => {
     const shortcode = primaryShortcodeByEmoji.get(normalizeEmojiLookup(segment))

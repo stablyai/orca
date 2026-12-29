@@ -1,6 +1,8 @@
 /* oxlint-disable react-doctor/no-adjust-state-on-prop-change -- Why: mobile browser state mirrors a remote desktop screencast session and CDP dialogs, which are external systems that cannot be derived during render. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState, useWindowDimensions } from 'react-native'
+
+const isMobileBrowserAppActive = (): boolean => AppState.currentState === 'active'
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
 import type { MobileBrowserTab } from '../session/tabs/mobile-session-tabs'
 import { translate } from '../i18n/mobile-i18n'
@@ -221,12 +223,19 @@ export function MobileBrowserPane({
     zoomRef
   })
 
+  // Navigations resolve true only once the host confirms them; its reply can be empty even then.
   const navigateTo = useCallback(
-    async (url: string) => {
+    async (url: string): Promise<boolean> => {
       cancelGestureRef.current()
+      let confirmed = false
       const settled = await sendBrowserRequest(
-        async (rpc, page, options) =>
-          browserNavigate.interpret(await browserNavigate.request(rpc, { ...page, url }, options)),
+        async (rpc, page, options) => {
+          const reply = browserNavigate.interpret(
+            await browserNavigate.request(rpc, { ...page, url }, options)
+          )
+          confirmed = true
+          return reply
+        },
         { showBusy: true, timeoutMs: 30_000 }
       )
       if (settled?.url !== undefined) {
@@ -234,17 +243,18 @@ export function MobileBrowserPane({
         lastZoomResetUrlRef.current = settled.url
         resetBrowserZoomState()
       }
+      return confirmed
     },
     [resetBrowserZoomState, sendBrowserRequest]
   )
 
-  const navigateToAddress = useCallback(async () => {
+  const navigateToAddress = useCallback(async (): Promise<boolean> => {
     const url = normalizeBrowserUrl(addressValue)
     if (!url) {
       setError(translate('browser.pane.invalidUrl', 'Enter a valid URL.'))
-      return
+      return false
     }
-    await navigateTo(url)
+    return navigateTo(url)
   }, [addressValue, navigateTo])
 
   const { setViewportSurfaceNode, cancelGesture, pageInput, sendDialogCommand } =
@@ -253,6 +263,7 @@ export function MobileBrowserPane({
       pageCoveredRef,
       frameGeometry,
       frameMetadataRef,
+      isAppActive: isMobileBrowserAppActive,
       layoutRef,
       onToast,
       pageParams,
@@ -273,9 +284,16 @@ export function MobileBrowserPane({
     (send: BrowserPageCommandSend) => {
       void pageInput.queue([
         {
-          run: () => {
+          run: async () => {
             cancelGestureRef.current()
-            return sendBrowserRequest(send, { suppressError: true })
+            const confirmed = await sendBrowserRequest(
+              async (rpc, page, options) => {
+                await send(rpc, page, options)
+                return true
+              },
+              { suppressError: true }
+            )
+            return confirmed === true
           }
         }
       ])

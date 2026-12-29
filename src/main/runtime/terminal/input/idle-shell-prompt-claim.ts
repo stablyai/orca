@@ -7,16 +7,12 @@ export type IdleShellPromptEvidence = {
   /** Consumes the OSC 133 hint so back-to-back sends cannot reuse one prompt. */
   claimPromptMarker: () => boolean
   /** The execution host's proof that the shell itself owns the terminal foreground. */
-  confirmShellForeground: (() => Promise<boolean>) | null
+  confirmShellForeground: () => Promise<boolean>
 }
 
 /** True only when markers and the execution host both prove a bare shell at its prompt. */
 export async function claimIdleShellPrompt(evidence: IdleShellPromptEvidence): Promise<boolean> {
   if (evidence.hasPaneAgent() || !evidence.claimPromptMarker()) {
-    return false
-  }
-  const proof = evidence.confirmShellForeground?.()
-  if (!proof) {
     return false
   }
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -25,7 +21,7 @@ export async function claimIdleShellPrompt(evidence: IdleShellPromptEvidence): P
     timer.unref?.()
   })
   try {
-    return await Promise.race([proof.catch(() => false), deadline])
+    return await Promise.race([evidence.confirmShellForeground().catch(() => false), deadline])
   } finally {
     clearTimeout(timer)
   }

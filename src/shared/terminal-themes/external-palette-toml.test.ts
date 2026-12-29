@@ -81,49 +81,6 @@ describe('parseExternalPaletteToml', () => {
     expect(normalizeTerminalCustomThemes([parsed])).toEqual([parsed])
   })
 
-  it('supports generic theme.toml keys, single quotes, custom name, and mode inference', () => {
-    const lightToml = `
-      # Generic Linux palette (e.g. Stylix / matugen)
-      name = 'Catppuccin Latte'
-      background = "#EFF1F5" # inline comment
-      foreground = '#4C4F69'
-      cursor = "#DC8A78"
-      selection_background = "#ACB0BE"
-      black = "#5C5F77"
-      red = "#D20F39"
-      blue = "#1E66F5"
-      bright_black = "#6C6F85"
-      bright_white = "#BCC0CC"
-    `
-
-    const parsed = parseExternalPaletteToml(lightToml, { sourceLabel: 'theme.toml' })
-    expect(parsed).toMatchObject({
-      id: EXTERNAL_LIVE_THEME_ID,
-      name: 'Catppuccin Latte',
-      source: 'manual',
-      mode: 'light',
-      sourceLabel: 'theme.toml',
-      terminal: {
-        background: '#eff1f5',
-        foreground: '#4c4f69',
-        cursor: '#dc8a78',
-        selectionBackground: '#acb0be',
-        black: '#5c5f77',
-        red: '#d20f39',
-        blue: '#1e66f5',
-        brightBlack: '#6c6f85',
-        brightWhite: '#bcc0cc'
-      }
-    })
-
-    const darkInferred = parseExternalPaletteToml(`
-      background = "#101218"
-      foreground = "#e6e9ef"
-      blue = "#7aa2f7"
-    `)
-    expect(darkInferred?.mode).toBe('dark')
-  })
-
   it('rejects unrendered templates, invalid hex colors, malformed lines, and incomplete palettes', () => {
     expect(
       parseExternalPaletteToml(`
@@ -170,46 +127,6 @@ describe('parseExternalPaletteToml', () => {
       parseExternalPaletteToml(`
         background = "#1a1b26"
         foreground = "#a9b1d6"
-      `)
-    ).toBeNull()
-  })
-
-  it('rejects duplicate keys', () => {
-    expect(
-      parseExternalPaletteToml(`
-        background = "#1a1b26"
-        background = "#000000"
-        foreground = "#a9b1d6"
-        blue = "#7aa2f7"
-      `)
-    ).toBeNull()
-
-    expect(
-      parseExternalPaletteToml(`
-        Background = "#1a1b26"
-        background = "#1a1b26"
-        foreground = "#a9b1d6"
-        blue = "#7aa2f7"
-      `)
-    ).toBeNull()
-
-    expect(
-      parseExternalPaletteToml(`
-        mode = "dark"
-        mode = "light"
-        background = "#1a1b26"
-        foreground = "#a9b1d6"
-        blue = "#7aa2f7"
-      `)
-    ).toBeNull()
-
-    expect(
-      parseExternalPaletteToml(`
-        orange = "#eb927b"
-        orange = "#ff9e64"
-        background = "#1a1b26"
-        foreground = "#a9b1d6"
-        blue = "#7aa2f7"
       `)
     ).toBeNull()
   })

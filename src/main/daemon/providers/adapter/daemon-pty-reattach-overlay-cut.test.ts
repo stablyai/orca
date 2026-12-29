@@ -1,76 +1,16 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { DaemonPtyAdapter } from './daemon-pty-adapter'
-import { DaemonServer } from '../../server/daemon-server'
-import { getDaemonSocketPath } from '../../launch/daemon-spawner'
+import { expect, it, vi } from 'vitest'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
-import type { DaemonFileLog } from '../../observability/daemon-file-log'
-import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
+import { registerDaemonPtyAdapterHarness } from '../testing/daemon-pty-adapter-harness.test-fixture'
 
-function createMockSubprocess(): SubprocessHandle & { emitData: (data: string) => void } {
-  let onData: ((data: string) => void) | undefined
-  let onExit: ((code: number) => void) | undefined
-  return {
-    pid: 4242,
-    getForegroundProcess: vi.fn(() => null),
-    write: vi.fn(),
-    resize: vi.fn(),
-    kill: vi.fn(() => setTimeout(() => onExit?.(0), 1)),
-    terminateOwnedTree: () => 'unavailable' as const,
-    forceKill: vi.fn(() => onExit?.(137)),
-    signal: vi.fn(),
-    onData(callback) {
-      onData = callback
-    },
-    onExit(callback) {
-      onExit = callback
-    },
-    dispose: vi.fn(),
-    emitData(data) {
-      onData?.(data)
-    }
-  }
-}
-
-let dir: string
-let server: DaemonServer
-let adapter: DaemonPtyAdapter
-let lastSubprocess: ReturnType<typeof createMockSubprocess>
-
-beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'orca-reattach-overlay-cut-'))
-  const log: DaemonFileLog = { log: () => {}, close: () => {} }
-  server = new DaemonServer({
-    socketPath: getDaemonSocketPath(dir),
-    tokenPath: join(dir, 'test.token'),
-    log,
-    spawnSubprocess: () => {
-      lastSubprocess = createMockSubprocess()
-      return lastSubprocess
-    }
-  })
-  await server.start()
-  adapter = new DaemonPtyAdapter({
-    socketPath: getDaemonSocketPath(dir),
-    tokenPath: join(dir, 'test.token'),
-    historyPath: join(dir, 'history')
-  })
-})
-
-afterEach(async () => {
-  adapter?.dispose()
-  await server?.shutdown()
-  rmSync(dir, { recursive: true, force: true })
-})
+const harness = registerDaemonPtyAdapterHarness('orca-reattach-overlay-cut-')
 
 it('cuts the live stream where the painted reattach snapshot ends, so no byte shows twice', async () => {
+  const { adapter } = harness
   const before = 'BEFORE_ATTACH\r\n'
   const during = 'LINE_DURING_OVERLAY\r\n'
   const { id } = await adapter.spawn({ cols: 80, rows: 24, sessionId: 'overlay-cut', cwd: '/tmp' })
-  lastSubprocess.emitData(before)
+  harness.subprocess.emitData(before)
   await vi.waitFor(async () => {
     expect((await adapter.getBufferSnapshot(id, { scrollbackRows: 24 }))?.seq).toBe(before.length)
   })
@@ -97,7 +37,7 @@ it('cuts the live stream where the painted reattach snapshot ends, so no byte sh
       Reflect.get(params, 'includeSnapshot') === true
     ) {
       injected = true
-      lastSubprocess.emitData(during)
+      harness.subprocess.emitData(during)
     }
     return request(method, params)
   })

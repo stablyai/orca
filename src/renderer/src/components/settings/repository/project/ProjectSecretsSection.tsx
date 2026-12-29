@@ -7,6 +7,7 @@ import type {
   ProjectUpdateArgs
 } from '../../../../../../shared/project/project-types'
 import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useAppStore } from '@/store/index'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { useTranslate } from '@/i18n/use-translate'
@@ -19,6 +20,7 @@ import {
   SettingsGroupScrollRows
 } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import {
   ProjectSecretBindingDialog,
   type SecretBindingSaveInput
@@ -117,7 +119,7 @@ export function ProjectSecretsSection({
         )
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     }
   }
 
@@ -171,7 +173,15 @@ export function ProjectSecretsSection({
     <SearchableSetting
       title={sectionTitle}
       description={baseDescription}
-      keywords={['secrets', 'env', 'aws', '1password', 'vault', 'credentials']}
+      keywords={searchKeywords(
+        [
+          ['settings.project.secrets.secretsTitle', 'Secrets', { aliases: ['aws', '1password'] }],
+          ['auto.components.settings.repository.search.0a3a582794', 'env'],
+          ['settings.browser.passwords.searchKeywords.vault', 'vault'],
+          ['auto.components.settings.accounts.search.7118d2f908', 'credentials']
+        ],
+        t
+      )}
       forceVisible={forceVisible}
     >
       <SettingsGroup

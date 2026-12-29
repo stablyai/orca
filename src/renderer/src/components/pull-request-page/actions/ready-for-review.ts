@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -22,6 +23,7 @@ export async function markPullRequestReadyForReview(args: {
   mergeTarget: RuntimeClientTarget
   setReadyPending: (value: boolean) => void
   applyStatePatch: (state: GitHubWorkItem['state']) => void
+  announce: (message: string) => void
   onMutated: () => void
 }): Promise<void> {
   args.setReadyPending(true)
@@ -33,7 +35,7 @@ export async function markPullRequestReadyForReview(args: {
         GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,
         GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE
       )
-      result = await callRuntimeRpc<typeof result>(
+      result = await callRuntimeRpc(
         args.mergeTarget,
         'github.markPRReadyForReview',
         {
@@ -57,14 +59,13 @@ export async function markPullRequestReadyForReview(args: {
       return
     }
     args.applyStatePatch('open')
-    toast.success(
+    args.announce(
       translate('auto.components.PullRequestPage.markedReady', 'Pull request marked ready')
     )
   } catch (err) {
     toast.error(
-      err instanceof Error
-        ? err.message
-        : translate('auto.components.PullRequestPage.markReadyFailed', 'Failed to mark ready')
+      readIpcErrorDetail(err) ??
+        translate('auto.components.PullRequestPage.markReadyFailed', 'Failed to mark ready')
     )
   } finally {
     args.setReadyPending(false)

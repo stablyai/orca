@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dialog'
 import { DialogCancel, DialogError, DialogWarning } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getKnownNewerUpdate,
   hasFeedbackTextSavedForRestart,
@@ -30,7 +30,7 @@ export function FeedbackUpdatePromptDialog({
 }: FeedbackUpdatePromptDialogProps): React.JSX.Element {
   const t = useTranslate()
   // Mounted only while asking, so download progress does not re-render the feedback dialog.
-  const update = useAppStore((s) => getKnownNewerUpdate(s.updateStatus))
+  const update = useAppStoreKey('updateStatus', (updateStatus) => getKnownNewerUpdate(updateStatus))
   // Keep the version on screen if the update fails or leaves these states while asking.
   const [shownVersion, setShownVersion] = useState(update?.version ?? '')
   // Promise the text comes back only if the parent's save actually landed.
