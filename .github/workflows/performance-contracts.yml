@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify duplicate messages and measure desktop and mobile localization checks
+run-name: Verify all plural category subsets and measure mobile localization checks
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Catalog diagnostics on ${{ matrix.os }} with ${{ matrix.order }}
+    name: Mobile plural checks on ${{ matrix.os }} with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -39,19 +39,19 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: be38b7f3899d06469f8002f4ca6ddd841cc11e6d
+          ref: 4222b041fdaf26a83613b3792c1ee92c7940710a
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Compare 34 cases and 22 catalogs on Node and Bun with full command timings on Linux
+      - name: Compare 640 plural cases and 11 catalogs on Node and Bun with full command timings on Linux
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = be38b7f3899d06469f8002f4ca6ddd841cc11e6d
-          test "$(git rev-parse HEAD~1)" = dd12b145fc871149840f4dd837d1103ceef7f65e
+          test "$(git rev-parse HEAD)" = 4222b041fdaf26a83613b3792c1ee92c7940710a
+          test "$(git rev-parse HEAD~1)" = 95334d8f1fe5174b9a9e4150b7ba6ed5f92ae846
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/scope.sh" <<'PROBE'
@@ -150,94 +150,59 @@ jobs:
           cat > "$RUNDIR/exact.mjs" <<'PROBE'
           import fs from 'node:fs'
           import path from 'node:path'
-          import {createRequire} from 'node:module'
           import assert from 'node:assert/strict'
-          const req=createRequire(path.join(process.cwd(),'package.json'))
-          const ts=req('typescript-api')
-          const src=fs.readFileSync('config/scripts/localization/catalog-validation/verify-localization-catalog.mjs','utf8')
-          const next=src.indexOf('function needsDuplicateDiagnostics(')
-          const begin=src.indexOf('function collectDuplicateCatalogKeys(')
-          const end=src.indexOf('async function readCatalogFile(')
-          assert.ok(begin>0&&end>begin)
-          const check=Function('ts','visitJson',src.slice(next>0?next:begin,end)+'\nreturn collectDuplicateCatalogKeys')(ts,next>0?req('jsonc-parser').visit:undefined)
-          let n=0,bytes=0
-          for(const dir of ['mobile/src/i18n/locales','src/renderer/src/i18n/locales']){
-           for(const name of fs.readdirSync(dir).filter(f=>f.endsWith('.json')).sort()){
-            const text=fs.readFileSync(path.join(dir,name),'utf8')
-            assert.deepEqual(check(name,text),[])
-            JSON.parse(text)
-            bytes+=Buffer.byteLength(text)
-            n++
-           }
+          import {pathToFileURL}from'node:url'
+          export const file='config/scripts/localization/catalog-validation/verify-mobile-localization.mjs'
+          export const dir='mobile/src/i18n/locales'
+          const source=fs.readFileSync(file,'utf8')
+          const flattenCatalog=Function(source.slice(source.indexOf('function flattenCatalog('),source.indexOf('\n}',source.indexOf('function flattenCatalog('))+2)+'\nreturn flattenCatalog')()
+          export const catalogs=new Map(fs.readdirSync(dir).filter(f=>f.endsWith('.json')).sort().map(name=>[name.slice(0,-5),flattenCatalog(JSON.parse(fs.readFileSync(path.join(dir,name),'utf8')))]))
+          export const english=catalogs.get('en')
+          catalogs.delete('en')
+          export const {collectIncompletePluralFamilies:check}=await import(pathToFileURL(path.resolve(file)))
+          if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+           for(const [locale,entries]of catalogs)assert.deepEqual(check(english,entries,locale),[])
+           console.log('Checked',catalogs.size,'languages against',english.size,'English entries')
           }
-          console.log('Checked',n,'catalogs',bytes,'bytes')
           PROBE
           cat > "$RUNDIR/proof.mjs" <<'PROBE'
-          import fs from 'node:fs'
-          import path from 'node:path'
-          import {createRequire}from 'node:module'
-          import {pathToFileURL,fileURLToPath}from'node:url'
-          import {createHash}from'node:crypto'
-          import assert from 'node:assert/strict'
           import {execFileSync}from'node:child_process'
-          const root=process.cwd(),d=path.dirname(fileURLToPath(import.meta.url))
-          const file='config/scripts/localization/catalog-validation/verify-localization-catalog.mjs'
-          const after=fs.readFileSync(file,'utf8')
-          const previous=execFileSync('git',['show',(process.argv[2]||'HEAD^')+':'+file],{encoding:'utf8',timeout:20000})
-          const req=createRequire(path.join(root,'package.json')), ts=req('typescript-api'), {visit}=req('jsonc-parser')
-          function moduleFrom(text){
-           const a=text.indexOf('function needsDuplicateDiagnostics('), b=text.indexOf('function collectDuplicateCatalogKeys('), c=text.indexOf('function verifyLocaleCatalog(')
-           assert.ok(b>0&&c>b)
-           const statements=text.slice(a>0?a:b,c)
-           return Function('ts','visitJson','fs','path',statements+'\nreturn {readCatalogFile,collectDuplicateCatalogKeys, fast: typeof needsDuplicateDiagnostics==="function"?(text)=>!needsDuplicateDiagnostics(text):null}')(ts,visit,fs.promises,path)
-          }
-          const original=moduleFrom(previous), candidate=moduleFrom(after)
-          assert.ok(candidate.fast && !original.fast)
-          const inputs=[
-           '{}','[]','{"x":1,"y":2}','{"a":1,"b":{"a":0}}','{"x":"\\\"q\\\":","y":"🐋"}',
-           '{"a":"x","a":"y"}','{"aa":1,"a\\u0061":2}','{"a":0,"b":{"a":1,"a":2},"a":3}',
-           '{"a":1,\r\n"a":2,\r"a":3}', '{"a":"\u2028","a":0}', '{"a":"\u2029","a":0}',
-           '{"a":1,"a":1,"a":0}', '{"__proto__":{},"__proto__":1}', '{"":1,"":2}',
-           '{"":{"x":3,"x":4}}','{"one.two":{"three":1,"three":0}}',
-           '{"a":[{"a":1,"a":2}],"a":1}','{"b":[{"a":1,"a":2}]}',
-           '{"\\uD83E\\uDDEA":2,"🧪":1}','{"путь":{"键":"a","键":"b"}}',
-           '{"a": {"b":1}, "d": {"b":1}}','{"a":0,/* comment */"a":1}', '{"a":0,"a":}', '[1,2,]',
-           '{"b":{"a":0,"a":1},}', '{"x":1,','{"x": 1, "y" 2}', '{"x":1,"x":1,',
-           '\ufeff{"a":"x","a":"y"}','{"a":01}', '', '{', 'null', '{"k":'.repeat(30)+'{"x":1,"x":2}'+'}'.repeat(30)
-          ]
-          const temp=fs.mkdtempSync(path.join(d,'duplicate-fixtures-')), f=path.join(temp,'sample.json')
-          let diagnostic=0,invalid=0
-          async function outcome(module){
-           const messages=[]
-           const error=console.error
-           console.error=(...v)=>messages.push(v.join(' '))
-           try{
-            const value=await module.readCatalogFile(f)
-            return {value,messages}
-           }catch(e){return {error:e.name,messages}}
-           finally{console.error=error}
-          }
-          try{
-           for(const [i,text] of inputs.entries()){
-            fs.writeFileSync(f,text)
-            const a=await outcome(original),b=await outcome(candidate)
-            assert.deepEqual(b,a,'sample '+i)
-            if(a.messages.length){diagnostic++;assert.ok(!candidate.fast(text))}
-            if(a.error)invalid++
-            if(i===9||i===10)assert.ok(a.messages.join().includes('sample.json:2 a'))
+          import assert from 'node:assert/strict'
+          import {file,catalogs,english,check}from'./exact.mjs'
+          const src=execFileSync('git',['show',(process.argv[2]||'HEAD^')+':'+file],{encoding:'utf8',timeout:20000})
+          const pattern=src.match(/^const PLURAL_SUFFIX_RE = .*$/m)[0]
+          const start=src.indexOf('function collectIncompletePluralFamilies('),end=src.indexOf('function functionName(')
+          assert.ok(start>0&&end>start)
+          const old=Function(pattern+'\n'+src.slice(start,end)+'\nreturn collectIncompletePluralFamilies')()
+          const variations=['zero','one','two','few','many','other']
+          const map=keys=>new Map(keys.map(key=>[key,'text']))
+          const base=map(['z_other','z_one','z','a.something_one','a.something_other','a.something_one_one','t_zero','_one','other','a.b_one','p_q.r_two','foo_baz','has\nline_one'])
+          let n=0
+          for(const locale of ['en','de','fr','ja','ru','ar','pt-BR','zh-Hant','cy','sl']){
+           for(let mask=0;mask<64;mask++){
+            const keys=variations.flatMap((tag,i)=>((mask>>i)&1)?['z_'+tag,'t_'+tag,'_'+tag,'a.something_'+tag,'p_q.r_'+tag]:['extra_'+tag])
+            const entries=map([...keys,'other.b_one','a.something_one_other','a.b_ZERO','a.b_zero','foo_baz_other','has\nline_other'])
+            assert.deepEqual(check(base,entries,locale),old(base,entries,locale))
+            n++
            }
-          }finally{fs.rmSync(temp,{recursive:true,force:true})}
-          assert.ok(diagnostic>13&&invalid>4)
-          const files=['mobile/src/i18n/locales','src/renderer/src/i18n/locales'].flatMap(dir=>fs.readdirSync(dir).filter(f=>f.endsWith('.json')).map(f=>path.join(dir,f))).sort()
-          const h=createHash('sha256')
-          for(const f of files){
-           const text=fs.readFileSync(f,'utf8')
-           assert.ok(candidate.fast(text),f)
-           assert.deepEqual(original.collectDuplicateCatalogKeys(path.basename(f),text),[])
-           assert.deepEqual(candidate.collectDuplicateCatalogKeys(path.basename(f),text),[])
-           h.update(text)
+           assert.deepEqual(check(base,new Map(),locale),[])
           }
-          console.log('PASS',process.versions.bun?'Bun':'Node',inputs.length,'cases',diagnostic,'duplicate diagnostics',invalid,'syntax errors',files.length,'actual catalogs',h.digest('hex'))
+          assert.throws(()=>check(base,base,'en-?'),RangeError)
+          assert.deepEqual(check(map(['x_one']),map(['x_zero']),'en'),['x: missing _one, _other'])
+          assert.deepEqual(check(map(['x_one']),map(['y_one']),'en'),[])
+          let previous=0,current=0,keysBefore=0,keysAfter=0
+          for(const [locale,entries]of catalogs){
+           const measured=(validator,before)=>{
+             const proxy={has:key=>entries.has(key),keys:()=>{if(before){previous++;keysBefore+=entries.size}else{current++;keysAfter+=entries.size}return entries.keys()}}
+             return validator(english,proxy,locale)
+           }
+           const previousResults=measured(old,true)
+           assert.deepEqual(measured(check,false),previousResults)
+           assert.deepEqual(previousResults,[])
+          }
+          assert.equal(current,catalogs.size)
+          assert.ok(previous>=100*current)
+          console.log('PASS',process.versions.bun?'Bun':'Node',n,'subset cases, locales',catalogs.size,'English entries',english.size,'key scans',previous,'to',current,'key visits',keysBefore,'to',keysAfter)
           PROBE
           cat > "$RUNDIR/driver.mjs" <<'PROBE'
           import {spawnSync}from'node:child_process'
@@ -278,8 +243,7 @@ jobs:
           for k in ['CI','GITHUB_ACTIONS']:local.pop(k,None)
           folder='config/scripts/localization/catalog-validation/'
           mobile=folder+'verify-mobile-localization.mjs'
-          desktop=folder+'verify-localization-catalogs.mjs'
-          cases=[('catalogs-node',node,d/'exact.mjs',env),('catalogs-bun',bun,d/'exact.mjs',env),('desktop-ci',node,desktop,env),('mobile-ci',node,mobile,env),('desktop-local',bun,desktop,local),('mobile-local',bun,mobile,local)]
+          cases=[('plurals-node',node,d/'exact.mjs',env),('plurals-bun',bun,d/'exact.mjs',env),('mobile-ci',node,mobile,env),('mobile-local',bun,mobile,local)]
           def move(a,b):
            if a.exists():
             assert not b.exists()
@@ -307,11 +271,27 @@ jobs:
              move(cache,d/('cache-'+kind))
              assert not git('status','--porcelain')
             revs.reverse()
+           failures=[]
+           for kind,sha in revs:
+            git('switch','--detach',sha)
+            dest=Path('mobile/src/i18n/locales/de.json')
+            original=dest.read_bytes()
+            try:
+             text=original.decode()
+             patched,n=re.subn(r'^ +"skipped_one": [^\n]+,\r?\n','',text,count=1,flags=re.MULTILINE)
+             assert n==1
+             dest.write_bytes(patched.encode())
+             p=sp.run([node,mobile],env=env,text=True,stdout=sp.PIPE,stderr=sp.STDOUT,timeout=145)
+             assert p.returncode==1 and 'skipped: missing _one' in p.stdout and 'de.json plural families' in p.stdout,(p.returncode,p.stdout[-380:])
+             failures.append(p.stdout)
+            finally:dest.write_bytes(original)
+           assert failures[0]==failures[1]
+           print('PASS deliberately missing German singular rejected with identical full output')
           finally:git('switch','--detach',head)
           rows=[json.loads(l)for l in (d/'metrics').read_text().splitlines()]
           assert len(rows)==6*len(cases)
           for m in rows: print('Metric',json.dumps(m))
-          out=['### Check catalogs with both Node and Bun','','Linux user scopes measure anonymous memory, shared memory and swap. Catalog-only timings run the duplicate check and JSON parse across desktop and mobile. Node CI runs always read all inputs. Local Bun checks have separate checkout caches per version and both first and repeat timings.','','| Case | Revision | Samples | Wall s | CPU s | Group peak MiB | MiB × s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
+          out=['### Check plurals with both Node and Bun','','Linux user scopes measure anonymous memory, shared memory and swap. Plural-only timings include module load and reading all 11 mobile catalogs. Node CI runs always read all inputs. Local Bun checks have separate checkout caches per version and both first and repeat timings.','','| Case | Revision | Samples | Wall s | CPU s | Group peak MiB | MiB × s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
           for name,*_ in cases:
            for phase,indices in ([('first',[0]),('warm',[1,2])]if 'local' in name else [('full',[0,1,2])]):
             for k in ['before','after']:
