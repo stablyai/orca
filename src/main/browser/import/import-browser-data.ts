@@ -1,4 +1,5 @@
 import { BROWSER_FAMILY_LABELS } from '#shared/browser/browser-family-labels'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserDataImportCategoryResults,
   BrowserDataImportRequest,
@@ -97,6 +98,9 @@ export async function importBrowserDataFromBrowser(
     })
     if (!browser) {
       return { ok: false, reason: 'Browser not found on this system.' }
+    }
+    if (browser.privacyDenied) {
+      return browserCookieImportFailure('macFullDiskAccess', { browser: browser.label })
     }
     if (request.browserProfile && request.browserProfile !== browser.selectedProfile) {
       const reselected = await selectBrowserProfile(browser, request.browserProfile, {

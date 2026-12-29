@@ -217,9 +217,9 @@ export const SETTINGS_CHANGED_WHITELIST = [
   'experimentalAgentHibernation',
   'experimentalEphemeralVms',
   'experimentalMacTerminalHostIdentity',
-  'experimentalAnimationOffload',
   'experimentalShallowCloneRepack',
   'experimentalUnifiedSidebar',
+  'experimentalNewAgentLoader',
   'botsEnabled',
   'geminiCliOAuthEnabled'
 ] as const satisfies readonly BooleanGlobalSettingsKey[]

@@ -252,7 +252,9 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
           'You have unsaved AI settings. Leaving will discard them.'
         ),
         confirmLabel: translate('auto.components.settings.Settings.65358016ea', 'Discard'),
-        confirmVariant: 'destructive'
+        confirmVariant: 'destructive',
+        // Runs on window close/quit and rail menu navigation while a menu or popover may stay open.
+        aboveMenus: true
       })
     },
     [confirm]

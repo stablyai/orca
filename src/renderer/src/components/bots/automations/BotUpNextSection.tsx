@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { ArrowUpRight, LoaderCircle, RefreshCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { translate } from '@/i18n/i18n'
@@ -116,7 +117,7 @@ function UpNextLookButton({
         aria-disabled={onToggleSteps ? undefined : true}
         onClick={onToggleSteps ?? undefined}
       >
-        <LoaderCircle className="animate-spin" />
+        <AgentWorkingSpinner size={12} classic={<LoaderCircle className="animate-spin" />} />
       </Button>
     )
   }

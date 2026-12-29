@@ -241,12 +241,20 @@ export class TerminalScreens {
       : null
   }
 
-  /** Synchronous visible grid of the live emulator, for tui-idle body evidence. Null when the
-   *  model is not the whole screen: a provider-restored partial suffix or a pending hydration. */
+  /** Synchronous visible grid of the live emulator, for tui-idle body evidence; of a split screen, the
+   *  pane that takes typed text. Null when the model is not the whole screen: a provider-restored
+   *  partial suffix or a pending hydration. */
   readLines(ptyId: string | null | undefined): string[] | null {
     const state = this.wholeModel(ptyId)
+    if (!state) {
+      return null
+    }
+    const pane = state.emulator.isAlternateScreen ? state.emulator.getCursorLineContext() : null
+    if (pane?.paneColumns && !pane.cursorHidden) {
+      return [...pane.rows, ...pane.rowsBelow].filter((row) => row.trim())
+    }
     // Why unawaited writeChain: callers are synchronous; a grid one chunk behind is re-read next poll.
-    return state ? projectTerminalVisibleLines(state.emulator).lines : null
+    return projectTerminalVisibleLines(state.emulator).lines
   }
 
   /** Logical (soft-wraps joined) tail lines of the live emulator, for width-invariant screen checks. */
