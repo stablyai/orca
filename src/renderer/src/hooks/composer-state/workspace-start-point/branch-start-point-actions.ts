@@ -11,6 +11,7 @@ export function useBranchStartPointActions(
   groups: Pick<
     ComposerGroups,
     | 'initialTargetState'
+    | 'runtimeTargetSelection'
     | 'sourceContextState'
     | 'workspaceIdentityState'
     | 'asyncComposerState'
@@ -20,6 +21,7 @@ export function useBranchStartPointActions(
   >
 ) {
   const { setProjectError, setSelectedProjectGroupId } = groups.initialTargetState
+  const { isProjectGroupTarget } = groups.runtimeTargetSelection
   const { setNote } = groups.sourceContextState
   const {
     baseBranch,
@@ -196,9 +198,10 @@ export function useBranchStartPointActions(
     (nextRepoId: string): void => {
       setSelectedProjectGroupId(null)
       setProjectError(null)
-      handleRepoChange(nextRepoId)
+      // A group already holds its first project's id, so the same id can still be a new target.
+      handleRepoChange(nextRepoId, { forceResetStartFrom: isProjectGroupTarget })
     },
-    [handleRepoChange, setProjectError, setSelectedProjectGroupId]
+    [handleRepoChange, isProjectGroupTarget, setProjectError, setSelectedProjectGroupId]
   )
 
   return {
