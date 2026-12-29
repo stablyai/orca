@@ -18,6 +18,7 @@ export function pointerTerminalAccess(
   recheck: () => TerminalDeliveryRecheck
 ): OrchestrationPointerPty {
   const { host, records, ptyHost, agents, input } = deps
+  const paused = () => isNewWorkPaused(host.store?.getSettings?.())
   return {
     writePty: (ptyId, data) =>
       writeOrchestrationPointerWithSettlement({ ptyId, data, controller: ptyHost.ptyController }),
@@ -28,12 +29,11 @@ export function pointerTerminalAccess(
     preparePtyScreenBeforeEnter: (ptyId, options) =>
       input.terminalInputHolds.prepareScreenBeforeEnter(ptyId, options),
     confirmForegroundBeforeEnter: (ptyId) => foreground.confirmBeforeEnter(ptyId),
-    isPtyBlockedBeforeEnter: (ptyId) => input.terminalInputHolds.blocksMail(ptyId),
+    isPtyBlockedBeforeEnter: (ptyId) => paused() || input.terminalInputHolds.blocksMail(ptyId),
     verifyDeferredPointerInComposer: (ptyId, pointer) =>
       input.heldPromptDrafts.verifyDeferredMailPointer(ptyId, pointer),
     canResumeDeferredEnter: (ptyId) =>
-      !isNewWorkPaused(host.store?.getSettings?.()) &&
-      input.terminalInputHolds.canResumeDeferredEnter(ptyId),
+      !paused() && input.terminalInputHolds.canResumeDeferredEnter(ptyId),
     readTypedInputRevision: (ptyId) => records.terminalRunFacts.readTypedInputRevision(ptyId),
     noteTypedNotice: (ptyId, notice) => records.terminalRunFacts.noteTypedMailNotice(ptyId, notice),
     armDeliveryRecheck: (ptyId) => recheck().arm(ptyId),

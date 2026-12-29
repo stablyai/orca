@@ -1,5 +1,6 @@
 import { continuesAfterUsageLimit } from '#shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import type { AutomaticAccountSwitchProvider } from '#shared/settings/host-owned-settings'
+import { isNewWorkPaused } from '#shared/settings/new-work-pause'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { AutomaticSwitchProvider } from '../../../providers/accounts/automatic-switch-adapter'
 import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
@@ -94,14 +95,17 @@ export function createAutomaticSwitch(
 }
 
 function createPaneMover(
-  { window, events, agents, input, recovery, restarts, records }: AgentUsageLimitsDeps,
+  { host, window, events, agents, input, recovery, restarts, records }: AgentUsageLimitsDeps,
   settings: () => AccountSwitchSettings
 ) {
   return createUnsentTextPaneMover(input, (...held) => tellPaneHeld({ window, events }, ...held), {
     readTypedInputRevision: (ptyId) => records.terminalRunFacts.readTypedInputRevision(ptyId),
     paneRestartDispatchId: (paneKey) => recovery.paneRestartDispatchId(paneKey),
     capturePaneRestartWorker: (pane) => recovery.capturePaneRestartWorker(pane),
-    isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
+    // A moved terminal is sent its continue prompt, so a pause moves none.
+    isSwitchingEnabled: () =>
+      settings().automaticAccountSwitching === true &&
+      !isNewWorkPaused(host.store?.getSettings?.()),
     continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
     phaseOf: (paneKey) => agents.agentTransitions.phaseOf(paneKey),
     restartRefusalBeforeStop: (pty) => restarts.paneRestartAdmission.refusalBeforeStop(pty),

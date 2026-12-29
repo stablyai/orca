@@ -53,14 +53,10 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         )
       }
       if (isNewWorkPaused(runtime.parts.host.peekStore()?.getSettings?.())) {
-        // A receipt, because a home server reads an error code it does not know as an unknown outcome.
-        return {
-          dispatchId: params.dispatchId,
-          state: 'failed',
-          failedStage: 'remote_attach',
-          lastError: NEW_WORK_REFUSED,
-          effects: []
-        }
+        // Only v1.4.257 and older start workers here, and they know this code as a failed start.
+        throw new OrchestrationError('invalid_argument', NEW_WORK_REFUSED, {
+          effectsApplied: false
+        })
       }
       await assertWorkerStartTaskSpecWithinPromptBudget(params.taskSpec)
       if (!isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs)) {

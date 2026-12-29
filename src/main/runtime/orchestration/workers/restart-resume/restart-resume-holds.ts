@@ -8,6 +8,7 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import { noteQuestionEdge } from '../../db/messages/question-edges'
 import {
   isWorkerRestartResumeOpen,
+  offerClaimedWorkerRestart,
   rebindRestartedWorkerTerminal,
   type WorkerRestartResumeClaim
 } from '../../db/worker-dispatch/worker-restart-resume'
@@ -218,6 +219,10 @@ export abstract class RestartResumeHolds {
       this.giveUp(dispatchId)
       return Promise.resolve(false)
     }
+    if (this.offerIfPaused(dispatchId, worker)) {
+      this.removeHeld(dispatchId)
+      return Promise.resolve(false)
+    }
     const { worktreeId, session } = worker.claim
     const reopened = this.deps.reopen(worktreeId, session, `${dispatchId}:restart-resume`)
     let timedOut: (() => void) | undefined
@@ -264,6 +269,20 @@ export abstract class RestartResumeHolds {
       resumed,
       new Promise<boolean>((resolve) => (timedOut = () => resolve(false)))
     ])
+  }
+
+  /** New work was paused after an automatic resume claimed this worker: a person decides, as for
+   *  one lost under the pause. A person's own Resume, and a replaced pane, go on. */
+  private offerIfPaused(dispatchId: string, worker: HeldWorker): boolean {
+    const db = this.deps.getDb()
+    if (worker.answer || worker.replaced || this.deps.resumeWorkOnRestart() || !db) {
+      return false
+    }
+    const offered = offerClaimedWorkerRestart(db, dispatchId)
+    if (offered) {
+      this.deps.offersChanged()
+    }
+    return offered
   }
 
   protected async bind(
@@ -313,7 +332,8 @@ export abstract class RestartResumeHolds {
       handle,
       paneKey: authority.paneKey,
       agent: worker.claim.session.agent,
-      agentReady
+      agentReady,
+      heldBack: () => this.offerIfPaused(dispatchId, worker)
     })
     return true
   }

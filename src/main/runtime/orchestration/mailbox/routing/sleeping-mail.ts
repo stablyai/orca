@@ -193,6 +193,8 @@ export class SleepingMail {
       const accepted = await this.host.queueWake(record.worktreeId, async () => {
         const current = this.record(record.paneKey)
         if (
+          // Paused while it waited in the queue: lifting the pause retries every failed wake.
+          this.host.newWorkPaused() ||
           !current ||
           !this.wake.owesPane(record.paneKey) ||
           mailWakeObligation(current) === 'manual' ||

@@ -58,6 +58,17 @@ export function claimWorkerRestartResume(
   }
 }
 
+/** Gives an automatic claim back before its agent goes on: the resume waits on a person instead. */
+export function offerClaimedWorkerRestart(db: OrchestrationDb, dispatchId: string): boolean {
+  const offered = db.db
+    .prepare(
+      `UPDATE worker_dispatches SET stage = ?, updated_at = datetime('now')
+        WHERE dispatch_id = ? AND state = 'ready' AND stage = ?`
+    )
+    .run(WORKER_RESTART_OFFERED_STAGE, dispatchId, WORKER_RESTART_RESUMED_STAGE)
+  return Number(offered.changes) > 0
+}
+
 /** The claim a lost worker's restart takes, logged; a failed read leaves today's outcome. */
 export function claimLostWorkerRestart(
   db: OrchestrationDb | null,
