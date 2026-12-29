@@ -562,9 +562,12 @@ export class TextureAtlas implements ITextureAtlas {
 
     const bgRgba = this._resolveBackgroundRgba(bgColorMode, bgColor, inverse);
     const fgRgba = this._resolveForegroundRgba(fgColorMode, fgColor, inverse, bold);
-    // Dim cells only require half the contrast, otherwise they wouldn't be distinguishable from
-    // non-dim cells
-    const result = rgba.ensureContrastRatio(bgRgba, fgRgba, this._config.minimumContrastRatio / (dim ? 2 : 1));
+    // Orca: a see-through default background isn't what's behind the text, so its side can't be trusted.
+    const isBgOpaque = bgColorMode !== Attributes.CM_DEFAULT || (bgRgba & 0xFF) === 0xFF;
+    const ratio = this._config.minimumContrastRatio;
+    const result = dim && isBgOpaque
+      ? rgba.ensureDimContrastRatio(bgRgba, fgRgba, ratio)
+      : rgba.ensureContrastRatio(bgRgba, fgRgba, ratio / (dim ? 2 : 1));
 
     if (!result) {
       cache.setColor(bg, fg, null);
