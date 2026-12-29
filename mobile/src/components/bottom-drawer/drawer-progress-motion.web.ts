@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
-import type { SharedValue } from 'react-native-reanimated'
+import { useAnimatedReaction, type SharedValue } from 'react-native-reanimated'
 import { pageMotionTiming, type PageMotionTiming } from '../motion/page-motion.web'
 import {
   animateDrawerProgress,
@@ -12,7 +12,8 @@ import { bottomDrawerScrim, bottomDrawerTravel } from './bottom-drawer-drag-moti
 // on the anchor and backdrop ease from where it was, set in a microtask after Reanimated's write.
 
 type Move = { to: number; spec: DrawerProgressSpec; onDone?: () => void }
-type Layer = { sheet: Animation; backdrop: Animation; startOffset: number; move: Move }
+/** `shift` is how far from its end the move began, as a share of the travel. */
+type Layer = { sheet: Animation; backdrop: Animation; shift: number; move: Move }
 
 type Drawer = {
   progress: SharedValue<number>
@@ -40,7 +41,7 @@ function liveOffset(drawer: Drawer, travel: number): number {
   const base = offsetOf(drawer.drawn, travel)
   const timing = drawer.layer?.sheet.effect?.getComputedTiming()
   const eased = timing?.progress ?? 1
-  return drawer.layer === null ? base : base + drawer.layer.startOffset * (1 - eased)
+  return drawer.layer === null ? base : base + drawer.layer.shift * travel * (1 - eased)
 }
 
 function cancelLayer(drawer: Drawer): void {
@@ -79,6 +80,31 @@ function scrimKeyframes(
   return keyframes
 }
 
+function sheetKeyframes(shift: number): Keyframe[] {
+  return [{ transform: `translateY(${shift}px)` }, { transform: 'translateY(0px)' }]
+}
+
+function setKeyframes(animation: Animation, keyframes: Keyframe[]): void {
+  if (animation.effect instanceof KeyframeEffect) {
+    animation.effect.setKeyframes(keyframes)
+  }
+}
+
+/** Redraws a running move for a sheet that changed size, on the timeline it already has. */
+function refitLayer(drawer: Drawer | undefined): void {
+  if (!drawer?.layer) {
+    return
+  }
+  const { travel, sheetHeight } = drawer.geometry()
+  const end = offsetOf(drawer.drawn, travel)
+  const shift = drawer.layer.shift * travel
+  setKeyframes(drawer.layer.sheet, sheetKeyframes(shift))
+  setKeyframes(
+    drawer.layer.backdrop,
+    scrimKeyframes(end + shift, end, travel, sheetHeight, drawer.fade.value)
+  )
+}
+
 // Runs in a microtask queued after Reanimated's, so the sheet's new style is already written.
 function applyNext(drawer: Drawer): void {
   drawer.queued = false
@@ -104,15 +130,12 @@ function applyNext(drawer: Drawer): void {
   let sheet: Animation | null = null
   try {
     const timing = { ...timingFor(move.spec, from, move.to), fill: 'both' } as const
-    sheet = drawer.sheet.animate(
-      [{ transform: `translateY(${before - after}px)` }, { transform: 'translateY(0px)' }],
-      timing
-    )
+    sheet = drawer.sheet.animate(sheetKeyframes(before - after), timing)
     const backdrop = drawer.backdrop.animate(
       scrimKeyframes(before, after, travel, sheetHeight, drawer.fade.value),
       timing
     )
-    const layer: Layer = { sheet, backdrop, startOffset: before - after, move }
+    const layer: Layer = { sheet, backdrop, shift: (before - after) / travel, move }
     drawer.layer = layer
     // The sheet's style already holds the end, so letting go of the layer shows no change.
     sheet.onfinish = () => {
@@ -198,7 +221,13 @@ export function useDrawerPageLayers(args: {
   const screenHeight = useRef(args.screenHeight)
   useLayoutEffect(() => {
     screenHeight.current = args.screenHeight
-  })
+    refitLayer(drawers.get(progress))
+  }, [args.screenHeight, progress])
+  useAnimatedReaction(
+    () => sheetHeight.value,
+    () => refitLayer(drawers.get(progress)),
+    [progress, sheetHeight]
+  )
   const nodes = useRef<{ sheet: HTMLElement | null; backdrop: HTMLElement | null }>({
     sheet: null,
     backdrop: null
