@@ -17,3 +17,20 @@ Every 2 seconds the private memory and the processor time of the server are writ
 Run 52504175919 measured only half: the probe's native part needed a newer glibc than the host has, so nothing was handed back or counted by glibc and SQLite, and the Bun sessions stopped because a host first gets the Node server. Both fixed; the whole recording is repeated once. Its JS heap numbers and hand-back times remain usable.
 
 Run 52511925827: all eight Node sessions are complete. The Bun job stopped at the same check as before, because my fix had not been applied to the file. Only that job runs again.
+
+## Node server, result (run 52511925827)
+
+Private memory, both sessions per stage (`chat` just after the first answer):
+
+| MB                                                | first    | chat     | quiet    | work     |
+| ------------------------------------------------- | -------- | -------- | -------- | -------- |
+| Total                                             | 280, 276 | 554, 528 | 371, 372 | 391, 394 |
+| Returned by the forced hand-back                  | 2, 3     | 87, 85   | 59, 96   | 94, 107  |
+| Returned by the collection and a second hand-back | 27, 30   | 121, 103 | 9, 7     | 6, 8     |
+| Left                                              | 251, 243 | 345, 340 | 303, 269 | 291, 279 |
+| of it JS heap in use, main and workers            | 156      | 193, 182 | 156      | 164, 163 |
+| of it glibc in use, with SQLite                   | 34, 35   | 46       | 37, 38   | 38       |
+| SQLite                                            | 0.7      | 5        | 3        | 3        |
+
+- The lasting 100 MB are memory the allocator keeps. In use, the server holds 26 to 52 MB more than after the first hand-back.
+- After the first hand-back the server used 8 to 10 s of processor time in 12 minutes, most of it for the chat, the new workspace and the settings pages. In quiet minutes it uses 0.1 to 0.5 s a minute, so 30 s take one to several hours.
