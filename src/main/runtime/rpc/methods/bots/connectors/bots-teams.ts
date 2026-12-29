@@ -192,7 +192,10 @@ export const BOT_TEAMS_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTeamsCompany,
-    handler: ({ botId, companyId }, context) => {
+    handler: (
+      { botId, companyId },
+      context
+    ): Promise<RpcResultByMethod['bots.teams.disconnect']> => {
       const forget = async (
         accountChanged: () => boolean,
         left?: ConnectorBotTeamsRemoveResponse
@@ -253,7 +256,10 @@ export const BOT_TEAMS_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTeamsPeople,
-    handler: ({ botId, companyId, query }, context) =>
+    handler: (
+      { botId, companyId, query },
+      context
+    ): Promise<RpcResultByMethod['bots.teams.people']> =>
       lookUp(context, (client) => client.teamsPeople(botId, companyId, query))
   }),
   // "It's me": links the person who pressed it in Teams to this Orca's own account.

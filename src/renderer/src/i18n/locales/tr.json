@@ -26122,10 +26122,8 @@
         "equalizeSplitsDescription": "Bir bölmeyi böldüğünüzde veya kapattığınızda alanı bir satır veya sütunda eşit olarak paylaştırır.",
         "balance": "dengele",
         "equalizeSplitsFailed": "Terminal bölmelerini eşitleme özelliği kapatılamadı.",
-        "equalizeSplitsNotice": "Terminal bölmeleri artık alanı eşit olarak paylaşıyor.",
-        "equalizeSplitsNoticeBody": "Bir bölmeyi böldüğünüzde veya kapattığınızda Orca tüm satırı veya sütunu yeniden dengeler.",
-        "equalizeSplitsDiagram": "Bir bölme eskiden alanın yarısını, diğer iki bölmenin her biri ise dörtte birini kaplıyordu. Artık her bölme üçte birini alıyor.",
-        "settingsLink": "Ayarlar › Terminal",
+        "equalizeSplitsNotice": "Bölmeler artık eşit boyutta",
+        "equalizeSplitsNoticeBody": "Bölünce veya kapatınca diğerleri ayarlanır.",
         "turnOff": "Kapat",
         "copyTrimsGutterDescription": "Yalnızca seçili tüm satırların başındaki ortak boşlukları kaldırın.",
         "copyOnSelectDescription": "Terminal ve sohbetlerde seçilen metni otomatik kopyalayın.",
@@ -28950,7 +28948,6 @@
       "noWsl": "Bu ana bilgisayarda WSL kullanılamıyor.",
       "order": "Claude, Codex veya Antigravity için iki veya daha fazla kayıtlı hesap olduğunda öncelik belirlemek için sürükleyin. Duraklatılmış hesaplara yine elle geçebilirsiniz.",
       "pending": "Önce geçerli oturum açma işlemini tamamlayın veya iptal edin.",
-      "reapply": "Hesabı yeniden uygula",
       "refresh": "Claude ve Codex kullanımını yenile",
       "restart": "Uygun oturumlar yeni hesapla yeniden başlatılır ve devam eden işler kesintiye uğrar.",
       "restartAgy": "Meşgul oturumlar işlerini durdurup yeniden başlar. Kayıtlı sohbeti olmayan oturumlar yeni bir sohbet başlatır.",
@@ -32901,7 +32898,8 @@
       "yourComputer": "bilgisayarınız",
       "reachDiscord": "Discord'da {{name}} olarak paylaşım yap",
       "reachTelegram": "Telegram'da {{name}} olarak paylaşım yap",
-      "reachLark": "Feishu / Lark üzerinde {{name}} olarak paylaşım yap"
+      "reachLark": "Feishu / Lark üzerinde {{name}} olarak paylaşım yap",
+      "reachTeams": "Microsoft Teams’te {{name}} olarak gönder"
     },
     "automations": {
       "failed": "Başarısız",
@@ -35656,6 +35654,7 @@
         "retry": "Yeniden deneyin",
         "details": "Ayrıntılar",
         "waiting": "Microsoft oturumunu açma işlemini tarayıcınızda tamamlayın…",
+        "stoppedHelp": "İş hesabınızı kullanın. Microsoft sizi yine de durdurursa yöneticinize bu mesajı gönderin.",
         "nothingNew": "Teams’ten henüz yeni bir şey yok."
       },
       "problem": {
@@ -35731,6 +35730,43 @@
         "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
         "unknownBot": "Orca Cloud bu asistanı tanımıyor. Bir dakika sonra yeniden deneyin.",
         "otherHost": "Bu asistan başka bir bilgisayara ait. Bağlantıyı orada kurun."
+      },
+      "status": {
+        "attention": "İlgilenilmesi gerekiyor",
+        "waitingAdmin": "Yönetici bekleniyor",
+        "making": "Kuruluyor"
+      },
+      "connection": {
+        "stopped": "{{name}} şu anda Teams’te yanıt veremiyor.",
+        "connected": "bağlı",
+        "connectedByYou": "sizin tarafınızdan bağlandı",
+        "waitingAdmin": "{{name}} Teams’te yanıt verebilmeden önce şirketin bir yöneticisinin işlem yapması gerekiyor.",
+        "openSetup": "Kurulumu aç",
+        "addCompany": "Başka bir şirkete ekle",
+        "addCompanyShort": "Şirket ekle"
+      },
+      "whoCanAsk": {
+        "place": "{{name}} ekipleri",
+        "noMatchDetail": "Yalnızca {{name}} ile ortak olduğunuz bir ekipteki kişiler eklenebilir. Diğer herkes size sormasını söyleyen özel bir not alır.",
+        "outsiders": "{{company}} içindeki diğer herkes size sormasını söyleyen özel bir not alır.",
+        "outsidersUnnamed": "Şirketinizdeki diğer herkes size sormasını söyleyen özel bir not alır.",
+        "notYet": "Teams’te {{name}} asistanına kimlerin soru sorabileceğini seçmek için önce kurulumu tamamlayın."
+      },
+      "howToAsk": "Bulunduğu bir kanalda <code>@{{name}}</code> etiketleyin veya ona doğrudan mesaj gönderin.",
+      "disconnect": {
+        "title": "{{name}} ile {{company}} bağlantısı kesilsin mi?",
+        "unfinished": "Bu, {{name}} asistanının Teams kurulumunu sonlandırır.",
+        "note": "{{name}} Teams’te yanıt vermeyi hemen bırakır. Bir yönetici oradan kaldırana kadar şirketinizin Teams uygulamaları listesinde kalır.",
+        "confirm": "Bağlantıyı kes",
+        "from": "{{company}} bağlantısını kes…",
+        "menu": "Bağlantıyı kes…"
+      },
+      "left": {
+        "title": "{{name}} bağlantısı kesildi",
+        "from": "{{company}}",
+        "entries": "Artık yanıt vermiyor. Yalnızca bir {{company}} yöneticisinin silebileceği iki kayıt kaldı.",
+        "entriesUnnamed": "Artık yanıt vermiyor. Yalnızca şirketinizin bir yöneticisinin silebileceği iki kayıt kaldı.",
+        "message": "{{name}} asistanı artık Microsoft Teams’te kullanılmıyor.\nLütfen Teams yönetim merkezinde Uygulamaları yönet altından ve Microsoft Entra’daki kimliğini silin: {{link}}"
       }
     }
   },
