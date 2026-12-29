@@ -250,42 +250,32 @@ export class ElectronSidecarTabRegistry {
       }
     }
     const changedWorktrees = new Set<string>()
-    const result = tabs
-      .flatMap((tab) => {
-        const existing = this.pagesBySidecarId.get(tab.browserPageId)
-        const page = existing ?? this.adoptListedPage(tab, worktreeId)
-        if (!page) {
-          return []
-        }
-        const metaChanged = this.updateMetadata(page.publicPageId, sidecarTabMetaPatch(tab))
-        const activeChanged =
-          tab.active === true && this.activePageId(page.worktreeId) !== page.publicPageId
-        if (tab.active === true) {
-          this.setActive(page)
-        }
-        if (page.worktreeId && (!existing || metaChanged || activeChanged)) {
-          changedWorktrees.add(page.worktreeId)
-        }
-        if (worktreeId && page.worktreeId !== worktreeId) {
-          return []
-        }
-        if (!worktreeId) {
-          return [rewriteSidecarTab(tab, this.unscopedListLookup)]
-        }
-        const activePageId = this.activePageId(worktreeId)
-        return [
-          rewriteSidecarTab(tab, {
-            ...this.rewriteLookup,
-            projectedActive: (_sidecarPageId, reported) =>
-              reported === undefined ? undefined : activePageId === page.publicPageId
-          })
-        ]
-      })
-      .map((tab, index) => ({ ...tab, index }))
+    const listed = tabs.flatMap((tab) => {
+      const existing = this.pagesBySidecarId.get(tab.browserPageId)
+      const page = existing ?? this.adoptListedPage(tab, worktreeId)
+      if (!page) {
+        return []
+      }
+      const metaChanged = this.updateMetadata(page.publicPageId, sidecarTabMetaPatch(tab))
+      const activeChanged =
+        tab.active === true && this.activePageId(page.worktreeId) !== page.publicPageId
+      if (tab.active === true) {
+        this.setActive(page)
+      }
+      if (page.worktreeId && (!existing || metaChanged || activeChanged)) {
+        changedWorktrees.add(page.worktreeId)
+      }
+      if (worktreeId && page.worktreeId !== worktreeId) {
+        return []
+      }
+      return [tab]
+    })
     for (const id of changedWorktrees) {
       callbacks?.onChangedWorktree?.(id)
     }
-    return result
+    // Rewritten only now: a later row can still move its workspace's active page.
+    const lookup = worktreeId ? this.rewriteLookup : this.unscopedListLookup
+    return listed.map((tab, index) => ({ ...rewriteSidecarTab(tab, lookup), index }))
   }
 
   // A popup joins its opener's workspace without taking focus; other unknown pages need an unscoped listing.
