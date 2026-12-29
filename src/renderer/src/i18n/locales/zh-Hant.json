@@ -4686,7 +4686,8 @@
       "composerCreateHandoff": {
         "reopen": "重新開啟",
         "preparationTimedOut": "工作樹準備逾時。",
-        "needsInput": "尚需補充資訊，因此未建立工作樹。"
+        "needsInput": "尚需補充資訊，因此未建立工作樹。",
+        "needsSetupChoice": "未為 {{project}} 建立工作區。請重新選擇該專案，並選擇是否執行其設定。"
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "正在簽出檔案… {{percent}}%",
