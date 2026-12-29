@@ -13,7 +13,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { botTeamsCalls } from './bot-connector-host-calls'
-import { botRefKey, type BotRef } from './bot-hosts'
+import type { BotRef } from './bot-hosts'
 import { createConnectorHostState } from './connector-host-state'
 import { hostConnectorAccount } from './signed-in-orca-account'
 
@@ -193,14 +193,18 @@ function createTeamsState(bot: BotRef): TeamsState {
   return state
 }
 
-const states = new Map<string, TeamsState>()
+const states = new Map<ExecutionHostId, Map<string, TeamsState>>()
 
 function stateOf(bot: BotRef): TeamsState {
-  const key = botRefKey(bot)
-  let state = states.get(key)
+  let onHost = states.get(bot.hostId)
+  if (!onHost) {
+    onHost = new Map()
+    states.set(bot.hostId, onHost)
+  }
+  let state = onHost.get(bot.id)
   if (!state) {
     state = createTeamsState({ hostId: bot.hostId, id: bot.id })
-    states.set(key, state)
+    onHost.set(bot.id, state)
   }
   return state
 }
@@ -210,6 +214,9 @@ const subscribeToNone = (): (() => void) => () => {}
 export const readBotTeams = (bot: BotRef): BotTeamsView => stateOf(bot).read(bot.hostId)
 export const refreshBotTeams = (bot: BotRef): Promise<BotTeamsView> =>
   stateOf(bot).refresh(bot.hostId)
+/** Asks again for every bot of a computer whose Teams state some surface read. */
+export const refreshHostBotTeams = (hostId: ExecutionHostId): Promise<unknown> =>
+  Promise.all([...(states.get(hostId)?.values() ?? [])].map((state) => state.refresh(hostId)))
 
 /** The bot's Teams state, asked for when shown unless kept; `shown` false only follows it. */
 export function useBotTeams(bot: BotRef | null, shown = true): BotTeamsView {
