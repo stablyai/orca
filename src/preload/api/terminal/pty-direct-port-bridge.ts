@@ -291,7 +291,6 @@ export const ptyReconnectApi: Partial<
     PtyApi,
     | 'onInputAvailability'
     | 'awaitingInputAttach'
-    | 'resumePreviewInput'
     | 'refuseLineSuffix'
     | 'refuseUnboundInput'
     | 'bindInterruptedLine'
@@ -306,29 +305,18 @@ export const ptyReconnectApi: Partial<
   ? {
       onInputAvailability(listener, attachedIds) {
         startPtyDelivery()
-        if (attachedIds) {
-          attachedInputIds = attachedIds
-        }
+        attachedInputIds = attachedIds
         const offClose = backendUsageTransport.onConnectionChanged(() =>
           listener(portOpen || gap === 0)
         )
         const offOpen = onPortOpen(() => listener(true))
         return () => {
-          if (attachedIds) {
-            attachedInputIds = undefined
-          }
+          attachedInputIds = undefined
           offClose()
           offOpen()
         }
       },
       awaitingInputAttach: (id) => awaitingAttach.has(id),
-      resumePreviewInput(id, suspendedAt) {
-        const line = interrupted.get(id)
-        if (line && line.until > suspendedAt) {
-          // Only time with a focused terminal counts toward the idle cutoff.
-          line.until = Date.now() + Math.min(LINE_IDLE_MS, line.until - suspendedAt)
-        }
-      },
       refuseLineSuffix: (id, data) =>
         isPersonTypedTerminalInput(data) && refuseLineSuffix(id, data),
       refuseUnboundInput: (id, data) =>

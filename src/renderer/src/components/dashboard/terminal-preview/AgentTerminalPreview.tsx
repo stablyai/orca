@@ -48,54 +48,8 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
 }
 
-export function refusePreviewInput(ptyId: string, data: string): void {
-  if (window.api.pty?.refuseUnboundInput?.(ptyId, data)) {
-    const notify = window.api.pty.reportLostPreviewInput ?? notifyTerminalInputNotSent
-    notify(ptyId)
-  }
-}
-
-function createPreviewInput(
-  ptyId: string,
-  previewApi: typeof window.api.terminalPreview,
-  isOpen: () => boolean
-) {
-  const remote = isRemoteRuntimePtyId(ptyId)
-  let coreAway = false
-  const offAvailability = remote
-    ? window.api.pty?.onInputAvailability?.((available) => {
-        coreAway = !available
-      })
-    : undefined
-  const sendInput = (data: string): boolean | Promise<boolean> => {
-    if (coreAway) {
-      refusePreviewInput(ptyId, data)
-      return false
-    }
-    if (window.api.pty?.refuseLineSuffix?.(ptyId, data)) {
-      return false
-    }
-    const result = previewApi.input(ptyId, data)
-    if (remote || !previewApi.onDeliveryChanged) {
-      return result
-    }
-    return Promise.resolve(result)
-      .catch(() => false)
-      .then((ok) => {
-        if (!ok && isOpen()) {
-          refusePreviewInput(ptyId, data)
-        }
-        return ok
-      })
-  }
-  return { sendInput, offAvailability }
-}
-
-export type PreviewFocus = React.RefObject<{ id: string; suspendedAt: number } | null>
-
 /** Claim the dialog’s grid, retaining real PTY dimensions when another owner requires scaling; stream input/output through a DOM renderer without WebGL. */
 export function AgentTerminalPreview({
-  previewFocus,
   ptyId,
   terminalInput = null,
   className,
@@ -104,7 +58,6 @@ export function AgentTerminalPreview({
   onBrowserForeground
 }: {
   ptyId: string
-  previewFocus?: PreviewFocus
   /** Host-input facts relayed with the card; null routes bytes by client OS. */
   terminalInput?: DashboardCardTerminalInput | null
   className?: string
@@ -188,13 +141,27 @@ export function AgentTerminalPreview({
     let standalone: StandaloneTerminal | null = null
     let terminal: Terminal | null = null
     const previewApi = terminalPreviewApiFor(ptyId)
-    const { sendInput, offAvailability } = createPreviewInput(
-      ptyId,
-      previewApi,
-      () => terminal !== null
-    )
+    const localBackend = !isRemoteRuntimePtyId(ptyId) && !!previewApi.onDeliveryChanged
     let linkDefaults: PreviewTerminalLinkHandler | undefined
     let linkInteraction: ReturnType<typeof installDashboardPreviewLinkInteraction> | null = null
+    const sendInput = (data: string): boolean | Promise<boolean> => {
+      if (localBackend && window.api.pty?.refuseLineSuffix?.(ptyId, data)) {
+        return false
+      }
+      const result = previewApi.input(ptyId, data)
+      if (!localBackend) {
+        return result
+      }
+      return Promise.resolve(result)
+        .catch(() => false)
+        .then((ok) => {
+          if (!ok && terminal && window.api.pty?.refuseUnboundInput?.(ptyId, data) !== false) {
+            const notify = window.api.pty?.reportLostPreviewInput ?? notifyTerminalInputNotSent
+            notify(ptyId)
+          }
+          return ok
+        })
+    }
     const installLinks = (): void => {
       if (!terminal || !linkSourceRef.current) {
         return
@@ -307,15 +274,6 @@ export function AgentTerminalPreview({
         }
         terminal = standalone.terminal
         terminalRef.current = terminal
-        const focus = previewFocus?.current
-        if (
-          focus?.id === ptyId &&
-          focus.suspendedAt &&
-          document.activeElement === container.closest('[role="dialog"]')
-        ) {
-          window.api.pty?.resumePreviewInput?.(ptyId, focus.suspendedAt)
-          terminal.focus()
-        }
         installLinks()
       } else if (replaceExisting) {
         // Why: keep the old frame visible during capture, then atomically replace it once the authoritative snapshot arrives.
@@ -359,7 +317,6 @@ export function AgentTerminalPreview({
     })
 
     return () => {
-      offAvailability?.()
       unsubscribe()
       boxFitRef.current = null
       gridClaimRef.current = null
@@ -368,7 +325,7 @@ export function AgentTerminalPreview({
       boxResizeObserver?.disconnect()
       releaseTerminal()
     }
-  }, [ptyId, previewFocus])
+  }, [ptyId])
 
   // Apply appearance, font, ligature, theme and OS Option-as-Alt changes without reconnecting the PTY or repainting its snapshot.
   useEffect(() => {
