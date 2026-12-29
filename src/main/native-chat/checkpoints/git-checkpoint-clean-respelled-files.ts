@@ -1,4 +1,5 @@
-import { lstat } from 'node:fs/promises'
+import { lstat, opendir } from 'node:fs/promises'
+import path from 'node:path'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { forEachFile } from './git-checkpoint-file-slices'
@@ -7,55 +8,107 @@ import type { SeededRestoreContext } from './git-checkpoint-restore-context'
 
 const STAT_CONCURRENCY = 32
 
-// Finds candidates only; the disk decides whether two spellings are one file.
+// Only the disk can confirm that two spellings name the same file.
 function foldSpelling(relPath: string): string {
   return relPath.normalize('NFD').toLowerCase().toUpperCase().normalize('NFD')
 }
 
-async function isSameFile(left: string, right: string): Promise<boolean> {
+type Spellings = { candidates: string[]; checkpoint: string[] }
+
+async function readNames(dir: string): Promise<Set<string>> {
+  const names = new Set<string>()
+  for await (const entry of await opendir(dir)) {
+    names.add(entry.name)
+  }
+  return names
+}
+
+type DirectoryNames = Map<string, Promise<Set<string>>>
+
+async function fileIdentity(
+  ctx: SeededRestoreContext,
+  relPath: string,
+  directories: DirectoryNames
+) {
+  const resolved = resolveContainedHostTarget(ctx.topTarget.cwd, relPath, ctx.wslDistro)
+  if (!resolved) {
+    return undefined
+  }
   try {
-    const [a, b] = await Promise.all([
-      lstat(left, { bigint: true }),
-      lstat(right, { bigint: true })
-    ])
-    return a.dev === b.dev && a.ino === b.ino
+    const { dev, ino, nlink } = await lstat(resolved.hostPath, { bigint: true })
+    const file = `${dev}:${ino}`
+    if (nlink <= 1n) {
+      return file
+    }
+    // Hard links share an inode. Only distinct directory entries can be cleaned independently.
+    const dir = path.dirname(resolved.hostPath)
+    const parent = await lstat(dir, { bigint: true })
+    if (!parent.isDirectory()) {
+      return undefined
+    }
+    const key = `${parent.dev}:${parent.ino}`
+    const names = directories.get(key) ?? readNames(dir)
+    directories.set(key, names)
+    const name = path.basename(resolved.hostPath)
+    return (await names).has(name) ? `${file}:${key}:${name}` : undefined
   } catch (error) {
-    // A leftover copy is better than a lost file.
-    return !isDefinitiveAbsence(error)
+    // An unreadable alias may be the only copy. A missing checkpoint path cannot be one.
+    return isDefinitiveAbsence(error) ? null : undefined
   }
 }
 
-// Git folds only ASCII case, so it calls checkpoint files untracked once `état` is renamed to `État`.
-export async function findRespelledCheckpointFiles(
+// Git folds only ASCII case, so it calls checkpoint files untracked after a rename like état → État.
+export async function keepRespelledCheckpointFiles(
   ctx: SeededRestoreContext,
-  /** Prepended to the given files to make them relative to the top level. */
-  pathPrefix: string,
-  files: readonly string[]
-): Promise<Set<string>> {
-  const respelled = new Set<string>()
-  if (files.length === 0) {
-    return respelled
-  }
-  const fileBySpelling = new Map<string, string>()
+  files: readonly string[],
+  kept: Set<string>
+): Promise<void> {
+  // Allocate lists only for names also in the checkpoint. Most cleanup candidates are new.
+  const groups = new Map<string, Spellings | null>()
   await forEachFile(files, (file) => {
-    fileBySpelling.set(foldSpelling(`${pathPrefix}${file}`), file)
+    if (!kept.has(file)) {
+      groups.set(foldSpelling(ctx.cwdPrefix + file), null)
+    }
   })
+  if (groups.size === 0) {
+    return
+  }
   const { oidByPath } = await ctx.readCheckpointBlobs()
-  const pairs: { file: string; checkpointPath: string }[] = []
-  await forEachFile(oidByPath.keys(), (checkpointPath) => {
-    const file = fileBySpelling.get(foldSpelling(checkpointPath))
-    if (file !== undefined) {
-      pairs.push({ file, checkpointPath })
+  const matches: Spellings[] = []
+  await forEachFile(oidByPath.keys(), (path) => {
+    const key = foldSpelling(path)
+    const group = groups.get(key)
+    if (group === null) {
+      const match: Spellings = { candidates: [], checkpoint: [path] }
+      groups.set(key, match)
+      matches.push(match)
+    } else {
+      group?.checkpoint.push(path)
     }
   })
-  const resolve = (relPath: string) =>
-    resolveContainedHostTarget(ctx.topTarget.cwd, relPath, ctx.wslDistro)?.hostPath
-  await mapWithConcurrency(pairs, STAT_CONCURRENCY, async ({ file, checkpointPath }) => {
-    const filePath = resolve(`${pathPrefix}${file}`)
-    const heldPath = resolve(checkpointPath)
-    if (filePath && heldPath && (await isSameFile(filePath, heldPath))) {
-      respelled.add(file)
+  if (matches.length === 0) {
+    return
+  }
+  await forEachFile(files, (file) => {
+    if (!kept.has(file)) {
+      groups.get(foldSpelling(ctx.cwdPrefix + file))?.candidates.push(file)
     }
   })
-  return respelled
+  // Several distinct names can fold together. Read each identity just once.
+  const directories: DirectoryNames = new Map()
+  await mapWithConcurrency(matches, STAT_CONCURRENCY, async ({ checkpoint, candidates }) => {
+    const held = new Set<string | undefined>()
+    for (const path of checkpoint) {
+      const id = await fileIdentity(ctx, path, directories)
+      if (id !== null) {
+        held.add(id)
+      }
+    }
+    for (const file of candidates) {
+      const id = await fileIdentity(ctx, ctx.cwdPrefix + file, directories)
+      if (id === undefined || held.has(undefined) || (id !== null && held.has(id))) {
+        kept.add(file)
+      }
+    }
+  })
 }

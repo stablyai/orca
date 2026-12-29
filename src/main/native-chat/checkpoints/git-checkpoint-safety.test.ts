@@ -652,33 +652,27 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     expect(await readFile(path.join(nested, 'draft.txt'), 'utf8')).toBe('feature-draft\n')
   })
 
-  // Linux volumes tell the two names apart, so only macOS and Windows can lose the files.
-  it.skipIf(process.platform === 'linux')(
-    'keeps the files of a folder the agent renamed only in letter case',
-    async () => {
-      isolateProcessGitConfig()
-      const repo = await createTempRepo()
-      await mkdir(path.join(repo, 'état'))
-      await writeFile(path.join(repo, 'état', 'plan.md'), 'committed\n', 'utf8')
-      await git(repo, ['add', '.'])
-      await git(repo, ['commit', '-m', 'init'])
-      await writeFile(path.join(repo, 'état', 'draft.md'), 'uncommitted\n', 'utf8')
+  it('keeps the only copy of an uncommitted draft after a case-only folder rename', async () => {
+    isolateProcessGitConfig()
+    const repo = await createTempRepo()
+    await git(repo, ['config', 'core.ignorecase', 'false'])
+    const original = path.join(repo, 'état')
+    const renamed = path.join(repo, 'État')
+    await mkdir(original)
+    await writeFile(path.join(original, 'draft.md'), 'uncommitted')
+    const ref = 'refs/orca/checkpoints/s1/case-rename'
+    await captureGitCheckpoint({ cwd: repo }, ref)
 
-      const ref = 'refs/orca/checkpoints/s1/case-rename'
-      await captureGitCheckpoint({ cwd: repo }, ref)
-      await rename(path.join(repo, 'état'), path.join(repo, 'État'))
-      await writeFile(path.join(repo, 'État', 'draft.md'), 'edited by the agent\n', 'utf8')
-      await writeFile(path.join(repo, 'État', 'new.md'), 'made by the agent\n', 'utf8')
+    await rename(original, renamed)
+    await writeFile(path.join(renamed, 'new.md'), 'agent')
+    const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'case-rename')
+    expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup, capturedAtMs: 0 })).toBe(true)
+    await backup.cleanup()
 
-      const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'case-rename')
-      // The app always passes a capture time; at 0 every file is newer than the checkpoint.
-      expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup, capturedAtMs: 0 })).toBe(true)
-      await backup.cleanup()
-
-      expect((await readdir(path.join(repo, 'état'))).sort()).toEqual(['draft.md', 'plan.md'])
-      expect(await readFile(path.join(repo, 'état', 'draft.md'), 'utf8')).toBe('uncommitted\n')
-    }
-  )
+    expect(await readFile(path.join(original, 'draft.md'), 'utf8')).toBe('uncommitted')
+    expect(await pathExists(path.join(renamed, 'new.md'))).toBe(false)
+    expect((await readdir(repo)).filter((name) => name !== '.git')).toHaveLength(1)
+  })
 
   it("keeps the untracked cache in a dirty submodule's index", async () => {
     isolateProcessGitConfig()
