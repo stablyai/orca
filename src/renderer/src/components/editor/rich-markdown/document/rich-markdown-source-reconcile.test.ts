@@ -266,6 +266,23 @@ describe('reconcileSerializedMarkdown', () => {
     }
   )
 
+  it.each(['*   ', '-  ', '*\t'])(
+    'changes only the item that is nested in a list marked %j',
+    (mark) => {
+      const originalSource = `${mark}a\n${mark}b\n${mark}c\n`
+      const baseCanonical = realRoundTrip(originalSource)
+
+      expect(
+        reconcileSerializedMarkdown({
+          originalSource,
+          baseCanonical,
+          edited: baseCanonical.replace('- b', '  - b'),
+          roundTrip: realRoundTrip
+        })
+      ).toBe(originalSource.replace(`${mark}b`, `${mark === '-  ' ? '   ' : '    '}${mark}b`))
+    }
+  )
+
   it('keeps steps under a quote a list when the list around them becomes bullets', () => {
     const originalSource = '1. a\n   > q\n   2. b\n   3. c\n'
     const editor = createEditor(originalSource)
