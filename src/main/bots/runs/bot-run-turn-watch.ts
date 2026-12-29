@@ -91,6 +91,23 @@ const JOURNAL_WAKE = { flushMs: 300, maxWaitMs: 2_000 }
 
 const unavailable = (reason: BotRunUnavailable): BotTurnEnd => ({ unavailable: reason })
 
+/** A returned card waits for a person to send it again, but a stopped group turn never runs. */
+function unsentRunEnd(
+  send: BotRunSend,
+  card: Awaited<ReturnType<typeof observeStructuredSend>>['card']
+): BotTurnEnd | null {
+  if (!card) {
+    return unavailable('removed')
+  }
+  if (card.state !== 'returned' || !isBotGroupMemberSession(send.sessionId)) {
+    return null
+  }
+  const rejection = readAgentSessionFailureFact(card.returnedRejection)
+  return rejection?.kind === 'cancelled' && rejection.neverReachedAgent === true
+    ? unavailable('stopped')
+    : null
+}
+
 /** How the turn this send started ended. Null while it hasn't. */
 async function readRunTurn(
   host: BotTurnHost,
@@ -105,7 +122,6 @@ async function readRunTurn(
   const liveBefore = waitForBackground ? liveWork() : undefined
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
-  const { card } = observed
   const { items, cursor } = observed.journal
   if (undecidedIn !== undefined && undecidedIn !== cursor.epoch) {
     // The chat was reset before the other message was placed, so nothing can place it now.
@@ -115,13 +131,7 @@ async function readRunTurn(
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }
   switch (placed.kind) {
     case 'unsent':
-      if (card?.state === 'returned' && isBotGroupMemberSession(send.sessionId)) {
-        const rejection = readAgentSessionFailureFact(card.returnedRejection)
-        if (rejection?.kind === 'cancelled' && rejection.neverReachedAgent === true) {
-          return unavailable('stopped')
-        }
-      }
-      return card ? null : unavailable('removed')
+      return unsentRunEnd(send, observed.card)
     case 'edited':
       return unavailable('edited')
     case 'shared':
