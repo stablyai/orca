@@ -205,7 +205,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
       }
     }
     const folderRechecks = new Map<string, FolderRecheckResult>()
-    const deletionGuardFor = createFolderDeletionGuards()
+    const folderDeletionGuards = createFolderDeletionGuards()
     const results: {
       ref: TRef
       reason: NonNullable<WorkspaceCleanupRunRow['reason']>
@@ -302,10 +302,14 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         workspace: entry.workspace,
         recheck: entry.evaluation,
         readAutomationIndex,
-        mayDelete: deletionGuardFor(folderKey, mayDelete)
+        mayDelete: folderDeletionGuards.guardFor(folderKey, mayDelete)
       })
-      if (folderKey && outcome.outcome !== 'removed' && outcome.outcome !== 'archived') {
-        folderRechecks.delete(folderKey)
+      if (folderKey) {
+        if (outcome.outcome === 'removed' || outcome.outcome === 'archived') {
+          folderDeletionGuards.memberRemoved(folderKey)
+        } else {
+          folderRechecks.delete(folderKey)
+        }
       }
       results.push({ ref, reason, outcome })
     }

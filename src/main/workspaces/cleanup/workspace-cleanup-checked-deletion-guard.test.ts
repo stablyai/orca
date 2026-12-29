@@ -100,22 +100,32 @@ describe('createFolderDeletionGuards', () => {
     }
   }
 
-  it('keeps the first answer for a folder key', () => {
-    const guardFor = createFolderDeletionGuards()
+  it('lets the rest of a folder follow once a member is gone', () => {
+    const { guardFor, memberRemoved } = createFolderDeletionGuards()
     const live = liveSwitch(true)
-    const first = guardFor('folder-1', live.guard)
-    const second = guardFor('folder-1', live.guard)
-    expect(first?.()).toBe(true)
+    expect(guardFor('folder-1', live.guard)?.()).toBe(true)
+    memberRemoved('folder-1')
     live.set(false)
-    expect(second?.()).toBe(true)
-    expect(first?.()).toBe(true)
+    expect(guardFor('folder-1', live.guard)?.()).toBe(true)
     // Another folder reads the switch afresh.
     expect(guardFor('folder-2', live.guard)?.()).toBe(false)
   })
 
+  it('holds the whole folder when the switch goes off between the checks of its first removal', () => {
+    const { guardFor } = createFolderDeletionGuards()
+    const live = liveSwitch(true)
+    const first = guardFor('folder-1', live.guard)
+    expect(first?.()).toBe(true)
+    live.set(false)
+    expect(first?.()).toBe(false)
+    // Turning it back on must not remove the others beside the member that was held.
+    live.set(true)
+    expect(guardFor('folder-1', live.guard)?.()).toBe(false)
+  })
+
   it('re-reads the switch each time for a workspace outside a folder', () => {
     for (const key of [null, undefined, '']) {
-      const guardFor = createFolderDeletionGuards()
+      const { guardFor } = createFolderDeletionGuards()
       const live = liveSwitch(true)
       expect(guardFor(key, live.guard)?.(), String(key)).toBe(true)
       live.set(false)
@@ -124,6 +134,6 @@ describe('createFolderDeletionGuards', () => {
   })
 
   it('leaves a missing guard missing', () => {
-    expect(createFolderDeletionGuards()('folder-1', undefined)).toBeUndefined()
+    expect(createFolderDeletionGuards().guardFor('folder-1', undefined)).toBeUndefined()
   })
 })

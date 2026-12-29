@@ -16,27 +16,38 @@ export type WorkspaceCleanupDeletionGuard = {
 type DeletionGuard = () => boolean
 
 /**
- * A folder workspace's worktrees go together or not at all, so its members share one answer: the
- * switch is read right before the group's first removal, and the rest follow it. A standalone
- * workspace keeps reading the switch before its own removal.
+ * A folder workspace's worktrees go together or not at all. Until its first member is gone, every
+ * check reads the switch, so turning it off while a removal waits its turn still holds the group.
+ * Once one is gone the rest follow, and once one is held the rest are held. A standalone workspace
+ * always reads the switch.
  */
-export function createFolderDeletionGuards(): (
-  folderKey: string | null | undefined,
-  mayDelete: DeletionGuard | undefined
-) => DeletionGuard | undefined {
-  const answers = new Map<string, boolean>()
-  return (folderKey, mayDelete) => {
-    if (!folderKey || !mayDelete) {
-      return mayDelete
-    }
-    return () => {
-      const known = answers.get(folderKey)
-      if (known !== undefined) {
-        return known
+export function createFolderDeletionGuards(): {
+  guardFor: (
+    folderKey: string | null | undefined,
+    mayDelete: DeletionGuard | undefined
+  ) => DeletionGuard | undefined
+  memberRemoved: (folderKey: string) => void
+} {
+  const settled = new Map<string, boolean>()
+  return {
+    guardFor: (folderKey, mayDelete) => {
+      if (!folderKey || !mayDelete) {
+        return mayDelete
       }
-      const answer = mayDelete()
-      answers.set(folderKey, answer)
-      return answer
+      return () => {
+        const known = settled.get(folderKey)
+        if (known !== undefined) {
+          return known
+        }
+        const answer = mayDelete()
+        if (!answer) {
+          settled.set(folderKey, false)
+        }
+        return answer
+      }
+    },
+    memberRemoved: (folderKey) => {
+      settled.set(folderKey, true)
     }
   }
 }

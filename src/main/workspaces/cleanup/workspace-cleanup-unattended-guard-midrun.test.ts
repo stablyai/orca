@@ -13,6 +13,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { WorkspaceLifecycleQueue } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-queue'
 import type { DecidedCleanupWorkspace } from './workspace-cleanup-enabled-rules'
 import type * as RunEvidence from './workspace-cleanup-run-evidence'
+import type * as GitEvidence from './scan/workspace-cleanup-git-evidence'
 import type * as TerminalActivity from './workspace-cleanup-terminal-activity'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
 import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
@@ -25,7 +26,12 @@ vi.mock('./workspace-cleanup-run-evidence', async (importOriginal) => ({
 }))
 vi.mock('./workspace-cleanup-terminal-activity', async (importOriginal) => ({
   ...(await importOriginal<typeof TerminalActivity>()),
-  readWorkspaceCleanupTerminalActivity: async () => 'idle'
+  readWorkspaceCleanupTerminalActivity: async () => 'idle',
+  readWorkspaceCleanupRemovalEvidence: async () => null
+}))
+vi.mock('./scan/workspace-cleanup-git-evidence', async (importOriginal) => ({
+  ...(await importOriginal<typeof GitEvidence>()),
+  checkCleanupHiddenEdits: async () => null
 }))
 // The made-up repo path has no checkout to read, which would hold every unattended removal.
 vi.mock('../../git/worktrees/catalog/worktree-list-from-records', async (importOriginal) => ({
@@ -84,8 +90,9 @@ function makeWorkspace(name: string, localFolderKey?: string): WorkspaceCleanupW
 }
 
 /** When the person turns the switch off: never, during the checked deletion's own evidence reads
- * (after the re-check passed, so only the final guard can refuse), or right after the first removal. */
-type SwitchOff = 'never' | 'before-first-removal' | 'after-first-removal'
+ * (after the re-check passed, so only the final guard can refuse), while the first removal waits its
+ * turn (after its first guard read), or right after the first removal. */
+type SwitchOff = 'never' | 'before-first-removal' | 'while-queued' | 'after-first-removal'
 
 /** Runs one pass over `workspaces`, all selected for deletion while the switch is `optedIn`. */
 async function runPass(
@@ -133,7 +140,14 @@ async function runPass(
         },
         workspaces: {
           workspaceLifecycle: new WorkspaceLifecycleQueue(),
-          removeManagedWorktree: async (selector: string) => {
+          removeManagedWorktree: async (
+            selector: string,
+            removal: { beforePtyStop: () => Promise<void> }
+          ) => {
+            if (options.switchOff === 'while-queued') {
+              turnOff('while-queued')
+              await removal.beforePtyStop()
+            }
             deleted.push(selector)
             turnOff('after-first-removal')
             return {}
@@ -200,16 +214,15 @@ it('never leaves a folder workspace half removed when the switch goes off mid-gr
   expect(finished.deleted).toHaveLength(2)
   expect(finished.run.counts).toEqual({ removed: 2, archived: 0, kept: 0, failed: 0 })
 
-  const held = await runPass('hourly', members, {
-    optedIn: true,
-    switchOff: 'before-first-removal'
-  })
-  expect(held.deleted).toEqual([])
-  expect(held.run.rows.map((row) => row.keepCause)).toEqual([
-    'unattended-deletion-off',
-    'unattended-deletion-off'
-  ])
-  expect(held.run.counts).toEqual({ removed: 0, archived: 0, kept: 2, failed: 0 })
+  for (const switchOff of ['before-first-removal', 'while-queued'] as const) {
+    const held = await runPass('hourly', members, { optedIn: true, switchOff })
+    expect(held.deleted, switchOff).toEqual([])
+    expect(
+      held.run.rows.map((row) => row.keepCause),
+      switchOff
+    ).toEqual(['unattended-deletion-off', 'unattended-deletion-off'])
+    expect(held.run.counts, switchOff).toEqual({ removed: 0, archived: 0, kept: 2, failed: 0 })
+  }
 })
 
 it('still deletes when the switch stays on, and on a run the person started', async () => {
