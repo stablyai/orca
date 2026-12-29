@@ -30753,6 +30753,7 @@
     "blockerHint": {
       "chatWorking": "等待其完成，或在聊天中將其停止，然後重新檢查。",
       "agentWorking": "等它完成，或在其終端機中停止它，然後重新檢查。",
+      "openCodeService": "OpenCode 仍在背景執行。請在此終端機中執行 `opencode service stop` 將其停止。這也會停止 OpenCode 在其他終端機中的工作。",
       "processRunning": "停止該程式（例如開發伺服器或編輯器），然後重新檢查。",
       "agentNotResumable": "在其終端機中結束該代理程式，然後重新檢查。",
       "unverifiable": "請稍候，然後重新檢查。Orca 不會為了移動而停止任何項目。",
