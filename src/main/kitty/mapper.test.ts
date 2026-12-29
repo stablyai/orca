@@ -1,10 +1,43 @@
-import { expect, it } from 'vitest'
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { findKittyConfigPaths } from './discovery'
 import { mapKittyToOrca } from './mapper'
 import { parseKittyLines, type KittyConfig } from './parser'
 
 function kittyConfig(content: string): KittyConfig {
   return { options: new Map(parseKittyLines(content)), unsupportedKeys: [] }
 }
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'accepts a readable kitty.conf in a read-only directory only when explicitly selected',
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'kitty-config-'))
+    const systemDir = join(root, 'etc', 'kitty')
+    const systemConfig = join(systemDir, 'kitty.conf')
+    const userConfig = join(root, 'kitty', 'kitty.conf')
+    try {
+      await mkdir(systemDir, { recursive: true })
+      await mkdir(join(root, 'kitty'))
+      await writeFile(systemConfig, 'font_size 12', { mode: 0o444 })
+      await writeFile(userConfig, 'font_size 14')
+      await chmod(systemDir, 0o555)
+      vi.stubEnv('XDG_CONFIG_HOME', undefined)
+      vi.stubEnv('XDG_CONFIG_DIRS', `${join(root, 'etc')}:${root}`)
+
+      vi.stubEnv('KITTY_CONFIG_DIRECTORY', systemDir)
+      expect(await findKittyConfigPaths()).toEqual([systemConfig])
+
+      vi.stubEnv('KITTY_CONFIG_DIRECTORY', undefined)
+      expect(await findKittyConfigPaths()).toEqual([userConfig])
+    } finally {
+      vi.unstubAllEnvs()
+      await chmod(systemDir, 0o700)
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)
 
 it('converts and rounds Kitty font size and averaged padding on Linux', () => {
   const config = kittyConfig('font_size 14\nwindow_padding_width 3 4.5 5 7.5')

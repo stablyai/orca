@@ -30,13 +30,15 @@ export function getKittyConfigPaths(): string[] {
   return [...new Set(dirs)].map((dir) => path.posix.join(dir, 'kitty.conf'))
 }
 
-/** Kitty reads a single kitty.conf: the first location that has one in a writable directory. */
 export async function findKittyConfigPaths(): Promise<string[]> {
+  const explicitDir = process.env.KITTY_CONFIG_DIRECTORY
   for (const configPath of getKittyConfigPaths()) {
     try {
-      // The writability check keeps a read-only system default (e.g. /etc/xdg) from shadowing the user's config.
       if ((await stat(configPath)).isFile()) {
-        await access(path.dirname(configPath), constants.W_OK)
+        // Only automatic discovery needs to keep read-only system defaults from shadowing user configs.
+        if (!explicitDir) {
+          await access(path.dirname(configPath), constants.W_OK)
+        }
         return [configPath]
       }
     } catch {
