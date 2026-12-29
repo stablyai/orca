@@ -58,16 +58,24 @@ export function claudeTranscriptPrompt(
     (!envelope?.isInjectedUserTurn ||
       decodedPrompt?.blocks.some((block) => block.type !== 'tool-result'))
   const decoded = prompt ? decodedPrompt : null
+  // Inline image data has no path to show, but the prompt still opens a turn.
+  const imageOnlyPrompt =
+    candidate &&
+    !decodedPrompt &&
+    envelope?.isInjectedUserTurn === false &&
+    envelope.content.some((part) => claudeRecord(part)?.type === 'image')
   // A stop marker restates the chat's own interrupted turn, which its turn row already reads.
   return {
     decoded,
+    imageOnlyPrompt,
     // Queued input and injected image paths stay visible inside the current turn.
     continuesTurn:
       row.type === 'attachment' ||
       (envelope?.isInjectedUserTurn === true &&
         decoded !== null &&
         isImageSourceRecord(decoded.blocks)),
-    ignored: prompt && (!decoded || decoded.role === 'system' || isCommandOutput(row)),
+    ignored:
+      prompt && !imageOnlyPrompt && (!decoded || decoded.role === 'system' || isCommandOutput(row)),
     internalTurnStart: candidate && isClaudeTaskNotificationTurnStart(row),
     hasWork: Boolean(envelope && (claudeOutputEnvelope(envelope).content.length || feedback))
   }

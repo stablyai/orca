@@ -359,6 +359,45 @@ it('imports an injected image source with its prompt and leaves literal text as 
   )
 })
 
+const imageOnlyRows = [
+  claudePrompt('u1', 'd0', 10, 'Question'),
+  claudeReply('a1', 'u1', 11, 'First answer'),
+  claudeRow('u2', 'a1', 12, {
+    type: 'user',
+    message: {
+      role: 'user',
+      content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } }
+      ]
+    }
+  }),
+  { ...claudePrompt('src', 'u2', 13, '[Image: source: /b.png]'), isMeta: true },
+  claudeReply('a2', 'src', 14, 'Second answer')
+]
+
+it('opens a turn for a prompt that holds only an image', async () => {
+  const { turns, turnOf } = await importRows(imageOnlyRows)
+  expect(turns).toHaveLength(2)
+  expect([turnOf('First answer'), turnOf('Second answer')]).toEqual(turns)
+  expect(turnOf('/b.png')).toBe(turns[1])
+  expect(scanClaudeUsageLimitProof(imageOnlyRows, TEST_PROVIDER, (id) => id === 'u1')?.at).toBe(
+    TEST_NOW + 11_000
+  )
+
+  const chat = await setup({ rows: [...BASE_CLAUDE_ROWS, ...imageOnlyRows] })
+  const apply = await createClaudeAtRestHistoryReconciler().proveAdvance({
+    ...input(chat),
+    settlement: {
+      epoch: chat.journal.cursor().epoch,
+      turns: [],
+      committedAt: TEST_NOW,
+      fence: 1,
+      generation: null
+    }
+  })
+  expect(await apply?.()).toBe(true)
+})
+
 it('imports a delivery Claude did not answer without a turn', async () => {
   const { turns, turnOf } = await importRows([
     claudePrompt('u1', 'd0', 10, 'Question'),
@@ -503,6 +542,19 @@ it('includes the reply after an image source in a fork and stops at the next rea
       settled: true
     })
   ).toBe('a1')
+})
+
+it('ends a fork before a later prompt that holds only an image', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: saved rows, which the fork reader takes as SDK entries.
+  const entries = imageOnlyRows as unknown as Parameters<typeof claudeConversationForkBoundary>[0]
+  const boundary = (root: string, through: string) =>
+    claudeConversationForkBoundary(entries, {
+      selectedItemId: 'item',
+      rootMessage: { sessionId: TEST_PROVIDER, uuid: root },
+      throughMessage: { sessionId: TEST_PROVIDER, uuid: through },
+      settled: true
+    })
+  expect([boundary('u1', 'a1'), boundary('u2', 'a2')]).toEqual(['a1', 'a2'])
 })
 
 it('leaves the fork point and usage proof where they were when a later row has a delivery origin', () => {
