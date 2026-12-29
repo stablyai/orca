@@ -154,6 +154,7 @@ function stateOf(bot: BotRef): TeamsState {
 
 const subscribeToNone = (): (() => void) => () => {}
 
+export const readBotTeams = (bot: BotRef): BotTeamsView => stateOf(bot).read(bot.hostId)
 export const refreshBotTeams = (bot: BotRef): Promise<BotTeamsView> =>
   stateOf(bot).refresh(bot.hostId)
 
