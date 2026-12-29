@@ -76,6 +76,7 @@ export async function readCodexHistoryJournalView(
         ? journal.reads.codexHistory({ ...query, blocked: relay.heldThreads() }, signal)
         : view
     },
-    signal
+    signal,
+    helperCards || workingHelpers !== undefined ? { keepOrder: true } : undefined
   )
 }

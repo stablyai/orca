@@ -14,6 +14,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ManagedDataAccountProvider } from '#shared/agent-accounts/managed-account-types'
 import { writeSecureFile } from '#shared/secure-storage/secure-file'
+import * as paths from '../orca-profiles/profile-storage-paths'
+import { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { eraseRpcMethods } from '../runtime/rpc/core'
+import { DATA_ACCOUNT_METHODS } from '../runtime/rpc/methods/accounts/data-account-methods'
+import { checkOpenCodeTerminals } from '../pty/opencode-terminal-profile'
 import { ManagedDataAccountService } from './service'
 
 vi.mock('node:fs', async (importOriginal) => ({
@@ -61,6 +66,41 @@ function interruptedRemoval(
 async function finishStartup(service: ManagedDataAccountService) {
   await service.select('devin', null)
 }
+
+it('keeps a saved login while a terminal uses it', async () => {
+  const { id, metadataPath, before, credentialsPath } = interruptedRemoval('opencode')
+  writeFileSync(metadataPath, JSON.stringify(before))
+  const provider = {
+    listProcesses: async () => [{ id: 'term', cwd: '', title: '', openCodeProfileId: id }]
+  }
+  const service = new ManagedDataAccountService(storage)
+  await expect(
+    service.remove('opencode', id, (key) => checkOpenCodeTerminals(provider, key, () => 'Build'))
+  ).rejects.toThrow('Build')
+  expect(existsSync(credentialsPath)).toBe(true)
+})
+
+it('keeps the account if loading saved chats fails before removal', async () => {
+  const { id, metadataPath, before, credentialsPath } = interruptedRemoval('opencode')
+  writeFileSync(metadataPath, JSON.stringify(before))
+  vi.spyOn(paths, 'getProfileUserDataPath').mockReturnValue(root)
+  writeFileSync(join(root, 'agent-session-domain.db'), '')
+  const service = new ManagedDataAccountService(storage)
+  const runtime = new OrcaRuntimeService()
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockRejectedValue(
+    new Error('Chat store failed to open')
+  )
+  vi.spyOn(runtime.parts.host.accounts, 'removeData').mockImplementation(() =>
+    service.remove('opencode', id)
+  )
+  const remove = eraseRpcMethods(DATA_ACCOUNT_METHODS).find(
+    (m) => m.name === 'accounts.removeData'
+  )!
+  await expect(
+    remove.handler({ provider: 'opencode', accountId: id }, { runtime })
+  ).rejects.toThrow('Chat store failed to open')
+  expect(existsSync(credentialsPath)).toBe(true)
+})
 
 describe('interrupted managed account removal recovery', () => {
   it('preserves registered profiles, their markers and quarantines, and unmarked directories', async () => {

@@ -13,6 +13,7 @@ import {
   type BotConnectorsView,
   type LocalChatConnectorState
 } from '../../../../../../shared/bots/connectors/bot-connectors-view'
+import { listsTeams } from '#shared/connector-cloud-features'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../../../shared/connectors/external-conversation-link'
 import { BotConnectors } from '../../../../../../shared/rpc-contract/bots-look-around-params'
 import { readGhSignIn } from '../../../../../bots/connectors/bot-local-sign-ins'
@@ -185,8 +186,8 @@ async function readLocalChatConnectors(
       })
     }
   }
-  if (!covered.has('imessage') && runtime.imessageHost) {
-    const ownerPlace = await runtime.imessageHost.ownerPlace(bot.id).catch(() => null)
+  if (!covered.has('imessage') && runtime.parts.bots.imessageHost) {
+    const ownerPlace = await runtime.parts.bots.imessageHost.ownerPlace(bot.id).catch(() => null)
     if (ownerPlace) {
       services.push({
         source: 'imessage',
@@ -219,9 +220,12 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
   params: BotConnectors,
   handler: async ({ callerSessionId }, context): Promise<BotConnectorsView> => {
     const { runtime, pairedDeviceId } = context
-    runtime.bots.assertEnabled()
+    runtime.parts.bots.records.assertEnabled()
     // A session id names a chat only on its own host.
-    const bot = pairedDeviceId === undefined ? botOfSession(runtime.bots, callerSessionId) : null
+    const bot =
+      pairedDeviceId === undefined
+        ? botOfSession(runtime.parts.bots.records, callerSessionId)
+        : null
     if (!bot) {
       throw new InvalidArgumentError("Run this from a bot's chat.")
     }
@@ -255,13 +259,15 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
                 : 'Orca Cloud could not list them.'
         }
     const googleConnect = await resolveGoogleConnect()
+    const cloudHasTeams = listsTeams(runtime.parts.bots.getConnectorCloud()?.cloudFeatures())
     return {
       bot: bot.name,
       services: botConnectorServices(
-        bot,
+        // A company stays saved when Teams is switched off again.
+        cloudHasTeams ? bot : { ...bot, teamsCompanies: undefined },
         {
           gh,
-          server: orcaSignInServer(runtime),
+          server: orcaSignInServer(runtime.parts.host),
           cloudFailure:
             capabilities instanceof Error
               ? capabilities.message
