@@ -70,11 +70,6 @@ export function RepoSettingsDraftInput({
   useEffect(() => syncDraftFromStore(), [repoId, storeValue])
 
   const text = draft.repoId === repoId ? draft.text : storeValue
-  useSaveBeforeWindowClose(text, async (automatic) => {
-    if (!automatic) {
-      await onWindowClose?.(text)
-    }
-  })
 
   // Blur/unmount may omit compositionend; flush the visible draft so abandoned composition text is not lost.
   const flushRef = useRef<() => void>(() => {})
@@ -90,6 +85,12 @@ export function RepoSettingsDraftInput({
     }
   })
   useEffect(() => () => flushRef.current(), [])
+  useSaveBeforeWindowClose(text, async (automatic) => {
+    if (!automatic) {
+      flushRef.current()
+      await onWindowClose?.(text)
+    }
+  })
 
   return (
     <Input
