@@ -295,7 +295,8 @@ export async function spawnInAdmittedPane(
       (disposition === 'retained' ||
         ((startStatus.keepOnFailure || admittedAs === 'exists') && paneStillWritten(store, args)))
     ) {
-      startStatus.sink.set(paneKey, paneStartFailure(shown))
+      const automatic = spawnArgs.spawnIntent === 'automatic-restore'
+      startStatus.sink.set(paneKey, paneStartFailure(shown, automatic))
     } else {
       startStatus?.sink.clear(paneKey)
     }

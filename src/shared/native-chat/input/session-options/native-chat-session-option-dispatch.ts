@@ -25,6 +25,8 @@ export type NativeChatSessionOptionDispatchCommand = (
     delivery?: CatalogCommandDelivery
     /** Let queued chat sends go first instead of cancelling them. */
     afterQueuedSends?: boolean
+    /** Refuse the command rather than clear text the user has not sent. */
+    keepUnsentText?: boolean
   }
 ) =>
   | Promise<NativeChatSessionOptionDispatchResult | void>
