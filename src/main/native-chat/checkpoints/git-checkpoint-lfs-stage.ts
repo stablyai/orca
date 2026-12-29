@@ -13,6 +13,7 @@ import {
   listLfsFilteredPaths
 } from './git-checkpoint-lfs-filters'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
+import { assertGitReadEveryFile } from './git-checkpoint-unread-files'
 
 type DirtyStatusEntry = {
   relFromTop: string
@@ -49,17 +50,20 @@ async function streamDirtyStatusEntries(input: {
       }
     }
   }
-  await gitStreamStdout(
+  const gitArgs = [
+    ...CHECKPOINT_INDEX_CONFIG,
+    ...input.longPaths,
+    '-c',
+    'core.autocrlf=false',
+    '-c',
+    'core.safecrlf=false',
+    '-c',
+    `lfs.storage=${input.privateLfs}`,
+    ...disableLfsFilterConfigArgs(input.lfsFilters)
+  ]
+  const { stderr } = await gitStreamStdout(
     [
-      ...CHECKPOINT_INDEX_CONFIG,
-      ...input.longPaths,
-      '-c',
-      'core.autocrlf=false',
-      '-c',
-      'core.safecrlf=false',
-      '-c',
-      `lfs.storage=${input.privateLfs}`,
-      ...disableLfsFilterConfigArgs(input.lfsFilters),
+      ...gitArgs,
       'status',
       '--porcelain=v1',
       '-z',
@@ -93,6 +97,7 @@ async function streamDirtyStatusEntries(input: {
   if (buffer.length > 0) {
     consume(buffer)
   }
+  await assertGitReadEveryFile({ target: input.target, env: input.env, gitArgs, stderr })
   return entries
 }
 
@@ -162,11 +167,17 @@ export async function stageCheckpointFilesLfsSafe(input: {
           ? { stdin: `${['.', ...input.exclusions].join('\0')}\0` }
           : {})
       })
-    await add().catch((error: unknown) => {
+    const { stderr } = await add().catch((error: unknown) => {
       if (!isVanishedFileError(error)) {
         throw error
       }
       return add()
+    })
+    await assertGitReadEveryFile({
+      target: input.target,
+      env: input.env,
+      gitArgs: [...CHECKPOINT_INDEX_CONFIG, ...input.longPaths],
+      stderr
     })
     return
   }

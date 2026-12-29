@@ -1,4 +1,3 @@
-import { constants as bufferConstants } from 'node:buffer'
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
@@ -10,6 +9,7 @@ import {
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { isSafeWslHostPosixPath } from './git-checkpoint-file-identity'
+import { assertGitReadEveryFile } from './git-checkpoint-unread-files'
 
 // Ref names cannot contain spaces but can contain parentheses, e.g. `(heads/fix(ui))`.
 const SUBMODULE_DESCRIBE_SUFFIX = / \([^ ]+\)$/
@@ -263,28 +263,6 @@ export async function listFilesChangedSinceCheckpoint(input: {
       diffRaw.stderr.trim() || 'Could not inspect the workspace for checkpoint restore.'
     )
   }
-  if (diffRaw.stderr.trim()) {
-    await assertEveryFileInspected(target, env, worktreeGitArgs, diffRaw.stdout)
-  }
+  await assertGitReadEveryFile({ target, env, gitArgs: worktreeGitArgs, stderr: diffRaw.stderr })
   return parseDiffFilesRaw(diffRaw.stdout)
-}
-
-/** `git diff-files` leaves out a file it can't look at, as in a folder without access, and still exits 0. */
-async function assertEveryFileInspected(
-  target: CheckpointGitTarget,
-  env: NodeJS.ProcessEnv,
-  gitArgs: readonly string[],
-  diffRaw: string
-): Promise<void> {
-  // Lists those files too, along with the deleted ones, which the diff has.
-  const unseen = await runCheckpointGit(
-    target,
-    [...gitArgs, 'ls-files', '--deleted', '--full-name', '-z', '--', '.'],
-    { env, maxBuffer: bufferConstants.MAX_STRING_LENGTH }
-  )
-  const inDiff = new Set(diffRaw.split('\0'))
-  const missed = unseen.stdout.split('\0').find((file) => file && !inDiff.has(file))
-  if (missed) {
-    throw new Error(`Cannot restore checkpoint: could not look at "${missed}".`)
-  }
 }

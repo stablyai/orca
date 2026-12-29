@@ -43,6 +43,7 @@ import { exists, publishPrivateGitObjects } from './git-checkpoint-objects'
 import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
 import { captureHeadCheckpoint, resolveCleanHead, seedCaptureIndex } from './git-checkpoint-seed'
 import { commitCheckpointTree, writeCheckpointTree } from './git-checkpoint-tree'
+import { CheckpointUnreadFileError } from './git-checkpoint-unread-files'
 import { captureWslCheckpoint } from './git-checkpoint-wsl-capture'
 
 const WORKSPACE_FILES_MAX_BUFFER = 16 * 1024 * 1024
@@ -181,7 +182,7 @@ async function captureOnce(
     try {
       await stageFiles([])
     } catch (error) {
-      if (error instanceof CheckpointDiskSpaceError) {
+      if (error instanceof CheckpointDiskSpaceError || error instanceof CheckpointUnreadFileError) {
         throw error
       }
       if (previousTree !== undefined) {

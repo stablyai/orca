@@ -12,6 +12,7 @@ import { isGitAutocrlfActive, lastGitConfigValue } from './git-checkpoint-captur
 import { disableLfsFilterConfigArgs, listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { hasFlaggedIndexEntries } from './git-checkpoint-repo-probe'
 import { commitCheckpointTree } from './git-checkpoint-tree'
+import { assertGitReadEveryFile } from './git-checkpoint-unread-files'
 
 const FLAGGED_INDEX_ENTRIES_MAX_BYTES = 1024 * 1024
 
@@ -43,8 +44,9 @@ export async function resolveCleanHead(
   let head: string | null = null
   let dirty = false
   let buffer = ''
+  const env = buildCheckpointEnv({ GIT_OPTIONAL_LOCKS: '0' })
   try {
-    await gitStreamStdout(
+    const { stderr } = await gitStreamStdout(
       [
         '-c',
         'core.fsmonitor=false',
@@ -60,7 +62,7 @@ export async function resolveCleanHead(
         ...(wslDistro ? { wslDistro } : {}),
         ...(target.signal ? { signal: target.signal } : {}),
         ...(target.timeoutMs !== undefined ? { timeoutMs: target.timeoutMs } : {}),
-        env: buildCheckpointEnv({ GIT_OPTIONAL_LOCKS: '0' }),
+        env,
         admissionTier: target.admissionTier ?? 'interactive',
         terminationBarrier: target.terminationBarrier,
         onStdout: (chunk) => {
@@ -84,6 +86,9 @@ export async function resolveCleanHead(
         }
       }
     )
+    if (!dirty) {
+      await assertGitReadEveryFile({ target, env, gitArgs: CHECKPOINT_INDEX_CONFIG, stderr })
+    }
   } catch {
     return null
   }

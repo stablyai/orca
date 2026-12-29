@@ -11,6 +11,7 @@ import {
   isGitAttributesPath,
   listLfsFilteredPaths
 } from './git-checkpoint-lfs-filters'
+import { assertGitReadEveryFile } from './git-checkpoint-unread-files'
 
 const LIST_MAX_BUFFER = 16 * 1024 * 1024
 
@@ -133,11 +134,15 @@ export async function isCaptureIndexUnchanged(input: {
     if (meta.fingerprint !== fingerprint) {
       return false
     }
+    const gitArgs = [...CHECKPOINT_INDEX_CONFIG, ...disableLfsFilterConfigArgs(lfsFilters)]
+    const env = buildCheckpointEnv({
+      GIT_INDEX_FILE: path.join(input.location.directory, `index.${meta.tree}`),
+      GIT_OPTIONAL_LOCKS: '0'
+    })
     const status = await runCheckpointGit(
       input.target,
       [
-        ...CHECKPOINT_INDEX_CONFIG,
-        ...disableLfsFilterConfigArgs(lfsFilters),
+        ...gitArgs,
         'status',
         '--porcelain=v2',
         '--branch',
@@ -148,14 +153,9 @@ export async function isCaptureIndexUnchanged(input: {
         '--',
         '.'
       ],
-      {
-        env: buildCheckpointEnv({
-          GIT_INDEX_FILE: path.join(input.location.directory, `index.${meta.tree}`),
-          GIT_OPTIONAL_LOCKS: '0'
-        }),
-        maxBuffer: LIST_MAX_BUFFER
-      }
+      { env, maxBuffer: LIST_MAX_BUFFER }
     )
+    await assertGitReadEveryFile({ target: input.target, env, gitArgs, stderr: status.stderr })
     // A file as last captured, but not as in HEAD. Only the clean-tree check updates a changed submodule.
     if (
       lfsFilters.length === 0 &&

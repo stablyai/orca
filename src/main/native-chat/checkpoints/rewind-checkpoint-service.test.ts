@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import {
+  chmod,
   lstat,
   mkdir,
   mkdtemp,
@@ -349,6 +350,44 @@ describe('RewindCheckpointService', () => {
       })
       expect(restored).toEqual({ ok: false, reason: 'file-restore-failed' })
       expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe('edited\n')
+    }
+  )
+
+  // Windows has no folder modes.
+  it.skipIf(process.platform === 'win32').each(['tracked', 'untracked'])(
+    'never overwrites or moves a user file in a %s folder that Git could not open at capture',
+    async (kind) => {
+      const repo = await createRepo()
+      const folder = path.join(repo, 'docs')
+      const file = path.join(folder, 'guide.txt')
+      await mkdir(folder)
+      if (kind === 'tracked') {
+        await writeFile(file, 'guide\n', 'utf8')
+        await git(repo, ['add', '.'])
+        await git(repo, ['commit', '-m', 'docs'])
+      }
+      await writeFile(file, 'user text\n', 'utf8')
+      const { storage } = createSqliteStorage()
+      const service = new RewindCheckpointService(storage, silentLogger)
+      await chmod(folder, 0)
+      await service.captureTurnBaseline({
+        sessionId: 'sess-1',
+        itemId: 'orca:send:m1',
+        cwd: repo,
+        wslDistro: null
+      })
+      await chmod(folder, 0o755)
+      // Renews the change time, so the file no longer looks older than the checkpoint.
+      await chmod(file, 0o600)
+
+      const restored = await service.restoreForRewind({
+        sessionId: 'sess-1',
+        itemId: 'orca:send:m1',
+        operationId: 'op-1',
+        isWorkspaceBusy: notBusy
+      })
+      expect(restored).toEqual({ ok: false, reason: 'checkpoint-unavailable' })
+      expect(await readFile(file, 'utf8')).toBe('user text\n')
     }
   )
 
