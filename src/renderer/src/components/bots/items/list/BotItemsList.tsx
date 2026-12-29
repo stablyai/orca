@@ -313,6 +313,8 @@ function BotItemGroup({
   useLayoutEffect(() => {
     if (!useNeedsYouSection) {
       shownByGroup.current.set(id, open ? shownItems : [])
+    } else if (!open) {
+      shownByGroup.current.set(id, [])
     }
   }, [useNeedsYouSection, shownByGroup, id, open, shownItems])
   const section = useRef<HTMLElement | null>(null)
@@ -399,7 +401,7 @@ function BotItemGroup({
         ) : null}
       </Collapse>
       <Collapse open={open}>
-        <div className="pt-0.5">
+        <div className="flex flex-col gap-0.5 pt-0.5">
           {useNeedsYouSection ? (
             <div className="flex flex-col gap-0.5">
               <BotNeedsYouSection

@@ -59,6 +59,9 @@ export const BRIDGE_CONNECTOR_RETURN_GRANT = 'connectorReturn'
 // This shell accepts chat composer dismiss-zone bounds for native interactive keyboard dismissal.
 export const BRIDGE_CHAT_DISMISS_ZONE_GRANT = 'chatDismissZone'
 
+// This shell's app has its own launcher; a page asks for it by its Create Workspace route.
+export const BRIDGE_NATIVE_LAUNCHER_GRANT = 'nativeLauncher'
+
 // Granted to every page this shell opens, whatever its route declares.
 export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_FAULT_GRANT,
@@ -69,7 +72,8 @@ export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_LONG_EXTERNAL_LINK_GRANT,
   BRIDGE_RELAYED_GROUP_ROUTE_GRANT,
   BRIDGE_CONNECTOR_RETURN_GRANT,
-  BRIDGE_WORKSPACE_PEER_ROUTES_GRANT
+  BRIDGE_WORKSPACE_PEER_ROUTES_GRANT,
+  BRIDGE_NATIVE_LAUNCHER_GRANT
 ]
 
 // The dismiss zone is granted only by a shell that consumes it (iOS).

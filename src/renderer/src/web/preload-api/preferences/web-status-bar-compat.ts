@@ -1,12 +1,12 @@
+import type { HostUiReply } from '#shared/rpc-contract/client-ui/client-ui-rpc-results'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type { PairedUiState } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { DEFAULT_ON_STATUS_BAR_FLAGS } from '../../../../../shared/status-bar/status-bar-defaults'
 import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 
 type UIUpdates = Parameters<PreloadApi['ui']['set']>[0]
 type DefaultOnStatusBarFlag = keyof typeof DEFAULT_ON_STATUS_BAR_FLAGS
-type HostUiResponse = { ui?: PairedUiState } | undefined
+type HostUiResponse = Partial<HostUiReply> | undefined
 
 const DEFAULT_HOST_KEY = '__default__'
 
@@ -71,7 +71,7 @@ type HostStatusBarCapabilities = {
 const statusBarItemsEqual = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((item, index) => item === b[index])
 
-function extractHostCapabilities(ui: PairedUiState): HostStatusBarCapabilities {
+function extractHostCapabilities(ui: HostUiReply['ui']): HostStatusBarCapabilities {
   const observedFlags = new Set<DefaultOnStatusBarFlag>()
   const lastHostItems = Array.isArray(ui.statusBarItems)
     ? ui.statusBarItems.filter((item: unknown): item is string => typeof item === 'string')
@@ -217,11 +217,11 @@ export function createWebStatusBarCompat() {
 
   const resolveHostKey = (hostKey: string | undefined) => hostKey ?? DEFAULT_HOST_KEY
 
-  const observeHostRead = (hostKey: string | undefined, ui: PairedUiState): void => {
+  const observeHostRead = (hostKey: string | undefined, ui: HostUiReply['ui']): void => {
     capsByHost.set(resolveHostKey(hostKey), extractHostCapabilities(ui))
   }
 
-  const observeHostWrite = (hostKey: string | undefined, ui: PairedUiState): void => {
+  const observeHostWrite = (hostKey: string | undefined, ui: HostUiReply['ui']): void => {
     const key = resolveHostKey(hostKey)
     const incoming = extractHostCapabilities(ui)
     const existing = capsByHost.get(key)

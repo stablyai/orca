@@ -250,6 +250,7 @@ export class ProviderRelay {
       this.disposed ||
       this.attachment === null ||
       (this.exitAnnounced && this.exitSentTo === this.attachment)
+    this.spool.beginCloseDrain()
     return this.stdoutPipe.drainForClose(ready, waitMs)
   }
 
