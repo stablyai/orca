@@ -6102,6 +6102,7 @@
       "failed": "Review with AI is not available. Update Orca on the host this workspace runs on.",
       "findingCount": "Findings: {{total}}",
       "findings": "Findings",
+      "findingsFailed": "Could not load the latest findings. Reopen this sheet to try again.",
       "interrupted": "Review interrupted",
       "reviewers": "Reviewers",
       "run": "Run review",

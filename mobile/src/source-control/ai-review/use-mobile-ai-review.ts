@@ -92,6 +92,7 @@ export function useMobileAiReview(
   const [error, setError] = useState<string | null>(null)
   // Kept apart from start and cancel errors so a resumed stream clears only its own.
   const [streamError, setStreamError] = useState<string | null>(null)
+  const [findingsError, setFindingsError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
 
   // Another workspace starts from nothing rather than showing the previous one's run; a new
@@ -105,6 +106,7 @@ export function useMobileAiReview(
       setReviewers(null)
       setError(null)
       setStreamError(null)
+      setFindingsError(null)
     }
     setStarting(false)
   }
@@ -125,14 +127,25 @@ export function useMobileAiReview(
     }
     const request = ++findingsRequest.current
     const owns = owner()
-    // A failed refresh keeps the findings already shown.
+    const current = () => request === findingsRequest.current && owns()
+    // A failed refresh keeps the findings already shown and says the list may be stale.
     readFindings(client, worktree).then(
       (next) => {
-        if (request === findingsRequest.current && owns()) {
+        if (current()) {
           setFindings(next)
+          setFindingsError(null)
         }
       },
-      () => {}
+      () => {
+        if (current()) {
+          setFindingsError(
+            translate(
+              'sourceControl.aiReview.findingsFailed',
+              'Could not load the latest findings. Reopen this sheet to try again.'
+            )
+          )
+        }
+      }
     )
   }, [client, owner, worktree])
 
@@ -244,7 +257,7 @@ export function useMobileAiReview(
     run,
     reviewers,
     findings,
-    error: error ?? streamError,
+    error: error ?? streamError ?? findingsError,
     starting,
     load,
     start,
