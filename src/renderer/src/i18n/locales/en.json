@@ -28776,6 +28776,11 @@
       "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} match, expanded",
       "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} matches, expanded",
       "matchOption": "Line {{line}}: {{preview}}"
+    },
+    "permanentDelete": {
+      "directory": "This permanently deletes the directory and its contents. This cannot be undone.",
+      "file": "This permanently deletes the file. This cannot be undone.",
+      "items": "This permanently deletes the selected items and any directory contents. This cannot be undone."
     }
   },
   "sparsePreset": {
