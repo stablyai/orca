@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -126,6 +126,8 @@ export function MobileHomeScreen() {
     },
     [cancelBot, switchTab]
   )
+  // The usage widget switches tabs without selectTab, and its tap is another choice too.
+  useEffect(cancelBot, [cancelBot, usageRefresh])
   const focused = useHomeFocus(cancelBot)
   // What Home's bottom chrome covers: the tab bar, plus the Feed, Agents or Bots bar above it.
   const barHeights: Partial<Record<HomeTabId, number>> = {
