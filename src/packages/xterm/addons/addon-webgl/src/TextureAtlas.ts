@@ -981,12 +981,16 @@ export class TextureAtlas implements ITextureAtlas {
     const rasterizedGlyph = this._findGlyphBoundingBox(imageData, this._workBoundingBox, allowedWidth, restrictedPowerlineGlyph, customGlyph, padding);
     rasterizedGlyph.advance = advance;
 
+    // Orca: fitPhrase draws glyphs between pixels, which blends in the column on either side of the
+    // glyph. Both stay empty, so neighbours and page edges don't show.
+    const paddedWidth = rasterizedGlyph.size.x + 2;
+
     // Find the best atlas row to use
     let activePage: AtlasPage;
     let activeRow: ICharAtlasActiveRow;
     while (true) {
-      if (rasterizedGlyph.size.x > this._textureSize) {
-        activePage = this._getOverflowPage(rasterizedGlyph.size.x, rasterizedGlyph.size.y);
+      if (paddedWidth > this._textureSize) {
+        activePage = this._getOverflowPage(paddedWidth, rasterizedGlyph.size.y);
         activeRow = activePage.currentRow;
         break;
       }
@@ -1054,7 +1058,7 @@ export class TextureAtlas implements ITextureAtlas {
               this._pages.length >= TextureAtlas.maxAtlasPages &&
               activeRow.y + rasterizedGlyph.size.y <= activePage.canvas.height &&
               activeRow.height >= rasterizedGlyph.size.y &&
-              activeRow.x + rasterizedGlyph.size.x <= activePage.canvas.width
+              activeRow.x + paddedWidth <= activePage.canvas.width
             ) {
               // activePage and activeRow is already valid
               wasPageAndRowFound = true;
@@ -1091,7 +1095,7 @@ export class TextureAtlas implements ITextureAtlas {
       }
 
       // Exit the loop if there is enough room in the row
-      if (activeRow.x + rasterizedGlyph.size.x <= activePage.canvas.width) {
+      if (activeRow.x + paddedWidth <= activePage.canvas.width) {
         break;
       }
 
@@ -1106,6 +1110,7 @@ export class TextureAtlas implements ITextureAtlas {
     }
 
     // Record texture position
+    activeRow.x++;
     rasterizedGlyph.texturePage = this._pages.indexOf(activePage);
     rasterizedGlyph.texturePosition.x = activeRow.x;
     rasterizedGlyph.texturePosition.y = activeRow.y;

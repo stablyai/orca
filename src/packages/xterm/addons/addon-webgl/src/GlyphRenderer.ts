@@ -312,7 +312,7 @@ export class GlyphRenderer extends Disposable {
   }
 
   // Orca: set the phrase's glyphs side by side. One that needs more than its cells is narrowed
-  // evenly, and one that needs less gets wider spaces, so it always ends where its cells do.
+  // evenly, and one that needs less gets wider spaces, or room at its end if it has none.
   public fitPhrase(): void {
     const phrase = this._phrase;
     const array = this._vertices.attributes;
@@ -330,7 +330,8 @@ export class GlyphRenderer extends Disposable {
     let shift = left;
     for (let k = 0; k < phrase.length; k += 4) {
       const scale = phrase[k + 3] ? spaceScale : letterScale;
-      array[phrase[k]] = (array[phrase[k]] - left) * scale + shift;
+      // Unscaled letters stay sharp on whole pixels.
+      array[phrase[k]] = (array[phrase[k]] - left) * scale + (scale === 1 ? Math.round(shift) : shift);
       array[phrase[k] + 2] *= scale;
       shift += phrase[k + 2] * scale - phrase[k + 1];
     }
