@@ -4,6 +4,7 @@ import {
   createLiveScrollToFn,
   isRowAboveReader,
   markLayoutCommitted,
+  observeLiveOffset,
   scrollForInnerGrowth
 } from './live-scroll-adjustment'
 
@@ -11,7 +12,7 @@ const VIEWPORT = 400
 
 /** A real virtualizer over ten 100 px rows and a scroller that clamps as a browser does. */
 function transcript({ rows = 10, scrollTop }: { rows?: number; scrollTop: number }) {
-  let report: (offset: number, isScrolling: boolean) => void = () => {}
+  const onScroll: (() => void)[] = []
   let keys = Array.from({ length: rows }, (_, index) => `row-${index}`)
   const sizes = new Map(keys.map((key) => [key, 100]))
   const scroller = {
@@ -20,8 +21,15 @@ function transcript({ rows = 10, scrollTop }: { rows?: number; scrollTop: number
     clientHeight: VIEWPORT,
     // A command stays in flight until a frame or scroll event, neither of which comes by itself.
     ownerDocument: {
-      defaultView: { requestAnimationFrame: () => 1, cancelAnimationFrame: () => {} }
+      defaultView: {
+        requestAnimationFrame: () => 1,
+        cancelAnimationFrame: () => {},
+        setTimeout: () => 1,
+        clearTimeout: () => {}
+      }
     },
+    addEventListener: (type: string, listener: () => void) =>
+      type === 'scroll' && onScroll.push(listener),
     scrollTo({ top }: { top: number }) {
       scroller.scrollTop = Math.max(0, Math.min(top, scroller.scrollHeight - VIEWPORT))
     }
@@ -42,9 +50,7 @@ function transcript({ rows = 10, scrollTop }: { rows?: number; scrollTop: number
       scrollToFn,
       observeElementRect: (_: unknown, onRect: (rect: { width: number; height: number }) => void) =>
         onRect({ width: 600, height: VIEWPORT }),
-      observeElementOffset: (_: unknown, onOffset: typeof report) => {
-        report = onOffset
-      },
+      observeElementOffset: observeLiveOffset,
       // The app re-renders on every notify, which rebuilds the layout.
       onChange: (instance: Virtualizer<HTMLDivElement, Element>) => void instance.getTotalSize()
     }
@@ -54,13 +60,12 @@ function transcript({ rows = 10, scrollTop }: { rows?: number; scrollTop: number
     isRowAboveReader(item, instance)
   virtualizer._willUpdate()
   virtualizer.getTotalSize()
-  report(scrollTop, false)
   markLayoutCommitted(virtualizer)
   return {
     scroller,
     virtualizer,
     /** The scroll event for wherever the scroller is now. */
-    scrollEvent: () => report(scroller.scrollTop, true),
+    scrollEvent: () => onScroll.forEach((listener) => listener()),
     /** Lays the row out at its new height, then lets the virtualizer measure it. */
     resize(key: string, size: number, { measure = true } = {}) {
       scroller.scrollHeight += size - sizes.get(key)!
@@ -183,5 +188,15 @@ describe('scroll compensation while the reader is moving', () => {
     chat.resize('old-1', 200)
     chat.commit()
     expect(chat.scroller.scrollTop).toBe(1050)
+  })
+  it('counts older rows that land and measure before a jump has its scroll event', () => {
+    const chat = transcript({ rows: 20, scrollTop: 900 })
+    chat.virtualizer.scrollToIndex(5, { align: 'start' })
+    chat.renderOlder(['old-0', 'old-1'])
+    chat.resize('old-1', 60)
+    chat.commit()
+    chat.resize('old-0', 70)
+    chat.scrollEvent()
+    expect(chat.scroller.scrollTop).toBe(630)
   })
 })

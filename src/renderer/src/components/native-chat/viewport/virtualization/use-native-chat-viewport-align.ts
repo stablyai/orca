@@ -2,7 +2,6 @@
 
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
-import { UNSEEN_SCROLL_PX } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 
 /** How close to its target a jump counts as arrived: sub-pixel and zoom rounding. */
@@ -57,17 +56,6 @@ type HeldAlign = (
   arrived: boolean
 }
 
-function reaim(
-  virtualizer: Virtualizer<HTMLDivElement, Element>,
-  container: HTMLElement,
-  { index, edge }: Extract<HeldAlign, { index: number }>,
-  onSettled: (reached: boolean) => void
-): void {
-  virtualizer.scrollToIndex(index, { align: edge, behavior: 'auto', onSettled })
-  // Read back at once: rows measured before the scroll event must still move a reader who takes over.
-  virtualizer.scrollOffset = container.scrollTop
-}
-
 export function useNativeChatViewportAlign({
   scrollRef,
   virtualizer,
@@ -98,11 +86,11 @@ export function useNativeChatViewportAlign({
   /** Whether the view is still the jump's: settling, or resting where it landed. */
   isAlignHeld: () => boolean
   /**
-   * Whether a resize of the row at this index moves an end-aligned jump's row: that row or any
-   * above it, visible or not. The row is held by key, so rows inserted or removed before it
+   * Whether a resize of this row moves the row a jump holds: any above it, visible or not, and that
+   * row itself when it is end-aligned. The row is held by key, so rows inserted or removed before it
    * don't retarget the hold; once it is no longer drawn the hold ends.
    */
-  pinsEndGrowth: (index: number, measurements: readonly VirtualItem[]) => boolean
+  pinsGrowth: (item: VirtualItem, instance: Virtualizer<HTMLDivElement, Element>) => boolean
   /** A reader acting on the content owns what it moves: an end-aligned jump stops holding its row. */
   releaseEndPin: () => void
 } {
@@ -165,18 +153,13 @@ export function useNativeChatViewportAlign({
     ) {
       return
     }
-    // The virtualizer leaves the view alone while it has yet to read the jump's write back, so the
-    // view still rests where that write put it, in the old rows. Private in virtual-core 3.20.
-    const command = virtualizer['scrollState']
-    const isUnread =
-      command?.index === held.index &&
-      Math.abs(container.scrollTop - command.lastTargetOffset) <= ALIGN_ARRIVED_PX
     const moved = { ...held, index: itemKeys.indexOf(String(held.key)) }
-    if (moved.index === -1 || !(isUnread || isOnTarget(moved, container))) {
+    if (moved.index === -1 || !isOnTarget(moved, container)) {
       releaseIndexTarget()
       return
     }
-    reaim(virtualizer, container, moved, holdUntilSettled(moved))
+    const onSettled = holdUntilSettled(moved)
+    virtualizer.scrollToIndex(moved.index, { align: moved.edge, behavior: 'auto', onSettled })
   }, [
     holdUntilSettled,
     isOnTarget,
@@ -210,21 +193,6 @@ export function useNativeChatViewportAlign({
         }
         const held = { index, edge, key: virtualizer.options.getItemKey(index), arrived: false }
         const onSettled = holdUntilSettled(held)
-        // Unclamped: a row the list is still too short to reach needs its command.
-        const rowStart = virtualizer.measurementsCache[index]?.start
-        const isInPlace = (offset: number | null) =>
-          offset !== null && Math.abs(container.scrollTop - offset) <= UNSEEN_SCROLL_PX
-        if (
-          edge === 'start' &&
-          rowStart !== undefined &&
-          isInPlace(rowStart - drawnAbove) &&
-          isInPlace(virtualizer.scrollOffset)
-        ) {
-          // A write that moves nothing is never read back, and until it is, corrections are dropped.
-          virtualizer.cancelScroll()
-          held.arrived = true
-          return
-        }
         virtualizer.scrollToIndex(index, { align: edge, behavior: 'auto', onSettled })
         return
       }
@@ -274,17 +242,22 @@ export function useNativeChatViewportAlign({
     alignRef.current = null
   }, [])
   const isAlignHeld = useCallback(() => alignRef.current !== null, [])
-  const pinsEndGrowth = useCallback((index: number, measurements: readonly VirtualItem[]) => {
+  const pinsGrowth = useCallback((item: VirtualItem, instance: typeof virtualizer) => {
     const held = alignRef.current
-    if (held === null || !('index' in held) || held.edge !== 'end') {
+    if (held === null || !('index' in held)) {
+      return false
+    }
+    // A row measured before moves an end-aligned jump only: the reader may be opening it.
+    if (held.edge !== 'end' && instance.itemSizeCache.has(item.key)) {
       return false
     }
     // One read while the row stays put; scan only until the commit re-aims or releases the jump.
+    const measurements = instance.measurementsCache
     const at =
       measurements[held.index]?.key === held.key
         ? held.index
-        : measurements.findIndex((item) => item.key === held.key)
-    return at !== -1 && index <= at
+        : measurements.findIndex((row) => row.key === held.key)
+    return at !== -1 && (held.edge === 'end' ? item.index <= at : item.index < at)
   }, [])
   const releaseEndPin = useCallback(() => {
     const held = alignRef.current
@@ -298,7 +271,7 @@ export function useNativeChatViewportAlign({
     isAlignPending,
     endAlign,
     isAlignHeld,
-    pinsEndGrowth,
+    pinsGrowth,
     releaseEndPin
   }
 }

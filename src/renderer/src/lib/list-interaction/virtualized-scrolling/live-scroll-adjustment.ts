@@ -1,4 +1,9 @@
-import { elementScroll, type VirtualItem, type Virtualizer } from '@tanstack/react-virtual'
+import {
+  elementScroll,
+  observeElementOffset,
+  type VirtualItem,
+  type Virtualizer
+} from '@tanstack/react-virtual'
 import type { ProgrammaticScrollMarks } from './programmatic-scroll-marks'
 
 /** Past this gap the DOM's offset is movement the virtualizer has yet to hear of. */
@@ -9,6 +14,27 @@ type ScrollToFn = ScrollVirtualizer['options']['scrollToFn']
 
 /** A scroll made for growth inside a row, until the virtualizer measures that row again. */
 type InnerGrowth = { key: VirtualItem['key']; size: number; moved: number }
+
+type ObserveOffset = ScrollVirtualizer['options']['observeElementOffset']
+type OffsetReport = Parameters<ObserveOffset>[1]
+const writeReports = new WeakMap<ScrollVirtualizer, OffsetReport>()
+
+/** The virtualizer's own observer, which `createLiveScrollToFn` also tells where each write landed. */
+export const observeLiveOffset: ObserveOffset = (instance, report) => {
+  let landed: number | null = null
+  writeReports.set(instance, (offset, isScrolling) => {
+    landed = offset
+    report(offset, isScrolling)
+  })
+  return observeElementOffset(instance, (offset, isScrolling) => {
+    // The write's own scroll event, rounded by the browser: not a scroll by the reader.
+    if (isScrolling && offset === landed) {
+      return
+    }
+    landed = null
+    report(offset, isScrolling)
+  })
+}
 
 const attachedVirtualizers = new WeakMap<HTMLElement, ScrollVirtualizer>()
 const innerGrowths = new WeakMap<ScrollVirtualizer, InnerGrowth>()
@@ -115,6 +141,12 @@ export function createLiveScrollToFn(
     if (element.scrollTop !== previous) {
       marks.mark(element.scrollTop)
       onLanding?.(element)
+    }
+    // Reported at once, not a scroll event later: rows measured or loaded in between still count.
+    // Not a correction to a layout yet to land, which the scroller cannot show, nor a hidden scroller.
+    const isLanded = options.adjustments === undefined || isLayoutCommitted(instance)
+    if (isLanded && options.behavior !== 'smooth' && element.clientHeight > 0) {
+      writeReports.get(instance)?.(element.scrollTop, instance.isScrolling)
     }
   }
 }

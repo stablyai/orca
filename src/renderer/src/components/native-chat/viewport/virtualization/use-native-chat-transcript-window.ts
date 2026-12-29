@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
+  observeLiveOffset,
+  readerScrollOffset,
   createLiveScrollToFn,
   hasUnseenScroll,
   isLayoutCommitted,
@@ -111,6 +113,7 @@ export function useNativeChatTranscriptWindow({
   const virtualizer = useVirtualizer({
     count: slots.length,
     getScrollElement: () => scrollRef.current,
+    observeElementOffset: observeLiveOffset,
     estimateSize,
     getItemKey,
     initialMeasurementsCache,
@@ -155,23 +158,17 @@ export function useNativeChatTranscriptWindow({
 
   useNativeChatRetiredMeasurements(itemKeys, virtualizer, transcriptKey)
 
-  const {
-    alignToViewportTop,
-    isAlignPending,
-    endAlign,
-    isAlignHeld,
-    pinsEndGrowth,
-    releaseEndPin
-  } = useNativeChatViewportAlign({
-    scrollRef,
-    virtualizer,
-    finishReaderTakeover,
-    programmaticScrollMarks,
-    holdJumpDrawnAbove: setJumpDrawnAbovePx,
-    itemKeys,
-    isVisible,
-    transcriptKey
-  })
+  const { alignToViewportTop, isAlignPending, endAlign, isAlignHeld, pinsGrowth, releaseEndPin } =
+    useNativeChatViewportAlign({
+      scrollRef,
+      virtualizer,
+      finishReaderTakeover,
+      programmaticScrollMarks,
+      holdJumpDrawnAbove: setJumpDrawnAbovePx,
+      itemKeys,
+      isVisible,
+      transcriptKey
+    })
   useNativeChatFallbackAnchor({
     itemKeys,
     scrollRef,
@@ -184,16 +181,17 @@ export function useNativeChatTranscriptWindow({
   useLayoutEffect(() => markLayoutCommitted(virtualizer))
   // Compensate any resize of a row entirely above the reader, in either scroll direction, except a jump target's first measurement; preserve landed jumps.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
+    if (pinsGrowth(item, instance)) {
+      return true
+    }
     if (!isLayoutCommitted(instance) && hasUnseenScroll(instance)) {
       return false
     }
-    if (pinsEndGrowth(item.index, instance.measurementsCache)) {
-      return true
+    if (instance.itemSizeCache.has(item.key)) {
+      return isRowAboveReader(item, instance)
     }
-    return (
-      !(item.index === revealIndex && !instance.itemSizeCache.has(item.key)) &&
-      isRowAboveReader(item, instance)
-    )
+    // Only guessed so far, so nobody has read it: one crossing the view's top moves what is below it.
+    return item.index !== revealIndex && item.start < readerScrollOffset(instance)
   }
 
   const hasSlots = slots.length > 0
@@ -272,10 +270,7 @@ export function useNativeChatTranscriptWindow({
         return
       }
       endAlign()
-      const offset = container.scrollTop
-      virtualizer.scrollToOffset(offset, { behavior: 'auto' })
-      // Read already: a command waiting for its scroll event would lose the shift of older rows landing now.
-      virtualizer.scrollOffset = offset
+      virtualizer.scrollToOffset(container.scrollTop, { behavior: 'auto' })
       if (readerTakeoverFrameRef.current !== null) {
         return
       }
