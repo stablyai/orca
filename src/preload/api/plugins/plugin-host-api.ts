@@ -68,6 +68,8 @@ export type PluginHostInstallResult =
       /** Set when install was asked to enable a content-only plugin: false means it is on;
        *  true means it runs or adds instructions, so it waits for review. */
       needsReview?: boolean
+      /** The approved version this install replaced; null when none was. */
+      replacedApprovedFingerprint?: string | null
     }
   | { ok: false; error: string }
 
@@ -146,8 +148,10 @@ export type PluginMarketplaceHostInstallPreview = {
   blockedByKillList?: PluginBlockNotice
   /** The manifest's images, verified at preview. */
   images?: PluginHostImages
-  /** For an update: what it asks for beyond the installed version. */
+  /** For an update: what it asks for beyond the installed version, when that version is approved. */
   accessGrowth?: PluginUpdateAccessGrowth
+  /** The approved version `accessGrowth` was compared against. */
+  accessGrowthBaseline?: string
   /** For an update: the catalog now points at a different repository than the install. */
   repositoryMoved?: true
   /** The release's repository claim, as an install records it: catalog metadata, not authorship. */

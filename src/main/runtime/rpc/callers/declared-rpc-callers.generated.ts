@@ -1259,6 +1259,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'plugins.panelAction': CALLERS_0,
   'plugins.readPanelEntry': CALLERS_0,
   'plugins.refresh': CALLERS_0,
+  'plugins.request': CALLERS_0,
   'plugins.restart': CALLERS_0,
   'plugins.setEnabled': CALLERS_0,
   'plugins.setSystemEnabled': CALLERS_0,

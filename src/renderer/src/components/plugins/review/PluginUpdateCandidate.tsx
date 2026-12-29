@@ -5,6 +5,7 @@ import { Check, ChevronDown } from 'lucide-react'
 import type { PluginMarketplaceHostInstallPreview } from '../../../../../preload/api/plugins/plugin-host-api'
 import type { PluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
 import type { pluginExecutionProfile } from '../../../../../shared/plugins/contributions/plugin-execution-profile'
+import { describePluginCapability } from '#shared/plugins/capabilities/plugin-capabilities'
 import { reachablePluginCapabilities } from '../../../../../shared/plugins/capabilities/plugin-capability-reach'
 import { builtInActionTitle } from '../page/PluginCommandReplacementRow'
 import type { PluginContributionPoint } from '../../../../../shared/plugins/contributions/plugin-contribution-points'
@@ -160,7 +161,6 @@ export function updateChanges(
   installedManifest?: EditorManifest | null,
   floatingWorkspaceInSettings = false
 ): {
-  capabilities: string[]
   warnings: string[]
 } {
   const growth = preview.accessGrowth
@@ -191,7 +191,6 @@ export function updateChanges(
       )
     : []
   return {
-    capabilities: growth?.capabilities ?? [],
     warnings: [...new Set([...executionLines, ...contributions, ...replacements])]
   }
 }
@@ -220,7 +219,7 @@ export function AllAccess({
       t
     ),
     ...reachablePluginCapabilities(preview.manifest.capabilities, execution).map((capability) =>
-      pluginCapabilityDescription(capability.kind, capability.kind, t)
+      pluginCapabilityDescription(capability.kind, describePluginCapability(capability), t)
     )
   ]
   return (

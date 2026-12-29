@@ -303,7 +303,7 @@ export function PluginInstallConsent({
                 ) : null}
                 {capabilities.map((capability) => (
                   <PermissionRow
-                    key={capability.kind}
+                    key={capability.description}
                     icon={pluginCapabilityIcon(capability.kind)}
                     title={capability.kind}
                   >

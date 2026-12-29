@@ -124,7 +124,7 @@ declare module 'orca/host' {
       result: { status: "saved" | "cancelled" }
       surfaces: "panel" | "editor"
     }
-    /** Asks the plugin's own worker to run the handler it registered with `orca.panels.handle(name)`, starting the worker if needed; resolves with what the handler returned. `unknown_method` when no handler has that name. Since host API 1.2. */
+    /** Asks the plugin's own worker to run the handler it registered with `orca.panels.handle(name)`, starting the worker if needed; resolves with what the handler returned. `unknown_method` when no handler has that name. When its deadline passes, the host answers `timeout`, cancels the request and aborts the handler's `signal`; a handler that ignores the signal may keep running, so its outcome is unknown. A `timeout` the handler throws itself aborts nothing. Since host API 1.2. */
     "plugin.request": {
       params: { name: string; input?: JsonValue; timeoutMs?: number }
       result: { output: JsonValue }
