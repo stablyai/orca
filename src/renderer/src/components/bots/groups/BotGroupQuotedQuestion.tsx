@@ -1,7 +1,7 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import type { BotGroupQuestion } from '#shared/bots/groups/bot-group-room-order'
-import { nativeChatImageLabelCopy } from '../../native-chat/media/images/native-chat-image-label'
+import { nativeChatImageLabelCopy } from '@/components/native-chat/media/images/native-chat-image-label'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { OwnerAvatar } from '../avatars/OwnerAvatar'
 
