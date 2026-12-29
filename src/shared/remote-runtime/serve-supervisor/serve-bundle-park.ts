@@ -68,16 +68,19 @@ export function readBoundedRegularFileUtf8Sync(
     if (!stat.isFile() || stat.size > maxBytes) {
       return null
     }
-    const buf = Buffer.allocUnsafe(maxBytes + 1)
+    const buf = Buffer.allocUnsafe(maxBytes)
     let offset = 0
-    while (offset <= maxBytes) {
-      const bytesRead = readSync(fd, buf, offset, maxBytes + 1 - offset, offset)
+    while (offset < maxBytes) {
+      const bytesRead = readSync(fd, buf, offset, maxBytes - offset, offset)
       if (bytesRead === 0) {
         break
       }
       offset += bytesRead
     }
-    return offset > maxBytes ? null : buf.subarray(0, offset).toString('utf8')
+    if (offset === maxBytes && fstatSync(fd).size > maxBytes) {
+      return null
+    }
+    return buf.subarray(0, offset).toString('utf8')
   } catch {
     return null
   } finally {

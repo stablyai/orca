@@ -233,6 +233,12 @@ describe('decideMacUpdateReopenGuard', () => {
         targetVersion: '1.1.0'
       }
     )
+    const beforeRefresh: unknown = JSON.parse(readFileSync(fixture.parkPath, 'utf8'))
+    const originalCommitDeadlineAt = fixture.baseNow + SERVE_COMMIT_DEADLINE_MS
+    expect(beforeRefresh).toMatchObject({
+      committedAt: fixture.baseNow,
+      commitDeadlineAt: originalCommitDeadlineAt
+    })
 
     // Slow team-managed staging finishes at t=95s; native readiness refreshes committedAt before quit.
     const { handoff, installer, quitTimeInstall } = createUpdaterCollaborators()
@@ -244,6 +250,12 @@ describe('decideMacUpdateReopenGuard', () => {
     try {
       installer.commitStagedMacInstall()
       await pendingServeSupervisorQuitCommit()
+
+      const afterRefresh: unknown = JSON.parse(readFileSync(fixture.parkPath, 'utf8'))
+      expect(afterRefresh).toMatchObject({
+        committedAt: fixture.baseNow + 95_000,
+        commitDeadlineAt: originalCommitDeadlineAt
+      })
 
       // Reopen at t=97s (2s after staging finished) is refused, while t=95s+90s+1ms still expires.
       expect(

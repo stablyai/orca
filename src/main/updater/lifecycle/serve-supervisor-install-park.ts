@@ -234,8 +234,7 @@ export function refreshDesktopRestartCommit(now: () => number = Date.now): Promi
   const committedAt = now()
   const record: ServeParkRecord = {
     ...park.record,
-    committedAt,
-    commitDeadlineAt: committedAt + SERVE_COMMIT_DEADLINE_MS
+    committedAt
   }
   activePark = { ...park, record }
   const previous = pendingCommitWrite

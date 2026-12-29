@@ -505,7 +505,7 @@
 1 src/shared/remote-runtime/host-store/runtime-environment-store-records.ts
 2 src/shared/remote-runtime/orcad-distribution/orcad-build-identity.ts
 3 src/shared/remote-runtime/serve-supervisor/serve-abort-park.ts
-10 src/shared/remote-runtime/serve-supervisor/serve-bundle-park.ts # bounded nonblocking regular-file reader (openSync/fstatSync/readSync/closeSync) replaces unbounded readFileSync for startup sentinel and serve park
+11 src/shared/remote-runtime/serve-supervisor/serve-bundle-park.ts # bounded nonblocking regular-file reader (openSync/fstatSync/readSync/closeSync + limit-boundary fstatSync recheck) replaces unbounded readFileSync for startup sentinel and serve park
 1 src/shared/remote-runtime/serve-supervisor/serve-user-data-path.ts
 2 src/shared/secure-storage/secure-file-async-write.ts # one renameSync per publish (POSIX + Windows compatible async), in the same turn as shouldPublish so sign-out/revocation cannot land between; staging and fsync are async
 13 src/shared/secure-storage/secure-file.ts
