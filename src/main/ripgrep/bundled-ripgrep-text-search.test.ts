@@ -52,6 +52,7 @@ it('matches $ before CRLF without rejecting \\r or losing \\z on LF files', asyn
   ])
   expect(await matchesByFile('1;\\r$')).toEqual([['win.txt', [[1, 5, 3]]]])
   expect(await matchesByFile('^a[^\\r\\n]+$', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
+  expect(await matchesByFile('^a[^\\r\\n\\&&]+$', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
   expect(await matchesByFile('^a[^\r\n]+$', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
   expect(await matchesByFile('1;\\U0000000D$')).toEqual([['win.txt', [[1, 5, 3]]]])
   expect(await matchesByFile('1;\\z|none$')).toEqual([['unix.txt', [[1, 5, 2]]]])
@@ -60,6 +61,13 @@ it('matches $ before CRLF without rejecting \\r or losing \\z on LF files', asyn
 
 it.each(['(?# [^)1;\\r]?$', '(?x)# [^\n1;\\r]?$'])(
   'keeps an explicit CR after a class opener inside a regex comment: %j',
+  async (query) => {
+    expect(await matchesByFile(query, 'win.txt')).toEqual([['win.txt', [[1, 5, 3]]]])
+  }
+)
+
+it.each(['1;[^a--\\r]$', '1;[^a&&\\r]$', '1;[^\\r~~\\r]$'])(
+  'keeps CR matches in negated classes with set operations: %j',
   async (query) => {
     expect(await matchesByFile(query, 'win.txt')).toEqual([['win.txt', [[1, 5, 3]]]])
   }

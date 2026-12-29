@@ -64,6 +64,7 @@ function analyzeRegex(query: string): { multiline: string | null; crlfCheck: str
   let tooCostlyAcrossLines = false
   let classStart = -1
   let negatedClass = false
+  let hasSetOperation = false
   let previousToken = ''
   for (let index = 0; index < query.length; index += 1) {
     const ch = query[index]
@@ -77,8 +78,14 @@ function analyzeRegex(query: string): { multiline: string | null; crlfCheck: str
     index += token.length - 1
     if (classStart !== -1) {
       namesLineBreak ||= isLineBreak && !negatedClass
+      // --, && and ~~ can remove CR from the excluded set. Escaped characters are separate tokens.
+      hasSetOperation ||= token === previousToken && '-&~'.includes(token)
       if (token === ']' && index > classStart) {
-        if (negatedClass && !ambiguousClass.test(query.slice(classStart, index))) {
+        if (
+          negatedClass &&
+          !hasSetOperation &&
+          !ambiguousClass.test(query.slice(classStart, index))
+        ) {
           crlfCheck += `${query.slice(copyFrom, classStart)}]`
           copyFrom = index + 1
         }
@@ -99,6 +106,7 @@ function analyzeRegex(query: string): { multiline: string | null; crlfCheck: str
       tooCostlyAcrossLines ||= matchAt(TOO_COSTLY_ACROSS_LINES, query, tokenStart) !== undefined
       if (token === '[') {
         negatedClass = query[index + 1] === '^'
+        hasSetOperation = false
         // A `]` that comes first is a member, not the end.
         classStart = index + (negatedClass ? 2 : 1)
       }
