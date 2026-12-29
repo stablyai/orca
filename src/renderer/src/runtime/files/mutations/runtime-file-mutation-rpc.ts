@@ -27,6 +27,9 @@ import {
   getRuntimeEnvironmentConnectionGeneration
 } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 
+// Why: the host replies once the last file is gone or copied; a big folder takes minutes.
+const DELETE_OR_COPY_REPLY_TIMEOUT_MS = 5 * 60_000
+
 type RuntimeFileMutationTarget = { kind: 'environment'; environmentId: string }
 export type RuntimeFileImportSession = {
   target: RuntimeFileMutationTarget
@@ -187,6 +190,9 @@ export async function callRuntimeFileMutation<TResult>(
   await getRuntimeFileMutationStatus(target, requestRevision)
   return callRuntimeRpc<TResult>(target, method, params, {
     timeoutMs,
+    ...(method === 'files.delete' || method === 'files.copy'
+      ? { responseTimeoutMs: DELETE_OR_COPY_REPLY_TIMEOUT_MS }
+      : {}),
     expectedEnvironmentPairingRevision: requestRevision,
     beforeSend
   })
