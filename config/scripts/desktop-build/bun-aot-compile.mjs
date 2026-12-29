@@ -55,14 +55,6 @@ export function bunAotTrim(platform, remove) {
   return platform === 'darwin' ? true : { remove }
 }
 
-/** macOS `orcad` stays untrimmed unless asked, as before; elsewhere `--no-trim` or ORCAD_BUN_TRIM=0 opts out. */
-export function orcadTrimEnabled(argv, trimEnv, platform) {
-  if (argv.includes('--no-trim') || trimEnv === '0') {
-    return false
-  }
-  return platform !== 'darwin' || argv.includes('--trim') || trimEnv === '1'
-}
-
 /** Verified-unused features for `orca-runtime` and `orcad` (keeps interpreter, plugin, inspector, sqlite, intl, webassembly, node-vm, http2, temporal). */
 export function bunAotRuntimeTrimRemove(platform) {
   const unused = SHARED_UNUSED_FEATURES.filter((name) => !DISK_CODE_FEATURES.has(name))

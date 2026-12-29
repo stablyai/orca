@@ -26,7 +26,8 @@ import {
   ORCAD_EXTERNAL_MODULES,
   ORCAD_PRODUCTION_DEFINES,
   ORCAD_SERVER_BUILD_TARGET,
-  orcadChildOutputFilename
+  orcadChildOutputFilename,
+  orcadTrimEnabled
 } from './orcad-entry-build.mjs'
 import {
   ORCAD_CLI_ENTRY_FILENAME,
@@ -61,11 +62,7 @@ import { verifyNativeBinaryFormat } from '../../native-build/native-binary-forma
 import { windowsConptyRuntimeDir } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
 import { prepareAgentLaunchSmoke, verifyAgentLaunch } from './orcad-agent-launch-smoke.mjs'
 import { recordOrcadAotOrderProfile, resolveOrcadAotOrderConfig } from './orcad-aot-order.mjs'
-import {
-  buildOrcadCliBunArgs,
-  compileOrcadBinary,
-  orcadTrimEnabled
-} from '../../desktop-build/bun-aot-compile.mjs'
+import { buildOrcadCliBunArgs, compileOrcadBinary } from '../../desktop-build/bun-aot-compile.mjs'
 import {
   BUN_AOT_TSCONFIG,
   BUN_AOT_TYPED_SOURCE_ARGS

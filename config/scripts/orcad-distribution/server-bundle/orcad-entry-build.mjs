@@ -372,3 +372,11 @@ export function buildOrcadLauncher(outfile) {
   }
   writeFileSync(outfile, `${before}${JSON.stringify(constants)}${after}`)
 }
+
+/** macOS `orcad` stays untrimmed unless asked, as before; elsewhere `--no-trim` or ORCAD_BUN_TRIM=0 opts out. */
+export function orcadTrimEnabled(argv, trimEnv, platform) {
+  if (argv.includes('--no-trim') || trimEnv === '0') {
+    return false
+  }
+  return platform !== 'darwin' || argv.includes('--trim') || trimEnv === '1'
+}
