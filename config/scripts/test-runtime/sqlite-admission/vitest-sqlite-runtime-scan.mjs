@@ -33,12 +33,14 @@ const SQLITE_HARNESSES = new Set([
   'terminal-topology-profile-fixture',
   'last-status.test-fixtures',
   'structured-agent-session-tab-authority.test-support',
+  'teammate-tabs.test-support',
   // Opens the index read-only after the indexer closes; Bun's macOS SQLite refuses a WAL file then.
   'session-search-indexer-test-fixture',
   'session-search-index-test-fixture'
 ])
 export const SQLITE_MODULES = [
   'src/main/sqlite/sync-database',
+  'src/main/sqlite/row-cache/keyed-json-row-cache',
   'src/main/agent-hooks/server/agent-hook-server',
   'src/main/ai-vault-search/storage/session-search-schema',
   'src/main/ai-vault-search/storage/session-search-store',
@@ -68,7 +70,35 @@ export function importsSqliteRuntime(file, source) {
   if (!namesSqliteModule(source)) {
     return false
   }
-  // Loaded on demand so a warm cache skips the compiler entirely.
+  // Only Bun runs discovery in Vitest. On Node the Rolldown AST increases peak memory.
+  if (!process.versions.bun) {
+    return importsSqliteWithTypeScript(file, source)
+  }
+  const parsed = require('rolldown/utils').parseSync(file, source)
+  // Preserve TypeScript's recovery when a test is mid-edit.
+  if (parsed.errors.length) {
+    return importsSqliteWithTypeScript(file, source)
+  }
+  return parsed.program.body.some(
+    (statement) =>
+      statement.type === 'ImportDeclaration' &&
+      statement.phase !== 'source' &&
+      statement.importKind !== 'type' &&
+      (statement.specifiers.length === 0 ||
+        statement.specifiers.some((specifier) => specifier.importKind !== 'type')) &&
+      isSqliteImport(file, statement.source.value)
+  )
+}
+
+function isSqliteImport(file, name) {
+  const specifier = name.replace(SOURCE_EXTENSION, '')
+  return (
+    SQLITE_HARNESSES.has(basename(specifier)) ||
+    SQLITE_MODULE_PATHS.has(resolve(root, dirname(file), specifier))
+  )
+}
+
+function importsSqliteWithTypeScript(file, source) {
   const ts = require('typescript-api')
   const module = ts.createSourceFile(file, source, ts.ScriptTarget.Latest)
   return module.statements.some((statement) => {
@@ -87,11 +117,7 @@ export function importsSqliteRuntime(file, source) {
     ) {
       return false
     }
-    const specifier = statement.moduleSpecifier.text.replace(SOURCE_EXTENSION, '')
-    return (
-      SQLITE_HARNESSES.has(basename(specifier)) ||
-      SQLITE_MODULE_PATHS.has(resolve(root, dirname(file), specifier))
-    )
+    return isSqliteImport(file, statement.moduleSpecifier.text)
   })
 }
 

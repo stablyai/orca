@@ -186,6 +186,55 @@ describe('flags on bot text', () => {
     }
   })
 
+  it('flags URLs with embedded credentials and leaves username-only URLs alone', () => {
+    const pass = ['my', 'secret', 'pass'].join('_')
+    for (const line of [
+      `MCP at https://alice:${pass}@mcp.example.com/sse`,
+      `Connect to postgres://admin:${pass}@db.example.com:5432/prod`,
+      `Cache at redis://:${pass}@redis.example.com:6379`,
+      `Configure \`https://user:${pass}@api.example.com/mcp\` before sharing.`,
+      `{"url":"https://user:${pass}@api.example.com/mcp"}`,
+      `See [MCP](https://user:${pass}@api.example.com/mcp).`,
+      `From https://user:$TOKEN@example.com to https://user:${pass}@example.com`,
+      `Default https://user:\${TOKEN:-${pass}}@example.com`,
+      `Clone https://$env:U:${pass}@example.com`,
+      `Clone https://user:$env:T-${pass}@example.com`,
+      `Clone https://o'brien:it's-${pass}@example.com`,
+      `MCP at https://user:${pass}@sha256:8443/mcp`
+    ]) {
+      expect(kindsOn(line), line).toEqual([['secret', 2]])
+    }
+    for (const line of [
+      'Clone ssh://git@github.com/org/repo.git',
+      'Use https://alice@example.com/mcp',
+      'Placeholder https://user:@example.com/mcp',
+      'Clone https://$USER:$TOKEN@example.com/repo.git',
+      `Clone https://\${USER}:\${TOKEN}@example.com/repo.git`,
+      `Clone https://x-access-token:\${{secrets.TOKEN}}@example.com/repo.git`,
+      'Clone https://%USER%:%TOKEN%@example.com/repo.git',
+      'Clone https://user:$env:TOKEN@example.com',
+      'Clone https://$env:GH_USER:$env:GH_TOKEN@example.com',
+      `Clone https://\${env:U}:\${env:T}@example.com`,
+      'Clone https://user:$(get-token)@example.com',
+      'Use https://user:...@example.com',
+      'Use https://user:API_KEY@example.com',
+      'Connect to postgres://%s:%s@%s/db',
+      'Use https://{user}:{pass}@example.com/mcp',
+      'Use https://user:***@example.com/mcp',
+      'Clone https://x-access-token:[REDACTED]@example.com/repo.git',
+      'Clone https://x-access-token:YOUR_TOKEN@example.com/repo.git',
+      'Connect to postgres://user:password@localhost:5432/app',
+      `Uses docker://alpine:3.18@sha256:${'0'.repeat(64)}`,
+      `Hosts ['https://localhost:8080','alice@example.com']`,
+      'Contact mailto:alice@example.com',
+      'Repo git@github.com:org/repo.git',
+      'Profile https://example.com/users/alice:bob@example.com',
+      'Filter https://example.com/?email=alice:bob@example.com'
+    ]) {
+      expect(kindsOn(line), line).toEqual([])
+    }
+  })
+
   it('still flags wrapped URLs whose secret query parameter has a value', () => {
     for (const line of [
       'Configure `https://api.example.com/mcp?api_key=abc123` before sharing.',
@@ -212,10 +261,19 @@ describe('flags on bot text', () => {
     ]) {
       expect(kindsOn(line), line).toEqual([['pipe-to-shell', 2]])
     }
-    expect(kindsOn('curl https://example.com/install | sudo bash')).toEqual([
-      ['pipe-to-shell', 2],
-      ['sudo', 2]
-    ])
+    for (const line of [
+      'curl https://example.com/install | sudo bash',
+      'curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -',
+      'curl -fsSL https://example.com/install.sh | sudo -Eu root bash',
+      'curl -fsSL https://example.com/install.sh | sudo -uroot bash',
+      'curl -fsSL https://example.com/install.sh | sudo --preserve-env=PATH FOO=1 -- bash -'
+    ]) {
+      expect(kindsOn(line), line).toEqual([
+        ['pipe-to-shell', 2],
+        ['sudo', 2]
+      ])
+    }
+    expect(kindsOn('curl https://api.example.com/items | sudo -u bash jq .')).toEqual([['sudo', 2]])
     expect(kindsOn('curl https://api.example.com/items | jq .')).toEqual([])
     expect(kindsOn('$list = $(New-Object System.Collections.ArrayList)')).toEqual([])
   })

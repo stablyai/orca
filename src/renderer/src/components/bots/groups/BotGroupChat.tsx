@@ -38,6 +38,7 @@ import {
   NativeChatDockTranscript
 } from '../../native-chat/pane/dock/NativeChatDock'
 import { useNativeChatSurface } from '../../native-chat/use-native-chat-surface'
+import { useBotGroupMembers } from './use-bot-group-members'
 import { BotGroupChatHeader } from './BotGroupChatHeader'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
@@ -100,6 +101,7 @@ export function BotGroupChat({
     setError
   )
   const group = data?.group ?? found
+  const members = useBotGroupMembers(group ?? null)
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
   const roomContext = (group && fileContexts.get(group.id)) ?? null
   useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
@@ -147,6 +149,15 @@ export function BotGroupChat({
     [messages]
   )
   const ownerRowList = useMemo(() => [...ownerRows.values()], [ownerRows])
+  const recallSource = useMemo(() => {
+    // An automation's post is served as its owner's, but its words were never typed here.
+    const typed = messages.filter((message) => message.memorySource === undefined)
+    return {
+      messages: typed.flatMap(({ id }) => ownerRows.get(id) ?? []),
+      groupPosts: true,
+      withoutImageMarkers: true
+    }
+  }, [messages, ownerRows])
   useBotGroupTranscriptRows(rows, 'room', ownerRowList)
   const revealRow = useRef<((messageId: string) => boolean) | null>(null)
   const follow = useBotTranscriptFollow({
@@ -206,11 +217,7 @@ export function BotGroupChat({
       if (!group) {
         return
       }
-      void callBotRpc<{ results: { ok: boolean; refusal?: { message: string } }[] }>(
-        group,
-        'bots.groups.stop',
-        { groupId: group.id, botId, threadId }
-      )
+      void callBotRpc(group, 'bots.groups.stop', { groupId: group.id, botId, threadId })
         .then(({ results }) => {
           for (const result of results) {
             if (!result.ok) {
@@ -292,7 +299,7 @@ export function BotGroupChat({
             ))
           : null}
         {group && roomName && !surface.find.isOpen && (messages.length > 0 || pendingRow) ? (
-          <BotGroupChatHeader group={group} title={roomName} />
+          <BotGroupChatHeader members={members} title={roomName} />
         ) : null}
         <NativeChatDockTranscript>
           <NativeChatMentionNamesContext.Provider value={mentionNames}>
@@ -337,6 +344,7 @@ export function BotGroupChat({
                   ) : (
                     <BotGroupMessageList
                       messages={messages}
+                      members={members}
                       hostId={data.group.hostId}
                       groupId={data.group.id}
                       threadId={threadId}
@@ -413,6 +421,7 @@ export function BotGroupChat({
             room={room}
             isWorking={working}
             canSend={Boolean(group)}
+            recallSource={recallSource}
             onStop={stopAll}
             notices={notices}
           />

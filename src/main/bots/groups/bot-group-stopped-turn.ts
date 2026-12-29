@@ -134,8 +134,8 @@ export function assertTurnActive(
   if (isGroupTurnStopped(groups, message, turn)) {
     throw new BotFailureError('groupTurnInactive')
   }
-  const bot = groups.runtime.bots.list().find((bot) => bot.id === turn.botId)
-  if (!bot || bot.paused || !groups.runtime.bots.enabled()) {
+  const bot = groups.runtime.parts.bots.records.list().find((bot) => bot.id === turn.botId)
+  if (!bot || bot.paused || !groups.runtime.parts.bots.records.enabled()) {
     throw new BotFailureError('groupBotUnavailable')
   }
 }

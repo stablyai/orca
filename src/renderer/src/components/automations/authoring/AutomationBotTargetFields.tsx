@@ -183,7 +183,7 @@ export function AutomationBotTargetFields({
           </Collapse>
           {/* A run in the Chat itself already left its result there for the bot. */}
           <Collapse open={choice === 'chat' && target.runsIn === 'new'}>
-            <div className="pt-2.5">
+            <div className="pt-1.5">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <label htmlFor={reactId} className="text-sm">

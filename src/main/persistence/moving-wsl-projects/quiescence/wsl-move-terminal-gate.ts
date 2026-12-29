@@ -41,6 +41,7 @@ export type WslMoveGateBlocker = {
   ids: string[]
   actions: WslMoveGateAction[]
   chats?: WslMoveBlockingChat[]
+  waitingIds?: string[]
 }
 
 export type WslMoveGateVerdict =
@@ -68,6 +69,10 @@ export function assessWslMoveTerminals(inputs: WslMoveGateInputs): WslMoveGateVe
       block('unverifiable', pane.paneKey, ['wait', 'skip-project'])
     } else if (agent && AGENT_BUSY_STATES.has(agent.state)) {
       block('agent-working', pane.paneKey, ['wait', 'end', 'skip-project'])
+      const blocker = blockers.get('agent-working')
+      if (blocker && agent.state !== 'working') {
+        blocker.waitingIds = [...new Set([...(blocker.waitingIds ?? []), pane.paneKey])]
+      }
     } else if (agent && !agent.resumable) {
       block('agent-not-resumable', pane.paneKey, ['end', 'skip-project'])
     } else if (pane.foreground === 'process-running' && !agent) {
