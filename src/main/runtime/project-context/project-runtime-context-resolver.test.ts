@@ -191,6 +191,7 @@ describe('resolveProjectRuntimeContext', () => {
     }
     const windows = {
       CODEX_HOME: 'C:\\Users\\dev\\.codex',
+      MIMOCODE_HOME: 'c:/Users/dev/.mimo',
       SSL_CERT_DIR: '\\\\nas\\certs'
     }
     const project = { ...sampleProject, config: { envVars: { ...kept, ...windows } } }

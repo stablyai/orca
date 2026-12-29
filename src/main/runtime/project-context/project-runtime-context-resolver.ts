@@ -60,6 +60,9 @@ export type ResolvedProjectRuntimeContext = {
 // Projects share one config across hosts, and Codex refuses to start on a missing CODEX_HOME.
 const UNUSABLE_WITH_WINDOWS_PATH = new Set<string>([
   ...AGENT_ROOT_ENV_ALLOWLIST,
+  'CODEX_SQLITE_HOME',
+  'MIMOCODE_HOME',
+  'OPENCODE_CONFIG_DIR',
   'SSL_CERT_FILE',
   'SSL_CERT_DIR'
 ])
