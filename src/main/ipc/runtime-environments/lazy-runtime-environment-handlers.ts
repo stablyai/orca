@@ -64,11 +64,13 @@ export function registerLazyRuntimeEnvironmentHandlers(
   registerPairedRuntimeBrowserNextTabPlacement(async (environmentId) => {
     const { prepareRuntimeEnvironmentBrowserPlacement } =
       await import('../../runtime/environments/browser-hosting/runtime-environment-browser-placement')
+    const enabled = store.getSettings().browserClientHostedRemoteEnabled !== false
     return prepareRuntimeEnvironmentBrowserPlacement(getUserDataPath(), {
       selector: environmentId,
       preference: 'auto',
-      enabled: store.getSettings().browserClientHostedRemoteEnabled !== false,
-      requireStatus: true
+      enabled,
+      // With the setting on the server, a server that doesn't answer still draws its own tabs.
+      requireStatus: enabled
     })
   })
 
