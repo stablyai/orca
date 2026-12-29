@@ -28,7 +28,12 @@ export function autoFocusRichEditor(
     const active = document.activeElement
     // Only explicit opens may steal focus from unrelated inputs or dialogs.
     const canTakeFocus =
-      force || active === null || active === document.body || (rootEl?.contains(active) ?? false)
+      force ||
+      active === null ||
+      active === document.body ||
+      (rootEl?.contains(active) ?? false) ||
+      // A hidden <webview> keeps focus, so typing would still reach its page.
+      !active.checkVisibility()
     if (!canTakeFocus) {
       return
     }
