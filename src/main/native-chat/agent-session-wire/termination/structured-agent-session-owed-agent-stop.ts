@@ -11,7 +11,7 @@ type OwedStopContext = Pick<
   'deps' | 'sessions' | 'runtimeState'
 >
 type Serialize = (sessionId: string, task: () => Promise<void>) => Promise<void>
-type OwedStop = { run: string; cancel: () => void }
+type OwedStop = { run: string; byUser: boolean; cancel: () => void }
 
 const RETRY_FIRST_MS = 2_000
 const RETRY_MAX_MS = 5 * 60_000
@@ -39,8 +39,12 @@ export function oweKeptAgentStop(
 ): boolean {
   const run = keptRun(context, sessionId)
   const before = owedStops.get(sessionId)
-  if (!run || before?.run === run.id) {
-    return run !== null
+  if (!run) {
+    return false
+  }
+  if (before?.run === run.id) {
+    before.byUser ||= cause === 'user-close'
+    return true
   }
   before?.cancel()
   let delay = RETRY_FIRST_MS
@@ -69,7 +73,7 @@ export function oweKeptAgentStop(
     }
     await stopKeptAgentTurn(context, sessionId)
     owed.cancel()
-    if (cause === 'user-close') {
+    if (owed.byUser) {
       context.deps.onUserClosedProvider?.({
         sessionId,
         fence: context.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? 0
@@ -94,6 +98,7 @@ export function oweKeptAgentStop(
   const unwatch = watchProviderRelayInstance(run.instance, attempt)
   const owed: OwedStop = {
     run: run.id,
+    byUser: cause === 'user-close',
     cancel: () => {
       clearTimeout(timer)
       unwatch()
