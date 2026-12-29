@@ -45,7 +45,7 @@ type RuntimeTerminalListDependencies = {
   alternateScreenGridPreview(ptyId: string | null, preview: string): string
   getSnapshots(): ReadonlyMap<string, RuntimeMobileSessionTabsSnapshot>
   getTabTitle(tabId: string): string | null
-  isTabPinned(worktreeId: string, tabId: string): boolean
+  isTabPinned(terminal: RuntimeTerminalSummary): boolean
   getTopologyRevision(worktreeId: string): number
   buildHostScope(
     targetWorktreeId: string | null,
@@ -190,7 +190,7 @@ export class RuntimeTerminalList {
       ...(opts.alternateScreenGridPreviews
         ? { preview: this.deps.alternateScreenGridPreview(terminal.ptyId, terminal.preview) }
         : {}),
-      pinned: this.deps.isTabPinned(terminal.worktreeId, terminal.tabId)
+      pinned: this.deps.isTabPinned(terminal)
     }))
     const snapshots = this.deps.getSnapshots()
     const visualLayouts =

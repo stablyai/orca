@@ -12,6 +12,7 @@ import { TerminalReads } from '../output/terminal-reads'
 import { SavedPaneOutput } from '../recovery/saved-pane-output'
 import { TerminalPaneRecovery } from '../recovery/terminal-pane-recovery'
 import { RestoredHandlePanes } from '../surface/restored-handle-panes'
+import { terminalPinLookupIdentity } from './terminal-pin-lookup'
 import { TerminalNames } from '../title/terminal-names'
 import { readPtyTerminal } from './pty-terminal-read'
 import { resolveTerminalPane } from './resolve-terminal-pane'
@@ -49,13 +50,21 @@ export function createTerminalQueryControls(
       screens.terminalScreens.alternateScreenGridPreview(ptyId, preview),
     getSnapshots: () => tabs.mobileSessionTabsByWorktree,
     getTabTitle: (tabId) => records.windowTabs.get(tabId)?.title ?? null,
-    isTabPinned: (worktreeId, tabId) =>
-      sessions.sessionHostIdsOfTab(worktreeId, tabId).some((hostId) =>
+    isTabPinned: (terminal) => {
+      const pty = terminal.ptyId ? records.ptysById.get(terminal.ptyId) : null
+      const recorded = pty ? records.paneOfPty(pty) : null
+      const { worktreeId, tabId } = terminalPinLookupIdentity(
+        terminal,
+        pty?.worktreeId,
+        recorded?.tabId
+      )
+      return sessions.sessionHostIdsOfTab(worktreeId, tabId).some((hostId) =>
         isTerminalTabPinnedInSession(host.store?.getWorkspaceSession(hostId), {
           worktreeId,
           tabId
         })
-      ),
+      )
+    },
     getTopologyRevision: (worktreeId) => records.getTerminalTopologyRevision(worktreeId),
     buildHostScope: (...args) => records.terminalHostScope.build(...args),
     isSleptAgentLeaf: (leaf) => resume().sleptAgents.isSlept(leaf),

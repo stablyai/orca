@@ -30,7 +30,7 @@ export async function showTerminal(
       ...summary,
       preview,
       tabId: recorded.tabId ?? record.tabId,
-      pinned: isTabPinned(summary.worktreeId, recorded.tabId ?? record.tabId),
+      pinned: isTabPinned(pty.worktreeId, recorded.tabId ?? record.tabId),
       leafId: parsePaneKey(recorded.paneKey ?? '')?.leafId ?? record.leafId,
       paneRuntimeId: -1,
       ptyId: pty.ptyId,
@@ -55,7 +55,7 @@ export async function showTerminal(
   return {
     ...summary,
     preview,
-    pinned: isTabPinned(summary.worktreeId, summary.tabId),
+    pinned: isTabPinned(leaf.worktreeId, summary.tabId),
     paneRuntimeId: leaf.paneRuntimeId,
     ptyId: leaf.ptyId,
     rendererGraphEpoch: window.rendererGraphEpoch,
