@@ -3703,7 +3703,8 @@
       "chooseSetupScript": "Kurulum betiğinin çalıştırılıp çalıştırılmayacağını seçin.",
       "projectUnavailableOnHost": "Bu öğenin projesi bu ana makinede kullanılamıyor.",
       "searchFailed": "Arama başarısız oldu",
-      "selectedAgentDisabled": "Seçili ajan devre dışı. Oluşturmadan önce etkin bir ajan seçin."
+      "selectedAgentDisabled": "Seçili ajan devre dışı. Oluşturmadan önce etkin bir ajan seçin.",
+      "jiraLinkFailed": "Bu Jira bağlantısı yüklenemedi. Alanı temizleyip bağlantıyı yeniden yapıştırın."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} ana makine yapılandırıldı"
@@ -6452,7 +6453,9 @@
       "create": "Oluştur",
       "fileInRow": "Şuraya aç",
       "connectLinear": "Linear’ı bağla",
-      "source": "Oluşturulacak yer"
+      "source": "Oluşturulacak yer",
+      "linearTeamsEmpty": "Linear takımı bulunamadı. Bilgisayarınızdaki Linear bağlantısını kontrol edin.",
+      "linearTeamsFailed": "Linear takımları yüklenemedi."
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Boş Terminal"
@@ -6661,7 +6664,8 @@
       "loadLinearContextFailed": "Linear bağlamı yüklenemedi",
       "loadMoreGitHubTasksFailed": "Daha fazla GitHub görevi yüklenemedi",
       "loadTasksFailed": "Görevler yüklenemedi",
-      "updateIssueSourceFailed": "Sorun kaynağı güncellenemedi"
+      "updateIssueSourceFailed": "Sorun kaynağı güncellenemedi",
+      "selectLinearTeam": "Önce bir Linear takımı seçin."
     },
     "projectBoard": {
       "addProjectFailed": "Proje eklenemedi.",
@@ -7875,7 +7879,8 @@
     },
     "settingsView": {
       "sharing": "Paylaşım",
-      "sharingOn": "Açık"
+      "sharingOn": "Açık",
+      "effort": "Çaba"
     },
     "memory": {
       "source": "Kaynak: {{source}}",

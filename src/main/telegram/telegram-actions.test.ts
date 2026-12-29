@@ -13,9 +13,12 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { registerLocalChatActions } from '../local-connectors/chat-actions'
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { CONNECTOR_ACT_METHOD } from '../runtime/rpc/methods/connectors/connector-act'
+import { THREAD_REPLIES_UNSUPPORTED } from '#shared/automation-event-triggers'
+import { assertThreadReplies } from '../runtime/integrations/automations/runtime-automation-target'
 import { patchBotAutomationUpdate } from '../runtime/integrations/automations/runtime-automation-bot-update'
 import { createOrchestrationRpcHarness } from '../runtime/rpc/methods/orchestration/rpc-test-harness'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
@@ -577,6 +580,51 @@ describe('orca telegram actions via connector.act', () => {
     )
   })
 
+  it("ends a chosen thread's answers when results go to a group instead, and at no other edit", async () => {
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, Number(SCOUT)])
+    const chat = { sessionId: 'chat-1', toConversation: true as const }
+    const saved = { botId: bot.id, runsIn: 'chat' as const, resultsTo: 'chat' as const, chat }
+    const relay = { ...bot, id: 'bot-relay', name: 'Relay' }
+    const edited = async (resultsTo: unknown, from: AutomationBotTarget = saved, to = bot) => {
+      const patch = { bot: { ...saved, botId: to.id, chat: { sessionId: 'chat-1' }, resultsTo } }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what an edit of the target reads.
+      const asked = [
+        {
+          placeRefs: () => null,
+          resultPlaces: resultPlaceLookup(runtime),
+          webhooks: { hearing: () => ({}) },
+          botChat: async () => null
+        },
+        { getBots: () => [bot, relay], getSettings: () => ({}) },
+        { id: 'auto-1', agentId: 'claude', bot: from },
+        patch,
+        patch
+      ] as unknown as Parameters<typeof patchBotAutomationUpdate>
+      await patchBotAutomationUpdate(...asked)
+      return patch.bot.chat
+    }
+    expect(await edited('chat')).toHaveProperty('toConversation', true)
+    expect(await edited({ channel: 'launch' })).not.toHaveProperty('toConversation')
+    expect(await edited('none')).not.toHaveProperty('toConversation')
+    // The chat is the first bot's alone.
+    await expect(edited('thread', saved, relay)).rejects.toThrow('Relay has no chat')
+    // A wait goes on where it was made, whatever happens to its copy.
+    const ref = `telegram:${SCOUT}:${GROUP}`
+    const copy = { channel: ref, ref, label: 'Launch (Telegram group)' }
+    const wait = { ...saved, chat: { ...chat, homeIfGone: true as const } }
+    expect(await edited({ channel: 'launch' }, wait)).toEqual(wait.chat)
+    for (const resultsTo of [{ ...copy }, { channel: 'launch' }, 'chat', 'none']) {
+      expect(await edited(resultsTo, { ...wait, resultsTo: copy })).toEqual(wait.chat)
+    }
+    // A new conversation names no chat, so an older cloud must take thread answers for its events.
+    const event = [{ id: 'e1', source: 'slack' as const, event: 'mentioned' as const }]
+    const thread = { ...saved, resultsTo: 'thread' as const }
+    const save = (runsIn: 'new' | 'chat') =>
+      assertThreadReplies(() => false, { ...thread, runsIn }, event)
+    expect(() => save('new')).toThrow(THREAD_REPLIES_UNSUPPORTED)
+    expect(() => save('chat')).not.toThrow()
+  })
+
   it('looks up a changed ref again, whatever it looks like', async () => {
     const target = { botId: bot.id, runsIn: 'new' as const }
     const saved = {
@@ -594,6 +642,46 @@ describe('orca telegram actions via connector.act', () => {
       ).rejects.toThrow('not theirs')
     }
     expect(looked).toEqual(['feishu:oc_private', 'C99999999', 'slack:T1:C99999999'])
+  })
+
+  it('leads an older ref of a group to its new id, and one of a message nowhere', async () => {
+    const [now, old] = [-1009009, `telegram:${SCOUT}:${GROUP}`]
+    fake.setGroup(SCOUT_TOKEN, now, 'Launch', [Number(SCOUT)])
+    await host.stateStore.migrateChat(SCOUT, GROUP, now)
+    for (const target of [old, String(GROUP), `telegram:${SCOUT}:${now}`]) {
+      expect(await act('post', target, { text: 'hi' })).toMatchObject({ result: { ok: true } })
+    }
+    expect(sendCalls()).toMatchObject([{ chat_id: now }, { chat_id: now }, { chat_id: now }])
+    const noSlack = async () => {
+      throw new Error('looked in Slack')
+    }
+    // The owner isn't in it: only Who can ask, saved with the older id, allows it.
+    expect(await resultPlaceLookup(runtime)(bot, undefined, old, noSlack)).toMatchObject({
+      label: 'Launch (Telegram group)'
+    })
+    // Message 77 of before is another one there.
+    await host.router.routeUpdate(host.getCredential(SCOUT)!, {
+      update_id: 77,
+      message: {
+        message_id: 77,
+        chat: { id: now, type: 'supergroup', title: 'Launch' },
+        from: { id: OWNER, is_bot: false, first_name: 'Maya' },
+        date: 1_700_000_000,
+        document: { file_id: 'other', file_unique_id: 'AgAD_77', file_name: 'other.txt' }
+      }
+    })
+    for (const [verb, args] of [
+      ['post', { text: 'hi' }],
+      ['read', { download: 'AgAD_77' }]
+    ] as const) {
+      expect(await act(verb, `${old}:77`, args)).toMatchObject({
+        result: { ok: false, refusal: 'not_found' }
+      })
+    }
+    expect(sendCalls()).toHaveLength(3)
+    expect(await act('find', 'launch')).toMatchObject({
+      result: { result: { matches: [{ ref: `telegram:${SCOUT}:${now}` }] } }
+    })
   })
 
   it('enforces waking-conversation guard, look-around reads, and non-bot session checks', async () => {
