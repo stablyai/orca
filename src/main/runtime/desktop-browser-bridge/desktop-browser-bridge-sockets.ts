@@ -1,20 +1,20 @@
 import {
   DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES,
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY
-} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { subscribePreparedRemoteRuntimeTransport } from '../../runtime/environments/shared-host-folder-scope'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { subscribePreparedRemoteRuntimeTransport } from '../environments/shared-host-folder-scope'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   getOrcadSshDeployment,
   getPreferredPairedRuntimeConnection
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
-import { isRemoteCliControlAllowed } from '../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
-import { getRuntimeEnvironmentStatus } from '../../runtime/environments/status/runtime-environment-status-probe'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { getManagedOrcadFenceEnvironmentId } from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import { isRemoteCliControlAllowed } from '#shared/remote-runtime/ssh/ssh-remote-cli-control'
+import { getRuntimeEnvironmentStatus } from '../environments/status/runtime-environment-status-probe'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../environments/connectivity/runtime-environment-manual-disconnect'
 import { isTeamBrowserUseBlocked } from '../../browser/browser-team-policy'
-import { pairedDesktopInstanceId } from '../../runtime/environments/connections/paired-desktop-instance-id'
+import { pairedDesktopInstanceId } from '../environments/connections/paired-desktop-instance-id'
 import type { RemoteRuntimeTransportSubscriptionCallbacks } from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
@@ -109,11 +109,7 @@ export async function attachDesktopBrowserBridge(
     'desktopBrowserBridge.attach',
     { bridgeClientId },
     ATTACH_TIMEOUT_MS,
-    {
-      onResponse: callbacks.onResponse,
-      onError: callbacks.onError,
-      onClose: callbacks.onClose
-    },
+    callbacks,
     {
       signal: guard?.signal,
       clientCapabilities: [

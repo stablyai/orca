@@ -1,3 +1,4 @@
+import type { RemoteRuntimeTransportSubscriptionCallbacks } from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import {
   HOSTED_BROWSER_EVENT,
@@ -17,6 +18,7 @@ import {
   setDesktopBrowserBridgeControl
 } from '../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
 import {
+  attachDesktopBrowserBridge,
   bridgeCandidate,
   listDesktopBrowserBridgeCandidates,
   supportsBridge
@@ -92,7 +94,8 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
     const offRules = onTeamCapabilitiesInvalidated(reconcile)
     reconcile()
     return () => {
-      active = installed = false
+      active = false
+      installed = false
       offSettings?.()
       offRules()
       setDesktopBrowserBridgeControl(null)
@@ -128,14 +131,27 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
     const candidates = await listDesktopBrowserBridgeCandidates(root, connectionManager)
     return candidates.filter(({ environmentId, targetId }) => eligible(environmentId, targetId))
   }
-  function reserve(environmentId: string, targetId: string, retire: () => void) {
+  async function open(
+    environmentId: string,
+    callbacks: RemoteRuntimeTransportSubscriptionCallbacks,
+    signal: AbortSignal,
+    retire: () => void
+  ) {
+    const targetId = await candidate(environmentId)
+    signal.throwIfAborted()
     if (sockets.has(environmentId) || !eligible(environmentId, targetId)) {
       throw new Error('Browser bridge host unavailable')
     }
     sockets.set(environmentId, { targetId, retire })
-    return () => {
-      sockets.delete(environmentId)
-    }
+    signal.addEventListener('abort', () => sockets.delete(environmentId), { once: true })
+    return attachDesktopBrowserBridge(root, environmentId, callbacks, {
+      signal,
+      check(current) {
+        if (current !== targetId || !eligible(environmentId, targetId)) {
+          throw new Error('Browser bridge host unavailable')
+        }
+      }
+    })
   }
-  return { install, query, candidate, reserve, eligible }
+  return { install, query, open }
 }

@@ -90,8 +90,11 @@ export function createHostedBridge(
         for (const [id, target] of targets) {
           if (target === targetId) {
             next.resetEnvironment(id)
+            return
           }
         }
+        // A repeated Stop still advances the revision the core echoes on re-enable.
+        next.reconcile()
       },
       dispose() {
         manager = undefined
