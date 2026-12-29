@@ -5,6 +5,7 @@ import { readBots, readHostBots, subscribeToBotChanges } from '@/lib/bot-catalog
 import { botMemberSentence } from './bot-member-refusal'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useAppStore } from '@/store'
+import { useBotOthersWorkScope } from '@/lib/bot-own-work'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { Bot } from '#shared/bot-types'
 import { resolveWorkspaceAgent } from '#shared/bots/work/workspace-agent-resolution'
@@ -24,7 +25,16 @@ export function botMemberReason(bot: ViewedBot | null | undefined): string | nul
 
 /** The same for everything on `hostId`: a shared bot's host lists that bot alone. */
 export function hostMemberReason(hostId: ExecutionHostId): string | null {
-  return botMemberReason(readHostBots(hostId).find((bot) => bot.shareViewer))
+  return botMemberReason(sharedBotOnHost(hostId))
+}
+
+function sharedBotOnHost(hostId: ExecutionHostId): Bot | null {
+  return readHostBots(hostId).find((bot) => bot.shareViewer) ?? null
+}
+
+/** The shared bot whose computer `hostId` is, as this person sees it; null anywhere else. */
+export function useSharedBotOnHost(hostId: ExecutionHostId): Bot | null {
+  return useSyncExternalStore(subscribeToBotChanges, () => sharedBotOnHost(hostId))
 }
 
 /** The same for a workspace: the bot's Home, someone's view of it, or another one on its computer. */
@@ -48,4 +58,24 @@ export function useWorkspaceMemberReason(workspaceId: string | null): string | n
   return useSyncExternalStore(subscribeToBotChanges, () =>
     workspaceMemberReason(useAppStore.getState(), workspaceId)
   )
+}
+
+/** The same for renaming, deleting or rewinding a chat: theirs is their own to manage. */
+export function useMemberChatReason(bot: Bot | null, sessionId: string | null): string | null {
+  const reason = botMemberReason(bot)
+  const others = useBotOthersWorkScope(reason ? bot : null)
+  return sessionId && others.hasChat(sessionId) ? reason : null
+}
+
+/** `useMemberChatReason` for a chat shown in a workspace. */
+export function useWorkspaceMemberChatReason(
+  workspaceId: string | null,
+  sessionId: string | null
+): string | null {
+  const bot = useSyncExternalStore(subscribeToBotChanges, () =>
+    workspaceId && sessionId
+      ? (resolveWorkspaceAgent(readBots(), workspaceId)?.agent ?? null)
+      : null
+  )
+  return useMemberChatReason(bot, sessionId)
 }
