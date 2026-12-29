@@ -15,6 +15,10 @@ import type { WslMoveOutsideFolders } from './wsl-move-repo-folders'
 import type { WslMoveExportReason } from './wsl-move-export-reason'
 import type { WslMoveOtherDaemon } from './wsl-move-other-daemon'
 import type { WslMoveMissingWorkspaceReason, WslMovePauseReason } from './wsl-move-pause-reason'
+import type {
+  WslMovePathConflictWith,
+  WslMoveUnverifiableReason
+} from './wsl-move-unverifiable-reason'
 
 /** Which projects of a distro to move; omitted ids mean every project in the distro. */
 export type WslMoveRequest = {
@@ -59,6 +63,8 @@ export type WslMoveBlocker = {
   chats?: WslMoveBlockingChat[]
   /** The `ids` of `agent-working` whose agent waits for the user; the rest work. */
   waitingIds?: string[]
+  /** Why each of the `ids` of `unverifiable` couldn't be checked; absent in older saved lists. */
+  causes?: Record<string, WslMoveUnverifiableReason>
 }
 
 export type WslMoveRefusalCode =
@@ -235,6 +241,8 @@ export type WslMoveRefusedProject = {
   outsideFolders?: WslMoveOutsideFolders
   /** Its folder as the host names it, set where the host can hold a project of its own there. */
   hostPath?: string
+  /** With `host-path-conflict`, for telemetry. */
+  conflictWith?: WslMovePathConflictWith
   /** With `outside-workspace-tabs`: the workspace folders whose tabs keep it here. */
   outsideWorkspaces?: string[]
 }
