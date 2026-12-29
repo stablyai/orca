@@ -24017,7 +24017,8 @@
         "questionNotSent": "{{agent}} に質問が届きませんでした",
         "questionNotSentDetail": "質問はこのチャットに残っています。再試行するには、もう一度 /btw を送信してください。",
         "questionUnconfirmed": "{{agent}} は、サイドチャットに質問が届いたか確認できませんでした",
-        "questionUnconfirmedDetail": "もう一度質問する前に、サイドチャットを確認してください。質問はこのチャットに残っています。"
+        "questionUnconfirmedDetail": "もう一度質問する前に、サイドチャットを確認してください。質問はこのチャットに残っています。",
+        "pendingSwitch": "サイドチャットは {{target}} を使用しています。元に戻すか、先に通常のメッセージを送信して Agent を切り替えてください。"
       },
       "urlRequest": {
         "title": "サインインのリクエスト",
@@ -24952,6 +24953,9 @@
         "balance": "均等",
         "equalizeSplitsFailed": "ターミナルの分割の均等化をオフにできませんでした。",
         "equalizeSplitsNotice": "ターミナルの分割がスペースを均等に共有するようになりました。",
+        "equalizeSplitsNoticeBody": "ペインを分割または閉じると、Orca が行または列全体のバランスを取り直します。",
+        "equalizeSplitsDiagram": "以前は 1 つのペインが半分のスペースを使用し、2 つのペインはそれぞれ 4 分の 1 を使用していました。現在は各ペインに 3 分の 1 が割り当てられます。",
+        "settingsLink": "設定 › ターミナル",
         "turnOff": "オフにする",
         "copyTrimsGutterDescription": "選択した全行に共通する行頭の空白だけを除去します。",
         "copyOnSelectDescription": "ターミナルやチャットで選択したテキストを自動コピーします。",
@@ -36183,6 +36187,7 @@
     "retry": "再試行",
     "request": "言語をリクエスト",
     "byPublisher": "{{publisher}} 提供",
+    "orcaOfficial": "Orca 公式",
     "deviceTag": "このデバイス",
     "get": "入手",
     "didNotLoad": "読み込めませんでした",
