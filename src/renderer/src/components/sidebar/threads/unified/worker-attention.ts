@@ -138,3 +138,27 @@ export function workerAttention(
   }
   return { waiting, unowned }
 }
+
+const noThreads: readonly SidebarThread[] = []
+
+export function combineListedThreads(
+  attention: ReturnType<typeof workerAttention> | null,
+  running: readonly SidebarThread[],
+  openThreads: readonly SidebarThread[],
+  isBotWorkspace: (worktree: SidebarThread['worktree']) => boolean
+): readonly SidebarThread[] {
+  if (!attention) {
+    return noThreads
+  }
+  if (!running.length && !attention.unowned.length && !attention.waiting.size) {
+    return openThreads
+  }
+  return [
+    ...openThreads,
+    ...running,
+    ...attention.unowned.filter((thread) => !isBotWorkspace(thread.worktree))
+  ].map((thread) => {
+    const workers = attention.waiting.get(thread.paneKey)
+    return workers ? withWaitingWorkers(thread, workers) : thread
+  })
+}

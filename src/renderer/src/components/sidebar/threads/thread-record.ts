@@ -30,6 +30,15 @@ export type SavedThread = {
   /** When its idle CLI last reopened the session; a resume opens no turn. */
   resumedAt?: number
   protectedFromCompletion?: boolean
+  /** Hidden until then. Removed on waking. */
+  snoozedUntil?: number
+  /** When the user or a wake last changed the snooze. */
+  snoozeChangedAt?: number
+  /** Questions and faults already present when snoozed must not wake it. */
+  snoozedOver?: number
+  snoozedFault?: number
+  /** When a snooze ended by itself; kept until the user sees the thread. */
+  wokeAt?: number
   key: string
   host: ExecutionHostId
   workspace: string
@@ -143,26 +152,54 @@ export function routelessKey({ key, host }: SavedThread): string {
 
 const WEEK = 7 * 24 * 60 * 60 * 1000
 
-export function completionDeadline(row: SavedThread) {
-  return row.done || row.archived || row.protectedFromCompletion || row.at <= 0
+function deadline(row: SavedThread, protectedFromCompletion: boolean | undefined) {
+  return row.done || row.archived || protectedFromCompletion || row.at <= 0
     ? Infinity
-    : Math.max(row.at, row.reopenedAt ?? 0) + WEEK
+    : Math.max(row.at, row.reopenedAt ?? 0, row.snoozedUntil ?? 0) + WEEK
+}
+
+export function completionDeadline(row: SavedThread) {
+  return deadline(row, row.protectedFromCompletion)
 }
 
 /** What protects a thread ends with its pane, except a stop that is still unconfirmed. */
 export function closedDeadline(row: SavedThread) {
-  return completionDeadline(row.pendingClose ? row : { ...row, protectedFromCompletion: false })
+  return deadline(row, !!row.pendingClose && row.protectedFromCompletion)
 }
 
 export function settleInactive(row: SavedThread, now: number): SavedThread {
   if (now < completionDeadline(row)) {
     return row
   }
-  return { ...row, done: true, completionAt: now }
+  return { ...row, ...snoozeOf(), done: true, completionAt: now }
+}
+
+export type SnoozeFields = Pick<
+  SavedThread,
+  'snoozedUntil' | 'snoozeChangedAt' | 'snoozedOver' | 'snoozedFault' | 'wokeAt'
+>
+
+export function snoozeOf(row?: SnoozeFields): SnoozeFields {
+  return {
+    snoozedUntil: row?.snoozedUntil,
+    snoozeChangedAt: row?.snoozeChangedAt,
+    snoozedOver: row?.snoozedOver,
+    snoozedFault: row?.snoozedFault,
+    wokeAt: row?.wokeAt
+  }
+}
+
+export function nextSnoozeRevision(record: SavedThread): number {
+  return Math.max(Date.now(), (record.snoozeChangedAt ?? 0) + 1)
 }
 
 const laterSend = (row: SavedThread, other: SavedThread | undefined): number | undefined =>
   Math.max(row.sentAt ?? 0, other?.sentAt ?? 0) || undefined
+
+// A message can join an existing turn while the same session has two history keys.
+function hasNewMessage(row: SavedThread, prior: SavedThread): boolean {
+  return (row.sentAt ?? 0) > (prior.sentAt ?? prior.at)
+}
 
 function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread {
   if (other.turn && other.turn > (row.turn || row.at)) {
@@ -176,8 +213,15 @@ function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread 
   }
   const latest = other.at > row.at ? other : row
   const choice = (other.completionAt ?? 0) > (row.completionAt ?? 0) ? other : row
+  // Done and Restore also cancel a snooze, even though they clear its revision.
+  const revision = (record: SavedThread) =>
+    Math.max(record.completionAt ?? 0, record.snoozeChangedAt ?? 0)
+  const snooze = revision(other) > revision(row) ? other : row
+  const cancelled =
+    choice.done || choice.archived || hasNewMessage(snooze === row ? other : row, snooze)
   return {
     ...latest,
+    ...snoozeOf(cancelled ? undefined : snooze),
     pendingClose: row.pendingClose ?? other.pendingClose,
     key: row.key,
     turn: Math.max(row.turn ?? 0, other.turn ?? 0),
@@ -212,6 +256,30 @@ export function pendingLaunchForPane(
   return undefined
 }
 
+/** What a merge can change; the saved object is kept while they all match. */
+const MERGED_FIELDS = [
+  'at',
+  'title',
+  'untitled',
+  'pane',
+  'provider',
+  'cwd',
+  'pendingClose',
+  'agent',
+  'done',
+  'completionAt',
+  'turn',
+  'sentAt',
+  'reopenedAt',
+  'resumedAt',
+  'snoozedUntil',
+  'snoozeChangedAt',
+  'snoozedOver',
+  'snoozedFault',
+  'wokeAt',
+  'protectedFromCompletion'
+] as const satisfies readonly (keyof SavedThread)[]
+
 export function mergeThread(
   row: SavedThread,
   old: SavedThread | undefined,
@@ -241,44 +309,35 @@ export function mergeThread(
   const title = (keepsTitle && prior?.title) || row.title
   const untitled = title === row.title ? row.untitled : prior?.untitled
   const reopenedAt = newTurn ? now : prior?.reopenedAt
-  if (
-    old &&
-    old.at === at &&
-    old.title === title &&
-    old.untitled === untitled &&
-    old.pane === row.pane &&
-    old.provider === provider &&
-    old.cwd === cwd &&
-    old.pendingClose === pendingClose &&
-    old.agent === row.agent &&
-    old.done === done &&
-    old.completionAt === completionAt &&
-    old.turn === turn &&
-    old.sentAt === sentAt &&
-    old.reopenedAt === reopenedAt &&
-    old.resumedAt === row.resumedAt &&
-    old.protectedFromCompletion === row.protectedFromCompletion
-  ) {
-    return settleInactive(old, now)
+  // An agent that wakes itself for background work stays snoozed; a message to it does not.
+  const messaged =
+    row.sentAt && prior
+      ? hasNewMessage(row, prior) || (prior.sentAt === undefined && newTurn)
+      : newTurn
+  const next: SavedThread = {
+    ...row,
+    ...snoozeOf(messaged ? undefined : prior),
+    pendingClose,
+    provider,
+    cwd,
+    title,
+    untitled,
+    at,
+    archived: undefined,
+    done,
+    completionAt,
+    turn,
+    sentAt,
+    reopenedAt
   }
   return settleInactive(
-    {
-      ...row,
-      pendingClose,
-      provider,
-      cwd,
-      title,
-      untitled,
-      at,
-      archived: undefined,
-      done,
-      completionAt,
-      turn,
-      sentAt,
-      reopenedAt
-    },
+    old && MERGED_FIELDS.every((field) => old[field] === next[field]) ? old : next,
     now
   )
+}
+
+export function providerThreadKey(row: SavedThread): string {
+  return JSON.stringify([row.host, row.workspace, 'terminal', row.agent, row.provider])
 }
 
 // A pane can disappear while its provider ID and Done write are both settling.
@@ -294,7 +353,7 @@ export function migrateThreadKeys(original: Map<string, SavedThread>, saving: Re
     if (!row.provider || saving.has(row.key)) {
       continue
     }
-    const key = JSON.stringify([row.host, row.workspace, 'terminal', row.agent, row.provider])
+    const key = providerThreadKey(row)
     if (key === row.key) {
       continue
     }

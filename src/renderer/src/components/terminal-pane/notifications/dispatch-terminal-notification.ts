@@ -8,6 +8,8 @@ import {
   notificationSourceForOwner
 } from '../../../../../shared/notifications/notification-source'
 import { useAppStore } from '../../../store/index'
+import type { AppState } from '@/store/types'
+import { isSnoozedFinish } from '@/components/sidebar/threads/snooze/is-snoozed-finish'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
 import { resolveExplicitTerminalTitleAgentType as resolveCommittedTitleAgentType } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
 import { buildAgentNotificationId } from '../../../../../shared/agent-status/presentation/agent-notification-id'
@@ -91,6 +93,37 @@ export type TerminalNotificationEvent = TerminalNotificationBinding & {
   ownerWindowClosed?: boolean
   /** Main's answer to the delivery request this event sends (null: no answer). */
   onDispatchResult?: (result: NotificationDispatchResult | null) => void
+}
+
+/** A dead process that reported nothing is not a finish, so the person hears of it. */
+function isSnoozedCompletion(
+  state: AppState,
+  worktreeId: string,
+  event: TerminalNotificationEvent,
+  turn: {
+    agentStatus: AgentCompletionStatusSnapshot | AgentStatusEntry | undefined
+    storedAgentStatus: AgentStatusEntry | undefined
+    turnState: AgentStatusState | undefined
+    outcome: Parameters<typeof isSnoozedFinish>[2]
+    agentType: string | undefined
+  }
+): boolean {
+  if (
+    event.source !== 'agent-task-complete' ||
+    (event.agentCompletionSource === 'process-exit' && !turn.agentStatus)
+  ) {
+    return false
+  }
+  const stored = turn.storedAgentStatus
+  return isSnoozedFinish(event.paneKey, turn.turnState, turn.outcome, {
+    workspace: worktreeId,
+    host: executionHostIdForNotificationOwner(
+      resolveTerminalNotificationOwner(state, worktreeId, event)
+    ),
+    agent: turn.agentType ?? stored?.agentType,
+    provider: stored?.providerSession?.id,
+    turn: stored?.turnStartedAt
+  })
 }
 
 /** Stable dispatcher reads labels at dispatch time to avoid per-pane store subscriptions and fresh allWorktrees arrays. */
@@ -269,7 +302,15 @@ export function dispatchTerminalNotification(
 
   // Why: per-worktree mute stops at the interruptions (OS banner, sound, mobile
   // push, tray dot); the unread writes above the delivery still run.
-  const deliveryMuted = isWorktreeNotificationDeliveryMuted(state, worktreeId)
+  const deliveryMuted =
+    isWorktreeNotificationDeliveryMuted(state, worktreeId) ||
+    isSnoozedCompletion(state, worktreeId, event, {
+      agentStatus,
+      storedAgentStatus,
+      turnState,
+      outcome: agentSnapshot.agentTurnOutcome,
+      agentType: agentSnapshot.agentType ?? explicitTitleAgentType ?? undefined
+    })
   applyAgentAttention(attentionDecision, {
     unread: state.markAgentAttentionUnread,
     requestDelivery: deliveryMuted ? () => {} : requestDelivery

@@ -1,37 +1,63 @@
+import { ClosedChoices, noClosedChoices, memoizeOpenProjection } from './snooze/closed-choices'
 import { registerThreadChats } from '@/lib/workspace/tabs/close/listed-thread-chats'
 import { useThreadSnapshots } from './use-thread-snapshots'
 import { useClosedThreads } from './use-closed-threads'
-import { restoreCompletion, rollbackReplacement } from './thread-history-writer'
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { restoreCompletion, rollbackReplacement, sameChoice } from './thread-history-writer'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type Dispatch,
+  type SetStateAction
+} from 'react'
 import { useShallow } from '@/store/shallow'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
-  pendingLaunchForPane,
+  providerThreadKey,
   migrateThreadKeys,
-  mergeThread,
-  otherRouteKey,
+  nextSnoozeRevision,
+  snoozeOf,
   type DirectHosts,
   type SavedThread,
-  type SidebarThread
+  type SidebarThread,
+  type SnoozeFields
 } from './thread-record'
 export type { SavedThread, SidebarThread } from './thread-record'
-import { findChatTab, useSettledChatStops } from './use-settled-chat-stops'
+import { projectOpenThreads, type StableRow } from './open-thread-records'
+import { useSettledChatStops } from './use-settled-chat-stops'
 import { useActiveThreadRecords } from './use-active-thread-records'
-import { useProfileHistory } from './use-profile-history'
+import { combinedRows, updateChoices, useProfileHistory } from './use-profile-history'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 
-type History = ReturnType<typeof useProfileHistory>['history']
-function combinedRows(history: History) {
-  const rows = new Map(history.rows)
-  history.live?.forEach((row, key) => rows.set(key, row))
-  return rows
-}
-
 const noRetry = () => false
 const noWriter = () => () => {}
 const empty = new Map<string, SavedThread>()
+
+/** Holds the thread while its choice is saved, and takes the choice back if that fails. */
+async function saveChoice(
+  write: () => Promise<void>,
+  rollBack: () => void,
+  key: string,
+  setSaving: Dispatch<SetStateAction<ReadonlySet<string>>>
+): Promise<void> {
+  setSaving((keys) => new Set(keys).add(key))
+  try {
+    await write()
+  } catch (error) {
+    rollBack()
+    throw error
+  } finally {
+    setSaving((keys) => {
+      const remaining = new Set(keys)
+      remaining.delete(key)
+      return remaining
+    })
+  }
+}
 
 export function useThreadHistory(
   live: SidebarThread[],
@@ -46,211 +72,79 @@ export function useThreadHistory(
   const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
   const base = history.profile === profile ? history.rows : empty
   const recent = history.profile === profile ? (history.live ?? empty) : empty
+  const closedWakes = (history.profile === profile && history.closedWakes) || noClosedChoices
   const retry = useSyncExternalStore(
     writer?.subscribeRetry ?? noWriter,
     writer?.needsRetry ?? noRetry
   )
   const now = useNow(60000, retry || (!keepOpenThreads && live.length > 0))
-  const migrated = useMemo(() => migrateThreadKeys(base, saving), [base, saving])
+  // Only saves that block a key migration can change the migrated history.
+  const migrationHolds = useShallow((keys: Set<string>) => keys)(
+    useMemo(() => {
+      const held = new Set<string>()
+      for (const key of saving) {
+        const row = base.get(key)
+        if (row?.provider && key !== providerThreadKey(row)) {
+          held.add(key)
+        }
+      }
+      return held
+    }, [base, saving])
+  )
+  const migrated = useMemo(() => migrateThreadKeys(base, migrationHolds), [base, migrationHolds])
   const { snapshots, departing, archivedRows } = useThreadSnapshots(active, migrated.rows, recent)
   const settledStops = useSettledChatStops(migrated.pendingChats, recent, store.structuredTabs)
   // Unified open panes never expire. A new turn carries its own timestamp.
   const expiryTick = keepOpenThreads ? null : now
-  const [stableRows] = useState(
+  const [stableRows] = useState(() => new WeakMap<SidebarThread, StableRow>())
+  const selectOpened = useMemo(
     () =>
-      new WeakMap<
-        SidebarThread,
-        {
-          row: SavedThread
-          record: SavedThread
-          provisional: string
-          launchKey?: string
-          shown: SidebarThread
-        }
-      >()
+      memoizeOpenProjection((choices, pendingSaves) =>
+        projectOpenThreads(
+          {
+            migrated,
+            snapshots,
+            recent,
+            structuredTabs: store.structuredTabs,
+            settledStops,
+            expiryTick,
+            stableRows,
+            keepOpenThreads,
+            directHosts
+          },
+          choices,
+          pendingSaves
+        )
+      ),
+    [
+      migrated,
+      snapshots,
+      recent,
+      store.structuredTabs,
+      settledStops,
+      expiryTick,
+      stableRows,
+      keepOpenThreads,
+      directHosts
+    ]
   )
-  // oxlint-disable-next-line complexity -- one pass that settles each open pane against its saved, moved or deleted record.
-  const opened = useMemo(() => {
-    const lookup = (key: string) => recent.get(key) ?? migrated.rows.get(key)
-    const hasHistory = recent.size > 0 || migrated.rows.size > 0
-    const liveKeys = directHosts && new Set(snapshots.map(({ row }) => row?.key))
-    let launchKey: string | undefined
-    const lookupLaunch = (key: string) => {
-      launchKey = key
-      return lookup(key)
-    }
-    const updates = new Map(migrated.updates)
-    const removed = [...migrated.removed]
-    const visible = new Set<string>()
-    const records = new Map<string, SavedThread>()
-    const unrecorded = new Set<string>()
-    const threads: SidebarThread[] = []
-    const doneThreads: SidebarThread[] = []
-    for (const { thread, row } of snapshots) {
-      if (!row) {
-        unrecorded.add(thread.paneKey)
-        threads.push(thread)
-        continue
-      }
-      const mergeTime = expiryTick ?? row.turn ?? row.at
-      if (visible.has(row.key)) {
-        continue
-      }
-      visible.add(row.key)
-      let old = hasHistory ? lookup(row.key) : undefined
-      // Tabs of a server reached two ways carry either route's host; the thread keeps one record.
-      const otherKey = directHosts && otherRouteKey(row, directHosts)
-      const otherRoute = otherKey && !liveKeys?.has(otherKey) ? lookup(otherKey) : undefined
-      const cached = old && keepOpenThreads ? stableRows.get(thread) : undefined
-      // Only settled records without a pending migration can skip reconciliation.
-      if (
-        cached &&
-        cached.row === row &&
-        cached.record === old &&
-        !otherRoute &&
-        (cached.provisional === row.key || !lookup(cached.provisional)) &&
-        (!cached.launchKey || !lookup(cached.launchKey)) &&
-        !settledStops.includes(row.key)
-      ) {
-        records.set(row.pane, old)
-        const list = old.done ? doneThreads : threads
-        list.push(cached.shown)
-        continue
-      }
-      let provisional =
-        hasHistory && row.provider
-          ? JSON.stringify([row.host, row.workspace, 'terminal', row.agent, row.pane])
-          : row.key
-      if (row.pane === `launch-${thread.tab.id}`) {
-        records.set(row.pane, old ?? row)
-        threads.push(thread)
-        continue
-      }
-      let prior = provisional === row.key ? old : lookup(provisional)
-      if (otherRoute && !otherRoute.pendingClose && (provisional === row.key || !prior)) {
-        provisional = otherRoute.key
-        prior = otherRoute
-      }
-      // Activity can retain a closed pane until its events expire.
-      const deleted = old?.deleted ? old : prior?.deleted ? prior : null
-      if (deleted) {
-        const reopened = row.chat
-          ? !!findChatTab(row, store.structuredTabs)
-          : row.pane !== deleted.pane || (row.resumedAt ?? 0) > (deleted.resumedAt ?? deleted.at)
-        if (!reopened && !(row.turn && row.turn > (deleted.turn || deleted.at))) {
-          if (deleted.key !== row.key) {
-            updates.set(row.key, {
-              ...deleted,
-              key: row.key,
-              host: row.host,
-              provider: row.provider
-            })
-            removed.push(deleted.key)
-          }
-          continue
-        }
-        if (old?.deleted) {
-          old = undefined
-        }
-        if (prior?.deleted) {
-          prior = undefined
-          if (provisional !== row.key) {
-            removed.push(provisional)
-          }
-        }
-      }
-      if (provisional !== row.key && prior) {
-        visible.add(provisional)
-        // Let the pending completion commit or roll back before retiring its key.
-        if (saving.has(provisional)) {
-          const incoming = { ...row, key: provisional, host: prior.host }
-          const pending = mergeThread(
-            incoming,
-            prior,
-            undefined,
-            mergeTime,
-            !!thread.tab.customTitle,
-            thread.standInTitle
-          )
-          if (pending !== prior) {
-            updates.set(provisional, pending)
-          }
-          records.set(row.pane, pending)
-          const list = pending.done ? doneThreads : threads
-          list.push(thread)
-          continue
-        }
-        removed.push(provisional)
-      }
-      let record = mergeThread(
-        row,
-        old,
-        prior,
-        mergeTime,
-        !!thread.tab.customTitle,
-        thread.standInTitle,
-        settledStops.includes(row.key)
-      )
-      launchKey = undefined
-      const launch = hasHistory ? pendingLaunchForPane(row, thread.tab, lookupLaunch) : undefined
-      if (launch && !record.pendingClose) {
-        visible.add(launch.key)
-        removed.push(launch.key)
-        record = { ...record, pendingClose: launch.pendingClose }
-      }
-      if (record !== old) {
-        updates.set(record.key, record)
-      }
-      records.set(row.pane, record)
-      const list = record.done ? doneThreads : threads
-      const shown =
-        record.at === thread.latestTimestamp && record.title === thread.paneTitle
-          ? thread
-          : {
-              ...thread,
-              latestTimestamp: record.at,
-              paneTitle: record.title,
-              ...(record.title !== thread.paneTitle && { untitledChat: false })
-            }
-      list.push(shown)
-      if (
-        keepOpenThreads &&
-        record === old &&
-        !launch &&
-        (!prior || provisional === row.key) &&
-        !record.pendingClose
-      ) {
-        stableRows.set(thread, { row, record, provisional, launchKey, shown })
-      }
-    }
-    return {
-      records,
-      listed: (key: string) => records.has(key) || unrecorded.has(key),
-      visible,
-      updates,
-      removed,
-      threads,
-      doneThreads
-    }
-  }, [
-    migrated,
-    snapshots,
-    recent,
-    store.structuredTabs,
-    settledStops,
-    expiryTick,
-    saving,
-    stableRows,
-    keepOpenThreads,
-    directHosts
-  ])
+  const opened = selectOpened(closedWakes, saving)
   useLayoutEffect(
     () => registerThreadChats({ profile, records: opened.records }),
     [profile, opened.records]
   )
   const doneThreads = useShallow((rows: SidebarThread[]) => rows)(opened.doneThreads)
+  // A reopened pane may have superseded its closed choice before leaving again.
+  const closedChoices = useMemo(() => {
+    if (!departing.size || closedWakes === noClosedChoices) {
+      return closedWakes
+    }
+    const newer = [...departing.values()].filter((row) => closedWakes.get(row.key))
+    return newer.length ? new ClosedChoices(closedWakes, newer) : closedWakes
+  }, [closedWakes, departing])
   const closed = useClosedThreads(
     archivedRows,
+    closedChoices,
     opened.visible,
     excluded,
     store,
@@ -289,11 +183,7 @@ export function useThreadHistory(
       removed.length ||
       closed.updates.length ||
       migrated.updates.size ||
-      updates.some(
-        (row) =>
-          row.provider &&
-          row.key !== JSON.stringify([row.host, row.workspace, 'terminal', row.agent, row.provider])
-      )
+      updates.some((row) => row.provider && row.key !== providerThreadKey(row))
     setHistory((previous) => {
       if (!compact && previous.profile === profile) {
         const live = new Map(previous.live)
@@ -343,54 +233,81 @@ export function useThreadHistory(
       }
     }
   }
-  async function setDone(paneKey: string, done: boolean) {
+  const canEdit = (key: string) => (!persistent || !!writer) && !saving.has(key)
+  async function choose(
+    paneKey: string,
+    choice: (record: SavedThread) => Partial<SavedThread>,
+    incremental = false
+  ) {
     const record = records.get(paneKey)
-    if (!ready || !record || saving.has(record.key) || (persistent && !writer)) {
+    if (!ready || !record || !canEdit(record.key)) {
       return
     }
+    const row = { ...record, ...choice(record) }
+    const visible = incremental ? opened.visible : undefined
+    setHistory((previous) => updateChoices(previous, profile, [row], visible))
+    if (!writer) {
+      return
+    }
+    const rollBack = () =>
+      setHistory((previous) => {
+        const latest =
+          previous.live?.get(row.key) ??
+          previous.closedWakes?.get(row.key) ??
+          previous.rows.get(row.key)
+        if (previous.profile !== profile || !latest || !sameChoice(latest, row)) {
+          return previous
+        }
+        // Roll back the base too, before releasing a pending provider-key migration.
+        return updateChoices(previous, profile, [restoreCompletion(latest, record)])
+      })
+    await saveChoice(() => writer.choose(row, record), rollBack, row.key, setSaving)
+  }
+  const completion = (record: SavedThread, done: boolean) => {
     const completionAt = Math.max(Date.now(), (record.completionAt ?? 0) + 1)
-    const row = {
-      ...record,
+    return {
       archived: undefined,
       done,
       completionAt,
       reopenedAt: done ? undefined : completionAt
     }
-    setHistory((previous) => ({ profile, rows: combinedRows(previous).set(row.key, row) }))
-    if (writer) {
-      setSaving((keys) => new Set(keys).add(row.key))
-      await writer
-        .choose(row, record)
-        .catch((error) => {
-          setHistory((previous) => {
-            const latest = previous.live?.get(row.key) ?? previous.rows.get(row.key)
-            if (
-              previous.profile !== profile ||
-              !latest ||
-              latest.completionAt !== row.completionAt ||
-              latest.done !== row.done ||
-              latest.reopenedAt !== row.reopenedAt ||
-              latest.turn !== row.turn
-            ) {
-              return previous
-            }
-            const restored = restoreCompletion(latest, record)
-            return { profile, rows: combinedRows(previous).set(record.key, restored) }
-          })
-          throw error
-        })
-        .finally(() => {
-          setSaving((keys) => {
-            const remaining = new Set(keys)
-            remaining.delete(row.key)
-            return remaining
-          })
-        })
+  }
+  const setDone = (paneKey: string, done: boolean) =>
+    choose(paneKey, (record) => ({ ...completion(record, done), ...(done && snoozeOf()) }))
+  const snoozeChoice = (record: SavedThread, snooze: SnoozeFields) => ({
+    ...completion(record, false),
+    ...snoozeOf(snooze),
+    snoozeChangedAt: snooze.snoozeChangedAt ?? nextSnoozeRevision(record)
+  })
+  const setSnooze = (paneKey: string, snooze: SnoozeFields) =>
+    choose(paneKey, (record) => snoozeChoice(record, snooze), true)
+  const saveAutomatic = (changes: SavedThread[]) => {
+    if (changes.length) {
+      setHistory((previous) => updateChoices(previous, profile, changes, opened.visible))
+      void writer?.write(changes, [])
+    }
+  }
+  const wake = (due: ReadonlyMap<string, number>) => {
+    const changes: SavedThread[] = []
+    for (const [paneKey, wokeAt] of due) {
+      const record = records.get(paneKey)
+      if (ready && record?.snoozedUntil !== undefined && canEdit(record.key)) {
+        changes.push({ ...record, ...snoozeChoice(record, { wokeAt }) })
+      }
+    }
+    saveAutomatic(changes)
+  }
+  const seeWoke = (paneKey: string) => {
+    const record = records.get(paneKey)
+    if (ready && record?.wokeAt !== undefined && !record.pendingClose && canEdit(record.key)) {
+      saveAutomatic([{ ...record, wokeAt: undefined }])
     }
   }
   return {
     workers,
     openRecords: opened.records,
+    snoozed: opened.snoozed,
+    hasWoke: opened.hasWoke,
     listed: opened.listed,
     threads: opened.threads,
     doneThreads,
@@ -398,7 +315,10 @@ export function useThreadHistory(
     records,
     ready,
     replace,
-    canEdit: (key: string) => (!persistent || !!writer) && !saving.has(key),
-    setDone
+    canEdit,
+    wake,
+    setDone,
+    setSnooze,
+    seeWoke
   }
 }

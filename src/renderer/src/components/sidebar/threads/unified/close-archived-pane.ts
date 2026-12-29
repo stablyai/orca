@@ -1,4 +1,3 @@
-import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   isAgentForegroundWrapperProcess,
   recognizeAgentProcess
@@ -10,12 +9,7 @@ import { RUNNING_CLOSE_PROBE_TIMEOUT_MS } from '@/components/terminal/tab-lifecy
 import { createThreadOwnerChangeCheck } from '../start-thread'
 import type { SavedThread, SidebarThread } from '../thread-record'
 
-/** Whether a thread can come back once its pane is closed. */
-export function canReopenThread(saved: SavedThread): boolean {
-  return Boolean(
-    !saved.pendingClose && (saved.chat || (saved.provider && isAiVaultAgent(saved.agent)))
-  )
-}
+export { canReopenThread } from '../can-reopen-thread'
 
 /** Whether the thread's terminal runs, or may run, something besides its agent, which closing would kill for good. */
 export async function runsOtherWork({ paneKey }: SidebarThread): Promise<boolean> {

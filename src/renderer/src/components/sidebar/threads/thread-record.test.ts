@@ -48,7 +48,12 @@ it('keeps a same-turn Done choice when the provider ID arrives before the pane c
     title: 'Updated question',
     at: 250
   })
-  expect(mergeThread(session, session, pending, 400, false).done).toBe(true)
+  const snoozed = { ...session, completionAt: 220, snoozeChangedAt: 220, snoozedUntil: 900 }
+  const merged = mergeThread(session, snoozed, pending, 400, false)
+  expect(merged.done).toBe(true)
+  expect(merged.snoozedUntil).toBeUndefined()
+  const restored = { ...pending, done: false, reopenedAt: 400, completionAt: 400 }
+  expect(mergeThread(session, snoozed, restored, 450, false).snoozedUntil).toBeUndefined()
   expect(mergeThread({ ...session, turn: 500 }, session, pending, 500, false).done).toBe(false)
 })
 

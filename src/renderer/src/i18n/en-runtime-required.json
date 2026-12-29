@@ -4390,7 +4390,11 @@
   },
   "threads": {
     "optionsActiveFilters_one": "Thread options ({{count}} filter active)",
-    "optionsActiveFilters_other": "Thread options ({{count}} filters active)"
+    "optionsActiveFilters_other": "Thread options ({{count}} filters active)",
+    "snooze": {
+      "forHours_one": "{{count}} hour",
+      "forHours_other": "{{count}} hours"
+    }
   },
   "updates": {
     "failure": {

@@ -1,3 +1,4 @@
+import { newestClosed } from '../snooze/closed-snoozes'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { directCopyIdentity } from '#shared/remote-runtime/relay/relayed-wsl-listed-copies'
@@ -9,13 +10,16 @@ import { appStoreActions } from '@/store/actions'
 import { shallow, useShallow } from '@/store/shallow'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
+import { snoozeBaseline } from '../snooze/thread-snooze'
+import { useSnoozedThreads } from '../snooze/use-snoozed-threads'
 import type { SavedThread, SidebarThread } from '../thread-record'
+import { useAcknowledgeWake } from '../snooze/use-acknowledge-wake'
 import { useThreadsEngine } from '../use-threads-engine'
 import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { canReopenThread, closeArchivedPane, runsOtherWork } from './close-archived-pane'
 import { createPlainTerminalSelector } from './plain-terminal-threads'
 import { shownThreadTitle } from './thread-list-title'
-import { withWaitingWorkers, workerAttention } from './worker-attention'
+import { combineListedThreads, workerAttention } from './worker-attention'
 import { createDonePartition } from './done-partition'
 import { isThreadRunning } from './thread-archive-rule'
 import { useUnarchiveReopened } from './use-unarchive-reopened'
@@ -26,7 +30,6 @@ import {
   type UnifiedThreadActions
 } from './unified-threads-store'
 
-const newest = (a: SidebarThread, b: SidebarThread) => b.latestTimestamp - a.latestTimestamp
 const sameRows = (rows: readonly SidebarThread[]) => rows
 const sameMap = (rows: ReadonlyMap<string, SavedThread>) => rows
 const sameSet = (keys: Set<string>) => keys
@@ -49,28 +52,6 @@ function createArchiveIndex() {
 
 function canReopen({ saved }: SidebarThread): boolean {
   return saved !== undefined && canReopenThread(saved)
-}
-
-function combineListedThreads(
-  attention: ReturnType<typeof workerAttention> | null,
-  running: readonly SidebarThread[],
-  openThreads: readonly SidebarThread[],
-  isBotWorkspace: (worktree: SidebarThread['worktree']) => boolean
-): readonly SidebarThread[] {
-  if (!attention) {
-    return NO_UNIFIED_THREADS.threads
-  }
-  if (!running.length && !attention.unowned.length && !attention.waiting.size) {
-    return openThreads
-  }
-  return [
-    ...openThreads,
-    ...running,
-    ...attention.unowned.filter((thread) => !isBotWorkspace(thread.worktree))
-  ].map((thread) => {
-    const waitingWorkers = attention.waiting.get(thread.paneKey)
-    return waitingWorkers ? withWaitingWorkers(thread, waitingWorkers) : thread
-  })
 }
 
 /** Either route's card can be the one listed, so a relayed workspace's rows go to both. */
@@ -165,7 +146,7 @@ export default function UnifiedThreadsHost({
     () => combineListedThreads(attention, stableRunning, openThreads, isBotWorkspace),
     [attention, stableRunning, openThreads, isBotWorkspace]
   )
-  const threads = useShallow(sameRows)(rawThreads)
+  const listedThreads = useShallow(sameRows)(rawThreads)
   const archivedClosed = useMemo(
     () =>
       tabsRestored && threadListOnly
@@ -200,17 +181,28 @@ export default function UnifiedThreadsHost({
   const closedRecords = closed.records
   const listedRecords = useMemo(
     () => ({
+      openRecords,
+      closedRecords,
+      hasWoke: history.hasWoke || closedRecords.hasWoke,
       get: (key: string) => openRecords.get(key) ?? closedRecords.get(key)
     }),
-    [openRecords, closedRecords]
+    [openRecords, closedRecords, history.hasWoke]
   )
   const closedThreads = useMemo(
     () =>
       tabsRestored && (threadListOnly || listsEarlier)
-        ? closed.threads.filter(canReopen).toSorted(newest)
+        ? closed.threads.filter(canReopen).sort(newestClosed)
         : NO_UNIFIED_THREADS.closed,
     [closed.threads, tabsRestored, threadListOnly, listsEarlier]
   )
+  const { threads, snoozed, closedSnoozes, snoozedPanes } = useSnoozedThreads({
+    history,
+    waiting,
+    enabled: threadListOnly && ready,
+    tabsRestored,
+    threads: listedThreads,
+    present
+  })
   const earlier = useMemo(
     () =>
       listsEarlier
@@ -260,16 +252,21 @@ export default function UnifiedThreadsHost({
       toast.error(t('threads.doneError', 'Could not save the thread status.'))
       return false
     }
-    const setArchived = async (paneKey: string, done: boolean): Promise<boolean> => {
-      const { records, canEdit, setDone } = latest.current.history
+    const save = async (
+      paneKey: string,
+      write: (history: typeof latest.current.history) => Promise<void>
+    ): Promise<boolean> => {
+      const { records, canEdit } = latest.current.history
       const record = records.get(paneKey)
       return latest.current.profile !== profile ||
         !record ||
         record.pendingClose ||
         !canEdit(record.key)
         ? failed()
-        : setDone(paneKey, done).then(() => true, failed)
+        : write(latest.current.history).then(() => true, failed)
     }
+    const setArchived = (paneKey: string, done: boolean): Promise<boolean> =>
+      save(paneKey, ({ setDone }) => setDone(paneKey, done))
     const closePane = async (thread: SidebarThread, record: SavedThread): Promise<boolean> => {
       const closed = await closeArchivedPane(thread, record, () => {
         const { history, isRunning } = latest.current
@@ -291,6 +288,17 @@ export default function UnifiedThreadsHost({
       open: openThread,
       remove: (thread) => void latest.current.deleteThread(thread),
       restore: (paneKey) => void setArchived(paneKey, false),
+      snooze: (thread, until) => {
+        const { paneKey } = thread
+        return save(paneKey, ({ setSnooze }) =>
+          setSnooze(paneKey, {
+            snoozedUntil: until,
+            // A question arriving while the time picker is open should still wake it.
+            ...snoozeBaseline(thread)
+          })
+        )
+      },
+      wake: (paneKey) => void save(paneKey, ({ setSnooze }) => setSnooze(paneKey, {})),
       archive: (paneKey, options) => {
         if (latest.current.isRunning(paneKey)) {
           toast.error(
@@ -384,6 +392,7 @@ export default function UnifiedThreadsHost({
     }
   }, [t, profile])
   useUnarchiveReopened(history, ready && tabsRestored, actions.restore)
+  useAcknowledgeWake(profile, threadListOnly, history)
   useEffect(() => {
     if (pendingUndoKeys.current.size === 0) {
       return
@@ -450,6 +459,9 @@ export default function UnifiedThreadsHost({
         closed: closedThreads,
         terminals,
         terminalsByWorkspace,
+        snoozed,
+        closedSnoozes,
+        snoozedPanes,
         archived
       })
     }
@@ -468,6 +480,9 @@ export default function UnifiedThreadsHost({
     closedThreads,
     terminals,
     terminalsByWorkspace,
+    snoozed,
+    closedSnoozes,
+    snoozedPanes,
     archived
   ])
   return null

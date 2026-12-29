@@ -7,6 +7,7 @@ type Props = {
   scroller: HTMLElement | null
   rows: readonly ThreadListRow[]
   active: readonly SidebarThread[]
+  snoozed: readonly SidebarThread[]
   archived: readonly SidebarThread[]
   children: ReactNode
 }
@@ -40,7 +41,13 @@ const LIVE_ATTRIBUTES = [
 
 // A thread changes sections by fading out of one and into the other, not by crossing the list.
 const motionKey = (row: ThreadListRow): string =>
-  row.kind === 'thread' && row.archived ? `${row.key}:done` : row.key
+  row.kind !== 'thread'
+    ? row.key
+    : row.archived
+      ? `${row.key}:done`
+      : row.snoozed
+        ? `${row.key}:snoozed`
+        : row.key
 
 function drawnRows(
   scroller: HTMLElement,
@@ -79,14 +86,27 @@ function copyRow(row: HTMLElement, fading: boolean): HTMLElement {
 }
 
 function movedBetweenSections(before: Props, after: Props): boolean {
-  if (before.archived === after.archived) {
+  const archivedChanged = before.archived !== after.archived
+  const snoozedChanged = before.snoozed !== after.snoozed
+  if (!archivedChanged && !snoozedChanged) {
     return false
   }
   const joins = (from: readonly SidebarThread[], to: readonly SidebarThread[]): boolean => {
+    if (!from.length || !to.length) {
+      return false
+    }
     const keys = new Set(from.map((thread) => thread.paneKey))
     return to.some((thread) => keys.has(thread.paneKey))
   }
-  return joins(before.active, after.archived) || joins(before.archived, after.active)
+  return (
+    (snoozedChanged &&
+      (joins(before.snoozed, after.active) || joins(after.snoozed, before.active))) ||
+    (archivedChanged &&
+      (joins(before.active, after.archived) || joins(after.active, before.archived))) ||
+    (archivedChanged &&
+      snoozedChanged &&
+      (joins(before.snoozed, after.archived) || joins(after.snoozed, before.archived)))
+  )
 }
 
 const sameOrder = (before: readonly ThreadListRow[], after: readonly ThreadListRow[]): boolean =>

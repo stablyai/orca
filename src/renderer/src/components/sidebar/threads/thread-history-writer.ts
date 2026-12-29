@@ -1,8 +1,20 @@
-import { readHistory, saveChanges, type SavedThread } from './thread-record'
+import { readHistory, saveChanges, snoozeOf, type SavedThread } from './thread-record'
+
+export function sameChoice(latest: SavedThread, row: SavedThread): boolean {
+  return (
+    latest.completionAt === row.completionAt &&
+    latest.done === row.done &&
+    latest.reopenedAt === row.reopenedAt &&
+    latest.snoozeChangedAt === row.snoozeChangedAt &&
+    latest.wokeAt === row.wokeAt &&
+    latest.turn === row.turn
+  )
+}
 
 export function restoreCompletion(latest: SavedThread, record: SavedThread): SavedThread {
   return {
     ...latest,
+    ...snoozeOf(record),
     completionAt: record.completionAt,
     done: record.done,
     archived: record.archived,
@@ -136,7 +148,7 @@ function createHistoryWriter(profile: string) {
         await flush()
       } catch (error) {
         const latest = pending.get(row.key)
-        if (choices.get(row.key) !== row || (latest && latest.turn !== row.turn)) {
+        if (choices.get(row.key) !== row || (latest && !sameChoice(latest, row))) {
           return
         }
         if (latest) {

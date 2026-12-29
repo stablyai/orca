@@ -33,6 +33,7 @@ import { isBotAttentionSilenced } from '../../../../../../shared/bot-notificatio
 import { isQuietBotResult, quietBotResultText } from '../../../../../../shared/bot-quiet-result'
 import { agentSessionPendingQuestionFields } from '../../../../../../shared/notifications/agent-turn-notification-fields'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import { isSnoozedFinish } from '@/components/sidebar/threads/snooze/is-snoozed-finish'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
 import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { isCoordinatorOnlyChatNews } from '../../../../../../shared/orchestration/workers/dispatched-worker-attention'
@@ -214,6 +215,11 @@ function dispatchStructuredAttention(
       // Per-worktree mute keeps the unread writes above but drops the interruption.
       const deliveryState = useAppStore.getState()
       if (
+        isSnoozedFinish(paneKey, news.agentState, news.outcome, {
+          workspace: request.workspaceId,
+          host: botHostId,
+          sentAt: statusSummary?.personSentAt ?? row?.personSentAt
+        }) ||
         isWorktreeNotificationDeliveryMuted(deliveryState, request.workspaceId) ||
         (botHome !== null && isWorktreeNotificationDeliveryMuted(deliveryState, botHome))
       ) {

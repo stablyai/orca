@@ -2,6 +2,7 @@ import {
   readActivityInboxThreadSnapshot,
   type ActivityThreadInputs
 } from '../../activity/threads/activity-thread-projection'
+import { snoozeBaseline } from './snooze/thread-snooze'
 import { createHistoryUpdates } from './thread-history-updates'
 import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { shallow } from '@/store/shallow'
@@ -223,6 +224,8 @@ function refresh(
       row.agentType === thread.agentType &&
       row.paneTitle === thread.paneTitle &&
       row.latestTimestamp === thread.latestTimestamp &&
+      // With the list hidden there is no presentation index to carry a wake-only change.
+      shallow(snoozeBaseline(row), snoozeBaseline(thread)) &&
       sameOpenRecord(row, thread)
     ) {
       continue
