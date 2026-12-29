@@ -9,11 +9,8 @@ import {
   reconcileAgentSessionOwnerListings
 } from '../pane/agent-session-owners'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
-import {
-  assertPaneStillExists,
-  excludeAbsentOwnerReplay,
-  PaneOwnerContentionError
-} from '../pane/pane-spawn-operation'
+import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
+import { assertPaneStillExists, excludeAbsentOwnerReplay } from '../pane/pane-spawn-operation'
 import { isRegisteredAgentSessionOwnerLive } from '../provider/liveness'
 import type { AgentSessionClaimedSpawnResult } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {

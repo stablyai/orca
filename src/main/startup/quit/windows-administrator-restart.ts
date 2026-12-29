@@ -1,13 +1,13 @@
-import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
-import { translateMain } from '../i18n/main-i18n'
+import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
+import { translateMain } from '../../i18n/main-i18n'
 import { existsSync } from 'node:fs'
 import { win32 } from 'node:path'
 import { app } from 'electron'
 import { quoteWindowsArgument } from '@orca/process-host/windows-command-line'
-import { getBundledLauncherPath } from '../cli/packaged-assets/bundled-cli-launcher-path'
-import { getWindowsAdministratorStatus } from './windows-administrator-status'
-import { BACKGROUND_OPEN_ARG } from '../../shared/app-lifecycle/launch/background-open-argv'
-import { settledDaemonRestart } from '../daemon/providers/lifecycle/daemon-restart-state'
+import { getBundledLauncherPath } from '../../cli/packaged-assets/bundled-cli-launcher-path'
+import { getWindowsAdministratorStatus } from '../../windows/windows-administrator-status'
+import { BACKGROUND_OPEN_ARG } from '../../../shared/app-lifecycle/launch/background-open-argv'
+import { settledDaemonRestart } from '../../daemon/providers/lifecycle/daemon-restart-state'
 import {
   getHostDaemonLaunchSignal,
   isHostShuttingDown,
@@ -15,12 +15,12 @@ import {
   isHostUninstallFenced,
   pendingHostQuitVeto,
   pendingHostUninstallValidation
-} from '../host/host-shutdown-state'
+} from '../../host/host-shutdown-state'
 import {
   clearElevatedTerminalRestart,
   hasPendingElevatedTerminalRestart,
   RESTART_LOCAL_TERMINALS_ARG
-} from './windows-terminal-restart-request'
+} from '../../windows/windows-terminal-restart-request'
 
 export function getWindowsAdministratorRelaunchOptions(): Electron.RelaunchOptions | undefined {
   if (
@@ -70,7 +70,7 @@ async function attemptElevatedRestart(signal: AbortSignal): Promise<void> {
   if (signal.aborted || isHostShuttingDown() || (await getWindowsAdministratorStatus()) !== true) {
     return
   }
-  const { restartDaemon } = await import('../daemon/providers/lifecycle/daemon-provider-restart')
+  const { restartDaemon } = await import('../../daemon/providers/lifecycle/daemon-provider-restart')
   if (signal.aborted || deferElevatedRestart(signal)) {
     return
   }
@@ -105,7 +105,7 @@ async function attemptElevatedRestart(signal: AbortSignal): Promise<void> {
 }
 
 async function confirmElevatedRestart(): Promise<boolean> {
-  const { showMessageBoxOnMainWindow } = await import('../startup/main-window/main-window-actions')
+  const { showMessageBoxOnMainWindow } = await import('../main-window/main-window-actions')
   const { response } = await showMessageBoxOnMainWindow({
     type: 'warning',
     noLink: true,
