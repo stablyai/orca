@@ -140,7 +140,15 @@ export function useMobileNativeChatDeclineWords(key: string | undefined) {
   const [saved, setSaved] = useDurableDraftField(row, 'words')
   const [kept, setKept] = useState(() => (key && drafts.get(key)?.words) || '')
   const prefix = `${key}\0`
-  const words = saved.startsWith(prefix) ? saved.slice(prefix.length) : kept
+  const restored = saved.startsWith(prefix) ? saved.slice(prefix.length) : null
+  // The chat has one saved note, which typing on another request replaces.
+  useEffect(() => {
+    if (key !== undefined && restored !== null) {
+      setKept(restored)
+      save(key, { words: restored })
+    }
+  }, [key, restored])
+  const words = restored ?? kept
   const change = (text: string): void => {
     setKept(text)
     if (key !== undefined) {
