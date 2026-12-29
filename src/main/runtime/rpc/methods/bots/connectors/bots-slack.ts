@@ -42,14 +42,14 @@ export function withHostCloudClient<T>(
   run: (client: BotsCloudClient) => Promise<BotSlackResult<T>>
 ): Promise<BotSlackResult<T>> {
   context.runtime.parts.bots.records.assertEnabled()
-  const cloud = context.runtime.getConnectorCloud()
+  const cloud = context.runtime.parts.bots.getConnectorCloud()
   // Every window and phone hears of a change made through this host's cloud, not only who asked.
   const telling: Pick<ConnectorCloud, 'call'> | null = cloud && {
     call: (path, body, schema, options) => {
       const answer = cloud.call(path, body, schema, options)
       return options?.method === 'GET'
         ? answer
-        : answer.finally(() => context.runtime.notifyConnectorStatusChanged())
+        : answer.finally(() => context.runtime.parts.bots.notifyConnectorStatusChanged())
     }
   }
   return withBotsCloudClient(telling, run)
@@ -63,7 +63,7 @@ async function setUpSlackApp(
   const { runtime } = context
   // The owner's approval of Orca adds bots only for the owner: a teammate gets the bot's own link.
   const mayUseOrca = viaOrca === true && botShareScopeOf(context) === null
-  const cloud = runtime.getConnectorCloud()
+  const cloud = runtime.parts.bots.getConnectorCloud()
   const accountChanged = { ok: false as const, error: CONNECT_ACCOUNT_CHANGED }
   const rejected = { ...UNREADABLE_ANSWER, ...accountChanged }
   if (
@@ -139,7 +139,7 @@ export const BOT_SLACK_METHODS = [
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotSlackTeam,
     handler: async ({ teamId }, context): Promise<RpcResultByMethod['bots.slack.forgetGrant']> => {
-      const cloud = context.runtime.getConnectorCloud()
+      const cloud = context.runtime.parts.bots.getConnectorCloud()
       const account = cloud?.knownAccount() ?? null
       const accountChanged = (): boolean => (cloud?.knownAccount() ?? null) !== account
       const affected = context.runtime.parts.bots.records
@@ -188,7 +188,7 @@ export const BOT_SLACK_METHODS = [
     callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotSlackBot,
     handler: async ({ botId, teamId }, context): Promise<RpcResultByMethod['bots.slack.state']> => {
-      const cloud = context.runtime.getConnectorCloud()
+      const cloud = context.runtime.parts.bots.getConnectorCloud()
       const account = cloud?.knownAccount() ?? null
       const before = context.runtime.parts.bots.records.list().find((bot) => bot.id === botId)
       const state = await withHostCloudClient(context, (client) => client.slackState(botId, teamId))
@@ -235,7 +235,7 @@ export const BOT_SLACK_METHODS = [
       { botId, teamId },
       context
     ): Promise<RpcResultByMethod['bots.slack.handOff']> => {
-      const cloud = context.runtime.getConnectorCloud()
+      const cloud = context.runtime.parts.bots.getConnectorCloud()
       const handOff = () =>
         withHostCloudClient(context, (client) => client.handOffSlackApp(botId, teamId))
       const answer = await (cloud ? cloud.withConnection(handOff) : handOff())
@@ -279,7 +279,7 @@ export const BOT_SLACK_METHODS = [
       { botId, teamId },
       context
     ): Promise<RpcResultByMethod['bots.slack.remove']> => {
-      const cloud = context.runtime.getConnectorCloud()
+      const cloud = context.runtime.parts.bots.getConnectorCloud()
       const account = cloud?.knownAccount() ?? null
       const accountChanged = (): boolean => (cloud?.knownAccount() ?? null) !== account
       const bot = context.runtime.parts.bots.records.list().find((saved) => saved.id === botId)
