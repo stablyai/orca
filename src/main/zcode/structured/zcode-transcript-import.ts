@@ -1,7 +1,8 @@
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import type { StructuredAgentTranscriptImport } from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import { admitTranscriptPath } from '../../native-chat/transcript-discovery/transcript-path-admission'
 import {
   zcodeDatabaseOverride,
   zcodeSessionStorage,
@@ -32,8 +33,13 @@ export const ZCODE_TRANSCRIPT_IMPORT: StructuredAgentTranscriptImport = {
         index
     )
   },
-  admitTranscriptPath: async ({ store: dbPath, transcriptPath }) =>
-    transcriptPath === dbPath ? dbPath : null,
+  admitTranscriptPath: async ({ store: dbPath, transcriptPath }) => {
+    const [expected, actual] = await Promise.all([
+      admitTranscriptPath(dirname(dbPath), dbPath),
+      admitTranscriptPath(dirname(dbPath), transcriptPath)
+    ])
+    return expected && actual && expected.path === actual.path ? actual.path : null
+  },
   findTranscript: async ({ providerSessionId, store: dbPath }) => {
     try {
       if (!(await stat(dbPath)).isFile()) {
