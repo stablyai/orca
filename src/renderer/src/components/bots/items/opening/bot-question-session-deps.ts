@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store'
 import { defaultDeps } from '@/lib/agent-session/open/open-existing-structured-session'
 import { structuredSessionOpenFeedback } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import { navigateInActiveChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
 import { isChatTabDrawnByThisWindow } from '@/lib/workspace/ownership/chat-tab-window'
 import {
@@ -41,7 +42,8 @@ export function questionSessionOpenDeps(hostId: ExecutionHostId, signal?: AbortS
       !!args.target &&
       executionHostIdForStructuredTarget(args.target) === hostId &&
       isChatTabDrawnByThisWindow(args.worktreeId, args.tabId, hostId) &&
-      base.activate(args),
+      // Its own switch to another pane is not the user moving on.
+      navigateInActiveChatOpen(() => base.activate(args)),
     reveal: (target: Parameters<typeof defaultDeps.reveal>[0]) =>
       target.target &&
       executionHostIdForStructuredTarget(target.target) === hostId &&
