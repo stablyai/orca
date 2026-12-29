@@ -70,7 +70,11 @@ export function GitHubIssueLabelSelector({
           </Button>
         </PopoverTrigger>
         <PopoverContent className="popover-scroll-content scrollbar-sleek w-64 p-1" align="start">
-          {error ? (
+          {loading && labels.length === 0 ? (
+            <div className="px-2 py-2 text-xs text-muted-foreground">
+              {t('auto.components.TaskPage.0eacf48491', 'Loading…')}
+            </div>
+          ) : error ? (
             <div className="px-2 py-2 text-xs text-destructive wrap-anywhere">{error}</div>
           ) : labels.length === 0 ? (
             <div className="px-2 py-2 text-xs text-muted-foreground">
@@ -168,7 +172,11 @@ export function GitHubIssueAssigneeSelector({
           </Button>
         </PopoverTrigger>
         <PopoverContent className="popover-scroll-content scrollbar-sleek w-72 p-1" align="start">
-          {error ? (
+          {loading && assignees.length === 0 ? (
+            <div className="px-2 py-2 text-xs text-muted-foreground">
+              {t('auto.components.TaskPage.0eacf48491', 'Loading…')}
+            </div>
+          ) : error ? (
             <div className="px-2 py-2 text-xs text-destructive wrap-anywhere">{error}</div>
           ) : assignees.length === 0 ? (
             <div className="px-2 py-2 text-xs text-muted-foreground">
