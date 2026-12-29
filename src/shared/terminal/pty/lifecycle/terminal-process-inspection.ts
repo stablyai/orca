@@ -1,7 +1,6 @@
 import type { TerminalForegroundObservation } from './terminal-foreground-observation'
 import type { RemoteForegroundEvidence } from '../foreground/foreground-process-evidence'
 import { errorMessage } from '../../../errors/error-message'
-import { HOSTS_BEFORE, isMethodMissing } from '../../../older-versions/hosts-before'
 
 /** Keep unverifiable distinct from no-children; legacy booleans collapsed failed inspection and Windows relay defaults into false, bypassing close guards. */
 export type PtyChildProcessVerdict = 'children' | 'no-children' | 'unverifiable'
@@ -108,7 +107,6 @@ export function classifyTerminalProcessInspectionFailure(
     return 'timeout'
   }
   if (
-    isMethodMissing(error, HOSTS_BEFORE.v1_4_3) ||
     code === 'rpc_method_not_found' ||
     code === 'unsupported_method' ||
     /(?:method|inspectProcess).*not found|unsupported.*(?:method|inspect)/i.test(message)
