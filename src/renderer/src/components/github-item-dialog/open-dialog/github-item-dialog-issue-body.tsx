@@ -103,9 +103,7 @@ export function GitHubItemDialogIssueBody({
           </div>
         )}
         <div className="min-w-0">
-          {detailsCacheKey && detailsLoaded && (
-            <MissingCommentDrafts cacheKey={detailsCacheKey} comments={comments} />
-          )}
+          {detailsCacheKey && detailsLoaded && <MissingCommentDrafts comments={comments} />}
           <ConversationTab
             item={displayWorkItem ?? workItem}
             repoPath={repoPath}

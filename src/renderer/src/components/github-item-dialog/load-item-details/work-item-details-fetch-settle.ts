@@ -161,7 +161,7 @@ export async function settleWorkItemDetailsFetch(
   // Once GitHub has returned a posted comment, it must not mask a later external deletion.
   const posted = optimisticWorkItemComments.get(detailsCacheKey)
   if (details.item.type === 'issue' && posted?.length) {
-    const ids = new Set(details.comments.map((comment) => comment.id))
+    const ids = new Set(result.comments.map((comment) => comment.id))
     optimisticWorkItemComments.set(
       detailsCacheKey,
       posted.filter((comment) => !ids.has(comment.id) && !atStart?.includes(comment))

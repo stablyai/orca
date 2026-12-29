@@ -1,3 +1,4 @@
+import { classifyGitHubUnavailable } from '#shared/github/api/api-availability'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import type { CodeHostFailure } from '#shared/source-control/code-host-failure-copy'
@@ -159,6 +160,7 @@ export async function changeIssueComment(
     `${githubRepoIdentityKey(ownerRepo)}:${commentId}`,
     async () => {
       await acquire()
+      let dispatched = false
       try {
         const options = await resolvePinnedCommentOptions(ownerRepo.host ?? 'github.com', ghOptions)
         if (!options) {
@@ -195,6 +197,7 @@ export async function changeIssueComment(
         if (current.body !== baseBody) {
           return codeHostFailure('github.commentChanged')
         }
+        dispatched = true
         await (change.kind === 'delete'
           ? ghExecFileAsync(['api', '-X', 'DELETE', endpoint], options)
           : ghExecFileAsync(['api', '-X', 'PATCH', endpoint, '--input', '-'], {
@@ -203,7 +206,12 @@ export async function changeIssueComment(
             }))
         return { ok: true }
       } catch (err) {
-        const failure = classifyGhError(errorMessage(err))
+        const message = errorMessage(err)
+        // A gateway can fail after GitHub has applied the change. Reconcile without retrying.
+        if (dispatched && classifyGitHubUnavailable(message) === 'server_error') {
+          return codeHostFailure('networkError')
+        }
+        const failure = classifyGhError(message)
         return failure.type === 'not_found' || failure.type === 'permission_denied'
           ? codeHostFailure('github.commentUnavailable')
           : classifiedFailure(failure)

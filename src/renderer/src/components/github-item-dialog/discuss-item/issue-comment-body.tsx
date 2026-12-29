@@ -35,8 +35,9 @@ import {
 
 type ItemTarget = NonNullable<ReturnType<typeof useGitHubWorkItemTarget>>
 
-function draftPrefix(key: string): string {
-  return `issue-edit\0${key}\0`
+function draftPrefix(itemKey: string, address: NonNullable<ItemTarget['issueComments']>): string {
+  const account = address.expectedGhAccount
+  return ['issue-edit', itemKey, address.repo, account?.host, account?.user, ''].join('\0')
 }
 
 function canEdit(comment: PRComment): boolean {
@@ -44,30 +45,23 @@ function canEdit(comment: PRComment): boolean {
 }
 
 // A refresh can remove the parent of a reply or leave authorship unknown.
-export function MissingCommentDrafts({
-  cacheKey,
-  comments
-}: {
-  cacheKey: string
-  comments: PRComment[]
-}) {
+export function MissingCommentDrafts({ comments }: { comments: PRComment[] }) {
   const itemKey = useGitHubDraftItemKey()
-  const target = useGitHubWorkItemTarget()
-  const edits = draftPrefix(cacheKey)
-  const replies = itemKey && `${itemKey}\0reply:`
-  const keys = unsentReviewTextKeys(edits)
-  if (replies) {
-    keys.push(...unsentReviewTextKeys(replies))
+  const address = useGitHubWorkItemTarget()?.issueComments
+  if (!itemKey) {
+    return null
   }
+  const edits = address && draftPrefix(itemKey, address)
+  const replies = `${itemKey}\0reply:`
+  const keys = edits ? unsentReviewTextKeys(edits) : []
+  keys.push(...unsentReviewTextKeys(replies))
   if (!keys.length) {
     return null
   }
   const visible = new Set<string>()
   for (const comment of comments) {
-    if (replies) {
-      visible.add(replies + comment.id)
-    }
-    if (target?.issueComments && canEdit(comment)) {
+    visible.add(replies + comment.id)
+    if (edits && canEdit(comment)) {
       visible.add(edits + comment.id)
     }
   }
@@ -109,7 +103,8 @@ export function IssueCommentBody({
   children: ReactNode
 }): ReactNode {
   const item = useGitHubWorkItemTarget()
-  if (itemType !== 'issue' || !item?.issueComments || !canEdit(comment)) {
+  const itemKey = useGitHubDraftItemKey()
+  if (itemType !== 'issue' || !itemKey || !item?.issueComments || !canEdit(comment)) {
     return children
   }
   return (
@@ -117,6 +112,7 @@ export function IssueCommentBody({
       key={item.issueComments.cacheKey}
       item={item}
       address={item.issueComments}
+      draftKey={draftPrefix(itemKey, item.issueComments) + comment.id}
       comment={comment}
     >
       {children}
@@ -222,11 +218,13 @@ function useIssueCommentChange(
 }
 
 function OwnComment({
+  draftKey,
   item,
   address,
   comment,
   children
 }: {
+  draftKey: string
   item: ItemTarget
   address: NonNullable<ItemTarget['issueComments']>
   comment: PRComment
@@ -234,7 +232,7 @@ function OwnComment({
 }): React.JSX.Element {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  const text = useUnsentReviewText(draftPrefix(address.cacheKey) + comment.id)
+  const text = useUnsentReviewText(draftKey)
   const [started, setStarted] = useState(false)
   const editing = started || text.original !== undefined
   const draft = text.edited ? text.body : comment.body
