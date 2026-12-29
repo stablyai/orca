@@ -182,6 +182,7 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
       return
     }
     setWindowCloseInFlight(rendererWebContents, null)
+    quitAckWatchdog.clear()
     console.warn('[window] Secondary renderer exited during a quit request; destroying window')
     window.destroy()
   }
@@ -218,7 +219,7 @@ export function installSecondaryWindowQuitCloseLifecycle(args: {
     }
     disposed = true
     unregisterQuitParticipant()
-    quitAckWatchdog.windowClosed()
+    quitAckWatchdog.clear()
     setWindowCloseInFlight(rendererWebContents, null)
     if (hasIpcMain && typeof ipcMain?.removeListener === 'function') {
       ipcMain.removeListener(confirmCloseChannel, onConfirmClose)

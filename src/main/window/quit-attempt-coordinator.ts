@@ -1,7 +1,6 @@
 import type { WebContents } from 'electron'
 import { isSystemSessionEnding } from '../crash-reporting/process-exits/expected-teardown-state'
 import { isNativeUpdateInstallUnderWay, isQuittingForUpdate } from '../updater/updater-service-slot'
-import { hasFullTrustWindow } from './app-window-registry'
 
 export type QuitAttemptParticipant = {
   /** Clean up this window's timers and in-flight close state when any window aborts the quit attempt. */
@@ -13,7 +12,6 @@ export type QuitRendererAckWatchdog = {
   acknowledge(requestId: unknown): void
   clear(): void
   clearIfQuitAttempt(): void
-  windowClosed(): void
 }
 
 let nextAttemptId = 0
@@ -135,7 +133,7 @@ export function createQuitRendererAckWatchdog(args: {
     },
     acknowledge(ackedRequestId) {
       if (requestId !== null && ackedRequestId === requestId) {
-        // Receipt stops the deadline. Only this document can still answer the question.
+        // Only this document can answer. A lost window needs no rule: another window asks itself, or Orca ends.
         stopTimer()
         if (attemptId !== null) {
           args.contents.removeListener('did-navigate', onDocumentLost)
@@ -144,14 +142,6 @@ export function createQuitRendererAckWatchdog(args: {
       }
     },
     clear,
-    windowClosed() {
-      // A crash also closes the window. Keep the existing last-window quit.
-      if (attemptId !== null && hasFullTrustWindow()) {
-        onDocumentLost()
-      } else {
-        clear()
-      }
-    },
     clearIfQuitAttempt() {
       if (attemptId !== null) {
         clear()

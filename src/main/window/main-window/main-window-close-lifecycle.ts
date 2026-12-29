@@ -210,6 +210,7 @@ export function installMainWindowCloseLifecycle(args: {
     if (!close.quitting && lastAcknowledgedRequestId < trackedCloseFirstRequestId) {
       return
     }
+    quitAckWatchdog.clear()
     console.warn('[window] Renderer exited during a close request; destroying window')
     state.freezeBoundsOnQuit()
     mainWindow.destroy()
@@ -313,7 +314,7 @@ export function installMainWindowCloseLifecycle(args: {
     cancelPendingTrayClose(mainWindow)
     mainWindow.removeListener('restore', onReactivate)
     mainWindow.removeListener('focus', onReactivate)
-    quitAckWatchdog.windowClosed()
+    quitAckWatchdog.clear()
     unregisterMainRequestClose()
     ipcMain.removeListener(confirmCloseChannel, onConfirmClose)
     ipcMain.removeListener(closeRequestReceivedChannel, onCloseRequestReceived)
