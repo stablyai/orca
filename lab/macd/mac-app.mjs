@@ -83,7 +83,9 @@ function install(v) {
   ])
   say(`installed ${sh(`/usr/bin/defaults read ${APP}/Contents/Info CFBundleShortVersionString`)}`)
 }
-const mine = arch === 'x64' ? 'macos-daemon-v5-x64' : 'macos-daemon-v5',
+// v1.4.326 as NEW is the control: it reads v4 on both chips.
+const control = process.env.NEW === '1.4.326'
+const mine = control ? 'macos-daemon-v4' : arch === 'x64' ? 'macos-daemon-v5-x64' : 'macos-daemon-v5',
   other = arch === 'x64' ? 'macos-daemon-v5' : 'macos-daemon-v5-x64'
 const policy = (revision, killSwitch, oldKill = true) => {
   mkdirSync(UD, { recursive: true, mode: 0o700 })
@@ -94,7 +96,7 @@ const policy = (revision, killSwitch, oldKill = true) => {
       // The other chip's switch, off: this chip must not listen to it.
       [other]: { killSwitch: true, rolloutPercent: 0 },
       // 1.4.326 reads this one.
-      'macos-daemon-v4': { killSwitch: oldKill, rolloutPercent: 0 },
+      ...(!control && { 'macos-daemon-v4': { killSwitch: oldKill, rolloutPercent: 0 } }),
       // Names of a later build, which this one must skip.
       'macos-daemon-v6': { rolloutPercent: 100 },
       'macos-daemon-v6-x64': { rolloutPercent: 100 }

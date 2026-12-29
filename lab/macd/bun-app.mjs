@@ -256,6 +256,17 @@ async function crash() {
     }
   }
 }
+/** What the window says, as text and as a picture. */
+async function seen(why) {
+  const r = await m.page('document.body.innerText', 20_000)
+  say(`SEEN ${why}: ${JSON.stringify((r.value ?? r.error ?? '').replace(/\s+/g, ' ').slice(0, 1500))}`)
+  const s = await m.page('window.api.pty.management.listSessions()', 30_000)
+  say(`SESSIONS ${why}: ${JSON.stringify(s).slice(0, 900)}`)
+  const browser = await chromium.connectOverCDP('http://127.0.0.1:9333').catch(() => null)
+  const p = browser?.contexts()[0].pages().find((x) => !/devtools/.test(x.url()))
+  await p?.screenshot({ path: join(LAB, `seen-${why.replace(/\W+/g, '-')}.png`), timeout: 15_000 }).catch((e) => say('no picture', e.message.slice(0, 200)))
+  await browser?.close()
+}
 async function frozen() {
   m.install(NEW)
   for (const runtime of ['node', 'bun']) {
@@ -276,7 +287,9 @@ async function frozen() {
     await m.open()
     say(`${runtime} frozen, app closed: shells ${living()} after the start`)
     m.forget()
+    await seen(`${runtime} frozen, first seconds`)
     await m.term('after')
+    await seen(`${runtime} frozen, after a new terminal was asked for`)
     verdict(
       Date.now() - t < 90_000,
       `${runtime} frozen: a terminal works within 90 s`,
