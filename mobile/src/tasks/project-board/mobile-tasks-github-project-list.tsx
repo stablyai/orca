@@ -13,7 +13,8 @@ import {
 } from '../../components/feedback/MobileStateView'
 import { clearMobileTasksSearch } from '../screen/mobile-tasks-search-control'
 import { projectGroupMeta, projectFieldDisplayLabel } from './mobile-tasks-project-fields'
-import { formatUpdatedAt, projectRowStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
+import { projectRowStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
+import { useTaskAge } from '../item-detail/use-task-age'
 import { getRepoBadgeColor } from '../repositories/mobile-tasks-repository-presentation'
 import type { GitHubProjectField, GitHubProjectRow } from '../mobile-tasks-view-state-types'
 
@@ -178,7 +179,6 @@ export function renderMobileTasksGitHubProjectList(
             model={model}
             row={entry.row}
             projectTitle={githubProjectTable.project.title}
-            age={formatUpdatedAt(entry.row.updatedAt, t)}
           />
         )
       }}
@@ -189,14 +189,13 @@ export function renderMobileTasksGitHubProjectList(
 function ProjectRow({
   model,
   row,
-  projectTitle,
-  age
+  projectTitle
 }: {
   model: ConnectionPresentationModel
   row: GitHubProjectRow
   projectTitle: string
-  age: string
 }) {
+  const age = useTaskAge(row.updatedAt)
   const { colors, styles, t, findProjectRowRepo, githubProjectSummaryFields, setProjectRowItem } =
     model
   const count = githubProjectSummaryFields.length - 4

@@ -16,6 +16,8 @@ import type { ConnectorCloud } from './connector-cloud'
 import { connectStartFields, type ConnectStartOptions } from './connector-connect-start'
 
 export const teamsAnswer = offAnswer(BOT_TEAMS_OFF)
+// A cloud with Teams but from before this route: nobody can say, and Teams stays on.
+const noRouteAnswer = offAnswer('unanswered')
 
 export function teamsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
   const botTeams = (botId: string): string =>
@@ -53,7 +55,7 @@ export function teamsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
         )
       ),
     teamsName: async (botId: string, companyId: string) =>
-      teamsAnswer(
+      noRouteAnswer(
         await cloud.call(
           `${inCompany(botId, companyId)}/name`,
           undefined,
@@ -63,7 +65,7 @@ export function teamsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
       ),
     // What is typed goes in the body: addresses are in the cloud's request log.
     teamsPeople: async (botId: string, companyId: string, query: string) =>
-      teamsAnswer(
+      noRouteAnswer(
         await cloud.call(
           `${inCompany(botId, companyId)}/people`,
           { q: query },
