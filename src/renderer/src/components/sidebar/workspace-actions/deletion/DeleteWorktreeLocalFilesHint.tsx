@@ -8,20 +8,14 @@ import { hasWorktreeAtRiskLocalFiles } from '../../../../../../shared/worktree/r
 import { DeleteWorktreeRelativePath, isDirectoryDisplayPath } from './delete-worktree-relative-path'
 import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-risk-local-files'
 
-export function repositoryLossLabel(files: WorktreeAtRiskLocalFiles, t: Translate): string | null {
-  const count = files.repositories?.length ?? 0
-  return count > 0
-    ? t('settings.project.header.repoCount', '{{count}} repositories', {
-        count,
-        defaultValue_one: '{{count}} repository'
-      })
-    : null
-}
-
 export function getIgnoredFilesLossLabel(files: WorktreeAtRiskLocalFiles, t: Translate): string {
-  const repositories = repositoryLossLabel(files, t)
-  const count = files.count - (files.repositories?.length ?? 0)
-  if (repositories && count === 0) {
+  const repositoryCount = files.repositories?.length ?? 0
+  const count = files.count - repositoryCount
+  const repositories = t('settings.project.header.repoCount', '{{count}} repositories', {
+    count: repositoryCount,
+    defaultValue_one: '{{count}} repository'
+  })
+  if (repositoryCount > 0 && count === 0) {
     return repositories
   }
   const local = files.complete
@@ -32,7 +26,7 @@ export function getIgnoredFilesLossLabel(files: WorktreeAtRiskLocalFiles, t: Tra
     : t('components.workspace.delete.localOnlyFiles.countPlus', '{{count}}+ local-only files', {
         count
       })
-  return repositories ? `${repositories} · ${local}` : local
+  return repositoryCount > 0 ? `${repositories} · ${local}` : local
 }
 
 export function DeleteWorktreeLocalFilesHint({

@@ -10,7 +10,7 @@ import {
   DeleteWorktreeChangesFileList,
   deleteWorktreeUnsavedLossText
 } from './DeleteWorktreeChangesFileList'
-import { DeleteWorktreeLocalFilesList, repositoryLossLabel } from './DeleteWorktreeLocalFilesHint'
+import { DeleteWorktreeLocalFilesList } from './DeleteWorktreeLocalFilesHint'
 import type {
   DeleteWorktreeChangeCheckState,
   DeleteWorktreeDirtyChangePreview
@@ -162,20 +162,15 @@ export function DeleteWorktreeLineageRow({
         tone: 'warning'
       })
     }
-    const repositoryText = localOnlyFiles ? repositoryLossLabel(localOnlyFiles, t) : null
-    if (repositoryText) {
-      statusSegments.push({ text: repositoryText, tone: 'muted' })
-    }
-    const otherCount = localOnlyCount - (localOnlyFiles?.repositories?.length ?? 0)
-    if (otherCount > 0) {
+    if (localOnlyCount > 0) {
       statusSegments.push({
         text:
           localOnlyFiles?.complete === false
             ? t('components.workspace.delete.localOnlyFiles.shortPlus', '{{count}}+ local-only', {
-                count: otherCount
+                count: localOnlyCount
               })
             : t('components.workspace.delete.localOnlyFiles.short', '{{count}} local-only', {
-                count: otherCount
+                count: localOnlyCount
               }),
         tone: 'muted'
       })

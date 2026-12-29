@@ -408,3 +408,22 @@ it.each(['vendor/parser', 'tools/parser'])(
     await expect(assertWorktreeCleanForRemoval(worktree, true)).resolves.toBeUndefined()
   }
 )
+
+it('still removes a clean checkout with more ignored files than the check lists', async () => {
+  await writeFile(join(repo, '.git', 'info', 'exclude'), '*.dat\n')
+  await Promise.all(
+    Array.from({ length: 5_001 }, (_, index) => writeFile(join(worktree, `${index}.dat`), ''))
+  )
+  await expect(assertWorktreeCleanForRemoval(worktree)).resolves.toBeUndefined()
+})
+
+it('refuses to lose unpushed commits kept in a separate Git directory inside the checkout', async () => {
+  await writeFile(join(repo, '.git', 'info', 'exclude'), 'vendor/\n')
+  await mkdir(join(worktree, 'vendor'))
+  const parser = join(worktree, 'vendor', 'parser')
+  git(['init', '-q', `--separate-git-dir=${join(worktree, 'vendor', 'store')}`, parser], scratch)
+  git(['commit', '-q', '--allow-empty', '-m', 'local only'], parser)
+  await expect(assertWorktreeCleanForRemoval(worktree)).rejects.toMatchObject({
+    stdout: '?? vendor/parser/'
+  })
+})

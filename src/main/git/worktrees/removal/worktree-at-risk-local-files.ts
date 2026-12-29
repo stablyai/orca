@@ -1,5 +1,5 @@
 import { lstat, readFile, realpath, stat } from 'node:fs/promises'
-import { join, resolve as resolvePath } from 'node:path'
+import { join } from 'node:path'
 import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
@@ -11,7 +11,7 @@ import { openDirectory } from '../../../../shared/open-directory'
 import { withRepositoryGitCause } from '../../repository-git-cause'
 import { listAutostashedEdits } from './autostashed-edits'
 import { listHiddenTrackedEdits } from './hidden-tracked-edits'
-import { findUnsavedRepositories } from './nested-repositories'
+import { findUnsavedRepositories, NESTED_CHECK_TIME_MS } from './nested-repositories'
 import { isRegenerableEntry, isRegenerablePath } from './regenerable-local-paths'
 import {
   dropProjectOutputPaths,
@@ -44,8 +44,6 @@ type ComparisonBudget = {
   bytes: number
   signal: AbortSignal
   worktreeRealPath: string
-  /** Absolute paths already reported as repositories. */
-  repositories: ReadonlySet<string>
 }
 
 /**
@@ -88,14 +86,16 @@ export async function readWorktreeAtRiskLocalFiles(args: {
       ])
   )
   const unsavedEdits = new Set(hiddenEdits.paths)
-  let repositories: string[] = []
-  let searched = false
+  const repositories = await findUnsavedRepositories(args.worktreePath, listing.directories, {
+    ...args.gitOptions,
+    signal: abortSignalWithTimeout(parentSignal, NESTED_CHECK_TIME_MS)
+  })
   // Autostashed edits are absent from disk, even when both checkouts have identical files.
   const summarize = (paths: string[], complete: boolean) => ({
     ...summarizeAtRiskPaths(
       [...new Set([...repositories, ...autostash.paths, ...paths])],
       repositories,
-      complete && searched && hiddenEdits.complete && autostash.complete
+      complete && hiddenEdits.complete && autostash.complete
     ),
     ...(unsavedEdits.size || autostash.paths.size || !hiddenEdits.complete || !autostash.complete
       ? { trackedEdits: true as const }
@@ -109,14 +109,6 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     }
     signal.addEventListener('abort', () => resolve('unknown'), { once: true })
   })
-  const foundRepositories = await Promise.race([
-    findUnsavedRepositories(args.worktreePath, listing.directories, { ...args.gitOptions, signal }),
-    deadline
-  ])
-  if (foundRepositories !== 'unknown') {
-    repositories = foundRepositories
-    searched = !signal.aborted
-  }
   const listedPaths = await Promise.race([
     dropProjectOutputPaths(args.worktreePath, listing.paths, signal),
     deadline
@@ -139,8 +131,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     entries: MAX_VISITED_ENTRIES,
     bytes: MAX_COMPARED_BYTES,
     signal,
-    worktreeRealPath: worktreeRealPath === 'unknown' ? args.worktreePath : worktreeRealPath,
-    repositories: new Set(repositories.map((path) => resolvePath(args.worktreePath, path)))
+    worktreeRealPath: worktreeRealPath === 'unknown' ? args.worktreePath : worktreeRealPath
   }
   const atRiskPaths = args.protectTrackedEdits ? [...hiddenEdits.paths] : []
   const compare = args.protectTrackedEdits ? listedPaths : [...hiddenEdits.paths, ...listedPaths]
@@ -237,10 +228,6 @@ async function readEntryVerdict(
     return 'saved'
   }
   if (info.isDirectory()) {
-    // Reported on its own, so its folder is at risk only for what else it holds.
-    if (budget.repositories.has(resolvePath(worktreeEntry))) {
-      return 'saved'
-    }
     return readDirectoryVerdict(worktreeEntry, mainEntry, budget)
   }
   return info.isFile() ? readFileVerdict(worktreeEntry, info.size, mainEntry, budget) : 'saved'

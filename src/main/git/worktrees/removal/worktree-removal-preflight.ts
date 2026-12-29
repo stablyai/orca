@@ -10,6 +10,7 @@ import {
   SUBMODULE_REMOVAL_REFUSAL,
   UNCHECKED_REMOVAL_REFUSAL
 } from '../../../../shared/worktree/removal/removal'
+import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import type { GitExecOptions } from '../../command-runner/git-exec-options'
 import { forEachPorcelainV1Record } from '../../source-control/status/porcelain-v1-records'
@@ -28,7 +29,7 @@ import { hasWorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { listHiddenTrackedEdits } from './hidden-tracked-edits'
-import { findUnsavedRepositories } from './nested-repositories'
+import { findUnsavedRepositories, NESTED_CHECK_TIME_MS } from './nested-repositories'
 import { listIgnoredPaths, readWorktreeAtRiskLocalFiles } from './worktree-at-risk-local-files'
 import {
   SUBMODULE_CHECK_CONCURRENCY,
@@ -165,15 +166,14 @@ export async function assertWorktreeCleanForRemoval(
       throw new Error(SUBMODULE_REMOVAL_REFUSAL)
     }
     // Git status leaves out ignored folders, and the repositories kept in them.
-    const ignored = await listIgnoredPaths(hostWorktreePath, host)
-    if (!ignored.complete) {
-      throw new WorktreeStatusRefusal(UNCHECKED_REMOVAL_REFUSAL)
-    }
-    const unsaved = await findUnsavedRepositories(hostWorktreePath, ignored.directories, host)
+    const nested = { ...host, signal: abortSignalWithTimeout(host.signal, NESTED_CHECK_TIME_MS) }
+    const [unsaved] = await listIgnoredPaths(hostWorktreePath, nested).then(
+      ({ directories }) => findUnsavedRepositories(hostWorktreePath, directories, nested, true),
+      () => []
+    )
     host.signal?.throwIfAborted()
-    if (unsaved.length > 0) {
-      const rows = unsaved.map((path) => `?? ${path}`).join('\n')
-      throw new WorktreeStatusRefusal(DIRTY_WORKTREE_REMOVAL_DETAIL, rows)
+    if (unsaved) {
+      throw new WorktreeStatusRefusal(DIRTY_WORKTREE_REMOVAL_DETAIL, `?? ${unsaved}`)
     }
     return
   }

@@ -106,6 +106,11 @@ describe('readWorktreeAtRiskLocalFiles (real git)', () => {
       worktreePath
     )
     await writeWorktreeFile('vendor/clean/local/cache.txt')
+    // So is one a tool pinned to a commit.
+    const pinned = join(worktreePath, 'vendor', 'pinned')
+    git(['init', '-q', pinned], scratch)
+    git(['fetch', '-q', '--depth=1', `file://${mainPath}`, 'v1'], pinned)
+    git(['checkout', '-q', 'FETCH_HEAD'], pinned)
     await writeWorktreeFile('node_modules/plain/index.js')
     await writeWorktreeFile('vendor/plain/index.js')
 
@@ -118,9 +123,10 @@ describe('readWorktreeAtRiskLocalFiles (real git)', () => {
     await expect(
       readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
     ).resolves.toEqual({
-      count: 4,
+      count: 5,
       samplePaths: paths.slice(0, 3),
-      paths,
+      // The folder around a repository stays listed when its name is not a build folder's.
+      paths: [...paths, 'scratch/'],
       repositories: paths,
       complete: true
     })

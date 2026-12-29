@@ -129,7 +129,7 @@ async function readCheckedOutSubmodules(
 }
 
 /** Repository directory of a checked-out gitlink, or null when it is not checked out. */
-async function readSubmoduleRepository(
+export async function readSubmoduleRepository(
   submodule: string,
   wslDistro: string | undefined
 ): Promise<string | null> {
