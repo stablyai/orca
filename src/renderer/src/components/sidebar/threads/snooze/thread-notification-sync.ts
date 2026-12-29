@@ -35,6 +35,8 @@ type Write = {
 const pending = new Map<string, Write>()
 /** What a choice's revision became on a host that held a later one from a computer with a faster clock. */
 const raisedRevisions = new Map<string, { from: number; to: number }>()
+/** When a wake still being saved was chosen, by pane; its sync starts only once it is saved. */
+const chosenWakes = new Map<string, { revision: number; at: number }>()
 const retryable = new Set([
   RUNTIME_IDLE_STOPPED_ERROR_CODE,
   'runtime_manually_disconnected',
@@ -54,6 +56,18 @@ export function phonePaneKey(record: SavedThread, directHosts?: DirectHosts): st
   return JSON.stringify([directHosts?.get(record.host) ?? record.host, hostPane(record)])
 }
 
+function snoozeRevision(record: SavedThread): number | undefined {
+  return record.snoozeChangedAt ?? record.snoozedUntil
+}
+
+/** Call before saving a wake: another computer may snooze the thread while it saves. */
+export function noteWakeChosen(record: SavedThread, directHosts?: DirectHosts): void {
+  const revision = snoozeRevision(record)
+  if (revision !== undefined) {
+    chosenWakes.set(phonePaneKey(record, directHosts), { revision, at: Date.now() })
+  }
+}
+
 export function syncPhoneSnooze(
   profile: string | null,
   record: SavedThread,
@@ -64,9 +78,12 @@ export function syncPhoneSnooze(
   if (!until) {
     return
   }
+  const revision = snoozeRevision(record) ?? until
+  const wake = active ? undefined : chosenWakes.get(phonePaneKey(record, directHosts))
+  const chosenAt = wake?.revision === revision ? wake.at : undefined
   queue(
     profile,
-    { host, pane: hostPane(record), until, revision: record.snoozeChangedAt ?? until },
+    { host, pane: hostPane(record), until, revision, chosenAt },
     active ? record : undefined,
     directHosts
   )
