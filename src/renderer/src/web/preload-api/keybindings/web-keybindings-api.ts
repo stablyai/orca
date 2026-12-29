@@ -59,12 +59,7 @@ function migrateWebSearchKeybindings(): void {
     getWebKeybindingPlatform() === 'darwin'
       ? SEARCH_DEFAULTS_STORAGE_KEY
       : NON_MAC_SEARCH_DEFAULTS_STORAGE_KEY
-  // ChromeOS was once detected as a Mac, so its cohort may be in the Mac seed.
-  const cohort =
-    window.localStorage.getItem(storageKey) ??
-    (navigator.userAgent.includes('CrOS')
-      ? window.localStorage.getItem(SEARCH_DEFAULTS_STORAGE_KEY)
-      : null)
+  const cohort = window.localStorage.getItem(storageKey)
   if (cohort === 'done' || cohort === 'legacy') {
     legacySearchDefaults = cohort === 'legacy'
     return
@@ -78,11 +73,36 @@ function migrateWebSearchKeybindings(): void {
     ONBOARDING_STORAGE_KEY,
     GITHUB_CACHE_STORAGE_KEY
   ].some((key) => window.localStorage.getItem(key) !== null)
+  if (isChromeOs()) {
+    carryOverChromeOsMacKeybindings()
+    legacySearchDefaults &&= window.localStorage.getItem(SEARCH_DEFAULTS_STORAGE_KEY) !== 'done'
+  }
   window.localStorage.setItem(storageKey, legacySearchDefaults ? 'legacy' : 'done')
 }
 
+function isChromeOs(): boolean {
+  return navigator.userAgent.includes('CrOS')
+}
+
+/** ChromeOS was once detected as a Mac, so its saved shortcuts are in the Mac section. */
+function carryOverChromeOsMacKeybindings(): void {
+  if (window.localStorage.getItem(KEYBINDINGS_STORAGE_KEY) === null) {
+    return
+  }
+  const document = readWebKeybindingDocument()
+  const platforms = normalizeWebPlatformOverrides(document.platforms, [])
+  writeJson(KEYBINDINGS_STORAGE_KEY, {
+    ...document,
+    platforms: { ...platforms, linux: { ...platforms.darwin, ...platforms.linux } }
+  })
+}
+
 function getWebDefaultOverrides(): KeybindingOverrides {
-  return legacySearchDefaults ? getLegacySearchBindings(getWebKeybindingPlatform()) : {}
+  if (!legacySearchDefaults) {
+    return {}
+  }
+  // Existing ChromeOS browsers were seeded with the Mac chords.
+  return getLegacySearchBindings(isChromeOs() ? 'darwin' : getWebKeybindingPlatform())
 }
 
 export function createEmptyWebKeybindingDocument(): WebKeybindingDocument {
