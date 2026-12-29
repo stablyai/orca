@@ -107,7 +107,7 @@ class World {
           await this.onMessage()
           this.messages.push(id)
         },
-        moved: async () => undefined,
+        moved: async () => true,
         people: async () => [],
         forget: async () => undefined,
         leave: async () => undefined,

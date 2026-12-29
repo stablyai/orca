@@ -192,6 +192,13 @@ export class ConnectorPromptCards<C> {
     return undefined
   }
 
+  /** The open cards of every conversation whose externalId starts with the prefix. */
+  under(externalIdPrefix: string): C[] {
+    return [...this.slots.values()].flatMap(({ externalId, card }) =>
+      card && externalId.startsWith(externalIdPrefix) ? [card] : []
+    )
+  }
+
   /** The question a conversation shows that a typed message answers. */
   awaitingWords(externalId: string): C | undefined {
     for (const slot of this.slots.values()) {

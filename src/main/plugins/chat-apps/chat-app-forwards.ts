@@ -7,7 +7,7 @@ import { withoutAgentTags } from './chat-app-tags'
 const MOST_CHARS = 32_000
 
 type Forwarded = Extract<ConnectorContextItem, { kind: 'forwarded' }>
-type Message = Pick<ChatIncoming, 'text' | 'forwarded'>
+type Message = Pick<ChatIncoming, 'text'> & Partial<Pick<ChatIncoming, 'forwarded'>>
 
 /** What the sender passed on, apart from their own words. */
 export function forwardedContext({ forwarded = [] }: Message): Forwarded[] {

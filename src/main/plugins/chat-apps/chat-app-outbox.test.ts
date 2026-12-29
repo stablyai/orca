@@ -648,15 +648,20 @@ it('says which files are there when one of them fails, and sends none that is to
   expect(asked).toHaveLength(3)
 })
 
-it('sends what waits to the new id of a chat, without ids that mean another message there', async () => {
-  app = ({ chat }) =>
-    chat === 'room' ? { kind: 'later', afterMs: 1_000 } : { kind: 'done', id: '7' }
+// The app says so as the answer to a post.
+it('sends every kind of post to the new id, without numbers that mean another message there', async () => {
+  const { outbox, state } = startOrca()
+  state.isGroup(ID, { id: 'room', kind: 'group' })
+  app = ({ chat }) => {
+    if (chat === 'room') {
+      state.moved(ID, 'room', 'big')
+      return { kind: 'moved', to: 'big' }
+    }
+    return { kind: 'done', id: '7' }
+  }
+  const chain = `${ID}:room:reply/5`
   owe('hello', { place: 'room:reply/5', message: '6' })
-  const { state } = startOrca()
-  await expect.poll(() => asked.length).toBe(1)
-  state.moved(ID, 'room', 'big')
-  await expect.poll(() => vi.getTimerCount()).toBeGreaterThan(0)
-  await vi.advanceTimersByTimeAsync(1_000)
+  outbox.repliesFilled()
   await expect.poll(waiting).toBe(0)
   const id = asked[0]!.id
   expect(asked).toEqual([
@@ -664,5 +669,36 @@ it('sends what waits to the new id of a chat, without ids that mean another mess
     { id, chat: 'big', text: 'hello' }
   ])
   // Whoever answers that post goes on in the same conversation.
-  expect(state.chainOf(ID, 'big', '7')).toBe(`${ID}:room:reply/5`)
+  expect(state.chainOf(ID, 'big', '7')).toBe(chain)
+  asked = []
+  const replyTo = { chat: 'room', message: '6' }
+  await outbox.say(ID, chain, 'Which one?', { replyTo })
+  await outbox.working(ID, chain, 'Working', replyTo)
+  await reply(outbox, ['a.png'], undefined, undefined, 'room:reply/5')
+  await outbox.say(ID, `${ID}:room:thread/t1`, 'in the topic', { replyTo })
+  expect(asked.map(({ chat, replyTo, thread }) => [chat, replyTo, thread])).toEqual([
+    ['big', undefined, undefined],
+    ['big', undefined, undefined],
+    ['big', undefined, undefined],
+    ['big', undefined, 't1']
+  ])
+})
+
+it('says that a post was refused when the chat became one that is not the same', async () => {
+  const { outbox, state } = startOrca()
+  state.isGroup(ID, { id: 'room', kind: 'group' })
+  app = () => ({ kind: 'moved', to: 'known' })
+  await expect(outbox.say(ID, `${ID}:room:thread/t1`, 'secret')).resolves.toMatchObject({
+    kind: 'never'
+  })
+  expect(asked.map(({ chat }) => chat)).toEqual(['room'])
+  // Nor does a chat of two ever become a group.
+  expect(state.moved(ID, 'dm', 'other')).toBe(false)
+})
+
+it('goes on in the same conversation when its topic is gone', async () => {
+  const { outbox, state } = startOrca()
+  app = ({ thread }) => (thread ? { kind: 'never', why: 'gone' } : { kind: 'done', id: '9' })
+  await outbox.say(ID, `${ID}:room:thread/t1`, 'Which one?', { joins: true })
+  expect(state.chainOf(ID, 'room', '9')).toBe(`${ID}:room:thread/t1`)
 })

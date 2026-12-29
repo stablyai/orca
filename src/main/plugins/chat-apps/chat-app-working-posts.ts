@@ -117,13 +117,7 @@ export class ChatAppWorkingPosts {
       }
       this.posts.set(externalId, post)
       void this.deps.outbox
-        .working(
-          account,
-          externalId,
-          turnStatusText({}),
-          question.message,
-          post.stop && [post.stop]
-        )
+        .working(account, externalId, turnStatusText({}), question, post.stop && [post.stop])
         .then((shown) => {
           const { at } = shown ?? {}
           post.at = at

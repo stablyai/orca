@@ -10,7 +10,6 @@ import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { ChatAppOwnerNotice } from '../../plugins/chat-apps/chat-app-answer-rows'
 import type { Store } from '../../persistence/loading-store/store'
-import { membersOfMovedGroup } from '../../plugins/chat-apps/chat-app-moved-group'
 import { installChatAppHost } from '../../plugins/chat-apps/chat-app-host-install'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 
@@ -40,12 +39,6 @@ export function installChatAppAccounts(
         }
         // On the disk before the login goes, which nobody could match with the list afterwards.
         await persistBotStore(store)
-      },
-      groupMoved: async (botId, account, from, to) => {
-        await runtime.bots.update(botId, (bot) => {
-          const members = membersOfMovedGroup(bot.members, account, from, to)
-          return members && { members }
-        })
       },
       bot: (botId) => store.getBots().find((bot) => bot.id === botId),
       seam: () => runtime.getExternalConversationSeam(),
