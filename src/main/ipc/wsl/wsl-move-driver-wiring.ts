@@ -3,6 +3,7 @@
  * server's agent status, the daemon, the window and the distro's WSL host. Built per call, and only
  * after the internal WSL hosts gate is checked.
  */
+import { decodeSavedLocalPtyId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { randomUUID } from 'node:crypto'
 import { app } from 'electron'
 import {
@@ -261,7 +262,13 @@ export function createWslMoveDriverDeps(
         // Main's pause barrier: keeps browser tabs and waits for each window's session to persist.
         const outcomes = await pauseWorkspacesForProjectMove(
           (worktreeId) => windowsDrawingWorkspace(runtime, worktreeId),
-          runtime.parts.workspaces,
+          {
+            sleepWorkspaces: (request) =>
+              runtime.parts.workspaces.sleepWorkspaces({
+                ...request,
+                savedIfUnlisted: use === 'move'
+              })
+          },
           workspaceIds
         ).finally(() => {
           for (const id of notByUser) {
@@ -287,7 +294,14 @@ export function createWslMoveDriverDeps(
             outcomes.filter((outcome) => slept.failedWorktreeIds.includes(outcome.worktreeId))
           )
         }
-        return slept
+        return slept.missingWorkspaceReason === 'terminal_running'
+          ? {
+              ...slept,
+              terminalNames: wslMoveTerminals
+                .list(slept.failedWorktreeIds)
+                .flatMap(({ ptyId }) => terminalName(decodeSavedLocalPtyId(ptyId)) ?? [])
+            }
+          : slept
       },
       livePtyIds: (workspaceIds) =>
         wslMoveTerminals.list(workspaceIds).map((terminal) => terminal.ptyId),
