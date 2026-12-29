@@ -5,11 +5,13 @@ import {
   readNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { moveNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-move'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
 } from '@/store/native-chat/drafts/native-chat-draft-views'
 import {
+  botItemReplyTargetKey,
   createBotItemReplyTargetHook,
   putBackBotItemReplyTarget,
   type BotItemReplyTargetStore
@@ -24,6 +26,26 @@ export const botItemReplyTargetDrafts: BotItemReplyTargetStore = {
   read: readNativeChatDraftCache,
   write: (key, value) => writeNativeChatDraftCache(key, value),
   subscribe: subscribeToNativeChatComposerDraft
+}
+
+function moveBotItemCommentDraft(from: string, to: string): void {
+  moveNativeChatComposerDraft(from, to)
+  const { read, write } = botItemReplyTargetDrafts
+  write(botItemReplyTargetKey(to), read(botItemReplyTargetKey(from)))
+  write(botItemReplyTargetKey(from), '')
+}
+
+/** The open item's box scope; given to another bot, the item takes its unsent comment along. */
+export function useBotItemCommentDraftScope(bot: BotRef, uid: string): string {
+  const scope = botItemCommentDraftScope(bot, uid)
+  const shown = useRef(scope)
+  useLayoutEffect(() => {
+    if (shown.current !== scope) {
+      moveBotItemCommentDraft(shown.current, scope)
+      shown.current = scope
+    }
+  }, [scope])
+  return scope
 }
 
 export const useBotItemReplyTarget = createBotItemReplyTargetHook(

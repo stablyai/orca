@@ -53,7 +53,7 @@ export type { BotItemCommentBoxHandle }
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotItemReplyMarkState } from '../../../../../../shared/bots/items/bot-item-reply-target'
 import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../../shared/bots/items/bot-items'
-import { botItemCommentDraftScope } from './bot-item-comment-draft'
+import { useBotItemCommentDraftScope } from './bot-item-comment-draft'
 import { useKeepFloatingTerminalTriggerClear } from '../../../floating-terminal/trigger/floating-terminal-trigger-keep-clear'
 import { BOT_ITEM_TOOL_ROW_TOUCH_FIT } from '../BotItemStepper'
 import { BOT_ITEM_BOX_INSET, BOT_ITEM_BOX_PADDING } from '../bot-item-gutter'
@@ -120,7 +120,7 @@ function BotItemCommentField({
   ref?: Ref<BotItemCommentBoxHandle>
 }): React.JSX.Element {
   const t = useTranslate()
-  const scopeKey = botItemCommentDraftScope(bot, item.uid)
+  const scopeKey = useBotItemCommentDraftScope(bot, item.uid)
   const ime = useImeEnterGestureOwnership()
   const hangulChord = useMacHangulSendChord()
   const { draft, setDraft, flushDraftAppends } = useNativeChatDraft(scopeKey, ime.isComposing)
@@ -413,7 +413,6 @@ function BotItemCommentField({
           <div ref={field} className={cn('min-w-0 flex-1', layout.slot)}>
             <NativeChatTextAttachmentScope enabled draftScopeKey={scopeKey}>
               <NativeChatPromptEditor
-                key={scopeKey}
                 scopeKey={scopeKey}
                 imageRow={imageRow}
                 inputRef={input}
