@@ -1,5 +1,5 @@
 import { botItemUidOfPaneKey } from '../../../../src/shared/bots/chats/bot-notification-pane-keys'
-import { isBotGroupMemberSession } from '../../../../src/shared/bots/groups/bot-group'
+import { isBotGroupMemberSession } from '../../../../src/shared/bots/groups/bot-group-member-session'
 import { parsePaneKey } from '../../../../src/shared/workspace-layout/stable-pane-id'
 import { structuredSessionIdFromNotificationPane } from '../../../../src/shared/agent-session/view/structured-session-notification-pane'
 import { BOT_ITEMS_OPEN_PANE_KEY } from '../../bots/items/bot-items-page-host'
