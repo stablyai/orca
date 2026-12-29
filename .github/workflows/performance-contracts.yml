@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare Rust and Go on the same developer lint projects
+run-name: Measure the synchronous launch check on Node and Bun
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Verify lint cost on ${{ matrix.os }}, project selection and every enabled rule
+    name: Verify launch checks on ${{ matrix.os }}, file selection and diagnostics
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -39,20 +39,20 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: a56d72916612840198502b16f9214f7494fbb67b
+          ref: bf647d4d768dbe69166d5e3c72cfa8aad77e85fb
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Compare the normal and narrowed scans and diagnostic locations
+      - name: Check all source names, contents, findings and baseline pruning
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = a56d72916612840198502b16f9214f7494fbb67b
-          test "$(git rev-parse HEAD^)" = 75f993fdecf9e81f7829f1b6eb192d7f2d55e057
-          export RUNDIR="$RUNNER_TEMP/project-lint"
+          test "$(git rev-parse HEAD)" = bf647d4d768dbe69166d5e3c72cfa8aad77e85fb
+          test "$(git rev-parse HEAD^)" = b4c86f4a3f0453381433d1d26913d4bd6f6231d6
+          export RUNDIR="$RUNNER_TEMP/spawn-scan"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
@@ -110,136 +110,100 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/actual.mjs" <<'PROBE'
-          import {readFileSync,writeFileSync} from 'node:fs'
-          import {basename,join} from 'node:path'
-          import {spawnSync} from 'node:child_process'
-          import {pathToFileURL} from 'node:url'
-          import {hash} from 'node:crypto'
+          cat > "$RUNDIR/proof.mjs" <<'PROBE'
           import assert from 'node:assert/strict'
-          const root=process.cwd()
-          const lib=path=>import(pathToFileURL(join(root,'config/scripts',path+'.mjs')))
-          const {typeAwareScanGroups}=await lib('static-analysis/type-aware-lint/narrow-type-aware-projects')
-          const {resolveOxlintInvocation}=await lib('tool-invocation/oxlint-cli-invocation')
-          const {supportsTsrs,resolveTsrsLauncher}=await lib('typecheck/project-execution/tsrs-typecheck-compiler')
-          const [mode,label]=process.argv.slice(2)
-          assert(['head','parent','full'].includes(mode))
-          const env={...process.env}
-          delete env.CI
-          const cases={
-           server:['src/main/daemon/server/daemon-server.ts','src/main/daemon/server/daemon-abandoned-profile-watch.ts','src/main/daemon/server/daemon-abandoned-profile-watch.test.ts'],
-           rules:['src/main/daemon/server/daemon-abandoned-profile-watch.ts','src/renderer/src/lib/base64-bytes.ts'],
-           small:['src/shared/errors/errno-code.ts']
-          }
-          assert.equal(basename(resolveTsrsLauncher(root).launcher),'tsrs')
-          if(label==='policy'){
-           for(const e of [{...env,CI:'true'},{...env,ORCA_NARROW_TYPE_AWARE_LINT:'0'}])assert.deepEqual(typeAwareScanGroups(root,cases.server,e),[{files:cases.server,env:e}])
-           const other=['src/packages/process-host/src/no-execution.ts']
-           assert.deepEqual(typeAwareScanGroups(root,other,env),[{files:other,env}])
-           const [selected,...others]=typeAwareScanGroups(root,[...cases.server,...other],env)
-           if(process.platform==='win32'){
-            assert.equal(others.length,0);assert.deepEqual(selected.env,env)
-           }else{
-            assert.deepEqual(others,[{files:other,env}])
-            assert.deepEqual(selected.files,cases.server)
-            assert(selected.env.ORCA_TSGOLINT_OVERRIDES)
-            const bin=basename(selected.env.ORCA_TSGOLINT_BINARY)
-            assert.equal(bin,mode==='head'&&supportsTsrs()?'tsrs-lint':'tsgolint')
-            const configs=Object.fromEntries(Object.entries(JSON.parse(selected.env.ORCA_TSGOLINT_OVERRIDES)).map(([file,json])=>[basename(file),JSON.parse(json).files]))
-            writeFileSync(join(import.meta.dirname,mode+'.roots'),JSON.stringify(configs))
+          import {createHash} from 'node:crypto'
+          import {mkdirSync, mkdtempSync, writeFileSync, readFileSync, symlinkSync, rmSync} from 'node:fs'
+          import {dirname,join,resolve} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          const r=await import(pathToFileURL(resolve('config/scripts/static-analysis/process-boundaries/check-main-sync-spawn-ratchet.mjs')).href)
+          const mode=process.argv[2],engine=process.versions.bun?'bun':'node'
+          const output=join(process.env.RUNDIR,mode+'-'+engine+'.proof')
+          const expected='config/main-sync-spawn-baseline.txt'
+          const sha=createHash('sha256')
+          let files=0,bytes=0
+          function* trace(){
+           for(const [name,text] of r.collectSyncSpawnSources(process.cwd())){
+            files++;bytes+=Buffer.byteLength(text)
+            sha.update(name).update('\0').update(text).update('\0')
+            yield [name,text]
            }
-           console.log('PASS',process.platform,process.arch,mode,'unchanged compiler, CI, opt out, separate package and mixed selection')
-           process.exit(0)
           }
-          const files=cases[label]
-          assert(files)
-          if(mode==='full')env.CI='true'
-          const groups=typeAwareScanGroups(root,files,env)
-          assert.equal(groups.length,1)
-          assert.deepEqual(groups[0].files,files)
-          const narrow=mode!=='full'&&process.platform!=='win32'
-          assert.equal(Boolean(groups[0].env.ORCA_TSGOLINT_OVERRIDES),narrow)
-          if(narrow)assert.equal(basename(groups[0].env.ORCA_TSGOLINT_BINARY),mode==='head'&&supportsTsrs()?'tsrs-lint':'tsgolint')
-          const {command,prefixArgs}=resolveOxlintInvocation(root)
-          const conf='config/oxlint-code-quality-type-aware.json'
-          const args=[...prefixArgs,'--type-aware','--config',conf,'--threads=2','--format','json',...files]
-          const t=performance.now()
-          const run=spawnSync(command,args,{cwd:root,env:groups[0].env,encoding:'utf8',maxBuffer:40*1024*1024,timeout:150000})
-          if(run.error||run.status>1||run.status===null||!run.stdout?.trim())throw run.error??Error(run.stderr?.slice(0,440))
-          const {diagnostics}=JSON.parse(run.stdout)
-          assert(Array.isArray(diagnostics))
-          if(label==='rules'){
-           const codes=Object.keys(JSON.parse(readFileSync(conf)).rules).map(n=>n.replace('typescript/','typescript(')+')').sort()
-           for(const file of files)assert.deepEqual(diagnostics.filter(d=>d.filename.replaceAll('\\','/')===file).map(d=>d.code).sort(),codes)
-          }
-          const proof=diagnostics.map(d=>JSON.stringify(d)).sort().join('\n')
-          writeFileSync(join(import.meta.dirname,mode+'-'+label+'.diag'),proof)
-          console.log('PASS',mode,label,files.length,'files',diagnostics.length,'findings',hash('sha256',proof).slice(0,16),'narrow',narrow,'elapsed_ms',Math.round(performance.now()-t))
-          PROBE
-          cat > "$RUNDIR/rules.ts" <<'PROBE'
-
-          export async function probeTypeAwareRules(numbers: number[], status: 'start' | 'end', value: number | 42) {
-            await 33
-            delete numbers[0]
-            for (const key in numbers) console.log(key)
-            const first = numbers.filter(n => n > 1)[0]
-            const mixed = value + {mixed: true}
-            const template = `${ {value} }`
-            switch (status) {
-              case 'start': console.log(first, mixed, template)
+          const result=r.countSyncSpawnUses(trace())
+          const digest=sha.digest('hex')
+          const proof={files,bytes,digest,counts:[...result.counts],symbols:[...result.symbols]}
+          const root=mkdtempSync(join(process.env.RUNDIR,'spawn-sources-'))
+          const put=(name,body)=>{const target=join(root,name);mkdirSync(dirname(target),{recursive:true});writeFileSync(target,body)}
+          try{
+           const source="import {spawnSync as launch} from 'node:child_process'\nvoid launch('fixture')\n"
+           for(const directory of ['src/main','src/shared','src/preload','src/renderer']){
+            for(const ext of ['js','ts','tsx','cjs','mjs','cts','mts','jsx','mjsx','ts.backup','TS','txt','json','d.ts','d.mts','test.ts','spec.js']){
+             put(directory+'/nested/untracked.'+ext,source)
             }
-            try {
-              return Promise.resolve(value)
-            } catch {
-              return 0
+            for(const name of ['sp ace/ü.ts','foo.mock.ts','node_modules/dep/index.ts','__tests__/index.ts','nested/.hidden.ts','.hidden/code.ts','test-support/stub.js','a.b/no-extension','a.b/fixture.cjs']){
+             put(directory+'/'+name,source)
             }
-          }
+           }
+           put('src/main/escaped.ts',"import {spawnSync} from 'node:child\\u005fprocess'\nvoid spawnSync('fixture')")
+           put('src/preload/reexport.ts',"export { execFileSync } from 'node:child_process'")
+           if(process.platform!=='win32')symlinkSync('./untracked.ts',join(root,'src/main/nested/linked.ts'))
+           const fixture=new Map(r.collectSyncSpawnSources(root))
+           const details=r.countSyncSpawnUses(fixture)
+           proof.fixture=[...fixture.keys()]
+           for (const dir of ["src/main","src/shared","src/preload"]) for(const ext of ["js","ts","tsx","cjs","mjs","cts","mts"])assert.equal(details.counts.get(dir+"/nested/untracked."+ext),1)
+           for(const excluded of ["src/main/nested/untracked.jsx","src/main/nested/untracked.test.ts","src/main/node_modules/dep/index.ts"]) assert(!fixture.has(excluded))
+           proof.syntheticCounts=[...details.counts]
+           proof.syntheticSymbols=[...details.symbols]
+           put(expected,'2 src/shared/nested/untracked.mts # stale\n3 src/preload/missing.js # gone\n')
+           const errors=[]
+           const error=console.error
+           try{console.error=(...a)=>errors.push(a.join(' '));assert.equal(r.main(root),1)}
+           finally{console.error=error}
+           proof.errors=errors
+           r.prune(root)
+           proof.pruned=readFileSync(join(root,expected),'utf8')
+           console.log('PROOF',mode,engine,files,bytes,digest.slice(0,16),result.counts.size,'files with findings',proof.fixture.length,'fixture files',details.counts.size,'flagged',errors.length,'diagnostics')
+           console.log('sample',JSON.stringify(proof.fixture.slice(0,13)))
+           writeFileSync(output,JSON.stringify(proof))
+          }finally{rmSync(root,{recursive:true,force:true})}
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
           d=$RUNDIR
-          tools=(config/scripts/static-analysis/type-aware-lint/narrow-type-aware-projects.mjs config/scripts/typecheck/project-execution/tsrs-typecheck-compiler.mjs)
-          rules=(src/main/daemon/server/daemon-abandoned-profile-watch.ts src/renderer/src/lib/base64-bytes.ts)
-          test "$(git diff --name-only HEAD^ HEAD|wc -l)" -eq 2
+          file=config/scripts/static-analysis/process-boundaries/check-main-sync-spawn-ratchet.mjs
+          test "$(git diff --name-only HEAD^ HEAD)" = "$file"
           before=parent
           after=head
           if [[ $PAIR = head-first ]];then before=head;after=parent;fi
-          prepare_version(){
+          bun_path=$(node --input-type=module -e "import {resolvePinnedBunExecutable} from './config/scripts/tool-invocation/pinned-bun-executable.mjs'; const p=resolvePinnedBunExecutable(process.cwd()); if(!p)throw Error('Expected pinned Bun'); process.stdout.write(p)")
+          TIMEFORMAT='real %R user %U sys %S'
+          compare_scan(){
+           local version=$1
+           local runtime=$2
+           local program=node
            local ref=HEAD
-           if [[ $1 = parent ]];then ref=HEAD^;fi
-           git restore --source="$ref" --worktree -- "${tools[@]}"
-           git diff --exit-code "$ref" -- "${tools[@]}"
-          }
-          measure_lint(){
-           prepare_version "$1"
+           if [[ $version = parent ]];then ref=HEAD^;fi
+           if [[ $runtime = bun ]];then program=$bun_path;fi
+           git restore --source="$ref" --worktree -- "$file"
+           git diff --exit-code "$ref" -- "$file"
+           echo "Timing $version $runtime"
            if [[ $RUNNER_OS = Linux ]];then
-            python3 "$d/meter.py" "$1" "$2" node "$d/actual.mjs" "$1" "$2"
+            python3 "$d/meter.py" "$version" "$runtime" "$program" "$file"
            else
-            node "$d/actual.mjs" "$1" "$2"
+            time "$program" "$file"
            fi
+           "$program" "$d/proof.mjs" "$version"
           }
-          for k in "$before" "$after";do prepare_version "$k";node "$d/actual.mjs" "$k" policy;done
-          if [[ $RUNNER_OS != Windows ]];then
-           cmp "$d/head.roots" "$d/parent.roots"
-           for k in "$before" "$after";do measure_lint "$k" server;done
-           cmp "$d/head-server.diag" "$d/parent-server.diag"
-           for k in "$after" "$before";do measure_lint "$k" small;done
-           cmp "$d/head-small.diag" "$d/parent-small.diag"
-          fi
-          for f in "${rules[@]}";do cat "$d/rules.ts" >>"$f";done
-          for k in "$before" "$after";do measure_lint "$k" rules;done
-          cmp "$d/head-rules.diag" "$d/parent-rules.diag"
-          if [[ $RUNNER_OS != Windows ]];then
-           measure_lint full rules
-           cmp "$d/full-rules.diag" "$d/head-rules.diag"
-          fi
-          git restore --source=HEAD --worktree -- "${rules[@]}"
-          prepare_version head
-          git diff --exit-code HEAD -- "${tools[@]}" "${rules[@]}"
+          for k in "$before" "$after";do compare_scan "$k" node;done
+          cmp "$d/head-node.proof" "$d/parent-node.proof"
+          for k in "$after" "$before";do compare_scan "$k" bun;done
+          cmp "$d/head-bun.proof" "$d/parent-bun.proof"
+          git restore --source=HEAD --worktree -- "$file"
+          git diff --exit-code HEAD -- "$file"
           if [[ $RUNNER_OS = Linux ]];then
            python3 - "$d/metrics" <<'PY'
           import json,sys
-          print('| Workload | Version | Wall s | CPU s | Peak MiB | MiB·s |')
+          print('| Engine | Version | Wall s | CPU s | Peak MiB | MiB·s |')
           for line in open(sys.argv[1]):
            r=json.loads(line)
            print('|',r['label'],'|',r['kind'],'|',' | '.join(str(round(r[k],3))for k in ['wall','cpu','pss','memorySeconds']),'|')
