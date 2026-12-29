@@ -3,6 +3,7 @@
  * server's agent status, the daemon, the window and the distro's WSL host. Built per call, and only
  * after the internal WSL hosts gate is checked.
  */
+import { decodeSavedLocalPtyId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { randomUUID } from 'node:crypto'
 import { app } from 'electron'
 import {
@@ -165,6 +166,8 @@ export function createWslMoveDriverDeps(
     listTerminals: (workspaceIds) => wslMoveTerminals.list(workspaceIds),
     liveSessions: (scope) => listWslMoveLiveSessions(store.getWorkspaceSession(), scope, use),
     paneKeyForPty: (ptyId) => ptyPaneKey.get(ptyId) ?? wslMoveTerminals.paneKeyForPty(ptyId),
+    isStarting: (ptyId) => wslMoveTerminals.isStarting(ptyId),
+    hasNoTab: (ptyId, paneKey) => wslMoveTerminals.hasNoTab(ptyId, paneKey),
     inspect: async (ptyId) => {
       const provider = tryGetProviderForPty(ptyId)
       if (!provider) {
@@ -183,6 +186,9 @@ export function createWslMoveDriverDeps(
             const rows = await readWslGuestProcessTable(distro)
             if (!rows) {
               console.warn('[wsl-move] Could not list processes in', distro)
+            }
+            // Empty means the distro still reads as stopped, not that a live terminal has no shell.
+            if (!rows?.length) {
               return new Map()
             }
             return new Map(paneKeys.map((key) => [key, classifyWslGuestPaneForeground(rows, key)]))
@@ -256,7 +262,13 @@ export function createWslMoveDriverDeps(
         // Main's pause barrier: keeps browser tabs and waits for each window's session to persist.
         const outcomes = await pauseWorkspacesForProjectMove(
           (worktreeId) => windowsDrawingWorkspace(runtime, worktreeId),
-          runtime.parts.workspaces,
+          {
+            sleepWorkspaces: (request) =>
+              runtime.parts.workspaces.sleepWorkspaces({
+                ...request,
+                savedIfUnlisted: use === 'move'
+              })
+          },
           workspaceIds
         ).finally(() => {
           for (const id of notByUser) {
@@ -282,7 +294,14 @@ export function createWslMoveDriverDeps(
             outcomes.filter((outcome) => slept.failedWorktreeIds.includes(outcome.worktreeId))
           )
         }
-        return slept
+        return slept.missingWorkspaceReason === 'terminal_running'
+          ? {
+              ...slept,
+              terminalNames: wslMoveTerminals
+                .list(slept.failedWorktreeIds)
+                .flatMap(({ ptyId }) => terminalName(decodeSavedLocalPtyId(ptyId)) ?? [])
+            }
+          : slept
       },
       livePtyIds: (workspaceIds) =>
         wslMoveTerminals.list(workspaceIds).map((terminal) => terminal.ptyId),

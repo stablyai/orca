@@ -2826,7 +2826,6 @@
       "closeFiles": "Close files",
       "backToSession": "Back to session",
       "title": "Files",
-      "truncatedList": "{{worktreeLabel}} - Showing first 5000",
       "emptyState": "No files found",
       "loading": "Loading files…",
       "searching": "Searching…",
@@ -6127,7 +6126,8 @@
       "chooseSetupScript": "Choose whether to run the setup script.",
       "projectUnavailableOnHost": "This item's project isn't available on this host.",
       "searchFailed": "Search failed",
-      "selectedAgentDisabled": "Selected agent is disabled. Choose an enabled agent before creating."
+      "selectedAgentDisabled": "Selected agent is disabled. Choose an enabled agent before creating.",
+      "jiraLinkFailed": "Couldn't load this Jira link. Clear the field and paste it again."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hosts configured"
@@ -6244,7 +6244,9 @@
       "create": "Create",
       "fileInRow": "File in",
       "connectLinear": "Connect Linear",
-      "source": "Create in"
+      "source": "Create in",
+      "linearTeamsFailed": "Couldn't load Linear teams.",
+      "linearTeamsEmpty": "No Linear teams found. Check the Linear connection on your computer."
     },
     "filterPickers": {
       "switchWorkspaceFailed": "Failed to switch workspace",
@@ -7103,6 +7105,10 @@
       },
       "telegram": {
         "message": "On a Telegram message"
+      },
+      "teams": {
+        "mentioned": "When you’re mentioned in Microsoft Teams",
+        "message": "On a Microsoft Teams message"
       }
     },
     "chatStartFailed": "Couldn’t start the chat",
@@ -9662,6 +9668,13 @@
         "groupsHeading": "{{service}} groups",
         "peopleIn": "People in {{org}}",
         "noMatchWithGroups": "No group or person matching “{{query}}”"
+      }
+    },
+    "teams": {
+      "whoCanAsk": {
+        "place": "{{name}}’s teams",
+        "notYet": "Finish setup first to pick the people who can ask {{name}} in Teams.",
+        "noMatchDetail": "Only people in a team you share with {{name}} can be added. Anyone else gets a private note to ask you."
       }
     }
   },

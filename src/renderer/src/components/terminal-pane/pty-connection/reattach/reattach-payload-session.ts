@@ -19,4 +19,5 @@ export type ReattachPayloadSession = PaneSnapshotReplay &
     | 'applyColdRestoreAgentResumeStartup'
     | 'keepResumeRecordAfterColdRestoreSpawn'
     | 'schedulePendingStartupCommandDelivery'
+    | 'earlyOutput'
   >

@@ -2990,7 +2990,6 @@
       "inFiles": "檔案內容",
       "loadFailed": "無法載入檔案",
       "title": "檔案",
-      "truncatedList": "{{worktreeLabel}} - 僅顯示前 5000 筆",
       "newEntry": "新增",
       "add": "新增"
     },
@@ -9433,6 +9432,10 @@
       },
       "telegram": {
         "message": "收到 Telegram 訊息時"
+      },
+      "teams": {
+        "mentioned": "當你在 Microsoft Teams 被提及時",
+        "message": "收到 Microsoft Teams 訊息時"
       }
     },
     "chatStartFailed": "無法開始聊天",
@@ -10329,6 +10332,13 @@
         "groupsHeading": "{{service}} 群組",
         "peopleIn": "{{org}} 中的人員",
         "noMatchWithGroups": "找不到符合「{{query}}」的群組或人員"
+      }
+    },
+    "teams": {
+      "whoCanAsk": {
+        "place": "{{name}} 的團隊",
+        "notYet": "請先完成設定，再選擇誰可以在 Teams 中向 {{name}} 提問。",
+        "noMatchDetail": "只能新增與你和 {{name}} 同在一個團隊的人。其他人會收到一則私人訊息，提示他們來找你。"
       }
     }
   },
