@@ -1,15 +1,40 @@
 {
-  "note": "deciding run on the arm64 Mac, 40 of each kind on two Macs",
+  "note": "the one doubling on Linux",
   "jobs": [
     {
-      "os": "macos-15",
-      "rounds": "2801 2802 2803 2804 2805 2806 2807 2808 2809 2810 2811 2812 2813 2814 2815 2816 2817 2818 2819 2820",
-      "kinds": "q-prev q-upgrade q-reverse q-before"
+      "os": "ubuntu-24.04",
+      "rounds": "3001 3002 3003 3004 3005 3006 3007 3008 3009 3010 3011 3012",
+      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
     },
     {
-      "os": "macos-15",
-      "rounds": "2901 2902 2903 2904 2905 2906 2907 2908 2909 2910 2911 2912 2913 2914 2915 2916 2917 2918 2919 2920",
-      "kinds": "q-prev q-upgrade q-reverse q-before"
+      "os": "ubuntu-24.04",
+      "rounds": "3101 3102 3103 3104 3105 3106 3107 3108 3109 3110 3111 3112",
+      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "3201 3202 3203 3204 3205 3206 3207 3208 3209 3210 3211 3212",
+      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "3301 3302 3303 3304 3305 3306 3307 3308 3309 3310 3311 3312",
+      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "3401 3402 3403 3404 3405 3406 3407 3408 3409 3410 3411 3412",
+      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "3501 3502 3503 3504 3505 3506 3507 3508 3509 3510 3511 3512",
+      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "3601 3602 3603 3604 3605 3606 3607 3608 3609 3610 3611 3612",
+      "kinds": "q-prev q-upgrade q-reverse q-before q-beforerev"
     }
   ]
 }

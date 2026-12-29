@@ -84,3 +84,8 @@ Added before any session of the arm64 Mac's deciding run (rounds 2801 to 2820 an
 - also BLOCKING there if the median number of lines per repeat of upgrade or reverse is more than 1.5 times prev's.
 - before is included as the separating arm (1.4.326 -> the build just before the three PRs), 40 sessions. It explains, it doesn't decide.
 - The sizes stay: 40 of each kind, doubled once if in between, nothing after that.
+
+Linux, 84 of each (52479345596): prev 16, upgrade 19, reverse 24, before 22, beforerev 23 with a repeat; no line missing; median 50 lines
+in all. upgrade - prev +3.6 points (90% interval -6.8 to +13.8): not blocking. reverse - prev +9.5 (-1.3 to +20.1): in between, so
+all five kinds are run 84 times more (rounds 3001 to 3612) and joined with these. All comparisons are then read from the 168. No more
+sessions follow on Linux.
