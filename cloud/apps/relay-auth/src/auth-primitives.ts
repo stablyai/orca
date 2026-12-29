@@ -12,3 +12,11 @@ export const fail = (error: string, status: 400 | 401 | 403 | 429 | 501 | 503 = 
   return Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } })
 }
 export const audit = (reason: string) => console.info(`relay-auth: ${reason}`)
+// Why: the desktop ends a sign-in only on 401 invalid_refresh_token; any other refusal retries forever.
+export const refreshRejected = (reason: 'expired' | 'revoked' | 'reused'): Response => {
+  console.info(`relay-auth: reject_refresh_${reason}`)
+  return Response.json(
+    { error: 'invalid_refresh_token', reason },
+    { status: 401, headers: { 'Cache-Control': 'no-store' } }
+  )
+}

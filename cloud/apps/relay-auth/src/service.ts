@@ -4,7 +4,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { SignJWT } from 'jose'
 import { z } from 'zod'
-import { audit, equal, fail, hash, str, token } from './auth-primitives.js'
+import { audit, equal, fail, hash, refreshRejected, str, token } from './auth-primitives.js'
 import { registerLoginRoutes } from './login-routes.js'
 import { authRequestValidator, rateLimiter } from './request-guards.js'
 import { openSessionDb, refreshSealer } from './session-db.js'
@@ -236,12 +236,12 @@ export async function createService(config: Config) {
         | undefined
       if (!row || row.revoked || row.expires < Date.now()) {
         db.exec('COMMIT')
-        return fail('invalid_grant', 401)
+        return refreshRejected(row && !row.revoked ? 'expired' : 'revoked')
       }
       if (!identityAllowed(row)) {
         db.exec('COMMIT')
         audit('session_identity_denied')
-        return fail('invalid_grant', 401)
+        return refreshRejected('revoked')
       }
       if (row.used) {
         if (row.rotated_at !== null && row.rotated_at + 60_000 >= Date.now() && row.successor) {
@@ -250,7 +250,7 @@ export async function createService(config: Config) {
             next = unseal(row.successor)
           } catch {
             db.exec('COMMIT')
-            return fail('invalid_grant', 401)
+            return refreshRejected('reused')
           }
           let successor = db
             .prepare('SELECT used, successor FROM refresh WHERE hash=? AND session=?')
@@ -260,7 +260,7 @@ export async function createService(config: Config) {
               next = unseal(successor.successor)
             } catch {
               db.exec('COMMIT')
-              return fail('invalid_grant', 401)
+              return refreshRejected('reused')
             }
             successor = db
               .prepare('SELECT used, successor FROM refresh WHERE hash=? AND session=?')
@@ -280,7 +280,7 @@ export async function createService(config: Config) {
         }
         db.prepare('UPDATE sessions SET revoked=1 WHERE id=?').run(row.id)
         db.exec('COMMIT')
-        return fail('refresh_token_reuse', 401)
+        return refreshRejected('reused')
       }
       const result = issue(row)
       db.prepare('UPDATE refresh SET used=1, rotated_at=?, successor=? WHERE hash=?').run(
