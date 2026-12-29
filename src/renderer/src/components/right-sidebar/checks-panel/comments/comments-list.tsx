@@ -9,6 +9,7 @@ import { getPRCommentAudienceEmptyLabel } from '@/lib/source-control/review/comm
 import { useTranslate } from '@/i18n/use-translate'
 import { ResolvedCommentGroupsSection } from './comment-group'
 import { CommentsAudienceLoading, CommentsListLoading } from './comments-list-loading'
+import { buildCopyAllCommentsText, CopyAllButton } from './copy-all-comments'
 import {
   AddCommentButton,
   CommentAudienceTabs,
@@ -74,6 +75,7 @@ export function PRCommentsList(
   } = useCommentsListState(props)
   const showLoading = loadingSkeleton && !isAddingComment
   const emptyReadError = comments.length === 0 ? commentsError : null
+  const copyAllText = buildCopyAllCommentsText(visibleComments)
   return (
     <div className="border-t border-border">
       <div
@@ -117,6 +119,12 @@ export function PRCommentsList(
                 disabledReason={resolveCommentsWithAIDisabledReason}
                 onSend={() => onResolveSelectedCommentsWithAI?.(sendAllGroups)}
                 onClearQueue={isSelectingForAI ? clearSelection : undefined}
+              />
+            )}
+            {comments.length > 0 && (
+              <CopyAllButton
+                text={copyAllText}
+                disabled={commentsLoading || visibleComments.length === 0}
               />
             )}
             {comments.length > 0 && (
