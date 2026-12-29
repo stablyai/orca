@@ -26,7 +26,8 @@ import {
   structuredAgentSessionOptionView,
   structuredAgentSessionShownSnapshot
 } from '#shared/agent-session/options/view/structured-agent-session-option-view'
-import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
+
+import type { AgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
 
 type LaunchSeedSettings = Parameters<typeof structuredLaunchSeedOptions>[0]
 
@@ -73,6 +74,7 @@ export function useNewChatOptionSnapshot({
   const [catalog, setCatalog] = useState<{
     key: string
     state: StructuredAgentSessionOptionState
+    unavailable?: AgentSessionUnavailable
   } | null>(null)
   const [demand, setDemand] = useState(0)
   // A local chat seeds the saved selection and permission default, as its launch will; a paired host names its own.
@@ -123,16 +125,12 @@ export function useNewChatOptionSnapshot({
       `${structuredAgentSessionHostKey(target)}\u0000${agent}\u0000${key}`,
       () => {
         sentInitialModel = true
-        return callStructuredAgentSession<AgentSessionModelCatalogResult>(
-          target,
-          'agentSession.modelCatalog',
-          {
-            agent,
-            ...(initialModel ? { selectedModel: initialModel } : {}),
-            ...(worktreeId ? { worktree: worktreeId } : {}),
-            waitForListing: true
-          }
-        )
+        return callStructuredAgentSession(target, 'agentSession.modelCatalog', {
+          agent,
+          ...(initialModel ? { selectedModel: initialModel } : {}),
+          ...(worktreeId ? { worktree: worktreeId } : {}),
+          waitForListing: true
+        })
       },
       (answer) => {
         if (!answer || !answer.listingInProgress) {
@@ -152,6 +150,12 @@ export function useNewChatOptionSnapshot({
         }
         setCatalog((previous) => ({
           key,
+          // A failed re-read says nothing about whether the agent can start.
+          unavailable: answer
+            ? answer.unavailable
+            : previous?.key === key
+              ? previous.unavailable
+              : undefined,
           state: answer
             ? applyStructuredAgentSessionModelCatalog(
                 seed,
@@ -191,16 +195,12 @@ export function useNewChatOptionSnapshot({
     return joinHostModelListingWait(
       `${structuredAgentSessionHostKey(target)}\u0000${agent}\u0000${key}\u0000${demandedModel}`,
       () =>
-        callStructuredAgentSession<AgentSessionModelCatalogResult>(
-          target,
-          'agentSession.modelCatalog',
-          {
-            agent,
-            selectedModel: demandedModel,
-            ...(worktreeId ? { worktree: worktreeId } : {}),
-            waitForListing: true
-          }
-        ),
+        callStructuredAgentSession(target, 'agentSession.modelCatalog', {
+          agent,
+          selectedModel: demandedModel,
+          ...(worktreeId ? { worktree: worktreeId } : {}),
+          waitForListing: true
+        }),
       (answer) => {
         if (!answer) {
           baseState.attempted.add(demandedModel)
@@ -223,6 +223,7 @@ export function useNewChatOptionSnapshot({
         }
         setCatalog({
           key,
+          unavailable: answer.unavailable,
           state: applyStructuredAgentSessionModelCatalog(
             seed,
             structuredAgentSessionSeedCatalog(agent),
@@ -247,5 +248,11 @@ export function useNewChatOptionSnapshot({
     [locked, launchSeed, picks, state]
   )
   const demandModelCatalog = useCallback(() => setDemand((count) => count + 1), [])
-  return { target, snapshot, demandModelCatalog, chosenModel: picks?.model ?? launchSeed?.model }
+  return {
+    target,
+    snapshot,
+    demandModelCatalog,
+    chosenModel: picks?.model ?? launchSeed?.model,
+    unavailable: catalog?.key === key ? catalog.unavailable : undefined
+  }
 }

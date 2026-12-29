@@ -23,7 +23,7 @@ export async function listedNeedsYouFacts(
   options: BotNeedsYouCountOptions = {}
 ) {
   const { teammate } = options
-  const needsYou = await runtime.botItems.needsYouCounts(Date.now(), options)
+  const needsYou = await runtime.parts.bots.botItems.needsYouCounts(Date.now(), options)
   // A failed count says nothing, so a window keeps the counts it has.
   return needsYou
     ? {
@@ -44,7 +44,7 @@ export async function listedNeedsYouFacts(
 }
 
 export async function listedBotsFacts(runtime: OrcaRuntimeService, legacy: boolean) {
-  const db = runtime.getExistingOrchestrationDb()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   return {
     // The agents showing a paired server's prompt, so each row says so without reading its chats.
     ...(db ? { pairedServerAskBotIds: listPairedServerPromptBotIds(db) } : {}),

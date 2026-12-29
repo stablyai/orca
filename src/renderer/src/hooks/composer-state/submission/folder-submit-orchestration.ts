@@ -58,7 +58,7 @@ export function useFolderSubmitOrchestration(
     | 'sourceContextState'
     | 'disabledTuiAgents'
     | 'asyncComposerState'
-    | 'derivedComposerState'
+    | 'groupSetup'
     | 'githubSubmitResolution'
     | 'composerNavigationActions'
   >
@@ -75,10 +75,9 @@ export function useFolderSubmitOrchestration(
   const { folderSourceRepos, folderTargetIsRemote, folderTargetRuntimeEnvironmentId } =
     groups.runtimeTargetSelection
   const { agentPrompt, linkedWorkItem, name, note, taskSourceContext } = groups.sourceContextState
-  const { disabledTuiAgents } = groups
-  const { revealSetupChoice, lastAutoNameRef, setCreateError, setCreating } =
+  const { disabledTuiAgents, groupSetup } = groups
+  const { stopForSetupChoice, lastAutoNameRef, setCreateError, setCreating } =
     groups.asyncComposerState
-  const { groupSetup } = groups.derivedComposerState
   const { resolvePendingSmartGitHubSubmit } = groups.githubSubmitResolution
   const { folderCreateDisabled } = groups.composerNavigationActions
 
@@ -144,7 +143,7 @@ export function useFolderSubmitOrchestration(
             groupSetup.decision
           )
           if (setup.requiresExplicitSetupChoice && !groupSetup.decision) {
-            revealSetupChoice()
+            stopForSetupChoice()
             return
           }
           const { confirmWorkspaceSetupDecision } = await loadWorkspaceSetupTrust()
@@ -237,7 +236,7 @@ export function useFolderSubmitOrchestration(
     [
       agentPrompt,
       groupSetup,
-      revealSetupChoice,
+      stopForSetupChoice,
       createFolderWorkspace,
       disabledTuiAgents,
       folderCreateDisabled,

@@ -1,5 +1,5 @@
 import type * as UseMobileTasksProjectLoadingActionsModule from '../../../../tasks/project-board/use-mobile-tasks-project-loading-actions'
-import type * as UseMobileTasksProjectRepositoryResolutionModule from '../../../../tasks/project-board/use-mobile-tasks-project-repository-resolution'
+import type * as UseProjectBoardRepositoriesModule from '../../../../tasks/project-board/use-project-board-repositories'
 import { hookMount, performHookAction } from '../../react-mounting/hook-mount'
 import { observableModel, projectObservable } from '../../react-mounting/observable-model'
 import type {
@@ -184,9 +184,7 @@ export function taskProjectBoardLoadMountAdapters(
         connState: 'connected',
         githubProjectPasteInput: 'https://github.com/orgs/owner/projects/3',
         githubProjectSettings: { recent: [], lastViewByProject: {}, activeProject: null },
-        loadTasks: async () => {},
         persistGitHubProjectSettings: () => {},
-        repoListReload: async () => [PROJECT_REPO],
         taskStateHydrated: true,
         tasksSupported: true,
         githubProjects: [],
@@ -228,29 +226,23 @@ export function taskProjectBoardLoadMountAdapters(
     })
   }
   const repoSlugs: MountAdapter = (context) => {
-    const useResolution = modules.load<typeof UseMobileTasksProjectRepositoryResolutionModule>(
-      'mobile/src/tasks/project-board/use-mobile-tasks-project-repository-resolution.tsx'
-    ).useMobileTasksProjectRepositoryResolution
+    const useRepositories = modules.load<typeof UseProjectBoardRepositoriesModule>(
+      'mobile/src/tasks/project-board/use-project-board-repositories.ts'
+    ).useProjectBoardRepositories
     return mountModelHook(context, {
-      useHook: (model) => useResolution(model),
+      useHook: (
+        model: Parameters<typeof useRepositories>[0] & Parameters<typeof useRepositories>[1]
+      ) => useRepositories(model, model),
       fixture: {
         ...boardFixture,
-        actionItem: null,
-        activeGitHubProject: {
-          owner: 'owner',
-          ownerType: 'organization',
-          number: 3,
-          host: PROJECT_HOST
-        },
         connState: 'connected',
-        detailPayload: null,
         githubMode: 'project',
         githubProjectSettings: { recent: [], lastViewByProject: {}, activeProject: null },
-        githubProjectViews: [],
         githubRepoSlugCache: {},
         hostedRepos: [PROJECT_REPO],
-        itemAssignableUsers: [],
-        projectAssignableUsers: [],
+        effectiveRepoIds: new Set(),
+        repoList: { state: { status: 'loaded' } },
+        serverRepoList: [PROJECT_REPO],
         provider: 'github',
         taskStateHydrated: true,
         tasksSupported: true
