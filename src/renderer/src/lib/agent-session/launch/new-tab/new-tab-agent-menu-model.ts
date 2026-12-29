@@ -83,7 +83,8 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
         row.kind,
         row.executionHostId,
         'reason' in row ? row.reason : undefined,
-        'setup' in row ? row.setup : undefined
+        'setup' in row ? row.setup : undefined,
+        'chat' in row ? row.chat : undefined
       ])
     ],
     [
@@ -117,7 +118,8 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
         row.kind,
         row.executionHostId,
         'reason' in row ? row.reason : undefined,
-        'setup' in row ? row.setup : undefined
+        'setup' in row ? row.setup : undefined,
+        'chat' in row ? row.chat : undefined
       ])
     ]
   )
