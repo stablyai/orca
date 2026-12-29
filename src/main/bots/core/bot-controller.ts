@@ -1,4 +1,5 @@
 import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
+import { withBotSharesEmailed } from '#shared/bots/sharing/bot-team-shares'
 import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
@@ -307,6 +308,22 @@ export class BotController {
       this.sharesWrite = null
       write.resolve()
     }
+  }
+
+  /** Marks an invite whose email went out. In memory at once and on disk with the next save, so a
+   *  failed write never calls it unsent. */
+  shareEmailed(botId: string, shareId: string, at: number): Promise<void> {
+    const mark = () => {
+      const store = this.deps.getStore()
+      const bot = store?.getBots().find((entry) => entry.id === botId)
+      if (store && bot?.shares) {
+        store.saveBot({ ...bot, shares: withBotSharesEmailed(bot.shares, new Set([shareId]), at) })
+        this.deps.notifyBotsWritten(false)
+      }
+    }
+    mark()
+    // Again after a change already under way, which saves over it.
+    return this.serialize(async () => mark())
   }
 
   /** A square PNG of at least Slack's 512 px becomes the bot's picture, kept in its home. With

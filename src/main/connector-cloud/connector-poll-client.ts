@@ -123,7 +123,11 @@ export class ConnectorPollClient {
    */
   sayChanged(): void {
     // Checked once the hello in flight lands: a change during the first one is not left to the next cycle.
-    const say = () => (this.helloRev === null ? null : this.helloIfOwed())
+    const say = async () => {
+      // A refused poll keeps its hello, but the cloud's Retry-After holds for a new one too.
+      await this.pollBackoff.waitFloor(this.stopped.signal)
+      return this.helloRev === null ? null : this.helloIfOwed()
+    }
     this.saying = this.saying.then(say, say)
     // Waiting out a 409's spread or suspended rehello: the next cycle says it now.
     this.respread.cut()
@@ -168,6 +172,10 @@ export class ConnectorPollClient {
   /** Which of these shares the cloud holds, once it took a hello listing them; none when that takes too long.
    *  One it didn't hold last time is asked for again, now rather than after a retry's wait. */
   async sharesHeld(shareIds: readonly string[]): Promise<string[]> {
+    if (this.helloRev === null) {
+      // Cut off since: another computer may have taken this one's place, so only a new hello tells.
+      this.shares = { listed: new Set(), held: new Set() }
+    }
     const { listed, held } = this.shares
     const missing = shareIds.filter((id) => !held.has(id))
     if (missing.length > 0) {
@@ -175,11 +183,8 @@ export class ConnectorPollClient {
       if (missing.filter((id) => listed.delete(id)).length > 0) {
         this.helloSaid = ''
       }
-      // The cloud's own Retry-After still holds: the next cycle asks once it is over.
       this.pollBackoff.cut()
-      if (!this.pollBackoff.mustWait) {
-        this.sayChanged()
-      }
+      this.sayChanged()
     }
     await this.pollBackoff.waitForegroundUntil(
       () => shareIds.every((id) => this.shares.listed.has(id)),

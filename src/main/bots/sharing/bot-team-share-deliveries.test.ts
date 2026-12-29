@@ -18,6 +18,8 @@ import { BotShareDeviceStore } from '../../runtime/rpc/server/pairing/bot-share-
 import { connectorBots } from '../../connector-cloud/connector-places'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { withTeamSharingOn } from '../team-share/team-sharing-switch.test-fixture'
+import { BOT_TEAM_SHARES_METHODS } from '../../runtime/rpc/methods/bots/sharing/team-shares'
+import type { RpcContext } from '../../runtime/rpc/core'
 import { createBotHarness } from '../workspaces/bot-home-wiring.test-fixture'
 
 withTeamSharingOn()
@@ -244,6 +246,39 @@ describe('a changed share list', () => {
     harness.holdFlushes(full)
     await expect(harness.bots.update('bot-1', { shares: [] })).rejects.toThrow('disk full')
     expect(harness.bot().shares).toEqual(shares)
+    dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+  })
+
+  it('never calls an email that went out unsent, though the disk refuses its mark', async () => {
+    const dirs: string[] = []
+    const harness = await createBotHarness(makeTestBot({ id: 'bot-1' }), dirs)
+    const runtime = {
+      parts: {
+        bots: {
+          records: harness.bots,
+          getConnectorCloud: () => ({
+            signedInAccount: () => 'acct-owner',
+            sharesHeld: async (ids: string[]) => ids
+          }),
+          botCloudAuth: async () => {
+            // The mail is out; from here on nothing more reaches the disk.
+            const full = Promise.reject(new Error('disk full'))
+            full.catch(() => {})
+            harness.holdFlushes(full)
+            return { status: 'ok', value: true }
+          }
+        }
+      }
+    }
+    const add = BOT_TEAM_SHARES_METHODS.find((method) => method.name === 'bots.teamShares.add')!
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset the handler reads.
+    const context = { runtime } as unknown as RpcContext
+    const emails = ['dora@example.com']
+    const answer = await add.handler({ botId: 'bot-1', emails } as never, context)
+    const marked = [{ email: 'dora@example.com', emailedAt: expect.any(Number) }]
+    expect(answer).toMatchObject({ bot: { shares: marked } })
+    await harness.bots.sharesSaved()
+    expect(harness.bot().shares).toMatchObject(marked)
     dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true }))
   })
 })

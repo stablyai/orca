@@ -1,13 +1,8 @@
 // Who a bot is shared with, by Orca account or invited email: its owner adds and removes them in Orca.
 import { randomUUID } from 'node:crypto'
 import { parseBotAvatar } from '#shared/bot-avatar'
-import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { Bot } from '#shared/bot-types'
-import {
-  withBotShareInvites,
-  withBotShareRenewed,
-  withBotSharesEmailed
-} from '#shared/bots/sharing/bot-team-shares'
+import { withBotShareInvites, withBotShareRenewed } from '#shared/bots/sharing/bot-team-shares'
 import {
   BotTeamSharesAdd,
   BotTeamSharesRemove,
@@ -40,6 +35,7 @@ async function emailInvites(
   bot: Bot,
   invites: readonly { shareId: string; email: string }[]
 ): Promise<{ bot: Bot; emailed: string[] }> {
+  const { records } = context.runtime.parts.bots
   const cloud = context.runtime.parts.bots.getConnectorCloud()
   const account = cloud?.signedInAccount() ?? null
   const pressedAt = Date.now()
@@ -50,10 +46,9 @@ async function emailInvites(
   const avatar = parseBotAvatar(bot.avatar)
   const mascot = avatar?.kind === 'mascot' ? avatar.id : undefined
   const emailed: string[] = []
-  let marked = bot
   for (const invite of invites) {
     // Read again before each: a send takes seconds, and by now it may be removed or answered.
-    const share = context.runtime.parts.bots.records
+    const share = records
       .list()
       .find((entry) => entry.id === bot.id)
       ?.shares?.find((entry) => entry.shareId === invite.shareId)
@@ -74,19 +69,11 @@ async function emailInvites(
       requestId: `${invite.shareId}-${pressedAt}`
     }
     if (await sendBotInviteEmail(context.runtime.parts.bots.botCloudAuth, email, limit)) {
-      const at = Date.now()
       emailed.push(invite.shareId)
-      const mark = context.runtime.parts.bots.records.update(bot.id, (saved) => ({
-        shares: withBotSharesEmailed(saved.shares ?? [], new Set([invite.shareId]), at)
-      }))
-      // The email is out either way: a refused or slow write neither fails the press nor stops the rest.
-      marked = await waitForPromiseWithSignal(mark, limit).catch(() => {
-        console.warn('[bots] invite email sent', { step: 'mark', reason: 'not-saved-in-time' })
-        return marked
-      })
+      void records.shareEmailed(bot.id, invite.shareId, Date.now())
     }
   }
-  return { bot: marked, emailed }
+  return { bot: records.list().find((entry) => entry.id === bot.id) ?? bot, emailed }
 }
 
 export const BOT_TEAM_SHARES_METHODS = [

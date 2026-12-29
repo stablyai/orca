@@ -80,6 +80,10 @@ describe('ConnectorPollClient', () => {
     await settle(100)
     const said = h.fake.hellos.length
     const waiting = busy.client.sharesHeld(['s1'])
+    // A new share says a changed hello of its own, which waits as well.
+    const sharedWith = [{ shareId: 's2', email: 'erin@example.com' }]
+    busy.machine.botList = [{ ...FAKE_BOT, sharedWith }]
+    busy.client.sayChanged()
     await settle(35_000)
     expect(h.fake.hellos).toHaveLength(said)
     await settle(10_000)
