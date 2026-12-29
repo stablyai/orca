@@ -49,6 +49,8 @@ const QUOTED_TEXT_RE = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/g
 const WINDOWS_QUOTED_TEXT_RE = /<#[\s\S]*?(?:#>|$)|`[\s\S]|'[^']*'|"(?:`[\s\S]|[^"`])*"/g
 
 const QUOTES = new Set<string | undefined>(['"', "'", "$'", '<#'])
+// A line break inside `${name:-text}` is text too.
+const HOLDS_TEXT = new Set([...QUOTES, '{', '"${'])
 
 /**
  * The innermost quote, array, `case` or bracket still open at the end of each line.
@@ -325,17 +327,17 @@ function findCasePatternLines(lines: string[], opensCase: boolean[]): boolean[] 
   })
 }
 
-/** A line break inside quotes is text, such as a JSON body or a prompt, so its line goes on after it. */
+/** A line break inside quotes or `${...}` is text, such as a JSON body, so its line goes on after it. */
 function splitOutsideQuotes(script: string): string[] {
   const rawLines = script.split('\n')
   const openSyntax = findOpenSyntax(rawLines, undefined, true)
   // A quote that never closes was misread, such as fish's `\'` in single quotes.
-  if (QUOTES.has(openSyntax.at(-1))) {
+  if (HOLDS_TEXT.has(openSyntax.at(-1))) {
     return rawLines
   }
   const lines: string[] = []
   rawLines.forEach((line, index) => {
-    if (index > 0 && QUOTES.has(openSyntax[index - 1])) {
+    if (index > 0 && HOLDS_TEXT.has(openSyntax[index - 1])) {
       lines[lines.length - 1] += `\n${line}`
     } else {
       lines.push(line)

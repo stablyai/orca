@@ -242,6 +242,11 @@ it.each<[string, string[], string]>([
     'apostrophes in quoted defaults',
     ['echo "${x:-it\'s}"', 'echo "${y:-it\'s}"'],
     'echo "${x:-it\'s}"; echo "${y:-it\'s}"'
+  ],
+  [
+    'default text of a variable',
+    ["printf '[%s]' \"${missing:-first", 'second}"', 'ls'],
+    'printf \'[%s]\' "${missing:-first\nsecond}"; ls'
   ]
 ])('keeps the line breaks of quoted text for a bracketed paste: %s', (_name, lines, expected) => {
   const { command } = flattenTerminalQuickCommand(
