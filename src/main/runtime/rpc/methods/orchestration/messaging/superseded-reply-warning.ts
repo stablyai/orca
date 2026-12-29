@@ -32,7 +32,26 @@ export function supersededReplyWarning(
   assignment: DispatchContextRow | undefined,
   senderPane: string | null
 ): SendRecipientWarning | undefined {
-  const task = taskMail(db, original, replier, assignment, senderPane)
+  const mailbox = original.to_handle
+  const runMailbox = mailbox.startsWith('run:')
+  const worker =
+    assignment && isDispatchAssignee(assignment, replier.address, replier.paneKey)
+      ? assignment
+      : undefined
+  const reader =
+    replier.address === mailbox ||
+    (runMailbox
+      ? partyReadsRoleMailbox(db, mailbox, replier)
+      : worker && mailbox === `dispatch:${worker.id}`)
+  const changedPane =
+    original.sender_pane_key &&
+    senderPane &&
+    !isEquivalentPaneKey(original.sender_pane_key, senderPane)
+  let task: TaskMail | undefined
+  if (reader && !changedPane && !db.botRequests.getBotRequest(original.id)) {
+    const senderId = runMailbox ? readMessageSenderDispatch(db, original.id)?.dispatchId : undefined
+    task = taskMail(db, original, replier, worker, senderPane, senderId)
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects these columns.
   const newer = db.db
     .prepare(
@@ -73,7 +92,7 @@ export function supersededReplyWarning(
       task?.before ?? null,
       task?.fromWorker ?? null,
       task?.toWorker?.id ?? null,
-      original.to_handle.startsWith('run:') ? (task?.toWorker?.assignee_handle ?? null) : null
+      runMailbox ? (task?.toWorker?.assignee_handle ?? null) : null
     ) as { id: string; same_thread: number; rows_since: number } | undefined
   if (!newer) {
     return undefined
@@ -90,42 +109,20 @@ function taskMail(
   db: OrchestrationDb,
   mail: MessageRow,
   replier: OrchestrationPartyIdentity,
-  assignment: DispatchContextRow | undefined,
-  senderPane: string | null
+  worker: DispatchContextRow | undefined,
+  senderPane: string | null,
+  senderId: string | undefined
 ): TaskMail | undefined {
   const mailbox = mail.to_handle
   const runMailbox = mailbox.startsWith('run:')
-  const worker =
-    assignment && isDispatchAssignee(assignment, replier.address, replier.paneKey)
-      ? assignment
-      : undefined
-  const reader =
-    replier.address === mailbox ||
-    (runMailbox
-      ? partyReadsRoleMailbox(db, mailbox, replier)
-      : worker && mailbox === `dispatch:${worker.id}`)
-  if (!reader || db.botRequests.getBotRequest(mail.id)) {
-    return undefined
-  }
-  if (
-    mail.sender_pane_key &&
-    senderPane &&
-    !isEquivalentPaneKey(mail.sender_pane_key, senderPane)
-  ) {
-    return undefined
-  }
-
-  if (runMailbox) {
-    const sent = readMessageSenderDispatch(db, mail.id)
-    const sender = sent && db.dispatches.getDispatchContextById(sent.dispatchId)
-    if (sender) {
-      if (mailbox === `run:${sender.run_id}`) {
-        return { fromWorker: sender.id }
-      }
-      const scope = coordinatorScope(db, sender, replier.address, replier.paneKey, mail.created_at)
-      if (scope) {
-        return { fromWorker: sender.id, ...scope }
-      }
+  const sender = senderId && db.dispatches.getDispatchContextById(senderId)
+  if (sender) {
+    if (mailbox === `run:${sender.run_id}`) {
+      return { fromWorker: sender.id }
+    }
+    const scope = coordinatorScope(db, sender, replier.address, replier.paneKey, mail.created_at)
+    if (scope) {
+      return { fromWorker: sender.id, ...scope }
     }
   }
 
