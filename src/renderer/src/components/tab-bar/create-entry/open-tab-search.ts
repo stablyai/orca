@@ -68,6 +68,7 @@ export type OpenTabSearchResult =
       pageId: string
       workspaceId: string
       url: string
+      documentPath?: string
       faviconUrl: string | null
     })
   | (OpenTabSearchResultBase & {
@@ -221,6 +222,7 @@ export function searchOpenTabCandidates(
         pageId: result.pageId,
         workspaceId: result.workspaceId,
         url: result.url,
+        documentPath: result.documentPath,
         faviconUrl: result.faviconUrl
       })
     ),
