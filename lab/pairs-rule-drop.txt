@@ -132,3 +132,16 @@ c. If the larger run is unclear too, b is not met. There is no third run.
 
 PART 1 JUDGED 2026-12-29 04:44 UTC (runs 52433348830 without its first Bun job, 52442767784, 52442660512; 24 jobs). forced.py stopped with an error when a record ended in the very output that the app drew over a
 picture. It was corrected in two places, after a few of its lines had been printed: that case is read, and one such output can prove only one repeat. No limit and no other count was touched.
+
+THE CHANGE OF THE JUDGE after its crash, in full (added 2026-12-29 04:45 UTC; commit f026b08409d against 0bf80861509). No line with a limit is in it:
+diff --git a/lab/forced.py b/lab/forced.py
+index 6502f8db8a6..29decea3324 100644
+--- a/lab/forced.py
++++ b/lab/forced.py
+@@ -10 +10 @@ def proven(log, i):
+-    pic = next((k for k in range(i, -1, -1) if log[k][1] == 'picture'), None)
++    pic = next((k for k in range(i - 1, -1, -1) if log[k][1] == 'picture'), None)
+@@ -30 +30 @@ def proven_at_end(r, log, made_up=None):
+-    starts = [s for s in (proven(log, k + 1) for k in held if k + 1 not in held) if s is not None]
++    starts = [s for s in {proven(log, k + 1) for k in held if k + 1 not in held} if s is not None]
+THE COORDINATOR'S DECISION on part 1: merge criterion a is not met, no exception. #89021 does not merge on this run.
