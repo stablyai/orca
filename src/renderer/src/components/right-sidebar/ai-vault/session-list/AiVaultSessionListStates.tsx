@@ -22,10 +22,7 @@ export function SessionLoadingState({
       ) : null}
       <div className="space-y-1.5">
         {Array.from({ length: 6 }, (_, index) => (
-          <div
-            key={index}
-            className="flex items-start gap-2 rounded-lg border border-input bg-card px-3 py-2.5 shadow-xs"
-          >
+          <div key={index} className="flex items-start gap-2 px-2 py-2.5">
             <div className="mt-1 size-4 rounded-full bg-sidebar-accent" />
             <div className="min-w-0 flex-1 space-y-1.5">
               <div className="h-3 w-4/5 rounded-sm bg-sidebar-accent" />
