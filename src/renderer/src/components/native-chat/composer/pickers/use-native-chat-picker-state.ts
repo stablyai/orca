@@ -271,7 +271,9 @@ export function useNativeChatPickerState(args: {
         // Claude reports a skill as a plain command until its first turn; a disk scan may not find it.
         const unsorted = pickerCommands.some((row) => row.kindUnspecified && row.name === invoked)
         const scanned = discovery.status === 'ready' || discovery.status === 'error'
-        if (unsorted ? !lastTry && !scanned : !lastTry || menu.skillStatus === 'ready') {
+        // An empty list is `ready` while the agent is still being asked for its skills.
+        const listed = menu.skillStatus === 'ready' && !skillsChecking
+        if (unsorted ? !lastTry && !scanned : !lastTry || listed) {
           return null
         }
       }
@@ -286,6 +288,7 @@ export function useNativeChatPickerState(args: {
       pickerCommands,
       profile,
       sessionSkills,
+      skillsChecking,
       textareaRef
     ]
   )
