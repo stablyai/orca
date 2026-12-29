@@ -1,9 +1,11 @@
+import type { RpcDispatcher } from '../runtime/rpc/dispatcher'
+import { runPageAutomationCommand } from './backend-browser-commands'
 import { createHostedBridge } from './backend-hosted-bridge'
 import { openHostedSshRoute } from './backend-hosted-ssh-route'
 import {
   HOSTED_BROWSER_EVENT,
   type HostedCall,
-  type HostedBridgeQuery,
+  type HostedBrowserQuery,
   type HostedPages,
   type HostedEvent,
   type HostedServer
@@ -108,9 +110,19 @@ export function createHostedBrowserSockets(
     }
   }
 
-  async function invoke(params: unknown, signal: AbortSignal) {
+  async function invoke(params: unknown, signal: AbortSignal, dispatcher?: RpcDispatcher) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the desktop control port sends these operations.
-    const call = params as HostedCall | HostedBridgeQuery | ({ op: 'pages' } & HostedPages)
+    const call = params as HostedCall | HostedBrowserQuery | ({ op: 'pages' } & HostedPages)
+    if (call.op === 'pageAutomation') {
+      if (!dispatcher) {
+        throw new Error('Browser dispatcher unavailable')
+      }
+      const { dispatchBrowserAutomation } = await import('../core-desktop/browser-automation-rpc')
+      signal.throwIfAborted()
+      return runPageAutomationCommand(call.commandId, () =>
+        dispatchBrowserAutomation(dispatcher, call, signal)
+      )
+    }
     if (call.op === 'pages') {
       return publishPages(call)
     }

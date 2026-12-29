@@ -42,6 +42,7 @@ import {
 import { startBackendBrowserStartup } from './backend-browser-startup'
 
 type Hub = {
+  configureBrowserClientPageAutomationRuntime: () => void
   initializeBrowserSessionsForApp: (o: {
     listLocalSshTargetIds: () => Promise<string[]>
   }) => Promise<void>
@@ -141,6 +142,7 @@ function setupMain(callRuntimeControl = vi.fn().mockRejectedValue(new Error('dis
     backend: { callRuntimeControl, readRuntimeControl: callRuntimeControl }
   })
   const hub: Hub = {
+    configureBrowserClientPageAutomationRuntime: vi.fn(),
     initializeBrowserSessionsForApp: vi.fn(async () => {}),
     browserSiteDisplayController: { followZoomSettings: vi.fn() },
     browserManager: { setSiteDisplayController: vi.fn() },

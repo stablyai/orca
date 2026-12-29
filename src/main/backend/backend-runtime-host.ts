@@ -399,7 +399,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     terminal: withServerStreams(terminalDirect, documentLifecycle, runtime, store, callHost),
     async invokeControl(method, params, signal, binding) {
       if (method === HOSTED_BROWSER) {
-        return hostedBrowser.invoke(params, signal)
+        return hostedBrowser.invoke(params, signal, dispatcher)
       }
       if (method === BACKEND_BROWSER_VIEWER) {
         return receiveBrowserViewerMessage(params)

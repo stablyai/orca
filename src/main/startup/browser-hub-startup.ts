@@ -118,11 +118,16 @@ export async function createAgentBrowserBridgeWithHub(
 export function configureBrowserAutomationWhenHubLoads(
   executeRpc: BrowserClientPageAutomationRpc
 ): void {
-  whenBrowserHubLoaded((hub) =>
-    hub.configureBrowserClientPageAutomationRuntime({
-      browserManager: hub.browserManager,
-      getAgentBrowserBridge: () => state.agentBrowserBridge,
-      executeRpc
-    })
-  )
+  whenBrowserHubLoaded((hub) => configureBrowserAutomation(hub, executeRpc))
+}
+
+export function configureBrowserAutomation(
+  hub: BrowserHub,
+  executeRpc: BrowserClientPageAutomationRpc
+): void {
+  hub.configureBrowserClientPageAutomationRuntime({
+    browserManager: hub.browserManager,
+    getAgentBrowserBridge: () => state.agentBrowserBridge,
+    executeRpc
+  })
 }

@@ -162,6 +162,16 @@ export function startBackendBrowserStartup(
         // Fetch current SSH targets from the backend; failing throws so live SSH jars are never swept.
         listLocalSshTargetIds: () => coreCalls.listLocalSshTargetIds()
       })
+      const [
+        { configureBrowserAutomation },
+        { dispatchHostedPageAutomation },
+        { createBrowserAutomationRpc }
+      ] = await Promise.all([
+        import('./browser-hub-startup'),
+        import('../backend-desktop/backend-bridge-commands'),
+        import('../core-desktop/browser-automation-rpc')
+      ])
+      configureBrowserAutomation(hub, createBrowserAutomationRpc(dispatchHostedPageAutomation))
       hub.browserSiteDisplayController.followZoomSettings(nativeSettings)
       hub.browserManager.setSiteDisplayController(hub.browserSiteDisplayController)
     }

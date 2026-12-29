@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 import {
   HOSTED_BROWSER,
   type HostedCall,
-  type HostedBridgeQuery,
+  type HostedBrowserQuery,
   type HostedBridgeEvent,
   type HostedPages,
   type HostedEvent
@@ -143,7 +143,7 @@ export function openHostedHandle(listener: Listener) {
 }
 
 export async function queryHostedBridge<T>(
-  request: HostedBridgeQuery,
+  request: HostedBrowserQuery,
   signal?: AbortSignal
 ): Promise<T> {
   const control = current

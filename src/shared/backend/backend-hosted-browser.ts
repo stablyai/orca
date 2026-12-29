@@ -45,6 +45,16 @@ export type HostedBridgeCandidate = {
   canDisallow: boolean
 }
 
+export type BrowserAutomationCall = {
+  commandId: string
+  method: string
+  params: Record<string, unknown>
+  agent: boolean
+}
+
+export type HostedBrowserQuery =
+  | HostedBridgeQuery
+  | ({ op: 'pageAutomation' } & BrowserAutomationCall)
 export type HostedBridgeQuery =
   | {
       op: 'bridgeDispatch'
