@@ -3585,6 +3585,22 @@
           "terminal": "終端機"
         }
       },
+      "animationOffload": {
+        "copy": "載入圓圈與脈動會持續移動，不必為每一幀喚醒整個視窗。代理程式運作時可減少 CPU 與電池消耗。重新啟動後套用。",
+        "killSwitched": "因已知問題，Orca 已為所有使用者暫停此功能。",
+        "paused": "因圖形當機，已在此版本中暫停。關閉後再開啟以重試。",
+        "active": "已在目前工作階段啟用。",
+        "restartBanner": "重新啟動 Orca 以套用變更。",
+        "restartNow": "立即重新啟動",
+        "title": "原生動畫",
+        "description": "為載入圓圈與其他載入動畫減少 CPU 與電池消耗。",
+        "kw": {
+          "spinner": "載入圓圈",
+          "animation": "動畫",
+          "battery": "電池",
+          "cpu": "cpu"
+        }
+      },
       "unifiedSidebar": {
         "title": "統一側邊欄",
         "description": "討論串和工作區共用同一個側邊欄清單，「新增」會開啟起始頁而非建立對話框。取代「討論串」區段。討論串歷史記錄會保留在這台電腦上。",
@@ -5964,6 +5980,7 @@
         "5d2d835467": "排序",
         "5659da12fc": "分組",
         "9c57663908": "檢視",
+        "viewNoun": "檢視",
         "af377b13b1": "{{value0}} 檢視",
         "d47248df4d": "Linear 檢視模式",
         "f397d513e3": "返回",
@@ -24303,7 +24320,7 @@
         "restoreFilesDescription": "復原自此回合起的所有檔案變更，包括代理程式和你手動所做的編輯。",
         "checkingSnapshot": "正在檢查檔案快照...",
         "folderUnverified": "Orca 無法檢查此磁碟機指向何處。未做任何變更。請再試一次。若持續發生，請重新啟動或更新 Orca。",
-        "folderChanged": "Orca 無法確認此磁碟機代號是否仍指向建立快照時的資料夾。未做任何變更。",
+        "folderChanged": "Orca 無法確認此路徑是否仍指向建立快照時的資料夾。未做任何變更。",
         "checkpointUnavailable": "此訊息的檔案快照已無法使用。未做任何變更。",
         "workspaceBusy": "此工作區中仍有另一個聊天在進行。請先停止該聊天再回溯檔案，或保留檔案變更。",
         "gitIndexLocked": "此工作區的 Git 正在使用中（.git/index.lock 已被佔用）。請等待其他 Git 操作完成後再試。",
@@ -24313,7 +24330,7 @@
         "unavailableCaptureFailed": "無法儲存此訊息的檔案快照。",
         "unavailableNoCheckpoint": "此訊息未儲存檔案快照。",
         "unavailableFolderUnverified": "Orca 無法檢查此磁碟機指向何處。請再試一次。若持續發生，請重新啟動或更新 Orca。",
-        "unavailableFolderChanged": "Orca 無法確認此磁碟機代號是否仍指向建立快照時的資料夾。",
+        "unavailableFolderChanged": "Orca 無法確認此路徑是否仍指向建立快照時的資料夾。",
         "unavailableExpired": "此訊息的檔案快照已無法使用。",
         "filesRestoreFailedAfterRewind": "聊天已回溯，但無法還原工作區檔案。磁碟上的檔案變更已保留。",
         "filesKeptAfterRewind": "部分檔案已保留，因為 Orca 無法判斷它們在這則訊息之前是否已存在。",
@@ -26121,10 +26138,8 @@
         "equalizeSplitsDescription": "分割或關閉窗格時，平均分配同一列或同一欄的空間。",
         "balance": "平衡",
         "equalizeSplitsFailed": "無法關閉「平均分配終端機窗格大小」。",
-        "equalizeSplitsNotice": "終端機窗格現在會平均分配空間。",
-        "equalizeSplitsNoticeBody": "分割或關閉窗格時，Orca 會重新平均分配整列或整欄的空間。",
-        "equalizeSplitsDiagram": "以前，同一列的三個窗格中，一個佔一半空間，另外兩個各佔四分之一。現在每個窗格各佔三分之一。",
-        "settingsLink": "設定 › 終端機",
+        "equalizeSplitsNotice": "窗格現在平均分配空間",
+        "equalizeSplitsNoticeBody": "分割或關閉窗格後，其餘窗格會自動調整。",
         "turnOff": "關閉此功能",
         "copyTrimsGutterDescription": "僅移除所有選取行共同擁有的開頭空格。",
         "copyOnSelectDescription": "自動複製終端機與聊天中選取的文字。",
@@ -28973,7 +28988,6 @@
       "noWsl": "此主機上無法使用 WSL。",
       "order": "當 Claude、Codex 或 Antigravity 有兩個或更多已儲存的帳戶時，可拖曳以設定優先順序。仍可手動切換至已暫停的帳戶。",
       "pending": "請先完成或取消目前的登入。",
-      "reapply": "重新套用帳戶",
       "refresh": "重新整理 Claude 與 Codex 用量",
       "restart": "符合條件的工作階段會以新帳戶重新啟動，並中斷進行中的工作。",
       "restartAgy": "忙碌中的工作階段會停止工作並重新啟動。沒有已儲存聊天的工作階段會開始新聊天。",
@@ -30087,6 +30101,11 @@
       "title": "要以安全圖形模式重新啟動 Orca 嗎？",
       "message": "Orca 的圖形行程已多次當機。",
       "detail": "安全圖形模式會停用此 Orca 版本的硬體加速與 WebGL。終端機與 3D 內容的繪製速度可能變慢。選擇「繼續執行」不會變更圖形設定。"
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "重新啟動",
+      "title": "要停用原生動畫並重新啟動 Orca 嗎？",
+      "detail": "原生動畫屬於實驗功能，可能是問題原因。從下次啟動起它們會保持關閉，直到 Orca 更新，或你在設定中再次開啟。"
     }
   },
   "localBuild": {
@@ -33595,6 +33614,9 @@
       "orca": {
         "only": "只連接 {{name}}",
         "already": "{{workspace}} 的 Slack 已有 Orca。請在 Slack 中按「允許」以加入 {{name}}。",
+        "first": "請在 Slack 中核准 Orca 以加入 {{name}}。只需操作一次。",
+        "unopened": "請在 Slack 中核准 Orca 以加入 {{name}}。",
+        "declined": "Orca 未在 Slack 中獲得核准。",
         "waitingDetail": "請在 Slack 中完成設定。如果需要管理員核准 Orca，請在核准後返回此處。",
         "continue": "在 Slack 中繼續",
         "adding": "正在將 {{name}} 加入 Slack…",
@@ -33761,7 +33783,8 @@
       "confirmGroupScopeOne": "{{groups}} 中的所有人都可以在該群組中 @ 提及 {{name}} 來提問，但無法透過私訊提問。",
       "confirmGroupScopeMany": "{{groups}} 中的所有人都可以在這些群組中 @ 提及 {{name}} 來提問，但無法透過私訊提問。",
       "onlyYouApprove": "如果它請求核准，只有你可以核准。",
-      "peopleOrOwnerApprove": "如果它請求核准，只有你和受邀人員可以核准。"
+      "peopleOrOwnerApprove": "如果它請求核准，只有你和受邀人員可以核准。",
+      "reachTeams": "以 {{name}} 的身分在 Microsoft Teams 中發文"
     },
     "accessRequest": {
       "toast": "{{person}} 申請存取 {{name}}",
@@ -35764,6 +35787,7 @@
         "retry": "重試",
         "details": "詳細資料",
         "waiting": "請在瀏覽器中完成 Microsoft 登入…",
+        "stoppedHelp": "請使用你的公司帳號。如果 Microsoft 仍然阻止你，請將這則訊息傳給管理員。",
         "nothingNew": "Teams 尚無新進展。"
       },
       "problem": {
@@ -35839,6 +35863,63 @@
         "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",
         "unknownBot": "Orca Cloud 不認識這個助理。請一分鐘後再試。",
         "otherHost": "這個助理屬於另一台電腦。請在那台電腦上連線。"
+      },
+      "status": {
+        "attention": "需要處理",
+        "waitingAdmin": "等待管理員",
+        "making": "正在設定"
+      },
+      "connection": {
+        "stopped": "{{name}} 目前無法在 Teams 中回答。",
+        "connected": "已連線",
+        "connectedByYou": "由你連線",
+        "waitingAdmin": "需要公司的管理員先處理，{{name}} 才能在 Teams 中回答。",
+        "openSetup": "開啟設定",
+        "addCompany": "新增到另一家公司",
+        "addCompanyShort": "新增公司"
+      },
+      "whoCanAsk": {
+        "place": "{{name}} 的團隊",
+        "noMatchDetail": "只能新增與你和 {{name}} 同在一個團隊的人。其他人會收到一則私人訊息，提示他們來找你。",
+        "outsiders": "{{company}} 中的其他人會收到一則私人訊息，提示他們來找你。",
+        "outsidersUnnamed": "你公司中的其他人會收到一則私人訊息，提示他們來找你。",
+        "notYet": "請先完成設定，再選擇誰可以在 Teams 中向 {{name}} 提問。"
+      },
+      "howToAsk": "在它所在的頻道中提及 <code>@{{name}}</code>，或傳送私人訊息給它。",
+      "disconnect": {
+        "title": "要中斷 {{name}} 與 {{company}} 的連線嗎？",
+        "unfinished": "這會結束 {{name}} 在 Teams 中的設定。",
+        "note": "{{name}} 會立即停止在 Teams 中回答。在管理員將其移除之前，它仍會留在你公司的 Teams 應用程式清單中。",
+        "confirm": "中斷連線",
+        "from": "中斷與 {{company}} 的連線…",
+        "menu": "中斷連線…"
+      },
+      "left": {
+        "title": "{{name}} 已中斷連線",
+        "from": "來自 {{company}}",
+        "entries": "它不再回答。還剩兩個項目，只有 {{company}} 的管理員才能刪除。",
+        "entriesUnnamed": "它不再回答。還剩兩個項目，只有你公司的管理員才能刪除。",
+        "message": "助理 {{name}} 已不再用於 Microsoft Teams。\n請在 Teams 系統管理中心的「管理應用程式」中將其刪除，並刪除它在 Microsoft Entra 中的身分識別：{{link}}"
+      },
+      "itsMe": {
+        "title": "連結你的 Microsoft 帳號",
+        "why": "讓你的助理在 Teams 中認得你",
+        "which": "請使用你在按下「It’s me」的那家公司的 Teams 中所用的帳號登入。它會連結到你的 Orca 帳號。",
+        "again": "每個「It’s me」只能使用一次，十分鐘內有效。請在 Teams 中再按一次。",
+        "goBack": "回到 Teams，再問一次。",
+        "done": "你的 Microsoft 帳號已連結"
+      },
+      "update": {
+        "button": "在 Teams 中更新",
+        "old": "Teams 仍顯示 {{name}} 的舊名稱或舊圖片。",
+        "title": "在 Teams 中更新 {{name}}",
+        "how": "Teams 仍顯示舊名稱和舊圖片。你的 Teams 管理員可用此檔案更新它們。",
+        "message": "請在 Teams 系統管理中心更新助理 {{name}}：在「管理應用程式」中開啟它，選擇「上傳檔案」，然後選取附加的檔案。",
+        "addAgain": "更新後，請將 {{name}} 從每個團隊中移除，再重新新增。否則它可能看不到討論串中較早的訊息。"
+      },
+      "unreadable": {
+        "team": "{{name}} 無法讀取 {{team}} 中較早的訊息。團隊擁有者可以解決：將 {{name}} 從該團隊移除，再重新新增。",
+        "unnamed": "{{name}} 無法讀取某個團隊中較早的訊息。團隊擁有者可以解決：將 {{name}} 從該團隊移除，再重新新增。"
       }
     }
   },

@@ -1,4 +1,5 @@
 // Pre-handoff gate: runs the checks a change's paths need, in parallel, printing failures in full.
+import '../../test-runtime/environment/remove-live-orca-env.mjs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
@@ -25,7 +26,6 @@ import { hostLeaseDirectory } from '../../typecheck/project-execution/typecheck-
 import { threadArguments } from '../../tool-invocation/few-files-threads.mjs'
 import { isRatchetScript } from '../../static-analysis/ratchet-runner/ratchet-script-name.mjs'
 import { resolveOxcCliInvocation } from '../../tool-invocation/oxc-cli-invocation.mjs'
-import { resolvePnpmCliInvocation } from '../../tool-invocation/pnpm-cli-invocation.mjs'
 
 const OUTPUT_TAIL_LINES = 200
 const HEARTBEAT_MS = 60_000
@@ -156,17 +156,16 @@ export function chunkMobileTestFiles(files, platform = process.platform) {
 
 // Why before importing @orca/process-host: its dist is what this builds, and a cache hit skips both.
 function buildWorkspacePackages(root, env) {
-  const pnpm = resolvePnpmCliInvocation()
-  const result = spawnSync(pnpm.command, [...pnpm.prefixArgs, 'run', 'build:packages'], {
+  const script = 'config/scripts/workspace-package-build/build-workspace-packages.mjs'
+  const result = spawnSync(process.execPath, [script], {
     cwd: root,
     env,
     encoding: 'utf8',
-    shell: pnpm.shell,
     windowsHide: true
   })
   if (result.status !== 0) {
     console.error(tail(`${result.stdout ?? ''}${result.stderr ?? result.error?.message ?? ''}`))
-    throw new Error('pnpm run build:packages failed.')
+    throw new Error('Workspace package build failed.')
   }
 }
 
