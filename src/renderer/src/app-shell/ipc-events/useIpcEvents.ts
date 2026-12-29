@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
+import { appStoreActions } from '@/store/actions'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type * as AppLifetimeIpcBridgeModule from './app-lifetime-ipc-bridge'
 
@@ -28,6 +29,14 @@ export function useIpcEvents(): void {
   if (fatalError !== null) {
     throw fatalError
   }
+
+  // Subscribe before both the managed gate and profile hydration start their passive
+  // effects. The lazy bridge can arrive after the first status read has finished.
+  useLayoutEffect(() => {
+    return window.api.orcaProfiles?.onAuthStatusChanged?.(() => {
+      void appStoreActions.fetchOrcaProfileAuthStatus()
+    })
+  }, [])
 
   useEffect(() => {
     let disposed = false

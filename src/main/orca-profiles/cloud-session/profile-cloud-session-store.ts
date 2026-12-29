@@ -155,9 +155,12 @@ export function saveOrcaCloudSession(
   }
 }
 
-function retryUnsavedRotation(key: string): void {
+function retryUnsavedRotation(
+  key: string,
+  isRefreshing?: (session: OrcaCloudSession) => boolean
+): void {
   const unsaved = unsavedRotations.get(key)
-  if (!unsaved) {
+  if (!unsaved || isRefreshing?.(unsaved.session)) {
     return
   }
   try {
@@ -176,10 +179,11 @@ export function flushUnsavedOrcaCloudSessions(): void {
 
 export function readOrcaCloudSession(
   profileId: string,
-  userDataPath: string
+  userDataPath: string,
+  isRefreshing?: (session: OrcaCloudSession) => boolean
 ): OrcaCloudSessionReadResult {
   const cacheKey = orcaCloudSessionKey(profileId, userDataPath)
-  retryUnsavedRotation(cacheKey)
+  retryUnsavedRotation(cacheKey, isRefreshing)
   const unsaved = unsavedRotations.get(cacheKey)
   if (unsaved) {
     return { status: 'found', session: unsaved.session, persistence: 'memory-only' }

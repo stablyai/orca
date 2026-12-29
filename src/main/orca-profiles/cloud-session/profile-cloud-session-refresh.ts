@@ -1,23 +1,30 @@
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import type { ActiveOrcaProfileState } from '../profile-index-store'
-import { orcaCloudSessionKey, type OrcaCloudSession } from './profile-cloud-session-store'
+import {
+  orcaCloudSessionKey,
+  type OrcaCloudSession,
+  type OrcaCloudSessionReadResult
+} from './profile-cloud-session-store'
 import { sessionBelongsToProfile } from './profile-cloud-session-identity'
 import {
   isAmbiguousCloudRequestFailure,
-  OrcaCloudRequestError,
-  refreshOrcaCloudSession
+  OrcaCloudRequestError
 } from '../cloud-auth/profile-cloud-client'
-import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import {
-  AMBIGUOUS_REFRESH_REPLAY_DELAY_MS,
+  attemptCloudSessionRefresh,
+  CloudSessionGoneError,
+  isRetryableCloudRefreshRejection,
+  refreshAttemptKey,
+  replacementSession,
+  StaleCloudSessionMutationError
+} from './profile-cloud-refresh-attempt'
+import {
   AmbiguousRefreshReplayBlockedError,
   blocksAmbiguousRefreshReplay,
   forgetAmbiguousRefreshAttempt,
-  recordAmbiguousRefreshAttempt,
-  wasRefreshTokenAmbiguouslyAttempted
+  warnIfPossibleRefreshReplay
 } from './profile-cloud-refresh-replay-guard'
 import { emitOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
-import { knownHostInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
 import {
   commitCloudSessionRotation,
   readCloudSession,
@@ -86,12 +93,40 @@ function isRefreshTokenRejected(error: unknown): boolean {
   )
 }
 
-const inflightCloudSessionRefreshes = new Map<string, Promise<OrcaCloudSession>>()
+const forcedRefreshGenerations = new Map<string, number>()
 
-class StaleCloudSessionMutationError extends Error {
-  constructor() {
-    super('stale_cloud_session_mutation')
+function resetBackoffForNewSignIn(key: string, generation: number): void {
+  if (forcedRefreshGenerations.get(key) !== generation) {
+    forcedRefreshSlots.delete(key)
+    forcedRefreshGenerations.set(key, generation)
   }
+}
+
+// Keyed by token: a previous sign-in's rejection must never reach its replacement.
+type ProfileRefreshes = Map<string, Promise<OrcaCloudSession>>
+const refreshesByToken = new Map<string, ProfileRefreshes>()
+
+function forgetPendingRefresh(token: string, key: string, pending: ProfileRefreshes): void {
+  pending.delete(key)
+  if (pending.size === 0 && refreshesByToken.get(token) === pending) {
+    refreshesByToken.delete(token)
+  }
+}
+
+// Retries a failed save before a new refresh waits on the network, but never to join a pending one.
+function readForRefresh(
+  profileId: string,
+  userDataPath: string,
+  session: OrcaCloudSession
+): OrcaCloudSessionReadResult {
+  const key = orcaCloudSessionKey(profileId, userDataPath)
+  const isRefreshing = (candidate: OrcaCloudSession): boolean =>
+    refreshesByToken.get(candidate.refreshToken)?.has(key) === true
+  return readCloudSession(
+    profileId,
+    userDataPath,
+    (stored) => isRefreshing(stored) || isRefreshing(session)
+  )
 }
 
 function clearCloudSessionIfUnchanged(
@@ -102,69 +137,9 @@ function clearCloudSessionIfUnchanged(
   if (!signOutRevokedCloudSession(profileId, userDataPath, failed)) {
     return
   }
-  forgetAmbiguousRefreshAttempt(orcaCloudSessionKey(profileId, userDataPath))
+  forgetAmbiguousRefreshAttempt(refreshAttemptKey(profileId, userDataPath, failed))
   // Invalidate the renderer’s cached Connected state immediately.
   emitOrcaCloudSessionInvalidated()
-}
-
-// Distinguish genuine revocation from ambiguous refresh replay without logging tokens.
-function warnIfPossibleRefreshReplay(
-  profileId: string,
-  userDataPath: string,
-  failed: OrcaCloudSession
-): void {
-  const key = orcaCloudSessionKey(profileId, userDataPath)
-  if (!wasRefreshTokenAmbiguouslyAttempted(key, failed.refreshToken)) {
-    return
-  }
-  console.warn(
-    '[orca-cloud] orca_cloud_refresh_possible_replay: refresh rejected 401 for a token whose earlier attempt never answered'
-  )
-}
-
-type CloudSessionRefreshAttempt =
-  | { status: 'refreshed'; response: OrcaCloudSessionExchangeResponse }
-  | { status: 'rotated-elsewhere'; session: OrcaCloudSession }
-
-function isRetryableCloudRefreshRejection(error: unknown): boolean {
-  return error instanceof OrcaCloudRequestError && error.statusCode >= 500
-}
-
-async function attemptCloudSessionRefresh(
-  key: string,
-  config: OrcaCloudAuthConfig,
-  active: ActiveOrcaProfileState,
-  userDataPath: string,
-  session: OrcaCloudSession
-): Promise<CloudSessionRefreshAttempt> {
-  // The per-install id the connector token is minted for, as this process last read it (share-list
-  // reads and sign-in load it first); without one there is no wake token.
-  const machineId = knownHostInstallationId(userDataPath)
-  for (let attempt = 0; ; attempt++) {
-    try {
-      const response = await refreshOrcaCloudSession(config, session, machineId)
-      forgetAmbiguousRefreshAttempt(key)
-      return { status: 'refreshed', response }
-    } catch (error) {
-      const ambiguous = isAmbiguousCloudRequestFailure(error)
-      if (ambiguous) {
-        recordAmbiguousRefreshAttempt(key, session.refreshToken)
-      }
-      if (attempt > 0 || (!ambiguous && !isRetryableCloudRefreshRejection(error))) {
-        throw error
-      }
-      // An unanswered attempt may have rotated the token; replay it once while the server's
-      // rotation grace still returns the successor, instead of after the grace treats it as reuse.
-      if (ambiguous) {
-        await new Promise((resolve) => setTimeout(resolve, AMBIGUOUS_REFRESH_REPLAY_DELAY_MS))
-      }
-      // Reuse concurrent rotations instead of replaying the now-spent token.
-      const current = readCloudSession(active.profile.id, userDataPath)
-      if (current.status === 'found' && current.session.refreshToken !== session.refreshToken) {
-        return { status: 'rotated-elsewhere', session: current.session }
-      }
-    }
-  }
 }
 
 async function refreshStoredCloudSession(
@@ -173,28 +148,40 @@ async function refreshStoredCloudSession(
   userDataPath: string,
   session: OrcaCloudSession
 ): Promise<OrcaCloudSession> {
-  // Single-flight rotating tokens: a duplicate POST can revoke the whole family.
-  const key = orcaCloudSessionKey(active.profile.id, userDataPath)
-  const inflight = inflightCloudSessionRefreshes.get(key)
+  const { id: profileId, cloud: linked } = active.profile
+  if (!linked) {
+    throw new StaleCloudSessionMutationError()
+  }
+  const stored = readForRefresh(profileId, userDataPath, session)
+  const replacement = replacementSession(active, session, stored)
+  // The replacement's stored access token may itself have just received a 401.
+  const key = orcaCloudSessionKey(profileId, userDataPath)
+  const token = (replacement ?? session).refreshToken
+  const pending: ProfileRefreshes = refreshesByToken.get(token) ?? new Map()
+  const inflight = pending.get(key)
   if (inflight) {
     return inflight
   }
+  if (replacement) {
+    return replacement
+  }
   const task = (async () => {
-    const current = readCloudSession(active.profile.id, userDataPath)
-    if (current.status === 'found' && current.session.refreshToken !== session.refreshToken) {
-      return current.session
-    }
-    if (!active.profile.cloud) {
-      throw new StaleCloudSessionMutationError()
-    }
-    if (blocksAmbiguousRefreshReplay(key, session.refreshToken)) {
+    const attemptKey = refreshAttemptKey(profileId, userDataPath, session)
+    if (blocksAmbiguousRefreshReplay(attemptKey)) {
       throw new AmbiguousRefreshReplayBlockedError()
     }
-    const linked = active.profile.cloud
-    const ticket = takeCloudSessionTicket(active.profile.id, userDataPath)
-    const attempt = await attemptCloudSessionRefresh(key, config, active, userDataPath, session)
+    const ticket = takeCloudSessionTicket(profileId, userDataPath)
+    const attempt = await attemptCloudSessionRefresh(
+      attemptKey,
+      config,
+      userDataPath,
+      session,
+      () => replacementSession(active, session, readCloudSession(profileId, userDataPath))
+    )
     if (attempt.status === 'rotated-elsewhere') {
-      return attempt.session
+      // Stop advertising the old token before joining its successor, even if a sign-in rolls back.
+      forgetPendingRefresh(token, key, pending)
+      return refreshesByToken.get(attempt.session.refreshToken)?.get(key) ?? attempt.session
     }
     const refreshed = attempt.response
     if (
@@ -203,13 +190,7 @@ async function refreshStoredCloudSession(
     ) {
       throw new StaleCloudSessionMutationError()
     }
-    const saved = commitCloudSessionRotation(
-      active.profile.id,
-      userDataPath,
-      ticket,
-      session,
-      refreshed
-    )
+    const saved = commitCloudSessionRotation(profileId, userDataPath, ticket, session, refreshed)
     if (!saved) {
       throw new StaleCloudSessionMutationError()
     }
@@ -219,11 +200,14 @@ async function refreshStoredCloudSession(
     }
     return saved
   })()
-  inflightCloudSessionRefreshes.set(key, task)
+  pending.set(key, task)
+  refreshesByToken.set(token, pending)
   try {
     return await task
   } finally {
-    inflightCloudSessionRefreshes.delete(key)
+    if (pending.get(key) === task) {
+      forgetPendingRefresh(token, key, pending)
+    }
   }
 }
 
@@ -242,19 +226,7 @@ export async function readFreshOrcaCloudSession(
   if (!shouldRefreshCloudSession(session.session)) {
     return { status: 'found', session: session.session }
   }
-  try {
-    return {
-      status: 'found',
-      session: await refreshStoredCloudSession(config, active, userDataPath, session.session)
-    }
-  } catch (error) {
-    if (isRefreshTokenRejected(error)) {
-      warnIfPossibleRefreshReplay(active.profile.id, userDataPath, session.session)
-      clearCloudSessionIfUnchanged(active.profile.id, userDataPath, session.session)
-      return { status: 'reconnect-required' }
-    }
-    throw error
-  }
+  return forceRefreshOrcaCloudSession(config, active, userDataPath, session.session)
 }
 
 export async function forceRefreshOrcaCloudSession(
@@ -270,8 +242,11 @@ export async function forceRefreshOrcaCloudSession(
     }
   } catch (error) {
     if (isRefreshTokenRejected(error)) {
-      warnIfPossibleRefreshReplay(active.profile.id, userDataPath, session)
+      warnIfPossibleRefreshReplay(refreshAttemptKey(active.profile.id, userDataPath, session))
       clearCloudSessionIfUnchanged(active.profile.id, userDataPath, session)
+      return { status: 'reconnect-required' }
+    }
+    if (error instanceof CloudSessionGoneError) {
       return { status: 'reconnect-required' }
     }
     throw error
@@ -284,12 +259,20 @@ export async function runWithFreshOrcaCloudSession<T>(
   userDataPath: string,
   operation: (session: OrcaCloudSession) => Promise<T>
 ): Promise<CloudSessionOperationResult<T>> {
+  // Token rotation keeps the generation. Signing in again must not replay an earlier write.
+  const { generation } = takeCloudSessionTicket(active.profile.id, userDataPath)
+  const run = (current: OrcaCloudSession): Promise<T> => {
+    if (takeCloudSessionTicket(active.profile.id, userDataPath).generation !== generation) {
+      throw new StaleCloudSessionMutationError()
+    }
+    return operation(current)
+  }
   const session = await readFreshOrcaCloudSession(config, active, userDataPath)
   if (session.status !== 'found') {
     return { status: 'reconnect-required' }
   }
   try {
-    return { status: 'ok', value: await operation(session.session) }
+    return { status: 'ok', value: await run(session.session) }
   } catch (error) {
     if (!isAccessTokenRejected(error)) {
       throw error
@@ -307,7 +290,7 @@ export async function runWithFreshOrcaCloudSession<T>(
       return { status: 'reconnect-required' }
     }
     // The auth server just accepted this session, so a second rejection is the operation's error.
-    return { status: 'ok', value: await operation(refreshed.session) }
+    return { status: 'ok', value: await run(refreshed.session) }
   }
 }
 
@@ -323,6 +306,13 @@ export async function refreshAfterRejectedAccessToken(
 ): Promise<FreshCloudSessionResult | { status: 'skipped' }> {
   const key = orcaCloudSessionKey(active.profile.id, userDataPath)
   const stored = readCloudSession(active.profile.id, userDataPath)
+  if (stored.status !== 'found') {
+    return { status: 'reconnect-required' }
+  }
+  const { generation } = takeCloudSessionTicket(active.profile.id, userDataPath)
+  resetBackoffForNewSignIn(key, generation)
+  const inflightCloudSessionRefreshes: ProfileRefreshes =
+    refreshesByToken.get(session.refreshToken) ?? new Map()
   const rotatedSince =
     stored.status === 'found' && stored.session.refreshToken !== session.refreshToken
   if (rotatedSince || inflightCloudSessionRefreshes.has(key)) {

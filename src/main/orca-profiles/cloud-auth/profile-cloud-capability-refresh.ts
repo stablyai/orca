@@ -13,6 +13,7 @@ import {
   takeCloudSessionTicket,
   type CloudSessionTicket
 } from '../cloud-session/profile-cloud-session-owner'
+import { sessionMatchesCloudProfile } from '../cloud-session/profile-cloud-session-identity'
 import { runWithFreshOrcaCloudSession } from '../cloud-session/profile-cloud-session-refresh'
 
 export async function refreshCurrentOrcaProfileAuth(
@@ -48,11 +49,7 @@ export async function refreshCurrentOrcaProfileAuth(
       active,
       userDataPath,
       async (session) => {
-        if (
-          session.identity &&
-          (session.identity.userId !== cloud.userId ||
-            session.identity.cloudProfileId !== cloud.cloudProfileId)
-        ) {
+        if (!sessionMatchesCloudProfile(session, cloud)) {
           throw new Error('orca_cloud_identity_changed_during_capability_refresh')
         }
         // Take the ticket after refresh because refreshing may relink the session.

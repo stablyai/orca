@@ -16,13 +16,6 @@ export function registerOrcaProfileAuthIpcBridge(unsubs: (() => void)[]): void {
       wasConnected = connected
     })
   )
-  if (typeof api?.onAuthStatusChanged === 'function') {
-    unsubs.push(
-      api.onAuthStatusChanged(() => {
-        void useAppStore.getState().fetchOrcaProfileAuthStatus()
-      })
-    )
-  }
   if (typeof api?.onSignInProgressChanged === 'function') {
     // Why: a sign-in can already be in flight when this window loads; a later event or teardown wins.
     let ignoreSnapshot = false

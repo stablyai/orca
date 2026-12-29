@@ -16,6 +16,7 @@ import {
 } from '../cloud-auth/profile-cloud-auth-config'
 import { OrcaCloudRequestError } from '../cloud-auth/profile-cloud-client'
 import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
+import { cloudSessionGeneration } from '../cloud-session/profile-cloud-session-owner'
 import { runWithFreshOrcaCloudSession } from '../cloud-session/profile-cloud-session-refresh'
 import { ensureActiveOrcaProfile, type ActiveOrcaProfileState } from '../profile-index-store'
 
@@ -115,7 +116,13 @@ export async function openOrcaCloudConsole(
   const configured = cloudConsoleOrigin(config, process.env, !isPackagedOrcaBuild())
   // One profile index read per click, like the other account actions.
   const active = ensureActiveOrcaProfile(userDataPath)
+  const generation = cloudSessionGeneration(active.profile.id, userDataPath)
   const minted = await mintTicket(config, active, userDataPath, section, fetchImpl)
+  // A new sign-in invalidates the old ticket and its advertised console host.
+  if (cloudSessionGeneration(active.profile.id, userDataPath) !== generation) {
+    minted.url = null
+    minted.consoleOrigin = null
+  }
   // Auth's advertised console host is trusted beside the configured one, exact origins only.
   const allowed = [configured, new URL(config.apiBaseUrl).origin]
   if (minted.consoleOrigin) {

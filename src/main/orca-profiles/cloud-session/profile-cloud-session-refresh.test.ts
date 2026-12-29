@@ -47,6 +47,7 @@ vi.mock('./profile-cloud-session-owner', () => ({
 
 import { OrcaCloudRequestError } from '../cloud-auth/profile-cloud-client'
 import {
+  forceRefreshOrcaCloudSession,
   readFreshOrcaCloudSession,
   runWithFreshOrcaCloudSession
 } from './profile-cloud-session-refresh'
@@ -205,6 +206,33 @@ describe('refresh rejections that end the sign-in', () => {
 })
 
 describe('a refresh the server committed but answered too slowly', () => {
+  it('joins a replacement refresh that started during the replay delay', async () => {
+    const active = signedIn()
+    const next = Promise.withResolvers<Response>()
+    answerRefresh = async (token) => {
+      if (token === 'replacement') {
+        return next.promise
+      }
+      throw new Error('connection lost')
+    }
+    const original = readFreshOrcaCloudSession(config, active, '/user-data')
+    await vi.advanceTimersByTimeAsync(1_000)
+    store.session = {
+      accessToken: 'rejected',
+      refreshToken: 'replacement',
+      expiresAt: Date.now() + HOUR_MS,
+      capabilities: { flags: {}, refreshedAt: 1 }
+    }
+    const current = forceRefreshOrcaCloudSession(config, active, '/user-data', store.session)
+    await vi.advanceTimersByTimeAsync(10_000)
+    next.resolve(sessionReply('rotated'))
+    await current
+    await expect(original).resolves.toMatchObject({
+      status: 'found',
+      session: { accessToken: 'access-rotated' }
+    })
+  })
+
   it('resolves inside the rotation grace instead of replaying the token after it', async () => {
     const active = signedIn()
     const rotations = new Map<string, { at: number; next: string }>()

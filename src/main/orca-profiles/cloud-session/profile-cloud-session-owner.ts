@@ -78,12 +78,17 @@ function relink(
 
 export function readCloudSession(
   profileId: string,
-  userDataPath: string
+  userDataPath: string,
+  isRefreshing?: (session: OrcaCloudSession) => boolean
 ): OrcaCloudSessionReadResult {
   if (ownerOf(profileId, userDataPath).signedOut) {
     return { status: 'missing', persistence: 'none' }
   }
-  return readOrcaCloudSession(profileId, userDataPath)
+  return readOrcaCloudSession(profileId, userDataPath, isRefreshing)
+}
+
+export function cloudSessionGeneration(profileId: string, userDataPath: string): number {
+  return ownerOf(profileId, userDataPath).generation
 }
 
 /** Take before requests whose replies mutate the session. */
