@@ -81,18 +81,16 @@ export function useGitLabProviderSelection(
       setBranchNameOverridePreservesNameEdits(false)
       setForkPushWarning(null)
       branchAutoNameRef.current = ''
-      if (item.type !== 'mr' || !runRepo) {
-        if (item.type === 'mr' || baseBranchNamesWorkspace) {
-          setBaseBranch(undefined)
-        }
-        setCompareBaseRef(undefined)
-        setPushTarget(undefined)
-        return
+      if (item.type === 'mr' || baseBranchNamesWorkspace) {
+        setBaseBranch(undefined)
       }
       setCompareBaseRef(undefined)
+      setPushTarget(undefined)
+      if (item.type !== 'mr' || !runRepo) {
+        return
+      }
       const target = runtimeTargetForRepoOwner({ repos: [runRepo] }, runRepo.id)
       if (!target) {
-        setCompareBaseRef(undefined)
         return
       }
       const startPointSelection: SmartGitLabMrStartPointSelection = {
