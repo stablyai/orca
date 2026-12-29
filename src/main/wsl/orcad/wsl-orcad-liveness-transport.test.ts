@@ -252,4 +252,21 @@ describeOnPosix('a background wsl.exe after a stop nothing reported yet', () => 
       await rm(tempDir, { recursive: true, force: true })
     }
   })
+
+  // Last in this file: the clock stays 30 s ahead, so no later test may read the lists before it.
+  it('never starts a distro stopped from outside 30 s after a reconnect', async () => {
+    const { target, spawned, createTransport } = wslStandIn(distro)
+    await runAsWslUserAct(distro, () => readSettledConfirmedRunningWslDistros(distro))
+    const now = performance.now.bind(performance)
+    vi.spyOn(performance, 'now').mockImplementation(() => now() + 30_000)
+    wsl.listed = []
+    const identity = await withStopFencedWslLivenessTransport(
+      target,
+      (transport) => readWslGuestIdentity(transport, 1234),
+      () => null,
+      createTransport
+    )
+    expect(identity).toBeNull()
+    expect(spawned).toEqual([])
+  })
 })
