@@ -469,11 +469,7 @@ describe('orca telegram actions via connector.act', () => {
     const noSlack = async () => {
       throw new Error('looked in Slack')
     }
-    const find = resultPlaceLookup(
-      runtime,
-      () => null,
-      () => false
-    )
+    const find = resultPlaceLookup(runtime)
     const place = { channel: ref, ref, label: 'Launch (Telegram group)' }
     fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, SAM, Number(SCOUT)])
     expect(await find(bot, undefined, 'launch', noSlack)).toEqual(place)
@@ -515,11 +511,7 @@ describe('orca telegram actions via connector.act', () => {
     bot.slack = { appId: 'A1', teamId: 'T1' }
     const ref = `telegram:${SCOUT}:${GROUP}`
     const place = { channel: ref, ref, label: 'Launch (Telegram group)' }
-    const lookup = resultPlaceLookup(
-      runtime,
-      () => null,
-      () => false
-    )
+    const lookup = resultPlaceLookup(runtime)
     const find = (written: string, inSlack: () => Promise<never>) =>
       lookup(bot, undefined, written, inSlack)
     const offline = async () => {
@@ -542,11 +534,7 @@ describe('orca telegram actions via connector.act', () => {
     const target = { botId: bot.id, runsIn: 'new' as const, resultsTo: { channel: ref, ref } }
     const lookups = {
       placeRefs: () => null,
-      resultPlaces: resultPlaceLookup(
-        runtime,
-        () => null,
-        () => false
-      ),
+      resultPlaces: resultPlaceLookup(runtime),
       webhooks: { hearing: () => ({}) }
     }
     const edit = (userId: number) => {

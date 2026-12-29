@@ -1,5 +1,4 @@
-// The one owner of a place in a chat app that a bot automation's results go to: which app it is in, whether
-// whoever asks may choose it, and the post there.
+// The one owner of a place in a chat app that a bot automation's results go to: its app, who may choose it, the post.
 import {
   CHAT_APPS,
   botResultApps,
@@ -16,8 +15,7 @@ import { botLarkApps, botTelegramBots, type Bot } from '#shared/bot-types'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   ConnectorRefInexactError,
-  ConnectorRefNotFoundError,
-  type ConnectorRefResolver
+  ConnectorRefNotFoundError
 } from '../../connector-cloud/connector-ref-resolution'
 import type { ChannelLookup } from '../../automations/bot-automation-place-refs'
 import {
@@ -63,26 +61,20 @@ export function resultPlaceApp(place: ChannelResult): ChatAppSource {
   return source && isChatAppSource(source) ? source : 'slack'
 }
 
-export function resultPlaceLookup(
-  runtime: LocalChatActionRuntime,
-  cloud: () => ConnectorRefResolver | null,
-  cloudHasTeams: () => boolean
-): ResultPlaceLookup {
+export function resultPlaceLookup(runtime: LocalChatActionRuntime): ResultPlaceLookup {
   return async (bot, askers, written, inSlack) => {
-    const connected = botResultApps(bot, cloudHasTeams())
-    const findIn = async (app: ChatAppSource): Promise<ChannelResult> => {
-      const { ref, label } = isLocalChatAppSource(app)
-        ? await localPlace(runtime, app, bot, written, askers)
-        : await cloudPlace(cloud(), app, bot, written, askers)
+    const connected = botResultApps(bot)
+    const findIn = async (app: LocalChatAppSource): Promise<ChannelResult> => {
+      const { ref, label } = await localPlace(runtime, app, bot, written, askers)
       return { channel: ref, ref, label }
     }
     const named = /^feishu:/i.test(written) ? 'lark' : explicitRefSourceOf(written)
-    const others = connected.filter((app) => app !== 'slack')
+    const others = connected.filter(isLocalChatAppSource)
     if (named === 'slack' || (!named && others.length === 0)) {
       return await inSlack()
     }
     if (named) {
-      const app = connected.find((each) => each === named)
+      const app = others.find((each) => each === named)
       if (!app) {
         throw new Error(notAPlaceOf(bot, named))
       }
@@ -98,9 +90,9 @@ export function resultPlaceLookup(
         ;(none ? missed : unsure).push(errorMessage(error))
         return null
       })
-    const inFirst = connected.includes('slack') ? await look(inSlack()) : null
-    if (inFirst) {
-      return inFirst
+    const first = connected.includes('slack') && (await look(inSlack()))
+    if (first) {
+      return first
     }
     const looks = await Promise.all(others.map((app) => look(findIn(app))))
     const found = looks.filter((place) => place !== null)
@@ -125,7 +117,7 @@ function notAPlaceOf(bot: Bot, source: keyof typeof CONNECTOR_SOURCE_NAMES): str
   if (app?.ownerOnly) {
     return `Results go to no group in ${name}; --results-to owner sends them to your owner there.`
   }
-  return app?.verbs?.includes('post')
+  return isLocalChatAppSource(source)
     ? `${bot.name} isn't connected to ${name}, so its results can't go there.`
     : `Results can't go to a channel in ${name} yet.`
 }
@@ -136,22 +128,6 @@ function assertAskersMayChoose(app: ChatAppSource, askers: PlaceAskers | undefin
       `Orca can't tell that whoever asks for this is in that place in ${CONNECTOR_SOURCE_NAMES[app]}, so nothing was saved. The bot's owner can choose it.`
     )
   }
-}
-
-async function cloudPlace(
-  resolve: ConnectorRefResolver | null,
-  app: ChatAppSource,
-  bot: Bot,
-  written: string,
-  askers: PlaceAskers | undefined
-): Promise<{ ref: string; label: string }> {
-  if (!resolve) {
-    throw new Error(
-      "This computer's Orca Cloud can't look that up now. Try again once it's connected."
-    )
-  }
-  assertAskersMayChoose(app, askers, false)
-  return await resolve(bot.id, app, 'place', written)
 }
 
 async function localPlace(

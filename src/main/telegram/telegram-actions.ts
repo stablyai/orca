@@ -327,8 +327,8 @@ async function telegramResultPlace(
   if (!host || typeof links === 'string') {
     throw new Error(String(links))
   }
-  const signal = AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
   const known = resolveTarget(knownGroups(host, bot, links), ref)
+  const signal = AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
   const group = 'ok' in known ? known : await checkGroup(bot, known.entry, signal)
   if ('ok' in group) {
     throw new Error(group.message.replace(' Nothing sent.', ''))

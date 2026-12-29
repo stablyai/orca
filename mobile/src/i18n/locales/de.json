@@ -7259,7 +7259,6 @@
       "resultsToLinear": "Ein Linear-Issue",
       "resultsToNone": "Nirgendwohin",
       "channelPlaceholder": "#kanal oder ein Slack-Link",
-      "anyChannelPlaceholder": "Name eines Kanals oder einer Gruppe",
       "channelLabel": "Kanal",
       "linearIssuePlaceholder": "Issue-Schlüssel (z. B. ENG-123) oder ein Linear-Link",
       "linearIssueLabel": "Linear-Issue",

@@ -242,10 +242,7 @@ export function botConnectedChatApps(
   return connected
 }
 
-/** The connected chat apps whose channels or groups a bot's results can go to. A window can't tell whether
- *  the cloud still lists Teams, so it takes a saved company as enough; the host has the last word. */
-export function botResultApps(bot: BotChatAppLinks, cloudHasTeams = true): ChatAppSource[] {
-  return botConnectedChatApps(bot, { cloudHasTeams }).filter((app) =>
-    CHAT_APPS[app].verbs?.includes('post')
-  )
+/** The connected chat apps whose channels or groups a bot's results can go to. */
+export function botResultApps(bot: BotChatAppLinks): ChatAppSource[] {
+  return botConnectedChatApps(bot).filter((app) => CHAT_APPS[app].verbs?.includes('post'))
 }

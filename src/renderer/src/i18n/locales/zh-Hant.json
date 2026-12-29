@@ -31081,7 +31081,6 @@
       "resultsToThreadUnsupported": "事件所在的討論串（Orca Cloud 尚不支援）",
       "resultsToNone": "不傳送",
       "channelPlaceholder": "#頻道名或 Slack 連結",
-      "anyChannelPlaceholder": "頻道或群組的名稱",
       "channelLabel": "頻道",
       "prompt": "它要做什麼？",
       "when": "執行時機",

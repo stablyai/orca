@@ -7259,7 +7259,6 @@
       "resultsToLinear": "Linear 이슈",
       "resultsToNone": "보내지 않음",
       "channelPlaceholder": "#채널 또는 Slack 링크",
-      "anyChannelPlaceholder": "채널 또는 그룹 이름",
       "channelLabel": "채널",
       "linearIssuePlaceholder": "이슈 키(예: ENG-123) 또는 Linear 링크",
       "linearIssueLabel": "Linear 이슈",

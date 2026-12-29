@@ -31038,7 +31038,6 @@
       "resultsToThreadUnsupported": "事件所在的话题（Orca Cloud 尚不支持）",
       "resultsToNone": "不发送",
       "channelPlaceholder": "#频道名或 Slack 链接",
-      "anyChannelPlaceholder": "频道或群组的名称",
       "channelLabel": "频道",
       "prompt": "它要做什么？",
       "when": "运行时机",

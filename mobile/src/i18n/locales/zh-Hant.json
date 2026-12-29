@@ -7185,7 +7185,6 @@
       "resultsToLinear": "Linear 議題",
       "resultsToNone": "不傳送",
       "channelPlaceholder": "#頻道名或 Slack 連結",
-      "anyChannelPlaceholder": "頻道或群組的名稱",
       "channelLabel": "頻道",
       "linearIssuePlaceholder": "議題編號（例如 ENG-123）或 Linear 連結",
       "linearIssueLabel": "Linear 議題",

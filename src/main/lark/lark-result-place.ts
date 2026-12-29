@@ -43,10 +43,10 @@ export async function larkResultPlace(
     for (let count = 0; count < MAX_GROUP_PAGES; count += 1) {
       const page = await client.listChats({ pageSize: 100, pageToken })
       for (const { chatId, name } of page.items) {
-        if (byId ? chatId === byId : names.includes(name.toLowerCase())) {
+        if (byId ? chatId === byId : names.includes(name.trim().toLowerCase())) {
           found.push({
             ref: formatLarkChatRef(appId, chatId),
-            label: `${name} (${botLarkServiceName(app)} group)`,
+            label: `${name.trim()} (${botLarkServiceName(app)} group)`,
             // A person has another id in each app, so only this app's says who it is.
             hasPerson: async ({ workspaceId, userId }) =>
               workspaceId === appId && (await larkChatHasMember(client, chatId, userId))
