@@ -18,6 +18,8 @@ type Agent = AgentPickerEntry['agent']
 
 // Model lists live in the host snapshots; only why an agent listed none is kept here.
 const unavailable = new Map<string, AgentSessionModelCatalogResult>()
+// Bumped by each answer kept, so a slower read sent before it never replaces it.
+const answersKept = new Map<string, number>()
 const hostPrefix = (hostKey: string, agent?: string): string =>
   `${hostKey}\u0000${agent === undefined ? '' : `${agent}\u0000`}`
 subscribeHostModelCatalogForgotten((hostKey, agents) => {
@@ -44,6 +46,7 @@ export function rememberAgentPickerAnswer(
   }
   const listed = optionCatalogAgent(agent)
   const key = answerKey(target, listed, worktree)
+  answersKept.set(key, (answersKept.get(key) ?? 0) + 1)
   if (answer.unavailable) {
     unavailable.set(key, answer)
   } else {
@@ -101,6 +104,7 @@ function prefetchSavedAgentPickerAnswers(
     }
     asking.add(key)
     const generation = hostModelCatalogAgentGeneration(target, agent)
+    const keptAtSend = answersKept.get(key)
     callStructuredAgentSession(target, 'agentSession.modelCatalog', {
       agent,
       savedOnly: true,
@@ -111,7 +115,7 @@ function prefetchSavedAgentPickerAnswers(
         // menu's own read may have answered first.
         if (
           (answer.origin !== 'unknown' || answer.unavailable) &&
-          !savedAgentPickerAnswer(target, agent, worktree) &&
+          answersKept.get(key) === keptAtSend &&
           hostModelCatalogAgentGeneration(target, agent) === generation
         ) {
           rememberAgentPickerAnswer(target, agent, worktree, answer)
