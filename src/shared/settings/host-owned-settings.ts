@@ -200,6 +200,9 @@ const HOST_OWNED_SETTINGS = {
   sharedFallbackAgents: hostSetting(() => z.array(z.string()), []),
   // The same list with models and efforts; the host derives sharedFallbackAgents from it.
   sharedFallbackEntries: hostSetting(() => z.array(z.unknown()), []),
+  // Workers' own list in the same shape; null until saved, when workers read the bot-chat list.
+  sharedWorkerFallbackAgents: hostSetting(() => z.array(z.string()).nullable(), null),
+  sharedWorkerFallbackEntries: hostSetting(() => z.array(z.unknown()), []),
   nativeChatIdleStopMinutes: hostSetting(
     () => z.number().min(0),
     DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES

@@ -50,7 +50,9 @@ const before = {
   customCliAgents: undefined,
   // Unset until written; the host reads them as empty.
   sharedFallbackAgents: undefined,
-  sharedFallbackEntries: undefined
+  sharedFallbackEntries: undefined,
+  sharedWorkerFallbackAgents: undefined,
+  sharedWorkerFallbackEntries: undefined
 }
 const after = {
   codexTerminalServerIsolation: false,
@@ -79,7 +81,9 @@ const after = {
     }
   ],
   sharedFallbackAgents: ['claude'],
-  sharedFallbackEntries: [{ agent: 'claude', model: 'opus' }]
+  sharedFallbackEntries: [{ agent: 'claude', model: 'opus' }],
+  sharedWorkerFallbackAgents: ['claude'],
+  sharedWorkerFallbackEntries: [{ agent: 'claude', model: 'sonnet' }]
 }
 const paired = { kind: 'runtime-paired', grants: [] } as const
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
