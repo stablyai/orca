@@ -37101,7 +37101,8 @@
       "wake": "Wake thread",
       "woke": "Woke",
       "section": "Snoozed",
-      "wokeFrom": "Woke from snooze"
+      "wokeFrom": "Woke from snooze",
+      "quarterHour": "15 minutes"
     }
   },
   "repoBaseRefPicker": {

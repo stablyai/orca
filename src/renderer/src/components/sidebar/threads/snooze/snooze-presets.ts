@@ -34,6 +34,10 @@ export function snoozeChoices(
     until: (now: Date) => now.getTime() + count * HOUR_MS
   })
   return [
+    {
+      label: t('threads.snooze.quarterHour', '15 minutes'),
+      until: (now) => now.getTime() + 15 * MINUTE_MS
+    },
     after(1),
     after(3),
     {
