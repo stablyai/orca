@@ -6,6 +6,7 @@ import {
   expireMoveRefs,
   moveRef,
   readMoveSnapshot,
+  saveMoveArrival,
   saveMoveState,
   type MoveBundle
 } from './move-record'
@@ -29,7 +30,12 @@ export function packMoveBundle(cwd: string, output: string, remote: string, id: 
 }
 
 /** Checks the bundle in a scratch repository, then adds only the announced commit to the project. */
-export async function receiveMoveBundle(git: MoveGit, path: string, { id, commit }: MoveBundle) {
+export async function receiveMoveBundle(
+  git: MoveGit,
+  path: string,
+  { id, commit }: MoveBundle,
+  previous: string
+) {
   const ref = moveRef(id)
   requireMove(isFullGitObjectId(commit) && commit.trim() === commit)
   requireMove((await stat(path)).size <= limit, 'size')
@@ -56,5 +62,6 @@ export async function receiveMoveBundle(git: MoveGit, path: string, { id, commit
   await git.run(['read-tree', state.index], { cwd, index })
   await git.run(['read-tree', state.files], { cwd, index })
   await expireMoveRefs(git)
-  await git.run([...fetch, cwd, `${ref}:${ref}`])
+  await git.run([...fetch, cwd, ref])
+  return { state, arrival: await saveMoveArrival(git, { id, commit }, state.files, previous) }
 }

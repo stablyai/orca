@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import {
   existsSync,
   mkdirSync,
@@ -11,7 +12,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import {
   closeTestStores,
@@ -20,9 +21,9 @@ import {
   testState
 } from '../../persistence/persistence-test-harness'
 import { packMoveBundle } from './move-bundle'
-import { createMoveId } from './move-record'
+import { MoveGit } from './move-git'
 import { readMoveState } from './move-snapshot'
-import { createMoveWorkspace, discardMoveWorkspace } from './move-workspace'
+import { createMoveWorkspace } from './move-workspace'
 
 installRealWorkerThreadChildProcesses()
 let dir: string, source: string, project: string, bundle: string
@@ -90,6 +91,7 @@ beforeEach(() => {
   writeFileSync(join(source, '.env'), 'private\n')
 })
 afterEach(async () => {
+  vi.restoreAllMocks()
   await closeTestStores()
   rmSync(dir, { recursive: true, force: true })
 })
@@ -103,7 +105,7 @@ it('keeps both versions of a partly staged file, local history and a taken branc
     source,
     bundle,
     'origin',
-    createMoveId()
+    randomUUID()
   )
   expect(await readMoveState(source)).toEqual(packed)
   const { path, branch } = await createMoveWorkspace(target(), bundle, info)
@@ -122,7 +124,7 @@ it('keeps both versions of a partly staged file, local history and a taken branc
 })
 
 it('rejects a broken pack before adding objects or refs to the destination', async () => {
-  const { bundle: info } = await packMoveBundle(source, bundle, 'origin', createMoveId())
+  const { bundle: info } = await packMoveBundle(source, bundle, 'origin', randomUUID())
   const refs = git(project, 'show-ref')
   const objects = git(project, 'count-objects', '-v')
   truncateSync(bundle, readFileSync(bundle).length - 10)
@@ -133,50 +135,59 @@ it('rejects a broken pack before adding objects or refs to the destination', asy
   expect(git(project, 'count-objects', '-v')).toBe(objects)
 })
 
-it('finishes an interrupted arrival in the same workspace and never overwrites a file there', async () => {
-  const { bundle: info } = await packMoveBundle(source, bundle, 'origin', createMoveId())
-  const { store, ...place } = target()
+it('arrives again beside whatever an interrupted arrival left and remembers only a finished one', async () => {
+  const { bundle: info } = await packMoveBundle(source, bundle, 'origin', randomUUID())
+  const place = target()
+  const arrive = () => createMoveWorkspace(place, bundle, info)
   const root = join(dir, 'workspaces')
   writeFileSync(root, 'in the way')
-  const arrive = () => createMoveWorkspace({ ...place, store }, bundle, info)
   await expect(arrive()).rejects.toMatchObject({ reason: 'invalid' })
   rmSync(root)
-  const path = join(root, 'destination', 'topic')
+  const personal = join(root, 'destination', 'topic')
   mkdirSync(join(root, 'destination'), { recursive: true })
-  git(project, 'worktree', 'add', '-q', '--no-checkout', path, 'topic')
-  writeFileSync(join(path, 'edit'), 'someone else\n')
-  await expect(arrive()).rejects.toMatchObject({ reason: 'changed' })
-  expect(readFileSync(join(path, 'edit'), 'utf8')).toBe('someone else\n')
-  rmSync(join(path, 'edit'))
-  const arrived = await arrive()
-  expect(arrived.branch).toBe('topic')
+  git(project, 'worktree', 'add', '-q', '--no-checkout', '-b', 'personal', personal)
+  writeFileSync(join(personal, 'only'), 'staged only\n')
+  git(personal, 'add', 'only')
+  rmSync(join(personal, 'only'))
+  const { path, branch } = await arrive()
+  expect(branch).toBe('topic-2')
   expect(state(path)).toEqual(state(source))
+  expect(git(personal, 'show', ':only')).toBe('staged only')
+  git(path, 'switch', '-qc', 'mine')
   writeFileSync(join(path, 'edit'), 'later work\n')
-  expect((await arrive()).path).toBe(arrived.path)
+  expect((await arrive()).path).toBe(path)
   expect(readFileSync(join(path, 'edit'), 'utf8')).toBe('later work\n')
-  expect(git(project, 'worktree', 'list').split('\n')).toHaveLength(2)
-  expect(Object.keys(store.getAllWorktreeMeta())).toEqual([`project::${arrived.path}`])
+  expect(Object.keys(place.store.getAllWorktreeMeta())).toEqual([`project::${path}`])
+  rmSync(path, { recursive: true })
+  git(dir, 'clone', '-q', source, path)
+  await expect(arrive()).rejects.toMatchObject({ reason: 'changed' })
 })
 
-it('keeps filtered data off the wire and a used workspace on cancel', async () => {
-  git(source, 'reset', '-q', '--hard')
-  git(source, 'clean', '-qfd')
-  const { bundle: info } = await packMoveBundle(source, bundle, 'origin', createMoveId())
-  const place = target()
-  const { path } = await createMoveWorkspace(place, bundle, info)
-  for (const name of ['mine', '.env']) {
-    writeFileSync(join(path, name), 'keep')
-    expect(await discardMoveWorkspace(place, info.id)).toBe(false)
-    expect(readFileSync(join(path, name), 'utf8')).toBe('keep')
-    rmSync(join(path, name))
-  }
-  expect(await discardMoveWorkspace(place, info.id)).toBe(true)
-  expect(existsSync(path)).toBe(false)
+it('keeps what someone stages while the index is prepared', async () => {
+  const { bundle: info } = await packMoveBundle(source, bundle, 'origin', randomUUID())
+  const run = MoveGit.prototype.run
+  let staged = ''
+  vi.spyOn(MoveGit.prototype, 'run').mockImplementation(async function (this: MoveGit, ...args) {
+    const result = await run.apply(this, args)
+    if (args[0].includes('add') && args[0].includes('-N')) {
+      staged = this.cwd
+      writeFileSync(join(staged, 'edit'), 'their version\n')
+      git(staged, 'add', 'edit')
+      writeFileSync(join(staged, 'edit'), 'unstaged\n')
+    }
+    return result
+  })
+  await expect(createMoveWorkspace(target(), bundle, info)).rejects.toMatchObject({
+    reason: 'changed'
+  })
+  expect(git(staged, 'show', ':edit')).toBe('their version')
+})
+
+it('keeps filtered data off the wire', async () => {
   writeFileSync(join(source, '.gitattributes'), 'new filter=private\n')
-  writeFileSync(join(source, 'new'), 'new\n')
   git(source, 'config', 'filter.private.required', 'true')
-  await expect(
-    packMoveBundle(source, `${bundle}.filtered`, 'origin', createMoveId())
-  ).rejects.toMatchObject({ reason: 'filter' })
-  expect(existsSync(`${bundle}.filtered`)).toBe(false)
+  await expect(packMoveBundle(source, bundle, 'origin', randomUUID())).rejects.toMatchObject({
+    reason: 'filter'
+  })
+  expect(existsSync(bundle)).toBe(false)
 })

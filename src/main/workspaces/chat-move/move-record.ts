@@ -1,27 +1,21 @@
-import { randomUUID } from 'node:crypto'
 import { CHECKPOINT_IDENTITY_ENV } from '../../native-chat/checkpoints/git-checkpoint-env'
 import { requireMove, type MoveGit } from './move-git'
 import type { MoveState } from './move-snapshot'
 
 const prefix = 'refs/orca/moves/'
-const idPattern = /^(\d{13})-[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/
+const idPattern = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/
 
-/** Names one move on both computers; chosen before either writes anything. */
+/** `id` is a random UUID naming one move on both computers. */
 export type MoveBundle = { id: string; commit: string }
 
-/** Where an arriving move went. Saved before anything is made there, so a repeat continues it. */
-export type MovePlace = {
+/** Saved once an arrival is complete, and kept: a chat can wait long for its answer. */
+export type FinishedMove = {
   commit: string
-  head: string
+  /** The branch it arrived on. */
   branch: string
   path: string
-  done?: boolean
   /** Files whose executable flag or link this computer can't show. */
-  plainFiles?: string[]
-}
-
-export function createMoveId() {
-  return `${Date.now()}-${randomUUID()}`
+  plainFiles: string[]
 }
 
 export function moveRef(id: string) {
@@ -29,18 +23,16 @@ export function moveRef(id: string) {
   return prefix + id
 }
 
+/** Drops week-old snapshots by this computer's clock; a finished move has no parent and stays. */
 export async function expireMoveRefs(git: MoveGit) {
-  const refs = await git.run([
-    'for-each-ref',
-    '--format=%(refname) %(objectname) %(objecttype) %(committeremail)',
-    prefix
-  ])
+  const format = '%(refname) %(objectname) %(committeremail) %(committerdate:unix) %(parent)'
+  const refs = await git.run(['for-each-ref', `--format=${format}`, prefix])
   const owner = `<${CHECKPOINT_IDENTITY_ENV.GIT_COMMITTER_EMAIL}>`
   const deletes = refs.split(/\r?\n/).flatMap((line) => {
-    const [ref, oid, type, email] = line.split(' ')
-    const time = Number(idPattern.exec(ref.slice(prefix.length))?.[1])
-    const expired = time < Date.now() - 7 * 86400000 && type === 'commit' && email === owner
-    return expired ? [`delete ${ref} ${oid}\n`] : []
+    const [ref, oid, email, time, parent] = line.split(' ')
+    const ours = idPattern.test(ref.slice(prefix.length)) && email === owner
+    const expired = parent && Number(time) < Date.now() / 1000 - 7 * 86400
+    return ours && expired ? [`delete ${ref} ${oid}\n`] : []
   })
   if (deletes.length) {
     await git.run(['update-ref', '--no-deref', '--stdin'], { stdin: deletes.join('') })
@@ -74,7 +66,7 @@ async function readCommit(git: MoveGit, oid: string, cwd?: string) {
   }
 }
 
-export async function readMoveSnapshot(git: MoveGit, oid: string, cwd?: string) {
+export async function readMoveSnapshot(git: MoveGit, oid: string, cwd: string) {
   const files = await readCommit(git, oid, cwd)
   requireMove(files.parent)
   const staged = await readCommit(git, files.parent, cwd)
@@ -86,16 +78,30 @@ export async function readMoveSnapshot(git: MoveGit, oid: string, cwd?: string) 
   return { head: staged.parent, branch, index: staged.tree, files: files.tree, intent }
 }
 
-/** Null while the ref still holds the snapshot itself. */
-export async function readMovePlace(git: MoveGit, oid: string): Promise<MovePlace | null> {
+/** Keeps a received snapshot from Git's clean-up, dated by this computer. */
+export async function saveMoveArrival(
+  git: MoveGit,
+  { id, commit: snapshot }: MoveBundle,
+  tree: string,
+  previous: string
+) {
+  const oid = await commit(git, tree, snapshot, 'Workspace arrival')
+  await git.run(['update-ref', '--no-deref', moveRef(id), oid, previous])
+  return oid
+}
+
+/** Null while the ref holds a snapshot. */
+export async function readFinishedMove(git: MoveGit, oid: string): Promise<FinishedMove | null> {
   const { message } = await readCommit(git, oid)
   return typeof message.path === 'string' ? message : null
 }
 
-/** Keeps the snapshot alive until the move is done; only one writer can replace `previous`. */
-export async function saveMovePlace(git: MoveGit, id: string, place: MovePlace, previous: string) {
-  const tree = await git.run(['mktree'], { stdin: '' })
-  const oid = await commit(git, tree, place.done ? null : place.commit, place)
+export async function saveFinishedMove(
+  git: MoveGit,
+  id: string,
+  move: FinishedMove,
+  previous: string
+) {
+  const oid = await commit(git, await git.run(['mktree'], { stdin: '' }), null, move)
   await git.run(['update-ref', '--no-deref', moveRef(id), oid, previous])
-  return oid
 }
