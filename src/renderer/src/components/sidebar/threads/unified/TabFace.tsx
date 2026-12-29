@@ -61,25 +61,29 @@ const terminalTitles = new WeakMap<
   {
     generated: boolean
     byId: Map<string, TerminalTab>
+    next: number
     labels: ReturnType<typeof disambiguatePlainShellTabTitles>
   }
 >()
 
-function sharedTerminalTitles(tabs: readonly TerminalTab[], generated: boolean) {
-  const cached = terminalTitles.get(tabs)
-  if (cached?.generated === generated) {
-    return cached
+function sharedTerminalTitles(tabs: readonly TerminalTab[], generated: boolean, id: string) {
+  let titles = terminalTitles.get(tabs)
+  if (!titles || titles.generated !== generated) {
+    titles = {
+      generated,
+      byId: titles?.byId ?? new Map<string, TerminalTab>(),
+      next: titles?.next ?? 0,
+      labels: disambiguatePlainShellTabTitles(tabs, generated)
+    }
+    terminalTitles.set(tabs, titles)
   }
-  const byId = cached?.byId ?? new Map<string, TerminalTab>()
-  if (!cached) {
-    for (const tab of tabs) {
-      if (!byId.has(tab.id)) {
-        byId.set(tab.id, tab)
-      }
+  // A single visible card may need only the first terminal.
+  while (titles.next < tabs.length && !titles.byId.has(id)) {
+    const tab = tabs[titles.next++]
+    if (!titles.byId.has(tab.id)) {
+      titles.byId.set(tab.id, tab)
     }
   }
-  const titles = { generated, byId, labels: disambiguatePlainShellTabTitles(tabs, generated) }
-  terminalTitles.set(tabs, titles)
   return titles
 }
 
@@ -90,7 +94,7 @@ function TerminalFace({ tab, children }: Props): ReactElement {
     (settings) => settings?.tabAutoGenerateTitle === true
   )
   const terminals = useAppStoreEntry('tabsByWorktree', tab.worktreeId)
-  const titles = terminals && sharedTerminalTitles(terminals, generatedTitlesEnabled)
+  const titles = terminals && sharedTerminalTitles(terminals, generatedTitlesEnabled, tab.entityId)
   const terminal = titles?.byId.get(tab.entityId)
   const liveTitle = useLiveTerminalTabTitle(tab.entityId, terminal?.title ?? tab.label)
   const title = resolveTerminalDisplayLabel({
