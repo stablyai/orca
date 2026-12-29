@@ -4,7 +4,12 @@ import { createRequire } from 'node:module'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ensurePierreHighlightsLoaded } from '../syntax-highlighting/pierre-highlights-loader'
 import type { Root } from 'hast'
-import { highlightMarkdownCodeIndex, rehypePierreHighlight } from './markdown-code-highlight'
+import {
+  highlightMarkdownCodeIndex,
+  rehypePierreHighlight,
+  supportsMarkdownCodeCssHighlights
+} from './markdown-code-highlight'
+import { createMarkdownCodeCssHighlightController } from './markdown-code-css-highlights'
 import {
   clearOwnerCodeHighlightRanges,
   resolveVisibleCodeBlockWindow,
@@ -536,5 +541,130 @@ describe('markdown-code-highlight-ranges', () => {
     expect(codeNode?.type === 'element' ? codeNode.children : []).toEqual([
       { type: 'text', value: code }
     ])
+  })
+
+  it('scopes injected ::highlight() rules to markdown containers instead of document-wide selectors', () => {
+    const code = 'const scoped = 1'
+    const index = highlightMarkdownCodeIndex('typescript', code)!
+    const codeEl = document.createElement('code')
+    codeEl.textContent = code
+
+    const ranges = resolveVisibleCodeBlockWindow({
+      element: codeEl,
+      language: 'typescript',
+      code,
+      index,
+      rect: makeRect(0, 20),
+      viewTop: 0,
+      viewBottom: 600,
+      cached: undefined,
+      sameSource: false
+    }).entry.ranges
+    const owner = Symbol('scoped-style-owner')
+    setOwnerCodeHighlightRanges(owner, ranges)
+    try {
+      const styleEl = document.head.querySelector<HTMLStyleElement>(
+        'style[data-orca-code-highlights]'
+      )
+      expect(styleEl).not.toBeNull()
+      const css = styleEl!.textContent ?? ''
+      expect(css).toContain(':where(html.native-shell) .rich-markdown-editor::highlight(')
+      expect(css).toContain(':where(html.native-shell.dark) .rich-markdown-editor::highlight(')
+      expect(css).toContain(':where(html.web-shell) .markdown-light ::highlight(')
+      // Must never emit unscoped ::highlight(...) or global .dark ::highlight(...) selectors.
+      expect(css).not.toMatch(/(?:^|\n)::highlight\(/)
+      expect(css).not.toMatch(/\.dark\s*::highlight\(/)
+    } finally {
+      clearOwnerCodeHighlightRanges(owner)
+    }
+  })
+
+  it('clears CSS.highlights and falls back to DOM spans when Chromium accessibility activates', () => {
+    const prevApi: unknown = Reflect.get(window, 'api')
+    let emitAccessibilityChange: ((enabled: boolean) => void) | null = null
+    const unsubscribeSpy = vi.fn()
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      writable: true,
+      value: {
+        ui: {
+          isAccessibilitySupportEnabled: () => Promise.resolve(false),
+          onAccessibilitySupportChanged: (cb: (enabled: boolean) => void) => {
+            emitAccessibilityChange = cb
+            return unsubscribeSpy
+          }
+        }
+      }
+    })
+
+    const code = 'const count = 42'
+    const codeEl = document.createElement('code')
+    codeEl.textContent = code
+    document.body.appendChild(codeEl)
+    const rectSpy = vi.spyOn(codeEl, 'getBoundingClientRect').mockReturnValue(makeRect(0, 20))
+    const controller = createMarkdownCodeCssHighlightController({
+      getBlocks: () => [{ element: codeEl, language: 'typescript', readCode: () => code }],
+      getScrollRoot: () => null
+    })
+
+    try {
+      expect(supportsMarkdownCodeCssHighlights()).toBe(true)
+      controller.syncNow(true)
+      expect(registry.size).toBeGreaterThan(0)
+      expect(emitAccessibilityChange).not.toBeNull()
+
+      // Simulate macOS/OS accessibility turning on after startup.
+      emitAccessibilityChange!(true)
+      expect(supportsMarkdownCodeCssHighlights()).toBe(false)
+      expect(registry.size).toBe(0)
+
+      // Fallback rehype plugin should now emit .orca-hl DOM spans instead of skipping.
+      const tree: Root = {
+        type: 'root',
+        children: [
+          {
+            type: 'element',
+            tagName: 'pre',
+            properties: {},
+            children: [
+              {
+                type: 'element',
+                tagName: 'code',
+                properties: { className: ['language-typescript'] },
+                children: [{ type: 'text', value: code }]
+              }
+            ]
+          }
+        ]
+      }
+      rehypePierreHighlight()(tree)
+      const pre = tree.children[0]
+      const codeNode = pre?.type === 'element' ? pre.children[0] : undefined
+      const children = codeNode?.type === 'element' ? codeNode.children : []
+      expect(
+        children.some(
+          (child) =>
+            child.type === 'element' &&
+            child.tagName === 'span' &&
+            Array.isArray(child.properties?.className) &&
+            child.properties.className.includes('orca-hl')
+        )
+      ).toBe(true)
+    } finally {
+      controller.destroy()
+      rectSpy.mockRestore()
+      codeEl.remove()
+      if (prevApi === undefined) {
+        Reflect.deleteProperty(window, 'api')
+      } else {
+        Object.defineProperty(window, 'api', {
+          configurable: true,
+          writable: true,
+          value: prevApi
+        })
+      }
+      // Reset module-scoped accessibility flag after restoring window.api.
+      expect(supportsMarkdownCodeCssHighlights()).toBe(true)
+    }
   })
 })

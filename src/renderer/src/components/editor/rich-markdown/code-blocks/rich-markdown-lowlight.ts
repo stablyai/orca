@@ -8,12 +8,14 @@ import { isMarkdownCarouselLanguage } from '../../../../../../shared/markdown/ma
 import {
   highlightMarkdownCodeSpans,
   normalizeMarkdownHighlightLanguage,
+  subscribeMarkdownCodeCssHighlightsSupport,
   supportsMarkdownCodeCssHighlights
 } from '@/lib/markdown/markdown-code-highlight'
 import {
   createMarkdownCodeCssHighlightController,
   findScrollContainer,
-  type HighlightableCodeBlockTarget
+  type HighlightableCodeBlockTarget,
+  type MarkdownCodeCssHighlightController
 } from '@/lib/markdown/markdown-code-css-highlights'
 import {
   isPierreHighlightsReady,
@@ -224,9 +226,21 @@ function createRichMarkdownHighlightPlugin({
       }
     },
     view: (editorView) => {
-      if (supportsMarkdownCodeCssHighlights()) {
-        let missedDomOnSync = false
-        const controller = createMarkdownCodeCssHighlightController({
+      let missedDomOnSync = false
+      let controller: MarkdownCodeCssHighlightController | null = null
+      let pierreUnsubscribe: (() => void) | null = null
+
+      const refreshFallbackDecorations = (): void => {
+        if (!editorView.isDestroyed && findAllCodeBlocks(editorView.state.doc, name).length > 0) {
+          editorView.dispatch(editorView.state.tr.setMeta(key, true))
+        }
+      }
+
+      const startCssController = (): void => {
+        if (controller) {
+          return
+        }
+        controller = createMarkdownCodeCssHighlightController({
           getBlocks: () => {
             if (editorView.isDestroyed) {
               return []
@@ -266,32 +280,72 @@ function createRichMarkdownHighlightPlugin({
         controller.syncNow(true)
         // ReactNodeView portals mount asynchronously after initial view creation.
         controller.scheduleSync(false)
-        return {
-          update: (view, prevState) => {
-            if (view.state.doc !== prevState.doc) {
-              controller.syncNow(false)
-              if (missedDomOnSync) {
-                controller.scheduleSync(false)
-              }
-            } else {
-              // Search/annotation transactions can split code text nodes even when selection also changes.
+      }
+
+      const stopCssController = (): void => {
+        controller?.destroy()
+        controller = null
+      }
+
+      const ensureFallbackReadySubscription = (): void => {
+        if (isPierreHighlightsReady()) {
+          return
+        }
+        pierreUnsubscribe ??= subscribePierreHighlightsReady(() => {
+          pierreUnsubscribe = null
+          if (!supportsMarkdownCodeCssHighlights()) {
+            refreshFallbackDecorations()
+          }
+        })
+      }
+
+      if (supportsMarkdownCodeCssHighlights()) {
+        startCssController()
+      } else if (!initializedWithHighlights && isPierreHighlightsReady()) {
+        queueMicrotask(refreshFallbackDecorations)
+      } else {
+        ensureFallbackReadySubscription()
+      }
+
+      const unsubscribeSupport = subscribeMarkdownCodeCssHighlightsSupport(() => {
+        if (editorView.isDestroyed) {
+          return
+        }
+        if (supportsMarkdownCodeCssHighlights()) {
+          pierreUnsubscribe?.()
+          pierreUnsubscribe = null
+          // Drop any fallback ProseMirror inline decorations before painting via CSS.highlights.
+          editorView.dispatch(editorView.state.tr.setMeta(key, true))
+          startCssController()
+        } else {
+          stopCssController()
+          ensureFallbackReadySubscription()
+          refreshFallbackDecorations()
+        }
+      })
+
+      return {
+        update: (view, prevState) => {
+          if (!controller) {
+            return
+          }
+          if (view.state.doc !== prevState.doc) {
+            controller.syncNow(false)
+            if (missedDomOnSync) {
               controller.scheduleSync(false)
             }
-          },
-          destroy: () => controller.destroy()
+          } else {
+            // Search/annotation transactions can split code text nodes even when selection also changes.
+            controller.scheduleSync(false)
+          }
+        },
+        destroy: () => {
+          unsubscribeSupport()
+          pierreUnsubscribe?.()
+          pierreUnsubscribe = null
+          stopCssController()
         }
       }
-      const refresh = (): void => {
-        if (!editorView.isDestroyed && findAllCodeBlocks(editorView.state.doc, name).length > 0) {
-          editorView.dispatch(editorView.state.tr.setMeta(key, true))
-        }
-      }
-      if (!initializedWithHighlights && isPierreHighlightsReady()) {
-        queueMicrotask(refresh)
-        return {}
-      }
-      const unsubscribe = subscribePierreHighlightsReady(refresh)
-      return { destroy: unsubscribe }
     },
     props: {
       decorations: (state) => key.getState(state)

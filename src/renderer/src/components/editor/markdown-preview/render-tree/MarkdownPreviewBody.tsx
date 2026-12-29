@@ -8,10 +8,13 @@ import {
   isPierreHighlightsReady,
   subscribePierreHighlightsReady
 } from '@/lib/syntax-highlighting/pierre-highlights-loader'
-import { supportsMarkdownCodeCssHighlights } from '@/lib/markdown/markdown-code-highlight'
+import {
+  subscribeMarkdownCodeCssHighlightsSupport,
+  supportsMarkdownCodeCssHighlights
+} from '@/lib/markdown/markdown-code-highlight'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-// Why: React Compiler memoizes <Markdown> on props; swapping plugin ref invalidates it on ready.
+// Why: React Compiler memoizes <Markdown> on props; swapping plugin ref invalidates it on ready or fallback switch.
 const READY_MARKDOWN_REHYPE_PLUGINS = [...MARKDOWN_REHYPE_PLUGINS]
 const ALWAYS_READY = (): boolean => true
 // Conservative pre-scan: matches fenced blocks with an info string or raw HTML <pre>.
@@ -25,11 +28,14 @@ export const MarkdownPreviewBody = memo(function MarkdownPreviewBody({
   content: string
   components: Components
 }) {
+  const useCssHighlights = useSyncExternalStore(
+    subscribeMarkdownCodeCssHighlightsSupport,
+    supportsMarkdownCodeCssHighlights,
+    supportsMarkdownCodeCssHighlights
+  )
   // With CSS.highlights, code blocks paint directly on their text node when WASM loads without reparsing Markdown.
   const waitForHighlights =
-    !supportsMarkdownCodeCssHighlights() &&
-    !isPierreHighlightsReady() &&
-    MAY_HAVE_HIGHLIGHTABLE_CODE.test(content)
+    !useCssHighlights && !isPierreHighlightsReady() && MAY_HAVE_HIGHLIGHTABLE_CODE.test(content)
   const highlightsReady = useSyncExternalStore(
     waitForHighlights ? subscribePierreHighlightsReady : subscribeToNothing,
     waitForHighlights ? isPierreHighlightsReady : ALWAYS_READY,
@@ -40,7 +46,11 @@ export const MarkdownPreviewBody = memo(function MarkdownPreviewBody({
       components={components}
       urlTransform={markdownPreviewUrlTransform}
       remarkPlugins={MARKDOWN_REMARK_PLUGINS}
-      rehypePlugins={highlightsReady ? READY_MARKDOWN_REHYPE_PLUGINS : MARKDOWN_REHYPE_PLUGINS}
+      rehypePlugins={
+        !useCssHighlights && highlightsReady
+          ? READY_MARKDOWN_REHYPE_PLUGINS
+          : MARKDOWN_REHYPE_PLUGINS
+      }
     >
       {content}
     </Markdown>

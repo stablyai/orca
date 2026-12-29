@@ -3,6 +3,7 @@ import {
   extractLanguageFromClassList,
   highlightMarkdownCodeIndex,
   normalizeMarkdownHighlightLanguage,
+  subscribeMarkdownCodeCssHighlightsSupport,
   supportsMarkdownCodeCssHighlights
 } from './markdown-code-highlight'
 import {
@@ -192,6 +193,7 @@ export function createMarkdownCodeCssHighlightController({
   let intersectionObserver: IntersectionObserver | null = null
   const observedBlockEls = new Set<HTMLElement>()
   let wasmUnsubscribe: (() => void) | null = null
+  let supportUnsubscribe: (() => void) | null = null
 
   const onViewportChange = (): void => {
     scheduleSync(false)
@@ -325,17 +327,35 @@ export function createMarkdownCodeCssHighlightController({
     })
   }
 
-  const destroy = (): void => {
-    destroyed = true
+  const clearAndDetach = (): void => {
     if (rafId !== null) {
       window.cancelAnimationFrame(rafId)
       rafId = null
+      pendingForce = false
     }
     detachViewportListeners()
-    wasmUnsubscribe?.()
-    wasmUnsubscribe = null
     lastActiveElements = new Set()
     clearOwnerCodeHighlightRanges(owner)
+  }
+
+  supportUnsubscribe = subscribeMarkdownCodeCssHighlightsSupport(() => {
+    if (destroyed) {
+      return
+    }
+    if (!supportsMarkdownCodeCssHighlights()) {
+      clearAndDetach()
+    } else {
+      scheduleSync(true)
+    }
+  })
+
+  const destroy = (): void => {
+    destroyed = true
+    supportUnsubscribe?.()
+    supportUnsubscribe = null
+    wasmUnsubscribe?.()
+    wasmUnsubscribe = null
+    clearAndDetach()
   }
 
   return { syncNow, scheduleSync, attachViewportListeners, destroy }

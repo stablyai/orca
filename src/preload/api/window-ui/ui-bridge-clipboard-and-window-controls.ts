@@ -259,6 +259,12 @@ export const uiClipboardAndWindowControlsApi = {
     const listener = (_event: Electron.IpcRendererEvent, shown: boolean) => callback(shown)
     return subscribeToIpc('window:shown-changed', listener)
   },
+  isAccessibilitySupportEnabled: (): Promise<boolean> =>
+    ipcRenderer.invoke('ui:isAccessibilitySupportEnabled'),
+  onAccessibilitySupportChanged: (callback: (enabled: boolean) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, enabled: boolean) => callback(enabled)
+    return subscribeToIpc('ui:accessibility-support-changed', listener)
+  },
   requestClose: (): void => {
     ipcRenderer.send('window:request-close')
   },
