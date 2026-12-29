@@ -2,7 +2,6 @@ import type { BotSharePhoneCredentialOutbox } from '../../../bots/team-share/bot
 import { onSharedHostOneLinkTurnedOff } from '../../../bots/team-share/shared-host-one-link-switch'
 import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-switch'
 import { peerViewEnded } from '../../../bots/team-share/teammate-peer-view-request'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
 import type { ClientSockets } from './client-sockets'
 
@@ -15,8 +14,10 @@ export class SharingCutoff {
     private readonly host: {
       sockets: Pick<ClientSockets, 'close' | 'closeLanes'>
       phoneCredentials: Pick<BotSharePhoneCredentialOutbox, 'drain' | 'stop'>
-      runtime: Pick<OrcaRuntimeService, 'onBotsWritten'> & {
-        parts: { bots: Pick<RuntimeBotsPart, 'records'> }
+      runtime: {
+        parts: {
+          bots: Pick<RuntimeBotsPart, 'records' | 'onBotsWritten'>
+        }
       }
     }
   ) {}
@@ -24,7 +25,7 @@ export class SharingCutoff {
   follow(): void {
     const { sockets, phoneCredentials, runtime } = this.host
     // A teammate's view of another's workspace ends with that share, as the owner's view does.
-    runtime.onBotsWritten(() => {
+    runtime.parts.bots.onBotsWritten(() => {
       const bots = runtime.parts.bots.records.list()
       sockets.close((socket) => peerViewEnded(socket.device, bots))
     })
