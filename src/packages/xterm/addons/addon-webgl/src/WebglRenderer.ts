@@ -15,7 +15,7 @@ import { AttributeData } from 'common/buffer/AttributeData';
 import { CellData } from 'common/buffer/CellData';
 import { Attributes, Content, FgFlags, NULL_CELL_CHAR, NULL_CELL_CODE } from 'common/buffer/Constants';
 import { TextBlinkStateManager } from 'browser/renderer/shared/TextBlinkStateManager';
-import { ICoreService, IDecorationService, ILogService, IOptionsService } from 'common/services/Services';
+import { ICoreService, IDecorationService, IInternalDecoration, ILogService, IOptionsService } from 'common/services/Services';
 import { Terminal } from '@xterm/xterm';
 import { GlyphRenderer } from './GlyphRenderer';
 import { RectangleRenderer } from './RectangleRenderer';
@@ -47,6 +47,13 @@ export class WebglRenderer extends Disposable implements IRenderer {
   private _rowHasBlinkingCellsCount: number = 0;
   private _workCell: ICellData = new CellData();
   private _joinWordCell: ICellData = new CellData();
+  private _formatExt = 0;
+  private _formatUrlId = 0;
+  private readonly _formatDecorations: IInternalDecoration[] = [];
+  private readonly _cellDecorations: IInternalDecoration[] = [];
+  private readonly _collectCellDecoration = (decoration: IInternalDecoration): void => {
+    this._cellDecorations.push(decoration);
+  };
   private _cellColorResolver: CellColorResolver;
 
   private _canvas: HTMLCanvasElement;
@@ -538,9 +545,12 @@ export class WebglRenderer extends Disposable implements IRenderer {
           }
           // Similarly, if the cursor is in the ligature, don't join it.
           isValidJoinRange &&= !isCursorRow || cursorX < range[0] || cursorX >= range[1];
+          // Orca: a joined range draws with its first cell's underline, link and decorations, such as
+          // a search match, so it must not span a change in them.
+          isValidJoinRange &&= this._hasUniformFormat(line, range, row);
           if (!isValidJoinRange) {
-            // Orca: retry the words of a rejected phrase, so only the words under the cursor or a
-            // selection edge lose shaping.
+            // Orca: retry the words of a rejected phrase, so only the words under the cursor, a
+            // selection edge or a format change lose shaping.
             const words = this._findJoinableWords(line, range, row, isCursorRow ? cursorX : -1);
             if (words.length === 0) {
               skipJoinedCheckUntilX = range[1];
@@ -720,29 +730,18 @@ export class WebglRenderer extends Disposable implements IRenderer {
     this._textBlinkStateManager.setNeedsBlinkInViewport(this._rowHasBlinkingCellsCount > 0);
   }
 
-  // Orca: the words of a rejected joined range that share one selection state, underline and link,
-  // and miss the cursor.
+  // Orca: the words of a rejected joined range that share one selection state and format, and miss
+  // the cursor.
   private _findJoinableWords(line: IBufferLine, range: [number, number], row: number, cursorX: number): [number, number][] {
     const words: [number, number][] = [];
-    const cell = this._joinWordCell;
     let start = range[0];
-    let ext = 0;
-    let urlId = 0;
     for (let x = range[0]; x <= range[1]; x++) {
       let isSpace = true;
       if (x < range[1]) {
-        line.loadCell(x, cell);
-        isSpace = cell.getChars() === ' ';
-        if (!isSpace) {
-          const cellExt = cell.hasExtendedAttrs() ? cell.extended.ext : 0;
-          const cellUrlId = cell.hasExtendedAttrs() ? cell.extended.urlId : 0;
-          if (x === start || (cellExt === ext && cellUrlId === urlId)) {
-            ext = cellExt;
-            urlId = cellUrlId;
-            continue;
-          }
-          ext = cellExt;
-          urlId = cellUrlId;
+        const sameFormat = this._updateFormat(line, x, row);
+        isSpace = this._joinWordCell.getChars() === ' ';
+        if (!isSpace && (x === start || sameFormat)) {
+          continue;
         }
       }
       if (x - start > 1 && (cursorX < start || cursorX >= x)) {
@@ -758,6 +757,40 @@ export class WebglRenderer extends Disposable implements IRenderer {
       start = isSpace ? x + 1 : x;
     }
     return words;
+  }
+
+  // Orca: whether every cell of a range has the underline, link and decorations of its first cell.
+  private _hasUniformFormat(line: IBufferLine, range: [number, number], row: number): boolean {
+    this._updateFormat(line, range[0], row);
+    for (let x = range[0] + 1; x < range[1]; x++) {
+      if (!this._updateFormat(line, x, row)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // Orca: loads a cell into _joinWordCell and remembers its format; returns whether the format is the
+  // one remembered before.
+  private _updateFormat(line: IBufferLine, x: number, row: number): boolean {
+    const cell = this._joinWordCell;
+    line.loadCell(x, cell);
+    const ext = cell.hasExtendedAttrs() ? cell.extended.ext : 0;
+    const urlId = cell.hasExtendedAttrs() ? cell.extended.urlId : 0;
+    const decorations = this._cellDecorations;
+    decorations.length = 0;
+    this._decorationService.forEachDecorationAtCell(x, row, undefined, this._collectCellDecoration);
+    let same = ext === this._formatExt && urlId === this._formatUrlId && decorations.length === this._formatDecorations.length;
+    for (let i = 0; same && i < decorations.length; i++) {
+      same = decorations[i] === this._formatDecorations[i];
+    }
+    if (!same) {
+      this._formatExt = ext;
+      this._formatUrlId = urlId;
+      this._formatDecorations.length = 0;
+      this._formatDecorations.push(...decorations);
+    }
+    return same;
   }
 
   /**
