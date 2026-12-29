@@ -18563,9 +18563,6 @@
             "33dca8bbbe": "Un breve recorrido por Orca, flujo de trabajo por flujo de trabajo.",
             "3567e147c8": "Conoce Orca"
           },
-          "FeatureWallPreview": {
-            "a666384798": "También en este flujo de trabajo"
-          },
           "FeatureWallRail": {
             "69ea857689": "Terminado",
             "7593d15f94": "Flujos de trabajo"
@@ -20017,8 +20014,6 @@
           "912e136cd9": "Enviar",
           "a743da52ff": "Ampliar detalles",
           "a41fb5376e": "Contraer detalles",
-          "5ae84475cc": "Descartar",
-          "b06e13fcf7": "Descartar agente",
           "0272969e28": "Enviar a este agente",
           "justNow": "ahora mismo",
           "timeAgo": "hace {{duration}}",
@@ -23579,7 +23574,6 @@
         "paused": "Objetivo en pausa",
         "blocked": "Objetivo bloqueado",
         "limited": "Objetivo limitado",
-        "attachmentsUnsupported": "Quita los adjuntos antes de establecer un objetivo.",
         "checks_one": "{{count}} comprobación",
         "checks_other": "{{count}} comprobaciones",
         "checks_many": "{{count}} comprobaciones",
@@ -26686,6 +26680,12 @@
         "addedCount_other": "{{count}} archivos añadidos",
         "moreFailures": "…y {{count}} más",
         "addedCount_many": "{{count}} archivos añadidos"
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "Cerrar",
+        "closeAgent": "Cerrar agente"
       }
     }
   },
@@ -31181,6 +31181,7 @@
     "contactBot": "Bot",
     "reasoning": "Razonamiento",
     "openInTerminal": "Abrir en terminal",
+    "terminalIgnoresModel": "{{agent}} usa su propio modelo en la terminal. Tu selección se aplica a los chats.",
     "bots": "Bots",
     "models": "Modelos",
     "searchBotsAndModels": "Buscar bots y modelos",
@@ -31975,44 +31976,6 @@
         "name": "Publica con IA",
         "description": "Deja que la IA prepare borradores de commits y PR por ti."
       }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "Orquestación de espacios de trabajo en paralelo"
-      },
-      "tile02": {
-        "title": "Terminal a la altura de Ghostty"
-      },
-      "tile03": {
-        "title": "Integración nativa con GitHub y Linear"
-      },
-      "tile04": {
-        "title": "Agentes de CLI compatibles"
-      },
-      "tile05": {
-        "title": "Navegador integrado + Modo de diseño"
-      },
-      "tile06": {
-        "title": "Espacios de trabajo remotos"
-      },
-      "tile07": {
-        "title": "Editor Monaco, arrastra al agente"
-      },
-      "tile08": {
-        "title": "Revisión en el código, de vuelta al agente"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "Diseñado para el teclado"
-      },
-      "tile11": {
-        "title": "Uso y límites de tasa bajo control"
-      },
-      "tile12": {
-        "title": "PDF, imágenes, CSV, Markdown"
-      }
     }
   },
   "setupScriptPrompt": {
@@ -32440,7 +32403,7 @@
       "telegram": "Chatea con el bot desde grupos de Telegram, temas de foros y mensajes directos.",
       "lark": "Chatea con el bot desde grupos y mensajes directos de Feishu o Lark.",
       "title": "Conectores",
-      "teams": "Chatea con el asistente desde canales, hilos y mensajes directos de Microsoft Teams."
+      "teams": "Chatea con el bot desde canales, hilos y mensajes directos de Microsoft Teams."
     },
     "files": {
       "tab": "Archivos"
@@ -36344,14 +36307,10 @@
       }
     },
     "workIntro": {
-      "title": "Los agentes trabajadores y el seguimiento de tareas ahora son opcionales",
-      "body": "Tus bots también pueden hacer el trabajo ellos mismos y mantener las tareas y preguntas solo en el chat.",
-      "openSettings": "Abrir ajustes",
-      "keep": "Mantener como está",
-      "exampleRequest": "Corregir el error de inicio de sesión",
-      "exampleTask": "Encontrar y corregir la causa",
-      "exampleWorker": "Corrección de inicio de sesión",
-      "exampleQuestion": "¿Eliminar Node 18?"
+      "eyebrow": "Novedad en Bots",
+      "title": "Los agentes trabajadores de los bots ahora son opcionales",
+      "body": "Tus bots pueden encargarse del código ellos mismos. El seguimiento de tareas también es opcional.",
+      "openSettings": "Abrir ajustes"
     },
     "sharedAgents": {
       "ownerOffline": "El equipo de {{ownerName}} está desconectado",
@@ -36643,8 +36602,12 @@
         "rateLimited": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
         "signedOut": "Inicia sesión en Orca Cloud para conectar Microsoft Teams.",
         "unreachable": "No se pudo conectar con Orca Cloud. Revisa tu conexión y vuelve a intentarlo.",
-        "unknownBot": "Orca Cloud no conoce este asistente. Inténtalo de nuevo en un minuto.",
-        "otherHost": "Este asistente pertenece a otro ordenador. Conéctalo allí."
+        "unknownBot": "Orca Cloud no conoce este bot. Inténtalo de nuevo en un minuto.",
+        "otherHost": "Este bot pertenece a otro ordenador. Conéctalo allí.",
+        "ownerSetsUp": "Por ahora, solo el propietario de este bot puede configurarlo en Teams.",
+        "signInBusy": "Otra persona está iniciando sesión en el ordenador del propietario de este bot. Inténtalo de nuevo en unos minutos.",
+        "ownerUpdates": "El propietario de este bot tiene que actualizar Orca primero.",
+        "signInReplaced": "Tu inicio de sesión terminó porque empezó otro para un bot de este propietario. Inténtalo de nuevo en unos minutos."
       },
       "status": {
         "attention": "Requiere atención",
@@ -36685,7 +36648,7 @@
       },
       "itsMe": {
         "title": "Conecta tu cuenta de Microsoft",
-        "why": "para que tus asistentes te reconozcan en Teams",
+        "why": "para que tus bots te reconozcan en Teams",
         "which": "Inicia sesión con la cuenta que usas en Teams en la empresa donde pulsaste «It’s me». Se vinculará a tu cuenta de Orca.",
         "again": "Cada «It’s me» sirve una vez y durante diez minutos. Vuelve a pulsarlo en Teams.",
         "goBack": "Vuelve a Teams y pregunta de nuevo.",
@@ -36702,6 +36665,12 @@
       "unreadable": {
         "team": "{{name}} no puede leer los mensajes anteriores en {{team}}. Un propietario del equipo puede arreglarlo: quitar a {{name}} del equipo y volver a añadirlo.",
         "unnamed": "{{name}} no puede leer los mensajes anteriores en un equipo. Un propietario del equipo puede arreglarlo: quitar a {{name}} del equipo y volver a añadirlo."
+      },
+      "owner": {
+        "signIn": "Inicia sesión en Microsoft una vez para que {{name}} pueda responder.",
+        "hasTo": "{{owner}} tiene que iniciar sesión en Microsoft una vez.",
+        "ask": "Pide a {{owner}} que inicie sesión en Microsoft una vez. Hasta entonces, {{name}} no puede responder en Teams.",
+        "unnamed": "El propietario de este bot tiene que iniciar sesión en Microsoft una vez. Hasta entonces, {{name}} no puede responder en Teams."
       }
     }
   },

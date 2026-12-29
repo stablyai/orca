@@ -1,6 +1,7 @@
 // A bot's Teams routes on Orca Cloud, for the signed-in Orca account.
 import {
   BOT_TEAMS_OFF,
+  BOT_TEAMS_OWNER_SETS_UP,
   ConnectorBotTeamsFileResponse,
   ConnectorBotTeamsNameResponse,
   ConnectorBotTeamsPeopleResponse,
@@ -34,6 +35,16 @@ export function teamsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
       teamsAnswer(
         await cloud.call(
           `${botTeams(botId)}/setup`,
+          ConnectorBotTeamsSetupRequestSchema.parse(connectStartFields(options)),
+          ConnectorBotTeamsSetupResponse
+        )
+      ),
+    /** The same for a teammate of a shared bot. Never `setup` in its place: that one links whoever signs in
+     *  as the owner. */
+    setUpTeamsAsTeammate: async (botId: string, options: ConnectStartOptions) =>
+      offAnswer(BOT_TEAMS_OWNER_SETS_UP)(
+        await cloud.call(
+          `${botTeams(botId)}/teammate-setup`,
           ConnectorBotTeamsSetupRequestSchema.parse(connectStartFields(options)),
           ConnectorBotTeamsSetupResponse
         )

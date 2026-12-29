@@ -1201,7 +1201,6 @@
       "clear": "目標を削除",
       "expand": "完全な目標を表示",
       "collapse": "完全な目標を非表示にする",
-      "attachmentsUnsupported": "目標を設定する前に添付ファイルを削除してください。",
       "pause": "一時停止",
       "resume": "再開",
       "checks_one": "チェック {{count}} 回",
@@ -3380,7 +3379,10 @@
       "pinsNotSaved": "ピン留めを保存できませんでした",
       "unpinnedOne": "{{name}} のピン留めを解除しました",
       "cantReachMany": "{{count}} 台のコンピューターに接続できません。オンラインに戻るとボットが表示されます。",
-      "allBots": "すべてのボット"
+      "allBots": "すべてのボット",
+      "viewAll": "すべて表示",
+      "viewAllNeedsYou": "{{title}}をすべて表示、{{asks}}、{{bots}}",
+      "searchNeedsYou": "確認が必要を検索"
     },
     "computers": {
       "pairComputer": "コンピュータをペアリング"
