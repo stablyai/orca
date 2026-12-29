@@ -239,6 +239,10 @@ export function classifyMainBuildModule(
       : `${UNPACKED_CHUNK_PREFIX}workers`
   }
   if (sets.lightweightWorkerIds.has(id)) {
+    // Keep the extension JSON parser out of unrelated workers' startup paths.
+    if (normalizedId.includes('/src/main/browser/extensions/')) {
+      return 'packed-worker-extensions'
+    }
     return 'packed-worker-light'
   }
   if (sets.watchdogWorkerIds.has(id)) {
