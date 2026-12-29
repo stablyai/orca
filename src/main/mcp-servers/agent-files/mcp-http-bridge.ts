@@ -22,6 +22,9 @@ import {
 
 export type { Connect, UpstreamTransport } from './mcp-http-bridge-protocol'
 
+const INCOMPLETE_RESPONSE =
+  'The MCP response stream ended before a reply. The server may have run the request.'
+
 /**
  * stdio to a Streamable HTTP server. When a send fails (Orca restarted, so its relay moved and its
  * token changed, or the server dropped the session), it asks the host again, replays the agent's
@@ -212,7 +215,14 @@ export class HttpBridge {
     }
     pending.upstream = upstream
     try {
-      await upstream.send(message)
+      await upstream.send(message, {
+        onUnresumableResponseEnd: () => {
+          if (this.pending.get(message.id) === pending && pending.upstream === upstream) {
+            this.pending.delete(message.id)
+            this.sendError(message.id, INCOMPLETE_RESPONSE)
+          }
+        }
+      })
       pending.sending = null
     } catch (error) {
       pending.upstream = null
@@ -351,7 +361,18 @@ export class HttpBridge {
     })
     // Shutdown rejects this while the send is still in flight, before anything awaits it.
     void answered.catch(() => {})
-    const sent = upstream.send({ ...handshake, id })
+    const sent = upstream.send(
+      { ...handshake, id },
+      {
+        onUnresumableResponseEnd: () => {
+          const reply = this.replies.get(id)
+          if (reply?.upstream === upstream) {
+            this.replies.delete(id)
+            reply.reject(new Error(INCOMPLETE_RESPONSE))
+          }
+        }
+      }
+    )
     this.opening.set(upstream, sent)
     try {
       await Promise.race([sent, answered, expired])
