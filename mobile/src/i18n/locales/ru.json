@@ -2514,6 +2514,9 @@
       "label": "Диаграмма Mermaid"
     },
     "native-chat": {
+      "reasoning": "Рассуждения",
+      "thought": "Размышлял",
+      "thoughtForDuration": "Размышлял {{duration}}",
       "botRuns": {
         "today": "Сегодня",
         "yesterday": "Вчера",

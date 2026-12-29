@@ -8,6 +8,7 @@ import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { structuredAgentSessionHostKey } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import {
+  hostModelCatalogAgentAnswerRevision,
   hostModelCatalogAgentGeneration,
   readHostModelCatalogSnapshot,
   recordHostModelCatalogSnapshot,
@@ -18,13 +19,21 @@ type Agent = AgentPickerEntry['agent']
 
 // Model lists live in the host snapshots; only why an agent listed none is kept here.
 const unavailable = new Map<string, AgentSessionModelCatalogResult>()
+// Bounded by active saved-only prefetches; each entry carries its own request identity.
+const asking = new Map<string, symbol>()
 const hostPrefix = (hostKey: string, agent?: string): string =>
   `${hostKey}\u0000${agent === undefined ? '' : `${agent}\u0000`}`
 subscribeHostModelCatalogForgotten((hostKey, agents) => {
   const prefixes = agents?.map((agent) => hostPrefix(hostKey, agent)) ?? [hostPrefix(hostKey)]
+  const matches = (key: string): boolean => prefixes.some((prefix) => key.startsWith(prefix))
   for (const key of unavailable.keys()) {
-    if (prefixes.some((prefix) => key.startsWith(prefix))) {
+    if (matches(key)) {
       unavailable.delete(key)
+    }
+  }
+  for (const key of asking.keys()) {
+    if (matches(key)) {
+      asking.delete(key)
     }
   }
 })
@@ -44,6 +53,7 @@ export function rememberAgentPickerAnswer(
   }
   const listed = optionCatalogAgent(agent)
   const key = answerKey(target, listed, worktree)
+  asking.delete(key)
   if (answer.unavailable) {
     unavailable.set(key, answer)
   } else {
@@ -61,11 +71,12 @@ export function savedAgentPickerAnswer(
 ): AgentSessionModelCatalogResult | undefined {
   const listed = optionCatalogAgent(agent)
   return (
+    unavailable.get(answerKey(target, listed, worktree)) ??
     readHostModelCatalogSnapshot(target, listed, {
       newLaunch: true,
       seedsModel: true,
       ...(worktree ? { worktree } : {})
-    }) ?? unavailable.get(answerKey(target, listed, worktree))
+    })
   )
 }
 
@@ -86,10 +97,8 @@ export function withSavedAgentPickerAnswers(
   })
 }
 
-const asking = new Set<string>()
-
 /** Reads the lists the host has saved, before the menu opens. The host starts no agent for it. */
-function prefetchSavedAgentPickerAnswers(
+export function prefetchSavedAgentPickerAnswers(
   target: RuntimeClientTarget,
   worktree: string | undefined,
   agents: readonly Agent[]
@@ -99,24 +108,34 @@ function prefetchSavedAgentPickerAnswers(
     if (asking.has(key) || savedAgentPickerAnswer(target, agent, worktree)) {
       continue
     }
-    asking.add(key)
+    const token = Symbol()
+    asking.set(key, token)
     const generation = hostModelCatalogAgentGeneration(target, agent)
+    const answerRevision = hostModelCatalogAgentAnswerRevision(target, agent)
     callStructuredAgentSession(target, 'agentSession.modelCatalog', {
       agent,
       savedOnly: true,
       ...(worktree ? { worktree } : {})
     })
       .then((answer) => {
-        // Nothing saved proves nothing, and an account change since makes it another account's.
+        // Nothing saved proves nothing, an account change since makes it another account's, and the
+        // menu's own read or a newer workspace answer may have arrived first.
         if (
+          asking.get(key) === token &&
           (answer.origin !== 'unknown' || answer.unavailable) &&
-          hostModelCatalogAgentGeneration(target, agent) === generation
+          !savedAgentPickerAnswer(target, agent, worktree) &&
+          hostModelCatalogAgentGeneration(target, agent) === generation &&
+          hostModelCatalogAgentAnswerRevision(target, agent) === answerRevision
         ) {
           rememberAgentPickerAnswer(target, agent, worktree, answer)
         }
       })
       .catch(() => undefined)
-      .finally(() => asking.delete(key))
+      .finally(() => {
+        if (asking.get(key) === token) {
+          asking.delete(key)
+        }
+      })
   }
 }
 

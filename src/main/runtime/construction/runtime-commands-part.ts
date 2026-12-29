@@ -14,7 +14,7 @@ import type { MobileMarkdownTabs } from '../files/paths/runtime-markdown-tab-ope
 import type { RuntimeFileCommands } from '../files/runtime-file-commands'
 import { AdvertisedRuntimeCapabilities } from '../hosts/advertised-runtime-capabilities'
 import { createRuntimeAutomations } from '../integrations/automations/create-runtime-automations'
-import type { RuntimeAutomationCommandSurface } from '../integrations/automations/runtime-automation-command-surface'
+import type { RuntimeAutomationCommands } from '../integrations/automations/runtime-automation-commands'
 import type { RuntimeAutomationController } from '../integrations/automations/runtime-automation-controller'
 import type { AiReviewTarget } from '../../ai-review/ai-review-host'
 import { aiReviewTargetFor } from '../integrations/git/ai-review-target'
@@ -62,8 +62,8 @@ export class RuntimeCommandsPart implements RuntimeCommands {
 
   readonly clientSettings: RuntimeClientSettingsController
   readonly skillCommands: RuntimeSkillCommandOwner
-  readonly automation: RuntimeAutomationController
-  readonly automations: RuntimeAutomationCommandSurface
+  readonly automationController: RuntimeAutomationController
+  readonly automations: RuntimeAutomationCommands
 
   readonly artifacts = new RuntimeArtifactController(() => this.deps.host.store?.getSettings?.())
   readonly mobileSpeechOwners = createLazyMobileSpeechOwners(() => this.deps.host.store)
@@ -120,8 +120,8 @@ export class RuntimeCommandsPart implements RuntimeCommands {
       },
       () => deps.window.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID
     )
-    const { automation, automations } = createRuntimeAutomations(deps)
-    this.automation = automation
+    const { automationController, automations } = createRuntimeAutomations(deps)
+    this.automationController = automationController
     this.automations = automations
   }
 
