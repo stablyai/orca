@@ -4,6 +4,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import {
   assertAiVaultCopiedSessionStoreAllowed,
+  chatForkLaunchSettings,
   buildAiVaultForkStartup,
   buildAiVaultLocalResumeStartup,
   type AiVaultResumeLaunchSettings,
@@ -60,13 +61,18 @@ export function buildAiVaultCliForkStartupForWorktree(
     settings: AiVaultResumeLaunchSettings | null | undefined
   }
 ): AiVaultResumeStartup | null {
-  const { owner, session, settings } = args
+  const { owner, session } = args
   if (owner && !matchesWebSessionIntentOwner(owner)) {
     throw conversationHostUnavailableError()
   }
+  const settings = chatForkLaunchSettings(session, args.settings)
   const startupArgs = { session, host: resolveAiVaultResumeHost(args), settings }
   if (args.copied) {
-    assertAiVaultCopiedSessionLaunchAllowed(args)
+    if (session.agentCopy) {
+      assertAiVaultCopiedSessionStoreAllowed(startupArgs)
+    } else {
+      assertAiVaultCopiedSessionLaunchAllowed(args)
+    }
     return {
       ...buildAiVaultLocalResumeStartup({ ...startupArgs, embedCwd: false }),
       agent: session.agent

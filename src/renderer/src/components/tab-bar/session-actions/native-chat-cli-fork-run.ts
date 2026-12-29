@@ -198,7 +198,7 @@ export async function runNativeChatCliFork(args: {
       session: target,
       copied: prepared.copied,
       owner,
-      settings
+      settings: owner ? settings : useAppStore.getState().settings
     })
     if (!startup) {
       throw new Error(

@@ -1,3 +1,4 @@
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copies'
 import { stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
@@ -87,12 +88,14 @@ export async function prepareStructuredChatCliFork(
       current.location.workspaceId !== record.location.workspaceId ||
       current.location.executionHostId !== record.location.executionHostId ||
       current.location.wslDistro !== record.location.wslDistro ||
+      current.agentCopy !== record.agentCopy ||
       currentHead?.linkId !== head.linkId
     ) {
       throw new HostCopyError('chatCopyNotOnHost')
     }
   }
   const agent = record.provider
+  const agentCopy = agentCopyForAgent(record.agentCopy, agent)
   // The terminal resumes where the chat runs, as its launch does: the pinned folder first.
   const cwd =
     agentSessionPinnedLaunchDirectory(record) ??
@@ -115,6 +118,7 @@ export async function prepareStructuredChatCliFork(
     return {
       ...result,
       cliForkSource: {
+        ...(agentCopy ? { agentCopy } : {}),
         agent: copy.agent,
         // Older clients add this agent's launch flags to the copy's; its own CLI adds none.
         sourceAgent: copy.agent,
@@ -142,7 +146,11 @@ export async function prepareStructuredChatCliFork(
       throw new Error('The saved conversation does not match this chat.')
     }
   } else {
-    const store = importer.conversationStore({ accountHome: record.accountHome, launchEnv })
+    const accountHome =
+      agent === 'claude' && (agentCopy || record.launchedAccount?.copyHome)
+        ? (record.launchedAccount?.accountHome ?? record.accountHome)
+        : record.accountHome
+    const store = importer.conversationStore({ accountHome, launchEnv })
     filePath = store
       ? await importer.findTranscript({ providerSessionId, store, launchEnv, workspaceCwd: cwd })
       : null
@@ -183,6 +191,7 @@ export async function prepareStructuredChatCliFork(
   return {
     ...result,
     cliForkSource: {
+      ...(agentCopy ? { agentCopy } : {}),
       agent,
       sourceAgent: agent,
       sessionId: providerSessionId,

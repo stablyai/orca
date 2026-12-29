@@ -14,6 +14,7 @@ import { resolveWslHostAgentCmdOverrides } from './wsl-host-agent-terminal-launc
 import {
   type AiVaultResumeLaunchSettings,
   assertAiVaultCopiedSessionStoreAllowed,
+  chatForkLaunchSettings,
   buildAiVaultForkStartup,
   buildAiVaultLocalResumeStartup
 } from '../../../../shared/ai-vault/resume/ai-vault-resume-startup'
@@ -29,7 +30,7 @@ export function buildMobileTerminalChatFork(args: {
   cwd?: string
   resumeProviderSession?: AgentProviderSessionMetadata
 } {
-  const { prepared, settings, runtime } = args
+  const { prepared, runtime } = args
   const source = prepared.cliForkSource
   if (!source) {
     throw new Error('chat_fork_source_unavailable')
@@ -44,6 +45,7 @@ export function buildMobileTerminalChatFork(args: {
   ) {
     throw new Error('chat_fork_runtime_incompatible')
   }
+  const settings = chatForkLaunchSettings(source, args.settings)
   const liveShell = agentLaunchQuotingShell(runtime)
   const startupArgs = {
     session: source,

@@ -46,6 +46,7 @@ const OPENS_SESSION_BY_PATH: ReadonlySet<TuiAgent> = new Set(['pi', 'prime-agent
 
 export function buildAgentResumeStartupPlan(requested: {
   agent: ResumableTuiAgent
+  agentCopy?: string
   providerSession: AgentProviderSessionMetadata
   cmdOverrides: Partial<Record<TuiAgent, string>>
   platform: NodeJS.Platform
