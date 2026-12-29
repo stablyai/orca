@@ -75,6 +75,7 @@ export async function openBotGroup(group: BotGroup, threadId?: string): Promise<
 
 /** The thread returned by this operation holds the previous chat. Open the main tab itself. */
 export async function startBotGroupMain(group: BotGroup, title: string): Promise<void> {
+  cancelPendingBotThreadOpen()
   const intent = watchChatOpenIntent()
   const picks = watchTabPicks()
   const front = selectFrontTab(useAppStore.getState())
