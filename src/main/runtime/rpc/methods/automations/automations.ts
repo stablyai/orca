@@ -96,7 +96,7 @@ export const AUTOMATION_METHODS = [
         ...listed,
         ...(await triggerOmissions(context, listed.automations, fired)),
         automations: listed.automations.map((entry) =>
-          automationForClient(withLiveBotChatTitle(entry), context)
+          automationForClient(withLiveBotChatTitle(entry, context.runtime), context)
         ),
         ...(fired.length > 0
           ? ({ firedWaits: fired } satisfies AddedReplyField<
@@ -116,12 +116,8 @@ export const AUTOMATION_METHODS = [
     // Return optional owner metadata for CLI mutations; older hosts omit it and older clients ignore it.
     handler: async (params, context): Promise<RpcResultByMethod['automation.show']> => {
       const { runtime } = context
-      const automation = automationForClient(
-        withLiveBotChatTitle(
-          runtime.parts.commands.automations.show(params.id, params.expectedOwner)
-        ),
-        context
-      )
+      const stored = runtime.parts.commands.automations.show(params.id, params.expectedOwner)
+      const automation = automationForClient(withLiveBotChatTitle(stored, runtime), context)
       const owner = runtime.parts.commands.automations.ownerPrecondition(params.id)
       return {
         automation,
@@ -165,7 +161,7 @@ export const AUTOMATION_METHODS = [
         : await context.runtime.parts.commands.automations.create(input)
       recordAutomationSavedCard(caller, 'created', automation)
       return {
-        automation: automationForClient(withLiveBotChatTitle(automation), context),
+        automation: automationForClient(withLiveBotChatTitle(automation, context.runtime), context),
         ...(await triggerOmissions(context, [automation])),
         ...(await hearingNotes(context, automation))
       }
@@ -196,7 +192,7 @@ export const AUTOMATION_METHODS = [
       )
       recordAutomationSavedCard(caller, 'updated', automation)
       return {
-        automation: automationForClient(withLiveBotChatTitle(automation), context),
+        automation: automationForClient(withLiveBotChatTitle(automation, context.runtime), context),
         ...(await triggerOmissions(context, [automation])),
         ...(params.updates.on ? await hearingNotes(context, automation) : {})
       }
