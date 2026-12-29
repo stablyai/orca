@@ -1,0 +1,7 @@
+{
+  "apps": 52450183185,
+  "jobs": [
+    { "name": "names", "plan": "session", "order": ["names"] },
+    { "name": "install", "plan": "install", "order": ["main", "split"] }
+  ]
+}
