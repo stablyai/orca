@@ -3575,22 +3575,6 @@
           "terminal": "terminal"
         }
       },
-      "animationOffload": {
-        "copy": "Spinners and pulses keep moving without waking the whole window for each frame. This uses less CPU and battery while agents work. Restart to apply.",
-        "killSwitched": "Paused by Orca for all users because of a known problem.",
-        "paused": "Paused for this version after graphics crashes. Turn it off and on again to retry.",
-        "active": "Active in this session.",
-        "restartBanner": "Restart Orca to apply the change.",
-        "restartNow": "Restart now",
-        "title": "Native animations",
-        "description": "Uses less CPU and battery for spinners and other loading animations.",
-        "kw": {
-          "spinner": "spinner",
-          "animation": "animation",
-          "battery": "battery",
-          "cpu": "cpu"
-        }
-      },
       "unifiedSidebar": {
         "title": "Unified sidebar",
         "description": "Threads and workspaces share one sidebar list, and New opens a start page instead of the create dialog. Replaces the Threads section. Thread history stays on this computer.",
@@ -26554,7 +26538,8 @@
         }
       },
       "repositoryHooks": {
-        "availableEnvVars": "Available environment variables"
+        "availableEnvVars": "Available environment variables",
+        "saveFailed": "The hook settings for {{name}} may not have been saved. Check them and try again."
       },
       "RepositoryHooksSection": {
         "folderRunPolicyDescription": "Default behavior when a new workspace is created.",
@@ -30547,11 +30532,6 @@
       "title": "Restart Orca in Safe Graphics Mode?",
       "message": "Orca's graphics process has crashed repeatedly.",
       "detail": "Safe graphics mode disables hardware acceleration and WebGL for this Orca version. Terminals and 3D content may render more slowly. Keep Running leaves graphics settings unchanged."
-    },
-    "restartWithoutAnimationOffload": {
-      "restartButton": "Restart",
-      "title": "Restart Orca Without Native Animations?",
-      "detail": "Native animations are experimental and may be the cause. They stay off from the next start until Orca is updated or you turn them on again in Settings."
     }
   },
   "localBuild": {
@@ -32798,6 +32778,7 @@
       "hostNeedsUpdate": "Your Orca needs an update before {{bot}} can do this.",
       "errors": {
         "notFound": "This webhook was deleted.",
+        "goneOrNotShared": "This webhook was deleted or isn’t shared with you.",
         "unavailable": "Webhooks aren’t available right now.",
         "signedOut": "Paused while signed out of Orca."
       },
@@ -36164,7 +36145,12 @@
       "installTooltip": "One-time download · {{size}} MB",
       "downloading": "Setting up dictation",
       "downloadingTooltip": "{{done}} of {{size}} MB",
-      "ready": "Dictation is ready. Press <kbd></kbd>",
+      "english": "English",
+      "european": "25 European",
+      "cjk": "CJK + English",
+      "allLanguages": "All ~100 languages",
+      "advanced": "Settings → Voice · Cloud and advanced",
+      "ready": "Dictation is ready · Press <kbd></kbd>",
       "readyNoShortcut": "Dictation is ready.",
       "failed": "Download stopped. Check your connection.",
       "tryAgain": "Try again",

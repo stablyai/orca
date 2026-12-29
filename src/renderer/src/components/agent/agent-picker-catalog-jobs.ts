@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { shallow } from '@/store/shallow'
 import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -148,12 +149,11 @@ export function agentPickerCatalogFailure(error: unknown): 'unsupported' | 'fail
     return 'retry'
   }
   if (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error.code === 'method_not_found' ||
-      error.code === 'structured_agent_session_unsupported' ||
-      error.code === 'forbidden')
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_214) ||
+    (typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error.code === 'structured_agent_session_unsupported' || error.code === 'forbidden'))
   ) {
     return 'unsupported'
   }
