@@ -131,11 +131,13 @@ describe('host-qualified worktree metadata', () => {
     })
     seed.flush()
     const persisted = readDataFile()
-    persisted.worktreeMeta = {
-      ...persisted.worktreeMeta,
-      [worktreeId]: { displayName: 'Bare orphan' }
-    }
-    writeDataFile(persisted)
+    writeDataFile({
+      ...persisted,
+      worktreeMeta: {
+        ...persisted.worktreeMeta,
+        [worktreeId]: { displayName: 'Bare orphan' }
+      }
+    })
 
     const store = createStore()
     let preserved = false
@@ -162,11 +164,13 @@ describe('host-qualified worktree metadata', () => {
     ).toHaveLength(1)
 
     const stampedSeed = readDataFile()
-    stampedSeed.worktreeMeta = {
-      ...stampedSeed.worktreeMeta,
-      [worktreeId]: { displayName: 'Newly stamped', hostId: remoteHostId }
-    }
-    writeDataFile(stampedSeed)
+    writeDataFile({
+      ...stampedSeed,
+      worktreeMeta: {
+        ...stampedSeed.worktreeMeta,
+        [worktreeId]: { displayName: 'Newly stamped', hostId: remoteHostId }
+      }
+    })
 
     const stampedStore = createStore()
     let stampedPreserved = false
