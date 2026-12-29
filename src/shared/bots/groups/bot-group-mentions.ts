@@ -4,7 +4,7 @@ import { replaceImageReferences } from '../../native-chat/attachments/native-cha
 import { blankIndentedMentions, maskGroupMentionData } from './bot-group-mention-prose'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { botGroupCompactCommand } from './bot-group-compact-command'
-import { mentionStarts } from './bot-group-mention-starts'
+import { createMentionEndMatcher, mentionStarts } from './bot-group-mention-starts'
 import { addressBotReply } from './bot-group-reply-address'
 import { BotFailureError } from '../core/bot-failure-copy'
 
@@ -25,7 +25,6 @@ export type BotGroupMention = {
 }
 
 const EVERYONE = '@everyone'
-const MENTION_END = /^(?:$|[\s,:;!?)]|\.(?:\s|$))/u
 // Full-width `，、：！？`, escaped: the orcad bundle must stay ASCII.
 const LEADING_GAP = /^[\s,:!?\uFF0C\u3001\uFF1A\uFF01\uFF1F]*$/u
 // CJK runs the next word, or full-width punctuation (`，、。：；！？）`), straight onto a name.
@@ -49,9 +48,12 @@ export function botGroupMentions(
   text: string,
   members: readonly Named[],
   everyone: readonly string[],
-  nameEnd = MENTION_END
+  nameEnd?: RegExp
 ): BotGroupMention[] {
   const mentions: BotGroupMention[] = []
+  const matchesDefaultEnd = nameEnd ? null : createMentionEndMatcher(text)
+  const matchesEnd = (mentionStart: number, end: number, after: string): boolean =>
+    nameEnd ? nameEnd.test(after) : matchesDefaultEnd!(mentionStart, end)
   const foldedText = foldSearchText(text)
   const foldedNames = members.map((bot) => foldSearchText(bot.name))
   // Offsets move only when folding dropped a combining dot; the per-character index is slow.
@@ -85,7 +87,7 @@ export function botGroupMentions(
       longestSpelled = Math.max(longestSpelled, length)
       const after = rest.slice(1 + length)
       // A shorter separated name falls through but is shorter than `longestSpelled` too.
-      if (nameEnd.test(after) && length >= strongLength) {
+      if (matchesEnd(start, start + 1 + length, after) && length >= strongLength) {
         strong = putCandidate(strong, bot.id, length > strongLength)
         strongLength = length
       } else if (length >= longestSpelled && GLUED_END.test(after)) {
@@ -97,7 +99,7 @@ export function botGroupMentions(
     const longest = gluedLength === longestSpelled ? gluedLength : strongLength
     const broadcast =
       /^@everyone/iu.test(rest) &&
-      (nameEnd.test(rest.slice(EVERYONE.length)) ||
+      (matchesEnd(start, start + EVERYONE.length, rest.slice(EVERYONE.length)) ||
         (EVERYONE.length - 1 >= longestSpelled && GLUED_END.test(rest.slice(EVERYONE.length))))
     // A member name spelled here (`Everyone Helper`) wins; one named exactly `Everyone` is ambiguous.
     const clash = broadcast && longest === EVERYONE.length - 1

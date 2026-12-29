@@ -293,3 +293,49 @@ it('keeps a picked reply on its recipient after a longer paired name joins', () 
     'remote:host:review'
   ])
 })
+
+describe('mentions followed by closing punctuation and matched emphasis', () => {
+  it.each([
+    '**@Alice** please check',
+    '*@Alice* please check',
+    '***@Alice*** please check',
+    '~~@Alice~~ please check',
+    '__ask @Alice__ please check',
+    '**ask @Alice**',
+    '**ask @Alice.**',
+    '**ask @Alice...**',
+    '[@Alice] please check',
+    '{@Alice} please check',
+    '[@Alice](https://example.com) please check',
+    '[**@Alice**](https://example.com) please check',
+    "@Alice's turn",
+    '@Alice\u2019s turn',
+    'Ask @Alice...',
+    'Ask @Alice\u2026',
+    '@Alice\u2014please check',
+    '@Alice\u2013please check',
+    '**@Alice** and **@Bob**'
+  ])('addresses Alice in %j', (text) => {
+    expect(botGroupAudience(text, group, bots)).toContain('bot-alice')
+    expect(botGroupDraftAudience(text, group, bots)).toMatchObject({ addressed: true })
+  })
+
+  it.each([
+    'Ask @Alice**x',
+    'Ask @everyone**x',
+    'Ask @Alice...js',
+    'Ask @Alice\u2026js',
+    'Ask @everyone\u2026js',
+    'logs/**@everyone**',
+    '2 * 3 @Alice*',
+    '**done** @Alice**',
+    'Ask @Alice.com',
+    "Ask @Alice'sfoo"
+  ])('ignores non-mention boundary in %j', (text) => {
+    expect(botGroupAudience(text, group, bots)).toEqual(['bot-bob'])
+    expect(botGroupDraftAudience(text, group, bots)).toEqual({
+      ids: ['bot-bob'],
+      addressed: false
+    })
+  })
+})
