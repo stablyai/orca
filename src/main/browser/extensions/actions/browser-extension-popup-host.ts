@@ -4,6 +4,7 @@ import {
   getChromeExtensionOrigin,
   isSameExtensionNavigation
 } from '#shared/browser/extensions/browser-extension-url'
+import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
 import { allowPageUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
 import { recordBrowserSessionInput } from '../../guest-lifecycle/input/browser-guest-input-gesture'
 import { markNativeBrowserPopupWindow } from '../../guest-lifecycle/popups/presentation/native-browser-popup-windows'
@@ -160,7 +161,7 @@ export function openBrowserExtensionPopup(options: BrowserExtensionPopupOptions)
     }
   })
   contents.on('before-input-event', (event, input) => {
-    if (input.type === 'keyDown' && input.key === 'Escape') {
+    if (input.type === 'keyDown' && input.key === 'Escape' && !textInputOwnsComposition(input)) {
       event.preventDefault()
       closeBrowserExtensionPopup()
     }
