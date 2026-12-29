@@ -1,8 +1,8 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { RepoSourceControlAiOverrides } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import type { SourceControlActionId } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import { liftActionPermissionArgs } from '../../../../../../shared/source-control/ai/recipes/source-control-action-permission-lift'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { RepoSourceControlAiOverrides } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import type { SourceControlActionId } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import { liftActionPermissionArgs } from '#shared/source-control/ai/recipes/source-control-action-permission-lift'
 import {
   clearActionTextDraftIfUnchanged,
   hasOwnActionOverride,

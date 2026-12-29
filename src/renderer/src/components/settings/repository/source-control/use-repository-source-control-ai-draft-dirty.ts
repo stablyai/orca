@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { SourceControlActionId } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import type { SourceControlActionId } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 
 /** Only explicit-Save template/arguments drafts count; the custom command commits on blur. */
 export function isRepositoryAiDraftDirty(

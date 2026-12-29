@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
 import type { ProjectSettingsSubpage } from '../repository/project/ProjectSettingsHub'
-import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import type { SettingsProject } from '../navigation/settings-project-list'
 import type { SettingsSearchResult } from '../navigation/settings-search-results'
 import { useSettingsNavigationActions } from './settings-view-model'

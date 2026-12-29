@@ -49,7 +49,8 @@ export function useSourceControlAiPromptDiscardGuard(model: Model) {
           'You have unsaved AI settings. Leaving will discard them.'
         ),
         confirmLabel: translate('auto.components.settings.Settings.65358016ea', 'Discard'),
-        confirmVariant: 'destructive'
+        confirmVariant: 'destructive',
+        aboveMenus: true
       })
     },
     [confirm]
@@ -76,7 +77,8 @@ export function useSourceControlAiPromptDiscardGuard(model: Model) {
       setSourceControlAiPromptDiscardSignal,
       setHasUnsavedCommitPromptChanges,
       setHasUnsavedBranchPromptChanges,
-      setHasUnsavedChatPromptChanges
+      setHasUnsavedChatPromptChanges,
+      setHasUnsavedRepoAiPromptChanges
     ]
   )
 
