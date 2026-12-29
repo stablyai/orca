@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, Text, View, type HostInstance } from 'react-native'
 import { Bot, ListFilter, MessageCircle } from 'lucide-react-native'
 import { spacing, type } from '../../../../theme/mobile-theme'
@@ -50,10 +50,20 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const groups = useMemo(() => groupPRComments(details?.comments ?? []), [details])
   const isFolded = useIsFoldedComment(groups)
   const unresolved = groups.filter(isUnresolvedThread)
-  const [defaultFilter] = useState<CommentsFilter>(() =>
-    unresolved.length > 0 ? 'unresolved' : 'all'
-  )
-  const [filter, setFilter] = useState<CommentsFilter>(defaultFilter)
+  const [defaultFilter, setDefaultFilter] = useState<CommentsFilter | null>(null)
+  const [selectedFilter, setSelectedFilter] = useState<CommentsFilter | null>(null)
+  useEffect(() => {
+    if (
+      defaultFilter === null &&
+      selectedFilter === null &&
+      details !== null &&
+      !(details.commentsLoaded === false && groups.length === 0)
+    ) {
+      setDefaultFilter(unresolved.length > 0 ? 'unresolved' : 'all')
+    }
+  }, [defaultFilter, details, groups.length, selectedFilter, unresolved.length])
+  const settledDefaultFilter = defaultFilter ?? 'all'
+  const filter = selectedFilter ?? settledDefaultFilter
   const [hideBots, setHideBots] = useState(false)
   const [filterMenuOpen, setFilterMenuOpen] = useState(false)
   const filterRef = useRef<HostInstance>(null)
@@ -164,7 +174,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   )
   const pickFilter = (value: CommentsFilter) => {
     setPages(1)
-    setFilter(value)
+    setSelectedFilter(value)
   }
   const refLabel = data ? formatReviewNumber(provider, data.pr.number) : ''
   const subtitle = data
@@ -207,7 +217,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           ref={filterRef}
           icon={ListFilter}
           // Lit whenever the list shows less or other than it opened with.
-          active={hideBots || filter !== defaultFilter}
+          active={hideBots || filter !== settledDefaultFilter}
           onPress={() => setFilterMenuOpen(true)}
           accessibilityLabel={t('pullRequest.screens.filterComments', 'Filter comments')}
         />
