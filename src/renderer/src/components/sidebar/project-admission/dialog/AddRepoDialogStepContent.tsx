@@ -1,3 +1,4 @@
+import type { NestedRepoTelemetryRuntimeKind } from '../../../../../../shared/telemetry/nested-repo-telemetry'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import { CloneStep } from './AddRepoCloneStep'
 import { RemoteStep } from './AddRepoRemoteStep'
@@ -42,7 +43,7 @@ type AddRepoDialogStepContentProps = {
   remoteError: string | null
   isAddingRemote: boolean
   nestedScan: NestedRepoScanResult | null
-  nestedIsSsh?: boolean
+  nestedRuntimeKind: NestedRepoTelemetryRuntimeKind
   nestedSelectedPaths: Set<string>
   nestedGroupName: string
   createName: string
@@ -113,7 +114,7 @@ export function AddRepoDialogStepContent({
   remoteError,
   isAddingRemote,
   nestedScan,
-  nestedIsSsh,
+  nestedRuntimeKind,
   nestedSelectedPaths,
   nestedGroupName,
   createName,
@@ -251,7 +252,7 @@ export function AddRepoDialogStepContent({
         selectedPaths={nestedSelectedPaths}
         isAdding={isAdding}
         scanInProgress={nestedScanInProgress}
-        isSsh={nestedIsSsh}
+        runtimeKind={nestedRuntimeKind}
         onGroupNameChange={onNestedGroupNameChange}
         onSelectedPathsChange={onNestedSelectedPathsChange}
         onImport={onImportNestedRepos}
