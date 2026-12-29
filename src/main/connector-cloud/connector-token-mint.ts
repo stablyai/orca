@@ -160,16 +160,6 @@ export function connectorAccount(userDataPath: string): string | null {
   return ensureActiveOrcaProfile(userDataPath).profile.cloud?.userId ?? null
 }
 
-/** The team active in that account's Orca; null for an account on none. */
-export function connectorTeam(
-  userDataPath: string
-): { orgId: string; teamName: string; ownerId: string } | null {
-  const cloud = ensureActiveOrcaProfile(userDataPath).profile.cloud
-  return cloud?.activeOrgId
-    ? { orgId: cloud.activeOrgId, teamName: cloud.activeOrgName ?? '', ownerId: cloud.userId }
-    : null
-}
-
 /** That account's name as people see it, as a mirrored Slack post names its author. */
 export function connectorAccountName(userDataPath: string): string {
   return accountDisplayName(ensureActiveOrcaProfile(userDataPath).profile.cloud)

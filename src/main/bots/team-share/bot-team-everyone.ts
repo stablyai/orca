@@ -8,10 +8,11 @@ import type { BotController } from '../core/bot-controller'
 import type { TeamLists } from './team-list-read'
 import { offeredTeamShares, teamInOrder } from './team-offers'
 
-export const TEAM_READ_EVERY_MS = 5 * 60 * 1000
 /** "Not on that team" ends the sharing only when it still stands after this long. */
 export const NOT_ON_TEAM_ENDS_MS = 60 * 60 * 1000
-const PAUSED_CLOSES_EVERY_MS = 60 * 1000
+const TICK_MS = 60 * 1000
+/** The teams are read every five minutes. */
+const TICKS_PER_READ = 5
 
 /** Which team the owner saw when they pressed the switch. */
 type SeenTeam = Pick<BotTeam, 'orgId' | 'ownerId'>
@@ -31,24 +32,26 @@ type SharePerson = { botId: string; shareId: string; accountId: string }
 export class BotTeamEveryone {
   private tail: Promise<unknown> = Promise.resolve()
   private syncing: Promise<void> | null = null
-  private timers: ReturnType<typeof setInterval>[] = []
+  private timer: ReturnType<typeof setInterval> | undefined
 
   constructor(private readonly deps: BotTeamEveryoneDeps) {}
 
   start(): void {
     const sync = () => void this.sync().catch(warn)
-    // Calls are refused at the hour by themselves; this closes what is still open.
-    const close = () => this.deps.records.shareRoles.endPaused()
-    this.timers = [
-      setInterval(sync, TEAM_READ_EVERY_MS),
-      setInterval(close, PAUSED_CLOSES_EVERY_MS)
-    ]
-    this.timers.forEach((timer) => timer.unref?.())
+    let ticks = 0
+    this.timer = setInterval(() => {
+      // Calls are refused at the hour by themselves; this closes what is still open.
+      this.deps.records.shareRoles.endPaused()
+      if (++ticks % TICKS_PER_READ === 0) {
+        sync()
+      }
+    }, TICK_MS)
+    this.timer.unref?.()
     sync()
   }
 
   stop(): void {
-    this.timers.splice(0).forEach(clearInterval)
+    clearInterval(this.timer)
   }
 
   /** The row as last known; with `refresh`, after a read of the team. Null when there is no team. */
