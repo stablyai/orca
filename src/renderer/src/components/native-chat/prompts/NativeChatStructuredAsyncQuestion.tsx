@@ -14,7 +14,7 @@ import type { AgentJournalSubmission } from '../../../../../shared/agent-session
 import {
   type NativeChatAnswerOperation,
   formatAskAnswer,
-  nativeChatAnswerQueued,
+  nativeChatAnswerEditedAway,
   nativeChatAnswerRecorded
 } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { createNativeChatAnswerGivenBackHook } from '../../../../../shared/native-chat/input/questions/use-native-chat-answer-given-back'
@@ -160,16 +160,7 @@ export function NativeChatStructuredAsyncQuestion({
   if (answer && nativeChatAnswerRecorded(answer, submissions)) {
     return status
   }
-  // A queued reply still quoting this prompt would hide it. Edits keep the ID, even without the quote.
-  const editedAway =
-    answer &&
-    !answer.inFlight &&
-    nativeChatAnswerQueued(answer.clientMessageId, queuedCards) &&
-    !submissions.some(
-      (row) =>
-        row.clientMessageId === answer.clientMessageId ||
-        row.queuedMessageId === answer.clientMessageId
-    )
+  const editedAway = answer && nativeChatAnswerEditedAway(answer, answerCards, submissions)
   return (
     <>
       {status}
