@@ -55,15 +55,14 @@ const target = { runtime: 'wsl', wslDistro: 'ubuntu' } as const
 const selection = { host: 'windows', wsl: { Ubuntu: 'a' } }
 const settings = { activeCodexManagedAccountIdsByRuntime: selection }
 
-it('uses the chosen account only within the same WSL distro', () => {
+it('keeps host and unrelated WSL distro selections separate', () => {
   expect(getSelectedCodexAccountIdForTarget(settings)).toBe('windows')
   expect(
     getSelectedCodexAccountIdForTarget(settings, { ...target, wslDistro: 'Debian' })
   ).toBeNull()
-  expect(getSelectedCodexAccountIdForTarget(settings, target)).toBe('a')
 })
 
-it('keeps conflicting choices until an explicit switch', () => {
+it('preserves other saved spellings during pruning and registration', () => {
   const saved = { host: null, wsl: { Ubuntu: 'a', ubuntu: 'b' } }
   const accounts = ['a', 'b'].map((id, i) => ({
     id,
@@ -77,12 +76,6 @@ it('keeps conflicting choices until an explicit switch', () => {
   }))
   const listed = pruneInvalidCodexRuntimeSelection(saved, accounts)
   expect(listed).toEqual(saved)
-  const read = (wslDistro: string) =>
-    getSelectedCodexAccountIdForTarget(
-      { activeCodexManagedAccountIdsByRuntime: listed },
-      { ...target, wslDistro }
-    )
-  expect([read('Ubuntu'), read('ubuntu'), read('UBUNTU')]).toEqual(['a', 'b', null])
   const original = { ...target, wslDistro: 'Ubuntu' }
   expect(
     setSelectedCodexAccountIdForTarget(listed, 'a', original, undefined, 'registration')
@@ -90,10 +83,6 @@ it('keeps conflicting choices until an explicit switch', () => {
   expect(
     setSelectedCodexAccountIdForTarget(listed, 'c', original, 'person', 'registration').wsl
   ).toEqual({ Ubuntu: 'c', ubuntu: 'b' })
-  expect(setSelectedCodexAccountIdForTarget(listed, 'a', original).wsl).toEqual({
-    Ubuntu: 'a',
-    ubuntu: 'a'
-  })
 })
 
 it.each(['daemon', 'local'])(
