@@ -8,7 +8,7 @@ import { getSystem32ExePath } from '../../../windows/windows-command-paths'
 const CODEX_SANDBOX_USERS_GROUP = 'CodexSandboxUsers'
 // Never the home root: the group is machine-wide and the root holds auth.json.
 const SANDBOX_READABLE_ENTRIES = ['generated_images', 'skills', 'plugins'] as const
-const LAUNCH_WAIT_MS = 2_000
+export const LAUNCH_WAIT_MS = 2_000
 const MARKER_POLL_MS = 5_000
 const MARKER_POLL_LIMIT_MS = 30 * 60_000
 
@@ -120,7 +120,7 @@ function sandboxGroupAccount(): string {
   return `${process.env.COMPUTERNAME || hostname()}\\${CODEX_SANDBOX_USERS_GROUP}`
 }
 
-async function hasSandboxAce(icacls: string, path: string, flags: string): Promise<boolean> {
+export async function hasSandboxAce(icacls: string, path: string, flags: string): Promise<boolean> {
   const result = await runProcess({ program: icacls, args: [path], timeoutMs: 10_000 })
   return (
     result.code === 0 &&

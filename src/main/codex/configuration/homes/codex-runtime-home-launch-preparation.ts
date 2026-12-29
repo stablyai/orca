@@ -15,7 +15,9 @@ import { codexHookService } from '../../hooks/installation/hook-service'
 import { getDefaultWslDistro } from '../../../wsl/discovery/distro-catalog'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { reconcileCodexHooksForLaunch } from '../../hooks/reconciliation/codex-hook-reconcile'
+import { getSystemCodexHomePath } from './codex-home-paths'
 import { grantCodexSandboxReadOnManagedHome } from './codex-windows-sandbox-read-grant'
+import { shareCodexSandboxSetup } from './codex-windows-sandbox-setup-link'
 import type { CodexLaunchConfigPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
 import type { CodexSettingsPromotionHomes } from '../settings/config-settings-promotion'
 import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-mirror'
@@ -23,7 +25,12 @@ import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-m
 export function createCodexRuntimeHomeLaunchPreparation(deps: {
   getRuntimeHome: () =>
     | (Pick<CodexRuntimeHomeService, 'prepareForCodexLaunchAsync'> &
-        Partial<Pick<CodexRuntimeHomeService, 'prepareNamedCodexLaunch'>>)
+        Partial<
+          Pick<
+            CodexRuntimeHomeService,
+            'prepareNamedCodexLaunch' | 'getManagedHostAccountHomesForSessionDiscovery'
+          >
+        >)
     | null
   getSettings: () => GlobalSettings | undefined
 }) {
@@ -113,6 +120,8 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         return runtimeHomePath
       }
       const launchesCodex = launchContext?.launchesCodex === true
+      const getAccountHomes = () =>
+        runtimeHome.getManagedHostAccountHomesForSessionDiscovery?.() ?? []
       const birthProof = target?.runtime !== 'wsl' && pendingAgentHookBirthProof()
       if (launchesCodex && birthProof) {
         await birthProof
@@ -124,6 +133,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         if (launchesCodex) {
           await reconcileCodexHooksForLaunch()
         }
+        await shareCodexSandboxSetup(getSystemCodexHomePath(), getAccountHomes)
         if (verification.check) {
           await verification.check()
         }
@@ -212,6 +222,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         }
       }
       if (runtimeHomePath !== null && target?.runtime !== 'wsl') {
+        await shareCodexSandboxSetup(runtimeHomePath, getAccountHomes)
         await grantCodexSandboxReadOnManagedHome(runtimeHomePath, {
           pollForMarker: launchContext?.pollWindowsSandboxMarker !== false
         })

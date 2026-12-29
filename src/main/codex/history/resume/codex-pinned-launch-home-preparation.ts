@@ -5,6 +5,7 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { shareCodexSandboxSetup } from '../../configuration/homes/codex-windows-sandbox-setup-link'
 import { syncSystemConfigIntoManagedCodexHome } from '../../configuration/settings/codex-config-mirror'
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
 import type { CodexLaunchConfigPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
@@ -37,7 +38,10 @@ function createCodexConfigMirrorOnce(
 }
 
 type PinnedHomeDeps = {
-  getRuntimeHome: () => Pick<CodexRuntimeHomeService, 'prepareAccountHistoryForPinnedHome'> | null
+  getRuntimeHome: () =>
+    | (Pick<CodexRuntimeHomeService, 'prepareAccountHistoryForPinnedHome'> &
+        Partial<Pick<CodexRuntimeHomeService, 'getManagedHostAccountHomesForSessionDiscovery'>>)
+    | null
   getSettings: () => GlobalSettings | undefined
   ensureSocketGuard: (home: string) => void
 }
@@ -79,4 +83,8 @@ export async function prepareCodexPinnedLaunchHome(
     await deps.getRuntimeHome()?.prepareAccountHistoryForPinnedHome(home)
     deps.ensureSocketGuard(home)
   }
+  await shareCodexSandboxSetup(
+    home,
+    () => deps.getRuntimeHome()?.getManagedHostAccountHomesForSessionDiscovery?.() ?? []
+  )
 }
