@@ -1,7 +1,10 @@
 // `orca bot chats close`: closes one of a bot's side chats on request, the way a finished one closes on
 // its own: its agent stops, its history stays and `orca bot chats open` brings it back. One that
 // answers a conversation in another app only loses its tab, as the tab's own close does.
-import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import {
+  isOrcaSessionId,
+  type OrcaSessionId
+} from '#shared/agent-session/identity/orca-session-address'
 import type { Bot } from '#shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
@@ -36,12 +39,50 @@ const WORKING = 'It is working, has a message waiting, or waits for an answer.'
 const UNKNOWN = 'Orca cannot tell yet whether it is working. Try again.'
 const CHANGED = 'It changed while it was being closed. Try again.'
 
+async function settleHandoffs(
+  runtime: OrcaRuntimeService,
+  host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
+  sessionId: OrcaSessionId,
+  stillClosed: () => boolean,
+  select: () => string[] | null
+): Promise<string | null> {
+  let failure: string | null = CHANGED
+  try {
+    const queued = await hasQueuedRecoverableSubmission(host, sessionId)
+    const db = runtime.parts.orchestration.getExistingOrchestrationDb()
+    if (
+      db &&
+      !queued &&
+      stillClosed() &&
+      !host.hasSession(sessionId) &&
+      !host.reads.agentStarting(sessionId)
+    ) {
+      failure = db.botRequests.dropChatHandoffs(select) ? null : CHANGED
+    }
+  } catch {
+    failure = 'Orca could not drop its handoffs. Try again.'
+  }
+  // The tab and the mailbox live in separate stores. Restore mail without reopening a tab.
+  if (failure && stillClosed()) {
+    await host.tabs.setSessionTabVisibility(sessionId, false, undefined, {
+      background: true,
+      check: () => {
+        if (!stillClosed()) {
+          throw new Error(CHANGED)
+        }
+      }
+    })
+  }
+  return failure
+}
+
 /** Closes `chatId`, or leaves it open and says why. `askingChatId` is the chat the request came from. */
 export async function closeBotChatOnRequest(
   runtime: OrcaRuntimeService,
   bot: Bot,
   chatId: string,
-  askingChatId?: string
+  askingChatId?: string,
+  dropHandoffs = false
 ): Promise<BotChatCloseOutcome> {
   const host = getStructuredAgentSessionHost()
   const store = readAgentSessionRecordStore()
@@ -72,6 +113,8 @@ export async function closeBotChatOnRequest(
   const fromIds = [...new Set([rootId, sessionId])]
   const matchIds = new Set<string>([...fromIds, chatId])
   const chatIds = [...matchIds]
+  let candidates: Set<string> | undefined
+  let eligible: string[] = []
 
   /** Why it must stay open, from facts that can be read again right before its agent stops. */
   const keptOpenBecause = (): string | null => {
@@ -82,12 +125,8 @@ export async function closeBotChatOnRequest(
     if (botHomeOfSession(liveBot, rootId, createChatOrcaSessionIdResolver(store)) !== null) {
       return 'It is a Home Chat.'
     }
-    if (
-      resolveStructuredWorkerIdentityForSession(
-        sessionId,
-        runtime.parts.orchestration.getExistingOrchestrationDb()
-      )
-    ) {
+    const db = runtime.parts.orchestration.getExistingOrchestrationDb()
+    if (resolveStructuredWorkerIdentityForSession(sessionId, db)) {
       return 'It is a worker.'
     }
     if (isBotGroupMemberSession(sessionId) || isBotGroupMemberSession(rootId)) {
@@ -100,14 +139,21 @@ export async function closeBotChatOnRequest(
     if (runtime.parts.chats.chatTabPeople(sessionId).some((person) => person !== 'owner')) {
       return 'A teammate has it open.'
     }
-    if (
-      sideChatBoundAutomations(runtime.parts.commands.automations.list(), bot.id, matchIds).length >
-      0
-    ) {
+    const automations = runtime.parts.commands.automations.list()
+    if (sideChatBoundAutomations(automations, bot.id, matchIds).length > 0) {
       return 'An automation runs in it.'
     }
-    if (!sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)) {
+    eligible = []
+    const collect = dropHandoffs && !isThreadLinkedChat(runtime, chatIds) ? eligible : undefined
+    if (!sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds, collect)) {
       return 'It has running workers, unread mail or an unanswered request.'
+    }
+    // A new handoff sent during the async checks must keep the chat open.
+    if (collect) {
+      candidates ??= new Set(collect)
+      if (collect.some((id) => !candidates?.has(id))) {
+        return CHANGED
+      }
     }
     const status = host.readStatusSummary(sessionId)
     if (status?.status === 'attention' || status?.awaitsAnswer || status?.usageLimitContinue) {
@@ -162,25 +208,43 @@ export async function closeBotChatOnRequest(
     }
   }
   const late: { reason: string | null; tabClosed?: Promise<unknown> } = { reason: UNKNOWN }
+  // A normal handover would wake Home about the very requests we're giving up.
+  const dropping = eligible.length > 0
+  const sameChat = () => {
+    const live = resolveLineageRunningSession(store, sessionId)
+    return (
+      getStructuredAgentSessionHost() === host &&
+      live.kind === 'here' &&
+      live.sessionId === sessionId
+    )
+  }
+  const checkClose = () =>
+    !sameChat() ||
+    runtime.parts.bots.botItems?.itemWrites?.value !== itemsRev ||
+    isThreadLinkedChat(runtime, chatIds) !== threadLinked
+      ? CHANGED
+      : threadLinked && tabPinned()
+        ? 'Its tab is pinned. Unpin it in Orca first.'
+        : keptOpenBecause()
   const outcome = await closeStructuredAgentSessionChild(sessionId, {
     runtime,
+    beforeBotHandover: dropping
+      ? async () => {
+          late.reason = await settleHandoffs(
+            runtime,
+            host,
+            sessionId,
+            () => sameChat() && place(sessionId) === 'closed',
+            () => (checkClose() ? null : eligible)
+          )
+          return late.reason === null
+        }
+      : undefined,
     evictedBy: 'bot-chat-close-requested',
     closesHeldTab: true,
     admitClose: (work) => {
-      const live = resolveLineageRunningSession(store, sessionId)
-      const same = live.kind === 'here' && live.sessionId === sessionId
       late.reason =
-        work.state !== 'idle'
-          ? work.state === 'busy'
-            ? WORKING
-            : UNKNOWN
-          : !same ||
-              runtime.parts.bots.botItems?.itemWrites?.value !== itemsRev ||
-              isThreadLinkedChat(runtime, chatIds) !== threadLinked
-            ? CHANGED
-            : threadLinked && tabPinned()
-              ? 'Its tab is pinned. Unpin it in Orca first.'
-              : keptOpenBecause()
+        work.state !== 'idle' ? (work.state === 'busy' ? WORKING : UNKNOWN) : checkClose()
       if (threadLinked && late.reason === null) {
         // Closed fully, it takes no mail, so its next message could not hear back from workers.
         // Queued here, before a message that comes in can start work.
@@ -203,7 +267,7 @@ export async function closeBotChatOnRequest(
       ? { chatId, title, status: 'tab-closed' }
       : refused(CHANGED)
   }
-  if (outcome.stopped && place(sessionId) === 'closed') {
+  if (outcome.stopped && place(sessionId) === 'closed' && !late.reason) {
     return { chatId, title, status: 'closed' }
   }
   // A message that landed after the agent stopped started it again.

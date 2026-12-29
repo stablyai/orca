@@ -53,7 +53,19 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
       const id = raw.trim()
       const bare = id.startsWith(BOT_CHAT_ID_PREFIX) ? id.slice(BOT_CHAT_ID_PREFIX.length) : id
       const chatId = parseOrcaSessionAddress(bare) ?? bare
-      chats.push(await closeBotChatOnRequest(runtime, bot, chatId, asking))
+      try {
+        chats.push(await closeBotChatOnRequest(runtime, bot, chatId, asking, params.dropHandoffs))
+      } catch (error) {
+        if (!params.dropHandoffs) {
+          throw error
+        }
+        chats.push({
+          chatId,
+          title: null,
+          status: 'refused',
+          reason: 'Orca could not finish closing it. Check its state with `orca bot chats --all`.'
+        })
+      }
     }
     return { bot: bot.name, chats }
   }

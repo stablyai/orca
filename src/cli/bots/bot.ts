@@ -79,6 +79,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const result = await callBots(client, 'bots.chats.close', {
       ...callerChat(),
       ...(bot ? { bot } : {}),
+      ...(flags.get('drop-handoffs') === true ? { dropHandoffs: true } : {}),
       chatIds
     }).catch((error: unknown) => {
       if (isMethodMissing(error, HOSTS_BEFORE.v1_4_321)) {

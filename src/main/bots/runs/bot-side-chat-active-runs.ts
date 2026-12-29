@@ -4,8 +4,11 @@ import type { Automation } from '#shared/automations/automation-definition'
 import { BOT_ADDRESS_PREFIX, botAddressArgument } from '#shared/bot-roster'
 import {
   formatOrcaSessionAddress,
+  parseOrcaSessionAddress,
   type OrcaSessionId
 } from '#shared/agent-session/identity/orca-session-address'
+import { BOT_ITEM_MAIL_ID_PREFIX } from '#shared/bots/items/bot-item-note-runs'
+import { currentRunCoordinatorOrcaSessionIdSql } from '../../runtime/orchestration/db/runs/run-coordinator-orca-session'
 import { scopedCrewChange } from '../../runtime/orchestration/crew/crew-changes'
 import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../runtime/orchestration/db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -91,6 +94,34 @@ const DIRECT_CHAT_DEBT_SQL = `SELECT 1 WHERE
   EXISTS (SELECT 1 FROM messages WHERE to_handle = ?1 AND read = 0)
   OR EXISTS (SELECT 1 FROM open_bot_requests WHERE from_handle = ?1)`
 
+// One row per debt. Unread mail and every request that cannot be dropped return a null id.
+const CHAT_HANDOFF_DEBT_SQL = `SELECT NULL AS id, NULL AS sender, NULL AS recipient, NULL AS target, NULL AS coordinator
+  WHERE EXISTS (SELECT 1 FROM messages WHERE to_handle = ?1 AND read = 0)
+  UNION ALL
+  SELECT CASE WHEN r.purpose = 'handoff' AND r.depth = 1
+    AND m.type = 'handoff' AND m.read = 1 AND m.delivery_contract = 'current_delivery'
+    AND json_valid(r.record) AND json_extract(r.record, '$.purpose') = 'handoff'
+    AND json_extract(r.record, '$.fromWorker') IS NULL
+    AND json_extract(r.record, '$.cardless') IS NULL
+    AND json_extract(r.record, '$.group') IS NULL
+    AND json_extract(r.record, '$.item') IS NULL
+    AND json_extract(r.record, '$.askedInConversation') IS NULL
+    AND json_extract(r.record, '$.answersRequest') IS NULL
+    AND m.id NOT IN (
+      SELECT json_extract(c.record, '$.answersRequest') FROM open_bot_requests child
+      CROSS JOIN bot_requests c ON c.message_id = child.message_id
+      WHERE json_valid(c.record) AND json_extract(c.record, '$.answersRequest') IS NOT NULL)
+    AND m.id NOT IN (
+      SELECT handoff_message_id FROM dispatch_contexts INDEXED BY idx_dispatch_active_creator_orca_session
+      WHERE status IN ('pending', 'dispatched') AND handoff_message_id IS NOT NULL)
+    THEN m.id END, r.from_bot_id, m.to_handle, r.to_bot_id, ${currentRunCoordinatorOrcaSessionIdSql('run')}
+  FROM open_bot_requests o
+  LEFT JOIN messages m ON m.id = o.message_id AND m.from_handle = o.from_handle
+  LEFT JOIN bot_requests r ON r.message_id = o.message_id
+  LEFT JOIN runs run ON run.id = m.run_id AND m.to_handle = 'run:' || run.id
+    AND run.legacy = 0 AND run.home_database = 'this_database'
+  WHERE o.from_handle = ?1`
+
 const OPEN_QUESTION_SQL = `SELECT br.message_id AS id, br.to_bot_id AS toBotId, m.subject AS subject,
     CASE WHEN json_valid(br.record) THEN json_extract(br.record, '$.toBotName') END AS toBotName
   FROM open_bot_requests obr
@@ -170,13 +201,33 @@ export function sideChatOwesNoRunsOrAutomations(
   automations: readonly Automation[],
   botId: string,
   fromIds: readonly OrcaSessionId[],
-  matchIds: ReadonlySet<string>
+  matchIds: ReadonlySet<string>,
+  handoffs?: { ids: string[]; runBelongsToBot: (sessionId: string, botId: string) => boolean }
 ): boolean {
   if (db) {
-    const directStmt = db.db.prepare(DIRECT_CHAT_DEBT_SQL)
+    const directStmt = db.db.prepare(handoffs ? CHAT_HANDOFF_DEBT_SQL : DIRECT_CHAT_DEBT_SQL)
     for (const id of fromIds) {
-      if (directStmt.get(formatOrcaSessionAddress(id))) {
-        return false
+      for (const row of directStmt.all(formatOrcaSessionAddress(id))) {
+        if (
+          !handoffs ||
+          row.sender !== botId ||
+          typeof row.id !== 'string' ||
+          row.id.startsWith(BOT_ITEM_MAIL_ID_PREFIX) ||
+          typeof row.recipient !== 'string'
+        ) {
+          return false
+        }
+        if (
+          !parseOrcaSessionAddress(row.recipient) &&
+          !(
+            typeof row.coordinator === 'string' &&
+            typeof row.target === 'string' &&
+            handoffs.runBelongsToBot(row.coordinator, row.target)
+          )
+        ) {
+          return false
+        }
+        handoffs.ids.push(row.id)
       }
     }
   }
