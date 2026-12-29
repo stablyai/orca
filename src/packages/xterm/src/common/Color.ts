@@ -339,7 +339,9 @@ export namespace rgba {
     if (isHalfResultDarker === isFullResultDarker) {
       return halfResult;
     }
-    return (isFullResultDarker ? reduceLuminance : increaseLuminance)(bgRgba, fgRgba, ratio * 2 / 3);
+    const flipped = (isFullResultDarker ? reduceLuminance : increaseLuminance)(bgRgba, fgRgba, ratio * 2 / 3);
+    // Both can bottom out at pure black or white, where dim would look the same as non-dim.
+    return flipped === fullResult ? halfResult : flipped;
   }
 
   export function reduceLuminance(bgRgba: number, fgRgba: number, ratio: number): number {
