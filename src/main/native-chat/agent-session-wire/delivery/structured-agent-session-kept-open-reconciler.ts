@@ -144,6 +144,15 @@ export class StructuredAgentSessionKeptOpens {
     return true
   }
 
+  /** A person looks at the chat: one still waiting asks now, not at its next backoff. */
+  shown(sessionId: string): void {
+    const instance = this.waitingOn.get(sessionId)
+    const retry = instance ? this.retries.get(instance) : undefined
+    if (instance && retry) {
+      this.wake(instance, retry)
+    }
+  }
+
   /** The chat closed or was decided: it waits on nothing, and a start nobody waits on stops asking. */
   closed(sessionId: string): void {
     const instance = this.waitingOn.get(sessionId)
