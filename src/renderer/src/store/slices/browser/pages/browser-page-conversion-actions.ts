@@ -95,6 +95,13 @@ export function createBrowserPageConversionActions(
             const nextBrowserAnnotationMarkerIdsByPageId = {
               ...s.browserAnnotationMarkerIdsByPageId
             }
+            const notes = nextBrowserAnnotationsByPageId[plan.oldPage.id]
+            if (notes?.length) {
+              nextBrowserAnnotationsByPageId[plan.newPage.id] = [
+                ...notes.map((note) => ({ ...note, browserPageId: plan.newPage.id })),
+                ...(nextBrowserAnnotationsByPageId[plan.newPage.id] ?? [])
+              ]
+            }
             delete nextBrowserAnnotationsByPageId[plan.oldPage.id]
             delete nextBrowserAnnotationMarkerIdsByPageId[plan.oldPage.id]
             const nextBrowserCertificateFailuresByPageId = {
