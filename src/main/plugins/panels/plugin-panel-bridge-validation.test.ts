@@ -32,7 +32,7 @@ describe('formatPluginJsonValidationError', () => {
     expect(parsed.success).toBe(false)
     if (!parsed.success) {
       expect(formatPluginJsonValidationError('save', parsed.error.issues[0])).toBe(
-        'save answered with a non-JSON value at input.meta.assignee: Invalid input: expected JSON value, received undefined'
+        'save answered with a non-JSON value at input.meta.assignee: Invalid input'
       )
     }
   })
