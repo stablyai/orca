@@ -1,3 +1,4 @@
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { z } from 'zod'
 import { parseBotAddress } from '../../../../../../shared/bot-roster'
 import {
@@ -51,7 +52,7 @@ export async function sendClientAsk(args: {
   attestedCaller: OrchestrationCompatibilityCallerAuthority | undefined
   orchestrationMutation: { callerFingerprint: string; requestId: string } | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
-}): Promise<unknown> {
+}): Promise<OrchestrationSendResult> {
   const { params, runtime } = args
   const to = params.to
   if (params.on !== undefined) {
@@ -118,7 +119,7 @@ export async function sendClientAsk(args: {
     { installationId: client.installationId, computer: client.name },
     client.bots
   )
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const environmentId = clientEnvironmentId(client.deviceId, client.installationId)
   const conversation = db.peerMail.openHomePeerMailConversation({
     environmentId,

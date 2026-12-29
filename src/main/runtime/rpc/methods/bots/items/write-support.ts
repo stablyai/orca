@@ -42,6 +42,8 @@ export type BotItemWriteResult = {
   advice?: BotItemWriteOutcome['advice']
   /** Whether Orca posts the question in the Slack thread, or the assistant asks it there. */
   slackQuestion?: string
+  /** A sentence for the owner, once per person. */
+  intro?: string
 }
 
 /** Stops a write when the caller is not a bot chat, before any store work. The writer is the session

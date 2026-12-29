@@ -177,7 +177,8 @@ export function createUiSurfaceActions(set: AppStoreSet, _get: AppStoreGet): Par
                 behavior: options?.behavior ?? 'smooth',
                 ...(options?.highlight ? { highlight: true } : {}),
                 ...(options?.beginRename ? { beginRename: true } : {}),
-                ...(options?.keepFolds ? { keepFolds: true } : {})
+                ...(options?.keepFolds ? { keepFolds: true } : {}),
+                ...(options?.unfoldSection ? { unfoldSection: true } : {})
               }
             }
       ),

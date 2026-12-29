@@ -1,5 +1,4 @@
 // `bots.items.*` writes: only from a bot's own chat on this host, authored by that bot.
-import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import {
   BotItemsAdd,
   BotItemsCancel,
@@ -9,7 +8,6 @@ import {
   BotItemsSet
 } from '../../../../../../shared/rpc-contract/bots-items-params'
 
-import { botItemAskAdvice } from '../../../../../../shared/bots/items/bot-item-ask-advice'
 import {
   dispatchStarterBotId,
   linksOutsideLinkedChains
@@ -52,6 +50,7 @@ import type { BotItemSlackOrigin } from '../../../../../bots/items/bot-item-slac
 import { closingChatActsFor } from './close-acts-for'
 import { checkBotItemCloseGuard } from './close-guard'
 import { shouldSuppressSlackOriginAsk } from '../../orchestration/messaging/bot-turn-origin'
+import { withNeedsYouTip } from './needs-you-tip'
 import {
   lostItemOf,
   parseWritableItemLink,
@@ -158,20 +157,10 @@ const SET = defineMethod({
         (error: unknown) => console.warn('[bots] could not close finished task chat', error)
       )
     }
-    // A tip back to the bot when its ask may be hard to read; the ask is already posted as written.
     const wrote = outcome.asked || Boolean(comment?.trim()) || ask !== undefined
-    const { needsYouTip: tip } = botWorkChoiceTexts(
-      context.runtime.bots.workChoices(writer.bot)
-    ).questions
-    // `slackQuestion` already says who asks; the chat tip next to it would contradict it.
-    const told = tip && result.slackQuestion
-    const advice =
-      status === 'needs_you' && result.eventId !== null && !result.advice && wrote && !told
-        ? tip
-          ? { codes: [], tip }
-          : botItemAskAdvice({ comment, ask })
-        : null
-    return advice ? { ...result, advice } : result
+    return status === 'needs_you'
+      ? withNeedsYouTip(context, writer, result, { comment, ask, wrote })
+      : result
   }
 })
 
@@ -274,7 +263,7 @@ const LINK = defineMethod({
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
-    const db = context.runtime.getOrchestrationDb()
+    const db = context.runtime.parts.orchestration.getOrchestrationDb()
     const requested = params.refs.map((ref) => parseWritableItemLink(ref, item.number))
     const startedBy: Record<string, string | null> =
       item.ownerBotId === writer.bot.id
@@ -357,7 +346,7 @@ async function questionInItsChat(
   if (!origin || actor.chatId !== item.chatId) {
     return null
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (await shouldSuppressSlackOriginAsk(runtime, db, sessionId, actor.chatId, origin)) {
     return { origin, state: 'elsewhere' }
   }
