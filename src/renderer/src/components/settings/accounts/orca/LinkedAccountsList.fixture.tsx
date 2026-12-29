@@ -108,7 +108,15 @@ const TEAMS_LINK: ConnectorLink = {
 
 export const twoTeams = defineFixture({
   width: 720,
-  render: () => list([TEAMS_LINK, { ...TEAMS_LINK, linkedAt: TEAMS_LINK.linkedAt + 3_600_000 }])
+  render: () =>
+    list([
+      TEAMS_LINK,
+      {
+        ...TEAMS_LINK,
+        workspaceId: '33333333-3333-4333-8333-333333333333',
+        linkedAt: TEAMS_LINK.linkedAt + 3_600_000
+      }
+    ])
 })
 
 export const teamsUnlink = defineFixture({
