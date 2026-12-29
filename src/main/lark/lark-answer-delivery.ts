@@ -1,4 +1,4 @@
-// Sends a turn's final answer: a card, text when Lark refuses the card, or a preview plus reply.md.
+// Sends a turn's final answer: text for short plain words or a refused card, a card, or a preview plus reply.md.
 import { botLarkServiceName } from '../../shared/bot-types'
 import { larkActionUuid } from './lark-action-refs'
 import { withoutInlineCode } from './lark-answer-markdown'
@@ -15,7 +15,7 @@ import type { LarkMentionText } from './lark-mentions'
 import type { LarkRestClient } from './lark-rest-client'
 
 /**
- * Delivers a final answer card (or >24KB summary + reply.md); throws on failure so the outbox retries.
+ * Delivers a final answer as text or a card (or >24KB summary + reply.md); throws on failure so the outbox retries.
  * Words Lark refuses go once more without inline code, then a line says so. A refused id is unused, so
  * all forms share `options.uuid`: for the hour Lark remembers it, a retry or restart shows only one.
  */
@@ -55,6 +55,15 @@ export async function deliverLarkAnswer(
         const sent = await deliverLarkMessage(client, target, 'text', { text }, { ...opts, uuid })
         return sent.messageId || undefined
       }
+    }
+    if (delivery.mode === 'text') {
+      const { text } = delivery
+      // True when the status card already holds this answer, so a retry must not post it again.
+      if (await options.updateStatusCard?.(buildNoteCard(text))) {
+        return { messageId: options.statusCardMessageId }
+      }
+      const sent = await deliverLarkMessage(client, target, 'text', { text }, textOptions)
+      return { messageId: sent.messageId || undefined }
     }
     if (delivery.mode === 'card') {
       return { messageId: await sendCard(delivery.card) }

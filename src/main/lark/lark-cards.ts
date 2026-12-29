@@ -1,5 +1,5 @@
 // Card JSON 2.0 templates for interactive prompts, notes, and final answers.
-import { larkCardMarkdown } from './lark-answer-markdown'
+import { isShortPlainText, larkCardMarkdown } from './lark-answer-markdown'
 import type { PendingPromptOption } from '../../shared/agent-status/contracts/agent-pending-prompt'
 import { cutPromptText, PROMPT_CUT_LINE } from '../external-conversations/cut-prompt-text'
 import {
@@ -32,6 +32,7 @@ export type LarkCardButtonOption = {
 }
 
 export type LarkAnswerDelivery =
+  | { mode: 'text'; text: string }
   | { mode: 'card'; card: LarkCard2 }
   | { mode: 'file_upload'; summaryCard: LarkCard2; fileName: string; fileBytes: Buffer }
 
@@ -240,8 +241,11 @@ export async function buildAnswerCard(input: LarkAnswerInput, notice?: string): 
   return makeCard(elements, undefined, summary)
 }
 
-/** Returns a single Card JSON 2.0 when it fits Feishu / Lark limits, else a preview card plus a `reply.md` upload. */
+/** Short plain words as text, else a single Card JSON 2.0 when it fits Feishu / Lark limits, else a preview card plus a `reply.md` upload. */
 export async function prepareAnswerDelivery(input: LarkAnswerInput): Promise<LarkAnswerDelivery> {
+  if (await isShortPlainText(input.plain ?? input.markdown)) {
+    return { mode: 'text', text: input.message ?? input.markdown }
+  }
   const fullCard = await buildAnswerCard(input)
   if (cardFits(fullCard)) {
     return { mode: 'card', card: fullCard }

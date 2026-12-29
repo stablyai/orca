@@ -136,15 +136,18 @@ export async function handleLarkAttach(
           throw new LarkActionAbortedError()
         }
       }
-      const card = delivery.mode === 'card' ? delivery.card : delivery.summaryCard
       // Mark attempted before sending the comment so a 5xx/timeout returns post_uncertain, never "Nothing sent".
       sendAttempted = true
       const note = await sendLarkToDestination(
         host,
         client,
         target,
-        'interactive',
-        card,
+        delivery.mode === 'text' ? 'text' : 'interactive',
+        delivery.mode === 'text'
+          ? { text: delivery.text }
+          : delivery.mode === 'card'
+            ? delivery.card
+            : delivery.summaryCard,
         larkActionUuid(args.postId, 't'),
         context.signal
       )

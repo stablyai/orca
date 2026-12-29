@@ -40,9 +40,9 @@ it('takes a token out of an answer before any app cuts or splits it', async () =
 
   const lark = await prepareAnswerDelivery({ markdown: across(28 * 1024) })
   const larkText =
-    lark.mode === 'card'
-      ? JSON.stringify(lark.card)
-      : `${JSON.stringify(lark.summaryCard)}${lark.fileBytes.toString()}`
+    lark.mode === 'file_upload'
+      ? `${JSON.stringify(lark.summaryCard)}${lark.fileBytes.toString()}`
+      : JSON.stringify(lark)
   expect(larkText).toContain(GONE)
   expect(larkText).not.toContain('FAKE')
 

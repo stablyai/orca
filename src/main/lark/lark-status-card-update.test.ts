@@ -305,13 +305,8 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
 
     await pushDm('oc_dm_mid', 'om_dm_mid', 'third question')
     const card = await waitForPendingCard(service, 'om_dm_mid')
-    // Next POST (the new answer card) fails transiently with 503 after the fold PATCH succeeds.
-    sendErrors.push({
-      msgType: 'interactive',
-      httpStatus: 503,
-      code: 503,
-      msg: 'unavailable before restart'
-    })
+    // Next POST (the new answer) fails transiently with 503 after the fold PATCH succeeds.
+    sendErrors.push({ httpStatus: 503, code: 503, msg: 'unavailable before restart' })
     pushFill(externalId, 'om_dm_mid', {
       outcome: 'answered',
       prose: 'Posted after restart between fold and post.',

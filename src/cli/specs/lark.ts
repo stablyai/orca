@@ -52,6 +52,7 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
         `A message ref replies to that message (in thread where the group allows it). ${CHAT_WOKEN_NOTE}`,
         'Mention a person or bot in that chat with <@OPEN_ID>, the ou_… id shown beside their name or by `orca lark find @name`. Anyone outside the chat, @all, and tags in code, `>` quotes or link text stay plain text.',
         'Prints the message ref so you can reply to it, react, edit, or delete it.',
+        'Short words without Markdown or links go out as a plain text message, easy to copy; anything else as a card. A text message takes at most 20 edits and never shows Markdown, so start with some formatting if you will edit in a table or edit often.',
         CHAT_TEXT_FILE_NOTE
       ]
     },

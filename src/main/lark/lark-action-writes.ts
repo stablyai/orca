@@ -84,7 +84,7 @@ export async function sendLarkToDestination(
   host: LarkActionHost,
   client: LarkRestClient,
   target: ResolvedLarkDeliveryTarget,
-  msgType: 'interactive' | 'file' | 'image',
+  msgType: 'interactive' | 'file' | 'image' | 'text',
   content: Record<string, unknown>,
   uuid: string | undefined,
   signal?: AbortSignal
@@ -169,14 +169,14 @@ export async function handleLarkPost(
     if (aborted) {
       return aborted
     }
-    if (delivery.mode === 'card') {
+    if (delivery.mode !== 'file_upload') {
       writeAttempted = true
       const sent = await sendLarkToDestination(
         host,
         client,
         target,
-        'interactive',
-        delivery.card,
+        delivery.mode === 'text' ? 'text' : 'interactive',
+        delivery.mode === 'text' ? { text: delivery.text } : delivery.card,
         larkActionUuid(args.postId),
         context.signal
       )
