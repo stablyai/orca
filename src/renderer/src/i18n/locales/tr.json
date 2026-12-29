@@ -28886,6 +28886,9 @@
       "system": "Sistem varsayılanı",
       "remove": "Kaldır",
       "removeTitle": "Yönetilen hesap kaldırılsın mı?",
+      "removeFilesInUse": "Başka bir program hâlâ bu hesabın dosyalarını kullanıyor. Programı kapatıp tekrar deneyin.",
+      "removeOpenCode": "Bu hesapta çalışan OpenCode sohbetleri durur. Sohbetleriniz korunur ve başka bir oturumla devam eder.",
+      "systemHistory": "OpenCode bunları bu bilgisayarın kendi geçmişine kaydeder.",
       "removeDescription": "Önce bu profili kullanan ajanları durdurun. Kaldırma işlemi kayıtlı kimlik bilgilerini ve konuşma verilerini siler. Sistem oturumunuz değişmez.",
       "cancel": "İptal"
     },
