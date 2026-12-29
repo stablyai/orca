@@ -318,8 +318,8 @@ export class ZcodeStructuredSession {
     })
   }
 
-  async cancelTurn(): Promise<AgentSessionCancelOutcome> {
-    if (!this._providerSessionId || this._rootExited) {
+  async cancelTurn(turnId?: string): Promise<AgentSessionCancelOutcome> {
+    if (!this._providerSessionId || this._closing || this._rootExited) {
       return { cancelled: false }
     }
     this._acceptingPrompts = false
@@ -348,7 +348,8 @@ export class ZcodeStructuredSession {
           { timeoutMs: 10_000 }
         )
       ])
-      return { cancelled: results.some((r) => r.status === 'fulfilled') }
+      const cancelled = results.some((r) => r.status === 'fulfilled')
+      return cancelled ? { cancelled: true, ...(turnId ? { turnId } : {}) } : { cancelled: false }
     } catch {
       return { cancelled: false }
     } finally {
