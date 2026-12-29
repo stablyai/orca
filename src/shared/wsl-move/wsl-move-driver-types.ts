@@ -13,7 +13,7 @@ import type {
 import type { WslMappedDrive } from './wsl-mapped-drive-paths'
 import type { WslMoveOutsideFolders } from './wsl-move-repo-folders'
 import type { WslMoveOtherDaemon } from './wsl-move-other-daemon'
-import type { WslMovePauseReason } from './wsl-move-pause-reason'
+import type { WslMoveMissingWorkspaceReason, WslMovePauseReason } from './wsl-move-pause-reason'
 
 /** Which projects of a distro to move; omitted ids mean every project in the distro. */
 export type WslMoveRequest = {
@@ -142,6 +142,8 @@ export type WslMoveRefusal = {
   hostFailure?: WslHostFailureReason
   /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
   pauseReason?: WslMovePauseReason
+  /** With the pause reason `workspace_not_found`, for telemetry. */
+  missingWorkspaceReason?: WslMoveMissingWorkspaceReason
   /** With `wsl_move_pause_failed`: the tabs of the terminals in the way, for the user only. */
   terminalNames?: string[]
   /** With `wsl_move_pause_failed`: the second window that could not pause, for the user only. */

@@ -48,9 +48,9 @@ function room() {
     rmSync(directory, { recursive: true, force: true })
   })
   const runtime = {
-    notifyBotGroupsChanged: () => {},
     parts: {
       bots: {
+        notifyBotGroupsChanged: () => {},
         records: {
           assertEnabled: () => {},
           enabled: () => true,
