@@ -4,8 +4,10 @@ import { useClosedThreads } from './use-closed-threads'
 import { restoreCompletion, rollbackReplacement } from './thread-history-writer'
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { shallow, useShallow } from '@/store/shallow'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
+  completedPaneForReopen,
   launchForPane,
   transferTabChoice,
   migrateThreadKeys,
@@ -362,6 +364,10 @@ export function useThreadHistory(
     }
     return undefined
   }
+  const clearDoneAfterOpen = useLatestHandler((expected: SavedThread) => {
+    const paneKey = completedPaneForReopen(expected, opened.records, closed.records)
+    return paneKey ? setDone(paneKey, false) : Promise.resolve()
+  })
   function currentChoice(choice: SavedThread, before: SavedThread) {
     // An in-memory write can resolve before React has published the new snapshot.
     const open = opened.records.get(choice.boundPane ?? choice.pane)
@@ -423,6 +429,7 @@ export function useThreadHistory(
     ready,
     replace,
     canEdit: (key: string) => (!persistent || !!writer) && !saving.has(key),
+    clearDoneAfterOpen,
     setDone,
     currentChoice,
     undoDone,

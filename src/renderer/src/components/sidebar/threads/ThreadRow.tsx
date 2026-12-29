@@ -15,6 +15,7 @@ export const ThreadRow = memo(function ThreadRow({
   canToggle,
   deleteDisabled,
   open,
+  reopen,
   setDone,
   deleteThread,
   onKeyboardMove
@@ -27,6 +28,7 @@ export const ThreadRow = memo(function ThreadRow({
   canToggle: boolean
   deleteDisabled: boolean
   open: (thread: SidebarThread) => void
+  reopen?: (thread: SidebarThread, onError: () => void) => void
   setDone: ReturnType<typeof useThreadHistory>['setDone']
   deleteThread: (thread: SidebarThread) => Promise<void>
   onKeyboardMove: (button: HTMLButtonElement) => void
@@ -35,11 +37,12 @@ export const ThreadRow = memo(function ThreadRow({
   const action = done
     ? t('threads.reopen', 'Reopen thread')
     : t('threads.moveToDone', 'Move to Done')
-  const toggleDone = async () => {
-    try {
-      await setDone(thread.paneKey, !done)
-    } catch {
-      toast.error(t('threads.doneError', 'Could not save the thread status.'))
+  const toggleDone = () => {
+    const onError = () => toast.error(t('threads.doneError', 'Could not save the thread status.'))
+    if (reopen) {
+      reopen(thread, onError)
+    } else {
+      void setDone(thread.paneKey, !done).catch(onError)
     }
   }
   const card = (
@@ -58,7 +61,7 @@ export const ThreadRow = memo(function ThreadRow({
               if (event.detail === 0 && document.activeElement === event.currentTarget) {
                 onKeyboardMove(event.currentTarget)
               }
-              void toggleDone()
+              toggleDone()
             }}
           />
         ) : null

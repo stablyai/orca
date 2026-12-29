@@ -37064,6 +37064,7 @@
     "agentIcon": "Agent icon",
     "timestamp": "Last activity time",
     "status": "Status indicator",
+    "showClosedThreads": "Show closed threads",
     "markDone": "Mark as done",
     "markedDoneToast": "Marked as done",
     "terminal": "Terminal",

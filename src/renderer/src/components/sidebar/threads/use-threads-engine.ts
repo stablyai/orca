@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
+import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreFieldsWhen, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useActivityThreadInputs } from '../../activity/threads/use-agent-pane-threads'
@@ -42,7 +43,8 @@ export function useThreadsEngine({
   const historyOnly = hidden || !threadListOnly
   const inputs = useActivityThreadInputs(historyOnly ? 'history' : 'all', !historyOnly)
   const { storeData } = inputs
-  const isBotWorkspace = useBotWorkspaceCheck()
+  const statuses = useRuntimeStatusByEnvironmentId()
+  const isBotWorkspace = useBotWorkspaceCheck(statuses)
   const [sidebarThreads] = useState(createSidebarThreadSelector)
   const { rows, workers, handles, attentionIndex, layout, present } = useMemo(
     () => sidebarThreads(inputs, t('threads.untitled', 'New thread'), isBotWorkspace, historyOnly),
