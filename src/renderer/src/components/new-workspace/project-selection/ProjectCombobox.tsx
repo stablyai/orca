@@ -183,6 +183,13 @@ export default function ProjectCombobox({
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>): void => {
+      if (event.key === 'Tab' && searchInMenu) {
+        // Resume native tab order at the trigger instead of looping in the portaled search.
+        event.stopPropagation()
+        close()
+        menuTriggerRef.current?.focus()
+        return
+      }
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault()
         setCascadeOpen(false)

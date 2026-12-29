@@ -499,3 +499,34 @@ describe('redactor - Google API keys', () => {
     expect(redactProviderTokens(input)).toBe(expected)
   })
 })
+
+describe('redactor - xAI API keys', () => {
+  const key40 = ['xai', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'].join('-')
+  const key80 = ['xai', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'.repeat(2)].join('-')
+  const lowerDigit = ['xai', 'abcdefghijklmnopqrst12345678901234567890'].join('-')
+  const repeatedLower = ['xai', 'x'.repeat(40)].join('-')
+  const repeatedDigit = ['xai', '0'.repeat(40)].join('-')
+  const prose = [
+    '@xai-official/grok',
+    'xai-grok-cli',
+    'xai-short123',
+    `my${key40}`,
+    `${key40}-suffix`,
+    repeatedLower,
+    repeatedDigit
+  ].join(' ')
+
+  it.each([
+    [`grok failed with ${key40}`, 'grok failed with [redacted:xai-api-key]'],
+    [`grok failed with ${key80}.`, 'grok failed with [redacted:xai-api-key].'],
+    [`lower+digit ${lowerDigit}`, 'lower+digit [redacted:xai-api-key]'],
+    [prose, prose]
+  ])(
+    'redacts xAI/Grok API keys without touching placeholders or lookalikes %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
+})
