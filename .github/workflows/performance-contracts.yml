@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare inputs and time for all desktop target cache keys
+run-name: Check SQLite runtime routing and measure discovery
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare desktop cache inputs on ${{ matrix.os }}
+    name: Verify SQLite discovery on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -24,7 +24,7 @@ jobs:
             order: parent-first
           - os: windows-2022
             order: head-first
-    timeout-minutes: 20
+    timeout-minutes: 32
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -39,298 +39,233 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 72f94dcf21bc224e91fc5b08fd06d79697677a89
+          ref: 9ad5b140a08ea4a071afe42c69a4d9cbf0f248b2
           fetch-depth: 2
-
-      - uses: actions/setup-node@v6
+      - uses: ./.github/actions/install-node-dependencies
         with:
+          cache-pnpm-store: 'false'
+          native-runtime: node
           node-version: '24'
-          package-manager-cache: false
-      - name: Check dirty trees, cache restores, matching keys and cost
+      - name: Compare imports on all test files and run an edited SQLite test on Linux
         shell: bash
-        env:
-          RUNDIR: ${{ runner.temp }}/desktop-keys
-          PYTHONUTF8: '1'
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 72f94dcf21bc224e91fc5b08fd06d79697677a89
-          test "$(git rev-parse HEAD^)" = c84dddfa56e135cd1f33c3065d289d0a2d744dc0
-          f=config/scripts/desktop-build/execution/build-output-cache.mjs
-          test "$(git diff --name-only HEAD^ HEAD)" = "$f"
-          mkdir -p "$RUNDIR" node_modules/.pnpm
-          cp pnpm-lock.yaml node_modules/.pnpm/lock.yaml
-          git show "HEAD^:$f" >"$RUNDIR/before.mjs"
-          cp "$f" "$RUNDIR/after.mjs"
-          cat > "$RUNDIR/check.py" <<'PROGRAM'
+          test "$(git rev-parse HEAD)" = 9ad5b140a08ea4a071afe42c69a4d9cbf0f248b2
+          test "$(git rev-parse HEAD^)" = feaba8b4a1d98e6acf3d95ce28fdd21a88c016f3
+          export RUNDIR="$RUNNER_TEMP/sqlite-discovery"
+          mkdir -p "$RUNDIR"
+          cat > "$RUNDIR/meter.py" <<'PROBE'
+          import json, os, resource, subprocess, sys, time
           from pathlib import Path
-          import subprocess as sp,sys,os,statistics,collections,json,shutil
-          if os.name!='nt':import resource
-          p=Path(os.environ['RUNDIR']).resolve()
-          os.environ['TESTDIR']=str(p);os.environ['RUNDIR']=str(p)
-          os.environ.pop('CI',None)
-          os.environ['GIT_CONFIG_COUNT']='1';os.environ['GIT_CONFIG_KEY_0']='core.preloadIndex';os.environ['GIT_CONFIG_VALUE_0']='false'
-          f='config/scripts/desktop-build/execution/build-output-cache.mjs'
-          assert Path(f).read_bytes()==(p/'after.mjs').read_bytes()
-          for name in ['inputs','contract']:
-           sp.run(['node',p/(name+'.mjs')],check=True,timeout=76)
-          def cpu():
-           if os.name=='nt':return 0
-           r=resource.getrusage(resource.RUSAGE_CHILDREN);return r.ru_utime+r.ru_stime
-          order=['before','after']
-          if os.environ.get('PAIR')=='head-first':order.reverse()
-          allruns=collections.defaultdict(list)
-          results={}
-          for rep in range(2):
-           for target in ['main','preload','renderer']:
-            for label in order:
-             a=cpu()
-             raw=sp.check_output(['node',p/'measure.mjs',label,target,'2'],text=True,timeout=34)
-             t=cpu()-a
-             vals=list(map(json.loads,raw.splitlines()))
-             assert len(vals)==2
-             for row in vals:
-              assert results.setdefault(target,row['key'])==row['key']
-             allruns[label].append([sum(r['wall']for r in vals),sum(r['cpu']for r in vals),t*1000,vals[-1]['rss']])
-           order.reverse()
-          print('PASS 12 snapshots each, full keys identical in both orders')
-          for kind in ['before','after']:
-           rows=allruns[kind]
-           print('Result',kind,'per snapshot ms wall, JS process, CPU including Git (unavailable on Windows), peak RSS MiB',*[round(statistics.mean(seq)/(2 if i<3 else 1),2)for i,seq in enumerate(zip(*rows))])
-          PROGRAM
-          cat > "$RUNDIR/measure.mjs" <<'PROGRAM'
-          import {registerHooks} from 'node:module'
-          import {pathToFileURL} from 'node:url'
-          import {join,resolve}from'node:path'
-          import {createHash}from'node:crypto'
-          import {readFileSync}from'node:fs'
+          def tree_pss(pid):
+              result=0
+              part={}
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      role=(p/'comm').read_text().strip()[:19]
+                      part[role]=part.get(role,0)+round(value/1024)
+                      result+=value
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024,part
+
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
+          t=time.monotonic()
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              sample,by_role=tree_pss(proc.pid)
+              stamp=time.monotonic()-t
+              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
+              if by_role.get('esbuild'):
+                  esbuildSeconds+=stamp-lastTime
+                  esbuildMemory+=by_role['esbuild']*(stamp-lastTime)
+              lastTime=stamp; lastPss=sample
+              if sample>peak:peak=sample;roles=by_role
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.012)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
+          print(row,flush=True)
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
+          PROBE
+          cat > "$RUNDIR/scan.mjs" <<'PROBE'
+          import {join,resolve} from 'node:path'
+          import {readFileSync,writeFileSync}from'node:fs'
+          import {pathToFileURL}from'node:url'
           import assert from 'node:assert/strict'
-          const file='config/scripts/desktop-build/execution/build-output-cache.mjs'
+          import {createRequire} from 'node:module'
+          const root=process.cwd()
           const dir=process.env.RUNDIR
-          export async function load(name){
-           const url=pathToFileURL(resolve(file)).href+'?mode='+name
-           const stage=registerHooks({load(u,ctx,next){
-             if(u!==url)return next(u,ctx)
-             const source=readFileSync(join(dir,name+'.mjs'),'utf8')
-             return {source:source+'\nexport {snapshot,readInputs,isInput}',shortCircuit:true,format:'module'}
-           }})
-           try{return await import(url)}finally{stage.deregister()}
-          }
-          if(process.argv[2]){
-           const label=process.argv[2],which=process.argv[3]
-           const {snapshot}=await load(label)
-           const root=process.cwd()
-           for(let i=0;i<Number(process.argv[4]||1);i++){
-            const cpu=process.cpuUsage(),t=performance.now()
-            const {key,inputs}=snapshot(root,which,[],{})
-            const elapsed=performance.now()-t,usage=process.cpuUsage(cpu)
-            console.log(JSON.stringify({label,which,i,n:inputs.size,key,wall:Math.round(elapsed),cpu:Math.round((usage.user+usage.system)/1000),rss:Math.round(process.resourceUsage().maxRSS/1024)}))
-           }
-          }
-          PROGRAM
-          cat > "$RUNDIR/contract.mjs" <<'PROGRAM'
-          import fs from 'node:fs'
-          import path,{join,dirname} from 'node:path'
-          import {execFileSync} from 'node:child_process'
-          import {setTimeout as delay} from 'node:timers/promises'
-          import {cache} from './cache.mjs'
+          const [kind,scope]=process.argv.slice(2)
+          const file=resolve('config/scripts/test-runtime/sqlite-admission/seed-'+kind+'.mjs')
+          const ref=createRequire(file)
+          const scan=await import(pathToFileURL(file).href)
+          const records = scope==='full'?scan.listUnitTestFiles().sort():JSON.parse(readFileSync(join(dir,'targets'),'utf8')).slice(0,scope==='one'?1:24)
+          const t=performance.now(),b=process.cpuUsage()
+          const selected=records.filter(f=>scan.importsSqliteRuntime(f,readFileSync(f,'utf8')))
+          const ms=performance.now()-t,cpu=process.cpuUsage(b)
+          let bytes=0
+          const ts=Object.keys(ref.cache).some(v=>v.endsWith('/typescript.js')||v.endsWith('\\typescript.js'))
+          console.log(kind,scope,'n',records.length,'hits',selected.length,'wall',Math.round(ms),'cpu',Math.round((cpu.user+cpu.system)/1000),'rss',Math.round(process.resourceUsage().maxRSS/1024),'ts',ts)
+          if (scope==='full')writeFileSync(join(dir,kind+'.data'),JSON.stringify(selected))
+          assert.ok(selected.length>0)
+          PROBE
+          cat > "$RUNDIR/edges.mjs" <<'PROBE'
+          import { join, resolve } from 'node:path'
+          import { pathToFileURL } from 'node:url'
+          import { readFileSync } from 'node:fs'
           import assert from 'node:assert/strict'
-          import {createHash} from 'node:crypto'
-          const linux=process.platform==='linux', win=process.platform==='win32'
-          const scratch=fs.realpathSync(fs.mkdtempSync(join(process.env.TESTDIR,'space & 漢字-')))
-          const write=(p,content,mode)=>{fs.mkdirSync(dirname(p),{recursive:true});fs.writeFileSync(p,content,{mode})}
-          const digest=folder=>{
-           const h=createHash('sha256')
-           for(const name of fs.readdirSync(folder,{recursive:true}).sort()){
-            const p=join(folder,name),st=fs.lstatSync(p)
-            h.update(JSON.stringify([name,st.mode,st.isFile()?st.size:0]))
-            if(st.isFile())h.update(fs.readFileSync(p))
-            if(st.isSymbolicLink())h.update(fs.readlinkSync(p))
-           }
-           return h.digest('hex')
+          const directory = resolve('config/scripts/test-runtime/sqlite-admission')
+          const before = (await import(pathToFileURL(join(directory, 'seed-before.mjs')).href)).importsSqliteRuntime
+          const after = (await import(pathToFileURL(join(directory, 'seed-after.mjs')).href)).importsSqliteRuntime
+          const mark = "'./sync-database'"
+          let count = 0
+          function scenario(source, expected, file = 'src/main/sqlite/bench.test.ts') {
+            const baseline = before(file, source)
+            if(expected!==undefined)assert.equal(baseline, expected, 'baseline '+source)
+            assert.equal(after(file, source), baseline, file+' '+source)
+            count++
           }
-          try{
-           const btrfs=linux&&fs.statfsSync(scratch).type===0x9123683e
-           const original=await cache('before')
-           const candidate=await cache('after')
-           const root=join(scratch,'fixture')
-           fs.mkdirSync(root)
-           let calls=0
-           const wrapped=await cache('after',(command,args,opts)=>{
-            calls++
-            return execFileSync(command,args,opts)
-           })
-           const git=(...args)=>execFileSync('git',['-c','user.name=Test','-c','user.email=test@example.invalid','-c','commit.gpgSign=false','-c','gc.auto=0',...args],{cwd:root,encoding:'utf8'}).trim()
-           git('init','-q')
-           write(join(root,'.gitignore'),'out/\nnode_modules/\n')
-           write(join(root,'node_modules/.pnpm/lock.yaml'),'temporary lock')
-           const input=join(root,'src/renderer/app.ts')
-           write(input,'export const answer=1')
-           write(join(root,'src/packages/q/index.ts'),'export const name="q"')
-           git('add','-A');git('commit','-qm','initial')
-           const head=git('rev-parse','HEAD')
-           const out=join(root,'out/renderer')
-           const buildFile=join(out,'nested & 旋/boot.js')
-           write(buildFile,head+'\n'+head+'\n',0o755)
-           write(join(out,'binary'),Buffer.from([0,255,34,11,2,91]))
-           fs.mkdirSync(join(out,'empty'))
-           const originalBytes=digest(out)
-           const open=api=>api.openBuildOutput(root,'renderer',[],{ORCA_ELECTRON_VITE_TARGET:'renderer'})
-           assert.equal(candidate.openBuildOutput(root,'renderer',[],{CI:'true'}),null)
-           delete process.env.CI
-           await delay(240)
-           const store=open(wrapped)
-           fs.writeFileSync(store.modulesFile,input)
-           store.store()
-           const directory=join(root,'.git/orca-cache/desktop-build-v2')
-           const entries=fs.readdirSync(directory)
-           assert.equal(entries.length,1)
-           const stored=join(directory,entries[0],'output')
-           assert.equal(digest(stored),originalBytes)
-           fs.rmSync(join(root,'out'),{recursive:true})
-           assert(open(original).restore())
-           assert.equal(digest(out),originalBytes)
-           fs.rmSync(join(root,'out'),{recursive:true})
-           assert(open(wrapped).restore())
-           assert.equal(digest(out),originalBytes)
-           assert.equal(calls,btrfs?2:0)
-           fs.writeFileSync(buildFile,'modified')
-           write(join(out,'orphan'),'x')
-           assert.equal(digest(stored),originalBytes)
-           assert(open(candidate).restore())
-           assert.equal(digest(out),originalBytes)
-           git('commit','-qm','new head','--allow-empty')
-           const changed=git('rev-parse','HEAD')
-           assert.notEqual(changed,head)
-           assert(open(candidate).restore())
-           assert.equal(fs.readFileSync(buildFile,'utf8'),changed+'\n'+changed+'\n')
-           assert.equal(digest(stored),originalBytes)
-           write(input,'export const answer=2')
-           assert.equal(open(candidate).restore(),false)
-           const source=join(scratch,'links'),oldCopy=join(scratch,'old'),newCopy=join(scratch,'new')
-           write(join(source,'target'),'store')
-           if(!win){
-            fs.symlinkSync('target',join(source,'sym'))
-            fs.symlinkSync('dangling',join(source,'broken'))
-            fs.mkdirSync(join(source,'dir'))
-            fs.symlinkSync('dir',join(source,'link-directory'))
-           }
-           original.copyTree(source,oldCopy)
-           wrapped.copyTree(source,newCopy)
-           assert.equal(digest(oldCopy),digest(newCopy))
-           assert.equal(calls,btrfs?2:0)
-           if(btrfs) {
-            let attempted=false
-            const fault=await cache('after',(_p,args)=>{
-             attempted=true
-             const dest=args.at(-1)
-             write(join(dest,'partial'),'not a complete copy')
-             throw new Error('unsupported clone')
-            })
-            const retried=join(scratch,'fallback')
-            fault.copyTree(stored,retried)
-            assert(attempted);assert.equal(digest(retried),originalBytes)
-           }
-           console.log('PASS',btrfs?'Btrfs':'standard','store, cross-version restore, missing parent, mode, Unicode, spaces, symbols, independent edits, restamp, failing clone, invalidation')
-          }finally{fs.rmSync(scratch,{recursive:true,force:true})}
-          PROGRAM
-          cat > "$RUNDIR/cache.mjs" <<'PROGRAM'
-          import {registerHooks} from 'node:module'
-          import {pathToFileURL} from 'node:url'
-          import {join,resolve}from'node:path'
-          import {readFileSync}from'node:fs'
-          import assert from 'node:assert/strict'
-          const filename='config/scripts/desktop-build/execution/build-output-cache.mjs'
-          export async function cache(which,cp){
-           const url=pathToFileURL(resolve(filename)).href+'?view='+which+Math.random()
-           const hooks=registerHooks({load(u,context,next){
-             if(u!==url)return next(u,context)
-             let source=readFileSync(join(process.env.RUNDIR,which+'.mjs'),'utf8')
-             if(cp){
-              globalThis.probeCopy=cp
-              const edited=source.replace("execFileSync('/bin/cp',","globalThis.probeCopy('/bin/cp',")
-              assert.notEqual(source,edited)
-              source=edited
-             }
-             return {source:source+'\nexport {copyTree}',shortCircuit:true,format:'module'}
-           }})
-           try{return await import(url)}
-           finally{hooks.deregister()}
+          for (const [clause, expected] of [
+            ['type T', false], ['type { T }', false], ['type {}', false], ['type * as T', false],
+            ['{}', true], ['type', true], ['{type}', true], ['{ type as id }',true],
+            ['{type X, type Y as A}',false], ['{type X, x as Y}',true], ['{ read, type Foo }',true],
+            ['defaultName, { type X }',true], ['defaultName, {}',true], ['defaultName',true],
+            ['* as imp',true], ['{default as Foo}',true], ['{ "read" as f }',true], ['type /*c*/ {}',false],
+            ['{ type /* hello */ T }',false], ['{ /* hello */ type T as Read }',false]
+          ]) {
+            for(const spec of [mark,'"./sync-database.js"',"'../persistence-test-harness.ts'","'@/anything/last-status.test-fixtures'"]) {
+              const source='// 🚀\r\nimport '+clause+' from '+spec+';'
+              scenario(source,expected)
+              scenario(source+'\nimport '+mark+';',true)
+              scenario(source+'\nconst x=<div/>;',expected,'src/main/sqlite/edge.test.tsx')
+            }
           }
-          PROGRAM
-          cat > "$RUNDIR/inputs.mjs" <<'PROGRAM'
-          import {execFileSync} from 'node:child_process'
-          import {join,dirname} from 'node:path'
-          import {setTimeout as delay} from 'node:timers/promises'
-          import fs from 'node:fs'
-          import assert from 'node:assert/strict'
-          import {load} from './measure.mjs'
-          const before=await load('before'),after=await load('after')
-          const targets=['main','preload','renderer']
-          const root=fs.realpathSync(fs.mkdtempSync(join(process.env.TESTDIR,'inputs & 旋 ')))
-          const git=(...args)=>execFileSync('git',['-c','user.name=Test','-c','user.email=test@example.invalid','-c','commit.gpgSign=false','-c','core.autocrlf=false','-c','gc.auto=0', ...args],{cwd:root,encoding:'utf8',windowsHide:true,timeout:18000}).trim()
-          const write=(f,text)=>{const p=join(root,f);fs.mkdirSync(dirname(p),{recursive:true});fs.writeFileSync(p,text)}
-          const compare=q=>{
-           for(const t of targets){
-            const a=before.snapshot(q,t,[],{}),b=after.snapshot(q,t,[],{})
-            assert.equal(a.key,b.key)
-            assert.equal(a.inputs.size,b.inputs.size)
-            for(const [k,v] of a.inputs)assert.equal(b.inputs.get(k),v,k)
-            if(q!==root)console.log('PASS',t,a.inputs.size,'paths, every identity and full cache key')
+          for (const prefix of ['// import ', 'void import(', 'require(', 'const text = ', 'export * from ', 'export { q } from ', 'import q = require(']) {
+            scenario(prefix+mark+(prefix.endsWith('(')?')':''),false)
+          }
+          scenario("import './sync-database'",true)
+          scenario("import type {} from './sync-database'; import {} from './sync-database.js'",true)
+          scenario("import {} from './sync-database'; import type {} from './sync-database.js'",true)
+          scenario("import type {} from './sync-database'; import 'no/sync-database'",false)
+          scenario("import '../sync-database'",false)
+          scenario("import './sync-database'",false,'src/main/other/bench.test.ts')
+          scenario("import './persistence-test-harness.cjs'",true)
+          scenario("import { db } from './db.mts'",true,'src/main/runtime/orchestration/db.test.mts')
+          scenario("import { db } from './db.mts'",false)
+          scenario("import {} from './db'",true,'src/main/runtime/orchestration/db.test.cts')
+          scenario("declare module 'example' { import { db } from './sync-database' }",false)
+          scenario("type Q = typeof import('./sync-database')",false)
+          scenario("import db from './sync-database'; const v = ;",true)
+          scenario("const v = ; import type {} from './sync-database';",false)
+          scenario("import type /* @vite-ignore */ {} from './sync-database'",false)
+          scenario("import './sync-database' with { type: 'json' }",true)
+          scenario("import q from './sync-database' assert { type: 'json' }",true)
+          scenario("import 'x'; import type * as x from './sync-database'; import './sync-database'",true)
+          for (const ext of ['js','cjs','mjs','tsx','cts','mts','ts','jsx']) {
+           for (const clause of ['defer * as T','source f','{ type as type }','{ type X }','type {}','type * as T','{type T as X, type as value}', 'type type','module matches','{ "type" as type }','defaultValue, {type As}']) {
+              scenario('import '+clause+' from '+mark,undefined,'src/main/sqlite/test.test.'+ext)
            }
           }
-          try{
-           git('init','-q')
-           write('.gitignore','out/\nnode_modules/\n.env*\n')
-           write('node_modules/.pnpm/lock.yaml','fixture')
-           write('src/renderer/src/ui.ts','hello')
-           write('src/packages/example/index.ts','export{}')
-           write('src/main/main.ts','main')
-           write('src/shared/common.ts','export const a=1')
-           write('src/shared/common.test.ts','source')
-           write('docs/not relevant.md','docs')
-           write('src/preload/汉字 [literal].ts','hi')
-           write('.env.local','a')
-           git('add','-A');git('commit','-qm','base')
-           compare(root)
-           write('src/shared/common.ts','export const a=2')
-           write('src/packages/example/index.ts','new workspace')
-           git('add','--','src/packages')
-           fs.unlinkSync(join(root,'src/main/main.ts'))
-           write('src/shared/new file.ts','staged')
-           git('add','-N','src/shared/new file.ts')
-           write('src/renderer/other.ts','untracked')
-           compare(root)
-           git('add','-A');git('commit','-qm','edit')
-           compare(root)
-           if(process.platform!=='win32'){
-             const p='src/shared/horizontal\tseparator.ts',r='src/shared/line\nbreak.ts'
-             write(p,'a');write(r,'b')
-             git('add','--',p,r)
-             git('commit','-qm','unusual paths')
-             const ref=after.snapshot(root,'renderer',[],{})
-             for(const path of [p,r])assert.equal(ref.inputs.get(path),git('rev-parse','HEAD:'+path))
-             assert(!ref.inputs.has(p.split('\t')[0]))
-             assert(!before.snapshot(root,'renderer',[],{}).inputs.has(p))
-             const open=()=>after.openBuildOutput(root,'renderer',[],{})
-             await delay(170)
-             write('out/renderer/bundle.js','from first build')
-             const entry=open()
-             fs.writeFileSync(entry.modulesFile,join(root,p))
-             entry.store()
-             assert(open().restore())
-             write(p,'changed')
-             assert.equal(open().restore(),false)
-             console.log('PASS tracked tab and newline, restore and changed input miss')
-           }
-           compare(process.cwd())
-           console.log('PASS staged, unstaged, intent to add, untracked, deleted, environment, Unicode, spaces, literal path and workspace inputs')
-          }finally{fs.rmSync(root,{recursive:true,force:true})}
-          PROGRAM
+          console.log('PASS parser edges',count)
+          PROBE
+          cat > "$RUNDIR/cycle.py" <<'PROBE'
+          from pathlib import Path
+          import os, json, subprocess as sp, sys, hashlib, re
+          d=Path(os.environ['RUNDIR'])
+          target=Path('src/main/runtime/orchestration/db/orchestration-db-permissions.test.ts')
+          script=Path('config/scripts/test-runtime/sqlite-admission/vitest-sqlite-runtime-scan.mjs')
+          blobs={'before':(d/'parent').read_bytes(),'after':script.read_bytes()}
+          assert blobs['before']!=blobs['after']
+          initial=target.stat()
+          order=['after','before']if os.environ['PAIR']=='head-first'else['before','after']
+          env=dict(os.environ,NO_COLOR='1')
+          for key in ['CI','GITHUB_ACTIONS','FORCE_COLOR','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED']:
+           env.pop(key,None)
+          def go(kind,label,step=0):
+           script.write_bytes(blobs[kind])
+           if step:os.utime(target,ns=(initial.st_atime_ns,initial.st_mtime_ns+step*2_000_000_000))
+           cmd=['pnpm','test',str(target),'--maxWorkers=2']
+           if label!='prime':cmd=[sys.executable,str(d/'meter.py'),kind,label,*cmd]
+           log=d/(kind+'.'+label+'.out')
+           with log.open('w')as out:
+            p=sp.run(cmd,env=env,stdout=out,stderr=sp.STDOUT,timeout=210)
+           text=log.read_text()
+           if p.returncode or '1 passed' not in text:
+            print(text[-2450:]);raise RuntimeError('test failed')
+           cache=next((Path('node_modules/.cache')).glob('orca-vitest-sqlite-runtime-*.json'))
+           record=json.loads(cache.read_text())
+           assert record['version']==hashlib.sha256(blobs[kind]).hexdigest()
+           assert record['files'][str(target)][2] is True
+           print('PASS',kind,label,'SQLite via wrapper',len(record['files']),'entries')
+          try:
+           # Warm the build and transform caches. Swap the scanner and repeat after touching the fixture.
+           go(order[1],'prime')
+           for i,k in enumerate(order):
+            go(k,'edited',i+1)
+            go(k,'unchanged')
+           for i,k in enumerate(reversed(order)):
+            go(k,'edited2',i+3)
+          finally:
+           script.write_bytes(blobs['after'])
+           os.utime(target,ns=(initial.st_atime_ns,initial.st_mtime_ns))
+          assert not sp.check_output(['git','diff','--name-only'])
+          rows=[json.loads(l) for l in (d/'metrics').read_text().splitlines()]
+          for label in ['edited','unchanged','edited2']:
+           print('Result',label,*[[r['kind'],*[round(r[k],3) for k in ['wall','cpu','pss','rss','memorySeconds']]]for r in rows if r['label']==label])
+          PROBE
+          cat > "$RUNDIR/paired.sh" <<'PROBE'
+          set -euo pipefail
+          d="$RUNDIR"
+          sub=config/scripts/test-runtime/sqlite-admission
+          name=vitest-sqlite-runtime-scan.mjs
+          test ! -e "$sub/seed-before.mjs";test ! -e "$sub/seed-after.mjs"
+          git show "HEAD^:$sub/$name" > "$sub/seed-before.mjs"
+          cp "$sub/$name" "$sub/seed-after.mjs"
+          bun=$(node --input-type=module -e 'import {resolvePinnedBunExecutable} from "./config/scripts/tool-invocation/pinned-bun-executable.mjs";const b=resolvePinnedBunExecutable(process.cwd()); if(!b)throw Error("no pinned Bun");process.stdout.write(b)')
+          if [[ $RUNNER_OS = Windows ]]; then bun=$(cygpath -u "$bun");fi
+          order=(before after)
+          if [[ $PAIR = head-first ]]; then order=(after before);fi
+          for exe in node "$bun";do
+           "$exe" --version
+           "$exe" "$d/edges.mjs"
+           for label in "${order[@]}";do "$exe" "$d/scan.mjs" "$label" full;done
+           cmp "$d/before.data" "$d/after.data"
+           cp "$d/before.data" "$d/targets"
+           for label in "${order[@]}";do "$exe" "$d/scan.mjs" "$label" one;done
+          done
+          mv "$sub/seed-before.mjs" "$d/parent"
+          mv "$sub/seed-after.mjs" "$d/head"
           if [[ "$RUNNER_OS" = Linux ]];then
+           python3 -u "$d/cycle.py"
+          fi
+          PROBE
+
+          if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 440s taskset -c "$cpus" python3 "$RUNDIR/check.py"
-          elif [[ "$RUNNER_OS" = Windows ]];then
-            python "$RUNDIR/check.py"
+            timeout 1700s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
-            python3 "$RUNDIR/check.py"
+            bash "$RUNDIR/paired.sh"
           fi
