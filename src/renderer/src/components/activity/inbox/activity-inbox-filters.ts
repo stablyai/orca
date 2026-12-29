@@ -12,6 +12,7 @@ import {
   activityThreadPlainMessagePreview,
   activityThreadStatusId
 } from '../threads/activity-thread-presentation'
+import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { needsActivityInboxAttention } from './activity-inbox-entry-state'
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
@@ -69,6 +70,34 @@ export function matchesActivityInboxStatusFilter(
   }
 }
 
+// Thread identity changes with its data, so its folded text is reused across keystrokes.
+const inboxThreadTextCache = new WeakMap<AgentPaneThread, string>()
+
+function inboxThreadText(thread: AgentPaneThread): string {
+  const cached = inboxThreadTextCache.get(thread)
+  if (cached !== undefined) {
+    return cached
+  }
+  // The search field is one line, so a newline keeps a query from matching across fields.
+  const text = foldSearchText(
+    [
+      thread.paneTitle,
+      thread.tab.title,
+      thread.responsePreview,
+      thread.currentAgentEntry?.prompt,
+      agentShownMessage(thread.currentAgentEntry?.lastAssistantMessage),
+      thread.latestEvent?.entry.prompt,
+      agentShownMessage(thread.latestEvent?.entry.lastAssistantMessage),
+      thread.repo?.displayName,
+      thread.worktree.displayName,
+      thread.worktree.branch,
+      activityThreadPlainMessagePreview(thread)
+    ].join('\n')
+  )
+  inboxThreadTextCache.set(thread, text)
+  return text
+}
+
 export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: string): boolean {
   const searchQuery = toComposedSearchQuery(foldSearchText(rawQuery.trim()))
   if (searchQuery.lower.length === 0) {
@@ -78,23 +107,8 @@ export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: 
     case 'agent': {
       const { thread, bot } = entry
       return (
-        includesQuery(searchQuery, [
-          bot?.name,
-          thread.paneTitle,
-          thread.tab.title,
-          thread.responsePreview,
-          thread.currentAgentEntry?.prompt,
-          agentShownMessage(thread.currentAgentEntry?.lastAssistantMessage),
-          thread.latestEvent?.entry.prompt,
-          agentShownMessage(thread.latestEvent?.entry.lastAssistantMessage),
-          thread.repo?.displayName,
-          thread.worktree.displayName,
-          thread.worktree.branch
-        ]) ||
-        includesComposedSearchText(
-          foldSearchText(activityThreadPlainMessagePreview(thread)),
-          searchQuery
-        )
+        includesQuery(searchQuery, [bot?.name]) ||
+        includesComposedSearchText(inboxThreadText(thread), searchQuery)
       )
     }
     case 'item': {
