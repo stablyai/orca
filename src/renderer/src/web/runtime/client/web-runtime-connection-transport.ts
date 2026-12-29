@@ -32,6 +32,7 @@ import { pairedRuntimeConnectionToken } from '../../../../../shared/remote-runti
 import { errorMessage } from '../../../../../shared/errors/error-message'
 
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 15_000]
+const RESUME_RECONNECT_JITTER_MS = 250
 
 export class WebRuntimeConnectionTransport {
   ws: WebSocket | null = null
@@ -291,17 +292,20 @@ export class WebRuntimeConnectionTransport {
       RECONNECT_DELAYS_MS[Math.min(this.reconnectAttempt, RECONNECT_DELAYS_MS.length - 1)]
     )
     this.reconnectAttempt += 1
-    this.timers.arm('reconnect', delay, () => this.reconnectNow())
+    this.armReconnect(delay)
     this.stopResumeWatch = onWebPageResume(() => {
+      this.clearResumeWatch()
       this.reconnectAttempt = 0
-      this.reconnectNow()
+      // Every subscription has its own socket, so a shared resume must not redial them all at once.
+      this.armReconnect(Math.random() * RESUME_RECONNECT_JITTER_MS)
     })
   }
 
-  private reconnectNow(): void {
-    this.timers.clear('reconnect')
-    this.clearResumeWatch()
-    this.openConnection()
+  private armReconnect(delayMs: number): void {
+    this.timers.arm('reconnect', delayMs, () => {
+      this.clearResumeWatch()
+      this.openConnection()
+    })
   }
 
   private clearResumeWatch(): void {

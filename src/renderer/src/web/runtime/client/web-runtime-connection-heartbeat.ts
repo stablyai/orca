@@ -4,8 +4,9 @@ import { onWebPageResume } from './web-page-resume'
 const HEARTBEAT_INTERVAL_MS = 10_000
 const HEARTBEAT_IDLE_MS = 25_000
 const HEARTBEAT_PROBE_GRACE_MS = 20_000
-// Shorter than the idle grace because someone is waiting; long enough for radio wake or a briefly busy host.
-const RESUME_PROBE_TIMEOUT_MS = 8_000
+// Browsers report only whole messages, so this must outlast a large one on a slow link.
+const RESUME_PROBE_TIMEOUT_MS = 15_000
+const RESUME_RECENT_FRAME_MS = 3_000
 
 type WebRuntimeConnectionHeartbeatOptions = {
   now: () => number
@@ -62,7 +63,6 @@ export class WebRuntimeConnectionHeartbeat {
     this.lastHeartbeatTickAt = now
     if (sinceLastTick >= HEARTBEAT_INTERVAL_MS * 2) {
       // A late tick means the computer slept with this page still visible.
-      this.lastInboundFrameAt = now
       this.heartbeatProbeSentAt = null
       this.probeAfterResume()
       return
@@ -71,7 +71,7 @@ export class WebRuntimeConnectionHeartbeat {
       return
     }
     const socket = this.getLiveSocket()
-    if (!socket) {
+    if (!socket || this.resumeProbeTimer !== null) {
       return
     }
     if (
@@ -96,6 +96,10 @@ export class WebRuntimeConnectionHeartbeat {
       return
     }
     const sentAt = this.options.now()
+    const sinceFrame = sentAt - this.lastInboundFrameAt
+    if (sinceFrame >= 0 && sinceFrame < RESUME_RECENT_FRAME_MS) {
+      return
+    }
     this.resumeProbeTimer = window.setTimeout(() => {
       this.resumeProbeTimer = null
       // The computer slept during the probe, so the server never had its full time to answer.
