@@ -21,6 +21,13 @@ export type BotRequestPerson = {
 
 export type BotRequestAsker = { kind: 'owner' } | BotRequestPerson | { kind: 'unknown' }
 
+/** Whom a turn is for: the owner, a teammate with full access counting as them; the one person who may
+ *  only ask; or someone Orca can't name, `notOwner` when it knows they aren't the owner. */
+export type BotTurnPerson =
+  | { kind: 'owner' }
+  | BotRequestPerson
+  | { kind: 'unknown'; notOwner?: true }
+
 export const OWNER_ACTS_FOR: readonly BotRequestAsker[] = [{ kind: 'owner' }]
 
 /** Whether every person named is the bots' owner, by Orca's record or the cloud's verdict. */
