@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { applyAgentCopy, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '#shared/agent-accounts/host-system-default-usage'
 import {
   acquiredAgentSessionAccount,
@@ -13,7 +14,10 @@ import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/ra
 import { normalizeRuntimePathForLocalPlatform } from '../../../../../../shared/file-access/cross-platform-path'
 import { nativeChatShellEnvironmentPolicy } from '../../../../../../shared/native-chat/settings/native-chat-shell-environment'
 import type { ClaudeProfileRouter } from '../../../../../claude-accounts/profiles/routing/claude-profile-router'
-import { getClaudeProfileRouter } from '../../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import {
+  claudeCopyAccountEnv,
+  getClaudeProfileRouter
+} from '../../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { withoutEndlessClaudeWait } from '../../../../../claude-accounts/runtime-auth/claude-saved-login-use'
 import {
   claudeStateFileAsync,
@@ -21,6 +25,7 @@ import {
 } from '../../../../../claude-accounts/sign-in/claude-account-folder'
 import { buildClaudeChildProcessEnv } from '../../../../../claude/child-process/claude-child-process-environment'
 import {
+  defaultClaudeConfigDir,
   withoutInheritedClaudeConfigDir,
   withClaudeConfigDirEnv
 } from '../../../../../claude/structured/launch/claude-config-dir-pin'
@@ -69,7 +74,9 @@ async function readUsage(
   { record, runtime, signal }: Parameters<SessionAccountUsageReader>[0],
   running: ClaudeAccountRecipe | undefined
 ): ReturnType<SessionAccountUsageReader> {
-  const settings = runtime.parts.host.requireStore().getSettings()
+  const saved = runtime.parts.host.requireStore().getSettings()
+  const copy = record.agentCopy ? findAgentCopy(saved, record.agentCopy) : undefined
+  const settings = copy ? applyAgentCopy(saved, copy) : saved
   const inherited = await createStructuredAgentEnvironmentResolvers({
     prewarm: false,
     resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings)
@@ -79,9 +86,22 @@ async function readUsage(
     structuredAgentSettingsEnv('claude', settings),
     process.platform
   )
+  const copyAccountEnv = claudeCopyAccountEnv(copy?.env, env)
+  if (
+    running?.route !== 'managed' &&
+    readEnvironmentVariable(copy?.env ?? {}, 'CLAUDE_CODE_OAUTH_TOKEN')?.trim()
+  ) {
+    // A bare token names no account, and the folder's own login is not the one in use.
+    return {
+      status: 'ok',
+      account: { kind: 'unknown' },
+      rateLimits: makeClaudeUsageResult('unavailable', null, {})
+    }
+  }
+  const copyHome = copyAccountEnv && defaultClaudeConfigDir(copyAccountEnv)
   const router = getClaudeProfileRouter()
   if (!router) {
-    const home = requireLegacyAgentSessionAccountHome(record.accountHome).path
+    const home = copyHome ?? requireLegacyAgentSessionAccountHome(record.accountHome).path
     const guestEnv = withClaudeConfigDirEnv(env, home)
     const email = (
       await folderLogin(readEnvironmentVariable(guestEnv, 'CLAUDE_CONFIG_DIR', process.platform))
@@ -92,7 +112,11 @@ async function readUsage(
       rateLimits: makeClaudeUsageResult('unavailable', null, {})
     }
   }
-  const profile = await usageProfile(router, settings, env, running)
+  // A copy at rest starts in its own folder, whichever account is selected.
+  const next = copyHome
+    ? { route: 'system' as const, home: copyHome, configDir: copyHome }
+    : undefined
+  const profile = await usageProfile(router, settings, env, running ?? next)
   if (!profile) {
     return {
       status: 'ok',
