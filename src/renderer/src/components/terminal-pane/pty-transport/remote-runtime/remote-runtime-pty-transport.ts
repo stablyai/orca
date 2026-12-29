@@ -1,0 +1,2521 @@
+import { forgetHostSleptTerminal, isHostSleptTerminal } from './attachment/host-slept-terminals'
+import type { TerminalOutputCadence } from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+import { createAgentSessionTrustWorktreeOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-create-request'
+import { parseTerminalAttachmentLaunchResult } from '../../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
+import { terminalLaunchFacts } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import { remoteRestoreCapabilityParams } from '../../../../runtime/hosted-terminals/restoration/remote-restore-spawn-intent'
+import { isSshSignInPendingTerminalError } from '../../errors/terminal-ssh-sign-in-error'
+/* eslint-disable max-lines -- Why: remote PTY transport keeps lifecycle, JSON fallback, and binary stream wiring together so reconnect/destroy ordering stays testable as one behavior surface. */
+import {
+  isRecoverableRemoteRuntimeConnectionError,
+  isRuntimeRpcQueueOverloadError,
+  toRemoteRuntimeClientErrorLike
+} from '../../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+import { BoundTerminal } from './attachment/bound-terminal'
+import { ExecutionHost, type ExecutionHostFacts } from './attachment/execution-host'
+import { PaneOpenings } from './attachment/pane-openings'
+import {
+  isRecoverablePaneBindingError,
+  isRemoteTerminalGoneMessage,
+  isRemoteTerminalStaleMessage,
+  isRetryableUnboundAttachError
+} from './attachment/remote-terminal-errors'
+import { ShownErrors } from './attachment/shown-errors'
+import { StreamLink } from './attachment/stream-link'
+import { handOffToHostTab, isShownElsewhere } from './creation/created-session'
+import { deliverFirstPrompt } from './creation/first-prompt'
+import { TerminalCreation } from './creation/terminal-creation'
+import { PaneHostCalls } from './host/pane-host-calls'
+import { UserWake } from './host/user-wake'
+import { ClaimGatedInput } from './input/claim-gated-input'
+import { PaneTyping } from './input/pane-typing'
+import { SequencedInput } from './input/sequenced-input'
+import { TypingDelivery } from './input/typing-delivery'
+import { UnconfirmedSends } from './input/unconfirmed-sends'
+import { HostPaneLookup } from './lookup/host-pane-lookup'
+import type { RetiredHostSurface } from './lookup/host-pane-surfaces'
+import { PANE_WAIT_TIMEOUT_MS } from './lookup/pane-wait'
+import { PaneWaitOnOpen } from './lookup/pane-wait-on-open'
+import { PaneWaitOnReconnect } from './lookup/pane-wait-on-reconnect'
+import { ShutdownOutput } from './output/shutdown-output'
+import { snapshotReplayOptions } from './output/snapshot-replay-options'
+import {
+  HostHandleReplacement,
+  stricterReplacementPolicy,
+  type HostHandleReplacementPolicy
+} from './recovery/host-handle-replacement'
+import { SameHandleFlaps } from './recovery/same-handle-flaps'
+import { PaneViewport } from './viewport/pane-viewport'
+import type {
+  RuntimeTerminalResolvePane,
+  RuntimeTerminalShow
+} from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type {
+  IpcPtyTransportOptions,
+  PtyConnectResult,
+  PtyRecoveryCause,
+  PtyTransport,
+  PtyTransportRecoveryState
+} from '../pty-transport-types'
+import { createPtyOutputProcessor } from '../output/pty-output-processor'
+import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdict'
+import { isPairingRefusedError } from '../../../../runtime/rpc/calls/runtime-rpc-result'
+import {
+  getRemoteRuntimePtyEnvironmentId,
+  getRemoteRuntimeTerminalHandle
+} from '../../../../runtime/hosted-terminals/identity/remote-runtime-pty-owner'
+import { runtimeTerminalErrorMessage } from '../../../../runtime/hosted-terminals/streams/runtime-terminal-error-message'
+import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import {
+  getRemoteRuntimeTerminalMultiplexer,
+  prewarmRemoteRuntimeTerminalMultiplexer
+} from '../../../../runtime/hosted-terminals/streams/registry/remote-runtime-terminal-multiplexer-registry'
+import { REMOTE_TERMINAL_SNAPSHOT_TOO_LARGE } from '../../../../runtime/hosted-terminals/snapshots/remote-terminal-snapshot-policy'
+import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
+import {
+  hostRecordedExitCode,
+  hostRecordsTerminalExit,
+  sameWhenBothKnown
+} from './attachment/remote-terminal-host-exit-record'
+import {
+  watchHostRebindAfterExit,
+  type HostRebindAfterExitWatch
+} from './attachment/remote-terminal-host-rebind-after-exit'
+import type { RemoteRuntimeMultiplexedTerminal } from '../../../../runtime/hosted-terminals/streams/remote-terminal-stream-contracts'
+import type { RemoteRuntimeSnapshotOutcome } from '../../../../runtime/hosted-terminals/snapshots/remote-terminal-snapshot-contracts'
+import { RemoteRuntimePtyRecoveryState } from './recovery/remote-runtime-pty-recovery-state'
+import { REMOTE_RUNTIME_RECOVERY_DELAYS_MS } from './recovery/remote-runtime-pty-recovery-limits'
+import { registerRemoteRuntimePtyControlReadyReviver } from './recovery/remote-runtime-pty-control-ready-revivers'
+import type { RemoteRuntimePtyRecoveryPhase } from './recovery/remote-runtime-pty-recovery-state'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import {
+  replaceFitOverridePtyId,
+  setFitOverride
+} from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
+import { replaceDriverPtyId, setDriverForPty } from '@/lib/pane-manager/mobile-driver-state'
+import {
+  isWebTerminalSurfaceTabId,
+  toHostSessionTabId
+} from '../../../../../../shared/workspace-layout/terminal-surface-id'
+import { subscribeAcceptedWebSessionTerminalHandle } from '@/runtime/web-session-tabs-sync/terminal-handles/web-session-terminal-handle-events'
+import {
+  bufferPtyShutdownData,
+  bufferPtyShutdownReplayData
+} from '../shutdown/pty-shutdown-data-suspension'
+import { captureRemotePanePairing } from './remote-runtime-pane-pairing'
+
+/** PTY transport for a renderer pane backed by a terminal on a remote Orca runtime, over runtime RPC plus the multiplexed stream. */
+export function createRemoteRuntimePtyTransport(
+  runtimeEnvironmentId: string,
+  opts: IpcPtyTransportOptions = {}
+): PtyTransport {
+  const trustOptions = createAgentSessionTrustWorktreeOptions(opts.trustWorktreeId)
+  const {
+    worktreeId,
+    executionHostId,
+    tabId,
+    leafId,
+    onPtyExit,
+    onPtySpawn,
+    onPtyRebind,
+    onHostReboundExitedPty,
+    onTitleChange,
+    onBell,
+    onAgentBecameIdle,
+    onAgentBecameWorking,
+    onAgentExited,
+    onAgentStatus
+  } = opts
+  // Why the annotation: without it TypeScript rejects `bind`, which asserts that handle and pty id are set.
+  const bound: BoundTerminal = new BoundTerminal(runtimeEnvironmentId)
+  const openings = new PaneOpenings()
+  const streamLink = new StreamLink(bound, PANE_WAIT_TIMEOUT_MS)
+  const executionHost = new ExecutionHost(executionHostId ?? null)
+  // Why: never adopts a persisted existingPtyId's environment; the worktree owner chose this transport.
+  const currentRuntimeEnvironmentId = runtimeEnvironmentId
+  const pairing = captureRemotePanePairing(runtimeEnvironmentId, () => transport.destroy?.())
+  let desiredOutputPaused = false
+  let desiredOutputCadence: TerminalOutputCadence = 'focused'
+  const shownErrors = new ShownErrors((message) => openings.callbacks.onError?.(message))
+  const ownerChanged = 'terminal_pane_owner_changed'
+  let resubscribeEpoch: number | null = null
+  let resubscribeRequestedHandle: string | null = null
+  let resubscribeRequestedReplacementPolicy: HostHandleReplacementPolicy = 'reuse'
+  const handleReplacement = new HostHandleReplacement()
+  let stopWaitingForPublishedHandle: (() => void) | null = null
+  let stopWatchingHostRebind: (() => void) | null = null
+  let publishedHandleWaitEpoch: number | null = null
+  // Why: a spent auto-recovery window is the evidence that licenses reattaching the fenced handle; explicit retries must not erase it.
+  let autoRecoveryWindowSpent = false
+  const sameHandleFlaps = new SameHandleFlaps()
+  // Why counted: one "no PTY" answer can be a host mount race; a second in a row is a terminal to wait for.
+  let noPtyRefusal: { handle: string; count: number } | null = null
+  // The published surface a parked pane already tried; only different evidence is worth another check.
+  let noPtyPark: {
+    handle: string
+    incarnationId: string | null
+    sawPending: boolean
+    retry: (epoch: number) => void
+  } | null = null
+
+  const unconfirmedSends = new UnconfirmedSends()
+  const sequencedInput = new SequencedInput(
+    opts,
+    bound,
+    streamLink,
+    unconfirmedSends,
+    inputBlocked,
+    () => typingDelivery.reportUnavailable()
+  )
+  let previousRecoveryPhase: RemoteRuntimePtyRecoveryPhase = 'idle'
+  let unregisterControlReadyReviver: (() => void) | null = null
+  // Why: the pane's retry is waiting on the user's SSH sign-in, not on a lost link.
+  let awaitingSshSignIn = false
+  // Keep connect pending through sign-in recovery so launch finalization receives the recovered terminal binding.
+  let signInConnectWait: PromiseWithResolvers<PtyConnectResult | undefined> | null = null
+  function settleSignInConnectWait(result?: PtyConnectResult): void {
+    const wait = signInConnectWait
+    signInConnectWait = null
+    wait?.resolve(result)
+  }
+  function setAwaitingSshSignIn(next: boolean): void {
+    if (awaitingSshSignIn !== next) {
+      awaitingSshSignIn = next
+      emitRecoveryState()
+    }
+  }
+  // Why registered only while recovering: detach and destroy go idle, so a discarded transport is never retained.
+  function syncControlReadyReviver(): void {
+    const wantsRevival = recovery.isActive || recovery.currentPhase === 'disconnected'
+    if (wantsRevival && !unregisterControlReadyReviver) {
+      // Why: a backoff advances and a latched pane replays its attach, exactly as online/resume/Reconnect would.
+      unregisterControlReadyReviver = registerRemoteRuntimePtyControlReadyReviver(
+        runtimeEnvironmentId,
+        () => {
+          if (bound.destroyed) {
+            return false
+          }
+          // Why: a ready control socket proves sign-in finished, whatever the replay meets next.
+          setAwaitingSshSignIn(false)
+          return recovery.retryNow() || (transport.retryRecovery?.() ?? false)
+        }
+      )
+    } else if (!wantsRevival && unregisterControlReadyReviver) {
+      unregisterControlReadyReviver()
+      unregisterControlReadyReviver = null
+    }
+  }
+  const recovery = new RemoteRuntimePtyRecoveryState(() => {
+    syncControlReadyReviver()
+    // Why: any recovery transition after the ack (a stale send, a close, the deadline) re-holds typing.
+    streamLink.closeInput()
+    const leftLatchForRetry = previousRecoveryPhase === 'disconnected' && recovery.isActive
+    previousRecoveryPhase = recovery.currentPhase
+    if (leftLatchForRetry || recovery.currentPhase === 'idle') {
+      hostCalls.clearFailure()
+    }
+    // Why: a wake belongs to the attempt it started; a failed or parked one must not wake a later reconnect.
+    if (recovery.currentPhase !== 'recovering' || recovery.awaitingExternalTrigger) {
+      userWake.spend()
+    }
+    if (recovery.currentPhase === 'disposed') {
+      clearPublishedHandleWait()
+      typing.noteRecoveryDisposed()
+    }
+    if (leftLatchForRetry) {
+      typing.noteRetryAfterDisconnect()
+    }
+    if (recovery.currentPhase === 'disconnected') {
+      typing.noteDisconnected()
+      // Why: only the wall-clock deadline is evidence the window was spent; a UI latch from a fatal
+      // resubscribe must not license reattaching a fenced same handle (#12683).
+      autoRecoveryWindowSpent ||= recovery.autoRecoveryDeadlineExpired
+      // Why: cached pixels may remain, but no stream from the exhausted epoch may keep delivering or accepting terminal traffic.
+      streamLink.fence()
+      streamLink.close()
+    }
+    if (recovery.currentPhase === 'idle' || recovery.currentPhase === 'disposed') {
+      awaitingSshSignIn = false
+      // Why: a healthy recovery settled it first with the bound terminal; anything else gave up.
+      settleSignInConnectWait()
+    }
+    if (recovery.currentPhase === 'idle') {
+      noPtyRefusal = null
+      noPtyPark = null
+      recoveryCause = null
+      autoRecoveryWindowSpent = false
+      typing.noteRecoveryIdle()
+    }
+    if (
+      recovery.currentPhase === 'disconnected' ||
+      recovery.currentPhase === 'disposed' ||
+      recovery.currentPhase === 'idle'
+    ) {
+      waitOnOpen.giveUp()
+    }
+    emitRecoveryState()
+  })
+  const userWake = new UserWake(runtimeEnvironmentId, tabId, bound, recovery)
+  const hostCalls = new PaneHostCalls(runtimeEnvironmentId, pairing, userWake, recovery)
+  const lookup = new HostPaneLookup(runtimeEnvironmentId, opts, hostCalls, (incarnationId) =>
+    bound.learnIncarnation(incarnationId)
+  )
+  const waitOnOpen = new PaneWaitOnOpen(lookup, hostCalls, recovery)
+  const waitOnReconnect = new PaneWaitOnReconnect(
+    lookup,
+    hostCalls,
+    bound,
+    recovery,
+    userWake,
+    handleReplacement,
+    unconfirmedSends
+  )
+  let lastRecoveryStateKey = ''
+  let recoveryCause: PtyRecoveryCause | null = null
+  let recoveringPaneHandle: string | null = null
+  let hostExitProbeHandle: string | null = null
+  let hostExitProbeRetry: ReturnType<typeof setTimeout> | undefined
+  const adoptExecutionMetadata = (
+    terminal: ExecutionHostFacts & { incarnationId?: string | null }
+  ): void => {
+    // Why first: learning the host tells listeners, who may read the incarnation.
+    bound.learnIncarnation(terminal.incarnationId ?? null)
+    executionHost.learn(terminal)
+  }
+  const claimGatedInput = new ClaimGatedInput(streamLink, sequencedInput)
+  // Why: tab/leaf ids are shared by paired viewers; the instance suffix keeps one viewer's refresh off peer records.
+  const clientId = `desktop:${tabId ?? 'tab'}:${leafId ?? 'leaf'}:${createBrowserUuid()}`
+  const viewport = new PaneViewport(
+    bound,
+    streamLink,
+    hostCalls,
+    claimGatedInput,
+    clientId,
+    inputBlocked
+  )
+  const typingDelivery = new TypingDelivery(
+    bound,
+    openings,
+    streamLink,
+    hostCalls,
+    viewport,
+    claimGatedInput,
+    sequencedInput,
+    unconfirmedSends,
+    clientId,
+    inputBlocked,
+    handleRemoteTerminalError
+  )
+  const typing = new PaneTyping(
+    currentRuntimeEnvironmentId,
+    opts,
+    bound,
+    openings,
+    streamLink,
+    recovery,
+    claimGatedInput,
+    sequencedInput,
+    typingDelivery,
+    inputBlocked
+  )
+  let savedOriginOptions: Promise<{ resumeOrigin?: 'saved' }> | undefined
+  const creation = new TerminalCreation(
+    runtimeEnvironmentId,
+    opts,
+    bound,
+    executionHost,
+    recovery,
+    hostCalls,
+    () => {
+      setAwaitingSshSignIn(false)
+      // A repeated create changes no recovery phase, so the user's wake ends here with its attempt.
+      userWake.spend()
+    }
+  )
+  const outputProcessor = createPtyOutputProcessor({
+    onTitleChange,
+    onBell,
+    onAgentBecameIdle,
+    onAgentBecameWorking,
+    onAgentExited,
+    onAgentStatus
+  })
+  const shutdownOutput = new ShutdownOutput(outputProcessor, () => openings.callbacks)
+
+  function getRecoveryState(): PtyTransportRecoveryState {
+    const phase = bound.destroyed
+      ? 'disposed'
+      : bound.ended
+        ? 'ended'
+        : recovery.currentPhase === 'recovering'
+          ? 'recovering'
+          : recovery.currentPhase === 'backoff'
+            ? 'backoff'
+            : recovery.currentPhase === 'disconnected'
+              ? 'disconnected'
+              : bound.connecting
+                ? 'connecting'
+                : bound.connected && streamLink.isReady
+                  ? 'connected'
+                  : 'offline'
+    const ownership =
+      (recovery.isActive && recovery.hasOwnerRefresh) || shownErrors.has(ownerChanged)
+    const awaitingSignIn =
+      awaitingSshSignIn &&
+      (phase === 'recovering' || phase === 'backoff' || phase === 'disconnected')
+    return {
+      phase,
+      epoch: recovery.currentEpoch,
+      attempt: recovery.attemptCount,
+      ...(recoveryCause && recovery.currentPhase !== 'idle' ? { cause: recoveryCause } : {}),
+      ...(recovery.awaitingExternalTrigger ? { waiting: true as const } : {}),
+      ...(noPtyParkActive() ? { waitReason: 'no-pty' as const } : {}),
+      ...(hostCalls.failure && phase === 'disconnected' ? { failure: hostCalls.failure } : {}),
+      ...(ownership
+        ? { reason: 'ownership' as const }
+        : awaitingSignIn
+          ? { reason: 'ssh-sign-in' as const }
+          : {})
+    }
+  }
+
+  function emitRecoveryState(force = false): void {
+    const state = getRecoveryState()
+    const key = `${state.phase}:${state.epoch}:${state.attempt}:${state.reason ?? ''}:${state.cause ?? ''}:${state.waiting ?? ''}:${state.waitReason ?? ''}:${state.failure ?? ''}`
+    if (!force && key === lastRecoveryStateKey) {
+      return
+    }
+    lastRecoveryStateKey = key
+    openings.callbacks.onRecoveryStateChange?.(state)
+  }
+
+  function markRecoveryHealthy(result?: PtyConnectResult): void {
+    if (signInConnectWait) {
+      settleSignInConnectWait(
+        bound.ptyId
+          ? {
+              id: bound.ptyId,
+              replay: '',
+              ...(bound.isCreatedHere(bound.handle) ? {} : { isReattach: true }),
+              ...(bound.incarnationId ? { incarnationId: bound.incarnationId } : {})
+            }
+          : undefined
+      )
+    }
+    const recoveredErrors = shownErrors.takeRecovered()
+    recovery.markHealthy(result)
+    for (const message of recoveredErrors) {
+      openings.callbacks.onErrorCleared?.(message)
+    }
+  }
+
+  // Ends the pane under endedHandle once the host still confirms the retirement; the watch starts first so a replacement published meanwhile revives it.
+  async function endRetiredHostSurface(
+    retired: RetiredHostSurface,
+    endedHandle: string,
+    announceSpawn: boolean,
+    isCurrent: () => boolean
+  ): Promise<boolean> {
+    const rebindWatch = startHostRebindWatch({ surfaceRetired: true })
+    const [exited, stillRetired] = await Promise.all([
+      hostCalls
+        .callForRecovery('terminal.show', {
+          terminal: retired.retiredHandle
+        })
+        .then(
+          ({ terminal }) => (hostRecordsTerminalExit(terminal) ? terminal : undefined),
+          () => undefined
+        ),
+      lookup.stillHolds(retired.retiredHandle, retired).catch(() => false)
+    ])
+    if (!stillRetired || !isCurrent() || bound.ended) {
+      rebindWatch?.dispose()
+      return false
+    }
+    bound.bind(endedHandle)
+    if (announceSpawn) {
+      onPtySpawn?.(bound.ptyId)
+    }
+    retireWatchingForRebind(
+      rebindWatch,
+      hostRecordedExitCode(exited),
+      retired.retiredHandle,
+      retired.incarnationId ?? exited?.incarnationId ?? null
+    )
+    return true
+  }
+
+  // Why: the reconnect button and a parked external trigger revive a pane the same way — replay whichever entry point opened it.
+  function replayLastTransportEntryPoint(): boolean {
+    if (bound.destroyed || bound.ended || bound.connected) {
+      return false
+    }
+    if (openings.lastAttach) {
+      attachPane(openings.lastAttach, true)
+      return true
+    }
+    if (openings.lastConnect) {
+      void connectHoldingRestoredInput(openings.lastConnect, true)
+      return true
+    }
+    return false
+  }
+
+  // Recoverable connect failure proves contact loss, not process death; retain the retry path that can still reach the pane (#12684).
+  function retryAfterRecoverableConnectFailure(nextEpoch: number): void {
+    if (bound.destroyed || bound.ended) {
+      return
+    }
+    if (bound.connected && bound.handle) {
+      scheduleResubscribeAfterTransportClose(handleReplacement.effective(bound.handle), nextEpoch)
+      return
+    }
+    replayLastTransportEntryPoint()
+  }
+
+  // Schedule bounded auto-retries and retain a parked retry after deadline so external triggers always have work to revive.
+  function scheduleConnectRetryAfterRecoverableFailure(): void {
+    if (bound.destroyed) {
+      return
+    }
+    // Ambiguous creates require explicit reconciliation-gated retry; automatic replay could repeatedly probe an incapable runtime.
+    if (creation.mustReconcile) {
+      recovery.markDisconnected()
+      return
+    }
+    // Silent-drop RPCs can reject after deadline; park without restarting the whole recovery epoch.
+    if (recovery.currentPhase === 'disconnected') {
+      recovery.parkRetryAfterDeadline(retryAfterRecoverableConnectFailure)
+      return
+    }
+    const recoveryEpoch = recovery.isActive ? recovery.currentEpoch : recovery.begin()
+    if (!recovery.schedule(recoveryEpoch, retryAfterRecoverableConnectFailure)) {
+      recovery.markDisconnected()
+    }
+  }
+
+  /** Nothing retries until the user pairs again; the parked replay lets that, or Reconnect, reopen it. */
+  function stopConnectOnPairingRefusal(): void {
+    bound.stopOpening()
+    setAwaitingSshSignIn(false)
+    recovery.markDisconnected()
+    scheduleConnectRetryAfterRecoverableFailure()
+    emitRecoveryState()
+  }
+
+  async function attachHostSessionMirror(
+    options: { cols?: number; rows?: number; sessionId?: string },
+    notifySpawn = true,
+    expectedAttachGeneration?: number,
+    expectedLifecycleEpoch?: number
+  ): Promise<PtyConnectResult | undefined> {
+    if (!tabId || !isWebTerminalSurfaceTabId(tabId)) {
+      return undefined
+    }
+    const isCurrent = (): boolean =>
+      !bound.destroyed &&
+      (expectedAttachGeneration === undefined ||
+        openings.isCurrentAttach(expectedAttachGeneration)) &&
+      (expectedLifecycleEpoch === undefined || openings.isCurrent(expectedLifecycleEpoch))
+    const hostTabId = toHostSessionTabId(tabId)
+    const paneHandle = options.sessionId
+      ? getRemoteRuntimeTerminalHandle(options.sessionId)
+      : bound.handle
+    // The host's sleep record is what lets held keys follow into the new terminal; read before and after the
+    // wait, since another client can commit the sleep while this open is still waiting.
+    const hostSleptPaneTerminal = (): boolean =>
+      Boolean(paneHandle && isHostSleptTerminal(currentRuntimeEnvironmentId, paneHandle))
+    const sleptBeforeWait = hostSleptPaneTerminal()
+    // Why overlap: resolvePane is a read keyed only by the pane, so it need not wait an activation round trip.
+    const earlyPaneResolution = lookup.resolveMirror(hostTabId)
+    let found = await waitOnOpen.find(hostTabId, isCurrent)
+    if (found.kind === 'retired') {
+      // A reattach ends the pty the pane already holds; a fresh open learns the ended one first, like a shell that died at once.
+      const endedHandle = notifySpawn || !paneHandle ? found.surface.retiredHandle : paneHandle
+      if (await endRetiredHostSurface(found.surface, endedHandle, notifySpawn, isCurrent)) {
+        return undefined
+      }
+      // Why: the host no longer confirms the retirement, so the pane's process is unknown again and its retry must stay parkable.
+      found = { kind: 'unknown', ranOut: true }
+    }
+    if (!isCurrent()) {
+      return undefined
+    }
+    if (found.kind === 'unknown') {
+      bound.stopOpening()
+      // Unknown missing handles need scheduled recovery, not silent connecting or event-only parking on a healthy link; scheduling still leaves a parked retry after deadline (#27178).
+      const replayAttach = (): void => {
+        replayLastTransportEntryPoint()
+      }
+      if (recovery.currentPhase === 'disconnected') {
+        // Why: a bounded wait still in flight at the cutoff stays revivable; a settled single-shot retry wait does not.
+        if (found.ranOut || hostCalls.failure) {
+          recovery.parkRetryAfterDeadline(replayAttach)
+        }
+      } else {
+        recovery.schedule(
+          recovery.isActive ? recovery.currentEpoch : recovery.begin(),
+          replayAttach
+        )
+      }
+      emitRecoveryState()
+      return undefined
+    }
+    if (found.kind === 'gone') {
+      bound.stopOpening()
+      emitRecoveryState()
+      shownErrors.show('Remote terminal was closed.')
+      return undefined
+    }
+    const hostHandle = found.handle
+    const matchesHostHandle = (
+      terminal: RuntimeTerminalResolvePane | null
+    ): terminal is RuntimeTerminalResolvePane =>
+      terminal !== null &&
+      terminal.handle === hostHandle &&
+      terminal.tabId === hostTabId &&
+      terminal.leafId === leafId &&
+      (!terminal.worktreeId || terminal.worktreeId === worktreeId)
+    let resolvedPane = await earlyPaneResolution
+    const activationIncarnationId = bound.incarnationId
+    if (
+      !matchesHostHandle(resolvedPane) ||
+      (activationIncarnationId !== null &&
+        (resolvedPane.incarnationId ?? null) !== activationIncarnationId)
+    ) {
+      // Why: activation can materialize the surface or learn its incarnation, so an earlier read may be stale.
+      resolvedPane = await lookup.resolveMirror(hostTabId)
+    }
+    if (matchesHostHandle(resolvedPane)) {
+      adoptExecutionMetadata(resolvedPane)
+    }
+
+    if (!isCurrent() || recovery.currentPhase === 'disconnected') {
+      return undefined
+    }
+    const keysFollowWake = Boolean(
+      paneHandle &&
+      hostHandle !== paneHandle &&
+      (sleptBeforeWait || hostSleptPaneTerminal()) &&
+      typing.keepsThroughWake()
+    )
+    if (paneHandle && keysFollowWake) {
+      // Why: opening a slept pane is the user's wake, so the terminal the host wakes it into is the one typed into.
+      typing.followWake(paneHandle, { handle: hostHandle, incarnationId: null })
+    }
+
+    userWake.spend()
+
+    bound.bind(hostHandle)
+    shutdownOutput.register(bound.ptyId)
+    bound.goLive()
+    typing.settleAtBind(hostHandle, keysFollowWake)
+    viewport.startWith(options)
+    if (notifySpawn) {
+      onPtySpawn?.(bound.ptyId)
+    }
+
+    try {
+      await subscribeToHandle()
+    } catch (error) {
+      if (!recoverAfterSubscribeFailure(error, hostHandle, bound.ptyId)) {
+        throw error
+      }
+    }
+    if (!bound.connected || !bound.ptyId || !isCurrent()) {
+      return undefined
+    }
+
+    return {
+      id: bound.ptyId,
+      replay: '',
+      isReattach: true,
+      ...(bound.incarnationId ? { incarnationId: bound.incarnationId } : {})
+    } satisfies PtyConnectResult
+  }
+
+  async function adoptResolvedHostPane(
+    terminal: RuntimeTerminalResolvePane,
+    options: { cols?: number; rows?: number; existingPtyId?: string },
+    notifySpawn = true,
+    expectedAttachGeneration?: number,
+    expectedRecoveryEpoch?: number,
+    takeMultiplexer = getRemoteRuntimeTerminalMultiplexer
+  ): Promise<PtyConnectResult | undefined> {
+    if (
+      bound.destroyed ||
+      (expectedAttachGeneration !== undefined &&
+        !openings.isCurrentAttach(expectedAttachGeneration))
+    ) {
+      return undefined
+    }
+    if (!notifySpawn) {
+      rebindRemoteTerminalHandle(
+        terminal.handle,
+        terminal.incarnationId ?? null,
+        bound.ptyId ?? options.existingPtyId ?? null
+      )
+    } else {
+      const previousPtyId = bound.ptyId
+      bound.bind(terminal.handle)
+      shutdownOutput.unregister(previousPtyId)
+      shutdownOutput.register(bound.ptyId)
+    }
+    adoptExecutionMetadata(terminal)
+    if (!bound.ptyId) {
+      return undefined
+    }
+    bound.goLive()
+    typing.settleAtBind(terminal.handle)
+    viewport.startWith(options)
+    if (notifySpawn) {
+      onPtySpawn?.(bound.ptyId)
+    }
+    emitRecoveryState()
+    try {
+      await subscribeToHandle(expectedRecoveryEpoch, false, takeMultiplexer)
+    } catch (error) {
+      if (recovery.hasOwnerRefresh) {
+        throw error
+      }
+      if (!recoverAfterSubscribeFailure(error, terminal.handle, bound.ptyId)) {
+        throw error
+      }
+    }
+    if (
+      bound.destroyed ||
+      !bound.connected ||
+      !bound.ptyId ||
+      (expectedAttachGeneration !== undefined &&
+        !openings.isCurrentAttach(expectedAttachGeneration))
+    ) {
+      return undefined
+    }
+    return {
+      id: bound.ptyId,
+      replay: '',
+      isReattach: true,
+      ...(bound.incarnationId ? { incarnationId: bound.incarnationId } : {})
+    }
+  }
+
+  function reconcilePaneOwner(
+    options: { cols?: number; rows?: number; existingPtyId?: string },
+    expectedLifecycle = openings.epoch
+  ): Promise<PtyConnectResult | undefined> {
+    if (
+      bound.destroyed ||
+      !openings.isCurrent(expectedLifecycle) ||
+      recovery.currentPhase === 'disconnected'
+    ) {
+      return Promise.resolve(undefined)
+    }
+    const generation = openings.attachNumber
+    const epoch = recovery.begin()
+    const current = () =>
+      !bound.destroyed &&
+      openings.isCurrent(expectedLifecycle) &&
+      openings.isCurrentAttach(generation) &&
+      recovery.isCurrent(epoch)
+    const claim = recovery.claimOwnerRefresh(epoch, (nextEpoch) => {
+      if (
+        bound.destroyed ||
+        !openings.isCurrent(expectedLifecycle) ||
+        !openings.isCurrentAttach(generation)
+      ) {
+        return
+      }
+      if (nextEpoch === epoch) {
+        void resolveOwner()
+      } else {
+        void reconcilePaneOwner(options, expectedLifecycle)
+      }
+    })
+    if (!claim) {
+      return Promise.resolve(undefined)
+    }
+    function exhaust(): void {
+      if (!current()) {
+        return
+      }
+      streamLink.fence()
+      streamLink.close()
+      bound.stopOpening()
+      bound.goOffline()
+      recovery.markDisconnected()
+      shownErrors.show(ownerChanged)
+      emitRecoveryState(true)
+    }
+    async function resolveOwner(): Promise<void> {
+      if (!current()) {
+        return
+      }
+      typing.holdUnsent()
+      streamLink.close()
+      bound.goOffline()
+      bound.resumeOpening()
+      try {
+        const resolution = await lookup.resolvePersisted(hostCalls.callForRecovery)
+        if (!current()) {
+          return
+        }
+        if (resolution.kind !== 'resolved') {
+          exhaust()
+          return
+        }
+        await adoptResolvedHostPane(resolution.terminal, options, false, generation, epoch)
+      } catch (error) {
+        if (!current()) {
+          return
+        }
+        if (runtimeTerminalErrorMessage(error).includes(ownerChanged)) {
+          exhaust()
+        } else if (isRecoverablePaneBindingError(error)) {
+          recovery.parkOwnerRefresh(epoch)
+          bound.stopOpening()
+          emitRecoveryState(true)
+        } else {
+          handleRemoteTerminalError(error)
+        }
+      }
+    }
+    if (claim.started) {
+      void resolveOwner()
+      emitRecoveryState(true)
+    } else {
+      exhaust()
+    }
+    return claim.promise
+  }
+
+  function recoverExpiredHostPane(): void {
+    const expiredHandle = bound.handle
+    if (!expiredHandle || !tabId || !leafId || !worktreeId || recoveringPaneHandle) {
+      return
+    }
+    const recoverySubscriptionGeneration = streamLink.generation
+    const opening = openings.mark()
+    recoveringPaneHandle = expiredHandle
+    bound.goOffline()
+    claimGatedInput.abandon()
+    streamLink.close()
+    const hostTabId = isWebTerminalSurfaceTabId(tabId) ? toHostSessionTabId(tabId) : tabId
+    void hostCalls
+      .call('terminal.recoverPane', {
+        paneKey: `${hostTabId}:${leafId}`,
+        worktreeId,
+        expectedTerminal: expiredHandle
+      })
+      .then(async ({ terminal }) => {
+        if (bound.destroyed || bound.handle !== expiredHandle || !openings.owns(opening)) {
+          return
+        }
+        const previousIncarnationId = bound.incarnationId
+        adoptExecutionMetadata(terminal)
+        const replacedPtyId = bound.ptyId
+        bound.bind(terminal.handle)
+        shutdownOutput.unregister(replacedPtyId)
+        shutdownOutput.register(bound.ptyId)
+        bound.goLive()
+        if (
+          replacedPtyId &&
+          (replacedPtyId !== bound.ptyId || previousIncarnationId !== bound.incarnationId)
+        ) {
+          if (replacedPtyId !== bound.ptyId) {
+            replaceFitOverridePtyId(replacedPtyId, bound.ptyId)
+            replaceDriverPtyId(replacedPtyId, bound.ptyId)
+            sequencedInput.discardAtReplacement()
+            opts.onTerminalReplaced?.()
+          }
+          if (bound.incarnationId) {
+            onPtyRebind?.(bound.ptyId, replacedPtyId, bound.incarnationId)
+          } else {
+            onPtyRebind?.(bound.ptyId, replacedPtyId)
+          }
+        }
+        if (!openings.owns(opening)) {
+          return
+        }
+        const launchResult = parseTerminalAttachmentLaunchResult({
+          ...terminalLaunchFacts(terminal),
+          ptyId: terminal.ptyId,
+          incarnationId: terminal.incarnationId
+        })
+        if (
+          launchResult &&
+          openings.owns(opening) &&
+          streamLink.isCurrent(recoverySubscriptionGeneration) &&
+          pairing.isCurrent()
+        ) {
+          try {
+            opening.callbacks.onLaunchResult?.(launchResult)
+          } catch (error) {
+            console.warn('Terminal launch result bookkeeping failed', error)
+          }
+        }
+        if (openings.owns(opening)) {
+          await subscribeToHandle()
+        }
+      })
+      .catch((error) => {
+        if (!bound.destroyed && bound.handle === expiredHandle && openings.owns(opening)) {
+          shownErrors.show(runtimeTerminalErrorMessage(error))
+        }
+      })
+      .finally(() => {
+        if (recoveringPaneHandle === expiredHandle) {
+          recoveringPaneHandle = null
+        }
+      })
+  }
+
+  function recoveryBlocksIo(): boolean {
+    return recovery.isActive || recovery.currentPhase === 'disconnected'
+  }
+
+  function inputBlocked(): boolean {
+    return recoveryBlocksIo() && !streamLink.acceptsInput()
+  }
+
+  function clearPublishedHandleWait(): void {
+    stopWaitingForPublishedHandle?.()
+    stopWaitingForPublishedHandle = null
+    publishedHandleWaitEpoch = null
+    stopWatchingHostRebind?.()
+    stopWatchingHostRebind = null
+  }
+
+  function retireRemoteTerminalId(exitCode?: number): void {
+    typing.discard()
+    recovery.cancel()
+    handleReplacement.reset()
+    sameHandleFlaps.reset()
+    bound.end()
+    clearPublishedHandleWait()
+    claimGatedInput.abandon()
+    const stalePtyId = bound.ptyId
+    shutdownOutput.unregister(stalePtyId)
+    bound.forget()
+    streamLink.close()
+    streamLink.markUnavailable()
+    emitRecoveryState()
+    if (stalePtyId) {
+      if (exitCode === undefined) {
+        onPtyExit?.(stalePtyId)
+      } else {
+        onPtyExit?.(stalePtyId, exitCode)
+      }
+    }
+  }
+
+  // Only host-recorded exit settles restored panes; stale or PTY-less refusal proves no death and must preserve recovery (#31539).
+  function retireIfHostRecordsExit(
+    targetHandle: string,
+    exitedPtyId: string | null,
+    attempt = 0
+  ): void {
+    if (hostExitProbeHandle === targetHandle) {
+      return
+    }
+    clearTimeout(hostExitProbeRetry)
+    hostExitProbeHandle = targetHandle
+    const probeLifecycle = openings.epoch
+    const stillAsks = (): boolean =>
+      !bound.destroyed &&
+      !bound.ended &&
+      openings.isCurrent(probeLifecycle) &&
+      bound.handle === targetHandle
+    // Why: an exit ends the pane only while it is still the pane's process, even under one handle.
+    const stillHolds = (exited: RuntimeTerminalShow): boolean =>
+      stillAsks() && sameWhenBothKnown(bound.incarnationId, exited.incarnationId)
+    let rebindWatch = startHostRebindWatch()
+    void (async () => {
+      const { terminal } = await hostCalls.callForRecovery('terminal.show', {
+        terminal: targetHandle
+      })
+      if (!terminal || !hostRecordsTerminalExit(terminal) || !stillHolds(terminal)) {
+        return
+      }
+      if (!(await lookup.stillHolds(targetHandle, terminal)) || !stillHolds(terminal)) {
+        return
+      }
+      bound.namePty(bound.ptyId ?? exitedPtyId)
+      const watch = rebindWatch
+      rebindWatch = null
+      retireWatchingForRebind(
+        watch,
+        hostRecordedExitCode(terminal),
+        targetHandle,
+        terminal.incarnationId ?? bound.incarnationId
+      )
+    })()
+      .catch((error) => {
+        const delayMs = REMOTE_RUNTIME_RECOVERY_DELAYS_MS[attempt]
+        if (delayMs === undefined || !stillAsks() || !isRecoverablePaneBindingError(error)) {
+          return
+        }
+        // Why: lost contact proves nothing, and a pane waiting for a replacement never asks again by itself.
+        hostExitProbeRetry = setTimeout(() => {
+          if (stillAsks()) {
+            retireIfHostRecordsExit(targetHandle, exitedPtyId, attempt + 1)
+          }
+        }, delayMs)
+      })
+      .finally(() => {
+        rebindWatch?.dispose()
+        if (hostExitProbeHandle === targetHandle) {
+          hostExitProbeHandle = null
+        }
+      })
+  }
+
+  // Why: the watch started before the exit probe, so a replacement published meanwhile still revives the pane.
+  function retireWatchingForRebind(
+    watch: HostRebindAfterExitWatch | null,
+    exitCode: number | undefined,
+    exitedHandle: string,
+    exitedIncarnationId: string | null
+  ): void {
+    retireRemoteTerminalId(exitCode)
+    if (watch && !bound.destroyed) {
+      stopWatchingHostRebind = watch.dispose
+      watch.arm(exitedHandle, exitedIncarnationId)
+    } else {
+      watch?.dispose()
+    }
+  }
+
+  // Why: a restart's new process can land just after the probe read the old one's exit (#31968).
+  function startHostRebindWatch(
+    options: { surfaceRetired?: boolean } = {}
+  ): HostRebindAfterExitWatch | null {
+    if (bound.destroyed || !onHostReboundExitedPty || !worktreeId || !tabId || !leafId) {
+      return null
+    }
+    if (!isWebTerminalSurfaceTabId(tabId)) {
+      return null
+    }
+    const watchLifecycle = openings.epoch
+    const environmentId = currentRuntimeEnvironmentId
+    return watchHostRebindAfterExit(
+      { environmentId, worktreeId, hostTabId: toHostSessionTabId(tabId), leafId },
+      (nextHandle) => {
+        stopWatchingHostRebind = null
+        if (!bound.destroyed && bound.ended && openings.isCurrent(watchLifecycle)) {
+          onHostReboundExitedPty(toRemoteRuntimePtyId(nextHandle, environmentId))
+        }
+      },
+      options
+    )
+  }
+
+  function rebindRemoteTerminalHandle(
+    nextHandle: string,
+    nextIncarnationId: string | null = null,
+    replacedPtyId: string | null = bound.ptyId,
+    // A handle published while the user's wake is in flight is the woken successor, however it arrives.
+    wokeForUse = userWake.hasActivated
+  ): void {
+    clearPublishedHandleWait()
+    const nextPtyId = toRemoteRuntimePtyId(nextHandle, currentRuntimeEnvironmentId)
+    const changed =
+      replacedPtyId !== nextPtyId ||
+      (bound.incarnationId !== null &&
+        nextIncarnationId !== null &&
+        bound.incarnationId !== nextIncarnationId)
+    // A newly learned stamp is not evidence that held typing belongs to another process.
+    if (
+      changed &&
+      wokeForUse &&
+      bound.handle &&
+      userWake.startedFrom(bound.handle) &&
+      typing.keepsThroughWake()
+    ) {
+      typing.followRebind(bound.handle, {
+        handle: nextHandle,
+        incarnationId: nextIncarnationId
+      })
+    } else if (changed) {
+      typing.discard('replaced')
+      opts.onTerminalReplaced?.()
+    }
+
+    userWake.spend()
+
+    shutdownOutput.unregister(replacedPtyId)
+    bound.bind(nextHandle)
+    bound.learnIncarnation(nextIncarnationId)
+    handleReplacement.reset()
+    sameHandleFlaps.reset()
+    shutdownOutput.register(bound.ptyId)
+    streamLink.setReady(false)
+    // Why: host handle rotation preserves the pane generation; only the store identity changes, not spawn/exit semantics.
+    if (replacedPtyId && (changed || nextIncarnationId !== null)) {
+      if (replacedPtyId !== bound.ptyId) {
+        replaceFitOverridePtyId(replacedPtyId, bound.ptyId)
+        replaceDriverPtyId(replacedPtyId, bound.ptyId)
+      }
+      if (nextIncarnationId) {
+        onPtyRebind?.(bound.ptyId, replacedPtyId, nextIncarnationId)
+      } else {
+        onPtyRebind?.(bound.ptyId, replacedPtyId)
+      }
+    }
+  }
+
+  function waitForPublishedHostSessionHandle(hostTabId: string, previousHandle: string): void {
+    if (!worktreeId) {
+      return
+    }
+    clearPublishedHandleWait()
+    stopWaitingForPublishedHandle = subscribeAcceptedWebSessionTerminalHandle(
+      {
+        environmentId: currentRuntimeEnvironmentId,
+        worktreeId,
+        hostTabId,
+        leafId
+      },
+      (update) => {
+        if (bound.destroyed || !bound.connected || bound.handle !== previousHandle) {
+          clearPublishedHandleWait()
+          return
+        }
+        if (!update.surfacePresent) {
+          // Unpublished surfaces may reflect runtime restart; inventory absence alone cannot prove process exit.
+          retireRemoteTerminalId(-1)
+          return
+        }
+        if (noPtyPark && noPtyParkActive()) {
+          if (!update.terminalHandle) {
+            noPtyPark.sawPending = true
+            return
+          }
+          if (update.terminalHandle === previousHandle) {
+            // Why: snapshots republish on every sibling title or status change; only a re-minted surface
+            // or a new process behind the handle is worth a check.
+            if (
+              noPtyPark.sawPending ||
+              (update.incarnationId != null && update.incarnationId !== noPtyPark.incarnationId)
+            ) {
+              recovery.retryNow()
+            }
+            return
+          }
+          // Why: the replacement handle attaches below, so the parked retry must not fire over it.
+          recovery.begin()
+        }
+        if (!update.terminalHandle) {
+          return
+        }
+        if (update.terminalHandle === previousHandle) {
+          if (streamLink.current(previousHandle)) {
+            return
+          }
+          if (!autoRecoveryWindowSpent) {
+            // Why: a published surface is the evidence a parked wait (not a scheduled backoff) is waiting for, unless it needs a replacement handle.
+            if (
+              recovery.currentPhase === 'recovering' &&
+              handleReplacement.effective(previousHandle) !== 'require-replacement'
+            ) {
+              recovery.retryNow()
+            }
+            return
+          }
+          // After deadline, renewed surface publication permits one fenced-handle reattach per spent window, not one per snapshot.
+          autoRecoveryWindowSpent = false
+          const reattachEpoch = recovery.begin()
+          clearPublishedHandleWait()
+          const reusedPtyId = bound.ptyId
+          void subscribeToHandle(reattachEpoch, true).catch((error) => {
+            if (!recoverAfterSubscribeFailure(error, previousHandle, reusedPtyId)) {
+              handleRemoteTerminalError(error)
+            }
+          })
+          return
+        }
+        if (recovery.currentPhase === 'disconnected') {
+          // Why: without a live epoch a failed resubscribe is swallowed as already-latched, leaving a pane with no handle and no way back.
+          recovery.begin()
+        }
+        rebindRemoteTerminalHandle(update.terminalHandle)
+        const reboundHandle = bound.handle
+        const reboundPtyId = bound.ptyId
+        void subscribeToHandle().catch((error) => {
+          if (reboundHandle && !recoverAfterSubscribeFailure(error, reboundHandle, reboundPtyId)) {
+            handleRemoteTerminalError(error)
+          }
+        })
+      }
+    )
+  }
+
+  // Why derived: any failure that replaces the parked retry ends the park without its own bookkeeping.
+  function noPtyParkActive(): boolean {
+    return noPtyPark?.handle === bound.handle && recovery.hasPendingRetry(noPtyPark.retry)
+  }
+
+  // Parks with no timer until the host publishes new evidence, the connection changes, or the user asks.
+  function parkNoConnectedPty(refusedHandle: string): boolean {
+    // Why web surfaces only: other panes have no publish feed to wake a timer-less park (#27178).
+    if (
+      bound.handle !== refusedHandle ||
+      !tabId ||
+      !isWebTerminalSurfaceTabId(tabId) ||
+      !worktreeId
+    ) {
+      return false
+    }
+    const retry = (nextEpoch: number): void => {
+      // Why: firing from a latched park opens a fresh window, so a publish during this check is not a post-deadline probe.
+      autoRecoveryWindowSpent = false
+      clearPublishedHandleWait()
+      scheduleResubscribeAfterTransportClose(handleReplacement.effective(refusedHandle), nextEpoch)
+    }
+    // Why before parking: the park announces itself, and that state must already name its reason.
+    noPtyPark = {
+      handle: refusedHandle,
+      incarnationId: bound.incarnationId,
+      sawPending: false,
+      retry
+    }
+    if (!recovery.parkRetryForExternalTrigger(recovery.currentEpoch, retry)) {
+      noPtyPark = null
+      return false
+    }
+    waitForPublishedHostSessionHandle(toHostSessionTabId(tabId), refusedHandle)
+    return true
+  }
+
+  // Why the generation first: one refusal arrives as several frames, possibly before subscribe resolves;
+  // fencing them keeps one refusal from counting twice or installing the refused stream.
+  function handleStreamNoConnectedPty(refusedHandle: string, refusedPtyId: string | null): void {
+    streamLink.fence()
+    streamLink.close()
+    const count = noPtyRefusal?.handle === refusedHandle ? noPtyRefusal.count + 1 : 1
+    noPtyRefusal = { handle: refusedHandle, count }
+    if (count < 2 || !parkNoConnectedPty(refusedHandle)) {
+      // Host window mount timeouts prove no exit; back off and resubscribe so the host can mount the pane.
+      scheduleResubscribeAfterBackoff()
+    }
+    retireIfHostRecordsExit(refusedHandle, refusedPtyId)
+  }
+
+  function handleRemoteTerminalError(error: unknown): void {
+    const message = runtimeTerminalErrorMessage(error)
+    if (message.includes(ownerChanged)) {
+      void reconcilePaneOwner(viewport.wanted ?? {})
+      return
+    }
+    if (message === REMOTE_TERMINAL_SNAPSHOT_TOO_LARGE) {
+      // Why: an oversized initial snapshot is skipped but live output keeps flowing — informational, not fatal.
+      return
+    }
+    if (isRemoteTerminalStaleMessage(message)) {
+      if (tabId && leafId && worktreeId) {
+        // Why: reconnect can re-mint a pane handle while its host coordinates live; keep xterm state mounted while re-resolving.
+        const refusedHandle = bound.handle
+        streamLink.close()
+        recoveryCause = 'stream-ended'
+        scheduleResubscribeAfterTransportClose('require-replacement')
+        if (refusedHandle) {
+          retireIfHostRecordsExit(refusedHandle, bound.ptyId)
+        }
+      } else {
+        // Unreplaced stale handles prove attachment loss, not process death.
+        retireRemoteTerminalId(-1)
+      }
+      return
+    }
+    if (isRemoteTerminalGoneMessage(message)) {
+      // Why: an explicit terminal-gone response is lifecycle evidence, unlike a replaceable stale handle seen during reconnect.
+      retireRemoteTerminalId()
+      return
+    }
+    if (message.includes('no_connected_pty')) {
+      if (noPtyParkActive()) {
+        // Why: a late RPC repeating the answer the pane is parked on must not restart the retry ladder.
+        return
+      }
+      // Host window mount timeouts prove no exit; back off and resubscribe so the host can mount the pane.
+      const refusedHandle = bound.handle
+      streamLink.close()
+      scheduleResubscribeAfterBackoff()
+      if (refusedHandle) {
+        retireIfHostRecordsExit(refusedHandle, bound.ptyId)
+      }
+      return
+    }
+    if (isSshSessionGoneError(message)) {
+      // Only the HUB can recover expired SSH panes. Exclude live-owner mismatch: client-local fallback or bare expiry matching could resume a second agent on one transcript.
+      recoverExpiredHostPane()
+      return
+    }
+    const clientError = toRemoteRuntimeClientErrorLike(error)
+    if (isRuntimeRpcQueueOverloadError(clientError)) {
+      scheduleResubscribeAfterBackoff()
+      return
+    }
+    if (isRecoverablePaneBindingError(error)) {
+      // Why: a partition is attachment state, not a terminal failure; keep the red error surface for actionable fatal errors.
+      scheduleResubscribeAfterTransportClose()
+      return
+    }
+    bound.stopOpening()
+    if (recovery.hasOwnerRefresh) {
+      recovery.markDisconnected()
+    }
+    typing.discard()
+    emitRecoveryState()
+    shownErrors.show(message)
+  }
+
+  function recoverAfterSubscribeFailure(
+    error: unknown,
+    targetHandle: string,
+    targetPtyId: string | null
+  ): boolean {
+    if (!bound.isConnectedTo(targetHandle, targetPtyId)) {
+      return true
+    }
+    if (streamLink.handle !== targetHandle) {
+      streamLink.close()
+    }
+    claimGatedInput.abandon()
+    if (!isRecoverablePaneBindingError(error)) {
+      return false
+    }
+    if (recovery.currentPhase === 'disconnected') {
+      parkResubscribeAfterDeadline(targetHandle)
+      return true
+    }
+    scheduleResubscribeAfterTransportClose()
+    return true
+  }
+
+  // Late recoverable failure after deadline must leave a parked retry for online/resume, matching connect recovery (#9092).
+  function parkResubscribeAfterDeadline(targetHandle: string): void {
+    recovery.parkRetryAfterDeadline((nextEpoch) =>
+      scheduleResubscribeAfterTransportClose(handleReplacement.effective(targetHandle), nextEpoch)
+    )
+  }
+
+  // Re-resolve after loss because reminted handles can point stale closures at a different PTY (#7718).
+  async function resubscribeAfterTransportClose(
+    previousHandle: string,
+    replacementPolicy: HostHandleReplacementPolicy,
+    recoveryEpoch: number
+  ): Promise<void> {
+    if (tabId && isWebTerminalSurfaceTabId(tabId)) {
+      const hostTabId = toHostSessionTabId(tabId)
+      userWake.forgetActivation()
+      let found = await waitOnReconnect.find(
+        hostTabId,
+        previousHandle,
+        replacementPolicy,
+        recoveryEpoch
+      )
+      const wokeForUse = userWake.hasActivated
+      userWake.forgetActivation()
+      if (bound.destroyed || !bound.connected || bound.handle !== previousHandle) {
+        return
+      }
+      if (found.kind === 'retired') {
+        const probeLifecycle = openings.epoch
+        const isCurrentAttachment = (): boolean =>
+          !bound.destroyed &&
+          bound.connected &&
+          bound.handle === previousHandle &&
+          openings.isCurrent(probeLifecycle) &&
+          recovery.ownsEpoch(recoveryEpoch)
+        if (
+          (await endRetiredHostSurface(
+            found.surface,
+            previousHandle,
+            false,
+            isCurrentAttachment
+          )) ||
+          !isCurrentAttachment()
+        ) {
+          return
+        }
+        // Why: the host no longer confirms the retirement, so the pane's process is unknown again.
+        found = { kind: 'unknown' }
+      }
+      const retryResubscribe = (nextEpoch: number): void => {
+        // Why: a retry is a fresh attempt, not a repeated stale send, so it takes over this epoch's snapshot wait.
+        clearPublishedHandleWait()
+        scheduleResubscribeAfterTransportClose(
+          bound.handle ? handleReplacement.effective(bound.handle) : 'reuse',
+          nextEpoch
+        )
+      }
+      if (!recovery.isCurrent(recoveryEpoch)) {
+        if (found.kind === 'unknown' && recovery.ownsEpoch(recoveryEpoch)) {
+          // Why: an attempt still in flight when the deadline latched must stay revivable by online/resume.
+          recovery.parkRetryAfterDeadline(retryResubscribe)
+        }
+        return
+      }
+      if (found.kind === 'unknown') {
+        const effectivePolicy = handleReplacement.effective(previousHandle, replacementPolicy)
+        if (effectivePolicy === 'require-replacement') {
+          // Why: re-polling cannot mint a replacement for a stale handle; park for the host's published one or online/resume/reconnect.
+          recovery.parkRetryForExternalTrigger(recoveryEpoch, retryResubscribe)
+          return
+        }
+        // Unknown liveness needs scheduled backoff; healthy links may never emit online/resume to revive event-only parking (#27178).
+        recovery.schedule(recoveryEpoch, retryResubscribe)
+        return
+      }
+      if (found.kind === 'gone') {
+        // Retire attachment quietly on unpublished surface, preserving process-unknown tab state until authoritative snapshots settle it.
+        retireRemoteTerminalId(-1)
+        return
+      }
+      const nextHandle = found.handle
+      const effectivePolicy = handleReplacement.effective(previousHandle, replacementPolicy)
+      // Why: a stale error can strengthen policy after inventory returns but before this continuation runs.
+      if (effectivePolicy === 'require-replacement' && nextHandle === previousHandle) {
+        return
+      }
+      if (nextHandle !== previousHandle) {
+        rebindRemoteTerminalHandle(nextHandle, null, bound.ptyId, wokeForUse)
+      }
+
+      userWake.spend()
+
+      clearPublishedHandleWait()
+      await subscribeToHandle(
+        recoveryEpoch,
+        nextHandle === previousHandle && effectivePolicy === 'prefer-replacement'
+      )
+      return
+    } else if (tabId && leafId && worktreeId) {
+      const resolution = await lookup.resolvePersisted(hostCalls.callForRecovery)
+      const resolved = resolution.kind === 'resolved' ? resolution.terminal : null
+      if (
+        bound.destroyed ||
+        !bound.connected ||
+        bound.handle !== previousHandle ||
+        !recovery.isCurrent(recoveryEpoch)
+      ) {
+        return
+      }
+      const effectivePolicy = handleReplacement.effective(previousHandle, replacementPolicy)
+      if (
+        !resolved ||
+        (effectivePolicy === 'require-replacement' && resolved.handle === previousHandle)
+      ) {
+        // A failed pane resolution leaves process liveness unknown.
+        retireRemoteTerminalId(-1)
+        return
+      }
+      if (resolved.handle !== previousHandle) {
+        adoptExecutionMetadata(resolved)
+        rebindRemoteTerminalHandle(resolved.handle, resolved.incarnationId ?? null)
+      }
+      clearPublishedHandleWait()
+      await subscribeToHandle(
+        recoveryEpoch,
+        resolved.handle === previousHandle && effectivePolicy === 'prefer-replacement'
+      )
+      return
+    }
+    clearPublishedHandleWait()
+    await subscribeToHandle(recoveryEpoch)
+  }
+
+  function scheduleResubscribeAfterTransportClose(
+    replacementPolicy: HostHandleReplacementPolicy = 'reuse',
+    requestedRecoveryEpoch?: number
+  ): void {
+    if (bound.destroyed || !bound.connected || !bound.handle) {
+      return
+    }
+    const recoveryWasActive = recovery.isActive
+    const recoveryEpoch = requestedRecoveryEpoch ?? recovery.begin()
+    if (!recovery.isCurrent(recoveryEpoch)) {
+      return
+    }
+    if (!recoveryWasActive) {
+      // Why: queued bytes never reached the dead stream, so they are known undelivered; hold them, never drop them.
+      typing.holdUnsent()
+      viewport.clearQueued()
+      claimGatedInput.abandon()
+    }
+    handleReplacement.strengthen(bound.handle, replacementPolicy)
+    if (
+      replacementPolicy === 'require-replacement' &&
+      stopWaitingForPublishedHandle &&
+      // Why: only the epoch that handed recovery to accepted snapshots is blocked; a newer epoch is a fresh attempt, not a repeated stale send.
+      publishedHandleWaitEpoch === recoveryEpoch
+    ) {
+      return
+    }
+    if (resubscribeEpoch === recoveryEpoch) {
+      // Why: concurrent stale errors belong to their own handle; don't carry an old handle's replacement requirement onto its successor.
+      if (resubscribeRequestedHandle !== bound.handle) {
+        resubscribeRequestedHandle = bound.handle
+        resubscribeRequestedReplacementPolicy = replacementPolicy
+      } else {
+        resubscribeRequestedReplacementPolicy = stricterReplacementPolicy(
+          resubscribeRequestedReplacementPolicy,
+          replacementPolicy
+        )
+      }
+      return
+    }
+    const resubscribeHandle = bound.handle
+    clearPublishedHandleWait()
+    if (tabId && isWebTerminalSurfaceTabId(tabId)) {
+      // Why: subscribe before polling so a fresh host snapshot can't land in the gap between the inventory loop and its event-driven fallback.
+      waitForPublishedHostSessionHandle(toHostSessionTabId(tabId), resubscribeHandle)
+      publishedHandleWaitEpoch = recoveryEpoch
+    }
+    resubscribeEpoch = recoveryEpoch
+    resubscribeRequestedHandle = null
+    resubscribeRequestedReplacementPolicy = 'reuse'
+    let retryScheduled = false
+    void resubscribeAfterTransportClose(resubscribeHandle, replacementPolicy, recoveryEpoch)
+      .catch((error) => {
+        if (
+          !bound.destroyed &&
+          bound.connected &&
+          bound.handle &&
+          recovery.currentPhase === 'disconnected' &&
+          recovery.ownsEpoch(recoveryEpoch) &&
+          isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error))
+        ) {
+          parkResubscribeAfterDeadline(bound.handle)
+          return
+        }
+        if (
+          !bound.destroyed &&
+          bound.connected &&
+          bound.handle &&
+          recovery.isCurrent(recoveryEpoch)
+        ) {
+          claimGatedInput.abandon()
+          if (isRecoverablePaneBindingError(error)) {
+            retryScheduled = recovery.schedule(recoveryEpoch, (nextEpoch) => {
+              const currentReplacementPolicy = bound.handle
+                ? handleReplacement.effective(bound.handle)
+                : 'reuse'
+              scheduleResubscribeAfterTransportClose(currentReplacementPolicy, nextEpoch)
+            })
+          } else {
+            if (!runtimeTerminalErrorMessage(error).includes(ownerChanged)) {
+              recovery.markDisconnected()
+            }
+            // The pane's card gives the reason; an error over it would outlive pairing again.
+            if (isPairingRefusedError(error)) {
+              return
+            }
+            // Central error routing preserves stale/gone/SSH-expired lifecycle handling; direct surfacing would bypass recovery.
+            handleRemoteTerminalError(error)
+          }
+        }
+      })
+      .finally(() => {
+        if (resubscribeEpoch !== recoveryEpoch) {
+          return
+        }
+        resubscribeEpoch = null
+        const pendingHandle = resubscribeRequestedHandle
+        const pendingReplacementPolicy = resubscribeRequestedReplacementPolicy
+        resubscribeRequestedHandle = null
+        resubscribeRequestedReplacementPolicy = 'reuse'
+        if (
+          !retryScheduled &&
+          recovery.isCurrent(recoveryEpoch) &&
+          !stopWaitingForPublishedHandle &&
+          pendingHandle &&
+          pendingHandle === bound.handle &&
+          !streamLink.current(pendingHandle)
+        ) {
+          scheduleResubscribeAfterTransportClose(pendingReplacementPolicy)
+        }
+      })
+  }
+
+  function scheduleResubscribeAfterBackoff(
+    replacementPolicy: HostHandleReplacementPolicy = 'reuse',
+    delayMs?: number
+  ): void {
+    if (bound.destroyed || !bound.connected || !bound.handle) {
+      return
+    }
+    const recoveryWasActive = recovery.isActive
+    const recoveryEpoch = recovery.begin()
+    if (!recoveryWasActive) {
+      typing.holdUnsent()
+      viewport.clearQueued()
+      claimGatedInput.abandon()
+    }
+    recovery.schedule(
+      recoveryEpoch,
+      (nextEpoch) => {
+        scheduleResubscribeAfterTransportClose(replacementPolicy, nextEpoch)
+      },
+      delayMs
+    )
+  }
+
+  async function subscribeToHandle(
+    expectedRecoveryEpoch?: number,
+    sameHandleEndRecovery = false,
+    takeMultiplexer = getRemoteRuntimeTerminalMultiplexer
+  ): Promise<void> {
+    if (!bound.handle) {
+      return
+    }
+    const subscribedHandle = bound.handle
+    const subscribedPtyId = bound.ptyId
+    const opening = openings.mark()
+    const generation = streamLink.nextGeneration()
+    const recoveryEpoch =
+      expectedRecoveryEpoch ?? (recovery.isActive ? recovery.currentEpoch : undefined)
+    streamLink.setReady(false)
+    let transportClosed = false
+    let subscriptionAttached = false
+    let subscriptionSnapshotHadContent = false
+    // Why: the ack can arrive before subscribeTerminal resolves; install replays in that order.
+    let installedStream: RemoteRuntimeMultiplexedTerminal | null = null
+    // Why: viewport handed to subscribe; a resize during the round-trip falls back to the refresh-only one-shot RPC, replayed through the stream below once current.
+    const subscribedViewport = viewport.wanted
+    const isCurrentSubscription = (): boolean =>
+      !transportClosed &&
+      streamLink.isCurrent(generation) &&
+      openings.owns(opening) &&
+      (recoveryEpoch === undefined ||
+        recovery.isCurrent(recoveryEpoch) ||
+        (subscriptionAttached && recovery.ownsEpoch(recoveryEpoch))) &&
+      bound.isConnectedTo(subscribedHandle, subscribedPtyId)
+    pairing.requireCurrentRevision()
+    const nextStream = await takeMultiplexer(currentRuntimeEnvironmentId).subscribeTerminal({
+      terminal: subscribedHandle,
+      beforeSubscribe: pairing.requireCurrentRevision,
+      client: { id: clientId, type: 'desktop' },
+      viewport: subscribedViewport ?? undefined,
+      inputSessionId: sequencedInput.sessionId,
+      reportsPaneVisibility: true,
+      outputCadence: desiredOutputCadence,
+      callbacks: {
+        onData: (data, meta) => {
+          if (isCurrentSubscription()) {
+            if (subscribedPtyId && bufferPtyShutdownData(subscribedPtyId, data, meta)) {
+              return
+            }
+            shutdownOutput.receive(data, meta)
+          }
+        },
+        onSnapshot: (data, meta) => {
+          if (meta?.mode2031Subscribed && isCurrentSubscription()) {
+            openings.callbacks.onMode2031Subscribed?.()
+          }
+          // Why: an empty snapshot can still carry a pending mid-escape tail that must replay so the next live chunk completes it.
+          if ((data || meta?.pendingEscapeTailAnsi) && isCurrentSubscription()) {
+            // Why printable: a host model holding only mode/cursor bytes paints a cursor-only pane.
+            subscriptionSnapshotHadContent ||= restoredSnapshotPaintsPrintableContent({ data })
+            if (subscribedPtyId && bufferPtyShutdownReplayData(subscribedPtyId, data)) {
+              return
+            }
+            outputProcessor.processData(data, openings.callbacks, snapshotReplayOptions(meta))
+          }
+        },
+        onOutputPauseCapability: () => {
+          if (isCurrentSubscription()) {
+            openings.callbacks.onOutputPauseChanged?.(
+              desiredOutputPaused,
+              nextStream.setOutputPaused(desiredOutputPaused),
+              nextStream.reportsPausedOutputDrops?.() === true
+            )
+          }
+        },
+        onPausedOutputDropped: () => {
+          if (isCurrentSubscription()) {
+            openings.callbacks.onPausedOutputDropped?.()
+          }
+        },
+        onOutputGapRecovered: () => {
+          if (isCurrentSubscription()) {
+            openings.callbacks.onOutputGapRecovered?.()
+          }
+        },
+        onSubscribeAcknowledged: (result) => {
+          if (isCurrentSubscription()) {
+            if (result && (!bound.incarnationId || result.incarnationId === bound.incarnationId)) {
+              bound.learnIncarnation(result.incarnationId)
+              try {
+                opening.callbacks.onLaunchResult?.(result)
+              } catch (error) {
+                console.warn('Terminal launch result bookkeeping failed', error)
+              }
+            }
+            if (!isCurrentSubscription()) {
+              return
+            }
+            streamLink.openInput(generation)
+            if (installedStream && streamLink.current(subscribedHandle) === installedStream) {
+              viewport.replayDeferred(installedStream)
+              if (!isCurrentSubscription()) {
+                return
+              }
+            }
+            typing.release()
+          }
+        },
+        onSubscribed: () => {
+          if (!isCurrentSubscription()) {
+            return
+          }
+          if (installedStream) {
+            // Why: hosts without a subscribed ack never reach the ack replay.
+            viewport.replayDeferred(installedStream)
+            // Why: a failed replay write closes the stream and begins recovery; marking healthy would cancel it.
+            if (!isCurrentSubscription()) {
+              return
+            }
+          }
+          openings.callbacks.onOutputPauseChanged?.(
+            desiredOutputPaused,
+            nextStream.setOutputPaused(desiredOutputPaused),
+            nextStream.reportsPausedOutputDrops?.() === true
+          )
+          if (!subscriptionAttached && sameHandleEndRecovery) {
+            sameHandleFlaps.record(subscribedHandle)
+          }
+          subscriptionAttached = true
+
+          forgetHostSleptTerminal(currentRuntimeEnvironmentId, subscribedHandle)
+
+          streamLink.setReady(true)
+          bound.stopOpening()
+          markRecoveryHealthy({
+            id: subscribedPtyId!,
+            replay: '',
+            isReattach: true,
+            ...(bound.incarnationId ? { incarnationId: bound.incarnationId } : {})
+          })
+          handleReplacement.reset()
+          emitRecoveryState()
+          openings.callbacks.onConnect?.()
+          // Imageless subscribe, including escape-only/oversized images, must pull retained history because idle/exited panes may emit no more bytes (#18464/#21208).
+          if (
+            !subscriptionSnapshotHadContent &&
+            (expectedRecoveryEpoch !== undefined || !bound.isCreatedHere(subscribedHandle))
+          ) {
+            openings.callbacks.onStreamRecovered?.()
+          }
+          openings.callbacks.onStatus?.('shell')
+          typing.release()
+        },
+        onEnd: (verdict, onChannel) => {
+          if (!isCurrentSubscription()) {
+            return
+          }
+          outputProcessor.clearAccumulatedState()
+          if (verdict === 'unverifiable' || (tabId && isWebTerminalSurfaceTabId(tabId))) {
+            streamLink.fence()
+            streamLink.close()
+            claimGatedInput.abandon()
+            recoveryCause = 'stream-ended'
+            if (verdict === 'exited' && onChannel) {
+              // Why: retrying an exited terminal can't revive it; wait for the host to publish a new one.
+              scheduleResubscribeAfterTransportClose('require-replacement')
+              retireIfHostRecordsExit(subscribedHandle, subscribedPtyId)
+              return
+            }
+            // Why: a legacy bare end or waiter failure proves only attachment loss; reuse the same handle, pacing flaps.
+            const flapDelayMs = sameHandleFlaps.delayFor(subscribedHandle)
+            if (flapDelayMs === null) {
+              scheduleResubscribeAfterTransportClose('require-replacement')
+            } else if (flapDelayMs > 0) {
+              scheduleResubscribeAfterBackoff('prefer-replacement', flapDelayMs)
+            } else {
+              scheduleResubscribeAfterTransportClose('prefer-replacement')
+            }
+            return
+          }
+          recovery.cancel()
+          shutdownOutput.unregister(subscribedPtyId)
+          typing.discard()
+          bound.end()
+          bound.forget()
+          streamLink.forget()
+          streamLink.markUnavailable()
+          claimGatedInput.abandon()
+          emitRecoveryState()
+          openings.callbacks.onExit?.(0)
+          openings.callbacks.onDisconnect?.()
+          if (subscribedPtyId) {
+            onPtyExit?.(subscribedPtyId)
+          }
+        },
+        onError: (message) => {
+          if (!isCurrentSubscription()) {
+            return
+          }
+          if (message.includes('no_connected_pty')) {
+            handleStreamNoConnectedPty(subscribedHandle, subscribedPtyId)
+          } else {
+            handleRemoteTerminalError(message)
+          }
+        },
+        onFitOverrideChanged: (event) => {
+          // Why: desktop-fit answers our claim (its grid is the host's target, not ours); a hold means a peer owns it.
+          if (event.mode !== 'desktop-fit') {
+            viewport.peerTookOver()
+          }
+          if (isCurrentSubscription() && subscribedPtyId) {
+            streamLink.noteGridHold(generation)
+            setFitOverride(subscribedPtyId, event.mode, event.cols, event.rows)
+          }
+        },
+        onDriverChanged: (driver) => {
+          if (driver.kind === 'mobile') {
+            viewport.peerTookOver()
+          }
+          if (isCurrentSubscription() && subscribedPtyId) {
+            // Why: it follows the first grid report, which goes unheard when its size is still 0x0.
+            streamLink.noteGridHold(generation)
+            setDriverForPty(subscribedPtyId, driver)
+          }
+        },
+        onWriteUnavailable: () => {
+          if (isCurrentSubscription()) {
+            typingDelivery.noteRefused()
+          }
+        },
+        onInputAck: (appliedSeq, kind) => {
+          if (isCurrentSubscription()) {
+            sequencedInput.acknowledge(appliedSeq, kind)
+          }
+        },
+        onTransportClose: ({ recoverable, retryWithBackoff, stalled, refusal }) => {
+          const current = isCurrentSubscription()
+          transportClosed = true
+          if (!current) {
+            return
+          }
+          // Why no cause for a backoff: a capacity refusal arrives over a healthy connection.
+          recoveryCause = stalled ? 'stream-stalled' : retryWithBackoff ? null : 'connection'
+          streamLink.forget()
+          streamLink.setReady(false)
+          sameHandleFlaps.reset()
+          if (recoverable) {
+            if (retryWithBackoff) {
+              scheduleResubscribeAfterBackoff()
+            } else {
+              scheduleResubscribeAfterTransportClose()
+            }
+          } else {
+            bound.stopOpening()
+            typing.discard()
+            recovery.cancel()
+            streamLink.markUnavailable()
+            emitRecoveryState()
+            if (refusal) {
+              shownErrors.show(refusal)
+            }
+          }
+        }
+      }
+    })
+    if (
+      transportClosed ||
+      !openings.owns(opening) ||
+      !streamLink.isCurrent(generation) ||
+      (recoveryEpoch !== undefined &&
+        !(subscriptionAttached
+          ? recovery.ownsEpoch(recoveryEpoch)
+          : recovery.isCurrent(recoveryEpoch))) ||
+      bound.destroyed ||
+      !bound.connected ||
+      bound.handle !== subscribedHandle ||
+      bound.ptyId !== subscribedPtyId
+    ) {
+      nextStream.close()
+      // Late subscribe success is discarded after deadline like failure; retain a parked retry for online/resume (#9092).
+      if (
+        !bound.destroyed &&
+        bound.connected &&
+        bound.handle === subscribedHandle &&
+        recovery.currentPhase === 'disconnected' &&
+        (recoveryEpoch === undefined || recovery.ownsEpoch(recoveryEpoch))
+      ) {
+        parkResubscribeAfterDeadline(subscribedHandle)
+      }
+      return
+    }
+    streamLink.install(nextStream, subscribedHandle)
+    installedStream = nextStream
+    // Why: focus may have moved during the subscribe round-trip.
+    nextStream.setOutputCadence(desiredOutputCadence)
+    streamLink.setReady(subscriptionAttached)
+    if (subscriptionAttached) {
+      handleReplacement.reset()
+      markRecoveryHealthy()
+    }
+    // Why: a viewport change during the subscribe round-trip hit the no-op one-shot fallback; replay the latest viewport so the PTY isn't stuck at subscribe-time size.
+    viewport.catchUp(
+      nextStream,
+      subscribedViewport,
+      streamLink.isInputOpenFor(generation) || subscriptionAttached
+    )
+    // Why: a live claim may already have cleared the flag, so drain on every install.
+    claimGatedInput.drainTo(nextStream)
+    typing.release()
+  }
+
+  // Replayed attach stays in its retry epoch; cancelling would restart the ladder and prevent deadline expiry (#18495).
+  function attachPane(options: Parameters<PtyTransport['attach']>[0], replay: boolean): void {
+    const attachLifecycleEpoch = openings.beginAttach()
+    const generation = openings.attachNumber
+    creation.cancelWait()
+    if (!replay) {
+      recovery.cancel()
+    }
+    handleReplacement.reset()
+    sameHandleFlaps.reset()
+    clearPublishedHandleWait()
+    openings.acceptAttach(options)
+    bound.startOpening()
+    emitRecoveryState(true)
+    const previousHandle = bound.handle
+    const previousPtyId = bound.ptyId
+    const nextHandle = getRemoteRuntimeTerminalHandle(options.existingPtyId)
+    if (previousHandle && previousHandle !== nextHandle) {
+      // Why: debounced input is scoped by the current terminal handle at flush time.
+      typing.discardBatch()
+      typing.discard()
+    }
+    const persistedEnvironmentId = getRemoteRuntimePtyEnvironmentId(options.existingPtyId)
+    bound.nameHandle(nextHandle)
+    shutdownOutput.unregister(previousPtyId)
+    bound.goOffline()
+    bound.namePty(null)
+    claimGatedInput.abandon()
+    streamLink.close()
+    if (!nextHandle) {
+      // Why: an empty parsed handle ('remote:') is falsy but not null; `PaneTyping` keys on null.
+      bound.nameHandle(null)
+      bound.stopOpening()
+      emitRecoveryState()
+      shownErrors.show('Remote runtime terminal id is invalid.')
+      return
+    }
+    const persistedHandle = nextHandle
+    void (async () => {
+      const adoptPersistedHandle = () =>
+        adoptResolvedHostPane(
+          {
+            handle: persistedHandle,
+            tabId: tabId ?? '',
+            leafId: leafId ?? '',
+            ptyId: null,
+            worktreeId
+          },
+          options,
+          false,
+          generation
+        )
+      if (isWebTerminalSurfaceTabId(tabId ?? '')) {
+        await attachHostSessionMirror(options, false, generation, attachLifecycleEpoch)
+        return
+      }
+      if (!tabId || !leafId || !worktreeId) {
+        await adoptPersistedHandle()
+        return
+      }
+      const resolution = await lookup.resolvePersisted(hostCalls.call)
+      if (!openings.isCurrentAttach(generation) || bound.destroyed) {
+        return
+      }
+      if (resolution.kind === 'resolved') {
+        await adoptResolvedHostPane(resolution.terminal, options, false, generation)
+        return
+      }
+      if (lookup.hostCannotResolve && persistedEnvironmentId === currentRuntimeEnvironmentId) {
+        await adoptPersistedHandle()
+        return
+      }
+      shownErrors.show('Remote terminal was closed.')
+      if (resolution.kind === 'absent') {
+        // Host registry can be rebuilding after restart; report host loss without declaring terminal closure (#21344).
+        bound.namePty(options.existingPtyId)
+        retireRemoteTerminalId(-1)
+        return
+      }
+      // Why: a host that cannot resolve this pane gives no later answer to wait for; settle offline.
+      bound.stopOpening()
+      emitRecoveryState()
+    })().catch(async (error) => {
+      if (
+        !openings.isCurrentAttach(generation) ||
+        !openings.isCurrent(attachLifecycleEpoch) ||
+        bound.destroyed
+      ) {
+        return
+      }
+      if (runtimeTerminalErrorMessage(error).includes(ownerChanged)) {
+        await reconcilePaneOwner(options, attachLifecycleEpoch)
+        return
+      }
+      claimGatedInput.abandon()
+      if (isPairingRefusedError(error)) {
+        stopConnectOnPairingRefusal()
+        return
+      }
+      if (!bound.connected && isRetryableUnboundAttachError(error)) {
+        // No handle means resubscribe cannot own retry; replay attach instead of latching connecting with nothing armed (#18495).
+        bound.stopOpening()
+        setAwaitingSshSignIn(isSshSignInPendingTerminalError(runtimeTerminalErrorMessage(error)))
+        scheduleConnectRetryAfterRecoverableFailure()
+        if (bound.handle && isRemoteTerminalStaleMessage(runtimeTerminalErrorMessage(error))) {
+          retireIfHostRecordsExit(bound.handle, bound.ptyId ?? options.existingPtyId ?? null)
+        }
+        return
+      }
+      recovery.cancel()
+      handleRemoteTerminalError(error)
+    })
+  }
+
+  async function connectHoldingRestoredInput(
+    options: Parameters<PtyTransport['connect']>[0],
+    replay = false
+  ): Promise<PtyConnectResult | undefined> {
+    if (!replay) {
+      settleSignInConnectWait()
+      userWake.noteReopened()
+    }
+    const expectation = typing.expectForConnect(options.sessionId)
+    let result: PtyConnectResult | undefined
+    try {
+      result = await connectPane(options)
+    } finally {
+      const createdFresh = Boolean(result && !result.isReattach && !result.coldRestore)
+      typing.settleConnect(expectation, createdFresh)
+    }
+    const retryOwned =
+      !bound.destroyed && (recovery.isActive || recovery.currentPhase === 'disconnected')
+    if (
+      !replay &&
+      result === undefined &&
+      retryOwned &&
+      awaitingSshSignIn &&
+      openings.lastConnect === options
+    ) {
+      signInConnectWait ??= Promise.withResolvers()
+      return signInConnectWait.promise
+    }
+    return result
+  }
+
+  async function connectPane(
+    options: Parameters<PtyTransport['connect']>[0]
+  ): Promise<PtyConnectResult | undefined> {
+    creation.cancelWait()
+    if (recovery.hasOwnerRefresh) {
+      recovery.cancel()
+    }
+    const connectLifecycleEpoch = openings.beginConnect(options)
+    const createEnvironmentId = currentRuntimeEnvironmentId
+    handleReplacement.reset()
+    sameHandleFlaps.reset()
+    bound.startOpening()
+    emitRecoveryState(true)
+    if (bound.destroyed || !worktreeId) {
+      return
+    }
+
+    let prewarmed: ReturnType<typeof prewarmRemoteRuntimeTerminalMultiplexer> | undefined
+    try {
+      pairing.requireCurrentRevision()
+      if (isWebTerminalSurfaceTabId(tabId ?? '')) {
+        // Commit tab/layout reattach ownership before publishing replacement as a fresh spawn.
+        return await attachHostSessionMirror(
+          options,
+          !options.sessionId,
+          undefined,
+          connectLifecycleEpoch
+        )
+      }
+
+      if (recovery.currentPhase !== 'idle' && hostCalls.isRelayed) {
+        // Why: the launch's own capability probes are untagged, so prove the host is up before any runs.
+        await hostCalls.call('status.get', undefined, 5_000)
+        if (bound.destroyed || !openings.isCurrent(connectLifecycleEpoch)) {
+          return
+        }
+      }
+
+      // Why: every path below subscribes after its host RPCs; opening the stream alongside saves a round trip.
+      prewarmed = prewarmRemoteRuntimeTerminalMultiplexer(createEnvironmentId)
+
+      if (options.sessionId && !getRemoteRuntimeTerminalHandle(options.sessionId)) {
+        // Why: a HUB session persists host-native PTY ids; resolve its pane handle without exposing that SSH identity as a client transport id.
+        const resolution = await lookup.resolvePersisted(hostCalls.call)
+        if (resolution.kind === 'resolved') {
+          return await adoptResolvedHostPane(
+            resolution.terminal,
+            options,
+            true,
+            undefined,
+            undefined,
+            prewarmed.take
+          )
+        }
+      }
+
+      const asked = creation.asked(options)
+      const restoreSpawnIntent = asked.resumeProviderSession ? options.resumeSpawnIntent : undefined
+      const wantsSavedOrigin = asked.resumeOrigin === 'saved'
+      const probeSavedOrigin = wantsSavedOrigin && !savedOriginOptions
+      // Why only for a restore: an extra await would reorder every plain create against destroy.
+      const resolvedRestoreCaps =
+        restoreSpawnIntent || probeSavedOrigin
+          ? await remoteRestoreCapabilityParams(
+              createEnvironmentId,
+              restoreSpawnIntent,
+              probeSavedOrigin
+            )
+          : null
+      if (probeSavedOrigin && resolvedRestoreCaps) {
+        savedOriginOptions = Promise.resolve(resolvedRestoreCaps.originOptions)
+      }
+      if (restoreSpawnIntent && (bound.destroyed || !openings.isCurrent(connectLifecycleEpoch))) {
+        return
+      }
+      const originOptions = probeSavedOrigin
+        ? resolvedRestoreCaps!.originOptions
+        : wantsSavedOrigin
+          ? await savedOriginOptions!
+          : {}
+      const launch = creation.prepare(
+        asked,
+        {
+          spawnIntentParams: resolvedRestoreCaps?.spawnIntentParams ?? {},
+          originOptions,
+          trustOptions: opts.trustWorktreeId ? await trustOptions(createEnvironmentId) : {}
+        },
+        worktreeId
+      )
+      const isCurrent = (): boolean => openings.isCurrent(connectLifecycleEpoch)
+      const created = await creation.start(launch, isCurrent)
+      if (!created || !pairing.isCurrent()) {
+        if (!bound.destroyed && openings.isCurrent(connectLifecycleEpoch)) {
+          bound.stopOpening()
+          recovery.markDisconnected()
+        }
+        return
+      }
+      const createdTerminal = created.terminal
+      adoptExecutionMetadata(createdTerminal)
+      handOffToHostTab(created, createEnvironmentId, worktreeId, tabId)
+      const { firstPrompt } = created
+      if (firstPrompt) {
+        deliverFirstPrompt(firstPrompt, created, {
+          environmentId: createEnvironmentId,
+          worktreeId,
+          tabId,
+          stillShows: () =>
+            !bound.destroyed &&
+            bound.connected &&
+            isCurrent() &&
+            bound.handle === createdTerminal.handle
+        })
+      }
+      if (bound.destroyed || !isCurrent()) {
+        if (
+          !isShownElsewhere(created, createEnvironmentId, worktreeId) &&
+          createdTerminal.handle !== bound.handle
+        ) {
+          await hostCalls.closeTerminal(createdTerminal.handle)
+        }
+        return
+      }
+      bound.nameHandle(createdTerminal.handle)
+
+      if (createdTerminal.isReattach === true) {
+        openings.callbacks.onReattachDetermined?.()
+      }
+      bound.bindPty()
+      shutdownOutput.register(bound.ptyId)
+      bound.goLive()
+      viewport.startWith(options)
+      if (createdTerminal.isReattach !== true) {
+        bound.noteCreated()
+        onPtySpawn?.(bound.ptyId)
+      }
+      emitRecoveryState()
+
+      try {
+        await subscribeToHandle(undefined, false, prewarmed.take)
+      } catch (error) {
+        if (!recoverAfterSubscribeFailure(error, bound.handle, bound.ptyId)) {
+          throw error
+        }
+      }
+      if (bound.destroyed || !bound.connected || !bound.ptyId) {
+        return
+      }
+
+      return {
+        ...terminalLaunchFacts(createdTerminal),
+        ...(createdTerminal.isReattach !== true && createdTerminal.coldRestore
+          ? { coldRestore: createdTerminal.coldRestore }
+          : {}),
+        id: bound.ptyId,
+        replay: '',
+        ...(bound.incarnationId ? { incarnationId: bound.incarnationId } : {}),
+        ...(createdTerminal.isReattach === true ? { isReattach: true } : {})
+      } satisfies PtyConnectResult
+    } catch (error) {
+      if (!bound.destroyed && openings.isCurrent(connectLifecycleEpoch)) {
+        bound.stopOpening()
+        const message = runtimeTerminalErrorMessage(error)
+        if (message.includes(ownerChanged)) {
+          return await reconcilePaneOwner(options, connectLifecycleEpoch)
+        }
+        const deferral = readTerminalSpawnDeferral(error)
+        if (isPairingRefusedError(error)) {
+          stopConnectOnPairingRefusal()
+        } else if (deferral) {
+          // A deferred create never ran; drop the cached closure so a later reveal sends fresh spawnIntent.
+          creation.forgetReplay()
+          recovery.cancel()
+          emitRecoveryState()
+          openings.callbacks.onSpawnDeferred?.(deferral)
+        } else if (isRemoteTerminalGoneMessage(message)) {
+          recovery.cancel()
+          handleRemoteTerminalError(error)
+        } else if (isSshSignInPendingTerminalError(message)) {
+          // Pre-dispatch sign-in refusal created nothing; control-ready revival may safely replay create (#31942).
+          setAwaitingSshSignIn(true)
+          scheduleConnectRetryAfterRecoverableFailure()
+        } else if (isRecoverablePaneBindingError(error)) {
+          setAwaitingSshSignIn(false)
+          scheduleConnectRetryAfterRecoverableFailure()
+        } else {
+          recovery.cancel()
+          emitRecoveryState()
+          shownErrors.show(message)
+        }
+      }
+      return undefined
+    } finally {
+      // A subscribed stream keeps the connection; only an abandoned warm-up closes it.
+      prewarmed?.release()
+    }
+  }
+
+  const transport: PtyTransport = {
+    connect: connectHoldingRestoredInput,
+
+    attach(options) {
+      settleSignInConnectWait()
+      typing.expectForAttach(options.existingPtyId)
+      // Keep an owned copy so a resize during host resolution updates the initial subscription.
+      attachPane({ ...options }, false)
+    },
+
+    disconnect() {
+      settleSignInConnectWait()
+
+      userWake.spend()
+
+      openings.leave()
+      typing.leave()
+      creation.cancelWait()
+      recovery.cancel()
+      handleReplacement.reset()
+      sameHandleFlaps.reset()
+      clearPublishedHandleWait()
+      typing.flushLast()
+      viewport.flushQueued()
+      outputProcessor.clearAccumulatedState()
+      if (!bound.connected && !bound.handle) {
+        return
+      }
+      bound.end()
+      claimGatedInput.abandon()
+      const id = bound.ptyId
+      shutdownOutput.unregister(id)
+      streamLink.close()
+      streamLink.markUnavailable()
+      bound.forget()
+      emitRecoveryState()
+      openings.callbacks.onDisconnect?.()
+      if (id) {
+        // Disconnect closes only this viewer stream; the host PTY may live, so its exit is unverifiable.
+        onPtyExit?.(id, -1)
+      }
+    },
+
+    detach() {
+      pairing.dispose()
+      // Drop the processor gauge before detach callbacks/batcher flush can throw; the successor already owns the PTY.
+      outputProcessor.disposePendingSideEffectGauge()
+      settleSignInConnectWait()
+
+      userWake.spend()
+
+      openings.leave()
+      typing.leave()
+      creation.cancelWait()
+      recovery.cancel()
+      handleReplacement.reset()
+      sameHandleFlaps.reset()
+      clearPublishedHandleWait()
+      typing.flushLast()
+      viewport.flushQueued()
+      outputProcessor.clearAccumulatedState()
+      shutdownOutput.unregister(bound.ptyId)
+      bound.goOffline()
+      bound.stopOpening()
+      claimGatedInput.abandon()
+      streamLink.close()
+      streamLink.markUnavailable()
+      emitRecoveryState()
+      openings.dropCallbacks()
+    },
+
+    // Why: the kind only gates the local hold; terminal.send gets no kind, so the host classifies desktop bytes itself.
+    sendInput(data, inputKind): boolean {
+      if (inputKind === 'driving') {
+        userWake.ask('key')
+      }
+      return typing.send(data, inputKind)
+    },
+
+    // Why: query replies (CPR/DSR/DA/OSC) are read in raw mode with a short timeout; the 8ms coalescing window would miss it and echo the reply onto the prompt (#7329).
+    sendInputImmediate: (data, options): boolean =>
+      typing.sendReply(data, options?.suppressWhenHostOwnsQueries ?? true),
+
+    sendInputAccepted(data, inputKind, options) {
+      if (inputKind === 'driving') {
+        userWake.ask('key')
+      }
+      return typing.sendAccepted(data, inputKind, options)
+    },
+
+    // Why: a transport with an armed retry or a parked one owns this pane's recovery; a remount would race it (#21195).
+    ownsRecovery() {
+      return !bound.destroyed && !bound.ended && recoveryBlocksIo()
+    },
+
+    isHoldingInput: () => typing.isHolding(),
+
+    takesInput: () => typing.takesInputNow(),
+
+    hasUndeliveredInput: () => typing.hasUndelivered(),
+
+    claimViewport: (cols, rows) => viewport.claim(cols, rows),
+
+    isViewportClaimInFlight: () => viewport.isClaimInFlight(),
+
+    setOutputPaused(paused: boolean): boolean {
+      desiredOutputPaused = paused
+      if (!bound.connected || !bound.handle) {
+        return false
+      }
+      const stream = streamLink.current(bound.handle)
+      const supported = stream?.setOutputPaused(paused) === true
+      openings.callbacks.onOutputPauseChanged?.(
+        paused,
+        supported,
+        stream?.reportsPausedOutputDrops?.() === true
+      )
+      return supported
+    },
+
+    setOutputCadence(cadence: TerminalOutputCadence): void {
+      desiredOutputCadence = cadence
+      if (bound.connected && bound.handle) {
+        streamLink.current(bound.handle)?.setOutputCadence(cadence)
+      }
+    },
+
+    resize(cols: number, rows: number, meta): boolean {
+      if (
+        !bound.connected &&
+        bound.connecting &&
+        bound.handle &&
+        !bound.ptyId &&
+        openings.lastAttach
+      ) {
+        openings.lastAttach.cols = cols
+        openings.lastAttach.rows = rows
+        return true
+      }
+      return meta?.claim ? viewport.claim(cols, rows) : viewport.resize(cols, rows)
+    },
+
+    isGridHoldKnown: () => streamLink.isGridHoldKnown(),
+
+    isConnected() {
+      return (
+        bound.connected &&
+        !recoveryBlocksIo() &&
+        streamLink.isReady &&
+        bound.handle !== null &&
+        streamLink.current(bound.handle) !== null
+      )
+    },
+
+    getRecoveryState,
+
+    // Why: dedup exists to stop one outage spamming the surface; once the user dismisses it, the next occurrence is new information again.
+    notifyErrorSurfaceDismissed() {
+      shownErrors.dismissAll()
+    },
+
+    wakeForUse: (askedToReconnect) => userWake.ask(askedToReconnect ? 'reconnect' : 'reveal'),
+
+    reopenAfterHostReturned() {
+      // Why only an idle pane: one already retrying or connected owns its own path back.
+      if (bound.connecting || recovery.currentPhase !== 'idle') {
+        return false
+      }
+      return replayLastTransportEntryPoint()
+    },
+
+    retryRecovery(askedByUser) {
+      if (askedByUser === true) {
+        userWake.noteReconnect()
+      }
+      if (recovery.hasOwnerRefresh || shownErrors.has(ownerChanged)) {
+        const started = recovery.retryNow()
+        if (!started) {
+          userWake.spendWithoutAttempt()
+        }
+        return started
+      }
+      if (
+        !bound.destroyed &&
+        !bound.ended &&
+        !bound.connected &&
+        isWebTerminalSurfaceTabId(tabId ?? '') &&
+        recovery.currentPhase === 'disconnected'
+      ) {
+        // Give replayed attach a fresh deadline; idle cancellation would reset grace and let old held input release arbitrarily late.
+        autoRecoveryWindowSpent = false
+        recovery.begin()
+        if (replayLastTransportEntryPoint()) {
+          return true
+        }
+        recovery.markDisconnected()
+      }
+      if (
+        !bound.destroyed &&
+        !bound.ended &&
+        !bound.connected &&
+        !bound.handle &&
+        creation.mustReconcile &&
+        openings.lastConnect &&
+        recovery.currentPhase === 'disconnected'
+      ) {
+        recovery.begin()
+        void connectHoldingRestoredInput(openings.lastConnect, true)
+        return true
+      }
+      // Why: online/resume fires a parked retry; the button must not be weaker than an event (#12684).
+      if (
+        !bound.destroyed &&
+        !bound.ended &&
+        recovery.currentPhase === 'disconnected' &&
+        recovery.retryNow()
+      ) {
+        return true
+      }
+      if (
+        bound.destroyed ||
+        bound.ended ||
+        !bound.connected ||
+        !bound.handle ||
+        recovery.currentPhase !== 'disconnected'
+      ) {
+        userWake.spendWithoutAttempt()
+        return false
+      }
+      const recoveryEpoch = recovery.begin()
+      scheduleResubscribeAfterTransportClose(
+        handleReplacement.effective(bound.handle),
+        recoveryEpoch
+      )
+      return true
+    },
+
+    getPtyId() {
+      return bound.ptyId
+    },
+
+    getPtyIncarnationId: () => bound.incarnationId,
+
+    getConnectionId() {
+      return null
+    },
+
+    getRuntimeEnvironmentId() {
+      return currentRuntimeEnvironmentId
+    },
+
+    getExecutionHostId() {
+      return executionHost.id
+    },
+
+    onExecutionHostChange(listener) {
+      return executionHost.onChange(listener)
+    },
+
+    getRemotePlatform() {
+      return executionHost.platform
+    },
+
+    async serializeBuffer(opts) {
+      if (!bound.connected || !bound.handle) {
+        return null
+      }
+      if (!(await streamLink.whenReady()) || !bound.handle) {
+        return null
+      }
+      return streamLink.current(bound.handle)?.serializeBuffer(opts) ?? null
+    },
+
+    async serializeBufferOutcome(opts): Promise<RemoteRuntimeSnapshotOutcome> {
+      if (!bound.connected || !bound.handle) {
+        return {
+          availability: { kind: 'retry-worthy', cause: 'connection-not-ready' },
+          snapshot: null
+        }
+      }
+      const stream = streamLink.current(bound.handle)
+      if (!stream) {
+        return {
+          availability: { kind: 'retry-worthy', cause: 'stream-detached' },
+          snapshot: null
+        }
+      }
+      return stream.serializeBufferOutcome(opts)
+    },
+
+    destroy() {
+      pairing.dispose()
+      bound.destroy()
+      streamLink.markUnavailable()
+      // Always release the gauge even when disconnect consumers throw during failed teardown.
+      try {
+        this.disconnect()
+      } finally {
+        outputProcessor.disposePendingSideEffectGauge()
+      }
+      recovery.dispose()
+      typing.discardBatch()
+      viewport.clearQueued()
+    }
+  }
+  return transport
+}

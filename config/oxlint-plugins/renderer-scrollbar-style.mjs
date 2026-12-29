@@ -1,7 +1,9 @@
 const STYLED_SCROLLBAR_CLASSES = new Set([
   'scrollbar-sleek',
   'scrollbar-editor',
-  'worktree-sidebar-scrollbar'
+  'worktree-sidebar-scrollbar',
+  'bot-sidebar-scrollbar',
+  'account-list-scrollbar'
 ])
 const VERTICAL_SCROLL_CLASSES = new Set([
   'overflow-auto',
@@ -14,30 +16,6 @@ const VERTICAL_SCROLL_STYLE_VALUES = new Set(['auto', 'scroll'])
 function withoutImportantModifier(className) {
   const withoutPrefix = className.startsWith('!') ? className.slice(1) : className
   return withoutPrefix.endsWith('!') ? withoutPrefix.slice(0, -1) : withoutPrefix
-}
-
-export function plainClassName(token) {
-  const normalizedToken = token.startsWith('!') ? token.slice(1) : token
-  const parts = []
-  let bracketDepth = 0
-  let currentPart = ''
-
-  for (const char of normalizedToken) {
-    if (char === '[') {
-      bracketDepth += 1
-    } else if (char === ']') {
-      bracketDepth = Math.max(0, bracketDepth - 1)
-    }
-    if (char === ':' && bracketDepth === 0) {
-      parts.push(currentPart)
-      currentPart = ''
-    } else {
-      currentPart += char
-    }
-  }
-
-  parts.push(currentPart)
-  return withoutImportantModifier(parts.at(-1) ?? '')
 }
 
 function classTokenParts(token) {
@@ -265,6 +243,10 @@ function jsxElementReports(node) {
 
 function bindContext(createVisitors) {
   return (context) => {
+    // Every vertical scroll class and style names overflow; empty visitors skip JS AST deserialization.
+    if (!context.sourceCode.text.includes('overflow') && !context.sourceCode.text.includes('\\')) {
+      return {}
+    }
     const visitors = createVisitors()
     for (const [nodeType, visit] of Object.entries(visitors)) {
       visitors[nodeType] = visit.bind(context)
@@ -282,7 +264,7 @@ export default {
           for (const report of jsxElementReports(node)) {
             this.report({
               node: report.node,
-              message: `Vertical scroll container (${report.detail}) must use scrollbar-sleek, scrollbar-editor, or worktree-sidebar-scrollbar.`
+              message: `Vertical scroll container (${report.detail}) must use scrollbar-sleek, scrollbar-editor, worktree-sidebar-scrollbar, bot-sidebar-scrollbar, or account-list-scrollbar.`
             })
           }
         }

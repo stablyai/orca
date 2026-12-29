@@ -23,7 +23,7 @@ internal sealed interface MobileWebShellNavigationVerdict {
   data class CancelAndOffer(val url: String) : MobileWebShellNavigationVerdict
 }
 
-/** Cap native-to-JS URL traffic; TypeScript’s readBridgeExternalLinkUrl owns scheme filtering and its smaller 2048-character limit. */
+/** Cap native-to-JS URL traffic, the tighter bound for cancelled navigations; TypeScript’s readBridgeExternalLinkUrl owns scheme filtering. */
 internal const val MOBILE_WEB_SHELL_MAX_DROPPED_NAVIGATION_URL_CHARS = 4096
 
 /** The URL a dropped navigation may be offered under, or null when nothing crosses. */
@@ -33,6 +33,7 @@ internal fun mobileWebShellOfferableUrl(url: String?): String? {
 }
 
 /** Refuse subframes and document-URL navigations; only gestured foreign URLs reach the host opener.
+ * Chromium never asks about http(s) or about: subframes, so sealed srcdoc frames load without a verdict here.
  * Android loadUrl bypasses this callback, so isShellLoad is always false; redirects do reach it.
  * Do not trust hasGesture to permit loads: human requests may lack it and subframes can target top without it.
  * isFromSubframe/isDownload mirror iOS; Chromium omits source frames and routes downloads to our no-op listener.

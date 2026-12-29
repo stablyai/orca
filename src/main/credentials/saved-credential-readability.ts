@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { getSecretStore } from '../../shared/secret-store'
+import { readFile } from 'node:fs/promises'
+import { getSecretStore, type SecretStore } from '../../shared/secure-storage/secret-store'
 
 export type SavedCredentialUnreadable =
   /** Desktop safeStorage and orcad host keys cannot decrypt each other's files in ~/.orca. */
@@ -13,9 +13,8 @@ export type SavedCredentialFile = {
 }
 
 // Orcad can report encryption available before its host key is loaded; probe actual use.
-function secretStoreWorks(): boolean {
+export function canRoundTripSyncSecret(store: SecretStore): boolean {
   try {
-    const store = getSecretStore()
     return (
       store.decryptString(store.encryptString('orca-secret-store-probe')) ===
       'orca-secret-store-probe'
@@ -26,16 +25,16 @@ function secretStoreWorks(): boolean {
 }
 
 /** Read disk to see other-app rewrites; stay silent because Settings polls this. */
-export function savedCredentialUnreadable(
+export async function savedCredentialUnreadable(
   file: SavedCredentialFile
-): SavedCredentialUnreadable | undefined {
-  if (!existsSync(file.path)) {
-    return undefined
-  }
+): Promise<SavedCredentialUnreadable | undefined> {
   let text: string
   try {
-    text = readFileSync(file.path, 'utf8')
-  } catch {
+    text = await readFile(file.path, 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return undefined
+    }
     return 'unreadable'
   }
   if (!text.startsWith(file.envelopePrefix)) {
@@ -57,7 +56,7 @@ export function savedCredentialUnreadable(
     return 'unreadable'
   }
   const secretStore = getSecretStore()
-  if (!secretStore.isEncryptionAvailable() || !secretStoreWorks()) {
+  if (!secretStore.isEncryptionAvailable() || !canRoundTripSyncSecret(secretStore)) {
     return 'unreadable'
   }
   try {

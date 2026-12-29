@@ -1,10 +1,11 @@
-import type { CommandSpec } from '../args'
-import { GLOBAL_FLAGS } from '../args'
+import type { CommandSpec } from '../discovery/command-spec'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 
 export const DIAGNOSTICS_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['diagnostics', 'memory'],
     summary: 'Collect a memory snapshot for Orca and managed terminals',
+    rootHelp: { section: 'Diagnostics' },
     usage: 'orca diagnostics memory [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [

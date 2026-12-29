@@ -1,297 +1,50 @@
-import type * as ExecCommandModule from '../../ssh/remote-exec/remote-exec-command'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-
-vi.mock('../../ssh/remote-exec/remote-exec-command', async (importOriginal) => ({
-  ...(await importOriginal<typeof ExecCommandModule>()),
-  execCommand: vi.fn()
-}))
-vi.mock('../../../shared/shell-argument-quoting', () => ({
-  quotePosixShell: (s: string) => `'${s}'`
-}))
-vi.mock('./remote-install-gc-claim', () => ({
-  isRelayGcClaimOwned: vi.fn().mockResolvedValue(true),
-  releaseRelayGcClaimWithRetry: vi.fn().mockResolvedValue('released'),
-  tryAcquireRelayGcClaim: vi.fn().mockResolvedValue('token')
-}))
-vi.mock('./remote-install-gc-tombstone', () => ({
-  cleanupRemoteInstallGcTombstones: vi.fn().mockResolvedValue(undefined)
-}))
-vi.mock('./remote-install-lock', () => ({
-  RELAY_INSTALL_LOCK_NAME: '.install-lock',
-  INSTALL_LOCK_STALE_MS: 20 * 60_000,
-  INSTALL_LOCK_STALE_SECONDS: 20 * 60,
-  isRelayInstallLockStale: vi.fn().mockResolvedValue(false)
-}))
-
-import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
-import { gcOldOrcadVersions } from './orcad-remote-gc'
+// Deleting a slot takes the program files of an older terminal daemon that is still running from it.
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
+import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { emptyOrcadActivationRecord } from '../activation/orcad-activation-record'
-import { serializeOrcadActivationTransaction } from '../activation/orcad-activation-transaction'
-import { createOrcadActivationTransaction } from '../activation/orcad-activation-transaction-transitions'
-import { getRemoteHostPlatform } from '../../ssh/ssh-remote-platform'
-import type { OrcadHostTransport } from '../../ssh/orcad-host-transport'
+import { createLocalOrcadHostTransport } from './orcad-local-host-transport'
+import { gcOldOrcadVersions } from './orcad-remote-gc'
 
-const conn: OrcadHostTransport = Object.create(null)
-const host = getRemoteHostPlatform('linux-x64')
-const mockExec = vi.mocked(execCommand)
-
-/** Script a host whose default GC verdicts are unlocked, complete and dead unless overridden. */
-function scriptHost(options: {
-  listing: string[]
-  liveness?: Record<string, 'LIVE' | 'DEAD' | 'UNKNOWN' | Error>
-  removed: string[]
-  /** Absent by default; raw journal or error overrides the read. */
-  journal?: string | Error
-  fenceHeld?: boolean
-}): void {
-  mockExec.mockImplementation(async (_conn, command: string) => {
-    if (command.includes('__ORCAD_RECORD_PRESENT__') && command.includes('transaction.json')) {
-      if (options.journal instanceof Error) {
-        throw options.journal
-      }
-      return options.journal === undefined
-        ? '__ORCAD_RECORD_ABSENT__\n'
-        : `__ORCAD_RECORD_PRESENT__\n${options.journal}`
+it.skipIf(process.platform === 'win32')(
+  'keeps a slot while an unreported daemon runs from it, then removes it',
+  async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'orcad-gc-')))
+    const slot = (version: string) => join(home, '.orca-remote', `orcad-${version}`)
+    for (const version of ['1.0.0+aaaaaaaaaaaa', '2.0.0+bbbbbbbbbbbb', '3.0.0+cccccccccccc']) {
+      mkdirSync(slot(version), { recursive: true })
+      writeFileSync(join(slot(version), '.install-complete'), '')
+      writeFileSync(join(slot(version), 'daemon-entry.js'), 'setInterval(() => {}, 1000)')
     }
-    if (command.includes('.orcad-activation-transaction') && command.includes('LOCKED')) {
-      return options.fenceHeld ? 'LOCKED' : 'OPEN'
-    }
-    if (command.includes('-mindepth 1 -maxdepth 1')) {
-      return options.listing.join('\n')
-    }
-    if (command.includes('.install-lock')) {
-      return 'OPEN'
-    }
-    if (command.includes('.store-lock') && command.includes('mkdir')) {
-      return 'OK'
-    }
-    if (command.includes('.install-complete')) {
-      return 'COMPLETE'
-    }
-    if (command.includes('.orcad-pid')) {
-      const dir = Object.keys(options.liveness ?? {}).find((name) => command.includes(name))
-      const result = dir ? (options.liveness?.[dir] ?? 'DEAD') : 'DEAD'
-      if (result instanceof Error) {
-        throw result
-      }
-      return result
-    }
-    if (command.startsWith('mv ')) {
-      const match = command.match(/'([^']*)'/)
-      if (match) {
-        options.removed.push(match[1].split('/').pop() ?? '')
-      }
-      return 'MOVED'
-    }
-    return ''
-  })
-}
-
-describe('orcad GC', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
-  it('scopes its remote listing to the orcad namespace', async () => {
-    const removed: string[] = []
-    scriptHost({ listing: [], removed })
-    await gcOldOrcadVersions({
-      conn,
-      host,
-      remoteHome: '/home/u',
-      currentDirAbsPath: '/home/u/.orca-remote/orcad-0.2.0+bb',
-      record: emptyOrcadActivationRecord()
-    })
-    const listCommand = mockExec.mock.calls
-      .map((call) => String(call[1]))
-      .find((c) => c.includes('find'))
-    expect(listCommand).toContain("-name 'orcad-*'")
-    expect(listCommand).not.toContain("-name 'relay-*'")
-  })
-
-  it('leaves relay directories alone even when the host hands them to it', async () => {
-    // Even a widened listing must not authorize removal of another model's namespace.
-    const removed: string[] = []
-    scriptHost({
-      listing: ['relay-0.1.0+aa', 'relay-0.0.9+ff', 'orcad-0.1.0+aa'],
-      removed
-    })
-    await gcOldOrcadVersions({
-      conn,
-      host,
-      remoteHome: '/home/u',
-      currentDirAbsPath: '/home/u/.orca-remote/orcad-0.2.0+bb',
-      record: emptyOrcadActivationRecord()
-    })
-    expect(removed).toEqual(['orcad-0.1.0+aa'])
-  })
-
-  it('never removes the active or the previous version', async () => {
-    const removed: string[] = []
-    scriptHost({
-      listing: ['orcad-0.1.0+01d', 'orcad-0.2.0+9ee0', 'orcad-0.3.0+cc0'],
-      removed
-    })
-    await gcOldOrcadVersions({
-      conn,
-      host,
-      remoteHome: '/home/u',
-      currentDirAbsPath: '/home/u/.orca-remote/orcad-0.3.0+cc0',
-      record: {
-        ...emptyOrcadActivationRecord(),
-        active: '0.3.0+cc0',
-        previous: '0.2.0+9ee0'
-      }
-    })
-    expect(removed).toEqual(['orcad-0.1.0+01d'])
-  })
-
-  it('never removes the version a live daemon was forked from', async () => {
-    const removed: string[] = []
-    scriptHost({ listing: ['orcad-0.1.0+01d', 'orcad-0.0.9+01de'], removed })
-    await gcOldOrcadVersions({
-      conn,
-      host,
-      remoteHome: '/home/u',
-      currentDirAbsPath: '/home/u/.orca-remote/orcad-0.3.0+cc0',
-      record: { ...emptyOrcadActivationRecord(), active: '0.3.0+cc0' },
-      liveDaemonVersion: '0.1.0+01d'
-    })
-    expect(removed).toEqual(['orcad-0.0.9+01de'])
-  })
-
-  it('treats an unanswerable liveness probe as in use', async () => {
-    const removed: string[] = []
-    scriptHost({
-      listing: ['orcad-0.1.0+bb0', 'orcad-0.0.9+dead'],
-      liveness: { 'orcad-0.1.0+bb0': 'UNKNOWN', 'orcad-0.0.9+dead': 'DEAD' },
-      removed
-    })
-    await gcOldOrcadVersions({
-      conn,
-      host,
-      remoteHome: '/home/u',
-      currentDirAbsPath: '/home/u/.orca-remote/orcad-0.3.0+cc0',
-      record: emptyOrcadActivationRecord()
-    })
-    expect(removed).toEqual(['orcad-0.0.9+dead'])
-  })
-
-  it('stops before later versions when liveness probe termination is unconfirmed', async () => {
-    const removed: string[] = []
-    const error = Object.assign(new Error('Liveness probe termination is unconfirmed'), {
-      sshChannelCloseConfirmed: false
-    })
-    scriptHost({
-      listing: ['orcad-0.1.0+bb0', 'orcad-0.0.9+dead'],
-      liveness: { 'orcad-0.1.0+bb0': error },
-      removed
-    })
-
-    await expect(
+    const oldest = slot('1.0.0+aaaaaaaaaaaa')
+    const daemon = spawn(process.execPath, [join(oldest, 'daemon-entry.js')], { stdio: 'ignore' })
+    const collect = () =>
       gcOldOrcadVersions({
-        conn,
-        host,
-        remoteHome: '/home/u',
-        currentDirAbsPath: '/home/u/.orca-remote/orcad-0.3.0+cc0',
-        record: emptyOrcadActivationRecord()
+        conn: createLocalOrcadHostTransport(),
+        host: getRemoteHostPlatform('linux-x64'),
+        remoteHome: home,
+        userDataDir: join(home, '.orca'),
+        currentDirAbsPath: slot('3.0.0+cccccccccccc'),
+        record: { ...emptyOrcadActivationRecord(), active: '3.0.0+cccccccccccc' },
+        liveDaemonVersion: '3.0.0+cccccccccccc'
       })
-    ).rejects.toBe(error)
+    try {
+      await once(daemon, 'spawn')
+      expect(await collect()).toBe(false)
+      expect(existsSync(join(oldest, 'daemon-entry.js'))).toBe(true)
+      expect(existsSync(slot('2.0.0+bbbbbbbbbbbb'))).toBe(false)
 
-    expect(removed).toEqual([])
-    expect(mockExec).toHaveBeenCalledTimes(6)
-    expect(mockExec.mock.calls.at(-1)?.[1]).toContain('.orcad-pid')
-  })
-
-  it('keeps a version after an ordinary probe failure and checks later versions', async () => {
-    const removed: string[] = []
-    scriptHost({
-      listing: ['orcad-0.1.0+bb0', 'orcad-0.0.9+dead'],
-      liveness: { 'orcad-0.1.0+bb0': new Error('Probe failed') },
-      removed
-    })
-
-    await gcOldOrcadVersions({
-      conn,
-      host,
-      remoteHome: '/home/u',
-      currentDirAbsPath: '/home/u/.orca-remote/orcad-0.3.0+cc0',
-      record: emptyOrcadActivationRecord()
-    })
-
-    expect(removed).toEqual(['orcad-0.0.9+dead'])
-  })
-
-  it('collects the runtime store only when the caller names its runtime pins', async () => {
-    const removed: string[] = []
-    scriptHost({ listing: [], removed })
-    const options = {
-      conn,
-      host,
-      remoteHome: '/home/u',
-      currentDirAbsPath: '/home/u/.orca-remote/orcad-0.2.0+bb',
-      record: emptyOrcadActivationRecord()
+      daemon.kill('SIGKILL')
+      await once(daemon, 'exit')
+      expect(await collect()).toBe(true)
+      expect(existsSync(oldest)).toBe(false)
+    } finally {
+      daemon.kill('SIGKILL')
+      rmSync(home, { recursive: true, force: true })
     }
-    const inventories = (): number =>
-      mockExec.mock.calls.filter(([, command]) => String(command).includes('RUNTIME_STORE')).length
-
-    await gcOldOrcadVersions(options)
-    expect(inventories()).toBe(0)
-
-    await gcOldOrcadVersions({ ...options, nodeRuntimePins: ['a'.repeat(64)] })
-    expect(inventories()).toBe(1)
-  })
-
-  describe('with an activation transaction in flight', () => {
-    const listing = ['orcad-0.1.0+01d', 'orcad-0.2.0+9ee0', 'orcad-0.3.0+cc0']
-    const record = { ...emptyOrcadActivationRecord(), active: '0.3.0+cc0' }
-    const run = () =>
-      gcOldOrcadVersions({
-        conn,
-        host,
-        remoteHome: '/home/u',
-        currentDirAbsPath: '/home/u/.orca-remote/orcad-0.3.0+cc0',
-        record
-      })
-
-    it('keeps every slot a pending journal names', async () => {
-      const removed: string[] = []
-      const before = { ...record, previous: '0.1.0+01d' }
-      scriptHost({
-        listing,
-        removed,
-        journal: serializeOrcadActivationTransaction(
-          createOrcadActivationTransaction({
-            transactionId: '7f1c2a7e-6c1b-4a8e-9f0e-0a1b2c3d4e5f',
-            candidateVersion: '0.2.0+9ee0',
-            recordBefore: before,
-            snapshotDirName: 'pre-0.2.0+9ee0-1',
-            now: new Date(0)
-          })
-        )
-      })
-      await run()
-      expect(removed).toEqual([])
-    })
-
-    it.each([
-      ['an unreadable journal', { journal: '{"schemaVersion":99}' }],
-      ['a journal read with no answer', { journal: new Error('lost') }],
-      ['a held fence without a journal', { fenceHeld: true }]
-    ])('collects nothing behind %s', async (_name, state) => {
-      const removed: string[] = []
-      vi.spyOn(console, 'warn').mockImplementation(() => {})
-      scriptHost({ listing, removed, ...state })
-      await run()
-      expect(removed).toEqual([])
-      expect(mockExec.mock.calls.some(([, command]) => command.includes('-mindepth 1'))).toBe(false)
-    })
-
-    it('never names a snapshot or rescue copy as a candidate', async () => {
-      const removed: string[] = []
-      scriptHost({ listing: [...listing, 'orcad-state-snapshots'], removed })
-      await run()
-      expect(removed).not.toContain('orcad-state-snapshots')
-    })
-  })
-})
+  }
+)

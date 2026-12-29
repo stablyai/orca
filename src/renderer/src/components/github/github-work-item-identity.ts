@@ -1,23 +1,8 @@
-import { githubProjectHost } from '../../../../shared/github/project-identity'
-import type { GitHubOwnerRepo } from '../../../../shared/github/pull-request-types'
-import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
+import { githubProjectHost } from '../../../../shared/github/projects/project-identity'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 
-// Why: the dialog lacks repository context, so recover its host-aware identity from the canonical item URL.
-export function parseOwnerRepoFromItemUrl(url: string): GitHubOwnerRepo | null {
-  try {
-    const parsed = new URL(url)
-    if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || !parsed.host) {
-      return null
-    }
-    const segments = parsed.pathname.split('/').filter(Boolean)
-    if (segments.length < 2) {
-      return null
-    }
-    return { owner: segments[0], repo: segments[1], host: parsed.host }
-  } catch {
-    return null
-  }
-}
+import { resolveGitHubItemUrlRepository } from '../../../../shared/github/work-items/work-item-target'
 
 /** Project rows may belong to another repo; route mutations by their slug instead of the active workspace. */
 export type GitHubWorkItemProjectOrigin = {
@@ -34,7 +19,7 @@ export type GitHubWorkItemProjectOrigin = {
 
 // Pin the GitHub host for every PR mutation so process GH_HOST cannot redirect the item.
 export function resolvePullRequestRepo(
-  item: Pick<GitHubWorkItem, 'prRepo' | 'url'>,
+  item: Pick<GitHubWorkItem, 'prRepo' | 'url' | 'apiHost'>,
   projectOrigin?: Pick<GitHubWorkItemProjectOrigin, 'owner' | 'repo' | 'host'>
 ): GitHubOwnerRepo | null {
   const repo =
@@ -46,7 +31,7 @@ export function resolvePullRequestRepo(
           host: projectOrigin.host
         }
       : null) ??
-    parseOwnerRepoFromItemUrl(item.url)
+    resolveGitHubItemUrlRepository(item)
   return repo ? { ...repo, host: githubProjectHost(repo.host) } : null
 }
 

@@ -1,16 +1,21 @@
-import type { ResolveProjectRefArgs } from '../../../shared/github/project-request-types'
-import { GITHUB_OWNER_NUMBER_SHORTHAND_RE } from '../../../shared/github/owner-slug'
+import type { ResolveProjectRefArgs } from '#shared/github/projects/project-request-types'
+import {
+  GITHUB_OWNER_NUMBER_SHORTHAND_RE,
+  isGitHubOwnerSlug as isValidOwnerSlug
+} from '#shared/github/repositories/owner-slug'
 import type {
   GitHubProjectViewError,
   ResolveProjectRefResult
-} from '../../../shared/github/project-result-types'
-import type { GitHubProjectOwnerType } from '../../../shared/github/project-types'
+} from '#shared/github/projects/project-result-types'
+import type { GitHubProjectOwnerType } from '#shared/github/projects/project-types'
 import {
   GITHUB_PROJECT_REF_INPUT_TOO_LARGE_ERROR,
   isGitHubProjectRefInputTooLarge
-} from '../../../shared/github/project-ref-input'
-import { githubProjectHost } from '../../../shared/github/project-identity'
-import { isValidOwnerSlug, projectGhExecOptions, runGraphql, type GraphqlVars } from './internals'
+} from '#shared/github/projects/project-ref-input'
+import { githubProjectHost } from '#shared/github/projects/project-identity'
+
+import { projectGhExecOptions } from './project-host-execution'
+import { runGraphql, type GraphqlVars } from './project-graphql'
 import { getCachedOwnerType, rememberOwnerType } from './project-view-cache'
 import { ownerQueryRoot } from './project-view-config'
 
@@ -30,6 +35,8 @@ export function parseProjectPaste(input: string, host?: string): ParsedPaste | n
   // Parse exact project URLs and reject credentials; prefix matching could accept projects/1evil.
   try {
     const url = new URL(trimmed)
+    const rawHost = url.host.toLowerCase()
+    const urlHost = rawHost === 'www.github.com' ? 'github.com' : rawHost
     const allowedHosts = new Set(['github.com', ...(host ? [host.trim().toLowerCase()] : [])])
     const parts = url.pathname.split('/').filter(Boolean)
     const hasView = parts.length === 6 && parts[4] === 'views'
@@ -37,7 +44,7 @@ export function parseProjectPaste(input: string, host?: string): ParsedPaste | n
       (url.protocol !== 'https:' && url.protocol !== 'http:') ||
       url.username ||
       url.password ||
-      !allowedHosts.has(url.host.toLowerCase()) ||
+      !allowedHosts.has(urlHost) ||
       (parts[0] !== 'orgs' && parts[0] !== 'users') ||
       !isValidOwnerSlug(parts[1]) ||
       parts[2] !== 'projects' ||
@@ -58,7 +65,7 @@ export function parseProjectPaste(input: string, host?: string): ParsedPaste | n
       kind: parts[0] === 'orgs' ? 'org' : 'user',
       owner: parts[1],
       number,
-      host: url.host.toLowerCase(),
+      host: urlHost,
       ...(viewNumber !== undefined ? { viewNumber } : {})
     }
   } catch {
@@ -111,12 +118,18 @@ async function resolveOwnerType(
     }
     const top = res.data[root]
     if (!top) {
-      return { ok: false, error: { type: 'not_found', message: 'Owner not found.' } }
+      return {
+        ok: false,
+        error: { type: 'not_found', message: 'Owner not found.', reason: 'owner_not_found' }
+      }
     }
     if (num) {
       const p = top.projectV2
       if (!p || typeof p.id !== 'string') {
-        return { ok: false, error: { type: 'not_found', message: 'Project not found.' } }
+        return {
+          ok: false,
+          error: { type: 'not_found', message: 'Project not found.', reason: 'project_not_found' }
+        }
       }
       return { ok: true, title: p.title ?? '' }
     }
@@ -153,7 +166,11 @@ async function resolveOwnerType(
   rememberOwnerType(owner, null, host)
   return {
     ok: false,
-    error: lastError ?? { type: 'not_found', message: 'Owner not found.' }
+    error: lastError ?? {
+      type: 'not_found',
+      message: 'Owner not found.',
+      reason: 'owner_not_found'
+    }
   }
 }
 
@@ -164,13 +181,17 @@ export async function resolveProjectRef(
   if (!input) {
     return {
       ok: false,
-      error: { type: 'validation_error', message: 'Input required.' }
+      error: { type: 'validation_error', message: 'Input required.', reason: 'input_required' }
     }
   }
   if (isGitHubProjectRefInputTooLarge(input)) {
     return {
       ok: false,
-      error: { type: 'validation_error', message: GITHUB_PROJECT_REF_INPUT_TOO_LARGE_ERROR }
+      error: {
+        type: 'validation_error',
+        message: GITHUB_PROJECT_REF_INPUT_TOO_LARGE_ERROR,
+        reason: 'input_too_large'
+      }
     }
   }
   const parsed = parseProjectPaste(input, args.host)
@@ -179,7 +200,8 @@ export async function resolveProjectRef(
       ok: false,
       error: {
         type: 'validation_error',
-        message: 'Could not parse input. Expected a GitHub project URL or `owner/number`.'
+        message: 'Could not parse input. Expected a GitHub project URL or `owner/number`.',
+        reason: 'input_unparseable'
       }
     }
   }
@@ -206,7 +228,10 @@ export async function resolveProjectRef(
   }
   const p = res.data[root]?.projectV2
   if (!p || typeof p.id !== 'string') {
-    return { ok: false, error: { type: 'not_found', message: 'Project not found.' } }
+    return {
+      ok: false,
+      error: { type: 'not_found', message: 'Project not found.', reason: 'project_not_found' }
+    }
   }
   return {
     ok: true,

@@ -1,0 +1,247 @@
+import { describe, expect, it } from 'vitest'
+import { classifyTerminalOscLinkTarget } from './terminal-osc-link-target'
+import {
+  extractTerminalFileLinks,
+  isPathInsideWorktree,
+  toWorktreeRelativePath
+} from './terminal-links'
+import { readingsAt } from './terminal-file-link-readings.test-support'
+
+describe('terminal path helpers', () => {
+  it('keeps the whole Node stack frame location across punctuation in a folder name', () => {
+    const text = '    at run (/work/R&D/start.cjs:2:9)'.padEnd(80)
+    expect(readingsAt(text, text.indexOf('&'))).toEqual([
+      { pathText: '/work/R&D/start.cjs', line: 2, column: 9 }
+    ])
+    const literal = '    at run (/work/R&D/a?b.cjs:2:9)'
+    expect(readingsAt(literal, literal.indexOf('?'))).toEqual([
+      { pathText: '/work/R&D/a?b.cjs', line: 2, column: 9 }
+    ])
+  })
+
+  it('links a spaced Markdown file destination after an image label and keeps later offsets', () => {
+    const text =
+      '[![Preview](https://example.com/preview.png)](<file:///tmp/team notes.md>) ./other.ts'
+    expect(extractTerminalFileLinks(text)).toEqual([
+      {
+        pathText: '/tmp/team notes.md',
+        displayText: 'file:///tmp/team notes.md',
+        line: null,
+        column: null,
+        startIndex: 47,
+        endIndex: 72
+      },
+      {
+        pathText: './other.ts',
+        displayText: './other.ts',
+        line: null,
+        column: null,
+        startIndex: 75,
+        endIndex: 85
+      }
+    ])
+  })
+
+  it('reads the line R prints after `#`, but not when letters follow it', () => {
+    const locations = (text: string): string[] =>
+      extractTerminalFileLinks(text).map((link) => `${link.pathText}:${link.line}`)
+    expect(locations('2: check_rows(kept) at sales.R#72')).toEqual(['sales.R:72'])
+    expect(locations('Error in f() (from R/sales.R#72) : boom')).toEqual(['R/sales.R:72'])
+    expect(locations('see sales.R#4é')).toEqual([])
+    expect(locations('see R/sales.R#4é and R/sales.R#4abc')).toEqual([
+      'R/sales.R:null',
+      'R/sales.R:null'
+    ])
+  })
+
+  it('keeps a `:12-20` range in the link, but not other text after the line number', () => {
+    const links = (text: string) =>
+      extractTerminalFileLinks(text).map((link) => [
+        link.displayText,
+        link.pathText,
+        link.line,
+        link.column
+      ])
+    expect(links('see src/a.ts:12-20, b.ts:12:5-18:10')).toEqual([
+      ['src/a.ts:12-20', 'src/a.ts', 12, null],
+      ['b.ts:12:5-18:10', 'b.ts', 12, 5]
+    ])
+    expect(links('file:///tmp/test.md:11-13 file:///tmp/2026-12-28T10:30:00-0500')).toEqual([
+      ['file:///tmp/test.md:11-13', '/tmp/test.md', 11, null],
+      ['file:///tmp/2026-12-28T10:30:00-0500', '/tmp/2026-12-28T10:30:00-0500', null, null]
+    ])
+    expect(
+      links('logs/app.log:2026-12-29 started, src/a.ts:12:5-18:10text src/a.ts:12-20.txt')
+    ).toEqual([
+      ['logs/app.log:2026', 'logs/app.log', 2026, null],
+      ['src/a.ts:12:5', 'src/a.ts', 12, 5],
+      ['src/a.ts:12', 'src/a.ts', 12, null]
+    ])
+  })
+
+  it('offers both the escaped and the Windows folder reading of a Markdown destination', () => {
+    expect(readingsAt(String.raw`[a](src\.config\#file.md)`, 6)).toEqual([
+      { pathText: 'src.config', line: null, column: null },
+      { pathText: String.raw`src\.config\#file.md`, line: null, column: null }
+    ])
+    expect(readingsAt(String.raw`[a](src\#x.md:12)`, 6)).toEqual([
+      { pathText: 'src#x.md', line: 12, column: null },
+      { pathText: String.raw`src\#x.md`, line: 12, column: null }
+    ])
+  })
+
+  it('keeps a Windows route group and filename in one Markdown file link', () => {
+    const text = String.raw`[page](C:\repo\app\(auth)\page.tsx)`
+    expect(extractTerminalFileLinks(text, true)).toEqual([
+      {
+        pathText: String.raw`C:\repo\app\(auth)\page.tsx`,
+        displayText: String.raw`C:\repo\app\(auth)\page.tsx`,
+        line: null,
+        column: null,
+        startIndex: 7,
+        endIndex: 34
+      }
+    ])
+  })
+
+  it('keeps worktree-relative paths for forward-slash Windows UNC paths', () => {
+    expect(isPathInsideWorktree('//server/share/repo/src/file.ts', '\\\\server\\share\\repo')).toBe(
+      true
+    )
+    expect(
+      toWorktreeRelativePath('//server/share/repo/src/file.ts', '\\\\server\\share\\repo')
+    ).toBe('src/file.ts')
+
+    expect(isPathInsideWorktree('//server/share/repo/src/file.ts', '//Server/Share/Repo')).toBe(
+      true
+    )
+    expect(toWorktreeRelativePath('//server/share/repo/src/file.ts', '//Server/Share/Repo')).toBe(
+      'src/file.ts'
+    )
+  })
+
+  describe('Unicode spellings of a worktree path', () => {
+    const nfc = '/Users/\uD55C\uAE00/repo'
+    const nfd = nfc.normalize('NFD')
+    const fold = { foldUnicode: true }
+
+    it('folds NFC and NFD spellings only when the host asks and keeps the real suffix', () => {
+      const suffixNfc = '\uD55C\uAE00/a.ts'
+      const suffixNfd = suffixNfc.normalize('NFD')
+      expect(suffixNfd.length).toBe(suffixNfc.length + 4)
+      for (const [file, root, suffix] of [
+        [`${nfd}/${suffixNfd}`, nfc, suffixNfd],
+        [`${nfc}/${suffixNfc}`, nfd, suffixNfc]
+      ]) {
+        expect(isPathInsideWorktree(file, root, fold)).toBe(true)
+        expect(toWorktreeRelativePath(file, root, fold)).toBe(suffix)
+        expect(isPathInsideWorktree(file, root)).toBe(false)
+        expect(toWorktreeRelativePath(file, root, { foldUnicode: false })).toBeNull()
+      }
+    })
+  })
+
+  it.each([
+    ['src/a.cpp(12): error C2065: undeclared identifier', 3, 'src/a.cpp', 12, null],
+    ['C:\\src\\Program.cs(12,25): error CS0103: no such name', 4, 'C:\\src\\Program.cs', 12, 25],
+    ['src/a.cs(7): warning CS0168: unused', 3, 'src/a.cs', 7, null],
+    ['C:\\My App\\src\\a.cs(5,2): warning CS0168', 4, 'C:\\My App\\src\\a.cs', 5, 2],
+    ['see notes.txt (12)', 5, 'notes.txt', null, null],
+    ['app/(shop)/page.tsx', 2, 'app/(shop)/page.tsx', null, null],
+    ['foo.ts(12) bar', 2, 'foo.ts', null, null],
+    ['src/a.cs(12,9007199254740993): x', 3, 'src/a.cs', 12, null],
+    ['src/a.cs(9007199254740993): x', 3, 'src/a.cs(9007199254740993', null, null],
+    ['/home/u/app/a.nim(12, 5) Error: undeclared identifier', 3, '/home/u/app/a.nim', 12, 5],
+    ['/home/u/app/a.nim(3, 1) Hint: x is declared but not used', 3, '/home/u/app/a.nim', 3, 1],
+    ['/home/u/app/a.pas(12,5) Error: Identifier not found', 3, '/home/u/app/a.pas', 12, 5],
+    ['C:\\src\\Program.vb(12,5) : error BC30451: not declared', 4, 'C:\\src\\Program.vb', 12, 5],
+    ['/home/u/main.bicep(12,5) : Error BCP057: not found', 3, '/home/u/main.bicep', 12, 5],
+    ['Program.vb(3) : error BC30002: Type not defined', 2, 'Program.vb', 3, null],
+    ['see math.ts(12, 5) for details', 5, 'math.ts', null, null],
+    ['/home/u/app/src/A.hs:(12,5)-(14,9): error: [GHC-83865]', 3, '/home/u/app/src/A.hs', 12, 5],
+    ['  f :: Int (bound at src/A.hs:(3,1)-(4,9))', 21, 'src/A.hs', 3, 1],
+    ['see src/a.hs:(12,5) for details', 5, 'src/a.hs', null, null],
+    ['src/main.js (3:7)', 2, 'src/main.js', 3, 8],
+    ['[plugin babel] src/a.js (12:5): Unexpected token', 15, 'src/a.js', 12, 6],
+    ['/home/u/src/a.js (12:0)', 3, '/home/u/src/a.js', 12, 1],
+    // MSBuild's diagnostic origin may span a range; the link opens at its start.
+    ['C:\\src\\Program.cs(12-14): warning CS0168: unused', 4, 'C:\\src\\Program.cs', 12, null],
+    ['/home/u/src/Program.cs(12-14): warning CS0168', 3, '/home/u/src/Program.cs', 12, null],
+    ['C:\\src\\Program.cs(12-14,5): error CS1002', 4, 'C:\\src\\Program.cs', 12, 5],
+    ['/home/u/src/Program.cs(12-14,5): error CS1002', 3, '/home/u/src/Program.cs', 12, 5],
+    ['C:\\src\\Program.cs(12,5-9): error CS1002', 4, 'C:\\src\\Program.cs', 12, 5],
+    ['/home/u/src/Program.cs(12,5-9): error CS1002', 3, '/home/u/src/Program.cs', 12, 5],
+    ['C:\\src\\Program.cs(12,5,12,9): error CS0103', 4, 'C:\\src\\Program.cs', 12, 5],
+    ['/home/u/src/Program.cs(12,5,12,9): error CS0103', 3, '/home/u/src/Program.cs', 12, 5],
+    ['see math.ts(12,5,12,9) for details', 5, 'math.ts', null, null],
+    ['see a.js (12:x)', 5, 'a.js', null, null],
+    ['  at file:///home/u/a.mjs?mtime=17:7:31', 5, '/home/u/a.mjs', 7, 31]
+  ])(
+    'reads the line and column MSVC, dotnet, VB, Bicep, Nim, FreePascal, GHC, Rollup and Node print after %s',
+    (lineText, column, pathText, line, lineColumn) => {
+      const readings = readingsAt(lineText, column).filter((link) => link.pathText === pathText)
+      expect(readings).toEqual([{ pathText, line, column: lineColumn }])
+    }
+  )
+
+  it.each([
+    '\\\\attacker.example\\share\\file.txt',
+    '//attacker.example/share/file.txt',
+    '\\\\?\\UNC\\attacker.example\\share\\file.txt',
+    'file://attacker.example/share/file.txt',
+    'file:////attacker.example/share/file.txt'
+  ])('rejects external UNC OSC hyperlink %s when not matching allowedUncHost', (target) => {
+    expect(
+      classifyTerminalOscLinkTarget(target, {
+        windowsPathsFirst: true,
+        allowUncHost: false,
+        allowedUncHost: 'fileserver'
+      })
+    ).toBeNull()
+  })
+
+  it.each([
+    ['file://Dev-Mac.local/private/tmp/demo/a.txt', '/private/tmp/demo/a.txt', null],
+    ['file://dev-mac.local/tmp/mod.py:12', '/tmp/mod.py', 12],
+    ['file://Dev-Mac.local/C:/work/a.ts#L3', 'C:/work/a.ts', 3],
+    ['file://Dev-Mac.local/tmp/a.log?time=12:34:56', '/tmp/a.log', null]
+  ])('reads OSC file URL %s that names this machine as local', (target, filePath, line) => {
+    expect(
+      classifyTerminalOscLinkTarget(target, {
+        windowsPathsFirst: false,
+        allowUncHost: false,
+        localHostname: 'Dev-Mac.local'
+      })
+    ).toEqual({ kind: 'file-url', target: { filePath, line, column: null } })
+  })
+
+  it.each([
+    ['file://other-mac.local/tmp/a.txt', 'Dev-Mac.local'],
+    ['file://dev-mac/tmp/a.txt', 'Dev-Mac.local'],
+    ['file://Dev-Mac.local//attacker.example/share/a.txt', 'Dev-Mac.local'],
+    ['file://Dev-Mac.local/tmp/a.txt', null]
+  ])('keeps blocking OSC file URL %s with local hostname %s', (target, localHostname) => {
+    expect(
+      classifyTerminalOscLinkTarget(target, {
+        windowsPathsFirst: false,
+        allowUncHost: false,
+        localHostname
+      })
+    ).toBeNull()
+  })
+
+  it.each([
+    '\\\\fileserver\\share\\file.ts',
+    'file://fileserver/share/file.ts',
+    '\\\\wsl.localhost\\Ubuntu\\home\\dev\\file.ts',
+    'file://wsl.localhost/Ubuntu/home/dev/file.ts'
+  ])('allows workspace UNC and WSL OSC hyperlink %s', (target) => {
+    expect(
+      classifyTerminalOscLinkTarget(target, {
+        windowsPathsFirst: true,
+        allowUncHost: false,
+        allowedUncHost: 'fileserver'
+      })
+    ).not.toBeNull()
+  })
+})

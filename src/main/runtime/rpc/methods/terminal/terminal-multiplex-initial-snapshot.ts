@@ -1,9 +1,15 @@
+import { isTerminalPreviewClient } from '../../../../../shared/terminal/replay/terminal-preview'
 import {
   isTerminalSnapshotForcedUnavailable,
   sendSnapshotFrames,
   serializeBudgetedMobileSnapshot
 } from './terminal-snapshot-publication'
 import { getOutputAfterSnapshotSeq } from './terminal-stream-replay'
+import { isMovedPaneHistorySessionId } from '../../../../../shared/orcad-migration/orcad-migration-terminal-history'
+import {
+  MOBILE_SUBSCRIBE_SCROLLBACK_ROWS,
+  MOVED_PANE_SUBSCRIBE_SCROLLBACK_ROWS
+} from '../../../terminal/output/mobile-scrollback-limits'
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 import {
   isMultiplexStreamAttached,
@@ -11,6 +17,10 @@ import {
   type TerminalMultiplexConnection
 } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
+import {
+  discardPendingMultiplexOutput,
+  replaySnapshotCoveredQueries
+} from './terminal-multiplex-yielded-queries'
 
 export type MultiplexPublishedInitialState = {
   isMobile: boolean
@@ -22,53 +32,65 @@ export async function publishMultiplexInitialSnapshot(
   state: TerminalMultiplexConnection,
   request: MultiplexSubscribeRequest,
   stream: TerminalMultiplexStream,
-  incarnationId = state.runtime.getPtyExecutionHostMetadata(stream.ptyId).incarnationId
+  incarnationId = state.runtime.parts.launches.getPtyExecutionHostMetadata(stream.ptyId)
+    .incarnationId
 ): Promise<MultiplexPublishedInitialState | null> {
   const { runtime, emit } = state
   const { ptyId } = stream
   const isMobile = stream.isMobile
   const forcedInitialSnapshotTruncated =
     process.env.ORCA_E2E_FORCE_REMOTE_TERMINAL_INITIAL_SNAPSHOT_TRUNCATED === '1'
-  let read = await runtime.readTerminal(request.terminal)
-  let serialized = await serializeBudgetedMobileSnapshot(runtime, ptyId)
+  // A WSL-moved pane replays its whole carried history once; the first view must hold all of it.
+  const firstRows = isMovedPaneHistorySessionId(ptyId)
+    ? MOVED_PANE_SUBSCRIBE_SCROLLBACK_ROWS
+    : MOBILE_SUBSCRIBE_SCROLLBACK_ROWS
+  let read = await runtime.parts.queries.readTerminal(request.terminal)
+  let serialized = await serializeBudgetedMobileSnapshot(
+    runtime.parts.screens,
+    ptyId,
+    undefined,
+    firstRows
+  )
   if (!isMultiplexStreamAttached(state, stream)) {
     return null
   }
   let initialOutputOverflowed = forcedInitialSnapshotTruncated
   if (stream.pendingOutputOverflowed) {
-    stream.pendingOutput.splice(0)
-    stream.pendingOutputBytes = 0
-    stream.pendingOutputOverflowed = false
-    read = await runtime.readTerminal(request.terminal)
-    serialized = await serializeBudgetedMobileSnapshot(runtime, ptyId)
+    discardPendingMultiplexOutput(stream)
+    read = await runtime.parts.queries.readTerminal(request.terminal)
+    serialized = await serializeBudgetedMobileSnapshot(
+      runtime.parts.screens,
+      ptyId,
+      undefined,
+      firstRows
+    )
     if (!isMultiplexStreamAttached(state, stream)) {
       return null
     }
     if (stream.pendingOutputOverflowed) {
       initialOutputOverflowed = true
-      stream.pendingOutput.splice(0)
-      stream.pendingOutputBytes = 0
-      stream.pendingOutputOverflowed = false
+      discardPendingMultiplexOutput(stream)
     }
   }
-  const size = runtime.getTerminalSize(ptyId)
-  const displayMode = runtime.getMobileDisplayMode(ptyId)
-  const layoutSeq = runtime.getLayout(ptyId)?.seq
+  const size = runtime.parts.ptyHost.getTerminalSize(ptyId)
+  const displayMode = runtime.parts.views.getMobileDisplayMode(ptyId)
+  const layoutSeq = runtime.parts.views.getLayout(ptyId)?.seq
   // Why: layout versions and output offsets are different sequence domains.
   const snapshotOutputSeq = serialized?.seq
   // Snapshot awaits may outlive the handle binding or the physical shell.
   if (
-    runtime.resolveLiveLeafForHandle(request.terminal)?.ptyId !== ptyId ||
-    runtime.getPtyExecutionHostMetadata(ptyId).incarnationId !== incarnationId
+    runtime.parts.records.resolveLiveLeafForHandle(request.terminal)?.ptyId !== ptyId ||
+    runtime.parts.launches.getPtyExecutionHostMetadata(ptyId).incarnationId !== incarnationId
   ) {
     throw new Error('terminal_handle_stale')
   }
-  let launchResult: ReturnType<typeof runtime.getTerminalLaunchResult>
+  let launchResult: ReturnType<typeof runtime.parts.launches.getTerminalLaunchResult>
   try {
-    launchResult = runtime.getTerminalLaunchResult(ptyId)
+    launchResult = runtime.parts.launches.getTerminalLaunchResult(ptyId)
   } catch (error) {
     console.warn('Terminal launch result unavailable', error)
   }
+  const previewPhoneFit = !isMobile && request.client && isTerminalPreviewClient(request.client.id)
   emit({
     ...(incarnationId && launchResult
       ? { launchResult: { ...launchResult, ptyId, incarnationId } }
@@ -80,11 +102,16 @@ export async function publishMultiplexInitialSnapshot(
     rows: serialized?.rows ?? size?.rows,
     displayMode,
     seq: layoutSeq,
-    ...((stream.supportsOutputPause || stream.inputSessionId !== null) && {
+    ...((stream.supportsOutputPause ||
+      stream.inputSessionId !== null ||
+      stream.supportsOutputCadence ||
+      previewPhoneFit) && {
       capabilities: {
+        ...(previewPhoneFit ? { previewPhoneFit: 1 as const } : {}),
         ...(stream.supportsOutputPause ? { outputPause: 1 as const } : {}),
         ...(stream.supportsOutputPauseDropNotice ? { outputPauseDropNotice: 1 as const } : {}),
-        ...(stream.inputSessionId !== null ? { inputAck: 1 as const } : {})
+        ...(stream.inputSessionId !== null ? { inputAck: 1 as const } : {}),
+        ...(stream.supportsOutputCadence ? { outputCadence: 1 as const } : {})
       }
     }),
     ...(stream.inputSessionId !== null
@@ -107,6 +134,8 @@ export async function publishMultiplexInitialSnapshot(
     kittyKeyboardFlags: serialized?.kittyKeyboardFlags,
     alternateScreen: serialized?.alternateScreen,
     terminalOwner: serialized?.terminalOwner,
+    lastTitle: serialized?.lastTitle,
+    mode2031Subscribed: !isMobile && runtime.parts.output.isMode2031Subscribed(ptyId),
     oscLinks: serialized?.oscLinks,
     pendingEscapeTailAnsi: serialized?.pendingEscapeTailAnsi,
     // E2E: a forced-unavailable host retains nothing, so it has no tail to fall back on either.
@@ -120,6 +149,13 @@ export async function publishMultiplexInitialSnapshot(
   stream.lastResizeCols = serialized?.cols ?? size?.cols
   stream.buffering = false
   const pendingOutput = stream.pendingOutput.splice(0)
+  replaySnapshotCoveredQueries(
+    state,
+    stream,
+    pendingOutput,
+    snapshotOutputSeq,
+    serialized?.pendingEscapeTailAnsi
+  )
   if (!initialOutputOverflowed) {
     for (const chunk of pendingOutput) {
       const uncovered = getOutputAfterSnapshotSeq(chunk, snapshotOutputSeq)

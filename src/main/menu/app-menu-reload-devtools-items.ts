@@ -1,27 +1,28 @@
-import { BrowserWindow, webContents } from 'electron'
+import { BrowserWindow, MenuItem, webContents } from 'electron'
 import { translateMain } from '../i18n/main-i18n'
+import { reloadWithRendererCheckpoint } from '../window/renderer-relays/native-unload-coordinator'
+import { appMenuShortcutHint } from './app-menu-shortcut-hint'
 
 /** View > Reload, Force Reload and Toggle Developer Tools, which act on what has focus. */
 export function createAppMenuReloadAndDevToolsItems(options: {
-  forceReloadShortcutLabel: string
+  forceReloadBindings: readonly string[]
   onBeforeReload?: (options: { ignoreCache: boolean; webContentsId: number }) => void
-  /** False when the focused contents belong to no browser page. */
-  toggleFocusedPageDevTools?: (focused: Electron.WebContents) => boolean
+  /** False when the focused contents belong to no managed browser page. */
+  toggleFocusedPageDevTools?: (
+    focused: Electron.WebContents,
+    window: Electron.BrowserWindow | null
+  ) => boolean
 }): Electron.MenuItemConstructorOptions[] {
+  const nativeDevToolsItem = new MenuItem({ role: 'toggleDevTools' })
   const reloadFocusedWindow = (ignoreCache: boolean): void => {
     const webContents = BrowserWindow.getFocusedWindow()?.webContents
     if (!webContents) {
       return
     }
 
-    options.onBeforeReload?.({ ignoreCache, webContentsId: webContents.id })
-
-    if (ignoreCache) {
-      webContents.reloadIgnoringCache()
-      return
-    }
-
-    webContents.reload()
+    void reloadWithRendererCheckpoint(webContents, ignoreCache, options.onBeforeReload).catch(
+      () => {}
+    )
   }
 
   return [
@@ -30,21 +31,25 @@ export function createAppMenuReloadAndDevToolsItems(options: {
       click: () => reloadFocusedWindow(false)
     },
     {
-      label: `${translateMain('menu.forceReload', 'Force Reload')}\t${options.forceReloadShortcutLabel}`,
+      ...appMenuShortcutHint(
+        translateMain('menu.forceReload', 'Force Reload'),
+        options.forceReloadBindings,
+        process.platform
+      ),
       click: () => reloadFocusedWindow(true)
     },
     {
-      // Why not role 'toggleDevTools': it always toggles Orca's own DevTools, even while a
-      // browser page or its DevTools has focus, where Chrome would toggle the page's.
+      // Browser pages use Orca's dock lifecycle; other contents retain Electron's native routing.
       label: translateMain('menu.toggleDevTools', 'Toggle Developer Tools'),
-      // Same accelerator Electron gives the role.
-      accelerator: process.platform === 'darwin' ? 'Alt+Command+I' : 'Ctrl+Shift+I',
-      click: () => {
+      accelerator: nativeDevToolsItem.accelerator ?? undefined,
+      click: (_item, window, event) => {
         const focused = webContents.getFocusedWebContents()
-        if (focused && options.toggleFocusedPageDevTools?.(focused)) {
+        const invokingWindow =
+          window instanceof BrowserWindow ? window : BrowserWindow.getFocusedWindow()
+        if (focused && options.toggleFocusedPageDevTools?.(focused, invokingWindow)) {
           return
         }
-        BrowserWindow.getFocusedWindow()?.webContents.toggleDevTools()
+        nativeDevToolsItem.click(event, window, focused)
       }
     }
   ]

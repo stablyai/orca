@@ -1,67 +1,98 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useLocalSearchParams, usePathname } from 'expo-router'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useHostProtocolGates } from '../components/host-protocol-gates-context'
+import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { visibleHostRouteNotice } from '../host-route-notice'
-import { useActiveWorktreeScroll } from '../hooks/use-active-worktree-scroll'
-import { useNow } from '../hooks/use-now'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
   useForgetHostClient,
   useForceReconnect,
   useHostClient
-} from '../transport/host-client-hooks'
+} from '../transport/connection/host-client-hooks'
+import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import {
-  useLastConnectedAt,
-  useReconnectAttempt,
-  useRelayRecoveryStatus
-} from '../transport/client-context-connection-metrics'
-import { useHostDisplayWorktrees, useResolvedHostPlatform } from './use-host-display-worktrees'
-import { useHostListSections } from './use-host-list-sections'
-import { useSwitchedHostSidebarFeed } from './use-host-sidebar-feed'
-import { useHostProjectSections } from './use-host-project-sections'
-import { useHostRepoMetadata, type FetchHostRepoMetadata } from './use-host-repo-metadata'
-import { useHostScreenIdentity } from './use-host-screen-identity'
+  useHostDisplayWorktrees,
+  useResolvedHostPlatform
+} from './workspace-list/use-host-display-worktrees'
+import { useHostListSections } from './workspace-list/use-host-list-sections'
+import { useSwitchedHostSidebarFeed } from './sidebar-feed/use-host-sidebar-feed'
+import { useHostProjectSections } from './catalog/use-host-project-sections'
+import { useHostRepoMetadata } from './catalog/use-host-repo-metadata'
+import { peekStoredHost, useHostScreenIdentity } from './identity/use-host-screen-identity'
 import { useHostScreenState } from './use-host-screen-state'
-import { useHostViewSettings } from './use-host-view-settings'
-import { countActiveWorkspaceFilters } from '../../../src/shared/workspace-view/workspace-row-filters'
-import { useHostWorktreeActions } from './use-host-worktree-actions'
-import { useHostWorktreeCatalog } from './use-host-worktree-catalog'
-import { useHostDisplay } from '../transport/use-host-display'
+import { useHostViewSettings } from './view-settings/use-host-view-settings'
+import { summarizeActiveWorkspaceFilters } from '../../../src/shared/workspace-view/workspace-row-filters'
+import { useHostWorktreeActions } from './workspace-actions/use-host-worktree-actions'
+import { useHostWorktreeCatalog } from './catalog/use-host-worktree-catalog'
+import { useRetryTooLargeServers } from './catalog/use-retry-too-large-servers'
+import { useHostDisplay } from '../host-descriptors/use-host-display'
+import { classifyConnection } from '../transport/connection/connection-health'
+import { useHostBots } from '../bots/use-host-bots'
+import { useQueryClient } from '@tanstack/react-query'
+import { refreshBotListing } from '../bots/host-bot-listing-query'
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+
+const NO_ROWS: Worktree[] = []
+const NO_CLIENT = { current: null }
 
 export type HostScreenProps = {
   embedded?: boolean
   // Layout-mounted sidebars lack route params; receive them explicitly.
   hostId?: string
+  // True while a mounted embedded sidebar is collapsed off-screen.
+  hidden?: boolean
   onHideSidebar?: () => void
+  /** The list is drawn elsewhere: nothing only a list needs is read, and this hears a delete take a row or
+   *  give it back. Never changes. */
+  onRowTaken?: (row: Worktree, taken: boolean | 'deleted') => void
 }
 
 export function useHostScreenController({
   embedded = false,
   hostId: hostIdProp,
-  onHideSidebar
+  hidden = false,
+  onHideSidebar,
+  onRowTaken
 }: HostScreenProps = {}) {
+  const t = useMobileTranslation()
   const params = useLocalSearchParams<{ hostId: string; notice?: string }>()
   const hostId = hostIdProp ?? params.hostId
   const [dismissedNotice, setDismissedNotice] = useState<string | null>(null)
   const noticeParam = params.notice?.trim()
-  const routeNotice = visibleHostRouteNotice(embedded, noticeParam, dismissedNotice)
+  const routeNotice = visibleHostRouteNotice(t, embedded, noticeParam, dismissedNotice)
   // Use route handoff so the shell opens routes absent from the page instead of pushing them into this document.
   const router = useRouteHandoff()
   const pathname = usePathname()
   const insets = useSafeAreaInsets()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { client, state: connState } = useHostClient(hostId)
-  const reconnectAttempts = useReconnectAttempt(hostId)
-  const lastConnectedAt = useLastConnectedAt(hostId)
-  const relayRecovery = useRelayRecoveryStatus(hostId)
+  const connectionInputs = useHostConnectionInputs(hostId)
+  const { lastConnectedAt } = connectionInputs
   const forgetHostClient = useForgetHostClient()
   const forceReconnectHost = useForceReconnect()
-  const now = useNow(30_000)
-  const { hostCapabilities, floatingWorkspaceEnabled } = useHostProtocolGates()
-  const state = useHostScreenState(hostId)
+  const {
+    hostCapabilities,
+    statusPending,
+    statusReadable,
+    floatingWorkspaceEnabled,
+    hostInstallationId
+  } = useHostProtocolGates()
+  const storedHost = peekStoredHost(hostId)
+  const state = useHostScreenState(hostId, storedHost)
   const settings = useHostViewSettings({ client, connState, state })
+  const connectionVerdict = classifyConnection(
+    {
+      state: connState,
+      ...connectionInputs,
+      hostName: state.hostName,
+      // Link-local hosts are never dialed directly, so a refusal there must advise re-pairing.
+      endpoint: storedHost?.endpoint
+    },
+    t
+  )
   const hostDisplay = useHostDisplay(
     hostId && state.hostName
       ? { id: hostId, name: state.hostName, ...state.hostStoredDescriptor }
@@ -69,41 +100,76 @@ export function useHostScreenController({
   )
 
   useHostScreenIdentity({ client, hostId, state })
-  const fetchRepoMetadataOnly = useHostRepoMetadata({ client, connState, hostId, state })
-  const sidebarFeed = useSwitchedHostSidebarFeed(client, hostId)
-  // Read through a ref so the metadata refresh keeps its identity across installs.
-  const feedRef = useRef(sidebarFeed?.feed)
-  useEffect(() => {
-    feedRef.current = sidebarFeed?.feed
-  }, [sidebarFeed?.feed])
-  const feedCarriesCatalog = useCallback(
-    () => feedRef.current?.kind === 'ready' && feedRef.current.domains.projectCatalog !== null,
-    []
-  )
-  const fetchProjectSections = useHostProjectSections({
-    client,
-    connState,
-    hostId,
-    state,
-    feedCarriesCatalog
-  })
-  const fetchRepoMetadata = useCallback<FetchHostRepoMetadata>(
-    (options) => {
-      void fetchProjectSections(options)
-      return fetchRepoMetadataOnly(options)
-    },
-    [fetchProjectSections, fetchRepoMetadataOnly]
-  )
+  const listElsewhere = onRowTaken !== undefined
+  const listHidden = hidden || listElsewhere
+  // What only a list reads and focuses.
+  const list = listElsewhere
+    ? {
+        client: null,
+        hostId: undefined,
+        state: { ...state, worktrees: NO_ROWS, lastKnownWorktrees: NO_ROWS, clientRef: NO_CLIENT }
+      }
+    : { client, hostId, state }
+  const sidebarFeed = useSwitchedHostSidebarFeed(client, hostId, !listHidden)
+  const queryClient = useQueryClient()
+  // The computer New bot starts on, while it is open.
+  const [newBotHostId, setNewBotHostId] = useState<ExecutionHostId | null>(null)
+  // Close sidebar-owned sheets if the sidebar collapses (e.g. flattening out of book posture).
+  if (hidden) {
+    if (state.showWorkspaceOptions) {
+      state.setShowWorkspaceOptions(false)
+    }
+    if (state.actionTarget !== null) {
+      state.setActionTarget(null)
+    }
+    if (state.confirmDelete !== null) {
+      state.setConfirmDelete(null)
+    }
+    if (state.confirmRemoveHost) {
+      state.setConfirmRemoveHost(false)
+    }
+    if (state.showNewWorktree) {
+      state.setNewWorktreeVisible(false)
+    }
+    if (newBotHostId !== null) {
+      setNewBotHostId(null)
+    }
+  }
   const catalog = useHostWorktreeCatalog({
-    client,
+    ...list,
+    lastConnectedAt,
     connState,
-    embedded,
-    fetchRepoMetadata,
+    embedded: embedded || listElsewhere,
+    hidden: listHidden,
     hostCapabilities,
-    hostId,
+    hostStatusReadable: statusReadable,
+    hostStatusPending: statusPending,
     sidebarFeed: sidebarFeed?.triggers ?? null,
-    state,
     syncViewSettingsFromDesktop: settings.syncViewSettingsFromDesktop
+  })
+  const { syncViewSettingsFromDesktop } = settings
+  useEffect(() => {
+    if (listElsewhere && !hidden) {
+      // The menu's Status columns, which the list's own lifecycle reads otherwise.
+      void syncViewSettingsFromDesktop()
+    }
+  }, [listElsewhere, hidden, syncViewSettingsFromDesktop])
+  // Opening a desktop's screen reads its too-large servers once more.
+  useRetryTooLargeServers(catalog.subscribed ? client : null, hostId, hostCapabilities)
+  useHostRepoMetadata({
+    client,
+    hostId,
+    state,
+    subscribed: listElsewhere ? !hidden : catalog.subscribed,
+    refreshGeneration: catalog.refreshGeneration
+  })
+  const feed = sidebarFeed?.feed ?? null
+  useHostProjectSections({
+    client,
+    hostId,
+    state,
+    subscribed: catalog.subscribed,
+    feedCarriesCatalog: feed?.kind === 'ready' && feed.domains.projectCatalog !== null
   })
   const actions = useHostWorktreeActions({
     client,
@@ -113,69 +179,127 @@ export function useHostScreenController({
     forgetHostClient,
     hostCapabilities,
     hostId,
+    onRowTaken,
     pathname,
     router,
     state
   })
+  const { navigationSeqRef } = actions
+  useEffect(() => {
+    navigationSeqRef.current += 1
+  }, [navigationSeqRef, pathname])
 
   const hostPlatform = useResolvedHostPlatform(state, hostId)
-  const displayWorktrees = useHostDisplayWorktrees(connState, state, hostPlatform)
-  const feed = sidebarFeed?.feed ?? null
+  const { worktrees: displayWorktrees, hostContextOf } = useHostDisplayWorktrees(
+    connState,
+    list.state,
+    hostPlatform,
+    t,
+    catalog
+  )
+  const hostBots = useHostBots({
+    client,
+    pairedHostId: hostId,
+    connState,
+    hostCapabilities,
+    hostLabel: state.hostName,
+    serverHosts: state.serverWorkspaces.hosts,
+    confirmedServerHosts: catalog.relayHostsSnapshot,
+    refreshGeneration: catalog.refreshGeneration,
+    paused: listHidden
+  })
+  const bots = hostBots.listings
+  const botsLoading =
+    !hidden &&
+    connState === 'connected' &&
+    !hostBots.botsOff &&
+    (hostBots.pending ||
+      catalog.relayDiscoveryPending ||
+      (catalog.initialCatalogPending && !hostBots.localConfirmedEmpty))
+  const botsDiscoveryFailed =
+    !hidden && connState === 'connected' && !hostBots.botsOff && catalog.relayDiscoveryFailed
   const sectionsResult = useHostListSections({
     client,
+    connected: connState === 'connected',
     hostId,
     feed,
     displayWorktrees,
+    hostContextOf,
     hostPlatform,
-    state
+    hostInstallationId,
+    hostCapabilities,
+    state,
+    bots,
+    botsLoading,
+    botsDiscoveryFailed,
+    capBots: !embedded && !isWideLayout,
+    refreshGeneration: catalog.refreshGeneration,
+    hidden: listHidden
   })
   const { collapsedGroups, projectOrderBy } = sectionsResult
-  const { uniqueRepos } = sectionsResult
-  const activeFilterCount = useMemo(
+  const { uniqueRepos, hiddenProjects } = sectionsResult
+  const { activeFilterCount, showClearProjectFilter } = useMemo(
     () =>
-      countActiveWorkspaceFilters(
+      summarizeActiveWorkspaceFilters(
         state.view.filters,
-        uniqueRepos.map((repo) => repo.id)
+        uniqueRepos.map((repo) => repo.id),
+        hiddenProjects.isProjectHidden
       ),
-    [state.view.filters, uniqueRepos]
+    [state.view.filters, uniqueRepos, hiddenProjects]
   )
-  const existingWorktreePaths = useMemo(() => state.worktrees.map((w) => w.path), [state.worktrees])
-  const activeWorktreeScroll = useActiveWorktreeScroll(sectionsResult.sections, collapsedGroups)
+  // Rebuilds the connection where this document owns it; a page in the app shell can only nudge it.
+  const reconnect =
+    hostId && forceReconnectHost
+      ? () => void forceReconnectHost(hostId)
+      : client
+        ? () => client.notifyForeground('app-resume')
+        : null
 
   return {
     actions,
     activeFilterCount,
-    activeWorktreeScroll,
+    showClearProjectFilter,
+    bots,
     catalog,
     collapsedGroups,
     feed,
     projectOrderBy,
     client,
+    connectionVerdict,
     connState,
     contentMaxWidth,
     displayWorktrees,
     embedded,
-    existingWorktreePaths,
     floatingWorkspaceEnabled,
     forceReconnectHost,
     hostCapabilities,
     hostDisplay,
     hostId,
+    hidden,
     insets,
     isReadOnly: connState === 'auth-failed',
     isWideLayout,
     lastConnectedAt,
     noticeParam,
-    now,
     onHideSidebar,
-    reconnectAttempts,
-    relayRecovery,
+    reconnect,
     routeNotice,
     router,
     sectionsResult,
     setDismissedNotice,
     settings,
-    state
+    state,
+    newBot: {
+      hostId: newBotHostId,
+      open: setNewBotHostId,
+      // Its Home is a new row too; hosts that don't push rows would leave it to the backstop poll.
+      created: (exec: ExecutionHostId) => {
+        if (hostId) {
+          refreshBotListing(queryClient, hostId, exec)
+        }
+        void catalog.fetchWorktrees()
+      }
+    }
   }
 }
 

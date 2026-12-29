@@ -50,8 +50,9 @@ export type MobileSessionViewModeController = {
 export function useMobileSessionViewMode(args: {
   hostId: string
   worktreeId: string
+  onSelectTerminalView?: (tabId: string) => void
 }): MobileSessionViewModeController {
-  const { hostId, worktreeId } = args
+  const { hostId, worktreeId, onSelectTerminalView } = args
   const scope = useMemo(() => ({ hostId, worktreeId }), [hostId, worktreeId])
   const [settledScope, setSettledScope] = useState<typeof scope | null>(null)
   const [defaultViewReady, setDefaultViewReady] = useState(false)
@@ -145,6 +146,9 @@ export function useMobileSessionViewMode(args: {
 
   const setTabView = useCallback(
     (tabId: string, nextView: MobileSessionView) => {
+      if (nextView === 'terminal') {
+        onSelectTerminalView?.(tabId)
+      }
       const current = viewOverridesStateRef.current
       const currentScope = isOverrideScope(current, hostId, worktreeId)
         ? current
@@ -198,7 +202,7 @@ export function useMobileSessionViewMode(args: {
         setViewOverridesState(reconciledState)
       })
     },
-    [ensureViewOverridesRuntime, hostId, worktreeId]
+    [ensureViewOverridesRuntime, hostId, onSelectTerminalView, worktreeId]
   )
 
   const toggleTabChatView = useCallback(

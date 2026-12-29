@@ -1,0 +1,160 @@
+name: Release Mirror (R2)
+
+# Copy published release downloads to the public R2 bucket behind https://downloads.orca.dev.
+# orca.dev keeps GitHub as the default download and offers this as an opt-in "mirror link"
+# for when GitHub release downloads return 5xx. Called by release-cut (stable desktop tags) and
+# mobile-android-release after publishing; dispatch manually to backfill a tag.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Published release tag to mirror (e.g. v1.4.254 or android-v0.0.65)
+        required: true
+        type: string
+      assets:
+        description: Space-separated asset names (blank = the orca.dev download assets)
+        required: false
+        default: ''
+        type: string
+      require_bridge_manifests:
+        description: Require byte-identical stable*.yml bridge manifests alongside latest*.yml
+        required: false
+        default: true
+        type: boolean
+      publish_linux_repos:
+        description: Publish signed Linux APT/RPM repositories (set false when backfilling older tags)
+        required: false
+        default: true
+        type: boolean
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag to mirror (e.g. v1.4.254 or android-v0.0.65)
+        required: true
+        type: string
+      assets:
+        description: Space-separated asset names (blank = the orca.dev download assets)
+        required: false
+        default: ''
+        type: string
+      require_bridge_manifests:
+        description: Require byte-identical stable*.yml bridge manifests (leave false to backfill pre-bridge tags)
+        required: false
+        default: false
+        type: boolean
+      publish_linux_repos:
+        description: Publish signed Linux APT/RPM repositories (set false when backfilling older tags)
+        required: false
+        default: true
+        type: boolean
+
+# Why: two releases landing close together must not interleave writes to latest/.
+concurrency:
+  group: release-mirror-r2
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            /config/scripts/release/publication/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Mirror release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          ASSETS: ${{ inputs.assets }}
+          # Enforce bridge manifests on automated release-cut mirrors; manual backfills default to false for pre-bridge tags.
+          REQUIRE_BRIDGE_MANIFESTS: ${{ inputs.require_bridge_manifests && '1' || '0' }}
+          # R2 S3 API keys with Object Read & Write on the orca-downloads bucket.
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          WORK_DIR: ${{ runner.temp }}/release-mirror
+        run: |
+          set -euo pipefail
+          if [[ -z "$R2_ACCESS_KEY_ID" || -z "$R2_SECRET_ACCESS_KEY" ]]; then
+            echo "::error::Set the R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY secrets to mirror releases to R2."
+            exit 1
+          fi
+          read -r -a assets <<<"$ASSETS"
+          config/scripts/release/publication/mirror-release-to-r2.sh "$TAG" "${assets[@]}"
+
+  publish-linux-repos:
+    if: ${{ startsWith(inputs.tag, 'v') && !contains(inputs.tag, '-rc.') && inputs.assets == '' && inputs.publish_linux_repos }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check signing key availability
+        id: gpg-check
+        env:
+          LINUX_REPO_GPG_PRIVATE_KEY: ${{ secrets.LINUX_REPO_GPG_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$LINUX_REPO_GPG_PRIVATE_KEY" ]]; then
+            echo "::notice::Skipping Linux APT/RPM repository publication because LINUX_REPO_GPG_PRIVATE_KEY is not provisioned."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.gpg-check.outputs.ready == 'true'
+        uses: actions/checkout@v6
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            /config/scripts/release/publication/
+            /resources/linux/packaging/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Check committed public keyring
+        id: pin-check
+        if: steps.gpg-check.outputs.ready == 'true'
+        run: |
+          if [[ ! -s resources/linux/packaging/orca-archive-keyring.asc || ! -s resources/linux/packaging/orca-archive-keyring.gpg ]]; then
+            echo "::notice::Skipping Linux APT/RPM repository publication because resources/linux/packaging/orca-archive-keyring.{asc,gpg} are not yet committed."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Linux repo tools
+        if: steps.pin-check.outputs.ready == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends createrepo-c rpm dpkg-dev apt-utils gnupg python3-yaml
+
+      - name: Publish signed APT and RPM repositories
+        if: steps.pin-check.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          LINUX_REPO_GPG_PRIVATE_KEY: ${{ secrets.LINUX_REPO_GPG_PRIVATE_KEY }}
+          LINUX_REPO_GPG_PASSPHRASE: ${{ secrets.LINUX_REPO_GPG_PASSPHRASE }}
+          WORK_DIR: ${{ runner.temp }}/linux-repos-publish
+        run: |
+          set -euo pipefail
+          if [[ -z "$R2_ACCESS_KEY_ID" || -z "$R2_SECRET_ACCESS_KEY" ]]; then
+            echo "::error::Set the R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY secrets to publish Linux repos to R2."
+            exit 1
+          fi
+          config/scripts/release/publication/publish-linux-repos-r2.sh \
+            --tag "$TAG" \
+            --work-dir "$WORK_DIR"

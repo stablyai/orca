@@ -1,0 +1,28 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "incremental": false,
+    "noEmit": false,
+    // Why: this pass only emits declarations. The phone typecheck (tsconfig.json) already checks
+    // every source here, and a second full check of the graph is what the CI runner has no memory for.
+    "noCheck": true,
+    "noEmitOnError": true,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "declarationMap": false,
+    "rootDir": "..",
+    "outDir": "./node_modules/.cache/phone-host-contract-types"
+  },
+  // These are the @orca/test-mobile imports of the tests listed in tsconfig.test.node.json.
+  "files": [
+    "src/transport/connection/stable-logical-rpc-client.ts",
+    "src/mobile-web-shell/bridge/test-support/bridge-port-pair-test-harness.ts",
+    "src/transport/rpc/rpc-client-contract.ts",
+    "src/transport/rpc/direct-rpc-connect.ts",
+    "src/worktree/catalog/worktree-catalog-snapshot-client.ts",
+    "src/session/native-chat/input/session-options/use-mobile-structured-selection-controller.ts"
+  ],
+  "include": ["**/*.d.ts"],
+  "exclude": ["node_modules"]
+}

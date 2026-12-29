@@ -1,13 +1,14 @@
 import { normalizeOrcadMigrationImportReceipts } from './orcad-migration-manifest-validation'
 import type {
   OrcadMigrationCatalogAbortResult,
+  OrcadMigrationCatalogReference,
   OrcadMigrationCatalogReferenceAbortResult,
   OrcadMigrationCatalogState,
   OrcadMigrationManifest
 } from './orcad-migration-manifest'
 import { parseOrcadMigrationSnapshotUploadStates } from './orcad-migration-scrollback'
 import { parseOrcadMigrationBlobUploadStates } from './orcad-migration-blob-transfer'
-import { isRecord } from './orcad-migration-manifest-fields'
+import { isPlainRecord } from '../validation/plain-record'
 
 export function parseOrcadMigrationCatalogState(
   value: unknown,
@@ -81,7 +82,7 @@ export function parseOrcadMigrationCatalogAbortResult(
 /** Absent only with the host's flush behind it: an unflushed abort could come back on restart. */
 export function parseOrcadMigrationCatalogReferenceAbortResult(
   value: unknown,
-  manifest: OrcadMigrationManifest
+  manifest: OrcadMigrationCatalogReference
 ): OrcadMigrationCatalogReferenceAbortResult {
   const record = requireRecord(value)
   if (
@@ -94,7 +95,12 @@ export function parseOrcadMigrationCatalogReferenceAbortResult(
     throw new Error('orcad_migration_catalog_abort_result_invalid')
   }
   if (record.state === 'committed') {
-    return { state: 'committed', ...migrationIdentity(manifest), aborted: false }
+    return {
+      state: 'committed',
+      ...migrationIdentity(manifest),
+      aborted: false,
+      ...(record.durableCommitted === true ? { durableCommitted: true as const } : {})
+    }
   }
   if (record.state === 'absent' && record.durableAbsent === true) {
     return {
@@ -107,12 +113,12 @@ export function parseOrcadMigrationCatalogReferenceAbortResult(
   throw new Error('orcad_migration_catalog_abort_durability_invalid')
 }
 
-function migrationIdentity(manifest: OrcadMigrationManifest) {
+function migrationIdentity(manifest: OrcadMigrationCatalogReference) {
   return { migrationId: manifest.migrationId, manifestSha256: manifest.manifestSha256 }
 }
 
 function requireRecord(value: unknown): Record<string, unknown> {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     throw new Error('orcad_migration_catalog_state_invalid')
   }
   return value

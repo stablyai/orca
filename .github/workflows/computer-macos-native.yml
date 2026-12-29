@@ -1,0 +1,90 @@
+name: Computer-use macOS native
+
+# Split from computer-e2e.yml so CLI/daemon-only PRs skip the macOS runner: this job builds the
+# Swift helper and forks out/main/computer-sidecar.js, whose imports never reach src/cli or src/main/daemon.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - '.github/workflows/computer-macos-native.yml'
+      - 'electron.vite.config.ts'
+      - 'config/electron-vite-target.config.cts'
+      - 'config/build-plugins/**'
+      - 'config/scripts/desktop-build/orca-runtime-bun-entry.ts'
+      - 'config/scripts/native-build/macos/build-computer-macos.mjs'
+      - 'config/scripts/native-build/composition/build-native-for-platform.mjs'
+      - 'config/scripts/tool-invocation/pnpm-cli-invocation.mjs'
+      - 'config/scripts/performance/macos-computer-owner/macos-computer-helper-owner-loss-*'
+      - 'config/scripts/runtime-verification/desktop-transport/verify-computer-native.mjs'
+      - 'native/computer-use-macos/**'
+      - 'native/computer-use-linux/**'
+      - 'native/computer-use-windows/**'
+      - 'skills/orca-computer-use/SKILL.md'
+      - 'src/main/computer/**'
+      - 'src/shared/computer/computer-use-*.ts'
+      - 'src/shared/runtime/orcad-internal-child.ts'
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * *'
+
+concurrency:
+  group: computer-macos-native-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Hosted macOS runners cannot receive persistent Accessibility/Screen Recording
+  # grants. Keep the real native build/owner-loss checks on every matching trigger instead.
+  mac-native-owner-smoke:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: macos-15
+    env:
+      ORCA_INSTALL_PATHS: |
+        .github/actions
+        config
+        native
+        src/packages
+        src/shared
+      ORCA_BACKGROUND_LAUNCH: '1'
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
+      - name: Compile Swift provider tests during dependency installation
+        id: swift-tests
+        background: true
+        continue-on-error: true
+        run: swift build --build-tests --package-path native/computer-use-macos --disable-index-store
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: electron
+      - wait: [full-source, swift-tests]
+      - name: Authenticated helper owner-loss smoke
+        run: pnpm bench:macos-computer-helper-owner-loss --expect reaped --trials 1
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+        with:
+          out-dir: ${{ runner.temp }}/bun-aot-runtime
+      # The helper matches the executable name the packaged app ships, not the release asset's.
+      - name: Authenticated helper owner-loss smoke from the Bun sidecar
+        env:
+          ASSET: ${{ runner.temp }}/bun-aot-runtime/orca-runtime-darwin-arm64
+          RUNTIME: ${{ runner.temp }}/bun-aot-runtime/orca-runtime
+        run: |
+          set -euo pipefail
+          mv "$ASSET" "$RUNTIME"
+          mv "$ASSET.libsqlite3.dylib" "$RUNTIME.libsqlite3.dylib"
+          pnpm bench:macos-computer-helper-owner-loss --expect reaped --trials 1 --bun-runtime "$RUNTIME"
+      - name: Swift tests and signed universal helper verification
+        run: pnpm verify:computer-native

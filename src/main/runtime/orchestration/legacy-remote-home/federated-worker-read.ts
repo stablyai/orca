@@ -1,0 +1,74 @@
+import type { ORCHESTRATION_WORKER_READ_SOURCES } from '#shared/orchestration/workers/orchestration-worker-output'
+import { ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
+import type { OrchestrationDb } from '../db/orchestration-db'
+import { OrchestrationError } from '../orchestration-error'
+import { getOrchestrationPeerCapabilityCache } from '../federation/orchestration-peer-capability-cache'
+import type { FederatedDispatchRow } from '../db/orchestration-records'
+import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { resolvePinnedFederatedServer } from './pinned-federated-server'
+
+export async function readFederatedWorkerOutput(args: {
+  runtime: OrcaRuntimeService
+  db: OrchestrationDb
+  server: Awaited<ReturnType<typeof resolvePinnedFederatedServer>>
+  federated: FederatedDispatchRow
+  dispatchId: string
+  source: (typeof ORCHESTRATION_WORKER_READ_SOURCES)[number] | undefined
+  cursor: string | number | undefined
+  limit: number | undefined
+}) {
+  const observationFence = args.db.observationFences.captureFederatedDispatchObservationFence(
+    args.dispatchId
+  )
+  if (!observationFence) {
+    throw new OrchestrationError(
+      'dispatch_not_found',
+      `Federated Worker Dispatch ${args.dispatchId} has no observation projection.`
+    )
+  }
+  const capabilities = getOrchestrationPeerCapabilityCache(args.runtime)
+  const known = capabilities.knownSupport(
+    args.federated.peer_fingerprint,
+    args.federated.remote_runtime_epoch,
+    ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY
+  )
+  const expectedRuntimeEpoch = known?.runtimeEpoch ?? args.federated.remote_runtime_epoch
+  const remote = await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
+    args.server.environmentId,
+    'orchestration.federationReadOutput',
+    {
+      dispatchId: args.dispatchId,
+      cursor: args.cursor,
+      limit: args.limit,
+      source: args.source
+    },
+    15_000,
+    undefined,
+    { expectedEnvironmentPairingRevision: args.server.pairingRevision }
+  )
+  capabilities.remember(
+    args.federated.peer_fingerprint,
+    remote.runtimeEpoch,
+    ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY,
+    true,
+    expectedRuntimeEpoch
+  )
+  projectRemoteRuntimeEpoch(args.db, observationFence, remote.runtimeEpoch)
+  return {
+    ...remote.output,
+    server: { environmentId: args.server.environmentId, name: args.server.name },
+    remoteRuntimeEpoch: remote.runtimeEpoch
+  }
+}
+
+function projectRemoteRuntimeEpoch(
+  db: OrchestrationDb,
+  fence: NonNullable<
+    ReturnType<OrchestrationDb['observationFences']['captureFederatedDispatchObservationFence']>
+  >,
+  runtimeEpoch: string
+): void {
+  db.observationFences.projectFederatedDispatchObservation(fence, () => {
+    db.federatedDispatches.updateFederatedDispatchRuntimeEpoch(fence.dispatch_id, runtimeEpoch)
+  })
+}

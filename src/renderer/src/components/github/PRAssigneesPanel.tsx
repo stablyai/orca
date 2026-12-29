@@ -1,24 +1,27 @@
-import React, { useCallback, useMemo, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import React, { useCallback, useMemo, useRef, useState } from 'react'
+import { useShallow } from '@/store/shallow'
 import { LoaderCircle, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { cn } from '@/lib/utils'
-import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
-import { useImmediateMutation, useRepoAssignees } from '@/hooks/useIssueMetadata'
-import { useRepoAssigneesBySlug } from '@/hooks/useGitHubSlugMetadata'
-import { getGitHubRepoRoutingTarget } from '@/lib/github-source-runtime-context'
+import { cn } from '@/lib/class-names'
+import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
+import { useQueuedPicks } from '@/hooks/useQueuedPicks'
+import { useRepoAssignees } from '@/lib/work-items/github/useGitHubRepoMetadata'
+import { useRepoAssigneesBySlug } from '@/lib/work-items/github/useGitHubSlugMetadata'
+import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import {
-  parseOwnerRepoFromItemUrl,
   resolvePullRequestRepo,
   type GitHubWorkItemProjectOrigin
 } from '@/components/github/github-work-item-identity'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
+import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../shared/github/work-items/work-item-target'
 import { runIssueUpdate } from '@/components/github/github-work-item-edit-mutations'
 import { ReviewerAvatar } from '@/components/github/work-item-state-presentation'
-import type { TaskSourceContext } from '../../../../shared/task-source-context'
-import type { GitHubAssignableUser } from '../../../../shared/github/pull-request-types'
-import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
+import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
+import type { GitHubAssignableUser } from '../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import { appStoreActions } from '@/store/actions'
 
 export function PRAssigneesPanel({
   item,
@@ -33,6 +36,7 @@ export function PRAssigneesPanel({
   sourceContext?: TaskSourceContext | null
   onMutated: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const [assigneePopoverOpen, setAssigneePopoverOpen] = useState(false)
   const [localAssignees, setLocalAssignees] = useState<GitHubAssignableUser[]>(
     () => item.assignees ?? []
@@ -42,18 +46,20 @@ export function PRAssigneesPanel({
     repoId: item.repoId,
     assignees: item.assignees
   }))
-  const patchWorkItem = useAppStore((s) => s.patchWorkItem)
-  const patchProjectRowContent = useAppStore((s) => s.patchProjectRowContent)
+  const patchWorkItem = appStoreActions.patchWorkItem
+  const patchProjectRowContent = appStoreActions.patchProjectRowContent
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? null, sourceContext))
   )
-  const { isPending, run } = useImmediateMutation()
+  const { pick, shown } = useQueuedPicks<GitHubAssignableUser[]>()
+  const saving = shown !== null
+  const patchedAssigneesRef = useRef<GitHubAssignableUser[] | null>(null)
 
   // Why: a background refetch can change PR assignees; sync before paint so the right rail never shows a stale reviewer/assignee split.
   if (
     assigneesSource.itemId !== item.id ||
     assigneesSource.repoId !== item.repoId ||
-    assigneesSource.assignees !== item.assignees
+    (!saving && assigneesSource.assignees !== item.assignees)
   ) {
     setAssigneesSource({ itemId: item.id, repoId: item.repoId, assignees: item.assignees })
     setLocalAssignees(item.assignees ?? [])
@@ -80,9 +86,14 @@ export function PRAssigneesPanel({
     ownerTarget,
     projectOrigin?.host ?? assigneeSlug?.host
   )
-  const repoAssigneesByPath = useRepoAssignees(repoPath, item.repoId, { target: ownerTarget })
-  const repoAssignees = slugOwner && slugRepo ? repoAssigneesBySlug : repoAssigneesByPath
-  const canEditAssignees = Boolean(projectOrigin || repoPath)
+  const usesSlug = Boolean(slugOwner && slugRepo)
+  const repoAssigneesByPath = useRepoAssignees(
+    usesSlug ? null : repoPath,
+    usesSlug ? null : item.repoId,
+    { target: ownerTarget, ownerRepo: prRepo }
+  )
+  const repoAssignees = usesSlug ? repoAssigneesBySlug : repoAssigneesByPath
+  const canEditAssignees = Boolean(projectOrigin || repoPath || ownerTarget.kind === 'environment')
   const assigneesByLogin = useMemo(
     () => new Map(repoAssignees.data.map((user) => [user.login.toLowerCase(), user])),
     [repoAssignees.data]
@@ -92,15 +103,14 @@ export function PRAssigneesPanel({
     (login: string) => {
       const lowerLogin = login.toLowerCase()
       const isAssigned = localAssignees.some((user) => user.login.toLowerCase() === lowerLogin)
-      const prevAssignees = localAssignees
       const candidate = assigneesByLogin.get(lowerLogin) ?? { login, name: null, avatarUrl: '' }
-      const nextAssignees = isAssigned
-        ? prevAssignees.filter((user) => user.login.toLowerCase() !== lowerLogin)
-        : [...prevAssignees, candidate]
-      const nextLogins = nextAssignees.map((user) => user.login)
-      const prevLogins = prevAssignees.map((user) => user.login)
+      const withoutUser = (users: GitHubAssignableUser[]): GitHubAssignableUser[] =>
+        users.filter((user) => user.login.toLowerCase() !== lowerLogin)
+      const change = (users: GitHubAssignableUser[]): GitHubAssignableUser[] =>
+        isAssigned ? withoutUser(users) : [...withoutUser(users), candidate]
+      const ownerRepo = parseGitHubIssueOrPRLink(item.url)?.slug ?? prRepo
 
-      run('assignees', {
+      pick(localAssignees, change, {
         mutate: () =>
           runIssueUpdate({
             repoId: item.repoId,
@@ -108,37 +118,44 @@ export function PRAssigneesPanel({
             sourceContext,
             projectOrigin,
             issueRepo: prRepo,
+            type: item.type,
             number: item.number,
             updates: isAssigned ? { removeAssignees: [login] } : { addAssignees: [login] }
           }),
-        onOptimistic: () => {
-          setLocalAssignees(nextAssignees)
-          patchWorkItem(item.id, { assignees: nextAssignees }, item.repoId, {
-            sourceContext,
-            ownerRepo: prRepo
-          })
-          patchProjectRowIfNeeded(nextLogins)
+        onOptimistic: (assignees) => {
+          patchedAssigneesRef.current = assignees
+          setLocalAssignees(assignees)
+          patchWorkItem(item.id, { assignees }, item.repoId, { sourceContext, ownerRepo })
+          patchProjectRowIfNeeded(assignees.map((user) => user.login))
         },
-        onRevert: () => {
-          setLocalAssignees(prevAssignees)
-          patchWorkItem(item.id, { assignees: prevAssignees }, item.repoId, {
-            sourceContext,
-            ownerRepo: prRepo
-          })
-          patchProjectRowIfNeeded(prevLogins)
+        onRevert: (assignees) => {
+          const patched = patchedAssigneesRef.current
+          patchedAssigneesRef.current = assignees
+          setLocalAssignees(assignees)
+          patchWorkItem(
+            item.id,
+            (row) => (row.assignees === patched ? { assignees } : {}),
+            item.repoId,
+            { sourceContext, ownerRepo }
+          )
+          patchProjectRowIfNeeded(assignees.map((user) => user.login))
         },
         onSuccess: () => {
           useAppStore.getState().recordFeatureInteraction('github-tasks')
-          onMutated()
         },
-        onError: (err) => toast.error(err)
+        onSaved: onMutated,
+        onError: (err) => {
+          toast.error(err)
+        }
       })
     },
     [
       assigneesByLogin,
+      item.type,
       item.id,
       item.number,
       item.repoId,
+      item.url,
       localAssignees,
       onMutated,
       patchProjectRowIfNeeded,
@@ -146,7 +163,7 @@ export function PRAssigneesPanel({
       prRepo,
       projectOrigin,
       repoPath,
-      run,
+      pick,
       sourceContext
     ]
   )
@@ -166,19 +183,16 @@ export function PRAssigneesPanel({
   return (
     <section>
       <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-        <span>{translate('auto.components.GitHubItemDialog.83ac703dda', 'Assignees')}</span>
+        <span>{t('auto.components.GitHubItemDialog.83ac703dda', 'Assignees')}</span>
         <Popover open={assigneePopoverOpen} onOpenChange={setAssigneePopoverOpen}>
           <PopoverTrigger asChild>
             <button
               type="button"
-              disabled={!canEditAssignees || isPending('assignees') || repoAssignees.loading}
-              aria-label={translate(
-                'auto.components.GitHubItemDialog.76adcf5fe2',
-                'Edit assignees'
-              )}
+              disabled={!canEditAssignees || saving || repoAssignees.loading}
+              aria-label={t('auto.components.GitHubItemDialog.76adcf5fe2', 'Edit assignees')}
               className="rounded p-0.5 text-muted-foreground transition hover:bg-accent hover:text-foreground disabled:opacity-50"
             >
-              {isPending('assignees') ? (
+              {saving ? (
                 <LoaderCircle className="size-3 animate-spin" />
               ) : (
                 <Pencil className="size-3" />
@@ -187,7 +201,7 @@ export function PRAssigneesPanel({
           </PopoverTrigger>
           <PopoverContent className="popover-scroll-content scrollbar-sleek w-60 p-1" align="end">
             {repoAssignees.error ? (
-              <div className="px-2 py-3 text-center text-[12px] text-destructive">
+              <div className="px-2 py-3 text-center text-[12px] text-destructive wrap-anywhere">
                 {repoAssignees.error}
               </div>
             ) : (
@@ -234,7 +248,7 @@ export function PRAssigneesPanel({
       </div>
       {localAssignees.length === 0 ? (
         <div className="text-[12px] text-muted-foreground">
-          {translate('auto.components.GitHubItemDialog.c67de9e2fe', 'No one assigned')}
+          {t('auto.components.GitHubItemDialog.c67de9e2fe', 'No one assigned')}
         </div>
       ) : (
         <ul className="flex flex-col gap-1.5">

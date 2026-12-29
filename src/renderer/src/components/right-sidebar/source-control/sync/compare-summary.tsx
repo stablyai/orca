@@ -1,9 +1,8 @@
 import React from 'react'
-import { ArrowUp, RefreshCw, Settings2, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { translate } from '@/i18n/i18n'
-import type { GitBranchCompareSummary } from '../../../../../../shared/git-diff-compare-types'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { shortRefLabel } from '#shared/source-control/short-ref-label'
+import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
 
 export type BranchCompareStatusHeadSnapshot = {
   baseRef: string
@@ -24,9 +23,11 @@ export function shouldRefreshBranchCompareForStatusHead(
   previous: BranchCompareStatusHeadSnapshot | null,
   current: BranchCompareStatusHeadSnapshot
 ): boolean {
+  // A first status load is not a HEAD move; the visible-entry compare already read HEAD.
   return (
     current.statusHead !== null &&
     previous !== null &&
+    previous.statusHead !== null &&
     previous.worktreeId === current.worktreeId &&
     previous.baseRef === current.baseRef &&
     previous.statusHead !== current.statusHead
@@ -37,8 +38,10 @@ export function shouldRefreshBranchCompareForRemoteStatus(
   previous: BranchCompareRemoteStatusSnapshot | null,
   current: BranchCompareRemoteStatusSnapshot
 ): boolean {
+  // A first upstream load is not a push.
   return (
     previous !== null &&
+    previous.hasUpstream !== null &&
     previous.worktreeId === current.worktreeId &&
     previous.baseRef === current.baseRef &&
     (previous.hasUpstream !== current.hasUpstream ||
@@ -48,139 +51,39 @@ export function shouldRefreshBranchCompareForRemoteStatus(
   )
 }
 
-export function shouldShowCompareSummary(summary: GitBranchCompareSummary | null): boolean {
-  if (!summary || summary.status === 'loading') {
-    return true
-  }
-  if (summary.status !== 'ready') {
-    return true
-  }
-  return typeof summary.commitsAhead === 'number' && summary.commitsAhead > 0
+export function compareNeedsOtherBase(summary: GitBranchCompareSummary): boolean {
+  return summary.status === 'no-merge-base' || summary.status === 'invalid-base'
 }
 
-export function CompareSummary({
-  summary,
-  onChangeBaseRef,
-  onRetry
-}: {
-  summary: GitBranchCompareSummary | null
-  onChangeBaseRef: () => void
-  onRetry: () => void
-}): React.JSX.Element | null {
-  if (!summary || summary.status === 'loading') {
-    return (
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <RefreshCw className="size-3.5 animate-spin" />
-        <span>
-          {translate('auto.components.right.sidebar.SourceControl.11b5dd8e41', 'Comparing against')}{' '}
-          {summary?.baseRef ?? '…'}
-        </span>
-      </div>
-    )
-  }
-
-  if (summary.status !== 'ready') {
-    return (
-      <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-        <span className="min-w-0 flex-1 truncate">
-          {summary.errorMessage ??
-            translate(
-              'auto.components.right.sidebar.SourceControl.715d229c86',
-              'Branch compare unavailable'
-            )}
-        </span>
-        <div className="flex shrink-0 items-center gap-2">
-          <CompareSummaryToolbarButton
-            icon={Settings2}
-            label={translate(
-              'auto.components.right.sidebar.SourceControl.493f963029',
-              'Change base ref'
-            )}
-            onClick={onChangeBaseRef}
-          />
-          <CompareSummaryToolbarButton
-            icon={RefreshCw}
-            label={translate('auto.components.right.sidebar.SourceControl.286dbda4d6', 'Retry')}
-            onClick={onRetry}
-          />
-        </div>
-      </div>
-    )
-  }
-
-  const commitsAhead = summary.commitsAhead
-  const showCommitsAhead = typeof commitsAhead === 'number' && commitsAhead > 0
-  const commitsAheadTitle = showCommitsAhead
-    ? translate(
-        'auto.components.right.sidebar.source.control.compare.summary.dd72a6fd37',
-        '{{value0}} commit{{value1}} ahead of {{value2}}',
-        { value0: commitsAhead, value1: commitsAhead === 1 ? '' : 's', value2: summary.baseRef }
+export function compareUnavailableMessage(summary: GitBranchCompareSummary, t: Translate): string {
+  const ref = shortRefLabel(summary.baseRef.trim())
+  switch (summary.status) {
+    case 'no-merge-base':
+      return t(
+        'auto.components.right.sidebar.SourceControl.scopeNoSharedHistory',
+        'No shared history with {{ref}}',
+        { ref }
       )
-    : undefined
-
-  if (!showCommitsAhead) {
-    return null
+    case 'invalid-base':
+      return t(
+        'auto.components.right.sidebar.SourceControl.compareBaseNotFound',
+        '{{ref}} was not found',
+        { ref }
+      )
+    case 'unborn-head':
+      return t(
+        'auto.components.right.sidebar.SourceControl.compareUnbornHead',
+        'This branch has no commits yet'
+      )
+    case 'error':
+    case 'loading':
+    case 'ready':
+      return t(
+        'auto.components.right.sidebar.SourceControl.compareUnavailableWith',
+        "Can't compare with {{ref}}",
+        { ref }
+      )
   }
-
-  return (
-    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-      <span className="flex min-w-0 items-center gap-1" title={commitsAheadTitle}>
-        <ArrowUp className="size-3" />
-        <span>
-          {commitsAhead}{' '}
-          {translate('auto.components.right.sidebar.SourceControl.3278b2767b', 'ahead')}
-        </span>
-      </span>
-      <div className="ml-auto flex shrink-0 items-center gap-2">
-        <CompareSummaryToolbarButton
-          icon={Settings2}
-          label={translate(
-            'auto.components.right.sidebar.SourceControl.493f963029',
-            'Change base ref'
-          )}
-          onClick={onChangeBaseRef}
-        />
-        <CompareSummaryToolbarButton
-          icon={RefreshCw}
-          label={translate(
-            'auto.components.right.sidebar.SourceControl.ed34038d0d',
-            'Refresh branch compare'
-          )}
-          onClick={onRetry}
-        />
-      </div>
-    </div>
-  )
-}
-
-export function CompareSummaryToolbarButton({
-  icon: Icon,
-  label,
-  onClick
-}: {
-  icon: LucideIcon
-  label: string
-  onClick: () => void
-}): React.JSX.Element {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="text-muted-foreground hover:text-foreground"
-          aria-label={label}
-          onClick={onClick}
-        >
-          <Icon className="size-3.5" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={6}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
-  )
 }
 
 export function CompareUnavailable({
@@ -192,49 +95,28 @@ export function CompareUnavailable({
   onChangeBaseRef: () => void
   onRetry: () => void
 }): React.JSX.Element {
-  const changeBaseRefAllowed =
-    summary.status === 'invalid-base' ||
-    summary.status === 'no-merge-base' ||
-    summary.status === 'error'
-
+  const t = useTranslate()
+  // Retrying can't fix a wrong base; refresh stays in the overflow menu.
+  const needsOtherBase = compareNeedsOtherBase(summary)
   return (
-    <div className="m-3 rounded-md border border-border/60 bg-muted/20 px-3 py-3 text-xs">
-      <div className="font-medium text-foreground">
-        {summary.status === 'error'
-          ? translate(
-              'auto.components.right.sidebar.SourceControl.97d8b03cdf',
-              'Branch compare failed'
-            )
-          : translate(
-              'auto.components.right.sidebar.SourceControl.715d229c86',
-              'Branch compare unavailable'
-            )}
+    <div className="flex flex-col items-start px-3 pt-1 pb-3 text-xs">
+      <div
+        className="max-w-full text-muted-foreground [overflow-wrap:anywhere]"
+        title={summary.status === 'error' ? summary.errorMessage : undefined}
+      >
+        {compareUnavailableMessage(summary, t)}
       </div>
-      <div className="mt-1 text-muted-foreground">
-        {summary.errorMessage ??
-          translate(
-            'auto.components.right.sidebar.SourceControl.b6922abb13',
-            'Unable to load branch compare.'
-          )}
-      </div>
-      <div className="mt-3 flex items-center gap-2">
-        {changeBaseRefAllowed && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 text-xs"
-            onClick={onChangeBaseRef}
-          >
-            <Settings2 className="size-3.5" />
-            {translate('auto.components.right.sidebar.SourceControl.476b77745b', 'Change Base Ref')}
-          </Button>
-        )}
-        <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={onRetry}>
-          <RefreshCw className="size-3.5" />
-          {translate('auto.components.right.sidebar.SourceControl.286dbda4d6', 'Retry')}
-        </Button>
-      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        className="mt-2"
+        onClick={needsOtherBase ? onChangeBaseRef : onRetry}
+      >
+        {needsOtherBase
+          ? t('auto.components.right.sidebar.SourceControl.476b77745b', 'Change Base Ref')
+          : t('auto.components.right.sidebar.SourceControl.286dbda4d6', 'Retry')}
+      </Button>
     </div>
   )
 }

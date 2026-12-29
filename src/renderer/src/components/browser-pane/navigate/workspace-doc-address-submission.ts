@@ -1,6 +1,6 @@
-import type { BrowserLoadError } from '../../../../../shared/browser-workspace-types'
-import { convertBrowserPageToWorkspaceDoc } from '@/lib/file-preview'
-import { resolveWorkspaceDocAddressTarget } from '@/lib/workspace-doc-address-input'
+import type { BrowserLoadError } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-preview-page-conversion'
+import { resolveTypedWorkspaceDocAddress } from '@/lib/browser/documents/workspace-doc-address-input'
 import { useAppStore } from '@/store'
 
 /** Consume workspace paths before URL resolution targets the wrong host or a refused file: URL; return false to continue URL handling. */
@@ -10,7 +10,7 @@ export function routeWorkspaceDocAddressSubmission(params: {
   value: string
   onLoadError: (loadError: BrowserLoadError) => void
 }): boolean {
-  const docTarget = resolveWorkspaceDocAddressTarget(
+  const docTarget = resolveTypedWorkspaceDocAddress(
     useAppStore.getState(),
     params.worktreeId,
     params.value

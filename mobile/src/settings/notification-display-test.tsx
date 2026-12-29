@@ -1,126 +1,107 @@
-import { useEffect, useRef, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { useAllHostClients } from '../transport/use-all-host-clients'
-import { loadHostCatalog } from '../transport/host-store'
-import { pushDeliveryTest } from '../notifications/mobile-push-delivery-test-operations'
-import { colors, spacing, typography } from '../theme/mobile-theme'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ListRow } from '../components/list/ListGroup'
+import { useAllHostClients } from '../transport/connection/use-all-host-clients'
+import { useShownRead } from '../account/computers/use-account-computers'
+import { loadHostCatalog } from '../host-catalog/host-store'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { SettingsNote, SettingsSection } from './settings-screen-frame'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
+import { startNotificationDisplayTest } from './notification-display-test-run'
 
 export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: () => void }) {
-  const busy = useRef(false)
-  const [hostIds, setHostIds] = useState<string[]>([])
+  const t = useMobileTranslation()
+  const pending = useRef<AbortController | null>(null)
+  useEffect(() => () => pending.current?.abort(), [])
   const [sending, setSending] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  // Connected hosts too old to push; each shows the update notice under the test.
+  const [outdatedHostIds, setOutdatedHostIds] = useState<readonly string[]>([])
+  const onFailed = useCallback(
+    () =>
+      setMessage(
+        t('settings.notificationDisplayTest.loadFailed', 'Could not load paired desktops.')
+      ),
+    [t]
+  )
+  const hosts = useShownRead(loadHostCatalog, { onFailed })
+  const hostIds = useMemo(() => hosts?.map((host) => host.id) ?? [], [hosts])
   const clients = useAllHostClients(hostIds)
-  useEffect(() => {
-    void loadHostCatalog()
-      .then((hosts) => setHostIds(hosts.map((host) => host.id)))
-      .catch(() => setMessage('Could not load paired desktops.'))
-  }, [])
   const run = async () => {
-    if (busy.current) {
+    if (pending.current !== null) {
       return
     }
-    busy.current = true
+    const controller = new AbortController()
+    pending.current = controller
     setSending(true)
     setMessage(null)
+    setOutdatedHostIds([])
     try {
-      if (hostIds.length === 0) {
-        throw new Error('Pair a desktop and try again.')
+      const result = await startNotificationDisplayTest(hostIds, clients, controller.signal, t)
+      if (!controller.signal.aborted) {
+        setMessage(result.message)
+        setOutdatedHostIds(result.outdatedHostIds)
       }
-      const connected = clients.filter((entry) => entry.state === 'connected')
-      if (connected.length === 0) {
-        throw new Error('Connect a desktop and try again.')
-      }
-      let unavailable = 'Update your desktop to run this test.'
-      for (const { client } of connected) {
-        const reply = await pushDeliveryTest.request(client, null, {
-          timeoutMs: 20000,
-          failWhenDisconnected: true
-        })
-        const delivered = pushDeliveryTest.interpret(reply)
-        if (!delivered.accepted) {
-          const code = reply.ok ? undefined : reply.error?.code
-          if (code === 'forbidden' || code === 'method_not_found') {
-            continue
-          }
-          throw new Error('Could not reach the desktop. Try again.')
-        }
-        const result = delivered.value
-        if (result?.accepted) {
-          setMessage('Accepted by Orca’s push service. Check for the notification.')
-          return
-        }
-        if (result?.reason === 'not_registered') {
-          unavailable = 'Reconnect to register this phone for notifications.'
-          continue
-        }
-        throw new Error(
-          result?.reason === 'rate_limited'
-            ? 'Too many notifications. Try again later.'
-            : 'Could not send through Orca’s push service. Try again.'
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : t('settings.notificationDisplayTest.sendFailed', 'Could not send push test.')
         )
       }
-      throw new Error(unavailable)
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Could not send push test.')
     } finally {
-      busy.current = false
+      controller.abort()
+      pending.current = null
       setSending(false)
     }
   }
   return (
-    <View style={styles.container}>
-      <Text style={styles.label}>Having trouble receiving alerts?</Text>
-      <Text style={styles.detail}>Send a test through Orca’s push service.</Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={sending ? 'Sending…' : 'Send test notification'}
-        disabled={sending}
-        accessibilityState={{ disabled: sending }}
-        style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-        onPress={() => void run()}
-      >
-        <View>
-          <Text accessible={false} style={[styles.buttonText, styles.sizingLabel]}>
-            Send test notification
-          </Text>
-          <View pointerEvents="none" style={styles.buttonLabel}>
-            <Text accessible={false} style={styles.buttonText}>
-              {sending ? 'Sending…' : 'Send test notification'}
-            </Text>
-          </View>
-        </View>
-      </Pressable>
-      <Pressable accessibilityRole="link" onPress={onTroubleshoot} style={styles.troubleshootLink}>
-        <Text style={styles.linkText}>Troubleshooting</Text>
-      </Pressable>
-      {message && (
-        <Text accessibilityRole="alert" style={styles.detail}>
-          {message}
-        </Text>
+    <SettingsSection
+      title={t(
+        'settings.notificationDisplayTest.troubleReceivingAlerts',
+        'Having trouble receiving alerts?'
       )}
-    </View>
+      footer={
+        <>
+          <SettingsNote>
+            {t(
+              'settings.notificationDisplayTest.description',
+              'Test push delivery, or a local notification when push is unavailable.'
+            )}
+          </SettingsNote>
+          {message ? <SettingsNote alert>{message}</SettingsNote> : null}
+        </>
+      }
+    >
+      <ListRow
+        key="send"
+        title={t('settings.notificationDisplayTest.sendButton', 'Send test notification')}
+        value={sending ? t('settings.notificationDisplayTest.sending', 'Sending…') : undefined}
+        accessibilityLabel={
+          sending
+            ? t('settings.notificationDisplayTest.sending', 'Sending…')
+            : t('settings.notificationDisplayTest.sendButton', 'Send test notification')
+        }
+        disabled={sending}
+        onPress={() => void run()}
+      />
+      {outdatedHostIds.map((hostId) => (
+        <HostUpdateNotice
+          key={hostId}
+          hostId={hostId}
+          variant="row"
+          feature={t(
+            'settings.notificationDisplayTest.needsNewerOrca',
+            'Push notifications need a newer version.'
+          )}
+        />
+      ))}
+      <ListRow
+        key="troubleshoot"
+        title={t('settings.notificationDisplayTest.troubleshooting', 'Troubleshooting')}
+        navigates
+        onPress={onTroubleshoot}
+      />
+    </SettingsSection>
   )
 }
-const styles = StyleSheet.create({
-  container: { marginTop: spacing.xl, gap: spacing.sm },
-  label: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' },
-  detail: { color: colors.textMuted, fontSize: typography.metaSize, lineHeight: 18 },
-  button: {
-    alignSelf: 'flex-start',
-    backgroundColor: colors.bgRaised,
-    borderRadius: 8,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md
-  },
-  sizingLabel: { opacity: 0 },
-  buttonLabel: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
-  troubleshootLink: { alignSelf: 'flex-start', paddingVertical: spacing.sm },
-  linkText: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    textDecorationLine: 'underline'
-  },
-  pressed: { opacity: 0.6 },
-  buttonText: { color: colors.textPrimary, fontSize: typography.metaSize, fontWeight: '600' }
-})

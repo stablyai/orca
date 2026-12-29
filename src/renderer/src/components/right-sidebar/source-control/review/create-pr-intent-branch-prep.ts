@@ -1,40 +1,42 @@
+import { isStageableStatusEntry } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { translate } from '@/i18n/i18n'
-import { isBehindOnlyUpstream } from '../../../../../../shared/git-upstream-status'
-import { readCommitDraftForWorktree, writeCommitDraftForWorktree } from '../commit/commit-drafts'
+import { isBehindOnlyUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
+import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { EDITOR_NOT_SAVED_MESSAGE } from '@/components/editor/save/queue/editor-save-disk-precondition'
 import {
   getCreatePrIntentCommitFailureNoticeMessage,
   type CreatePrIntentRunToken
 } from './create-pr-intent-flow'
+import { saveEditorsBeforeStage } from '../commit/git-path-mutation-editor-hold'
 import type { SourceControlOperationTarget } from '../listing/operation-target'
 import type { SourceControlCommitAction } from '../commit/use-commit-action'
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
+import type { CreatePrIntentNotice } from '../commit/commit-area-types'
 import type { SourceControlRemoteActionRunner } from '../sync/use-remote-action-runner'
 import type { CreatePrIntentRunSnapshot } from './create-pr-intent-run-snapshot'
 import type { SourceControlCreatePrIntentCommitMessage } from './use-create-pr-intent-commit-message'
 
 /** Prepare a committed fast-forward-current branch; false stops the intent with only caller finally cleanup remaining. */
 export async function runCreatePrIntentBranchPrep({
-  commitDraftsRef,
-  commitErrorsRef,
   generateCommitMessageForCreatePrIntent,
   handleCommit,
+  operationStore,
   operationTarget,
   runRemoteAction,
-  setCreatePrIntentNoticeForWorktree,
+  setCreatePrIntentNotice,
   snapshot,
   token,
-  updateCommitDrafts
+  updateCommitDraft
 }: {
-  commitDraftsRef: SourceControlWorktreeOperationState['commitDraftsRef']
-  commitErrorsRef: SourceControlWorktreeOperationState['commitErrorsRef']
   generateCommitMessageForCreatePrIntent: SourceControlCreatePrIntentCommitMessage['generateCommitMessageForCreatePrIntent']
   handleCommit: SourceControlCommitAction['handleCommit']
+  operationStore: SourceControlWorktreeOperationState['operationStore']
   operationTarget: SourceControlOperationTarget
   runRemoteAction: SourceControlRemoteActionRunner['runRemoteAction']
-  setCreatePrIntentNoticeForWorktree: SourceControlWorktreeOperationState['setCreatePrIntentNoticeForWorktree']
+  setCreatePrIntentNotice: (notice: CreatePrIntentNotice | null) => void
   snapshot: CreatePrIntentRunSnapshot
   token: CreatePrIntentRunToken
-  updateCommitDrafts: SourceControlWorktreeOperationState['updateCommitDrafts']
+  updateCommitDraft: SourceControlWorktreeOperationState['updateCommitDraft']
 }): Promise<boolean> {
   const { abortIfStale, refreshIntentSnapshot, stageLatestIntentPaths } = snapshot
 
@@ -42,9 +44,31 @@ export async function runCreatePrIntentBranchPrep({
     return false
   }
 
+  if (!snapshot.memberProof && snapshot.entries.length > 0) {
+    const { worktreeId, worktreePath, target: repoTarget, connectionId } = operationTarget
+    try {
+      // The pull request must hold the edits on screen, as with the Stage buttons.
+      await saveEditorsBeforeStage({ worktreeId, worktreePath, repoTarget, connectionId }, 'all', {
+        includeStaged: true
+      })
+    } catch (error) {
+      if (!abortIfStale()) {
+        setCreatePrIntentNotice({
+          tone: 'destructive',
+          message: extractIpcErrorMessage(error, EDITOR_NOT_SAVED_MESSAGE)
+        })
+      }
+      return false
+    }
+    if (abortIfStale() || !(await refreshIntentSnapshot('save'))) {
+      return false
+    }
+  }
+
   // Fast-forward behind-only before commit to avoid creating divergence; ff-only never auto-merges.
-  if (isBehindOnlyUpstream(snapshot.upstreamStatus)) {
-    setCreatePrIntentNoticeForWorktree(token.worktreeId, {
+  const updating = isBehindOnlyUpstream(snapshot.upstreamStatus)
+  if (updating) {
+    setCreatePrIntentNotice({
       tone: 'muted',
       message: translate(
         'auto.components.right.sidebar.SourceControl.createPrIntentFastForwarding',
@@ -61,7 +85,7 @@ export async function runCreatePrIntentBranchPrep({
       return false
     }
     if (earlyFfResult.status !== 'ok') {
-      setCreatePrIntentNoticeForWorktree(token.worktreeId, {
+      setCreatePrIntentNotice({
         tone: 'destructive',
         message: translate(
           'auto.components.right.sidebar.SourceControl.createPrIntentRemoteFailed',
@@ -70,23 +94,52 @@ export async function runCreatePrIntentBranchPrep({
       })
       return false
     }
-    if (!(await refreshIntentSnapshot())) {
+    // The edits are in the stash with unmerged paths left; continuing would commit or publish without them.
+    if (earlyFfResult.autostashConflict === true) {
+      setCreatePrIntentNotice({
+        tone: 'destructive',
+        message: translate(
+          'auto.components.right.sidebar.SourceControl.createPrIntentAutostashConflict',
+          'Your uncommitted changes conflict with the updated branch. Resolve the conflicts, then retry Create PR.'
+        )
+      })
+      return false
+    }
+    if (!(await refreshIntentSnapshot('fast-forward'))) {
       return false
     }
   }
 
-  if (!(await stageLatestIntentPaths())) {
-    return false
+  const member = snapshot.memberProof
+  const pending = member && snapshot.entries.filter(isStageableStatusEntry)
+  if (member && pending?.length) {
+    const staged = snapshot.entries.some((entry) => entry.area === 'staged')
+    if (member.refreshed || updating || staged || !operationStore.getState().draft.trim()) {
+      // Bulk stage returns no proof of which blobs were added. Let the user review the resulting index.
+      if (await stageLatestIntentPaths()) {
+        setCreatePrIntentNotice({
+          tone: 'muted',
+          message: translate(
+            'auto.components.right.sidebar.SourceControl.createPrIntentReviewStaged',
+            'Review the staged changes, then retry Create PR.'
+          )
+        })
+      }
+      return false
+    }
+    member.selectedPaths = pending.map((entry) => entry.path)
+  } else {
+    if (!(await stageLatestIntentPaths())) {
+      return false
+    }
+    if (!snapshot.entries.some((entry) => entry.area === 'staged')) {
+      return true
+    }
   }
 
-  const stagedEntries = snapshot.entries.filter((entry) => entry.area === 'staged')
-  if (stagedEntries.length === 0) {
-    return true
-  }
-
-  let message = readCommitDraftForWorktree(commitDraftsRef.current, token.worktreeId).trim()
+  let message = operationStore.getState().draft.trim()
   if (!message) {
-    setCreatePrIntentNoticeForWorktree(token.worktreeId, {
+    setCreatePrIntentNotice({
       tone: 'muted',
       message: translate(
         'auto.components.right.sidebar.SourceControl.8d8f5c6c94',
@@ -98,7 +151,7 @@ export async function runCreatePrIntentBranchPrep({
       return false
     }
     if (!generated.ok || !generated.message) {
-      setCreatePrIntentNoticeForWorktree(token.worktreeId, {
+      setCreatePrIntentNotice({
         tone: generated.reason === 'settings' ? 'muted' : 'destructive',
         message: translate(
           generated.reason === 'settings'
@@ -112,12 +165,8 @@ export async function runCreatePrIntentBranchPrep({
       })
       return false
     }
-    const draftAfterGeneration = readCommitDraftForWorktree(
-      commitDraftsRef.current,
-      token.worktreeId
-    ).trim()
-    if (draftAfterGeneration) {
-      setCreatePrIntentNoticeForWorktree(token.worktreeId, {
+    if (operationStore.getState().draft.trim()) {
+      setCreatePrIntentNotice({
         tone: 'muted',
         message: translate(
           'auto.components.right.sidebar.SourceControl.fda060d6ce',
@@ -127,10 +176,10 @@ export async function runCreatePrIntentBranchPrep({
       return false
     }
     message = generated.message
-    updateCommitDrafts((prev) => writeCommitDraftForWorktree(prev, token.worktreeId, message))
+    updateCommitDraft(message)
   }
 
-  setCreatePrIntentNoticeForWorktree(token.worktreeId, {
+  setCreatePrIntentNotice({
     tone: 'muted',
     message: translate(
       'auto.components.right.sidebar.SourceControl.b75cb1fd0c',
@@ -138,6 +187,7 @@ export async function runCreatePrIntentBranchPrep({
     )
   })
   const committed = await handleCommit(message, {
+    memberProof: snapshot.memberProof,
     skipStagedSnapshotCheck: true,
     skipActiveConflictCheck: true,
     target: operationTarget
@@ -147,14 +197,14 @@ export async function runCreatePrIntentBranchPrep({
   }
   if (!committed) {
     // Failed hooks may rewrite tracked files; restage their outputs so Create PR retries retain those changes.
-    if (await refreshIntentSnapshot()) {
-      await stageLatestIntentPaths()
+    if ((await refreshIntentSnapshot('commit-failed')) && !member) {
+      await stageLatestIntentPaths('commit-failed')
     }
     if (abortIfStale()) {
       return false
     }
-    const commitFailure = commitErrorsRef.current[token.worktreeId] ?? null
-    setCreatePrIntentNoticeForWorktree(token.worktreeId, {
+    const commitFailure = operationStore.getState().commitError
+    setCreatePrIntentNotice({
       tone: 'destructive',
       message: getCreatePrIntentCommitFailureNoticeMessage(commitFailure, {
         fallback: translate(

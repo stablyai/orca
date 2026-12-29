@@ -1,16 +1,11 @@
 import { useMemo } from 'react'
-import type {
-  HostedReviewCreationEligibility,
-  HostedReviewInfo
-} from '../../../../../../shared/hosted-review'
+import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import {
   hasPositiveHostedReviewNumberLink,
   hasResolvableHostedReviewPushTargetLink,
-  hasUsableHostedReviewPushTarget,
-  resolveHostedReviewActionUpstreamStatus,
-  resolveHostedReviewStateForActions
-} from './hosted-review-push-target'
-import { buildSourceControlManualReviewUrlFromContext } from './manual-review-url'
+  resolveHostedReviewPushTargetForActions,
+  resolveRenamedBranchPushTarget
+} from '../../../../../../shared/source-control/hosted-review/hosted-review-push-target'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 
 export function useSourceControlLinkedReviews({
@@ -18,9 +13,7 @@ export function useSourceControlLinkedReviews({
   activeRepo,
   activeWorktree,
   branchName,
-  compareBaseRef,
   hostedReview,
-  hostedReviewCreation,
   hostedReviewEntry,
   remoteStatus
 }: {
@@ -28,9 +21,7 @@ export function useSourceControlLinkedReviews({
   activeRepo: SourceControlWorktreeContext['activeRepo']
   activeWorktree: SourceControlWorktreeContext['activeWorktree']
   branchName: string
-  compareBaseRef: string | null
   hostedReview: HostedReviewInfo | null
-  hostedReviewCreation: HostedReviewCreationEligibility | null
   hostedReviewEntry: SourceControlWorktreeContext['hostedReviewEntry']
   remoteStatus: SourceControlWorktreeContext['remoteStatus']
 }) {
@@ -40,41 +31,6 @@ export function useSourceControlLinkedReviews({
   const linkedBitbucketPR = activeWorktree?.linkedBitbucketPR ?? null
   const linkedAzureDevOpsPR = activeWorktree?.linkedAzureDevOpsPR ?? null
   const linkedGiteaPR = activeWorktree?.linkedGiteaPR ?? null
-  const manualReviewUrl = useMemo(
-    () =>
-      buildSourceControlManualReviewUrlFromContext({
-        hostedReviewProvider: hostedReview?.provider ?? null,
-        hostedReviewCreationProvider: hostedReviewCreation?.provider ?? null,
-        linkedGitHubPR,
-        fallbackGitHubPRNumber,
-        linkedGitLabMR,
-        linkedBitbucketPR,
-        linkedAzureDevOpsPR,
-        linkedGiteaPR,
-        baseRef: compareBaseRef,
-        branchName,
-        repoRemoteName: activeRepo?.gitRemoteIdentity?.remoteName ?? null,
-        repoRemoteUrl: activeRepo?.gitRemoteIdentity?.remoteUrl ?? null,
-        pushTarget: activeWorktree?.pushTarget ?? null,
-        upstreamName: remoteStatus?.upstreamName ?? null
-      }),
-    [
-      activeRepo?.gitRemoteIdentity?.remoteName,
-      activeRepo?.gitRemoteIdentity?.remoteUrl,
-      activeWorktree?.pushTarget,
-      branchName,
-      compareBaseRef,
-      fallbackGitHubPRNumber,
-      hostedReview?.provider,
-      hostedReviewCreation?.provider,
-      linkedAzureDevOpsPR,
-      linkedBitbucketPR,
-      linkedGitHubPR,
-      linkedGitLabMR,
-      linkedGiteaPR,
-      remoteStatus?.upstreamName
-    ]
-  )
   const hasHostedReviewLink = hasPositiveHostedReviewNumberLink({
     linkedGitHubPR,
     fallbackGitHubPR: fallbackGitHubPRNumber,
@@ -91,33 +47,36 @@ export function useSourceControlLinkedReviews({
     fallbackGitHubPR: fallbackGitHubPRNumber,
     linkedGitLabMR
   })
-  const canUseHostedReviewPushTarget = hasUsableHostedReviewPushTarget({
-    pushTarget: activeWorktree?.pushTarget,
-    upstreamStatus: remoteStatus,
-    hasResolvableHostedReviewPushTargetLink: hasResolvableReviewPushTargetLink,
-    branchName
-  })
-  const hostedReviewStateForActions = resolveHostedReviewStateForActions({
-    hostedReviewState: hostedReview?.state ?? null,
-    hasResolvableHostedReviewPushTargetLink: hasResolvableReviewPushTargetLink
-  })
-  const remoteStatusForActions: SourceControlWorktreeContext['remoteStatus'] = useMemo(
+  const storedPushTarget = activeWorktree?.pushTarget
+  const unlinkedPR = linkedGitHubPR === null ? activePrFromQueue : null
+  // Derived rather than stored, so it ends when the PR closes or the old name returns.
+  const reviewPushTarget = useMemo(
+    () => storedPushTarget ?? resolveRenamedBranchPushTarget(unlinkedPR, remoteStatus),
+    [remoteStatus, storedPushTarget, unlinkedPR]
+  )
+  const {
+    canUseHostedReviewPushTarget,
+    hostedReviewStateForActions,
+    upstreamStatusForActions: remoteStatusForActions
+  } = useMemo(
     () =>
-      resolveHostedReviewActionUpstreamStatus({
+      resolveHostedReviewPushTargetForActions({
         hasHostedReviewLink,
         hasResolvableHostedReviewPushTargetLink: hasResolvableReviewPushTargetLink,
-        hostedReviewState: hostedReviewStateForActions,
+        hostedReviewState: hostedReview?.state ?? null,
         isHostedReviewStateLoading,
-        canUseHostedReviewPushTarget,
-        upstreamStatus: remoteStatus
+        pushTarget: reviewPushTarget,
+        upstreamStatus: remoteStatus,
+        branchName
       }),
     [
-      canUseHostedReviewPushTarget,
+      branchName,
       hasHostedReviewLink,
       hasResolvableReviewPushTargetLink,
-      hostedReviewStateForActions,
+      hostedReview?.state,
       isHostedReviewStateLoading,
-      remoteStatus
+      remoteStatus,
+      reviewPushTarget
     ]
   )
 
@@ -133,8 +92,8 @@ export function useSourceControlLinkedReviews({
     linkedGitHubPR,
     linkedGitLabMR,
     linkedGiteaPR,
-    manualReviewUrl,
-    remoteStatusForActions
+    remoteStatusForActions,
+    reviewPushTarget
   }
 }
 

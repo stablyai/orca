@@ -1,5 +1,5 @@
 import type { ConnectConfig } from 'ssh2'
-import type { SshTarget } from '../../../shared/ssh-types'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import {
   findEncryptedPrivateKeyPath,
@@ -9,8 +9,8 @@ import {
   resolvePrivateKeys,
   resolveUnencryptedExplicitPrivateKeys,
   type SkippedIdentityFiles
-} from '../ssh-auth-resolution'
-import { configurePrivateKeyAuthentication } from '../ssh-private-key-authentication'
+} from '../authentication/ssh-auth-resolution'
+import { configurePrivateKeyAuthentication } from '../authentication/ssh-private-key-authentication'
 import { isOpenSshConfigBackedTarget } from '../system-transport/system-ssh-args'
 import { CONNECT_TIMEOUT_MS } from './ssh-connection-timing'
 
@@ -29,17 +29,12 @@ export function buildConnectConfig(
   resolved: SshResolvedConfig | null,
   options: BuildConnectConfigOptions = {}
 ): ConnectConfig {
-  const effectiveHost = resolveEffectiveHost(target, resolved)
-  const effectivePort = resolveEffectivePort(target, resolved)
-  const effectiveUser =
-    isOpenSshConfigBackedTarget(target) && resolved
-      ? (resolved.user ?? target.username)
-      : target.username || resolved?.user || ''
+  const endpoint = resolveEffectiveSshEndpoint(target, resolved)
 
   const config: Record<string, unknown> = {
-    host: effectiveHost,
-    port: effectivePort,
-    username: effectiveUser,
+    host: endpoint.host,
+    port: endpoint.port,
+    username: endpoint.username,
     readyTimeout: CONNECT_TIMEOUT_MS,
     keepaliveInterval: 15_000,
     // Allow RFC4256 keyboard-interactive challenges, including MFA after partial password success.
@@ -87,6 +82,21 @@ export function buildConnectConfig(
   return config as ConnectConfig
 }
 
+/** Where a target connects once its stored fields are merged with `ssh -G`. */
+export function resolveEffectiveSshEndpoint(
+  target: SshTarget,
+  resolved: SshResolvedConfig | null
+): { host: string; port: number; username: string } {
+  return {
+    host: resolveEffectiveHost(target, resolved),
+    port: resolveEffectivePort(target, resolved),
+    username:
+      isOpenSshConfigBackedTarget(target) && resolved
+        ? (resolved.user ?? target.username)
+        : target.username || resolved?.user || ''
+  }
+}
+
 function resolveEffectiveHost(target: SshTarget, resolved: SshResolvedConfig | null): string {
   if (isOpenSshConfigBackedTarget(target) && resolved?.hostname) {
     return resolved.hostname
@@ -101,8 +111,8 @@ function resolveEffectivePort(target: SshTarget, resolved: SshResolvedConfig | n
   if (isOpenSshConfigBackedTarget(target) && resolved) {
     return resolved.port || target.port || 22
   }
-  // Config aliases persist default22 even when Include/wildcard rules resolve a different port.
-  if (target.configHost && target.port === 22 && resolved?.port) {
+  // An unedited default can stand for a Port set by Include or a wildcard.
+  if (target.configHost && target.port === 22 && !target.portPinned && resolved?.port) {
     return resolved.port
   }
   return target.port || resolved?.port || 22

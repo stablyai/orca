@@ -1,16 +1,17 @@
-import { isRestoreSpawnIntent } from '../../../../shared/host-spawn-admission'
-import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { beginPtySpawnForWorktree } from '../host-env/fresh-spawn-routing'
+import { isRestoreSpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import { beginPtySpawnForWorktree } from '../../../pty/host-env/fresh-spawn-routing'
 import { makePaneSpawnReservationKey } from '../pane/spawn-reservation'
-import {
-  assemblePtySpawnEnvDeletions,
-  assemblePtySpawnLaunchOptions,
-  seedPtySpawnSize
-} from '../spawn-options-assembly'
+import { assemblePtySpawnLaunchOptions } from '../spawn/spawn-options-assembly'
+import { seedPtySpawnSize } from '../spawn/spawn-size-seed'
+import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
+import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/accounts/native-account-launch'
 import type { PtyIpcSpawnState } from './spawn-state'
 
 /** Carries deletions to provider-owned environments, including persistent older daemons. */
-export async function buildPtyIpcSpawnOptions(ctx: PtyIpcSpawnState): Promise<void> {
+export async function buildPtyIpcSpawnOptions(
+  ctx: PtyIpcSpawnState,
+  validateRestore: () => void
+): Promise<void> {
   const args = ctx.args
   const settings = ctx.deps.getSettings?.()
   const deletions = assemblePtySpawnEnvDeletions({
@@ -36,12 +37,13 @@ export async function buildPtyIpcSpawnOptions(ctx: PtyIpcSpawnState): Promise<vo
     prevalidatedCwd: ctx.prevalidatedCwd,
     isDaemonHostSpawn: ctx.isDaemonHostSpawn,
     preAdoptedStablePane: ctx.preAdoptedStablePane !== null,
-    isNewSession: ctx.isMintedSessionId,
+    isNewSession: ctx.ownsNewIncarnation,
     codexRuntime: ctx.codexSelectionTarget.runtime,
     expectedWslDistro: ctx.expectedWslDistro,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     selectedCodexHomePath: ctx.selectedCodexHomePath,
     shellOverride: ctx.effectiveShellOverride,
+    gitBashAvailable: ctx.gitBashAvailable,
     paneKey: ctx.reservationPaneKey,
     sessionId: ctx.effectiveSessionId,
     // Window callers may declare restore intents only; other intents belong to the host.
@@ -51,18 +53,54 @@ export async function buildPtyIpcSpawnOptions(ctx: PtyIpcSpawnState): Promise<vo
     claudeAuth: ctx.claudeAuth
   })
   ctx.spawnOptions = launch.spawnOptions
+  ctx.applyTeamRules = launch.applyTeamRules
+  if (args.wslPassiveRestore === true) {
+    ctx.spawnOptions.wslPassiveRestore = true
+  }
+  if (ctx.wslHoldReadAnchor !== undefined) {
+    ctx.spawnOptions.wslHoldReadAnchor = ctx.wslHoldReadAnchor
+  }
   ctx.spawnEnv = launch.env
+  if (launch.env) {
+    ctx.deps.runtime?.parts.crew.claudeTeamLeads.shareLeadMcpEnv(launch.env)
+  }
   ctx.launchCommand = launch.launchCommand
-  const seeded = seedPtySpawnSize({
+  if (launch.resumeArgvDropped) {
+    // Commit then treats the fresh Claude like a dropped Codex resume: nothing restored, nothing held.
+    ctx.codexResumeLaunch = { ...ctx.codexResumeLaunch, droppedResumeArgv: true }
+  }
+  ctx.terminalMcp = launch.terminalMcp
+  ctx.antigravityAccountNotice = ctx.preAdoptedStablePane
+    ? undefined
+    : await prepareAntigravityAccountForSpawnOptions({
+        launchAgent: args.launchAgent,
+        command:
+          launch.spawnOptions.command ??
+          args.command ??
+          launch.launchCommand ??
+          ctx.effectiveLaunchConfig?.agentCommand ??
+          args.launchConfig?.agentCommand,
+        connectionId: args.connectionId,
+        isWsl: ctx.codexSelectionTarget.runtime === 'wsl',
+        env: launch.env,
+        envToDelete: ctx.combinedEnvToDelete,
+        isDaemonHostSpawn: ctx.isDaemonHostSpawn,
+        spawnOptions: launch.spawnOptions,
+        onAccountPrepared: (accountId, selectionRevision) => {
+          ctx.antigravityLaunchAccountId = accountId
+          ctx.antigravityLaunchSelectionRevision = selectionRevision
+        }
+      })
+  validateRestore()
+  ctx.provisionalPtySize = seedPtySpawnSize({
     sessionId: ctx.effectiveSessionId,
     sessionAppId: ctx.effectiveSessionAppId,
-    isFreshSessionId: ctx.isMintedSessionId,
+    isFreshSessionId: ctx.ownsNewIncarnation,
     requestIsUnmeasured: args.initiallyHidden === true,
+    startGridUnmeasured: args.initiallyHidden === true,
     cols: args.cols,
     rows: args.rows
   })
-  ctx.hadSessionSizeBeforeAttach = seeded.hadSessionSizeBeforeAttach
-  ctx.sessionSizeBeforeAttach = seeded.sessionSizeBeforeAttach
   const resolvedPaneSpawnReservationKey = makePaneSpawnReservationKey(
     args.worktreeId,
     args.connectionId,
@@ -85,19 +123,4 @@ export async function buildPtyIpcSpawnOptions(ctx: PtyIpcSpawnState): Promise<vo
   if (ctx.preSpawnHiddenMarkId !== null) {
     ctx.deps.transitionSpawnHiddenRendererPtyDeliveryState(ctx.preSpawnHiddenMarkId, true)
   }
-  const runtime = ctx.deps.runtime
-  const acquireWorktreeSpawn = runtime?.acquireWorktreeTerminalSpawn
-  ctx.releaseWorktreeSpawn = acquireWorktreeSpawn
-    ? await acquireWorktreeSpawn.call(
-        runtime,
-        spawnWorktreeTarget(args.worktreeId, args.connectionId),
-        {
-          // A pre-adopted stable pane attaches to its live owner, not a new terminal.
-          reattachSessionId: ctx.preAdoptedStablePane?.owner.ptyId ?? args.sessionId,
-          requireAttachOnly: () => {
-            ctx.spawnOptions = { ...ctx.spawnOptions, attachOnly: true }
-          }
-        }
-      )
-    : undefined
 }

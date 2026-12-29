@@ -1,24 +1,29 @@
-import type { OrchestrationCompatibilityEvidence } from '../../../../../../shared/orchestration-compatibility-evidence'
-import { orchestrationSkillRecoveryData } from '../../../../../../shared/orchestration-rpc-contract'
+import type { OrchestrationCompatibilityEvidence } from '../../../../../../shared/orchestration/orchestration-compatibility-evidence'
+import { orchestrationSkillRecoveryData } from '../../../../../../shared/orchestration/orchestration-rpc-contract'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import type { RunRow } from '../../../../orchestration/types'
-import type {
-  OrcaRuntimeService,
-  OrchestrationCompatibilityCallerAuthority
-} from '../../../../orca-runtime'
+import type { RunRow } from '../../../../orchestration/db/orchestration-records'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { OrchestrationCompatibilityCallerAuthority } from '../../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import {
   hasRunBindingKey,
-  type OrchestrationCallerIdentity,
-  type OrchestrationSessionCaller
-} from '../../../../orchestration/orchestration-caller-identity'
-import { resolveDeclaredCallerParty } from '../../../../orchestration/orchestration-party'
+  type OrchestrationEntryCaller
+} from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { currentCoordinatorAddress } from './displaced-coordinator'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import { resolveDeclaredCallerParty } from '../../../../orchestration/addressing/orchestration-party'
+import {
+  findCallerWorkerDispatches,
+  unboundWorkerMessage,
+  workerRunBindingRefusal
+} from '../../../../orchestration/db/runs/worker-run-binding'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 
 export type RunScopeParams = {
   runId?: string
   callerTerminalHandle?: string
   callerPaneKey?: string
   /** Resolved at the dispatch entry; when set it is the caller, whatever the declared handle. */
-  callerSession: OrchestrationSessionCaller | undefined
+  callerSession: OrchestrationEntryCaller | undefined
   requireCurrentConsumer: boolean
   legacyCoordinatorRunId?: string
   // Attest user-supplied handles against this trusted handle.
@@ -34,7 +39,8 @@ export function assertCallerHandleMatchesEvidence(
   if (!callerEvidence) {
     return
   }
-  const attested = runtime.verifyOrchestrationCompatibilityCaller(callerEvidence)
+  const attested =
+    runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(callerEvidence)
   if (attested && attested.terminalHandle !== callerTerminalHandle) {
     throw new OrchestrationError(
       'consumer_fenced',
@@ -50,13 +56,16 @@ export function orchestrationCallerIdentity(
   caller: {
     handle: string
     paneKey: string | null | undefined
-    session: OrchestrationSessionCaller | undefined
+    session: OrchestrationEntryCaller | undefined
   }
 ): OrchestrationCallerIdentity {
   if (caller.session) {
     return caller.session
   }
-  const party = resolveDeclaredCallerParty(caller.handle, runtime.getOrchestrationDb())
+  const party = resolveDeclaredCallerParty(
+    caller.handle,
+    runtime.parts.orchestration.getOrchestrationDb()
+  )
   return { ...party, paneKey: caller.paneKey ?? null }
 }
 
@@ -64,7 +73,7 @@ export type OrchestrationCallerParams = {
   callerTerminalHandle: string
   callerEvidence?: OrchestrationCompatibilityEvidence
   callerAuthority?: OrchestrationCompatibilityCallerAuthority
-  callerSession: OrchestrationSessionCaller | undefined
+  callerSession: OrchestrationEntryCaller | undefined
   /** Preserve legacy callers that treated a missing pane as an ordinary fence. */
   requireStablePane?: boolean
   /** Only skip attestation when the caller does it after the legacy-takeover check (run-use); omitting that reopens impersonation. */
@@ -94,7 +103,7 @@ export function resolveOrchestrationCaller(
       params.callerSession === undefined
         ? params.callerAuthority?.terminalHandle === params.callerTerminalHandle
           ? params.callerAuthority.paneKey
-          : runtime.getTerminalPaneKey(params.callerTerminalHandle)
+          : runtime.parts.records.getTerminalPaneKey(params.callerTerminalHandle)
         : undefined
   })
   if (!hasRunBindingKey(caller)) {
@@ -109,10 +118,44 @@ export function resolveOrchestrationCaller(
   return caller
 }
 
+const COORDINATOR_RUN_REQUIRED =
+  'No Run is bound. A coordinator creates one with `orchestration run-create`, or resumes its own with `orchestration run-use --id <run_id>`.'
+
+// Why: a worker is told where its own mail is, never to bind a Run.
+function unboundCallerError(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  caller: OrchestrationCallerIdentity,
+  explicit: RunRow | undefined
+): OrchestrationError {
+  const worked = findCallerWorkerDispatches(db, caller)[0]
+  if (explicit) {
+    // Why: consumer_fenced, since a reader that lost this Run mid-check must stop, worker or not.
+    const holder = currentCoordinatorAddress(runtime, db, explicit)
+    return new OrchestrationError(
+      'consumer_fenced',
+      holder
+        ? `This caller is not bound to Run ${explicit.id}, which is bound to ${holder}. Nothing changed.`
+        : `This caller does not coordinate Run ${explicit.id}, which has no coordinator now. Nothing changed.`,
+      holder || worked
+        ? undefined
+        : {
+            effectsApplied: false,
+            recoveryCommand: `orca orchestration run-use --id ${explicit.id}`
+          }
+    )
+  }
+  return new OrchestrationError(
+    'run_required',
+    worked ? unboundWorkerMessage(worked) : `${COORDINATOR_RUN_REQUIRED} No effects were applied.`,
+    orchestrationSkillRecoveryData()
+  )
+}
+
 // Why: task and gate mutations must share one Run-binding rule.
 export function resolveRunScope(runtime: OrcaRuntimeService, params: RunScopeParams): RunRow {
-  const db = runtime.getOrchestrationDb()
-  const explicit = params.runId ? db.getRun(params.runId) : undefined
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  const explicit = params.runId ? db.runs.getRun(params.runId) : undefined
   if (params.runId && (!explicit || explicit.legacy === 1)) {
     throw new OrchestrationError('run_not_found', `Run ${params.runId} was not found.`)
   }
@@ -123,7 +166,7 @@ export function resolveRunScope(runtime: OrcaRuntimeService, params: RunScopePar
   if (!params.callerTerminalHandle) {
     throw new OrchestrationError(
       'run_required',
-      'No Run is bound. Use orchestration run-create or run-use first. No effects were applied.',
+      `${COORDINATOR_RUN_REQUIRED} A worker never binds a Run: its mail arrives through plain \`orchestration check\`, and it reports with \`orchestration send\`. No effects were applied.`,
       orchestrationSkillRecoveryData()
     )
   }
@@ -136,7 +179,8 @@ export function resolveRunScope(runtime: OrcaRuntimeService, params: RunScopePar
     session: params.callerSession,
     paneKey:
       params.callerSession === undefined
-        ? (params.callerPaneKey ?? runtime.getTerminalPaneKey(params.callerTerminalHandle))
+        ? (params.callerPaneKey ??
+          runtime.parts.records.getTerminalPaneKey(params.callerTerminalHandle))
         : undefined
   })
   if (!hasRunBindingKey(caller)) {
@@ -145,25 +189,25 @@ export function resolveRunScope(runtime: OrcaRuntimeService, params: RunScopePar
       'The coordinator terminal has no stable pane identity.'
     )
   }
-  const current = db.getCurrentRunForCoordinator(caller)
-  if (!current) {
-    if (explicit) {
-      throw new OrchestrationError(
-        'consumer_fenced',
-        `This coordinator terminal is no longer bound to Run ${explicit.id}.`
-      )
-    }
-    throw new OrchestrationError(
-      'run_required',
-      'No Run is bound. Use orchestration run-create or run-use first. No effects were applied.',
-      orchestrationSkillRecoveryData()
-    )
+  const run = explicit
+    ? db.runs.getCoordinatedRun(caller, explicit.id)
+    : db.runs.getCurrentRunForCoordinator(caller)
+  if (run) {
+    return run
   }
-  if (explicit && current.id !== explicit.id) {
-    throw new OrchestrationError(
-      'consumer_fenced',
-      `This coordinator terminal is bound to ${current.id}, not ${explicit.id}.`
-    )
+  // A worker naming its own or ancestor Run needs its Dispatch mailbox, not a binding change.
+  const workerRefusal = explicit
+    ? workerRunBindingRefusal(db, caller, explicit.id, { takeover: false, bind: false })
+    : null
+  if (workerRefusal) {
+    throw workerRefusal
   }
-  return current
+  const current = explicit ? db.runs.getCurrentRunForCoordinator(caller) : undefined
+  if (!explicit || !current) {
+    throw unboundCallerError(runtime, db, caller, explicit)
+  }
+  throw new OrchestrationError(
+    'consumer_fenced',
+    `This caller is bound to Run ${current.id}, not Run ${explicit.id}. Nothing changed.`
+  )
 }

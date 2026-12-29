@@ -1,12 +1,14 @@
 import { useMemo } from 'react'
-import { translate } from '@/i18n/i18n'
-import type { GitBranchCompareSummary } from '../../../../../../shared/git-diff-compare-types'
-import { isStageableStatusEntry } from '../commit/discard-all-sequence'
-import { resolveDropdownItems } from '../../source-control-dropdown-items'
-import { resolveCommitAreaPrimaryAction } from '../../source-control-primary-action'
+import { useTranslate } from '@/i18n/use-translate'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import { isStageableStatusEntry } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import { resolveDropdownItems } from '../panel/source-control-dropdown-items'
+import type { SourceControlRebaseModel } from '../panel/base-rebase-state'
+import { resolveCommitAreaPrimaryAction } from '@/lib/source-control/actions/source-control-primary-action'
 import { resolveCreatePrHeaderAction } from './primary-create-pr-intent-action'
 import { resolveVisibleCreatePrHeaderAction } from './create-pr-intent-state'
-import type { SourceControlEntryGroups } from '../listing/section-order'
+import type { SourceControlEntryGroups } from '../../../../../../shared/source-control/listing/source-control-section-order'
 
 type PrimaryInput = Parameters<typeof resolveCommitAreaPrimaryAction>[0]
 type HeaderInput = Parameters<typeof resolveCreatePrHeaderAction>[0]
@@ -14,7 +16,7 @@ type DropdownInput = Parameters<typeof resolveDropdownItems>[0]
 
 export function useSourceControlActionModel({
   grouped,
-  commitMessage,
+  hasCommitMessage,
   unresolvedConflictCount,
   isCommitting,
   isRemoteOperationActive,
@@ -23,6 +25,7 @@ export function useSourceControlActionModel({
   hostedReviewStateForActions,
   isHostedReviewStateLoading,
   inFlightRemoteOpKind,
+  isRemoteOperationInAnotherWorktree,
   hostedReviewCreation,
   branchSummary,
   branchName,
@@ -37,10 +40,12 @@ export function useSourceControlActionModel({
   hostedReviewReviewLabel,
   hasSuppressedGitHubPRState,
   conflictOperation,
-  effectiveBaseRef
+  rebaseMenu,
+  suppressPullAfterRebase,
+  divergedTwinsNextStep
 }: {
   grouped: SourceControlEntryGroups
-  commitMessage: string
+  hasCommitMessage: boolean
   unresolvedConflictCount: number
   isCommitting: boolean
   isRemoteOperationActive: boolean
@@ -48,6 +53,7 @@ export function useSourceControlActionModel({
   remoteStatusForActions: PrimaryInput['upstreamStatus']
   hostedReviewStateForActions: PrimaryInput['prState']
   isHostedReviewStateLoading: boolean
+  isRemoteOperationInAnotherWorktree: boolean
   inFlightRemoteOpKind: PrimaryInput['inFlightRemoteOpKind']
   hostedReviewCreation: PrimaryInput['hostedReviewCreation']
   branchSummary: GitBranchCompareSummary | null
@@ -63,8 +69,15 @@ export function useSourceControlActionModel({
   hostedReviewReviewLabel: string
   hasSuppressedGitHubPRState: boolean
   conflictOperation: DropdownInput['conflictOperation']
-  effectiveBaseRef: string | null
+  rebaseMenu: Pick<
+    SourceControlRebaseModel,
+    'rebaseBaseRef' | 'rebaseBehindCount' | 'rebaseBlockedByDirtyTree' | 'rebaseContinueState'
+  >
+  suppressPullAfterRebase: boolean
+  divergedTwinsNextStep: PrimaryInput['divergedTwinsNextStep']
 }) {
+  const t = useTranslate()
+  const languageRevision = useUiLanguageRevision()
   const createReviewEligibility = hasSuppressedGitHubPRState ? null : hostedReviewCreation
   const createReviewHeaderEligibility = hasSuppressedGitHubPRState
     ? null
@@ -91,7 +104,7 @@ export function useSourceControlActionModel({
         hasUnstagedChanges,
         hasStageableChanges,
         hasPartiallyStagedChanges,
-        hasMessage: commitMessage.trim().length > 0,
+        hasMessage: hasCommitMessage,
         hasUnresolvedConflicts: unresolvedConflictCount > 0,
         isCommitting,
         isRemoteOperationActive: isRemoteOperationActive || isAbortingOperation,
@@ -99,15 +112,20 @@ export function useSourceControlActionModel({
         prState: hostedReviewStateForActions,
         isPRStateLoading: isHostedReviewStateLoading,
         inFlightRemoteOpKind,
+        isRemoteOperationInAnotherWorktree,
         hostedReviewCreation: createReviewEligibility,
         branchCommitsAhead:
           branchSummary?.status === 'ready' ? (branchSummary.commitsAhead ?? 0) : undefined,
         hasCurrentBranch: Boolean(branchName),
         canPushLinkedReviewWithoutUpstream: canUseHostedReviewPushTarget,
-        isPrIntentInFlight: isCreatePrIntentInFlight
+        isPrIntentInFlight: isCreatePrIntentInFlight,
+        suppressPullAfterRebase,
+        divergedTwinsNextStep
       }),
     [
-      commitMessage,
+      suppressPullAfterRebase,
+      divergedTwinsNextStep,
+      hasCommitMessage,
       grouped.staged.length,
       hasStageableChanges,
       hasUnstagedChanges,
@@ -116,6 +134,7 @@ export function useSourceControlActionModel({
       isAbortingOperation,
       isRemoteOperationActive,
       inFlightRemoteOpKind,
+      isRemoteOperationInAnotherWorktree,
       createReviewEligibility,
       isHostedReviewStateLoading,
       hostedReviewStateForActions,
@@ -133,49 +152,51 @@ export function useSourceControlActionModel({
     if (hasSuppressedGitHubPRState) {
       return null
     }
-    const action = resolveCreatePrHeaderAction({
-      stagedCount: grouped.staged.length,
-      hasUnstagedChanges,
-      hasStageableChanges,
-      hasPartiallyStagedChanges,
-      hasMessage: commitMessage.trim().length > 0,
-      hasUnresolvedConflicts: unresolvedConflictCount > 0,
-      isCommitting,
-      isRemoteOperationActive: isRemoteOperationActive || isAbortingOperation,
-      upstreamStatus: remoteStatus,
-      prState: hostedReviewState,
-      isPRStateLoading: isHostedReviewStateLoading,
-      inFlightRemoteOpKind,
-      hostedReviewCreation: createReviewHeaderEligibility,
-      isHostedReviewCreationLoading:
-        isHostedReviewCreationLoading && createReviewHeaderEligibility !== null,
-      branchCommitsAhead:
-        branchSummary?.status === 'ready' ? (branchSummary.commitsAhead ?? 0) : undefined,
-      hasCurrentBranch: Boolean(branchName),
-      isPrIntentInFlight: isCreatePrIntentInFlight
-    })
+    const action = resolveCreatePrHeaderAction(
+      {
+        stagedCount: grouped.staged.length,
+        hasUnstagedChanges,
+        hasStageableChanges,
+        hasPartiallyStagedChanges,
+        hasMessage: hasCommitMessage,
+        hasUnresolvedConflicts: unresolvedConflictCount > 0,
+        isCommitting,
+        isRemoteOperationActive: isRemoteOperationActive || isAbortingOperation,
+        upstreamStatus: remoteStatus,
+        prState: hostedReviewState,
+        isPRStateLoading: isHostedReviewStateLoading,
+        inFlightRemoteOpKind,
+        hostedReviewCreation: createReviewHeaderEligibility,
+        isHostedReviewCreationLoading:
+          isHostedReviewCreationLoading && createReviewHeaderEligibility !== null,
+        branchCommitsAhead:
+          branchSummary?.status === 'ready' ? (branchSummary.commitsAhead ?? 0) : undefined,
+        hasCurrentBranch: Boolean(branchName),
+        isPrIntentInFlight: isCreatePrIntentInFlight
+      },
+      t
+    )
     if ((prGenerating || isCreatingPr) && action?.kind === 'create_pr') {
       return {
         ...action,
         title: prGenerating
-          ? translate(
+          ? t(
               'auto.components.right.sidebar.SourceControl.createPrIntentGeneratingDetails',
               'Generating review details…'
             )
-          : translate(
-              'auto.components.right.sidebar.SourceControl.fe5bd1a610',
-              'Creating {{value0}}...',
-              { value0: hostedReviewReviewLabel }
-            ),
+          : t('auto.components.right.sidebar.SourceControl.fe5bd1a610', 'Creating {{value0}}...', {
+              value0: hostedReviewReviewLabel
+            }),
         disabled: true
       }
     }
     return action
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
   }, [
     branchName,
     branchSummary?.commitsAhead,
     branchSummary?.status,
-    commitMessage,
+    hasCommitMessage,
     grouped.staged.length,
     hasPartiallyStagedChanges,
     hasStageableChanges,
@@ -194,7 +215,9 @@ export function useSourceControlActionModel({
     isRemoteOperationActive,
     prGenerating,
     remoteStatus,
-    unresolvedConflictCount
+    unresolvedConflictCount,
+    languageRevision,
+    t
   ])
   const directCreatePrAction =
     createPrHeaderAction?.kind === 'create_pr' &&
@@ -203,6 +226,8 @@ export function useSourceControlActionModel({
       ? createPrHeaderAction
       : null
   const visibleCreatePrHeaderAction = resolveVisibleCreatePrHeaderAction({ createPrHeaderAction })
+  const { rebaseBaseRef, rebaseBehindCount, rebaseBlockedByDirtyTree, rebaseContinueState } =
+    rebaseMenu
   const dropdownItems = useMemo(
     () =>
       resolveDropdownItems({
@@ -210,7 +235,7 @@ export function useSourceControlActionModel({
         hasUnstagedChanges,
         hasStageableChanges,
         hasPartiallyStagedChanges,
-        hasMessage: commitMessage.trim().length > 0,
+        hasMessage: hasCommitMessage,
         hasUnresolvedConflicts: unresolvedConflictCount > 0,
         isCommitting,
         isRemoteOperationActive: isRemoteOperationActive || isAbortingOperation,
@@ -225,10 +250,23 @@ export function useSourceControlActionModel({
           branchSummary?.status === 'ready' ? (branchSummary.commitsAhead ?? 0) : undefined,
         hasCurrentBranch: Boolean(branchName),
         canPushLinkedReviewWithoutUpstream: canUseHostedReviewPushTarget,
-        rebaseBaseRef: effectiveBaseRef
+        rebaseBaseRef,
+        rebaseBehindCount,
+        rebaseBlockedByDirtyTree,
+        rebaseContinueReady: rebaseContinueState === 'ready',
+        suppressPullAfterRebase,
+        divergedTwinsNextStep,
+        primaryActionKind: primaryAction.disabled ? undefined : primaryAction.kind,
+        primaryRequiresForceWithLease: primaryAction.requiresForceWithLease === true
       }),
     [
-      commitMessage,
+      divergedTwinsNextStep,
+      primaryAction,
+      rebaseBehindCount,
+      rebaseContinueState,
+      rebaseBlockedByDirtyTree,
+      suppressPullAfterRebase,
+      hasCommitMessage,
       grouped.staged.length,
       hasStageableChanges,
       hasUnstagedChanges,
@@ -248,12 +286,14 @@ export function useSourceControlActionModel({
       branchSummary?.commitsAhead,
       branchSummary?.status,
       branchName,
-      effectiveBaseRef,
+      rebaseBaseRef,
       remoteStatusForActions,
       unresolvedConflictCount
     ]
   )
   return {
+    // The eligibility the dropdown's Create item reflects, so its click follows the same blocker.
+    createReviewEligibility,
     hasPartiallyStagedChanges,
     primaryAction,
     createPrHeaderAction,

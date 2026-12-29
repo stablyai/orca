@@ -1,14 +1,26 @@
-import { ImeTextarea } from '@/lib/ime-text-field'
+import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { CornerDownLeft, Pencil, Trash } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { getDiffCommentLineLabel } from '@/lib/diff-comment-compat'
-import { useMountedRef } from '@/hooks/useMountedRef'
-import { translate } from '@/i18n/i18n'
+import { getDiffCommentLineMetaLabel } from './diff-comment-line-meta-label'
+import { useTranslate } from '@/i18n/use-translate'
+import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { useActiveEditorTransientDraft } from './active-diff-comment-drafts'
+import { DiffCommentQuote } from './DiffCommentQuote'
+import {
+  hasUnsentReviewText,
+  useUnsentReviewText
+} from '@/lib/source-control/review/comments/use-unsent-review-text'
+import { takeInterruptedNoteEditCaret, trackNoteEditFocus } from './note-edit-focus'
 
 // Render note cards in per-zone React roots; keep persisted DiffComment names while UI says Note to distinguish PR review comments.
 
 type Props = {
+  /** Names the note across hosts and workspaces; its unsaved edit outlives this card. */
+  editKey: string
   lineNumber: number
   startLine?: number
   label?: string | null
@@ -16,7 +28,7 @@ type Props = {
   body: string
   sentAt?: number
   author?: string
-  createdAtLabel?: string
+  postedAt?: string
   url?: string
   onDelete?: () => void
   // Monaco zones do not auto-measure; notify the decorator when wrapping/growth needs a new heightInPx.
@@ -34,6 +46,7 @@ function resizeDiffCommentTextarea(textarea: HTMLTextAreaElement): boolean {
 }
 
 export function DiffCommentCard({
+  editKey,
   lineNumber,
   startLine,
   label,
@@ -41,7 +54,7 @@ export function DiffCommentCard({
   body,
   sentAt,
   author,
-  createdAtLabel,
+  postedAt,
   url,
   onDelete,
   onContentResize,
@@ -49,18 +62,47 @@ export function DiffCommentCard({
   onSubmitEdit,
   headerActions
 }: Props): React.JSX.Element {
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(body)
-  const [submitting, setSubmitting] = useState(false)
-  const mountedRef = useMountedRef()
+  const t = useTranslate()
+  // Zone cards live in separate React roots, so subscribe directly to language changes.
+  useUiLanguageRevision()
+  const [startedEdit, setStartedEdit] = useState(false)
+  const editTextKey = `note-edit:${editKey}`
+  const {
+    body: unsentEdit,
+    edited,
+    sending: submitting,
+    setBody: setUnsentEdit,
+    send,
+    discard: discardEdit
+  } = useUnsentReviewText(editTextKey)
+  const editing = startedEdit || edited
+  const draft = edited ? unsentEdit : body
   const cardRef = useRef<HTMLDivElement | null>(null)
+  useActiveEditorTransientDraft(editing, cardRef)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
-  const resizeAfterCloseRef = useRef(false)
+  const startedEditRef = useRef(startedEdit)
+  const wasEditingRef = useRef(false)
+  const restoringEditRef = useRef(edited)
   const observesRenderedSize = observeRenderedSize === true && onContentResize !== undefined
 
   // Read the latest resize callback without rerunning edit layout; fresh parent arrows would move the caret to the end mid-edit.
   const onContentResizeRef = useRef(onContentResize)
   onContentResizeRef.current = onContentResize
+
+  // Monaco shows a zone after its card mounts; until then the box has no height and takes no focus.
+  const settleRestoredEdit = useCallback((): void => {
+    const el = textareaRef.current
+    if (!restoringEditRef.current || !el?.getClientRects().length) {
+      return
+    }
+    restoringEditRef.current = false
+    resizeDiffCommentTextarea(el)
+    const caret = takeInterruptedNoteEditCaret(editKey)
+    if (caret && document.activeElement === document.body) {
+      el.focus({ preventScroll: true })
+      el.setSelectionRange(...caret)
+    }
+  }, [editKey])
 
   useLayoutEffect(() => {
     const card = cardRef.current
@@ -86,7 +128,10 @@ export function DiffCommentCard({
       }
     }
     // Initial Monaco estimates miss narrow-pane wrapping; observe actual card height in both diff layouts.
-    const observer = new ResizeObserver(() => notifyResize())
+    const observer = new ResizeObserver(() => {
+      settleRestoredEdit()
+      notifyResize()
+    })
     observer.observe(card)
     return () => {
       observer.disconnect()
@@ -94,13 +139,19 @@ export function DiffCommentCard({
         cancelAnimationFrame(frameId)
       }
     }
-  }, [observesRenderedSize])
+  }, [observesRenderedSize, settleRestoredEdit])
+
+  useLayoutEffect(() => {
+    startedEditRef.current = startedEdit
+  }, [startedEdit])
 
   // Measure the newly edited textarea before paint so its view zone cannot jump on the next frame.
   useLayoutEffect(() => {
+    const wasEditing = wasEditingRef.current
+    wasEditingRef.current = editing
     if (!editing) {
-      if (resizeAfterCloseRef.current) {
-        resizeAfterCloseRef.current = false
+      // Measure after the body-only commit; async saves must not retain the textarea/footer height.
+      if (wasEditing) {
         onContentResizeRef.current?.()
       }
       return
@@ -110,32 +161,44 @@ export function DiffCommentCard({
       return
     }
     resizeDiffCommentTextarea(el)
-    el.focus()
-    el.setSelectionRange(el.value.length, el.value.length)
+    if (startedEditRef.current) {
+      takeInterruptedNoteEditCaret(editKey)
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+    } else {
+      settleRestoredEdit()
+    }
     onContentResizeRef.current?.()
-  }, [editing])
-
-  const scheduleContentResizeAfterClose = (): void => {
-    // Measure after the body-only commit; async saves must not retain the textarea/footer height.
-    resizeAfterCloseRef.current = true
-  }
-
-  const handleStartEdit = (): void => {
-    setDraft(body)
-    setEditing(true)
-  }
+    const stopTracking = trackNoteEditFocus(el, editKey)
+    return () => {
+      stopTracking()
+      // Saved, cancelled or unchanged: no edit is left to come back to.
+      if (!hasUnsentReviewText(editTextKey)) {
+        takeInterruptedNoteEditCaret(editKey)
+      }
+    }
+  }, [editKey, editTextKey, editing, settleRestoredEdit])
 
   const handleCancel = (): void => {
-    scheduleContentResizeAfterClose()
-    setEditing(false)
-    setDraft(body)
+    setStartedEdit(false)
+    discardEdit()
   }
 
   const trimmedDraft = draft.trim()
-  const canSubmit = !submitting && trimmedDraft.length > 0 && trimmedDraft !== body
+  const canSubmit = edited && !submitting && trimmedDraft.length > 0 && trimmedDraft !== body
   const lineLabel =
-    label === undefined ? getDiffCommentLineLabel({ lineNumber, startLine }).toLowerCase() : label
-  const metaText = [author || 'Note', lineLabel, createdAtLabel || (sentAt ? 'sent' : null)]
+    label === undefined ? getDiffCommentLineMetaLabel({ lineNumber, startLine }, t) : label
+  const postedAgo = useNowSnapshot(
+    60_000,
+    () => (postedAt === undefined ? null : formatUiRelativeTimeFromDate(postedAt)),
+    postedAt !== undefined
+  )
+  const metaText = [
+    author || t('auto.components.diff.comments.DiffCommentCard.noteAuthorFallback', 'Note'),
+    lineLabel,
+    postedAgo ||
+      (sentAt ? t('auto.components.diff.comments.DiffCommentCard.sentMeta', 'sent') : null)
+  ]
     .filter(Boolean)
     .join(' ')
 
@@ -143,20 +206,11 @@ export function DiffCommentCard({
     if (!canSubmit || !onSubmitEdit) {
       return
     }
-    setSubmitting(true)
     try {
-      const ok = await onSubmitEdit(trimmedDraft)
-      if (ok && mountedRef.current) {
-        scheduleContentResizeAfterClose()
-        setEditing(false)
-      }
+      await send(() => onSubmitEdit(trimmedDraft))
     } catch (err) {
       // Catch rejected saves and retain the draft for retry; fire-and-forget callers cannot handle this rejection.
       console.error('Failed to submit diff comment edit:', err)
-    } finally {
-      if (mountedRef.current) {
-        setSubmitting(false)
-      }
     }
   }
 
@@ -182,21 +236,21 @@ export function DiffCommentCard({
                   <button
                     type="button"
                     className="orca-diff-comment-pill-btn"
-                    title={translate(
+                    title={t(
                       'auto.components.diff.comments.DiffCommentCard.508ee678a5',
                       'Open in browser'
                     )}
-                    aria-label={translate(
+                    aria-label={t(
                       'auto.components.diff.comments.DiffCommentCard.508ee678a5',
                       'Open in browser'
                     )}
                     onClick={(ev) => {
                       ev.preventDefault()
                       ev.stopPropagation()
-                      void window.api.shell.openUrl(url)
+                      openAppHttpLink(url, { event: ev })
                     }}
                   >
-                    {translate('auto.components.diff.comments.DiffCommentCard.6978871a3d', 'Open')}
+                    {t('auto.components.diff.comments.DiffCommentCard.6978871a3d', 'Open')}
                   </button>
                   {(onSubmitEdit || onDelete) && (
                     <span className="orca-diff-comment-pill-divider" />
@@ -208,18 +262,18 @@ export function DiffCommentCard({
                   <button
                     type="button"
                     className="orca-diff-comment-pill-btn"
-                    title={translate(
+                    title={t(
                       'auto.components.diff.comments.DiffCommentCard.cad3384faa',
                       'Edit note'
                     )}
-                    aria-label={translate(
+                    aria-label={t(
                       'auto.components.diff.comments.DiffCommentCard.cad3384faa',
                       'Edit note'
                     )}
                     onClick={(ev) => {
                       ev.preventDefault()
                       ev.stopPropagation()
-                      handleStartEdit()
+                      setStartedEdit(true)
                     }}
                   >
                     <Pencil className="size-3" />
@@ -231,11 +285,11 @@ export function DiffCommentCard({
                 <button
                   type="button"
                   className="orca-diff-comment-pill-btn orca-diff-comment-pill-btn-danger"
-                  title={translate(
+                  title={t(
                     'auto.components.diff.comments.DiffCommentCard.cce596969e',
                     'Delete note'
                   )}
-                  aria-label={translate(
+                  aria-label={t(
                     'auto.components.diff.comments.DiffCommentCard.cce596969e',
                     'Delete note'
                   )}
@@ -253,21 +307,24 @@ export function DiffCommentCard({
         </div>
 
         {/* Quote Block */}
-        {quote ? (
-          <div className="orca-diff-comment-quote">
-            <div className="orca-diff-comment-quote-text">{quote}</div>
-          </div>
-        ) : null}
+        <DiffCommentQuote quote={quote} />
 
         {/* Body or Edit Mode */}
         {editing ? (
           <div className="flex flex-col gap-2 mt-1">
             <ImeTextarea
               ref={textareaRef}
+              aria-label={t(
+                'auto.components.diff.comments.DiffCommentCard.cad3384faa',
+                'Edit note'
+              )}
               className="orca-diff-comment-popover-textarea"
               value={draft}
+              readOnly={submitting}
               onChange={(e) => {
-                setDraft(e.target.value)
+                setUnsentEdit(e.target.value)
+                // The typed text alone keeps the box open now, so a save closes it in every split.
+                setStartedEdit(false)
                 // Why: rich-review layout measures every note; skip it when this card stayed put.
                 if (resizeDiffCommentTextarea(e.currentTarget)) {
                   onContentResizeRef.current?.()
@@ -276,10 +333,13 @@ export function DiffCommentCard({
               onKeyDown={(e) => {
                 if (e.key === 'Escape') {
                   e.preventDefault()
+                  if (submitting) {
+                    return
+                  }
                   handleCancel()
                   return
                 }
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.shiftKey) {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.shiftKey && !e.altKey) {
                   e.preventDefault()
                   if (!canSubmit) {
                     return
@@ -291,7 +351,7 @@ export function DiffCommentCard({
             />
             <div className="orca-diff-comment-popover-footer">
               <Button variant="ghost" size="sm" onClick={handleCancel} disabled={submitting}>
-                {translate('auto.components.diff.comments.DiffCommentCard.0203bed775', 'Cancel')}
+                {t('auto.components.diff.comments.DiffCommentCard.0203bed775', 'Cancel')}
               </Button>
               <Button
                 size="sm"
@@ -299,14 +359,11 @@ export function DiffCommentCard({
                 disabled={!canSubmit}
                 title={
                   submitting
-                    ? translate(
-                        'auto.components.diff.comments.DiffCommentCard.bb0a55f856',
-                        'Saving…'
-                      )
+                    ? t('auto.components.diff.comments.DiffCommentCard.bb0a55f856', 'Saving…')
                     : undefined
                 }
               >
-                {translate('auto.components.diff.comments.DiffCommentCard.109a791e7b', 'Save')}
+                {t('auto.components.diff.comments.DiffCommentCard.109a791e7b', 'Save')}
                 <CornerDownLeft className="ml-1 size-3 opacity-70" />
               </Button>
             </div>

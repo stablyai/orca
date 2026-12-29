@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'expo-router'
-import { PickerModal } from '../components/PickerModal'
-import { hostPickerOptions } from '../components/use-connected-host-picker'
-import { selectConnectableHostProfiles } from '../transport/host-catalog-selection'
-import { loadHostCatalog } from '../transport/host-store'
-import type { HostProfile } from '../transport/types'
+import { PickerModal } from '../components/sheets/PickerModal'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { hostPickerOptions } from '../host-catalog/selection/use-connected-host-picker'
+import { selectConnectableHostProfiles } from '../host-catalog/host-catalog-selection'
+import { loadHostCatalog } from '../host-catalog/host-store'
+import type { HostProfile } from '../host-catalog/host-profile'
 
-// Keep picker and loading drawer in the overlay’s window so the load can start as selection leaves.
+// Present the next native drawer only after iOS has dismissed the picker.
 export function NewWorkspaceHostPicker({
   hostIds,
   onPick
@@ -14,10 +15,11 @@ export function NewWorkspaceHostPicker({
   hostIds: readonly string[]
   onPick: (hostId: string) => void
 }) {
+  const t = useMobileTranslation()
   const router = useRouter()
   const hosts = useOfferedHosts(hostIds)
   const [open, setOpen] = useState(true)
-  const pickedRef = useRef(false)
+  const pickedRef = useRef<string | null>(null)
   // Exit if no usable desktop remains; otherwise an invisible overlay would block Home.
   const nothingToPick = hosts !== null && hosts.length === 0
   useEffect(() => {
@@ -27,17 +29,18 @@ export function NewWorkspaceHostPicker({
   }, [nothingToPick, router])
   return (
     <PickerModal
-      title="Create Workspace On"
+      title={t('newWorkspace.hostPicker.startOn', 'Start on')}
       visible={hosts !== null && !nothingToPick && open}
-      options={hostPickerOptions(hosts ?? [])}
+      options={hostPickerOptions(t, hosts ?? [])}
       selected=""
       onSelect={(hostId) => {
-        pickedRef.current = true
-        onPick(hostId)
+        pickedRef.current = hostId
       }}
       onClose={() => setOpen(false)}
       onAfterClose={() => {
-        if (!pickedRef.current) {
+        if (pickedRef.current) {
+          onPick(pickedRef.current)
+        } else {
           router.back()
         }
       }}

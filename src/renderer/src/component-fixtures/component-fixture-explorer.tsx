@@ -1,9 +1,11 @@
 import '../assets/main.css'
 
 import ReactDOM from 'react-dom/client'
-import { getDefaultSettings } from '../../../shared/constants'
-import { applyDocumentTheme } from '../lib/document-theme'
-import { useAppStore } from '../store'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { applyDocumentTheme } from '../app-shell/appearance/document-theme'
+import { installBodyOverlayAttributes } from '../lib/overlay-interaction/body-overlay-attributes'
+import { useAppStore } from '../store/index'
 import { installWebPreloadApi } from '../web/web-preload-api'
 import type { ComponentFixtureTheme } from './component-fixture'
 import {
@@ -13,12 +15,9 @@ import {
 } from './component-fixture-registry'
 import { ComponentFixtureFrame, markComponentFixtureState } from './ComponentFixtureFrame'
 
-type FixtureSummary = { id: string; file: string }
-
 // Driven by config/scripts/component-fixtures/fixture-server.mjs to re-render in a warm page.
 type ComponentFixtureHost = {
   render: (id: string, theme: ComponentFixtureTheme) => Promise<void>
-  list: () => Promise<FixtureSummary[]>
 }
 
 function parseTheme(value: string | null): ComponentFixtureTheme {
@@ -37,6 +36,7 @@ const defaultSettings = getDefaultSettings('/home/fixture')
 useAppStore.setState({ settings: { ...defaultSettings, theme: pageTheme } })
 const baseStoreState = useAppStore.getState()
 document.body.classList.add('bg-background')
+installBodyOverlayAttributes()
 
 function requireRootElement(): HTMLElement {
   const element = document.getElementById('root')
@@ -110,17 +110,13 @@ async function renderFixture(id: string, theme: ComponentFixtureTheme): Promise<
       </ComponentFixtureFrame>
     )
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     markComponentFixtureState('error', message)
     target.render(<pre className="p-4 text-xs text-destructive">{message}</pre>)
   }
 }
 
-async function listFixtures(): Promise<FixtureSummary[]> {
-  return (await listComponentFixtures()).map(({ id, file }) => ({ id, file }))
-}
-
-const host: ComponentFixtureHost = { render: renderFixture, list: listFixtures }
+const host: ComponentFixtureHost = { render: renderFixture }
 Object.assign(window, { __orcaComponentFixtureHost: host })
 
 const requestedId = params.get('id')

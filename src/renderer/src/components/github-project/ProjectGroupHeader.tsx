@@ -1,11 +1,24 @@
-import React from 'react'
+import React, { useRef, useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { isIterationCurrent, type ProjectGroup } from '../../../../shared/github/project-group-sort'
-import { translate } from '@/i18n/i18n'
+import { cn } from '@/lib/class-names'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { isSidebarLabelTruncated } from '@/components/ui/truncated-sidebar-label'
+import {
+  EMPTY_PROJECT_GROUP_KEY,
+  isIterationCurrent,
+  type ProjectGroup
+} from '../../../../shared/github/projects/project-group-sort'
+import { useTranslate } from '@/i18n/use-translate'
+
+// Why: the label track's 0 minimum keeps a long label from widening the table, while the
+// fixed parts still set the table's minimum width so rows cover them in a narrow pane.
+const TABLE_BAND_ROW_CLASS =
+  'grid min-w-0 grid-flow-col grid-cols-[minmax(0,max-content)] auto-cols-max whitespace-nowrap'
 
 type Props = {
   group: ProjectGroup
+  /** Names the empty bucket; shared grouping words it in English for other clients. */
+  groupFieldName: string
   expanded: boolean
   onToggle: () => void
   /** Set the roadmap band width while pinning its label within the visible viewport. */
@@ -14,15 +27,24 @@ type Props = {
 
 export default function ProjectGroupHeader({
   group,
+  groupFieldName,
   expanded,
   onToggle,
   bandWidth
 }: Props): React.JSX.Element {
+  const t = useTranslate()
   const isCurrent = group.iteration ? isIterationCurrent(group.iteration) : false
   const dateRange = group.iteration
     ? formatDateRange(group.iteration.startDate, group.iteration.duration)
     : null
-  return (
+  const inTable = bandWidth == null
+  const labelRef = useRef<HTMLSpanElement>(null)
+  const [labelTooltipOpen, setLabelTooltipOpen] = useState(false)
+  const label =
+    group.key === EMPTY_PROJECT_GROUP_KEY
+      ? t('projectBoard.noField', 'No {{field}}', { field: groupFieldName })
+      : group.label || t('auto.components.github.project.ProjectGroupHeader.244c9e7d06', 'All')
+  const band = (
     <button
       type="button"
       onClick={onToggle}
@@ -34,23 +56,49 @@ export default function ProjectGroupHeader({
       )}
       style={bandWidth == null ? undefined : { width: bandWidth }}
     >
-      <span className={cn('flex items-center gap-2', bandWidth != null && 'sticky left-3')}>
-        {expanded ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-        <span className="font-medium">
-          {group.label ||
-            translate('auto.components.github.project.ProjectGroupHeader.244c9e7d06', 'All')}
+      <span
+        className={cn('items-center gap-2', inTable ? TABLE_BAND_ROW_CLASS : 'flex sticky left-3')}
+      >
+        <span ref={labelRef} className={cn('min-w-0 font-medium', inTable && 'truncate')}>
+          {label}
         </span>
-        <span className="rounded-full border border-border/50 bg-background px-1.5 text-[10px] text-muted-foreground">
+        <span className="shrink-0 rounded-full border border-border/50 bg-background px-1.5 text-[10px] text-muted-foreground">
           {group.rows.length}
         </span>
+        {expanded ? (
+          <ChevronDown className="size-3.5 shrink-0" />
+        ) : (
+          <ChevronRight className="size-3.5 shrink-0" />
+        )}
         {dateRange ? <span className="text-[10px] text-muted-foreground">{dateRange}</span> : null}
         {isCurrent ? (
           <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 text-[10px] text-emerald-700 dark:text-emerald-300">
-            {translate('auto.components.github.project.ProjectGroupHeader.82a22d2079', 'Current')}
+            {t('auto.components.github.project.ProjectGroupHeader.82a22d2079', 'Current')}
           </span>
         ) : null}
       </span>
     </button>
+  )
+  if (!inTable) {
+    return band
+  }
+  // Show the full label on hover or keyboard focus, only when the table truncated it.
+  return (
+    <Tooltip
+      open={labelTooltipOpen}
+      onOpenChange={(open) =>
+        setLabelTooltipOpen(open && !!labelRef.current && isSidebarLabelTruncated(labelRef.current))
+      }
+    >
+      <TooltipTrigger asChild>{band}</TooltipTrigger>
+      <TooltipContent
+        side="bottom"
+        align="start"
+        className="max-w-80 whitespace-normal break-all text-left"
+      >
+        {label}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

@@ -13,27 +13,16 @@ export function useSourceControlCreatePrIntentFlows(
 ) {
   const {
     activeRepo,
-    activeRepoTarget,
     activeWorktreeId,
     beginGitBranchCompareRequest,
     branchName,
-    commitDraftsRef,
-    commitErrorsRef,
     createHostedReview,
-    createPrInFlightRef,
-    createPrIntentActiveTargetConflicts,
-    createPrIntentCurrentTargetRef,
-    createPrIntentInFlightRef,
-    createPrIntentRunStillOwnsWorktree,
-    createPrIntentRunTokenRef,
     effectiveBaseRef,
     entries,
     fallbackGitHubPRNumber,
     getCreatePrIntentOperationTarget,
     getHostedReviewCreationEligibility,
     hostedReviewCreateCopy,
-    isCommitting,
-    isCreatingPr,
     isExecutingBulk,
     isFolder,
     isRemoteOperationActive,
@@ -42,46 +31,36 @@ export function useSourceControlCreatePrIntentFlows(
     linkedGitHubPR,
     linkedGitLabMR,
     linkedGiteaPR,
+    operationStore,
     provisionalHostedReviewProvider,
     remoteStatus,
-    resolvedPrCreationDefaults,
-    setCreatePrInFlightByWorktree,
-    setCreatePrIntentInFlightByWorktree,
-    setCreatePrIntentNoticeForWorktree,
     setGitBranchCompareResult,
     setGitStatus,
     setHostedReviewCreationState,
-    setIsExecutingBulk,
+    bulkOperation,
     setUpstreamStatus,
-    settings,
-    updateCommitDrafts,
+    updateCommitDraft,
     updateWorktreeGitIdentity,
     worktreePath
   } = foundation
-  const { generateCommitMessageForCreatePrIntent, handleCommit, isGenerating, runRemoteAction } =
-    commitFlows
-  const { handlePullRequestCreated, prBase, prBody, prGenerating } = reviewFlows
+  const { generateCommitMessageForCreatePrIntent, handleCommit, runRemoteAction } = commitFlows
+  const { isGenerating } = commitFlows.commitMessageGeneration
+  const { handlePullRequestCreated } = reviewFlows
+  const { base: prBase, body: prBody, generating: prGenerating } = reviewFlows.reviewForm
 
   const createPrIntentReview = useSourceControlCreatePrIntentReview({
     activeRepo,
     createHostedReview,
-    createPrInFlightRef,
-    createPrIntentActiveTargetConflicts,
-    createPrIntentCurrentTargetRef,
-    createPrIntentRunStillOwnsWorktree,
     getCreatePrIntentOperationTarget,
     handlePullRequestCreated,
     hostedReviewCreateCopy,
+    operationStore,
     prBase,
-    prBody,
-    resolvedPrCreationDefaults,
-    setCreatePrInFlightByWorktree,
-    setCreatePrIntentNoticeForWorktree,
-    settings
+    prImageUploadPendingRef: reviewFlows.prImageUploadPendingRef,
+    prBody
   })
   const createPrIntentProbes = useSourceControlCreatePrIntentProbes({
     activeRepo,
-    activeRepoTarget,
     beginGitBranchCompareRequest,
     fallbackGitHubPRNumber,
     getCreatePrIntentOperationTarget,
@@ -99,26 +78,20 @@ export function useSourceControlCreatePrIntentFlows(
     updateWorktreeGitIdentity
   })
   const createPrIntentRun = useSourceControlCreatePrIntentRun({
+    initialHead: foundation.activeGitStatusHead,
     activeRepo,
     activeWorktreeId,
     branchName,
-    commitDraftsRef,
-    commitErrorsRef,
     createHostedReviewForCreatePrIntent: createPrIntentReview.createHostedReviewForCreatePrIntent,
-    createPrIntentActiveTargetConflicts,
-    createPrIntentInFlightRef,
-    createPrIntentRunStillOwnsWorktree,
-    createPrIntentRunTokenRef,
     effectiveBaseRef,
     entries,
     generateCommitMessageForCreatePrIntent,
     getCreatePrIntentOperationTarget,
     handleCommit,
-    isCommitting,
-    isCreatingPr,
     isExecutingBulk,
     isGenerating,
     isRemoteOperationActive,
+    operationStore,
     prGenerating,
     provisionalHostedReviewProvider,
     readHostedReviewCreationEligibilityForIntent:
@@ -128,16 +101,10 @@ export function useSourceControlCreatePrIntentFlows(
     refreshGitStatusForCreatePrIntent: createPrIntentProbes.refreshGitStatusForCreatePrIntent,
     remoteStatus,
     runRemoteAction,
-    setCreatePrIntentInFlightByWorktree,
-    setCreatePrIntentNoticeForWorktree,
-    setIsExecutingBulk,
-    updateCommitDrafts,
+    bulkOperation,
+    updateCommitDraft,
     worktreePath
   })
 
   return { ...createPrIntentReview, ...createPrIntentProbes, ...createPrIntentRun }
 }
-
-export type SourceControlCreatePrIntentFlows = ReturnType<
-  typeof useSourceControlCreatePrIntentFlows
->

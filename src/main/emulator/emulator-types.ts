@@ -1,13 +1,6 @@
-export type EmulatorBackendKind = 'ios' | 'android'
-
-export type EmulatorStreamCodec = 'mjpeg' | 'h264'
-
-export type EmulatorSessionInfo = {
-  deviceUdid: string
-  wsUrl: string
-  streamUrl: string
-  axUrl?: string
-  helperPid?: number
-  streamCodec?: EmulatorStreamCodec
-  backend?: EmulatorBackendKind
-}
+export type {
+  EmulatorActiveSession,
+  EmulatorBackendKind,
+  EmulatorSessionInfo,
+  EmulatorStreamCodec
+} from '#shared/emulator/emulator-device-contracts'

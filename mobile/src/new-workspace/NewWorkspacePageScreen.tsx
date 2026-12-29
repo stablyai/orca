@@ -1,27 +1,31 @@
-import { useMemo } from 'react'
 import { useLocalSearchParams } from 'expo-router'
-import { NewWorktreeModalController } from '../components/NewWorktreeModalController'
-import { hostNewWorktreeSessionRoute } from '../host-new-worktree-session-route'
+import { NewWorktreeModalController } from './creation/modal/NewWorktreeModalController'
+import {
+  hostNewWorktreeSessionRoute,
+  startedThreadSessionRoute
+} from '../host-new-worktree-session-route'
 import { useHostLabelById } from './use-host-label-by-id'
 import { useHostWorktreeRows } from './use-host-worktree-rows'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { firstParam } from '../navigation/route-param-reader'
 import { workspaceRouteHref } from '../navigation/workspace-execution-host'
-import { openExternalLink } from '../platform/external-link'
-import { useHostClient } from '../transport/host-client-hooks'
-import { useHostProtocolGates } from '../components/host-protocol-gates-context'
+import { openExternalLink } from '../platform/external-links/external-link'
+import { useHostClient } from '../transport/connection/host-client-hooks'
+import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 
 // Use a transparent drawer page; close returns to its opener and creation replaces it with the new workspace session.
 export function NewWorkspacePageScreen() {
   const params = useLocalSearchParams<{ hostId?: string | string[] }>()
-  const hostId = firstParam(params.hostId)
+  return <NewWorkspaceLauncher hostId={firstParam(params.hostId)} />
+}
+
+export function NewWorkspaceLauncher({ hostId }: { hostId: string }) {
   const router = useRouteHandoff()
   const { client, state: connState } = useHostClient(hostId)
   const { hostCapabilities } = useHostProtocolGates()
   const connected = connState === 'connected'
   const worktrees = useHostWorktreeRows(client, connected, hostId)
-  const hostLabelById = useHostLabelById(client, connected)
-  const worktreePaths = useMemo(() => worktrees.map((worktree) => worktree.path), [worktrees])
+  const hostLabelById = useHostLabelById(client, connected, hostId)
 
   return (
     <NewWorktreeModalController
@@ -30,7 +34,6 @@ export function NewWorkspacePageScreen() {
       hostCapabilities={hostCapabilities}
       hostId={hostId}
       hostLabelById={hostLabelById}
-      existingWorktreePaths={worktreePaths}
       existingWorktrees={worktrees}
       openExternalUrl={openExternalLink}
       onCreated={(worktreeId, name, warning, executionHost) =>
@@ -41,7 +44,15 @@ export function NewWorkspacePageScreen() {
           )
         )
       }
-      onClose={() => router.back()}
+      onThreadStarted={(thread, executionHost) =>
+        router.replace(workspaceRouteHref(startedThreadSessionRoute(hostId, thread), executionHost))
+      }
+      onClose={(reason) => {
+        // A successful launch replaces this route. Back would pop the page under it too.
+        if (reason === 'cancel') {
+          router.back()
+        }
+      }}
     />
   )
 }

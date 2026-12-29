@@ -1,10 +1,15 @@
+import { resolveSourceControlAiEnabled } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { useAppStore } from '@/store'
 import { useCallback, useEffect } from 'react'
-import { shouldHydratePullRequestGenerationResult } from '@/store/slices/pull-request-generation'
+import { shouldHydratePullRequestGenerationResult } from '@/store/slices/hosted-review/generation/pull-request-generation'
 import { hasConfiguredSourceControlTextGenerationDefaults } from '../ai/text-generation-defaults'
 import type { SourceControlAi } from '../ai/use-ai'
-import { useCreatePullRequestDialogFields } from '../../useCreatePullRequestDialogFields'
-import { useHostedReviewStackParent } from '../../useHostedReviewStackParent'
+import { useCreatePullRequestDialogFields } from '../../hosted-review/creation/useCreatePullRequestDialogFields'
+import { useHostedReviewStackParent } from '../../hosted-review/provider-actions/useHostedReviewStackParent'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
+import { useSourceControlSectionActive } from '../panel/worktree-scope'
+import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlHostedReviewState } from './use-hosted-review-state'
 import type { SourceControlPullRequestGeneration } from './use-pull-request-generation'
@@ -28,6 +33,7 @@ export function useSourceControlCreateReviewComposer({
   hostedReviewCreation,
   isCreatingPr,
   openPullRequestGenerationDialog,
+  operationStore,
   resolvedPrCreationDefaults,
   settings,
   sourceControlAiActionsVisible,
@@ -52,36 +58,41 @@ export function useSourceControlCreateReviewComposer({
   hostedReviewCreation: SourceControlHostedReviewState['hostedReviewCreation']
   isCreatingPr: boolean
   openPullRequestGenerationDialog: SourceControlAi['openPullRequestGenerationDialog']
+  operationStore: SourceControlWorktreeOperationState['operationStore']
   resolvedPrCreationDefaults: SourceControlAi['resolvedPrCreationDefaults']
   settings: SourceControlWorktreeContext['settings']
   sourceControlAiActionsVisible: boolean
   updatePullRequestGenerationRecord: SourceControlStoreActions['updatePullRequestGenerationRecord']
   worktreePath: string | null
 }) {
+  const sectionActive = useSourceControlSectionActive()
   const {
-    aiGenerationEnabled: prAiGenerationEnabled,
-    base: prBase,
-    setBase: setPrBase,
-    title: prTitle,
-    setTitle: setPrTitle,
-    body: prBody,
-    setBody: setPrBody,
-    draft: prDraft,
-    setDraft: setPrDraft,
+    aiGenerationEnabled,
+    base,
+    setBase,
+    title,
+    setTitle,
+    imageUploadPending,
+    imageUploadPendingRef: prImageUploadPendingRef,
+    onImageUploadPending: onPrImageUploadPending,
+    body,
+    setBody,
+    draft,
+    setDraft,
     fieldRevisions: prFieldRevisions,
     fieldsAreSeedPlaceholders: prFieldsAreSeedPlaceholders,
-    stackedCreationSupported: prStackedCreationSupported,
-    repoDefaultBaseRef: prRepoDefaultBaseRef,
-    baseQuery: prBaseQuery,
-    setBaseQuery: setPrBaseQuery,
-    baseResults: prBaseResults,
-    setBaseResults: setPrBaseResults,
-    baseSearchPending: prBaseSearchPending,
-    baseSearchError: prBaseSearchError,
-    generating: prGenerating,
-    generateError: prGenerateError,
-    generateDisabled: prGenerateDisabled,
-    generateDisabledReason: prGenerateDisabledReason,
+    stackedCreationSupported,
+    repoDefaultBaseRef,
+    baseQuery,
+    setBaseQuery,
+    baseResults,
+    setBaseResults,
+    baseSearchPending,
+    baseSearchError,
+    generating,
+    generateError,
+    generateDisabled,
+    generateDisabledReason,
     handleGenerate: handleGeneratePullRequestFields,
     handleCancelGenerate: handleCancelGeneratePullRequestFields,
     applyGeneratedFields: applyGeneratedPullRequestFields,
@@ -98,6 +109,7 @@ export function useSourceControlCreateReviewComposer({
     repo: activeRepo ?? null,
     settings,
     target: activeRepoTarget,
+    operationStore,
     submitting: isCreatingPr,
     prCreationDefaults: resolvedPrCreationDefaults,
     sourceControlAiActionsVisible,
@@ -120,24 +132,29 @@ export function useSourceControlCreateReviewComposer({
     }
   })
   const stackParentReview = useHostedReviewStackParent({
-    enabled: hostedReviewCreateProvider === 'github' && prStackedCreationSupported,
+    enabled: sectionActive && hostedReviewCreateProvider === 'github' && stackedCreationSupported,
     repoPath: activeRepo?.path ?? '',
     repoId: activeRepo?.id ?? null,
-    base: prBase,
+    repoOwnerExecutionHostId: activeRepo ? getRepoExecutionHostId(activeRepo) : null,
+    base,
     // Use the repo default; eligibility’s defaultBaseRef may be the stacked PR’s own target.
-    repoDefaultBase: prRepoDefaultBaseRef,
+    repoDefaultBase: repoDefaultBaseRef,
     head: branchName,
     fetchHostedReviewForBranch
   })
 
   const handleGeneratePullRequestFieldsClick = useCallback((): void => {
-    if (!sourceControlAiActionsVisible) {
+    const currentSettings = useAppStore.getState().settings
+    if (
+      !currentSettings ||
+      !resolveSourceControlAiEnabled({ settings: currentSettings, repo: activeRepo })
+    ) {
       return
     }
     if (
       hasConfiguredSourceControlTextGenerationDefaults({
         actionId: 'pullRequest',
-        settings,
+        settings: useAppStore.getState().settings,
         repo: activeRepo ?? null
       })
     ) {
@@ -145,13 +162,7 @@ export function useSourceControlCreateReviewComposer({
       return
     }
     openPullRequestGenerationDialog()
-  }, [
-    activeRepo,
-    handleGeneratePullRequestFields,
-    openPullRequestGenerationDialog,
-    settings,
-    sourceControlAiActionsVisible
-  ])
+  }, [activeRepo, handleGeneratePullRequestFields, openPullRequestGenerationDialog])
 
   useEffect(() => {
     // Hydrate after the fields hook seeds defaults on remount, or those defaults overwrite generation.
@@ -195,35 +206,39 @@ export function useSourceControlCreateReviewComposer({
   ])
 
   return {
-    applyGeneratedPullRequestFields,
-    handleCancelGeneratePullRequestFields,
     handleGeneratePullRequestFields,
-    handleGeneratePullRequestFieldsClick,
-    prAiGenerationEnabled,
-    prBase,
-    prBaseQuery,
-    prBaseResults,
-    prBaseSearchError,
-    prBaseSearchPending,
-    prBody,
-    prDraft,
+    onPrImageUploadPending,
     prFieldRevisions,
     prFieldsAreSeedPlaceholders,
-    prGenerateDisabled,
-    prGenerateDisabledReason,
-    prGenerateError,
-    prGenerating,
-    prRepoDefaultBaseRef,
-    prStackedCreationSupported,
-    prTitle,
+    prImageUploadPendingRef,
     pullRequestFieldsInitialized,
-    setPrBase,
-    setPrBaseQuery,
-    setPrBaseResults,
-    setPrBody,
-    setPrDraft,
-    setPrTitle,
-    stackParentReview
+    reviewForm: {
+      base,
+      setBase,
+      repoDefaultBase: repoDefaultBaseRef,
+      title,
+      setTitle,
+      body,
+      setBody,
+      draft,
+      setDraft,
+      stackedCreationSupported,
+      stackParentReview,
+      baseQuery,
+      setBaseQuery,
+      baseResults,
+      setBaseResults,
+      baseSearchPending,
+      baseSearchError,
+      imageUploadPending,
+      aiGenerationEnabled,
+      generating,
+      generateDisabled,
+      generateDisabledReason,
+      generateError,
+      onGenerate: handleGeneratePullRequestFieldsClick,
+      onCancelGenerate: handleCancelGeneratePullRequestFields
+    }
   }
 }
 

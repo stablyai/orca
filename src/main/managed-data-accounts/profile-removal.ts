@@ -2,12 +2,12 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync } fr
 import { readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { removeHostTree } from '../host-tree-removal'
+import { removeHostTree } from '../filesystem/host-tree-removal'
 import type {
   ManagedDataAccountProvider,
   ManagedDataAccountsState
-} from '../../shared/managed-account-types'
-import { writeSecureFile } from '../../shared/secure-file'
+} from '../../shared/agent-accounts/managed-account-types'
+import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 
 export class ManagedDataAccountProfileRemoval {
   constructor(
@@ -22,7 +22,7 @@ export class ManagedDataAccountProfileRemoval {
     accountId: string,
     state: ManagedDataAccountsState,
     publish: (state: ManagedDataAccountsState) => ManagedDataAccountsState,
-    changed: () => void
+    changed: (state: ManagedDataAccountsState) => void
   ): Promise<ManagedDataAccountsState> {
     if (!z.uuid().safeParse(accountId).success) {
       throw new Error('Managed account not found.')
@@ -41,7 +41,7 @@ export class ManagedDataAccountProfileRemoval {
           throw new Error('Managed account not found.')
         }
         this.quarantine(directory, pendingDirectory)
-        changed()
+        changed(state)
       } else if (!existsSync(pendingDirectory) && !this.hasRemovalBackup(rollbackPath, accountId)) {
         throw new Error('Managed account not found.')
       }
@@ -76,7 +76,7 @@ export class ManagedDataAccountProfileRemoval {
       throw error
     }
     this.discardBackup(rollbackPath)
-    changed()
+    changed(next)
     // Partial filesystem cleanup cannot safely roll back a committed registry removal.
     await this.cleanup(pendingDirectory)
     return next

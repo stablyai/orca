@@ -4,7 +4,12 @@ import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
 
 export const PUSH_REQUEST_DEADLINE_MS = 15_000
 
-export type PushGatewayFailure = { ok: false; reason: 'unreachable' | 'rejected' }
+export type PushGatewayFailure = {
+  ok: false
+  reason: 'unreachable' | 'rejected'
+  /** Set when sign-in was refused because this host's clock is this far ahead (negative: behind). */
+  clockSkewMs?: number
+}
 export type PushGatewayResult<T> = ({ ok: true } & T) | PushGatewayFailure
 export type PushGatewayResponse = { ok: true; response: Response } | PushGatewayFailure
 
@@ -40,12 +45,9 @@ export async function readPushGatewayJson<TSchema extends z.ZodType>(
   const { response } = result
   if (!response.ok) {
     await cancelUnreadResponseBody(response)
-    // 5xx and 429 are worth another attempt later; anything else is the gateway
-    // refusing this request as written.
-    return {
-      ok: false,
-      reason: response.status >= 500 || response.status === 429 ? 'unreachable' : 'rejected'
-    }
+    // A proxy authentication failure (407) says nothing about gateway acceptance.
+    const retryable = response.status === 407 || response.status === 429 || response.status >= 500
+    return { ok: false, reason: retryable ? 'unreachable' : 'rejected' }
   }
   let payload: unknown
   try {
