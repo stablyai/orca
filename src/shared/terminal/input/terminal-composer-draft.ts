@@ -1,6 +1,9 @@
 import { detectDshComposerDraft } from './dsh-composer-draft'
 import { isStockPlaceholder } from './terminal-composer-stock-placeholder'
 
+/** Screen columns from `start` up to, not including, `end`. */
+export type TerminalPaneColumns = { start: number; end: number }
+
 export type TerminalCursorContext = {
   rows: string[]
   typedRows: string[]
@@ -25,6 +28,8 @@ export type TerminalCursorContext = {
   cursorInverse?: boolean
   /** The program asked for focus reports, so it may stop painting its caret while unfocused. */
   focusReporting?: boolean
+  /** Where the cursor's pane stands in a screen split into side-by-side panes; the rows here are that pane alone. */
+  paneColumns?: TerminalPaneColumns
 }
 
 export type TerminalComposerDraft = {
