@@ -418,6 +418,38 @@ it('refuses stale history when the previous copy transcript is missing', async (
   expect(readFileSync(standard, 'utf8')).toBe(original)
 })
 
+it.each(['same folder', 'another folder', 'cleared'])(
+  'requires a copy transcript only once the chat has history (%s)',
+  async (next) => {
+    const { cwd, record, standard, copy } = returningClaudeChat()
+    rmSync(standard)
+    rmSync(copy)
+    const { path } = record.launchedAccount.accountHome
+    const copyEnv = {
+      'same folder': { CLAUDE_CONFIG_DIR: path },
+      'another folder': { CLAUDE_CONFIG_DIR: `${path}-2` }
+    }[next]
+    const [link] = record.providerHandleChain
+    const start = (origin: 'created' | 'adopted', leaf: string | null) => {
+      const handle = claudeProviderHandle(link.handle.nativeId, leaf)
+      return resolveClaudeLaunchPartFixture(
+        {
+          ...record,
+          ...(copyEnv ? { agentCopy: 'claude.gateway' } : {}),
+          providerHandleChain: [{ ...link, origin, handle }]
+        },
+        { cwd, providerHandle: handle, copyEnv }
+      )
+    }
+    const { launch } = await start('created', null)
+    expect(launch.options.resume).toBeUndefined()
+    expect(launch.options.sessionId).toBe(link.handle.nativeId)
+    expect(launch.claudeConfigDir).toBe(copyEnv?.CLAUDE_CONFIG_DIR ?? record.accountHome.path)
+    await expect(start('created', 'leaf')).rejects.toThrow(`missing from ${path}`)
+    await expect(start('adopted', null)).rejects.toThrow(`missing from ${path}`)
+  }
+)
+
 it('keeps a destination turn appended while staging the replacement', async () => {
   const { standard, copy, back } = returningClaudeChat()
   const original = readFileSync(standard, 'utf8')
