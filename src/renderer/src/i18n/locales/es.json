@@ -6899,7 +6899,6 @@
             "justNow": "ahora mismo",
             "minutesAgo": "hace {{minutes}} min",
             "hoursAgo": "hace {{hours}} h",
-            "daysAgo": "hace {{days}} d",
             "updatedAgo": "Actualizado {{time}}",
             "notYetUpdated": "Aún no se ha actualizado",
             "rateLimitResetsAvailable_one": "{{count}} reinicio de rate limit disponible",

@@ -8311,7 +8311,6 @@
             "justNow": "только что",
             "minutesAgo": "{{minutes}} мин назад",
             "hoursAgo": "{{hours}} ч назад",
-            "daysAgo": "{{days}} дн. назад",
             "updatedAgo": "Обновлено {{time}}",
             "notYetUpdated": "Ещё не обновлено",
             "rateLimitResetsAvailable_one": "Доступен {{count}} сброс лимита",

@@ -8170,7 +8170,6 @@
             "justNow": "just now",
             "minutesAgo": "{{minutes}}m ago",
             "hoursAgo": "{{hours}}h ago",
-            "daysAgo": "{{days}}d ago",
             "updatedAgo": "Updated {{time}}",
             "notYetUpdated": "Not yet updated",
             "unsupportedOwner": "Usage unavailable for {{server}}",

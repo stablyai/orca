@@ -35,7 +35,7 @@ export function formatTimeAgo(ts: number, t: Translate = translate): string {
   if (hours < 24) {
     return t('auto.components.status.bar.tooltip.hoursAgo', '{{hours}}h ago', { hours })
   }
-  return t('auto.components.status.bar.tooltip.daysAgo', '{{days}}d ago', {
+  return t('auto.components.editor.ReviewNotesSendMenu.daysAgo', '{{days}}d ago', {
     days: Math.floor(hours / 24)
   })
 }

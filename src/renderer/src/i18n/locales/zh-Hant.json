@@ -7984,7 +7984,6 @@
             "justNow": "剛剛",
             "minutesAgo": "{{minutes}} 分鐘前",
             "hoursAgo": "{{hours}} 小時前",
-            "daysAgo": "{{days}} 天前",
             "updatedAgo": "更新於 {{time}}",
             "notYetUpdated": "尚未更新",
             "rateLimitResetsAvailable_other": "可重設速率限制 {{count}} 次",

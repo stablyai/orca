@@ -6780,7 +6780,6 @@
             "justNow": "刚刚",
             "minutesAgo": "{{minutes}} 分钟前",
             "hoursAgo": "{{hours}} 小时前",
-            "daysAgo": "{{days}} 天前",
             "updatedAgo": "更新于 {{time}}",
             "notYetUpdated": "尚未更新",
             "rateLimitResetsAvailable_other": "可重置速率限制 {{count}} 次",

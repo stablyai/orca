@@ -6859,7 +6859,6 @@
             "justNow": "agora mesmo",
             "minutesAgo": "há {{minutes}} min",
             "hoursAgo": "há {{hours}} h",
-            "daysAgo": "há {{days}} d",
             "updatedAgo": "Atualizado {{time}}",
             "notYetUpdated": "Ainda não atualizado",
             "rateLimitResetsAvailable_one": "{{count}} redefinição de limite de taxa disponível",

@@ -7984,7 +7984,6 @@
             "justNow": "az önce",
             "minutesAgo": "{{minutes}} dk önce",
             "hoursAgo": "{{hours}} sa önce",
-            "daysAgo": "{{days}} gün önce",
             "updatedAgo": "{{time}} güncellendi",
             "notYetUpdated": "Henüz güncellenmedi",
             "rateLimitResetsAvailable_other": "{{count}} hız sınırı sıfırlama hakkı kullanılabilir",
