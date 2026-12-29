@@ -6,7 +6,8 @@ import { lazyZodSchema } from './schema/lazy-zod-schema'
 import { salvagingArray } from './validation/zod-salvage'
 
 /** A Microsoft company's id, or a person's in it. */
-export const TEAMS_ID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+export const TEAMS_ID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
+export const TEAMS_ID_PATTERN = new RegExp(`^${TEAMS_ID}$`)
 
 /** The desktop's own code for a cloud that doesn't list Teams for this account, or has no Teams routes. */
 export const BOT_TEAMS_OFF = 'teams_off'
