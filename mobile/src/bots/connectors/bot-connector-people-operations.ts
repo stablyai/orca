@@ -13,6 +13,7 @@ import {
   ConnectorDiscordPeopleResponse,
   ConnectorDiscordState
 } from '../../../../src/shared/connector-bot-discord-contract'
+import { ConnectorBotTeamsPeopleResponse } from '../../../../src/shared/connector-bot-teams-contract'
 import type { IMessageCard } from '../../../../src/shared/connector-imessage-contract'
 import { ConnectorBotSlackMembersResponse } from '../../../../src/shared/connector-bot-slack-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
@@ -29,6 +30,7 @@ function connectorRead<
     | 'bots.discord.state'
     | 'bots.telegram.people'
     | 'bots.lark.people'
+    | 'bots.teams.people'
     | 'bots.imessage.setup',
   Value extends z.ZodType
 >(method: Method, value: Value) {
@@ -88,6 +90,7 @@ export const telegramPeopleRead = connectorRead(
     )
   })
 )
+export const teamsPeopleRead = connectorRead('bots.teams.people', ConnectorBotTeamsPeopleResponse)
 export const larkPeopleRead = connectorRead(
   'bots.lark.people',
   z.looseObject({
