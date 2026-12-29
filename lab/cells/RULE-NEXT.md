@@ -21,3 +21,7 @@ In one of 8 pairs the process that holds the terminals had 42 instead of 26 MB f
 ## Trial before it
 
 Two copies of main only, no number of the new head.
+
+## Trial with two copies of main
+
+Run 52440637348, 3 x64 and 3 ARM jobs: every counted start had its saved compile cache (20.9 MB), no server was killed. The Node server used 311–330 MB in all 60 counted readings, and 438–448 MB in all 12 uncounted first readings. The Bun server used 232–249 MB. No copy stayed high.
