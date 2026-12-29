@@ -5,7 +5,7 @@ import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCard
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
 import { botChatFoldKey } from '#shared/bots/chat-tree/bot-chat-tree'
 import type { BotRowLineChat } from '#shared/bots/sidebar/bot-row-line'
@@ -15,6 +15,7 @@ import {
   type BotLineLive
 } from '#shared/bots/sidebar/bot-sidebar-chat-groups'
 import { buildBotSidebarTree, type BotSidebarChatView } from '#shared/bots/sidebar/bot-sidebar-tree'
+import { botWorkerSortBy } from '#shared/bots/sidebar/bot-sidebar-view'
 import type { Worktree } from '#shared/worktree/types'
 import { useBotWorkerLines, type BotWorkerLines } from '../../work/use-bot-worker-lines'
 import { BotChatStatusSlot } from '../../chats/BotChatOriginIcon'
@@ -105,12 +106,15 @@ export function BotSidebarChats({
     useShallow((s) => foldKeys.map((key) => s.botChatFolds[key]))
   )
   const { hostId } = bot
+  const entryKey = botSidebarEntryKey(bot)
+  const workerSortBy = useAppStoreKey('botSidebarView', (view) => botWorkerSortBy(view, entryKey))
   const view = useMemo(() => {
     const foldById = new Map(listed.map((chat, index) => [chat.chatId, folds[index]]))
     return buildBotSidebarTree({
       chats,
       listedChats: listed,
       workspaces,
+      workerSortBy,
       workspaceChats,
       workspaceChatsByHost: byHost,
       botHostId: hostId,
@@ -126,13 +130,14 @@ export function BotSidebarChats({
     byHost,
     hostId,
     workspaces,
+    workerSortBy,
     folds,
     steps,
     activeLine,
     lineLive
   ])
   // A reveal of a worker line under a folded chat opens that chat, once per request.
-  const reveal = useBotsRevealRequest(botSidebarEntryKey(bot))
+  const reveal = useBotsRevealRequest(entryKey)
   const revealWorker = reveal?.target.hostDown ? undefined : reveal?.target.worker
   const revealNonce = reveal?.nonce ?? null
   const setBotChatFold = appStoreActions.setBotChatFold
@@ -155,7 +160,7 @@ export function BotSidebarChats({
   const revealHeld = useMemo(() => toRevealHeld(reveal), [reveal])
   const { recent, older } = useBotSidebarOlderChats({
     bot,
-    entryKey: botSidebarEntryKey(bot),
+    entryKey,
     views: view.chats,
     readChats: chats,
     workspaces: allWorkspaces,
@@ -220,7 +225,6 @@ export function BotSidebarChats({
       rows.at(-1)?.focus()
     }
   }, [older.length, holdRef])
-  const entryKey = botSidebarEntryKey(bot)
   const visibleRootWorkers = useMemo(
     () =>
       onShortcutWorkersChange

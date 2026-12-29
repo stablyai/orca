@@ -1,6 +1,7 @@
 // A bot's chats in the left list with the workspaces their workers made: one model the desktop sidebar
 // and the phone's host list both draw, so order, folds, paging and trailing text never diverge.
 import { visibleWithOverflow } from '../../list-overflow'
+import type { BotWorkerSortBy } from './bot-sidebar-view'
 import {
   botChatTreeWorkerIsWorking,
   CHAT_TREE_CAPS,
@@ -46,7 +47,7 @@ export type BotSidebarChatView<T> = {
   foldable: boolean
   open: boolean
   trailing: BotSidebarChatTrailing | null
-  /** The workspaces shown while open: live first, then the paged rest; the open one always stays. */
+  /** Visible workers include all live lines, the paged rest and the open workspace. */
   lines: T[]
   paging: BotSidebarWorkerPaging | null
   /** "Show more" steps taken; above 0, "Show fewer" applies. */
@@ -77,6 +78,7 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     listedChats?: readonly BotChatTreeChat[]
     /** The bot's workspaces in the list's order, hidden ones already left out. */
     workspaces: readonly T[]
+    workerSortBy?: BotWorkerSortBy
     workspaceChats: Readonly<Record<string, string>>
     workspaceChatsByHost?: Readonly<Record<string, string>>
     /** Execution host where this bot runs, so its own workspaces match its `local` Dispatch keys. */
@@ -100,6 +102,10 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     input.listedChats
   )
   const liveIds = botLiveWorkspaceIds(input.chats, lineLive)
+  const savedRanks =
+    input.workerSortBy === 'manual'
+      ? new Map(input.workspaces.map((line, index) => [line, index]))
+      : null
   // Lines under Home Chat whose own chat is not listed (closed, or no tab here).
   const listedChats = new Set(groups.map((group) => group.chat.chatId))
   const resolveOriginChat = createWorkspaceOriginChatResolver(
@@ -123,6 +129,10 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     const steps = input.stepsOf(chat.chatId)
     const limit = chatLinesLimit(workspaces, liveIds, steps)
     const page = visibleWithOverflow(workspaces, limit, isActiveLine)
+    // Pick live and active workers before restoring this chat's saved order on the visible page.
+    if (savedRanks) {
+      page.visible.sort((a, b) => (savedRanks.get(a) ?? 0) - (savedRanks.get(b) ?? 0))
+    }
     return {
       chat,
       foldable,
