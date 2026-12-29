@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import {
   captureLoginShellEnvironment,
   loginShellEnvironmentRevision
-} from '../startup/shell-environment/login-shell-environment'
+} from '../shell-environment/login-shell-environment'
 import { isTuiAgentEnabled } from '../../shared/agent-launch/catalog/tui-agent-selection'
 import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'

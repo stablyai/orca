@@ -16,7 +16,7 @@ const { fetchMock, resolveCliCommandAsync, launchEnv, versions, install } = vi.h
   }
 })
 
-vi.mock('../startup/shell-environment/login-shell-environment', () => ({
+vi.mock('../shell-environment/login-shell-environment', () => ({
   captureLoginShellEnvironment: async () => ({ status: 'captured', env: launchEnv }),
   loginShellEnvironmentRevision: () => 1
 }))
@@ -115,7 +115,7 @@ it.skipIf(process.platform === 'win32')(
       workspaceDir: home,
       nestWorkspaces: false,
       refreshLocalBaseRefOnWorktreeCreate: false,
-      branchPrefix: '',
+      branchPrefix: 'none' as const,
       branchPrefixCustom: '',
       agentCliUpdateMode: 'auto' as const
     }
