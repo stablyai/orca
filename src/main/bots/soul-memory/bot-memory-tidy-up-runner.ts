@@ -261,6 +261,10 @@ export class BotTidyUpRunner {
       if (stripChats && !(current = isCurrent())) {
         return
       }
+      if (!format.prompt.isWellFormed()) {
+        console.warn('[bots] tidy-up skipped a prompt containing an unpaired surrogate')
+        return stop(TIDY_UP_FAILURES.couldNotStart)
+      }
       startedAt = this.deps.now()
       // Recorded before the session exists, so its launch already knows it gets no tools.
       this.change(bot.id, (state) =>

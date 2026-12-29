@@ -109,6 +109,18 @@ function rig(count: number) {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
+it('keeps the checkpoint and starts no turn for a malformed tidy-up prompt', async () => {
+  const { deps, states, peak } = rig(1)
+  states.set('bot-0', { ...EMPTY_BOT_LOOK, tidyUp: { through: 123, runs: [] } })
+  deps.newChats = async () => [{ title: null, lines: [{ by: 'owner', text: 'bad\ude8c' }] }]
+  await new BotTidyUpRunner(deps).tick()
+  await settle()
+  const state = tidyUpState(states.get('bot-0') ?? {})
+  expect(peak()).toBe(0)
+  expect(state.runs[0]?.error).toBeDefined()
+  expect(state.through).toBe(123)
+})
+
 it('ends runs whose reads hang past the limit before their slots go, and they never start late (#52673)', async () => {
   vi.useFakeTimers()
   try {
