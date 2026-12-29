@@ -38006,5 +38006,13 @@
     "noTypedSources": "Aucune issue ni pull request pour l’instant",
     "alwaysStartNew": "Toujours démarrer dans un nouvel espace de travail ?",
     "alwaysStartLast": "Toujours démarrer dans le dernier espace de travail ?"
+  },
+  "tabMove": {
+    "busy": "Cet onglet est encore en cours de démarrage. Réessayez dans un instant.",
+    "stays": "Cet onglet appartient à son espace de travail.",
+    "unsaved": "Enregistrez ce fichier avant de le déplacer vers une autre fenêtre.",
+    "alreadyOpen": "Ce fichier est déjà ouvert dans cet espace de travail.",
+    "failed": "Impossible de déplacer l’onglet vers cet espace de travail.",
+    "otherHost": "Les onglets ne peuvent être déplacés qu’entre des espaces de travail du même hôte."
   }
 }

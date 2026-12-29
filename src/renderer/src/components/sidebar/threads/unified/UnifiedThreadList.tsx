@@ -22,6 +22,7 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '#shared/execution-host/execution-host'
 import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { unifiedSidebarView, type UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import {
   handleOpenRepoSettings,
@@ -281,6 +282,13 @@ function Threads({
       <div
         key={row.key}
         data-thread-list-row={row.key}
+        data-thread-workspace-identity={
+          row.kind === 'thread'
+            ? getWorktreeHostIdentity(row.thread.worktree)
+            : row.kind === 'workspace'
+              ? getWorktreeHostIdentity(row.worktree)
+              : undefined
+        }
         data-review-worktree={
           byReview && row.kind === 'thread' ? row.thread.worktree.id : undefined
         }
@@ -333,6 +341,7 @@ function Threads({
         <div
           ref={setScroller}
           data-unified-thread-list=""
+          data-thread-workspaces=""
           // A row focused by key stops under the pinned heading.
           className={cn(SCROLLER_CLASS_NAME, 'flex-1 scroll-pt-7.5 pb-2')}
         >
@@ -359,6 +368,7 @@ function Threads({
             <div className="shrink-0 pl-1">{renderRow(doneHeading)}</div>
             <div
               ref={setDoneScroller}
+              data-thread-workspaces=""
               className={cn(SCROLLER_CLASS_NAME, doneThreads.length > 0 && 'pb-2')}
             >
               <ThreadListMotion
