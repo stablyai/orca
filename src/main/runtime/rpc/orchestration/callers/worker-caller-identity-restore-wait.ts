@@ -37,11 +37,11 @@ export function waitForRestoredWorkerCallerIdentity(
     return null
   }
   if (
-    !runtime.startupWorkerAuthority.isPending() ||
-    (runtime.getTerminalPaneKey(handle) !== null &&
-      runtime.getTerminalProcessIncarnation(handle) !== null)
+    !runtime.parts.orchestration.startupWorkerAuthority.isPending() ||
+    (runtime.parts.records.getTerminalPaneKey(handle) !== null &&
+      runtime.parts.records.getTerminalProcessIncarnation(handle) !== null)
   ) {
     return null
   }
-  return runtime.startupWorkerAuthority.wait(signals)
+  return runtime.parts.orchestration.startupWorkerAuthority.wait(signals)
 }

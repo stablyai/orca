@@ -123,6 +123,11 @@ export class SshSignIn {
     this.challengeState = { passwordAutoAnswered: false, unprovenNewPassword: null }
   }
 
+  /** The host refused the cached password, so a challenge must ask the user instead of replaying it. */
+  markCachedPasswordRefused(): void {
+    this.challengeState.passwordAutoAnswered = true
+  }
+
   dropUnprovenPassword(): void {
     this.challengeState.unprovenNewPassword = null
   }

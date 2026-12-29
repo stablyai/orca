@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { BotSchema } from '../../shared/bot-types'
 import { ConnectorAsker } from '#shared/connector-asker-contract'
 import { connectorAskerPrompt } from '#shared/connector-asker-prompt'
+import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import type {
   ConversationEvent,
@@ -44,7 +45,7 @@ afterEach(async () => {
   }
 })
 
-async function createHarness() {
+async function createHarness(cred = CRED) {
   const fake = new FakeTelegramServer()
   const baseUrl = await fake.start()
   cleanups.push(() => fake.close())
@@ -80,6 +81,7 @@ async function createHarness() {
   let listener: ((e: ConversationEvent | ConversationSnapshot) => void) | null = null
   let nextAnswer: Delivery = { outcome: 'accepted' }
   const answer = vi.fn(async () => nextAnswer)
+  const cancel = vi.fn(async (..._args: unknown[]) => ({ outcome: 'accepted' }))
   let openAsync: { itemId: string; text: string; header?: string } | null = null
   const openAsyncQuestion = vi.fn(async () => openAsync)
   const delivered: string[] = []
@@ -93,6 +95,7 @@ async function createHarness() {
       }
     },
     answer,
+    cancel,
     openAsyncQuestion,
     receipts: {
       known: (_k: unknown, id: string) => receipted.has(id),
@@ -116,6 +119,8 @@ async function createHarness() {
       return { outcome: 'accepted' }
     }
   }
+  let now = NOW
+  let outbox: ConnectorReplyJournal | null = null
   const bridge = new TelegramBridge({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the prompt-card path calls only watch and answer
     seam: () => seam as unknown as ExternalConversationSeam,
@@ -124,7 +129,8 @@ async function createHarness() {
     getClient: () => client,
     listConnectedBotIds: () => ['100001001'],
     getBotForTelegramId: () => bot,
-    now: () => NOW
+    replyJournal: () => outbox,
+    now: () => now
   })
   bridge.startWatching()
   cleanups.push(() => bridge.stopWatching())
@@ -169,7 +175,7 @@ async function createHarness() {
       opts?.data ??
       /"callback_data":"([^"]+)"/.exec(JSON.stringify(sentCall!.body.reply_markup))![1]
     const messageId = opts?.messageId ?? (sentCall ? 100 : 200)
-    const routed = await router.routeUpdate(CRED, {
+    const routed = await router.routeUpdate(cred, {
       update_id: updateId++,
       callback_query: {
         id: `cb-${updateId}`,
@@ -194,7 +200,7 @@ async function createHarness() {
     messageId: number,
     more?: Partial<TelegramMessage>
   ) => {
-    const routed = await router.routeUpdate(CRED, {
+    const routed = await router.routeUpdate(cred, {
       update_id: updateId++,
       message: {
         message_id: messageId,
@@ -218,6 +224,7 @@ async function createHarness() {
     client,
     bot,
     answer,
+    cancel,
     delivered,
     contexts,
     type,
@@ -227,6 +234,8 @@ async function createHarness() {
     sent,
     edits,
     tap,
+    wait: (ms: number) => (now += ms),
+    setOutbox: (journal: ConnectorReplyJournal) => (outbox = journal),
     setNextAnswer: (d: Delivery) => (nextAnswer = d),
     setOpenAsync: (q: { itemId: string; text: string; header?: string } | null) => (openAsync = q)
   }
@@ -271,7 +280,15 @@ it('keeps a question from before masking open on a tap, and takes its token out'
   h.setOpenAsync({ itemId: 'a-1', text: 'Is Bearer [login token removed] right?' })
   await h.tap('', { data: 'p:before-update:0', messageText: `Is ${token} right?` })
   expect(h.edits('right?')).toEqual([
-    'Is Bearer [login token removed] right?\n\nReply in this chat to answer.'
+    'Is Bearer [login token removed] right?\n\nA question is still open. Reply in this chat to answer it.'
+  ])
+
+  // One that v1.4.324 cut has no line that says so.
+  const long = `Which beds? ${'water the roses '.repeat(300)}`
+  h.setOpenAsync({ itemId: 'a-2', text: long })
+  await h.tap('', { data: 'p:cut-before:0', messageText: long.slice(0, 4096).trim() })
+  expect(h.edits('Which beds?')).toEqual([
+    expect.stringMatching(/\n\nA question is still open\. Reply in this chat to answer it\.$/)
   ])
 })
 
@@ -323,6 +340,120 @@ it('never rewrites a settled Telegram card on double tap, two people, or after O
   await vi.waitFor(() => expect(h.edits('Edit summary')).toHaveLength(1))
   await h.tap('Edit summary')
   expect(h.edits('Edit summary')).toEqual(['Edit\n\nEdit summary\n\n✓ Allow in Orca'])
+})
+
+const TOO_OLD = {
+  status: 400,
+  errorCode: 400,
+  description: 'Bad Request: query is too old and response timeout expired or query ID is invalid'
+}
+
+it('takes an approval from a tap Telegram delivered late, once, and only while it is open', async () => {
+  const h = await createHarness()
+  const lateTap = (text: string) => {
+    h.fake.injectNextError(TOKEN, 'answerCallbackQuery', TOO_OLD)
+    return h.tap(text)
+  }
+  h.emit(DM, { kind: 'prompt', prompt: approval('p-late', 'Bash') })
+  await vi.waitFor(() => expect(h.sent('Bash summary')).toHaveLength(1))
+  await lateTap('Bash summary')
+  expect(h.answer).toHaveBeenCalledTimes(1)
+  await lateTap('Bash summary')
+  expect(h.answer).toHaveBeenCalledTimes(1)
+  expect(h.edits('Bash summary')).toEqual(['Bash\n\nBash summary\n\n✓ Allow by Maya'])
+
+  h.emit(DM, { kind: 'prompt', prompt: approval('p-closed', 'Edit') })
+  await vi.waitFor(() => expect(h.sent('Edit summary')).toHaveLength(1))
+  h.emit(DM, {
+    kind: 'prompt',
+    prompt: approval('p-closed', 'Edit'),
+    answered: true,
+    answeredWith: 'Allow'
+  })
+  await vi.waitFor(() => expect(h.edits('Edit summary')).toHaveLength(1))
+  await lateTap('Edit summary')
+  expect(h.answer).toHaveBeenCalledTimes(1)
+})
+
+it('stops the turn a Stop tap belongs to when Telegram takes no answer to the tap', async () => {
+  const h = await createHarness()
+  const topic = 'telegram:100001001:-700:topic:9'
+  const stopTap = (data: string, fault: typeof TOO_OLD) => {
+    h.fake.injectNextError(TOKEN, 'answerCallbackQuery', fault)
+    return h.tap('', { data })
+  }
+  const stopData = async (count: number) => {
+    await vi.waitFor(() => expect(h.sent('Working on it')).toHaveLength(count))
+    return /"callback_data":"([^"]+)"/.exec(
+      JSON.stringify(h.sent('Working on it')[count - 1]!.body.reply_markup)
+    )![1]!
+  }
+  await h.type(500001, 'Maya', '@scout_a8f29c10fe_bot water the roses', 3_000)
+  const first = await stopData(1)
+  h.emit(topic, { kind: 'turn-started', at: 1 })
+  await stopTap(first, TOO_OLD)
+  await stopTap(first, { status: 500, errorCode: 500, description: 'Internal Server Error' })
+  expect(h.cancel.mock.calls.map((call) => call[3])).toEqual([1, 1])
+
+  h.emit(topic, { kind: 'turn-ended', turnId: 1, outcome: 'interrupted' })
+  await h.type(500001, 'Maya', '@scout_a8f29c10fe_bot plant seeds', 3_001)
+  const second = await stopData(2)
+  h.emit(topic, { kind: 'turn-started', at: 2 })
+  await stopTap(first, TOO_OLD)
+  expect(h.cancel).toHaveBeenCalledTimes(2)
+  expect(h.fake.recordedCalls.findLast((c) => c.method === 'answerCallbackQuery')?.body.text).toBe(
+    'No active turn to stop.'
+  )
+  await stopTap(second, TOO_OLD)
+  expect(h.cancel.mock.calls.at(-1)![3]).toBe(2)
+})
+
+it("keeps an ended turn's late Stop from the next one while its status waits for a reply", async () => {
+  const h = await createHarness()
+  const topic = 'telegram:100001001:-700:topic:9'
+  const stopData = (method: string) =>
+    /"callback_data":"(s:[^"]+)"/.exec(
+      JSON.stringify(h.fake.recordedCalls.findLast((c) => c.method === method)?.body)
+    )?.[1]
+  h.setOutbox({
+    read: async () => [],
+    readOwed: () => Promise.reject(new Error('busy')),
+    fillOutcomes: async () => false,
+    sent: async () => {}
+  })
+  await h.type(500001, 'Maya', '@scout_a8f29c10fe_bot water the roses', 3_000)
+  const first = stopData('sendMessage')!
+  h.emit(topic, { kind: 'turn-started', at: 1 })
+  h.emit(topic, {
+    kind: 'turn-ended',
+    turnId: 1,
+    outcome: 'success',
+    answers: ['tg:100001001:-700:3000']
+  })
+  // Started in Orca meanwhile, so no message here names it.
+  h.emit(topic, { kind: 'turn-started', at: 2 })
+  h.fake.injectNextError(TOKEN, 'answerCallbackQuery', TOO_OLD)
+  await h.tap('', { data: first })
+  expect(h.cancel).not.toHaveBeenCalled()
+
+  h.wait(5_000)
+  h.emit(topic, { kind: 'activity', turnId: 2, text: 'Working on it…' })
+  await vi.waitFor(() => expect(stopData('editMessageText')).toBeDefined())
+  await h.tap('', { data: stopData('editMessageText')! })
+  expect(h.cancel.mock.calls.map((call) => call[3])).toEqual([2])
+})
+
+it('does not hold a Stop back while Telegram is slow to take the answer to its tap', async () => {
+  const h = await createHarness()
+  await h.type(500001, 'Maya', '@scout_a8f29c10fe_bot water the roses', 3_000)
+  await vi.waitFor(() => expect(h.sent('Working on it')).toHaveLength(1))
+  const slow = Promise.withResolvers<boolean>()
+  vi.spyOn(h.client, 'answerCallbackQuery').mockReturnValueOnce(slow.promise)
+  const tapping = h.tap('Working on it')
+  await vi.waitFor(() => expect(h.cancel).toHaveBeenCalledTimes(1))
+  slow.reject(new Error('timed out'))
+  await tapping
+  expect(h.cancel).toHaveBeenCalledTimes(1)
 })
 
 it('takes a typed answer only from someone who may answer the question the chat shows', async () => {
@@ -424,6 +555,21 @@ it('keeps a group reply with the question it is about, and a bare mention out of
   const card = await lastSent()
 
   await say('@scout_a8f29c10fe_bot', 5_000, card)
+  // Telegram shows an assistant without its @username by name.
+  await h.type(500001, 'Maya', 'Scout', 5_001, {
+    chat,
+    message_thread_id: undefined,
+    is_topic_message: undefined,
+    reply_to_message: { message_id: card, date: NOW / 1000, chat },
+    entities: [
+      {
+        type: 'text_mention',
+        offset: 0,
+        length: 5,
+        user: { id: 100001001, is_bot: true, first_name: 'Scout' }
+      }
+    ]
+  })
   expect(h.answer).not.toHaveBeenCalled()
   const delivered = h.delivered.length
 
@@ -444,6 +590,34 @@ it('keeps a group reply with the question it is about, and a bare mention out of
   await say('2', 5_003, card)
   expect(h.answer).not.toHaveBeenCalled()
   expect(h.delivered.at(-1)).toBe('2')
+})
+
+it('keeps the bot username in typed code but leaves a bare mention out of the answer', async () => {
+  const h = await createHarness({ ...CRED, botUsername: 'scout_bot' })
+  const dm = {
+    chat: { id: 500001, type: 'private' as const },
+    message_thread_id: undefined,
+    is_topic_message: undefined
+  }
+  h.ask(DM, 'Which snippet?')
+  await vi.waitFor(() => expect(h.sent('Which snippet?')).toHaveLength(1))
+
+  await h.type(500001, 'Maya', '@scout_bot', 5_000, {
+    ...dm,
+    entities: [{ type: 'mention', offset: 0, length: 10 }]
+  })
+  await h.type(500001, 'Maya', 'print("@scout_bot")', 5_001, {
+    ...dm,
+    entities: [{ type: 'code', offset: 0, length: 19 }]
+  })
+  expect(h.answer).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(),
+    { source: 'telegram', externalId: DM },
+    'Which snippet?',
+    { text: 'print("@scout_bot")' },
+    expect.anything()
+  )
+  expect(h.delivered).toEqual(['@scout_bot'])
 })
 
 it("gives the assistant a forwarded text as somebody else's words, and never as an answer", async () => {

@@ -232,6 +232,56 @@ describe('resolveTrustedCodexSessionResumeHome', () => {
     await expect(find()).resolves.toEqual({ homePath: liveHome, transcriptPath: livePath })
   })
 
+  it('follows a missing live rollout into the same home archive without crossing homes or escaping', async () => {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-codex-same-archive-')))
+    tempRoots.push(root)
+    const sharedSessions = join(root, 'shared-sessions')
+    const homeA = join(root, 'home-a')
+    const homeB = join(root, 'home-b')
+    const outside = join(root, 'outside')
+    mkdirSync(join(sharedSessions, '2026', '12', '16'), { recursive: true })
+    mkdirSync(join(homeA, 'archived_sessions'), { recursive: true })
+    mkdirSync(join(homeB, 'archived_sessions'), { recursive: true })
+    mkdirSync(outside, { recursive: true })
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+    symlinkSync(sharedSessions, join(homeA, 'sessions'), linkType)
+    symlinkSync(sharedSessions, join(homeB, 'sessions'), linkType)
+
+    const sessionId = '019f81b9-19a9-7651-a8d1-352d9420bd11'
+    const name = `rollout-2026-12-16T00-00-00-${sessionId}.jsonl`
+    const savedPathA = join(homeA, 'sessions', '2026', '12', '16', name)
+    const archivedA = join(homeA, 'archived_sessions', name)
+    const archivedB = join(homeB, 'archived_sessions', name)
+    const find = (transcriptPath: string) =>
+      findTrustedCodexSessionResume({
+        sessionId,
+        transcriptPath,
+        trustedCodexHomes: [homeA, homeB],
+        ...withoutHomeRanking,
+        getSelectedAccountCodexHome: () => homeB
+      })
+
+    // Only in another home's archive: must refuse (#9696 guard), even via canonical sessions path.
+    writeFileSync(archivedB, 'b-archive\n')
+    await expect(find(savedPathA)).resolves.toBeNull()
+    await expect(find(join(sharedSessions, '2026', '12', '16', name))).resolves.toBeNull()
+
+    // Symlink escape inside same home's archive: must refuse (Windows file symlinks require elevated rights).
+    if (process.platform !== 'win32') {
+      const outsideFile = join(outside, name)
+      writeFileSync(outsideFile, 'outside\n')
+      symlinkSync(outsideFile, archivedA)
+      await expect(find(savedPathA)).resolves.toBeNull()
+      rmSync(archivedA)
+    }
+
+    // Real file with exact same name in same home's archive: resolves to same home's archive.
+    writeFileSync(archivedA, 'a-archive\n')
+    await expect(find(savedPathA)).resolves.toEqual({ homePath: homeA, transcriptPath: archivedA })
+    // Canonical sessions path still never falls back to any archive.
+    await expect(find(join(sharedSessions, '2026', '12', '16', name))).resolves.toBeNull()
+  })
+
   it('does not trust a rollout in an archive folder outside the Codex home root', async () => {
     const homePath = '/Users/example/.codex'
     for (const transcriptPath of [

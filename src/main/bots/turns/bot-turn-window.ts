@@ -21,6 +21,7 @@ import { requestTextOf } from '../requests/bot-request-text'
 import { carriedAskersOf, stampedPerson } from '../access/bot-stamped-askers'
 import {
   botMessageTypist,
+  typedInOrcaAsStamped,
   typedInOrcaByOwner,
   typedOnAnotherDevice,
   type PersonSends
@@ -166,6 +167,8 @@ export function readTurnWindow(
         ...carried
       ]),
       askedBy: requestTurnAskedBy(records, window, sends, typedByAnother),
+      // A person's message that joined the request counts as theirs.
+      ...(carried.length + stamped.length > 0 ? { carried: [...carried, ...stamped] } : {}),
       request: null,
       actingOnRequestId: requestIds[0] ?? null,
       requestIds,
@@ -209,6 +212,7 @@ export function readTurnWindow(
     const ran = openers.some((entry) => entry.reading.kind === 'conversation' && entry.reading.run)
     // Only the newest turn: one a worker's report reads back to is not the turn now running.
     const typedByOwner = index === 0 && window.every((item) => typedInOrcaByOwner(item, sends))
+    const typedByPerson = index === 0 && window.every(typedInOrcaAsStamped)
     // An unstamped message is the owner's own; a paired device Orca can't place as the owner asked
     // as someone it can't name.
     const askedBy = openers.flatMap((entry): readonly BotRequestAsker[] =>
@@ -235,12 +239,14 @@ export function readTurnWindow(
         ...carried
       ]),
       askedBy: distinctAskers(askedBy),
+      ...(carried.length > 0 ? { carried } : {}),
       request: requestTextOf(opener.item.body),
       actingOnRequestId: null,
       requestIds: [],
       wokenAt: opener.reading.wokenAt ?? null,
       ...(index === 0 ? originOf(openers.map((entry) => entry.reading.wokenAt ?? undefined)) : {}),
       ...(typedByOwner ? { typedByOwner: true as const } : {}),
+      ...(typedByPerson ? { typedByPerson: true as const } : {}),
       ...(typedByAnother ? { typedByAnother: true as const } : {}),
       ...(typedByUnnamed ? { typedByUnnamed: true as const } : {}),
       ...(sentByAgentCli ? { sentByAgentCli: true as const } : {}),

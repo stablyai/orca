@@ -7,6 +7,7 @@ import type {
   AgentSessionProviderHandleLink
 } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionProviderHandleKey } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { providerTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
 import type {
@@ -173,7 +174,7 @@ export async function fillMuseViewGap(input: {
   mspSessionId: string
   after: string | undefined
   next: string | undefined
-  onNotification: (method: string, params: unknown) => void
+  onNotification: (method: string, params: unknown, cursor?: string) => void
 }): Promise<void> {
   const { connection, mspSessionId, after, next, onNotification } = input
   if (!after || connection.closed) {
@@ -193,7 +194,7 @@ export async function fillMuseViewGap(input: {
         break
       }
       if (typeof ev.method === 'string') {
-        onNotification(ev.method, ev.params)
+        onNotification(ev.method, ev.params, ev.viewCursor)
       }
     }
   } catch {
@@ -469,6 +470,9 @@ export function persistMuseResumeCursor(input: {
     fence: number
     handle: AgentSessionProviderHandle
   }) => Promise<void>
+  logger: StructuredAgentSessionLogger
+  /** One log line per failing stretch: every turn saves again. */
+  saveState: { failing: boolean }
 }): AgentSessionProviderHandleLink {
   const handle = {
     transport: input.transport,
@@ -476,9 +480,21 @@ export function persistMuseResumeCursor(input: {
     nativeId: input.mspSessionId,
     resumeCursor: input.viewCursor
   }
-  void input
-    .persistResumePoint({ sessionId: input.sessionId, fence: input.fence, handle })
-    .catch(() => undefined)
+  void input.persistResumePoint({ sessionId: input.sessionId, fence: input.fence, handle }).then(
+    () => {
+      input.saveState.failing = false
+    },
+    (error: unknown) => {
+      if (!input.saveState.failing) {
+        input.logger.warn('Muse resume cursor was not persisted', {
+          scope: 'muse-resume-cursor',
+          sessionId: input.sessionId,
+          error
+        })
+      }
+      input.saveState.failing = true
+    }
+  )
   return {
     linkId: input.linkId,
     handle,

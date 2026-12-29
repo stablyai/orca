@@ -8,7 +8,7 @@ export type PillState = Pick<
   AppState,
   'updateStatus' | 'dismissedUpdateVersion' | 'updateUserInitiatedCycle' | 'updateSettingsRun'
 >
-type PillOpts = { isWeb?: boolean; t?: Translate; localCliBusy?: boolean }
+type PillOpts = { isWeb?: boolean; t?: Translate }
 
 const appVerOf = (s: UpdateStatus): string | null =>
   s.state === 'error' && s.recovery?.kind === 'linux-package-install'
@@ -42,13 +42,7 @@ export function classifyAppKind(
         : ('avail' as const)
   }
   if (s.state === 'downloaded') {
-    return s.installing
-      ? s.automaticDownload
-        ? null
-        : ('prep' as const)
-      : hide
-        ? null
-        : ('ready' as const)
+    return s.installing && !s.automaticDownload ? ('prep' as const) : null
   }
   if (s.state !== 'error' || s.messageCode === 'releaseNotReady') {
     return null
@@ -66,7 +60,7 @@ export function classifyAppKind(
 
 export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
   const { updateStatus: s } = st
-  const { isWeb = isPairedWebClientWindow(), t = translate, localCliBusy = false } = o
+  const { isWeb = isPairedWebClientWindow(), t = translate } = o
   const appKind = classifyAppKind(
     s,
     st.dismissedUpdateVersion,
@@ -84,7 +78,7 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
   let phase: 'updating' | 'failed' | 'offer'
   let label = ''
   let title: string | undefined
-  let ak: 'update' | 'restart' | 'retry' | null = null
+  let ak: 'update' | 'retry' | null = null
 
   if (appUp) {
     phase = 'updating'
@@ -103,10 +97,9 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
     }
   } else {
     phase = 'offer'
-    if (appKind === 'ready' || appKind === 'ready-man') {
+    if (appKind === 'ready-man') {
       label = t('sidebarPill.ready', 'Orca ready')
       title = appVer ? t('sidebarPill.readyTitle', 'Orca v{{v}} ready', { v: appVer }) : undefined
-      ak = appKind === 'ready' ? 'restart' : null
     } else {
       label =
         appKind === 'wait'
@@ -117,14 +110,8 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
   }
 
   const actLabel =
-    ak === 'update'
-      ? t('agentCliUpdate.update', 'Update')
-      : ak === 'restart'
-        ? t('sidebarPill.restart', 'Restart')
-        : t('common.retry', 'Retry')
-  const action = ak
-    ? { kind: ak, label: actLabel, disabled: ak === 'restart' && localCliBusy }
-    : null
+    ak === 'update' ? t('agentCliUpdate.update', 'Update') : t('common.retry', 'Retry')
+  const action = ak ? { kind: ak, label: actLabel } : null
   const canDismiss = (phase === 'offer' || phase === 'failed') && Boolean(dismissAppVer)
   return {
     phase,
@@ -133,7 +120,6 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
     action,
     appKind,
     appVer,
-    localCliBusy,
     dismissAppVer,
     canDismiss
   }

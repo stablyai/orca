@@ -29,7 +29,7 @@ import {
   parseOpenCode2MessageRow
 } from './session-scanner-opencode2-message'
 import type SyncDatabase from '../../../sqlite/sync-database'
-import { columnExists, tableExists } from '../../../opencode-usage/schema-helpers'
+import { columnExists, tableExists } from '../../../sqlite/sqlite-schema-probes'
 import {
   sessionTokenTotal,
   type OpenCodeSessionTokens

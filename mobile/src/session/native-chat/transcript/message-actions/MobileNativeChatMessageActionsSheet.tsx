@@ -9,7 +9,6 @@ import {
 } from 'react'
 import {
   Alert,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -47,6 +46,7 @@ import { useWindowSafeAreaInsets } from '../../../../layout/side-safe-area'
 import { spacing, typography, pressedStyle } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { RouteModal } from '../../../../navigation/route-modal'
 import { useBackClaim } from '../../../../navigation/use-back-claim'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -82,7 +82,9 @@ export function MobileNativeChatMessageActionsSheet({
   // Wait for the drawer to unmount before presenting another native modal.
   const afterCloseAction = useRef<'select' | 'rewind' | null>(null)
   // Streaming updates must not reset an active native text selection.
-  const [text] = useState(() => mobileNativeChatDisplayCopyText(message))
+  const [text] = useState(() =>
+    mobileNativeChatDisplayCopyText(message, t('bots.chat.nothingToReport', 'Nothing to report'))
+  )
   const closeSheet = () => setSheetVisible(false)
   const mirror = useMobileSlackMirrorContext()
   const posted = mirror?.link.mirrorPosts?.[message.id]?.state === 'posted'
@@ -292,7 +294,7 @@ function SelectTextScreen({
     return true
   })
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <RouteModal visible animationType="slide" onRequestClose={onClose}>
       <View
         style={[
           styles.screen,
@@ -334,7 +336,7 @@ function SelectTextScreen({
           </Text>
         </ScrollView>
       </View>
-    </Modal>
+    </RouteModal>
   )
 }
 
