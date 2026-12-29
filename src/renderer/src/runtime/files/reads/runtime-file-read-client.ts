@@ -110,6 +110,9 @@ async function readRuntimeFileContentAsStored({
   }
   // Why: decided synchronously so ordinary reads pin their pairing without an extra await.
   if (isHostFileOutsideWorkspaces({ filePath, relativePath, grantId: terminalArtifactGrantId })) {
+    if (expectedEnvironmentRuntimeId !== undefined) {
+      throw new Error('Pinned runtime read is not supported for files outside workspaces')
+    }
     return readHostFileOutsideWorkspaces({
       target,
       worktreeId,

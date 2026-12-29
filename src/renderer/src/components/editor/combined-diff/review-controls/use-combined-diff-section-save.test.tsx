@@ -460,14 +460,10 @@ it('saves remote combined-diff section across WSL wake and counts post-write own
   const fm = { id: 'all-wsl', worktreeId: 'wt-d', filePath: wp, runtimeEnvironmentId: env }
   const rf = makeOpenFile({ ...fm, mode: 'diff' })
   const r = { id: 'r-d', path: wp, displayName: 'r', badgeColor: '#0', addedAt: 1 }
-  useAppStore.setState({
-    runtimeEnvironments: [lf.runtimeEnvironment(env, 'rt-0', 1)],
-    runtimeEnvironmentCatalogHydrated: true,
-    runtimeStatusByEnvironmentId: new Map([[env, lf.runtimeStatusEntry('rt-0', true)]]),
-    repos: [{ ...r, executionHostId: host }],
-    worktreesByRepo: { 'r-d': [mkWt(wp)] },
-    openFiles: [rf]
-  })
+  const s1 = { runtimeEnvironments: [lf.runtimeEnvironment(env, 'rt-0', 1)], openFiles: [rf] }
+  const s2 = { runtimeStatusByEnvironmentId: new Map([[env, lf.runtimeStatusEntry('rt-0', true)]]) }
+  const s3 = { runtimeEnvironmentCatalogHydrated: true, repos: [{ ...r, executionHostId: host }] }
+  useAppStore.setState({ ...s1, ...s2, ...s3, worktreesByRepo: { 'r-d': [mkWt(wp)] } })
   const res = { filePath: `${wp}/e.ts`, worktreePath: wp }
   const loaded = acquireEditorFileOperation(useAppStore.getState, rf, res)
   useAppStore.getState().markEnvironmentSshStateStale(env)
@@ -502,8 +498,7 @@ it('saves remote combined-diff section across WSL wake and counts post-write own
     expect(track).toHaveBeenCalledWith(...obs('editor_save_wake_ok'))
     await save('second\n')
     expect([writes, track.mock.calls.length]).toEqual([['typed, not saved\n', 'second\n'], 1])
-    move = true
-    await save('third\n')
+    await ((move = true), save('third\n'))
     expect([result.current.sections[0]?.dirty, track.mock.calls.length]).toEqual([true, 2])
     expect(track).toHaveBeenLastCalledWith(...obs('editor_save_owner_changed'))
   } finally {

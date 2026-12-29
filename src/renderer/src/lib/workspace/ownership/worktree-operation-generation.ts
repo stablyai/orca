@@ -55,7 +55,7 @@ export function captureWorktreeOperationGenerationSnapshot(
       ? getRuntimeEnvironmentConnectionGeneration(environmentId)
       : null,
     runtimePairingRevision: environmentId
-      ? getRuntimeEnvironmentRevision(pairingEnvironmentId(environmentId))
+      ? getRuntimeEnvironmentRevision(environmentId)
       : undefined,
     runtimeSshGeneration: environmentId ? getEnvironmentSshStateGeneration(environmentId) : null,
     nestedSshGeneration:
@@ -93,8 +93,7 @@ export function assertWorktreeOperationGenerationSnapshotCurrent(
       getRuntimeEnvironmentConnectionGeneration(environmentId) !==
         snapshot.runtimeConnectionGeneration) ||
     (environmentId &&
-      getRuntimeEnvironmentRevision(pairingEnvironmentId(environmentId)) !==
-        snapshot.runtimePairingRevision) ||
+      getRuntimeEnvironmentRevision(environmentId) !== snapshot.runtimePairingRevision) ||
     (environmentId &&
       getEnvironmentSshStateGeneration(environmentId) !== snapshot.runtimeSshGeneration) ||
     (environmentId &&
@@ -155,7 +154,7 @@ function withUpdatedTransport(
       snapshot.runtimePairingRevision === undefined
         ? undefined
         : resolveContinuedRuntimeEnvironmentRevision(
-            pairingEnvironmentId(environmentId),
+            environmentId,
             snapshot.runtimePairingRevision
           ),
     ...(isSsh ? {} : { runtimeSshGeneration: getEnvironmentSshStateGeneration(environmentId) })
@@ -207,8 +206,7 @@ export function refreshWorktreeOperationTransportSnapshot(
   const currentGen = getRuntimeEnvironmentConnectionGeneration(environmentId)
   const transportChanged =
     currentGen !== snapshot.runtimeConnectionGeneration ||
-    getRuntimeEnvironmentRevision(pairingEnvironmentId(environmentId)) !==
-      snapshot.runtimePairingRevision ||
+    getRuntimeEnvironmentRevision(environmentId) !== snapshot.runtimePairingRevision ||
     (!isSsh && getEnvironmentSshStateGeneration(environmentId) !== snapshot.runtimeSshGeneration)
   if (!transportChanged) {
     return machineContinuity?.registered && !machineContinuity.isProven() ? null : snapshot
@@ -232,6 +230,9 @@ export function captureWorktreeOperationGenerationGuard(
 
   return {
     assertCurrent: (provenRuntimeId) => {
+      if (machineContinuity?.registered && !machineContinuity.isProven()) {
+        throw createError()
+      }
       const candidate = holdWorktreeOperationGenerationSnapshot(
         snapshot,
         provenRuntimeId,

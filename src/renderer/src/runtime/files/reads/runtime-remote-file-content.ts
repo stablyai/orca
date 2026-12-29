@@ -27,15 +27,16 @@ export async function readRemoteFileContent(
   opts: { pageOversizedBinary: boolean; expectedEnvironmentRuntimeId?: string }
 ): Promise<RuntimeReadableFileContent> {
   const { pageOversizedBinary, expectedEnvironmentRuntimeId } = opts
+  const pinned = expectedEnvironmentRuntimeId !== undefined
   const remote = pinRemoteFileAddress(address)
   // Baseline checks discard binary content, so only readers that render bytes mint a stream.
-  const rangePreview = pageOversizedBinary ? await readRemoteRangePreview(remote) : null
+  const rangePreview = pageOversizedBinary && !pinned ? await readRemoteRangePreview(remote) : null
   if (rangePreview) {
     return rangePreview
   }
   const rpcPin = {
     expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision,
-    ...(expectedEnvironmentRuntimeId !== undefined ? { expectedEnvironmentRuntimeId } : {})
+    ...(pinned ? { expectedEnvironmentRuntimeId } : {})
   }
   const { method, params } = remoteFileRequest(remote.worktree, remote, 'read')
   let result: RuntimeFileReadResult | null
@@ -48,7 +49,9 @@ export async function readRemoteFileContent(
     // Typed binary_file refusal permits base64 preview for PDFs/images; unrelated errors cannot spoof this fallback.
     if (isRpcRefusal(err, 'binary_file')) {
       // Why: baseline checks call this too and discard binary content, so paging is opt-in.
-      return readRemoteBinaryFile(remote, { pageOversized: pageOversizedBinary })
+      return pinned
+        ? { content: '', isBinary: true }
+        : readRemoteBinaryFile(remote, { pageOversized: pageOversizedBinary })
     }
     // Why: a granted file past one reply is refused whole rather than cut short.
     if (remote.grantId === undefined || !isRpcRefusal(err, 'file_too_large')) {
@@ -70,7 +73,7 @@ export async function readRemoteFileContent(
         ...rpcPin
       })
     }
-    const paged = expectedEnvironmentRuntimeId
+    const paged = pinned
       ? await readFileInChunks({
           stat: () => chunkRpc('stat', 15_000),
           readChunk: (offset, length) => chunkRpc('readChunk', 60_000, { offset, length })
