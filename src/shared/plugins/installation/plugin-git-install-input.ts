@@ -116,9 +116,9 @@ function parseUrlInput(
     const ssh = parsePluginGitUrl(value)
     return ssh ? { url: ssh.gitUrl, ref: '' } : { reason: 'invalid-git-url' }
   }
-  const withoutQuery = value.split('?')[0] ?? value
+  const normalizedWithoutQuery = `https://${url.host}${url.pathname}`
   // Why decode `%2F`: a page link may encode the slashes of its ref; the repository is checked by the caller.
-  if (!isSafePluginGitUrl(withoutQuery.replace(/%2f/gi, '/'))) {
+  if (!isSafePluginGitUrl(normalizedWithoutQuery.replace(/%2f/gi, '/'))) {
     return { reason: 'invalid-git-url' }
   }
   const segments = url.pathname.split('/').filter(Boolean)

@@ -53,7 +53,11 @@ import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/access/bot-acts-for'
 import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
 import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
-import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
+import {
+  botShareScopedView,
+  changedBotAnswer
+} from '../../../bots/team-share/bot-share-scoped-view'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** New Home Chat: from Orca, a script, or the bot's own Home Chat, whatever started its turn. */
 async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
@@ -91,7 +95,8 @@ export const BOT_METHODS = [
       const sid = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
       const caller = sid ? botOfSession(runtime.bots, sid) : null
       // A worker in the bot's home is not the bot: its owner's choices are not for it.
-      const isChat = sid && !isWorkerSession(sid, () => runtime.getOrchestrationDb())
+      const isChat =
+        sid && !isWorkerSession(sid, () => runtime.parts.orchestration.getOrchestrationDb())
       const callerChoices =
         caller && isChat ? { choices: runtime.bots.workChoices(caller) } : undefined
       const records = params.withoutChats
@@ -100,7 +105,7 @@ export const BOT_METHODS = [
       // A paired client reads each server itself, so only a host's own callers fan out.
       const paired =
         params.allComputers && context.pairedDeviceId === undefined
-          ? readPairedBotRosters(runtime).then((rosters) => {
+          ? readPairedBotRosters(runtime.parts.orchestration).then((rosters) => {
               runtime.pairedBotRosters.remember(rosters, { complete: true })
               return rosters
             })
@@ -163,7 +168,9 @@ export const BOT_METHODS = [
         botSkillProjectViews(params.repoIds, runtime.parts.catalog.listRepos()),
         bot ? botOwnSkillsView(botHomeFolder(bot)) : undefined
       ])
-      return own ? { projects, own } : { projects }
+      return own
+        ? ({ projects, own } satisfies RpcResultByMethod['bots.skillProjects.scan'])
+        : { projects }
     }
   }),
   defineMethod({
@@ -171,14 +178,16 @@ export const BOT_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotAvatarUpload,
-    handler: async (params, { runtime }) => ({
-      bot: await runtime.bots.setAvatarImage(
-        params.botId,
-        Buffer.from(params.png, 'base64'),
-        params.expectedAvatarRevision,
-        params.expectedAvatarEpoch
+    handler: async (params, context) =>
+      changedBotAnswer(
+        context,
+        await context.runtime.bots.setAvatarImage(
+          params.botId,
+          Buffer.from(params.png, 'base64'),
+          params.expectedAvatarRevision,
+          params.expectedAvatarEpoch
+        )
       )
-    })
   }),
   defineMethod({
     name: 'bots.avatar.read',
@@ -195,7 +204,10 @@ export const BOT_METHODS = [
         )
       }
       const { png, avatar } = await runtime.bots.readAvatarUpload(params.botId)
-      return { png: png ? png.toString('base64') : null, avatar }
+      return {
+        png: png ? png.toString('base64') : null,
+        avatar
+      } satisfies RpcResultByMethod['bots.avatar.read']
     }
   }),
   defineMethod({

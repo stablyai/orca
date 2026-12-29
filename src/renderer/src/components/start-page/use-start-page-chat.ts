@@ -1,3 +1,5 @@
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useEffect, useMemo, useState } from 'react'
 import { useNewChatOptionSnapshot } from '@/components/native-chat/session/options/structured/use-new-chat-option-snapshot'
 import { sayStartPageSessionOption as say } from '@/components/native-chat/session/options/controls/native-chat-session-option-labels-text'
@@ -10,7 +12,6 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/sessi
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import type { StructuredAgentCreateSupportReply } from '#shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
 import { structuredAgentAcceptsImages } from '#shared/agent-session/options/structured-agent-image-support'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -44,10 +45,14 @@ function useHostLaunchSeed(
       return
     }
     let current = true
-    callStructuredAgentSession<StructuredAgentCreateSupportReply & { seedOptions?: unknown }>(
+    // `key` is only set with a selector and an agent, which their types cannot say.
+    callStructuredAgentSession<RpcResultByMethod['agentSession.createSupport']>(
       target,
       'agentSession.createSupport',
-      { worktree: selector, agent }
+      {
+        worktree: selector,
+        agent
+      } satisfies RpcSendParamsExcept<'agentSession.createSupport', 'worktree' | 'agent'>
     ).then(
       ({ supported, seedOptions }) => {
         if (current) {

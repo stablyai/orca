@@ -30,6 +30,7 @@ import {
 import { structuredAgentChatPrograms } from '../../../../agent-session/launch/structured-agent-availability'
 import { defineMethod } from '../../../core'
 import { hostDetectionOptions } from '../../preflight/preflight'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // The first health snapshot probes every agent; past this the answer goes out without it.
 const AVAILABILITY_WAIT_MS = 10_000
@@ -60,6 +61,10 @@ function availabilitySnapshot(
   })
 }
 
+type OwnerChoices = Extract<RpcResultByMethod['bots.agentChoices'], { agents: string[] }>
+type HostChoices = Pick<OwnerChoices, 'agents' | 'newChatAgents' | 'unavailable'>
+type OfferChoices = OwnerChoices & Required<Pick<OwnerChoices, 'offer'>>
+
 export type HostBotAgentChoices = {
   agents: BotAgent[]
   defaultAgent: BotAgent | undefined
@@ -70,8 +75,10 @@ export type HostBotAgentChoices = {
 export async function hostBotAgentChoices(
   runtime: OrcaRuntimeService
 ): Promise<HostBotAgentChoices> {
-  const settings = runtime.requireStore().getSettings()
-  const [detected, roster] = await Promise.all([
+  const settings = runtime.parts.host.requireStore().getSettings()
+  const [detected, roster] = await Promise.all<
+    [Promise<readonly string[] | null>, ReturnType<typeof availabilitySnapshot>]
+  >([
     detectAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION, hostDetectionOptions(runtime)).catch(
       () => null
     ),
@@ -86,7 +93,7 @@ export async function hostBotAgentChoices(
       : []
   )
   const programsNow = undetected.length
-    ? await structuredAgentChatPrograms(undetected, runtime)
+    ? await structuredAgentChatPrograms(undetected, runtime.parts.host)
     : null
   // As the desktop's menu reads a host's published health: absent or refused can't chat there.
   const hostChatAnswer = (agent: string): HostChatAnswer => {
@@ -161,7 +168,7 @@ export const BOT_AGENT_CHOICES_METHOD = defineMethod({
     }
     const { runtime } = context
     if (proposedName === undefined) {
-      return hostBotAgentChoices(runtime)
+      return hostBotAgentChoices(runtime) satisfies Promise<Required<HostChoices>>
     }
     const wanted = proposedName.toLowerCase()
     const offer = {
@@ -170,8 +177,8 @@ export const BOT_AGENT_CHOICES_METHOD = defineMethod({
       accountReady: getActivePolicyRefreshState() !== undefined
     }
     if (!offer.botsEnabled || offer.nameTaken || !offer.accountReady) {
-      return { agents: [], offer }
+      return { agents: [], offer } satisfies OfferChoices
     }
-    return { ...(await hostBotAgentChoices(runtime)), offer }
+    return { ...(await hostBotAgentChoices(runtime)), offer } satisfies OfferChoices
   }
 })

@@ -43,11 +43,15 @@ import {
 } from './workspace-cleanup-bot-review-holds'
 import { readWorkspaceCleanupPRVerifiedAt } from './workspace-cleanup-pr-backfill'
 import { throwIfWorkspaceCleanupScanAborted } from './workspace-cleanup-scan-primitives'
+import type { RuntimeHostPart } from '../../../runtime/construction/runtime-host-part'
+import type { RuntimeOrchestrationPart } from '../../../runtime/orchestration/runtime-orchestration-part'
 
 export type WorkspaceCleanupBotHoldsRuntime = HostPRCacheRuntime & {
   botItems?: OrcaRuntimeService['botItems']
-  readStoreInstallationId?: OrcaRuntimeService['readStoreInstallationId']
-  getExistingOrchestrationDb?: OrcaRuntimeService['getExistingOrchestrationDb']
+  parts: {
+    host: Pick<RuntimeHostPart, 'readStoreInstallationId'>
+    orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>
+  }
 }
 
 export type ManualScanBotHoldsSnapshot = {
@@ -116,7 +120,7 @@ export async function readManualScanOwnInstallationId(
 ): Promise<string | undefined> {
   return (
     knownHostInstallationId(getCanonicalUserDataPath()) ??
-    (await runtime.readStoreInstallationId?.().catch(() => undefined)) ??
+    (await runtime.parts.host.readStoreInstallationId().catch(() => undefined)) ??
     (await readExistingHostInstallationId(getCanonicalUserDataPath()).catch(() => undefined))
   )
 }
@@ -152,7 +156,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
     (() => (localBotHomeKeys ??= readManualScanBotHomeKeys(store, runtime)))
   const orchestrationSnapshot = await readBotOrchestrationSnapshotOffThread({
     getOrchestrationDb:
-      args.getOrchestrationDb ?? (() => runtime.getExistingOrchestrationDb?.() ?? null),
+      args.getOrchestrationDb ?? (() => runtime.parts.orchestration.getExistingOrchestrationDb()),
     worktreeIds: localEntries.map(({ worktree }) => worktree.id),
     readBots: readBotHomeKeys,
     signal

@@ -19,8 +19,10 @@ import type {
   ResetRemovedWork,
   RunRemovedWork
 } from '../../orchestration/orchestration-removed-work'
+import type { OrchestrationSessionWorkersResult } from '../../orchestration-session-workers'
 import type { OrchestrationWorkerReadResult } from '../../orchestration/workers/orchestration-worker-output'
 import type { WorkerStartReceipt } from '../../orchestration/workers/orchestration-worker-start-result'
+import type { OrchestrationWorkerTranscriptResult } from '../../orchestration/workers/orchestration-worker-transcript'
 import type { WorkerStopReceipt } from '../../orchestration/workers/orchestration-worker-stop-receipt'
 import type {
   LegacyWorkerReadResult,
@@ -28,6 +30,11 @@ import type {
   WorkerReleaseResult,
   WorkerShowResult
 } from '../../orchestration/workers/orchestration-worker-view-results'
+import type { FleetModelWait } from '../../orchestration/fleet/orchestration-fleet-projection'
+import type {
+  RuntimeTerminalInteractiveWait,
+  RuntimeTerminalRead
+} from '../../terminal/runtime/runtime-terminal-contracts'
 
 type RunSummary = { id: string; objective: string }
 type BoundRun = RunSummary & { consumer_generation: number }
@@ -46,6 +53,43 @@ type OrchestrationTask = {
   deps?: string
   parent_id?: string | null
   result?: string | null
+}
+
+export type FederatedFleetObservation = {
+  status: 'live' | 'unverifiable' | 'exited'
+  exactWorker: boolean
+  reason?: string
+  /** Hosts that release settled workers on their own report it; older hosts omit both. */
+  released?: boolean
+  autoReleaseAt?: string
+  modelWait?: FleetModelWait
+}
+
+/** What the home server reads of a worker on this host. Older hosts omit the optional fields. */
+type FederationWorkerShowResult = {
+  dispatchId: string
+  runtimeEpoch: string
+  attachment: {
+    state: string
+    stage: string
+    last_error: string | null
+    worktree_id: string | null
+    terminal_handle: string | null
+    setup_state: string
+    effects: unknown[]
+    residualResources: unknown[]
+  }
+  autoReleaseAt?: string | null
+  keptOpen?: boolean
+  terminal: unknown
+  observation: {
+    status: string
+    exactWorker: boolean
+    reason?: string
+    /** Absence is unknown, not "not waiting". */
+    agentWait?: RuntimeTerminalInteractiveWait | null
+    modelWait?: FleetModelWait
+  }
 }
 
 /** Hosts store and send more columns than these; only what a caller reads is named. */
@@ -74,6 +118,27 @@ export type OrchestrationRpcResults = {
     dispatch: (DispatchSummary & { assignee_handle?: string | null }) | null
     preamble?: string
   }
+  'orchestration.federationAck': { dispatchId: string; acknowledgedThrough: number }
+  'orchestration.federationFleetSnapshot': {
+    runtimeEpoch: string
+    items: { dispatchId: string; observation: FederatedFleetObservation }[]
+  }
+  'orchestration.federationImport': {
+    dispatchId: string
+    acknowledgedThrough: number
+    imported: number
+  }
+  'orchestration.federationRead': {
+    dispatchId: string
+    runtimeEpoch: string
+    terminal: RuntimeTerminalRead
+  }
+  'orchestration.federationReadOutput': {
+    dispatchId: string
+    runtimeEpoch: string
+    output: OrchestrationWorkerReadResult
+  }
+  'orchestration.federationShow': FederationWorkerShowResult
   'orchestration.gateCreate': { gate: GateSummary }
   'orchestration.gateList': {
     gates: (GateSummary & { question: string; options?: string })[]
@@ -87,6 +152,7 @@ export type OrchestrationRpcResults = {
     otherMailboxes?: string[]
   }
   'orchestration.partyLocation': OrchestrationPartyLocationResult
+  'orchestration.partyOpen': OrchestrationPartyLocationResult
   'orchestration.reply': {
     message: { id: string }
     warnings?: { message: string }[]
@@ -109,6 +175,7 @@ export type OrchestrationRpcResults = {
   'orchestration.send': OrchestrationSendResult | OrchestrationUnsentResult
   'orchestration.sessionActiveRuns': OrchestrationSessionActiveRunsResult
   'orchestration.sessionAddress': OrchestrationSessionAddressResult
+  'orchestration.sessionWorkers': OrchestrationSessionWorkersResult
   'orchestration.taskCreate': { task: { id: string; status: string } }
   'orchestration.taskList': {
     tasks: OrchestrationTask[]
@@ -130,4 +197,5 @@ export type OrchestrationRpcResults = {
   'orchestration.workerShow': WorkerShowResult
   'orchestration.workerStart': WorkerStartReceipt
   'orchestration.workerStop': WorkerStopReceipt
+  'orchestration.workerTranscript': OrchestrationWorkerTranscriptResult
 }

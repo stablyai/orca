@@ -3,6 +3,7 @@ import { botMembersFrom, botTelegramBots, type Bot } from '../../shared/bot-type
 import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import { normalizeTelegramUsername } from '../../shared/connector-bot-telegram-contract'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { inlineUntrusted } from '../../shared/quoted-text-fence'
 import { localGroupAllowed, localSenderRole } from '../local-connectors/sender-role'
 import { abortedLocalAction, type LocalChatActions } from '../local-connectors/chat-actions'
@@ -35,6 +36,8 @@ type Dest = {
   kind: 'owner' | 'member' | 'group'
   name: string
   username?: string
+  /** A group's name on Who can ask. */
+  listedName?: string
   label: string
   seen: boolean
   lastSeenAt: number
@@ -145,7 +148,11 @@ const knownGroups = (host: TelegramActionHost, bot: Bot, links: readonly Link[])
       [...new Set(host.stateStore.listGroupChats(botId))].map((chatId): Dest => {
         const label = `${chatId} (Telegram group${tag ? ` · ${tag}` : ''})`
         const at = { botId, client, ownerUserId, chatId, label }
-        return { ...at, kind: 'group', name: String(chatId), seen: true, lastSeenAt: 0 }
+        const listed = botMembersFrom(bot.members, 'telegram').find(
+          (m) => m.kind === 'group' && m.workspaceId === botId && m.id === String(chatId)
+        )
+        const listedName = listed && inlineUntrusted(listed.name, 64)
+        return { ...at, kind: 'group', name: String(chatId), listedName, seen: true, lastSeenAt: 0 }
       })
     )
     .toSorted((a, b) => Number(isListed(bot, b)) - Number(isListed(bot, a)))
@@ -204,20 +211,27 @@ function uncheckedGroup(error: unknown): Failure {
 function matchDestinations(entries: readonly Dest[], rawQuery?: string, seenOnly = false) {
   const q = (rawQuery ?? '').trim()
   const personOnly = q.startsWith('@')
-  const needle = (personOnly ? normalizeTelegramUsername(q) : q).toLowerCase()
+  // Cleaned like the listed names, but never cut: the rest of a long name may tell two apart.
+  const query = personOnly ? normalizeTelegramUsername(q) : inlineUntrusted(q, q.length)
+  const needle = foldSearchText(query)
+  // Not folded: an exact match decides who gets a post, and Ali and Alı are different people.
+  const exactNeedle = query.toLowerCase()
   const isExact = (e: Dest) =>
-    Boolean(needle) &&
-    (e.username?.toLowerCase() === needle ||
-      (!personOnly && (e.name.toLowerCase() === needle || String(e.chatId) === needle)))
+    Boolean(exactNeedle) &&
+    (e.username?.toLowerCase() === exactNeedle ||
+      (!personOnly &&
+        (e.name.toLowerCase() === exactNeedle ||
+          e.listedName?.toLowerCase() === exactNeedle ||
+          String(e.chatId) === exactNeedle)))
   return entries
     .filter(
       (e) =>
         (!seenOnly || e.seen) &&
         (!personOnly || e.kind !== 'group') &&
         (!needle ||
-          `${e.label} ${e.name} ${e.username ?? ''} ${e.chatId} telegram:${e.botId}:${e.chatId}`
-            .toLowerCase()
-            .includes(needle))
+          foldSearchText(
+            `${e.label} ${e.name} ${e.listedName ?? ''} ${e.username ?? ''} ${e.chatId} telegram:${e.botId}:${e.chatId}`
+          ).includes(needle))
     )
     .map((entry) => ({
       entry,
