@@ -30830,7 +30830,8 @@
       "autoMovedNoticeChats_one": "你打开的聊天仍在此电脑上。可在侧边栏的“已移至 WSL 主机”下找到。",
       "showChats_one": "显示聊天",
       "autoMovedNoticeChats_other": "你打开的聊天仍在此电脑上。可在侧边栏的“已移至 WSL 主机”下找到。",
-      "showChats_other": "显示聊天"
+      "showChats_other": "显示聊天",
+      "unlistedWorkspaces_other": "Git 已不再列出以下工作区，因此在 {{distro}} 主机上也不会显示：{{names}}。其文件夹仍在该发行版中。"
     },
     "bridgePrompt": {
       "label": "将项目移至 {{distro}} 主机",
