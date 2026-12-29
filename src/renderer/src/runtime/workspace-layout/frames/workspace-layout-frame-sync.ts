@@ -32,7 +32,8 @@ import {
   type LayoutFrameBuildPatch
 } from './workspace-layout-frame-builds'
 import { createDrawnFilesElsewhere } from './drawn-files-elsewhere'
-import { layoutFrameSourceHolds } from './layout-frame-source-holds'
+import { frameWorkspaceIdentity, layoutFrameSourceHolds } from './layout-frame-source-holds'
+import { settleGivenFiles } from '@/runtime/window-ownership/files-given-away'
 import { heldTabGroupFocus } from '../intents/held-tab-group-follow'
 import { shownContentRekeyPatch } from '../intents/layout-owner-content-rekeys'
 import { provideLayoutFrameWorkspaces } from './layout-frame-workspaces'
@@ -125,6 +126,8 @@ export function openWorkspaceLayoutFrameSync(
     syncUnshownKeys(cacheStore.current, shown, unshown)
   }
 
+  const identityOf = (key: string) => frameWorkspaceIdentity(source, store.getState(), key)
+
   const flush = (): void => {
     flushQueued = false
     selectionsTaken = []
@@ -186,6 +189,11 @@ export function openWorkspaceLayoutFrameSync(
       show({ ...rekeyed, ...restoredDrag, ...patch, ...treePatch, ...paneStarts }, builtKeys, base)
     })
     drawnElsewhere.noteDrawn(builtKeys, cache, holds.hostIdOf)
+    settleGivenFiles(
+      builtKeys,
+      identityOf,
+      (key, filePath) => !cache[key]?.editorFiles.some((file) => file.filePath === filePath)
+    )
     source.onFlushed?.(builtKeys)
     const after = store.getState()
     if (titles.updates.length > 0) {
@@ -249,6 +257,11 @@ export function openWorkspaceLayoutFrameSync(
     cacheOracle?.verify(after, frame)
     removed.noteFrame(previous, after, shown)
     drawnElsewhere.forget([...previous.keys()].filter((key) => !Object.hasOwn(after, key)))
+    settleGivenFiles(
+      previous.keys(),
+      identityOf,
+      (key, filePath) => after[key]?.filesInOtherWindows?.includes(filePath) === true
+    )
     noteWorkspaceLayoutFrame(pending, shown, unshown, previous, after, frame, snapshotReceived)
     if (frame.type === 'snapshot') {
       snapshotReceived = true

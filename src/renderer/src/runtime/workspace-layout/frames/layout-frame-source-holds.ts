@@ -20,6 +20,8 @@ import { takeTabRowFields } from '../intents/layout-owner-pane-intents'
 import { isDrawnGroupLayoutHeld, isDrawnTabHeld } from '../intents/layout-owner-drawn-tab-holds'
 import { hostedTabsHiddenBy } from './other-desktop-browser-tabs'
 import type { DrawnFilesElsewhere } from './drawn-files-elsewhere'
+import { isFileGivenAway } from '@/runtime/window-ownership/files-given-away'
+import type { WorkspaceIdentity } from '../../../../../shared/window-ownership/window-claims'
 import type { LayoutFrameSource } from './layout-frame-stream'
 import type { LayoutFrameBuildHolds } from './workspace-layout-frame-builds'
 
@@ -32,6 +34,28 @@ function localFrameHostId(state: AppState, key: string): ExecutionHostId | null 
   return parseExecutionHostId(hostId)?.kind === 'runtime' ? null : hostId
 }
 
+const environmentIdOf = ({ target, subscribeParams }: LayoutFrameSource): string | undefined =>
+  target.kind === 'environment' ? target.environmentId : subscribeParams?.environmentId
+
+function frameHostId(
+  source: LayoutFrameSource,
+  state: AppState,
+  key: string
+): ExecutionHostId | null {
+  const environmentId = environmentIdOf(source)
+  return environmentId ? toRuntimeExecutionHostId(environmentId) : localFrameHostId(state, key)
+}
+
+/** Null for a workspace another source's frames show. */
+export function frameWorkspaceIdentity(
+  source: LayoutFrameSource,
+  state: AppState,
+  key: string
+): WorkspaceIdentity | null {
+  const hostId = frameHostId(source, state, key)
+  return hostId && workspaceIdentityForRenderer(key, hostId)
+}
+
 /** `rowFieldsTaken` collects the window's own fields each new row took. */
 export function layoutFrameSourceHolds(
   source: LayoutFrameSource,
@@ -39,13 +63,8 @@ export function layoutFrameSourceHolds(
   rowFieldsTaken: Map<string, Partial<TerminalTab>>,
   drawnElsewhere?: DrawnFilesElsewhere
 ): LayoutFrameBuildHolds & { hostIdOf: (key: string) => ExecutionHostId | null } {
-  const environmentId =
-    source.target.kind === 'environment'
-      ? source.target.environmentId
-      : source.subscribeParams?.environmentId
-  const isRemote = Boolean(environmentId)
-  const serverHostId = environmentId ? toRuntimeExecutionHostId(environmentId) : null
-  const hostIdOf = (key: string) => serverHostId ?? localFrameHostId(state, key)
+  const isRemote = Boolean(environmentIdOf(source))
+  const hostIdOf = (key: string) => frameHostId(source, state, key)
   return {
     keepsTerminalLayout: isTabPaneTreeHeld,
     held: eitherHeld(WINDOW_HELD, source.heldTabs),
@@ -56,7 +75,8 @@ export function layoutFrameSourceHolds(
     isShownInAnotherWindow: (key, isFileElsewhere) =>
       isShownInAnotherWindow(key, hostIdOf(key), isFileElsewhere),
     showedFileAlone: (key, filePath) =>
-      drawnElsewhere?.showedAlone(key, hostIdOf(key), filePath) ?? false,
+      drawnElsewhere?.showedAlone(key, hostIdOf(key), filePath) === true &&
+      !isFileGivenAway(workspaceIdentityForRenderer(key, hostIdOf(key)), filePath),
     hostIdOf,
     newRowFields: (tabId) => {
       const fields = takeTabRowFields(tabId)

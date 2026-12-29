@@ -32,6 +32,7 @@ import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-own
 import { createDrawnFilesElsewhere } from '@/runtime/workspace-layout/frames/drawn-files-elsewhere'
 import { LOCAL_LAYOUT_FRAMES } from '@/runtime/workspace-layout/frames/layout-frame-stream'
 import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/workspace-layout-frame-sync'
+import { noteFilesGivenAway, takeBackGivenFiles } from '@/runtime/window-ownership/files-given-away'
 import { trackAwaitedServerFrames } from '@/runtime/workspace-layout/server/awaited-server-frames'
 import { createServerLayoutFrameTranslator } from '@/runtime/workspace-layout/server/server-layout-frame-ids'
 import {
@@ -436,6 +437,29 @@ it('leaves the text to the owner when the popped-out window skipped the layout i
   await publish(CLOSED)
   await drawBoth()
   expect([main.reopened(), popOut.reopened()]).toEqual([['typed'], []])
+})
+
+it.each([
+  { move: 'missed', reopens: [] },
+  { move: 'seen in the same flush', reopens: ['typed'] },
+  { move: 'aborted', reopens: ['typed'] }
+])('reopens $reopens of a tab handed to another window when that move was $move', async (row) => {
+  const { popOut, publish } = await showPaired(POPPED_ONLY)
+  const workspace = workspaceIdentityOf(toRuntimeExecutionHostId(ENV), WS)
+  noteFilesGivenAway('move', [{ workspace, filePath: '/ws/a.txt' }])
+  onTestFinished(() => takeBackGivenFiles('move'))
+  if (row.move === 'aborted') {
+    takeBackGivenFiles('move')
+  } else {
+    await publish({ g1: ['m.txt', 'a.txt'], g2: ['p.txt'] })
+  }
+  if (row.move === 'missed') {
+    popOut.waiting.length = 0
+  }
+  // The other window can have discarded the text by now.
+  await publish(CLOSED)
+  await popOut.draw()
+  expect(popOut.reopened()).toEqual(row.reopens)
 })
 
 it.each(['let go', 'drawn anew', 'removed'])(
