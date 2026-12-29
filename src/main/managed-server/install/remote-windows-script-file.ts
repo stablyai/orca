@@ -12,9 +12,21 @@ export async function runWindowsScriptFile(
   script: string,
   /** Must already exist on the host. */
   stagingDir: string,
-  options?: { signal?: AbortSignal; timeoutMs?: number }
+  options?: Parameters<typeof execHostCommand>[3]
+): Promise<string> {
+  const command = await stageWindowsScriptFile(conn, host, script, stagingDir, options?.signal)
+  return execHostCommand(conn, host, command, options)
+}
+
+export async function stageWindowsScriptFile(
+  conn: RemoteInstallTransport,
+  host: RemoteHostPlatform,
+  script: string,
+  stagingDir: string,
+  signal?: AbortSignal
 ): Promise<string> {
   const scriptPath = joinRemotePath(host, stagingDir, `orca-script-${randomUUID()}.txt`)
-  await writeRemoteInstallFile(conn, host, scriptPath, script, { signal: options?.signal })
-  return execHostCommand(conn, host, powerShellScriptFileCommand(scriptPath), options)
+  const command = powerShellScriptFileCommand(scriptPath)
+  await writeRemoteInstallFile(conn, host, scriptPath, script, { signal })
+  return command
 }

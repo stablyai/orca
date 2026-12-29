@@ -1,4 +1,3 @@
-import { getWorkerVerification } from '../worker-verification-store'
 import { OrchestrationStore } from '../orchestration-store'
 import { OrchestrationError } from '../../orchestration-error'
 import type { TaskRow, TaskStatus } from '../orchestration-records'
@@ -30,11 +29,7 @@ export class TaskStatusStore extends OrchestrationStore {
           commitLifecycleWriteTransaction(this.db, transaction)
           return undefined
         }
-        if (
-          status === 'completed' &&
-          task.status !== 'completed' &&
-          getWorkerVerification(this.orchestration, id)
-        ) {
+        if (status === 'completed' && task.status !== 'completed' && task.verify_command) {
           throw new OrchestrationError(
             'invalid_argument',
             'This Task requires worker verification. Complete it with a verified worker_done.'

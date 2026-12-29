@@ -3,9 +3,7 @@ import {
   type RemoteOwnedWorkerMail,
   type RemoteOwnedWorkerState
 } from '../../../../../shared/orchestration/remote-owned-wire'
-import { getWorkerVerification, recordWorkerVerification } from '../worker-verification-store'
 import { lifecycleRejectionCode } from '../lifecycle-rejection-marker'
-import { applyRemoteVerificationRejection } from './remote-worker-report-mail'
 import { dropReaderlessRunQuestions } from '../questions/readerless-run-questions'
 import { OrchestrationError } from '../../orchestration-error'
 import type { MessageType, RunRow } from '../orchestration-records'
@@ -186,9 +184,23 @@ function importWorkerMail(
     mail.message.type === 'worker_done' &&
     lifecycleRejectionCode(mail.message.payload) === 'verification_failed'
   if (existing) {
-    return rejectedVerification
-      ? applyRemoteVerificationRejection(db, link, mail, existing)
-      : undefined
+    const to = `run:${link.run_id}`
+    if (
+      rejectedVerification &&
+      mail.dispatchId &&
+      mail.message.payload &&
+      db.inbox.convertLifecycleMessageToRejection(existing, {
+        to,
+        dispatchId: mail.dispatchId,
+        subject: mail.message.subject,
+        body: mail.message.body,
+        payload: mail.message.payload,
+        priority: mail.message.priority
+      })
+    ) {
+      return { to, type: 'worker_done' }
+    }
+    return undefined
   }
   if (mail.dispatchId && mail.taskId) {
     adoptRemoteAttempt(db, link, { taskId: mail.taskId, dispatchId: mail.dispatchId })
@@ -287,19 +299,6 @@ function importWorkerState(
     dispatched_at: dispatch.dispatchedAt,
     completed_at: dispatch.completedAt
   })
-  if (
-    task.verification &&
-    getWorkerVerification(db, dispatch.taskId) &&
-    currentRemoteAttempt(db, dispatch.taskId)?.dispatch_id === dispatch.id
-  ) {
-    recordWorkerVerification(
-      db,
-      dispatch.taskId,
-      dispatch.id,
-      task.verification,
-      task.verification.failedChecks
-    )
-  }
   if (state.removed) {
     // No stop there can prove anything about a Dispatch its reset deleted, so nothing is owed for it.
     abandonRemoteDispatchStop(db, dispatch.id)
@@ -308,16 +307,26 @@ function importWorkerState(
     // Task status it carries is an earlier attempt's result, never this one's.
     return undefined
   }
+  const current = currentRemoteAttempt(db, dispatch.taskId)?.dispatch_id === dispatch.id
+  if (current && task.verification && !state.removed && !record.task_settled_here) {
+    const local = db.tasks.getTask(dispatch.taskId)
+    if (local?.verify_command && (local.status === 'dispatched' || local.status === 'blocked')) {
+      db.lifecycle.transitionLifecycle({
+        entity: 'task',
+        id: local.id,
+        from: local.status,
+        to: local.status,
+        projection: {
+          verification_receipt: JSON.stringify({ ...task.verification, dispatchId: dispatch.id })
+        }
+      })
+    }
+  }
   // The Task here follows the server's Task through the ordinary owner's Task half, unless this
   // Orca already settled it for this attempt: the first result stands.
   // The server's restart recovery lost its worker and readied its Task: as the local rule does,
   // the Task here is ready for a fresh start. Ready is no result, so it applies even if settled here.
-  if (
-    task.status === 'ready' &&
-    !state.removed &&
-    isRemoteDispatchTerminal(record) &&
-    currentRemoteAttempt(db, dispatch.taskId)?.dispatch_id === dispatch.id
-  ) {
+  if (task.status === 'ready' && !state.removed && isRemoteDispatchTerminal(record) && current) {
     settleTaskAfterLostWorker(db, dispatch.taskId, 'ready')
     return undefined
   }
@@ -341,10 +350,7 @@ function importWorkerState(
       result: task.result ?? '',
       correctedUnobservedPrompt: state.correctedUnobservedPrompt
     })
-  } else if (
-    task.status === 'blocked' &&
-    currentRemoteAttempt(db, dispatch.taskId)?.dispatch_id === dispatch.id
-  ) {
+  } else if (task.status === 'blocked' && current) {
     reconcileTaskAfterDispatchInterruption(db, dispatch.taskId, dispatch.id)
   }
   return undefined

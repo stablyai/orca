@@ -1,7 +1,8 @@
 import {
-  getWorkerVerification,
-  recordWorkerVerification,
-  readWorkerVerification
+  nextVerificationReceipt,
+  readWorkerVerification,
+  taskVerificationReceipt,
+  type WorkerVerificationReceipt
 } from '../worker-verification-store'
 import type { WorkerReportOutcome, WorkerReportSettlement } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
@@ -25,6 +26,7 @@ export function settleTaskForAttemptResult(
     outcome: WorkerReportOutcome
     result: string
     from: 'dispatched' | 'blocked' | 'failed'
+    verification?: WorkerVerificationReceipt
   }
 ): boolean {
   const now = new Date().toISOString()
@@ -41,7 +43,11 @@ export function settleTaskForAttemptResult(
     id: params.taskId,
     from: params.from === 'failed' ? 'failed' : 'dispatched',
     to: params.outcome === 'succeeded' ? 'completed' : 'failed',
-    projection: { result: params.result, completed_at: now },
+    projection: {
+      result: params.result,
+      completed_at: now,
+      ...(params.verification ? { verification_receipt: JSON.stringify(params.verification) } : {})
+    },
     ...(params.from === 'failed' ? { correction: 'unobserved_prompt_report' as const } : {})
   })
   if (!settled.changed) {
@@ -145,30 +151,27 @@ function settleRemoteAttemptResultInTransaction(
       reason: `Task ${params.taskId} still has active supervised Dispatch ${conflictingWorker.id}; stop or settle it before completing ${params.dispatchId}.`
     }
   }
-  const required = getWorkerVerification(db, task.id)
-  if (required) {
-    const verification = readWorkerVerification(params.result, params.dispatchId)
-    if (params.outcome === 'succeeded' && verification?.status !== 'passed') {
-      return {
-        action: 'rejected',
-        code: 'verification_required',
-        reason: 'The paired server did not report a passing verification for this Dispatch.'
-      }
-    }
-    if (verification) {
-      recordWorkerVerification(
-        db,
-        task.id,
-        params.dispatchId,
-        verification,
-        required.dispatchId === params.dispatchId ? required.failedChecks : undefined
-      )
+  const verification = task.verify_command
+    ? readWorkerVerification(params.result, params.dispatchId)
+    : undefined
+  if (task.verify_command && params.outcome === 'succeeded' && verification?.status !== 'passed') {
+    return {
+      action: 'rejected',
+      code: 'verification_required',
+      reason: 'The paired server did not report a passing verification for this Dispatch.'
     }
   }
+  const stored = taskVerificationReceipt(task)
+  const receipt = verification
+    ? stored?.dispatchId === params.dispatchId
+      ? { ...stored, ...verification }
+      : nextVerificationReceipt(task, params.dispatchId, verification)
+    : undefined
   const settled = settleTaskForAttemptResult(db, {
     taskId: params.taskId,
     outcome: params.outcome,
     result: params.result,
+    verification: receipt,
     from: correcting ? 'failed' : task.status === 'blocked' ? 'blocked' : 'dispatched'
   })
   return settled

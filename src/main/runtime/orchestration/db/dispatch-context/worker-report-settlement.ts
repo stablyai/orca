@@ -1,8 +1,11 @@
 import { DISPATCH_CIRCUIT_BREAK_FAILURES } from './dispatch-circuit-breaker'
-import { getWorkerVerification } from '../worker-verification-store'
+import {
+  taskVerificationReceipt,
+  type WorkerVerificationReceipt
+} from '../worker-verification-store'
 import { OrchestrationStore } from '../orchestration-store'
 import { markUnreadFollowUpMail } from './worker-follow-up-lineage'
-import type { WorkerReportOutcome, WorkerReportSettlement } from '../orchestration-records'
+import type { TaskRow, WorkerReportOutcome, WorkerReportSettlement } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { settleActiveDispatchesForTask } from './dispatch-completion'
 import { getActiveDispatchForTask } from './task-dispatch-reconciliation'
@@ -32,6 +35,7 @@ type WorkerReportSettlementParams = {
   outcome: WorkerReportOutcome
   result: string
   observation?: WorkerReportObservation
+  verification?: WorkerVerificationReceipt
   /** The worker's own report, after which its unread mail continues it. */
   continuesWorker?: true
   /** Set when the agent never started: counts toward the breaker, as `failWorkerStart` does. */
@@ -63,7 +67,23 @@ function recordAcceptedReportFact(db: OrchestrationDb, params: WorkerReportSettl
   })
 }
 
+function verificationForSettlement(task: TaskRow, params: WorkerReportSettlementParams) {
+  if (!task.verify_command) {
+    return { required: false, failedChecks: 0 }
+  }
+  const verification = params.verification ?? taskVerificationReceipt(task)
+  const attempt = verification?.dispatchId === params.dispatchId ? verification : undefined
+  return {
+    required: params.outcome === 'succeeded' && attempt?.status !== 'passed',
+    failedChecks: params.outcome === 'failed' ? (attempt?.failedChecks ?? 0) : 0
+  }
+}
+
 export class WorkerReportStore extends OrchestrationStore {
+  findConflictingAttempt(taskId: string, dispatchId: string): { id: string } | undefined {
+    return findConflictingActiveAttempt(this.orchestration, taskId, dispatchId)
+  }
+
   settleWorkerReport(params: WorkerReportSettlementParams): WorkerReportSettlement {
     return this.notifyCrewAfter('settleWorkerReport', params, () =>
       runLifecycleWriteTransaction(this.db, WORKER_REPORT_TRANSACTION_SAVEPOINT, () =>
@@ -153,11 +173,7 @@ export class WorkerReportStore extends OrchestrationStore {
           reason: `inactive dispatch ${params.dispatchId}: it or task ${params.taskId} is already settled.`
         }
       }
-      const conflictingWorker = findConflictingActiveAttempt(
-        this.orchestration,
-        params.taskId,
-        params.dispatchId
-      )
+      const conflictingWorker = this.findConflictingAttempt(params.taskId, params.dispatchId)
       if (conflictingWorker) {
         return {
           action: 'rejected',
@@ -173,23 +189,15 @@ export class WorkerReportStore extends OrchestrationStore {
           reason: `Dispatch ${params.dispatchId} is not the current dispatch for task ${params.taskId}.`
         }
       }
-      const verification = getWorkerVerification(this.orchestration, task.id)
-      const checkedThisAttempt = verification?.dispatchId === dispatch.id
-      if (
-        params.outcome === 'succeeded' &&
-        verification &&
-        (!checkedThisAttempt || verification.status !== 'passed')
-      ) {
+      const verification = verificationForSettlement(task, params)
+      if (verification.required) {
         return {
           action: 'rejected',
           code: 'verification_required',
           reason: 'This Dispatch has no passing runtime verification.'
         }
       }
-      const verificationCircuitBroken =
-        params.outcome === 'failed' &&
-        checkedThisAttempt &&
-        verification.failedChecks >= DISPATCH_CIRCUIT_BREAK_FAILURES
+      const verificationCircuitBroken = verification.failedChecks >= DISPATCH_CIRCUIT_BREAK_FAILURES
       const siblingDispatchIds = this.db
         .prepare(
           `SELECT id FROM dispatch_contexts INDEXED BY idx_dispatch_active_task
@@ -238,6 +246,7 @@ export class WorkerReportStore extends OrchestrationStore {
           taskId: params.taskId,
           outcome: params.outcome,
           result: params.result,
+          verification: params.verification,
           from: previousTaskStatus
         })
       if (!taskSettled) {

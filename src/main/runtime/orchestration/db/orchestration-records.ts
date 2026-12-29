@@ -275,6 +275,8 @@ export type TaskRow = {
   task_title: string | null
   display_name: string | null
   spec: string
+  verify_command: string | null
+  verification_receipt: string | null
   status: TaskStatus
   deps: string
   result: string | null

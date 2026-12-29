@@ -4,14 +4,20 @@ import {
   getConnectionExecutionHostId,
   getRepoExecutionHostId
 } from '#shared/execution-host/execution-host'
-import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import { stageWindowsScriptFile } from '../../../../managed-server/install/remote-windows-script-file'
 import { getSshConnectionManager } from '../../../../ssh/targets/ssh-target-registry'
 import { detectRemoteHostPlatform } from '../../../../ssh/remote-host/ssh-remote-platform-detection'
+import {
+  normalizeRemoteHome,
+  validateRemoteHome
+} from '../../../../ssh/remote-host/ssh-remote-platform'
+import { readRemoteHomeCommand } from '../../../../ssh/remote-exec/ssh-remote-commands'
 import { execCommand, isSshCommandExitError } from '../../../../ssh/remote-exec/remote-exec-command'
 import { runWorkspaceScript } from '../../../../workspace-hooks/run-workspace-script'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { WorkerVerification } from '../../db/worker-verification-store'
-import { posixVerificationCommand, windowsVerificationCommand } from './ssh-verification-command'
+import { posixVerificationCommand, windowsVerificationScript } from './ssh-verification-command'
 import { configuredVerificationCommand } from './worker-verification-config'
 
 const VERIFICATION_TIMEOUT_MS = 60_000
@@ -84,7 +90,6 @@ export async function runWorkerVerification(
     if (connection && !host) {
       return failed('The worker’s SSH platform could not be determined.')
     }
-    const windows = host?.os === 'win32'
     const cwd = workspace.path
     if (!connection) {
       const projectRuntime = catalog.resolveProjectRuntimeForWorktree(workspace.id)
@@ -104,10 +109,29 @@ export async function runWorkerVerification(
         outputTail: result.output.slice(-OUTPUT_TAIL_LIMIT)
       }
     }
+    const windows = host?.os === 'win32' ? host : null
     const marker = windows ? `__ORCA_VERIFIER_STOPPED_${randomUUID()}__` : undefined
-    const script = marker
-      ? windowsVerificationCommand(cwd, command, VERIFICATION_TIMEOUT_MS, marker)
-      : posixVerificationCommand(cwd, command, VERIFICATION_TIMEOUT_MS, OUTPUT_TAIL_BYTES)
+    const home = windows
+      ? normalizeRemoteHome(
+          await execCommand(connection, readRemoteHomeCommand(windows), { wrapCommand: false }),
+          windows
+        )
+      : undefined
+    if (windows && (!home || !validateRemoteHome(home, windows))) {
+      return failed('The Windows SSH user profile could not be located.')
+    }
+    const launch =
+      windows && marker && home
+        ? await stageWindowsScriptFile(
+            connection,
+            windows,
+            windowsVerificationScript(cwd, command, VERIFICATION_TIMEOUT_MS, marker),
+            home
+          ).catch(() => undefined)
+        : posixVerificationCommand(cwd, command, VERIFICATION_TIMEOUT_MS, OUTPUT_TAIL_BYTES)
+    if (!launch) {
+      return failed('The verification script could not be staged on the Windows SSH host.')
+    }
     let stderr = ''
     const resultFromExit = (
       code: number,
@@ -126,11 +150,11 @@ export async function runWorkerVerification(
       return { status: code === 0 ? 'passed' : 'failed', exitCode: code, outputTail: output }
     }
     try {
-      const stdout = await execCommand(connection, script, {
+      const stdout = await execCommand(connection, launch, {
         // Give the host supervisor time to stop the verifier and drain the output.
         timeoutMs: VERIFICATION_TIMEOUT_MS + 25_000,
         wrapCommand: !windows,
-        onStderr: (text) => {
+        onStderr: (text: string) => {
           stderr = text
         }
       })

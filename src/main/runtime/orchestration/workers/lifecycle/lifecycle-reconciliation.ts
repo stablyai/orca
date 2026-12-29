@@ -247,6 +247,15 @@ function reconcileWorkerDoneMessage(
     verification
   })
   if (checked.action === 'rejected') {
+    if (checked.receipt) {
+      db.lifecycle.transitionLifecycle({
+        entity: 'task',
+        id: task.id,
+        from: task.status,
+        to: task.status,
+        projection: { verification_receipt: JSON.stringify(checked.receipt) }
+      })
+    }
     return rejectLifecycleMessage(db, msg, checked.code, checked.reason, onLog)
   }
   const settlementOutcome = checked.outcome
@@ -275,6 +284,7 @@ function reconcileWorkerDoneMessage(
     dispatchId,
     outcome: settlementOutcome,
     result,
+    verification: checked.receipt,
     observation: workerReportObservation(msg),
     continuesWorker: true
   })

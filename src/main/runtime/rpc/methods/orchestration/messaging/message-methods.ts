@@ -1,4 +1,4 @@
-import { listWorkerVerifications } from '../../../../orchestration/db/worker-verification-store'
+import { taskVerificationReceipt } from '../../../../orchestration/db/worker-verification-store'
 import { ORCHESTRATION_REPLY_METHOD } from './reply-method'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { inspectedRunAccess, taskCreateAccess, taskUpdateAccess } from '../access/run-access-rules'
@@ -153,11 +153,21 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         ready: params.ready,
         runId: run.id
       })
-      const verifications = listWorkerVerifications(db, run.id)
       const tasks = joined.map((row) => {
-        const { assignee_handle, dispatch_id, ...base } = row
-        const verification = verifications.get(base.id)
-        const task = { ...base, verification: verification ?? { status: 'skipped' as const } }
+        const { assignee_handle, dispatch_id, verify_command, verification_receipt, ...base } = row
+        const verification = verify_command
+          ? {
+              command: verify_command,
+              ...(taskVerificationReceipt({ verification_receipt }) ?? {
+                dispatchId: null,
+                status: null,
+                exitCode: null,
+                outputTail: '',
+                failedChecks: 0
+              })
+            }
+          : { status: 'skipped' as const }
+        const task = { ...base, verification }
         if (base.status === 'dispatched') {
           return { ...task, assignee_handle, dispatch_id }
         }

@@ -117,7 +117,7 @@ export async function startWorker(
         })
   const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
   if (params.on) {
-    validateLegacyWorkerVerification(db, existingTask?.id, params.on)
+    validateLegacyWorkerVerification(existingTask, params.on)
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.
     const receipt = await startFederatedWorker({
       params: linkedParams,
@@ -225,7 +225,8 @@ export async function prepareWorkerStart(
     assertPeerWorkerPlacement(orchestrationCaller, followUp, params, placement)
   }
   const db = runtime.parts.orchestration.getOrchestrationDb()
-  validateAdoptedWorkerVerification(db, params.adoptTaskId, params.adoptVerification)
+  const adoptedTask = params.adoptTaskId ? db.tasks.getTask(params.adoptTaskId) : undefined
+  validateAdoptedWorkerVerification(adoptedTask, params.adoptVerification)
   const coordinator = resolveOrchestrationCaller(runtime, {
     callerTerminalHandle: params.from,
     callerEvidence: orchestrationCompatibilityEvidence,

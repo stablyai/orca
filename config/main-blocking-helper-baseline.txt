@@ -1097,7 +1097,7 @@
 18 src/main/runtime/orchestration/db/reader-worker/orchestration-reader-client.ts
 2 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-identity.ts
 5 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-records.ts
-20 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
+19 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
 3 src/main/runtime/orchestration/db/remote-owned/remote-placement-hold.ts
 38 src/main/runtime/orchestration/db/remote-owned/remote-placements.ts
 12 src/main/runtime/orchestration/db/remote-owned/remote-run-links.ts
@@ -1624,8 +1624,7 @@
 3 src/main/windows/windows-process-tree-identity.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); snapshot and verify around a relay close
 2 src/main/worker-threads/forked-child-entry-path.ts
 2 src/main/worker-threads/worker-send-ledger.ts
-2 src/main/workspace-hooks/hook-orca-cli-env.ts
-1 src/main/workspace-hooks/hooks.ts
+1 src/main/workspace-hooks/hook-orca-cli-env.ts
 1 src/main/workspaces/authorized-roots/registered-worktree-root-probes.ts
 3 src/main/workspaces/catalog/detected-worktree-scan-cache.ts
 6 src/main/workspaces/catalog/folder-repo-git-conversion.ts

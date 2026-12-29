@@ -40,6 +40,8 @@ export const TASK_COLUMNS = [
   'task_title',
   'display_name',
   'spec',
+  'verify_command',
+  'verification_receipt',
   'status',
   'deps',
   'result',

@@ -1,4 +1,3 @@
-import { getWorkerVerification } from '../../db/worker-verification-store'
 import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import { createHash, randomUUID } from 'node:crypto'
@@ -126,7 +125,7 @@ export async function startRemoteOwnedWorker(
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     await prepareWorkerStart(startParams, ctx)
   const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(params.on!)
-  const taskVerification = existingTask && getWorkerVerification(db, existingTask.id)
+  const taskVerification = existingTask?.verify_command
   if (
     taskVerification &&
     !(await serverSupports(runtime, server, ORCHESTRATION_WORKER_VERIFICATION_RUNTIME_CAPABILITY))
@@ -206,7 +205,7 @@ export async function startRemoteOwnedWorker(
           ...(task.display_name ? { taskDisplayName: task.display_name } : {})
         }),
     adoptTaskId: task.id,
-    ...(taskVerification ? { adoptVerification: taskVerification.command } : {}),
+    ...(taskVerification ? { adoptVerification: taskVerification } : {}),
     ...remoteLinkage,
     ...lineage
   }

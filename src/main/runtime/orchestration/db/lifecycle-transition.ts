@@ -168,7 +168,10 @@ export function transitionLifecycleWithDb(
 
   const projection = Object.entries(params.projection ?? {})
   for (const [column] of projection) {
-    if (!PROJECTION_COLUMNS.has(column)) {
+    if (
+      !PROJECTION_COLUMNS.has(column) &&
+      !(params.entity === 'task' && column === 'verification_receipt')
+    ) {
       throw new Error(`Unsupported lifecycle projection column: ${column}`)
     }
   }

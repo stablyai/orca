@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import type { OrchestrationDb } from './orchestration-db'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { TaskRow } from './orchestration-records'
 
 export type WorkerVerification = {
   status: 'passed' | 'failed'
@@ -8,28 +8,33 @@ export type WorkerVerification = {
   outputTail: string
 }
 
-export const WORKER_VERIFICATION_SCHEMA_SQL = `
+// Older builds of this branch stored receipts in a separate table.
+export const MIGRATE_WORKER_VERIFICATION_SQL = `
 CREATE TABLE IF NOT EXISTS worker_task_verification (
   task_id TEXT PRIMARY KEY,
   dispatch_id TEXT,
-  status TEXT CHECK (status IN ('passed', 'failed')),
+  status TEXT,
   exit_code INTEGER,
   output_tail TEXT NOT NULL DEFAULT '',
   failed_checks INTEGER NOT NULL DEFAULT 0
 );
+UPDATE tasks SET verification_receipt = json_object(
+    'dispatchId', v.dispatch_id, 'status', v.status, 'exitCode', v.exit_code,
+    'outputTail', v.output_tail, 'failedChecks', v.failed_checks
+  )
+FROM worker_task_verification v
+WHERE tasks.id = v.task_id AND v.dispatch_id IS NOT NULL AND v.status IS NOT NULL;
+DROP TRIGGER IF EXISTS trg_tasks_require_worker_verification;
+DROP TRIGGER IF EXISTS trg_tasks_reset_worker_verification;
+DROP TRIGGER IF EXISTS trg_tasks_delete_worker_verification;
+`
 
-CREATE TRIGGER IF NOT EXISTS trg_tasks_delete_worker_verification
-AFTER DELETE ON tasks
-BEGIN
-  DELETE FROM worker_task_verification WHERE task_id = OLD.id;
-END;
-
+export const WORKER_VERIFICATION_SCHEMA_SQL = `
 CREATE TRIGGER IF NOT EXISTS trg_tasks_require_worker_verification
 BEFORE UPDATE OF status ON tasks
 WHEN NEW.status = 'completed' AND OLD.status <> 'completed'
   AND OLD.verify_command IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM worker_task_verification
-    WHERE task_id = OLD.id AND status = 'passed')
+  AND json_extract(NEW.verification_receipt, '$.status') IS NOT 'passed'
 BEGIN
   SELECT RAISE(ABORT, 'Task requires passing worker verification');
 END;
@@ -37,91 +42,79 @@ END;
 CREATE TRIGGER IF NOT EXISTS trg_tasks_reset_worker_verification
 AFTER UPDATE OF status ON tasks
 WHEN NEW.status = 'dispatched' AND OLD.status IN ('ready', 'pending', 'failed', 'completed')
+  AND OLD.verification_receipt IS NOT NULL
 BEGIN
-  UPDATE worker_task_verification
-  SET dispatch_id = NULL, status = NULL, exit_code = NULL, output_tail = '', failed_checks = 0
-  WHERE task_id = NEW.id AND dispatch_id IS NOT NULL;
+  UPDATE tasks SET verification_receipt = NULL WHERE id = NEW.id;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_remote_report_verification_rejection
+AFTER UPDATE OF payload ON messages
+WHEN NEW.type = 'worker_done' AND NEW.payload IS NOT OLD.payload
+  AND CASE WHEN json_valid(NEW.payload)
+    THEN json_extract(NEW.payload, '$._orcaLifecycleRejection.code') = 'verification_failed' ELSE 0 END
+BEGIN
+  UPDATE remote_dispatches SET last_report = (
+    SELECT m.subject FROM messages m
+    JOIN message_dispatch_provenance p ON m.id = p.message_id
+    WHERE p.dispatch_id = remote_dispatches.dispatch_id AND m.to_handle = NEW.to_handle
+      AND m.type = 'worker_done'
+      AND CASE WHEN json_valid(m.payload)
+        THEN json_extract(m.payload, '$._orcaLifecycleRejection.code') IS NULL ELSE 1 END
+    ORDER BY m.sequence DESC LIMIT 1
+  ) WHERE dispatch_id = (SELECT dispatch_id FROM message_dispatch_provenance WHERE message_id = NEW.id)
+    AND NEW.to_handle = 'run:' || run_id;
 END;
 `
 
-type WorkerVerificationRow = Omit<WorkerVerification, 'status'> & {
-  command: string
-  dispatchId: string | null
-  status: WorkerVerification['status'] | null
+export type WorkerVerificationReceipt = WorkerVerification & {
+  dispatchId: string
   failedChecks: number
 }
 
-const VERIFICATION_COLUMNS = `t.verify_command AS command, v.dispatch_id AS dispatchId,
-  v.status AS status, v.exit_code AS exitCode, coalesce(v.output_tail, '') AS outputTail,
-  coalesce(v.failed_checks, 0) AS failedChecks`
+const VerificationForDispatch = lazyZodSchema(() =>
+  z.object({
+    dispatchId: z.string(),
+    status: z.enum(['passed', 'failed']),
+    exitCode: z.number().int().nullable(),
+    outputTail: z.string().max(4_096)
+  })
+)
 
-export function listWorkerVerifications(
-  db: OrchestrationDb,
-  runId: string
-): Map<string, WorkerVerificationRow> {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The SELECT lists the stored verification fields.
-  const rows = db.db
-    .prepare(
-      `SELECT t.id AS taskId, ${VERIFICATION_COLUMNS}
-     FROM tasks t LEFT JOIN worker_task_verification v ON t.id = v.task_id
-     WHERE t.run_id = ? AND t.verify_command IS NOT NULL`
-    )
-    .all(runId) as (WorkerVerificationRow & { taskId: string })[]
-  return new Map(rows.map(({ taskId, ...row }) => [taskId, row]))
+const VerificationReceipt = lazyZodSchema(() =>
+  VerificationForDispatch.extend({ failedChecks: z.number().int().nonnegative() })
+)
+
+export function taskVerificationReceipt(
+  task: Pick<TaskRow, 'verification_receipt'>
+): WorkerVerificationReceipt | undefined {
+  if (!task.verification_receipt) {
+    return undefined
+  }
+  try {
+    return VerificationReceipt.safeParse(JSON.parse(task.verification_receipt)).data
+  } catch {
+    return undefined
+  }
 }
 
-export function getWorkerVerification(db: OrchestrationDb, taskId: string) {
-  const row = db.db
-    .prepare(`SELECT ${VERIFICATION_COLUMNS} FROM tasks t
-     LEFT JOIN worker_task_verification v ON t.id = v.task_id
-     WHERE t.id = ? AND t.verify_command IS NOT NULL`)
-    .get(taskId)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The SELECT lists the stored verification fields.
-  return row as WorkerVerificationRow | undefined
-}
-
-export function recordWorkerVerification(
-  db: OrchestrationDb,
-  taskId: string,
+export function nextVerificationReceipt(
+  task: Pick<TaskRow, 'verification_receipt'>,
   dispatchId: string,
-  verification: WorkerVerification,
-  authoritativeFailedChecks?: number
-): void {
-  db.db
-    .prepare(
-      `INSERT INTO worker_task_verification
-         (task_id, dispatch_id, status, exit_code, output_tail, failed_checks)
-       VALUES (?, ?, ?, ?, ?, coalesce(?, CASE WHEN ? = 'failed' THEN 1 ELSE 0 END))
-       ON CONFLICT(task_id) DO UPDATE SET
-         failed_checks = CASE
-           WHEN ? IS NOT NULL THEN excluded.failed_checks
-           WHEN excluded.status = 'failed' AND dispatch_id = excluded.dispatch_id THEN failed_checks + 1
-           ELSE excluded.failed_checks
-         END,
-         dispatch_id = excluded.dispatch_id, status = excluded.status,
-         exit_code = excluded.exit_code, output_tail = excluded.output_tail`
-    )
-    .run(
-      taskId,
-      dispatchId,
-      verification.status,
-      verification.exitCode,
-      verification.outputTail,
-      authoritativeFailedChecks ?? null,
-      verification.status,
-      authoritativeFailedChecks ?? null
-    )
+  outcome: WorkerVerification
+): WorkerVerificationReceipt {
+  const previous = taskVerificationReceipt(task)
+  const priorFailures = previous?.dispatchId === dispatchId ? previous.failedChecks : 0
+  return {
+    ...outcome,
+    dispatchId,
+    failedChecks: priorFailures + Number(outcome.status === 'failed')
+  }
 }
 
 const VerifiedReport = lazyZodSchema(() =>
   z.object({
     messageId: z.string().optional(),
-    verification: z.object({
-      dispatchId: z.string(),
-      status: z.enum(['passed', 'failed']),
-      exitCode: z.number().int().nullable(),
-      outputTail: z.string().max(4_096)
-    })
+    verification: VerificationForDispatch
   })
 )
 

@@ -1,4 +1,4 @@
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { OrchestrationError } from '../../orchestration-error'
 import { AGENT_PROMPT_STALLED_ERROR } from '../../../terminal/input/agent-prompt-submission-verification'
 import type { OrchestrationDb } from '../../db/orchestration-db'

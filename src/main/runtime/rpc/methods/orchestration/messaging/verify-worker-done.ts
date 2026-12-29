@@ -1,6 +1,4 @@
 import { runWorkerVerification } from '../../../../orchestration/workers/reports/run-worker-verification'
-import { getWorkerVerification } from '../../../../orchestration/db/worker-verification-store'
-import { findConflictingActiveAttempt } from '../../../../orchestration/db/dispatch-context/attempt-task-settlement'
 import { isEarlierTaskOfDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import {
@@ -27,7 +25,7 @@ export async function sendPointToPointWithWorkerVerification(
     dispatchId && report?.outcome === 'succeeded'
       ? db.dispatches.getDispatchContextById(dispatchId)
       : undefined
-  const taskVerification = candidate && getWorkerVerification(db, candidate.task_id)
+  const taskVerification = candidate && db.tasks.getTask(candidate.task_id)?.verify_command
   const check =
     candidate &&
     taskVerification &&
@@ -41,7 +39,7 @@ export async function sendPointToPointWithWorkerVerification(
       from_handle: from,
       sender_pane_key: senderPaneKey ?? null
     }) &&
-    !findConflictingActiveAttempt(db, candidate.task_id, candidate.id) &&
+    !db.workerReports.findConflictingAttempt(candidate.task_id, candidate.id) &&
     !lifecycleRefusal({
       db,
       dispatch: candidate,
@@ -52,7 +50,7 @@ export async function sendPointToPointWithWorkerVerification(
       coordinatorMutation: false,
       workerReport: true
     })
-      ? { dispatchId: candidate.id, command: taskVerification.command }
+      ? { dispatchId: candidate.id, taskId: candidate.task_id, command: taskVerification }
       : undefined
   const checkedProcess = check && resolveProcessIncarnation()
   const verificationWorkspace = (id: string) =>
@@ -99,6 +97,7 @@ export async function sendPointToPointWithWorkerVerification(
     if (
       check &&
       (resolveProcessIncarnation() !== checkedProcess ||
+        db.dispatches.getDispatchContextById(check.dispatchId)?.task_id !== check.taskId ||
         verificationWorkspace(check.dispatchId) !== workspaceId)
     ) {
       throw new OrchestrationError(

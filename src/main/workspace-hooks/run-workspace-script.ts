@@ -1,5 +1,5 @@
 import { access } from 'node:fs/promises'
-import { spawn } from 'node:child_process'
+import { spawnProcess } from '@orca/process-host'
 import { windowsComSpec } from '@orca/process-host/windows-system-binary'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
 import {
@@ -12,8 +12,8 @@ import { promptGuardShellEnv } from '../git/command-runner/git-environment/git-p
 import { dropIncoherentCondaActivationEnv } from '../pty/shell-startup/conda-activation-env'
 import { runWslProcess } from '../wsl/execution/wsl-runner'
 import { decodeWindowsShellOutput } from '../windows/windows-shell-output-decoding'
-import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
-import type { ProjectExecutionRuntimeResolution } from '../../shared/execution-host/project-execution-runtime'
+import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import {
   getHookRuntimeTarget,
   hookWslDistro,
@@ -61,6 +61,9 @@ async function getHookShell(): Promise<string> {
   )
 }
 
+type WorkspaceScript = 'setup' | 'archive' | 'verify'
+type WorkspaceScriptOutcome = HookProcessOutcome & { terminationUnconfirmed?: boolean }
+
 export type WorkspaceScriptOptions = {
   identity?: HookWorkspaceIdentity
   timeoutMs?: number
@@ -71,77 +74,28 @@ export type WorkspaceScriptOptions = {
 }
 
 export async function runWorkspaceScript(
-  hookName: 'setup' | 'archive' | 'verify',
+  hookName: WorkspaceScript,
   script: string,
   cwd: string,
   repo: WorkspaceHookOwner,
   projectRuntime?: ProjectExecutionRuntimeResolution | HookRuntimeTarget,
   options: WorkspaceScriptOptions = {}
-): Promise<HookProcessOutcome & { terminationUnconfirmed?: boolean }> {
+): Promise<WorkspaceScriptOutcome> {
   const timeoutMs = options.timeoutMs ?? HOOK_TIMEOUT
   const verify = hookName === 'verify'
   const tailBytes = options.outputTailBytes
   const steps = hookName === 'setup' ? devcontainerSetup(repo, script) : undefined
   const distro = hookWslDistro(cwd, getHookRuntimeTarget(projectRuntime))
   if (distro) {
-    const wslCli = wslHookOrcaCliEnv()
-    const deadline = Date.now() + timeoutMs
-    const context = await resolveHookWslPaths(
+    return runWslWorkspaceScript(
       distro,
-      [cwd, repo.path, options.identity?.workspacePath ?? cwd, ...Object.values(wslCli.env)],
-      deadline
+      hookName,
+      script,
+      cwd,
+      repo,
+      { ...options, timeoutMs },
+      steps
     )
-    if (!context) {
-      return classifyHookProcessResult(
-        { code: null, stdout: '', stderr: '', timedOut: true },
-        { hookName, cwd, timeoutMs }
-      )
-    }
-    const { toShellPath } = context
-    const wslEnv = getSetupEnvVars(repo, cwd, options.identity, toShellPath)
-    // Forward unattended Git flags to WSL; keep host askpass out of the guest.
-    const guardedEnv = promptGuardShellEnv(wslEnv)
-    const guestEnv: Record<string, string> = {
-      ...options.extraEnv,
-      ...Object.fromEntries(
-        Object.entries(wslCli.env).map(([key, value]) => [key, toShellPath(value)])
-      ),
-      ...wslEnv
-    }
-    for (const [key, value] of Object.entries(guardedEnv)) {
-      if (value !== undefined && (key === 'GIT_TERMINAL_PROMPT' || key === 'GCM_INTERACTIVE')) {
-        guestEnv[key] = value
-      }
-    }
-
-    await options.verifyCheckout?.()
-    const termination = verify ? createWslProcessGroupTermination(distro) : undefined
-    return runWslProcess({
-      distro,
-      loginPath: 'preferred',
-      script: `${wslCli.scriptPrefix}${tailBytes === undefined ? '' : 'exec 2>&1\n'}${buildPosixRunnerScript(script, steps)}`,
-      // Match native Bash hook semantics; sh would reject Bash-only scripts inside WSL.
-      shell: 'bash',
-      cwd: toShellPath(cwd),
-      env: guestEnv,
-      timeoutMs: Math.max(0, deadline - Date.now()),
-      maxOutputBytes: tailBytes,
-      outputCapture: tailBytes === undefined ? undefined : 'tail',
-      termination
-    })
-      .then((result) => ({
-        ...classifyHookProcessResult(
-          {
-            ...result,
-            stderr: termination?.stripControlOutput(result.stderr) ?? result.stderr
-          },
-          { hookName, cwd, timeoutMs }
-        ),
-        ...(verify && result.timedOut && !result.terminationConfirmed
-          ? { terminationUnconfirmed: true }
-          : {})
-      }))
-      .catch((error: unknown) => hookSpawnFailure(error, { hookName, cwd }))
   }
 
   let grant: Awaited<ReturnType<typeof archiveProjectEnv>>
@@ -170,14 +124,12 @@ export async function runWorkspaceScript(
         await hookCommand.cleanup?.()
         throw error
       }
-      return new Promise<HookProcessOutcome & { terminationUnconfirmed?: boolean }>((resolve) => {
+      return new Promise<WorkspaceScriptOutcome>((resolve) => {
         // Settle at the deadline even if the hook traps SIGTERM or keeps running (#19334).
         let settled = false
         let stoppingVerifier = false
         let deadline: NodeJS.Timeout | undefined
-        const settle = (
-          result: HookProcessOutcome & { terminationUnconfirmed?: boolean }
-        ): void => {
+        const settle = (result: WorkspaceScriptOutcome): void => {
           if (settled) {
             return
           }
@@ -194,18 +146,20 @@ export async function runWorkspaceScript(
           resolve(result)
         }
         // exec ignores detached; spawn creates the process group needed for tree termination.
-        let child: ReturnType<typeof spawn>
+        let child: ReturnType<typeof spawnProcess>
         try {
-          child = spawn(hookCommand.command, {
+          const windows = process.platform === 'win32'
+          child = spawnProcess({
+            program: shell,
+            args: windows
+              ? ['/d', '/s', '/c', `"${hookCommand.command}"`]
+              : ['-c', hookCommand.command],
             cwd,
-            shell,
             // Unattended hooks must suppress interactive Git prompts while retaining cached auth (#7652).
             env: promptGuardShellEnv(shellHookEnv),
             stdio: ['ignore', 'pipe', 'pipe'],
-            // Hide Windows hook consoles to prevent flashes and focus theft.
-            windowsHide: true,
-            // POSIX groups let signals reach descendants; Windows detached would create a new console.
-            ...(process.platform === 'win32' ? {} : { detached: true })
+            windowsVerbatimArguments: windows,
+            detached: !windows
           })
         } catch (error) {
           settle(
@@ -290,7 +244,78 @@ export async function runWorkspaceScript(
   )
 }
 
-async function stopVerificationProcess(child: ReturnType<typeof spawn>): Promise<boolean> {
+async function runWslWorkspaceScript(
+  distro: string,
+  hookName: WorkspaceScript,
+  script: string,
+  cwd: string,
+  repo: WorkspaceHookOwner,
+  options: WorkspaceScriptOptions & { timeoutMs: number },
+  steps: ReturnType<typeof devcontainerSetup>
+): Promise<WorkspaceScriptOutcome> {
+  const { timeoutMs, outputTailBytes: tailBytes } = options
+  const verify = hookName === 'verify'
+  const wslCli = await wslHookOrcaCliEnv()
+  const deadline = Date.now() + timeoutMs
+  const context = await resolveHookWslPaths(
+    distro,
+    [cwd, repo.path, options.identity?.workspacePath ?? cwd, ...Object.values(wslCli.env)],
+    deadline
+  )
+  if (!context) {
+    return classifyHookProcessResult(
+      { code: null, stdout: '', stderr: '', timedOut: true },
+      { hookName, cwd, timeoutMs }
+    )
+  }
+  const { toShellPath } = context
+  const wslEnv = getSetupEnvVars(repo, cwd, options.identity, toShellPath)
+  // Forward unattended Git flags to WSL; keep host askpass out of the guest.
+  const guardedEnv = promptGuardShellEnv(wslEnv)
+  const guestEnv: Record<string, string> = {
+    ...options.extraEnv,
+    ...Object.fromEntries(
+      Object.entries(wslCli.env).map(([key, value]) => [key, toShellPath(value)])
+    ),
+    ...wslEnv
+  }
+  for (const [key, value] of Object.entries(guardedEnv)) {
+    if (value !== undefined && (key === 'GIT_TERMINAL_PROMPT' || key === 'GCM_INTERACTIVE')) {
+      guestEnv[key] = value
+    }
+  }
+
+  await options.verifyCheckout?.()
+  const termination = verify ? createWslProcessGroupTermination(distro) : undefined
+  return runWslProcess({
+    distro,
+    loginPath: 'preferred',
+    script: `${wslCli.scriptPrefix}${tailBytes === undefined ? '' : 'exec 2>&1\n'}${buildPosixRunnerScript(script, steps)}`,
+    // Match native Bash hook semantics; sh would reject Bash-only scripts inside WSL.
+    shell: 'bash',
+    cwd: toShellPath(cwd),
+    env: guestEnv,
+    timeoutMs: Math.max(0, deadline - Date.now()),
+    maxOutputBytes: tailBytes,
+    outputCapture: tailBytes === undefined ? undefined : 'tail',
+    termination
+  })
+    .then((result) => ({
+      ...classifyHookProcessResult(
+        {
+          ...result,
+          stderr: termination?.stripControlOutput(result.stderr) ?? result.stderr
+        },
+        { hookName, cwd, timeoutMs }
+      ),
+      ...(verify && result.timedOut && !result.terminationConfirmed
+        ? { terminationUnconfirmed: true }
+        : {})
+    }))
+    .catch((error: unknown) => hookSpawnFailure(error, { hookName, cwd }))
+}
+
+async function stopVerificationProcess(child: ReturnType<typeof spawnProcess>): Promise<boolean> {
   try {
     if (process.platform === 'win32') {
       return await forceTerminateProcessTree(child)

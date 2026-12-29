@@ -4,7 +4,7 @@ import {
 } from '#shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { prependOrcaCliDirToChildPath } from '../cli/launchers/orca-cli-child-path'
-import { getManagedWslCliDir, getWslCliCommandName } from '../cli/wsl/wsl-managed-cli'
+import { getManagedWslCliDirAsync, getWslCliCommandName } from '../cli/wsl/wsl-managed-cli'
 import { WSL_MANAGED_CLI_PATH_RESTORE } from '../wsl/execution/wsl-managed-cli-path-restore'
 
 // A hook isn't a pane: an Orca started from an Orca terminal must not lend that pane's identity.
@@ -47,17 +47,17 @@ export function applyHostHookOrcaCliEnv(env: Record<string, string | undefined>)
 }
 
 // The caller maps host paths into the guest. Blank pane identity so WSLENV can't carry it in.
-export function wslHookOrcaCliEnv(): {
+export async function wslHookOrcaCliEnv(): Promise<{
   env: Record<string, string>
   scriptPrefix: string
-} {
+}> {
   const blankedIdentity = Object.fromEntries(INHERITED_PANE_IDENTITY_KEYS.map((key) => [key, '']))
   if (!hasAppEnvironment()) {
     return { env: blankedIdentity, scriptPrefix: '' }
   }
   const app = getAppEnvironment()
   const userDataPath = app.getPath('userData')
-  const managedCliDir = getManagedWslCliDir({
+  const managedCliDir = await getManagedWslCliDirAsync({
     isPackaged: app.isPackaged(),
     userDataPath,
     ...(process.resourcesPath ? { resourcesPath: process.resourcesPath } : {})

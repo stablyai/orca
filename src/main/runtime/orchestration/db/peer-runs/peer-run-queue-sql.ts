@@ -52,15 +52,12 @@ SELECT d.id AS dispatch_id, pr.conversation_id, pr.home_run_id, pr.run_id AS pee
     'followUpOf', d.follow_up_of_dispatch_id
   ) AS dispatch_json,
   json_object('status', t.status, 'result', t.result,
-    'verification', CASE WHEN v.status IS NOT NULL THEN json_object(
-      'status', v.status, 'exitCode', v.exit_code,
-      'outputTail', v.output_tail, 'failedChecks', v.failed_checks
-    ) ELSE NULL END
+    'verification', CASE WHEN json_extract(t.verification_receipt, '$.dispatchId') = d.id
+      THEN json(t.verification_receipt) ELSE NULL END
   ) AS task_json
 FROM dispatch_contexts d
 JOIN peer_runs pr ON pr.run_id = d.run_id
 JOIN tasks t ON t.id = d.task_id
-LEFT JOIN worker_task_verification v ON v.task_id = t.id AND v.dispatch_id = d.id
 LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id;
 `
 
@@ -228,11 +225,11 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
         WHERE d.task_id = NEW.id
       )
       ${trigger(peerRunDispatchStateStatements(LATEST_TASK_DISPATCH('NEW.id'), false, 'NULL'))}
-      CREATE TRIGGER trg_peer_run_verification_insert AFTER INSERT ON worker_task_verification
-      ${trigger(peerRunDispatchStateStatements('NEW.dispatch_id', false, 'NULL'))}
-      CREATE TRIGGER trg_peer_run_verification AFTER UPDATE ON worker_task_verification
-      WHEN NEW.dispatch_id IS NOT NULL AND NEW.status IS NOT NULL
-      ${trigger(peerRunDispatchStateStatements('NEW.dispatch_id', false, 'NULL'))}
+      CREATE TRIGGER trg_peer_run_verification AFTER UPDATE OF verification_receipt ON tasks
+      WHEN NEW.verification_receipt IS NOT NULL
+        AND NEW.verification_receipt IS NOT OLD.verification_receipt
+        AND NEW.status = OLD.status
+      ${trigger(peerRunDispatchStateStatements("json_extract(NEW.verification_receipt, '$.dispatchId')", false, 'NULL'))}
       CREATE TRIGGER trg_peer_run_verification_rejection AFTER UPDATE OF payload ON messages
       WHEN NEW.type = 'worker_done' AND NEW.to_handle LIKE 'run:%' AND json_valid(NEW.payload)
         AND NEW.payload IS NOT OLD.payload

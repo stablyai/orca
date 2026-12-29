@@ -9,7 +9,7 @@ import { reconcileLifecycleMessage } from '../../workers/lifecycle/lifecycle-rec
 import { configuredVerificationCommand } from '../../workers/reports/worker-verification-config'
 import { OrchestrationDb } from '../orchestration-db'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
-import { getWorkerVerification, type WorkerVerification } from '../worker-verification-store'
+import { taskVerificationReceipt, type WorkerVerification } from '../worker-verification-store'
 
 it('does not run a path-only verifier when two SSH projects share that path', () => {
   const one = { id: 'repo_one', path: '/srv/project', displayName: 'Project', connectionId: 'one' }
@@ -143,7 +143,7 @@ async function checkDependentRelease(stalledPrompt: boolean) {
     ).toMatchObject({ action: 'rejected', code: 'verification_failed' })
     expect(db.tasks.getTask(task.id)?.status).toBe(stalledPrompt ? 'failed' : 'dispatched')
     expect(db.tasks.getTask(dependent.id)?.status).toBe('pending')
-    expect(getWorkerVerification(db, task.id)).toMatchObject({
+    expect(taskVerificationReceipt(db.tasks.getTask(task.id)!)).toMatchObject({
       dispatchId: dispatch.id,
       status: 'failed',
       exitCode: 7,

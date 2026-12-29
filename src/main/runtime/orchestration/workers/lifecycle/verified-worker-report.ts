@@ -1,8 +1,8 @@
 import {
-  getWorkerVerification,
+  nextVerificationReceipt,
   readWorkerVerification,
-  recordWorkerVerification,
-  type WorkerVerification
+  type WorkerVerification,
+  type WorkerVerificationReceipt
 } from '../../db/worker-verification-store'
 import { DISPATCH_CIRCUIT_BREAK_FAILURES } from '../../db/dispatch-context/dispatch-circuit-breaker'
 import type {
@@ -23,10 +23,11 @@ export function verifyWorkerReport(
     outcome: WorkerReportOutcome
     verification?: WorkerVerification
   }
-): { action: 'settle'; outcome: WorkerReportOutcome } | LifecycleRejectionResult {
+):
+  | { action: 'settle'; outcome: WorkerReportOutcome; receipt?: WorkerVerificationReceipt }
+  | (LifecycleRejectionResult & { receipt?: WorkerVerificationReceipt }) {
   const { task, messageId, dispatch, outcome, verification } = params
-  const required = getWorkerVerification(db, task.id)
-  if (!required || outcome === 'failed' || dispatch.status === 'completed') {
+  if (!task.verify_command || outcome === 'failed' || dispatch.status === 'completed') {
     return { action: 'settle', outcome }
   }
   if (
@@ -37,23 +38,27 @@ export function verifyWorkerReport(
   ) {
     return { action: 'settle', outcome: 'failed' }
   }
-  if (!verification || !canVerifyWorkerReport(db, dispatch)) {
+  if (
+    !verification ||
+    !canVerifyWorkerReport(db, dispatch) ||
+    db.workerReports.findConflictingAttempt(task.id, dispatch.id)
+  ) {
     return {
       action: 'rejected',
       code: 'verification_required',
       reason: 'This Dispatch needs a successful runtime verification.'
     }
   }
-  recordWorkerVerification(db, task.id, dispatch.id, verification)
+  const receipt = nextVerificationReceipt(task, dispatch.id, verification)
   if (verification.status === 'passed') {
-    return { action: 'settle', outcome }
+    return { action: 'settle', outcome, receipt }
   }
-  const failures = (required.dispatchId === dispatch.id ? required.failedChecks : 0) + 1
-  return failures >= DISPATCH_CIRCUIT_BREAK_FAILURES
-    ? { action: 'settle', outcome: 'failed' }
+  return receipt.failedChecks >= DISPATCH_CIRCUIT_BREAK_FAILURES
+    ? { action: 'settle', outcome: 'failed', receipt }
     : {
         action: 'rejected',
         code: 'verification_failed',
+        receipt,
         reason: `Verification failed for ${dispatch.id}. Fix the workspace and send a new worker_done.`
       }
 }
