@@ -66,37 +66,6 @@ export function stripRetiredWebChatSettings(
   return current
 }
 
-/** Browser-local keys that unrelated host settings.update replies must not overwrite. */
-export function stripBrowserLocalRuntimeSettings(
-  settings: Partial<GlobalSettings>
-): Partial<GlobalSettings> {
-  const current = stripRetiredWebChatSettings(settings)
-  for (const key of [
-    'nativeChatAutoContinueAfterUsageLimit',
-    'agentDefaultSurface',
-    'nativeChatProviders',
-    'voice',
-    'hostNotifications',
-    'newTabMenuLayout',
-    'floatingTerminalNewTabMenuLayout',
-    'terminalThemeDark',
-    'terminalThemeLight',
-    'terminalUseSeparateLightTheme',
-    'terminalScrollbackRows',
-    'terminalWordSeparator',
-    'terminalCopyTrimsGutter',
-    'defaultWorktreeHostId',
-    'terminalRemotePredictiveEcho',
-    'terminalRemotePredictiveEchoStyle',
-    'hostSettingOverrides',
-    // What the host accepts from a desktop; a browser never writes those, so it keeps no copy.
-    'hostSettingWrites'
-  ]) {
-    Reflect.deleteProperty(current, key)
-  }
-  return current
-}
-
 type RetiredWebSettings = { experimentalNativeChat?: unknown }
 
 export function needsChatUiChoiceCarry(stored: Partial<GlobalSettings>): boolean {
@@ -225,7 +194,7 @@ export function mergeSettings(
 /** Chat settings the host acts on: its new-chat permission default (kept only when a known mode) and whether its
  *  watchdog restarts exited chat agents. */
 export function runtimeChatHostSettings(
-  settings: Partial<GlobalSettings>,
+  settings: Partial<Pick<GlobalSettings, 'nativeChatPermissionMode' | 'nativeChatAgentAutoRestart'>>,
   _includeAgentOverrides = true
 ): Pick<GlobalSettings, 'nativeChatPermissionMode' | 'nativeChatAgentAutoRestart'> {
   return {
@@ -252,7 +221,7 @@ export function isStoredSettingsObject(raw: string | null): boolean {
 
 /** Workspace root and nesting settings owned by the paired serving host. */
 export function runtimeWorkspaceDirectorySettings(
-  settings: Partial<GlobalSettings>
+  settings: Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>>
 ): Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>> {
   return {
     ...(typeof settings.workspaceDir === 'string' ? { workspaceDir: settings.workspaceDir } : {}),
@@ -282,13 +251,4 @@ export function isSameRuntimeEnvironment(
     (current.pairingRevision ?? current.createdAt) ===
       (requested.pairingRevision ?? requested.createdAt)
   )
-}
-
-export function stripStaleEnvironmentRuntimeSettings(settings: Partial<GlobalSettings>): void {
-  delete settings.worktreeCardDetailsRow
-  delete settings.experimentalWorktreeCardV2
-  delete settings.worktreeCardStyleInSettings
-  delete settings.experimentalNewWorktreeCardStyle
-  delete settings.workspaceDir
-  delete settings.nestWorkspaces
 }

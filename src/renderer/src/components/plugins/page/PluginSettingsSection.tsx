@@ -3,7 +3,6 @@ import { RotateCcw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../ui/button'
-import { Collapse } from '../../ui/collapse'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
@@ -180,9 +179,7 @@ function SettingRow({
           <SettingControl id={id} setting={setting} value={value} onCommit={onWrite} />
         </div>
       </div>
-      <Collapse open={Boolean(error)}>
-        <p className="pt-1 text-xs text-destructive">{error}</p>
-      </Collapse>
+      {error ? <p className="mt-1 text-xs text-destructive">{error}</p> : null}
     </div>
   )
 }
@@ -195,30 +192,23 @@ export function PluginSettingsSection({
   pluginKey: string
   /** Re-reads when the installed plugin changes. */
   revision: string
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const { snapshot, errors, write } = usePluginDeclaredSettings(pluginKey, revision)
-  const hasSettings = Boolean(snapshot && snapshot.settings.length > 0)
+  if (!snapshot || snapshot.settings.length === 0) {
+    return null
+  }
   return (
-    <Collapse open={hasSettings}>
-      {snapshot && snapshot.settings.length > 0 ? (
-        <div className="pt-6">
-          <DetailSection
-            className="mt-0"
-            title={t('auto.components.settings.PluginSettingsSection.title', 'Settings')}
-          >
-            {snapshot.settings.map((setting) => (
-              <SettingRow
-                key={setting.key}
-                setting={setting}
-                value={snapshot.values[setting.key]}
-                error={errors[setting.key]}
-                onWrite={(value) => write(setting.key, value)}
-              />
-            ))}
-          </DetailSection>
-        </div>
-      ) : null}
-    </Collapse>
+    <DetailSection title={t('auto.components.settings.PluginSettingsSection.title', 'Settings')}>
+      {snapshot.settings.map((setting) => (
+        <SettingRow
+          key={setting.key}
+          setting={setting}
+          value={snapshot.values[setting.key]}
+          error={errors[setting.key]}
+          onWrite={(value) => write(setting.key, value)}
+        />
+      ))}
+    </DetailSection>
   )
 }

@@ -1,0 +1,60 @@
+// @vitest-environment happy-dom
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RepoHookSettings } from '#shared/workspace-setup/orca-yaml-hook-types'
+import { useAppStore } from '@/store/index'
+import { useSetupScript } from './use-setup-script'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const repo = (settings: Partial<RepoHookSettings>, setup = 'make'): Repo => ({
+  id: 'r',
+  path: '/r',
+  displayName: 'r',
+  badgeColor: '#666',
+  addedAt: 1,
+  hookSettings: { mode: 'auto', scripts: { setup, archive: '' }, ...settings }
+})
+
+it('keeps the Run or Skip chosen for this script until the script or its run policy changes', async () => {
+  vi.stubGlobal('api', {
+    hooks: { check: async () => ({ status: 'ok', hasHooks: false, hooks: null }) }
+  })
+  const { result, rerender } = renderHook(
+    (selectedRepo: Repo) =>
+      useSetupScript({
+        repoId: 'r',
+        selectedRepo,
+        executionHostId: 'local',
+        runtimeEnvironmentId: null,
+        support: 'supported',
+        enabled: true,
+        initialChoice: null,
+        keepsChoice: false
+      }),
+    { initialProps: repo({}) }
+  )
+  await vi.waitFor(() => expect(result.current.resolvedSetupDecision).toBe('run'))
+  const skip = () => act(() => result.current.setDecision('skip'))
+
+  skip()
+  rerender(repo({ setupAgentStartupPolicy: 'wait-for-setup' }))
+  expect(result.current.resolvedSetupDecision).toBe('skip')
+
+  // Create asks this after waiting for a save that may bring back another window's script.
+  const pressed = result.current
+  useAppStore.setState({ repos: [repo({})] })
+  expect(pressed.isSetupChanged()).toBe(false)
+  useAppStore.setState({ repos: [repo({ setupRunPolicy: 'ask' })] })
+  expect(pressed.isSetupChanged()).toBe(true)
+  useAppStore.setState({ repos: [repo({}, 'make all')] })
+  expect(pressed.isSetupChanged()).toBe(true)
+
+  rerender(repo({}, 'make all'))
+  expect(result.current.resolvedSetupDecision).toBe('run')
+
+  skip()
+  rerender(repo({ setupRunPolicy: 'ask' }, 'make all'))
+  expect(result.current.resolvedSetupDecision).toBeNull()
+})

@@ -5,7 +5,6 @@ import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/fo
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../shared/project/source-control/multi-repo-source-control-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '@/components/ui/badge'
-import { Collapse } from '@/components/ui/collapse'
 
 type FolderWorkspaceNestedReposSectionProps = {
   folderWorkspace: FolderWorkspace
@@ -50,15 +49,11 @@ export function FolderWorkspaceNestedReposSection({
     }
   }, [isLocalFolder, folderPath, taskFolderMembers, refreshTick])
 
-  const hasRepos = Boolean(snapshot && snapshot.repositories.length > 0)
+  if (!snapshot || snapshot.repositories.length === 0) {
+    return null
+  }
 
-  return (
-    <Collapse open={hasRepos} className="shrink-0 empty:hidden">
-      {snapshot && snapshot.repositories.length > 0 ? (
-        <RepositoryStatusList snapshot={snapshot} />
-      ) : null}
-    </Collapse>
-  )
+  return <RepositoryStatusList snapshot={snapshot} />
 }
 
 export function RepositoryStatusList({
@@ -108,7 +103,7 @@ export function RepositoryStatusList({
                   : repo.changes.length}
               </Badge>
             </button>
-            <Collapse open={!isCollapsed}>
+            {!isCollapsed ? (
               <div className="border-t border-border px-3 py-2">
                 {repo.error ? (
                   <p className="text-2xs text-destructive wrap-anywhere">{repo.error}</p>
@@ -138,7 +133,7 @@ export function RepositoryStatusList({
                   </ul>
                 )}
               </div>
-            </Collapse>
+            ) : null}
           </section>
         )
       })}

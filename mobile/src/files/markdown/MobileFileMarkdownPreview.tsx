@@ -1,4 +1,5 @@
 import { withFrontMatterAsCode } from './mobile-markdown-front-matter'
+import { markdownImageLocalPath } from './mobile-markdown-image-source'
 import { MobileMarkdownPreviewImage } from './MobileMarkdownPreviewImage'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
@@ -64,7 +65,7 @@ export function MobileFileMarkdownPreview({
           worktreeId
             ? (href, alt, width, layout) => {
                 if (!/^https?:\/\//i.test(href)) {
-                  const kind = classifyMobileArtifact((href.split(/[?#]/, 1)[0] ?? '').trim())
+                  const kind = classifyMobileArtifact(markdownImageLocalPath(href))
                   if (kind !== 'image' && kind !== 'vector') {
                     return null
                   }

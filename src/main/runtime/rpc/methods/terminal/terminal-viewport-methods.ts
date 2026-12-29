@@ -21,7 +21,7 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
     params: TerminalSetDisplayMode,
     handler: async (params, { runtime, pairedDeviceId }) => {
       // Reject stale handles before changing the wrong PTY's display mode or viewport (#7718).
-      const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
+      const leaf = runtime.parts.records.resolveLiveLeafForHandle(params.terminal)
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
       }
@@ -46,7 +46,7 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
     params: TerminalHandle,
     handler: async (params, { runtime }) => {
       // Reject stale handles before reclaiming the wrong PTY to desktop size (#7718).
-      const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
+      const leaf = runtime.parts.records.resolveLiveLeafForHandle(params.terminal)
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
       }
@@ -60,7 +60,7 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, { runtime }) => {
-      const leaf = runtime.resolveLeafForHandle(params.terminal)
+      const leaf = runtime.parts.records.resolveLeafForHandle(params.terminal)
       const mode = leaf?.ptyId ? runtime.parts.views.getMobileDisplayMode(leaf.ptyId) : 'auto'
       const isPhoneFitted = leaf?.ptyId
         ? runtime.parts.views.isMobileSubscriberActive(leaf.ptyId)
@@ -76,7 +76,7 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
     params: TerminalUpdateViewport,
     handler: async (params, { runtime, pairedDeviceId }) => {
       // Reject stale handles before writing the wrong PTY's viewport (#7718).
-      const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
+      const leaf = runtime.parts.records.resolveLiveLeafForHandle(params.terminal)
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
       }

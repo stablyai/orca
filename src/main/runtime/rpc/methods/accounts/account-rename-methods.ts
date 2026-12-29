@@ -1,5 +1,6 @@
 import { RenameAccountParams } from '#shared/rpc-contract/accounts/accounts-params'
 import { defineMethod } from '../../core'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // Separate methods so hosts older than account names answer method_not_found, not a wrong write.
 export const ACCOUNT_RENAME_METHODS = [
@@ -9,7 +10,7 @@ export const ACCOUNT_RENAME_METHODS = [
     share: 'not-shared',
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: RenameAccountParams,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['accounts.renameClaude']> =>
       runtime.renameManagedAccount('claude', params.accountId, params.displayName)
   }),
   defineMethod({
@@ -18,7 +19,7 @@ export const ACCOUNT_RENAME_METHODS = [
     share: 'not-shared',
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: RenameAccountParams,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['accounts.renameCodex']> =>
       runtime.renameManagedAccount('codex', params.accountId, params.displayName)
   })
 ]

@@ -1,10 +1,10 @@
+import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 import React, { useMemo } from 'react'
 import { FolderPlus, LoaderCircle, PlugZap } from 'lucide-react'
 import type { AddRemoteHostMode } from '@/components/sidebar/host-admission/ssh/AddRemoteHostDialog'
 import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'
 import { AddProjectMenu } from '@/components/sidebar/project-admission/menu/AddProjectMenu'
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import ProjectCombobox from '@/components/new-workspace/project-selection/ProjectCombobox'
 import { ProjectOptionMark } from '../project-selection/ProjectComboboxRow'
@@ -48,6 +48,8 @@ type NewWorkspaceComposerProjectSectionProps = Pick<
   | 'onManageHosts'
 > & {
   disabled?: boolean
+  /** The start page's chips: its messages go under all of them, and × leaves the project. */
+  startPage?: Pick<StartPageComposerProps, 'noProject'>
   projectDescriptionId: string
   onAddProject: () => void
   onAddProjectEntryRequest?: (request: AddRepoDialogEntryRequest) => void
@@ -68,8 +70,10 @@ type NewWorkspaceComposerProjectSectionProps = Pick<
   selectedProjectName: string
 }
 
+// oxlint-disable-next-line complexity -- each branch shows one optional row of the same form.
 export function NewWorkspaceComposerProjectSection({
   disabled = false,
+  startPage,
   projectOptions = EMPTY_PROJECT_OPTIONS,
   selectedProjectId = null,
   onProjectChange,
@@ -138,6 +142,7 @@ export function NewWorkspaceComposerProjectSection({
         : undefined,
     [defaultAddProjectHostId, handleOpenRemoteHostDialog, onAddProjectEntryRequest]
   )
+  const noProject = startPage?.noProject
   const selectedProjectOptionId = getSelectedNewWorkspaceProjectOptionId(
     projectOptions,
     selectedProjectId,
@@ -222,9 +227,17 @@ export function NewWorkspaceComposerProjectSection({
             ) : (
               <ProjectCombobox
                 options={projectOptions}
-                value={selectedProjectOptionId}
+                value={noProject?.selected ? null : selectedProjectOptionId}
                 onValueChange={onProjectChange}
                 onValueSelected={focusNameInput}
+                onClear={
+                  noProject
+                    ? () => {
+                        noProject.onSelect()
+                        focusNameInput()
+                      }
+                    : undefined
+                }
                 onAddProject={comboboxAddProjectMenu ? undefined : onAddProject}
                 onManageProjects={() => {
                   onManageProjects(
@@ -234,8 +247,10 @@ export function NewWorkspaceComposerProjectSection({
                   )
                 }}
                 addProjectMenu={comboboxAddProjectMenu}
+                searchIn={startPage ? 'menu' : 'field'}
                 placeholder={
                   projectPlaceholder ??
+                  (noProject ? t('startPage.projectOrFolder', 'Project or folder') : undefined) ??
                   t('auto.components.NewWorkspaceComposerCard.dccd26d4e4', 'Choose project')
                 }
                 triggerClassName="h-9 w-full border-input text-sm focus:border-ring focus:ring-[3px] focus:ring-ring/50"
@@ -243,17 +258,11 @@ export function NewWorkspaceComposerProjectSection({
                 describedBy={projectDescriptionId}
               />
             )}
-            <Collapse open={Boolean(projectError)} className="!mt-0">
-              {projectError ? (
-                <p
-                  id={projectDescriptionId}
-                  className="wrap-anywhere pt-1 text-[11px] text-destructive"
-                >
-                  {projectError}
-                </p>
-              ) : null}
-            </Collapse>
-            {!projectError && projectOptions.length === 0 ? (
+            {!startPage && projectError ? (
+              <p id={projectDescriptionId} className="wrap-anywhere text-[11px] text-destructive">
+                {projectError}
+              </p>
+            ) : !startPage && projectOptions.length === 0 ? (
               <p id={projectDescriptionId} className="text-[11px] text-muted-foreground">
                 {emptyProjectMessage ??
                   t(
@@ -271,6 +280,11 @@ export function NewWorkspaceComposerProjectSection({
             </label>
             <WorkspaceRunTargetCombobox
               hostOptions={projectHostSetupOptions ?? []}
+              heading={
+                startPage
+                  ? t('auto.components.NewWorkspaceComposerCard.runOn', 'Run on')
+                  : undefined
+              }
               hostValue={selectedProjectHostSetupId ?? null}
               hostExecutionHostId={selectedRepoExecutionHostId}
               onHostChange={handleProjectHostSetupChange}
@@ -286,64 +300,50 @@ export function NewWorkspaceComposerProjectSection({
               onConnectHost={handleConnectRunTargetHost}
               onSetLocation={handleSetLocation}
             />
-            <Collapse open={Boolean(ephemeralVmRecipeError)} className="!mt-0">
-              {ephemeralVmRecipeError ? (
-                <p className="pt-1 whitespace-pre-line text-[11px] text-destructive">
-                  {ephemeralVmRecipeError}
-                </p>
-              ) : null}
-            </Collapse>
+            {!startPage && ephemeralVmRecipeError ? (
+              <p className="whitespace-pre-line text-[11px] text-destructive">
+                {ephemeralVmRecipeError}
+              </p>
+            ) : null}
           </div>
         ) : null}
       </div>
-      <Collapse
-        open={!shouldShowRunTargetPicker && Boolean(ephemeralVmRecipeError)}
-        className="!mt-0"
-      >
-        {!shouldShowRunTargetPicker && ephemeralVmRecipeError ? (
-          <p className="pt-1 whitespace-pre-line text-2xs text-destructive">
-            {ephemeralVmRecipeError}
-          </p>
-        ) : null}
-      </Collapse>
-      <Collapse
-        open={Boolean(selectedRepoRequiresConnection && selectedRepoConnectionId)}
-        className="!mt-0"
-      >
-        <div className="pt-1">
-          <div
-            role="status"
-            aria-live="polite"
-            className="flex items-center justify-between gap-3 rounded-md border border-border/70 bg-muted/35 px-3 py-2"
-          >
-            <div className="min-w-0">
-              <div className="truncate text-xs font-medium text-foreground">
-                {t('auto.components.NewWorkspaceComposerCard.connectProject', 'Connect {{name}}', {
-                  name: selectedProjectName
-                })}
-              </div>
-              <div className="mt-0.5 text-[11px] text-muted-foreground">{sshStatusLabel}</div>
+      {!startPage && !shouldShowRunTargetPicker && ephemeralVmRecipeError ? (
+        <p className="whitespace-pre-line text-2xs text-destructive">{ephemeralVmRecipeError}</p>
+      ) : null}
+      {!startPage && selectedRepoRequiresConnection && selectedRepoConnectionId ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center justify-between gap-3 rounded-md border border-border/70 bg-muted/35 px-3 py-2"
+        >
+          <div className="min-w-0">
+            <div className="truncate text-xs font-medium text-foreground">
+              {t('auto.components.NewWorkspaceComposerCard.connectProject', 'Connect {{name}}', {
+                name: selectedProjectName
+              })}
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => void onConnectSelectedRepo()}
-              disabled={selectedRepoConnectInProgress}
-              className="shrink-0"
-            >
-              {selectedRepoConnectInProgress ? (
-                <LoaderCircle className="size-3.5 animate-spin" />
-              ) : (
-                <PlugZap className="size-3.5" />
-              )}
-              {selectedRepoConnectInProgress
-                ? t('auto.components.NewWorkspaceComposerCard.f660aa1454', 'Connecting')
-                : connectButtonLabel}
-            </Button>
+            <div className="mt-0.5 text-[11px] text-muted-foreground">{sshStatusLabel}</div>
           </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => void onConnectSelectedRepo()}
+            disabled={selectedRepoConnectInProgress}
+            className="shrink-0"
+          >
+            {selectedRepoConnectInProgress ? (
+              <LoaderCircle className="size-3.5 animate-spin" />
+            ) : (
+              <PlugZap className="size-3.5" />
+            )}
+            {selectedRepoConnectInProgress
+              ? t('auto.components.NewWorkspaceComposerCard.f660aa1454', 'Connecting')
+              : connectButtonLabel}
+          </Button>
         </div>
-      </Collapse>
+      ) : null}
     </fieldset>
   )
 }

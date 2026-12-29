@@ -134,11 +134,11 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
     warmBundledMobileWebBundle()
     // Match status.get's capped name wait; later reads pick up a lookup that is still running.
     await Promise.all([
-      runtime.machineNameReady(),
+      runtime.parts.host.machineNameReady(),
       warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
     ])
     await ensureBundledMobileWebBundleCheckedAsync()
-    return runtime.getStatus()
+    return runtime.parts.host.getStatus()
   })
 
   // Registry build walks every method; do it once, not per IPC call.

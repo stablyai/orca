@@ -21,6 +21,7 @@ import {
   requestKindSchema,
   workspaceSourceSchema
 } from './telemetry-property-schemas'
+import { animationOffloadStateSchema } from './telemetry-animation-offload-event-schemas'
 import {
   agentHookProfileSchema,
   agentHookSetupSchema,
@@ -104,6 +105,7 @@ export const appOpenedSchema = lazyZodSchema(() =>
       activity_bar_position: activityBarPositionSchema.optional(),
       agent_dashboard_enabled: z.boolean().optional(),
       bun_aot_runtime_enabled: z.boolean().optional(),
+      animation_offload: animationOffloadStateSchema.optional(),
       automatic_account_switching: z.boolean().optional(),
       signing_provider: signingProviderSchema.optional(),
       linux_package_type: linuxPackageTypeSchema.optional(),

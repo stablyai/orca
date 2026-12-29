@@ -190,6 +190,11 @@ export function useFileExplorerInlineInput({
           ? renamedFileName(value, inlineInput.existingName ?? '')
           : value.trim()
       if (!inlineInput || !name || !activeWorktreeId || !worktreePath) {
+        // Enter closes the field from inside it; after a click elsewhere the focus belongs there.
+        const field = document.activeElement
+        if (field instanceof HTMLInputElement && scrollRef.current?.contains(field)) {
+          scheduleScrollFocus()
+        }
         setInlineInput(null)
         return
       }
