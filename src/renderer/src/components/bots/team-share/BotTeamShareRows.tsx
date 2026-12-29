@@ -66,7 +66,7 @@ function RowShell({
   trailing: React.ReactNode
   /** Greyed out: asked, not in yet. */
   muted?: boolean
-  /** The line under the name shows whole. */
+  /** The name and the line under it show whole. */
   wrap?: boolean
 }): React.JSX.Element {
   return (
@@ -80,7 +80,8 @@ function RowShell({
       <div className="min-w-0 flex-1">
         <div
           className={cn(
-            'truncate text-[13px] leading-5 font-medium',
+            'text-[13px] leading-5 font-medium',
+            !wrap && 'truncate',
             muted && 'text-muted-foreground'
           )}
         >

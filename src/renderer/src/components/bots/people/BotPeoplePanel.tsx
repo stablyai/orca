@@ -334,10 +334,10 @@ function PeopleList({
               name={person.name}
               description={
                 [
-                  person.name === person.email ? '' : person.email,
                   person.shareId && everyone?.memberShareIds.includes(person.shareId)
                     ? t('bots.teamShare.member', 'Member')
-                    : ''
+                    : '',
+                  person.name === person.email ? '' : person.email
                 ]
                   .filter(Boolean)
                   .join(' · ') || null
