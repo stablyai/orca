@@ -1,6 +1,6 @@
-// How a chat draws item changes: the item mail the bot reads stays hidden, the agent's note that
-// only links workers to items joins those workers' Started rows next to it, the agent's own item
-// status notes and asks stay, and owner/teammate comments and moves leave the chat.
+// How a chat draws item changes: item mail stays hidden, worker-link notes join nearby Started rows
+// or stay on their own, the agent's own item status notes and asks stay, and owner/teammate comments
+// and moves leave the chat.
 import type { AgentJournalItemBody } from '../../agent-session/journal/agent-session-journal-types'
 import { orchestrationMailNotice } from '../../agent-session/journal/agent-session-message-source'
 import type { NativeChatMessage } from '../../native-chat/native-chat-types'
@@ -63,11 +63,6 @@ export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
       : message
   )
   joinWorkerLinksToStarts(out, turnKeys)
-  for (const [index, row] of out.entries()) {
-    if (row.botItemNote && !keepsNote(row.botItemNote)) {
-      out[index] = hidden(messages[index]!)
-    }
-  }
   return out
 }
 
