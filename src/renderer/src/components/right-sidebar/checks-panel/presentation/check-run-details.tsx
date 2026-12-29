@@ -114,22 +114,13 @@ export function CheckRunDetails({
         </div>
       )}
       {state?.loading && !state.error ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex min-h-24 min-w-0 flex-col gap-2.5 py-1.5"
-        >
+        <div role="status" aria-live="polite" className="flex min-w-0 flex-col gap-2 py-1.5">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <LoaderCircle className="size-3.5 shrink-0 animate-spin" />
+            <LoaderCircle className="size-3.5 animate-spin" />
             {t(
               'auto.components.right.sidebar.checks.panel.content.1f2b980522',
               'Loading check details…'
             )}
-          </div>
-          <div aria-hidden="true" className="flex flex-col gap-2">
-            <div className="h-3 w-2/5 animate-pulse rounded bg-muted/60" />
-            <div className="h-3 w-4/5 animate-pulse rounded bg-muted/50" />
-            <div className="h-3 w-3/5 animate-pulse rounded bg-muted/40" />
           </div>
         </div>
       ) : (

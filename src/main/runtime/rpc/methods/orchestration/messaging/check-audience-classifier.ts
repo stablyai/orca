@@ -11,6 +11,7 @@ import {
   type MailSourceMessage,
   type StructuredMailProvenanceCache
 } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
+import type { RuntimeOrchestrationSenderNames } from '../../../../orchestration/mailbox/senders/runtime-orchestration-sender-names'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
 import { isConversationReport } from '../../../../../external-conversations/external-conversation-turn-opener'
 import { conversationMailReadAudience } from '../../../../../external-conversations/external-conversation-turn-state'
@@ -32,7 +33,7 @@ export function resolveCheckMailAudience(
   if (!sessionId) {
     return null
   }
-  const seam = runtime.getExternalConversationSeam()
+  const seam = runtime.parts.bots.getExternalConversationSeam()
   if (!seam) {
     return null
   }
@@ -48,7 +49,7 @@ type AudienceMailbox = {
   db: OrchestrationDb
   mailboxHandle: string
   sessionId: string
-  senderSnapshot: ReturnType<OrcaRuntimeService['orchestrationSenderNames']['snapshotReader']>
+  senderSnapshot: ReturnType<RuntimeOrchestrationSenderNames['snapshotReader']>
   provenanceCache: StructuredMailProvenanceCache
 }
 

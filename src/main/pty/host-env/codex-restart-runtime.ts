@@ -101,13 +101,15 @@ export async function prepareWindowsCodexAccountRestart(args: {
   ) {
     throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
   }
+  let fallbackSession = providerSession
+  let canMove: (() => boolean) | undefined
   const prepareHome = (
     useSelectedAccount: boolean,
     accountRestart?: PrepareCodexResumeHomeArgs['accountRestart']
   ) =>
     args.prepareCodexResumeHome({
       launchAgent: 'codex',
-      providerSession,
+      providerSession: fallbackSession,
       target: { runtime: 'host' },
       launchEnv: args.launchEnv,
       useSelectedAccount,
@@ -115,17 +117,17 @@ export async function prepareWindowsCodexAccountRestart(args: {
     })
   if (args.pinDestination) {
     args.beforeStop?.()
-    if (process.platform !== 'win32' && !providerSession.transcriptPath) {
-      await runStop()
-      return null
-    }
   }
   const prepared = prepareHome(true, {
     ptyId: args.replacesPtyId,
     homeRoute: owner.record?.homeRoute,
     pinDestination: args.pinDestination,
     allowIdlePreStopCheck: windowsFallbackLockProvenPtyIds.has(args.replacesPtyId),
-    stop: async () => {
+    stop: async (fallbackPath, canMoveOnFailure) => {
+      canMove = canMoveOnFailure
+      if (fallbackPath) {
+        fallbackSession = { ...providerSession, transcriptPath: fallbackPath }
+      }
       if (!owner.isCurrent()) {
         throw new Error('terminal_pane_owner_changed')
       }
@@ -135,12 +137,13 @@ export async function prepareWindowsCodexAccountRestart(args: {
     }
   })
   const fallbackOldSession = async () => {
-    const fallback = prepareHome(false)
+    const useNextAccount = canMove?.() ?? false
+    const fallback = prepareHome(useNextAccount)
     const fallbackResolved = fallback ? await fallback.preparation : null
     if (!fallback || fallbackResolved?.outcome !== 'resume') {
       throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
     }
-    return { keptOldAccount: true as const, prepared: fallback }
+    return { keptOldAccount: !useNextAccount, prepared: fallback }
   }
   try {
     const resolved = prepared ? await prepared.preparation : null

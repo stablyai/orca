@@ -121,7 +121,7 @@ function unwrapOutsideFences(segment: string): string {
         const restoredLabel = restore(label)
         return isPathLikeLabel(restoredLabel, url) ? fileNameFromTarget(url) : label
       },
-      { includeImages: true, allowEmptyLabel: true }
+      { includeImages: true, allowEmptyLabel: true, allowSpacedFileDestinations: true }
     )
     if (next === text) {
       break

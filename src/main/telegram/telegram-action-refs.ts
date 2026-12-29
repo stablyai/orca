@@ -194,7 +194,11 @@ const isTelegramHost = (v: unknown): v is TelegramActionHost =>
   'recentContext' in v
 
 export const resolveTelegramHost = (runtime: LocalChatActionRuntime) =>
-  resolveLocalActionHost(runtime.telegramHost, runtime.telegramHostLifecycle, isTelegramHost)
+  resolveLocalActionHost(
+    runtime.parts.bots.telegramHost,
+    runtime.parts.bots.telegramHostLifecycle,
+    isTelegramHost
+  )
 
 /** What is wrong with a link, from the state its card shows; null while it works or reconnects. */
 export function telegramLinkProblem(host: TelegramActionHost | null, bot: Bot, id: string) {

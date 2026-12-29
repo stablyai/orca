@@ -66,7 +66,7 @@ export function createBrowserNetworkTunnelMethods(
         ) {
           throw new Error('browser_tunnel_execution_hosts_capability_required')
         }
-        if (params.authorityRuntimeId !== runtime.getRuntimeId()) {
+        if (params.authorityRuntimeId !== runtime.parts.host.getRuntimeId()) {
           throw new Error('browser_tunnel_identity_mismatch')
         }
 
@@ -109,8 +109,8 @@ export function createBrowserNetworkTunnelMethods(
           executionRoute = await resolveExecutionRoute({
             executionHost: params.executionHost,
             allowSshCredentialPrompts: false,
-            runtimeId: runtime.getRuntimeId(),
-            runtimeRevision: runtime.getStartedAt(),
+            runtimeId: runtime.parts.host.getRuntimeId(),
+            runtimeRevision: runtime.parts.host.getStartedAt(),
             signal: executionRouteAbort.signal
           })
           if (executionRoute.key !== tunnelIdentity.executionHostKey || !executionRoute.isValid()) {
