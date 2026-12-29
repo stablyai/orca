@@ -4,6 +4,7 @@ import {
 } from '@/components/editor/autosave/editor-autosave-holds'
 import {
   canAutoSaveOpenFile,
+  getOpenFilesForExternalFileChange,
   notifyEditorExternalFileChange,
   requestEditorFileSave,
   requestEditorSaveQuiesce
@@ -129,7 +130,8 @@ export async function saveOwnEditors(
 
 /**
  * Lands pending autosaves and holds autosave for every path while Git runs, so Git sees what the
- * editor shows and a delayed write cannot recreate a discarded edit; then reloads the changed paths.
+ * editor shows and a delayed write cannot recreate a discarded edit; then reloads every held path.
+ * A path in `unchangedPaths` keeps its bytes on disk, so only its clean views and diffs reload.
  */
 export async function runGitPathMutationWithEditorsHeld<T>(
   { worktreeId, worktreePath, repoTarget }: GitPathMutationEditorScope,
@@ -152,12 +154,15 @@ export async function runGitPathMutationWithEditorsHeld<T>(
       throw failed.reason
     }
     const result = await mutate()
-    // A notified tab with unsaved edits says that its file changed on disk.
     const unchanged = new Set(unchangedPaths(result))
     for (const relativePath of filePaths) {
-      if (!unchanged.has(relativePath)) {
-        notifyEditorExternalFileChange({ ...editorTarget, relativePath })
-      }
+      const target = { ...editorTarget, relativePath }
+      // A notified tab with unsaved edits says that its file changed on disk.
+      const matches = (openFiles: OpenFile[]): OpenFile[] =>
+        getOpenFilesForExternalFileChange(openFiles, target).filter((file) => !file.isDirty)
+      notifyEditorExternalFileChange(
+        unchanged.has(relativePath) ? { ...target, indexedOpenFiles: { matches } } : target
+      )
     }
     return result
   } finally {
