@@ -8,9 +8,11 @@ import {
 } from '../../../../shared/keybindings/modifier-double-tap-detector'
 import { textInputOwnsComposition } from '../../../../shared/keybindings/text-input-shortcut-policy'
 
-const neverBlocked = (): boolean => false
+export function dialogIsOpen(): boolean {
+  return document.querySelector('[role="dialog"][data-state="open"]') !== null
+}
 
-export function useCloseTabChordClosesWindow(isBlocked: () => boolean = neverBlocked): void {
+export function useCloseTabChordClosesWindow(): void {
   useEffect(() => {
     const platform = getShortcutPlatform()
     const doubleTapDetector = new ModifierDoubleTapDetector()
@@ -46,7 +48,7 @@ export function useCloseTabChordClosesWindow(isBlocked: () => boolean = neverBlo
           platform,
           useAppStore.getState().keybindings
         ) ||
-        isBlocked()
+        dialogIsOpen()
       ) {
         return
       }
@@ -62,5 +64,5 @@ export function useCloseTabChordClosesWindow(isBlocked: () => boolean = neverBlo
       window.removeEventListener('keyup', detectDoubleTap)
       window.removeEventListener('blur', onBlur)
     }
-  }, [isBlocked])
+  }, [])
 }

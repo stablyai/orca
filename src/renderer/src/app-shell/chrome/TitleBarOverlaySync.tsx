@@ -92,8 +92,11 @@ export function TitleBarOverlaySync({
   return null
 }
 
-export function useTitleBarOverlayThemeResync(): void {
+export function useTitleBarOverlayThemeResync(enabled = true): void {
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
     // Re-sync when root theme, plugin palette, terminal pane surface, or window backdrop attributes change.
     const observer = new MutationObserver(() => {
       syncTitleBarOverlayColors()
@@ -103,5 +106,5 @@ export function useTitleBarOverlayThemeResync(): void {
       attributeFilter: ROOT_THEME_ATTRIBUTES
     })
     return () => observer.disconnect()
-  }, [])
+  }, [enabled])
 }

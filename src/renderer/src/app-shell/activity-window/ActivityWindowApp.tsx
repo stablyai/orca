@@ -39,7 +39,6 @@ export default function ActivityWindowApp(): React.JSX.Element {
   useDocumentAppearance()
   usePersistedUIWriter()
   useCloseTabChordClosesWindow()
-  useTitleBarOverlayThemeResync()
   const t = useTranslate()
   const [listed, setListed] = useState(false)
   const isFullScreen = useAppStoreKey('isFullScreen')
@@ -59,6 +58,7 @@ export default function ActivityWindowApp(): React.JSX.Element {
     (settings) => supportsLinuxTilingWindowMode && settings?.linuxTilingWindowMode === true
   )
   const nativeControls = useWindowControlsOverlay(isFullScreen)
+  useTitleBarOverlayThemeResync(nativeControls.active)
   const [actionsTarget, setActionsTarget] = useState<HTMLDivElement | null>(null)
   const [countTarget, setCountTarget] = useState<HTMLSpanElement | null>(null)
 
@@ -70,11 +70,12 @@ export default function ActivityWindowApp(): React.JSX.Element {
     }
   }, [activityOff])
 
-  useEffect(observeTitleBarDialogs, [])
   useEffect(() => {
-    if (nativeControls.active) {
-      syncTitleBarOverlayColors({ surface: 'left-titlebar' })
+    if (!nativeControls.active) {
+      return
     }
+    syncTitleBarOverlayColors({ surface: 'left-titlebar' })
+    return observeTitleBarDialogs()
   }, [nativeControls.active])
 
   const titlebarStyle: TitlebarStyle = {
