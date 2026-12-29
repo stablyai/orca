@@ -1,4 +1,4 @@
-import React, { useRef } from 'react'
+import React, { useEffect, useRef } from 'react'
 import { cn } from '@/lib/class-names'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { GitHubImageTextarea } from './GitHubImageTextarea'
@@ -40,6 +40,13 @@ export function GitHubMarkdownSourceComposer({
   onSubmitShortcut
 }: GitHubMarkdownSourceComposerProps): React.JSX.Element {
   const uploadPending = useRef(false)
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  // The attribute focuses only a new box, not one that is open when its owner asks for the keyboard.
+  useEffect(() => {
+    if (autoFocus) {
+      textareaRef.current?.focus()
+    }
+  }, [autoFocus])
   return (
     <div
       className={cn(GITHUB_MARKDOWN_COMPOSER_FRAME_CLASS_NAME, disabled && 'opacity-60', className)}
@@ -58,6 +65,7 @@ export function GitHubMarkdownSourceComposer({
             onImageUploadPendingChange?.(pending)
           }
         }}
+        ref={textareaRef}
         value={value}
         onValueChange={onChange}
         placeholder={placeholder}
