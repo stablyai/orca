@@ -47,7 +47,7 @@ jobs:
               Linux) gh release download v$v -R $R -p "orca-ide_${v}_amd64.deb" -O $D/app.deb ;;
             esac
           done
-          (cd $L/dl; for f in */*; do openssl dgst -sha256 "$f"; done) | tee $L/out/sums.txt
+          (cd $L/dl; for f in */*.{exe,zip,deb}; do [ -f "$f" ] && openssl dgst -sha256 "$f" || true; done) | tee $L/out/sums.txt
           cp lab/up/* $L/tool/; cd $L/tool; npm init -y > /dev/null; npm pkg set type=module; npm install --no-audit --no-fund --silent playwright@1.66.1
           # The public policy can't change under the test: each profile has a copy of today's.
           if [ "$RUNNER_OS" = Windows ]; then echo '127.0.0.1 raw.githubusercontent.com' >> /c/Windows/System32/drivers/etc/hosts; else echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts > /dev/null; fi
