@@ -1,3 +1,4 @@
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   indexedDbConnection,
   settledRequest,
@@ -118,6 +119,26 @@ export async function saveChanges(profile: string, rows: SavedThread[], removed:
   await committedTransaction(tx)
 }
 
+function threadActivity(thread: SidebarThread, entry?: AgentStatusEntry) {
+  return {
+    turn:
+      entry?.turnStartedAt ??
+      // A conversation command or background child work keeps the row working without a request turn.
+      (entry?.state === 'working' && !entry.commandOnly && !isAgentStatusHeldOpenByChildWork(entry)
+        ? ((entry.mainAgent?.state === 'working' ? entry.mainAgent.stateStartedAt : undefined) ??
+          entry.stateStartedAt)
+        : undefined),
+    ...(entry?.mirroredSubmission ??
+      threadMessageIdentity(
+        entry,
+        isClientAuthoritativeAgentStatusPane(thread.paneKey) &&
+          entry?.mirroredEvidenceReceivedAt === undefined
+          ? undefined
+          : (entry?.updatedAt ?? thread.latestTimestamp)
+      ))
+  }
+}
+
 export function describe(thread: SidebarThread, reported: string | undefined): SavedThread | null {
   const { agentType: agent, worktree, tab } = thread
   const pane = thread.tabPaneKey ?? thread.paneKey
@@ -150,21 +171,7 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
     // A shell title can include the current command. The open tab supplies its label.
     title: thread.plainTerminal ? '' : thread.paneTitle,
     untitled: thread.untitledChat || undefined,
-    turn:
-      entry?.turnStartedAt ??
-      // A conversation command or background child work keeps the row working without a request turn.
-      (entry?.state === 'working' && !entry.commandOnly && !isAgentStatusHeldOpenByChildWork(entry)
-        ? ((entry.mainAgent?.state === 'working' ? entry.mainAgent.stateStartedAt : undefined) ??
-          entry.stateStartedAt)
-        : undefined),
-    ...(entry?.mirroredSubmission ??
-      threadMessageIdentity(
-        entry,
-        isClientAuthoritativeAgentStatusPane(thread.paneKey) &&
-          entry?.mirroredEvidenceReceivedAt === undefined
-          ? undefined
-          : (entry?.updatedAt ?? thread.latestTimestamp)
-      )),
+    ...threadActivity(thread, entry),
     resumedAt: entry?.hasEarlierTurns ? entry.mainAgent?.stateStartedAt : undefined,
     protectedFromCompletion: Boolean(
       thread.currentAgentState ||

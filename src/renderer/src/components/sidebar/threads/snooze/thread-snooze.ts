@@ -114,6 +114,16 @@ export type ObserveWorker = (pane: string) => {
   context: AgentStatusOrchestrationContext | undefined
 }
 
+function hasNewWorkerRequest(old: WorkerRequests, item: WorkerRequests): boolean {
+  const known = old.prompts
+  return (
+    old.dispatch !== item.dispatch ||
+    (item.approval !== undefined && item.approval > (old.approval ?? -1)) ||
+    (item.input !== undefined && item.input > (old.input ?? -1)) ||
+    !!(known && item.prompts?.some((id) => !known.includes(id)))
+  )
+}
+
 /** An approval can precede its worker pane. Learn that first prompt, then wake on a change. */
 export function reconcileWorkerRequests(
   prior: readonly WorkerRequests[] | undefined,
@@ -127,13 +137,7 @@ export function reconcileWorkerRequests(
   let learned: WorkerRequests[] | undefined
   for (const [index, old] of prior.entries()) {
     const item = byPane.get(old.pane)
-    if (
-      item &&
-      (old.dispatch !== item.dispatch ||
-        (item.approval !== undefined && item.approval > (old.approval ?? -1)) ||
-        (item.input !== undefined && item.input > (old.input ?? -1)) ||
-        (old.prompts && item.prompts?.some((id) => !old.prompts?.includes(id))))
-    ) {
+    if (item && hasNewWorkerRequest(old, item)) {
       return null
     }
     byPane.delete(old.pane)

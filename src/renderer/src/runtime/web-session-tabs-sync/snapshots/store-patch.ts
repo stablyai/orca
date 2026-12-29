@@ -11,7 +11,6 @@ import {
   pickHostTurnEnd,
   pickParsedAgentStatusPayload
 } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { AgentCompletionStatusSnapshot } from '@/components/terminal-pane/agent-completion/agent-completion-coordinator-types'
 import { threadMessageIdentity } from '#shared/notifications/thread-snooze'
 import { normalizeTurnCompletedAtField } from '../../../../../shared/agent-status/contracts/agent-status-field-normalization'
 import { isSeenHostReplay } from '@/hooks/ipc-events/agent-status/agent-status-routing'
@@ -56,13 +55,9 @@ export function applyWebSessionTabsStorePatch(
     .map(({ worktreeId }) => worktreeId)
 ): HostSessionMirrorSettle {
   let mirroredAgentStatusChanged = false
-  const acceptedNotificationStatuses: {
-    paneKey: string
-    worktreeId: string
-    seedOnly?: true
-    hostAttestedEdge?: true
-    payload: AgentCompletionStatusSnapshot
-  }[] = []
+  const acceptedNotificationStatuses: Parameters<
+    typeof observeAgentHookCompletionForNotification
+  >[0][] = []
 
   const runStorePatch = (
     state: AppState,

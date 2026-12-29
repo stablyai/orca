@@ -170,6 +170,26 @@ function tapDestination(
     : { worktreeId: scope.workspaceId, paneKey }
 }
 
+function chatThreadNotification(
+  edge: AgentSessionAttentionEdge,
+  summary: AgentSessionStatusSummary | undefined,
+  news: NonNullable<ReturnType<typeof agentSessionAttentionNews>>,
+  readOrchestration: () => AgentStatusOrchestrationContext | undefined
+): ThreadNotification {
+  const requests = chatNotificationRequests(edge, summary)
+  return {
+    state: news.agentState,
+    outcome: news.outcome,
+    sentAt: summary?.personSentAt,
+    requests,
+    dispatch: requests?.length ? readOrchestration()?.dispatchId : undefined,
+    faultAt:
+      edge.type === 'completion'
+        ? (edge.completion.requestSettledAt ?? edge.completion.completedAt)
+        : undefined
+  }
+}
+
 export function createStructuredAttentionMobileDelivery(
   deps: StructuredAttentionMobileDeliveryDeps
 ): StructuredAttentionMobileDelivery {
@@ -190,19 +210,11 @@ export function createStructuredAttentionMobileDelivery(
       // The host has no window tab id; the phone matches this session-derived key to the chat.
       const paneKey = chatPaneKey(sessionId)
       const readOrchestration = () => deps.readOrchestration(paneKey)
-      const requests = chatNotificationRequests(edge, summary)
       if (
-        deps.isFinishSnoozed?.(paneKey, {
-          state: news.agentState,
-          outcome: news.outcome,
-          sentAt: summary?.personSentAt,
-          requests,
-          dispatch: requests?.length ? readOrchestration()?.dispatchId : undefined,
-          faultAt:
-            edge.type === 'completion'
-              ? (edge.completion.requestSettledAt ?? edge.completion.completedAt)
-              : undefined
-        })
+        deps.isFinishSnoozed?.(
+          paneKey,
+          chatThreadNotification(edge, summary, news, readOrchestration)
+        )
       ) {
         return
       }

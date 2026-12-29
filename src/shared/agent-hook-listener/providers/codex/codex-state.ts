@@ -253,6 +253,31 @@ function pruneCodexRosterFromRemotePoll(
   }
 }
 
+function reconcileRemoteRoster(
+  roster: CodexSubagentRoster,
+  payload: ParsedAgentStatusPayload,
+  eventName: string | undefined,
+  authority?: CodexRemoteRosterAuthority
+): void {
+  if (payload.subagents) {
+    seedCodexSubagentRoster(roster, payload.subagents, authority?.relaySession)
+  }
+  // A working aggregate rules out waits only among children this relay has observed.
+  if (authority?.rosterShed && payload.state === 'working' && payload.mainAgent) {
+    for (const child of roster.values()) {
+      if (child.reportedBy === authority.relaySession && child.state === 'waiting') {
+        child.state = 'working'
+        child.openQuestion = undefined
+        child.questionDigest = undefined
+      }
+    }
+  }
+  // Polls restate the last hook's child attribution, so agentId does not narrow the guest's roster.
+  if (!eventName && payload.mainAgent && authority) {
+    pruneCodexRosterFromRemotePoll(roster, payload, authority)
+  }
+}
+
 /** Why: relay restarts lose lead/roster state; merge child events into main's longer-lived cache. */
 export function reconcileRemoteCodexState(
   state: HookListenerState,
@@ -274,23 +299,7 @@ export function reconcileRemoteCodexState(
     return payload
   }
   const roster = getOrCreateCodexSubagentRoster(state, paneKey)
-  if (payload.subagents) {
-    seedCodexSubagentRoster(roster, payload.subagents, remoteRosterAuthority?.relaySession)
-  }
-  // A working aggregate rules out waits only among children this relay has observed.
-  if (remoteRosterAuthority?.rosterShed && payload.state === 'working' && payload.mainAgent) {
-    for (const child of roster.values()) {
-      if (child.reportedBy === remoteRosterAuthority.relaySession && child.state === 'waiting') {
-        child.state = 'working'
-        child.openQuestion = undefined
-        child.questionDigest = undefined
-      }
-    }
-  }
-  // Polls restate the last hook's child attribution, so agentId does not narrow the guest's roster.
-  if (!eventName && payload.mainAgent && remoteRosterAuthority) {
-    pruneCodexRosterFromRemotePoll(roster, payload, remoteRosterAuthority)
-  }
+  reconcileRemoteRoster(roster, payload, eventName, remoteRosterAuthority)
   if (agentId) {
     if (eventName === 'SubagentStop') {
       finishCodexSubagent(roster, agentId)
