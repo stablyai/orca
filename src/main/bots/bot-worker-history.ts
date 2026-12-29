@@ -1,9 +1,9 @@
-import { clipActivityTitle } from '../../shared/bots/bot-activity-recorded-workers'
-import { BOT_WORKER_HISTORY_LIMIT, type BotChatTreeWorker } from '../../shared/bots/bot-chat-tree'
+import { clipActivityTitle } from '../../shared/bots/work/bot-activity-recorded-workers'
+import { BOT_WORKER_HISTORY_LIMIT, type BotChatTreeWorker } from '../../shared/bots/chat-tree/bot-chat-tree'
 import {
   botChatTreeDispatchWorker,
   type BotChatHostTree
-} from '../../shared/bots/bot-chat-tree-model'
+} from '../../shared/bots/chat-tree/bot-chat-tree-model'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
 import {
   workerResultSummary,

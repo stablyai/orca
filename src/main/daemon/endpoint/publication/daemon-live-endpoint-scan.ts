@@ -7,7 +7,7 @@ import {
   PREVIOUS_DAEMON_PROTOCOL_VERSIONS,
   PROTOCOL_VERSION
 } from '../../protocol/daemon-protocol-version'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const DAEMON_ARTIFACT_PATTERN = /^daemon-v(\d+)\.(?:pid|token|sock)$/
 

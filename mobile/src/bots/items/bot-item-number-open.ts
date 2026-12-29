@@ -1,4 +1,4 @@
-import { botItemPanel } from '../../../../src/shared/bots/bot-item-number-panel'
+import { botItemPanel } from '../../../../src/shared/bots/items/bot-item-number-panel'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'

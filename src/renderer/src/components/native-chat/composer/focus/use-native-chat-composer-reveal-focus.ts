@@ -1,16 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
-import { focusNativeChatPromptCard } from '../../prompts/use-native-chat-prompt-card-focus'
+import { focusNativeChatPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { shouldPreserveEditableFocus } from '@/lib/text-input/focus/editable-focus-preservation'
-import { scheduleNextFrame } from '@/components/terminal-pane/input/ime/terminal-ime-input-context-refresh'
+import { scheduleNextFrame } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { getOverlayFocusOwners } from '@/lib/overlay-interaction/overlay-focus-ownership'
-import type { NativeChatComposerHandle } from '../native-chat-composer-types'
-import { registerNativeChatPane } from './native-chat-composer-mount'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
+import { registerNativeChatPane } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import {
   type ComposerFocusText,
+  endItemChatReveal,
   getNativeChatComposerFocusRequestGeneration,
+  isItemChatReveal,
   registerNativeChatComposerReclaim
-} from './native-chat-composer-focus-intent'
+} from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 
 /** Focus attempts per reveal, including recovery from delayed programmatic restoration. */
 const REVEAL_FOCUS_FRAMES = 6
@@ -174,6 +176,7 @@ export function useNativeChatComposerRevealFocus({
       explicitRef.current = false
       sourceOverlaysRef.current = []
       stopWatchingUserIntent()
+      endItemChatReveal(tabId)
     }
     ownerDocument?.addEventListener('pointerdown', cancelForPointer, true)
     ownerDocument?.addEventListener('keydown', cancelForFocusNavigation, true)
@@ -195,6 +198,15 @@ export function useNativeChatComposerRevealFocus({
         !explicitRef.current &&
         rootRef.current?.contains(active) === true &&
         !active?.closest('[hidden], [inert]')
+      ) {
+        finish()
+        return
+      }
+      // The chat an item open brought forward leaves the item's keys (quick replies) where they are.
+      if (
+        !explicitRef.current &&
+        active?.closest('[data-bot-item-pane]') &&
+        isItemChatReveal(tabId)
       ) {
         finish()
         return

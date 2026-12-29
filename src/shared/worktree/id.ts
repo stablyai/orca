@@ -7,6 +7,7 @@ import {
   windowsDriveSeparatorKey,
   WORKTREE_ID_SEPARATOR
 } from '../terminal/pty/lifecycle/pty-session-id-format'
+import { parseWslUncPath, toWindowsWslUncPath } from '../file-access/wsl-paths'
 import type { Repo } from '../repository/repo-types'
 import { isFolderRepo } from '../repository/repo-kind'
 
@@ -24,12 +25,17 @@ type MainWorktreeRepo = Pick<Repo, 'id' | 'path' | 'kind' | 'folderUpgradeGitRoo
 // Why: `kind` decides the spelling, so a narrowed `{ id, path }` must not compile as a Git repo.
 type KeysOf<T, K extends PropertyKey> = [K] extends [keyof T] ? unknown : never
 
-/** Full repoId::path (#16447); a Git drive checkout takes Git's listed `C:/…` spelling, a folder project its saved one. */
+/** Full repoId::path (#16447); a Git checkout takes Git's listed spelling (`C:/…`, `\\wsl.localhost\…`), a folder project its saved one. */
 export function getRepoMainWorktreeId<T extends MainWorktreeRepo>(
   repo: T & KeysOf<T, 'kind' | 'folderUpgradeGitRootPath'>
 ): string {
-  const id = composeWorktreeId(repo.id, repo.path)
-  return isFolderRepo(repo) || repo.folderUpgradeGitRootPath ? id : windowsDriveSeparatorKey(id)
+  if (isFolderRepo(repo) || repo.folderUpgradeGitRootPath) {
+    return composeWorktreeId(repo.id, repo.path)
+  }
+  const wsl = parseWslUncPath(repo.path)
+  return wsl
+    ? composeWorktreeId(repo.id, toWindowsWslUncPath(wsl.linuxPath, wsl.distro))
+    : windowsDriveSeparatorKey(composeWorktreeId(repo.id, repo.path))
 }
 
 /** Worktree id for a checkout, spelled exactly as given: ids are never reassigned by a fold. */
@@ -102,7 +108,7 @@ export function splitWorktreeId(worktreeId: string): ParsedWorktreeId | null {
 }
 
 /** A folder name can end in ASCII spaces; any other outer whitespace is never part of a path. */
-export function endsInSpacesOnly(value: string): boolean {
+function endsInSpacesOnly(value: string): boolean {
   return value === value.trimStart() && /^ +$/.test(value.slice(value.trimEnd().length))
 }
 
@@ -118,6 +124,25 @@ export function isWorkspaceIdSpacingValid(workspaceId: string): boolean {
     isRuntimePathAbsolute(parsed.worktreePath) &&
     endsInSpacesOnly(workspaceId)
   )
+}
+
+/** `path:` names a folder directly; `id:` and raw selectors carry a workspace id. */
+export function isWorktreeSelectorSpacingValid(selector: string): boolean {
+  if (selector === selector.trim()) {
+    return true
+  }
+  if (selector.startsWith('path:')) {
+    return endsInSpacesOnly(selector) && selector.trimEnd() !== 'path:'
+  }
+  return isWorkspaceIdSpacingValid(
+    selector.startsWith('id:') ? selector.slice('id:'.length) : selector
+  )
+}
+
+/** Drops stray outer whitespace, but not the spaces ending a selected folder's name. */
+export function trimWorktreeSelector(selector: string): string {
+  const value = selector.trimStart()
+  return isWorktreeSelectorSpacingValid(value) ? value : value.trimEnd()
 }
 
 /** `worktreeId` with its path mapped; the repo id and a folder workspace's instance suffix stay. */

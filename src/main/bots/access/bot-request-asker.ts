@@ -14,11 +14,11 @@ import {
   distinctAskers,
   type AutomationTriggeredBy,
   type BotRequestAsker
-} from '../../../shared/bots/bot-acts-for'
-import { personSendsOf } from '../bot-typed-in-orca'
+} from '../../../shared/bots/access/bot-acts-for'
+import { isOrcasOwnMessage, personSendsOf } from '../turns/bot-typed-in-orca'
 import type { Bot } from '../../../shared/bot-types'
-import { isRootTurnRecord, isRootUserMessage, turnMessages } from '../bot-turn-messages'
-import { readTurnWindow } from '../bot-turn-window'
+import { isRootTurnRecord, isRootUserMessage, turnMessages } from '../turns/bot-turn-messages'
+import { readTurnWindow } from '../turns/bot-turn-window'
 
 /** The conversation a request came in, as Orca Cloud names it. */
 export type BotRequestConversation = {
@@ -50,6 +50,9 @@ export type BotActingTurn = {
   /** Who asked this turn: its stamped people, or the owner for a message typed in Orca. Labels and
    *  answer routes read this; every check reads askers. */
   askedBy: BotRequestAsker[]
+  /** Who asked the messages this turn's carried in, beside `askedBy`; for a turn Orca's own continue
+   *  opened, whoever wrote in the one it goes on with too. */
+  carried?: BotRequestAsker[]
   /** The text of the person's message, for the record. */
   request: string | null
   /** A bot request the turn was woken by: a request it sends continues that request's chain. */
@@ -61,6 +64,8 @@ export type BotActingTurn = {
   /** The owner typed every message this turn took at the host's own window: it acts for the owner,
    *  whomever its conversation acts for. */
   typedByOwner?: true
+  /** People typed every message this turn took, in Orca, as only a person's request needs. */
+  typedByPerson?: true
   /** A paired device Orca can't place as the owner typed a message this turn took: it never acts
    *  for the owner, though its conversation does (Home Chat, a chat the owner started). */
   typedByAnother?: true
@@ -98,6 +103,8 @@ export type BotActingTurnLookups = {
   personName?: (accountId: string) => string | null
   /** The shared agent whose chat this is, for who typed a message (`botMessageTypist`). */
   bot?: Pick<Bot, 'shares'> | null
+  /** The agent has a team, so a turn Orca continued reads whom it goes on for. */
+  onTeam?: boolean
 }
 
 /** The people Orca recorded on a bot request: whom the chain acts for, who asked at its start, and
@@ -160,14 +167,28 @@ export function readBotActingTurnWithin(
   // One index of the read's sends, built only when a message needs it.
   const sends = personSendsOf(submissions)
   // A turn only worker mail woke reads an older turn's askers, never its place: its work is no thread's.
+  let newest: BotActingTurn | undefined
   for (const [index, window] of turnWindows(items, submissions, newestTurns).entries()) {
     const turn = readTurnWindow(window, index, lookups, sends)
-    if (turn) {
-      return turn
+    if (!turn) {
+      continue
+    }
+    newest = newest
+      ? {
+          ...newest,
+          carried: [...(newest.carried ?? []), ...turn.askedBy, ...(turn.carried ?? [])],
+          ...(turn.typedByUnnamed ? { typedByUnnamed: true as const } : {})
+        }
+      : turn
+    if (!lookups.onTeam || !window[0] || !isOrcasOwnMessage(window[0].body)) {
+      return newest
     }
   }
   if (newestTurns !== null) {
     return null
+  }
+  if (newest) {
+    return newest
   }
   // No message has opened a turn: the turn acts for the conversation.
   return {

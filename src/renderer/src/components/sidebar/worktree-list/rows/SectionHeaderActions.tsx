@@ -65,6 +65,7 @@ export function SectionHeaderActions({
       {row.repo && ctx.groupBy === 'repo' ? (
         <RepoHeaderRepoButtons
           repo={row.repo}
+          iconRepo={row.iconRepo}
           hostRepos={row.hostRepos}
           label={label}
           pinHost={isSingleHostProjectHeader(row)}

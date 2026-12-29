@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest'
-import { NO_HOME_CHAT_ID, type BotChatHostTree } from '../../shared/bots/bot-chat-tree-model'
-import { botChatTreeForViewer, OWNER_UNMADE_HOME_ID } from './chat-tree/bot-chat-tree-viewer'
+import { NO_HOME_CHAT_ID, type BotChatHostTree } from '../../shared/bots/chat-tree/bot-chat-tree-model'
+import { OWNER_UNMADE_HOME_ID } from '../../shared/bots/chat-tree/bot-chat-tree-homes'
+import { botChatTreeForViewer } from './chat-tree/bot-chat-tree-viewer'
 import { workerLaunchSelections } from '../runtime/orchestration/workers/launch/worker-launch-observation'
-import { BotChatTreeReadSchema } from '../../shared/bots/bot-chat-tree-schema'
+import { BotChatTreeReadSchema } from '../../shared/bots/chat-tree/bot-chat-tree-schema'
 import { workerHistory } from '../../shared/bots/bot-worker-history-view'
 
 it('does not count host-admitted or legacy observed settings as provider-reported', () => {

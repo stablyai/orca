@@ -49,7 +49,6 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onSelect,
   onContextMenu,
   onRevealInExplorer,
-  connectionId,
   onOpen,
   onStage,
   onResolveConflict,
@@ -70,7 +69,6 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onSelect?: (e: React.MouseEvent, key: string, entry: GitStatusEntry) => void
   onContextMenu?: (key: string) => void
   onRevealInExplorer: (worktreeId: string, absolutePath: string) => void
-  connectionId?: string | null
   onOpen: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
   onStage: (filePath: string) => Promise<void>
   onResolveConflict: (entry: GitStatusEntry, resolution: ConflictResolution) => Promise<void>
@@ -106,7 +104,6 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
       absolutePath={joinGitFilePath(worktreePath, entry.path)}
       relativePath={entry.path}
       hasWorkingTreeFile={entry.status !== 'deleted' && !workingFileAbsent}
-      connectionId={connectionId}
       onView={() => onOpen(entry)}
       conflictResolutions={conflictResolutions}
       onResolveConflict={(resolution) => void onResolveConflict(entry, resolution)}
@@ -275,6 +272,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
             <ActionButton
               icon={Plus}
               title={t('auto.components.right.sidebar.SourceControl.8cde1a2fb0', 'Stage')}
+              rowAction="stage"
               onClick={(event) => {
                 event.stopPropagation()
                 void onStage(entry.path)
@@ -285,6 +283,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
             <ActionButton
               icon={Minus}
               title={t('auto.components.right.sidebar.SourceControl.df5040e3c3', 'Unstage')}
+              rowAction="unstage"
               onClick={(event) => {
                 event.stopPropagation()
                 void onUnstage(entry.path, entry.status === 'renamed' ? entry.oldPath : undefined)

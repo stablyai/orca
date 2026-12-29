@@ -1,6 +1,6 @@
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { RuntimeTerminalWaiterRegistry } from './terminal-waiter-registry'
-import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { holdTerminalInputCustody } from './terminal-input-custody'
 
 export async function waitForTerminalComposer(

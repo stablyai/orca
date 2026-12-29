@@ -1,17 +1,19 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   isCaseInsensitiveRuntimeRoot,
   isRuntimePathAbsolute,
   normalizeRelativePath,
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
-} from '../../shared/file-access/cross-platform-path'
-import type { Project, ProjectHostSetup, ProjectMember } from '../../shared/project/project-types'
-import type { RuntimeRepoList } from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import { normalizeTypedName, stripWrappingQuotes } from '../../shared/text/typed-name-normalization'
+} from '#shared/file-access/cross-platform-path'
+import type { Project, ProjectHostSetup, ProjectMember } from '#shared/project/project-types'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RuntimeRepoList } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { normalizeTypedName, stripWrappingQuotes } from '#shared/text/typed-name-normalization'
 import { getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { setupHostId } from '../projects/project-selector'
 import type { RuntimeClient } from '../runtime/client'
@@ -132,9 +134,9 @@ function resolveSingleMemberSelector(
 
 async function listProjectsForMemberSelection(client: RuntimeClient): Promise<Project[]> {
   try {
-    return (await client.call<{ projects: Project[] }>('project.list')).result.projects
+    return (await client.call('project.list')).result.projects
   } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_68)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'This Orca server does not support Multi-Repo Project member selection yet. Update Orca on the server and try again.'
@@ -169,7 +171,8 @@ export async function resolveSelectedProjectGitMemberIds(
     )
   }
   const repos = project.members?.some((member) => member.repoId)
-    ? (await client.call<RuntimeRepoList>('repo.list')).result.repos
+    ? (await client.call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list'))
+        .result.repos
     : []
   return selectProjectGitMemberIds(selectors, project, setup, repos)
 }

@@ -57,16 +57,16 @@ export async function waitForAgentSend(
   if (ctx.signal?.aborted) {
     return { requestId, status: 'unproven', reason: 'unread' }
   }
-  const db = ctx.runtime.getExistingOrchestrationDbForReceipts()
+  const db = ctx.runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
   if (!db) {
     return { requestId, status: 'unproven', reason: 'receipt_unavailable' }
   }
   const callerFingerprint =
-    ctx.authenticatedCallerFingerprint ?? db.getLocalMutationCallerFingerprint()
+    ctx.authenticatedCallerFingerprint ?? db.mutationReceipts.getLocalMutationCallerFingerprint()
   if (!callerFingerprint) {
     return { requestId, status: 'unproven', reason: 'receipt_unavailable' }
   }
-  const row = db.getMutationReceipt(callerFingerprint, requestId)
+  const row = db.mutationReceipts.getMutationReceipt(callerFingerprint, requestId)
   if (!row || row.method !== 'agent.send') {
     return { requestId, status: 'unproven', reason: 'receipt_unavailable' }
   }

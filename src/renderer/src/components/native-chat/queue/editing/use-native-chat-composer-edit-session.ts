@@ -1,6 +1,6 @@
-import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import type { NativeChatSendClassification } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
-import { captureNativeChatEditDraftDestination } from '../../drafts/native-chat-composer-draft-memory'
+import { captureNativeChatEditDraftDestination } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { useNativeChatPickerCommandDispatch } from '../../composer/pickers/use-native-chat-picker-command-dispatch'
 import {
   useCallback,
@@ -17,17 +17,17 @@ import { prepareQueuedMessageEditText } from '../../../../../../shared/native-ch
 import { translate } from '@/i18n/i18n'
 import { registerDictationComposerTarget } from '../../../dictation/dictation-insertion-target'
 import { useSendAfterDictation } from '../../../dictation/use-dictation-queued-send'
-import { insertNativeChatComposerDraftText } from '../../drafts/native-chat-composer-draft-insertion'
-import { registerNativeChatComposerDestination } from '../../composer/focus/native-chat-composer-destination'
+import { insertNativeChatComposerDraftText } from '@/store/native-chat/drafts/native-chat-composer-draft-insertion'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { sendUnshownChatDraft } from '../../composer/submit/send-unshown-chat-draft'
+import { registerNativeChatComposerDestination } from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
 import {
   textAfterPickedCommand,
   type NativeChatComposerInput
 } from '../../composer/editor/native-chat-composer-input'
 import type { NativeChatComposerSendIntent } from '../../composer/submit/native-chat-composer-send-intent'
-import type {
-  NativeChatComposerProps,
-  NativeChatComposerHandle
-} from '../../composer/native-chat-composer-types'
+import type { NativeChatComposerProps } from '../../composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatStructuredComposerTransport } from '../../composer/submit/native-chat-structured-composer-transport'
 
 export function useNativeChatComposerEditSession({
@@ -137,7 +137,15 @@ export function useNativeChatComposerEditSession({
     },
     [editSession, setNotice, acceptsText]
   )
-  const sendOrQueue = useSendAfterDictation(root, submission.send, draftScopeKey)
+  const sendUnshown = async (intent?: NativeChatComposerSendIntent): Promise<boolean> =>
+    structuredTransport !== undefined &&
+    structuredTransport.sendBlockedReason === undefined &&
+    draftScopeKey === structuredAgentSessionDraftScopeKey(structuredTransport.sessionId) &&
+    !disabled &&
+    !submission.goalActive &&
+    !intent?.alternate &&
+    sendUnshownChatDraft(agent, structuredTransport)
+  const sendOrQueue = useSendAfterDictation(root, submission.send, draftScopeKey, sendUnshown)
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
       if (!editSession) {

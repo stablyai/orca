@@ -7,7 +7,7 @@ import {
 } from '../requests/gitlab-paginated-list'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
-import { resolveGitLabRemoteProjectPath } from '../projects/gitlab-project-ref-resolution'
+import { resolveGitLabRemoteProjectPath } from '../projects/glab-remote-web-origin'
 import { isSameGitLabProjectRef } from '../../../shared/gitlab/gitlab-project-ref'
 
 // Child CI jobs live under bridge pipelines, not the parent pipeline's jobs endpoint.
@@ -124,6 +124,7 @@ async function fetchPipelineBridges(
 
 function childPipelineTarget(
   bridge: GitLabRawBridge,
+  repoPath: string,
   parentProjectRef: ProjectRef,
   connectionId: string | null | undefined,
   localGitOptions: LocalGitExecOptions
@@ -145,6 +146,7 @@ function childPipelineTarget(
             path: url.pathname.slice(1, marker).replace(/\/$/, '')
           },
           webUrl,
+          repoPath,
           connectionId,
           localGitOptions
         )
@@ -220,7 +222,7 @@ export async function fetchPipelineJobs(
   const childTargets: { projectRef: ProjectRef; pipelineId: number }[] = []
   const seenChildIds = new Set<number>()
   for (const bridge of bridges) {
-    const target = childPipelineTarget(bridge, projectRef, connectionId, localGitOptions)
+    const target = childPipelineTarget(bridge, repoPath, projectRef, connectionId, localGitOptions)
     if (!target || seenChildIds.has(target.pipelineId)) {
       continue
     }

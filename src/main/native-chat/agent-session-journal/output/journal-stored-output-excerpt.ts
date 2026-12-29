@@ -3,7 +3,7 @@ import type Database from '../../../sqlite/sync-database'
 import {
   sliceAtCodeUnitLimit,
   sliceTailAtCodeUnitLimit
-} from '../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/text/surrogate-safe-text-slice'
 import { FORMAT_ZSTD_JSON } from './journal-stored-output'
 import { MAX_CONTINUATION_EXCERPTS, type JournalContinuationExcerpt } from '../journal-reads'
 

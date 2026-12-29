@@ -3,12 +3,12 @@
 // failure deletes the bot, so a half-made bot never stays.
 import { join } from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
-import { BOT_SHARED_SETUP_FILE } from '../../../shared/bots/bot-shared-from'
-import type { BotPackageConnector } from '../../../shared/bots/bot-package'
+import { BOT_SHARED_SETUP_FILE } from '../../../shared/bots/sharing/bot-shared-from'
+import type { BotPackageConnector } from '../../../shared/bots/sharing/bot-package'
 import { errorMessage } from '../../../shared/errors/error-message'
-import type { BotController } from '../bot-controller'
-import { botHomeFolder, type BotHomeFilesystem } from '../bot-home'
-import { changeBotToolServers } from '../bot-tools-file'
+import type { BotController } from '../core/bot-controller'
+import { botHomeFolder, type BotHomeFilesystem } from '../workspaces/bot-home'
+import { changeBotToolServers } from '../tools/bot-tools-file'
 
 export type BotPackageSchedule = { name: string; prompt: string; rrule: string; timezone?: string }
 

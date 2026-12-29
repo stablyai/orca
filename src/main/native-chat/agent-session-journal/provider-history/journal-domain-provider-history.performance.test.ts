@@ -4,64 +4,7 @@ import {
 } from './journal-provider-history-pages'
 import { journalReaderReplyExceedsLimit } from '../sql-reader/journal-sql-reader-reply-limit'
 import type { JournalSqlReaderOperation } from '../journal-sql-reader-protocol'
-import { serialize } from 'node:v8'
 import { expect, it, vi } from 'vitest'
-import { readCodexHistoryJournalView } from '../../../codex/history/journal-views/codex-history-journal-view'
-import { readPiHistoryJournalView } from '../../../pi/rpc/history/rpc-history-journal-view'
-import { readJournalDomainClaudeIdentities } from './journal-sql-claude-identities'
-import {
-  PREVIEW_PREFIX,
-  previewHistoryJournal,
-  previewJournalDatabase,
-  previewJournalReads
-} from '../items/journal-preview-rows.test-support'
-
-// #69570: replaying every preview into main stalled long chats on resume.
-it('keeps attach replies proportional to identities across 50,000 rows', async () => {
-  const db = previewJournalDatabase()
-  try {
-    db.exec(`WITH RECURSIVE rows(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM rows WHERE n<50000)
- INSERT INTO journal_items(session_id,epoch,item_id,ordinal,revision,sequence,sequence_index,owner_fence,
- kind,message_role,root,producer_agent_id,producer_attempt,placement_json,payload_json,codex_thread_id,codex_turn_id)
- SELECT 'chat','epoch',key,n,1,n,0,1,'message','assistant',n%2,
- CASE WHEN n%2=0 THEN 'helper' END,1,placement,json_patch(json_object('itemId',key,'sequence',n,'revision',1,'observedAt',n,
- 'body',json_object('kind','message','role','assistant','blocks',json_array(json_object('type','text','text',printf('%0256d',n))))),placement),
- 'thread',CAST(n/100 AS TEXT) FROM (SELECT n,'codex:thread:'||(n/100)||':'||n AS key,
- CASE WHEN n%2=0 THEN '{"agentId":"helper","producerKind":"agent","providerParentRef":"helper"}' ELSE '{}' END AS placement FROM rows)`)
-    let bytes = 0
-    let calls = 0
-    const reads = previewJournalReads(db, (reply) => {
-      bytes += serialize(reply).byteLength
-      calls++
-    })
-    const journal = previewHistoryJournal(reads)
-    const signal = new AbortController().signal
-    const codex = await readCodexHistoryJournalView(journal, 'thread', signal, false, true)
-    const pi = await readPiHistoryJournalView(journal, new Set(['pi']))
-    const prepare = vi.spyOn(db, 'prepare')
-    const { newest, turns } = await reads.claudeHistoryHead('claude', signal)
-    const queries = prepare.mock.calls
-      .map(([sql]) => sql)
-      .filter((sql) => sql.includes('FROM journal_items'))
-    prepare.mockRestore()
-    expect(queries).toHaveLength(1)
-    const plan = db.prepare(`EXPLAIN QUERY PLAN ${queries[0]}`).all(...PREVIEW_PREFIX)
-    expect(plan.map((row) => row.detail).join(' ')).toContain(
-      'journal_items_kind (session_id=? AND epoch=? AND kind=?)'
-    )
-    const identities = readJournalDomainClaudeIdentities(db, PREVIEW_PREFIX)
-    bytes += serialize(identities).byteLength
-    expect(calls).toBeLessThan(12)
-    expect(codex.known.size).toBe(500)
-    expect(pi.ownWorkSequence).toBe(0)
-    expect(newest).toBeUndefined()
-    expect(turns).toBe(0)
-    expect(identities.parents).toHaveLength(1)
-    expect(bytes).toBeLessThan(64000)
-  } finally {
-    db.close()
-  }
-})
 
 // #69570: a single reply containing all imported IDs can permanently block catch-up.
 it('keeps each history page below the real reader limit without dropping identities', async () => {

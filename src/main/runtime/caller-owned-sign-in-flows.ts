@@ -20,6 +20,7 @@ const OWNER_SILENCE_MS = 90_000
 // Bound cancel response time; final login outcome remains authoritative.
 const CANCEL_WAIT_MS = 10_000
 const NOT_ACTIVE = 'This sign-in is no longer active in this client.'
+export const SIGN_IN_REPLACED = new DOMException('The operation was aborted.', 'AbortError')
 
 /** The policy's words for a failure; Orca's own copy keeps its code unless the policy cut or reworded it,
  *  or coded it itself. */
@@ -106,7 +107,7 @@ export class CallerOwnedSignInFlows<
       ) {
         // Its owner's next wait reads it cancelled; its run stops on the abort.
         current.stop = 'cancelled'
-        this.end(current)
+        this.end(current, SIGN_IN_REPLACED)
         this.active = null
         return this.start(owner, provider, input)
       }
@@ -301,13 +302,13 @@ export class CallerOwnedSignInFlows<
     }, this.policy.ownerSilenceMs ?? OWNER_SILENCE_MS)
   }
 
-  private end(flow: Flow<TProvider, TPrompt, TCode, TResult>): void {
+  private end(flow: Flow<TProvider, TPrompt, TCode, TResult>, reason?: unknown): void {
     if (flow.silence) {
       clearTimeout(flow.silence)
       flow.silence = null
     }
     flow.code.reject(new Error(NOT_ACTIVE))
-    flow.ended.abort()
+    flow.ended.abort(reason)
   }
 
   private update(

@@ -13,15 +13,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import type { Bot } from '../../../../shared/bot-types'
-import { botPersonPick, type BotChatPersonPick } from '../../../../shared/bots/bot-chat-people'
+import { botPersonPick, type BotChatPersonPick } from '../../../../shared/bots/chats/bot-chat-people'
 import {
   BOT_WORKER_HISTORY_LIMIT,
   type BotChatTreeRead
-} from '../../../../shared/bots/bot-chat-tree'
-import { BotChatTreeReadSchema } from '../../../../shared/bots/bot-chat-tree-schema'
+} from '../../../../shared/bots/chat-tree/bot-chat-tree'
+import { BotChatTreeReadSchema } from '../../../../shared/bots/chat-tree/bot-chat-tree-schema'
 import { formatNativeChatDuration } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
-import { botChatTreeWorkerOpen } from './BotChatTreeWorkerRow'
-import { BotChatsPersonFilter } from './BotChatsPersonFilter'
+import { botChatTreeWorkerOpen } from './chat-tree/BotChatTreeWorkerRow'
+import { BotChatsPersonFilter } from './chats/BotChatsPersonFilter'
 import { useBotPeoplePick } from './access/BotPersonPickItems'
 import { workerHistory } from '../../../../shared/bots/bot-worker-history-view'
 

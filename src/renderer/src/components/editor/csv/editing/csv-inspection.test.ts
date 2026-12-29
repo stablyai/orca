@@ -1,30 +1,19 @@
 import { expect, it } from 'vitest'
-import { mutateCsvTextDocument, parseCsvTextDocument } from '../document/csv-text-document'
-import { csvInspectionRows, remapCsvInspectionSelection } from './csv-inspection'
+import { csvInspectionRows } from './csv-inspection'
 
-it('clears a selection on replaced CSV content and keeps it on a locally edited record', () => {
-  const document = parseCsvTextDocument('name,total\nAlice,10\nBob,20\n', ',')
-  const selected = { anchor: { row: 1, column: 0 }, focus: { row: 1, column: 0 } }
-  const replaced = parseCsvTextDocument('name,total\nBob,20\nAlice,10\n', ',')
-  const sort = { column: 0, direction: 'ascending' } as const
-  const locallyAppliedSource = mutateCsvTextDocument(document, {
-    kind: 'cells',
-    edits: [{ row: 1, column: 0, value: 'Zoe' }]
-  })
-  const previous = { document, inspectionRows: [1, 2], locallyAppliedSource }
+it('sorts adjacent negative int64 values by their exact value', () => {
+  const rows = [['amount'], ['-9223372036854775807'], ['-9223372036854775808'], ['0'], ['2']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([2, 1, 3, 4])
+})
 
-  expect(
-    remapCsvInspectionSelection(selected, previous, {
-      document: replaced,
-      inspectionRows: csvInspectionRows(replaced.rows, '', sort)
-    })
-  ).toBeNull()
+it('keeps distinct exponents when scores round to zero or infinity', () => {
+  const rows = [['score'], ['9e-500'], ['1e-415'], ['0'], ['-9e400'], ['-1e401']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([
+    5, 4, 3, 1, 2
+  ])
+})
 
-  const edited = parseCsvTextDocument(locallyAppliedSource, ',')
-  expect(
-    remapCsvInspectionSelection(selected, previous, {
-      document: edited,
-      inspectionRows: csvInspectionRows(edited.rows, '', sort)
-    })
-  ).toEqual({ anchor: { row: 2, column: 0 }, focus: { row: 2, column: 0 } })
+it('sorts Swiss franc amounts with straight and curly thousands separators by value', () => {
+  const rows = [['price'], ["CHF\u00a01'250.500"], ['CHF 99.000'], ['CHF 5.250'], ['CHF 1’000.250']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([3, 2, 4, 1])
 })

@@ -5,9 +5,7 @@ import {
   PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
   PAIRED_DESKTOP_LIST_MOBILE_METHOD,
   PAIRED_DESKTOP_REVOKE_MOBILE_METHOD,
-  type PairedDesktopListMobileResult,
-  type PairedDesktopMobileOfferResult,
-  type PairedDesktopRevokeMobileResult
+  type PairedDesktopMobileOfferResult
 } from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { noopUnsubscribe } from '../web-storage'
@@ -22,14 +20,11 @@ function isRefusedBrowser(error: unknown): boolean {
 const getPairingQR: MobileApi['getPairingQR'] = async (args) => {
   let offer: PairedDesktopMobileOfferResult
   try {
-    // The server advertises the address it listens on; a browser cannot pick another.
-    offer = await callRuntimeResult<PairedDesktopMobileOfferResult>(
-      PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
-      {
-        connectionMode: args?.connectionMode ?? 'local-only',
-        ...(args?.rotate || args?.rotateFromDeviceId ? { rotate: true } : {})
-      }
-    )
+    // Only the server chooses the address advertised to the phone.
+    offer = await callRuntimeResult(PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD, {
+      connectionMode: args?.connectionMode ?? 'local-only',
+      ...(args?.rotate || args?.rotateFromDeviceId ? { rotate: true } : {})
+    })
   } catch (error) {
     if (!isRefusedBrowser(error)) {
       throw error
@@ -62,9 +57,7 @@ const getPairingQR: MobileApi['getPairingQR'] = async (args) => {
 // Only the phones this browser paired: the server lists a caller's own.
 const listDevices: MobileApi['listDevices'] = async () => {
   try {
-    const { devices } = await callRuntimeResult<PairedDesktopListMobileResult>(
-      PAIRED_DESKTOP_LIST_MOBILE_METHOD
-    )
+    const { devices } = await callRuntimeResult(PAIRED_DESKTOP_LIST_MOBILE_METHOD)
     return { devices: devices.map((device) => ({ ...device, lastSeenAt: device.lastSeenAt ?? 0 })) }
   } catch {
     return { devices: [] }
@@ -72,10 +65,7 @@ const listDevices: MobileApi['listDevices'] = async () => {
 }
 
 const revokeDevice: MobileApi['revokeDevice'] = async ({ deviceId }) => {
-  const { status } = await callRuntimeResult<PairedDesktopRevokeMobileResult>(
-    PAIRED_DESKTOP_REVOKE_MOBILE_METHOD,
-    { deviceId }
-  )
+  const { status } = await callRuntimeResult(PAIRED_DESKTOP_REVOKE_MOBILE_METHOD, { deviceId })
   return status === 'not_found'
     ? { revoked: false, alreadyRevoked: true }
     : { revoked: status === 'revoked' }

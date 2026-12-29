@@ -4,6 +4,7 @@ import {
   CONNECTOR_SOURCE_NAMES,
   type ConnectorSource
 } from '../../shared/connectors/external-conversation-link'
+import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import {
   detectImageFileSignature,
   IMAGE_SIGNATURE_BYTES,
@@ -17,7 +18,10 @@ import {
   type ReplyDrainers
 } from '../external-conversations/connector-replies-filled'
 import { queueLocalReply } from '../external-conversations/local-connector-replies'
-import { ConnectorActError, localTextOnlyRefusal } from '../runtime/rpc/methods/connector-act-error'
+import {
+  ConnectorActError,
+  localTextOnlyRefusal
+} from '../runtime/rpc/methods/connectors/connector-act-error'
 import type { LocalConnectorSource } from './admission'
 
 export type OutboundFileItem = {
@@ -163,7 +167,7 @@ export async function prepareLocalOutboundFile(
     ok: true,
     item: {
       path: file.path,
-      name: file.name,
+      name: redactPostText(file.name),
       isImage: imageMime !== null,
       ...(imageMime ? { imageMimeType: imageMime } : {})
     }
@@ -173,11 +177,15 @@ export async function prepareLocalOutboundFile(
 /** Validates files, drains earlier queued words via the connector, and sends files synchronously. */
 export async function sendLocalFiles(input: {
   runtime: ReplyDrainers & {
-    larkHost?: SenderHost | null
-    larkHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
-    telegramHost?: SenderHost | null
-    telegramHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
-    imessageHost?: SenderHost | null
+    parts: {
+      bots: {
+        larkHost?: SenderHost | null
+        larkHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
+        telegramHost?: SenderHost | null
+        telegramHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
+        imessageHost?: SenderHost | null
+      }
+    }
   }
   journal: ConnectorReplyJournal | null | undefined
   paneKey: string
@@ -185,6 +193,8 @@ export async function sendLocalFiles(input: {
   target: { key: { source: ConnectorSource; externalId: string }; place?: string; turnId: number }
   text?: string
   files: readonly { path: string; name: string }[]
+  /** How many of `files`, in order, the app took; also before a later one's refusal is thrown. */
+  onSent?: (count: number) => Promise<void>
 }): Promise<{ status: 'posted'; place?: string; local: true; files: number; posts: number }> {
   const { paneKey, replyId, journal, runtime } = input
   const { key, place, turnId } = input.target
@@ -203,12 +213,13 @@ export async function sendLocalFiles(input: {
     }
     prepared.push(check.item)
   }
+  const { bots } = runtime.parts
   const [liveHost, lifecycle] =
     source === 'lark'
-      ? [runtime.larkHost, runtime.larkHostLifecycle]
+      ? [bots.larkHost, bots.larkHostLifecycle]
       : source === 'telegram'
-        ? [runtime.telegramHost, runtime.telegramHostLifecycle]
-        : [runtime.imessageHost, null]
+        ? [bots.telegramHost, bots.telegramHostLifecycle]
+        : [bots.imessageHost, null]
   const host = liveHost ?? (await lifecycle?.startIfConfigured().catch(() => null))
   if (!host) {
     throw refusalFor(source, prepared[0]!.name, 'unreachable', 'none', [])
@@ -222,6 +233,7 @@ export async function sendLocalFiles(input: {
   if (sent > 0 || failed === 'unknown_outcome') {
     connectorPostAttempts.attempted(paneKey, replyId, externalId)
   }
+  await input.onSent?.(sent)
   if (failed) {
     const postedFiles = prepared.slice(0, sent).map((f) => f.name)
     const textState = !text ? 'none' : sent === 0 && failed === 'unreachable' ? 'queued' : 'posted'

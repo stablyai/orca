@@ -1,4 +1,4 @@
-import { useAppStore } from '@/store'
+import { threadChatSurface } from './thread-surface'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
@@ -9,25 +9,16 @@ import {
   captureRuntimeEnvironmentRequestRevision,
   resolveContinuedRuntimeEnvironmentRevision
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { resolveHostSessionTabIdForWebSessionTab } from '@/runtime/web-session-tabs-sync/identity/tracking-mappings'
 import { refreshWebRuntimeSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import { redrawServerLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { refreshLocalStructuredSessionWorktreeTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
 import { withLocalSessionTabCloseOwner } from '@/runtime/web-session-tabs-sync/closing/local-session-tab-close-owner'
-import {
-  structuredAgentSessionFocusOwner,
-  structuredAgentSessionOwnerForTab,
-  structuredAgentSessionTargetForHost
-} from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { resolveStructuredSessionHostTabId } from '@/runtime/native-chat/tab-retirement/structured-agent-session-host-tab-retirement'
-import { stopStructuredAgentSessionSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import { captureWorkspaceEmptiedReaction } from '@/lib/workspace/tabs/close/workspace-emptied-reaction'
+import { stopStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import { hostSnapshotAffirmsAgentSessions } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { isWebSessionTabsWorktreeRemovalFrame } from '@/runtime/web-session-tabs-sync/tracking/session-tabs-inventory-absence'
-import type {
-  RuntimeMobileSessionTabsResult,
-  RuntimeMobileSessionTabCloseResult
-} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeTerminalClose } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   captureThreadPane,
   resolveThreadTerminal,
@@ -59,6 +50,8 @@ function waitForClose(open: () => boolean) {
 
 export type ThreadClose = {
   pending?: PendingClose
+  /** Renderer PTY, which can differ from the host's ID on a remote terminal. */
+  boundPtyId?: string | null
   check: () => void
   close: (assertCurrent: () => void) => Promise<boolean>
 }
@@ -67,6 +60,21 @@ export async function prepareThreadClose(
   thread: SidebarThread,
   record: SavedThread
 ): Promise<ThreadClose> {
+  const whenEmptied = captureWorkspaceEmptiedReaction(record.workspace)
+  const plan = await planThreadClose(thread, record)
+  return {
+    ...plan,
+    async close(assertCurrent) {
+      const closed = await plan.close(assertCurrent)
+      if (closed) {
+        whenEmptied()
+      }
+      return closed
+    }
+  }
+}
+
+async function planThreadClose(thread: SidebarThread, record: SavedThread): Promise<ThreadClose> {
   const { host, workspace, chat, pendingClose } = record
   const target = chat
     ? structuredAgentSessionTargetForHost(host)
@@ -98,33 +106,12 @@ export async function prepareThreadClose(
     }
   }
   if (chat) {
-    const { environmentId } = structuredAgentSessionFocusOwner(target)
-    const tab = () => {
-      const state = useAppStore.getState()
-      return state.unifiedTabsByWorktree[workspace]?.find(
-        (item) =>
-          item.contentType === 'agent-session' &&
-          item.entityId === chat &&
-          structuredAgentSessionOwnerForTab(state, item) === host
-      )
-    }
-    const hostTab = () => {
-      const tabId = tab()?.id
-      if (!tabId) {
-        return undefined
-      }
-      const mapped = resolveHostSessionTabIdForWebSessionTab({
-        environmentId,
-        worktreeId: workspace,
-        tabId
-      })
-      return resolveStructuredSessionHostTabId(chat, mapped ?? tabId)
-    }
-    const observed = hostTab()
+    const tab = () => threadChatSurface(record, target)
+    const observed = tab()?.hostTabId
     const prior = pendingClose?.kind === 'chat' ? pendingClose : undefined
     const tabId = prior ? prior.tabId : observed
     const check = () => {
-      if (hostTab() !== observed || (observed && observed !== tabId)) {
+      if (tab()?.hostTabId !== observed || (observed && observed !== tabId)) {
         throw new Error('Thread tab changed')
       }
     }
@@ -145,7 +132,7 @@ export async function prepareThreadClose(
         // A reopened chat has the same session ID but a different host tab.
         let retired = false
         if (prior || (remote && !tabId)) {
-          const snapshot = await callRuntimeRpc<RuntimeMobileSessionTabsResult>(
+          const snapshot = await callRuntimeRpc(
             target,
             'session.tabs.list',
             { worktree: toRuntimeWorktreeSelector(workspace) },
@@ -174,7 +161,7 @@ export async function prepareThreadClose(
         if (tabId || retired) {
           const originalTab = tabId ?? resolveStructuredSessionHostTabId(chat)
           const closeTab = () =>
-            callRuntimeRpc<RuntimeMobileSessionTabCloseResult>(
+            callRuntimeRpc(
               target,
               'session.tabs.close',
               {
@@ -198,7 +185,7 @@ export async function prepareThreadClose(
             return false
           }
         } else {
-          const result = await callRuntimeRpc<{ ok: boolean }>(
+          const result = await callRuntimeRpc(
             target,
             'agentSession.close',
             { sessionId: chat },
@@ -240,6 +227,7 @@ export async function prepareThreadClose(
   }
   return {
     pending: terminal,
+    boundPtyId: surface?.original.ptyId,
     check,
     async close(beforeSend) {
       const status = previous
@@ -249,7 +237,7 @@ export async function prepareThreadClose(
         return false
       }
       if (status === 'live') {
-        const result = await callRuntimeRpc<{ close: RuntimeTerminalClose }>(
+        const result = await callRuntimeRpc(
           target,
           'terminal.close',
           { terminal: terminal.handle },

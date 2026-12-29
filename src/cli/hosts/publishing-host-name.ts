@@ -4,16 +4,14 @@ import {
   SHARING_UNAVAILABLE_ON_HOST_CODE,
   sharingUnavailableOnHostError,
   type SharingFeature
-} from '../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/host-status/sharing-unavailable-on-host'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 async function readHostStatus(
   ctx: HandlerContext
 ): Promise<Pick<RuntimeStatus, 'headlessServer' | 'machineName'> | undefined> {
   try {
-    return (
-      await ctx.client.call<Pick<RuntimeStatus, 'headlessServer' | 'machineName'>>('status.get')
-    ).result
+    return (await ctx.client.call('status.get')).result
   } catch {
     return undefined
   }

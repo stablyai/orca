@@ -1,6 +1,6 @@
 import { join } from 'node:path'
-import type { AppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import type { BackendBootstrap } from '../../shared/backend/backend-service-contract'
+import type { AppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { BackendBootstrap } from '#shared/backend/backend-service-contract'
 import { resolveOrcadPath } from '../orcad/host-runtime/orcad-app-paths'
 
 export function createDesktopBackendEnvironment(config: BackendBootstrap) {
@@ -16,14 +16,22 @@ export function createDesktopBackendEnvironment(config: BackendBootstrap) {
     },
     getAppPath: () => config.appPath,
     getVersion: () => config.build,
-    isPackaged: () => config.isPackaged
+    isPackaged: () => config.isPackaged,
+    getPreferredSystemLanguages: () => config.preferredSystemLanguages ?? [],
+    isAppReady: () => true
   })
 }
 
 export function createNodeServiceEnvironment(
   host: Pick<
     AppEnvironment,
-    'getPath' | 'getAppPath' | 'getVersion' | 'isPackaged' | 'getCliLauncherPath'
+    | 'getPath'
+    | 'getAppPath'
+    | 'getVersion'
+    | 'isPackaged'
+    | 'getCliLauncherPath'
+    | 'getPreferredSystemLanguages'
+    | 'isAppReady'
   >
 ): {
   environment: AppEnvironment
