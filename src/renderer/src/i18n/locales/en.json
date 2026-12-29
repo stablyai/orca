@@ -37371,6 +37371,8 @@
       "copied": "Copied",
       "copySteps": "Copy steps",
       "notSent": "Orca on {{host}} is updated, but your task wasn't sent. Check the choices under it, then send it."
-    }
+    },
+    "alwaysStartNew": "Always start in a new workspace?",
+    "alwaysStartLast": "Always start in your last workspace?"
   }
 }
