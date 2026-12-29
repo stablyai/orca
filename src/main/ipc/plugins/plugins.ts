@@ -254,6 +254,7 @@ export function registerPluginHandlers(
       {
         findApprovedPlugin: (key) => pluginService.findApprovedPlugin(key),
         ensureWorker: (plugin) => pluginService.eventDelivery.ensureWorker(plugin),
+        grantedCapabilities: (key) => pluginService.getGrantedCapabilities(key),
         reveal: (target, payload) =>
           pluginService.panelBridge.reveal(
             { ...target, ownerKey: rendererPanelOwner(event.sender.id) },

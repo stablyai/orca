@@ -1737,7 +1737,7 @@
         "pattern"
       ],
       "additionalProperties": false,
-      "description": "Text in agent chat messages that becomes a link the plugin's worker answers: a card on hover, an action on click. Requires `main` and the `trusted-worker` execution profile."
+      "description": "Text in agent chat messages that becomes a link the plugin's worker answers: a card on hover, an action on click. Requires `main` and the `trusted-worker` execution profile. Handlers get the chat's `workspaceId` only with the `workspace:read` capability, else null."
     },
     "Capability": {
       "type": "object",

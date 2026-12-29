@@ -67,7 +67,8 @@ declare module 'orca/worker' {
       options?: { panel?: string }
     ): void
   }
-  /** `workspaceId`: the chat's workspace, as `workspace.list` names it, or null. */
+  /** `workspaceId`: the chat's workspace, as `workspace.list` names it; null when there is none or
+   *  the plugin lacks `workspace:read`. */
   export type ChatLinkContext = { workspaceId: string | null; signal: AbortSignal }
   /** A hover card Orca draws for a chat link: plain text only. */
   export type ChatLinkCard = {

@@ -248,7 +248,7 @@ An MCP server Orca offers to the agents it launches, beside the user’s own.
 
 ## ChatLinkContribution
 
-Text in agent chat messages that becomes a link the plugin's worker answers: a card on hover, an action on click. Requires `main` and the `trusted-worker` execution profile.
+Text in agent chat messages that becomes a link the plugin's worker answers: a card on hover, an action on click. Requires `main` and the `trusted-worker` execution profile. Handlers get the chat's `workspaceId` only with the `workspace:read` capability, else null.
 
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |

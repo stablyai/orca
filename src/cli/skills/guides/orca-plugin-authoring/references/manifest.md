@@ -210,7 +210,7 @@ An MCP server Orca offers to the agents it launches, beside the user’s own.
 
 ## ChatLinkContribution
 
-Text in agent chat messages that becomes a link the plugin's worker answers: a card on hover, an action on click. Requires `main` and the `trusted-worker` execution profile.
+Text in agent chat messages that becomes a link the plugin's worker answers: a card on hover, an action on click. Requires `main` and the `trusted-worker` execution profile. Handlers get the chat's `workspaceId` only with the `workspace:read` capability, else null.
 
 - `id` (string, required, since 1.4.327): Link id, unique among this plugin's chat links; `orca.chatLinks.handle` names it.
 - `pattern` (string, required, since 1.4.327): JavaScript regular expression (`u` flag) for the text that becomes a link, matched as a whole word in chat messages outside code and existing links. Only bounded quantifiers (`?`, `{n}`, `{m,n}`); no anchors, lookaround or backreferences; at most 64 characters per match and a small number of ways to match.

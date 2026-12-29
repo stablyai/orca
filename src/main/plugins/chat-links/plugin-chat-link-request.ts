@@ -8,6 +8,7 @@ import {
   type PluginChatLinkRequestKind
 } from '#shared/plugins/contributions/plugin-chat-link-contribution'
 import { errorMessage } from '#shared/errors/error-message'
+import type { PluginCapabilityKind } from '#shared/plugins/capabilities/plugin-capabilities'
 import { normalizePluginErrorCode } from '#shared/plugins/frames/plugin-protocol'
 import { measureStructuredCloneMessage } from '#shared/plugins/frames/plugin-panel-message-budget'
 import { PLUGIN_PANEL_POST_MAX_BYTES } from '#shared/plugins/workers/plugin-panel-bridge-protocol'
@@ -26,6 +27,8 @@ const TIMEOUT_MS: Record<PluginChatLinkRequestKind, number> = {
 export type PluginChatLinkRequestDeps = {
   findApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   ensureWorker: (plugin: ValidDiscoveredPlugin) => Promise<PluginWorkerHandle>
+  /** What the user approved, null when not approved. */
+  grantedCapabilities: (pluginKey: string) => readonly PluginCapabilityKind[] | null
   /** The caller binds the asking window; this names the plugin revision whose worker answered. */
   /** Resolves with why the reveal was refused, or null once it is on its way. */
   reveal: (
@@ -121,7 +124,10 @@ export async function requestPluginChatLink(
     if (!worker.requestChatLink) {
       throw new PluginHostCallError('unavailable', 'this worker cannot answer chat links')
     }
-    raw = await worker.requestChatLink(request, Math.max(1, deadline - Date.now()), signal)
+    // Why here: the same grant as workspace events, as it stands when the id would leave.
+    const mayRead = deps.grantedCapabilities(pluginKey)?.includes('workspace:read')
+    const sent = mayRead ? request : { ...request, workspaceId: null }
+    raw = await worker.requestChatLink(sent, Math.max(1, deadline - Date.now()), signal)
   } catch (error) {
     const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
     const message = errorMessage(error)
