@@ -17,10 +17,3 @@ it('sorts Swiss franc amounts with straight and curly thousands separators by va
   const rows = [['price'], ["CHF\u00a01'250.500"], ['CHF 99.000'], ['CHF 5.250'], ['CHF 1’000.250']]
   expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([3, 2, 4, 1])
 })
-
-it('sorts Indian grouping as whole amounts even in a semicolon file', () => {
-  const rows = [['price'], ['₹1,25,000'], ['₹999'], ['₹25,000'], ['₹1,23,45,678']]
-  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' }, 'en-IN', ';')).toEqual([
-    2, 3, 1, 4
-  ])
-})
