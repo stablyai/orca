@@ -90,3 +90,5 @@ const all = {
   }
 }
 export async function run(...names) { app(); try { install() } catch (e) { log('install THREW ' + e.stack) } await make(TAG, W, { never: !!globalThis.NEVER_OPENED, extra: makeChat }); await cases(...names.map((n) => [n, all[n]])) }
+
+export { all, chatAnswers, chatOffline, chatTab, ended, makeChat, mark, name, signs, since, stop, staysStopped, view, CHAT, CHATL, UNSENT }

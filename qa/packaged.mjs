@@ -49,3 +49,7 @@ export async function published(mode, from = '1.4.323', auto = false, to = '1.4.
 export async function onDrive(...names) { globalThis.PACKED_TAG = 'ud-rep'; try { unpacked(); await comesBack('vmain') } catch (e) { log('SETUP THREW ' + e.stack); process.exit(0) } const { run } = await import('./drive-repair.mjs'); await run(...names) }
 /** one published version, installed fresh; the file must be the release's own */
 export function only(v, sha) { TO = v; get(v); const h = q.ps(`(Get-FileHash '${file(v)}').Hash`).trim().toLowerCase(); if (h !== sha) throw new Error('SETUP: other file ' + h); globalThis.PACKED(false) }
+
+/** `from` as published, then the app that this run packaged, on the same profile */
+export function thenOwn(from, sha) { FROM = from; TO = 'main'; get(from); const h = q.ps(`(Get-FileHash '${file(from)}').Hash`).trim().toLowerCase(); if (h !== sha) throw new Error('SETUP: other file ' + h) }
+export const ownRuns = () => have === 'main'
