@@ -25,6 +25,32 @@ function withoutOptionalEscapes(markdown: string): string {
   )
 }
 
+// Tiptap writes the rest of a partly overlapping italic or bold run as HTML, which this editor reopens as raw tags.
+const HTML_EMPHASIS = /<(?:em|strong)>/
+const NEEDS_BLOCK_PROOF = /\\[_[\]~`*]|<(?:em|strong)>/
+
+/** Everything a block shows. Marks on spaces are left out: the serializer moves edge spaces out of bold and italic. */
+function shownContent(block: ProseMirrorNode): string {
+  const parts = [JSON.stringify([block.type.name, block.attrs])]
+  let previousMarks: string | undefined
+  block.descendants((node) => {
+    if (!node.isText) {
+      previousMarks = undefined
+      parts.push(JSON.stringify([node.type.name, node.attrs, node.marks]))
+      return
+    }
+    const marks = JSON.stringify(node.marks)
+    for (const piece of node.text!.split(/(\s+)/)) {
+      if (piece.trim() && marks !== previousMarks) {
+        parts.push(marks)
+        previousMarks = marks
+      }
+      parts.push(piece)
+    }
+  })
+  return parts.join('')
+}
+
 const OPTIONAL_UNESCAPES = [
   withoutOptionalEscapes,
   ...['~', '`', '*'].map(
@@ -65,6 +91,22 @@ export function preserveLiteralMarkdownSource(
     return literalUrls ? unescapeBareUrls(encoded, node, parent) : encoded
   }
 
+  let markdownEmphasisOnly = false
+  // Also private to @tiptap/markdown; recheck on upgrade.
+  const htmlReopenTags: (markType: string) => { open: string; close: string } | undefined =
+    manager['getHtmlReopenTags'].bind(manager)
+  manager['getHtmlReopenTags'] = (markType: string) =>
+    markdownEmphasisOnly ? undefined : htmlReopenTags(markType)
+
+  const renderWithoutHtmlEmphasis = (renderBlock: () => string): string => {
+    markdownEmphasisOnly = true
+    try {
+      return renderBlock()
+    } finally {
+      markdownEmphasisOnly = false
+    }
+  }
+
   const withLiteralUrls = (markdown: string, renderBlock: () => string): string => {
     if (!/:\/\/|www\./.test(markdown)) {
       return markdown
@@ -93,7 +135,7 @@ export function preserveLiteralMarkdownSource(
   manager.renderNodeToMarkdown = (node, ...args) => {
     const markdown = render(node, ...args)
     const block = blocks?.get(node)
-    if (!block || !/\\[_[\]~`*]/.test(markdown)) {
+    if (!block || !NEEDS_BLOCK_PROOF.test(markdown)) {
       return markdown
     }
     // Retain existing large paragraph/heading fidelity; cap only the expanded validation.
@@ -106,7 +148,23 @@ export function preserveLiteralMarkdownSource(
     if (cached?.markdown === markdown) {
       return cached.result
     }
-    let result = withLiteralUrls(markdown, () => render(node, ...args))
+    let result = markdown
+    let renderBlock = () => render(node, ...args)
+    if (HTML_EMPHASIS.test(markdown)) {
+      const renderMarked = renderBlock
+      const candidate = renderWithoutHtmlEmphasis(renderMarked)
+      // Beside punctuation the markers merge into a run that CommonMark readers, such as the preview, pair differently.
+      const reopened =
+        candidate === markdown || candidate.includes('****')
+          ? undefined
+          : reopen(candidate.replace(/^\n|\n$/g, ''))
+      // Inside a word the Markdown markers can pair up differently, so there the tags stay.
+      if (reopened && shownContent(reopened) === shownContent(block)) {
+        result = candidate
+        renderBlock = () => renderWithoutHtmlEmphasis(renderMarked)
+      }
+    }
+    result = withLiteralUrls(result, renderBlock)
     // Other blocks keep optional escapes; only inside a bare url an escape changes what is read.
     if (LITERAL_BLOCK_TYPES.has(node.type!)) {
       for (const unescape of OPTIONAL_UNESCAPES) {
@@ -126,7 +184,7 @@ export function preserveLiteralMarkdownSource(
     const json = document.toJSON()
     prepareMarkdownCodeSpans(json)
     const markdown = manager.serialize(json)
-    if (!/\\[_[\]~`*]/.test(markdown)) {
+    if (!NEEDS_BLOCK_PROOF.test(markdown)) {
       return markdown
     }
     // Reference definitions can change inline meaning across block boundaries.
