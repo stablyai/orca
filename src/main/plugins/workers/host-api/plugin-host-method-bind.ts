@@ -45,7 +45,7 @@ export function firstPluginValidationIssue(
 
 export function formatPluginValidationPath(path: readonly PropertyKey[] | undefined): string {
   return (
-    path?.reduce(
+    path?.reduce<string>(
       (result, segment) =>
         typeof segment === 'number' ? `${result}[${segment}]` : `${result}.${String(segment)}`,
       'input'
