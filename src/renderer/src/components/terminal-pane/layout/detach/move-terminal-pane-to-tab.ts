@@ -23,6 +23,7 @@ export function moveTerminalPaneToTab(args: {
   targetLeafId: string
   side: PaneSide
   preview: ReturnType<typeof createPaneTabPreview>
+  onMoved?: () => void
 }): void {
   const { source, target, leafId, ptyId, targetLeafId, side } = args
   const { worktreeId } = source
@@ -46,6 +47,7 @@ export function moveTerminalPaneToTab(args: {
       return false
     }
     release()
+    args.onMoved?.()
     if (
       !args.preview.confirm() ||
       state.activeWorktreeId !== worktreeId ||

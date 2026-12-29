@@ -8,6 +8,7 @@ import {
   agentSessionRecordFixture
 } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { initOrcaProfilePaths } from '../../../orca-profiles/profile-storage-paths'
 import { createStore, makeRepo } from '../../../persistence/persistence-test-harness'
@@ -22,6 +23,8 @@ import { seedTestAgentSessionRecordStore } from '../../agent-session/records/age
 import { withChatTabChanges } from './agent-session-tab-layout'
 
 const TAB = structuredAgentSessionTabId(CHAT)
+/** Not the id on record for the chat, so a restore can open a second tab under that one. */
+const OTHER_TAB = 'tab-saved-under-another-id'
 const REPOS = ['from', 'to'] as const
 type Repo = (typeof REPOS)[number]
 const at = (repo: Repo) => `${repo}::${join(root, repo)}`
@@ -29,9 +32,9 @@ const stopped = () => new Promise<never>(() => {})
 
 /** Folder projects, with one chat whose record and tab each start in the workspace named. */
 async function chatRig(
-  place: { record: Repo; tabs: readonly Repo[] } = {
+  place: { record: Repo; tabs: Partial<Record<Repo, string>> } = {
     record: 'from',
-    tabs: ['from']
+    tabs: { from: TAB }
   }
 ): Promise<AuthorityRig> {
   const profile = createStore()
@@ -63,13 +66,11 @@ async function chatRig(
     ],
     sessionTabs: [{ tabId: TAB, sessionId: CHAT }]
   })
-  const saved = place.tabs.reduce(
-    (session, tab) =>
-      withChatTabChanges('local', session, at(tab), [
-        { open: { sessionId: CHAT, agent: 'codex', tabId: TAB } }
-      ]) ?? session,
-    getDefaultWorkspaceSession()
-  )
+  const saved = REPOS.reduce((session, repo) => {
+    const tabId = place.tabs[repo]
+    const open = tabId && { open: { sessionId: CHAT, agent: 'codex' as const, tabId } }
+    return (open && withChatTabChanges('local', session, at(repo), [open])) || session
+  }, getDefaultWorkspaceSession())
   profile.parts.sessionSnapshots.setWorkspaceSession(saved)
   await profile.flushPendingOrThrowAsync()
   return openAuthorityRuntime({ profile, workspace: at('from'), groupId: '', folderId: '' })
@@ -152,7 +153,7 @@ describe('a chat move that stops partway', () => {
   })
 
   it('does not send a chat back that was in the target before the failed move', async () => {
-    const rig = await chatRig({ record: 'to', tabs: ['from'] })
+    const rig = await chatRig({ record: 'to', tabs: { from: TAB } })
     vi.spyOn(rig.profile, 'applyLayoutCommand').mockRejectedValue(new Error('disk full'))
     await expect(move(rig)).rejects.toThrow('disk full')
 
@@ -160,13 +161,41 @@ describe('a chat move that stops partway', () => {
   })
 
   it('closes the tab left behind when an older Orca opened a second one', async () => {
-    const rig = await chatRig({ record: 'to', tabs: ['from', 'to'] })
+    const rig = await chatRig({ record: 'to', tabs: { from: OTHER_TAB, to: TAB } })
+    expect(placesOf(rig).tabs).toEqual(['from', 'to'])
+
+    expect(placesOf(await physicalReload(rig))).toEqual(IN_TO)
+  })
+
+  it('keeps the tab that can be reached when the chat was going to an archived workspace', async () => {
+    const rig = await chatRig({ record: 'to', tabs: { from: OTHER_TAB } })
+    rig.profile.setWorktreeMeta(hostWorktreeTarget({ id: at('to'), hostId: 'local' }), {
+      isArchived: true
+    })
+
+    const refused = await physicalReload(rig)
+    expect(placesOf(refused).tabs).toEqual(['from', 'to'])
+    expect(placesOf(await physicalReload(refused)).tabs).toEqual(['from', 'to'])
+  })
+
+  it('rewrites nothing when the workspace it was going to could not be read', async () => {
+    const rig = await physicalReload(await chatRig({ record: 'to', tabs: { from: TAB } }), {
+      restore: false
+    })
+    const { structuredSessionLocations: locations } = rig.runtime.parts.chatHost
+    const resolve = locations.resolve.bind(locations)
+    vi.spyOn(locations, 'resolve').mockImplementation((selector) =>
+      selector === `id:${at('to')}` ? Promise.reject(new Error('EIO')) : resolve(selector)
+    )
+    await rig.runtime.parts.chats.restoreStructuredAgentSessionTabs()
+    expect(placesOf(rig).record).toBe('to')
+    expect(placesOf(rig).tabs).toContain('from')
 
     expect(placesOf(await physicalReload(rig))).toEqual(IN_TO)
   })
 
   it('stays with its tab when the workspace it was going to is gone', async () => {
-    const rig = await chatRig({ record: 'to', tabs: ['from'] })
+    const rig = await chatRig({ record: 'to', tabs: { from: TAB } })
     rig.profile.removeProjectForHost(rig.profile.getRepo('to')!)
 
     expect(placesOf(await physicalReload(rig))).toEqual(IN_FROM)

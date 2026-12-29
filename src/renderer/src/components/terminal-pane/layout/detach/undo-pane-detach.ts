@@ -1,6 +1,9 @@
 import { useAppStore } from '@/store/index'
+import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
+import { changedSplitRatios } from '#shared/workspace-layout/tab-groups/split-ratio-intents'
 import {
   collectLayoutLeafIdsInOrder,
+  samePanesIgnoringRatios,
   type PaneSide
 } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
@@ -25,6 +28,20 @@ function paneSpotIn(node: TerminalPaneLayoutNode, leafId: string): PaneSpot | nu
   return paneSpotIn(first, leafId) ?? paneSpotIn(second, leafId)
 }
 
+/** A pane joins a tab at half its neighbour's size; the same panes again get their sizes back. */
+function restoreRatios({ worktreeId, id, entityId }: Tab, root: TerminalPaneLayoutNode): void {
+  const now = useAppStore.getState().terminalLayoutsByTabId[entityId]?.root
+  const ratios = now && samePanesIgnoringRatios(root, now) ? changedSplitRatios(now, root) : []
+  if (ratios.length > 0) {
+    const nothing = () => {}
+    sendLayoutCommandToOwner(
+      worktreeId,
+      { type: 'setPaneRatios', tabId: id, ratios },
+      { apply: nothing, asToday: nothing, refused: nothing }
+    )
+  }
+}
+
 /** Call before a pane gets a tab of its own; the result puts it back when that tab can't move on. */
 export function undoPaneDetach({
   source,
@@ -43,7 +60,14 @@ export function undoPaneDetach({
     const target = tabs?.find((tab) => tab.id === source.id)
     const { ptyId } = pane
     if (spot && ptyId && detached && target) {
-      moveTerminalPaneToTab({ ...pane, ...spot, ptyId, source: detached, target })
+      moveTerminalPaneToTab({
+        ...pane,
+        ...spot,
+        ptyId,
+        source: detached,
+        target,
+        onMoved: () => restoreRatios(target, root)
+      })
     }
   }
 }

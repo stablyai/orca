@@ -99,9 +99,14 @@ export function dropOnOtherWindow(
           }
           return true
         }
-        const moved = await (target !== null
-          ? moveTabsToWindow(workspace, [tabId], target)
-          : moveTabToNewWindow(workspace, tabId, point))
+        const moved = await (
+          target !== null
+            ? moveTabsToWindow(workspace, [tabId], target)
+            : moveTabToNewWindow(workspace, tabId, point)
+        ).catch((error: unknown) => {
+          putBack?.()
+          throw error
+        })
         if (!moved.ok) {
           putBack?.()
         }

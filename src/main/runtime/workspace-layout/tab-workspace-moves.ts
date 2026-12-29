@@ -19,6 +19,16 @@ export function wholeTabMoveOf(command: WindowLayoutCommand): WorkspaceMove | nu
   return command.type === 'moveTabToWorkspace' && movesWholeTab(command) ? command : null
 }
 
+export function workspaceTakesTabs(
+  { catalog, window }: Pick<WorkspaceLayoutsDeps, 'catalog' | 'window'>,
+  workspace: string
+): boolean {
+  return (
+    Boolean(catalog.worktreeCatalog.fromId(workspace)) &&
+    !window.windowOwnership.isArchivedWorkspace(catalog.resolveWorkspaceIdentity(workspace))
+  )
+}
+
 export type SavedTabReads = {
   tabOf(workspace: string, tabId: string): LayoutTab | undefined
   activeGroupOf(workspace: string): string | undefined
@@ -110,8 +120,7 @@ export class TabWorkspaceMoves {
     tab: LayoutTab
   ): LayoutRefusalCode | null {
     const { catalog, records, restarts, sessions, window } = this.deps
-    const target = catalog.resolveWorkspaceIdentity(to)
-    if (!catalog.worktreeCatalog.fromId(to) || window.windowOwnership.isArchivedWorkspace(target)) {
+    if (!workspaceTakesTabs(this.deps, to)) {
       return 'workspace_not_found'
     }
     if (window.windowOwnership.isBotHomeTab(catalog.resolveWorkspaceIdentity(from), tab)) {

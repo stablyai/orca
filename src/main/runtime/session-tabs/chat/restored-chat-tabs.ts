@@ -22,6 +22,7 @@ export type RestoredChatTabsHost = {
   getPublication(): SessionTabsPublication
   getStore(): RuntimeStore | null
   hydrateSavedTabs(): void
+  takesTabs(workspaceId: string): boolean
   applyLayoutCommand: WorkspaceLayouts['applyLayoutCommand']
   changeSavedTabs(
     batch: ReturnType<typeof filterRestorableStartupChatTabChanges>,
@@ -54,6 +55,7 @@ export class RestoredChatTabs {
       {
         locations: this.host.locations,
         records: this.host.workspaceChatRecords,
+        takesTabs: (workspaceId) => this.host.takesTabs(workspaceId),
         savedTabs,
         applyLayoutCommand: (command) => this.host.applyLayoutCommand(command)
       },
