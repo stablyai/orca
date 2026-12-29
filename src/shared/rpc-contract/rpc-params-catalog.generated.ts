@@ -908,6 +908,7 @@ import { WorkerDispatchParams as WorkerDispatchParamsOfOrchestrationWorkerStopPa
 import {
   OwnerMessagesAdd,
   OwnerMessagesList,
+  OwnerMessagesOwnerClear,
   OwnerMessagesRemove
 } from './owner-messages/owner-messages-params'
 import {
@@ -2446,6 +2447,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.workerTranscript': WorkerTranscriptParams,
   'ownerMessages.add': OwnerMessagesAdd,
   'ownerMessages.list': OwnerMessagesList,
+  'ownerMessages.owner.clear': OwnerMessagesOwnerClear,
+  'ownerMessages.owner.list': null,
   'ownerMessages.remove': OwnerMessagesRemove,
   'pairedServerAsks.decide': PairedServerAskDecideParams,
   'pairedServerAsks.list': PairedServerAskListParams,

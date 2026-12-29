@@ -4,7 +4,9 @@ export type OwnerMessageKind = (typeof OWNER_MESSAGE_KINDS)[number]
 export const OWNER_MESSAGE_LIMITS = {
   title: 200,
   body: 20_000,
-  openPerAuthor: 20
+  openPerAuthor: 20,
+  clearBatch: 1_000,
+  listBytes: 1_048_576
 } as const
 
 export const OWNER_MESSAGE_AGENT_METHOD_NAMES = [
@@ -25,3 +27,5 @@ export type OwnerMessage = {
   agent: string | null
   model: string | null
 }
+
+export type OwnerMessageList = { messages: OwnerMessage[]; omitted: number }

@@ -1,4 +1,8 @@
-import type { OwnerMessage, OwnerMessageKind } from '#shared/owner-messages/owner-message'
+import type {
+  OwnerMessage,
+  OwnerMessageKind,
+  OwnerMessageList
+} from '#shared/owner-messages/owner-message'
 import {
   isSameAgentProcess,
   readAgentProcessIdentity,
@@ -100,10 +104,39 @@ export class OwnerMessageStore extends OrchestrationStore {
     return added
   }
 
-  removeOwn(author: OwnerMessageAuthor, kind: OwnerMessageKind, id: string): boolean {
-    return (
-      this.listOf(author, kind).some((message) => message.id === id) &&
-      this.db.prepare('DELETE FROM open_owner_messages WHERE id = ?').run(id).changes === 1
+  listOpen(maxBytes: number): OwnerMessageList {
+    const messages: OwnerMessage[] = []
+    let bytes = 0
+    let open = 0
+    const rows = this.db
+      .prepare(
+        `SELECT ${COLUMNS}, (SELECT COUNT(*) FROM open_owner_messages) AS openCount
+         FROM open_owner_messages ORDER BY created_at DESC, rowid DESC`
+      )
+      .iterate()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COLUMNS aliases every OwnerMessage field.
+    for (const { openCount, ...message } of rows as Iterable<
+      OwnerMessage & { openCount: number }
+    >) {
+      open = Number(openCount)
+      bytes += Buffer.byteLength(JSON.stringify(message))
+      if (bytes > maxBytes) {
+        break
+      }
+      messages.push(message)
+    }
+    return { messages, omitted: open - messages.length }
+  }
+
+  remove(ids: readonly string[]): number {
+    return Number(
+      this.db
+        .prepare('DELETE FROM open_owner_messages WHERE id IN (SELECT value FROM json_each(?))')
+        .run(JSON.stringify(ids)).changes
     )
+  }
+
+  removeOwn(author: OwnerMessageAuthor, kind: OwnerMessageKind, id: string): boolean {
+    return this.listOf(author, kind).some((message) => message.id === id) && this.remove([id]) === 1
   }
 }
