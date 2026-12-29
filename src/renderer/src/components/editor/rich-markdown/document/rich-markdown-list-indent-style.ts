@@ -122,9 +122,18 @@ function nestAlike(lines: List, editedLines: List): boolean {
 
 /** The serializer starts lists at the margin and nests them by the width of the marker. Indents the lists of canonical
  *  texts like their source, so that a new item lands in its list. Null when they are alike or cannot be matched. */
-export function matchListIndents(source: string, canonicals: readonly string[]): string[] | null {
+export function matchListIndents(
+  source: string,
+  canonicals: readonly string[],
+  matchPadding: boolean
+): string[] | null {
   const sourceLevels = findLists(source.split('\n')).map(
-    (list) => new Map(list.toReversed().map(([, item]) => [item.canonicalColumn, item]))
+    (list) =>
+      new Map(
+        list
+          .toReversed()
+          .map(([, item]) => [item.canonicalColumn, matchPadding ? item : { ...item, padding: 0 }])
+      )
   )
   const isCanonical = sourceLevels.every((levels) =>
     [...levels].every(([column, item]) => item.indent === ' '.repeat(column) && !item.padding)
