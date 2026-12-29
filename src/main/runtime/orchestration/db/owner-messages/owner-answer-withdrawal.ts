@@ -125,7 +125,8 @@ export function withdrawRunAnswersFromOthers(
 ): void {
   const rows = askersWhere(
     db,
-    `q.answer_mail_id IN (SELECT id FROM messages WHERE to_handle = ? AND from_handle = ?)`,
+    `EXISTS (SELECT 1 FROM messages m
+       WHERE m.id = q.answer_mail_id AND m.to_handle = ? AND m.from_handle = ?)`,
     `run:${runId}`,
     QUESTION_MAIL_SENDER
   )

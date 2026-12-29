@@ -196,7 +196,7 @@ export class OwnerMessageStore extends OrchestrationStore {
     return { messages, omitted: open - messages.length }
   }
 
-  listOf(author: OwnerMessageAsker, kind: OwnerMessageKind, all = false): OwnerMessage[] {
+  listOf(author: OwnerMessageAsker, kind: OwnerMessageKind, { all = false } = {}): OwnerMessage[] {
     const closedStates = all
       ? null
       : OWNER_MESSAGE_KIND_STATES[kind].agentStates.filter((state) => state !== 'open')

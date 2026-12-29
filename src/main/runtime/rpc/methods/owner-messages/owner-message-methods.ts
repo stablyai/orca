@@ -108,7 +108,7 @@ export const OWNER_MESSAGE_METHODS = [
     handler: async ({ kind, all, callerProcessId }, context) => {
       const { author } = await authorOf(context, callerProcessId)
       const db = context.runtime.parts.orchestration.getOrchestrationDb()
-      const messages = db.ownerMessages.listOf(author, kind, all === true)
+      const messages = db.ownerMessages.listOf(author, kind, { all: all === true })
       const answered = messages.filter((message) => message.answerText !== null)
       if (answered.length > 0) {
         db.ownerQuestionAnswers.noteRead(answered.map((message) => message.id))
