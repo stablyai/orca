@@ -161,7 +161,9 @@ import {
   AgentReadParams,
   AgentSendParams,
   AgentShowParams,
-  AgentWaitParams
+  AgentWaitParams,
+  PermissionAnswerParams,
+  PermissionListParams
 } from './agent-conversation-params'
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch/agent-launch-params'
 import { AgentLaunchSettingsMutation } from './agent-launch/agent-launch-settings-params'
@@ -2525,6 +2527,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
   'pairing.renewPhonePass': RenewPhonePassParamsSchema,
   'pairing.revokeDevice': PairingRevokeDeviceParamsSchema,
+  'permission.answer': PermissionAnswerParams,
+  'permission.list': PermissionListParams,
   'plugins.catalogAdd': PluginCatalogAddParams,
   'plugins.catalogList': null,
   'plugins.catalogRemove': PluginCatalogRemoveParams,

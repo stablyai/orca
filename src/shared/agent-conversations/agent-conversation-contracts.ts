@@ -97,7 +97,9 @@ export const AGENT_CONVERSATION_REFUSAL_CODES = {
   unavailable: 'agent_unavailable',
   noTranscript: 'agent_no_transcript',
   terminalUnsupported: 'agent_terminal_unsupported',
-  sendUnkeyed: 'agent_send_unkeyed'
+  sendUnkeyed: 'agent_send_unkeyed',
+  ownerRefused: 'agent_owner_control_refused',
+  notOpen: 'agent_prompt_not_open'
 } as const
 
 export const AGENT_WAIT_DEFAULT_MS = 60_000

@@ -21,6 +21,8 @@ import {
   getCoordinatorApprovalsDescription,
   getCoordinatorApprovalsTitle
 } from './coordinator-approvals-copy'
+import { getOwnerControlDescription, getOwnerControlTitle } from './owner-control-copy'
+import { copyNewOwnerControlKey } from './owner-control-key'
 import { useTranslate } from '../../../i18n/use-translate'
 
 type OrchestrationHostWorkerSettingsProps = {
@@ -55,6 +57,7 @@ export function OrchestrationHostWorkerSettings({
     ...host,
     settingKey: 'orchestrationCoordinatorApprovalsEnabled'
   })
+  const ownerKey = useHostSetting({ ...host, settingKey: 'ownerControlKeyHash' })
   const updateNote = getHostSettingUnsupportedNote(hostLabel, t)
   const loadFailedNote = t(
     'components.settings.hostScope.loadFailed',
@@ -69,6 +72,15 @@ export function OrchestrationHostWorkerSettings({
   const depthState = depth.readOnly ? 'read-only' : depth.setting.state
   const autoReleaseState = autoRelease.readOnly ? 'read-only' : autoRelease.setting.state
   const approvalsState = approvals.readOnly ? 'read-only' : approvals.setting.state
+  const ownerKeyState = ownerKey.readOnly ? 'read-only' : ownerKey.setting.state
+  const ownerControlOn = 'value' in ownerKey.setting && ownerKey.setting.value !== ''
+  const toggleOwnerControl = async (): Promise<void> => {
+    if (ownerControlOn) {
+      await ownerKey.update('')
+      return
+    }
+    await ownerKey.update(await copyNewOwnerControlKey())
+  }
   return (
     <>
       <NumberField
@@ -103,6 +115,14 @@ export function OrchestrationHostWorkerSettings({
             void approvals.update(!approvals.setting.value)
           }
         }}
+      />
+      <SettingsSwitchRow
+        label={getOwnerControlTitle(t)}
+        description={note(ownerKeyState) ?? getOwnerControlDescription(t)}
+        checked={ownerControlOn}
+        ariaLabel={getOwnerControlTitle(t)}
+        disabled={ownerKeyState !== 'ready' || !hostScope.available}
+        onChange={() => void toggleOwnerControl()}
       />
     </>
   )

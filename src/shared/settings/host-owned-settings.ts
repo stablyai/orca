@@ -234,6 +234,8 @@ const HOST_OWNED_SETTINGS = {
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: hostSwitch(false),
   serverAutomaticUpdates: hostSwitch(true),
+  // SHA-256 of the key the owner's local program uses to answer chats' permission requests; empty is off.
+  ownerControlKeyHash: hostSetting(() => z.string().regex(/^(?:[0-9a-f]{64})?$/), ''),
   // The host that owns the clone does the repacking.
   experimentalShallowCloneRepack: hostSwitch(false),
   giteaApiBaseUrl: hostSetting(() => z.string().nullable(), null),
@@ -295,7 +297,9 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   'orchestrationCoordinatorApprovalsEnabled',
   // Selects host executables and env vars, so only a person at a paired desktop app may change them.
   'customAcpAgents',
-  'customCliAgents'
+  'customCliAgents',
+  // The same for the key that answers chats' prompts.
+  'ownerControlKeyHash'
 ]
 
 /** `host` for every setting declared above. Host settings still on their own transports (agent launch,

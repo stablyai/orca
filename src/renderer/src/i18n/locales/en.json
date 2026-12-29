@@ -12063,7 +12063,10 @@
           "coordinatorApprovalsKeywordApprove": "approve",
           "coordinatorApprovalsKeywordPermission": "permission",
           "7bc082f4de": "Copy install command",
-          "8a94078d05": "Agent orchestration"
+          "8a94078d05": "Agent orchestration",
+          "ownerControlTitle": "Let a local program answer chat permissions",
+          "ownerControlDescription": "Turning this on copies a key to your clipboard for a minute, once. A program on the host that has the key can list, allow and deny chat permission requests. Keep it where your agents cannot read it. Turning it off cancels the key.",
+          "ownerControlKeywordKey": "owner control key"
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "Enables agents to hand off context and coordinate work through Orca.",

@@ -3,6 +3,8 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-bound
 
 const TURN_OUTCOME_NOTE =
   'done includes failed and stopped turns. In --json, check for mainAgentOutcome "success" before relying on the result. A missing outcome is unknown.'
+const OWNER_NOTE =
+  "Off until you make an owner control key in Orca Settings on this computer. Give the key on stdin and keep it where agents cannot read it. Works only on this computer's chats."
 
 export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
   {
@@ -91,5 +93,43 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
       'Exits 0 only for done; 2 for timed_out; 1 otherwise. Read the reply with `orca agent read <id>`.'
     ],
     examples: ['orca agent wait 0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e --timeout 300 --json']
+  },
+  {
+    path: ['permission', 'list'],
+    summary: 'List the permission requests chats are waiting on (owner only)',
+    rootHelp: { section: 'Agents' },
+    usage: 'orca permission list [--json] < key',
+    allowedFlags: [...GLOBAL_FLAGS],
+    notes: [
+      OWNER_NOTE,
+      'Lists each request with its ID, chat, workspace, tool and input. Chats only, not terminal agents.'
+    ],
+    examples: ['orca permission list < key']
+  },
+  {
+    path: ['permission', 'allow'],
+    summary: 'Allow one permission request once (owner only)',
+    rootHelp: { section: 'Agents' },
+    usage: 'orca permission allow <id> [--json] < key',
+    allowedFlags: [...GLOBAL_FLAGS, 'id'],
+    positionalArgs: ['id'],
+    notes: [
+      OWNER_NOTE,
+      '<id> is from `orca permission list`; an answered or changed request is refused. Some requests can only be allowed by a person in Orca.'
+    ],
+    examples: ['orca permission allow perm_3f9c2a7b51d04e8a9c6b1d2e4f5a6b7c < key']
+  },
+  {
+    path: ['permission', 'deny'],
+    summary: 'Deny one permission request (owner only)',
+    rootHelp: { section: 'Agents' },
+    usage: 'orca permission deny <id> [--json] < key',
+    allowedFlags: [...GLOBAL_FLAGS, 'id'],
+    positionalArgs: ['id'],
+    notes: [
+      OWNER_NOTE,
+      '<id> is from `orca permission list`; an answered or changed request is refused.'
+    ],
+    examples: ['orca permission deny perm_3f9c2a7b51d04e8a9c6b1d2e4f5a6b7c < key']
   }
 ]

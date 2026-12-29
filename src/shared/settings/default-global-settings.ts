@@ -177,6 +177,7 @@ export function buildDefaultSettings(args: {
     nestedWorkerMaxDepthDefaultedToFour: true,
     orchestrationWorkerAutoReleaseEnabled: true,
     orchestrationCoordinatorApprovalsEnabled: false,
+    ownerControlKeyHash: '',
     showArtifactsButton: false,
     showSkillsButton: false,
     showPluginsButton: true,
