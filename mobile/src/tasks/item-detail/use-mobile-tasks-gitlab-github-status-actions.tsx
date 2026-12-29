@@ -15,15 +15,16 @@ import {
 export function useMobileTasksGitlabGithubStatusActions<
   Model extends Pick<
     ItemDetailMetadataEffectsModel,
+    | 'claimItemResult'
     | 'claimPublication'
     | 'client'
     | 'detailPayload'
-    | 'isOtherItemOpen'
     | 'captureTaskListRefresh'
     | 'tryBeginMutation'
     | 'setActionItem'
     | 'setDetailPayload'
     | 'setError'
+    | 'clearErrors'
     | 'setItemAddAssigneesDraft'
     | 'setItemAddLabelsDraft'
     | 'setItemRemoveAssigneesDraft'
@@ -32,15 +33,16 @@ export function useMobileTasksGitlabGithubStatusActions<
   >
 >(model: Model) {
   const {
+    claimItemResult,
     claimPublication,
     client,
     detailPayload,
-    isOtherItemOpen,
     captureTaskListRefresh,
     tryBeginMutation,
     setActionItem,
     setDetailPayload,
     setError,
+    clearErrors,
     setItemAddAssigneesDraft,
     setItemAddLabelsDraft,
     setItemRemoveAssigneesDraft,
@@ -57,9 +59,9 @@ export function useMobileTasksGitlabGithubStatusActions<
         return
       }
       const refreshList = captureTaskListRefresh()
-      setError('')
+      clearErrors(item)
       const nextState = item.source.state === 'closed' ? 'open' : 'closed'
-      const isCurrent = claimPublication(item)
+      const result = claimItemResult(item)
       try {
         const target = requireGitHubTaskTarget(item.source)
         const updated =
@@ -101,12 +103,9 @@ export function useMobileTasksGitlabGithubStatusActions<
           )
         }
         refreshList(item)
-        if (!isCurrent()) {
-          return
-        }
-        setActionItem((current) => (sameGitHubTask(current, item) ? null : current))
+        result.publishSuccess(nextState)
       } catch (err) {
-        if (!isCurrent()) {
+        if (!result.isSameHost()) {
           return
         }
         triggerError()
@@ -120,7 +119,7 @@ export function useMobileTasksGitlabGithubStatusActions<
         finish()
       }
     },
-    [claimPublication, client, captureTaskListRefresh, tryBeginMutation]
+    [claimItemResult, client, captureTaskListRefresh, tryBeginMutation]
   )
   const toggleGitLabStatus = useCallback(
     async (item: Extract<TaskItem, { provider: 'gitlab' }>): Promise<void> => {
@@ -132,8 +131,9 @@ export function useMobileTasksGitlabGithubStatusActions<
         return
       }
       const refreshList = captureTaskListRefresh()
-      setError('')
+      clearErrors(item)
       const nextState = item.source.state === 'closed' ? 'opened' : 'closed'
+      const result = claimItemResult(item)
       try {
         const updated =
           item.source.type === 'issue'
@@ -159,28 +159,24 @@ export function useMobileTasksGitlabGithubStatusActions<
               translate('tasks.itemActions.updateGitLabItemFailed', 'Failed to update GitLab item')
           )
         }
-        if (!isOtherItemOpen(item)) {
-          setActionItem(null)
-        }
+        result.publishSuccess(nextState === 'opened' ? 'open' : 'closed')
         refreshList(item)
       } catch (err) {
-        if (!isOtherItemOpen(item)) {
-          triggerError()
-          setError(
-            err instanceof Error
-              ? err.message
-              : translate(
-                  'tasks.itemActions.updateGitLabItemFailed',
-                  'Failed to update GitLab item'
-                ),
-            item
-          )
+        if (!result.isSameHost()) {
+          return
         }
+        triggerError()
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.updateGitLabItemFailed', 'Failed to update GitLab item'),
+          item
+        )
       } finally {
         finish()
       }
     },
-    [client, captureTaskListRefresh, isOtherItemOpen, tryBeginMutation]
+    [claimItemResult, client, captureTaskListRefresh, tryBeginMutation]
   )
 
   const updateGitHubIssueMetadata = useCallback(
@@ -203,7 +199,7 @@ export function useMobileTasksGitlabGithubStatusActions<
         return
       }
       const refreshList = captureTaskListRefresh()
-      setError('')
+      clearErrors(item)
       const isCurrent = claimPublication(item)
       try {
         const target = requireGitHubTaskTarget(item.source)
