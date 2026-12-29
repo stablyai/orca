@@ -33787,6 +33787,9 @@
       "orca": {
         "only": "{{name}}만 연결",
         "already": "{{workspace}}의 Slack에는 이미 Orca가 있습니다. Slack에서 허용을 눌러 {{name}}을(를) 추가하세요.",
+        "first": "{{name}}을(를) 추가하려면 Slack에서 Orca를 승인하세요. 한 번만 하면 됩니다.",
+        "unopened": "{{name}}을(를) 추가하려면 Slack에서 Orca를 승인하세요.",
+        "declined": "Slack에서 Orca가 승인되지 않았습니다.",
         "waitingDetail": "Slack에서 마무리하세요. 관리자가 Orca를 승인해야 한다면 승인된 후 여기로 돌아오세요.",
         "continue": "Slack에서 계속",
         "adding": "{{name}}을(를) Slack에 추가하는 중…",
