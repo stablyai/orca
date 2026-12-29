@@ -91,6 +91,63 @@ describe('Multi-hop barrel re-exports (F12 + Hover)', () => {
     )
     expect(cycleRes).toEqual([])
   })
+  it('resolves TS and Python namespace members without an in-scope same-file definition', async () => {
+    const files: Record<string, string> = {
+      '/repo/src/store.ts': '/** Opens a handle. */\nexport function open(id: string): void {}\n',
+      '/repo/src/other.ts': 'export function open(): void {}\nexport function close(): void {}\n',
+      '/repo/app/__init__.py': '',
+      '/repo/app/utils.py': 'def run():\n    """Runs the job."""\n    pass\n'
+    }
+    const searchFiles = vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false }))
+    const host: DefinitionSearchHost = {
+      searchFiles,
+      readFile: async (p) => (p in files ? { content: files[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in files),
+      listDir: async (dir) =>
+        dir === '/repo/app' ? [{ name: 'utils.py', isDirectory: false }] : []
+    }
+    const probe = async (rel: string, sourceText: string, sym = 'open', line?: number) => {
+      const lines = sourceText.split('\n')
+      const lineNumber = line ?? lines.length
+      const lineText = lines[lineNumber - 1]
+      const req = {
+        worktreePath: '/repo',
+        filePath: `/repo/${rel}`,
+        relativePath: rel,
+        languageId: rel.endsWith('.py') ? 'python' : 'typescript',
+        sourceText,
+        lineText,
+        lineNumber,
+        column: lineText.lastIndexOf(sym) + 1,
+        symbolName: sym,
+        disableWorkspaceSearch: sym === 'close'
+      }
+      const hover = await resolveSymbolHoverPreview(req, host, () => req.languageId)
+      const defs = await resolveSymbolDefinitions(req, host)
+      return [
+        hover?.locationLabel ?? null,
+        hover?.docComment ?? null,
+        defs.map((t) => `${t.relativePath}:${t.line}`)
+      ]
+    }
+    const ns = "import * as store from './store'"
+    const other = "import { open } from './other'"
+    const hit = ['src/store.ts:2', 'Opens a handle.', ['src/store.ts:2']]
+    expect(await probe('src/a.ts', `${ns}\n${other}\nstore.open('1')`)).toEqual(hit)
+    expect(
+      await probe('src/b.ts', `${ns}\nfunction f() {\n  const open = 1\n}\nstore.\n  open('1')`)
+    ).toEqual(hit)
+    expect(await probe('src/c.ts', `${ns}; store.open('1')\n${other}`, 'open', 1)).toEqual(hit)
+    expect(await probe('main.py', 'from app import utils\nutils.run()', 'run')).toEqual([
+      'app/utils.py:1',
+      'Runs the job.',
+      ['app/utils.py:1']
+    ])
+    expect(searchFiles).not.toHaveBeenCalled()
+    expect(
+      await probe('src/d.ts', `${ns}\nimport { close } from './other'\nstore.close()`, 'close')
+    ).toEqual([null, null, []])
+  })
 })
 
 describe('Rust, PHP (PSR-4), and Go same-package direct resolution', () => {

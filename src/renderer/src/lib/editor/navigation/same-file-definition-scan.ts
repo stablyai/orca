@@ -168,7 +168,7 @@ export async function scanSameFileDefinitions(
         grammarId === 'go' ? findGoPackageQualifier(tree, symbolName, lineNumber, column) : null
       // Only TypeScript, JavaScript and Python have function scopes here.
       const moduleQualifier =
-        scopeTypes && sites.length > 0
+        !moduleScopeOnly && scopeTypes && importNodes.length > 0
           ? findModuleQualifier(
               tree,
               grammarId,
