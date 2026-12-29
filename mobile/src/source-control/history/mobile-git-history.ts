@@ -1,6 +1,5 @@
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { userOpenKey } from '../../query/user-open-intent'
-import { formatCommitTime } from './mobile-commit-time'
 import { formatEventTime } from '../../i18n/event-time-format'
 import type {
   MobileGitHistoryBranchRange,
@@ -19,30 +18,25 @@ export type MobileCommitRow = {
   subject: string
   author: string
   parentId: string | null
-  relativeTime: string
+  timestamp: number | null
 }
 
-export function toMobileCommitRow(
-  item: MobileGitHistoryItem,
-  nowMs: number,
-  t: Translate
-): MobileCommitRow {
+export function toMobileCommitRow(item: MobileGitHistoryItem, t: Translate): MobileCommitRow {
   return {
     id: item.id,
     shortId: item.displayId ?? item.id.slice(0, 7),
     subject: item.subject || t('sourceControl.gitHistory.noCommitMessage', '(no commit message)'),
     author: item.author ?? '',
     parentId: item.parentIds[0] ?? null,
-    relativeTime: formatCommitTime(item.timestamp, nowMs, t)
+    timestamp: item.timestamp ?? null
   }
 }
 
 export function mapMobileCommitRows(
   result: MobileGitHistoryResult,
-  nowMs: number,
   t: Translate
 ): MobileCommitRow[] {
-  return result.items.map((item) => toMobileCommitRow(item, nowMs, t))
+  return result.items.map((item) => toMobileCommitRow(item, t))
 }
 
 export type MobileGitHistoryPageRequest = {
@@ -154,13 +148,9 @@ export type MobileCommitsView =
     }
   | { kind: 'flat'; rows: MobileCommitListRow[] }
 
-function toMobileCommitListRow(
-  item: MobileGitHistoryItem,
-  nowMs: number,
-  t: Translate
-): MobileCommitListRow {
+function toMobileCommitListRow(item: MobileGitHistoryItem, t: Translate): MobileCommitListRow {
   return {
-    ...toMobileCommitRow(item, nowMs, t),
+    ...toMobileCommitRow(item, t),
     insertions: item.statistics?.insertions ?? 0,
     deletions: item.statistics?.deletions ?? 0
   }
@@ -168,17 +158,16 @@ function toMobileCommitListRow(
 
 export function buildMobileCommitsView(
   pages: MobileGitHistoryPages,
-  nowMs: number,
   t: Translate
 ): MobileCommitsView {
   const { branch } = pages
   if (!branch) {
-    return { kind: 'flat', rows: pages.items.map((item) => toMobileCommitListRow(item, nowMs, t)) }
+    return { kind: 'flat', rows: pages.items.map((item) => toMobileCommitListRow(item, t)) }
   }
   const notPushed: MobileCommitListRow[] = []
   const onOrigin: MobileCommitListRow[] = []
   for (const item of pages.items) {
-    ;(item.pushed === true ? onOrigin : notPushed).push(toMobileCommitListRow(item, nowMs, t))
+    ;(item.pushed === true ? onOrigin : notPushed).push(toMobileCommitListRow(item, t))
   }
   return {
     kind: 'branch',
