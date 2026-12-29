@@ -1,69 +1,42 @@
 {
- "appRun": 52463740992,
- "serverRun": 52463740957,
+ "appRun": 52474544339,
+ "serverRun": 52474544391,
  "modes": [
   "node-ab",
   "bun-ab",
   "bun-daemon-ab"
  ],
  "parts": [
-  1
+  1,
+  2
  ],
- "atOnce": 3,
+ "atOnce": 6,
  "size": "trial",
- "name": "together",
- "forced": true,
- "floods": 9,
+ "name": "drop",
+ "forced": false,
+ "floods": 60,
  "arms": {
-  "main": {
+  "old": {
    "app": "main",
-   "server": "mainslow"
+   "server": "main"
   },
-  "both": {
+  "new": {
    "app": "both",
-   "server": "bothslow"
-  },
-  "newapp": {
-   "app": "both",
-   "server": "mainslow"
-  },
-  "oldapp": {
-   "app": "324",
-   "server": "bothslow"
+   "server": "both"
   }
  },
  "orders": [
   [
-   "main",
-   "both",
-   "oldapp",
-   "both",
-   "newapp",
-   "both"
+   "old",
+   "new",
+   "new",
+   "old"
   ],
   [
-   "both",
-   "newapp",
-   "both",
-   "oldapp",
-   "both",
-   "main"
-  ],
-  [
-   "oldapp",
-   "both",
-   "main",
-   "both",
-   "both",
-   "newapp"
-  ],
-  [
-   "both",
-   "both",
-   "newapp",
-   "main",
-   "both",
-   "oldapp"
+   "new",
+   "old",
+   "old",
+   "new"
   ]
  ]
 }
