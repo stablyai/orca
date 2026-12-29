@@ -15,6 +15,7 @@ import { translate } from '@/i18n/i18n'
 import type { PullRequestGenerationFields } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import { useGenerateBeforeCreatePullRequest } from '../../hosted-review/creation/use-generate-before-create-pull-request'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
+import { matchesCreatedGitLabReview } from '../refresh/checks-panel-git-status-snapshot'
 import { useChecksPanelCreatedReview } from './use-checks-panel-created-review'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
@@ -166,7 +167,21 @@ export function useChecksPanelCreateReview(
             { provider: hostedReviewCreateProvider, number: result.number, url: result.url },
             panelShowsReview
           )
-          if (prCreationDefaults.openAfterCreate && foreground) {
+          if (
+            prCreationDefaults.openAfterCreate &&
+            foreground &&
+            (hostedReviewCreateProvider !== 'gitlab' ||
+              createdReviewIsForeground(
+                activeWorktreeId,
+                panelShowsReview &&
+                  panel.mountedRef.current &&
+                  matchesCreatedGitLabReview(
+                    panelContextKey,
+                    panelContextKeyRef.current,
+                    result.number
+                  )
+              ))
+          ) {
             openAppHttpLink(result.url, { worktreeId: activeWorktreeId })
           }
           if (activePullRequestGenerationKey) {
