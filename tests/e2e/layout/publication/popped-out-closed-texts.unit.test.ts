@@ -339,10 +339,7 @@ async function showPaired(files: Files) {
     }
   )
   const windows = openWindows(toRuntimeExecutionHostId(ENV))
-  for (const [windowKey, { waiting }] of [
-    [MAIN_WINDOW_KEY, windows.main],
-    [POP_OUT, windows.popOut]
-  ] as const) {
+  const subscribe = (windowKey: string, { waiting }: { waiting: WorkspaceLayoutChangeFrame[] }) => {
     const sub = fanout.subscribe({
       subscriptionId: windowKey,
       windowKey,
@@ -350,12 +347,21 @@ async function showPaired(files: Files) {
     })
     sub.sendCachedSnapshot()
     onTestFinished(sub.unsubscribe)
+    return sub
   }
+  subscribe(MAIN_WINDOW_KEY, windows.main)
+  const popOutStream = subscribe(POP_OUT, windows.popOut)
   await windows.drawBoth()
   return {
     ...windows,
     publish: async (next: Files) => connect(next),
     unlist: () => connect(null),
+    /** Frames not drawn yet are lost, as when the stream breaks off. */
+    resubscribePopOut: () => {
+      popOutStream.unsubscribe()
+      windows.popOut.waiting.length = 0
+      subscribe(POP_OUT, windows.popOut)
+    },
     reconnectToRestartedServer: (next: Files) => connect(next, 'next epoch')
   }
 }
@@ -444,7 +450,7 @@ it.each([
   { move: 'seen in the same flush', reopens: ['typed'] },
   { move: 'aborted', reopens: ['typed'] }
 ])('reopens $reopens of a tab handed to another window when that move was $move', async (row) => {
-  const { popOut, publish } = await showPaired(POPPED_ONLY)
+  const { popOut, publish, resubscribePopOut } = await showPaired(POPPED_ONLY)
   const workspace = workspaceIdentityOf(toRuntimeExecutionHostId(ENV), WS)
   noteFilesGivenAway('move', [{ workspace, filePath: '/ws/a.txt' }])
   onTestFinished(() => takeBackGivenFiles('move'))
@@ -453,11 +459,11 @@ it.each([
   } else {
     await publish({ g1: ['m.txt', 'a.txt'], g2: ['p.txt'] })
   }
-  if (row.move === 'missed') {
-    popOut.waiting.length = 0
-  }
   // The other window can have discarded the text by now.
   await publish(CLOSED)
+  if (row.move === 'missed') {
+    resubscribePopOut()
+  }
   await popOut.draw()
   expect(popOut.reopened()).toEqual(row.reopens)
 })
