@@ -61,6 +61,12 @@ function remarkUnusedDefinitionsAsWritten() {
             !used.has(node)
           ) {
             const value = source.slice(node.position?.start.offset, node.position?.end.offset)
+            // A definition inside it can still serve text elsewhere.
+            visit(node, (nested) => {
+              if (used.has(nested) && nested.type === 'definition') {
+                tree.children.push(nested)
+              }
+            })
             parent.children[index] = { type: 'html', value }
           }
         })
@@ -135,7 +141,7 @@ export function BotSoulPreview({ content }: { content: string }): React.JSX.Elem
       // Diagrams and carousels can fetch pictures as well.
       renderMermaid={false}
       extension={SOUL_MARKDOWN}
-      className="text-[13px] leading-[20px] text-foreground/90 [&_h1]:text-[16px] [&_h1]:font-semibold [&_h1]:tracking-tight [&_h2]:text-2xs [&_h2]:font-semibold [&_h2]:tracking-wider [&_h2]:text-muted-foreground [&_h2]:uppercase [&_h3]:text-[13px] [&_h3]:font-semibold"
+      className="text-[13px] leading-[20px] text-foreground/90 [&_code]:bg-foreground/[0.08] [&_pre]:bg-foreground/[0.08] [&>hr:first-child]:mt-0 [&_h1]:text-[16px] [&_h1]:text-foreground [&_h3]:text-foreground [&_h1]:font-semibold [&_h1]:tracking-tight [&_h2]:text-2xs [&_h2]:font-semibold [&_h2]:tracking-wider [&_h2]:text-muted-foreground [&_h2]:uppercase [&_h3]:text-[13px] [&_h3]:font-semibold"
     />
   )
 }
