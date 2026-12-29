@@ -1,5 +1,8 @@
 import { matchMentionTrigger } from '#shared/native-chat/input/composer/native-chat-composer-autocomplete'
-import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
+import type {
+  NativeChatComposerInput,
+  NativeChatMentionToken
+} from './composer/editor/native-chat-composer-input'
 import { useConversationMentions } from './composer/pickers/use-conversation-mentions'
 import { pickConversationMention } from './conversation-reference-insertion'
 import { aiVaultConversationReference } from '@/lib/ai-vault-conversation-reference'
@@ -45,7 +48,6 @@ import {
 import { useNativeChatMentionChatDrill } from './composer/pickers/use-native-chat-mention-chat-drill'
 import { useNativeChatPreferredSuggestion } from './composer/pickers/use-native-chat-preferred-suggestion'
 import { nativeChatMentionChatOptions } from './composer/pickers/NativeChatMentionChatList'
-import type { NativeChatMentionToken } from './composer/editor/native-chat-composer-input'
 
 const memberOf = (room: NativeChatComposerRoom | undefined, value: string) =>
   room?.mentions.find((mention) => nativeChatMentionValue(mention) === value)
