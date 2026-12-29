@@ -2443,6 +2443,16 @@
           "projects": "项目",
           "archive": "归档"
         }
+      },
+      "newAgentLoader": {
+        "title": "新的智能体加载动画",
+        "description": "智能体工作时，用动态圆点代替旋转圆环。",
+        "kw": {
+          "loader": "加载动画",
+          "spinner": "旋转图标",
+          "animation": "动画",
+          "working": "工作中"
+        }
       }
     },
     "recoverServer": {
@@ -4245,7 +4255,6 @@
         "9b11cd233f": "已关闭 MR !{{value0}}",
         "60c13320c4": "添加了内嵌评论",
         "ffdd9a78e1": "MR 差异引用不可用于内嵌注释",
-        "00d0d25825": "文件、行和评论是必需的",
         "ceaf7c30c7": "此 GitLab 用户无法获取评审人 ID",
         "f7cb495a12": "已重试 {{value0}}",
         "98718490e4": "MR 标题为必填项",
@@ -6117,38 +6126,10 @@
             "unreachable": "此终端仍在主机上以旧版本 Orca 运行，正在重新连接…"
           },
           "linkOpenHints": {
-            "fileMac": "⌘+点击打开，或 ⇧⌘+点击用默认应用打开",
-            "fileMacActions": "点击查看操作、⌘+点击打开，或 ⇧⌘+点击用默认应用打开",
-            "fileOther": "Ctrl+点击打开，或 Shift+Ctrl+点击用默认应用打开",
-            "fileOtherActions": "点击查看操作、Ctrl+点击打开，或 Shift+Ctrl+点击用默认应用打开",
-            "handleMac": "⌘+点击切换终端",
-            "handleMacActions": "点击查看操作，或 ⌘+点击切换终端",
-            "handleOther": "Ctrl+点击切换终端",
-            "handleOtherActions": "点击查看操作，或 Ctrl+点击切换终端",
-            "orcaFileMac": "⌘+点击在 Orca 中打开",
-            "orcaFileMacActions": "点击查看操作，或 ⌘+点击在 Orca 中打开",
-            "orcaFileOther": "Ctrl+点击在 Orca 中打开",
-            "orcaFileOtherActions": "点击查看操作，或 Ctrl+点击在 Orca 中打开",
-            "urlInvertOrcaMac": "⌘+点击打开，或 ⇧⌘+点击在 Orca 中打开",
-            "urlInvertOrcaMacActions": "点击查看操作、⌘+点击打开，或 ⇧⌘+点击在 Orca 中打开",
-            "urlInvertOrcaOther": "Ctrl+点击打开，或 Shift+Ctrl+点击在 Orca 中打开",
-            "urlInvertOrcaOtherActions": "点击查看操作、Ctrl+点击打开，或 Shift+Ctrl+点击在 Orca 中打开",
             "urlOrcaOnlyMac": "⇧⌘+点击在 Orca 中打开",
             "urlOrcaOnlyOther": "Shift+Ctrl+点击在 Orca 中打开",
-            "urlSystemMac": "⌘+点击打开，或 ⇧⌘+点击在系统浏览器中打开",
-            "urlSystemMacActions": "点击查看操作、⌘+点击打开，或 ⇧⌘+点击在系统浏览器中打开",
             "urlSystemOnlyMac": "⇧⌘+点击在系统浏览器中打开",
-            "urlSystemOnlyOther": "Shift+Ctrl+点击在系统浏览器中打开",
-            "urlSystemOther": "Ctrl+点击打开，或 Shift+Ctrl+点击在系统浏览器中打开",
-            "urlSystemOtherActions": "点击查看操作、Ctrl+点击打开，或 Shift+Ctrl+点击在系统浏览器中打开",
-            "worktreeFinderMac": "⌘+点击切换工作区，或 ⇧⌘+点击在 Finder 中打开",
-            "worktreeFinderMacActions": "点击查看操作、⌘+点击切换工作区，或 ⇧⌘+点击在 Finder 中打开",
-            "worktreeFolderOther": "Ctrl+点击切换工作区，或 Shift+Ctrl+点击打开文件夹",
-            "worktreeFolderOtherActions": "点击查看操作、Ctrl+点击切换工作区，或 Shift+Ctrl+点击打开文件夹",
-            "worktreeMac": "⌘+点击切换工作区",
-            "worktreeMacActions": "点击查看操作，或 ⌘+点击切换工作区",
-            "worktreeOther": "Ctrl+点击切换工作区",
-            "worktreeOtherActions": "点击查看操作，或 Ctrl+点击切换工作区"
+            "urlSystemOnlyOther": "Shift+Ctrl+点击在系统浏览器中打开"
           },
           "pasteErrors": {
             "imagePasteFailed": "图片粘贴失败：{{detail}}",
@@ -11979,7 +11960,7 @@
             "a7a07d5415": "编辑器",
             "8dd4805991": "文件",
             "68d1db8929": "markdown",
-            "90425d313c": "转移",
+            "90425d313c": "Shift",
             "linkRoutingModifier": {
               "routing": "路由",
               "modifier": "修饰键",
@@ -12010,18 +11991,18 @@
             "8b8ed06e4b": "多功能框",
             "3538b3aaeb": "Token",
             "0732ebe6fb": "私人",
-            "e1c2a57f07": "卡吉",
+            "e1c2a57f07": "kagi",
             "ad40e75d13": "冰",
             "1f8153acfb": "鸭鸭戈",
             "8a489aab8d": "谷歌",
             "72b4b89970": "引擎",
             "16bd69cd82": "搜索",
             "0628d5943b": "在地址栏输入文本而非 URL 时进行搜索。",
-            "4596a52cf7": "降落",
+            "4596a52cf7": "落地页",
             "5164c47e31": "空白",
             "4fda4fb066": "网址",
             "0dbb1eaf4e": "主页",
-            "291f480a5e": "家",
+            "291f480a5e": "主页",
             "a942905148": "留空以打开空白标签页。",
             "4e0fdf0a3f": "为每个工作树提供独立的 localhost URL，以便区分标签页。",
             "terminalLinkActions": {
@@ -12199,7 +12180,7 @@
         "experimental": {
           "search": {
             "0d24759f14": "实验性",
-            "9af7a518db": "特点",
+            "9af7a518db": "角色",
             "791fefc0b0": "角落",
             "65df471ab2": "动画",
             "9f5609bfb8": "覆盖",
@@ -12294,7 +12275,7 @@
             "e6b01c8e30": "反馈",
             "b65665703a": "支持",
             "06ea5a69a6": "GitHub",
-            "e4fb4516d0": "星星",
+            "e4fb4516d0": "加星标",
             "e0b8c8bc25": "点赞 GitHub Star 支持该项目(通过 gh CLI)",
             "36a72f0d9e": "在 GitHub 上 Star Orca",
             "95b63edde7": "claude",
@@ -12322,7 +12303,7 @@
             "327e3fa70d": "Orca CLI",
             "fb84767421": "切换",
             "f8f0ac213a": "顺序",
-            "12ecc640a8": "姆鲁",
+            "12ecc640a8": "MRU",
             "54ba13831a": "最近",
             "750420dd9a": "控制",
             "fe62b3f09f": "控制键",
@@ -12349,7 +12330,7 @@
             "be24c7cd67": "拆分",
             "233f7e2f37": "并排",
             "0a5fa65926": "内联",
-            "2b463f0bf9": "看法",
+            "2b463f0bf9": "视图",
             "ecb9415c80": "默认情况下显示 git diff 的首选演示格式",
             "b2799ba622": "毫秒",
             "146728ac2c": "延迟",
@@ -12364,9 +12345,9 @@
             "b9096a44cf": "https_proxy",
             "8f03d44672": "http_proxy",
             "6c2ce8457c": "文件浏览器",
-            "c9d9636f24": "发现者",
+            "c9d9636f24": "Finder",
             "68d03d9980": "VSCode",
-            "ebf8f056b5": "泽德",
+            "ebf8f056b5": "Zed",
             "0cb3d94f00": "cursor",
             "8fb00fcd05": "启动器",
             "e1ee631696": "编辑器",
@@ -12374,7 +12355,7 @@
             "b8093e9a93": "打开方式",
             "a916662068": "选择工作区“打开方式”菜单中的应用。",
             "7e9b556873": "跳过",
-            "ca86dd6e27": "对话",
+            "ca86dd6e27": "对话框",
             "9f8558233a": "确认",
             "7edf4f69e2": "自动化",
             "84c67d0108": "删除",
@@ -23482,7 +23463,9 @@
         "toggleBaselineUnknown": "当前值未知，请改用“切换”操作",
         "afterStartOnly": "此选项仅在会话启动后可用",
         "valueRequired": "此选项需要一个值",
-        "toggleValueKnown": "此选项的值已知，请改选“开启”或“关闭”"
+        "toggleValueKnown": "此选项的值已知，请改选“开启”或“关闭”",
+        "unsentTerminalText": "终端中有未发送的文本，此操作会将其清除。请先发送或清除文本，再更改推理强度。",
+        "unreadableTerminalInput": "在此更改推理强度可能会清除终端中未发送的文本。请改为在终端中更改。"
       },
       "composerErrors": {
         "goalObjectiveMissing": "请在 /goal 后描述目标",
@@ -23701,6 +23684,11 @@
       },
       "workerDock": {
         "commandOutputPending": "暂无输出。",
+        "commandUnavailable": "无法获取命令内容",
+        "copyFailed": "无法复制",
+        "loadingCommand": "正在加载命令",
+        "output": "输出",
+        "preview": "预览",
         "notNow": "暂不",
         "retry": "重试",
         "dismiss": "关闭",
@@ -25124,6 +25112,7 @@
         "bareGitHubReferencesSearchPreview": "预览"
       },
       "voice": {
+        "setupFailed": "无法设置听写",
         "dictationLanguage": {
           "unsupported": "{{model}} 不支持{{language}}，因此会自动检测语言",
           "auto": "自动检测",
@@ -25187,6 +25176,7 @@
             "parakeetV3": "速度快，支持 {{languages}} 种欧洲语言",
             "parakeetV2": "速度快，仅支持英语，英语识别最准确",
             "parakeetUnifiedEn": "仅限英语，说话时即时显示文字",
+            "qwen3Asr": "自动检测 {{languages}} 种语言，包括粤语和印地语",
             "whisperTiny": "下载最小，适合试用听写",
             "whisperTurbo": "语言最多（约 100 种），没有 GPU 时较慢",
             "senseVoice": "速度快，适用于中文、日语和韩语",
@@ -27379,7 +27369,23 @@
       "filter": "筛选",
       "doneThreads": "已标为完成的对话",
       "plainTerminals": "普通终端",
-      "closedThreads": "已关闭的对话"
+      "closedThreads": "已关闭的对话",
+      "intro": {
+        "title": "从任意位置开始，在“对话”中跟进",
+        "body": "输入任务，选择运行位置。新的对话视图会列出你在所有工作区中的聊天。",
+        "task": "修复结账错误",
+        "workspace": "checkout-fix",
+        "otherTask": "显示购物车商品数",
+        "otherWorkspace": "cart-badge",
+        "threadsTitle": "新功能：对话视图",
+        "threadsBody": "你的所有聊天都在一个列表里",
+        "seeThreads": "显示对话",
+        "backTitle": "随时可以切换回来",
+        "settingPath": "设置 › 实验性 › 统一侧边栏",
+        "close": "关闭",
+        "failed": "无法保存新侧边栏设置。请重试",
+        "laterTitle": "随时可以试一试"
+      }
     }
   },
   "editor": {
@@ -29534,6 +29540,9 @@
     }
   },
   "updates": {
+    "ready": {
+      "cliBusy": "正在等待本地智能体 CLI 更新完成"
+    },
     "installOnQuit": {
       "title": "更新已准备就绪，可安装",
       "summary": "退出 Orca，安装完成后重新打开",
@@ -30502,7 +30511,8 @@
       "title": "这些项目移动前需要处理",
       "inProjects": "位于 {{names}}",
       "skipOne": "跳过 {{name}}",
-      "skipMany": "跳过 {{n}} 个项目"
+      "skipMany": "跳过 {{n}} 个项目",
+      "usableUntilRestart": "在 Orca 重启之前，你可以继续使用这些项目。这些工作结束后，请再次选择“移动”。"
     },
     "repair": {
       "action": "修复",
@@ -34063,6 +34073,7 @@
       "hostNeedsUpdate": "你的 Orca 需要更新，{{bot}} 才能执行此操作",
       "errors": {
         "notFound": "此 Webhook 已被删除",
+        "goneOrNotShared": "此 Webhook 已被删除或未共享给你",
         "unavailable": "Webhook 暂时不可用",
         "signedOut": "未登录 Orca 期间已暂停"
       },
@@ -35932,6 +35943,11 @@
       "installTooltip": "一次性下载 · {{size}} MB",
       "downloading": "正在设置语音输入",
       "downloadingTooltip": "{{done}} / {{size}} MB",
+      "english": "英语",
+      "european": "25 种欧洲语言",
+      "cjk": "中日韩 + 英语",
+      "allLanguages": "全部语言 · 约 100 种",
+      "advanced": "设置 → 语音 · 云端和高级",
       "ready": "语音输入已就绪。按 <kbd></kbd>",
       "readyNoShortcut": "语音输入已就绪",
       "failed": "下载已中断。请检查网络连接",
@@ -37041,6 +37057,7 @@
     "openElsewhere": "此工作区已在其他窗口中打开。请在该窗口中创建对话。",
     "loading": "请等待设置加载完成后重试。",
     "host": "此主机不支持无项目的对话。请在已打开的工作区中创建对话。",
+    "hostPending": "请等待 Orca 验证此主机，然后重试",
     "homeError": "无法创建无项目的对话。",
     "noAgent": "请在设置中选择可用的默认智能体，然后创建对话。",
     "moved": "工作区的主机已更改，请重试。",
@@ -37070,7 +37087,28 @@
     "running": "运行中",
     "fewer": "显示较少",
     "showMore": "展开",
-    "moreInHistory": "会话历史记录中还有 {{count}} 条"
+    "moreInHistory": "会话历史记录中还有 {{count}} 条",
+    "snooze": {
+      "until": "暂缓至",
+      "time": "时间",
+      "pickLater": "请选择更晚的时间",
+      "untilTime": "暂缓至 {{time}}",
+      "action": "暂缓对话",
+      "menu": "暂缓",
+      "pick": "选择时间…",
+      "forHours_other": "{{count}} 小时",
+      "tomorrow": "明天",
+      "nextWeek": "下周",
+      "now": "现在",
+      "inMinutes": "{{minutes}} 分钟后",
+      "inHours": "{{hours}} 小时后",
+      "inDays": "{{days}} 天后",
+      "wake": "取消暂缓",
+      "woke": "暂缓结束",
+      "section": "已暂缓",
+      "wokeFrom": "暂缓已结束",
+      "quarterHour": "15 分钟"
+    }
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 发行版“{{distro}}”未运行。",
@@ -37326,6 +37364,46 @@
     "showClosedIssues": "显示已关闭的议题",
     "showClosedPullRequests": "显示已合并和已关闭",
     "noTypedSources": "暂无议题或拉取请求",
+    "hostNeedsProject": "需要项目",
+    "hostChanged": "此主机已更改。请重新选择主机后再发送",
+    "chooseDraftHost": "请先为此草稿选择主机，再发送",
+    "hostUnavailable": "此主机不可用。请选择其他主机",
+    "hostUpdate": {
+      "updateAndSend": "更新并发送",
+      "updateAndStart": "更新并开始",
+      "retry": "重试更新",
+      "gettingReady": "正在准备",
+      "restarting": "正在重启",
+      "updating": "正在更新",
+      "updatingProgress": "正在更新 {{percent}}%",
+      "stepDownload": "在 {{host}} 上打开 {{url}}",
+      "stepInstall": "安装 Orca，覆盖旧版本",
+      "stepOpen": "重新打开 Orca",
+      "hostRestarting": "正在重启 {{host}} 上的 Orca",
+      "hostUpdating": "正在更新 {{host}} 上的 Orca",
+      "checking": "正在检查 {{host}} 是否有更新…",
+      "checkFailed": "无法检查 {{host}} 是否有更新",
+      "failed": "无法更新 {{host}} 上的 Orca",
+      "chat": "将在 {{host}} 上的终端中打开",
+      "tooOld": "{{host}} 上的 Orca 版本过旧",
+      "dontSend": "不发送",
+      "sendsAfter": "请留在此页，{{host}} 恢复连接后会自动发送",
+      "review": "更新…",
+      "firstDisconnects_other": "{{host}} 上的 {{count}} 个终端可能会断开连接",
+      "first": "会先更新 {{host}} 上的 Orca",
+      "updateForChat": "更新以使用聊天",
+      "update": "更新",
+      "byHand": "手动更新",
+      "details": "详情",
+      "showSteps": "显示步骤",
+      "title": "更新 {{host}} 上的 Orca",
+      "disconnects_other": "该主机上的 Orca 会重启，已打开的 {{count}} 个终端可能会短暂断开连接",
+      "updateAnyway": "仍然更新",
+      "copyFailed": "无法复制步骤",
+      "copied": "已复制",
+      "copySteps": "复制步骤",
+      "notSent": "{{host}} 上的 Orca 已更新，但任务未发送，请检查任务输入框下方的选项后再发送"
+    },
     "alwaysStartNew": "始终从新工作区开始？",
     "alwaysStartLast": "始终从上次工作区开始？"
   },
