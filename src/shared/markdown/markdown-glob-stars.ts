@@ -1,7 +1,7 @@
 // The `**` at the start or end of a quoted path: `"**/*.ts"`, `"!**/test/*"`, `"src/**"`.
 function quotedGlobStars(quote: string): string {
-  // A `**` inside the path must touch a slash, so `"**/usr/bin** is a path"` stays bold.
-  const path = String.raw`(?:[\w.{},/-]|(?<!\*)\*(?!\*)|\*\*(?=/)|(?<=/)\*\*(?=${quote}))`
+  // A `**` inside must be a whole path part, so `"**/usr/bin** is a path"` and `"**/usr**/bin"` stay bold.
+  const path = String.raw`(?:[\w.{},/-]|(?<!\*)\*(?!\*)|(?<=[/"'!])\*\*(?=/)|(?<=/)\*\*(?=${quote}))`
   // `"**/**"` alone is more likely the middle of `**"A"**/**"B"**`.
   const start = String.raw`(?<=${quote}!?)\*\*(?=/(?!\*\*${quote})${path}+${quote})`
   const end = String.raw`(?=\*\*${quote})(?<=${quote}!?${path}*/)(?<!${quote}\*\*/)\*\*`
