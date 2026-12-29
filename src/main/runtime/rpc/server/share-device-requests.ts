@@ -8,6 +8,7 @@ import type {
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
 import { deliverBotShareHeldMessage } from '../../../bots/team-share/bot-share-held-messages'
+import { resolveOrcaServerSignIn } from '../../../orca-profiles/orca-server-sign-in-slot'
 import { routePeerViewRequest } from '../../../bots/team-share/teammate-peer-view-request'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
@@ -59,10 +60,15 @@ export class ShareDeviceRequests {
       reply(JSON.stringify(this.host.buildError(request.id, 'phone_pass_required', 'No pass')))
       return
     }
+    const { shareRoles } = this.host.runtime.parts.bots.records
+    if (shareRoles.accessOf(shareDevice) !== 'full') {
+      // Their list and refusals name the owner, whose sign-in a desktop loads on first use.
+      await resolveOrcaServerSignIn().catch(() => null)
+    }
     const callerScope = botShareCallerScopeOf(
       shareDevice,
       socket.clientCapabilities,
-      this.host.runtime.parts.bots.records.shareRoles.accessOf(shareDevice)
+      shareRoles.accessOf(shareDevice)
     )
     const route = routePeerViewRequest(
       request,
