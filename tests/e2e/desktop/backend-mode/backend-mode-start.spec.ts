@@ -6,10 +6,142 @@ import { attachRepoAndOpenTerminal, createRestartSession } from '../electron-fix
 import { waitForSessionReady } from '../renderer-probes/store'
 import { createSeededTestRepo } from '../../workspaces/repository-fixtures/seeded-test-repo'
 import { cleanupTestRepository } from '../../global-teardown'
+import {
+  demuxBackendPort,
+  isDirectMethod
+} from '../../../../src/shared/backend/backend-terminal-port-contract'
 
 const UNANSWERED_BACKEND_HANDLER_RE =
-  /Backend core IPC handler is not registered: |No lazy IPC handler registered for /
+  /Backend core IPC handler is not registered: |No lazy IPC handler registered for |Lazy group loaded without handlers for: /
 const DROPPED_HOST_PUSH_MARKER = '[backend-ipc] Dropped unlisted host push channel:'
+
+// Compares live registrations and checks the lazy groups exercised by startup.
+// Calls absent in both modes and unexercised lazy handler bodies are outside this check.
+const unansweredSshAndBrowser = [
+  // Plain SSH window and its legacy terminal bridge.
+  'legacyRelayBridge:attach',
+  'legacyRelayBridge:close',
+  'legacyRelayBridge:listPanes',
+  'plainSsh:open',
+  'legacyRelayBridge:detach',
+  'legacyRelayBridge:resize',
+  'legacyRelayBridge:setOutputPaused',
+  'legacyRelayBridge:write',
+  'plainSsh:ack',
+  'plainSsh:close',
+  'plainSsh:resize',
+  'plainSsh:write',
+  // Browser control over SSH.
+  'browser:remoteHostControlDisallow',
+  'browser:remoteHostControlStop'
+]
+const unansweredWsl = [
+  // WSL moves and drive conversion. Only Windows has the real handlers.
+  'wslDriveProject:ackRetiredNotices',
+  'wslDriveProject:alignLineEndings',
+  'wslDriveProject:checkWorktreeMoves',
+  'wslDriveProject:convert',
+  'wslDriveProject:dismissWorktreeMoveNotice',
+  'wslDriveProject:mappedDrives',
+  'wslDriveProject:moveWorktrees',
+  'wslDriveProject:preview',
+  'wslDriveProject:repairWorktrees',
+  'wslDriveProject:worktreeMoveNotices',
+  'wslDriveUnc:convert',
+  'wslDriveUnc:listPendingRendererRewrites',
+  'wslDriveUnc:recordStoreRewritten',
+  'wslMove:cancel',
+  'wslMove:distroRegistrations',
+  'wslMove:isRunning',
+  'wslMove:listKeptEdits',
+  'wslMove:listPendingRendererRewrites',
+  'wslMove:listStayedWorkspaces',
+  'wslMove:listUnfinished',
+  'wslMove:preview',
+  'wslMove:recordStoreRewritten',
+  'wslMove:repairWindowsGitWorktrees',
+  'wslMove:start',
+  'wslMoveOrchestrator:answerSleptPanes',
+  'wslMoveOrchestrator:list',
+  'wslMoveOrchestrator:projectOpened',
+  'wslMoveOrchestrator:sleptPanesReady',
+  'wslMoveOrchestrator:userAction',
+  'ui:projectMovePauseResponse',
+  'ui:wslMoveTypingLockResponse'
+]
+
+async function readWindowIpc(app: ElectronApplication, page: Page) {
+  // The browser hub installs the Web Store handler on first use in backend mode.
+  await page.evaluate(() => window.api.browser.extensionsList({ profileId: 'default' }))
+  return app.evaluate(({ ipcMain }) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron stores invoke registrations in this map.
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, unknown> })
+      ._invokeHandlers
+    return {
+      invoke: [...handlers.keys()],
+      send: ipcMain.eventNames().filter((name): name is string => typeof name === 'string')
+    }
+  })
+}
+
+function expectWindowIpcParity(
+  normal: Awaited<ReturnType<typeof readWindowIpc>>,
+  backend: Awaited<ReturnType<typeof readWindowIpc>>
+): void {
+  const windows = process.platform === 'win32'
+  const missing = new Set<string>()
+  const answered = new Set([...backend.invoke, ...backend.send])
+  for (const kind of ['invoke', 'send'] as const) {
+    const registered = new Set(backend[kind])
+    for (const channel of normal[kind]) {
+      if (registered.has(channel) || usesOtherTransport(kind, channel, backend.invoke)) {
+        answered.add(channel)
+      } else {
+        missing.add(channel)
+      }
+    }
+  }
+  const expected = [...unansweredSshAndBrowser, ...(windows ? unansweredWsl : [])]
+  expect(
+    [...missing].filter((channel) => !expected.includes(channel)).sort(),
+    'Missing backend IPC registrations'
+  ).toEqual([])
+  expect(
+    expected.filter((channel) => answered.has(channel)).sort(),
+    'Remove answered channels from the pending IPC list'
+  ).toEqual([])
+}
+
+const terminalStream = demuxBackendPort(
+  { onMessage: () => () => {}, onClose: () => () => {}, close: () => {}, postMessage: () => {} },
+  'toRenderer',
+  () => false,
+  () => {}
+)
+
+function usesOtherTransport(
+  kind: 'invoke' | 'send',
+  channel: string,
+  backendInvokes: string[]
+): boolean {
+  if (kind === 'invoke') {
+    return (
+      isDirectMethod(channel) ||
+      channel === 'runtimeEnvironments:unsubscribe' ||
+      channel === 'terminalPreview:ack' ||
+      channel === 'terminalPreview:unsubscribe' ||
+      channel === 'agentCliAutoUpdate:receipts' || // Internal receipts have no window caller.
+      (channel === 'app:restartAsAdministrator' && process.platform !== 'win32')
+    )
+  }
+  return (
+    terminalStream.sendStream({ t: 'pty', c: channel }) ||
+    terminalStream.sendStream({ t: 'tp', c: channel }) ||
+    terminalStream.sendStream({ t: 'server', c: channel, p: null }) ||
+    channel === 'speech:audioPort' || // Backend dictation sends audio over the document port.
+    (channel === 'emulator:scrcpyTouch' && backendInvokes.includes(channel))
+  )
+}
 
 function createStandInAgentBin(): { dir: string; pathEnv: string } {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'orca-backend-start-agent-'))
@@ -55,7 +187,11 @@ test(
         }
       }
       const backendLaunch = await session.launch({
-        extraEnv: { ORCA_DESKTOP_CORE_OWNER: 'backend' },
+        extraEnv: {
+          ORCA_DESKTOP_CORE_OWNER: 'backend',
+          ORCA_E2E_CHECK_BACKEND_IPC: '1',
+          ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME: ''
+        },
         beforeFirstWindow: async (app) => {
           watchStartupHealth(app, issues)
         },
@@ -107,6 +243,8 @@ test(
       expect(Array.isArray(probe.avatarCapability.agents)).toBe(true)
       expect(issues).toEqual([])
 
+      const backendIpc = await test.step('Read backend-mode window IPC', () =>
+        readWindowIpc(backendLaunch.app, page))
       await session.close(backendLaunch.app)
       activeApp = undefined
 
@@ -120,6 +258,9 @@ test(
       )
 
       expect(probe.agents).toEqual(normalAgents)
+      await test.step('Compare normal-mode window IPC with backend mode', async () => {
+        expectWindowIpcParity(await readWindowIpc(normalLaunch.app, normalLaunch.page), backendIpc)
+      })
     } finally {
       await session.dispose(activeApp)
       cleanupTestRepository(repoPath)
