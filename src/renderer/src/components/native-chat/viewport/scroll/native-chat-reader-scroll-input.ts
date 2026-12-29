@@ -95,6 +95,18 @@ function openedHeight(details: HTMLElement): number {
   return height
 }
 
+/** How far a height-limited box around the section, such as a folded message, can still grow. */
+function enclosingGrowthLimit(details: HTMLElement, transcript: HTMLElement): number {
+  let limit = Number.POSITIVE_INFINITY
+  for (let box = details.parentElement; box && box !== transcript; box = box.parentElement) {
+    const { maxHeight } = getComputedStyle(box)
+    if (maxHeight.endsWith('px')) {
+      limit = Math.min(limit, Number.parseFloat(maxHeight) - box.getBoundingClientRect().height)
+    }
+  }
+  return limit
+}
+
 type ReaderScrollCallbacks = {
   /** No gesture when a find step scrolls for the reader. */
   onReaderScroll: (gesture?: ReaderGesture) => void
@@ -147,9 +159,15 @@ export function nativeChatReaderScrollInputHandlers({
         '.native-chat-markdown details:not([open]) > summary'
       )?.parentElement
       if (details instanceof HTMLDetailsElement) {
-        const room = disclosureRoomAtEnd(details, currentTarget)
+        // Read before opening: with reduced motion the boxes have already grown by the next frame.
+        const closedHeight = details.getBoundingClientRect().height
+        const roomToGrow = Math.max(0, disclosureRoomAtEnd(details, currentTarget) - closedHeight)
+        const growthLimit = enclosingGrowthLimit(details, currentTarget)
         requestAnimationFrame(() => {
-          if (details.open && currentTarget.contains(details) && openedHeight(details) > room) {
+          if (!details.open || !currentTarget.contains(details)) {
+            return
+          }
+          if (Math.min(openedHeight(details) - closedHeight, growthLimit) > roomToGrow) {
             onLeaveEnd()
           }
         })
