@@ -53,10 +53,12 @@ export function useActivityInboxGroups(
       (entry) => {
         const origin = activityEntryOrigin(entry)
         const keys = origin && read(origin)
+        const named = keys && namedActivityRow(keys, entry, t)
         return {
           at: entry.at,
           path: keys?.path ?? null,
-          sessionName: keys ? namedActivityRow(keys, entry, t).name : undefined
+          sessionName: named?.name,
+          sessionStart: named?.at
         }
       },
       {

@@ -34,24 +34,30 @@ const START_FORMAT: Intl.DateTimeFormatOptions = {
 const byLabel = (a: { label: string }, b: { label: string }): number =>
   uiCollator(LABEL_ORDER).compare(a.label, b.label)
 
-/** Siblings by name, so rows hold still while the list reorders; sessions of one name get their start. */
-function arranged<Node extends Pick<ActivitySourceNode, 'label' | 'level' | 'startedAt'>>(
-  nodes: readonly Node[]
+/** Sessions of one name get their start. */
+export function withSessionStarts<Node extends { label: string; startedAt: number }>(
+  nodes: readonly Node[],
+  isSession: (node: Node) => boolean
 ): Node[] {
   const uses = new Map<string, number>()
   for (const node of nodes) {
     uses.set(node.label, (uses.get(node.label) ?? 0) + 1)
   }
-  return nodes
-    .map((node) =>
-      node.level === 'session' && (uses.get(node.label) ?? 0) > 1 && node.startedAt < Infinity
-        ? {
-            ...node,
-            label: `${node.label} · ${uiDateTimeFormat(START_FORMAT).format(node.startedAt)}`
-          }
-        : node
-    )
-    .sort(byLabel)
+  return nodes.map((node) =>
+    isSession(node) && (uses.get(node.label) ?? 0) > 1 && node.startedAt < Infinity
+      ? {
+          ...node,
+          label: `${node.label} · ${uiDateTimeFormat(START_FORMAT).format(node.startedAt)}`
+        }
+      : node
+  )
+}
+
+/** Siblings by name, so rows hold still while the list reorders. */
+function arranged<Node extends Pick<ActivitySourceNode, 'label' | 'level' | 'startedAt'>>(
+  nodes: readonly Node[]
+): Node[] {
+  return withSessionStarts(nodes, (node) => node.level === 'session').sort(byLabel)
 }
 
 type Building = Omit<ActivitySourceNode, 'children'> & { children: Map<string, Building> }
