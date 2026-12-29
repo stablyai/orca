@@ -76,7 +76,7 @@ async function ask(
   const say = vi.fn(
     async (_account: string, _place: string, text: string, { buttons }: { buttons?: unknown }) => ({
       ...(await sent(buttons)),
-      text,
+      post: text,
       sentTo: 't1'
     })
   )

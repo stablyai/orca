@@ -141,6 +141,8 @@ export class ChatAppReach {
     const isOwned = botPluginAccounts(now).some(
       (each) => each.id === account.id && each.owner?.id === owner.id
     )
+    // Both with the ids of now: the group may have moved since it was looked at.
+    const before = withGroupIdsNow(bot, 'plugin', this.deps.state.movedGroups)
     const isListed = (by: Bot) =>
       dest.kind === 'group' &&
       localGroupAllowed(by, 'plugin', account.id, this.deps.state.chatNow(account.id, dest.chat))
@@ -148,7 +150,7 @@ export class ChatAppReach {
       isOwned &&
       (dest.kind === 'person'
         ? localSenderRole(now, 'plugin', account.id, owner.id, dest.person.id) !== null
-        : isListed(now) || !isListed(bot))
+        : isListed(now) || !isListed(before))
     )
   }
 

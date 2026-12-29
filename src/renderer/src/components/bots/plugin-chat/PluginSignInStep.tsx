@@ -75,7 +75,9 @@ export function PluginSignInStep(p: {
                 {isOver ? null : <Loader2 className="size-3 animate-spin" />}
                 <span>
                   {isOver
-                    ? t('bots.lark.setup.linkExpired', 'Link expired.')
+                    ? qr || code
+                      ? t('bots.pluginChat.codeExpired', 'Code expired.')
+                      : t('bots.lark.setup.linkExpired', 'Link expired.')
                     : t('settings.linkedAccounts.waiting', 'Waiting for {{service}}…', {
                         service: p.service
                       })}

@@ -79,9 +79,11 @@ export class ChatAppActions {
       const matches = found.flatMap(({ open }) =>
         open.map((dest) => ({ ref: refOf(dest), label: dest.label }))
       )
-      const more = found.some(({ isCut }) => isCut)
-        ? ' More groups match than are listed: search for more of the name.'
-        : ''
+      // Somebody else must not learn from it what there is.
+      const more =
+        whom.kind === 'owner' && found.some(({ isCut }) => isCut)
+          ? ' More groups match than are listed: search for more of the name.'
+          : ''
       return (
         abortedLocalAction(context.signal) ?? { ok: true, result: { matches, note: NOTE + more } }
       )
@@ -175,9 +177,11 @@ export class ChatAppActions {
     if (said.kind !== 'done' || said.chat === undefined) {
       return { isUnsure: true }
     }
-    // The account may have gone meanwhile, and the chat may be somebody else's.
+    // The account may have gone meanwhile, and the chat may be a group or somebody else's.
     const isTheirs =
-      outbox.connectionOf(account.id) === connection && state.isWith(account.id, said.chat, person)
+      outbox.connectionOf(account.id) === connection &&
+      !state.isGroup(account.id, { id: said.chat, kind: 'direct' }) &&
+      state.isWith(account.id, said.chat, person)
     return isTheirs ? { chat: said.chat } : {}
   }
 

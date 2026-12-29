@@ -218,8 +218,7 @@ declare module 'orca/chat' {
     history?(
       // before: a message id. Orca leaves out what is not of exactly this chat and thread; without a
       // thread, what is in one.
-      from: { chat: string; thread?: string; before?: string },
-      limit: number,
+      asked: { chat: string; thread?: string; before?: string; limit: number },
       signal: AbortSignal
     ): Promise<ChatResult<{ messages: Incoming[] }>> // the last ones, oldest first, also those of the bot
   }
@@ -265,8 +264,8 @@ declare module 'orca/chat' {
   // A group gets a new id, for example when it grows. For Orca it stays the same group: who may ask,
   // its conversations and the answers that wait. Say so with `chatChanged` before the first message
   // with the new id, or as the answer to a call in that chat; as often as the app says it. Of these
-  // calls Orca repeats only `send`, to the new id: the messages of before are not there. Threads keep
-  // their ids; if one is not there any more, answer `gone`. Orca takes only a group that it had a
+  // calls Orca repeats only `send` and `isMember`, with the new id: the messages of before are not
+  // there. Threads keep their ids; if one is not there any more, answer `gone`. Orca takes only a group that it had a
   // message from, and only a new id that it never saw, at most 20 times for one group.
   // Orca does nothing yet when the bot joins or leaves.
 
@@ -279,20 +278,20 @@ declare module 'orca/chat' {
     | { what: 'left'; chat: Place }
 
   // Sign in with a QR code, a link or a code. The fields of the entry come first, if it has any.
-  // `show` replaces what was shown, `ask` waits for the person: with no fields only for "Continue".
+  // `show` replaces what was shown, `ask` waits for the person: without fields only for "Continue".
   // Both may stand there at once; what comes first counts, and an open `ask` ends with `signIn`.
   // A new `ask` ends the one before with an error. After 15 minutes, or when the window closes,
-  // `signal` fires and nothing is saved. What it throws is shown. Everything in the login is secret,
-  // except a field of the entry that is not: never show or log it. At most 16 values of 8,192
-  // characters.
+  // `signal` fires and nothing is saved; Orca saves the login once it has connected with it. What it
+  // throws is shown. Everything in the login is secret, except a field of the entry that is not:
+  // never show or log it. At most 16 values of 8,192 characters.
 
   export interface ChatApp {
     signIn?(input: {
       name: string // of the bot in Orca, for an app that makes a new one here
       fields: Login // what was typed into the fields of the entry
       before?: Login // the old login, when signing in again; it must be the same bot
-      show(step: SignInStep): void
-      ask(fields: Field[]): Promise<Login>
+      show(step: SignInStep): Promise<void> // fails if Orca cannot show it
+      ask(question: { fields?: Field[] }): Promise<{ values: Login }>
       signal: AbortSignal
     }): Promise<{
       login: Login // what `connect` gets
@@ -319,7 +318,8 @@ declare module 'orca/chat' {
     // The chat of two with somebody, also when it is there already. Leave it out if the bot can only
     // write to people who wrote first; Orca knows their chats. Answer `never` with a reason for one
     // that cannot be opened. The id is the one that messages from this chat have. In an app that knows
-    // it only after the first post, the id of the person can stand for the chat in both.
+    // it only after the first post, the id of the person can stand for the chat in both, if no other chat
+    // can have the same id.
     openDirect?(asked: { person: string }, signal: AbortSignal): Promise<Result<{ chat: string }>>
   }
 
@@ -328,7 +328,8 @@ declare module 'orca/chat' {
 
   export interface Connection {
     // At most 50 of each, the best ones first, only groups that the bot is in, and the same ids as in
-    // messages. Leave it out if the app cannot search: Orca knows whom it has seen.
+    // messages. Leave it out if the app cannot search: Orca knows whom it has seen. An empty `text`
+    // may come one day: then answer the most likely ones, or none.
     find?(
       asked: { text: string; want: 'people' | 'groups' },
       signal: AbortSignal

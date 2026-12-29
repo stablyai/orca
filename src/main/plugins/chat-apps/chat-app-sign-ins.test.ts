@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { setTimeout as realTime } from 'node:timers/promises'
 import { expect, it } from 'vitest'
 import type { ChatSignedIn } from '#shared/plugins/workers/plugin-chat-sign-in-protocol'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
@@ -76,6 +77,10 @@ it('leaves no account behind when the window closes, however late', async () => 
   world.plugin.onConnect = () => connecting.promise
   const first = begin()
   scan('one')
+  // Nobody has asked since: the window may be gone without a word.
+  await realTime(300)
+  expect(world.plugin.tries).toHaveLength(0)
+  signIns.read(first)
   await expect.poll(() => world.plugin.tries.length).toBe(1)
   signIns.stop(first)
   connecting.resolve()
@@ -86,9 +91,20 @@ it('leaves no account behind when the window closes, however late', async () => 
   // Already connected, but the window never heard of it.
   const second = begin()
   scan('two')
+  await world.passed(0)
+  signIns.read(second)
   await expect.poll(() => saved().length).toBe(1)
   await world.passed(0)
   signIns.stop(second)
+  await expect.poll(saved).toEqual([])
+
+  // The same without a stop.
+  const third = begin()
+  scan('three')
+  await world.passed(0)
+  signIns.read(third)
+  await expect.poll(() => saved().length).toBe(1)
+  await world.passed(16 * 60_000)
   await expect.poll(saved).toEqual([])
 })
 
@@ -120,6 +136,10 @@ it('makes who signed in the owner of an account that has none, and of no other',
   await store.change(() => ({}))
   await expect.poll(() => keeper.accounts()).toEqual([])
   expect(await connect('third', id, ben)).toMatchObject({ status: 'claimed', owner: MAYA })
+  await store.change(() => ({}))
+  await expect.poll(() => keeper.accounts()).toEqual([])
+  // Added as if it were new, it is still hers.
+  expect(await connect('fourth', undefined, ben)).toMatchObject({ status: 'claimed', owner: MAYA })
 })
 
 // Its own messages count for nothing, so nobody could ask any more.

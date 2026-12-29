@@ -88,8 +88,9 @@ export default function activate(orca: OrcaWorkerApi) {
       const scan = await scanLogin(fields, { signal })
       scan.onCode((code) => show({ qr: code.content, until: code.until, text: 'Scan it' }))
       scan.onDigits(async () => {
-        const typed = await ask([{ key: 'digits', title: 'Digits shown on your phone' }])
-        return typed.digits ?? ''
+        const fields = [{ key: 'digits', title: 'Digits shown on your phone' }]
+        const { values } = await ask({ fields })
+        return values.digits ?? ''
       })
       const { login, user } = await scan.finished
       return { login, owner: person(user) }
@@ -124,7 +125,7 @@ export default function activate(orca: OrcaWorkerApi) {
         busy: async (at, on, signal) => result(await app.typing(at, on, { signal })),
         react: async (at, emoji, on, signal) => result(await app.react(at, emoji, on, { signal })),
         download: async (file, signal) => result(await app.save(file, { signal })),
-        async history(from, limit, signal) {
+        async history({ limit, ...from }, signal) {
           const read = await app.read(from, limit, { signal })
           return { kind: 'done', messages: read.map((m) => toMessage(app, m)) }
         },

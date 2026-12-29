@@ -85,7 +85,9 @@ export async function postToOwner(
 ): Promise<PostToOwnerResult> {
   const target =
     (await ownerPostTarget(runtime, input.botId)) ??
-    (await runtime.parts?.bots?.chatAppHostLifecycle?.ownerPlace(input.botId, true)) ??
+    (await runtime.parts?.bots?.chatAppHostLifecycle
+      ?.ownerPlace(input.botId, true)
+      .catch(() => null)) ??
     null
   if (!target) {
     return {

@@ -36117,7 +36117,8 @@
       "loginLost": "El inicio de sesión guardado ya no está. Vuelve a conectar para continuar.",
       "credentialsUnreadable": "No se pudieron leer los inicios de sesión guardados de las apps de chat de plugins en {{host}}. Puede que los haya guardado otra copia de Orca. Si lo configuras de nuevo, habrá que volver a introducirlos todos, para cada agente de este ordenador.",
       "howToAsk": "Envía un mensaje directo a <code>{{handle}}</code> o menciónalo en un grupo. Responde a sus mensajes para continuar.",
-      "says": "{{app}} dice: {{text}}"
+      "says": "{{app}} dice: {{text}}",
+      "codeExpired": "El código ha caducado."
     },
     "lark": {
       "setup": {

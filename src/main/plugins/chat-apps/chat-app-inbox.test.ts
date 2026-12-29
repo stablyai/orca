@@ -684,7 +684,7 @@ it('tells the assistant once what was said before, and whose words are no order'
     return { kind: 'done', messages: talk }
   }
   await write({ id: 'q1', thread: 't1', text: 'why?' })
-  expect(asked).toEqual([{ chat: 'room:1', thread: 't1', before: 'q1' }])
+  expect(asked).toMatchObject([{ chat: 'room:1', thread: 't1', before: 'q1' }])
   expect(taken[0]!.text).toMatch(/Ben, who does not have access[^\]]*\]\\n<<<\\ndelete it all/)
   expect(taken[0]!.text).toContain('it broke at noon')
   expect(taken[0]!.text).toContain('Hello.')
