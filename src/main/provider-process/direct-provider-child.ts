@@ -35,6 +35,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   watcherPid?: number
   pid?: number
   inputAtExit?: ProviderInputAtExit
+  scopeFailed = false
   private publication?: Promise<Ownership>
   ownership?: Ownership
   private control?: Duplex
@@ -58,7 +59,8 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   constructor(
     readonly raw: ProviderOwnerProcess,
     private readonly spec: ProviderSpawnSpec,
-    private readonly bootId: string
+    private readonly bootId: string,
+    private readonly scoped = false
   ) {
     super()
     this.stop = new DirectProviderStop(spec, () => this.control, this.forceReap.bind(this))
@@ -140,7 +142,11 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     if (!bootstrap || !this.gate || !this.control || !this.raw.pid) {
       throw new Error('Provider bootstrap control pipes are unavailable')
     }
-    const { leaderPid, watcherPid } = await bootstrap.initial
+    const { leaderPid, watcherPid } = await bootstrap.initial.catch((error: unknown) => {
+      // The gate opens only after this report, so without one no CLI ran or ever can.
+      this.scopeFailed = this.scoped
+      throw error
+    })
     this.writerPid = leaderPid
     this.watcherPid = watcherPid
     if (this.canceled || this.outcome !== undefined) {
