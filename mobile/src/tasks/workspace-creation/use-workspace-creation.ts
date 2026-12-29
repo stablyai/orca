@@ -12,6 +12,7 @@ import type { WorkspaceCreationState } from './use-workspace-creation-state'
 /** What creating a workspace takes from the Tasks screen; nothing else of the screen reaches it. */
 export type WorkspaceCreationScreen = Pick<
   ItemDetailMetadataEffectsModel,
+  | 'clearItemFailure'
   | 'client'
   | 'hostCapabilities'
   | 'hostId'
