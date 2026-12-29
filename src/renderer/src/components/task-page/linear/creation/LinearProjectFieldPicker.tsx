@@ -28,10 +28,12 @@ export function LinearProjectFieldTrigger({
 export function LinearProjectFieldOptions({
   title,
   loading,
+  error,
   children
 }: {
   title: string
   loading: boolean
+  error: string | null
   children: ReactNode
 }): React.JSX.Element {
   return (
@@ -44,7 +46,12 @@ export function LinearProjectFieldOptions({
           <LoaderCircle className="size-4 animate-spin text-muted-foreground" />
         </div>
       ) : (
-        <div className="mx-1 mb-1 max-h-64 overflow-y-auto scrollbar-sleek">{children}</div>
+        <div className="mx-1 mb-1 max-h-64 overflow-y-auto scrollbar-sleek">
+          {children}
+          {error ? (
+            <div className="px-2 py-2 text-xs text-destructive wrap-anywhere">{error}</div>
+          ) : null}
+        </div>
       )}
     </PopoverContent>
   )

@@ -24,6 +24,7 @@ export function TaskPageLinearIssueAttributes({
     setNewLinearIssueLabelIds,
     newLinearIssueProjects,
     newLinearIssueProjectsLoading,
+    newLinearIssueProjectsFailed,
     newLinearStates,
     newLinearMembers,
     newLinearLabels
@@ -63,6 +64,10 @@ export function TaskPageLinearIssueAttributes({
           {newLinearStates.loading ? (
             <div className="flex items-center justify-center p-4">
               <LoaderCircle className="size-4 animate-spin text-muted-foreground" />
+            </div>
+          ) : newLinearStates.error ? (
+            <div className="px-2 py-2 text-xs text-destructive wrap-anywhere">
+              {newLinearStates.error}
             </div>
           ) : (
             <div>
@@ -172,6 +177,11 @@ export function TaskPageLinearIssueAttributes({
                   )}
                 </button>
               ))}
+              {newLinearMembers.error ? (
+                <div className="px-2 py-2 text-xs text-destructive wrap-anywhere">
+                  {newLinearMembers.error}
+                </div>
+              ) : null}
             </div>
           )}
         </PopoverContent>
@@ -298,6 +308,11 @@ export function TaskPageLinearIssueAttributes({
                   {newLinearIssueProjectId === p.id && <Check className="size-3 text-foreground" />}
                 </button>
               ))}
+              {newLinearIssueProjectsFailed ? (
+                <div className="px-2 py-2 text-xs text-destructive wrap-anywhere">
+                  {t('auto.components.LinearIssueWorkspace.38b80780c2', 'Failed to load projects')}
+                </div>
+              ) : null}
             </div>
           )}
         </PopoverContent>
@@ -326,6 +341,10 @@ export function TaskPageLinearIssueAttributes({
           {newLinearLabels.loading ? (
             <div className="flex items-center justify-center p-4">
               <LoaderCircle className="size-4 animate-spin text-muted-foreground" />
+            </div>
+          ) : newLinearLabels.error ? (
+            <div className="px-2 py-2 text-xs text-destructive wrap-anywhere">
+              {newLinearLabels.error}
             </div>
           ) : (
             <div>
