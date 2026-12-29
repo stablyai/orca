@@ -1,8 +1,30 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { Platform } from 'react-native'
 import { createKeyedUpdateListeners } from '../../host-screen/identity/updates/keyed-update-listeners'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botAvatarRead, type ListedBot } from '../core/host-bots-operations'
+import { readBotAvatarApng } from './bot-avatar-apng'
+
+type Picture = { uri: string; animation: { id: number; pixels: number } | null }
+let nextAnimationId = 0
+
+function pictureFromUpload(png: string | null, previous: Picture | null): Picture | null {
+  if (!png) {
+    return null
+  }
+  const uri = `data:image/png;base64,${png}`
+  if (previous?.uri === uri) {
+    return previous
+  }
+  const apng =
+    Platform.OS === 'ios' || Platform.OS === 'android' ? readBotAvatarApng(png, Platform.OS) : null
+  if (apng && 'poster' in apng) {
+    return { uri: `data:image/png;base64,${apng.poster}`, animation: null }
+  }
+  // A short key isolates native load errors across replacements without retaining a second URI.
+  return { uri, animation: apng ? { id: ++nextAnimationId, pixels: apng.pixels } : null }
+}
 
 // Pictures no screen draws, kept so a screen drawn again needn't read them over the link; least recently
 // drawn go first past this many base64 characters (bytes, as Hermes stores them).
@@ -18,7 +40,7 @@ const listedBy = new Map<string, RpcClient>()
 const waiting = new Map<string, string>()
 // Each bot's last picture and the upload versions already asked for; the host answers a bot's current
 // picture whichever version asks, so an older version drawn in a room shows it too. Least recently drawn first.
-const uploads = new Map<string, { uri: string | null; asked: Set<string> }>()
+const uploads = new Map<string, { picture: Picture | null; asked: Set<string> }>()
 // How many mounted avatars draw each bot: a drawn picture is never dropped.
 const drawn = new Map<string, number>()
 const listeners = createKeyedUpdateListeners()
@@ -93,15 +115,15 @@ function dropUndrawnPastBudget(): void {
   trimQueued = false
   let kept = 0
   for (const [id, upload] of uploads) {
-    kept += drawn.has(id) ? 0 : (upload.uri?.length ?? 0)
+    kept += drawn.has(id) ? 0 : (upload.picture?.uri.length ?? 0)
   }
   for (const [id, upload] of uploads) {
     if (kept <= UNDRAWN_PICTURES_BUDGET) {
       return
     }
-    if (!drawn.has(id) && upload.uri) {
+    if (!drawn.has(id) && upload.picture) {
       // With its versions, so the next draw reads it again.
-      kept -= upload.uri.length
+      kept -= upload.picture.uri.length
       uploads.delete(id)
     }
   }
@@ -127,7 +149,7 @@ function draw(id: string): () => void {
 }
 
 function readUpload(id: string, botId: string, avatar: string): void {
-  const upload = uploads.get(id) ?? { uri: null, asked: new Set<string>() }
+  const upload = uploads.get(id) ?? { picture: null, asked: new Set<string>() }
   if (upload.asked.has(avatar)) {
     return
   }
@@ -152,7 +174,7 @@ function readUpload(id: string, botId: string, avatar: string): void {
         }
         return
       }
-      upload.uri = read.value.png ? `data:image/png;base64,${read.value.png}` : null
+      upload.picture = pictureFromUpload(read.value.png, upload.picture)
       // Only undrawn pictures count against the budget.
       if (!drawn.has(id)) {
         dropUndrawnPastBudgetSoon()
@@ -167,7 +189,7 @@ export function useBotAvatarUpload(
   botId: string | null,
   avatar: string | null,
   hostKey?: string | null
-): string | null {
+): Picture | null {
   const id = botId && avatar && hostKey ? uploadId(hostKey, botId) : null
   // Apart from the read, so a new upload version never lets go of the picture it replaces.
   useEffect(() => (id ? draw(id) : undefined), [id])
@@ -180,6 +202,6 @@ export function useBotAvatarUpload(
     (listener: () => void) => (id ? listeners.subscribeKey(id, listener) : () => {}),
     [id]
   )
-  const read = () => (id ? (uploads.get(id)?.uri ?? null) : null)
+  const read = () => (id ? (uploads.get(id)?.picture ?? null) : null)
   return useSyncExternalStore(subscribe, read, read)
 }

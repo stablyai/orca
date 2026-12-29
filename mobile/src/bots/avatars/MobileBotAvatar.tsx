@@ -1,6 +1,7 @@
 import { Image, StyleSheet, Text, View } from 'react-native'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
+import { AnimatedBotAvatar } from './AnimatedBotAvatar'
 import { useBotAvatarUpload } from './bot-avatar-uploads'
 import { mobileBotMascotAsset, mobileBotMascotRimAsset } from './mobile-bot-mascot-assets'
 import {
@@ -44,7 +45,18 @@ export function MobileBotAvatar({
     return picture(avatar.uri)
   }
   if (upload) {
-    return picture(upload)
+    return upload.animation === null ? (
+      picture(upload.uri)
+    ) : (
+      <AnimatedBotAvatar
+        key={upload.animation.id}
+        pixels={upload.animation.pixels}
+        uri={upload.uri}
+        style={[styles.tile, frame]}
+      >
+        {picture(upload.uri)}
+      </AnimatedBotAvatar>
+    )
   }
   if (avatar.kind !== 'mascot') {
     return (
