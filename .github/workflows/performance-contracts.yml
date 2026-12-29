@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure repeated preflight memory and CPU on three warm test edits
+run-name: Measure preflight with both snapshot and localization changes
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Check repeat memory and tasks on ${{ matrix.os }}
+    name: Combined preflight on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -37,10 +37,27 @@ jobs:
 
           ref: 40d1c83a3a639fcd3712b82bad8345ac9ccfc5b7
           fetch-depth: 2
+      - uses: actions/checkout@v6
+        with:
+          ref: 4dbfe85683d1fdf5a524744b3cdb20be34485fe1
+          fetch-depth: 1
+          persist-credentials: false
+          path: snapshot-tooling
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /config/scripts/static-analysis/tree-snapshot/tree-snapshot-reader.mjs
+            /config/scripts/static-analysis/tree-snapshot/tree-snapshot-source.mjs
+            /config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs
+            /config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs
+            /config/scripts/typecheck/project-execution/typecheck-host-memory-lease.mjs
+      - name: Keep the snapshot sources outside the checkout
+        shell: bash
+        run: mv snapshot-tooling "$RUNNER_TEMP/snapshot-tooling"
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
+          persist-native-cache: 'false'
           node-version: '24'
       - name: Repeat the developer gate with cold caches and three subsequent edits
         shell: bash
@@ -190,6 +207,19 @@ jobs:
           selector='config/scripts/preflight/changed-checks/check-changed-selection.mjs'
           assert git('diff','--name-only',parent,real)==selector
           assert not git('status','--porcelain')
+          snap=Path(os.environ['RUNNER_TEMP'])/'snapshot-tooling'
+          revision='4dbfe85683d1fdf5a524744b3cdb20be34485fe1'
+          assert git('-C',snap,'rev-parse','HEAD')==revision
+          updated=['config/scripts/static-analysis/tree-snapshot/tree-snapshot-reader.mjs', 'config/scripts/static-analysis/tree-snapshot/tree-snapshot-source.mjs', 'config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs', 'config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs', 'config/scripts/typecheck/project-execution/typecheck-host-memory-lease.mjs']
+          for file in updated:
+           assert git('hash-object',snap/file)==git('-C',snap,'rev-parse','HEAD:'+file)
+           Path(file).write_bytes((snap/file).read_bytes())
+          git('add','--',*updated)
+          assert git('diff','--name-only','--cached').splitlines()==updated
+          git('-c','user.name=Orca benchmark','-c','user.email=benchmark@localhost','commit','-m','Compare preflight with PR 88083 snapshot')
+          assert git('rev-parse','HEAD^{tree}')=='87dfa86868da7b621ef112165a2dedbac8365409'
+          print('PASS combined tree',git('rev-parse','HEAD^{tree}'),'from',real,revision)
+          real=git('rev-parse','HEAD')
           files=['src/shared/bots/items/bot-item-pr-url.test.ts']
           initial={p:Path(p).read_text() for p in files}
           def edit(phase):
@@ -253,7 +283,7 @@ jobs:
           git('switch','--detach',real)
           expected={'localization catalogs','localization coverage'}
           metrics=[json.loads(line) for line in (d/'metrics').read_text().splitlines()]
-          out=['### One shared test, four edits','','Both versions use the same two CPUs and run the actual preflight including tests and typechecking. Caches start empty for each version, then three edits reuse that version’s caches.','','| Edit | Version | Tasks | Wall s | CPU s | Peak MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
+          out=['### Joint impact of PRs 88083 and 91492 on four edits','','The combined tree contains the two PRs over the localization parent. Both versions use the same two CPUs and run the actual preflight including tests and typechecking. Caches start empty for each version, then three edits reuse that version’s caches.','','| Edit | Version | Tasks | Wall s | CPU s | Peak MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
           for phase in phases:
            before,after=(tasks[name,phase]for name in ('before','after'))
            assert len(after)>=12 and not (after-before) and before-after==expected,(before-after,after-before)
