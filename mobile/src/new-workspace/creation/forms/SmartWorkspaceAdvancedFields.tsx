@@ -13,7 +13,7 @@ type Props = {
   selectedRepoIsGit: boolean
 }
 
-// Show editable Name after source pill; branch override/reuse follow desktop’s advanced composer fields.
+// Branch override/reuse follow desktop’s advanced composer fields.
 export function SmartWorkspaceAdvancedFields({ composer, selectedRepoIsGit }: Props) {
   const newWorktreeFormStyles = useThemedStyles(newWorktreeFormStylesSheet)
   const styles = useThemedStyles(stylesSheet)
@@ -23,23 +23,19 @@ export function SmartWorkspaceAdvancedFields({ composer, selectedRepoIsGit }: Pr
   const reuseTitle = t('workspace.branchChoice.existing', 'Existing branch')
   return (
     <>
-      {selection ? (
-        <View>
-          <Text style={newWorktreeFormStyles.fieldLabel}>
-            {t('components.smartWorkspaceAdvancedFields.name', 'Name')}
-          </Text>
-          <TextField
-            value={composer.name}
-            onChangeText={composer.setName}
-            placeholder={t(
-              'components.smartWorkspaceAdvancedFields.workspaceName',
-              'Workspace name'
-            )}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-        </View>
-      ) : null}
+      <View>
+        <Text style={newWorktreeFormStyles.fieldLabel}>
+          {t('components.smartWorkspaceAdvancedFields.name', 'Name')}
+        </Text>
+        <TextField
+          accessibilityLabel={t('components.smartWorkspaceAdvancedFields.name', 'Name')}
+          value={composer.name}
+          onChangeText={composer.setName}
+          placeholder={t('components.smartWorkspaceAdvancedFields.automaticName', 'Automatic')}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+      </View>
 
       {showBranchOverride && !composer.reuseEligibleBranch ? (
         <View>

@@ -9,7 +9,7 @@ import {
 } from '../workspace-window-owner'
 import type { RendererReplyEvent, RendererReplySource } from './renderer-reply-source'
 
-type RevealSessionOpts = Parameters<NonNullable<RuntimeNotifier['revealTerminalSession']>>[1]
+type RevealSessionOpts = Parameters<RuntimeNotifier['revealTerminalSession']>[1]
 type RevealSessionResult = {
   tabId: string
   title?: string | null
@@ -20,7 +20,11 @@ export function revealTerminalSessionInHoldingWindow(args: {
   worktreeId: string
   opts: RevealSessionOpts
   resolveTarget: Omit<ResolveRevealTargetWindowArgs, 'worktreeId' | 'ptyId'>
-  sendToWindow: (target: PtyRendererDelivery, channel: string, payload: unknown) => boolean
+  sendToWindow: (
+    target: PtyRendererDelivery,
+    channel: 'ui:createTerminal',
+    payload: unknown
+  ) => boolean
   replySource: RendererReplySource
 }): Promise<RevealSessionResult> {
   const { worktreeId, opts, resolveTarget, sendToWindow, replySource } = args
@@ -100,6 +104,7 @@ export function revealTerminalSessionInHoldingWindow(args: {
       ...(opts.leafId !== undefined ? { leafId: opts.leafId } : {}),
       ...(opts.splitFromLeafId !== undefined ? { splitFromLeafId: opts.splitFromLeafId } : {}),
       ...(opts.splitDirection !== undefined ? { splitDirection: opts.splitDirection } : {}),
+      ...(opts.equalizeSplit !== undefined ? { equalizeSplit: opts.equalizeSplit } : {}),
       ...(opts.splitTelemetrySource !== undefined
         ? { splitTelemetrySource: opts.splitTelemetrySource }
         : {}),

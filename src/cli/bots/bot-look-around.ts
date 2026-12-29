@@ -7,7 +7,7 @@ import {
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
-import { callBots, findBot } from './bot'
+import { callBots, findBot } from './bot-client'
 
 /** `--on` / `--off` style pairs; both at once is a mistake, not a choice. */
 function choice(

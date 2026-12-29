@@ -66,8 +66,12 @@ export function isGssapiOnlyDenial(err: unknown): boolean {
   return err instanceof Error && GSSAPI_ONLY_DENIAL.test(err.message)
 }
 
+export function isAgentError(err: Error): boolean {
+  return sshErrorLevel(err) === 'agent'
+}
+
 export function isAgentFallbackError(err: Error): boolean {
-  return isAuthError(err) || sshErrorLevel(err) === 'agent'
+  return isAuthError(err) || isAgentError(err)
 }
 
 export function isTransientError(err: Error): boolean {
