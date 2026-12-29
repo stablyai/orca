@@ -272,13 +272,19 @@ export async function beginHomePageSwap(): Promise<AppPageGeneration | null> {
   }
   swapping = true
   await installing
-  const next = recordForLaunch(record)
+  const started = record
+  const next = recordForLaunch(started)
   const page =
     next.slot === null || next.slot === shownPage?.slot
       ? null
       : await openRecordedAppPage(processGenerationStore(), next, '/')
+  // The page in view failed or was asked again meanwhile, and the record says so; the next return tries again.
+  if (record !== started) {
+    swapping = false
+    return null
+  }
   if (page === null) {
-    if (next !== record) {
+    if (next !== started) {
       // It was given up on, so a newer one may be put in its place.
       keep(next)
       void nameLaunchPage()

@@ -118,14 +118,15 @@ export async function loadHostCatalog(): Promise<HostCatalogEntry[]> {
 
 /** For a tap on Retry: the app's list keeps a computer it could not unlock until it reads them again. */
 export async function rereadHostCatalog(): Promise<HostCatalogEntry[]> {
-  const read =
-    readPageComputers() === null
-      ? null
-      : await askAppFor({ action: 'reread-computers' }, AbortSignal.timeout(FIRST_READ_MS)).catch(
-          () => null
-        )
-  const listed = salvagingArray(BridgeAppComputerSchema).nullable().safeParse(read).data
-  return listed ? listed.map(appComputerEntry) : loadHostCatalog()
+  if (readPageComputers() === null) {
+    return loadHostCatalog()
+  }
+  const read = await askAppFor({ action: 'reread-computers' }, AbortSignal.timeout(FIRST_READ_MS))
+  const listed = salvagingArray(BridgeAppComputerSchema).safeParse(read).data
+  if (listed === undefined) {
+    throw new Error('the paired computers could not be read')
+  }
+  return listed.map(appComputerEntry)
 }
 
 // Pairing belongs to the native shell.

@@ -51,21 +51,24 @@ function appComputer(entry: HostCatalogEntry, removable: boolean): BridgeAppComp
 
 const canRemoveNow = (entry: HostCatalogEntry) => canRemove(entry, phoneComputers.getState())
 
-const clipped = (text: string | undefined) => text?.slice(0, BRIDGE_MAX_HOST_FIELD_CHARS)
+const clip = (text: string) => text.slice(0, BRIDGE_MAX_HOST_FIELD_CHARS)
+const clipped = (text: string | undefined) => (text === undefined ? undefined : clip(text))
 
-/** Only a long text can be over the page's limit: what was typed, or what a computer answered. */
+/** A text over the page's limit would drop the whole card. */
 function appSentWorkspace(sent: SentWorkspace): SentWorkspace {
   const { state, task } = sent
   return {
     ...sent,
+    project: clip(sent.project),
+    computer: clipped(sent.computer),
     task: clipped(task?.trim().split('\n')[0]),
     state:
       state.kind === 'failed'
-        ? { ...state, message: state.message.slice(0, BRIDGE_MAX_HOST_FIELD_CHARS) }
+        ? { ...state, message: clip(state.message) }
         : state.kind === 'ready'
           ? {
               ...state,
-              name: state.name.slice(0, BRIDGE_MAX_HOST_FIELD_CHARS),
+              name: clip(state.name),
               warning: clipped(state.warning)
             }
           : state
