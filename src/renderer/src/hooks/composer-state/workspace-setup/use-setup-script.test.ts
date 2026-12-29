@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
 import type { RepoHookSettings } from '#shared/workspace-setup/orca-yaml-hook-types'
+import { useAppStore } from '@/store/index'
 import { useSetupScript } from './use-setup-script'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -40,6 +41,15 @@ it('keeps the Run or Skip chosen for this script until the script or its run pol
   skip()
   rerender(repo({ setupAgentStartupPolicy: 'wait-for-setup' }))
   expect(result.current.resolvedSetupDecision).toBe('skip')
+
+  // Create asks this after waiting for a save that may bring back another window's script.
+  const pressed = result.current
+  useAppStore.setState({ repos: [repo({})] })
+  expect(pressed.isSetupChanged()).toBe(false)
+  useAppStore.setState({ repos: [repo({ setupRunPolicy: 'ask' })] })
+  expect(pressed.isSetupChanged()).toBe(true)
+  useAppStore.setState({ repos: [repo({}, 'make all')] })
+  expect(pressed.isSetupChanged()).toBe(true)
 
   rerender(repo({}, 'make all'))
   expect(result.current.resolvedSetupDecision).toBe('run')
