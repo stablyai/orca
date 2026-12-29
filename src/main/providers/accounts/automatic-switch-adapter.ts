@@ -188,6 +188,8 @@ export type HostAutomaticAccountSwitchRequest = {
   cuts: readonly AutomaticAccountSwitchCut[]
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
   hasRoom?: (cut: AutomaticAccountSwitchCut) => boolean
+  /** Cuts of chats bound to their own account: their cooldown is recorded, the selection stays. */
+  stays?: (cut: AutomaticAccountSwitchCut) => boolean
   commitAtCut: <T>(cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => Promise<T | undefined>
 }
 

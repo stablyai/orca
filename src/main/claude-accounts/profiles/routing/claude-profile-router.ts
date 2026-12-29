@@ -16,6 +16,7 @@ import {
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { claudeProfileMissing } from './claude-profile-launch-errors'
+import { launchClaudeAccountId, type ClaudeAccountPin } from './claude-profile-pin'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
@@ -30,7 +31,6 @@ import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
 import {
   findClaudeAccount,
-  findSelectedClaudeAccount,
   type ClaudeAccountSelectionTarget
 } from '../../selection/runtime-selection'
 import { wslClaudeProfilePointer } from '../wsl/claude-profile-wsl-paths'
@@ -129,13 +129,14 @@ export class ClaudeProfileRouter {
     return this.args.userHome ?? homedir()
   }
 
-  selectedProfile(): ClaudeProfileDescriptor | null {
-    const account = findSelectedClaudeAccount(this.args.getSettings(), { runtime: 'host' })
-    return account ? this.describe(account.id) : null
+  /** The host selection, or the account `pin` names; a pin never falls back to the selection. */
+  selectedProfile(pin?: ClaudeAccountPin): ClaudeProfileDescriptor | null {
+    const id = launchClaudeAccountId(this.args.getSettings(), pin)
+    return id ? this.describe(id) : null
   }
 
-  private routedProfile(): ClaudeProfileDescriptor | null {
-    const profile = this.selectedProfile()
+  private routedProfile(pin?: ClaudeAccountPin): ClaudeProfileDescriptor | null {
+    const profile = this.selectedProfile(pin)
     return profile && !this.coveredBySystemDefault(profile.accountId) ? profile : null
   }
 
@@ -176,8 +177,8 @@ export class ClaudeProfileRouter {
 
   /** Never fall back from a missing folder: that would run the wrong account. `identity` names
    *  the selected route before its folder exists; launches and reads still check availability. */
-  routedHome(availability: 'checked' | 'identity' = 'checked'): string | null {
-    const home = this.routedProfile()?.home ?? null
+  routedHome(availability: 'checked' | 'identity' = 'checked', pin?: ClaudeAccountPin) {
+    const home = this.routedProfile(pin)?.home ?? null
     if (availability === 'checked' && home !== null && !isDirectory(home)) {
       throw claudeProfileMissing()
     }
@@ -211,19 +212,19 @@ export class ClaudeProfileRouter {
   }
 
   /** Initial setup must succeed; later refreshes may time out without blocking launch. */
-  async prepareLaunch(): Promise<ClaudeRuntimeAuthPreparation> {
-    const selected = this.selectedProfile()
+  async prepareLaunch(pin?: ClaudeAccountPin): Promise<ClaudeRuntimeAuthPreparation> {
+    const selected = this.selectedProfile(pin)
     // Only fallback routing needs the shell env; account setup waits for it separately.
     if (!selected || !this.accountLogin(selected.accountId)) {
       await this.envReady
     }
-    // Login changes since publication can change the route.
+    // Login changes since publication can change the route; the pointer stays the host selection.
     this.writePointer()
-    let profile = this.routedProfile()
+    let profile = this.routedProfile(pin)
     while (profile) {
       const id = profile.accountId
       const error = await this.prepareManagedLaunch(profile).catch((error: unknown) => error)
-      profile = this.routedProfile()
+      profile = this.routedProfile(pin)
       if (profile?.accountId === id) {
         if (error) {
           throw error
@@ -231,7 +232,7 @@ export class ClaudeProfileRouter {
         break
       }
     }
-    return this.preparation()
+    return this.preparation(pin)
   }
 
   private prepareManagedLaunch(profile: ClaudeProfileDescriptor, explicit = false) {
@@ -292,8 +293,9 @@ export class ClaudeProfileRouter {
     this.setup.resumeDeferredHooks()
   }
 
-  launchEnv(): ClaudeEnvPatch {
-    return claudeHostLaunchEnv(this.pointerPath, this.routedHome())
+  launchEnv(pin?: ClaudeAccountPin): ClaudeEnvPatch {
+    // A pinned launch must not follow the host pointer, which tracks the host selection.
+    return claudeHostLaunchEnv(pin ? null : this.pointerPath, this.routedHome('checked', pin))
   }
 
   /** A broken account selection must not prevent opening a terminal. */
@@ -325,8 +327,8 @@ export class ClaudeProfileRouter {
     }
   }
 
-  preparation(): ClaudeRuntimeAuthPreparation {
-    return claudeHostLaunchPreparation(this, this.routedProfile())
+  preparation(pin?: ClaudeAccountPin): ClaudeRuntimeAuthPreparation {
+    return claudeHostLaunchPreparation(this, this.routedProfile(pin), pin)
   }
 
   /** Compare pre-routing terminals against the selection; null means no account is selected. */

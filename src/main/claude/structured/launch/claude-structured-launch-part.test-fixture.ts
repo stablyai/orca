@@ -16,6 +16,7 @@ export function resolveClaudeLaunchPartFixture(
     providerHandle: AgentSessionJournalIdentity['providerHandle']
     readOnly?: ReadOnlySessionMode | null
     tools?: SessionMcpTools
+    instructions?: () => Promise<null>
   },
   deps: Partial<ClaudeStructuredLaunchPartDeps> = {}
 ) {
@@ -32,7 +33,7 @@ export function resolveClaudeLaunchPartFixture(
       launchEnv: () => ({}),
       environment: async () => ({}),
       visuals: async () => null,
-      instructions: async () => null,
+      instructions: launch.instructions ?? (async () => null),
       toolServers: async () => launch.tools ?? SessionMcpTools.none,
       linkedSkills: async () => NO_LINKED_SKILLS,
       ownSkills: async () => [],

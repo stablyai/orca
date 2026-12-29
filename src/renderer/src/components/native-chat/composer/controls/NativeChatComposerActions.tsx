@@ -27,6 +27,7 @@ import {
 import type { NativeChatHarnessSwitchControl } from '../../session/options/structured/use-native-chat-harness-switch'
 import { NativeChatComposerPermissionPicker } from '../../session/options/controls/NativeChatPermissionModePicker'
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
+import { NativeChatClaudeAccountPicker } from '../../claude-account/NativeChatClaudeAccountPicker'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
@@ -286,6 +287,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       content: permissions(focusComposer),
       overflow: permissions
     },
+    { id: 'claude-account', priority: 3, content: <NativeChatClaudeAccountPicker /> },
     ...(mode
       ? [
           {

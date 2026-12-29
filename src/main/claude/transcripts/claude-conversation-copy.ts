@@ -9,6 +9,7 @@ import {
   claudeLaunchAccountHome,
   followsDesktopClaudeSelection
 } from '../structured/launch/claude-launch-account'
+import { claudeChatAccountPin } from '../structured/launch/claude-chat-account-pin'
 import { claudeLastLaunchedHome } from '../structured/launch/claude-structured-launch-home'
 import { materializeClaudeConversationTranscript } from './claude-rewind-transcript'
 
@@ -34,12 +35,14 @@ export async function copyClaudeConversation(
   ])
   const recordHome = requireLegacyAgentSessionAccountHome(input.accountHome).path
   const router = getClaudeProfileRouter()
-  // A branch is a new chat: write its fork where its launch will look.
+  // A branch is a new chat: write its fork where its launch will look, which for a fork of a
+  // chat bound to an account is that account's home, not the selected one.
   const destinationHome = await claudeLaunchAccountHome(
     router,
     launchEnv,
     recordHome,
-    await followsDesktopClaudeSelection(launchEnv)
+    await followsDesktopClaudeSelection(launchEnv),
+    input.record && claudeChatAccountPin(input.record)
   )
   const lastLaunchedHome = input.record && claudeLastLaunchedHome(input.record)
   const homes = new Set([

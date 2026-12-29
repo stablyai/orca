@@ -84,3 +84,13 @@ it('refuses a queued combined save without applying the theme or blocking later 
   await handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'remind' })
   expect(store.getSettings().agentCliUpdateMode).toBe('remind')
 })
+
+it('leaves project Claude accounts to their own per-project handler', async () => {
+  const store = createStore()
+  store.updateSettings({ claudeAccountByProject: { 'repo-a': 'business' } })
+
+  const write = await handleSettingsSet(store, undefined, event, { claudeAccountByProject: {} })
+
+  expect(write.sanitizedArgs).toEqual({})
+  expect(store.getSettings().claudeAccountByProject).toEqual({ 'repo-a': 'business' })
+})

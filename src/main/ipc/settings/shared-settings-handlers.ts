@@ -1,3 +1,4 @@
+import { withClaudeProjectAccount } from '#shared/agent-accounts/claude/claude-chat-account'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import {
   isPerfNoticeOff,
@@ -75,6 +76,22 @@ export function registerSharedSettingsHandlers(
           { notifyListeners: true }
         )
       }
+    }
+  )
+
+  registrar.handle(
+    'settings:set-claude-project-account',
+    (_event, args: { projectId: string; account: string | null }) => {
+      const ok = (v: unknown): boolean => typeof v === 'string' && v.length > 0 && v.length <= 512
+      if (!args || !ok(args.projectId) || !(args.account === null || ok(args.account))) {
+        throw new Error('Invalid Claude project account')
+      }
+      // Read and written in one step here, so two windows cannot replace each other's projects.
+      const current = store.getSettings().claudeAccountByProject
+      store.updateSettings(
+        { claudeAccountByProject: withClaudeProjectAccount(current, args.projectId, args.account) },
+        { notifyListeners: true }
+      )
     }
   )
 

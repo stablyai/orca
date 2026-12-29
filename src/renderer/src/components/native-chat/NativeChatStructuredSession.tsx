@@ -1,3 +1,5 @@
+import { NewClaudeChat, newClaudeChat } from './claude-account/NativeChatClaudeAccountPicker'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
@@ -170,6 +172,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     queuedCards: submits.queuedMessages.cards,
     hidePendingSwitchNotice: hidePreWorkSwitchUi
   })
+  // A bot's chats use the bot's own account, so they offer no project account.
+  const pageBot = useBotForWorkspace(ownerWorktreeId ?? null)
+  const newClaude = newClaudeChat(hidePreWorkSwitchUi && !pageBot, activeProps, ownerWorktreeId)
   const install = useNativeChatInstallSlot(activeProps, installLayout, sessionActive, harnessSwitch)
   const surface = useNativeChatSurface({
     tabId: props.tabId,
@@ -384,19 +389,23 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   editAttachTo: { terminalTabId: props.tabId, agent: activeAgent, transport }
                 }}
               />
-              <NativeChatStructuredDockFooter
-                pane={activeProps}
-                paneKey={paneKey}
-                composerRef={composerRef}
-                composerShown={composerShown}
-                install={install}
-                setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
-                composerStopControls={bot.stopControls.composer}
-                steerHead={bot.stopControls.stopping ? undefined : submits.queuedMessages.steerHead}
-                transport={transport}
-                notices={notices}
-                messages={session.messages}
-              />
+              <NewClaudeChat.Provider value={newClaude}>
+                <NativeChatStructuredDockFooter
+                  pane={activeProps}
+                  paneKey={paneKey}
+                  composerRef={composerRef}
+                  composerShown={composerShown}
+                  install={install}
+                  setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
+                  composerStopControls={bot.stopControls.composer}
+                  steerHead={
+                    bot.stopControls.stopping ? undefined : submits.queuedMessages.steerHead
+                  }
+                  transport={transport}
+                  notices={notices}
+                  messages={session.messages}
+                />
+              </NewClaudeChat.Provider>
             </NativeChatUsageLimitActionsProvider>
           </NativeChatSubagentSheetLayer>
           {handOff.dialog}

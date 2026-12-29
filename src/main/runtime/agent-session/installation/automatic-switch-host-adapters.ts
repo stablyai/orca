@@ -1,3 +1,4 @@
+import { claudeChatAccount } from '../../../claude/structured/launch/claude-chat-account-pin'
 import { managedSwitchHistory } from '../../../providers/accounts/account-refusals'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -182,7 +183,12 @@ export function createHostAutomaticSwitchAdapters(
             import('../lifecycle/structured-session-recovery-options')
           ])
           return await switchAccountAfterLimit(
-            { ...input, provider },
+            {
+              ...input,
+              provider,
+              // A chat bound to its own Claude account never moves the host selection at a limit.
+              stays: (cut) => Boolean(cut.record && claudeChatAccount(cut.record))
+            },
             {
               lane: MANAGED_ACCOUNT_LANES[provider],
               settings: deps.settings,

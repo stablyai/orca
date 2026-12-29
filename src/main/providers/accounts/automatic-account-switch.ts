@@ -95,7 +95,15 @@ export const automaticSwitchCutIdentity = (
 ): string => `${id}:${usageLimitContinueIdentity(cut)}`
 
 export async function switchAccountAfterLimit(
-  { provider, cuts, isCurrent, hasRoom, commitAtCut, stop }: AutomaticAccountSwitchRequest,
+  {
+    provider,
+    cuts: all,
+    stays,
+    isCurrent,
+    hasRoom,
+    commitAtCut,
+    stop
+  }: AutomaticAccountSwitchRequest,
   deps: Deps
 ): Promise<AutomaticAccountSwitchResult | undefined> {
   let settings = deps.settings()
@@ -114,7 +122,7 @@ export async function switchAccountAfterLimit(
   let accounts = deps.lane.accounts(settings) ?? []
   const checkHome =
     provider === 'claude' ? (p: string) => timed(hasClaudeNonSubscriptionSettingsEnv(p)) : undefined
-  settings = await recordManagedSourceCooldowns(provider, cuts, after, now, accounts, isCurrent, {
+  settings = await recordManagedSourceCooldowns(provider, all, after, now, accounts, isCurrent, {
     ...deps,
     skipHome: checkHome && ((p) => checkHome(p).then((r) => !r.ok || r.value))
   })
@@ -128,7 +136,7 @@ export async function switchAccountAfterLimit(
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
   const cutIdOf = (e: AutomaticAccountSwitchCut) => automaticSwitchCutIdentity(e.id, e.cut)
   const { onward, pending } = filterManagedSwitchCuts(
-    cuts,
+    stays ? all.filter((cut) => !stays(cut)) : all,
     after,
     now,
     id,

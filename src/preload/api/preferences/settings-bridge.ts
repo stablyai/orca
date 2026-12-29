@@ -30,6 +30,9 @@ export const settingsApi = {
   setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) =>
     ipcRenderer.invoke('settings:set-perf-notice-off', args),
 
+  setClaudeProjectAccount: (args: { projectId: string; account: string | null }) =>
+    ipcRenderer.invoke('settings:set-claude-project-account', args),
+
   setAgentHookEnabled: (args: AgentHookEdit): Promise<AgentHookInstallStatus[]> =>
     ipcRenderer.invoke('settings:set-agent-hook-enabled', args),
 

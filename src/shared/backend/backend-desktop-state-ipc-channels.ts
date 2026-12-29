@@ -23,6 +23,7 @@ export const BACKEND_SETTINGS_IPC_INVOKE_CHANNELS = [
   'settings:set',
   'settings:file-status',
   'settings:set-perf-notice-off',
+  'settings:set-claude-project-account',
   'settings:update-pr-bot-author-override',
   'settings:set-active-runtime-environment-preference'
 ] as const
