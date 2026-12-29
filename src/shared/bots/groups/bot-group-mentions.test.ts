@@ -263,6 +263,7 @@ it('keeps a picked reply on Alice when the draft quotes another recipient', () =
 it.each([
   "Don't copy '@Alice please review' when you're asking @Bob instead",
   'This ‘ is unmatched; ask @Bob if it’s ready',
+  '‘Tis ready\n\n@Bob, check the users’ list',
   "Зроби п'ять тестів, @Bob, і перевір об'єкт",
   "Fix `parse()`'s output, @Bob, so '--json' works",
   "**Alice**'s patch, @Bob, breaks the tests' output"
