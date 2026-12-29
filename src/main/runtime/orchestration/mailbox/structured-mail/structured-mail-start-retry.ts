@@ -1,28 +1,32 @@
 import { scheduleMailRecheck, type MailDatabaseOwner } from './structured-mail-recheck'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { StructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host-contract'
-import { restoredMailHeld } from '../structured-pointer/restored-mail-admission'
+import {
+  restoredMailHeld,
+  restoredMailNeedsRunningAgent
+} from '../structured-pointer/restored-mail-admission'
 import { StructuredMailAgentCameUp } from './structured-mail-agent-came-up'
 
-/** Bounded exponential backoff for transient start/transport rejections (0 steady-idle wakeups once settled or capped). */
+/** Initial backoff for transient start and transport failures. */
 export const DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS: readonly number[] = [
   10_000, 30_000, 90_000, 270_000, 600_000
 ]
+const RUN_MAIL_PROBE_MS = 30 * 60_000
 
 type MailboxRetryState = {
   sessionId: string
-  /** Total retry backoffs scheduled for this mailbox since last acceptance/forget (shared across refused and rejected). */
+  /** Initial backoffs used since last acceptance, shared across refusals and rejections. */
   attempts: number
   deadline: number | null
   /** `rejected` and `final` hold the owner's mail: a retry budget still pending, or a start that cannot succeed. */
-  mode: 'rejected' | 'refused' | 'final' | null
+  mode: 'rejected' | 'refused' | 'probe' | 'final' | null
   /** The operations of the final failures that hold it. */
   finals?: readonly string[]
   /** Final failures a later running agent released: probed again like transient ones. */
   released?: Set<string>
 }
 
-/** Schedules bounded retries when a chat transiently fails to start or admit structured mail. */
+/** Retries mail when a chat transiently fails to start or admit it. */
 export class StructuredMailStartRetry {
   private readonly states = new Map<string, MailboxRetryState>()
   private readonly timers = new Map<string, () => void>()
@@ -54,14 +58,7 @@ export class StructuredMailStartRetry {
       this.armTimer(row.mailbox_handle, state.deadline, now)
       return false
     }
-    // A spent budget holds nothing: new mail goes, as a natural probe, and its acceptance recovers the rest.
-    if (state.attempts >= this.delays.length) {
-      return false
-    }
-    state.deadline = now + this.delays[state.attempts]!
-    state.attempts += 1
-    state.mode = 'rejected'
-    this.armTimer(row.mailbox_handle, state.deadline, now)
+    this.scheduleRetry(row.mailbox_handle, state, 'rejected', now)
     return false
   }
 
@@ -78,6 +75,7 @@ export class StructuredMailStartRetry {
     if (rows.length === 0) {
       if (
         state.mode === 'rejected' ||
+        state.mode === 'probe' ||
         (state.mode === 'refused' && state.deadline !== null && now >= state.deadline)
       ) {
         this.clearDeadline(mailboxHandle)
@@ -91,7 +89,7 @@ export class StructuredMailStartRetry {
     }
   }
 
-  /** Schedule a bounded retry for a transient pre-admission refusal (e.g. unattached or refused while waking).
+  /** Schedule a retry for a transient pre-admission refusal (e.g. unattached or refused while waking).
    *  A `final` refusal waits for the chat's next edge, not a timer. */
   scheduleRefused(
     mailboxHandle: string,
@@ -101,7 +99,8 @@ export class StructuredMailStartRetry {
   ): boolean {
     if (final) {
       // An earlier transient refusal's timer would only replay it.
-      if (this.states.get(mailboxHandle)?.mode === 'refused') {
+      const mode = this.states.get(mailboxHandle)?.mode
+      if (mode === 'refused' || mode === 'probe') {
         this.clearDeadline(mailboxHandle)
       }
       return false
@@ -111,15 +110,28 @@ export class StructuredMailStartRetry {
       this.armTimer(mailboxHandle, state.deadline, now)
       return true
     }
-    if (state.attempts >= this.delays.length) {
-      state.deadline = null
-      state.mode = null
-      this.clearTimer(mailboxHandle)
-      return false
+    return this.scheduleRetry(mailboxHandle, state, 'refused', now)
+  }
+
+  private scheduleRetry(
+    mailboxHandle: string,
+    state: MailboxRetryState,
+    mode: 'rejected' | 'refused',
+    now: number
+  ): boolean {
+    const delay = this.delays[state.attempts]
+    if (delay !== undefined) {
+      state.attempts += 1
+      state.mode = mode
+    } else {
+      if (!mailboxHandle.startsWith('run:') || restoredMailNeedsRunningAgent(mailboxHandle)) {
+        this.clearDeadline(mailboxHandle)
+        return false
+      }
+      // A coordinator may recover without another arrival. New mail can still go ahead of this probe.
+      state.mode = mode === 'rejected' ? 'probe' : 'refused'
     }
-    state.deadline = now + this.delays[state.attempts]!
-    state.attempts += 1
-    state.mode = 'refused'
+    state.deadline = now + (delay ?? RUN_MAIL_PROBE_MS)
     this.armTimer(mailboxHandle, state.deadline, now)
     return true
   }
@@ -145,7 +157,7 @@ export class StructuredMailStartRetry {
     if (!state) {
       return
     }
-    if (state.deadline === null) {
+    if (state.deadline === null || state.mode === 'probe') {
       this.forget(mailboxHandle)
       return
     }
