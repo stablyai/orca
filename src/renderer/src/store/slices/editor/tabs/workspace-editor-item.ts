@@ -26,7 +26,8 @@ export function openWorkspaceEditorItem(
   targetGroupId?: string,
   selection: EditorTabSelection = 'focus',
   /** Where in its group a reopened tab goes back to. */
-  index?: number
+  index?: number,
+  isCurrentRequest?: () => boolean
 ): string {
   if (selection === 'focus') {
     noteUserFilePick(fileId)
@@ -84,7 +85,7 @@ export function openWorkspaceEditorItem(
         ? { executionHostId: getOpenFileExecutionHostId(file) }
         : {}),
       ...(resolvedGroupId ? { targetGroupId: resolvedGroupId } : {}),
-      ...(selection === 'none' ? { activate: false } : {}),
+      ...(selection === 'none' || isCurrentRequest?.() === false ? { activate: false } : {}),
       ...(selection === 'background' ? { recordFocus: false } : {})
     })
   }
@@ -99,6 +100,7 @@ export function openWorkspaceEditorItem(
     groupId: resolvedGroupId,
     selection,
     index,
+    isCurrentRequest,
     drawHere
   })
   if (sent) {

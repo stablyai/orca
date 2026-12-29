@@ -100,7 +100,8 @@ export function createConnectorCloud({
   const migratePlaces = botPlaceMigrationOnHello(
     {
       list: () => store.listAutomations(),
-      update: (id, patch, unchangedSince) => runtime.updateAutomation(id, patch, { unchangedSince })
+      update: (id, patch, unchangedSince) =>
+        runtime.parts.commands.automations.update(id, patch, { unchangedSince })
     },
     () => runtime.parts.bots.getConnectorCloud()?.refResolver() ?? null
   )
@@ -208,6 +209,7 @@ export function createConnectorCloud({
             : undefined
         ])
       },
+      sharesSaved: () => runtime.parts.bots.records.sharesSaved(),
       triggers: () =>
         connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId)),
       runTrigger: (delivery) =>
@@ -216,7 +218,7 @@ export function createConnectorCloud({
             automations: store.listAutomations(),
             bots: store.getBots(),
             webhook: (call, event) => webhooks.receive(call, event),
-            run: (id, event) => runtime.runAutomationForEvent(id, event)
+            run: (id, event) => runtime.parts.commands.automations.runForEvent(id, event)
           },
           delivery
         ),
@@ -224,7 +226,8 @@ export function createConnectorCloud({
         turnAutomations(store.listAutomations(), store.getBots(), entries, {
           takes: (id, event) =>
             takingAutomation(store, id, event) !== null && !eventRun(store, id, event),
-          run: (id, event, inTurn) => runtime.runAutomationForEvent(id, event, inTurn)
+          run: (id, event, inTurn) =>
+            runtime.parts.commands.automations.runForEvent(id, event, inTurn)
         }),
       // Connectors off: no seam, so no bot thread to mute.
       threadMute: (delivery, record, carriedBefore) =>
@@ -300,7 +303,7 @@ export function createConnectorCloud({
         onTeamSharingSwitched(
           () => void Promise.all([purposes.refresh(), google.refresh()]).finally(listener)
         )
-        runtime.onClientEvent(
+        runtime.parts.events.clientEvents.on(
           (event) => {
             if (event.type === 'reposChanged' || event.type === 'automationsChanged') {
               listener()

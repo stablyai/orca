@@ -18,6 +18,14 @@ import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { getProjectSetupRuntimeTarget } from '../projects/project-host-routing'
 import { mergeProjectCompatibilityForHostRepoChange } from './repo-catalog-identity'
 import { repoUpdateForRuntimeRpc } from '../../../../shared/rpc-contract/projects/repo-update-params'
+import { toRuntimeRepoIdSelector } from '#shared/repository/repo-selector'
+import { WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import {
+  buildSetupAgentStartupHookSettings,
+  getRepoSetupAgentStartupPolicy
+} from '#shared/workspace-setup/repo-hook-settings-defaults'
 
 export function sanitizeRepoUpdate(updates: RepoUpdate): RepoUpdate {
   const sanitized = { ...updates }
@@ -94,6 +102,26 @@ export function sanitizeRepoUpdate(updates: RepoUpdate): RepoUpdate {
   return sanitized
 }
 
+/** Servers without this capability may ignore the policy-only field, so they get the row's whole settings. */
+function repoUpdateForOwner(
+  updates: RepoUpdate,
+  row: Repo,
+  target: RuntimeClientTarget
+): RepoUpdate {
+  const { setupAgentStartupPolicy, ...others } = updates
+  return setupAgentStartupPolicy &&
+    target.kind === 'environment' &&
+    !readCachedRuntimeEnvironmentCapability(
+      target.environmentId,
+      WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
+    )
+    ? {
+        ...others,
+        hookSettings: buildSetupAgentStartupHookSettings(row.hookSettings, setupAgentStartupPolicy)
+      }
+    : updates
+}
+
 export const updateRepoChainsByStore = new WeakMap<() => AppState, Map<string, Promise<boolean>>>()
 
 export function getRepoUpdateChains(get: () => AppState): Map<string, Promise<boolean>> {
@@ -139,27 +167,39 @@ export function createRepoUpdateActions(
           }
         }
         // Why at dispatch: an earlier queued update (an account change) may legitimately replace the owner.
-        const sourceOwner = get().githubSourceCollections?.capture(
+        const row =
           get().repos.find((r) => repoMatchesHostIdentity(r, projectId, ownerHostId)) ?? ownerRepo
-        )
+        const sourceOwner = get().githubSourceCollections?.capture(row)
         try {
           const sanitizedUpdates = sanitizeRepoUpdate(updates)
           const target = ownerTarget
+          const ownerUpdates = repoUpdateForOwner(sanitizedUpdates, row, target)
           const updatedRepo =
             target.kind === 'local'
               ? await window.api.repos.update({
                   repoId: projectId,
-                  updates: sanitizedUpdates,
+                  updates: ownerUpdates,
                   ...(ownerHasExplicitHost ? { hostId: ownerHostId } : {})
                 })
               : (
                   await callRuntimeRpc(
                     target,
                     'repo.update',
-                    { repo: projectId, updates: repoUpdateForRuntimeRpc(sanitizedUpdates) },
+                    {
+                      repo: toRuntimeRepoIdSelector(projectId),
+                      updates: repoUpdateForRuntimeRpc(ownerUpdates)
+                    },
                     { timeoutMs: 15_000 }
                   )
                 ).repo
+          if (
+            sanitizedUpdates.setupAgentStartupPolicy &&
+            (!updatedRepo ||
+              getRepoSetupAgentStartupPolicy(updatedRepo) !==
+                sanitizedUpdates.setupAgentStartupPolicy)
+          ) {
+            return false
+          }
           if (
             sanitizedUpdates.projectGroupOrder !== undefined &&
             (!updatedRepo ||
