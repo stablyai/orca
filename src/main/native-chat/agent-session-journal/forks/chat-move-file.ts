@@ -3,7 +3,6 @@ import { createReadStream } from 'node:fs'
 import { mkdir, open, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { CHAT_MOVE_CHUNK, ChatMoveFile } from '#shared/rpc-contract/chat-move-params'
-import { stagedChunkIsRetry } from '../../../persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-staged-file'
 import type { JournalSqlDatabase } from '../database/journal-sql-database'
 import type { JournalSqlOwner } from '../journal-sql-owner'
 import type { JournalForkInstall, JournalForkStageBegin } from './journal-fork-stages'
@@ -17,24 +16,37 @@ export function chatMovePath(root: string, file: Pick<ChatMoveFile, 'id'>, side:
 }
 
 // One process owns a state directory, so a file missing here belongs to a process that is gone.
-const lastUsed = new Map<string, number>()
-// A transfer untouched this long lost its other side.
+const transfers = new Map<string, { users: number; usedAt: number }>()
+// A transfer unused this long lost its other side.
 const STALE_TRANSFER_MS = 60 * 60 * 1000
 
-async function openTransfer(root: string, path: string): Promise<void> {
-  lastUsed.set(path, Date.now())
+/** Holds the file from before its first open until after its last close, so no cleanup takes it. */
+async function useTransfer<T>(path: string, run: () => Promise<T>): Promise<T> {
+  const transfer = transfers.get(path) ?? { users: 0, usedAt: 0 }
+  transfers.set(path, transfer)
+  transfer.users++
+  try {
+    return await run()
+  } finally {
+    transfer.users--
+    transfer.usedAt = Date.now()
+  }
+}
+
+async function removeUnusedTransfers(root: string): Promise<void> {
   const folder = directory(root)
   await mkdir(folder, { recursive: true, mode: 0o700 })
-  for (const name of await readdir(folder)) {
-    const left = join(folder, name)
-    if (Date.now() - (lastUsed.get(left) ?? 0) > STALE_TRANSFER_MS) {
-      await removeTransfer(left)
+  const files = (await readdir(folder)).map((name) => join(folder, name))
+  for (const path of new Set([...transfers.keys(), ...files])) {
+    const transfer = transfers.get(path)
+    if (!transfer?.users && Date.now() - (transfer?.usedAt ?? 0) > STALE_TRANSFER_MS) {
+      await removeTransfer(path)
     }
   }
 }
 
 async function removeTransfer(path: string): Promise<void> {
-  lastUsed.delete(path)
+  transfers.delete(path)
   await rm(path, { force: true })
 }
 
@@ -51,46 +63,48 @@ export async function packChat(
 ) {
   const id = randomUUID()
   const path = chatMovePath(database.stateDirectory, { id }, 'out')
-  await openTransfer(database.stateDirectory, path)
-  try {
-    const copy = await database.prepareForkCopy({
-      source: { capability: 'move', sessionId, installationId, path }
-    })
+  return useTransfer(path, async () => {
     try {
-      for (;;) {
-        const step = await copy.next()
-        if (step.kind === 'complete') {
-          return { file: { id, ...step.file! }, installationId, ...copy.position! }
+      await removeUnusedTransfers(database.stateDirectory)
+      const copy = await database.prepareForkCopy({
+        source: { capability: 'move', sessionId, installationId, path }
+      })
+      try {
+        for (;;) {
+          const step = await copy.next()
+          if (step.kind === 'complete') {
+            return { file: { id, ...step.file! }, installationId, ...copy.position! }
+          }
         }
+      } finally {
+        await copy.close()
       }
-    } finally {
-      await copy.close()
+    } catch (error) {
+      await removeTransfer(path)
+      throw error
     }
-  } catch (error) {
-    await removeTransfer(path)
-    throw error
-  }
+  })
 }
 
 export async function readChatChunk(root: string, file: ChatMoveFile, offset: number) {
   const path = chatMovePath(root, file, 'out')
-  const input = await open(path, 'r')
-  lastUsed.set(path, Date.now())
-  try {
-    const bytes = Buffer.alloc(Math.min(CHAT_MOVE_CHUNK, file.byteLength - offset))
-    if (
-      !bytes.length ||
-      (await input.read(bytes, 0, bytes.length, offset)).bytesRead !== bytes.length
-    ) {
-      throw new Error('chat_move_short')
+  return useTransfer(path, async () => {
+    const input = await open(path, 'r')
+    try {
+      const bytes = Buffer.alloc(Math.min(CHAT_MOVE_CHUNK, file.byteLength - offset))
+      if (
+        !bytes.length ||
+        (await input.read(bytes, 0, bytes.length, offset)).bytesRead !== bytes.length
+      ) {
+        throw new Error('chat_move_short')
+      }
+      return { data: bytes.toString('base64') }
+    } finally {
+      await input.close()
     }
-    return { data: bytes.toString('base64') }
-  } finally {
-    await input.close()
-  }
+  })
 }
 
-const writing = new Set<string>()
 /** A refused piece ends the transfer: its file goes, and the sender starts again. */
 export async function stageChatChunk(
   root: string,
@@ -99,22 +113,26 @@ export async function stageChatChunk(
   data: string
 ) {
   const path = chatMovePath(root, file, 'in')
-  if (writing.has(path)) {
+  if (transfers.get(path)?.users) {
     throw new Error('chat_move_busy')
   }
-  writing.add(path)
-  try {
-    if (offset === 0) {
-      await openTransfer(root, path)
+  return useTransfer(path, async () => {
+    try {
+      if (offset === 0) {
+        await removeUnusedTransfers(root)
+      }
+      return { size: await appendChunk(path, file, offset, Buffer.from(data, 'base64')) }
+    } catch (error) {
+      await removeTransfer(path)
+      throw error
     }
-    lastUsed.set(path, Date.now())
-    return { size: await appendChunk(path, file, offset, Buffer.from(data, 'base64')) }
-  } catch (error) {
-    await removeTransfer(path)
-    throw error
-  } finally {
-    writing.delete(path)
-  }
+  })
+}
+
+/** Holds the received file through the import, whose end is the transfer's end. */
+export function importChatFile<T>(root: string, file: ChatMoveFile, run: () => Promise<T>) {
+  const path = chatMovePath(root, file, 'in')
+  return useTransfer(path, () => run().finally(() => removeTransfer(path)))
 }
 
 async function appendChunk(path: string, file: ChatMoveFile, offset: number, bytes: Buffer) {
@@ -122,7 +140,11 @@ async function appendChunk(path: string, file: ChatMoveFile, offset: number, byt
   try {
     const { size } = await output.stat()
     const { byteLength } = file
-    const retry = stagedChunkIsRetry({ channel: 'chat', path, offset, bytes, byteLength }, size)
+    const end = offset + bytes.length
+    const retry = end <= size
+    if ((!retry && offset !== size) || end > byteLength) {
+      throw new Error('chat_move_offset_invalid')
+    }
     if (retry) {
       const existing = Buffer.alloc(bytes.length)
       const { bytesRead } = await output.read(existing, 0, bytes.length, offset)

@@ -28,41 +28,36 @@ export type OrcadMigrationRequestIdentity = { migrationId: string; manifestSha25
 export type OrcadMigrationStagedContent = { sha256: string; byteLength: number }
 
 export type OrcadMigrationStagedChunk = {
-  channel: OrcadMigrationStagingChannel | 'chat'
+  channel: OrcadMigrationStagingChannel
   path: string
   offset: number
   bytes: Buffer
   byteLength: number
 }
 
-export function stagedChunkIsRetry(chunk: OrcadMigrationStagedChunk, size: number) {
-  const { offset, bytes, channel } = chunk
-  const end = offset + bytes.length
-  if (offset > size || end > chunk.byteLength || (offset < size && end > size)) {
-    const code = channel === 'chat' ? 'chat_move' : `orcad_migration_${channel}`
-    throw new Error(`${code}_offset_invalid`)
-  }
-  return offset < size
-}
-
 /** Retried ranges must match; returns staged size. */
 export function appendOrcadMigrationStagedChunk(chunk: OrcadMigrationStagedChunk): number {
   const { channel, path, offset, bytes } = chunk
-  const code = channel === 'chat' ? 'chat_move' : `orcad_migration_${channel}`
   const descriptorFd = openStagedFile(path)
   try {
     const size = statSync(path).size
-    if (stagedChunkIsRetry(chunk, size)) {
+    if (offset > size || offset + bytes.length > chunk.byteLength) {
+      throw new Error(`orcad_migration_${channel}_offset_invalid`)
+    }
+    if (offset < size) {
+      if (offset + bytes.length > size) {
+        throw new Error(`orcad_migration_${channel}_offset_invalid`)
+      }
       const existing = Buffer.alloc(bytes.length)
       const read = readSync(descriptorFd, existing, 0, existing.length, offset)
       if (read !== bytes.length || !existing.equals(bytes)) {
-        throw new Error(`${code}_retry_mismatch`)
+        throw new Error(`orcad_migration_${channel}_retry_mismatch`)
       }
       return size
     }
     const written = writeSync(descriptorFd, bytes, 0, bytes.length, offset)
     if (written !== bytes.length) {
-      throw new Error(`${code}_write_incomplete`)
+      throw new Error(`orcad_migration_${channel}_write_incomplete`)
     }
     fsyncSync(descriptorFd)
     return size + bytes.length

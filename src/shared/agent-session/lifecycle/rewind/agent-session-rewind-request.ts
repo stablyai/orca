@@ -30,6 +30,15 @@ export {
   type AgentSessionRewindSurface
 }
 
+/** Rows that came along from another computer stay out, as a fork's inherited ones do. */
+function rewindFloor(
+  state: Parameters<typeof agentSessionRewindContextFloor>[0],
+  { contextFloor, support }: Pick<AgentSessionRewindInput, 'contextFloor' | 'support'>
+): number {
+  const cameAlong = (support?.supported && support.inheritedThrough) || 0
+  return Math.max(agentSessionRewindContextFloor(state, contextFloor), cameAlong)
+}
+
 /** How long a confirmed rewind waits for its new conversation before letting go. */
 export const AGENT_SESSION_REWIND_RESET_TIMEOUT_MS = 120_000
 
@@ -172,7 +181,7 @@ export function createAgentSessionRewindHook(
           blockedReason(captured) ||
           !agentSessionRewindTargetIds(
             captured.state,
-            agentSessionRewindContextFloor(captured.state, captured.contextFloor),
+            rewindFloor(captured.state, captured),
             captured.support?.supported === true && captured.support.portable
           ).has(itemId)
         ) {
@@ -307,10 +316,10 @@ export function createAgentSessionRewindHook(
     // Targets and the floor read no reply text, so they hold while a reply streams.
     const items = rowsBesideStreamedText(input.state.items)
     const { submissions, epoch } = input.state
-    const { contextFloor } = input
+    const { contextFloor, support } = input
     const floor = useMemo(
-      () => agentSessionRewindContextFloor({ items, epoch }, contextFloor),
-      [items, epoch, contextFloor]
+      () => rewindFloor({ items, epoch }, { contextFloor, support }),
+      [items, epoch, contextFloor, support]
     )
     // Streaming rebuilds items per chunk; keep the set while its ids hold so row actions don't redraw.
     const heldTargets = useRef<ReadonlySet<string>>(new Set())

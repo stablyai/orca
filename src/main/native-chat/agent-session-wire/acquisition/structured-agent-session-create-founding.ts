@@ -196,13 +196,19 @@ export async function foundConversation(
   let installation: Awaited<ReturnType<typeof importAdoptedTranscript>>
   try {
     if (!replayed) {
-      installation = await importAdoptedTranscript(
-        params,
-        { journal: session.journal, unconfirmedClientMessageIds: [] },
-        candidate.record,
-        prepared.items,
-        { uncommittedCreate: true }
-      )
+      installation = params.move
+        ? await session.journal.stageMove(params.move, {
+            fence,
+            operationId: params.envelope.clientOperationId,
+            fingerprint: params.envelope.payloadFingerprint
+          })
+        : await importAdoptedTranscript(
+            params,
+            { journal: session.journal, unconfirmedClientMessageIds: [] },
+            candidate.record,
+            prepared.items,
+            { uncommittedCreate: true }
+          )
       await params.fork?.revalidate()
       const first = options.firstMessage
       if (first) {

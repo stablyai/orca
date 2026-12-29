@@ -155,6 +155,8 @@ export async function readStructuredAgentSessionOptions(
       current.serviceTier = projected.options.serviceTier
     }
   }
+  const through = record?.movedFrom?.through
+  const rewind = adapter.rewindSupport?.(sessionId, agent)
   return {
     ...options,
     ...recovery,
@@ -191,10 +193,9 @@ export async function readStructuredAgentSessionOptions(
     rewind:
       phase === 'prepared' || phase === 'provider-succeeded'
         ? { supported: false, reason: 'outcome-unknown' }
-        : (adapter.rewindSupport?.(sessionId, agent) ?? {
-            supported: false,
-            reason: 'unsupported'
-          }),
+        : rewind?.supported && through?.epoch === session.journal.physicalCursor().epoch
+          ? { ...rewind, inheritedThrough: through.sequence }
+          : (rewind ?? { supported: false, reason: 'unsupported' }),
     ...structuredAgentSessionThreadGoalReport(capabilities?.threadGoal === true, goalSource, {
       ...contextFloor,
       afterFence: record?.providerContextBoundary?.afterFence

@@ -49,6 +49,7 @@ import {
   isAgentSessionOptions,
   type AgentSessionProviderSwitchFields
 } from './provider-switch/agent-session-provider-switch'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { isRecord } from '../../validation/record'
 import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 export { isAgentSessionOptions }
@@ -169,7 +170,13 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   lastTurn?: AgentSessionLastTurn
   launchArgs?: AgentSessionLaunchArgs
   /** The chat this one was forked from; the marker after its inherited history derives from it. */
-  movedFrom?: { installationId: string; sessionId: string; label: string }
+  /** The chat on another computer this one continues; rows up to `through` came along. */
+  movedFrom?: {
+    installationId: string
+    sessionId: string
+    label: string
+    through?: AgentJournalCursor
+  }
   forkedFrom?: AgentSessionForkedFrom
   /** Key of the host-owned instructions this provider context was confirmed to hold; absent: unknown. */
   instructionsKey?: string
@@ -322,7 +329,11 @@ export function isPersistedAgentSessionObservationRecord(
       (isRecord(record.movedFrom) &&
         isAgentSessionId(record.movedFrom.sessionId) &&
         isBoundedString(record.movedFrom.installationId, MAX_ID_LENGTH) &&
-        isBoundedString(record.movedFrom.label, MAX_ID_LENGTH))) &&
+        isBoundedString(record.movedFrom.label, MAX_ID_LENGTH) &&
+        (record.movedFrom.through === undefined ||
+          (isRecord(record.movedFrom.through) &&
+            isBoundedString(record.movedFrom.through.epoch, MAX_ID_LENGTH) &&
+            isNonNegativeSafeInteger(record.movedFrom.through.sequence))))) &&
     hasValidOptionalConversationNamingFields(record) &&
     (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
     hasValidOptionalProviderSwitchFields(record) &&
