@@ -366,6 +366,13 @@ export function isCommonJsExportName(name: Node): boolean {
   return parentType === 'member_expression' || parentType === 'pair'
 }
 
+const ECMASCRIPT_MEMBER_TYPE =
+  /^(?:method_definition|method_signature|abstract_method_signature|public_field_definition|field_definition)$/
+
+export function isEcmascriptMember(declaration: Node): boolean {
+  return ECMASCRIPT_MEMBER_TYPE.test(declaration.type)
+}
+
 const MODULE_LEVEL_ANCESTOR =
   /^(?:program|export_statement|expression_statement|function_signature|internal_module|module|variable_declarator|\w+_(?:declaration|pattern))$/
 
