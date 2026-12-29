@@ -72,11 +72,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         })
       }
       if (!worker) {
-        const result = await showContextOnlyWorker(runtime, db, dispatch)
-        return {
-          ...result,
-          ...shownReportBlock(db, db.dispatches.getDispatchContextById(dispatch.id) ?? dispatch)
-        }
+        return showContextOnlyWorker(runtime, db, dispatch)
       }
       if (worker.state === 'starting') {
         worker = settleRestartCutStart(db, params.dispatch, runtime, runtime.parts.mail) ?? worker
@@ -94,7 +90,9 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       const observation = await inspectWorkerTerminal(runtime, db, params.dispatch)
       const statuses = await readShownWorkerStatuses(runtime, db, params.dispatch)
       // Both rows after the waits, so their states match.
-      const shownDispatch = db.dispatches.getDispatchContextById(params.dispatch) ?? dispatch
+      const shownDispatch =
+        db.dispatches.getDispatchContextById(params.dispatch, { includeReportedRest: true }) ??
+        dispatch
       worker = db.workerDispatches.getWorkerDispatch(params.dispatch) ?? worker
       const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatch)
       return {

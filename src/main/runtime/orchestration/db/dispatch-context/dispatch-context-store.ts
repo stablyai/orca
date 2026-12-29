@@ -175,11 +175,20 @@ export class DispatchStore extends OrchestrationStore {
     return row
   }
 
-  getDispatchContextById(dispatchId: string): DispatchContextRow | undefined {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
+  getDispatchContextById(
+    dispatchId: string,
+    options?: { includeReportedRest: true }
+  ): (DispatchContextRow & { reportedRest?: number | null }) | undefined {
+    // worker-show needs the current rest and assignment from the same snapshot.
+    const rest = options?.includeReportedRest
+      ? `, (SELECT generation FROM worker_presence
+      WHERE dispatch_id = dispatch_contexts.id AND presence = 'resting'
+        AND reported_generation = generation) AS reportedRest`
+      : ''
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list covers DispatchContextRow and generation is an integer.
     const row = this.db
-      .prepare(`SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts WHERE id = ?`)
-      .get(dispatchId) as DispatchContextRow | undefined
+      .prepare(`SELECT ${DISPATCH_CONTEXT_COLUMN_LIST}${rest} FROM dispatch_contexts WHERE id = ?`)
+      .get(dispatchId) as (DispatchContextRow & { reportedRest?: number | null }) | undefined
     this.orchestration.workerDockSources?.rememberDispatch(row)
     return row
   }

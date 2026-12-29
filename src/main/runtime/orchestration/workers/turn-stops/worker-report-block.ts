@@ -6,7 +6,6 @@ import { asPlainRecord } from '#shared/validation/plain-record'
 import { codexTurnLifecycleIdentity } from '../../../../codex/structured/journal/codex-structured-journal-translation-turns'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { isOpen, parsePayload } from './chat-worker-usage-limit-stall-report'
 import { presenceReportId } from './worker-turn-stop-report'
 import { reportBlockText, type ReportBlock } from './worker-turn-stop-wording'
@@ -117,7 +116,14 @@ export function reportBlockForTurn(
   if (matches.length !== 1) {
     return 'unknown'
   }
-  const row = matches[0]
+  return classifyReview(matches[0], command, warnings)
+}
+
+function classifyReview(
+  row: Record<string, unknown>,
+  command: string,
+  warnings: Map<string, Set<string>>
+): ReportBlock {
   const review = asPlainRecord(row.review)
   const action = asPlainRecord(row.action)
   if (review?.status !== 'denied' || action?.type !== 'command' || action.command !== command) {
@@ -144,15 +150,14 @@ export function reportBlockForTurn(
 }
 
 // Show only the current rest's actual escalation, never a previous turn's diagnosis.
-export function shownReportBlock(db: OrchestrationDb, dispatch: DispatchContextRow) {
-  if (!isOpen(dispatch)) {
+export function shownReportBlock(
+  db: OrchestrationDb,
+  dispatch: DispatchContextRow & { reportedRest?: number | null }
+) {
+  if (!isOpen(dispatch) || dispatch.reportedRest == null) {
     return {}
   }
-  const row = readWorkerPresence(db, dispatch.id)
-  if (row?.presence !== 'resting' || row.reportedGeneration !== row.generation) {
-    return {}
-  }
-  const mail = db.inbox.getMessageById(presenceReportId(dispatch.id, row.generation))
+  const mail = db.inbox.getMessageById(presenceReportId(dispatch.id, dispatch.reportedRest))
   const payload = parsePayload(mail?.payload ?? null)
   const block = payload?.reportBlock
   if (

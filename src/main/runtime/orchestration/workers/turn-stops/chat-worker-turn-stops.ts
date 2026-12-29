@@ -276,23 +276,13 @@ export function chatWorkerTurnStopReporter(
           isNativeLocalLocation(event.completion.scope) &&
           readStatus(sessionId)?.agent === 'codex'
         ) {
-          const { turnId } = event.completion
-          void readStructuredLineageJournalPage([sessionId])
-            .then((page) => {
-              if (!page || lifetime.signal.aborted || generations.get(sessionId) !== generation) {
-                return
-              }
-              for (const { dispatch, from } of targets) {
-                const sender = dispatch.assignee_orca_session_id
-                  ? formatOrcaSessionAddress(dispatch.assignee_orca_session_id)
-                  : from
-                const block = reportBlockForTurn(page.items, sessionId, turnId, sender, dispatch)
-                if (block) {
-                  blocks.set(dispatch.id, block)
-                }
-              }
-            })
-            .catch(() => console.warn('[orchestration] Could not classify worker report'))
+          void readReportBlocks(
+            sessionId,
+            event.completion.turnId,
+            targets,
+            blocks,
+            () => !lifetime.signal.aborted && generations.get(sessionId) === generation
+          ).catch(() => console.warn('[orchestration] Could not classify worker report'))
         }
       } else if (stop.promptId) {
         // A permission prompt is reported with what it asks; anything else as a plain prompt.
@@ -360,5 +350,27 @@ export function observeChatWorkerWorking(sessionId: string, deps: WorkerTurnStop
     }
   } catch (error) {
     console.warn('[orchestration] chat worker presence failed', error)
+  }
+}
+
+async function readReportBlocks(
+  sessionId: string,
+  turnId: string,
+  targets: ReturnType<typeof chatWorkerDispatches>,
+  blocks: Map<string, ReportBlock>,
+  current: () => boolean
+): Promise<void> {
+  const page = await readStructuredLineageJournalPage([sessionId])
+  if (!page || !current()) {
+    return
+  }
+  for (const { dispatch, from } of targets) {
+    const sender = dispatch.assignee_orca_session_id
+      ? formatOrcaSessionAddress(dispatch.assignee_orca_session_id)
+      : from
+    const block = reportBlockForTurn(page.items, sessionId, turnId, sender, dispatch)
+    if (block) {
+      blocks.set(dispatch.id, block)
+    }
   }
 }
