@@ -35,14 +35,17 @@ export type ColdRestoreDetection =
       sessionId: string
       restoreInfo: ColdRestoreInfo
       hasUnreadableRecovery: boolean
+      couldNotRead?: true
       /** No snapshot recorded a folder, so `restoreInfo.cwd` is where the session started. */
       cwdFromSpawn?: true
     }
-  | { status: 'unreadable'; sessionId: string }
+  /** `couldNotRead`: a read failed, so the files may be fine; without it they were read and are bad. */
+  | { status: 'unreadable'; sessionId: string; couldNotRead?: true }
 
 export type IncrementalLogRestore = {
   restoreInfo: ColdRestoreInfo | null
   readFailed: boolean
+  couldNotRead?: true
   cwdFromSpawn?: true
   /** A continuation took over the replay, so no restore info was serialized. */
   continued?: true
@@ -123,7 +126,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
   const { meta, checkpoint, log, wslDistro, continueLogReplay } = opts
   const emulation = await loadHeadlessEmulator().catch(() => null)
   if (!emulation) {
-    return { restoreInfo: null, readFailed: true }
+    return { restoreInfo: null, readFailed: true, couldNotRead: true }
   }
   const emulator = new emulation.DurableHistoryReplayEmulator({
     cols: checkpoint?.cols ?? meta.cols,
@@ -187,7 +190,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
       throw error
     }
     // Degrade to checkpoint-only restore instead of failing spawn.
-    return { restoreInfo: null, readFailed: true }
+    return { restoreInfo: null, readFailed: true, couldNotRead: true }
   } finally {
     replay.reportIfSlow(opts.sessionId)
     emulator.dispose()
