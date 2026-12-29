@@ -293,8 +293,7 @@ function reply(
   handler: ReplyHandler = replyHandler,
   sessionId = CHAT
 ) {
-  const runtime = {
-    parts: { bots: { records: { enabled: () => true, list: () => [BOT] } } },
+  const bots = {
     getExternalConversationSeam: () => ({
       replyTarget: () => ({
         key: rig.key,
@@ -305,9 +304,10 @@ function reply(
       })
     }),
     getConnectorCloud: () => null,
+    records: { enabled: () => true, list: () => [BOT] },
     ...rig.drainers
   }
-  return handler({ sessionId, replyId, text }, { runtime })
+  return handler({ sessionId, replyId, text }, { runtime: { parts: { bots } } })
 }
 
 function backgroundFollowupWords(

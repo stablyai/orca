@@ -3,6 +3,7 @@ import { isValidLfsFilterName } from './git-checkpoint-lfs-filters'
 
 const CHECKPOINT_MESSAGE_PREFIX = 'orca checkpoint ref='
 const CHECKPOINT_LFS_FILTERS_TRAILER = 'Orca-Checkpoint-Lfs-Filters: '
+const CHECKPOINT_UNOPENED_FOLDERS_TRAILER = 'Orca-Checkpoint-Unopened-Folders: '
 const COMMIT_OID_RE = /^[0-9a-f]{40,64}$/
 const CHECK_ATTR_SENTINELS = new Set(['unspecified', 'unset', 'set'])
 
@@ -10,19 +11,25 @@ function isRecordableLfsFilterName(name: string): boolean {
   return isValidLfsFilterName(name) && !CHECK_ATTR_SENTINELS.has(name)
 }
 
-/** Format a checkpoint commit message, recording capture-time LFS filters as a trailer when present. */
+/** Format a checkpoint commit message, recording capture-time LFS filters and the folders Git could not open as trailers when present. */
 export function formatCheckpointCommitMessage(
   checkpointRef: string,
-  lfsFilters: readonly string[] = []
+  lfsFilters: readonly string[] = [],
+  unopenedFolders: readonly string[] = []
 ): string {
   const subject = `${CHECKPOINT_MESSAGE_PREFIX}${checkpointRef}`
   const uniqueFilters = [...new Set(lfsFilters.filter(isRecordableLfsFilterName))].sort((a, b) =>
     a < b ? -1 : a > b ? 1 : 0
   )
-  if (uniqueFilters.length === 0) {
-    return subject
-  }
-  return `${subject}\n\n${CHECKPOINT_LFS_FILTERS_TRAILER}${JSON.stringify(uniqueFilters)}`
+  const trailers = [
+    ...(uniqueFilters.length > 0
+      ? [`${CHECKPOINT_LFS_FILTERS_TRAILER}${JSON.stringify(uniqueFilters)}`]
+      : []),
+    ...(unopenedFolders.length > 0
+      ? [`${CHECKPOINT_UNOPENED_FOLDERS_TRAILER}${JSON.stringify(unopenedFolders)}`]
+      : [])
+  ]
+  return trailers.length > 0 ? `${subject}\n\n${trailers.join('\n')}` : subject
 }
 
 /** Extract the raw commit message body from `git cat-file commit` output (skipping headers and multi-line signatures). */
@@ -34,8 +41,7 @@ export function extractCommitMessageFromCatFile(rawCommit: string): string {
   return rawCommit.slice(separator.index + separator[0].length)
 }
 
-/** Parse capture-time LFS filter names from an Orca checkpoint commit message, returning `[]` if absent or malformed. */
-export function parseCheckpointLfsFilters(commitMessage: string): string[] {
+function parseTrailer(commitMessage: string, trailer: string): string[] {
   const lines = commitMessage.split(/\r?\n/)
   if (!lines[0]?.startsWith(CHECKPOINT_MESSAGE_PREFIX)) {
     return []
@@ -50,8 +56,8 @@ export function parseCheckpointLfsFilters(commitMessage: string): string[] {
       }
       continue
     }
-    if (line.startsWith(CHECKPOINT_LFS_FILTERS_TRAILER)) {
-      rawPayload = line.slice(CHECKPOINT_LFS_FILTERS_TRAILER.length)
+    if (line.startsWith(trailer)) {
+      rawPayload = line.slice(trailer.length)
     }
   }
   if (rawPayload === null) {
@@ -63,26 +69,30 @@ export function parseCheckpointLfsFilters(commitMessage: string): string[] {
   } catch {
     return []
   }
-  if (!Array.isArray(parsed)) {
-    return []
-  }
-  const filters = new Set<string>()
-  for (const item of parsed) {
-    if (typeof item === 'string' && isRecordableLfsFilterName(item)) {
-      filters.add(item)
-    }
-  }
-  return [...filters]
+  return Array.isArray(parsed)
+    ? [...new Set(parsed.filter((item) => typeof item === 'string'))]
+    : []
 }
 
-/** Read capture-time LFS filter names recorded in `commitOid`'s checkpoint commit message (fails closed on Git errors). */
-export async function readCheckpointLfsFilters(
+/** Parse capture-time LFS filter names from an Orca checkpoint commit message, returning `[]` if absent or malformed. */
+export function parseCheckpointLfsFilters(commitMessage: string): string[] {
+  return parseTrailer(commitMessage, CHECKPOINT_LFS_FILTERS_TRAILER).filter(
+    isRecordableLfsFilterName
+  )
+}
+
+/** Read what `commitOid`'s checkpoint commit message recorded at capture (fails closed on Git errors). */
+export async function readCheckpointCommitMetadata(
   target: CheckpointGitTarget,
   commitOid: string | null | undefined
-): Promise<string[]> {
+): Promise<{ lfsFilters: string[]; unopenedFolders: string[] }> {
   if (!commitOid || !COMMIT_OID_RE.test(commitOid)) {
-    return []
+    return { lfsFilters: [], unopenedFolders: [] }
   }
   const result = await runCheckpointGit(target, ['cat-file', 'commit', commitOid])
-  return parseCheckpointLfsFilters(extractCommitMessageFromCatFile(result.stdout))
+  const message = extractCommitMessageFromCatFile(result.stdout)
+  return {
+    lfsFilters: parseCheckpointLfsFilters(message),
+    unopenedFolders: parseTrailer(message, CHECKPOINT_UNOPENED_FOLDERS_TRAILER)
+  }
 }

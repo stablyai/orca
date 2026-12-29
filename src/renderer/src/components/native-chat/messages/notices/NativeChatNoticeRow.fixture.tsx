@@ -11,6 +11,9 @@ import {
   type LookAroundOffNote
 } from '../../../../../../shared/bots/look-around/bot-look-around-off-note'
 import { CODEX_AUTO_REVIEW_COMPLETED_FRAME } from '#shared/agent-session/requests/approvals/codex-auto-review-denial'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { NativeChatHostSetupContext } from '../../host-access/native-chat-host-setup'
 import { AGENT_SESSION_HOST_STATUS_COPY } from '../../../../../../shared/agent-session/view/agent-session-host-status-rows'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../../../shared/agent-session/journal/agent-session-turn-notice'
@@ -144,6 +147,69 @@ export const reviewsAfterAgentSwitch = defineFixture({
       ))}
     </div>
   )
+})
+
+const DENIED_THREAD = 'codex-thread-1'
+const DENIAL_CHAT = 'denial-chat'
+const DENIAL_OWNER = {
+  target: { kind: 'local' as const },
+  sessionId: DENIAL_CHAT,
+  worktreeId: 'demo'
+}
+
+function stubCurrentConversation(agent: string, id: string): void {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the row reads only these fields.
+  const summary = {
+    sessionId: DENIAL_CHAT,
+    agent,
+    providerSession: { key: 'session_id', id }
+  } as AgentSessionStatusSummary
+  Object.assign(getStructuredAgentSessionStatusFeed({ kind: 'local' }), {
+    activate: () => () => {},
+    getSnapshot: () => new Map([[DENIAL_CHAT, summary]]),
+    subscribeSession: () => () => {}
+  })
+}
+
+function DenialInCurrentChat() {
+  return (
+    <NativeChatVisualOwnerContext.Provider value={DENIAL_OWNER}>
+      <div className="native-chat-appearance p-4">
+        <NativeChatNoticeRow
+          messageId="denial"
+          block={agentNotice(
+            'codex',
+            CODEX_AUTO_REVIEW_COMPLETED_FRAME,
+            'Automatic review denied',
+            {
+              threadId: DENIED_THREAD,
+              reviewId: 'review-1',
+              review: { status: 'denied', rationale: 'Sends data to an outside site.' },
+              action: { type: 'networkAccess', target: 'example.com' }
+            }
+          )}
+        />
+      </div>
+    </NativeChatVisualOwnerContext.Provider>
+  )
+}
+
+export const denialInItsConversation = defineFixture({
+  width: 720,
+  setup: () => stubCurrentConversation('codex', DENIED_THREAD),
+  render: () => <DenialInCurrentChat />
+})
+
+export const denialAfterSwitchToClaude = defineFixture({
+  width: 720,
+  setup: () => stubCurrentConversation('claude', 'claude-session-1'),
+  render: () => <DenialInCurrentChat />
+})
+
+export const denialBackOnCodexInNewThread = defineFixture({
+  width: 720,
+  setup: () => stubCurrentConversation('codex', 'codex-thread-2'),
+  render: () => <DenialInCurrentChat />
 })
 
 export const guardianReviewsCollapsed = defineFixture({

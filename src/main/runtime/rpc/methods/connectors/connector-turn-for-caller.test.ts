@@ -17,17 +17,19 @@ const OTHER_CHAT = '66666666-6666-4666-8666-666666666666'
 
 const runtime = {
   parts: {
-    bots: { records: { enabled: () => true, list: () => [] } },
+    bots: {
+      getExternalConversationSeam: () => ({
+        replyTarget: () => ({
+          key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },
+          turnId: 2,
+          place: 'slack:T1:C1:1712.1'
+        })
+      }),
+      getConnectorCloud: () => ({ cloudFeatures: () => new Set<string>(), reply }),
+      records: { enabled: () => true, list: () => [] }
+    },
     orchestration: { getOrchestrationDb: () => ({}) }
-  },
-  getExternalConversationSeam: () => ({
-    replyTarget: () => ({
-      key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },
-      turnId: 2,
-      place: 'slack:T1:C1:1712.1'
-    })
-  }),
-  getConnectorCloud: () => ({ cloudFeatures: () => new Set<string>(), reply })
+  }
 }
 
 function context(callerSessionId?: string): unknown {

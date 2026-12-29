@@ -16,8 +16,8 @@ export const antigravityAccountReorderMethod = defineMethod({
   ): Promise<RpcResultByMethod['accounts.antigravityReorder']> => {
     const service = await getAntigravityAccountService(target)
     await service.reorderAccounts(accountIds)
-    void runtime
-      .getUsageRateLimits?.()
+    void runtime.parts.host.accounts
+      .usageRateLimits()
       ?.syncAntigravityAccountsSnapshot(target)
       .catch(() => {})
     return withAntigravityChatBackend(runtime, target, await service.listAccounts())
