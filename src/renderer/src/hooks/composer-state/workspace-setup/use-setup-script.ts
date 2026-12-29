@@ -18,6 +18,7 @@ import { useAppStore } from '@/store/index'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 
 type CheckPhase = 'background' | 'submit'
+type SetupAnswer = { hooks: OrcaHooks | null; hasFailed?: true }
 type KeptChoice = { repoId: string; decision: 'run' | 'skip' }
 
 /** The selected repo's setup script: what its host answered, and whether this workspace runs it. */
@@ -44,13 +45,21 @@ export function useSetupScript({
   keepsChoice: boolean
 }) {
   // The newest answer of any repo; it counts only while that repo is the selected one.
-  const [answer, setAnswer] = useState<{ repoKey: string; hooks: OrcaHooks | null } | null>(null)
+  const [answer, setAnswer] = useState<(SetupAnswer & { repoKey: string }) | null>(null)
   const [decision, setDecision] = useState<'run' | 'skip' | null>(null)
   const [keptChoice, setKeptChoice] = useState(initialChoice)
   const keptDecision = keptChoice?.repoId === repoId ? keptChoice.decision : null
   const pendingCheckRef = useRef<{ key: string; promise: Promise<HookCheckResult> } | null>(null)
 
   const repoKey = enabled && executionHostId ? JSON.stringify([executionHostId, repoId]) : null
+  const saveAnswer = useCallback((repoKey: string, next: SetupAnswer): void => {
+    // A failed check says nothing about the script: what is known stays, and Create asks again.
+    setAnswer((current) =>
+      next.hasFailed && current?.repoKey === repoKey
+        ? { ...current, hasFailed: true }
+        : { repoKey, ...next }
+    )
+  }, [])
   const isChecked = answer?.repoKey === repoKey
   const hooks = isChecked ? answer.hooks : null
   const isCheckPending = repoKey !== null && !isChecked
@@ -125,7 +134,7 @@ export function useSetupScript({
     ).then((outcome) => {
       const commit = getComposerSetupInspectionCommit(outcome, 'background')
       if (commit && !cancelled) {
-        setAnswer({ repoKey, hooks: commit.hooks })
+        saveAnswer(repoKey, commit)
       }
     })
     return () => {
@@ -134,6 +143,7 @@ export function useSetupScript({
   }, [
     loadHooks,
     repoKey,
+    saveAnswer,
     runtimeEnvironmentId // null until settings arrive
   ])
 
@@ -153,9 +163,10 @@ export function useSetupScript({
   )
 
   const needsChoice = requiresExplicitSetupChoice && !decision
-  // Create re-asks the host so a pending or stale answer can't drop an ask-policy prompt.
+  // Create re-asks the host so a pending, failed or stale answer can't drop an ask-policy prompt.
   const needsRecheck =
-    repoKey !== null && (support !== 'supported' || (setupPolicy === 'ask' && !isChecked))
+    repoKey !== null &&
+    (support !== 'supported' || (setupPolicy === 'ask' && (!isChecked || answer.hasFailed)))
 
   /** Asks the host again and returns what Create sends; null when cancelled. */
   const recheck = useCallback(
@@ -169,7 +180,7 @@ export function useSetupScript({
         return null
       }
       // Stored even if another repo is selected by now: coming back uses it.
-      setAnswer({ repoKey, hooks: commit.hooks })
+      saveAnswer(repoKey, commit)
       const setup = deriveWorkspaceSetupState(
         selectedRepo,
         getSetupConfig(selectedRepo, commit.hooks),
@@ -180,7 +191,7 @@ export function useSetupScript({
         needsChoice: setup.requiresExplicitSetupChoice && !decision
       }
     },
-    [decision, loadHooks, repoKey, selectedRepo]
+    [decision, loadHooks, repoKey, saveAnswer, selectedRepo]
   )
 
   /** Whether the project's saved script or run policy is no longer the one this render shows. */

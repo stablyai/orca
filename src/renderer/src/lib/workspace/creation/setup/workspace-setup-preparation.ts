@@ -40,12 +40,12 @@ export async function readWorkspaceSetupInspection(
 export function getComposerSetupInspectionCommit(
   outcome: SetupReadOutcome,
   phase: 'background' | 'submit'
-): { hooks: OrcaHooks | null } | null {
+): { hooks: OrcaHooks | null; hasFailed?: true } | null {
   if (outcome.status === 'cancelled') {
     return null
   }
   if (outcome.status === 'failed') {
-    return { hooks: null }
+    return { hooks: null, hasFailed: true }
   }
   if (phase === 'background' && outcome.value.unavailable) {
     return null
