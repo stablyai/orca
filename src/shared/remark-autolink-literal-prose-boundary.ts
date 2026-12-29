@@ -357,12 +357,14 @@ export function remarkAutolinkLiteralProseBoundary(
         remaining[run] -= parses
         remaining.strikeChars -= parsedChars
       }
-      // A link found in the finished text has nothing left to parse, and its text no longer shows what was escaped.
+      // A link found in the finished text has only `www.` urls left to parse; its text no longer shows what was escaped.
       const isParsed = literal?.start === Infinity
       const split = pieces.flatMap(
         (piece, index) =>
           plain[index] ??
-          (isParsed && index > 0 ? { type: 'text', value: piece } : parseInline(piece))
+          (isParsed && index > 0 && !/www\./i.test(piece)
+            ? { type: 'text', value: piece }
+            : parseInline(piece))
       )
       if (literal) {
         emphasizeCutUrl(children, split, pieces[0], source, literal.start, strikesSingleTilde)
