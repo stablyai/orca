@@ -7,6 +7,6 @@ export function tellPaneHeld(
   ptyId: string,
   held: AgentHeldForUnsentTextEvent
 ): void {
-  window.notifier?.agentHeldForUnsentText?.(ptyId, held)
+  window.notifier?.agentHeldForUnsentText(ptyId, held)
   events.emitClientEvent({ type: 'agentHeldForUnsentText', ...held })
 }

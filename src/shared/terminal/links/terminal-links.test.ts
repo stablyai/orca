@@ -71,6 +71,54 @@ describe('terminal path helpers', () => {
       ['file:///tmp/2026-12-28T10:30:00-0500', '/tmp/2026-12-28T10:30:00-0500', null, null]
     ])
     expect(
+      links(
+        'file:///tmp/2026-12-28T10:30:00.123-05:00 file:///tmp/2026-12-28T10:30:00.123+05:30 file:///tmp/2026-12-28T10:30:00.123456-05:30:12'
+      )
+    ).toEqual([
+      [
+        'file:///tmp/2026-12-28T10:30:00.123-05:00',
+        '/tmp/2026-12-28T10:30:00.123-05:00',
+        null,
+        null
+      ],
+      [
+        'file:///tmp/2026-12-28T10:30:00.123+05:30',
+        '/tmp/2026-12-28T10:30:00.123+05:30',
+        null,
+        null
+      ],
+      [
+        'file:///tmp/2026-12-28T10:30:00.123456-05:30:12',
+        '/tmp/2026-12-28T10:30:00.123456-05:30',
+        12,
+        null
+      ]
+    ])
+    expect(
+      links(
+        '/tmp/2026-12-28T10:30:00.123-05:00 /tmp/2026-12-28T10:30:00.123+05:30 /tmp/2026-12-28T10:30:00.123456-05:30:12'
+      )
+    ).toEqual([
+      ['/tmp/2026-12-28T10:30:00.123-05:00', '/tmp/2026-12-28T10:30:00.123-05:00', null, null],
+      ['/tmp/2026-12-28T10:30:00.123+05:30', '/tmp/2026-12-28T10:30:00.123+05:30', null, null],
+      [
+        '/tmp/2026-12-28T10:30:00.123456-05:30:12',
+        '/tmp/2026-12-28T10:30:00.123456-05:30',
+        12,
+        null
+      ]
+    ])
+    expect(readingsAt('src/my file.ts:12-20', 8)).toContainEqual({
+      pathText: 'src/my file.ts',
+      line: 12,
+      column: null
+    })
+    expect(readingsAt('src/my file.ts:12:5-18:10', 8)).toContainEqual({
+      pathText: 'src/my file.ts',
+      line: 12,
+      column: 5
+    })
+    expect(
       links('logs/app.log:2026-12-29 started, src/a.ts:12:5-18:10text src/a.ts:12-20.txt')
     ).toEqual([
       ['logs/app.log:2026', 'logs/app.log', 2026, null],

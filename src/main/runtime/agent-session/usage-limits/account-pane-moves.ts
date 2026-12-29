@@ -40,7 +40,7 @@ export function createAccountPaneMoves({
   const antigravity = new AntigravityRunningPaneMoves(runningAgentPanes, agentPaneRestarts, {
     getSettings,
     hasNoWindow,
-    tellWindow: (change) => window.notifier?.accountSelectedElsewhere?.('antigravity', change),
+    tellWindow: (change) => window.notifier?.accountSelectedElsewhere('antigravity', change),
     mayRestartWorker: (pane) => recovery.capturePaneRestartWorker(pane).eligible()
   })
   const mcpStale = new McpStaleTerminals(runningAgentPanes, agentPaneRestarts, {

@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useMemo, useEffect, useState, useLayoutEffect, useRef } from 'react'
 import { getRepoSshConnectionId } from '../../../../../src/shared/execution-host/execution-host'
+import { normalizeDefaultWorktreeHostId } from '../../../../../src/shared/execution-host/default-worktree-host'
+import { getProjectIdentityKey } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
 import { useDesktopDefaultWorktreeHost } from '../runtime/use-desktop-default-worktree-host'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../src/shared/new-workspace/workspace-source'
 import { useNewWorktreeRuntimeCapabilities } from '../worktree-create-capability'
@@ -8,6 +10,12 @@ import { isSameMobileWorkspaceRepo } from '../../../worktree/repositories/new-wo
 import type { MobileWorkspaceRepo, NewWorktreeModalProps } from '../forms/new-worktree-modal-types'
 import { useNewWorkspaceAgentSelection } from '../runtime/use-new-workspace-agent-selection'
 import { useNewWorkspaceExecutionTarget } from '../runtime/use-new-workspace-execution-target'
+import {
+  draftCheckout,
+  draftGroup,
+  readDraftGroup,
+  type DraftGroup
+} from '../../launcher/launcher-draft-project'
 import { useNewWorkspaceRepositories } from '../runtime/use-new-workspace-repositories'
 import { useNewWorkspaceRuntimeContext } from '../runtime/use-new-workspace-runtime-context'
 import { useNewWorkspaceSetupScript } from '../runtime/use-new-workspace-setup-script'
@@ -18,17 +26,22 @@ import {
   type useModalLifecycle,
   useNewWorkspaceComposerState
 } from './use-new-workspace-modal-state'
+import { useLauncherFrame } from '../../launcher/launcher-frame'
 import { useLauncherMenu } from '../../launcher/LauncherBox'
 import { useLauncherDictation } from '../../launcher/launcher-dictation'
 import { useLauncherRows } from '../../launcher/use-launcher-place'
 import { useLauncher } from '../../launcher/use-launcher'
 import { useClientState } from '../../../query/host-mutation'
 import { useLauncherDraft } from '../../launcher/use-launcher-draft'
+import { useRestoredSource } from '../../launcher/launcher-restored-source'
+import type { ComposerSourceState } from '../../source-selection/use-composer-source-state'
+import { MOBILE_PROJECTLESS_THREADS_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
+import { isNoProject, NO_PROJECT_DRAFT } from '../thread-without-project'
 import { readAgentChoice } from '../../launcher/launcher-last-choice'
 
 export function useLauncherRepositories(props: NewWorktreeModalProps) {
   const { hostId, visible, client: desktopClient, serverClients, folderLaunch } = props
-  const draft = useLauncherDraft(
+  const saved = useLauncherDraft(
     hostId,
     visible,
     folderLaunch
@@ -42,19 +55,112 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
   const [preferLast, setPreferLast] = useState(false)
   const startsThreads = !folderLaunch && props.onThreadStarted !== undefined
   const desktopDefaultHost = useDesktopDefaultWorktreeHost(hostId)
+  // What was picked last here goes before the desktop's own default.
+  const runHost =
+    normalizeDefaultWorktreeHostId(saved.runHost) ?? desktopDefaultHost.defaultWorktreeHostId
+  const project = useLauncherFrame()?.project
+  const [pickedGroup, setPickedGroup] = useState<DraftGroup | null | undefined>()
+  const restoredSource = useRestoredSource(saved.task.key)
+  const unused = saved.knownEmpty && !restoredSource
+  const draftProject = saved.status === 'loaded' && !unused ? saved.project : null
+  const takesNoProject = props.hostCapabilities?.includes(
+    MOBILE_PROJECTLESS_THREADS_RUNTIME_CAPABILITY
+  )
+  // A project brought from another computer comes before the last pick here.
+  // Only once loaded: the draft may name a project of its own.
+  const lastPick =
+    saved.status === 'loaded' && saved.noProject && takesNoProject ? NO_PROJECT_DRAFT : ''
+  const shownFirst = draftProject || project?.carried || lastPick
+  const group =
+    pickedGroup === undefined && !folderLaunch ? readDraftGroup(shownFirst) : (pickedGroup ?? null)
+  // Replacing all the text in a restored draft must not switch back to the underlying repo.
+  useLayoutEffect(() => {
+    if (pickedGroup === undefined && group) {
+      setPickedGroup(group)
+    }
+  }, [group, pickedGroup])
   const repoCatalog = useNewWorkspaceRepositories({
     client: desktopClient,
     serverClients,
     hostId,
     visible,
-    preferLast: startsThreads && preferLast && draft.knownEmpty,
-    defaultWorktreeHostId: desktopDefaultHost.defaultWorktreeHostId,
+    preferLast: startsThreads && preferLast && unused,
+    defaultWorktreeHostId: runHost,
+    movedProject: project?.carried,
+    draftProject: group ? null : draftProject,
     initialRepo: folderLaunch && {
       id: folderLaunch.repoId,
       executionHostId: folderLaunch.executionHostId
     }
   })
-  return { draft, startsThreads, desktopDefaultHost, repoCatalog, setPreferLast }
+  const { selectedRepo } = repoCatalog
+  const shown = group
+    ? isNoProject(group)
+      ? NO_PROJECT_DRAFT
+      : null
+    : selectedRepo
+      ? getProjectIdentityKey(selectedRepo)
+      : undefined
+  // A project this computer lacks goes on to the next one, unless another was picked here.
+  const carried = project?.carried
+  const standIn = !!carried && (saved.status !== 'loaded' || saved.project === carried)
+  const onShown = project?.onShown
+  useEffect(() => {
+    if (shown !== undefined && !standIn) {
+      onShown?.(shown)
+    }
+  }, [onShown, shown, standIn])
+  const { setProject, setNoProject, setPrompt, setNote, setAttachments } = saved
+  const checkout = group ? draftGroup(group) : selectedRepo && draftCheckout(selectedRepo)
+  // An upload or dictation can finish after the user picks another project.
+  const currentCheckout = useRef(checkout)
+  useLayoutEffect(() => {
+    currentCheckout.current = checkout
+  }, [checkout])
+  const groupChoice = {
+    picked: group,
+    setPicked: (next: DraftGroup | null) => {
+      setPickedGroup(next)
+      setNoProject(isNoProject(next) ? '1' : '')
+      if (next) {
+        setProject(draftGroup(next))
+      }
+    }
+  }
+  const edits = useMemo(() => {
+    const bindCheckout =
+      (save: typeof setPrompt): typeof setPrompt =>
+      (text) => {
+        if (currentCheckout.current) {
+          setProject(currentCheckout.current)
+        }
+        save(text)
+      }
+    return {
+      setPrompt: bindCheckout(setPrompt),
+      setNote: bindCheckout(setNote),
+      setAttachments: bindCheckout(setAttachments)
+    }
+  }, [setProject, setPrompt, setNote, setAttachments])
+  const draft = {
+    ...saved,
+    ...edits,
+    // A moved draft may still name a project shared by several checkouts.
+    sendDraft: (withPrompt: boolean, withNote: boolean, source: ComposerSourceState | null) => {
+      setNoProject(isNoProject(group) ? '1' : '')
+      return saved.sendDraft(withPrompt, withNote, checkout ?? undefined, source)
+    }
+  }
+  return {
+    draft,
+    groupChoice,
+    restoredSource,
+    startsThreads,
+    desktopDefaultHost,
+    runHost,
+    repoCatalog,
+    setPreferLast
+  }
 }
 
 function useFormExecution(
@@ -105,6 +211,7 @@ export function useLauncherTarget(
   const { selectedRepo, lockAutoSelection } = repoCatalog
   // A folder's form adds to that folder's repos only, so it offers no new project.
   const addProject = useNewWorkspaceAddProject({
+    groupChoice: repositories.groupChoice,
     visible: visible && !folderLaunch,
     client: desktopClient,
     hostId,
@@ -157,6 +264,7 @@ export function useLauncherTarget(
     existingWorktrees: catalog.rows,
     group,
     folderLaunch,
+    restoredSource: repositories.restoredSource,
     lockAutoSelection,
     onError: setError
   })
@@ -198,6 +306,7 @@ export function useLauncherTarget(
     launcher.bots.pick(null)
     const repoChanged = !selectedRepo || !isSameMobileWorkspaceRepo(repo, selectedRepo)
     repoCatalog.setSelectedRepo(repo)
+    draft.setProject(draftCheckout(repo))
     if (
       clearRepoScopedSource &&
       repoChanged &&

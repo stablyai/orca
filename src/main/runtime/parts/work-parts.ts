@@ -221,6 +221,7 @@ export function createWorkParts(
   })
   const hostMoves = new HostMovesPart({
     host,
+    mainSurfaces,
     records,
     catalog,
     events,
