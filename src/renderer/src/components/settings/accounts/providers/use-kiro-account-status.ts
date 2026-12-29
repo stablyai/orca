@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { KiroAccountStatus } from '#shared/agent-accounts/kiro-account-status'
 import { errorMessage } from '#shared/errors/error-message'
-import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 
@@ -38,7 +38,7 @@ export function useKiroAccountStatus(environmentId: string | null): {
       (status) => settle({ kind: 'read', status }),
       (error: unknown) =>
         settle(
-          hasRuntimeRpcErrorCode(error, 'method_not_found')
+          isMethodMissing(error, HOSTS_BEFORE.v1_4_327)
             ? { kind: 'outdated' }
             : { kind: 'failed', message: errorMessage(error) }
         )
