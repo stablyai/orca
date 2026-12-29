@@ -32,7 +32,7 @@ import type {
   RuntimeAutomationUpdateInput
 } from './runtime-automation-run-context'
 import type { ConnectorRefResolver } from '../../../connector-cloud/connector-ref-resolution'
-import type { ResultPlaceLookup } from '../../../automations/bot-result-place'
+import type { ResultPlaceLookup } from '../../../bots/runs/bot-result-place'
 import type { Bot } from '../../../../shared/bot-types'
 import type { LocalTriggerRefLookup } from '../../../local-connectors/message-trigger-refs'
 import type { TriggerPeopleSearch } from '../../../automations/bot-trigger-people'

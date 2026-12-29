@@ -17,17 +17,17 @@ import { errorMessage } from '#shared/errors/error-message'
 import {
   ConnectorRefNotFoundError,
   type ConnectorRefResolver
-} from '../connector-cloud/connector-ref-resolution'
-import type { ChannelLookup } from './bot-automation-place-refs'
+} from '../../connector-cloud/connector-ref-resolution'
+import type { ChannelLookup } from '../../automations/bot-automation-place-refs'
 import {
   getLocalChatActions,
   type LocalChatActionRuntime,
   type LocalResultPlace
-} from '../local-connectors/chat-actions'
+} from '../../local-connectors/chat-actions'
 import {
   enqueueLocalConversationPost,
   type PostToOwnerRuntime
-} from '../local-connectors/post-to-owner'
+} from '../../local-connectors/post-to-owner'
 
 type ChannelResult = Extract<AutomationBotResultsTo, { channel: string }>
 
@@ -152,9 +152,9 @@ async function localPlace(
     (asker) => asker.kind !== 'owner' && !(asker.kind === 'person' && asker.role === 'owner')
   )
   const seen = await Promise.all(
-    others.map((asker) =>
+    others.map(async (asker) =>
       asker.kind === 'person' && asker.source === app
-        ? place.hasPerson(asker).catch(() => false)
+        ? await place.hasPerson(asker).catch(() => false)
         : false
     )
   )

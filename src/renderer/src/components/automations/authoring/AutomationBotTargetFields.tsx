@@ -23,10 +23,7 @@ import {
   withBotResultsPlace,
   type BotResultsToChoice
 } from '../../../../../shared/automations/bot-automation-target-edit'
-import {
-  botResultApps,
-  type BotChatAppLinks
-} from '../../../../../shared/connectors/chat-app-registry'
+import { botResultApps, type BotChatAppLinks } from '#shared/connectors/chat-app-registry'
 import { botTargetChatTitle } from './automation-bot-runs-in-chat'
 
 type AutomationBotTargetFieldsProps = {

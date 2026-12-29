@@ -7,7 +7,7 @@ import type {
   AutomationUpdateInput,
   AutomationWorkspaceMode
 } from '../../../../shared/automations/automation-definition'
-import type { PlaceAskers } from '../../../automations/bot-result-place'
+import type { PlaceAskers } from '../../../bots/runs/bot-result-place'
 import type { Repo } from '../../../../shared/repository/repo-types'
 
 export function assertAutomationRunContextMatchesTarget(
