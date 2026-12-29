@@ -92,7 +92,7 @@ export function ConversationTab({
   participants: GitHubAssignableUser[]
   projectOrigin: PullRequestPageProjectOrigin | undefined
   onMutated: () => void
-  onChecksUpdated: (checks: PRCheckDetail[]) => void
+  onChecksUpdated: (checks: PRCheckDetail[], refreshedOwner?: GitHubWorkItem) => void
   onBodyUpdated: (body: string, representation?: GitHubDescriptionSaved) => void
   onCommentAdded: (comment: PRComment) => void
   onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
