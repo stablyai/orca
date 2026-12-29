@@ -610,22 +610,35 @@ describe('Everyone on the team', () => {
   })
 
   it('counts whoever is on the list as on the team only while they are, invited or declined too', async () => {
-    const invite: BotShare = {
+    const invite = (name: string): BotShare => ({
       kind: 'invite',
-      shareId: 'hand-ben',
-      email: 'ben@acme.example',
+      shareId: `hand-${name}`,
+      email: `${name}@acme.example`,
       addedAt: 1
-    }
-    const r = rig([byHand('lea'), byHand('zoe'), { ...byHand('kim'), declinedAt: 2 }, invite])
+    })
+    const r = rig([
+      byHand('lea'),
+      byHand('zoe'),
+      { ...byHand('kim'), declinedAt: 2 },
+      invite('ben'),
+      invite('new'),
+      invite('else')
+    ])
     const host = r.start()
     const roles = async () => (await host.everyone.view('scout', true))?.roles
-    r.state.answer = listOf(MAYA, member('lea'), member('kim'), member('ben', 'admin'))
+    r.state.answer = listOf(MAYA, member('lea'), member('kim'), member('ben', 'admin'), {
+      ...member('new', 'admin', ' New@Acme.example'),
+      userId: null
+    })
     await host.everyone.set('scout', SEEN, true)
     expect(await roles()).toEqual({
       'hand-lea': 'member',
       'hand-kim': 'member',
-      'hand-ben': 'admin'
+      'hand-ben': 'admin',
+      'hand-new': 'admin'
     })
+    // Without an account there is nobody to give anything to, or to offer it to.
+    expect([host.offered(), host.access('new')]).toEqual([[], 'none'])
     // Off the team, Lea has all the access given by hand: the owner must see that share listed.
     r.later()
     r.state.answer = listOf(MAYA, member('kim'))
