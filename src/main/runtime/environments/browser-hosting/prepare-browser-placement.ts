@@ -24,6 +24,26 @@ const OPENING_TAB_RECHECK_TIMEOUT_MS = 5_000
 
 const RELAYED_WSL_HOST_PLACEMENT = Object.freeze({ kind: 'server' as const })
 
+export async function prepareNextTabPlacement(
+  userDataPath: string,
+  selector: string,
+  enabled: boolean,
+  loadHost: () => Promise<PlacementHost>
+): Promise<BrowserPageCreationPlacement> {
+  try {
+    return await prepareRuntimeEnvironmentBrowserPlacement(
+      userDataPath,
+      { selector, preference: 'auto', enabled, requireStatus: true },
+      loadHost
+    )
+  } catch (error) {
+    if (!enabled && lastKnownServerCanStream(selector)) {
+      return { kind: 'server' }
+    }
+    throw error
+  }
+}
+
 export async function prepareRuntimeEnvironmentBrowserPlacement(
   userDataPath: string,
   args: {

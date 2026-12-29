@@ -6,6 +6,7 @@ import { toBrowserClientHostPrepareIpcError } from '#shared/browser/client-hosti
 import { isTeammateViewSelector } from '../bots/team-share/teammate-view-caller'
 import { prepareTeammateViewBrowserPlacement } from '../runtime/environments/teammate-view/teammate-view-browser-host'
 import {
+  prepareNextTabPlacement,
   prepareRuntimeEnvironmentBrowserPlacement,
   type PlacementHost
 } from '../runtime/environments/browser-hosting/prepare-browser-placement'
@@ -162,6 +163,14 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
         const args = {
           ...BrowserClientHostPlacementPreparationRequest.parse(input),
           enabled: store.getSettings().browserClientHostedRemoteEnabled !== false
+        }
+        if (event.sender.id === 0) {
+          return await prepareNextTabPlacement(
+            options.userDataPath,
+            args.selector,
+            args.enabled,
+            async () => options.placementHost
+          )
         }
         return await (isTeammateViewSelector(args.selector)
           ? prepareTeammateViewBrowserPlacement(

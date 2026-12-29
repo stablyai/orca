@@ -36,9 +36,7 @@ export function getPairedRuntimeBrowserClientRouteIdentity(
   return clientHostRouteIdentities.get(environmentId) ?? null
 }
 
-export function registerPairedRuntimeBrowserNextTabPlacement(
-  place: (environmentId: string) => Promise<BrowserPageCreationPlacement>
-): void {
+export function registerPairedRuntimeBrowserNextTabPlacement(place: typeof placeNextTab): void {
   placeNextTab = place
 }
 
