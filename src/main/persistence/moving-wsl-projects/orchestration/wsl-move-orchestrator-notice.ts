@@ -231,6 +231,9 @@ export function trackWslMoveCommit(
 ): void {
   if (previous?.state.kind !== next.state.kind || previous.attempts !== next.attempts) {
     ports.track(trigger, next, cause)
+  } else if (cause && next.state.kind === 'parked' && previous?.appVersion !== next.appVersion) {
+    // A new build's one retry, refused again: without a row nothing says what still stops it.
+    ports.track(trigger, next, cause, { kind: 'still-parked' })
   }
   if (wslMoveBackoffOverADay(next.state)) {
     // Why cause: a dismissal also commits; the row waits for the failure that has a reason.
