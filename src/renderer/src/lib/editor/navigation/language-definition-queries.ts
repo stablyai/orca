@@ -159,6 +159,10 @@ export const JAVA_DEFINITIONS = `
   (method_declaration name: (identifier) @name)
   (constructor_declaration name: (identifier) @name)
   (compact_constructor_declaration name: (identifier) @outline_name)
+  (record_declaration parameters: (formal_parameters [
+    (formal_parameter name: (identifier) @outline_name)
+    (spread_parameter (variable_declarator name: (identifier) @outline_name))
+  ]))
   (field_declaration declarator: (variable_declarator name: (identifier) @name))
   (constant_declaration declarator: (variable_declarator name: (identifier) @name))
   (enum_constant name: (identifier) @outline_name)
@@ -237,6 +241,7 @@ export const CSHARP_DEFINITIONS = `
   (interface_declaration name: (identifier) @name)
   (enum_declaration name: (identifier) @name)
   (record_declaration name: (identifier) @name)
+  (record_declaration (parameter_list (parameter name: (identifier) @outline_name)))
   (delegate_declaration name: (identifier) @name)
   (method_declaration name: (identifier) @name)
   (local_function_statement name: (identifier) @outline_name)
