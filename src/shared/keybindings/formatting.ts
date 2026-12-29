@@ -237,7 +237,10 @@ export function findKeybindingConflictsForDefinitions(
       const groups = options.includeMainProcessInterception
         ? keybindingMainProcessConflictGroups(definition, scopes)
         : new Set(keybindingConflictGroups(definition))
-      if (options.includeMainProcessInterception) {
+      if (
+        options.includeWorkspaceCapture &&
+        (definition.scope !== 'editor' || !isDefaultKeybinding(definition, binding, platform))
+      ) {
         workspaceCaptureConflictGroups(definition).forEach((group) => groups.add(group))
       }
       for (const group of groups) {

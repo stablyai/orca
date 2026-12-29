@@ -235,7 +235,11 @@ export function writeWebKeybindingAction(
       getWebDefaultOverrides(),
       WEB_INACTIVE_ACTION_IDS
     ),
-    { includeMainProcessInterception: true, ignoredActionIds: WEB_INACTIVE_ACTION_IDS }
+    {
+      includeMainProcessInterception: true,
+      includeWorkspaceCapture: true,
+      ignoredActionIds: WEB_INACTIVE_ACTION_IDS
+    }
   ).find((conflict) =>
     keybindingConflictBlocksSave(
       conflict,
