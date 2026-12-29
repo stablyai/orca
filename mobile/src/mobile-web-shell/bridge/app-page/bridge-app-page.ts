@@ -60,6 +60,11 @@ export const BridgeAppFactsSchema = z.object({
   disconnected: z.array(hostIdSchema).catch([]),
   /** An app release to offer; null when there is none or it was dismissed. */
   update: salvagedOptional('update', z.object({ version: z.string().min(1).max(64) })).optional(),
+  /** A Google Play update without a known version string; separate from `update` so older desktop pages ignore it. */
+  playUpdate: salvagedOptional(
+    'playUpdate',
+    z.object({ versionCode: z.number().int().positive() })
+  ).optional(),
   settings: BridgeAppSettingsSchema.optional().catch(undefined),
   /** Goes up each time the app comes back to the foreground, where the user may have changed the phone's settings. */
   returns: z.number().int().nonnegative().catch(0),

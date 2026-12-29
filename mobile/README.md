@@ -255,8 +255,9 @@ Play rejects a versionCode it has seen, so bump `expo.android.versionCode` for e
 upload fails before anything is published when the bump is missing.
 
 The app checks who installed it at runtime (`modules/orca-play-store-presence`). Installed by the
-Play Store, it shows no GitHub update card and no "Check for updates" row. Otherwise it checks
-GitHub for `android-v` releases. The retired `com.stably.orca.mobile` app checks `mobile-android-v`.
+Play Store, it checks Play for updates via Play Core and opens the Play Store listing rather than
+GitHub. Otherwise it checks GitHub for `android-v` releases. The retired `com.stably.orca.mobile`
+app checks `mobile-android-v`.
 
 ## Crash Reports
 

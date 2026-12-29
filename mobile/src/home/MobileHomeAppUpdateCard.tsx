@@ -8,6 +8,7 @@ import {
   useAppUpdateState
 } from '../app-update/app-update-runtime'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useSentWorkspaces } from '../new-workspace/sent/sent-workspaces'
 import { AppUpdateCard } from './AppUpdateCard'
 
 export function MobileHomeAppUpdateCard(props: {
@@ -17,6 +18,8 @@ export function MobileHomeAppUpdateCard(props: {
   const { hidden = false, onHeightChange } = props
   const t = useMobileTranslation()
   const available = undismissedAppUpdate(useAppUpdateState())
+  // Sent workspace cards share the bottom slot above the search bar.
+  const hasSentWorkspaces = useSentWorkspaces().length > 0
   // The Play move card takes its place on the retired GitHub app.
   const shown = available !== null && !isRetiredGithubAndroidApp
   useEffect(() => {
@@ -24,7 +27,7 @@ export function MobileHomeAppUpdateCard(props: {
       onHeightChange?.(0)
     }
   }, [onHeightChange, shown])
-  if (!shown || hidden) {
+  if (!shown || hidden || hasSentWorkspaces) {
     return null
   }
   const dismissKey = appUpdateDismissKey(available)

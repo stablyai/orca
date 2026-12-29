@@ -8,7 +8,7 @@ import {
   useShown,
   useSignInKey
 } from '../../account/computers/use-account-computers'
-import { appUpdateDismissKey, undismissedAppUpdate } from '../../app-update/app-update-checker'
+import { undismissedAppUpdate } from '../../app-update/app-update-checker'
 import { isRetiredGithubAndroidApp, useAppUpdateState } from '../../app-update/app-update-runtime'
 import type { HostCatalogEntry } from '../../host-catalog/host-profile'
 import {
@@ -129,8 +129,9 @@ export function useAppPageFacts(
 
   const settings = useAppSettingsFacts()
   const sent = useSentWorkspaces()
-  const version =
-    isRetiredGithubAndroidApp || !update ? undefined : appUpdateDismissKey(update) || undefined
+  const updateVersion = !isRetiredGithubAndroidApp && update?.version ? update.version : undefined
+  const playUpdateVersionCode =
+    !isRetiredGithubAndroidApp && !update?.version ? update?.versionCode : undefined
   const facts = useMemo(
     (): BridgeAppFacts =>
       recomputeOn([connectionsTick], () => ({
@@ -142,7 +143,10 @@ export function useAppPageFacts(
             ? [id]
             : []
         ),
-        ...(version === undefined ? {} : { update: { version } }),
+        ...(updateVersion === undefined ? {} : { update: { version: updateVersion } }),
+        ...(playUpdateVersionCode === undefined
+          ? {}
+          : { playUpdate: { versionCode: playUpdateVersionCode } }),
         ...(launchTap === null ? {} : { launchTap }),
         returns,
         settings,
@@ -155,10 +159,11 @@ export function useAppPageFacts(
       connectionsTick,
       focused,
       launchTap,
+      playUpdateVersionCode,
       returns,
       sent,
       settings,
-      version
+      updateVersion
     ]
   )
   return { facts, rereadComputers: reread }

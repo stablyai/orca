@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { Alert } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { readPageComputers } from '../mobile-web-shell/bridge/app-page/page-computers'
+import { useSentWorkspaces } from '../new-workspace/sent/sent-workspaces'
 import { AppUpdateCard } from './AppUpdateCard'
 
 const never = (): (() => void) => () => {}
@@ -14,24 +15,33 @@ export function MobileHomeAppUpdateCard(props: {
   const { hidden = false, onHeightChange } = props
   const t = useMobileTranslation()
   const computers = readPageComputers()
-  const version = useSyncExternalStore(
+  const updateKey = useSyncExternalStore(computers?.onFacts ?? never, () => {
+    const facts = computers?.facts()
+    return (
+      facts?.update?.version ?? (facts?.playUpdate ? String(facts.playUpdate.versionCode) : null)
+    )
+  })
+  const sentHere = useSentWorkspaces()
+  const pageSent = useSyncExternalStore(
     computers?.onFacts ?? never,
-    () => computers?.facts().update?.version ?? null
+    () => computers?.facts().sentWorkspaces
   )
-  const shown = computers !== null && version !== null
+  // Sent workspace cards share the bottom slot above the search bar.
+  const hasSentWorkspaces = (pageSent ?? sentHere).length > 0
+  const shown = computers !== null && updateKey !== null
   useEffect(() => {
     if (!shown) {
       onHeightChange?.(0)
     }
   }, [onHeightChange, shown])
-  if (!shown || hidden) {
+  if (!shown || hidden || hasSentWorkspaces) {
     return null
   }
   return (
     <AppUpdateCard
       onPress={() => {
         void computers
-          .act({ action: 'open-update', version })
+          .act({ action: 'open-update', version: updateKey })
           .then((result) => result.done)
           .catch(() => false)
           .then((opened) => {
@@ -43,7 +53,7 @@ export function MobileHomeAppUpdateCard(props: {
           })
       }}
       onDismiss={() => {
-        void computers.act({ action: 'dismiss-update', version }).catch(() => undefined)
+        void computers.act({ action: 'dismiss-update', version: updateKey }).catch(() => undefined)
       }}
       onHeightChange={onHeightChange}
     />

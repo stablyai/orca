@@ -4,7 +4,7 @@ import type { AppUpdateSource } from './app-update-source'
 import { isNewerReleaseVersion } from './app-update-source'
 import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
-export const APP_UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
+const APP_UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
 const APP_UPDATE_RETRY_INTERVAL_MS = 60 * 60 * 1000
 const APP_UPDATE_CHECK_TIMEOUT_MS = 8000
 
@@ -32,6 +32,13 @@ export function undismissedAppUpdate(state: AppUpdateState): KnownAppUpdate | nu
   }
   const key = appUpdateDismissKey(state.available)
   return key && key !== state.dismissedVersion ? state.available : null
+}
+
+function sourceAcceptsUpdate(source: AppUpdateSource, latest: KnownAppUpdate): boolean {
+  if (source.acceptsStored) {
+    return source.acceptsStored(latest)
+  }
+  return latest.version !== '' && latest.versionCode === undefined
 }
 
 function isNewerKnownAppUpdate(
@@ -96,6 +103,7 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
     const available =
       deps.source &&
       latest &&
+      sourceAcceptsUpdate(deps.source, latest) &&
       isNewerKnownAppUpdate(latest, deps.installedVersion, installedVersionCode)
         ? latest
         : null
@@ -143,12 +151,23 @@ export function createAppUpdateChecker(deps: AppUpdateCheckerDeps) {
   /** The stored state is read once; every check and dismissal waits for it, so none is overwritten. */
   function ensureLoaded(): Promise<void> {
     loaded ??= deps.loadPreferences().then((stored) => {
-      prefs = stored
-      // A stored check time ahead of the clock (clock since corrected) would defer the next check.
+      const incompatibleLatest =
+        deps.source !== null &&
+        stored.latest !== null &&
+        !sourceAcceptsUpdate(deps.source, stored.latest)
+      prefs = incompatibleLatest ? { ...stored, latest: null } : stored
+      // A stored check time ahead of the clock (clock since corrected) or a release cached by a
+      // different channel means this channel should check promptly.
       const checkedAt = stored.lastCheckedAt
       nextDueAt =
-        checkedAt === null || checkedAt > deps.now() ? 0 : checkedAt + APP_UPDATE_CHECK_INTERVAL_MS
+        incompatibleLatest || checkedAt === null || checkedAt > deps.now()
+          ? 0
+          : checkedAt + APP_UPDATE_CHECK_INTERVAL_MS
       publish()
+      if (incompatibleLatest && checkedAt !== null) {
+        return deps.saveCheck(checkedAt, null).catch(() => {})
+      }
+      return undefined
     })
     return loaded
   }

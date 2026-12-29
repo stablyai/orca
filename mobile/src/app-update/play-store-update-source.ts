@@ -7,6 +7,13 @@ export function createPlayStoreUpdateSource(
   installedVersionCode: number | null
 ): AppUpdateSource {
   return {
+    acceptsStored(update) {
+      return (
+        update.version === '' &&
+        update.versionCode !== undefined &&
+        update.url === GOOGLE_PLAY_LISTING_URL
+      )
+    },
     async check(_installedVersion, _signal): Promise<AppUpdateCheckResult> {
       if (installedVersionCode === null || !Number.isFinite(installedVersionCode)) {
         return { kind: 'current' }

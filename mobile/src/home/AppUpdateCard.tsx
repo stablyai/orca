@@ -1,5 +1,5 @@
 import { ArrowUpFromLine } from 'lucide-react-native'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
@@ -58,7 +58,7 @@ export function AppUpdateCard(props: {
   useEffect(() => {
     reduced.value = reduceMotion
   }, [reduced, reduceMotion])
-  useLayoutEffect(
+  useEffect(
     () => () => {
       cancelAnimation(translateX)
     },
@@ -170,9 +170,7 @@ export function AppUpdateCard(props: {
               onPress={handlePress}
             >
               <ArrowUpFromLine size={20} color={colors.accentBlue} />
-              <Text style={styles.title} numberOfLines={2}>
-                {title}
-              </Text>
+              <Text style={styles.title}>{title}</Text>
               <View style={styles.updateButton}>
                 <Text style={styles.updateLabel}>{t('home.appUpdateCard.update', 'Update')}</Text>
               </View>
@@ -191,17 +189,21 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     minHeight: 58,
     borderRadius: radii.surface,
     backgroundColor: colors.sheetGroup,
-    borderWidth: StyleSheet.hairlineWidth,
     ...(scheme === 'dark'
-      ? {
-          borderColor: 'rgba(255, 255, 255, 0.16)',
-          ...(Platform.OS === 'android'
-            ? {}
-            : { boxShadow: 'inset 0px 1px 0px rgba(255, 255, 255, 0.14)' })
-        }
-      : Platform.OS === 'android'
-        ? { borderColor: 'rgba(0, 0, 0, 0.08)' }
+      ? Platform.OS === 'android'
+        ? { borderWidth: 0 }
         : {
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: 'rgba(255, 255, 255, 0.16)',
+            boxShadow: 'inset 0px 1px 0px rgba(255, 255, 255, 0.14)'
+          }
+      : Platform.OS === 'android'
+        ? {
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: 'rgba(0, 0, 0, 0.08)'
+          }
+        : {
+            borderWidth: StyleSheet.hairlineWidth,
             borderColor: 'rgba(0, 0, 0, 0.06)',
             boxShadow: `${LIGHT_RIM}, ${MENU_SHADOW}`
           })

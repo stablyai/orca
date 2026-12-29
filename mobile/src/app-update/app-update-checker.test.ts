@@ -28,7 +28,6 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 
 import type { AppUpdatePreferences, KnownAppUpdate } from '../storage/app-update-preferences'
 import {
-  APP_UPDATE_CHECK_INTERVAL_MS,
   appUpdateDismissKey,
   createAppUpdateChecker,
   undismissedAppUpdate
@@ -68,8 +67,6 @@ describe('createPlayStoreUpdateSource', () => {
 
 describe('createAppUpdateChecker', () => {
   it('uses a 6-hour cadence and rechecks on foreground once 6 hours have elapsed', async () => {
-    expect(APP_UPDATE_CHECK_INTERVAL_MS).toBe(SIX_HOURS_MS)
-
     let clock = 1_000_000
     const foregroundListeners: (() => void)[] = []
     const scheduledDelays: number[] = []
@@ -180,6 +177,76 @@ describe('createAppUpdateChecker', () => {
     await Promise.resolve()
     expect(upgraded.getSnapshot().available).toBeNull()
     expect(upgraded.getSnapshot().dismissedVersion).toBeNull()
+    stop()
+  })
+
+  it('ignores and clears a cached GitHub release on a Google Play install even when Play is unreachable', async () => {
+    let stored: AppUpdatePreferences = {
+      lastCheckedAt: 9_000,
+      latest: {
+        version: '0.0.88',
+        url: 'https://github.com/stablyai/orca/releases/tag/android-v0.0.88'
+      },
+      dismissedVersion: null
+    }
+    const saveCheck = vi.fn(async (checkedAt: number, latest: KnownAppUpdate | null) => {
+      stored = { ...stored, lastCheckedAt: checkedAt, latest }
+    })
+    const checker = createAppUpdateChecker({
+      source: createPlayStoreUpdateSource(async () => {
+        throw new Error('play unavailable')
+      }, 51),
+      installedVersion: '0.0.87',
+      installedVersionCode: 51,
+      now: () => 10_000,
+      setTimer: () => fakeTimerHandle(),
+      clearTimer: () => {},
+      subscribeForeground: () => () => {},
+      loadPreferences: async () => stored,
+      saveCheck,
+      saveDismissedVersion: async () => {}
+    })
+
+    const stop = checker.start()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(checker.getSnapshot().available).toBeNull()
+    expect(undismissedAppUpdate(checker.getSnapshot())).toBeNull()
+    expect(saveCheck).toHaveBeenCalledWith(9_000, null)
+    expect(stored.latest).toBeNull()
+
+    expect(await checker.checkNow()).toBe('failed')
+    expect(undismissedAppUpdate(checker.getSnapshot())).toBeNull()
+    stop()
+  })
+
+  it('ignores and clears a cached Play update on a non-Play semantic-version channel', async () => {
+    let stored: AppUpdatePreferences = {
+      lastCheckedAt: 9_000,
+      latest: { version: '', versionCode: 52, url: GOOGLE_PLAY_LISTING_URL },
+      dismissedVersion: null
+    }
+    const saveCheck = vi.fn(async (checkedAt: number, latest: KnownAppUpdate | null) => {
+      stored = { ...stored, lastCheckedAt: checkedAt, latest }
+    })
+    const checker = createAppUpdateChecker({
+      source: { check: async () => ({ kind: 'current' }) },
+      installedVersion: '0.0.87',
+      installedVersionCode: 51,
+      now: () => 10_000,
+      setTimer: () => fakeTimerHandle(),
+      clearTimer: () => {},
+      subscribeForeground: () => () => {},
+      loadPreferences: async () => stored,
+      saveCheck,
+      saveDismissedVersion: async () => {}
+    })
+
+    const stop = checker.start()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(checker.getSnapshot().available).toBeNull()
+    expect(undismissedAppUpdate(checker.getSnapshot())).toBeNull()
+    expect(saveCheck).toHaveBeenCalledWith(9_000, null)
+    expect(stored.latest).toBeNull()
     stop()
   })
 })

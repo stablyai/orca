@@ -156,16 +156,17 @@ export function MobileHomeFeedTab(
     props.barHeight > 0 ? (
       <View
         pointerEvents="box-none"
-        style={[
-          styles.updateToastSlot,
-          { bottom: updateToastBottom },
-          isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
-        ]}
+        style={[styles.updateToastSlot, { bottom: updateToastBottom }]}
       >
-        <MobileHomeAppUpdateCard
-          hidden={props.suppressUpdateToast}
-          onHeightChange={setUpdateToastHeight}
-        />
+        <View
+          pointerEvents="box-none"
+          style={[styles.updateToastColumn, isWideLayout && { maxWidth: contentMaxWidth }]}
+        >
+          <MobileHomeAppUpdateCard
+            hidden={props.suppressUpdateToast}
+            onHeightChange={setUpdateToastHeight}
+          />
+        </View>
       </View>
     ) : null
   return (
@@ -353,7 +354,12 @@ const stylesSheet = themedStyleSheet(() => ({
   content: { paddingHorizontal: spacing.lg },
   updateToastSlot: {
     position: 'absolute',
-    left: spacing.lg,
-    right: spacing.lg
+    left: 0,
+    right: 0,
+    alignItems: 'center'
+  },
+  updateToastColumn: {
+    width: '100%',
+    paddingHorizontal: spacing.lg
   }
 }))

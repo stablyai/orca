@@ -3347,7 +3347,7 @@
   "home": {
     "appUpdateCard": {
       "dismissAccessibilityLabel": "Ignorer l'avis de mise à jour",
-      "update": "Mettre à jour",
+      "update": "Obtenir",
       "title": "Mise à jour disponible",
       "updateAccessibilityLabel": "Mise à jour disponible, touchez pour mettre à jour"
     },
