@@ -52,8 +52,10 @@ const defaults = [
   'omp',
   'pi'
 ]
+// Resumed sessions keep their prior model on omission, so clears preserve it without announcing a switch.
+const preservesModelOnClear = ['copilot', 'opencode', 'opencode2']
 const clearsToDefault = (agent: string, keys: string[]) =>
-  keys.includes('model') && defaults.includes(agent)
+  keys.includes('model') && (defaults.includes(agent) || preservesModelOnClear.includes(agent))
 
 async function applyLaunchDefault(
   { deps, sessions }: LaunchOptionsContext,
@@ -74,7 +76,9 @@ async function applyLaunchDefault(
       lookup.timedOut = Date.now() >= deadline
     }
   }
-  const result = !lookup.timedOut && deps.modelCatalog && (await read().catch(() => undefined))
+  const preserveOnly = preservesModelOnClear.includes(agent)
+  const result =
+    !preserveOnly && !lookup.timedOut && deps.modelCatalog && (await read().catch(() => undefined))
   const models = result && result.origin !== 'unknown' && !result.unavailable ? result.models : []
   const row = models.find((m) => m.isDefault)
   if (row) {
@@ -87,7 +91,7 @@ async function applyLaunchDefault(
     if (options.effort !== undefined) {
       nextOptions.effort ??= options.effort
     }
-  } else if (agent === 'antigravity' || agent === 'codex') {
+  } else if (preserveOnly || agent === 'antigravity' || agent === 'codex') {
     nextOptions.model = options.model
     if (options.effort !== undefined) {
       nextOptions.effort = options.effort
