@@ -16,9 +16,10 @@ const LEVELS = [
   { value: 'medium', label: 'Medium' },
   { value: 'high', label: 'High' },
   { value: 'xhigh', label: 'Extra high' },
-  { value: 'max', label: 'Max' },
-  { value: 'ultracode', label: 'Ultracode' }
+  { value: 'max', label: 'Max' }
 ]
+// The host lists it apart from the levels, for chats only.
+const ULTRACODE = [{ value: 'ultracode', label: 'Ultracode' }]
 
 function models(
   rows: readonly (readonly [string, string])[],
@@ -70,10 +71,12 @@ const CLAUDE = models(
     ['claude-fable-5-2', 'Fable 5.2'],
     ['claude-sonnet-5-6', 'Sonnet 5.6'],
     ['claude-haiku-5-5', 'Haiku 5.5'],
-    ['claude-opus-5-5', 'Opus 5.5']
+    ['claude-opus-5-5', 'Opus 5.5'],
+    ['claude-sonnet-5-5', 'Sonnet 5.5'],
+    ['claude-fable-5-1', 'Fable 5.1']
   ],
   LEVELS,
-  { supportsFastMode: true }
+  { supportsFastMode: true, chatEfforts: ULTRACODE }
 )
 const CODEX = models(
   [
@@ -151,6 +154,12 @@ const PROVIDERS: AgentPickerEntry[] = [
   ),
   withUnavailable(entry('pi', 'Pi', []), 'notSignedIn')
 ]
+
+const FIRST_RUN = everyday().map((row): AgentPickerEntry => ({
+  ...row,
+  catalog: { origin: 'unknown', listingInProgress: true },
+  catalogRead: 'pending'
+}))
 
 const noop = (): void => {}
 
@@ -269,19 +278,59 @@ export const noEffort = defineFixture({
   render: () => <Picker agent="opencode" />,
   interact: () => open()
 })
-async function hover(label: string): Promise<void> {
+async function clickRow(label: string): Promise<void> {
+  const row = [...document.querySelectorAll<HTMLElement>('[cmdk-item]')].find((item) =>
+    item.textContent?.startsWith(label)
+  )
+  row?.click()
+  await settle()
+}
+async function hoverRow(label: string, within?: string): Promise<void> {
   const row = [...document.querySelectorAll('[cmdk-item]')].find((item) =>
     item.textContent?.startsWith(label)
   )
-  row?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
-  await settle()
+  const at = within ? row?.querySelector(within) : row
+  at?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
+  await settle(900)
 }
 export const hovered = defineFixture({
   width: 960,
   render: () => <Picker />,
   interact: async () => {
     await open()
-    await hover('GPT-6.1-Terra')
+    await hoverRow('Sonnet 5.6')
+  }
+})
+export const agentName = defineFixture({
+  width: 960,
+  render: () => <Picker listed={PROVIDERS} />,
+  interact: async () => {
+    await open('pixtral')
+    await hoverRow('Pixtral', '[role=img]')
+  }
+})
+export const moreModels = defineFixture({
+  width: 960,
+  render: () => <Picker />,
+  interact: async () => {
+    await open()
+    await clickRow('More models')
+  }
+})
+export const picked = defineFixture({
+  width: 960,
+  render: () => <Picker />,
+  interact: async () => {
+    await open()
+    await clickRow('Sonnet 5.6')
+  }
+})
+export const firstRun = defineFixture({
+  width: 960,
+  render: () => <Picker listed={FIRST_RUN} />,
+  interact: async () => {
+    await open()
+    await settle(500)
   }
 })
 
@@ -306,24 +355,4 @@ export const ultracode = defineFixture({
     document.querySelector<HTMLElement>('[data-agent-model-setup] [role=switch]')?.click()
     await settle()
   }
-})
-export const searchSignedOut = defineFixture({
-  width: 960,
-  render: () => <Picker listed={PROVIDERS} />,
-  interact: () => open('pi')
-})
-export const searchNotInstalled = defineFixture({
-  width: 960,
-  render: () => <Picker listed={PROVIDERS} />,
-  interact: () => open('copilot')
-})
-export const searchSameName = defineFixture({
-  width: 960,
-  render: () => <Picker listed={PROVIDERS} />,
-  interact: () => open('kimi')
-})
-export const terminalOwnModel = defineFixture({
-  width: 960,
-  render: () => <Picker listed={PROVIDERS} agent="opencode2" surface="terminal" />,
-  interact: () => open()
 })

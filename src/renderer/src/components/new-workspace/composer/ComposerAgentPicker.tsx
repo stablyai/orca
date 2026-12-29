@@ -135,6 +135,7 @@ export function ComposerAgentPicker({
       disabled={disabled}
       inline={inline}
       modelPicker={inline === 'chip'}
+      agentsLoading={pending && agentSurfaceRows !== undefined}
       seedSource={inline === 'chip' ? 'chat' : 'configured'}
       triggerLabel={contact?.name ?? modelPill?.model}
       triggerDetail={contact ? undefined : modelPill?.options}
