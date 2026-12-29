@@ -132,7 +132,7 @@ function formatInstall(
 function formatUpdate(result: PluginCliUpdateOutcome): string {
   return result.status === 'updated'
     ? formatInstall(result, 'Updated')
-    : `${result.pluginKey} ${result.version} is ${result.status}: ${result.reason}`
+    : `${result.pluginKey} ${result.version} is ${result.status}: ${result.reason}${result.approval ? `\nApproval: ${approvalText(result.approval)}.` : ''}`
 }
 
 function formatFailedUpdates(failed: UpdateFailure[]): string[] {

@@ -21,7 +21,10 @@ import { focusStartPageField } from '@/lib/workspace/creation/start-page-field-f
 import { NewWorkspaceComposerFooter } from './NewWorkspaceComposerFooter'
 import { NewWorkspaceComposerNameSection } from './NewWorkspaceComposerNameSection'
 import { ComposerMemberBaseBranchesSection } from '../branch-selection/ComposerMemberBaseBranchesSection'
-import { NewWorkspaceComposerProjectSection } from './NewWorkspaceComposerProjectSection'
+import {
+  ComposerRunTarget,
+  NewWorkspaceComposerProjectSection
+} from './NewWorkspaceComposerProjectSection'
 import {
   EMPTY_EPHEMERAL_VM_RECIPES,
   EMPTY_PROJECT_HOST_SETUP_OPTIONS,
@@ -113,6 +116,23 @@ export default function NewWorkspaceComposerCard(
     draft: SparsePresetDraft
   } | null>(null)
   const sparseDraft = heldSparseDraft?.key === sparseDraftKey ? heldSparseDraft.draft : null
+  const ownsSparseSave = useLatestHandler(
+    (draft: SparsePresetDraft, selected: string | null, savedId?: string) => {
+      if (sparseDraft === draft && props.sparseSelectedPresetId === selected) {
+        return true
+      }
+      const session = draft.editSession
+      if (savedId && session) {
+        // The session follows edits across remounts, even while another project is active.
+        setHeldSparseDraft((current) =>
+          current?.draft.editSession === session && current.draft.mode === 'new'
+            ? { ...current, draft: { ...current.draft, mode: 'edit', presetId: savedId } }
+            : current
+        )
+      }
+      return false
+    }
+  )
   const handleSparseDraftChange = React.useCallback(
     (draft: SparsePresetDraft | null) =>
       setHeldSparseDraft((current) =>
@@ -275,34 +295,37 @@ export default function NewWorkspaceComposerCard(
   const isFolderWorkspaceTarget = selectedProject?.kind === 'project-group'
   const workspaceComposerKind = !isFolderWorkspaceTarget && selectedRepoIsGit ? 'git' : 'folder'
 
+  const runTarget = {
+    projectHostSetupOptions,
+    ephemeralVmRecipes,
+    handleProjectHostSetupChange: (setupId: string) => {
+      onProjectHostSetupChange?.(setupId)
+      if (startPage) {
+        focusNameInput()
+      }
+    },
+    handleAddSshHost: () => handleRemoteHostModeChange('ssh'),
+    handleAddRemoteServer: () => handleRemoteHostModeChange('server'),
+    handleAddWslDistro: (distro: string) => {
+      setAddWslDistro(distro)
+      handleRemoteHostModeChange('wsl')
+    },
+    handleConnectRunTargetHost: connectRunTargetHost,
+    handleSetLocation
+  }
+  const showTarget = shouldShowRunTargetPicker && allowsRunTargetPicker(props)
   const projectSection = (
     <NewWorkspaceComposerProjectSection
       {...props}
+      {...runTarget}
       disabled={sparseHasUnsavedChanges}
-      projectLocked={props.projectLocked === true}
       projectOptions={projectOptions}
-      projectHostSetupOptions={projectHostSetupOptions}
-      ephemeralVmRecipes={ephemeralVmRecipes}
       projectDescriptionId={projectDescriptionId}
       onAddProject={handleAddProject}
       onAddProjectEntryRequest={handleAddProjectEntryRequest}
       handleOpenRemoteHostDialog={handleRemoteHostModeChange}
       focusNameInput={focusNameInput}
-      shouldShowRunTargetPicker={shouldShowRunTargetPicker && allowsRunTargetPicker(props)}
-      handleProjectHostSetupChange={(setupId) => {
-        onProjectHostSetupChange?.(setupId)
-        if (startPage) {
-          focusNameInput()
-        }
-      }}
-      handleAddSshHost={() => handleRemoteHostModeChange('ssh')}
-      handleAddRemoteServer={() => handleRemoteHostModeChange('server')}
-      handleAddWslDistro={(distro) => {
-        setAddWslDistro(distro)
-        handleRemoteHostModeChange('wsl')
-      }}
-      handleConnectRunTargetHost={connectRunTargetHost}
-      handleSetLocation={handleSetLocation}
+      shouldShowRunTargetPicker={showTarget}
       sshStatusLabel={sshStatusLabel}
       connectButtonLabel={connectButtonLabel}
       selectedProjectName={selectedProjectName}
@@ -340,6 +363,7 @@ export default function NewWorkspaceComposerCard(
       {...props}
       onSparseDraftStateChange={handleSparseDraftStateChange}
       sparseDraftState={sparseDraftState}
+      ownsSparseSave={ownsSparseSave}
       sparseDraft={sparseDraft}
       onSparseDraftChange={handleSparseDraftChange}
       branchNameInputId={branchNameInputId}
@@ -381,6 +405,13 @@ export default function NewWorkspaceComposerCard(
               : undefined
           }
           projectSection={projectSection}
+          runTargetSection={
+            showTarget ? (
+              <fieldset className="contents" disabled={sparseHasUnsavedChanges}>
+                <ComposerRunTarget {...props} {...runTarget} />
+              </fieldset>
+            ) : null
+          }
           nameSection={nameSection}
           memberBranchesSection={memberBranchesSection}
           advancedSection={advancedSection}

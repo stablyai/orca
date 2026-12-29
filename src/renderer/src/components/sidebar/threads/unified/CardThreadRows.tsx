@@ -149,6 +149,7 @@ function CardThreadRow({
   const title = thread.paneTitle.trim() || t('threads.untitled', 'New thread')
   const facts = useThreadRowFacts(thread, false, false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const closing = !!thread.saved?.pendingClose
   const time = <ThreadRowTime at={thread.latestTimestamp} layout={layout} highlighted={selected} />
   const row = (
     <RowFrame
@@ -164,26 +165,27 @@ function CardThreadRow({
       selected={selected}
       onOpen={() => actions.open(thread)}
       end={
-        thread.saved ? (
-          <RowDoneButton onArchive={() => actions.archive(thread.paneKey)} time={time} />
-        ) : (
+        closing ? (
           time
+        ) : (
+          <RowDoneButton onArchive={() => actions.archive(thread.paneKey)} time={time} />
         )
       }
     />
   )
   return (
     <ThreadHoverCard thread={thread} facts={{ ...facts, title }} suppressed={menuOpen}>
-      <div className="min-w-0">
-        {thread.saved ? (
-          <UnifiedThreadMenu thread={thread} actions={actions} onOpenChange={setMenuOpen}>
-            <div className="min-w-0" {...{ [WORKTREE_CONTEXT_MENU_SCOPE_ATTR]: 'thread' }}>
-              {row}
-            </div>
-          </UnifiedThreadMenu>
-        ) : (
-          row
-        )}
+      <div className="group/thread-hover min-w-0">
+        <UnifiedThreadMenu
+          thread={thread}
+          actions={actions}
+          doneDisabled={closing ? 'closing' : undefined}
+          onOpenChange={setMenuOpen}
+        >
+          <div className="min-w-0" {...{ [WORKTREE_CONTEXT_MENU_SCOPE_ATTR]: 'thread' }}>
+            {row}
+          </div>
+        </UnifiedThreadMenu>
       </div>
     </ThreadHoverCard>
   )

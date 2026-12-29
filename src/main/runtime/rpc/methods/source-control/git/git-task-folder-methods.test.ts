@@ -70,9 +70,11 @@ describe('Task Folder Source Control RPCs', () => {
     }
     const runtime = {
       parts: {
+        host: {
+          requireStore: () => store
+        },
         catalog: { showManagedWorktree: vi.fn(async () => ({ id: 'folder::task', hostId })) }
-      },
-      requireStore: () => store
+      }
     }
     return { runtime, memberPath, meta }
   }

@@ -1,6 +1,9 @@
+import { WORKTREE_SLEEP_HOST_GONE_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { unwrapRuntimeRpcResult } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import type { Worktree, WorkspaceAttachment } from '../../../../../shared/worktree/types'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { WorkspaceAttachment } from '../../../../../shared/worktree/types'
 import type { WorkspaceAttachmentMutation } from '../../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { getLegacyWorkspaceReviewSelectionUpdates } from '../../../../../shared/workspace-attachments/workspace-attachment-legacy'
 import {
@@ -8,15 +11,12 @@ import {
   WORKTREE_LINKED_ITEMS_DELTA_RUNTIME_CAPABILITY
 } from '../../../../../shared/workspace-attachments/workspace-attachment-capabilities'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type { ForceDeleteWorktreeBranchResult } from '../../../../../shared/worktree/create-types'
-import type {
-  WorkspaceLineage,
-  WorktreeLineage
-} from '../../../../../shared/worktree/lineage-types'
 import { readRetiredNameRegistryForRepo } from '../../../../../shared/worktree/naming/retired-name-cache'
 import { EMPTY_RETIRED_NAME_REGISTRY } from '../../../../../shared/worktree/naming/retired-name-registry'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import {
+  callEnvironmentEnvelope,
+  getWebRuntimeStatus,
   getRemoteRuntimeStatus,
   callRuntimeResult,
   callRuntimeResultWithOwner,
@@ -24,6 +24,7 @@ import {
 } from '../../runtime/client/web-runtime-calls'
 import {
   invalidateRuntimeWorktreeCaches,
+  pairingRevisionOf,
   requireActiveEnvironment,
   assertActiveEnvironment
 } from '../../runtime/client/web-runtime-session'
@@ -34,11 +35,52 @@ import { runApprovedSetupOnWebHost } from './web-approved-setup'
 import { startWebWorkspaceSleep } from './web-workspace-sleep-notices'
 import { translate } from '@/i18n/i18n'
 import { webWorktreeAutoNameCalls } from './web-worktree-auto-name-calls'
-import type { WorkspaceSleepOutcome } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 
 // Past the host's two-minute chat stop, so a slow stop answers rather than timing out.
 const WEB_WORKSPACE_SLEEP_TIMEOUT_MS = 150_000
+
+async function sleepOnPairedHost(
+  worktreeId: string,
+  markChatsAsleep: boolean,
+  hostGone: boolean,
+  start: () => void
+) {
+  const params = { worktree: toRuntimeWorktreeSelector(worktreeId), markChatsAsleep }
+  if (!hostGone) {
+    start()
+    return callRuntimeResult('worktree.sleep', params, WEB_WORKSPACE_SLEEP_TIMEOUT_MS)
+  }
+
+  // Never let a legacy decoder silently downgrade recovery to ordinary sleep. Pin the
+  // write to the pairing and runtime that proved it understands the stronger request.
+  const environment = requireActiveEnvironment()
+  const selector = environment.id
+  const revision = pairingRevisionOf(environment)
+  const response = await getWebRuntimeStatus({ selector, timeoutMs: 15_000 })
+  const status = unwrapRuntimeRpcResult(response)
+  assertActiveEnvironment(selector)
+  if (
+    !status.runtimeId ||
+    status.runtimeId !== response._meta?.runtimeId ||
+    !status.capabilities?.includes(WORKTREE_SLEEP_HOST_GONE_RUNTIME_CAPABILITY)
+  ) {
+    throw new Error('host_gone_unsupported')
+  }
+  return unwrapRuntimeRpcResult(
+    await callEnvironmentEnvelope(
+      selector,
+      'worktree.sleep',
+      { ...params, hostGone: true },
+      WEB_WORKSPACE_SLEEP_TIMEOUT_MS,
+      revision,
+      status.runtimeId,
+      undefined,
+      // A started notice initiates local teardown, even when no sleep RPC reaches the host.
+      { onDispatched: start }
+    )
+  )
+}
 
 export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees']> {
   return {
@@ -59,62 +101,65 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         await assertAttachmentWriteSupported(args)
       }
       invalidateRuntimeWorktreeCaches()
-      const owned = await callRuntimeResultWithOwner<{ worktree: Worktree }>('worktree.create', {
-        repo: args.repoId,
-        name: args.name,
-        // Absent means user-typed, which is what the host must assume — so send it only when true.
-        ...(args.nameWasGenerated ? { nameWasGenerated: true } : {}),
-        ...(args.displayNameKind ? { displayNameKind: args.displayNameKind } : {}),
-        baseBranch: args.baseBranch,
-        ...(args.selectedGitMemberIds ? { selectedGitMemberIds: args.selectedGitMemberIds } : {}),
-        ...(args.memberBaseBranches ? { memberBaseBranches: args.memberBaseBranches } : {}),
-        compareBaseRef: args.compareBaseRef,
-        branchNameOverride: args.branchNameOverride,
-        ...(args.branchIntent ? { branchIntent: args.branchIntent } : {}),
-        linkedIssue: args.linkedIssue,
-        linkedPR: args.linkedPR,
-        ...(args.linkedItems !== undefined ? { linkedItems: args.linkedItems } : {}),
-        linkedLinearIssue: args.linkedLinearIssue,
-        linkedLinearIssueWorkspaceId: args.linkedLinearIssueWorkspaceId,
-        linkedLinearIssueOrganizationUrlKey: args.linkedLinearIssueOrganizationUrlKey,
-        linkedGitLabIssue: args.linkedGitLabIssue,
-        linkedGitLabMR: args.linkedGitLabMR,
-        linkedBitbucketPR: args.linkedBitbucketPR,
-        linkedAzureDevOpsPR: args.linkedAzureDevOpsPR,
-        linkedGiteaPR: args.linkedGiteaPR,
-        displayName: args.displayName,
-        sparseCheckout: args.sparseCheckout,
-        pushTarget: args.pushTarget,
-        setupDecision: args.setupDecision,
-        ...pickApprovedSetupHashes(args),
-        createdWithAgent: args.createdWithAgent,
-        pendingFirstAgentMessageRename: args.pendingFirstAgentMessageRename,
-        ...(args.startup
-          ? {
-              startupCommand: args.startup.command,
-              ...(args.startup.env ? { startupEnv: args.startup.env } : {}),
-              ...(args.startup.launchConfig
-                ? { startupLaunchConfig: args.startup.launchConfig }
-                : {}),
-              ...(args.startup.startupCommandDelivery
-                ? { startupCommandDelivery: args.startup.startupCommandDelivery }
-                : {}),
-              activate: true
-            }
-          : {}),
-        parentWorkspace: args.parentWorkspace,
-        // Why: every create through this API is an in-app action, never the CLI's parent flag.
-        ...(args.parentWorkspace || args.crossStoreParent
-          ? { parentWorkspaceOrigin: 'manual' }
-          : {}),
-        ...(args.crossStoreParent ? { crossStoreParent: args.crossStoreParent } : {}),
-        ...(args.comment ? { comment: args.comment } : {}),
-        workspaceStatus: args.workspaceStatus,
-        manualOrder: args.manualOrder,
-        clientMutationId: args.clientMutationId,
-        // Switch point: the host lists this creation under the window's id only on the dark path.
-        ...(ORCA_SIDEBAR_INPUTS_IS_MAIN ? { creationId: args.creationId } : {})
-      })
+      const owned = await callRuntimeResultWithOwner<RpcResultByMethod['worktree.create']>(
+        'worktree.create',
+        {
+          repo: args.repoId,
+          name: args.name,
+          // Absent means user-typed, which is what the host must assume — so send it only when true.
+          ...(args.nameWasGenerated ? { nameWasGenerated: true } : {}),
+          ...(args.displayNameKind ? { displayNameKind: args.displayNameKind } : {}),
+          baseBranch: args.baseBranch,
+          ...(args.selectedGitMemberIds ? { selectedGitMemberIds: args.selectedGitMemberIds } : {}),
+          ...(args.memberBaseBranches ? { memberBaseBranches: args.memberBaseBranches } : {}),
+          compareBaseRef: args.compareBaseRef,
+          branchNameOverride: args.branchNameOverride,
+          ...(args.branchIntent ? { branchIntent: args.branchIntent } : {}),
+          linkedIssue: args.linkedIssue,
+          linkedPR: args.linkedPR,
+          ...(args.linkedItems !== undefined ? { linkedItems: args.linkedItems } : {}),
+          linkedLinearIssue: args.linkedLinearIssue,
+          linkedLinearIssueWorkspaceId: args.linkedLinearIssueWorkspaceId,
+          linkedLinearIssueOrganizationUrlKey: args.linkedLinearIssueOrganizationUrlKey,
+          linkedGitLabIssue: args.linkedGitLabIssue,
+          linkedGitLabMR: args.linkedGitLabMR,
+          linkedBitbucketPR: args.linkedBitbucketPR,
+          linkedAzureDevOpsPR: args.linkedAzureDevOpsPR,
+          linkedGiteaPR: args.linkedGiteaPR,
+          displayName: args.displayName,
+          sparseCheckout: args.sparseCheckout,
+          pushTarget: args.pushTarget,
+          setupDecision: args.setupDecision,
+          ...pickApprovedSetupHashes(args),
+          createdWithAgent: args.createdWithAgent,
+          pendingFirstAgentMessageRename: args.pendingFirstAgentMessageRename,
+          ...(args.startup
+            ? {
+                startupCommand: args.startup.command,
+                ...(args.startup.env ? { startupEnv: args.startup.env } : {}),
+                ...(args.startup.launchConfig
+                  ? { startupLaunchConfig: args.startup.launchConfig }
+                  : {}),
+                ...(args.startup.startupCommandDelivery
+                  ? { startupCommandDelivery: args.startup.startupCommandDelivery }
+                  : {}),
+                activate: true
+              }
+            : {}),
+          parentWorkspace: args.parentWorkspace,
+          // Why: every create through this API is an in-app action, never the CLI's parent flag.
+          ...(args.parentWorkspace || args.crossStoreParent
+            ? { parentWorkspaceOrigin: 'manual' }
+            : {}),
+          ...(args.crossStoreParent ? { crossStoreParent: args.crossStoreParent } : {}),
+          ...(args.comment ? { comment: args.comment } : {}),
+          workspaceStatus: args.workspaceStatus,
+          manualOrder: args.manualOrder,
+          clientMutationId: args.clientMutationId,
+          // Switch point: the host lists this creation under the window's id only on the dark path.
+          ...(ORCA_SIDEBAR_INPUTS_IS_MAIN ? { creationId: args.creationId } : {})
+        }
+      )
       return {
         ...owned.result,
         worktree: withRuntimeWorktreeOwner(owned.result.worktree, owned.hostId)
@@ -174,19 +219,17 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
       }
       return Promise.all(
         targets.map(async ({ worktreeId }) => {
-          const ended = startWebWorkspaceSleep(worktreeId)
+          let ended: ReturnType<typeof startWebWorkspaceSleep> | undefined
           try {
-            const reply = await callRuntimeResult<Partial<WorkspaceSleepOutcome>>(
-              'worktree.sleep',
-              {
-                worktree: toRuntimeWorktreeSelector(worktreeId),
-                markChatsAsleep: markChatsAsleep === true,
-                ...(hostGone === true ? { hostGone: true } : {})
-              },
-              // Why: the host stops the workspace's chats too, which can take up to two minutes.
-              WEB_WORKSPACE_SLEEP_TIMEOUT_MS
+            const reply = await sleepOnPairedHost(
+              worktreeId,
+              markChatsAsleep === true,
+              hostGone === true,
+              () => {
+                ended = startWebWorkspaceSleep(worktreeId)
+              }
             )
-            ended(!(hostGone && (reply?.chatFailed || reply?.vmSuspendFailure !== undefined)))
+            ended?.(!(hostGone && (reply?.chatFailed || reply?.vmSuspendFailure !== undefined)))
             return {
               worktreeId,
               ...(hostGone && reply?.vmSuspendFailure !== undefined
@@ -196,7 +239,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
               receipts: Array.isArray(reply?.receipts) ? reply.receipts : []
             }
           } catch (error) {
-            ended(false)
+            ended?.(false)
             return { worktreeId, failure: errorMessage(error), chatFailed: false, receipts: [] }
           }
         })
@@ -216,7 +259,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
       beforeSend
     ) => {
       const selector = toRuntimeWorktreeSelector(worktreeId)
-      return callRuntimeResult<ForceDeleteWorktreeBranchResult>(
+      return callRuntimeResult<RpcResultByMethod['worktree.forceDeleteBranch']>(
         'worktree.forceDeleteBranch',
         {
           worktree: runtimeOwner ? { selector, ...runtimeOwner } : selector,
@@ -246,27 +289,19 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         Object.hasOwn(updates, 'pushTarget') && updates.pushTarget === undefined
           ? { ...updates, pushTarget: null }
           : updates
-      const owned = await callRuntimeResultWithOwner<{ worktree: Worktree }>('worktree.set', {
-        worktree: toRuntimeWorktreeSelector(worktreeId),
-        ...rpcUpdates
-      })
+      const owned = await callRuntimeResultWithOwner<RpcResultByMethod['worktree.set']>(
+        'worktree.set',
+        {
+          worktree: toRuntimeWorktreeSelector(worktreeId),
+          ...rpcUpdates
+        }
+      )
       return withRuntimeWorktreeOwner(owned.result.worktree, owned.hostId)
     },
-    listLineage: async () =>
-      await callRuntimeResult<{
-        lineage: Record<string, WorktreeLineage>
-        workspaceLineage?: Record<string, WorkspaceLineage>
-        crossStoreLineage?: Record<string, unknown>
-        installationId?: string
-      }>('worktree.lineageList'),
+    listLineage: async () => await callRuntimeResult('worktree.lineageList'),
     updateLineage: async ({ worktreeId, parentWorktreeId, noParent }) => {
       invalidateRuntimeWorktreeCaches()
-      const result = await callRuntimeResult<{
-        worktree: Worktree & {
-          lineage?: WorktreeLineage | null
-          workspaceLineage?: WorkspaceLineage | null
-        }
-      }>('worktree.set', {
+      const result = await callRuntimeResult('worktree.set', {
         worktree: toRuntimeWorktreeSelector(worktreeId),
         parentWorktree: parentWorktreeId,
         noParent

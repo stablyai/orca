@@ -25,12 +25,7 @@ export async function readRuntimeAttachmentPreview(
   )
   const options = { timeoutMs: 15_000, expectedEnvironmentPairingRevision }
   try {
-    return await callRuntimeRpc<RuntimeFilePreviewResult>(
-      target,
-      'agentSessionAttachment.read',
-      { path },
-      options
-    )
+    return await callRuntimeRpc(target, 'agentSessionAttachment.read', { path }, options)
   } catch (error) {
     const mimeType = IMAGE_FILE_MIME_TYPES[filePreviewExtension(path)]
     if (

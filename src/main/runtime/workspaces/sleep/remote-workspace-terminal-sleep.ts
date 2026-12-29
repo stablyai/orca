@@ -1,5 +1,6 @@
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { EnvironmentRefusal } from './workspace-sleep-platform'
 
 const UNREACHABLE_REMOTE_ERROR_CODES: ReadonlySet<string> = new Set([
@@ -191,7 +192,7 @@ export async function requestRemoteWorktreeSleep(
     assertVerifiedSleepResult(result)
     return result.stoppedPtyIds
   } catch (error) {
-    if (!isPlainRecord(error) || error.code !== 'method_not_found') {
+    if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_151)) {
       throw error
     }
   }

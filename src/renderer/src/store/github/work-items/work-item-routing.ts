@@ -46,6 +46,7 @@ export type GitHubWorkItemsListArgs = {
   limit: number
   query?: string
   page?: number
+  skipExhausted?: true
   noCache?: true
   /** Local IPC only: a remote host gates its own reads. */
   wakeWslDistro?: boolean

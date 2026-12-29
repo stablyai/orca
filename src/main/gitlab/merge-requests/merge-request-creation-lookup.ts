@@ -72,15 +72,18 @@ export async function findOpenMRByHeadBase(args: {
       ...glabHostEnvOptions(args.projectRef)
     }
   )
-  const list = JSON.parse(stdout) as {
+  const list: {
     iid?: number
     number?: number
     web_url?: string
     webUrl?: string
     url?: string
-  }[]
-  if (list.length !== 1) {
+    source_project_id?: number
+    target_project_id?: number
+  }[] = JSON.parse(stdout)
+  const matches = list.filter((mr) => mr.source_project_id === mr.target_project_id)
+  if (matches.length !== 1) {
     return null
   }
-  return parseMergeRequestPayload(JSON.stringify(list[0]))
+  return parseMergeRequestPayload(JSON.stringify(matches[0]))
 }
