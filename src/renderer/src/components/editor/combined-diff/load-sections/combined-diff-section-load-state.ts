@@ -2,7 +2,7 @@ import type {
   DiffLineCounts,
   LargeDiffRenderLimit
 } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
-import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { isEditableDiffSection, type DiffSection } from '../../diff/sections/diff-section-types'
 
 // Null diff results already imply clean state: dirty can only come from a mounted, loaded editor.
 export function shouldRequestCombinedDiffSectionLoad(
@@ -81,5 +81,19 @@ export function isUnchangedDiffSectionReload(
     current.originalContent === next.originalContent &&
     current.modifiedContent === next.modifiedContent &&
     current.diffResult.modifiedUtf8DiskSignature === next.diffResult.modifiedUtf8DiskSignature
+  )
+}
+
+/** Whether a reload changed only the text of an editable file, which its open editor can take. */
+export function isEditableTextReload(
+  section: DiffSection,
+  next: Pick<DiffSection, 'diffResult' | 'originalContent'>
+): boolean {
+  return (
+    section.diffResult?.kind === 'text' &&
+    next.diffResult?.kind === 'text' &&
+    section.originalContent === next.originalContent &&
+    isEditableDiffSection(section) &&
+    isEditableDiffSection({ area: section.area, diffResult: next.diffResult })
   )
 }

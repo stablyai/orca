@@ -16,7 +16,11 @@ import {
   getDiffSectionLoadErrorResult
 } from './combined-diff-section-load-timeout'
 import { getInitialCombinedDiffSectionLoadIndices } from './combined-diff-initial-section-load'
-import { hasUnsavedEdit, isUnchangedDiffSectionReload } from './combined-diff-section-load-state'
+import {
+  hasUnsavedEdit,
+  isEditableTextReload,
+  isUnchangedDiffSectionReload
+} from './combined-diff-section-load-state'
 import { isRetiredIndexPin, takeIndexPin } from './combined-diff-index-pin'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
@@ -65,6 +69,7 @@ export function useCombinedDiffSectionLoader({
     loadedIndicesRef,
     loadingIndicesRef,
     pendingIndexOidReloadsRef,
+    renderedIndicesRef,
     requestSectionReloadRef,
     sectionLoadTokensRef,
     sectionsRef,
@@ -219,7 +224,16 @@ export function useCombinedDiffSectionLoader({
         })
         return
       }
-      if (wasShowingContent) {
+      // A new editor would drop the keyboard while someone types in this one.
+      const keepsEditor =
+        wasShowingContent &&
+        renderedIndicesRef.current.has(index) &&
+        isEditableTextReload(current, {
+          diffResult: storedResult,
+          originalContent: storedContent.originalContent
+        })
+      const rebuildsEditor = wasShowingContent && !keepsEditor
+      if (rebuildsEditor) {
         setSectionHeights((prev) => removeDiffSectionMeasuredHeight(prev, index))
       }
       setSections((prev) => {
@@ -243,7 +257,7 @@ export function useCombinedDiffSectionLoader({
                 largeDiffRenderLimit,
                 baselineStale: undefined,
                 // Changed content needs a fresh generation because model paths otherwise retain the old snapshot.
-                contentGeneration: wasShowingContent
+                contentGeneration: rebuildsEditor
                   ? (s.contentGeneration ?? 0) + 1
                   : s.contentGeneration
               }

@@ -18,6 +18,7 @@ import {
   installMonacoEditorFindShortcut
 } from '../../commands/editor-shortcuts'
 import { DiffSectionBody } from './DiffSectionBody'
+import { useDiffModelContentUpdate } from '../monaco-view/diff-kept-model-content-sync'
 import { useDiffSectionLayoutMetrics } from './useDiffSectionLayoutMetrics'
 import { getLiveDiffSectionRenderLimit } from './diff-section-live-render-limit'
 import { useDiffSectionFallbackCleanup } from './useDiffSectionFallbackCleanup'
@@ -28,7 +29,7 @@ import { hasLayoutBox } from '@/lib/list-interaction/virtualized-hidden-row-meas
 import { Collapse } from '@/components/ui/collapse'
 import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
 import { onDiffModelEdit, useDiffModelLineEnding } from '../monaco-view/diff-model-line-ending'
-import { diffFileText } from '../monaco-view/diff-model-file-text'
+import { diffFileText, diffModelText } from '../monaco-view/diff-model-file-text'
 import {
   diffSectionHasBom,
   diffSectionSavedContent,
@@ -99,8 +100,16 @@ export const DiffSectionItem = memo(function DiffSectionItem({
     [modelScope, section.contentGeneration, section.key, worktreeId]
   )
 
-  const [modifiedEditor, setModifiedEditor] = useState<monacoEditor.ICodeEditor | null>(null)
+  const [modifiedEditor, setModifiedEditor] = useState<monacoEditor.IStandaloneCodeEditor | null>(
+    null
+  )
   useDiffModelLineEnding(isEditable ? modifiedEditor : null, newModelLineEnding, language)
+  useDiffModelContentUpdate(
+    isEditable ? modifiedEditor : null,
+    modelPathBase,
+    diffModelText(section.modifiedContent, diffSectionHasBom(section)),
+    !section.dirty
+  )
   const diffEditorRef = useRef<monacoEditor.IStandaloneDiffEditor | null>(null)
   const [lineChanges, setLineChanges] = useState<monacoEditor.ILineChange[] | null>(null)
   const commentableLineNumbers = useMemo(
