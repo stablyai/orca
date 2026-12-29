@@ -75,7 +75,7 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     source: 'teams',
     label: CONNECTOR_SOURCE_NAMES.teams,
     command: 'teams',
-    verbs: ['post'],
+    verbs: ['find', 'read', 'post', 'react'],
     byAccount: true
   }
 }
@@ -240,4 +240,9 @@ export function botConnectedChatApps(
     connected.push('imessage')
   }
   return connected
+}
+
+/** The connected chat apps whose channels or groups a bot's results can go to. */
+export function botResultApps(bot: BotChatAppLinks): ChatAppSource[] {
+  return botConnectedChatApps(bot).filter((app) => CHAT_APPS[app].verbs?.includes('post'))
 }
