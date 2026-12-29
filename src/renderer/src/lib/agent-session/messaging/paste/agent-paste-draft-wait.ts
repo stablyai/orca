@@ -1,8 +1,5 @@
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import {
-  isAgentForegroundProcess,
-  requiresVerifiedForegroundAgent
-} from '../../../../../../shared/agent-status/process/agent-process-recognition'
+import { isAgentForegroundProcess } from '../../../../../../shared/agent-status/process/agent-process-recognition'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
@@ -11,7 +8,6 @@ import {
   type RemotePtyOwner
 } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
 import { waitForAgentDraftInputReady } from './agent-draft-readiness'
-import { createAgentPtyOwnership, type AgentPtyOwnership } from './agent-pty-ownership'
 
 const SEAM_PTY_IDS_FIELDS = ['ptyIdsByTabId'] as const
 
@@ -74,7 +70,7 @@ export function waitForAgentDraftInputReadyOnTab(args: {
       if (args.launchPty) {
         // Each pane's readiness attaches before its primary handler drains startup bytes.
         for (const ptyId of ptyIds) {
-          void watchPty(ptyId)
+          watchPty(ptyId)
         }
       } else if (ptyIds[0]) {
         deliverPty(ptyIds[0])
@@ -95,11 +91,8 @@ export function waitForAgentDraftInputReadyOnTab(args: {
 export async function waitForAgentOnPty(
   ptyId: string,
   agent: TuiAgent,
-  timeoutMs: number,
-  ownership?: AgentPtyOwnership
+  timeoutMs: number
 ): Promise<boolean> {
-  const requiresVerification = requiresVerifiedForegroundAgent(agent)
-  let verifier = requiresVerification ? (ownership ?? null) : null
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     try {
@@ -110,16 +103,9 @@ export async function waitForAgentOnPty(
       if (!process) {
         return false
       }
-      if (requiresVerification) {
-        verifier ??= createAgentPtyOwnership(ptyId, agent)
-        if (verifier.agent === agent && verifier.accepts(ptyId, process)) {
-          return true
-        }
-      } else {
-        const foreground = process.foregroundProcess?.toLowerCase() ?? ''
-        if (isAgentForegroundProcess(foreground, agent, process)) {
-          return true
-        }
+      const foreground = process.foregroundProcess?.toLowerCase() ?? ''
+      if (isAgentForegroundProcess(foreground, agent)) {
+        return true
       }
     } catch {
       // Ignore transient PTY inspection failures and keep polling.

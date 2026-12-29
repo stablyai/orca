@@ -100,7 +100,6 @@ export function createPaneAgentStatusReaders(
       ptyHost.ptyController?.confirmForegroundProcess?.(ptyId) ?? null,
     shellProvenInFront: async (ptyId) =>
       (await launchedAgentForegrounds.readLaunchedAgentForeground(ptyId, null)) === 'shell',
-    inspectProcess: (ptyId) => ptyHost.ptyController?.inspectProcess?.(ptyId) ?? null,
     getTitleDisplayClear
   })
 

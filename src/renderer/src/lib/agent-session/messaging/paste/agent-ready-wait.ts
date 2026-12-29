@@ -1,13 +1,9 @@
 import { detectAgentStatusFromTitle } from '../../../../../../shared/agent-status/title/agent-title-status'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import {
-  isAgentForegroundProcess,
-  requiresVerifiedForegroundAgent
-} from '../../../../../../shared/agent-status/process/agent-process-recognition'
+import { isAgentForegroundProcess } from '../../../../../../shared/agent-status/process/agent-process-recognition'
 import { isShellProcess } from '../../../../../../shared/agent-status/process/shell-process-detection'
 import { useAppStore } from '@/store/index'
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
-import { createAgentPtyOwnership, type AgentPtyOwnership } from './agent-pty-ownership'
 
 // Prefer idle titles, then matching foreground process, then a non-shell child after grace; bound waiting so missing binaries cannot hang Use.
 export type AgentReadyReason = 'title-idle' | 'foreground-match' | 'child-process' | 'timeout'
@@ -54,12 +50,10 @@ function titleSuggestsReady(tabId: string): boolean {
 export async function waitForAgentReady(
   tabId: string,
   agent: TuiAgent,
-  opts?: { timeoutMs?: number; ownership?: AgentPtyOwnership }
+  opts?: { timeoutMs?: number }
 ): Promise<AgentReadyResult> {
   const timeoutMs = opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  const requiresVerification = requiresVerifiedForegroundAgent(agent)
   const deadline = Date.now() + timeoutMs
-  let ownership = opts?.ownership ?? null
   let attempt = 0
 
   while (Date.now() < deadline) {
@@ -68,7 +62,7 @@ export async function waitForAgentReady(
     }
     attempt += 1
 
-    if (!requiresVerification && titleSuggestsReady(tabId)) {
+    if (titleSuggestsReady(tabId)) {
       return { ready: true, reason: 'title-idle' }
     }
 
@@ -79,15 +73,8 @@ export async function waitForAgentReady(
 
     try {
       const process = await inspectRuntimeTerminalProcess(ptyId)
-      if (requiresVerification) {
-        ownership ??= createAgentPtyOwnership(ptyId, agent)
-        if (ownership.agent === agent && ownership.accepts(ptyId, process)) {
-          return { ready: true, reason: 'foreground-match' }
-        }
-        continue
-      }
       const foreground = process.foregroundProcess?.toLowerCase() ?? ''
-      if (isAgentForegroundProcess(foreground, agent, process)) {
+      if (isAgentForegroundProcess(foreground, agent)) {
         return { ready: true, reason: 'foreground-match' }
       }
 

@@ -153,14 +153,6 @@ export function createHelperBackedReader(
         client.pathStartingSince,
         () => client.readProcessPath(pid),
         (reader) => reader.readProcessPath?.(pid)
-      ),
-    // Only the helper can supply exact argv for foreground identity.
-    readProcessArgv: (pid) =>
-      read(
-        'path',
-        client.pathStartingSince,
-        () => client.readProcessArgv(pid),
-        () => Promise.resolve(null)
       )
   }
 }

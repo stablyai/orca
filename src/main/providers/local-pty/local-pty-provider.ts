@@ -29,21 +29,14 @@ import {
   advanceLoadGeneration,
   getLoadGeneration,
   ptyIncarnations,
-  ptyStepScriptTargets,
   ptyLoadGeneration,
   ptyProcesses,
-  ptyShellPath,
   ptyShutdownOperations,
   ptyTerminationMode,
   ptyWslDistroById,
   type DataCallback,
   type ExitCallback
 } from './local-pty-provider-state'
-import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
-import { revealWslHiddenAgentProcess } from '../foreground/foreground-agent-name'
-import { ptyShellProcessId } from '../../windows/windows-pty-job'
-import { resolveLocalPtyVerifiedForegroundProof } from './local-pty-verified-foreground'
-import { verifiedForegroundProcessEvidence } from '../foreground/verified-foreground-process-proof'
 import {
   clearLocalPtyBuffer,
   closeLocalPtyStartupQueryAuthority,
@@ -183,13 +176,10 @@ export class LocalPtyProvider implements IPtyProvider {
       const requestedAt = Date.now()
       const sample = await observePtyForeground(
         proc,
-        () => ptyProcesses.get(id) === proc && ptyIncarnations.get(id) === incarnation,
-        undefined,
-        ptyStepScriptTargets.get(id)
+        () => ptyProcesses.get(id) === proc && ptyIncarnations.get(id) === incarnation
       )
       return {
         foregroundProcess: sample.verdict === 'observed' ? sample.processName : null,
-        ...verifiedForegroundProcessEvidence(sample.verdict === 'observed' ? sample : undefined),
         hasChildProcesses: true,
         childProcessEvidence: 'unverifiable',
         foregroundObservation: {
@@ -214,19 +204,6 @@ export class LocalPtyProvider implements IPtyProvider {
       options?.jobMembershipOnly === true ||
         steadyPollJudgesByJobMembership(options, foregroundProcess)
     )
-    const isWslPane =
-      process.platform === 'win32' &&
-      (Boolean(ptyWslDistroById.get(id)) || isWslShellName(ptyShellPath.get(id)))
-    const verified =
-      options?.steadyState === true && isWslPane
-        ? undefined
-        : await resolveLocalPtyVerifiedForegroundProof({
-            id,
-            foregroundProcess,
-            steadyState: options?.steadyState === true,
-            procPid: proc.pid,
-            shellPid: ptyShellProcessId(proc) ?? proc.pid
-          })
     // Neither asynchronous inspection may publish a replacement pane's identity.
     if (ptyProcesses.get(id) !== proc || ptyIncarnations.get(id) !== incarnation) {
       return {
@@ -235,14 +212,8 @@ export class LocalPtyProvider implements IPtyProvider {
         childProcessEvidence: 'unverifiable'
       }
     }
-    const verifiedEvidence = verifiedForegroundProcessEvidence(verified)
     return {
-      foregroundProcess: revealWslHiddenAgentProcess(
-        foregroundProcess,
-        verifiedEvidence.verifiedForegroundAgent,
-        isWslPane
-      ),
-      ...verifiedEvidence,
+      foregroundProcess,
       hasChildProcesses: childProcessEvidence !== 'no-children',
       childProcessEvidence
     }

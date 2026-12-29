@@ -2,20 +2,17 @@ import { rmSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   OP_PING,
-  OP_READ_ARGV,
   OP_READ_CWD,
   OP_READ_PATH,
   OP_READ_TABLE,
   PROTO_VERSION,
   STATUS_OK,
   createFrameReader,
-  decodeArgvBody,
   decodePathBody,
   decodePingBody,
   decodeResponseFrame,
   decodeTableBody,
   encodePingRequest,
-  encodeReadArgvRequest,
   encodeReadPathRequest,
   encodeReadTableRequest
 } from './process-query-protocol'
@@ -85,22 +82,5 @@ describe('process-query binary protocol codec', () => {
     expect(() => decodeResponseFrame(Buffer.from([2, 0, 0, 0, 0, 1]))).toThrow(/protocol version/)
     expect(() => decodePathBody(Buffer.from([0, 0, 0, 99, 65]))).toThrow(/Malformed/)
     expect(() => decodeTableBody(Buffer.from([0, 0, 0, 1, 0]))).toThrow(/Truncated/)
-  })
-
-  it('encodes exact-argv requests and decodes only NUL-terminated argv bytes', () => {
-    const argvReq = encodeReadArgvRequest(21, 4242)
-    expect(argvReq[5]).toBe(OP_READ_ARGV)
-    expect(argvReq.readInt32BE(10)).toBe(4242)
-    expect(() => encodeReadArgvRequest(22, 0)).toThrow(/invalid pid/)
-
-    const argvBytes = Buffer.from('node\0/tmp/a b\0\0')
-    const header = Buffer.alloc(4)
-    header.writeUInt32BE(argvBytes.length, 0)
-    expect(decodeArgvBody(Buffer.concat([header, argvBytes]))).toEqual(['node', '/tmp/a b', ''])
-
-    expect(() => decodeArgvBody(Buffer.from([0, 0, 0, 2, 65, 0, 66]))).toThrow(/Malformed/)
-    expect(() => decodeArgvBody(Buffer.from([0, 0, 0, 2, 65, 66]))).toThrow(/Malformed/)
-    expect(() => decodeArgvBody(Buffer.from([0, 0, 0, 2, 0, 0]))).toThrow(/Malformed/)
-    expect(() => decodeArgvBody(Buffer.from([0, 0]))).toThrow(/Malformed/)
   })
 })

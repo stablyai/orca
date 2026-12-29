@@ -172,9 +172,6 @@ function computeAgentLabel(title: string): string | null {
   if (agentForWholeTitle(title) === 'minimax-code') {
     return 'MiniMax Code'
   }
-  if (agentForWholeTitle(title) === 'step') {
-    return 'Step Code'
-  }
   if (titleHasAgentName(title, 'aider')) {
     return 'Aider'
   }
@@ -220,7 +217,6 @@ const TITLE_LABEL_TO_AGENT: Partial<Record<string, TerminalAgent>> = {
   'OpenCode 2': 'opencode2',
   'MiMo Code': 'mimo-code',
   'MiniMax Code': 'minimax-code',
-  'Step Code': 'step',
   Aider: 'aider',
   Cursor: 'cursor',
   Droid: 'droid',

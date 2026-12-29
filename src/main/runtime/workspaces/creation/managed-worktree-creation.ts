@@ -310,9 +310,6 @@ export class ManagedWorktreeCreation {
               ...(terminalResult.startupTerminalPtyId
                 ? { ptyId: terminalResult.startupTerminalPtyId }
                 : {}),
-              ...(terminalResult.startupTerminalPromptNotSubmitted
-                ? { promptNotSubmitted: true }
-                : {}),
               surface: 'background' as const
             }
           }

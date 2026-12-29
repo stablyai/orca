@@ -1,7 +1,4 @@
-import type { StepScriptTarget } from '../../../agent-launch/catalog/agent-executable-identity'
-
 export type SleepingAgentLaunchConfig = {
-  stepScriptTarget?: StepScriptTarget
   agentCommand?: string
   agentArgs: string
   agentEnv: Record<string, string>
@@ -12,7 +9,6 @@ export type SleepingAgentLaunchConfig = {
 
 export function buildSleepingAgentLaunchConfig(args: {
   agentCommand?: string | null
-  stepScriptTarget?: StepScriptTarget
   agentArgs?: string | null
   agentEnv?: Record<string, string> | null
   ompResumeFilePath?: string | null
@@ -20,7 +16,6 @@ export function buildSleepingAgentLaunchConfig(args: {
 }): SleepingAgentLaunchConfig {
   return {
     ...(args.agentCommand?.trim() ? { agentCommand: args.agentCommand } : {}),
-    ...(args.stepScriptTarget ? { stepScriptTarget: args.stepScriptTarget } : {}),
     agentArgs: args.agentArgs ?? '',
     // Startup env may contain prompt/pane transport; persist only Orca-managed launch inputs.
     agentEnv: args.agentEnv ? { ...args.agentEnv } : {},

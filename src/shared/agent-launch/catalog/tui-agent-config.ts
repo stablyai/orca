@@ -274,9 +274,12 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   // Qwen 0.24.7 drops Enter for 500ms after paste on Windows/Node <20; delayed retry is harmless if the first submit landed.
   // prettier-ignore
   'qwen-code': { detectCmd: 'qwen', promptInjectionMode: 'stdin-after-start', preflightTrust: 'qwen-code', submitRetryDelayMs: 1200 },
-  // Rovo is an acli subcommand; passing an instruction there would run one-shot.
-  // prettier-ignore
-  rovo: { detectCmd: 'acli', launchCmd: 'acli rovodev run', promptInjectionMode: 'stdin-after-start' },
+  rovo: {
+    // Rovo is an acli subcommand; passing an instruction there would run one-shot.
+    detectCmd: 'acli',
+    launchCmd: 'acli rovodev run',
+    promptInjectionMode: 'stdin-after-start'
+  },
   hermes: {
     detectCmd: 'hermes',
     // Bare hermes opens the classic REPL; --tui selects the hosted full-screen interface.

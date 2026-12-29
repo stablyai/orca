@@ -43,12 +43,6 @@ import {
 } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty } from '../follow-up/worker-follow-up-placement'
-import { requiresVerifiedForegroundAgent } from '#shared/agent-status/process/agent-process-recognition'
-import {
-  pinVerifiedLaunchedAgentForeground,
-  type LaunchedAgentWriteOwnership
-} from '../../../../../terminal/wait/launched-agent-write-guard'
-import type { WorkerReadinessWaitArgs } from './readiness/worker-start-background-readiness'
 
 export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<WorkerStartReceipt> {
   const { runtime, db, coordinator, callerSession, orchestrationMutation, followUp } = args
@@ -101,9 +95,8 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     await refuseUnmatchedWorkerSelector(targetLabel, () =>
       resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
     )
-  let deliveryAgent = agent ?? null
   if (terminal) {
-    const observedAgent = await assertExplicitWorkerUsable({
+    await assertExplicitWorkerUsable({
       runtime,
       db,
       terminal,
@@ -112,7 +105,6 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       coordinator,
       resolvedWorktreeId: resolvedWorktree?.id
     })
-    deliveryAgent = observedAgent ?? deliveryAgent
   }
   const preflight = await preflightWorkerLaunchMode({
     ...args,
@@ -244,8 +236,6 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     const slept = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
     // Fixed now: the hand-over may run later, from the background wait.
     const [placement, handle] = [placed, terminalHandle]
-    const launchedAgent = external || workerChat ? null : deliveryAgent
-    const wokenAgent = slept?.agent
     const reusedProcess =
       readiness.reusesTerminal && !workerChat
         ? runtime.parts.input.getTerminalPromptRequestBinding(handle)
@@ -264,13 +254,6 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     if (placement.startupPromptCarried) {
       bindTerminal()
     }
-    const verifiedReadiness = workerReadinessWithOwnership({
-      runtime,
-      handle,
-      readiness,
-      startedAgent: wokenAgent ?? deliveryAgent,
-      verifyForeground: !structuredSession && !workerChat && !placement.startupPromptCarried
-    })
     const handOver = async (deliveryDeadline = readinessDeadline): Promise<WorkerStartReceipt> => {
       if (!reusedProcess) {
         bindTerminal()
@@ -292,12 +275,11 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         coordinatorHandle: params.from,
         devMode: params.devMode,
         requestId,
-        agent: deliveryAgent,
-        launchedAgent,
-        initialOwnership: verifiedReadiness.getOwnership(),
+        agent: agent ?? null,
+        launchedAgent: external || workerChat ? null : (agent ?? null),
         reusedProcess,
         bindReusedTerminal: reusedProcess && bindTerminal,
-        wokenAgent,
+        wokenAgent: slept?.agent,
         ...carriedDelivery(),
         setupReceipt,
         launchReceipt: placement.launch,
@@ -315,7 +297,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       workerChat: Boolean(workerChat),
       inStartupTerminal: Boolean(placement.inStartupTerminal),
       setupStage,
-      readiness: verifiedReadiness.readiness,
+      readiness,
       reusedProcess,
       timeoutMs,
       readinessDeadline,
@@ -332,52 +314,4 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
   }
   recordOutcome(result)
   return result
-}
-
-/**
- * A verified-only worker must take its brief on the process readiness proved: a replacement
- * Step in the same PTY must not receive it. The first pin wins across background retries.
- */
-function workerReadinessWithOwnership(args: {
-  runtime: LocalWorkerStartRequest['runtime']
-  handle: string
-  readiness: WorkerReadinessWaitArgs
-  startedAgent: WorkerReadinessWaitArgs['agent'] | null
-  verifyForeground: boolean
-}): {
-  readiness: WorkerReadinessWaitArgs
-  getOwnership: () => LaunchedAgentWriteOwnership | undefined
-} {
-  const { runtime, handle, readiness } = args
-  const startedAgent = args.startedAgent
-  let initialOwnership: LaunchedAgentWriteOwnership | undefined
-  if (!args.verifyForeground || !startedAgent || !requiresVerifiedForegroundAgent(startedAgent)) {
-    return { readiness, getOwnership: () => initialOwnership }
-  }
-  const verifiedAgent = startedAgent
-  return {
-    readiness: {
-      ...readiness,
-      onStartedAgentReady: async ({ deadline, signal }) => {
-        if (initialOwnership) {
-          return
-        }
-        const ownership = await pinVerifiedLaunchedAgentForeground(
-          runtime,
-          handle,
-          verifiedAgent,
-          signal
-        )
-        signal.throwIfAborted()
-        if (Date.now() >= deadline) {
-          throw new Error('timeout')
-        }
-        if (!ownership) {
-          throw new Error('agent_not_in_foreground')
-        }
-        initialOwnership = ownership
-      }
-    },
-    getOwnership: () => initialOwnership
-  }
 }

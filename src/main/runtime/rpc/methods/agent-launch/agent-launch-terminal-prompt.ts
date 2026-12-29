@@ -3,10 +3,8 @@ import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-aut
  * Reuse worker readiness and sendTerminalAgentPrompt for serialized, generation-fenced bracketed paste and per-agent Enter timing across local, WSL and SSH. */
 
 import { randomUUID } from 'node:crypto'
-import { AGENT_READY_TIMEOUT_MS } from './agent-launch-readiness-budget'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWait } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { requiresVerifiedForegroundAgent } from '#shared/agent-status/process/agent-process-recognition'
 import { isAgentPromptStalledError } from '../../../terminal/input/agent-prompt-submission-verification'
 import {
   waitForLaunchedAgentComposer,
@@ -21,10 +19,11 @@ import {
 import {
   createLaunchedAgentWriteGuard,
   type LaunchedAgentWriteGuardRuntime,
-  type LaunchedAgentWriteOwnership,
   type UnprovableHostPolicy
 } from '../../../terminal/wait/launched-agent-write-guard'
 
+/** The same budget orchestration gives a worker to reach its composer before dispatching to it. */
+const AGENT_READY_TIMEOUT_MS = 60_000
 /** How often a launch re-checks a blocking prompt the user may still dismiss. */
 const BLOCKED_RECHECK_MS = 1_000
 /** Allow a pre-paste keystroke (such as Esc dismissing a modal picker) to settle before pasting. */
@@ -42,9 +41,7 @@ const REAL_CLOCK: ReadinessClock = {
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-/** Wait through user-dismissable trust/update prompts within one budget; never paste while a dialog remains.
- *  `readinessDeadline` is the shared launch deadline, so proof acquired before this wait cannot
- *  stack another full budget on top of it. */
+/** Wait through user-dismissable trust/update prompts within one budget; never paste while a dialog remains. */
 async function waitThroughBlockingPrompts(
   runtime: LaunchedAgentReadinessRuntime,
   handle: string,
@@ -52,18 +49,13 @@ async function waitThroughBlockingPrompts(
   freshLaunch: boolean,
   clock: ReadinessClock,
   signal: AbortSignal | undefined,
-  terminalCreation?: TerminalReadinessCreation,
-  readinessDeadline?: number
-): Promise<RuntimeTerminalWait | null> {
-  const deadline = readinessDeadline ?? clock.now() + AGENT_READY_TIMEOUT_MS
+  terminalCreation?: TerminalReadinessCreation
+): Promise<RuntimeTerminalWait | undefined> {
+  const deadline = clock.now() + AGENT_READY_TIMEOUT_MS
   for (;;) {
-    const remaining = deadline - clock.now()
-    if (remaining <= 0) {
-      return null
-    }
     // At least 1 ms: the terminal wait reads 0 as "use the 5-minute default", and a late sleep can
     // land past the deadline.
-    const timeoutMs = Math.max(1, remaining)
+    const timeoutMs = Math.max(1, deadline - clock.now())
     const wait = freshLaunch
       ? await waitForLaunchedAgentComposer(
           runtime,
@@ -79,9 +71,8 @@ async function waitThroughBlockingPrompts(
           timeoutMs,
           ...(signal ? { signal } : {})
         })
-    const remainingAfter = deadline - clock.now()
-    if (!wait?.blockedReason || wait.satisfied || remainingAfter <= BLOCKED_RECHECK_MS) {
-      return wait ?? null
+    if (!wait?.blockedReason || wait.satisfied || deadline - clock.now() <= BLOCKED_RECHECK_MS) {
+      return wait
     }
     await (signal && clock === REAL_CLOCK
       ? waitForAgentPromptDelay(BLOCKED_RECHECK_MS, signal)
@@ -128,10 +119,6 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   text: string
   /** See `createLaunchedAgentWriteGuard`; default `refuse`. */
   unprovableHost?: UnprovableHostPolicy
-  /** Verified-only ownership pinned before the wait; a replacement process never takes the paste or Enter. */
-  initialOwnership?: LaunchedAgentWriteOwnership
-  /** The launch's one readiness deadline, shared with any foreground proof acquired before this call. */
-  readinessDeadline?: number
   clock?: ReadinessClock
   /** Aborting ends the readiness wait and refuses the paste; text already handed over stays so. */
   signal?: AbortSignal
@@ -148,8 +135,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   // Check before paste and Enter: a ready signal may belong to a shell after the agent exits.
   const guard = createLaunchedAgentWriteGuard(args.runtime, args.agent, {
     onHold: args.onHold,
-    unprovableHost: args.unprovableHost,
-    ...(args.initialOwnership ? { initialOwnership: args.initialOwnership } : {})
+    unprovableHost: args.unprovableHost
   })
   const { assertBeforePromptWrite, assertContinuation } = args
   const checkWrite = async (ptyId: string) => {
@@ -170,8 +156,6 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
         clock: args.clock,
         signal: args.signal
       })
-      // Prefix awaits and settles before the prompt write; re-check the same process for that write.
-      await checkWrite(ptyId)
     }
   }
   let ready = false
@@ -179,35 +163,21 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   let submitted = false
   // An OpenCode or OMP held-prompt retry outlives the send and still writes through the guard.
   let heldPromptRetry: Promise<void> | undefined
-  const clock = args.clock ?? REAL_CLOCK
   try {
     const wait = await waitThroughBlockingPrompts(
       args.runtime,
       args.handle,
       args.agent,
       args.freshLaunch,
-      clock,
+      args.clock ?? REAL_CLOCK,
       args.signal,
-      args.terminalCreation,
-      args.readinessDeadline
+      args.terminalCreation
     )
     // An unsatisfied wait does not authorize pasting into a dialog, dead process or unready agent.
-    if (!wait) {
-      console.warn(
-        '[agent-launch] the terminal agent did not become ready before its shared readiness deadline; its launch prompt was not delivered'
-      )
-      return false
-    }
-    if (!wait.satisfied) {
+    if (wait && !wait.satisfied) {
       args.onHold?.(wait.blockedReason ? 'launch_dialog' : 'launch_unready')
       console.warn(
         `[agent-launch] the terminal agent did not become ready (${wait.status}); its launch prompt was not delivered`
-      )
-      return false
-    }
-    if (args.readinessDeadline !== undefined && clock.now() >= args.readinessDeadline) {
-      console.warn(
-        '[agent-launch] the terminal agent readiness proof arrived after its deadline; its launch prompt was not delivered'
       )
       return false
     }
@@ -237,11 +207,15 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       onHeldPromptRetry: (retry) => {
         heldPromptRetry = retry
       },
-      ...(args.signal ? { signal: args.signal } : {}),
-      onSubmitWritten: () => {
-        submitted = true
-        args.manualContinuation?.unconfirmed()
-      }
+      ...(args.signal || args.manualContinuation
+        ? {
+            signal: args.signal,
+            onSubmitWritten: () => {
+              submitted = true
+              args.manualContinuation?.unconfirmed()
+            }
+          }
+        : {})
     })
     const submit = sent.prompt?.submit
     if (assertContinuation && submit && 'withheldFor' in submit) {
@@ -263,7 +237,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
     }
     console.warn(
       '[agent-launch] the terminal agent started, its launch prompt was not delivered',
-      ...(requiresVerifiedForegroundAgent(args.agent) ? [] : [error])
+      error
     )
     return false
   } finally {

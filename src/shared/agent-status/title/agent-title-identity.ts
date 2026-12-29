@@ -146,9 +146,6 @@ function computeAgentLabel(title: string): string | null {
   if (agentForWholeTitle(title) === 'minimax-code') {
     return 'MiniMax Code'
   }
-  if (agentForWholeTitle(title) === 'step') {
-    return 'Step Code'
-  }
   if (titleHasAgentName(title, 'aider')) {
     return 'Aider'
   }

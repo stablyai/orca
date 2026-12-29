@@ -21,15 +21,10 @@ import {
 import { resolveDeliveryDispatchCliTarget } from '../../../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../../../orchestration/turn-delivery/send-agent-turn'
 import {
-  createReusedWorkerBriefWriteGuard,
   createWorkerBriefWriteGuard,
-  sendGuardedWorkerBrief,
-  type LaunchedAgentWriteOwnership
+  sendGuardedWorkerBrief
 } from '../../../../../../terminal/wait/launched-agent-write-guard'
 import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
-import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import { requiresVerifiedForegroundAgent } from '#shared/agent-status/process/agent-process-recognition'
-import { verifiedProcessKeyValue } from '#shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import { mayWorkerTakeBrief } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { sendStructuredWorkerPreamble } from '../../../structured-workers/orchestration-structured-worker-session'
 import { chatAssigneeOf } from '../../../chat-assignee-admission'
@@ -62,10 +57,6 @@ export async function deliverWorkerDispatchPreamble(args: {
   requestId: string
   /** The agent this worker start launched into `terminalHandle`; absent for a caller's terminal. */
   launchedAgent?: string | null
-  /** The verified process readiness pinned for a launched or woken verified-only agent. */
-  initialOwnership?: LaunchedAgentWriteOwnership
-  /** A verified-only agent observed at admission takes precedence over the request. */
-  agent: string | null
   /** The process a caller's terminal must still run to be sent the brief. */
   reusedProcess?: AgentPromptExpectedBinding
   /** Takes that terminal for this worker once nothing refuses the brief: a refused start leaves it alone. */
@@ -79,31 +70,10 @@ export async function deliverWorkerDispatchPreamble(args: {
   structuredTurnStart?: WorkerTurnStartObservation
 }> {
   const { runtime, structuredSession, terminalHandle } = args
-  const startedAgent = args.launchedAgent ?? args.wokenAgent
   // A reused structured worker is a chat too, though its handle is not an Orca session ID.
   const chat = structuredSession
     ? null
     : chatAssigneeOf(resolveDispatchAssigneeParty(terminalHandle, args.db))
-  const initialOwnership =
-    args.initialOwnership &&
-    args.initialOwnership.ptyId &&
-    args.initialOwnership.identity !== undefined &&
-    args.initialOwnership.incarnation !== undefined &&
-    verifiedProcessKeyValue(args.initialOwnership.processKey)
-      ? args.initialOwnership
-      : undefined
-  // A verified-only terminal launch/wake must carry the process readiness pinned, before any CLI or
-  // preamble work; a replacement must not take the brief. Structured and chat workers have no PTY
-  // brief. A reused terminal's guard also checks its current foreground against any earlier pin.
-  if (
-    !structuredSession &&
-    !chat &&
-    isTuiAgent(startedAgent) &&
-    requiresVerifiedForegroundAgent(startedAgent) &&
-    !initialOwnership
-  ) {
-    throw new Error('agent_not_in_foreground')
-  }
   const cliTarget = await resolveDeliveryDispatchCliTarget(runtime, terminalHandle, {
     recheckLiveForeground: !chat && !structuredSession && !args.launchedAgent,
     fallbackAgent: args.launchedAgent ?? args.structuredSession?.identity.agent
@@ -178,15 +148,8 @@ export async function deliverWorkerDispatchPreamble(args: {
     }
   }
   // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.
-  const briefGuard = startedAgent
-    ? createWorkerBriefWriteGuard(runtime, startedAgent, true, initialOwnership)
-    : await createReusedWorkerBriefWriteGuard(runtime, terminalHandle, {
-        requestedAgent: args.agent,
-        initialOwnership,
-        ...(args.reusedProcess
-          ? { expectedIncarnationId: args.reusedProcess.processIncarnation }
-          : {})
-      })
+  const startedAgent = args.launchedAgent ?? args.wokenAgent
+  const briefGuard = createWorkerBriefWriteGuard(runtime, startedAgent, !!startedAgent)
   const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
     runsOnNativeWindows: cliTarget.runsOnNativeWindows
   })

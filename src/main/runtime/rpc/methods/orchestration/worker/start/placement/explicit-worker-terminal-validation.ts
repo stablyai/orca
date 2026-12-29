@@ -1,7 +1,3 @@
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
-import { requiresVerifiedForegroundAgent } from '#shared/agent-status/process/agent-process-recognition'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { ChatHostRuntime } from '../../../../../../session-tabs/chat/structured-chat-host-contract'
 import type { TerminalQueriesPart } from '../../../../../../terminal/query/terminal-queries-part'
@@ -134,7 +130,7 @@ export async function assertExplicitWorkerTerminalUsable(args: {
   from: string
   coordinator: OrchestrationCallerIdentity | null
   resolvedWorktreeId: string | undefined
-}): Promise<TuiAgent | undefined> {
+}): Promise<void> {
   const { runtime, terminal, from, coordinator, resolvedWorktreeId } = args
   const explicitTerminal = await refuseUnmatchedWorkerSelector(
     { flag: '--terminal', value: terminal },
@@ -171,13 +167,7 @@ export async function assertExplicitWorkerTerminalUsable(args: {
       expectedWorktreeId: resolvedWorktreeId
     })
   }
-  let verifiedAgent: TuiAgent | undefined
-  const onObservedAgent = (agent: TerminalAgent): void => {
-    if (isTuiAgent(agent) && requiresVerifiedForegroundAgent(agent)) {
-      verifiedAgent = agent
-    }
-  }
-  if (!(await runtime.parts.agents.isTerminalRunningAgent(terminal, { onObservedAgent }))) {
+  if (!(await runtime.parts.agents.isTerminalRunningAgent(terminal))) {
     // A cached shell foreground can outlive agent startup; confirm before refusing reuse.
     const inspected = await runtime.parts.queries
       .inspectTerminalProcess(terminal, {
@@ -191,15 +181,12 @@ export async function assertExplicitWorkerTerminalUsable(args: {
       !inspected?.foregroundProcess ||
       !(await runtime.parts.agents.isTerminalRunningAgent(terminal, {
         foregroundProcess: inspected.foregroundProcess,
-        verifiedForegroundAgent: inspected.verifiedForegroundAgent ?? null,
-        retryForegroundWrappers: false,
-        onObservedAgent
+        retryForegroundWrappers: false
       }))
     ) {
       throw buildExplicitTerminalAgentUnconfiguredError(terminal, explicitTerminal, inspected)
     }
   }
-  return verifiedAgent
 }
 
 /** `--terminal` without `--worktree` starts where that terminal or chat already is, not in the caller's workspace. */
@@ -235,13 +222,11 @@ export async function assertExplicitWorkerUsable(args: {
   from: string
   coordinator: OrchestrationCallerIdentity | null
   resolvedWorktreeId: string | undefined
-}): Promise<TuiAgent | undefined> {
+}): Promise<void> {
   const chat = chatAssigneeOf(args.terminal)
-  if (chat) {
-    await assertExplicitWorkerChatUsable({ ...args, chat })
-    return undefined
-  }
-  return assertExplicitWorkerTerminalUsable({ ...args, terminal: args.terminal.address })
+  await (chat
+    ? assertExplicitWorkerChatUsable({ ...args, chat })
+    : assertExplicitWorkerTerminalUsable({ ...args, terminal: args.terminal.address }))
 }
 
 /** The same refusals for a chat named by its Orca session ID: itself, unreachable, another worktree. */

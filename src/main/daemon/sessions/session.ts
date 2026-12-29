@@ -53,7 +53,7 @@ export class Session extends SessionProcessInspection {
   private readonly wslShellExit: WslShellExitMarkerScanner | null
 
   constructor(opts: SessionOptions) {
-    super(opts.subprocess, opts.stepScriptTarget)
+    super(opts.subprocess)
     this.initialOutput = createSessionInitialOutput(opts)
     this.sessionId = opts.sessionId
     this.incarnationId = opts.incarnationId ?? randomUUID()

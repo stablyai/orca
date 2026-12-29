@@ -1,9 +1,21 @@
 import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
+import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import {
+  resolveAvailableWindowsTerminalShell,
+  resolveLocalWindowsAgentStartupShell
+} from '../../../../shared/shell/launch/windows-terminal-shell'
+import { resolveEffectiveWindowsTerminalShellAsync } from '../../../pty/shell-startup/git-bash'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { withCodexStartupImageCommand } from '../../../../shared/agent-launch/startup/codex-startup-image-command'
+import {
+  SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV,
+  SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV
+} from '#shared/agent-launch/startup/setup-agent-sequencing'
+import { resolveStepCodeCommand } from '../../../preflight/step-code-executable'
+import { OrchestrationError } from '../../../runtime/orchestration/orchestration-error'
 import { prepareOpenCodePtyLaunch } from '../../../opencode/opencode-pty-launch'
 import { planCodexNoDaemonLaunch } from '../../../pty/shell-startup/codex-no-daemon-launch-command'
 import { applyAgentWorkspaceTrustToSpawn } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
@@ -25,12 +37,6 @@ import { withClaudeNeverPromptedFreshStart } from './claude-never-prompted-resum
 import { withClaudeOwnFolderResume } from './claude-own-folder-resume'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import type { PtySpawnIpcArgs } from './spawn-types'
-import { resolvePtySpawnLaunchShell } from './spawn-launch-shell'
-import {
-  verifyStepAgentLaunch,
-  type StepAgentLaunchVerificationResult
-} from './step-agent-launch-verification'
-import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
 
@@ -40,6 +46,7 @@ export type PtySpawnLaunchOptionsInput = {
     rows: number
     cell?: PtyCellSize
     launchAgent?: unknown
+    attachOnlyView?: boolean
     command?: string
     commandDelivery?: PtySpawnOptions['commandDelivery']
     startupCommandDelivery?: PtySpawnOptions['startupCommandDelivery']
@@ -65,9 +72,7 @@ export type PtySpawnLaunchOptionsInput = {
   isNewSession: boolean
   codexRuntime: CodexAccountSelectionTarget['runtime']
   expectedWslDistro: string | null
-  attachOnlyView?: boolean
   wslBackgroundRead?: boolean
-  agentCommand?: string
   requestedAgentTeamsPath: string | undefined
   selectedCodexHomePath: string | null
   shellOverride: string | undefined
@@ -88,8 +93,6 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   spawnOptions: PtySpawnOptions
   env: Record<string, string> | undefined
   launchCommand: string | undefined
-  stepLaunchVerified: boolean
-  launchConfigAgentCommand?: string
   /** What the host's MCP server list gave the pane; null when it was left as main leaves it. */
   terminalMcp: TerminalMcpPaneLaunch | null
   /** Run again right before the provider starts it: a team rule can arrive while it waits. */
@@ -101,15 +104,27 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   const connectionId = args.connectionId ?? undefined
   const launchAgent = isTuiAgent(args.launchAgent) ? args.launchAgent : undefined
   const isLocalHostShell = !connectionId && input.codexRuntime !== 'wsl'
-  const { shell, effectiveShellOverride, shouldResolveLocalGitBash } =
-    await resolvePtySpawnLaunchShell({
-      connectionId,
-      codexRuntime: input.codexRuntime,
-      expectedWslDistro: input.expectedWslDistro,
-      shellOverride: input.shellOverride,
-      ...(input.gitBashAvailable !== undefined ? { gitBashAvailable: input.gitBashAvailable } : {}),
-      terminalWindowsShell: input.getSettings?.()?.terminalWindowsShell
+  const shouldResolveLocalGitBash = isLocalHostShell && input.expectedWslDistro === null
+  const resolveLocalShell = (shell: string | undefined) =>
+    process.platform === 'win32' && input.gitBashAvailable !== undefined
+      ? (resolveAvailableWindowsTerminalShell(shell, input.gitBashAvailable) ?? shell)
+      : resolveEffectiveWindowsTerminalShellAsync(shell)
+  const effectiveShellOverride =
+    shouldResolveLocalGitBash && input.shellOverride !== undefined
+      ? await resolveLocalShell(input.shellOverride)
+      : input.shellOverride
+  const effectiveWindowsShell = shouldResolveLocalGitBash
+    ? (effectiveShellOverride ??
+      (await resolveLocalShell(input.getSettings?.()?.terminalWindowsShell)))
+    : (input.shellOverride ?? input.getSettings?.()?.terminalWindowsShell)
+  const shell = resolveStartupShell(
+    input.codexRuntime === 'wsl' ? 'linux' : process.platform,
+    resolveLocalWindowsAgentStartupShell({
+      platform: process.platform,
+      isRemote: !isLocalHostShell,
+      terminalWindowsShell: effectiveWindowsShell
     })
+  )
   const openCodeLaunch = await prepareOpenCodePtyLaunch({
     command: input.launchCommand,
     agent: launchAgent,
@@ -279,56 +294,43 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     // Project variables gave the options their own copy; the launch keeps this one.
     applyTeamRules({ ...spawnOptions, env })
   }
-  const verification = await verifySpawnCommand(input, spawnOptions, launchCommand, shell, settings)
+  if (
+    launchAgent === 'step' &&
+    !connectionId &&
+    !input.preAdoptedStablePane &&
+    !args.attachOnlyView &&
+    spawnOptions.command
+  ) {
+    const isWsl = input.codexRuntime === 'wsl' || input.expectedWslDistro !== null
+    // Only the setup runner takes the actual agent command from the environment.
+    const sequenced =
+      env[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV] &&
+      /^(?:bash -c |powershell\.exe -NoProfile )/.test(spawnOptions.command) &&
+      env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+    const verified = await resolveStepCodeCommand(sequenced || spawnOptions.command, {
+      shell: isWsl ? 'posix' : shell,
+      env: spawnOptions.env,
+      wsl: isWsl ? { distro: input.expectedWslDistro ?? undefined } : null,
+      allowWslStart: !input.wslBackgroundRead
+    })
+    if (!verified) {
+      throw new OrchestrationError(
+        'agent_unconfigured',
+        'Could not verify Step Code. Check the executable in Settings → Agents. Smallstep also uses the step command.'
+      )
+    }
+    if (sequenced && spawnOptions.env) {
+      spawnOptions.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = verified
+    } else {
+      spawnOptions.command = verified
+    }
+  }
   return {
     spawnOptions,
     env,
-    launchCommand: verification?.launchCommand ?? launchCommand,
-    stepLaunchVerified: verification !== null,
-    ...(verification?.agentCommand !== undefined
-      ? { launchConfigAgentCommand: verification.agentCommand }
-      : {}),
+    launchCommand,
     terminalMcp: mcp.pane,
     applyTeamRules,
     resumeArgvDropped: neverPrompted.resumeArgvDropped
   }
-}
-
-async function verifySpawnCommand(
-  input: PtySpawnLaunchOptionsInput,
-  spawnOptions: PtySpawnOptions,
-  launchCommand: string | undefined,
-  shell: AgentStartupShell,
-  settings: GlobalSettings | undefined
-): Promise<StepAgentLaunchVerificationResult | null> {
-  const { launchAgent } = spawnOptions
-  const connectionId = input.args.connectionId ?? undefined
-  const configuredAgentCommand = launchAgent
-    ? settings?.agentCmdOverrides?.[launchAgent]
-    : undefined
-  const verification = await verifyStepAgentLaunch({
-    agent: launchAgent,
-    providerCommand: spawnOptions.command,
-    launchCommand,
-    agentCommand: input.agentCommand ?? input.args.launchConfig?.agentCommand,
-    stepScriptTarget: input.args.launchConfig?.stepScriptTarget,
-    ...(configuredAgentCommand?.trim() ? { configuredAgentCommand } : {}),
-    shell,
-    spawnEnv: spawnOptions.env,
-    envToDelete: spawnOptions.envToDelete ?? input.envToDelete,
-    cwd: input.cwd,
-    connectionId,
-    preAdoptedStablePane: input.preAdoptedStablePane,
-    attachOnlyView: input.attachOnlyView === true,
-    isWsl: !connectionId && (input.codexRuntime === 'wsl' || input.expectedWslDistro !== null),
-    wslDistro: input.expectedWslDistro ?? undefined,
-    wslBackgroundRead: input.wslBackgroundRead === true
-  })
-  if (verification) {
-    spawnOptions.command = verification.command
-    if (verification.stepScriptTarget) {
-      spawnOptions.stepScriptTarget = verification.stepScriptTarget
-    }
-  }
-  return verification
 }

@@ -73,16 +73,6 @@ export function notifyAgentExitedBeforeLaunchPrompt(agent: TuiAgent, prompt: str
   })
 }
 
-export function notifyStartupDraftPasteInterrupted(prompt: string): void {
-  toast.warning(
-    translate(
-      'agentLaunch.draftPasteInterrupted',
-      'Orca could not confirm that all your notes were pasted. Check the terminal before pasting them again.'
-    ),
-    copyDroppedTextAction(prompt)
-  )
-}
-
 function copyDroppedTextAction(text: string): { action: { label: string; onClick: () => void } } {
   return {
     action: {

@@ -1,4 +1,3 @@
-import type { StepScriptTarget } from '#shared/agent-launch/catalog/agent-executable-identity'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { DaemonLaunchNote } from '../protocol/daemon-launch-note-protocol'
 import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
@@ -26,7 +25,6 @@ export type CreateOrAttachOptions = {
   startupNotice?: string
   startupCommandDelivery?: StartupCommandDelivery
   launchAgent?: TuiAgent
-  stepScriptTarget?: StepScriptTarget
   /** Missing ownership is not permission to create during stable-pane adoption. */
   attachOnly?: boolean
   shellOverride?: string

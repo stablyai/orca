@@ -14,7 +14,6 @@ import { readReusedTerminalPersonHold } from './reused-terminal-person-hold'
 import type { AgentStatusIpcPayload } from '../../../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { deliverAndSettleWorkerStartReadiness } from './worker-start-readiness-settlement'
-import { deliverWorkerDispatchPreamble } from './deliver-worker-dispatch-preamble'
 import { createWorkerLaunchReceipt } from '../launch/worker-launch-preferences'
 import { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { settleRestartCutStart } from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
@@ -218,9 +217,6 @@ async function followUp(
   }
   return {
     runtime,
-    db,
-    run,
-    task,
     reusedProcess,
     paint,
     postHook,
@@ -232,7 +228,6 @@ async function followUp(
     write,
     fail,
     dispatchId: dispatch.id,
-    dispatchDepth: dispatch.depth,
     earlierId,
     custody: (id: string) => db.workerTerminals.getWorkerTerminalResourceByOwner(id),
     state: () => db.workerDispatches.getWorkerDispatch(dispatch.id)?.state,
@@ -251,31 +246,6 @@ async function followUp(
 
 function briefsTyped({ write }: Pick<Awaited<ReturnType<typeof followUp>>, 'write'>): number {
   return write.mock.calls.filter(([, data]) => String(data).includes('next work')).length
-}
-
-function deliverReusedPreamble(
-  worker: Awaited<ReturnType<typeof followUp>>,
-  agent: string | null
-): Promise<unknown> {
-  return deliverWorkerDispatchPreamble({
-    runtime: worker.runtime,
-    db: worker.db,
-    structuredSession: null,
-    terminalHandle: TERMINAL_HANDLE,
-    dispatchId: worker.dispatchId,
-    dispatchDepth: worker.dispatchDepth,
-    runId: worker.run.id,
-    taskId: worker.task.id,
-    taskSpec: worker.task.spec,
-    coordinatorHandle: 'term_coordinator',
-    devMode: false,
-    requestId: worker.dispatchId,
-    agent,
-    launchedAgent: null,
-    reusedProcess: worker.reusedProcess,
-    bindReusedTerminal: () => {},
-    wokenAgent: null
-  })
 }
 
 it('holds a follow-up behind an open question past the deadline, says so once, then hands it over once', async () => {
@@ -606,107 +576,4 @@ it('fails a follow-up a restart cuts before its brief is typed, and says so once
   expect(worker.write).not.toHaveBeenCalled()
   expect(worker.state()).toBe('failed')
   expect(worker.mail()).toHaveLength(1)
-})
-
-function recordPromptWrites(runtime: Awaited<ReturnType<typeof followUp>>['runtime']) {
-  const written: { handle: string; prompt: string; bytesWritten: number }[] = []
-  vi.spyOn(runtime.parts.input, 'sendTerminalAgentPrompt').mockImplementation(
-    async (handle, prompt, options) => {
-      await options.beforeWrite?.(PTY_ID)
-      const bytesWritten = Buffer.byteLength(prompt)
-      written.push({ handle, prompt, bytesWritten })
-      return { handle, accepted: true, bytesWritten }
-    }
-  )
-  return written
-}
-
-it('guards a reused Step terminal from its host-verified foreground before writing the brief', async () => {
-  const worker = await followUp(WORKING)
-  cancelWorkerStartWait(worker.dispatchId)
-  vi.spyOn(worker.runtime.parts.queries, 'inspectTerminalProcess').mockResolvedValue({
-    foregroundProcess: 'step',
-    verifiedForegroundAgent: 'step',
-    verifiedForegroundProcessKey: 'step-a',
-    hasChildProcesses: true
-  })
-  vi.spyOn(worker.runtime.parts.agents, 'readLaunchedAgentForeground').mockImplementation(
-    async (_ptyId, _agent, exact) => {
-      if (exact) {
-        exact.named = true
-        exact.foregroundProcessKey = 'step-a'
-      }
-      return 'agent'
-    }
-  )
-  const written = recordPromptWrites(worker.runtime)
-  await deliverReusedPreamble(worker, 'step')
-  expect(written).toEqual([
-    {
-      handle: TERMINAL_HANDLE,
-      prompt: expect.stringContaining('next work'),
-      bytesWritten: expect.any(Number)
-    }
-  ])
-  expect(written[0]?.bytesWritten).toBeGreaterThan(0)
-})
-
-it('refuses a reused Step brief when another verified Step replaced it before the first write', async () => {
-  const worker = await followUp(WORKING)
-  cancelWorkerStartWait(worker.dispatchId)
-  vi.spyOn(worker.runtime.parts.queries, 'inspectTerminalProcess').mockResolvedValue({
-    foregroundProcess: 'step',
-    verifiedForegroundAgent: 'step',
-    verifiedForegroundProcessKey: 'step-a',
-    hasChildProcesses: true
-  })
-  vi.spyOn(worker.runtime.parts.agents, 'readLaunchedAgentForeground').mockImplementation(
-    async (_ptyId, _agent, exact) => {
-      if (exact) {
-        exact.named = true
-        exact.foregroundProcessKey = 'step-b'
-      }
-      return 'agent'
-    }
-  )
-  const written = recordPromptWrites(worker.runtime)
-  await expect(deliverReusedPreamble(worker, 'step')).rejects.toThrow('agent_not_in_foreground')
-  expect(written).toEqual([])
-})
-
-it('fails closed on a reused Step brief when the host observation lacks a process key', async () => {
-  const worker = await followUp(WORKING)
-  cancelWorkerStartWait(worker.dispatchId)
-  vi.spyOn(worker.runtime.parts.queries, 'inspectTerminalProcess').mockResolvedValue({
-    foregroundProcess: 'step',
-    verifiedForegroundAgent: 'step',
-    hasChildProcesses: true
-  })
-  const written = recordPromptWrites(worker.runtime)
-  await expect(deliverReusedPreamble(worker, 'step')).rejects.toThrow('agent_not_in_foreground')
-  expect(written).toEqual([])
-})
-
-it('refuses a reused Step brief when the host cannot verify its foreground agent', async () => {
-  const worker = await followUp(WORKING)
-  cancelWorkerStartWait(worker.dispatchId)
-  vi.spyOn(worker.runtime.parts.queries, 'inspectTerminalProcess').mockResolvedValue({
-    foregroundProcess: 'step',
-    verifiedForegroundAgent: null,
-    hasChildProcesses: true
-  })
-  const written = recordPromptWrites(worker.runtime)
-  await expect(deliverReusedPreamble(worker, 'step')).rejects.toThrow('agent_not_in_foreground')
-  expect(written).toEqual([])
-})
-
-it('keeps a reused Step brief out of the shell when no agent was requested and inspection fails', async () => {
-  const worker = await followUp(WORKING, true, 'step')
-  cancelWorkerStartWait(worker.dispatchId)
-  vi.spyOn(worker.runtime.parts.queries, 'inspectTerminalProcess').mockRejectedValue(
-    new Error('exited')
-  )
-  const written = recordPromptWrites(worker.runtime)
-  await expect(deliverReusedPreamble(worker, null)).rejects.toThrow('agent_not_in_foreground')
-  expect(written).toEqual([])
 })

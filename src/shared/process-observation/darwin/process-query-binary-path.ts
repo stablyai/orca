@@ -29,7 +29,6 @@ function repoRootFromModuleDir(moduleDir: string): string | null {
     if (
       current.endsWith('/out/main') ||
       current.endsWith('/out/cli') ||
-      current.endsWith('/out/orcad') ||
       current.endsWith('/src/shared/process-observation/darwin')
     ) {
       if (current.endsWith('/src/shared/process-observation/darwin')) {

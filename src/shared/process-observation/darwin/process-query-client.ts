@@ -7,10 +7,8 @@ import {
   ProcessQueryError,
   STATUS_NOT_FOUND,
   STATUS_OK,
-  decodeArgvBody,
   decodePathBody,
   decodeTableBody,
-  encodeReadArgvRequest,
   encodeReadPathRequest,
   encodeReadTableRequest
 } from './process-query-protocol'
@@ -39,7 +37,6 @@ export type ProcessQueryClientOptions = {
 export type ProcessQueryClient = LibprocAddon & {
   readProcessCwd: (pid: number) => Promise<string | null>
   readProcessPath: (pid: number) => Promise<string | null>
-  readProcessArgv: (pid: number) => Promise<readonly string[] | null>
   /** When (monotonic ms) the lane began the start it is still waiting for; null when not starting. */
   tableStartingSince: () => number | null
   pathStartingSince: () => number | null
@@ -179,25 +176,6 @@ export function createProcessQueryClient(
     return decodePathBody(response.body)
   }
 
-  const readProcessArgv = async (pid: number): Promise<readonly string[] | null> => {
-    assertPathAllowed(pid)
-    const response = await pathLane.request(
-      (reqId) => encodeReadArgvRequest(reqId, pid),
-      pathWatchdogMs,
-      {
-        beforeDispatch: () => assertPathAllowed(pid),
-        onStall: () => quarantinePathPid(pid)
-      }
-    )
-    if (response.status === STATUS_NOT_FOUND) {
-      return null
-    }
-    if (response.status !== STATUS_OK) {
-      throw new ProcessQueryError('error', 'orca: process argv lookup failed')
-    }
-    return decodeArgvBody(response.body)
-  }
-
   const isTableStalled = (): boolean =>
     monotonicNow() < scanQuarantinedUntil || tableLane.abandonedCount() > 0
   const isPathStalled = (): boolean => pathLane.abandonedCount() > 0 || hasQuarantinedPathPid()
@@ -213,7 +191,6 @@ export function createProcessQueryClient(
     readProcessTable,
     readProcessCwd: (pid) => readPath(OP_READ_CWD, pid),
     readProcessPath: (pid) => readPath(OP_READ_PATH, pid),
-    readProcessArgv,
     abandonedCounts: () => ({
       table: tableLane.abandonedCount(),
       path: pathLane.abandonedCount()

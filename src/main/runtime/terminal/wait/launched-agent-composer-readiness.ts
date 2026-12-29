@@ -1,4 +1,3 @@
-import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import {
   classifyTerminalCreationFailure,
@@ -208,12 +207,9 @@ export async function waitForWorkerAgentReady(
     creation?: TerminalReadinessCreation
     carriedPrompt?: Parameters<typeof waitForCarriedWorkerReady>[2]
     signal?: AbortSignal
-    /** Runs once the fresh or woken agent is ready, before the caller hands anything over. */
-    onStartedAgentReady?: (scope: { deadline: number; signal: AbortSignal }) => void | Promise<void>
   }
 ): Promise<RuntimeTerminalWait> {
   const { agent, carriedPrompt } = args
-  const deadline = Date.now() + args.timeoutMs
   try {
     if (args.reusesTerminal) {
       // A reused slept agent resumes in place first, so its authority is read from the woken process.
@@ -222,49 +218,22 @@ export async function waitForWorkerAgentReady(
         ...(args.signal ? { signal: args.signal } : {})
       })
     }
-    const timeoutMs = args.onStartedAgentReady ? deadline - Date.now() : args.timeoutMs
-    if (args.onStartedAgentReady && timeoutMs <= 0) {
-      throw new Error('timeout')
-    }
     const result = await (agent && !args.reusesTerminal
       ? waitWatchingForAgentExit(runtime, handle, agent, args.creation, args.signal, (signal) =>
           carriedPrompt
-            ? waitForCarriedWorkerReady(runtime, handle, carriedPrompt, timeoutMs, signal)
-            : waitForWorkerStartComposer(runtime, handle, agent, timeoutMs, signal)
+            ? waitForCarriedWorkerReady(runtime, handle, carriedPrompt, args.timeoutMs, signal)
+            : waitForWorkerStartComposer(runtime, handle, agent, args.timeoutMs, signal)
         )
       : // A reused pane's agent queues or steers a task sent mid-turn, as it does mail.
         runtime.parts.input.waitForTerminal(handle, {
           condition: 'tui-idle',
-          timeoutMs,
+          timeoutMs: args.timeoutMs,
           acceptsMidTurnInput: true,
           ...(args.signal ? { signal: args.signal } : {})
         }))
-    const ready = args.reusesTerminal
+    return args.reusesTerminal
       ? result
       : requireFreshReadiness(runtime, handle, args.creation, result)
-    if (ready.satisfied && args.onStartedAgentReady) {
-      const remaining = deadline - Date.now()
-      if (remaining <= 0) {
-        throw new Error('timeout')
-      }
-      const budget = new AbortController()
-      const signal = args.signal ? AbortSignal.any([args.signal, budget.signal]) : budget.signal
-      signal.throwIfAborted()
-      const timer = setTimeout(() => budget.abort(new Error('timeout')), remaining)
-      try {
-        await waitForPromiseWithSignal(
-          Promise.resolve(args.onStartedAgentReady({ deadline, signal })),
-          signal
-        )
-        signal.throwIfAborted()
-        if (Date.now() >= deadline) {
-          throw new Error('timeout')
-        }
-      } finally {
-        clearTimeout(timer)
-      }
-    }
-    return ready
   } catch (error) {
     throw args.reusesTerminal ? error : readinessFailure(runtime, handle, args.creation, error)
   }

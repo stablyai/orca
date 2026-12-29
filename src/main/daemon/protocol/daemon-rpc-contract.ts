@@ -1,4 +1,3 @@
-import type { StepScriptTarget } from '#shared/agent-launch/catalog/agent-executable-identity'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { HostedProviderRequest } from './daemon-provider-process-protocol'
 import type { ProviderRelayRequest } from './daemon-provider-relay-protocol'
@@ -57,7 +56,6 @@ export type CreateOrAttachRequest = {
     startupNotice?: string
     startupCommandDelivery?: StartupCommandDelivery
     launchAgent?: TuiAgent
-    stepScriptTarget?: StepScriptTarget
     /** Canonical agent-command classification from main so `orca-terminal-host` enforces exact root-cwd parity. */
     isRecognizedAgentLaunch?: boolean
     /** Turns xterm's fast path on or off for all terminals of a Node daemon; optional, an old daemon ignores it. */

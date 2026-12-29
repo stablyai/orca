@@ -41,7 +41,6 @@
 #define OP_READ_CWD 2u
 #define OP_READ_PATH 3u
 #define OP_PING 4u
-#define OP_READ_ARGV 5u
 
 #define STATUS_OK 0u
 #define STATUS_NOT_FOUND 1u
@@ -233,7 +232,7 @@ static locale_t get_ctype_locale(worker_state_t *st, const char *ctype) {
  * Fails closed (commandIncomplete) when argv[0] is empty or argc terminators
  * cannot be verified, so environment strings can never leak into command text. */
 static bool read_process_args(
-    pid_t pid, char *buf, size_t cap, bool preserve_nul, const char **out_ptr, size_t *out_len) {
+    pid_t pid, char *buf, size_t cap, const char **out_ptr, size_t *out_len) {
   int mib[3] = {CTL_KERN, KERN_PROCARGS2, pid};
   size_t size = cap;
   if (size < sizeof(int) || sysctl(mib, 3, buf, &size, NULL, 0) != 0 ||
@@ -261,14 +260,14 @@ static bool read_process_args(
   for (; c < nargs && cp < end; cp++) {
     if (*cp == '\0') {
       c++;
-      if (!preserve_nul && np != NULL) *np = ' ';
+      if (np != NULL) *np = ' ';
       np = cp;
     }
   }
   if (c != nargs || np == NULL || np == sp) return false;
   /* *np is guaranteed '\0' (only the previous np was replaced with ' '). */
   *out_ptr = sp;
-  *out_len = preserve_nul ? ((size_t)(np - sp) + 1u) : strnlen(sp, (size_t)(end - sp));
+  *out_len = strnlen(sp, (size_t)(end - sp));
   return *out_len > 0;
 }
 
@@ -549,7 +548,7 @@ static bool handle_read_table(
         raw_ptr = "<defunct>";
         raw_len = 9u;
       } else if (!read_process_args(
-                     p->kp_proc.p_pid, st->args_buf, st->args_cap, false, &raw_ptr, &raw_len)) {
+                     p->kp_proc.p_pid, st->args_buf, st->args_cap, &raw_ptr, &raw_len)) {
         comm_fallback[0] = '(';
         memcpy(comm_fallback + 1, p->kp_proc.p_comm, comm_len);
         comm_fallback[comm_len + 1] = ')';
@@ -639,25 +638,6 @@ static bool handle_read_path(
          buf_append(&st->resp, path, (size_t)length) && finish_and_send_response(st);
 }
 
-static bool handle_read_argv(
-    worker_state_t *st, uint32_t req_id, const uint8_t *body, size_t body_len) {
-  if (body_len != 4u) return send_simple_response(st, STATUS_ERROR, req_id);
-  int32_t pid = read_i32_be(body);
-  if (pid <= 0) return send_simple_response(st, STATUS_NOT_FOUND, req_id);
-  if (!ensure_args_buf(st)) return send_simple_response(st, STATUS_ERROR, req_id);
-  const char *argv_ptr = NULL;
-  size_t argv_len = 0;
-  if (!read_process_args(
-          (pid_t)pid, st->args_buf, st->args_cap, true, &argv_ptr, &argv_len) ||
-      argv_len == 0 || argv_len > st->args_cap) {
-    return send_simple_response(st, STATUS_NOT_FOUND, req_id);
-  }
-  return begin_response(st, STATUS_OK, req_id) &&
-         buf_append_u32(&st->resp, (uint32_t)argv_len) &&
-         buf_append(&st->resp, argv_ptr, argv_len) &&
-         finish_and_send_response(st);
-}
-
 static bool handle_ping(worker_state_t *st, uint32_t req_id, size_t body_len) {
   if (body_len != 0u) return send_simple_response(st, STATUS_ERROR, req_id);
   return begin_response(st, STATUS_OK, req_id) &&
@@ -736,9 +716,6 @@ int main(int argc, char **argv) {
         break;
       case OP_PING:
         ok = handle_ping(&st, req_id, body_len);
-        break;
-      case OP_READ_ARGV:
-        ok = handle_read_argv(&st, req_id, body, body_len);
         break;
       default:
         ok = send_simple_response(&st, STATUS_ERROR, req_id);

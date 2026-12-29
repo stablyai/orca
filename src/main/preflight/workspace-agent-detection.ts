@@ -50,7 +50,6 @@ import {
   assertWslDistroRunningForExec,
   runAsWslExecUserAct
 } from '../wsl/discovery/wsl-background-exec-gate'
-import { invalidateAgentExecutableIdentityCache } from './agent-executable-identity'
 import { notifyAgentsRefreshedOnHost } from './agents-refreshed-on-host'
 
 export type AgentDetectionHost =
@@ -239,7 +238,6 @@ export async function refreshAgentsOnHost(
   }
   const refresh = async (): Promise<RefreshAgentsResult> => {
     const generation = !wsl ? beginExplicitNativeAgentRefresh() : 0
-    invalidateAgentExecutableIdentityCache(wsl ? (wsl.distro ?? null) : undefined)
     const detect = () =>
       options
         ? refreshShellPathAndDetectAgents(host.context, options)

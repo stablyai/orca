@@ -136,9 +136,6 @@ export class DaemonTerminalAdmission {
         startupCommandDelivery: payload.startupCommandDelivery,
         ...(attachOnly ? { attachOnly: true } : {}),
         ...(isTuiAgent(payload.launchAgent) ? { launchAgent: payload.launchAgent } : {}),
-        ...(!attachOnly && payload.launchAgent === 'step' && payload.stepScriptTarget
-          ? { stepScriptTarget: payload.stepScriptTarget }
-          : {}),
         shellOverride: payload.shellOverride,
         terminalShellArgs: payload.terminalShellArgs,
         terminalWindowsWslDistro: payload.terminalWindowsWslDistro,

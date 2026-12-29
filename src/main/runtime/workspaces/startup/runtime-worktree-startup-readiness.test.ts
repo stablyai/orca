@@ -11,7 +11,10 @@ it('holds the prompt when the foreground cannot be read, even with child process
     {
       getPtyId: () => 'pty-1',
       getForegroundProcess: async () => null,
-      hasChildProcesses: async () => true
+      hasChildProcesses: async () => true,
+      subscribeToData: () => () => {},
+      readRecentOutput: () => undefined,
+      write: () => {}
     },
     'terminal-1',
     'claude'

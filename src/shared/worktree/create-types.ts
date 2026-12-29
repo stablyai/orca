@@ -229,8 +229,6 @@ export type CreateWorktreeResult = {
     paneKey?: string | null
     ptyId?: string | null
     surface?: 'visible' | 'background'
-    /** Orca could not confirm the startup prompt was submitted; the prompt stayed at the caller. */
-    promptNotSubmitted?: true
   }
   timing?: WorktreeCreateTiming
 }

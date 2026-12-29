@@ -171,15 +171,10 @@ async function awaitPlacedWorkerReadiness(
     if (setupEnd && !(await awaitPlacedSetupHandOff(args, setupEnd))) {
       return {}
     }
-    const remaining = args.readinessDeadline - Date.now()
-    if (args.readiness.onStartedAgentReady && remaining <= 0) {
-      return {}
-    }
     try {
       const agentWait = await waitForWorkerAgentReady(runtime, terminalHandle, {
         ...args.readiness,
-        timeoutMs:
-          setupEnd || args.readiness.onStartedAgentReady ? Math.max(1, remaining) : args.timeoutMs
+        timeoutMs: setupEnd ? Math.max(1, args.readinessDeadline - Date.now()) : args.timeoutMs
       })
       const pending = readinessStillPending({ wait: agentWait })
       if (pending) {

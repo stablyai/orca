@@ -147,7 +147,6 @@ export async function prepareGroupFolderCreation(args: {
     startupLaunchRuntime: built.startupLaunchRuntime,
     createdWithAgent: built.effectiveCreatedWithAgent,
     promisedAgentChat: input.agentLaunchMode === 'structured',
-    warning: result.warning,
     ports: args.ports
   })
   // Host-owned provisioning is never retried by renderer activation.
@@ -167,7 +166,6 @@ export async function prepareGroupFolderCreation(args: {
       tabId: started.startupTerminalTabId ?? undefined,
       paneKey: started.startupTerminalPaneKey,
       ptyId: started.startupTerminalPtyId,
-      ...(started.startupTerminalPromptNotSubmitted ? { promptNotSubmitted: true } : {}),
       surface: 'background'
     }
   }

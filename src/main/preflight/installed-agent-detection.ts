@@ -1,6 +1,7 @@
 // orca skills loads detection outside Electron; exclude integration-client dependencies.
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { resolveStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   getTuiAgentDetectionProbeCommands,
   isDetectionUnsupportedInRuntime,
@@ -16,9 +17,8 @@ import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { TuiAgentDetectionRuntime } from '../../shared/agent-launch/catalog/tui-agent-config-types'
 import { extractExecutableToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
-import { getAgentExecutableStaticIdentity } from '#shared/agent-launch/catalog/agent-executable-identity'
-import { verifyDetectedAgentExecutable } from './agent-executable-identity'
 import { readInstalledManagedAgents } from './managed-agent-detection'
+import { resolveStepCodeCommand } from './step-code-executable'
 
 export type InstalledAgentDetectionOptions = {
   /** Agents disabled in Settings → Agents. Background callers skip probing them entirely. */
@@ -80,6 +80,9 @@ function overrideProbeCommands(
   const platform = runtime === 'wsl' ? 'linux' : process.platform
   const supported = commands.filter((command) => !isDetectionUnsupportedInRuntime(command, runtime))
   for (const id of new Set(supported.map((command) => command.id))) {
+    if (id === 'step') {
+      continue
+    }
     const token = overrideExecutableToken(overrides[id], platform)
     if (!token) {
       continue
@@ -105,7 +108,8 @@ export async function detectInstalledAgents(
   context?: PreflightRuntimeContext,
   options?: InstalledAgentDetectionOptions
 ): Promise<TuiAgent[]> {
-  const runtime = getPreflightWslTarget(context) ? 'wsl' : process.platform
+  const wsl = getPreflightWslTarget(context)
+  const runtime = wsl ? 'wsl' : process.platform
   const commands = activeDetectionCommands(options)
   // Why: a CLI outside PATH (e.g. agy in a custom install dir) is reachable only through its override.
   const overrides = overrideProbeCommands(commands, options?.agentCmdOverrides, runtime)
@@ -138,69 +142,20 @@ export async function detectInstalledAgents(
       detected.push(id)
     }
   }
-  return verifyIdentityProbedAgents(detected, commands, found, runtime, options, context)
-}
-
-async function verifyIdentityProbedAgents(
-  detected: TuiAgent[],
-  commands: readonly TuiAgentDetectionCommand[],
-  found: ReadonlySet<string>,
-  runtime: TuiAgentDetectionRuntime,
-  options: InstalledAgentDetectionOptions | undefined,
-  context: PreflightRuntimeContext | undefined
-): Promise<TuiAgent[]> {
-  const supported = commands.filter((command) => !isDetectionUnsupportedInRuntime(command, runtime))
-  const identityAgents = [...new Set(supported.map((command) => command.id))].filter(
-    (id) => getAgentExecutableStaticIdentity(id) !== null
-  )
-  if (identityAgents.length === 0) {
-    return detected
-  }
-
-  const verifiedByAgent = new Map<TuiAgent, boolean>()
-  await Promise.all(
-    identityAgents.map(async (id) => {
-      const commandOverride = options?.agentCmdOverrides?.[id]?.trim()
-      if (!commandOverride && !detected.includes(id)) {
-        return
-      }
-      const own = supported.filter((entry) => entry.id === id)
-      const ownCommands = new Set(own.map((entry) => entry.cmd))
-      const requiredSatisfied = own
-        .flatMap((entry) => entry.requiredCommands ?? [])
-        .filter((required) => !ownCommands.has(required))
-        .every((required) => found.has(required))
-      if (!requiredSatisfied) {
-        verifiedByAgent.set(id, false)
-        return
-      }
-      const defaultCommands = own
-        .filter(
-          (entry) =>
-            found.has(entry.cmd) &&
-            (entry.requiredCommands ?? []).every((required) => found.has(required))
-        )
-        .map((entry) => entry.cmd)
-      const verified = await verifyDetectedAgentExecutable({
-        agent: id,
-        defaultCommands,
-        ...(commandOverride ? { commandOverride } : {}),
-        context
-      })
-      verifiedByAgent.set(id, verified)
+  const step = options?.agentCmdOverrides?.step?.trim()
+  if ((detected.includes('step') || step) && commands.some(({ id }) => id === 'step')) {
+    const verified = await resolveStepCodeCommand(step || 'step', {
+      shell: resolveStartupShell(wsl ? 'linux' : process.platform),
+      wsl
     })
-  )
-
-  if (verifiedByAgent.size === 0) {
-    return detected
-  }
-  const filtered = detected.filter((id) => verifiedByAgent.get(id) !== false)
-  for (const [id, verified] of verifiedByAgent) {
-    if (verified && !filtered.includes(id)) {
-      filtered.push(id)
+    if (!verified) {
+      return detected.filter((id) => id !== 'step')
+    }
+    if (!detected.includes('step')) {
+      detected.push('step')
     }
   }
-  return filtered
+  return detected
 }
 
 export async function detectInstalledAgentsWithShellPathHydration(

@@ -1,22 +1,8 @@
-import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import {
-  recognizeAgentProcess,
-  requiresVerifiedForegroundAgent
-} from '#shared/agent-status/process/agent-process-recognition'
-import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
-import {
-  verifiedProcessKeyFor,
-  verifiedProcessKeyValue
-} from '#shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
 import type { TerminalOutputPart } from '../output/terminal-output-part'
-import type { TerminalQueriesPart } from '../query/terminal-queries-part'
-import type { TerminalRecordsPart } from '../records/terminal-records-part'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
-import type { ExactAgentName } from './launched-agent-foreground'
-import { readConsistentForegroundEvidence } from './launched-agent-foreground-owner'
 
 const SHELL_RETURN_MARKERS = ['\x1b[?2004', '\x1b]133;'] as const
 const MARKER_CARRY_CHARS = Math.max(...SHELL_RETURN_MARKERS.map((marker) => marker.length)) - 1
@@ -34,19 +20,6 @@ export type LaunchedAgentWriteGuardRuntime = {
   }
 }
 
-export type LaunchedAgentForegroundPinRuntime = LaunchedAgentWriteGuardRuntime & {
-  parts: {
-    records: Pick<TerminalRecordsPart, 'getTerminalPtyIdForHandle'>
-  }
-}
-
-export type ReusedWorkerBriefWriteGuardRuntime = LaunchedAgentForegroundPinRuntime & {
-  parts: {
-    agents: Pick<PaneAgentsPart, 'getPaneTerminalAgent'>
-    queries: Pick<TerminalQueriesPart, 'inspectTerminalProcess'>
-  }
-}
-
 /** refuse: write only on agent proof. write-unless-shell: permit unknown. write-if-shell-provable: permit unknown only where a lone shell is provable. */
 export type UnprovableHostPolicy = 'refuse' | 'write-unless-shell' | 'write-if-shell-provable'
 
@@ -55,101 +28,16 @@ export type LaunchedAgentWriteGuard = {
   dispose: () => void
 }
 
-/** One verified Step process instance this delivery owns, kept for its whole delivery. */
-export type LaunchedAgentWriteOwnership = {
-  ptyId: string
-  identity: unknown
-  incarnation: unknown
-  processKey: string
-}
-
-export function launchedAgentTerminalBinding(
-  runtime: {
-    parts: { agents: Pick<PaneAgentsPart, 'launchedAgentTerminalIdentity'> }
-  },
-  ptyId: string
-): { identity: unknown; incarnation: unknown } {
-  const identity = runtime.parts.agents.launchedAgentTerminalIdentity(ptyId)
-  return {
-    identity,
-    incarnation:
-      identity && typeof identity === 'object' && 'incarnationId' in identity
-        ? identity.incarnationId
-        : undefined
-  }
-}
-
-function bindingIsKnown(binding: { identity: unknown; incarnation: unknown }): boolean {
-  return binding.identity !== undefined && binding.incarnation !== undefined
-}
-
-export function pinLaunchedAgentWriteOwnership(
-  runtime: {
-    parts: { agents: Pick<PaneAgentsPart, 'launchedAgentTerminalIdentity'> }
-  },
-  ptyId: string,
-  processKey: unknown
-): LaunchedAgentWriteOwnership | null {
-  const key = verifiedProcessKeyValue(processKey)
-  if (!key) {
-    return null
-  }
-  return { ptyId, ...launchedAgentTerminalBinding(runtime, ptyId), processKey: key }
-}
-
-/** Pins the exact verified process in front of a launched or woken agent, refusing a pane that
- *  changes while the host reads it. Null when the host cannot name that process. */
-export async function pinVerifiedLaunchedAgentForeground(
-  runtime: LaunchedAgentForegroundPinRuntime,
-  terminalHandle: string,
-  agent: TuiAgent,
-  signal?: AbortSignal
-): Promise<LaunchedAgentWriteOwnership | null> {
-  try {
-    signal?.throwIfAborted()
-    const ptyId = runtime.parts.records.getTerminalPtyIdForHandle(terminalHandle)
-    if (!ptyId) {
-      return null
-    }
-    const before = launchedAgentTerminalBinding(runtime, ptyId)
-    if (!bindingIsKnown(before)) {
-      return null
-    }
-    const exact: ExactAgentName = { named: false }
-    const foreground = await waitForPromiseWithSignal(
-      runtime.parts.agents.readLaunchedAgentForeground(ptyId, agent, exact),
-      signal
-    )
-    signal?.throwIfAborted()
-    const after = launchedAgentTerminalBinding(runtime, ptyId)
-    if (
-      foreground !== 'agent' ||
-      !exact.named ||
-      !verifiedProcessKeyValue(exact.foregroundProcessKey) ||
-      runtime.parts.records.getTerminalPtyIdForHandle(terminalHandle) !== ptyId ||
-      after.identity !== before.identity ||
-      after.incarnation !== before.incarnation
-    ) {
-      return null
-    }
-    return pinLaunchedAgentWriteOwnership(runtime, ptyId, exact.foregroundProcessKey)
-  } catch {
-    return null
-  }
-}
-
 /** Require fresh agent foreground before the first prompt write; ready signals can be shell prompts.
- * Non-verified agents reuse that proof for Enter until terminal output signals shell return; verified-only agents keep one host process instance per delivery and re-prove every write. */
+ * Reuse that proof for Enter until terminal output signals shell return, preserving paste timing. */
 export function createLaunchedAgentWriteGuard(
   runtime: LaunchedAgentWriteGuardRuntime,
   agent: TuiAgent,
   {
     unprovableHost = 'refuse',
-    initialOwnership,
     onHold
   }: {
     unprovableHost?: UnprovableHostPolicy
-    initialOwnership?: LaunchedAgentWriteOwnership
     onHold?: (
       reason: 'launch_foreground_shell' | 'launch_foreground_unknown' | 'launch_binding'
     ) => void
@@ -157,9 +45,6 @@ export function createLaunchedAgentWriteGuard(
 ): LaunchedAgentWriteGuard {
   const { agents, output } = runtime.parts
   let disposed = false
-  const requiresFreshProof = requiresVerifiedForegroundAgent(agent)
-  let ownership: LaunchedAgentWriteOwnership | null =
-    requiresFreshProof && initialOwnership ? initialOwnership : null
   let current: {
     ptyId: string
     identity: unknown
@@ -177,39 +62,16 @@ export function createLaunchedAgentWriteGuard(
     disposed = true
     clearWatch()
   }
-  const requireSameProcess = (
-    ptyId: string,
-    exact: ExactAgentName | undefined,
-    shellMayHaveReturned: boolean
-  ): void => {
-    const processKey = verifiedProcessKeyValue(
-      exact?.named ? exact.foregroundProcessKey : undefined
-    )
-    if (!processKey) {
-      throw new Error('agent_not_in_foreground')
-    }
-    if (ownership) {
-      if (processKey !== ownership.processKey) {
-        throw new Error('agent_not_in_foreground')
-      }
-    } else {
-      const pinned = pinLaunchedAgentWriteOwnership(runtime, ptyId, processKey)
-      if (!pinned) {
-        throw new Error('agent_not_in_foreground')
-      }
-      ownership = pinned
-    }
-    if (shellMayHaveReturned) {
-      throw new Error('agent_not_in_foreground')
-    }
-  }
   const beforeWrite = async (ptyId: string): Promise<void> => {
     if (disposed) {
       throw new Error('request_aborted')
     }
-    const { identity, incarnation } = launchedAgentTerminalBinding(runtime, ptyId)
+    const identity = agents.launchedAgentTerminalIdentity(ptyId)
+    const incarnation =
+      identity && typeof identity === 'object' && 'incarnationId' in identity
+        ? identity.incarnationId
+        : undefined
     if (
-      !requiresFreshProof &&
       current?.ptyId === ptyId &&
       current.identity === identity &&
       current.incarnation === incarnation &&
@@ -217,16 +79,6 @@ export function createLaunchedAgentWriteGuard(
       !current.shellMayHaveReturned
     ) {
       return
-    }
-    if (
-      requiresFreshProof &&
-      ownership &&
-      (ptyId !== ownership.ptyId ||
-        identity !== ownership.identity ||
-        incarnation !== ownership.incarnation ||
-        !verifiedProcessKeyValue(ownership.processKey))
-    ) {
-      throw new Error('agent_not_in_foreground')
     }
     clearWatch()
     let carry = ''
@@ -248,10 +100,10 @@ export function createLaunchedAgentWriteGuard(
       }
     })
     try {
-      const exact: ExactAgentName | undefined = requiresFreshProof ? { named: false } : undefined
-      const foreground: LaunchedAgentForeground = exact
-        ? await agents.readLaunchedAgentForeground(ptyId, agent, exact)
-        : await agents.readLaunchedAgentForeground(ptyId, agent)
+      const foreground: LaunchedAgentForeground = await agents.readLaunchedAgentForeground(
+        ptyId,
+        agent
+      )
       if (
         disposed ||
         current !== watch ||
@@ -265,16 +117,12 @@ export function createLaunchedAgentWriteGuard(
         throw new Error('request_aborted')
       }
       if (foreground === 'agent') {
-        if (requiresFreshProof) {
-          requireSameProcess(ptyId, exact, watch.shellMayHaveReturned)
-        }
         watch.proven = true
         return
       }
       clearWatch()
       if (
         foreground === 'shell' ||
-        requiresFreshProof ||
         unprovableHost === 'refuse' ||
         agents.launchedAgentHostProvesAgent(ptyId) !== false ||
         (unprovableHost === 'write-if-shell-provable' &&
@@ -293,116 +141,15 @@ export function createLaunchedAgentWriteGuard(
   return { beforeWrite, dispose }
 }
 
-/** Fresh worker launches and woken agents share prompt-write guards; an agent already running has no start to guard, except verified-only agents that must stay proven. */
+/** Fresh worker launches and woken agents share prompt-write guards; an agent already running has no start to guard. */
 export function createWorkerBriefWriteGuard(
   runtime: LaunchedAgentWriteGuardRuntime,
   agent: string | null | undefined,
-  freshLaunch: boolean,
-  initialOwnership?: LaunchedAgentWriteOwnership
+  freshLaunch: boolean
 ): LaunchedAgentWriteGuard | null {
-  return isTuiAgent(agent) && (freshLaunch || requiresVerifiedForegroundAgent(agent))
-    ? createLaunchedAgentWriteGuard(runtime, agent, {
-        unprovableHost: 'write-unless-shell',
-        ...(initialOwnership ? { initialOwnership } : {})
-      })
+  return freshLaunch && isTuiAgent(agent)
+    ? createLaunchedAgentWriteGuard(runtime, agent, { unprovableHost: 'write-unless-shell' })
     : null
-}
-
-/** A reused terminal's guard comes from the host's verified foreground identity, never the requested agent name. */
-export async function createReusedWorkerBriefWriteGuard(
-  runtime: ReusedWorkerBriefWriteGuardRuntime,
-  terminalHandle: string,
-  options: {
-    requestedAgent?: string | null
-    expectedIncarnationId?: string
-    initialOwnership?: LaunchedAgentWriteOwnership
-  } = {}
-): Promise<LaunchedAgentWriteGuard | null> {
-  const requestedAgent = isTuiAgent(options.requestedAgent) ? options.requestedAgent : null
-  const requestedVerified = requiresVerifiedForegroundAgent(requestedAgent)
-  const ptyId = readReusedPtyId(runtime, terminalHandle)
-  const paneAgent = runtime.parts.agents.getPaneTerminalAgent(ptyId)
-  const binding = ptyId ? launchedAgentTerminalBinding(runtime, ptyId) : null
-  const requiresProof =
-    requestedVerified || requiresVerifiedForegroundAgent(paneAgent) || !!options.initialOwnership
-  if (requiresProof && (!ptyId || !binding || !bindingIsKnown(binding))) {
-    throw new Error('agent_not_in_foreground')
-  }
-  const checked = await inspectReusedVerifiedForegroundAgent(
-    runtime,
-    terminalHandle,
-    options.expectedIncarnationId
-  )
-  if (requestedVerified && checked.agent !== requestedAgent) {
-    throw new Error('agent_not_in_foreground')
-  }
-  const checkedAgent = isTuiAgent(checked.agent) ? checked.agent : null
-  if (checkedAgent && requiresVerifiedForegroundAgent(checkedAgent)) {
-    if (
-      !ptyId ||
-      !binding ||
-      !bindingIsKnown(binding) ||
-      readReusedPtyId(runtime, terminalHandle) !== ptyId
-    ) {
-      throw new Error('agent_not_in_foreground')
-    }
-    const afterBinding = launchedAgentTerminalBinding(runtime, ptyId)
-    if (
-      afterBinding.identity !== binding.identity ||
-      afterBinding.incarnation !== binding.incarnation
-    ) {
-      throw new Error('agent_not_in_foreground')
-    }
-    const ownership =
-      options.initialOwnership ?? pinLaunchedAgentWriteOwnership(runtime, ptyId, checked.processKey)
-    if (!ownership || ownership.processKey !== checked.processKey) {
-      throw new Error('agent_not_in_foreground')
-    }
-    return createLaunchedAgentWriteGuard(runtime, checkedAgent, {
-      unprovableHost: 'write-unless-shell',
-      initialOwnership: ownership
-    })
-  }
-  if (requiresProof || checked.requiresProof) {
-    throw new Error('agent_not_in_foreground')
-  }
-  return null
-}
-
-function readReusedPtyId(
-  runtime: ReusedWorkerBriefWriteGuardRuntime,
-  terminalHandle: string
-): string | null {
-  try {
-    return runtime.parts.records.getTerminalPtyIdForHandle(terminalHandle)
-  } catch {
-    return null
-  }
-}
-
-async function inspectReusedVerifiedForegroundAgent(
-  runtime: ReusedWorkerBriefWriteGuardRuntime,
-  terminalHandle: string,
-  expectedIncarnationId?: string
-): Promise<{ agent: TerminalAgent | null; processKey?: string; requiresProof?: boolean }> {
-  try {
-    const inspection = await runtime.parts.queries.inspectTerminalProcess(terminalHandle, {
-      ...(expectedIncarnationId ? { expectedIncarnationId } : {}),
-      scanChildProcesses: true
-    })
-    const evidence = readConsistentForegroundEvidence(inspection)
-    const agent = evidence.verifiedForegroundAgent ?? null
-    const processKey = agent ? verifiedProcessKeyFor(evidence, agent) : undefined
-    // A bare name or inconsistent sample can require proof but can never supply it.
-    const requiresProof = [
-      recognizeAgentProcess(inspection.foregroundProcess)?.agent,
-      inspection.verifiedForegroundAgent,
-      inspection.foregroundObservation?.verifiedForegroundAgent
-    ].some(requiresVerifiedForegroundAgent)
-    return { agent, processKey, requiresProof }
-  } catch {
-    return { agent: null }
-  }
 }
 
 type GuardedBriefWrite = {

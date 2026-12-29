@@ -42,7 +42,6 @@ import { agentChatPermissionModeCopy } from '../../../../../../../../shared/agen
 import { tuiAgentDisplayName } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt-contract'
 import { firstStartFellBackToAsk } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-refused-auto-fallback'
-import type { LaunchedAgentWriteOwnership } from '../../../../../../terminal/wait/launched-agent-write-guard'
 
 type StructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
 
@@ -62,8 +61,6 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   agent: string | null
   /** The agent this start launched into `terminalHandle`; null when the caller supplied it. */
   launchedAgent: string | null
-  /** The verified process readiness pinned for a launched or woken verified-only agent. */
-  initialOwnership?: LaunchedAgentWriteOwnership
   /** The process the caller's terminal ran when this start took it; its brief goes to no other. */
   reusedProcess?: AgentPromptExpectedBinding
   /** Takes a reused terminal for this worker, right before its brief is typed. */
@@ -115,8 +112,6 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         devMode: args.devMode,
         requestId: args.requestId,
         launchedAgent: args.launchedAgent,
-        agent: args.agent,
-        initialOwnership: args.initialOwnership,
         reusedProcess: args.reusedProcess,
         bindReusedTerminal: args.bindReusedTerminal,
         wokenAgent: args.wokenAgent,

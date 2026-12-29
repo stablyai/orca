@@ -69,7 +69,6 @@ export async function buildRuntimePtySpawnOptions(
     codexRuntime: ctx.codexSelectionTarget.runtime,
     expectedWslDistro: ctx.expectedWslDistro,
     wslBackgroundRead: isRuntimeWslBackgroundStart(ctx),
-    agentCommand: args.launchConfig?.agentCommand,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     selectedCodexHomePath: ctx.selectedCodexHomePath,
     shellOverride: ctx.daemonShellOverride,
@@ -90,18 +89,6 @@ export async function buildRuntimePtySpawnOptions(
     ctx.deps.runtime?.parts.crew.claudeTeamLeads.shareLeadMcpEnv(launch.env)
   }
   ctx.launchCommand = launch.launchCommand
-  if (launch.stepLaunchVerified) {
-    if (launch.launchCommand !== undefined) {
-      ctx.args.command = launch.launchCommand
-    }
-    if (launch.launchConfigAgentCommand !== undefined && args.launchConfig) {
-      ctx.args.launchConfig = {
-        ...args.launchConfig,
-        agentCommand: launch.launchConfigAgentCommand,
-        stepScriptTarget: launch.spawnOptions.stepScriptTarget
-      }
-    }
-  }
   if (launch.resumeArgvDropped) {
     // Only saved restores drop, so a manual restart's exact-resume check never sees this.
     ctx.codexResumeArgvDropped = true

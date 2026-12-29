@@ -10,7 +10,6 @@ import {
   type HandoverSessionRecord
 } from '../sessions/session-handover-state'
 import { Session } from '../sessions/session'
-import { recordSessionSpawnPaneKey } from './terminal-host-session-listing'
 import type { SessionOptions } from '../sessions/session-options'
 import type { TerminalHostHandoverAccess } from './terminal-host-handover'
 import { isRecord } from '#shared/validation/record'
@@ -73,7 +72,6 @@ export function isValidHandoverRecord(value: unknown): value is HandoverSessionR
   return (
     typeof value.sessionId === 'string' &&
     typeof value.incarnationId === 'string' &&
-    (value.paneKey === undefined || typeof value.paneKey === 'string') &&
     typeof value.cols === 'number' &&
     typeof value.rows === 'number' &&
     typeof pty.ptyId === 'number' &&
@@ -214,7 +212,6 @@ export function adoptHandoverSessionRecord(params: {
       rows: record.rows,
       ...(record.terminalHandle ? { terminalHandle: record.terminalHandle } : {}),
       ...(record.launchAgent ? { launchAgent: record.launchAgent } : {}),
-      stepScriptTarget: record.stepScriptTarget,
       ...(record.wslDistro ? { wslDistro: record.wslDistro } : {}),
       uncHost: pty.shellCwd ? extractUncShareHost(pty.shellCwd) : undefined,
       ...(record.ownerBackend ? { ownerBackend: record.ownerBackend } : {}),
@@ -243,7 +240,6 @@ export function adoptHandoverSessionRecord(params: {
       console.warn(`[daemon] Handover output hydration failed for ${record.sessionId}:`, err)
       session = new Session(baseOpts)
     }
-    recordSessionSpawnPaneKey(session, record.paneKey)
     session.launchNote.current = record.launchNote ?? null
     access.sessions.set(record.sessionId, session)
     return 'adopted'

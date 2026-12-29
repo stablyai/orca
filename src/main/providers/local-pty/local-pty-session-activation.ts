@@ -31,7 +31,6 @@ import {
   exitListeners,
   getLoadGeneration,
   ptyAgentForegroundContextPaths,
-  ptyStepScriptTargets,
   ptyAgentSessionIds,
   ptyDisposables,
   ptyExitDisposables,
@@ -87,9 +86,6 @@ export function activateLocalPtySession(args: {
   }
   if (spawn.worktreeId) {
     ptyWorktreeId.set(id, spawn.worktreeId)
-  }
-  if (spawn.stepScriptTarget) {
-    ptyStepScriptTargets.set(id, spawn.stepScriptTarget)
   }
   ptyAgentForegroundContextPaths.set(
     id,

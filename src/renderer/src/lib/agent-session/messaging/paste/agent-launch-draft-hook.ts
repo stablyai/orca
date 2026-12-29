@@ -1,5 +1,4 @@
 import type { TerminalInputKind } from '../../../../../../shared/terminal/input/terminal-input-kind'
-import type { AgentPtyOwnership } from './agent-pty-ownership'
 import {
   observeAgentForegroundInPty,
   type RendererPtyForegroundVerdict
@@ -9,13 +8,12 @@ const HOOK_SUBMIT_FOREGROUND_TIMEOUT_MS = 1000
 
 /** Bounded fresh foreground observation for hook-added Enter; fails closed to 'unknown' on timeout. */
 export async function observeAgentForegroundWithin(
-  ptyId: string,
-  ownership?: AgentPtyOwnership
+  ptyId: string
 ): Promise<RendererPtyForegroundVerdict> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([
-      observeAgentForegroundInPty(ptyId, ownership),
+      observeAgentForegroundInPty(ptyId),
       new Promise<RendererPtyForegroundVerdict>((resolve) => {
         timer = globalThis.setTimeout(() => resolve('unknown'), HOOK_SUBMIT_FOREGROUND_TIMEOUT_MS)
       })
@@ -30,12 +28,10 @@ export async function observeAgentForegroundWithin(
 /** Re-verifies positive foreground proof and caller preconditions right before sending hook-added Enter. */
 export async function canSendHookAddedEnter(
   ptyId: string,
-  beforePaste?: () => boolean | Promise<boolean>,
-  ownership?: AgentPtyOwnership
+  beforePaste?: () => boolean | Promise<boolean>
 ): Promise<boolean> {
   return (
-    (await observeAgentForegroundWithin(ptyId, ownership)) === 'non-shell' &&
-    (await beforePaste?.()) !== false
+    (await observeAgentForegroundWithin(ptyId)) === 'non-shell' && (await beforePaste?.()) !== false
   )
 }
 
@@ -46,7 +42,6 @@ export async function evaluateLaunchDraftBeforePaste(args: {
   inputKind: TerminalInputKind
   submit: boolean
   beforePaste?: () => boolean | Promise<boolean>
-  ownership?: AgentPtyOwnership
 }): Promise<
   | { allowed: true; text: string; submit: boolean; confirmSubmit?: () => Promise<boolean> }
   | { allowed: false }
@@ -64,7 +59,7 @@ export async function evaluateLaunchDraftBeforePaste(args: {
     return { allowed: false }
   }
   if (verdict.enter && !args.submit) {
-    const foreground = await observeAgentForegroundWithin(args.ptyId, args.ownership)
+    const foreground = await observeAgentForegroundWithin(args.ptyId)
     if (foreground === 'shell' || (await args.beforePaste?.()) === false) {
       return { allowed: false }
     }
@@ -75,7 +70,7 @@ export async function evaluateLaunchDraftBeforePaste(args: {
         : { allowed: false }
     }
     const confirmSubmit = (): Promise<boolean> =>
-      canSendHookAddedEnter(args.ptyId, args.beforePaste, args.ownership)
+      canSendHookAddedEnter(args.ptyId, args.beforePaste)
     return { allowed: true, text: verdict.text, submit: true, confirmSubmit }
   }
   return { allowed: true, text: verdict.text, submit: verdict.enter }

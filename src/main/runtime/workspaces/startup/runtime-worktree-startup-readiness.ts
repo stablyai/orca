@@ -1,11 +1,8 @@
 import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { assertAgentPromptRequestActive } from '../../terminal/input/agent-prompt-signals'
 import type { TerminalReadinessCreation } from '../../terminal/wait/launched-agent-composer-readiness'
-import {
-  waitForWorktreeStartupFollowup,
-  type WorktreeStartupFollowupHost
-} from './worktree-startup-followup-wait'
-export { waitForWorktreeStartupFollowup } from './worktree-startup-followup-wait'
+import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
+import { isAgentForegroundProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
 import {
   createDraftPasteReadyScanner,
   resolvePasteReadySignal
@@ -18,19 +15,13 @@ import {
 } from '../../../../shared/agent-launch/startup/setup-wait-output-gate'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { requiresVerifiedForegroundAgent } from '#shared/agent-status/process/agent-process-recognition'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import type { WorktreeStartupFollowup } from './runtime-worktree-agent-startup'
-import { AGENT_READY_TIMEOUT_MS } from '../../rpc/methods/agent-launch/agent-launch-readiness-budget'
 import {
   deliverTerminalAgentLaunchPrompt,
   writePrePastePrefix,
   type TerminalPromptRuntime
 } from '../../rpc/methods/agent-launch/agent-launch-terminal-prompt'
-import {
-  launchedAgentTerminalBinding,
-  pinLaunchedAgentWriteOwnership
-} from '../../terminal/wait/launched-agent-write-guard'
 
 const BRACKETED_PASTE_QUIET_MS = 1500
 // Shells enable bracketed paste at their prompt; only markers after the last command handoff (?2004l) belong to the agent.
@@ -38,7 +29,10 @@ const DECRST_BRACKETED_PASTE = '\x1b[?2004l'
 // Bound the final foreground read so a past-due wait cannot hang on SSH's 30s channel timeout.
 const DEADLINE_SETTLE_CHECK_MS = 2_000
 
-export type WorktreeStartupReadinessHost = WorktreeStartupFollowupHost & {
+export type WorktreeStartupReadinessHost = {
+  getPtyId: (handle: string) => string | null
+  getForegroundProcess: (ptyId: string) => Promise<string | null>
+  hasChildProcesses?: (ptyId: string) => Promise<boolean>
   subscribeToData: (ptyId: string, listener: (data: string) => void) => () => void
   readRecentOutput: (ptyId: string) => string | undefined
   write: (ptyId: string, data: string, inputKind: TerminalInputKind) => void
@@ -63,7 +57,6 @@ export async function deliverStartupFollowupPrompt(
   options: StartupFollowupPromptOptions = {}
 ): Promise<boolean> {
   const { signal, assertContinuation, manualContinuation } = options
-  const verifiedOnly = requiresVerifiedForegroundAgent(agent)
   try {
     assertAgentPromptRequestActive(signal)
     const write = (id: string, data: string) => {
@@ -71,83 +64,9 @@ export async function deliverStartupFollowupPrompt(
       host.write(id, data, 'launch')
     }
     const ptyId = host.getPtyId(handle)
-    // Verified-only agents pin the first verified process at readiness so a replacement during the wait cannot take the prompt.
-    if (verifiedOnly) {
-      // Verified-only foreground acquisition shares the normal composer budget; it must not add a
-      // second 60s wait after this one.
-      const readinessDeadline = Date.now() + AGENT_READY_TIMEOUT_MS
-      const binding = ptyId ? launchedAgentTerminalBinding(runtime, ptyId) : null
-      if (
-        !ptyId ||
-        !binding ||
-        binding.identity === undefined ||
-        binding.incarnation === undefined
-      ) {
-        console.warn(
-          '[agent-startup] agent foreground process proof was missing; its prompt was not delivered'
-        )
-        return false
-      }
-      const proof: { verifiedProcessKey?: string } = {}
-      const returnedPtyId = await waitForWorktreeStartupFollowup(
-        host,
-        handle,
-        agent,
-        signal,
-        proof,
-        { deadline: readinessDeadline, onHold: options.onHold }
-      )
-      if (!returnedPtyId || Date.now() >= readinessDeadline) {
-        console.warn(
-          '[agent-startup] agent did not come to the front in time; its prompt was not delivered'
-        )
-        return false
-      }
-      const afterBinding = launchedAgentTerminalBinding(runtime, ptyId)
-      if (
-        returnedPtyId !== ptyId ||
-        host.getPtyId(handle) !== ptyId ||
-        afterBinding.identity !== binding.identity ||
-        afterBinding.incarnation !== binding.incarnation
-      ) {
-        console.warn(
-          '[agent-startup] agent foreground process proof changed; its prompt was not delivered'
-        )
-        return false
-      }
-      const initialOwnership = pinLaunchedAgentWriteOwnership(
-        runtime,
-        ptyId,
-        proof.verifiedProcessKey
-      )
-      if (!initialOwnership) {
-        console.warn(
-          '[agent-startup] agent foreground process proof was missing; its prompt was not delivered'
-        )
-        return false
-      }
-      return await deliverTerminalAgentLaunchPrompt({
-        ...options,
-        runtime,
-        handle,
-        agent,
-        freshLaunch: true,
-        text: prompt,
-        unprovableHost: 'write-if-shell-provable',
-        beforePaste,
-        writeBeforePaste: write,
-        initialOwnership,
-        readinessDeadline
-      })
-    }
     // Where no read proves the agent in front (Windows), its process must be seen first: a lone shell's prompt also reads as ready.
     if (ptyId && runtime.parts.agents.launchedAgentHostProvesAgent(ptyId) === false) {
-      const proof: { verifiedProcessKey?: string } = {}
-      if (
-        !(await waitForWorktreeStartupFollowup(host, handle, agent, signal, proof, {
-          onHold: options.onHold
-        }))
-      ) {
+      if (!(await waitForWorktreeStartupFollowup(host, handle, agent, signal, options.onHold))) {
         console.warn(
           '[agent-startup] agent did not come to the front; its prompt was not delivered'
         )
@@ -180,10 +99,53 @@ export async function deliverStartupFollowupPrompt(
       beforePaste,
       writeBeforePaste: write
     })
-  } catch {
-    console.warn('[agent-startup] failed to deliver the startup prompt')
+  } catch (error) {
+    console.warn('[agent-startup] failed to deliver the startup prompt:', error)
     return false
   }
+}
+
+export async function waitForWorktreeStartupFollowup(
+  host: WorktreeStartupReadinessHost,
+  handle: string,
+  agent: TuiAgent,
+  signal?: AbortSignal,
+  onHold?: StartupFollowupPromptOptions['onHold']
+): Promise<string | null> {
+  const fail = (shell = false) => {
+    onHold?.(shell ? 'launch_foreground_shell' : 'launch_foreground_unknown')
+    return null
+  }
+  const ptyId = host.getPtyId(handle)
+  if (!ptyId) {
+    return fail()
+  }
+  let lastForeground: string | null = null
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    if (attempt > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 150))
+    }
+    if (signal?.aborted) {
+      return fail()
+    }
+    lastForeground = null
+    try {
+      const foregroundProcess = await host.getForegroundProcess(ptyId)
+      lastForeground = foregroundProcess
+      if (
+        isAgentForegroundProcess(foregroundProcess, agent) ||
+        (attempt >= 4 &&
+          foregroundProcess?.trim() &&
+          !isShellProcess(foregroundProcess) &&
+          ((await host.hasChildProcesses?.(ptyId).catch(() => false)) ?? false))
+      ) {
+        return ptyId
+      }
+    } catch {
+      // Ignore transient PTY inspection failures and keep polling.
+    }
+  }
+  return fail(!!lastForeground?.trim() && isShellProcess(lastForeground))
 }
 
 export type StartupDraftReadinessOptions = {

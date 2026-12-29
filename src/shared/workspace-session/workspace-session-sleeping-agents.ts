@@ -90,23 +90,9 @@ export const forkParentSessionIdSchema = lazyZodSchema(() =>
     .refine((value) => !value.startsWith('-') && !hasUnsafeLaunchEnvChars(value))
 )
 
-export const stepScriptTargetSchema = lazyZodSchema(() => {
-  const path = z
-    .string()
-    .min(1)
-    .max(32 * 1024)
-    .refine((value) => !hasUnsafeLaunchEnvChars(value))
-  return z.object({
-    runtime: z.string().min(1).max(16),
-    executablePath: path,
-    scriptPath: path
-  })
-})
-
 export const sleepingAgentLaunchConfigBaseSchema = lazyZodSchema(() =>
   z.object({
     agentCommand: z.string().optional(),
-    stepScriptTarget: stepScriptTargetSchema.optional(),
     agentArgs: z.string(),
     agentEnv: sleepingAgentLaunchEnvSchema,
     // AI Vault scans arbitrary OMP roots; retain the exact resume locator for cold restore.

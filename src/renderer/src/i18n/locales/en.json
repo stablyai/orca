@@ -23,8 +23,6 @@
     "invalidArgs": "The CLI arguments for {{value0}} have an unclosed quote. Fix them, then try again.",
     "terminalPreparationFailed": "Couldn't open a terminal for {{value0}}. Check the workspace connection and agent settings, then try again.",
     "terminalPromptFailed": "Orca opened a terminal for {{value0}}, but could not pass it your prompt. Send the prompt in that terminal.",
-    "draftPasteInterrupted": "Orca could not confirm that all your notes were pasted. Check the terminal before pasting them again.",
-    "promptNotSubmitted": "{{agent}} started but Orca could not confirm prompt submission. Check the terminal for pasted text before retrying.",
     "opencode": {
       "versionUnreadable": "Orca could not read the OpenCode version. Run the configured OpenCode command with --version to check its output, or omit the model choice.",
       "updateRequired": "OpenCode cannot safely start with a chosen model on this version. Update OpenCode to a supported release, or omit the model choice.",

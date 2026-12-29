@@ -19,7 +19,6 @@ import {
   sendRuntimePtyInputVerified
 } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
 import { isOwnershipReleaseHeld } from '@/runtime/window-ownership/pty-ownership-release-hold'
-import { isOwnershipHandoffBlocked } from './agent-pty-ownership'
 import type { TerminalInputKind } from '../../../../../../shared/terminal/input/terminal-input-kind'
 
 // Bracketed paste keeps generated prompts together without triggering per-character TUI edits.
@@ -30,29 +29,19 @@ export type AgentDraftPtyInputWriter = (data: string) => boolean | Promise<boole
 export type AgentDraftPtyInputBatchWriter = (
   chunks: readonly string[]
 ) => boolean | Promise<boolean>
-export type AgentDraftPasteGuard = () => boolean | Promise<boolean>
 
 export async function sendAgentDraftPasteContent(
   ptyId: string,
   content: string,
   inputKind: TerminalInputKind,
   writePty?: AgentDraftPtyInputWriter,
-  writePtyBatch?: AgentDraftPtyInputBatchWriter,
-  beforeFirstWrite?: AgentDraftPasteGuard,
-  beforeEachWrite?: AgentDraftPasteGuard
+  writePtyBatch?: AgentDraftPtyInputBatchWriter
 ): Promise<boolean> {
   return await runTerminalPtyInputTransaction(
     ptyId,
     async () =>
-      (await sendAgentDraftPasteContentNow(
-        ptyId,
-        content,
-        inputKind,
-        writePty,
-        writePtyBatch,
-        beforeFirstWrite,
-        beforeEachWrite
-      )) !== null
+      (await sendAgentDraftPasteContentNow(ptyId, content, inputKind, writePty, writePtyBatch)) !==
+      null
   )
 }
 
@@ -63,29 +52,17 @@ export async function sendAgentDraftPasteContentNow(
   content: string,
   inputKind: TerminalInputKind,
   writePty?: AgentDraftPtyInputWriter,
-  writePtyBatch?: AgentDraftPtyInputBatchWriter,
-  beforeFirstWrite?: AgentDraftPasteGuard,
-  beforeEachWrite?: AgentDraftPasteGuard
+  writePtyBatch?: AgentDraftPtyInputBatchWriter
 ): Promise<number | null> {
   if (content.length > AGENT_DRAFT_PASTE_MAX_BYTES) {
     return null
   }
 
   const terminalContent = normalizeTerminalPasteLineEndings(content)
-  const ownershipGuarded = beforeEachWrite !== undefined
   const directMeasurement = measureSanitizedUtf8ByteLength(terminalContent, {
     stopAfterBytes: AGENT_DRAFT_PASTE_DIRECT_MAX_BYTES
   })
   if (!directMeasurement.exceededLimit) {
-    if (ownershipGuarded && isOwnershipHandoffBlocked(ptyId)) {
-      return null
-    }
-    if (!(await allowFirstWrite(beforeFirstWrite))) {
-      return null
-    }
-    if (ownershipGuarded && isOwnershipHandoffBlocked(ptyId)) {
-      return null
-    }
     const accepted = await writeAgentDraftPtyInput(
       ptyId,
       wrapTerminalBracketedPasteText(terminalContent),
@@ -100,13 +77,7 @@ export async function sendAgentDraftPasteContentNow(
     terminalContent,
     AGENT_DRAFT_PASTE_MAX_BYTES
   )
-  if (byteLength === null || (ownershipGuarded && isOwnershipHandoffBlocked(ptyId))) {
-    return null
-  }
-  if (!(await allowFirstWrite(beforeFirstWrite))) {
-    return null
-  }
-  if (ownershipGuarded && isOwnershipHandoffBlocked(ptyId)) {
+  if (byteLength === null) {
     return null
   }
   const accepted = await writeAgentDraftPasteChunks(
@@ -114,21 +85,9 @@ export async function sendAgentDraftPasteContentNow(
     terminalContent,
     inputKind,
     writePty,
-    writePtyBatch,
-    beforeEachWrite
+    writePtyBatch
   )
   return accepted ? byteLength : null
-}
-
-async function allowFirstWrite(guard?: AgentDraftPasteGuard): Promise<boolean> {
-  if (!guard) {
-    return true
-  }
-  try {
-    return (await guard()) !== false
-  } catch {
-    return false
-  }
 }
 
 async function writeAgentDraftPasteChunks(
@@ -136,39 +95,11 @@ async function writeAgentDraftPasteChunks(
   terminalContent: string,
   inputKind: TerminalInputKind,
   writePty?: AgentDraftPtyInputWriter,
-  writePtyBatch?: AgentDraftPtyInputBatchWriter,
-  beforeEachWrite?: AgentDraftPasteGuard
+  writePtyBatch?: AgentDraftPtyInputBatchWriter
 ): Promise<boolean> {
-  const ownershipGuarded = beforeEachWrite !== undefined
   let bracketedPasteOpen = false
-  let wroteChunk = false
   const chunks = iterateAgentDraftPasteContentChunks(terminalContent)
-  const closeOpenBracketedPaste = async (
-    chunk: string,
-    refusedBeforeWrite = false
-  ): Promise<void> => {
-    if (!bracketedPasteOpen || (!refusedBeforeWrite && chunk === BRACKETED_PASTE_END)) {
-      return
-    }
-    if (ownershipGuarded) {
-      if (isOwnershipHandoffBlocked(ptyId) || !(await allowFirstWrite(beforeEachWrite))) {
-        return
-      }
-      if (isOwnershipHandoffBlocked(ptyId)) {
-        return
-      }
-    }
-    await closeAgentDraftBracketedPaste(ptyId, inputKind, writePty)
-  }
   for (const chunk of chunks) {
-    if (wroteChunk && beforeEachWrite && !(await allowFirstWrite(beforeEachWrite))) {
-      // A transient refusal must not strand an already-open frame, but this fresh guard still owns the closer.
-      await closeOpenBracketedPaste(chunk, true)
-      return false
-    }
-    if (ownershipGuarded && isOwnershipHandoffBlocked(ptyId)) {
-      return false
-    }
     // Queue the opener, all remaining content chunks, and closer together if held during a window move.
     if (!getRemoteRuntimePtyOwner(ptyId) && isOwnershipReleaseHeld(ptyId)) {
       if (!writePty) {
@@ -190,14 +121,17 @@ async function writeAgentDraftPasteChunks(
     try {
       accepted = await writeAgentDraftPtyInput(ptyId, chunk, inputKind, writePty)
     } catch {
-      await closeOpenBracketedPaste(chunk)
+      if (bracketedPasteOpen && chunk !== BRACKETED_PASTE_END) {
+        await closeAgentDraftBracketedPaste(ptyId, inputKind, writePty)
+      }
       return false
     }
     if (!accepted) {
-      await closeOpenBracketedPaste(chunk)
+      if (bracketedPasteOpen && chunk !== BRACKETED_PASTE_END) {
+        await closeAgentDraftBracketedPaste(ptyId, inputKind, writePty)
+      }
       return false
     }
-    wroteChunk = true
     if (chunk === BRACKETED_PASTE_START) {
       bracketedPasteOpen = true
     } else if (chunk === BRACKETED_PASTE_END) {

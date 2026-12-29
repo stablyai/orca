@@ -64,12 +64,15 @@ export function openCreatedFolderWorkspace({
       { created, launch, quickAgent, runtimeEnvironmentId },
       activation === false ? undefined : activation.primaryTabId
     )
-    return (launch.hostStartsTerminal || activation !== false) && delivery
+    // The server says only in a warning that the agent's terminal did not start.
+    return launch.hostStartsTerminal
+      ? created.startupTerminal?.spawned === true
+      : activation !== false && delivery
   }
   return true
 }
 
-/** Starts the folder in the background. False keeps an undelivered task on the Start Page. */
+/** Starts the new folder's agent, setup and terminals without opening it. False when the agent did not start. */
 export async function startCreatedFolderWorkspaceInBackground(
   { created, launch, startup, quickAgent, runtimeEnvironmentId }: FolderWorkspaceOpening,
   projectGroup: ProjectGroup
@@ -111,7 +114,7 @@ export async function startCreatedFolderWorkspaceInBackground(
       primaryTabId
     )
     if (launch.hostStartsTerminal) {
-      return delivery
+      return backendSpawned
     }
     // An older server opens the terminal when asked, and says itself when it could not.
     return runtimeEnvironmentId !== null || (primaryTabId !== null && delivery)
@@ -153,10 +156,6 @@ function deliverTerminalPrompt(
       agent: quickAgent,
       text: draftPrompt
     })
-  }
-  if (hostStartsTerminal) {
-    const terminal = created.startupTerminal
-    return terminal?.spawned === true && terminal.promptNotSubmitted !== true
   }
   if (
     !runtimeEnvironmentId &&

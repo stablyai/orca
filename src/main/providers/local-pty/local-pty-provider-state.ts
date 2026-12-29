@@ -1,4 +1,3 @@
-import type { StepScriptTarget } from '#shared/agent-launch/catalog/agent-executable-identity'
 import type { WslGuestRoot } from '../../../shared/shell/wsl/wsl-guest-root-marker'
 import type * as pty from 'node-pty'
 import type { PhysicalExitTracker } from '../../../shared/process-observation/physical-exit-tracker'
@@ -44,7 +43,6 @@ export function clearLocalPtyReplacedByRestart(id: string, incarnationId: string
 }
 // Why: agent sessions always sweep descendant trees; plain terminals preserve nohup children except on immediate win32 shutdown.
 export const ptyAgentSessionIds = new Set<string>()
-export const ptyStepScriptTargets = new Map<string, StepScriptTarget>()
 // Why: descendant capture is async, so reattach/duplicate shutdown must wait for the original owner, not return a dying PTY.
 export const ptyShutdownOperations = new Map<string, PtyShutdownOperation>()
 export const pendingLocalPtySpawns = new Map<string, Set<PendingLocalPtySpawn>>()
@@ -150,7 +148,6 @@ export function clearPtyState(id: string): void {
   ptyProcesses.delete(id)
   ptyIncarnations.delete(id)
   ptyAgentSessionIds.delete(id)
-  ptyStepScriptTargets.delete(id)
   ptyShellPath.delete(id)
   ptyAgentForegroundContextPaths.delete(id)
   ptyLastRecognizedForeground.delete(id)
