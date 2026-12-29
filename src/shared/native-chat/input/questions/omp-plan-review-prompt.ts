@@ -1,4 +1,5 @@
 import { AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH } from '../../../agent-status/contracts/agent-status-types'
+import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 
 // OMP’s overlay owns keyboard input; the extension intercepts this OSC and answers through ctx.resolvePlanReview first.
 export const OMP_PLAN_REVIEW_ANSWER_PREFIX = '\x1b]7503;orca-plan-review;'
@@ -47,7 +48,7 @@ export function serializeOmpPlanReviewPrompt(
   let json = serialize(text)
   while (json.length > AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH && text.length > 0) {
     const excess = json.length - AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH
-    text = text.slice(0, Math.max(0, text.length - excess - TRUNCATION_NOTE.length))
+    text = sliceAtCodeUnitLimit(text, text.length - excess - TRUNCATION_NOTE.length)
     json = serialize(`${text}${TRUNCATION_NOTE}`)
   }
   return json
