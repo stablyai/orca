@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useTranslate } from '@/i18n/use-translate'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type {
   EndpointProfileAddInput,
   EndpointProfileSelectInput,
@@ -93,7 +94,7 @@ export function useEndpointProfiles(owner: RuntimeClientTarget = LOCAL_OWNER) {
           }
           toast.error(
             t('accounts.endpointProfiles.updateFailed', 'Endpoint profile update failed.'),
-            { description: error instanceof Error ? error.message : String(error) }
+            { description: errorMessage(error) }
           )
           return false
         }
