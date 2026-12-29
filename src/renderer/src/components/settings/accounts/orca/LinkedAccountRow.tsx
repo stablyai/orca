@@ -8,25 +8,23 @@ export function LinkedAccountRow({
   source,
   title,
   note,
-  inset = false,
   children
 }: {
-  source: ConnectorLinkSource
+  /** None in a narrow card under the service's own logo: no second one, no padding, and the note wraps. */
+  source?: ConnectorLinkSource
   title: string
   note: React.ReactNode
-  /** In a narrow card with its own padding: the note wraps. */
-  inset?: boolean
   children?: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div data-settings-row="" className={cn('flex items-center gap-3', !inset && 'py-3')}>
-      <BotAppBrandLogo app={{ id: source }} />
+    <div data-settings-row="" className={cn('flex items-center gap-3', source && 'py-3')}>
+      {source ? <BotAppBrandLogo app={{ id: source }} /> : null}
       <div className="min-w-0 flex-1 space-y-0.5">
         <p className="truncate text-sm font-medium">{title}</p>
         <p
           className={cn(
             'text-xs text-muted-foreground',
-            inset ? '[overflow-wrap:anywhere]' : 'truncate'
+            source ? 'truncate' : '[overflow-wrap:anywhere]'
           )}
         >
           {note}

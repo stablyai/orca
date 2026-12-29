@@ -39,8 +39,6 @@ export function SlackOwnerNote({
           </p>
         ) : (
           <LinkedAccountRow
-            inset
-            source="slack"
             title={t('bots.slack.owner.title', 'Your Slack account')}
             note={
               web
