@@ -4,6 +4,7 @@ import { DropdownMenuContent } from '@/components/ui/dropdown-menu'
 import { TabBarQuickCommandsList } from './TabBarQuickCommandsList'
 import { TabBarQuickCommandItem } from './TabBarQuickCommandItem'
 import { useTranslate } from '@/i18n/use-translate'
+import type { QuickCommandPin } from '@/store/terminals/quick-commands/quick-command-pin'
 import { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { TabBarQuickCommandAddActions } from './TabBarQuickCommandAddActions'
 import { TabBarQuickCommandHostLoadStatus } from './TabBarQuickCommandHostLoadStatus'
@@ -20,6 +21,7 @@ export function TabBarQuickCommandsMenuContent({
   repoCommands,
   globalCommands,
   mostRecent,
+  pin,
   addHosts,
   hostLoadFailed,
   hostOwnershipPending,
@@ -38,6 +40,7 @@ export function TabBarQuickCommandsMenuContent({
   repoCommands: readonly HostedTerminalQuickCommand[]
   globalCommands: readonly HostedTerminalQuickCommand[]
   mostRecent: HostedTerminalQuickCommand | null
+  pin: QuickCommandPin
   addHosts: readonly TerminalQuickCommandHost[]
   hostLoadFailed: boolean
   hostOwnershipPending: boolean
@@ -154,6 +157,7 @@ export function TabBarQuickCommandsMenuContent({
     <TabBarQuickCommandItem
       key={entry.key}
       entry={entry}
+      pin={pin}
       showHostLabel={addHosts.length > 1}
       selected={entry.key === commandValue}
       position={filteredVisibleCommands.indexOf(entry) + 1}

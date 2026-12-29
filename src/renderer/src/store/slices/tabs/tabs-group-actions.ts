@@ -1,4 +1,9 @@
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import {
+  quickCommandPinKey,
+  saveQuickCommandPin
+} from '@/store/terminals/quick-commands/quick-command-pin'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { TabSplitTarget, TabsSlice } from './tabs-slice-contract'
 import { activeSurfacePatchMatchesState, buildActiveSurfacePatch } from './tabs-surface'
@@ -273,6 +278,10 @@ export function createTabsGroupActions(
             : {})
         }
       })
+      saveQuickCommandPin(
+        quickCommandPinKey(getExecutionHostIdForWorktree(state, worktreeId), worktreeId, groupId),
+        null
+      )
       sendEmptyGroupClosed(get(), worktreeId, groupId)
       return true
     },

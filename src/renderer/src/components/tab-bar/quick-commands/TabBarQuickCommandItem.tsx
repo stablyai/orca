@@ -10,9 +10,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import type { HostedTerminalQuickCommand } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 import { cn } from '@/lib/class-names'
+import { QuickCommandPinButton } from '@/components/terminal-quick-commands/QuickCommandPinButton'
+import type { QuickCommandPin } from '@/store/terminals/quick-commands/quick-command-pin'
 
 type TabBarQuickCommandItemProps = {
   entry: HostedTerminalQuickCommand
+  pin: QuickCommandPin
   showHostLabel: boolean
   selected?: boolean
   position?: number
@@ -32,6 +35,7 @@ function stopRowSelect(event: MouseEvent | PointerEvent): void {
 
 export function TabBarQuickCommandItem({
   entry,
+  pin,
   showHostLabel,
   selected = false,
   position,
@@ -99,6 +103,7 @@ export function TabBarQuickCommandItem({
             : command.command}
         </span>
       </span>
+      <QuickCommandPinButton compact pin={pin} commandKey={entry.key} label={command.label} />
       <span
         role="group"
         onKeyDown={(event) => {
