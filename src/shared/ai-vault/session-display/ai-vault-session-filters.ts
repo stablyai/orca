@@ -1,5 +1,6 @@
 // Keep filters in shared for mobile: Metro watches mobile and src/shared, never renderer. This shared leaf must not import renderer modules.
 import {
+  isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison,
   normalizeRuntimePathSeparators
 } from '../../file-access/cross-platform-path'
@@ -189,6 +190,13 @@ export function parseVaultQuery(query: string): ParsedQuery {
   }
 }
 
+/** Windows paths in both spellings: they are recorded with `\`, but folder headings show `/`. */
+function searchablePath(path: string | null): string {
+  return path && isWindowsAbsolutePathLike(path)
+    ? `${path} ${normalizeRuntimePathSeparators(path)}`
+    : (path ?? '')
+}
+
 /** What `repo:` and `path:` are compared against for one session. */
 export type AiVaultQueryOperatorTarget = {
   cwd: string | null
@@ -212,7 +220,8 @@ export function matchesAiVaultQueryOperators(
     }
   }
   if (operators.pathTerms.length > 0) {
-    const pathSearch = `${target.cwd ?? ''} ${target.filePath}`.toLowerCase()
+    const pathSearch =
+      `${searchablePath(target.cwd)} ${searchablePath(target.filePath)}`.toLowerCase()
     if (operators.pathTerms.some((term) => !includesComposedSearchText(pathSearch, term))) {
       return false
     }
@@ -260,8 +269,8 @@ function sessionSearchableText(session: AiVaultSession): SearchableSessionText {
       session.agent,
       session.branch,
       session.model,
-      session.cwd,
-      session.filePath,
+      searchablePath(session.cwd),
+      searchablePath(session.filePath),
       sessionPreviewSearchText(session)
     ]
       .filter(Boolean)
