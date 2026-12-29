@@ -41,7 +41,7 @@ export function parseAssignedValue(
       continue
     }
     // Strip only unquoted trailing comments before unquoting the value.
-    const uncommented = stripTrailingComment(match[2])
+    const uncommented = stripTrailingComment(match[2], { backslashEscapes: true })
     const leading = syntax === 'fish-set' ? undefined : leadingShellWord(uncommented)
     const value = leading?.word ?? uncommented
     const prefixesCommand = leading !== undefined && /^[ \t]+[^ \t;&|]/.test(leading.rest)
@@ -213,21 +213,32 @@ function unquoteShellValue(value: string): { text: string; quoted: '"' | "'" | n
   return { text: trimmed, quoted: null }
 }
 
-export function stripTrailingComment(value: string): string {
+export function stripTrailingComment(
+  value: string,
+  options?: { backslashEscapes?: boolean }
+): string {
   // Preserve quoted hashes and hashes within words; only unquoted word-boundary # starts a comment.
+  const backslashEscapes = options?.backslashEscapes ?? false
   let inSingle = false
   let inDouble = false
+  let atWordBoundary = true
   for (let i = 0; i < value.length; i++) {
     const ch = value[i]
+    if (backslashEscapes && ch === '\\' && !inSingle) {
+      i++
+      atWordBoundary = false
+      continue
+    }
     if (ch === "'" && !inDouble) {
       inSingle = !inSingle
+      atWordBoundary = false
     } else if (ch === '"' && !inSingle) {
       inDouble = !inDouble
-    } else if (ch === '#' && !inSingle && !inDouble) {
-      const prev = value[i - 1]
-      if (prev === undefined || prev === ' ' || prev === '\t') {
-        return value.slice(0, i).trimEnd()
-      }
+      atWordBoundary = false
+    } else if (ch === '#' && !inSingle && !inDouble && atWordBoundary) {
+      return value.slice(0, i).trimEnd()
+    } else {
+      atWordBoundary = !inSingle && !inDouble && (ch === ' ' || ch === '\t')
     }
   }
   return value

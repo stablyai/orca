@@ -6,7 +6,8 @@ import { stripInheritedBuildModeEnv } from './build-mode-env'
 import {
   __resetShellStartupEnvCache,
   readBashStartupEnvVar,
-  readShellStartupEnvVar
+  readShellStartupEnvVar,
+  stripTrailingComment
 } from './shell-startup-env'
 
 let home: string | undefined
@@ -81,6 +82,46 @@ describe('readBashStartupEnvVar', () => {
       return readBashStartupEnvVar('CODEX_HOME', dir)
     })
     expect(resolved).toEqual(lines.map(() => `${dir}/.codex-work`))
+  })
+
+  it('respects backslash escapes when stripping trailing comments, as the shell does', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
+    home = dir
+    const cases: Array<[string, string]> = [
+      ['export CODEX_HOME="$HOME/a\\" # keep"', `${dir}/a" # keep`],
+      ['export CODEX_HOME="$HOME/a\\"b" # trailing comment', `${dir}/a"b`],
+      ['export CODEX_HOME=$HOME/foo\\ #bar # trailing comment', `${dir}/foo #bar`],
+      ["export CODEX_HOME=$HOME/foo\\'bar # trailing comment", `${dir}/foo'bar`],
+      ['export CODEX_HOME="$HOME/a\\\\" # trailing comment', `${dir}/a\\`]
+    ]
+    for (const [line, expected] of cases) {
+      __resetShellStartupEnvCache()
+      writeFileSync(join(dir, '.bash_profile'), `${line}\n`)
+      expect(readBashStartupEnvVar('CODEX_HOME', dir)).toBe(expected)
+    }
+  })
+})
+
+describe('stripTrailingComment', () => {
+  it('handles backslash-escaped quotes, spaces, and backslashes when enabled', () => {
+    expect(stripTrailingComment('"a\\" # keep"', { backslashEscapes: true })).toBe('"a\\" # keep"')
+    expect(stripTrailingComment('"a\\"b" # comment', { backslashEscapes: true })).toBe('"a\\"b"')
+    expect(stripTrailingComment('foo\\ #bar', { backslashEscapes: true })).toBe('foo\\ #bar')
+    expect(stripTrailingComment('foo\\ #bar # comment', { backslashEscapes: true })).toBe(
+      'foo\\ #bar'
+    )
+    expect(stripTrailingComment("foo\\'bar # comment", { backslashEscapes: true })).toBe(
+      "foo\\'bar"
+    )
+    expect(stripTrailingComment('"a\\\\" # comment', { backslashEscapes: true })).toBe('"a\\\\"')
+    expect(stripTrailingComment('foo\\\\ # comment', { backslashEscapes: true })).toBe('foo\\\\')
+    expect(stripTrailingComment("'a\\' # comment", { backslashEscapes: true })).toBe("'a\\'")
+  })
+
+  it('keeps backslashes literal by default for PowerShell paths', () => {
+    expect(stripTrailingComment('$env:CODEX_HOME = "C:\\Users\\alice\\" # comment')).toBe(
+      '$env:CODEX_HOME = "C:\\Users\\alice\\"'
+    )
   })
 })
 
