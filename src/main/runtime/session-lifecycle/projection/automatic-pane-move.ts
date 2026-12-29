@@ -1,4 +1,4 @@
-import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import type { TerminalHoldReporter } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type { AgentPaneRestartRefusal } from './restart-agent-pane-types'
 import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
@@ -46,7 +46,7 @@ export type AutomaticPaneMoveResult =
     }
 
 type MoveOptions = {
-  onHold?: (reason: TerminalHoldReason) => void
+  onHold?: TerminalHoldReporter
   onRecovered?: () => void
   selected?: boolean
   worker?: PaneRestartWorker

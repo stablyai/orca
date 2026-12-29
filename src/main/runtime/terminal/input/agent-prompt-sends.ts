@@ -1,3 +1,4 @@
+import { TerminalNotWritableError } from '../terminal-write-error'
 import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import {
   agentPromptTakesLeadLine,
@@ -60,7 +61,7 @@ export class AgentPromptSends {
     await assertTerminalInputWithinLimitWithYield(payload)
     // Writes to an unknown id vanish silently. Refuse only a proven absence: a restored daemon may not know yet.
     if (paneOnly && (await records.leafPtyAbsence.isProvenAbsent(ptyId))) {
-      throw new Error('terminal_not_writable')
+      throw new TerminalNotWritableError('terminal_not_writable')
     }
     if (needsSubmission(options)) {
       return await this.submissions.submit(handle, ptyId, prompt, payload, options)

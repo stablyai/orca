@@ -1,3 +1,4 @@
+import { TerminalHandleStaleError } from '../terminal-write-error'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
@@ -57,7 +58,7 @@ export class NamedTerminals {
       throw structuredWorkerTerminalRefusal(handle, orchestration.openedDb)
     }
     if (record.rendererGraphEpoch !== window.rendererGraphEpoch) {
-      throw new Error('terminal_handle_stale')
+      throw new TerminalHandleStaleError('terminal_handle_stale')
     }
     const leaf = this.identity.leaves.get(runtimeLeafKey(record.tabId, record.leafId))
     if (
@@ -66,7 +67,7 @@ export class NamedTerminals {
         !this.sleptLeafHandles.isSleptBinding(handle, leaf) &&
         !(leaf.ptyId === null && record.ptyId !== null))
     ) {
-      throw new Error('terminal_handle_stale')
+      throw new TerminalHandleStaleError('terminal_handle_stale')
     }
     return { record, leaf }
   }
@@ -78,7 +79,7 @@ export class NamedTerminals {
       this.retainedPty(handle) ??
       this.identity.ptys.get(this.liveLeaf(handle).leaf.ptyId ?? '')
     if (!pty) {
-      throw new Error('terminal_handle_stale')
+      throw new TerminalHandleStaleError('terminal_handle_stale')
     }
     return pty
   }
@@ -114,7 +115,7 @@ export class NamedTerminals {
 
   assertNamesPty(handle: string, expectedPtyId: string): void {
     if (this.pty(handle).ptyId !== expectedPtyId) {
-      throw new Error('terminal_handle_stale')
+      throw new TerminalHandleStaleError('terminal_handle_stale')
     }
   }
 

@@ -1,3 +1,4 @@
+import { TerminalNotWritableError } from '../terminal-write-error'
 import {
   AGENT_PROMPT_SUBMIT,
   agentPromptSubmitJoinsPasteFrame,
@@ -130,7 +131,7 @@ export class AgentPromptAttempt {
     this.armRenderGate()
     this.assertInputAdmitted()
     if (!this.send(this.joinsPasteFrame ? pastePayload + AGENT_PROMPT_SUBMIT : pastePayload)) {
-      throw new Error('terminal_not_writable')
+      throw new TerminalNotWritableError('terminal_not_writable')
     }
     this.pastedAt = Date.now()
     this.controls.promptFiles.track(this.target.ptyId, filePath)

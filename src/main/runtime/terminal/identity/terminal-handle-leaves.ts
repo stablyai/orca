@@ -1,3 +1,4 @@
+import { TerminalHandleStaleError } from '../terminal-write-error'
 import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-records'
 import type { TerminalHandleRecord } from './terminal-handle-records'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
@@ -53,7 +54,7 @@ export class TerminalHandleLeaves {
       !this.host.isSleptLeafBinding(handle, leaf) &&
       !(leaf.ptyId === null && record.ptyId !== null)
     ) {
-      throw new Error('terminal_handle_stale')
+      throw new TerminalHandleStaleError('terminal_handle_stale')
     }
     return { ptyId: leaf.ptyId }
   }

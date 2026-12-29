@@ -1,3 +1,4 @@
+import { AgentPromptBlockedError } from '../terminal-write-error'
 import type { AgentPromptActivity } from './agent-prompt-submission-verification'
 
 /** Opt-in permission holds re-read the writer's predicate until clear, exit or abort; the writer owns binding validity. */
@@ -36,7 +37,7 @@ export function assertAgentPromptPermissionSafe(
   current: AgentPromptActivity
 ): void {
   if (isAgentPromptPermissionBlocked(baseline, current)) {
-    throw new Error('agent_prompt_blocked')
+    throw new AgentPromptBlockedError(current.permissionSource)
   }
 }
 
