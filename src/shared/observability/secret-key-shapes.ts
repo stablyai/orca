@@ -43,10 +43,10 @@ const SHAPES = {
   'github-token': `(?:gh[pousr]_${either(WORD, 36)}|github_pat_${either('\\w', 36)}|ghs_\\d{1,12}_eyJ[\\w-]{10,}\\.[\\w-]{10,}\\.[\\w-]{10,})`,
   'gitlab-token': `(?:gl(?:pat|dt|rt|cbt|ft|agent|soat)-${mixed(URL_SAFE, 20)}(?:\\.[0-9A-Za-z]{2}\\.[0-9A-Za-z]{7,})?|glptt-${alnum(HEX, 40)}|gl(?:oas|ft)-${alnum(HEX, 64)}|glimt-${alnum('a-z0-9', 25)})`,
   'aws-access-key-id': '(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])',
-  'google-api-key': `AIza[\\w-]{35}${END}`,
+  'google-api-key': 'AIza[\\w-]{35}(?![A-Za-z0-9-])',
   'google-oauth-token': `(?:GOCSPX-${mixed(URL_SAFE, 28)}|ya29\\.${mixed(URL_SAFE, 40)}|(?<![+/])1//${mixed(URL_SAFE, 40)})`,
-  'slack-token': `(?:xoxe\\.)?(?:xox[abeoprs]|xapp|xwfp)-${alnum(`${WORD}-`, 20)}`,
-  'telegram-bot-token': `(?:bot)?\\d{5,15}:${seen(URL_SAFE, 34, 'a-z')}${seen(URL_SAFE, 34, 'A-Z')}[\\w-]{34,35}${END}`,
+  'slack-token': `(?:xoxe\\.)?(?:xox[abeoprs]|xapp|xwfp)-(?:\\d{1,16}-){0,4}${either(`${WORD}-`, 20)}`,
+  'telegram-bot-token': `(?:bot)?\\d{5,15}:${seen(URL_SAFE, 35, 'a-z')}${seen(URL_SAFE, 35, 'A-Z')}[\\w-]{34,35}${END}`,
   'discord-bot-token': `${BASE64_DIGITS}\\.[\\w-]{6}\\.${mixed(URL_SAFE, 27)}`,
   'webhook-url': `${HTTPS}(?:${[
     `hooks\\.slack(?:-gov)?\\.com${S}(?:services|triggers)${S}[A-Z0-9]{8,}${S}\\w{8,}${S}${either(WORD, 24)}`,

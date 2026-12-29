@@ -92,8 +92,8 @@ export function redactSecretLike(value: string): string {
   for (const pattern of PRIVATE_KEY_PATTERNS) {
     redacted = redacted.replace(pattern, '[redacted-secret]')
   }
-  redacted = replaceSecretKeys(redacted, () => '[redacted-secret]')
   redacted = redacted.replace(CREDENTIAL_URL_PATTERN, '[redacted-credential]@')
+  redacted = replaceSecretKeys(redacted, () => '[redacted-secret]')
   redacted = redacted.replace(
     SECRET_ASSIGNMENT_PATTERN,
     (_match, key: string) => `${key}=[redacted]`
