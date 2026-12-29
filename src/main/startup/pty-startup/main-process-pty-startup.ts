@@ -185,7 +185,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
     }
     if (!lazy) {
       const { restartLocalTerminalsAfterElevation } =
-        await import('../../windows/windows-administrator-restart')
+        await import('../quit/windows-administrator-restart')
       await restartLocalTerminalsAfterElevation(signal)
       options.onCommitted?.()
     }

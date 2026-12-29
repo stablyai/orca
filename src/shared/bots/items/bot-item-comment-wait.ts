@@ -2,16 +2,8 @@
 // until then, from its host's status feed. Null whenever the host doesn't say.
 import type { AgentSessionStatusSummary } from '../../agent-session/agent-session-wire'
 import type { BotChatTranslate as Translate } from '../chat-tree/bot-chat-tree'
-import type { BotItem, BotItemEvent } from './bot-items'
+import type { BotItem, BotItemCommentMail, BotItemEvent } from './bot-items'
 import { usageLimitStopOf, usageLimitStopText } from '../core/bot-usage-limit-stop'
-
-/** The owner's newest comment as its chat has it: `sessionId`, the chat it was mailed to; `read` once the
- *  agent took it in. Which reply has it, the chat's status says. */
-export type BotItemCommentMail = {
-  eventId: string
-  sessionId: string
-  read?: true
-}
 
 type CommentEvent = Pick<BotItemEvent, 'actor' | 'data'> & { kind: string }
 
