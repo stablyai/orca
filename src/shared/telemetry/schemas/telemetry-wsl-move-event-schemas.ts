@@ -7,6 +7,10 @@ import {
 } from '../../wsl-move/wsl-move-pause-reason'
 import { WSL_MOVE_EXPORT_REASON_VALUES } from '../../wsl-move/wsl-move-export-reason'
 import { WSL_MOVE_MANIFEST_PART_VALUES } from '../../wsl-move/wsl-move-driver-types'
+import {
+  WSL_MOVE_PATH_CONFLICT_WITH_VALUES,
+  WSL_MOVE_UNVERIFIABLE_REASON_VALUES
+} from '../../wsl-move/wsl-move-unverifiable-reason'
 import { SSH_RUNTIME_DURATION_BUCKETS } from './telemetry-ssh-runtime-event-schemas'
 
 // Why enum-only: these rows size how WSL moves end. A distro, repo or path name, a migration
@@ -54,6 +58,22 @@ export const WSL_MOVE_LEFT_OUT_REASON_VALUES = [
 /** Each reason once, however many projects have it: one row says all of them. */
 const leftOutReasonsSchema = lazyZodSchema(() =>
   z.array(z.enum(WSL_MOVE_LEFT_OUT_REASON_VALUES)).min(1).max(4)
+)
+
+/** Each value once, as above. Why a terminal or chat couldn't be checked, by `terminals_blocked`. */
+export const wslMoveUnverifiableReasonsSchema = lazyZodSchema(() =>
+  z
+    .array(z.enum(WSL_MOVE_UNVERIFIABLE_REASON_VALUES))
+    .min(1)
+    .max(WSL_MOVE_UNVERIFIABLE_REASON_VALUES.length)
+)
+
+/** Whose project already has the folder on the host, where a project stayed for that. */
+export const wslMovePathConflictWithSchema = lazyZodSchema(() =>
+  z
+    .array(z.enum(WSL_MOVE_PATH_CONFLICT_WITH_VALUES))
+    .min(1)
+    .max(WSL_MOVE_PATH_CONFLICT_WITH_VALUES.length)
 )
 
 /** Why a move was put back to zero, or is waiting for its host. */
@@ -145,6 +165,8 @@ export const wslMoveSchema = lazyZodSchema(() =>
       manifest_largest_part: z.enum(WSL_MOVE_MANIFEST_PART_VALUES).optional(),
       // Only with an `export_incomplete` refusal: which saved state, never its text.
       export_reason: z.enum(WSL_MOVE_EXPORT_REASON_VALUES).optional(),
+      unverifiable_reasons: wslMoveUnverifiableReasonsSchema.optional(),
+      path_conflict_with: wslMovePathConflictWithSchema.optional(),
       left_out_reasons: leftOutReasonsSchema.optional()
     })
     .strict()
@@ -234,6 +256,8 @@ export const wslMoveOrchestratorSchema = lazyZodSchema(() =>
       manifest_largest_part: z.enum(WSL_MOVE_MANIFEST_PART_VALUES).optional(),
       // Only with an `export_incomplete` refusal: which saved state, never its text.
       export_reason: z.enum(WSL_MOVE_EXPORT_REASON_VALUES).optional(),
+      unverifiable_reasons: wslMoveUnverifiableReasonsSchema.optional(),
+      path_conflict_with: wslMovePathConflictWithSchema.optional(),
       left_out_reasons: leftOutReasonsSchema.optional(),
       park_reason: z.enum(WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES),
       attempt_bucket: z.enum(WSL_MOVE_ORCHESTRATOR_ATTEMPT_BUCKETS),
