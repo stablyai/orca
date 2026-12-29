@@ -2,9 +2,9 @@ import { isEventTargetInsideFloatingWorkspacePanel } from '@/store/workspaces/fl
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { isNativeChatPaneTarget } from '@/lib/text-input/focus/editable-target'
-import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
-import type { KeybindingActionId } from '../../../../shared/keybindings/types'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeybindingActionId } from '#shared/keybindings/types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { appStoreActions } from '../../store/actions'
 import { useAppStore } from '../../store/index'
 

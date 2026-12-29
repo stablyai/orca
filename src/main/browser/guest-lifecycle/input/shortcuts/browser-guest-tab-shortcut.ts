@@ -3,7 +3,7 @@ import {
   keybindingMatchesAction,
   keybindingRunsInTextField
 } from '../../../../../shared/keybindings/matching'
-import { hasModifier } from '../../../../../shared/keybindings/parser'
+import { hasModifier } from '#shared/keybindings/parser'
 import type {
   KeybindingActionId,
   KeybindingOverrides

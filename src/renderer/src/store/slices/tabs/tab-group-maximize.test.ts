@@ -1,8 +1,8 @@
 import { afterEach, expect, it } from 'vitest'
 import { useAppStore } from '../../index'
 import { createNativeChatSurfaceEntriesSelector } from '@/components/native-chat/pane/routing/NativeChatSurfaceHost'
-import { KEYBINDING_DEFINITIONS } from '../../../../../shared/keybindings/definitions'
-import { bindingsOverlap } from '../../../../../shared/keybindings/effective'
+import { KEYBINDING_DEFINITIONS } from '#shared/keybindings/definitions'
+import { bindingsOverlap } from '#shared/keybindings/effective'
 import { makeStructuredChatTab, makeTabGroup } from './tab-group.test-fixture'
 import { selectMaximizedGroupId } from './tab-group-maximize'
 

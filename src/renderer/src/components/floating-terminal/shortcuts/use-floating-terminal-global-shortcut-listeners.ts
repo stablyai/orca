@@ -6,7 +6,7 @@ import {
 } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-policy'
-import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
+import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
 import { useAppStore } from '@/store/index'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import type { KeybindingActionId, KeybindingContext } from '../../../../../shared/keybindings/types'
