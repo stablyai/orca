@@ -651,7 +651,8 @@ it('agent.read redacts Codex commands and edits and withholds late output', asyn
     type: 'event_msg',
     payload: { type: 'item_completed', item: { status: 'completed', ...item } }
   })
-  const output = `token=sampleOUT123 dcap_${'A'.repeat(24)}`
+  // After dispatch masking, the worker cut leaves only six characters of the second secret.
+  const output = `token=${'x'.repeat(1150)} dcap_${'A'.repeat(24)} token=sampleOUT123`
   const lines = [
     { ...call, call_id: 'test' },
     completed({
@@ -715,7 +716,7 @@ it('agent.read redacts Codex commands and edits and withholds late output', asyn
       state: 'failed',
       command: 'npm test --token=[REDACTED_SECRET]',
       exitCode: 1,
-      result: 'token=[REDACTED_SECRET] [dispatch capability redacted]'
+      result: 'token=[REDACTED_SECRET] [dispatch capability redacted]\n… (truncated)'
     },
     { name: 'shell', state: 'completed' },
     { name: 'Diff' },

@@ -255,7 +255,10 @@ function addCodexToolDetails(
   }
   function detail(value: string): string {
     const marker = value.match(/\n?\u2026 \(truncated\)$/)?.[0] ?? ''
-    const body = redactCodexCommand(value.slice(0, value.length - marker.length))
+    const prefix = value.slice(0, value.length - marker.length)
+    // Clipping can leave a credential fragment too short for the redactor to recognize.
+    const complete = marker ? prefix.replace(/(?:^|[ \t\r\n])[^ \t\r\n]*$/, '') : prefix
+    const body = redactCodexCommand(complete)
     if (body.length + marker.length <= MAX_WORKER_TRANSCRIPT_BLOCK_CHARS) {
       return body + marker
     }
