@@ -11,6 +11,10 @@ it('identifies interactive split commands without a launch plan and preserves a 
   expect(parse('command -- claude --model opus')?.agent).toBe('claude')
   expect(parse('opencode pr 123')?.agent).toBe('opencode')
   expect(parse('opencode --agent github ./providers')?.agent).toBe('opencode')
+  expect(parse('kiro-cli --agent doctor')?.agent).toBe('kiro')
+  expect(parse('amp -m smart threads continue')?.agent).toBe('amp')
+  expect(parse('grok -mprod -- -cp')?.agent).toBe('grok')
+  expect(parse('claude --prefill -cp')?.agent).toBe('claude')
   expect(parse('bash -e ./codex -n')?.agent).toBe('codex')
   expect(parse('exec env -u CODEX_HOME LANG=C codex')).toEqual({ agent: 'codex', codexHome: null })
   expect(parse("CODEX_HOME='/home/Work' codex fork session")).toEqual({
@@ -32,6 +36,15 @@ it('identifies interactive split commands without a launch plan and preserves a 
     'codex -v',
     'codex --version',
     'codex exec task',
+    'kiro-cli acp --agent-engine v3 --auth-method cli',
+    'kiro-cli version',
+    'cursor-agent --disable-auto-update acp',
+    'amp permissions list',
+    'codebuddy daemon status',
+    'gemini --experimental-acp',
+    'npx @anthropic-ai/claude-code -cp summarize',
+    'cursor-agent -fp summarize',
+    'qwen -yp summarize',
     'opencode providers login',
     'opencode --log-level INFO github run',
     'opencode agent create',

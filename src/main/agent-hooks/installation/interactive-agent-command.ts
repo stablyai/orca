@@ -30,6 +30,8 @@ const OPEN_CODE_TOOLS =
   )
 // These CLIs reserve positional arguments before `--` for commands, paths or one-shot queries.
 const INTERACTIVE_SUBCOMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
+  amp: ['last', 'l'],
+  kiro: ['chat'],
   // Copilot takes interactive prompts via -i. Bare words include the old gh copilot utilities.
   copilot: [],
   devin: [],
@@ -44,9 +46,12 @@ const NON_INTERACTIVE_COMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
     'mcp auth skills plugin agents doctor update upgrade install setup-token aimlapi ssh'.split(
       ' '
     ),
-  codebuddy: 'config mcp install update migrate-installer doctor'.split(' '),
+  codebuddy: (
+    'config mcp sandbox plugin plugins project doctor update install migrate-installer cleanup daemon ' +
+    'ps logs kill stop rm respawn agents auto-mode help'
+  ).split(' '),
   'command-code':
-    'info status help whoami update feedback config providers taste learn-taste mcp skills plugins mods login logout acp'.split(
+    'info status help whoami update feedback cloud config providers taste learn-taste mcp skills plugins mods login logout acp'.split(
       ' '
     ),
   // The unversioned binary can also run v1. Its attach and pr commands start the TUI.
@@ -75,18 +80,12 @@ const NON_INTERACTIVE_COMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
       ' '
     ),
   cursor:
-    'about bedrock create-chat generate-rule help install-shell-integration login logout mcp models plugin rule status team uninstall-shell-integration update whoami worker'.split(
+    'about acp bedrock create-chat generate-rule help install-shell-integration login logout mcp models plugin rule sandbox status team uninstall-shell-integration update whoami worker'.split(
       ' '
     ),
-  kiro: 'agent crew diagnostic help integrations issue login logout mcp powers profile settings update whoami'.split(
-    ' '
-  ),
-  amp: 'login logout account completions config mcp tools plugins skill usage update version profile spaces sync add-chatgpt-sub'.split(
-    ' '
-  ),
   droid: 'exec analytics computer daemon loop mcp plugin rules search update work-item'.split(' '),
   muse: ['login', 'logout', 'serve', 'usage'],
-  gemini: ['extensions', 'hooks', 'mcp', 'skills', 'gemma', 'models', 'update'],
+  gemini: 'extension extensions hook hooks mcp skill skills gemma models update'.split(' '),
   'qwen-code':
     'agents autofix-pr auth batch board channel daemon extensions hooks mcp memory review sandbox serve sessions update'.split(
       ' '
@@ -133,9 +132,13 @@ const COMMAND_VALUE_OPTIONS: Partial<Record<TuiAgent, readonly string[]>> = {
     ),
   'command-code': (
     '--resume -r --sessions --session --name -n --worktree -w -m --model --effort --theme --config --add-dir --permission-mode ' +
-    '--mod --mod-option --skill --plugin-dir'
+    '--mod --mod-option --skill --plugin-dir --cloud --base'
   ).split(' '),
-  amp: '--model -m --mode --settings-file --profile --mcp-config --executor'.split(' '),
+  amp: (
+    '--model -m --mode --settings-file --profile --mcp-config --executor --visibility --log-level --log-file ' +
+    '--effort --features --runner-dir --attach --project --orb-size --orb-provider --title --plugin-ready-timeout -l --label --space'
+  ).split(' '),
+  cursor: ['--api-key-file', '--resume', '-w', '--worktree'],
   droid:
     '--auto --model -m --resume --fork --cwd --reasoning-effort -r -w --worktree --settings'.split(
       ' '
@@ -173,8 +176,26 @@ const COMMAND_VALUE_OPTIONS: Partial<Record<TuiAgent, readonly string[]>> = {
   'qwen-code': ['--model', '-m', '--session-id', '--resume', '-r']
 }
 
+// Only skip switches that take no argument. A value like -mprod must never look like -p.
+const PACKED_SWITCH_PREFIX: Partial<Record<TuiAgent, RegExp>> = {
+  claude: /^-c+(?=[hpvV])/,
+  openclaude: /^-c+(?=[hpvV])/,
+  codebuddy: /^-[cy]+(?=[hpvV])/,
+  'command-code': /^-[cdt]+(?=[hpvV])/,
+  copilot: /^-s+(?=[Chinprv])/,
+  cursor: /^-f+(?=[hpv])/,
+  gemini: /^-[dsy]+(?=[hilpv])/,
+  'qwen-code': /^-[cdsy]+(?=[cdhilpvy])/,
+  grok: /^-c+(?=[hpv])/,
+  kimi: /^-[cy]+(?=[hpV])/,
+  kiro: /^-[arv]+(?=[dhlV])/,
+  opencode: /^-c+(?=[hpv])/,
+  opencode2: /^-c+(?=[hpv])/,
+  'mimo-code': /^-c+(?=[hv])/
+}
+
 // A prompt or required flag value can itself read "--print".
-function maskOptionValues(agent: TuiAgent, words: string[]): void {
+function normalizeHookOptions(agent: TuiAgent, words: string[]): void {
   const config = TUI_AGENT_CONFIG[agent]
   const mode = config.promptInjectionMode
   const marker =
@@ -186,7 +207,14 @@ function maskOptionValues(agent: TuiAgent, words: string[]): void {
           ? AGENT_PROMPT_FLAGS[mode]
           : undefined
   const required = agentRequiredValueOptions(agent)
-  for (let i = 1; i < words.length - 1 && words[i] !== '--'; i++) {
+  const prefix = PACKED_SWITCH_PREFIX[agent]
+  for (let i = 1; i < words.length && words[i] !== '--'; i++) {
+    if (prefix) {
+      words[i] = words[i].replace(prefix, '-')
+    }
+    if (i + 1 === words.length) {
+      break
+    }
     const option = words[i]
     if (
       option === marker ||
@@ -230,7 +258,7 @@ function isAgentToolCommand(
       if (agent === 'cursor' && arg === 'persist') {
         return ['list', 'stop', 'help'].includes(args[i + 1])
       }
-      if (agent === 'amp' && (arg === 'threads' || arg === 't')) {
+      if (agent === 'amp' && ['thread', 'threads', 't'].includes(arg)) {
         return !['continue', 'c', 'new', 'n'].includes(args[i + 1])
       }
       return interactive ? !interactive.includes(arg) : !!excluded?.includes(arg)
@@ -251,6 +279,9 @@ function isAgentToolCommand(
   if (agent === 'copilot') {
     return afterSeparator !== undefined || args.at(-1) === '-i' || args.at(-1) === '--interactive'
   }
+  if (agent === 'kiro' || agent === 'amp') {
+    return afterSeparator !== undefined
+  }
   // After --, Claude still dispatches auth and MCP, but treats job controls as prompts.
   return (
     agent === 'claude' &&
@@ -261,6 +292,7 @@ function isAgentToolCommand(
 }
 
 const GEMINI_FLAGS = [
+  '--experimental-acp',
   '-v',
   '-p',
   '--prompt',
@@ -272,6 +304,7 @@ const GEMINI_FLAGS = [
 const NON_INTERACTIVE_FLAGS: Partial<Record<TuiAgent, readonly string[]>> = {
   claude: [
     '-v',
+    '-p',
     '--init-only',
     '--forward-subagent-text',
     '--include-partial-messages',
@@ -286,12 +319,13 @@ const NON_INTERACTIVE_FLAGS: Partial<Record<TuiAgent, readonly string[]>> = {
     '--cloud',
     '--environment'
   ],
-  openclaude: ['-v', '--bare'],
+  openclaude: ['-v', '-p', '--bare'],
+  codebuddy: ['-v', '-p', '--prepare-offline'],
   devin: ['-p', '--export'],
   zcode: ['-v', '--web'],
   qoder: ['-v'],
   'qoder-cn': ['-v'],
-  'command-code': ['-v', '-p'],
+  'command-code': ['-v', '-p', '--rpc'],
   droid: ['-v'],
   codex: ['-v'],
   hermes: ['-z', '--oneshot', '-Q', '--quiet', '--safe-mode', '--ignore-user-config'],
@@ -299,7 +333,7 @@ const NON_INTERACTIVE_FLAGS: Partial<Record<TuiAgent, readonly string[]>> = {
   opencode2: ['-v', '--completions', '--wizard'],
   'mimo-code': ['-v'],
   kiro: ['--no-interactive', '--list-sessions', '-l', '--sessions', '--delete-session', '-d'],
-  amp: ['-x', '--execute', '-ox', '--orb-execute', '--no-tui'],
+  amp: ['-v', '-x', '--execute', '-ox', '--orb-execute', '--no-tui', '--stream-json-input'],
   grok: ['-v', '-p', '--single', '--prompt-file', '--prompt-json'],
   antigravity: ['--prompt', '--hub', '-hub'],
   cursor: ['-v', '-p'],
@@ -377,13 +411,7 @@ function hermesStartsChat(args: readonly string[]): boolean {
 
 export function isInteractiveHookCommand(agent: TuiAgent, invocation: readonly string[]): boolean {
   const words = [...invocation]
-  if (agent === 'copilot') {
-    // Copilot packs silent mode with the next flag, including -sp (print) and -si (interactive).
-    for (let i = 1; i < words.length; i++) {
-      words[i] = words[i].replace(/^-s+(?=[Chinprv])/, '-')
-    }
-  }
-  maskOptionValues(agent, words)
+  normalizeHookOptions(agent, words)
   const args = agentArgOptionTokens(words.slice(1))
   const flags = [
     '--help',
