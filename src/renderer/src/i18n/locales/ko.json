@@ -1488,7 +1488,12 @@
       "signInFailedDetail": "그래도 브라우저에서 콘솔을 열었습니다. 계속하려면 브라우저에서 로그인하세요."
     },
     "mobile": {
-      "teamDisabledRelay": "팀에서 Orca Relay를 꺼 두었습니다. LAN을 사용하세요."
+      "teamDisabledRelay": "팀에서 Orca Relay를 꺼 두었습니다. LAN을 사용하세요.",
+      "viewsBanner": {
+        "title": "스레드가 곧 모바일에 추가됩니다",
+        "body": "워크스페이스와 봇은 지금 모바일에서 사용할 수 있습니다. 스레드는 다음 앱 업데이트에서 제공됩니다.",
+        "eta": "{{date}} 예정"
+      }
     },
     "computerUse": {
       "teamDisabled": "팀에서 컴퓨터 사용을 꺼 두었습니다."
@@ -26469,6 +26474,10 @@
     },
     "request": {
       "pairedServerWorkspace": "이 워크스페이스는 페어링된 서버에서 실행됩니다. 해당 서버의 브라우저 탭을 사용하세요.",
+      "pairedServerWorkspaceCreate": "이 워크스페이스는 페어링된 서버에서 실행됩니다. 해당 서버의 브라우저 탭을 사용하거나 --on-this-device를 전달하여 이 컴퓨터의 네트워크에서 페이지를 여세요.",
+      "wslHostNotRunning": "이 워크스페이스의 WSL 호스트가 실행 중이 아닙니다. Orca에서 워크스페이스를 열어 시작하세요.",
+      "notOnThisDevice": "이 워크스페이스는 이 기기에서 탭을 열 수 없습니다. --on-this-device를 빼고 자체 브라우저 설정을 사용하세요.",
+      "noWorkspaceForWslFolder": "{{folder}}을(를) 포함하는 워크스페이스가 없습니다. --worktree를 전달하여 워크스페이스를 지정하세요.",
       "floatingWorkspaceDisabled": "이 데스크톱에서는 플로팅 워크스페이스가 비활성화되어 있습니다."
     },
     "newTab": {
@@ -30759,7 +30768,14 @@
       "windowNotSaved": "Orca 창이 저장하지 않은 텍스트를 제때 저장하지 못해 아무것도 이동하지 않았습니다. 다시 시도하세요.",
       "windowNotPaused": "Orca 창 “{{window}}”을(를) 일시 중지하지 못해 아무것도 이동하지 않았습니다. 다시 시도하세요. 문제가 계속되면 먼저 해당 창을 닫으세요.",
       "distroReplaced": "Orca가 마지막으로 사용한 이후 {{distro}}이(가) 교체 또는 복원되었거나 다시 가져온 배포판이므로 아무것도 이동하지 않았습니다. 지금 상태 그대로 계속하려면 설정에서 {{distro}} 호스트의 '호스트로 이동'을 선택하세요.",
-      "distroUnverified": "Orca가 Windows에서 {{distro}}이(가) 여전히 같은 배포판인지 확인할 수 없어 아무것도 이동하지 않았습니다. 다시 시도하세요."
+      "distroUnverified": "Orca가 Windows에서 {{distro}}이(가) 여전히 같은 배포판인지 확인할 수 없어 아무것도 이동하지 않았습니다. 다시 시도하세요.",
+      "tooLargeRunHistory": "이 프로젝트들의 자동화 실행 기록이 너무 커서 한 번에 이동할 수 없습니다({{size}}, 제한 {{limit}}).",
+      "tooLargeProjects_other": "이 {{count}}개 프로젝트의 저장 상태가 너무 커서 한 번에 이동할 수 없습니다({{size}}, 제한 {{limit}}).",
+      "tooLargeMostlyRunHistory": "대부분은 자동화 실행 기록입니다.",
+      "tooLargeRunHistoryStep": "한 번에 이동할 프로젝트 수를 줄이거나 더 이상 필요 없는 자동화를 삭제하세요. 실행 기록도 함께 삭제됩니다.",
+      "tooLargeDetailsStep": "대부분은 메모와 리뷰 댓글 같은 워크스페이스 세부 정보입니다. 한 번에 이동할 프로젝트 수를 줄이거나 더 이상 필요 없는 워크스페이스를 먼저 삭제하세요.",
+      "tooLargeTabsStep": "한 번에 이동할 프로젝트 수를 줄이거나, 먼저 사용하지 않는 탭을 닫고 오래된 터미널 기록을 지우세요.",
+      "tooLargeStep": "한 번에 이동할 프로젝트 수를 줄이세요."
     },
     "step": {
       "preparing": "준비 중",
@@ -37072,6 +37088,27 @@
     "status": "상태 표시기",
     "limited": "제한됨",
     "unconfirmed": "미확인",
+    "snooze": {
+      "until": "다시 알림 시점",
+      "time": "시간",
+      "pickLater": "더 늦은 시간을 선택하세요",
+      "untilTime": "{{time}}에 다시 알림",
+      "action": "스레드 다시 알림",
+      "menu": "다시 알림",
+      "pick": "시간 선택…",
+      "forHours_other": "{{count}}시간",
+      "tomorrow": "내일",
+      "nextWeek": "다음 주",
+      "now": "지금",
+      "inMinutes": "{{minutes}}분 후",
+      "inHours": "{{hours}}시간 후",
+      "inDays": "{{days}}일 후",
+      "wake": "다시 알림 해제",
+      "woke": "다시 표시됨",
+      "section": "다시 알림 예정",
+      "wokeFrom": "다시 알림 후 표시됨",
+      "quarterHour": "15분"
+    },
     "newChat": "새 채팅",
     "options": "스레드 옵션",
     "optionsActiveFilters_one": "스레드 옵션(필터 {{count}}개 활성)",
