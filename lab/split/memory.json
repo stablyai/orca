@@ -1,0 +1,9 @@
+{
+  "app": 52502344131,
+  "bun": 52502344406,
+  "jobs": [
+    { "name": "node-1", "mode": "node", "stops": ["first", "chat", "quiet", "work"] },
+    { "name": "node-2", "mode": "node", "stops": ["work", "quiet", "chat", "first"] },
+    { "name": "bun", "mode": "bun", "stops": ["first", "chat", "quiet", "work"] }
+  ]
+}
