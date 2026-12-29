@@ -160,8 +160,8 @@ describe('orca telegram actions via connector.act', () => {
 
     ;({ runtime } = harness.setup(false))
     vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue()
-    vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
-    vi.spyOn(runtime.bots, 'list').mockImplementation(() => [bot])
+    vi.spyOn(runtime.parts.bots.records, 'enabled').mockReturnValue(true)
+    vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(() => [bot])
     vi.spyOn(runtime.parts.bots, 'getExternalConversationSeam').mockImplementation(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only replyTarget is read.
       () => ({ replyTarget: () => wakingTarget }) as never
@@ -286,6 +286,19 @@ describe('orca telegram actions via connector.act', () => {
     expect(sendCalls()).toEqual([])
   })
 
+  it('finds Turkish dotted-I names in Telegram destinations', async () => {
+    await host.stateStore.recordPerson(SCOUT, {
+      userId: '6010',
+      name: 'İPEK',
+      seenInDm: true
+    })
+    bot.members = [...bot.members, member('6010', 'İPEK')]
+    expect(await act('find', 'ipek')).toMatchObject({
+      ok: true,
+      result: { result: { matches: [{ label: 'İPEK' }] } }
+    })
+  })
+
   it('posts to a group it has seen without letting anyone there ask, and says when it was removed', async () => {
     bot.members = bot.members.filter((each) => each.kind !== 'group')
     const ref = `telegram:${SCOUT}:${GROUP}`
@@ -327,6 +340,47 @@ describe('orca telegram actions via connector.act', () => {
       }
     })
     expect(asked.kind).toBe('notice')
+  })
+
+  it('keeps replies to a bot post inside the original chain in a forum topic', async () => {
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, Number(SCOUT)])
+    await host.stateStore.bindThread(SCOUT, {
+      conversationId: 'telegram:777001:-1009001:chain:42:7',
+      botId: bot.id,
+      chatId: GROUP,
+      kind: 'chain',
+      threadId: 7,
+      rootMessageId: 42,
+      messageIds: [42],
+      updatedAt: 1_700_000_000_000
+    })
+    expect(await act('post', 'telegram:777001:-1009001:7:42', { text: 'Ready' })).toMatchObject({
+      result: { ok: true, result: { target: { ref: 'telegram:777001:-1009001:7:1000' } } }
+    })
+    const chat = { id: GROUP, type: 'supergroup' as const, is_forum: true }
+    const reply = await host.router.routeUpdate(host.getCredential(SCOUT)!, {
+      update_id: 1001,
+      message: {
+        message_id: 1001,
+        chat,
+        date: 1_700_000_000,
+        message_thread_id: 7,
+        is_topic_message: true,
+        from: { id: OWNER, is_bot: false, first_name: 'Maya' },
+        reply_to_message: {
+          message_id: 1000,
+          chat,
+          date: 1_700_000_000,
+          from: { id: Number(SCOUT), is_bot: true, first_name: 'Scout' }
+        },
+        text: 'Go'
+      }
+    })
+    expect(reply).toMatchObject({
+      kind: 'message',
+      externalId: 'telegram:777001:-1009001:chain:42:7',
+      isNewThread: false
+    })
   })
 
   it('posts to a group only after a clear yes that the bot and its owner are both in it', async () => {
@@ -374,6 +428,27 @@ describe('orca telegram actions via connector.act', () => {
     expect(JSON.stringify(await act('find', undefined))).not.toContain('Telegram group)')
     expect(await say(ref)).toContain('"target"')
     expect(sendCalls()).toMatchObject([{ chat_id: GROUP }, { chat_id: SAM }, { chat_id: GROUP }])
+
+    // A longer name than the one listed is another one.
+    const listedAs = 'Sam '.repeat(16).trim()
+    bot.members = bot.members.map((each) =>
+      each.id === String(SAM) ? { ...each, name: `${listedAs}!` } : each
+    )
+    expect(await say(`${listedAs}! Garden`)).toContain('"refused"')
+
+    // A group the owner listed under a person's name: nobody gets a post meant for the other.
+    for (const name of ['Sam', 'Sam [Ops]']) {
+      const others = bot.members.filter((each) => each.kind !== 'group' && each.id !== String(SAM))
+      bot.members = [...others, member(String(SAM), name)]
+      bot.members.push(member(String(GROUP), name, { kind: 'group' }))
+      for (const typed of [name, name.replace(/[[\]]/g, '')]) {
+        const refusal = await say(typed)
+        expect(refusal).toContain('"ambiguous"')
+        expect(refusal).toContain(ref)
+        expect(refusal).toContain(`telegram:${SCOUT}:${SAM}`)
+      }
+    }
+    expect(sendCalls()).toHaveLength(3)
   })
 
   it('enforces waking-conversation guard, look-around reads, and non-bot session checks', async () => {

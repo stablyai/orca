@@ -66,11 +66,13 @@ export function createPairingParts(host: PairingPartsHost) {
   const serverRelay = new PairedServerRelay({
     userDataPath,
     identity,
-    nativeChatDefault: (agent) => isStructuredNativeChatDefaultFor(runtime, agent),
+    nativeChatDefault: (agent) => isStructuredNativeChatDefaultFor(runtime.parts.host, agent),
     savedSessionOf: (hostId) => runtime.parts.sessions.getWorkspaceSessionForHost(hostId),
     events: runtime.parts.events,
     sidebar: runtime.parts.sidebar,
+    window: runtime.parts.window,
     workers: runtime.parts.workers,
+    workspaces: runtime.parts.workspaces,
     runtime
   })
 
@@ -97,7 +99,7 @@ export function createPairingParts(host: PairingPartsHost) {
   const pairedDevices = new PairedDeviceAdmin({ identity, accountPhones, removeDevices })
   const deviceNames = new PairedDeviceNames({
     identity,
-    listBots: () => runtime.bots.list(),
+    listBots: () => runtime.parts.bots.records.list(),
     desktopClients
   })
   const delegatedPhones = new DelegatedPhoneSync({ identity, desktopClients, removeDevices })
@@ -138,7 +140,7 @@ export function createPairingParts(host: PairingPartsHost) {
     setRelayDeviceBinding: (deviceId, binding) => relayBindings.bind(deviceId, binding),
     queueRelayDeviceRevoke: credentials.queueRelayRevoke,
     teammates: () => runtime.phoneAccess?.teammates,
-    bots: () => runtime.bots.list(),
+    bots: () => runtime.parts.bots.records.list(),
     connectorCloud: () => runtime.getConnectorCloud()
   })
   // What minting an offer asks of the server, for its owner and for clients already paired.

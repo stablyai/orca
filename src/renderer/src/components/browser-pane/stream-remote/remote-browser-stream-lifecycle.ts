@@ -10,6 +10,7 @@ import { RemoteBrowserStreamLiveness } from './remote-browser-stream-liveness'
 import { RemoteBrowserViewportUpdateTracker } from './remote-browser-viewport-update-tracker'
 import { openRemoteBrowserPage } from './remote-browser-stream-restart-attempt'
 import {
+  type RemoteBrowserStreamMessage,
   REMOTE_BROWSER_STREAM_LIVE,
   REMOTE_BROWSER_STREAM_OPENING,
   remoteBrowserStreamRetrying,
@@ -29,7 +30,6 @@ import {
 } from './remote-browser-stream-tokens'
 import type { RemoteBrowserStreamLifecycleDeps } from './remote-browser-stream-lifecycle-deps'
 import { createRemoteBrowserRecoveryTracker } from '@/diagnostics/telemetry/remote-outcome-telemetry'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 // Own one pane’s screencast and recovery outside React so races can be driven with injected dependencies.
 export class RemoteBrowserStreamLifecycle {
@@ -40,7 +40,7 @@ export class RemoteBrowserStreamLifecycle {
   private readonly restartScheduler: RemoteBrowserStreamRestartScheduler
   private subscription: RemoteBrowserStreamSubscription | null = null
   private readonly viewportUpdates: RemoteBrowserViewportUpdateTracker
-  private retryNotice: string | null = null
+  private retryNotice: RemoteBrowserStreamMessage | null = null
   private readonly recovery = createRemoteBrowserRecoveryTracker()
   private readonly liveness = new RemoteBrowserStreamLiveness()
 
@@ -221,12 +221,7 @@ export class RemoteBrowserStreamLifecycle {
       environmentId: target.environmentId,
       supportsScreencast: deps.supportsScreencast,
       callRpc: (target, method, params, options) =>
-        deps.callRpc<RuntimeStatus>(
-          target,
-          method,
-          params,
-          passive ? { ...options, wake: false } : options
-        )
+        deps.callRpc(target, method, params, passive ? { ...options, wake: false } : options)
     })
     if (!tokens.isCurrent(operationToken)) {
       return null

@@ -30,7 +30,7 @@ async function stoppedTerminals(
     runtime.parts.usageLimits.getAutomaticSwitchRuntime()
   const adapter = adapters.get(provider)!
   const terminal = adapter.terminal!
-  const transitions = runtime.agentTransitions
+  const transitions = runtime.parts.agents.agentTransitions
   const idle = movePane.isAgentPaneIdlePhase
   const readHookRow = (key: string) => transitions.latestRow(key)
   const phaseOf = (key: string) => transitions.phaseOf(key)
@@ -154,7 +154,7 @@ export async function usageLimitedAgents(
   choice?: Choice
 ): Promise<limited.LimitedAgentSwitch> {
   const { provider, accountId } = selection
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   const settings = store.getSettings()
   const switchedAt = settings.automaticAccountSwitchFloors?.[provider] ?? 0
   const auto = settings.automaticAccountSwitching === true
@@ -209,7 +209,7 @@ export async function usageLimitedAgents(
   }
   if (!runtime.parts.orchestration.openedDb) {
     await loadOrchestrationDbClassIfPresent({})
-    runtime.getExistingOrchestrationDbForReceipts()
+    runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
   }
   const assignment = (id: string) => {
     const db = runtime.parts.orchestration.openedDb
@@ -234,7 +234,7 @@ export async function usageLimitedAgents(
   }
   const changed = choice ? new Set<string | null>() : undefined
   const { changedPtys } = paneMover.holders
-  const off = changed && runtime.watchPtyChanges((id) => changed.add(id))
+  const off = changed && runtime.parts.records.watchPtyChanges((id) => changed.add(id))
   try {
     if (changed) {
       changedPtys.set(provider, changed)

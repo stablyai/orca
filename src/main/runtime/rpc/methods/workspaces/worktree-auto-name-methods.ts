@@ -29,7 +29,7 @@ export const WORKTREE_AUTO_NAME_METHODS = [
       getFirstWorkRetryAvailability(
         params.worktreeId,
         LOCAL_EXECUTION_HOST_ID,
-        firstWorkRenameDeps(runtime.requireStore(), runtime)
+        firstWorkRenameDeps(runtime.parts.host.requireStore(), runtime)
       )
   }),
   defineMethod({
@@ -39,7 +39,10 @@ export const WORKTREE_AUTO_NAME_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeAutoNameParams,
     handler: (params, { runtime }) =>
-      retryFirstWorkRename(params.worktreeId, firstWorkRetryDeps(runtime.requireStore(), runtime))
+      retryFirstWorkRename(
+        params.worktreeId,
+        firstWorkRetryDeps(runtime.parts.host.requireStore(), runtime)
+      )
   }),
   defineMethod({
     name: AUTO_NAME_RPC_METHODS.dismiss,
@@ -50,7 +53,7 @@ export const WORKTREE_AUTO_NAME_METHODS = [
     handler: async (params, { runtime }) =>
       dismissFirstWorkRename(
         params.worktreeId,
-        firstWorkDismissDeps(runtime.requireStore(), runtime)
+        firstWorkDismissDeps(runtime.parts.host.requireStore(), runtime)
       )
   }),
   defineMethod({

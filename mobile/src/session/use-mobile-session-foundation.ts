@@ -6,10 +6,7 @@ import { ITEM_ONLY_PARAM, STANDALONE_SESSION_PARAM } from '../navigation/host-st
 import { HOST_DOCK_MIN_WIDTH } from '../storage/preferences'
 import { useForceReconnect } from '../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
-import {
-  useLastConnectedAt,
-  useReconnectAttempt
-} from '../transport/connection/client-context-connection-metrics'
+import { useLastConnectedAt } from '../transport/connection/client-context-connection-metrics'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
   type ActivePanel,
@@ -65,7 +62,6 @@ export function useMobileSessionFoundation() {
     workspaceServer
   } = useWorkspaceClient(hostId)
   const { hostCapabilities } = useHostProtocolGates()
-  const reconnectAttempts = useReconnectAttempt(hostId)
   const lastConnectedAt = useLastConnectedAt(hostId)
   const forceReconnectHost = useForceReconnect()
   const {
@@ -156,7 +152,6 @@ export function useMobileSessionFoundation() {
       pairedHostState,
       workspaceServer,
       hostCapabilities,
-      reconnectAttempts,
       lastConnectedAt,
       forceReconnectHost
     },

@@ -309,7 +309,7 @@ async function openAntigravityRpcHarness(options: HarnessOptions) {
   }
   const rpcContext: RpcContext = {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tested RPC methods only read and update settings via requireStore().
-    runtime: { requireStore: () => store } as unknown as RpcContext['runtime'],
+    runtime: { parts: { host: { requireStore: () => store } } } as unknown as RpcContext['runtime'],
     caller: { kind: 'local-cli' }
   }
 
@@ -386,9 +386,9 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
     await expect(
       phoneMethod.handler({ method: 'oauth-personal' }, chat.rpcContext)
     ).rejects.toThrow('Antigravity sign-in changed')
-    expect(chat.rpcContext.runtime.requireStore().getSettings().antigravityChatAuth?.method).toBe(
-      'gemini-api-key'
-    )
+    expect(
+      chat.rpcContext.runtime.parts.host.requireStore().getSettings().antigravityChatAuth?.method
+    ).toBe('gemini-api-key')
     expect(chat.children[0]?.closed).toBe(false)
     ANTIGRAVITY_LAUNCH_GATE.enter(undefined).leave()
   })
@@ -403,10 +403,10 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
       auth: { method: 'oauth-personal' },
       beforeFlush: async () => {
         apiKeyStore.inEnvironment = false
-        chat.rpcContext.runtime.requireStore().updateSettings?.({ agentDefaultEnv: {} })
+        chat.rpcContext.runtime.parts.host.requireStore().updateSettings?.({ agentDefaultEnv: {} })
       }
     })
-    const store = chat.rpcContext.runtime.requireStore()
+    const store = chat.rpcContext.runtime.parts.host.requireStore()
     store.updateSettings?.({ agentDefaultEnv: { antigravity: { GEMINI_API_KEY: 'sample-env' } } })
     apiKeyStore.inEnvironment = true
     await expect(

@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createAutomationLaunchGate } from './launch/automation-launch-gate'
 import type {
@@ -65,9 +66,13 @@ const db = {
 } as unknown as OrchestrationDb
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stamping reads the agent list and these records.
 const runtime = {
-  bots: { list: () => [bot] },
-  getOrchestrationDb: () => db,
-  getExistingOrchestrationDb: () => db,
+  parts: {
+    bots: { records: { list: () => [bot] } },
+    orchestration: {
+      getOrchestrationDb: () => db,
+      getExistingOrchestrationDb: () => db
+    }
+  },
   listAutomationRuns: () => [],
   showAutomation: () => {
     throw new Error('gone')
@@ -140,7 +145,8 @@ async function launch(
       deliver: async () => ({ status: 'completed', outputSnapshot: null }),
       couldNotStart: () => {}
     },
-    overrides?.threads
+    overrides?.threads,
+    () => BOT_WORK_CHOICE_DEFAULTS
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test run reads only these fields.
   const automation = {

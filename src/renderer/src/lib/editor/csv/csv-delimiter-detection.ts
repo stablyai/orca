@@ -106,21 +106,27 @@ function delimiterAppearsOnlyInHeader(
   records: CsvSniffRecord[] | undefined
 ): boolean {
   const sampled = records ?? sampleCsvDelimiterCounts(text, delimiter, truncated)
-  const singleRowWithoutCommas = (sample: CsvSniffRecord[]): boolean =>
-    sample.length === 2 && sample[1]?.delimiters === 0
+  if (delimiter !== ',') {
+    return appearsOnlyInHeader(sampled)
+  }
+  const commasOnlyInHeader = (sample: CsvSniffRecord[]): boolean =>
+    appearsOnlyInHeader(sample) ||
+    (!truncated && sample.length === 2 && sample[1]?.delimiters === 0)
   return (
-    appearsOnlyInHeader(sampled) ||
-    (delimiter === ',' &&
-      !truncated &&
-      (singleRowWithoutCommas(sampled) ||
-        singleRowWithoutCommas(
-          sampleCsvDelimiterCounts(text, ',', truncated, { semicolonOpensField: true })
-        ))) ||
-    (delimiter === ',' &&
-      !hasConsistentCsvColumns(sampled) &&
-      appearsOnlyInHeader(
+    commasOnlyInHeader(sampled) ||
+    commasOnlyInHeader(
+      sampleCsvDelimiterCounts(text, ',', truncated, { semicolonOpensField: true })
+    ) ||
+    (!hasConsistentCsvColumns(sampled) &&
+      (appearsOnlyInHeader(
         sampleCsvDelimiterCounts(text, ',', truncated, { ignoreDecimalCommas: true })
-      ))
+      ) ||
+        appearsOnlyInHeader(
+          sampleCsvDelimiterCounts(text, ',', truncated, {
+            ignoreDecimalCommas: true,
+            semicolonOpensField: true
+          })
+        )))
   )
 }
 

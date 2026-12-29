@@ -14,7 +14,7 @@ export function tryPublishResumedOutput(
   resume: NonNullable<TerminalSubscribeParams['resume']>
 ): boolean {
   const { runtime, ptyId, emit } = args
-  const size = runtime.getTerminalSize(ptyId)
+  const size = runtime.parts.ptyHost.getTerminalSize(ptyId)
   // Spend the presented token first, so even a declined resume can never be replayed.
   const gap = claimTerminalStreamResume(
     resume.streamToken,

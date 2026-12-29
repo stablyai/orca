@@ -51,6 +51,7 @@ function createMuseMspAdapter(
     onLifecycle: context.deliverLifecycle,
     onChildWorkEvidence: (sessionId, evidence, producer) =>
       context.host()?.publishChildWorkEvidence(sessionId, [evidence], producer),
+    onWorkCleared: (sessionId) => context.host()?.publishChildWorkEvidence(sessionId, []),
     onSettled: ({ sessionId, clientMessageId, outcome }) => {
       if (outcome.state === 'admitted') {
         return

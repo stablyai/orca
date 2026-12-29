@@ -118,10 +118,12 @@ export function useMobileNativeChatPrompts(args: {
   }
   // An approval needs no resolved chat; an ask waits for one.
   const shown = enabled || card?.kind === 'approval' ? card : null
+  const ask = shown?.kind === 'question' ? shown.prompt : null
   return {
     structuredAnswer: null,
     permission: shown?.kind === 'approval' ? shown.approval : null,
-    ask: shown?.kind === 'question' ? shown.prompt : null,
-    waitStartedAt: nativeChatPromptWaitStartedAt(shown, status)
+    ask,
+    // Async questions follow their transcript occurrence, even when a relay restamps the wait.
+    waitStartedAt: ask?.replyAsMessage ? null : nativeChatPromptWaitStartedAt(shown, status)
   }
 }

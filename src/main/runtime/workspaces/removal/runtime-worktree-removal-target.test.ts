@@ -66,9 +66,9 @@ it('refuses to remove a checkout or project named by a symlink path', async () =
       partialRuntimeStore({ getProjects: () => [], getRepos: () => [repo] })
     )
     for (const selector of [`path:${checkoutLink}`, checkoutLink]) {
-      await expect(runtime.removeManagedWorktree(selector, { force: true })).rejects.toThrow(
-        'selector_not_found'
-      )
+      await expect(
+        runtime.parts.workspaces.removeManagedWorktree(selector, { force: true })
+      ).rejects.toThrow('selector_not_found')
     }
     await expect(runtime.removeProject(`path:${projectLink}`)).rejects.toThrow('repo_not_found')
     await expect(readFile(join(path, '.git'), 'utf8')).resolves.toContain('gitdir:')
@@ -83,7 +83,9 @@ it('refuses a replacement at the same path, branch and Git admin directory', asy
     const runtime = new OrcaRuntimeService(
       partialRuntimeStore({ getProjects: () => [], getRepos: () => [repo] })
     )
-    const target = await runtime.resolveWorktreeRemovalTarget(`path:${canonicalPath}`)
+    const target = await runtime.parts.workspaces.resolveWorktreeRemovalTarget(
+      `path:${canonicalPath}`
+    )
     const marker = join(path, '.git')
     // Holding the old inode prevents the filesystem from reusing it for the replacement marker.
     const original = await open(marker)
@@ -95,7 +97,10 @@ it('refuses a replacement at the same path, branch and Git admin directory', asy
       expect(await readFile(marker, 'utf8')).toBe(admin)
       await writeFile(join(path, 'keep.txt'), 'replacement')
       await expect(
-        runtime.removeManagedWorktree(`id:${target.id}`, { force: true, resolvedTarget: target })
+        runtime.parts.workspaces.removeManagedWorktree(`id:${target.id}`, {
+          force: true,
+          resolvedTarget: target
+        })
       ).rejects.toThrow('A different checkout is now at')
       expect(await readFile(join(path, 'keep.txt'), 'utf8')).toBe('replacement')
     } finally {
@@ -122,7 +127,7 @@ it.each([
       })
       const runtime = new OrcaRuntimeService(store)
       const queue = new WorkspaceLifecycleQueue()
-      Object.defineProperty(runtime, 'workspaceLifecycle', { value: queue })
+      Object.defineProperty(runtime.parts.workspaces, 'workspaceLifecycle', { value: queue })
       const rpc = new RpcDispatcher({
         runtime,
         methods: [...WORKTREE_METHODS, ...WORKTREE_ARCHIVE_METHODS]
@@ -289,7 +294,7 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
     vi.spyOn(runtime.parts.host, 'getLocalProvider').mockReturnValue(provider)
     const resumed = new Error('terminal resumed')
     await expect(
-      runtime.removeManagedWorktree(`path:${canonicalPath}`, {
+      runtime.parts.workspaces.removeManagedWorktree(`path:${canonicalPath}`, {
         waitForBackgroundRemoval: true,
         beforePtyStop: async () => {
           order.push('refuse')
@@ -309,7 +314,7 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
     sessions = []
     // Cleanup's real veto: the pending removal must not hide the worktree's row, or no workspace is ever idle.
     let evidence: WorkspaceCleanupRemovalEvidence | null | undefined
-    await runtime.removeManagedWorktree(`path:${canonicalPath}`, {
+    await runtime.parts.workspaces.removeManagedWorktree(`path:${canonicalPath}`, {
       waitForBackgroundRemoval: true,
       beforePtyStop: async () => {
         holding = true

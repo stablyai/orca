@@ -1,11 +1,14 @@
-import type { ReactNode, Ref } from 'react'
-import { ChevronDown, MessageSquare, SquareTerminal } from 'lucide-react'
+import type { ReactElement, ReactNode, Ref } from 'react'
+import { ChevronDown, MessageSquare, SquareTerminal, Terminal } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { cn } from '@/lib/class-names'
-import type { Translate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AgentPickerSurface } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { NativeChatModelPillLabel } from '../native-chat/session/options/controls/NativeChatModelPillLabel'
 import { isTypedCharacterKey } from './use-agent-launch-picker-typed-query'
 
 /** Where an agent opens, as the field and its accessible name say it. */
@@ -51,6 +54,18 @@ export function AgentLaunchPickerTriggerLabel({
   )
 }
 
+function OpensInTerminal({ children }: { children: ReactElement }) {
+  const t = useTranslate()
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {t('agentPicker.opensInTerminal', 'Opens in terminal')}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 export function AgentLaunchPickerTrigger({
   triggerRef,
   inline,
@@ -63,13 +78,14 @@ export function AgentLaunchPickerTrigger({
   detail,
   muted,
   surface,
+  terminalBadge = false,
   isDefault = false,
   onSetDefault,
   onTriggerEnter,
   onTypeahead
 }: {
   triggerRef: Ref<HTMLButtonElement>
-  inline?: boolean
+  inline?: boolean | 'chip'
   triggerName: string
   disabled?: boolean
   open: boolean
@@ -79,6 +95,8 @@ export function AgentLaunchPickerTrigger({
   detail?: string
   muted?: boolean
   surface?: AgentPickerSurface
+  /** The chip opens a terminal, not a chat. */
+  terminalBadge?: boolean
   isDefault?: boolean
   onSetDefault?: () => void
   onTriggerEnter?: () => void
@@ -92,10 +110,12 @@ export function AgentLaunchPickerTrigger({
           type="button"
           data-agent-launch-picker-trigger="true"
           // Why: the name carries the shown choice, as screen readers and voice control read it.
-          aria-label={inline ? undefined : triggerName}
-          variant="outline"
+          aria-label={inline === true ? undefined : triggerName}
+          variant={inline === 'chip' ? 'ghost' : 'outline'}
           size={inline ? 'xs' : 'default'}
-          className={inline ? 'min-w-0 max-w-full' : 'w-full min-w-0'}
+          className={
+            inline === 'chip' ? 'max-w-72' : inline ? 'min-w-0 max-w-full' : 'w-full min-w-0'
+          }
           disabled={disabled || !settled}
           onKeyDown={(event) => {
             if (open) {
@@ -113,16 +133,47 @@ export function AgentLaunchPickerTrigger({
             }
           }}
         >
-          <AgentLaunchPickerTriggerLabel
-            icon={icon}
-            label={label}
-            detail={detail}
-            muted={muted}
-            surface={surface}
-          />
-          <ChevronDown
-            className={inline ? 'size-3 opacity-60' : 'size-3.5 text-muted-foreground'}
-          />
+          {inline === 'chip' ? (
+            <NativeChatModelPillLabel
+              icon={icon}
+              modelLabel={label}
+              optionsLabel={detail}
+              badge={
+                terminalBadge ? (
+                  <OpensInTerminal>
+                    <Badge variant="chip" className="ml-0.5">
+                      <Terminal />
+                    </Badge>
+                  </OpensInTerminal>
+                ) : undefined
+              }
+              compactIcon={
+                terminalBadge ? (
+                  <>
+                    {icon}
+                    <OpensInTerminal>
+                      <Terminal className="size-3.5 text-chat-foreground" />
+                    </OpensInTerminal>
+                  </>
+                ) : (
+                  icon
+                )
+              }
+            />
+          ) : (
+            <>
+              <AgentLaunchPickerTriggerLabel
+                icon={icon}
+                label={label}
+                detail={detail}
+                muted={muted}
+                surface={surface}
+              />
+              <ChevronDown
+                className={inline ? 'size-3 opacity-60' : 'size-3.5 text-muted-foreground'}
+              />
+            </>
+          )}
         </Button>
       </DropdownMenuTrigger>
     </AgentDefaultContextMenu>
