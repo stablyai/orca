@@ -5,8 +5,8 @@ import { InvalidArgumentError, type RpcContext } from '../../../core'
 
 /** A bot by id or name (any case), read from the roster alone: no bot's waits or items are built. */
 export function botNamed(runtime: OrcaRuntimeService, selector: string): Bot {
-  runtime.bots.assertEnabled()
-  const bots = runtime.bots.list()
+  runtime.parts.bots.records.assertEnabled()
+  const bots = runtime.parts.bots.records.list()
   const key = selector.toLowerCase()
   const bot =
     bots.find((entry) => entry.id === selector) ??
@@ -24,11 +24,11 @@ export function namedOrCallerBot(
   context: Pick<RpcContext, 'runtime' | 'pairedDeviceId'>
 ): { bot: Bot; caller: string | undefined; callerBot: Bot | null } {
   const { runtime } = context
-  runtime.bots.assertEnabled()
+  runtime.parts.bots.records.assertEnabled()
   const caller = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
-  const callerBot = caller ? botOfSession(runtime.bots, caller) : null
+  const callerBot = caller ? botOfSession(runtime.parts.bots.records, caller) : null
   const bot = params.botId
-    ? runtime.bots.list().find((entry) => entry.id === params.botId)
+    ? runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
     : callerBot
   if (!bot) {
     throw new InvalidArgumentError(

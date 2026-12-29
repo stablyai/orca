@@ -1,7 +1,27 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { isDocsOnlyPath } from '../../workflow/source-routing/pr-code-change-scope.mjs'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
+
+// Mirrors forceRerunTriggers in config/vitest.config.ts: one such path in a `related` run selects
+// every test. That full run is CI's job; locally these paths run only their own colocated tests.
+const FULL_SUITE_TRIGGER =
+  /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vitest\.config\.[^/]+|vite\.config\.[^/]+)$|(?:^|\/)(?:config|patches)\/|^src\/packages\//
+// Only module-graph files can make Vitest's `related` selection meaningful.
+const IMPORTABLE = /\.(?:[cm]?[jt]sx?|json|css|scss|svg|html|wasm|ya?ml|txt|sql)$/
+const COLOCATED_TEST_STEMS = new Map([
+  ['config/scripts/preflight/changed-checks/check-changed-mobile-tests.mjs', 'check-changed'],
+  // The collector's rules live beside it; their fixture suite is the collector's.
+  [
+    'config/scripts/static-analysis/ratchets/react-compiler/mobile-module-graph.mjs',
+    'check-mobile-react-compiler-hazard-ratchet'
+  ],
+  [
+    'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-render-ownership-hazards.mjs',
+    'check-mobile-react-compiler-hazard-ratchet'
+  ]
+])
 
 // Why: `vitest related` follows the whole import graph; a leaf module under src/main reaches
 // ~1,800 test files through app entry points. CI runs the full suite, so locally only tests that
@@ -48,6 +68,30 @@ function selectImportingTests(changed, candidates) {
 
 export function isUnitTestFile(file) {
   return UNIT_TEST_FILE.test(file)
+}
+
+// `related` paths go through Vitest's import graph; `colocated` are explicit test files, either
+// changed tests under a trigger path or the `<stem>.test.*` / `<stem>.*.test.*` siblings of one.
+export function splitUnitTestInputs(files, listDirectory = () => []) {
+  const related = files.filter(
+    (file) => IMPORTABLE.test(file) && !FULL_SUITE_TRIGGER.test(file) && !isDocsOnlyPath(file)
+  )
+  const colocated = new Set()
+  for (const file of files.filter((candidate) => FULL_SUITE_TRIGGER.test(candidate))) {
+    if (isUnitTestFile(file)) {
+      colocated.add(file)
+      continue
+    }
+    const slash = file.lastIndexOf('/')
+    const directory = file.slice(0, slash + 1)
+    const stem = COLOCATED_TEST_STEMS.get(file) ?? file.slice(slash + 1).replace(/\.[^.]+$/, '')
+    for (const name of listDirectory(directory).map(String)) {
+      if (isUnitTestFile(name) && name.startsWith(`${stem}.`)) {
+        colocated.add(directory + name)
+      }
+    }
+  }
+  return { related, colocated: [...colocated].sort() }
 }
 
 // Changed tests plus tests that import a changed module; transitive fan-out stays with CI.

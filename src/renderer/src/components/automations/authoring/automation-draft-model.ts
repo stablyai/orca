@@ -103,7 +103,7 @@ export function draftExtraAgentArgsNeedFreshSession(
     | 'launchPreferences'
     | 'agentArgs'
   >
-): boolean {
+): boolean | undefined {
   const views = automationLaunchInputs(draft.agentId, draft)
   const choices = draft.surface === 'chat' ? views.chatSessionOptions : views.sessionOptions
   const consumed =
