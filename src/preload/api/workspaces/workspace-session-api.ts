@@ -17,6 +17,8 @@ import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layou
 import type { ReopenedText } from '../../../shared/workspace-session/recovered-text'
 import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 
+import type { BrowserHistoryEdit } from '#shared/workspace-session/browser-history-edit'
+
 export type WorkspaceSessionApi = {
   session: {
     // Omitted hostId selects the local persistence partition; workspaceKeys scopes move-in reads to O(|keys|).
@@ -47,6 +49,9 @@ export type WorkspaceSessionApi = {
       /** Main-owned layouts: the window's view record of the workspaces whose entries changed. */
       view?: WindowViewRecord
     ) => Promise<WorkspaceSessionEntriesPatchResult>
+    /** Absent in the web client, which has one window per saved session. */
+    editBrowserHistory?: (edit: BrowserHistoryEdit) => Promise<void>
+    onBrowserHistoryEdited?: (callback: (edit: BrowserHistoryEdit) => void) => () => void
     /** Commits a terminal tab or split-pane close into main's membership. */
     closeTerminalSurface: (args: {
       worktreeId: string
