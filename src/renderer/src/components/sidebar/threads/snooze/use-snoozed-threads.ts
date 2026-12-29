@@ -138,7 +138,8 @@ export function useSnoozedThreads({
     }
     const keys = new Set<string>()
     const learned = new Map<string, readonly WorkerRequests[]>()
-    for (const [key, { record }] of byPane) {
+    for (const [key, candidate] of byPane) {
+      const { record } = candidate
       const pending = waiting?.get(key)
       if (!pending && !record.snoozedWorkers) {
         continue

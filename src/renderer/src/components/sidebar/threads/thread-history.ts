@@ -243,7 +243,8 @@ export function useThreadHistory(
       syncPhoneSnooze(profile, record, false, directHosts)
     }
   }
-  const canEdit = (key: string) => (!persistent || !!writer) && !saving.has(key)
+  const writable = !persistent || !!writer
+  const canEdit = (key: string) => writable && !saving.has(key)
   async function choose(
     paneKey: string,
     choice: (record: SavedThread) => Partial<SavedThread>,
@@ -315,7 +316,8 @@ export function useThreadHistory(
     }
     for (const [paneKey, snoozedWorkers] of learned) {
       const record = records.get(paneKey)
-      if (!due.has(paneKey) && ready && record?.snoozedUntil !== undefined && canEdit(record.key)) {
+      // A worker may answer and ask again while the initial choice is saving. Keep its revision for rollback.
+      if (!due.has(paneKey) && ready && writable && record?.snoozedUntil !== undefined) {
         changes.push({ ...record, snoozedWorkers })
       }
     }

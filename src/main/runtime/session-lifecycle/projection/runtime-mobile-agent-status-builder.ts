@@ -88,6 +88,7 @@ function liveHookStatus(inputs: MobilePaneStatusInputs): AgentStatusEntry | null
     updatedAt: row.updatedAt,
     ...(row.evidenceObservedAt !== undefined ? { evidenceObservedAt: row.evidenceObservedAt } : {}),
     stateStartedAt: row.stateStartedAt,
+    ...(row.personSentAt !== undefined ? { personSentAt: row.personSentAt } : {}),
     ...pickHostTurnEnd(row),
     ...inputs.rowFields,
     ...worktreeField(pty?.worktreeId ?? row.worktreeId),

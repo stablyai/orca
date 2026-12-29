@@ -95,6 +95,36 @@ export type TerminalNotificationEvent = TerminalNotificationBinding & {
   onDispatchResult?: (result: NotificationDispatchResult | null) => void
 }
 
+function completionThread(
+  event: TerminalNotificationEvent,
+  turnState: AgentStatusState | undefined,
+  status: AgentCompletionStatusSnapshot | undefined,
+  stored: AgentStatusEntry | undefined,
+  readOrchestration: () => ReturnType<typeof canonicalOrchestrationForRow>
+) {
+  // An unreported process death still needs to reach the person.
+  if (
+    event.source !== 'agent-task-complete' ||
+    (event.agentCompletionSource === 'process-exit' && !status)
+  ) {
+    return
+  }
+  return {
+    provider: stored?.providerSession?.id,
+    dispatch:
+      turnState === 'waiting' || turnState === 'blocked'
+        ? readOrchestration()?.dispatchId
+        : undefined,
+    sentAt: stored?.personSentAt,
+    faultAt: status?.turnEndedAt ?? status?.mainAgent?.stateStartedAt ?? status?.stateStartedAt,
+    requests: terminalNotificationRequests(
+      turnState,
+      status?.stateStartedAt,
+      status?.interactivePrompt
+    )
+  }
+}
+
 /** Stable dispatcher reads labels at dispatch time to avoid per-pane store subscriptions and fresh allWorktrees arrays. */
 export function dispatchTerminalNotification(
   worktreeId: string,
@@ -245,28 +275,13 @@ export function dispatchTerminalNotification(
         })
       : null
 
-  // An unreported process death still needs to reach the person.
-  const thread =
-    event.source === 'agent-task-complete' &&
-    (event.agentCompletionSource !== 'process-exit' || agentStatus)
-      ? {
-          provider: storedAgentStatus?.providerSession?.id,
-          dispatch:
-            turnState === 'waiting' || turnState === 'blocked'
-              ? readOrchestration()?.dispatchId
-              : undefined,
-          sentAt: storedAgentStatus?.personSentAt,
-          faultAt:
-            agentStatus?.turnEndedAt ??
-            agentStatus?.mainAgent?.stateStartedAt ??
-            agentStatus?.stateStartedAt,
-          requests: terminalNotificationRequests(
-            turnState,
-            agentStatus?.stateStartedAt,
-            agentStatus?.interactivePrompt
-          )
-        }
-      : undefined
+  const thread = completionThread(
+    event,
+    turnState,
+    agentStatus,
+    storedAgentStatus,
+    readOrchestration
+  )
   let requested = false
   const requestDelivery = (request: AgentAttentionDeliveryRequest): void => {
     requested = true

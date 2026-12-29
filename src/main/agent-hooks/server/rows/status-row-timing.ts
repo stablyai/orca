@@ -1,6 +1,7 @@
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
 import { isNewTurnEvent } from '#shared/agent-hook-listener/provider-event-routing'
+import { CLAUDE_LATE_PROMPT_SUBMIT_EVENT } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-prompt-turn-order'
 import { previousCodexTurnContext } from '#shared/agent-hook-listener/providers/codex/codex-session-start'
 import { reduceHostTurnEnd } from '#shared/agent-hook-listener/state/agent-hook-turn-end-timing'
 import type {
@@ -35,8 +36,13 @@ function promptTiming(
       : undefined
   const samePrompt = prior?.payload.prompt === event.payload.prompt
   const key = event.promptInteractionKey
+  const lateSubmit =
+    event.source === 'claude' &&
+    event.hookEventName === CLAUDE_LATE_PROMPT_SUBMIT_EVENT &&
+    key !== undefined &&
+    key === event.providerPromptId
   const submitted =
-    event.hasExplicitPrompt &&
+    (event.hasExplicitPrompt || lateSubmit) &&
     !event.isReplay &&
     !event.providerSessionOnly &&
     event.toolAgentId === undefined &&
@@ -44,7 +50,9 @@ function promptTiming(
     event.payload.prompt.trim() &&
     (key && prior?.promptInteractionKey
       ? key !== prior.promptInteractionKey
-      : !samePrompt || (event.source && isNewTurnEvent(event.source, event.hookEventName)))
+      : lateSubmit ||
+        !samePrompt ||
+        (event.source && isNewTurnEvent(event.source, event.hookEventName)))
   return {
     personSentAt: submitted ? at : prior?.personSentAt,
     promptInteractionKey: key ?? (samePrompt ? prior?.promptInteractionKey : undefined)

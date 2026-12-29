@@ -28,6 +28,7 @@ export type RuntimeAgentRowSnapshot = {
   connectionId: string | null
   payload: ParsedAgentStatusPayload
   stateStartedAt: number
+  personSentAt?: number
   turnEndedAt?: number
   turnEndDisposition?: TurnEndDisposition
   updatedAt: number
@@ -207,6 +208,7 @@ export function selectFreshAgentRowForMobileTab(args: {
     payload: pickParsedAgentStatusPayload(match),
     ...(match.observation ? { observation: match.observation } : {}),
     stateStartedAt: match.stateStartedAt ?? match.receivedAt,
+    ...(match.personSentAt !== undefined ? { personSentAt: match.personSentAt } : {}),
     ...pickHostTurnEnd(match),
     updatedAt: match.receivedAt,
     ...publishedSessionFields(match),

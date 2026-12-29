@@ -23,6 +23,60 @@ export type StableRow = {
   shown: SidebarThread
 }
 
+/** A pane can first report its provider while switching between direct and relayed WSL. */
+function matchOtherRoute(
+  row: SavedThread,
+  provisional: string,
+  directHosts: DirectHosts | undefined,
+  liveKeys: ReadonlySet<string | undefined> | undefined,
+  pendingSaves: ReadonlySet<string>,
+  lookup: (key: string) => SavedThread | undefined
+): { record: SavedThread; superseded?: string } | undefined {
+  if (!directHosts) {
+    return
+  }
+  const key = otherRouteKey(row, directHosts)
+  if (!key || liveKeys?.has(key)) {
+    return
+  }
+  const saved = lookup(key)
+  if (!saved?.pendingClose && !pendingSaves.has(key) && provisional !== row.key) {
+    const pane = otherRouteKey({ key: provisional, host: row.host }, directHosts)
+    const candidate = pane && !liveKeys?.has(pane) ? lookup(pane) : undefined
+    if (
+      candidate &&
+      !candidate.pendingClose &&
+      !candidate.deleted &&
+      (!candidate.provider || candidate.provider === row.provider) &&
+      sameThreadTurn(row, candidate) &&
+      (!saved || (row.turn && row.turn > (saved.turn || saved.at)))
+    ) {
+      return { record: candidate, superseded: saved?.key }
+    }
+  }
+  return saved && { record: saved }
+}
+
+function mergeOpenThread(
+  thread: SidebarThread,
+  row: SavedThread,
+  old: SavedThread | undefined,
+  provisional: SavedThread | undefined,
+  at: number,
+  settled = false
+) {
+  const record = mergeThread(
+    row,
+    old,
+    provisional,
+    at,
+    !!thread.tab.customTitle,
+    thread.standInTitle,
+    settled
+  )
+  return record.snoozedUntil === undefined ? record : forgetAnsweredChildren(record, thread)
+}
+
 // oxlint-disable-next-line complexity -- one pass that settles each open pane against its saved, moved or deleted record.
 export function projectOpenThreads(
   {
@@ -93,38 +147,15 @@ export function projectOpenThreads(
     }
     visible.add(row.key)
     let old = hasHistory ? lookup(row.key) : undefined
-    // Tabs of a server reached two ways carry either route's host; the thread keeps one record.
-    const otherKey = directHosts && otherRouteKey(row, directHosts)
-    let otherRoute = otherKey && !liveKeys?.has(otherKey) ? lookup(otherKey) : undefined
     let provisional =
       hasHistory && row.provider
         ? JSON.stringify([row.host, row.workspace, 'terminal', row.agent, row.pane])
         : row.key
-    // The first provider report can coincide with switching between direct and relayed WSL.
-    if (
-      directHosts &&
-      otherKey &&
-      !liveKeys?.has(otherKey) &&
-      !otherRoute?.pendingClose &&
-      !pendingSaves.has(otherKey) &&
-      provisional !== row.key
-    ) {
-      const otherPane = otherRouteKey({ key: provisional, host: row.host }, directHosts)
-      const candidate = otherPane && !liveKeys?.has(otherPane) ? lookup(otherPane) : undefined
-      if (
-        candidate &&
-        !candidate.pendingClose &&
-        !candidate.deleted &&
-        (!candidate.provider || candidate.provider === row.provider) &&
-        sameThreadTurn(row, candidate) &&
-        (!otherRoute || (row.turn && row.turn > (otherRoute.turn || otherRoute.at)))
-      ) {
-        if (otherRoute) {
-          visible.add(otherRoute.key)
-          removed.push(otherRoute.key)
-        }
-        otherRoute = candidate
-      }
+    const match = matchOtherRoute(row, provisional, directHosts, liveKeys, pendingSaves, lookup)
+    const otherRoute = match?.record
+    if (match?.superseded) {
+      visible.add(match.superseded)
+      removed.push(match.superseded)
     }
     const cached = old && keepOpenThreads ? stableRows.get(thread) : undefined
     // Only settled records without a pending migration can skip reconciliation.
@@ -182,14 +213,7 @@ export function projectOpenThreads(
       // Let the pending completion commit or roll back before retiring its key.
       if (pendingSaves.has(provisional)) {
         const incoming = { ...row, key: provisional, host: prior.host }
-        const pending = mergeThread(
-          incoming,
-          prior,
-          undefined,
-          mergeTime,
-          !!thread.tab.customTitle,
-          thread.standInTitle
-        )
+        const pending = mergeOpenThread(thread, incoming, prior, undefined, mergeTime)
         if (pending !== prior) {
           updates.set(provisional, pending)
         }
@@ -198,18 +222,7 @@ export function projectOpenThreads(
       }
       removed.push(provisional)
     }
-    let record = mergeThread(
-      row,
-      old,
-      prior,
-      mergeTime,
-      !!thread.tab.customTitle,
-      thread.standInTitle,
-      settledStops.includes(row.key)
-    )
-    if (record.snoozedUntil !== undefined) {
-      record = forgetAnsweredChildren(record, thread)
-    }
+    let record = mergeOpenThread(thread, row, old, prior, mergeTime, settledStops.includes(row.key))
     launchKey = undefined
     const launch = hasHistory ? pendingLaunchForPane(row, thread.tab, lookupLaunch) : undefined
     if (launch && !record.pendingClose) {

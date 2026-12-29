@@ -104,6 +104,22 @@ export async function saveChanges(profile: string, rows: SavedThread[], removed:
   await committedTransaction(tx)
 }
 
+function messageIdentity(entry: SidebarThread['currentAgentEntry'] | undefined) {
+  const sentAt = entry?.personSentAt
+  const prompt =
+    sentAt === undefined && !entry?.commandOnly && !entry?.restoredUnconfirmed
+      ? entry?.prompt?.trim()
+      : undefined
+  return {
+    sentAt,
+    promptId: prompt ? threadPromptDigest(prompt) : undefined,
+    promptInteractionId:
+      prompt && entry?.promptInteractionKey
+        ? threadPromptDigest(entry.promptInteractionKey)
+        : undefined
+  }
+}
+
 export function describe(thread: SidebarThread, reported: string | undefined): SavedThread | null {
   const { paneKey: pane, agentType: agent, worktree, tab } = thread
   const chat = chatPaneKeySessionId(pane)
@@ -119,11 +135,6 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
     workspace,
     ...(chat ? ['chat', chat] : ['terminal', agent, provider ?? pane])
   ])
-  const sentAt = entry?.personSentAt
-  const prompt =
-    sentAt === undefined && !entry?.commandOnly && !entry?.restoredUnconfirmed
-      ? entry?.prompt?.trim()
-      : undefined
   return {
     key,
     host,
@@ -142,12 +153,7 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
         ? ((entry.mainAgent?.state === 'working' ? entry.mainAgent.stateStartedAt : undefined) ??
           entry.stateStartedAt)
         : undefined),
-    sentAt,
-    promptId: prompt ? threadPromptDigest(prompt) : undefined,
-    promptInteractionId:
-      prompt && entry?.promptInteractionKey
-        ? threadPromptDigest(entry.promptInteractionKey)
-        : undefined,
+    ...messageIdentity(entry),
     resumedAt: entry?.hasEarlierTurns ? entry.mainAgent?.stateStartedAt : undefined,
     protectedFromCompletion: Boolean(
       thread.currentAgentState ||
