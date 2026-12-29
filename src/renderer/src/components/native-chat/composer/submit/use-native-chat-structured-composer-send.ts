@@ -32,6 +32,7 @@ import {
   nativeChatStructuredSendFailureNotice
 } from './native-chat-structured-composer-dispatch'
 import type { NativeChatComposerSendIntent } from './native-chat-composer-send-intent'
+import { nativeChatImageLimitState } from './native-chat-composer-send-state'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import { nativeChatAttachImagesAgainReason } from '../../attachments/chips/native-chat-image-reattach'
@@ -127,6 +128,9 @@ export function useNativeChatStructuredComposerSend({
             'Remove attachments before using a chat-session command.'
           )
         )
+        return false
+      }
+      if (nativeChatImageLimitState(attachments, structuredTransport.imageLimit)?.over) {
         return false
       }
       // A conversation command reveals at the press, not after its round trip; options move nothing.

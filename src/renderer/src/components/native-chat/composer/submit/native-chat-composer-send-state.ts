@@ -3,6 +3,11 @@ import type { NativeChatComposerImageAttachment } from '@/store/native-chat/atta
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { nativeChatImageSendBlock } from '../../attachments/chips/native-chat-image-reattach'
+import type { NativeChatComposerNotice } from '@/components/native-chat/composer/controls/native-chat-composer-notice'
+import {
+  isAgentConvertibleImagePath,
+  isAgentInlineImagePath
+} from '#shared/native-chat/input/composer/agent-inline-image-types'
 import {
   isStructuredAgentSessionHostCommand,
   structuredAgentSessionCommandChangesConversation
@@ -11,6 +16,7 @@ import type { Translate } from '../../../../i18n/use-translate'
 import { translate } from '@/i18n/i18n'
 
 export type NativeChatComposerSendState = {
+  imageLimitNotice: NativeChatComposerNotice | null
   /** Why Send is disabled, when the user can do something about it. */
   sendBlockedReason: string | null
   /** Nothing may be sent yet: an upload, a paste being saved, or the host holds it. */
@@ -30,6 +36,56 @@ export type NativeChatComposerSendState = {
   promptSuggestion: string | undefined
 }
 
+export function nativeChatImageLimitState(
+  attachments: readonly NativeChatComposerImageAttachment[],
+  limit: NativeChatStructuredComposerTransport['imageLimit']
+) {
+  if (!limit || attachments.length < limit.max) {
+    return null
+  }
+  // Pending file uploads share the thumbnail row until they become text references.
+  let count = 0
+  for (const { pendingName, unavailableName } of attachments) {
+    if (
+      unavailableName === undefined &&
+      (!pendingName ||
+        isAgentInlineImagePath(pendingName) ||
+        isAgentConvertibleImagePath(pendingName))
+    ) {
+      count++
+    }
+  }
+  if (count < limit.max) {
+    return null
+  }
+  return { agent: limit.agent, limit: limit.max, total: count, over: count > limit.max }
+}
+
+function imageLimitFeedback(
+  state: ReturnType<typeof nativeChatImageLimitState>,
+  t: Translate = translate
+): { notice: NativeChatComposerNotice | null; blockedReason: string | null } {
+  if (!state) {
+    return { notice: null, blockedReason: null }
+  }
+  const { agent, limit, total, over } = state
+  const text = over
+    ? t(
+        'components.native-chat.composer.tooManyImages',
+        '{{agent}} · {{total}}/{{limit}} images. Remove images to send.',
+        { agent, total, limit }
+      )
+    : t(
+        'components.native-chat.composer.imageLimitReached',
+        '{{agent}} · You’ve reached the limit of {{limit}} images per message.',
+        { agent, limit }
+      )
+  return {
+    notice: { key: 'image-limit', kind: over ? 'error' : 'attachment', text },
+    blockedReason: over ? text : null
+  }
+}
+
 /** What the composer's Send/Stop button offers now, and whether it can be pressed. */
 export function nativeChatComposerSendState(
   input: {
@@ -45,6 +101,7 @@ export function nativeChatComposerSendState(
           NativeChatStructuredComposerTransport,
           | 'sendOut'
           | 'sendBlockedReason'
+          | 'imageLimit'
           | 'threadGoal'
           | 'sendFollowUp'
           | 'harnessSwitch'
@@ -74,6 +131,11 @@ export function nativeChatComposerSendState(
 ): NativeChatComposerSendState {
   const { structuredTransport: transport } = input
   const imageBlock = nativeChatImageSendBlock(input.imageAttachments, t)
+  const sendsMessage = input.messageDelivery && !input.editSession
+  const limit = sendsMessage
+    ? nativeChatImageLimitState(input.imageAttachments, transport?.imageLimit)
+    : null
+  const imageLimit = imageLimitFeedback(limit, t)
   const sideChatHold = input.sideChatOpening === true && !input.editSession
   const sendPending = sideChatHold && input.sideChatSent === true
   const localHold =
@@ -81,6 +143,7 @@ export function nativeChatComposerSendState(
     input.pastedTextSaving ||
     input.disabled ||
     imageBlock.holdsSend ||
+    imageLimit.blockedReason !== null ||
     input.mentionHold === true ||
     sideChatHold
   const hostHold = transport?.sendBlockedReason !== undefined
@@ -117,19 +180,21 @@ export function nativeChatComposerSendState(
     ? { action: 'queue' as const, offersChoice: false }
     : transport?.sendFollowUp
   const alternateSend: NativeChatFollowUpBehavior | undefined =
-    input.messageDelivery && !input.editSession && followUp?.offersChoice
+    sendsMessage && followUp?.offersChoice
       ? followUp.action === 'queue'
         ? 'steer'
         : 'queue'
       : undefined
   const translateText = t ?? translate
   return {
+    imageLimitNotice: imageLimit.notice,
     // The host's reason labels Send only while it holds this draft.
     sendBlockedReason:
       (sideChatHold
         ? translateText('components.native-chat.fork.pending', 'Forking this chat…')
         : null) ??
       imageBlock.reason ??
+      imageLimit.blockedReason ??
       (input.preparingDrop
         ? translateText('components.native-chat.composer.preparingDrop', 'Preparing dropped files…')
         : null) ??
@@ -151,10 +216,7 @@ export function nativeChatComposerSendState(
     sendButtonDisabled,
     alternateSend,
     // Steers the head card in either follow-up mode, or when idle (paused queue); off where the chord offers no choice.
-    chordSteersHead:
-      input.messageDelivery &&
-      !input.editSession &&
-      (alternateSend !== undefined || !input.isWorking),
+    chordSteersHead: sendsMessage && (alternateSend !== undefined || !input.isWorking),
     steerInterrupts: transport?.steerInterrupts === true,
     promptSuggestion:
       input.draft === '' &&

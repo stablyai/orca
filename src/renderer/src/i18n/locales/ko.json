@@ -22446,6 +22446,8 @@
         "pastedImageNotBroughtBack": "이 붙여넣은 이미지를 이 초안과 함께 복원하지 못했습니다. 제거한 후 필요하면 다시 붙여넣으세요.",
         "removeImageToSend": "복원하지 못한 이미지가 있습니다. 보내려면 제거하세요.",
         "removeImagesToSend": "복원하지 못한 이미지가 있습니다. 보내려면 제거하세요.",
+        "imageLimitReached": "{{agent}} · 메시지당 이미지 한도인 {{limit}}장에 도달했습니다.",
+        "tooManyImages": "{{agent}} · 이미지 {{total}}/{{limit}}장. 보내려면 이미지 수를 줄이세요.",
         "imageAttachAgainLabel": "다시 첨부",
         "pastedImageNotKeptLabel": "보존되지 않음",
         "imageNumber": "이미지 #{{number}}",

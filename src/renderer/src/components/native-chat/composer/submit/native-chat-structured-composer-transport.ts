@@ -63,6 +63,7 @@ export type NativeChatStructuredComposerTransport = {
   commandsChecking?: boolean
   /** False when the agent takes no image input, as its host registered it. */
   acceptsImages?: boolean
+  imageLimit?: { agent: string; max: number }
   /** Text-only launches resolve chip IDs to host paths after upload. */
   preserveImageReferences?: boolean
   /** The session's context usage; null until the journal can state it. */

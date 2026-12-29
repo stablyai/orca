@@ -23,6 +23,8 @@ export type AgentSessionCapabilities = {
   contextUsage: boolean
   /** Prompts may carry images. */
   imagePrompts: boolean
+  /** Direct image attachments the adapter accepts in one message, when it enforces a count. */
+  maxImagesPerMessage?: number
   /** A message sent while a turn runs: handed to the running agent at once (`inject`), or held by
    *  Orca and sent as the next prompt once the turn ends (`queue`). */
   steering: 'inject' | 'queue'
