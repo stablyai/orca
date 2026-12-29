@@ -35991,7 +35991,6 @@
     "contactGroup": "bot 群組",
     "contactBot": "bot",
     "reasoning": "推理",
-    "openInTerminal": "在終端機中開啟",
     "commandNotRunnable": "無法執行命令",
     "otherAgents": "其他代理程式",
     "terminalIgnoresModel": "{{agent}} 在終端機中使用自己的模型。你的選擇僅適用於聊天。",
@@ -37311,6 +37310,8 @@
     "noMatchesHelp": "請嘗試減少關鍵字，或貼上連結。",
     "showClosedIssues": "顯示已關閉的議題",
     "showClosedPullRequests": "顯示已合併與已關閉",
-    "noTypedSources": "尚無議題或 PR"
+    "noTypedSources": "尚無議題或 PR",
+    "alwaysStartNew": "一律從新工作區開始？",
+    "alwaysStartLast": "一律從上次的工作區開始？"
   }
 }
