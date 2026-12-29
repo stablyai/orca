@@ -230,6 +230,21 @@ describe('chat link reveals in the panel bridge', () => {
     expect(refusal).toMatchObject({ code: 'rate_limited' })
   })
 
+  it('fails the click when the plugin changes while its worker answers', async () => {
+    const answering = {
+      ...deps(null),
+      ensureWorker: async () => {
+        current = plugin(manifest('Tasks v2'))
+        return worker({ kind: 'panel', panel: 'tasks', reveal: { task: 12 } })
+      },
+      reveal: async (asked: Parameters<Reveal>[0], payload: unknown) =>
+        bridge.reveal({ ...asked, ownerKey: 'renderer:1' }, payload)
+    }
+    await expect(requestPluginChatLink(answering, KEY, OPEN)).rejects.toMatchObject({
+      code: 'cancelled'
+    })
+  })
+
   it('delivers a held reveal as soon as the panel channel opens', () => {
     bridge.reveal(target('renderer:1'), { task: 12 })
     expect(openPanel('p1', 'renderer:1')).toContainEqual({ kind: 'reveal', payload: { task: 12 } })
