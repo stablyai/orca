@@ -40,6 +40,7 @@ import {
 import { listAgentPickerEntries } from '#shared/agent-launch/picker/agent-launch-picker-listing'
 import {
   agentPickerDraft,
+  agentPickerEffectiveChoices,
   type AgentPickerDraft,
   type AgentPickerDraftOwner,
   type AgentPickerEntry
@@ -215,7 +216,7 @@ export function AgentModelPicker({
         entries,
         query,
         currentKey,
-        currentEffort: draft?.choices.options?.effort,
+        currentEffort: entry && draft && agentPickerEffectiveChoices(entry, draft).options?.effort,
         edited,
         choices,
         blankTerminal,

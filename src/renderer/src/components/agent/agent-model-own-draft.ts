@@ -97,17 +97,22 @@ export function ownDraft(
   }
   const { model, ...rest } = patch
   const shown = model === undefined ? undefined : shownModel(entry, draft)
+  const before = model === undefined ? undefined : kept?.byModel.get(model)
+  const setSoFar = Object.keys(draft.choices.options ?? {}).length > 0
   // With no other model shown, what was set so far is for this one.
-  if (model === undefined || shown === undefined || shown === model) {
+  if (model === undefined || shown === model || (shown === undefined && (setSoFar || !before))) {
     return applyAgentPickerEdit(entry, draft, { kind: 'choice', patch })
   }
-  const before = kept?.byModel.get(model)
   const start = before
     ? switchSurface(entry, launchAgentPickerDraft(entry, before), draft.surface)
     : agentPickerDraft(entry, draft.surface)
   const { permissionMode } = draft.choices
   const picked = {
     ...start,
+    // Arguments saved since may name another model, which must not replace this pick.
+    ...(start.literalKeys
+      ? { literalKeys: start.literalKeys.filter((key) => key !== 'model') }
+      : {}),
     choices: { ...start.choices, ...(permissionMode ? { permissionMode } : {}), model }
   }
   return Object.keys(rest).length
