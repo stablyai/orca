@@ -12,13 +12,14 @@ import {
   writeFile
 } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { hasErrorCode } from '../../../shared/errors/errno-code'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { hasErrorCode } from '#shared/errors/errno-code'
 import { readHooksJson } from '../../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../../agent-hooks/installation/configuration/hooks-json-write'
 import { resolveLinkedWritePath } from '../../agent-hooks/installation/configuration/hooks-json-write-async'
 import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
+import { hasSavedHostClaudeAccount } from '../../claude-accounts/selection/runtime-selection'
 import { claudeProfileHomeAccountId } from '../../claude-accounts/profiles/claude-profile-paths'
 import {
   getClaudeObservedConfigDirs,
@@ -217,15 +218,19 @@ async function restoreConfigDir(
   terminalBase: string,
   publishedThemeFiles: Set<string>
 ): Promise<{ restored: boolean; replaced: string[] }> {
-  const dirState = await stat(configDir).then(
-    () => 'present' as const,
-    (error: unknown) => (isDefinitiveAbsence(error) ? ('gone' as const) : ('unreadable' as const))
-  )
   const settingsPath = join(configDir, 'settings.json')
   return await withClaudeThemeOwnership(configDir, async ({ entry, save }) => {
     if (!entry || entry.owner !== recorded.owner) {
       return { restored: true, replaced: [] }
     }
+    // Under the lock: the account can be removed while this pass waits for it.
+    const dirState = removedProfile(recorded.owner, configDir)
+      ? 'gone'
+      : await stat(configDir).then(
+          () => 'present' as const,
+          (error: unknown) =>
+            isDefinitiveAbsence(error) ? ('gone' as const) : ('unreadable' as const)
+        )
     const reverted = revertSettings(settingsPath, entry, dirState)
     if (!reverted.restored) {
       return { restored: false, replaced: [] }
@@ -256,6 +261,12 @@ async function restoreConfigDir(
   })
 }
 
+function removedProfile(userDataPath: string, dir: string): boolean {
+  const id = claudeProfileHomeAccountId(userDataPath, dir)
+  const router = getClaudeProfileRouter()
+  return Boolean(id && router && !hasSavedHostClaudeAccount(router.savedAccounts(), id))
+}
+
 /** Where Claude Code runs from Orca: the user's own folder, account homes, and folders hooks reported. */
 async function claudeConfigDirs(userDataPath: string): Promise<string[]> {
   const router = getClaudeProfileRouter()
@@ -263,7 +274,7 @@ async function claudeConfigDirs(userDataPath: string): Promise<string[]> {
     defaultClaudeConfigDir(router ? { CLAUDE_CONFIG_DIR: router.userConfigDir() } : process.env),
     ...(await listClaudeProfileHomesAsync(userDataPath)),
     ...(getClaudeObservedConfigDirs()?.list() ?? [])
-  ]
+  ].filter((dir) => !removedProfile(userDataPath, dir))
 }
 
 export type ClaudeCodeThemeSyncResult = {

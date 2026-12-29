@@ -6,7 +6,7 @@ import {
   getGitHubReviewerSeedUsers,
   mergeGitHubAssignableUsers
 } from '../item-detail/mobile-tasks-reviewer-linear'
-import { mapWithConcurrency, projectRowType } from '../item-detail/mobile-tasks-item-mapping'
+import { mapWithConcurrency } from '../item-detail/mobile-tasks-item-mapping'
 import { githubProjectRepoSlugRead } from './mobile-task-project-board-operations'
 
 export function useMobileTasksProjectRepositoryResolution(model: ProjectProjectionModel) {
@@ -16,17 +16,14 @@ export function useMobileTasksProjectRepositoryResolution(model: ProjectProjecti
     client,
     connState,
     detailPayload,
-    findProjectRowRepo,
     githubMode,
     githubProjectSettings,
     githubProjectTable,
     githubProjectViews,
-    githubRepoSlugCache,
+    liveTaskRepos,
+    needsProjectSlug,
     hostedRepos,
     itemAssignableUsers,
-    projectAssignableUsers,
-    projectRowDetail,
-    projectRowItem,
     provider,
     setGithubRepoSlugCache,
     taskStateHydrated,
@@ -43,10 +40,7 @@ export function useMobileTasksProjectRepositoryResolution(model: ProjectProjecti
     ) {
       return
     }
-    const missing = hostedRepos.filter((repo) => {
-      const cached = githubRepoSlugCache[repo.id]
-      return !cached || cached.path !== repo.path
-    })
+    const missing = hostedRepos.filter(needsProjectSlug)
     if (missing.length === 0) {
       return
     }
@@ -62,8 +56,15 @@ export function useMobileTasksProjectRepositoryResolution(model: ProjectProjecti
         const result = githubProjectRepoSlugRead.interpret(reply)
         return { repoId: repo.id, entry: { path: repo.path, repository: result } }
       } catch {
-        // Cached so readiness settles; `failed` marks it for retry on refresh.
-        return { repoId: repo.id, entry: { path: repo.path, repository: null, failed: true } }
+        return {
+          repoId: repo.id,
+          entry: {
+            path: repo.path,
+            repository: null,
+            failed: true,
+            retryWhenLive: !liveTaskRepos.has(repo)
+          }
+        }
       }
     }).then((entries) => {
       if (cancelled) {
@@ -85,7 +86,8 @@ export function useMobileTasksProjectRepositoryResolution(model: ProjectProjecti
     client,
     connState,
     githubMode,
-    githubRepoSlugCache,
+    liveTaskRepos,
+    needsProjectSlug,
     hostedRepos,
     provider,
     taskStateHydrated,
@@ -105,14 +107,6 @@ export function useMobileTasksProjectRepositoryResolution(model: ProjectProjecti
           layout: githubProjectTable.selectedView.layout
         }
       : null)
-  const projectIssueTypeRepository =
-    projectRowItem?.itemType === 'ISSUE' ? projectRowItem.content.repository : null
-  const projectMetadataRepository =
-    projectRowItem && projectRowType(projectRowItem) ? projectRowItem.content.repository : null
-  const projectRowHostedRepo = useMemo(
-    () => (projectRowItem ? findProjectRowRepo(projectRowItem) : null),
-    [findProjectRowRepo, projectRowItem]
-  )
   const itemReviewerCandidates = useMemo(() => {
     if (!actionItem || actionItem.provider !== 'github' || actionItem.source.type !== 'pr') {
       return []
@@ -145,61 +139,13 @@ export function useMobileTasksProjectRepositoryResolution(model: ProjectProjecti
       reviewRequests.map((reviewer) => reviewer.login.trim().toLowerCase()).filter(Boolean)
     )
   }, [actionItem, detailPayload])
-  const projectReviewerCandidates = useMemo(() => {
-    if (
-      !projectRowItem ||
-      projectRowItem.itemType !== 'PULL_REQUEST' ||
-      projectRowDetail?.provider !== 'github'
-    ) {
-      return []
-    }
-    const reviewerSeedUsers = getGitHubReviewerSeedUsers({
-      reviewRequests: projectRowDetail.reviewRequests,
-      latestReviews: projectRowDetail.latestReviews
-    })
-    return mergeGitHubAssignableUsers(projectAssignableUsers, reviewerSeedUsers)
-  }, [projectAssignableUsers, projectRowDetail, projectRowItem])
-  const projectSelectedReviewerLogins = useMemo(() => {
-    if (projectRowDetail?.provider !== 'github') {
-      return new Set<string>()
-    }
-    return new Set(
-      projectRowDetail.reviewRequests
-        .map((reviewer) => reviewer.login.trim().toLowerCase())
-        .filter(Boolean)
-    )
-  }, [projectRowDetail])
-  const projectMetadataSeedLogins = useMemo(() => {
-    const logins = new Set<string>()
-    for (const assignee of projectRowItem?.content.assignees ?? []) {
-      const login = assignee.login.trim()
-      if (login) {
-        logins.add(login)
-      }
-    }
-    for (const reviewer of projectRowDetail?.provider === 'github'
-      ? getGitHubReviewerSeedUsers(projectRowDetail)
-      : []) {
-      const login = reviewer.login.trim()
-      if (login) {
-        logins.add(login)
-      }
-    }
-    return [...logins].sort().join(',')
-  }, [projectRowDetail, projectRowItem?.content.assignees])
   return {
     ...model,
     activeGitHubProjectKey,
     activeGitHubProjectViewId,
     activeGitHubProjectView,
-    projectIssueTypeRepository,
-    projectMetadataRepository,
-    projectRowHostedRepo,
     itemReviewerCandidates,
-    itemSelectedReviewerLogins,
-    projectReviewerCandidates,
-    projectSelectedReviewerLogins,
-    projectMetadataSeedLogins
+    itemSelectedReviewerLogins
   }
 }
 

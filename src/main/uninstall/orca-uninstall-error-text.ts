@@ -1,5 +1,5 @@
 import { translateMain } from '../i18n/main-i18n'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** The first line of an error, for one short row detail. */
 export function orcaUninstallErrorText(error: unknown): string {

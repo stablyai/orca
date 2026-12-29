@@ -1,12 +1,19 @@
 import type { TerminalModes } from '../protocol/terminal-modes'
-import { RESET_GRAPHIC_RENDITION } from '../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import {
+  hasSavedNormalCursor,
+  RESET_GRAPHIC_RENDITION
+} from '../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 
 // Restore kitty flags separately after screen switches, which swap their state.
-export function buildRehydrateSequences(modes: TerminalModes): string {
+export function buildRehydrateSequences(modes: TerminalModes, normalBuffer: string): string {
   const seqs: string[] = []
   if (modes.alternateScreen) {
-    // The alternate buffer assumes default SGR; normal-buffer replay may leave a different pen active.
-    seqs.push(`${RESET_GRAPHIC_RENDITION}\x1b[?1049h`)
+    // ?1049h saves the shell style and fills the alternate screen with its background, so clear that after.
+    seqs.push(
+      hasSavedNormalCursor(normalBuffer)
+        ? `\x1b[?1049h${RESET_GRAPHIC_RENDITION}\x1b[2J`
+        : `${RESET_GRAPHIC_RENDITION}\x1b[?1049h`
+    )
   }
   if (modes.bracketedPaste) {
     seqs.push('\x1b[?2004h')

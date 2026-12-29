@@ -25,6 +25,12 @@ import type {
   AntigravityAccountSelectionChange
 } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+
+type MoveAdds<Field extends keyof ClaudeHostRunningSessionsMove> = AddedReplyField<
+  ClaudeHostRunningSessionsMove,
+  Field
+>
 
 /** No saved account was selected as the terminal started, so agy ran on the login it held. */
 const NO_ACCOUNT = ''
@@ -196,7 +202,11 @@ export class AntigravityRunningPaneMoves {
       canRestart > 0
         ? { from: move.from, to: move.to, ...(move.ptyIds ? { ptyIds: move.ptyIds } : {}) }
         : this.askedMove
-    return { restarting: 0, notMoved: onPrevious.length, ...(canRestart > 0 ? { canRestart } : {}) }
+    return {
+      restarting: 0,
+      notMoved: onPrevious.length,
+      ...(canRestart > 0 ? ({ canRestart } satisfies MoveAdds<'canRestart'>) : {})
+    }
   }
 
   /** Restarts each terminal one at a time, resuming its conversation or starting a new one when
@@ -221,7 +231,7 @@ export class AntigravityRunningPaneMoves {
     return {
       restarting: restart.length,
       notMoved: terminals.length - restart.length,
-      ...(fresh > 0 ? { fresh } : {})
+      ...(fresh > 0 ? ({ fresh } satisfies MoveAdds<'fresh'>) : {})
     }
   }
 
@@ -301,11 +311,14 @@ export class AntigravityRunningPaneMoves {
     return listed
   }
 
-  async isInFront(ptyId: string): Promise<boolean | 'unchecked' | 'team'> {
-    const name = await this.panes.foregroundName(ptyId)
+  async isInFront(
+    ptyId: string,
+    move?: 'initial' | 'retry'
+  ): ReturnType<RunningAgentPanes['readForeground']> {
+    const name = move === 'retry' ? null : await this.panes.foregroundName(ptyId)
     return name && isShellProcess(name.replace(/^-/, ''))
       ? false
-      : this.panes.readForeground(ptyId, 'antigravity')
+      : this.panes.readForeground(ptyId, 'antigravity', move)
   }
 
   snapshotHostPtys = () => Array.from(this.panes.ptys.values())

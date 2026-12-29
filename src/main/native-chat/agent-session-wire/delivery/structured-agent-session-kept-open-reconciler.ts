@@ -33,7 +33,7 @@ export type StructuredAgentSessionKeptOpensInput = {
 }
 
 const RETRY_FIRST_MS = 2_000
-/** Brennan 11-26 (option C): the backoff ceiling, with no cap while an open chat waits. */
+/** The backoff ceiling. Attempts have no cap, so a chat left open and waiting is never given up on. */
 const RETRY_MAX_MS = 5 * 60_000
 
 /** One daemon start's open waiting chats and its retry: due, or running. */

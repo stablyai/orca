@@ -3,8 +3,8 @@ import {
   isCurrentCompactWorktreeCardProperties,
   isDefaultedCompactWorktreeCardProperties,
   normalizeWorktreeCardProperties
-} from '../../../../shared/worktree/row-display/card-properties'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/worktree/row-display/card-properties'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import { readDeprecatedExperimentFlag } from '../../applying-settings/onboarding-normalization'
 
 type CardProperties = PersistedState['ui']['worktreeCardProperties']

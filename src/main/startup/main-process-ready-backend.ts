@@ -126,7 +126,7 @@ export async function initializeBackendOwnedMainProcessReady(
   updateGpuAccelerationAboutPanel()
   const profile = ensureActiveOrcaProfile()
   state.activeOrcaProfile = profile
-  initializeBrowserClientHostId(profile.profileDirectory)
+  await initializeBrowserClientHostId(profile.profileDirectory)
   const nativeSettings = createDetachedNativeSettingsProjection(app.getPath('home'))
   state.nativeSettings = nativeSettings
   state.initialProxyApplicationReady = applyElectronProxySettings(
@@ -223,8 +223,10 @@ export async function initializeBackendOwnedMainProcessReady(
       window.webContents.send('aiVault:windowFocused')
     }
   }
-  const visibility = installBackendWorktreeVisibility(backend)
-  const windowGraphLifecycle = installBackendWindowGraphLifecycle(backend)
+  const windowGraphLifecycle = installBackendWindowGraphLifecycle(backend, () =>
+    visibility.invalidate()
+  )
+  const visibility = installBackendWorktreeVisibility(backend, windowGraphLifecycle.isLoading)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
     nativeUiWrites.onConnectionChanged(connected)
     visibility.connectionChanged(connected, forwarder.onCatalogConnectionChanged(connected))

@@ -46,7 +46,7 @@ export async function prepareAgentLaunchContinuation(
         'This Orca host cannot hand an agent session off from the CLI. Update Orca on the execution host, or start the agent with --prompt.'
       )
     }
-    const reply = await client.call<AgentContinuationResult>('agent.prepareContinuation', {
+    const reply = await client.call('agent.prepareContinuation', {
       source: normalizeAgentReference(source),
       ...(worktree === undefined ? {} : { worktree })
     })

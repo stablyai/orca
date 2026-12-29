@@ -338,6 +338,8 @@ function NewBotForm(props: NewBotSheetProps) {
           pickerRows={pickerRows}
           pickerNote={pickerNote}
           ready={agentsReady}
+          creating={creating}
+          setCreating={setCreating}
           onBack={() => setReceiving(false)}
           onClose={props.onClose}
           onAfterClose={props.onAfterClose}

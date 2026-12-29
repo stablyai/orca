@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { View, PanResponder, Platform, type HostInstance } from 'react-native'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useGlobalSearchParams, usePathname } from 'expo-router'
 import { themedStyleSheet, useThemedStyles } from '../../src/theme/themed-styles'
 import { useResponsiveLayout } from '../../src/layout/responsive-layout'
@@ -172,12 +173,15 @@ export default function HostGroupLayout() {
             >
               <RouteShownContext value={routeShown && sidebarVisible}>
                 <AgentSpinnerActiveContext value={sidebarVisible}>
-                  <HostScreen
-                    embedded
-                    hostId={hostId}
-                    hidden={!sidebarVisible}
-                    onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
-                  />
+                  {/* Android ignores a GestureDetector that has no root above it. */}
+                  <GestureHandlerRootView>
+                    <HostScreen
+                      embedded
+                      hostId={hostId}
+                      hidden={!sidebarVisible}
+                      onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
+                    />
+                  </GestureHandlerRootView>
                 </AgentSpinnerActiveContext>
               </RouteShownContext>
               {/* Edge drag handle captures Android gestures above the list. */}

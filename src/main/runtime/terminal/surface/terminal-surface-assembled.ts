@@ -4,7 +4,7 @@
 import type {
   RuntimeSyncedLeaf,
   RuntimeSyncedTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   WorkspacePartitionedMap,
   type WorkspaceMapBucket

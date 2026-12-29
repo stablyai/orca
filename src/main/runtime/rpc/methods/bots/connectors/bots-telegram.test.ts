@@ -16,6 +16,7 @@ import { createTelegramPairingClient } from '../../../../../telegram/telegram-pa
 import {
   clearActiveTelegramPairings,
   clearWebhookAndFinishPairing,
+  finishTelegramConnect,
   pollTelegramPairing,
   startTelegramPairing
 } from '../../../../../telegram/telegram-setup-service'
@@ -133,11 +134,15 @@ describe('bots.telegram.* RPCs', () => {
           credentialFilePath: () => ''
         },
         getConnectorCloud: () => cloud,
-        bots: {
-          list: () => [bot],
-          update: async (_id: string, updater: (saved: Bot) => Partial<Bot>) => {
-            bot = { ...bot, ...updater(bot) }
-            return bot
+        parts: {
+          bots: {
+            records: {
+              list: () => [bot],
+              update: async (_id: string, updater: (saved: Bot) => Partial<Bot>) => {
+                bot = { ...bot, ...updater(bot) }
+                return bot
+              }
+            }
           }
         }
       }
@@ -203,6 +208,21 @@ describe('bots.telegram.* RPCs', () => {
     vi.spyOn(credStore, 'listBots').mockRejectedValueOnce(new Error('locked'))
     await expect(second.start()).rejects.toThrow('locked')
     second.stop()
+  })
+
+  it('removes an old link without stopping the bot where it was set up again', async () => {
+    await finishTelegramConnect({
+      host,
+      updateBot: async () => {},
+      input: { botId: 'bot-other', token: TOKEN, botUsername: 'scout_a8f29c10fe_bot' },
+      apiBaseUrl: fake.baseUrl
+    })
+    bot = { ...bot, telegramBots: [{ telegramBotId: '777001', botUsername: 'scout_bot' }] }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+    const params = { botId: bot.id, telegramBotId: '777001' } as never
+    await method('bots.telegram.disconnect').handler(params, makeCtx(host))
+    expect(bot.telegramBots).toEqual([])
+    expect(host.getCredential('777001')?.botId).toBe('bot-other')
   })
 
   it('keeps the burned pairing token in memory on transient getMe failure and purges orphan credentials on start', async () => {

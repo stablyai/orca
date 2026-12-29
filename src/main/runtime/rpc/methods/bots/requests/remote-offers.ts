@@ -27,8 +27,8 @@ async function offerHost(context: RpcContext, expected?: string) {
   ownerOnly(context, refusal)
   const { runtime } = context
   const id =
-    getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId ??
-    (await runtime.readStoreInstallationId())
+    getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())?.installationId ??
+    (await runtime.parts.host.readStoreInstallationId())
   if (!id || (expected !== undefined && id !== expected)) {
     throw new InvalidArgumentError('This offer request names a different Orca installation.')
   }
@@ -53,7 +53,7 @@ export const BOT_REMOTE_OFFER_METHODS = [
         throw new InvalidArgumentError('Use bots.create to accept this offer on its own computer.')
       }
       const { runtime } = context
-      const { bots } = runtime
+      const bots = runtime.parts.bots.records
       bots.assertEnabled()
       const digest = botOfferCreateDigest(create)
       return bots.offers.updateSource(
@@ -71,7 +71,9 @@ export const BOT_REMOTE_OFFER_METHODS = [
     params: BotOfferKey,
     handler: async (offer, context) => {
       await offerHost(context)
-      return context.runtime.bots.offers.journal((store) => readBotOfferSource(store, offer))
+      return context.runtime.parts.bots.records.offers.journal((store) =>
+        readBotOfferSource(store, offer)
+      )
     }
   }),
   defineMethod({
@@ -85,7 +87,7 @@ export const BOT_REMOTE_OFFER_METHODS = [
       // The authenticated owner relays this receipt over their own connections to both hosts.
       const { runtime } = context
       const { botId } = receipt.reservation.offer
-      return runtime.bots.offers.updateSource(
+      return runtime.parts.bots.records.offers.updateSource(
         botId,
         (store) => settleBotOffer(store, receipt),
         () => runtime.notifyBotsChanged({ botIds: [botId], kinds: ['bot'] })
@@ -107,10 +109,10 @@ export const BOT_REMOTE_OFFER_METHODS = [
         throw new InvalidArgumentError('The bot details do not match the remote offer reservation.')
       }
       const { runtime } = context
-      return runtime.bots.offers.remote.create(
+      return runtime.parts.bots.records.offers.remote.create(
         reservation,
         (rollback) => {
-          runtime.bots.assertEnabled()
+          runtime.parts.bots.records.assertEnabled()
           const { fromTemplate, ...params } = create
           if (!fromTemplate) {
             return { create: params }
@@ -138,7 +140,10 @@ export const BOT_REMOTE_OFFER_METHODS = [
     params: BotRemoteOfferReservation,
     handler: async (reservation, context) => {
       await offerHost(context, reservation.destinationInstallationId)
-      return context.runtime.bots.offers.remote.lookup(reservation, sendKickoff(context))
+      return context.runtime.parts.bots.records.offers.remote.lookup(
+        reservation,
+        sendKickoff(context)
+      )
     }
   }),
   defineMethod({
@@ -149,7 +154,7 @@ export const BOT_REMOTE_OFFER_METHODS = [
     params: BotRemoteOfferReservation,
     handler: async (reservation, context) => {
       await offerHost(context, reservation.destinationInstallationId)
-      return context.runtime.bots.offers.remote.abandon(reservation)
+      return context.runtime.parts.bots.records.offers.remote.abandon(reservation)
     }
   })
 ] as const

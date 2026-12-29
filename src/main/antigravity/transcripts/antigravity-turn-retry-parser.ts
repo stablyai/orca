@@ -2,7 +2,7 @@
 // and matching `machine_generate.go` backoff entries in `acp-server-*.log`.
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   mapProviderRetryTurnActivity,
   type ProviderRetryActivityInput

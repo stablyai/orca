@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -61,6 +61,32 @@ describe('Slack reads', () => {
       )
     }
     expect((await readdir(cwd)).sort()).toEqual(['F3', 'F3-2', 'F3-3'])
+  })
+
+  it.each([
+    [
+      'a name too long for the disk',
+      `${'a'.repeat(300)}.png`,
+      'F5',
+      `${'a'.repeat(process.platform === 'win32' ? 250 : 251)}.png`
+    ],
+    ['a hidden name', '.env', 'F5', 'env'],
+    ['an id that names a folder', '...', '../outside.txt', 'outside.txt']
+  ])('saves a file with %s in the folder, twice', async (_case, name, id, saved) => {
+    const cwd = join(await mkdtemp(join(tmpdir(), 'slack-read-')), 'here')
+    await mkdir(cwd)
+    vi.stubGlobal('fetch', async () => new Response('bytes', { status: 200 }))
+    for (let n = 0; n < 2; n++) {
+      await runRead(
+        { ref: SLACK_REF, download: id },
+        { download: { id, name, url: 'https://cloud.test/f/F5', ticket: 't5' } },
+        cwd
+      )
+    }
+    const files = await readdir(cwd)
+    expect(files).toHaveLength(2)
+    expect(files).toContain(saved)
+    expect(await readdir(join(cwd, '..'))).toEqual(['here'])
   })
 
   it('saves a Windows device-named file under a name Windows tools can open', async () => {

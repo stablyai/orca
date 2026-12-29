@@ -1,14 +1,14 @@
 // Load only the workspaces a layout command can read: its own, those holding an id it names, and every workspace tied to them.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
-import { resolveWorktreeId } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-records'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
+import { resolveWorktreeId } from '#shared/workspace-layout/persistence/workspace-layout-load-records'
 import {
   leafShareRef,
   rowShareRef,
   worktreeShareRef
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-slice'
 import {
   buildFreshSessionRefsForSession,
   groupShareRef,
@@ -18,14 +18,14 @@ import {
   tieWorkspaces,
   tieWorkspacesWithRefs,
   type TiedWorkspaces
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
-import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-ties'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type {
   LoadedWorkspaceLayout,
   WorkspaceLayoutLoadContext
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { SessionRefsIndex } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { SessionRefsIndex } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { verifyCachedSessionRefsIndex } from './sliced-command-load-oracle'
 
 /** The workspace(s) a command targets and the tab, pane, group, and browser page ids it names. */

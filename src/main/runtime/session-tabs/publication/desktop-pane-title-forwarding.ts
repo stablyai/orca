@@ -1,9 +1,9 @@
-import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
 import type {
   TerminalPaneLayoutNode,
   TerminalTab
-} from '../../../../shared/workspace-layout/terminal-tab-types'
-import { sanitizeTerminalLayoutPaneTitles } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { sanitizeTerminalLayoutPaneTitles } from '#shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
 
 function collectLeafIds(node: TerminalPaneLayoutNode | null): string[] {
   if (!node) {

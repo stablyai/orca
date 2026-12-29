@@ -1,5 +1,5 @@
 import { defineMethod } from '../../core'
-import { TerminalInferCodexQuestionSkip } from '../../../../../shared/rpc-contract/terminal/terminal-codex-question-params'
+import { TerminalInferCodexQuestionSkip } from '#shared/rpc-contract/terminal/terminal-codex-question-params'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 
 /** Codex reports no async-question skip, and this host's hook state tracks the question, so a
@@ -12,7 +12,7 @@ export const TERMINAL_CODEX_QUESTION_SKIP_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalInferCodexQuestionSkip,
     handler: async (params, { runtime }): Promise<{ applied: boolean }> => {
-      const paneKey = runtime.getLiveTerminalPaneKey(params.terminal)
+      const paneKey = runtime.parts.records.getLiveTerminalPaneKey(params.terminal)
       if (!paneKey) {
         return { applied: false }
       }

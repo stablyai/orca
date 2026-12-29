@@ -1,5 +1,5 @@
-import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { isSqliteAvailable } from '../../../sqlite/sync-database'
 import { AiVaultScanIssueError } from '../../parsing/session-scan-issues'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'

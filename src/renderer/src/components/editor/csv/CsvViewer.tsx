@@ -115,7 +115,10 @@ export default function CsvViewer({
   const document = result.parsed
   const effectiveSort = sort && sort.column < (document?.columnCount ?? 0) ? sort : null
   const inspectionRows = useMemo(
-    () => (document ? csvInspectionRows(document.rows, filter, effectiveSort, intlLocale) : null),
+    () =>
+      document
+        ? csvInspectionRows(document.rows, filter, effectiveSort, intlLocale, document.delimiter)
+        : null,
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- sorting collates in the UI language.
     [document, filter, effectiveSort, languageRevision, intlLocale]
   )

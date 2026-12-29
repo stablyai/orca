@@ -1,8 +1,8 @@
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
 import { sendHeads, type Send } from '../operation-window/journal-operation-window-sends'
 import {

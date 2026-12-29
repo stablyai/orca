@@ -4,7 +4,7 @@ import {
 } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { acquire, release } from '../requests/glab-request-admission'
 import { classifyGlabError } from '../requests/glab-error-classification'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { sshUrlPort } from '../../git/remotes/ssh-alias-remote'
 import { runCoalescedProbe } from '../../git/remotes/coalesced-probe'
 import { NEGATIVE_ENTRY_TTL_MS } from '../../git/remotes/remote-ref-probe-cache'

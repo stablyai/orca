@@ -26,12 +26,17 @@ export type OpenProfileStateDatabase = {
   profileId: string
 }
 
+export type OpenWritableProfileStateDatabaseOptions = {
+  probeWrite?: boolean
+}
+
 export function openWritableProfileStateDatabase(
   databasePath: string,
-  profileId: string
+  profileId: string,
+  options?: OpenWritableProfileStateDatabaseOptions
 ): OpenProfileStateDatabase {
   mkdirSync(dirname(databasePath), { recursive: true })
-  const opened = openProfileStateDatabase(databasePath, profileId)
+  const opened = openProfileStateDatabase(databasePath, profileId, options)
   if (opened.readOnly) {
     opened.db.close()
     throw new ProfileStateDatabaseOpenError(
@@ -45,7 +50,8 @@ export function openWritableProfileStateDatabase(
 /** Validate schema before WAL/DDL setup so unknown or malformed databases remain untouched. */
 export function openProfileStateDatabase(
   dbPath: string,
-  profileId: string
+  profileId: string,
+  { probeWrite = false }: OpenWritableProfileStateDatabaseOptions = {}
 ): OpenProfileStateDatabase {
   if (profileId.length === 0) {
     throw new ProfileStateDatabaseOpenError('invalid-profile-id', 'Profile ID cannot be empty')
@@ -64,6 +70,9 @@ export function openProfileStateDatabase(
   let transferred = false
   try {
     const storedVersion = profileStatePragmaNumber(probe, 'user_version')
+    if (probeWrite && storedVersion === PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
+      probe.exec('UPDATE profile_state_meta SET value = value WHERE 0')
+    }
     verifyProfileStateIntegrity(probe)
     if (storedVersion > PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
       probe.close()

@@ -10,7 +10,11 @@ import { botStructuredSessionWiring } from '../chats/bot-structured-session-wiri
 import { NO_BOT_CHAT_JOURNAL } from '../turns/bot-turn-rows'
 
 /** A real BotController and session wiring over one saved bot; the caller removes `tempDirs`. */
-export async function createBotHarness(initial: Bot, tempDirs: string[]) {
+export async function createBotHarness(
+  initial: Bot,
+  tempDirs: string[],
+  groupMemberBotId?: (sessionId: string) => string | undefined
+) {
   const botsRoot = await mkdtemp(join(tmpdir(), 'orca-bot-follow-'))
   tempDirs.push(botsRoot)
   let savedBot: Bot = { ...initial, folder: initial.id }
@@ -64,6 +68,7 @@ export async function createBotHarness(initial: Bot, tempDirs: string[]) {
       lookTurnIsQuiet: () => false
     },
     turnReplied: () => {},
+    groupMemberBotId,
     rootOfSession: (id) => {
       rootCalls.push(id)
       return rootBySession.get(id) ?? id

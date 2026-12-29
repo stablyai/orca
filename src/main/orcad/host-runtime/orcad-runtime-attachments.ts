@@ -86,7 +86,7 @@ export async function attachOrcadRuntimeServices(args: {
   )
   // A headless host dials its own paired servers; one removed by `orca environment rm` must stop.
   const { watchRemovedRuntimeEnvironmentTransports } =
-    await import('../../ipc/runtime-environments/catalog/runtime-environment-removed-transports')
+    await import('../../runtime/environments/catalog/runtime-environment-removed-transports')
   registerCleanup(watchRemovedRuntimeEnvironmentTransports(userDataPath))
   return relay
 }
@@ -156,7 +156,7 @@ export async function maintainOrcadOrchestrationDbAtQuit(
 ): Promise<void> {
   const { maintainOrchestrationDbAtQuit } =
     await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
-  await maintainOrchestrationDbAtQuit(runtime, { convert: false })
+  await maintainOrchestrationDbAtQuit(runtime.parts.orchestration, { convert: false })
 }
 
 export function sweepOrcadWorktreeTrash(store: Store, signal: AbortSignal): void {
@@ -182,6 +182,6 @@ export function registerOrcadRuntimeShutdownSteps(
   // Run after RPC stops; later dismissal records save synchronously until exit.
   registerCleanup(() => runtime.closeNotificationDismissals())
   // Stop recovery retries before final profile flush.
-  registerCleanup(() => runtime.stopRestoredMailRedrive())
-  registerCleanup(() => runtime.stopLegacyWorkerTerminalRecovery())
+  registerCleanup(() => runtime.parts.mail.stopRestoredMailRedrive())
+  registerCleanup(() => runtime.parts.workers.stopLegacyWorkerTerminalRecovery())
 }

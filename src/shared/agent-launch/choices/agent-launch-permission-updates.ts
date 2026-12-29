@@ -38,6 +38,47 @@ import type { TuiAgent } from '../catalog/tui-agent'
 // Agent launch settings writes against the stored permission, including the shapes older clients
 // send, which treat the permission flag as part of the Arguments text.
 
+/** Drops the flag Orca recognizes from the agents' Arguments, where it would win over their new choice. */
+function withoutStoredPermissionArgs(
+  settings: AgentLaunchSettingsSource,
+  agents: readonly TuiAgent[],
+  updates: AgentLaunchSettingsSource
+): AgentLaunchSettingsSource {
+  const agentDefaultArgs = { ...settings.agentDefaultArgs }
+  let changed = false
+  for (const agent of agents) {
+    const lifted = liftAgentPermissionArgs(agent, agentDefaultArgs[agent])
+    if (lifted.choice) {
+      agentDefaultArgs[agent] = lifted.args
+      changed = true
+    }
+  }
+  return changed ? { ...updates, agentDefaultArgs } : updates
+}
+
+function agentsPermissionUpdates(
+  settings: AgentLaunchSettingsSource,
+  agents: readonly TuiAgent[],
+  choice: AgentPermissionChoice | 'default'
+): AgentLaunchSettingsSource {
+  return withoutStoredPermissionArgs(
+    settings,
+    agents,
+    applyAgentPermissionOverrides(settings, agents, choice)
+  )
+}
+
+function allAgentsPermissionUpdates(
+  settings: AgentLaunchSettingsSource,
+  choice: AgentPermissionChoice
+): AgentLaunchSettingsSource {
+  const updates = applyAllAgentsPermission(settings, choice)
+  const followers = PERMISSION_CHOICE_AGENTS.filter(
+    (agent) => updates.agentPermissionOverrides[agent] === undefined
+  )
+  return withoutStoredPermissionArgs(settings, followers, updates)
+}
+
 export function permissionUpdates(
   settings: AgentLaunchSettingsSource,
   mutation: Extract<AgentLaunchSettingsMutation, { type: 'permission' }>
@@ -47,7 +88,7 @@ export function permissionUpdates(
     if (choice !== 'default' && !agentPermissionChoices(agent).includes(choice)) {
       throw new Error('This agent does not offer that permission')
     }
-    return applyAgentPermissionOverrides(settings, [agent], choice)
+    return agentsPermissionUpdates(settings, [agent], choice)
   }
   if (choice === 'default') {
     throw new Error('Choose a permission for all agents')
@@ -56,9 +97,9 @@ export function permissionUpdates(
     const agents = PERMISSION_CHOICE_AGENTS.filter(
       (candidate) => !agentPermissionChoices(candidate).includes('auto')
     )
-    return applyAgentPermissionOverrides(settings, agents, choice)
+    return agentsPermissionUpdates(settings, agents, choice)
   }
-  return applyAllAgentsPermission(settings, choice)
+  return allAgentsPermissionUpdates(settings, choice)
 }
 
 /** An older client's Auto/Yolo/Manual switch, as the choice it means. Manual passed no flag. */
@@ -69,12 +110,12 @@ export function legacyPermissionsUpdates(
   const choice: AgentPermissionChoice =
     mutation.mode === 'yolo' ? 'full-access' : mutation.mode === 'auto' ? 'auto' : 'own'
   if (mutation.agent) {
-    return applyAgentPermissionOverrides(settings, [mutation.agent], choice)
+    return agentsPermissionUpdates(settings, [mutation.agent], choice)
   }
   if (mutation.exceptAuto) {
     return permissionUpdates(settings, { type: 'permission', choice, withoutAuto: true })
   }
-  return applyAllAgentsPermission(settings, choice)
+  return allAgentsPermissionUpdates(settings, choice)
 }
 
 /**

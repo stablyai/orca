@@ -57,22 +57,30 @@ export class TerminalHandles {
   private issueLeafRecord(leaf: RuntimeLeafRecord): string {
     const leafKey = runtimeLeafKey(leaf.tabId, leaf.leafId)
     const existingHandle = this.identity.leafHandles.get(leafKey)
-    if (existingHandle) {
-      const existingRecord = this.identity.handles.get(existingHandle)
-      if (
-        existingRecord &&
-        existingRecord.rendererGraphEpoch === this.identity.rendererGraphEpoch &&
-        existingRecord.ptyId === leaf.ptyId &&
-        existingRecord.ptyGeneration === leaf.ptyGeneration
-      ) {
-        return existingHandle
-      }
+    const existingRecord = existingHandle ? this.identity.handles.get(existingHandle) : undefined
+    if (
+      existingHandle &&
+      existingRecord &&
+      existingRecord.rendererGraphEpoch === this.identity.rendererGraphEpoch &&
+      existingRecord.ptyId === leaf.ptyId &&
+      existingRecord.ptyGeneration === leaf.ptyGeneration
+    ) {
+      return existingHandle
     }
 
     // An Agent-slept pane keeps its name across graph epochs and restarts.
     const sleptHandle = this.host.sleptHandleOf(leaf)
     if (sleptHandle) {
       return sleptHandle
+    }
+    // Certified exit clears the pane pty; keep the finished command's handle.
+    if (
+      existingHandle &&
+      existingRecord &&
+      !leaf.ptyId &&
+      existingRecord.rendererGraphEpoch === this.identity.rendererGraphEpoch
+    ) {
+      return existingHandle
     }
     const preAllocatedHandle = this.adoptPreAllocated(leaf)
     if (preAllocatedHandle) {

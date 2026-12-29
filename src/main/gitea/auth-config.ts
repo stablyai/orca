@@ -133,7 +133,29 @@ export async function giteaApiBaseUrlForRepo(repo: {
   return (await configuredGiteaApiBaseUrlForHost(repo.apiBaseUrl)) ?? repo.apiBaseUrl
 }
 
-// Require a configured Gitea server URL (ORCA_GITEA_API_BASE_URL or Settings) matching the request origin so untrusted remotes cannot harvest ORCA_GITEA_TOKEN.
+function hasEncodedPathTraversal(pathname: string): boolean {
+  for (const segment of pathname.split('/')) {
+    if (!segment) {
+      continue
+    }
+    let decoded: string
+    try {
+      decoded = decodeURIComponent(segment)
+    } catch {
+      return true
+    }
+    if (decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\')) {
+      return true
+    }
+  }
+  return false
+}
+
+function giteaInstanceBasePath(pathname: string): string {
+  return pathname.replace(/\/+$/, '').replace(/\/api\/v1$/i, '')
+}
+
+// Require a configured Gitea server URL (ORCA_GITEA_API_BASE_URL or Settings) matching both origin and base-path prefix so untrusted remotes cannot harvest ORCA_GITEA_TOKEN.
 export function giteaAuthHeadersForBaseUrl(
   baseUrl: string,
   config: GiteaAuthConfig
@@ -145,10 +167,22 @@ export function giteaAuthHeadersForBaseUrl(
   try {
     const target = new URL(baseUrl)
     const configured = new URL(config.apiBaseUrl)
-    return (target.protocol === 'http:' || target.protocol === 'https:') &&
-      target.origin === configured.origin
-      ? { Authorization: `token ${config.token}` }
-      : {}
+    if (
+      (target.protocol !== 'http:' && target.protocol !== 'https:') ||
+      target.origin !== configured.origin ||
+      target.username !== '' ||
+      target.password !== '' ||
+      hasEncodedPathTraversal(target.pathname)
+    ) {
+      return {}
+    }
+    const configuredBase = giteaInstanceBasePath(configured.pathname)
+    const targetBase = giteaInstanceBasePath(target.pathname)
+    const pathMatches =
+      configuredBase === '' ||
+      targetBase === configuredBase ||
+      targetBase.startsWith(`${configuredBase}/`)
+    return pathMatches ? { Authorization: `token ${config.token}` } : {}
   } catch {
     return {}
   }

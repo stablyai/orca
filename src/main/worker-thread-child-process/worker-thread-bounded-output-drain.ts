@@ -19,12 +19,14 @@ export function boundWorkerChildOutputAfterExit(
     const streams = [stdout, stderr]
     let timer: NodeJS.Timeout | undefined
     let confirm: NodeJS.Immediate | undefined
+    let finalClose: NodeJS.Immediate | undefined
     const paused = (): boolean =>
       streams.some((stream) => stream && !stream.destroyed && stream.isPaused())
     const clearDrain = (): void => {
       clearTimeout(deadline)
       clearTimeout(timer)
       clearImmediate(confirm)
+      clearImmediate(finalClose)
       for (const stream of streams) {
         stream?.off('data', arm)
         stream?.off('resume', arm)
@@ -67,7 +69,10 @@ export function boundWorkerChildOutputAfterExit(
         })
       }, EXIT_DRAIN_QUIET_MS)
     }
-    const deadline = setTimeout(closeOutput, EXIT_DRAIN_MAX_MS)
+    const deadline = setTimeout(() => {
+      // Another launch may have blocked this thread past the deadline; poll once for an EOF it held back.
+      finalClose = setImmediate(closeOutput)
+    }, EXIT_DRAIN_MAX_MS)
     for (const stream of streams) {
       stream?.on('data', arm)
       stream?.on('resume', arm)

@@ -23,7 +23,7 @@ export async function prepareAgentContinuation(
 ): Promise<AgentContinuationResult> {
   const trimmed = source.trim()
   const pane = isTerminalHandle(trimmed) ? await conversationOfTerminal(ctx, trimmed) : null
-  const resolved = await resolveAgentConversation(ctx.runtime, pane?.id ?? trimmed)
+  const resolved = await resolveAgentConversation(ctx.runtime.parts.host, pane?.id ?? trimmed)
   if (resolved.kind === 'chat') {
     throw new AgentConversationRefusal(
       CODES.continuationChat,
@@ -35,9 +35,13 @@ export async function prepareAgentContinuation(
   // The prompt names the transcript by path, which a workspace on an SSH host cannot open; WSL
   // distros and the Windows side count as this machine. Read form: launch mode materializes.
   if (worktree !== undefined) {
-    const target = await ctx.runtime.resolveTerminalWorkspaceLaunchScope(worktree, undefined, {
-      readOnly: true
-    })
+    const target = await ctx.runtime.parts.catalog.resolveTerminalWorkspaceLaunchScope(
+      worktree,
+      undefined,
+      {
+        readOnly: true
+      }
+    )
     const sourceHost = connectionEvidenceHostId(transcript.connectionId)
     const targetHost = connectionEvidenceHostId(target.connectionId)
     if (sourceHost !== targetHost) {
@@ -54,8 +58,8 @@ export async function prepareAgentContinuation(
   // A slept pane has no terminal to ask for a working directory, and asking would mint it a handle.
   const handle =
     pane?.handle ??
-    (status && ctx.runtime.hasLiveTerminalForPaneKey(status.paneKey)
-      ? ctx.runtime.getTerminalHandleForPaneKey(status.paneKey)
+    (status && ctx.runtime.parts.records.hasLiveTerminalForPaneKey(status.paneKey)
+      ? ctx.runtime.parts.records.getTerminalHandleForPaneKey(status.paneKey)
       : null)
   const agent = transcript.key.agent
   const transcriptPath = transcript.providerSession.transcriptPath
@@ -95,9 +99,13 @@ async function conversationOfTerminal(
   handle: string
 ): Promise<{ id: string; paneKey: string; worktreeId: string; handle: string }> {
   const { runtime, callerScope } = ctx
-  const shown = await runtime.showTerminal(handle)
+  const shown = await runtime.parts.queries.showTerminal(handle)
   const paneKey = isTerminalLeafId(shown.leafId) ? makePaneKey(shown.tabId, shown.leafId) : null
-  const { list } = resolveTabListTarget(runtime.bots.list(), shown.worktreeId, callerScope)
+  const { list } = resolveTabListTarget(
+    runtime.parts.bots.records.list(),
+    shown.worktreeId,
+    callerScope
+  )
   const id =
     paneKey &&
     (await agentHookServer.resolvePaneAgentId(

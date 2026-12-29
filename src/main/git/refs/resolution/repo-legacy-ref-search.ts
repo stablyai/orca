@@ -1,13 +1,13 @@
 import { resolveLocalBranchName } from '../snapshot/branch-ref-snapshot-data'
-import type { BaseRefSearchResult } from '../../../../shared/repository/repo-types'
+import type { BaseRefSearchResult } from '#shared/repository/repo-types'
 import {
   clampRepoSearchRefsScanLimit,
   REPO_SEARCH_REFS_DEFAULT_LIMIT,
   isRepoSearchRefsRequestLimit
-} from '../../../../shared/git/refs/repo-search-limits'
-import { getRefSearchTokens } from '../../../../shared/git/refs/ref-search-tokens'
-import { isSafeGitRefName } from '../../../../shared/git/status/git-status-upstream-ref'
-import { isRemoteHeadRef } from '../../../../shared/source-control/hosted-review/hosted-review-refs'
+} from '#shared/git/refs/repo-search-limits'
+import { getRefSearchTokens } from '#shared/git/refs/ref-search-tokens'
+import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
+import { isRemoteHeadRef } from '#shared/source-control/hosted-review/hosted-review-refs'
 import { runSearchBaseRefsGit } from './repo-ref-search-command'
 
 import { gitExecOptions, type LocalGitExecOptions } from './repo-default-base-ref'

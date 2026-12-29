@@ -107,6 +107,7 @@ export class RepoUpdatePersistenceOperations {
         | 'worktreeBasePath'
         | 'kind'
         | 'folderUpgradeGitRootPath'
+        | 'keepFolderKind'
         | 'executionHostId'
         | 'symlinkPaths'
         | 'dictationTerms'
@@ -156,6 +157,9 @@ export class RepoUpdatePersistenceOperations {
     const previousExecutionHostId = getRepoExecutionHostId(repo)
     const previousKind = repo.kind
     const sanitizedUpdates = sanitizeRepoUpdatesForPersistence(updates)
+    if (!isFolderRepo(repo) || sanitizedUpdates.kind === 'git') {
+      delete repo.keepFolderKind
+    }
     applyExternalWorktreeImport(repo, sanitizedUpdates)
     if (
       'executionHostId' in updates &&

@@ -1,9 +1,9 @@
 // Which side began a linked chat's latest turn: its conversation, or someone in Orca.
-import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import type {
   ExternalConversationLink,
   ExternalConversationTurnSource
-} from '../../shared/connectors/external-conversation-link'
+} from '#shared/connectors/external-conversation-link'
 import type { AgentPaneWorkspace } from '../agent-hooks/observations/agent-transition-detector'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { ConversationChat } from './external-conversation-chat'

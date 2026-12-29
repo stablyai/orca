@@ -3,7 +3,7 @@ import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { hasActiveTraceSink, startSpan } from '../observability/tracer'
-import { createLayoutFallbackWindowTracker } from '../../shared/workspace-layout/layout-fallback-counters'
+import { createLayoutFallbackWindowTracker } from '#shared/workspace-layout/layout-fallback-counters'
 import {
   getSystemPowerTimestamps,
   subscribeSystemPowerLifecycle,

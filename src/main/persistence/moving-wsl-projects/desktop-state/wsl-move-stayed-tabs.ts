@@ -1,10 +1,10 @@
 /** The tabs of one workspace that stayed at the move, as its host takes them: no process, output or draft. */
-import { editorTabShowsFile } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { filterWorkspaceSessionTabs } from '../../../../shared/workspace-session/workspace-session-tab-filter'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
+import { editorTabShowsFile } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { filterWorkspaceSessionTabs } from '#shared/workspace-session/workspace-session-tab-filter'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId, splitWorktreeId } from '#shared/worktree/id'
 import { extractSessionOwnersForTransfer } from '../../../orca-profiles/project-transfer/profile-session-owner-transfer'
 import {
   rewriteOrcadMigrationSessionPaths,

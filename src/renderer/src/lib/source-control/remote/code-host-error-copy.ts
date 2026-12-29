@@ -170,6 +170,11 @@ export function codeHostErrorText(
   return COPY[failure.errorCode](detail) ?? failure.error
 }
 
+/** The host could not be asked, or refuses to be asked again soon. */
+export function isCodeHostUnavailable(failure: CodeHostFailureLike & { error: string }): boolean {
+  return failure.errorCode === 'networkError' || failure.errorCode === 'github.rateLimited'
+}
+
 type StartPointValues = { number: number | null; ref: string | null; detail: string | null }
 
 // null = required values missing; caller shows the host's English `error`.

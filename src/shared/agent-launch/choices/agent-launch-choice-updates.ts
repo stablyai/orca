@@ -13,6 +13,7 @@ import {
   agentPermissionArgs,
   resolveAgentPermission
 } from '../permissions/tui-agent-permission-choice'
+import { liftAgentPermissionArgs } from '../permissions/tui-agent-permission-lift'
 import type { TuiAgent } from '../catalog/tui-agent'
 
 /** Representation adapters share one reconciler and commit the complete agent tuple. */
@@ -32,9 +33,14 @@ export function agentLaunchChoiceUpdates(
     return {}
   }
   const permissionMode = resolveAgentPermission(agent, settings).choice
+  const storedArgs = settings.agentDefaultArgs?.[agent]
+  const userArgs = input.userArgs ?? storedArgs ?? ''
+  // A flag typed along with this pick is the user's own; only a stored one is a leftover.
+  const replacesStoredFlag =
+    input.patch?.permissionMode && liftAgentPermissionArgs(agent, storedArgs).choice
   const result = reconcileAgentChoiceArgs({
     agent,
-    userArgs: input.userArgs ?? settings.agentDefaultArgs?.[agent] ?? '',
+    userArgs: replacesStoredFlag ? liftAgentPermissionArgs(agent, userArgs).args : userArgs,
     choices: {
       ...settings.agentLaunchChoices?.[agent],
       ...(legacy?.target === 'terminal' ? {} : { permissionMode })

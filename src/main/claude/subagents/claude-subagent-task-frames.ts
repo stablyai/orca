@@ -1,12 +1,12 @@
-import type { AgentChildWorkKind } from '../../../shared/agent-status/child-work/agent-status-child-work'
+import type { AgentChildWorkKind } from '#shared/agent-status/child-work/agent-status-child-work'
 // Task IDs alone cannot distinguish agents from shells or workflows; task_type identifies the kind.
 
-import { classifyClaudeBackgroundTaskKind } from '../../../shared/agent-hook-listener/providers/claude/background-tasks/claude-background-task-kind'
+import { classifyClaudeBackgroundTaskKind } from '#shared/agent-hook-listener/providers/claude/background-tasks/claude-background-task-kind'
 import {
   taskId as claudeTaskId,
   isBoundedClaudeTaskId
 } from '../background-tasks/claude-background-task-frames'
-import { isAgentChildWorkKind } from '../../../shared/agent-status/child-work/agent-status-child-work-liveness'
+import { isAgentChildWorkKind } from '#shared/agent-status/child-work/agent-status-child-work-liveness'
 import { claudeRecord, claudeText } from '../structured/journal/claude-structured-item-translation'
 
 const TASK_SUBTYPES: ReadonlySet<string> = new Set([

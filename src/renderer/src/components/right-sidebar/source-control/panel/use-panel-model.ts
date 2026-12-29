@@ -143,7 +143,8 @@ export function useSourceControlPanelModel() {
     runCompoundCommitAction,
     runRemoteAction
   } = commitFlows
-  const { handleCreatePullRequest, prGenerating } = reviewFlows
+  const { handleCreatePullRequest } = reviewFlows
+  const { generating: prGenerating } = reviewFlows.reviewForm
 
   const rebaseModel = resolveSourceControlRebaseModel({
     summary: branchSummary,

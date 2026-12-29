@@ -6,12 +6,12 @@ import {
   NATIVE_CHAT_INTERRUPTED_STATUS_TEXT,
   type NativeChatBlock,
   type NativeChatMessage
-} from '../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import { museOrderingMs } from '../../ai-vault/scanners/muse/session-scanner-muse-parser'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { arrayValue, asRecord } from '../../ai-vault/parsing/session-record-fields'
 import type { NativeChatDecodedLine } from './transcript-decoded-line'
-import { extractString } from '../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 
 export function decodeMuseTranscriptLine(line: string, fallbackId: string): NativeChatDecodedLine {
   const outer = parseJsonObject(line)

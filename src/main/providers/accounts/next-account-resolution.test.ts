@@ -230,6 +230,36 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
   )
 })
 
+it('walks the displayed newest-first order when no account order was saved', async () => {
+  await withClaudeAccounts(['a', 'b', 'c'], [], async ({ homeOf, transcriptPath, settings }) => {
+    settings.claudeManagedAccounts = settings.claudeManagedAccounts.map((account, index) => ({
+      ...account,
+      updatedAt: NOW + index
+    }))
+    // The list shows c, b, a; starting on b the next account is a, not the next-added c.
+    await expect(
+      selectNextHostAccount({
+        provider: 'claude',
+        settings,
+        observations: undefined,
+        cooldowns: undefined,
+        launchEnv: {},
+        activeAccount: { id: 'b', home: homeOf('b') },
+        affectedChats: [
+          {
+            record: agentSessionRecordFixture({
+              sessionId: 'cut-chat',
+              accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('b') }
+            }),
+            transcriptPath
+          }
+        ],
+        now: NOW
+      })
+    ).resolves.toMatchObject({ id: 'a' })
+  })
+})
+
 it('never picks a signed-out account, however old the sign-in verdict, until it signs in again', async () => {
   await withClaudeAccounts(
     ['a', 'b', 'c'],

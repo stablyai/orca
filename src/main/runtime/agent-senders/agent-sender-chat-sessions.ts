@@ -1,8 +1,8 @@
 import type { AgentSessionRecordReader } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { createCanonicalSessionResolver } from '../orchestration/addressing/session-lineage/structured-session-lineage'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import type { AgentSenderAssociation } from '../../../shared/orchestration/mailbox/agent-sender-associations'
-import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { AgentSenderAssociation } from '#shared/orchestration/mailbox/agent-sender-associations'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 
 /** Chats with an open tab. Without a recorded tab table the store still knows the workspace's
  *  saved chat tabs, so closed history never counts as open; a reader that can't say counts all. */

@@ -97,7 +97,7 @@ async function completeWorkerTerminalReleaseOnce(
   if (isStructuredWorkerHandle(resource.terminal_handle)) {
     // Install the structured host after restart before observation/archive reads.
     // Follow-up: restore redrive subscriptions too; until then parked mail waits for its next arrival.
-    await runtime.ensureStructuredAgentSessionHost().catch((error: unknown) => {
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch((error: unknown) => {
       console.warn(
         '[orchestration] structured host install failed before release',
         dispatchId,
@@ -185,7 +185,7 @@ async function completeWorkerTerminalReleaseOnce(
     const capture = captureWorkerReleaseArchive({
       db,
       resource,
-      runtime,
+      workers: runtime.parts.workers,
       dispatchId,
       terminalHandle,
       attachedAtMs: orchestrationTimestampToMs(worker.created_at),
@@ -227,7 +227,7 @@ async function completeWorkerTerminalReleaseOnce(
         archiveStatus
       })
     }
-    const close = await runtime.closeTerminal(terminalHandle)
+    const close = await runtime.parts.tabClose.closeTerminal(terminalHandle)
     if (!close.ptyKilled) {
       const reason = describeUnconfirmedAgentStop(close)
       const unknown = archives.markWorkerTerminalReleaseUnknown(resource.id, reason, dispatchId)
@@ -288,7 +288,7 @@ async function completeWorkerTerminalReleaseOnce(
     // A Keep open that won during the close, or another custody: no transition here, so nothing to announce.
     return receiptForUnchangedRelease(dispatchId, released, closed)
   }
-  runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+  runtime.parts.mail.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   return { dispatchId, state: 'released', processAction: closed, archive: archiveSummary(released) }
 }
 

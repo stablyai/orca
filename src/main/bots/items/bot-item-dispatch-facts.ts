@@ -1,8 +1,8 @@
 // What orchestration's own records say about workers started for items: the item a Dispatch was
 // started for (`worker-start --item`), the chat that started it, and a Dispatch's lineage.
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import type { Bot } from '../../../shared/bot-types'
-import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
+import type { Bot } from '#shared/bot-types'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import type { BotItemLinkInput } from './bot-items-input'
 import {
   lineageLiveSession,
