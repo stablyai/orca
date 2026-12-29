@@ -10123,6 +10123,7 @@
         "only": "Conectar solo {{name}}",
         "already": "{{workspace}} ya tiene Orca en Slack. Pulsa Permitir allí para añadir {{name}}.",
         "first": "Aprueba Orca en Slack para añadir {{name}}. Solo tienes que hacerlo una vez.",
+        "unopened": "Aprueba Orca en Slack para añadir {{name}}.",
         "declined": "Orca no se aprobó en Slack.",
         "waitingDetail": "Termina en Slack. Si un administrador tiene que aprobar Orca, vuelve aquí cuando lo haga.",
         "continue": "Continuar en Slack",

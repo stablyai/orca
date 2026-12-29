@@ -1433,6 +1433,7 @@
     "bots.slack.orca.first",
     "bots.slack.orca.only",
     "bots.slack.orca.ownApproval",
+    "bots.slack.orca.unopened",
     "bots.slack.orca.waitingDetail",
     "bots.slack.postAs.app",
     "bots.slack.postAs.approve",

@@ -144,10 +144,6 @@ export function SlackOrcaStep(props: {
   const disabled = !props.online || step.busy === true
   const { screen } = step
   const waiting = screen === 'waiting'
-  const detail = t(
-    'bots.slack.orca.waitingDetail',
-    'Finish in Slack. If an admin has to approve Orca, come back here once they do.'
-  )
   const words = {
     first: t(
       'bots.slack.orca.first',
@@ -160,8 +156,11 @@ export function SlackOrcaStep(props: {
       { workspace: step.teamName ?? step.teamId, name }
     ),
     declined: t('bots.slack.orca.declined', 'Orca wasn’t approved in Slack.'),
-    waiting: detail,
-    unopened: detail
+    unopened: t('bots.slack.orca.unopened', 'Approve Orca in Slack to add {{name}}.', { name }),
+    waiting: t(
+      'bots.slack.orca.waitingDetail',
+      'Finish in Slack. If an admin has to approve Orca, come back here once they do.'
+    )
   }[screen]
   return (
     <>

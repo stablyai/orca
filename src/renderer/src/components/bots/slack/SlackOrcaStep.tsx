@@ -59,8 +59,10 @@ export function SlackOrcaStep({
       { workspace: step.teamName ?? step.teamId, name: botName }
     ),
     declined: t('bots.slack.orca.declined', 'Orca wasn’t approved in Slack.'),
-    waiting: null,
-    unopened: null
+    unopened: t('bots.slack.orca.unopened', 'Approve Orca in Slack to add {{name}}.', {
+      name: botName
+    }),
+    waiting: null
   }[screen]
   return (
     <div className="space-y-4">

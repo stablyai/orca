@@ -16,7 +16,7 @@ type SlackOrcaWorkspace = NonNullable<ConnectorBotSlackStateResponse['viaOrca']>
  * - already: someone of theirs allowed it, and this person hasn't been sent to Slack.
  * - waiting: Slack's page was opened.
  * - declined: it ended without an approval.
- * - unopened: Slack's page is still to open, for any other reason.
+ * - unopened: Slack's page is still to open for any other reason, or nothing here says it was opened.
  */
 export type SlackOrcaScreen = 'first' | 'already' | 'waiting' | 'declined' | 'unopened'
 
@@ -27,7 +27,7 @@ export type SlackOrcaStep = {
   teamName?: string
   screen: SlackOrcaScreen
   /** Slack's page, until it is opened. */
-  link: { authorizeUrl: string; expiresAt: number } | null
+  link: { authorizeUrl: string; expiresAt: number; attempt: number } | null
   /** Getting a new link. */
   busy?: true
 }
@@ -56,9 +56,29 @@ const ADDING_POLL_MS = 3_000
 const ADDING_POLL_FOR_MS = 5 * 60_000
 const NO_ANSWER = 'slack_unavailable'
 
-// Screens left before Slack's page was opened: the cloud calls those `waiting` too.
-const leftUnopened = new Map<string, SlackOrcaScreen>()
-const leftKey = (botId: string, teamId: string): string => `${botId} ${teamId}`
+// Where each bot's newest attempt got to: the cloud says `waiting` before Slack's page was opened too.
+const reached = new Map<string, { attempt: number; screen: SlackOrcaScreen }>()
+const reachedKey = (botId: string, teamId: string): string => `${botId} ${teamId}`
+let attempts = 0
+
+/** An older attempt's late answer changes nothing. */
+function setReached(botId: string, teamId: string, attempt: number, screen: SlackOrcaScreen): void {
+  const key = reachedKey(botId, teamId)
+  if (attempt >= (reached.get(key)?.attempt ?? 0)) {
+    reached.set(key, { attempt, screen })
+  }
+}
+
+/** "Only once" holds while Orca is in none of their workspaces, but for this one's open link. */
+const screenNow = (
+  screen: SlackOrcaScreen,
+  state: ConnectorBotSlackStateResponse,
+  teamId: string
+): SlackOrcaScreen =>
+  screen === 'first' &&
+  state.viaOrca?.some((entry) => entry.teamId !== teamId || entry.step !== 'waiting')
+    ? 'unopened'
+    : screen
 
 const ownApproval = (teamId: string): OwnApprovalStep => ({
   kind: 'prepare',
@@ -124,14 +144,10 @@ export function slackOrcaStart(
   if (step === 'ready' || step === 'adding') {
     return { kind: 'adding', teamId: id }
   }
-  const left = botId === undefined ? undefined : leftUnopened.get(leftKey(botId, id))
-  const stale = left === 'first' && inAnotherWorkspace(state, id)
-  const screen = step === 'allow' ? 'already' : stale ? 'unopened' : (left ?? 'waiting')
+  const left = botId === undefined ? undefined : reached.get(reachedKey(botId, id))?.screen
+  const screen = step === 'allow' ? 'already' : screenNow(left ?? 'unopened', state, id)
   return { kind: 'orca', teamId: id, teamName, screen, link: null }
 }
-
-const inAnotherWorkspace = (state: ConnectorBotSlackStateResponse, teamId: string): boolean =>
-  state.viaOrca?.some((entry) => entry.teamId !== teamId) === true
 
 /** Slack's answer to a setup was a page to approve Orca on: what to say before it opens. */
 function slackOrcaLinkScreen(
@@ -139,20 +155,18 @@ function slackOrcaLinkScreen(
   { botId, before, orca, unasked }: Pick<SettleOptions, 'botId' | 'before' | 'orca' | 'unasked'>
 ): SlackOrcaScreen {
   if (orca) {
-    return orca.screen
+    return before ? screenNow(orca.screen, before, teamId) : orca.screen
   }
   const place = before?.viaOrca?.find((entry) => entry.teamId === teamId)?.step
   if (unasked) {
     // The cloud says a cancelled approval as `adding`, so that Orca asks again.
     return place === 'adding' ? 'declined' : 'unopened'
   }
-  // "Only once" holds where Orca is in none of their workspaces, not even waiting for an admin.
-  const left = place === 'waiting' && leftUnopened.get(leftKey(botId, teamId)) === 'first'
+  const left = reached.get(reachedKey(botId, teamId))?.screen === 'first'
   return before &&
     (place === undefined || left) &&
-    !inAnotherWorkspace(before, teamId) &&
     slackTeamState(before, teamId).state === 'not_created'
-    ? 'first'
+    ? screenNow('first', before, teamId)
     : 'unopened'
 }
 
@@ -163,7 +177,9 @@ export function slackOrcaOpened(
   opened: boolean
 ): SlackOrcaStep {
   if (opened) {
-    leftUnopened.delete(leftKey(botId, step.teamId))
+    if (step.link) {
+      setReached(botId, step.teamId, step.link.attempt, 'waiting')
+    }
     return { ...step, screen: 'waiting', link: null }
   }
   return step.screen === 'waiting' ? { ...step, screen: 'unopened' } : step
@@ -171,9 +187,11 @@ export function slackOrcaOpened(
 
 /** What a setup waiting for Orca's approval shows on the newest state; adding: send it again. */
 export function slackOrcaShown(
-  step: SlackOrcaStep,
+  from: SlackOrcaStep,
   state: ConnectorBotSlackStateResponse | null
 ): SlackOrcaStep | SlackAddingStep | LostStep {
+  const screen = state ? screenNow(from.screen, state, from.teamId) : from.screen
+  const step = screen === from.screen ? from : { ...from, screen }
   const created = state !== null && slackTeamState(state, step.teamId).state === 'created'
   // A bot with an app gets a link when Orca's approval is gone: it stays until it is used.
   if (!state || step.busy || (step.link && created)) {
@@ -220,14 +238,15 @@ export async function settleSlackSetup(
   | Extract<BotSlackResult<never>, { ok: false }>
   | null
 > {
+  const attempt = ++attempts
   const until = Date.now() + ADDING_POLL_FOR_MS
   while (options.current()) {
     const result = await send()
     const link = result.ok && 'state' in result.value && result.value.state === 'allow'
     const screen = link ? slackOrcaLinkScreen(teamId, options) : null
     if (screen) {
-      // Also for a setup closed meanwhile: its page never opened.
-      leftUnopened.set(leftKey(options.botId, teamId), screen)
+      // Also for a setup closed meanwhile: this link's page never opened.
+      setReached(options.botId, teamId, attempt, screen === 'waiting' ? 'unopened' : screen)
     }
     if (!options.current()) {
       return null
@@ -249,7 +268,7 @@ export async function settleSlackSetup(
     }
     if (value.state === 'allow' && screen) {
       const teamName = options.orca?.teamName
-      return { step: { kind: 'orca', teamId, teamName, screen, link: value } }
+      return { step: { kind: 'orca', teamId, teamName, screen, link: { ...value, attempt } } }
     }
     if (Date.now() >= until) {
       return { ok: false, error: NO_ANSWER }
