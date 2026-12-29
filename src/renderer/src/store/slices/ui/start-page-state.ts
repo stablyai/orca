@@ -187,12 +187,14 @@ export function parkStartPage(
 /** An opener that names nothing new: the open page already answers it. */
 function isPlainOpening(page: StartPageState, data: Record<string, unknown>): boolean {
   const { draft } = currentStartPage(page)
+  const { resumed } = draft.resume
   const target =
     draft === NO_DRAFT
       ? page.data
       : {
           ...page.data,
           ...draft.resume,
+          startInChat: isPlainRecord(resumed) && resumed.projectless === true && !resumed.contact,
           initialRepoId: draft.repoId ?? undefined,
           initialProjectGroupId: draft.projectGroupId ?? undefined,
           initialWorkspaceTarget: draft.repoId ? draft.resume.initialWorkspaceTarget : undefined
