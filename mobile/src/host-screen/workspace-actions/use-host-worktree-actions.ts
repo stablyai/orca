@@ -34,7 +34,8 @@ import { workspaceRename } from './workspace-rename-mutation'
 
 type OpenTarget = Pick<Worktree, 'worktreeId' | 'hostId' | 'displayName' | 'repo'>
 
-// The host answers before the sleep runs and reports no failure here; its own deadline is 12 s.
+// The host answers before the sleep runs and reports no failure here. Its terminals get 12 s; after
+// that the row shows what the host reports, even while a slow chat is still stopping.
 const SLEPT_ROW_MAX_MS = 15_000
 
 export function useHostWorktreeActions(args: {
