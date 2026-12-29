@@ -124,15 +124,18 @@ export function reconcileSerializedMarkdown({
         provedSource(matchInsertedListMarkers(merged, mergeOurs, false)) ??
         provedSource(merged))
   // Matched indents are a guess, so they need a proof of their own.
-  const indented = roundTrip && matchListIndents(mergeOurs, [tightBase, tightEdit])
-  const indentedMerge = indented && merge(indented[0], indented[1])
+  const provedIndentedMerge = (matchPadding: boolean): string | null => {
+    const indented = roundTrip && matchListIndents(mergeOurs, [tightBase, tightEdit], matchPadding)
+    const merged = indented && merge(indented[0], indented[1])
+    return merged && nestsListsLikeEdit(merged, tightEdit) ? provedMerge(merged) : null
+  }
   const provedLf =
-    (indentedMerge && nestsListsLikeEdit(indentedMerge, tightEdit)
-      ? provedMerge(indentedMerge)
-      : null) ??
+    provedIndentedMerge(false) ??
     provedMerge(mergedLf) ??
     // Without the blank line, some edits would turn the list below into text.
-    (isTightened ? provedMerge(merge(baseLf, editedLf)) : null)
+    (isTightened ? provedMerge(merge(baseLf, editedLf)) : null) ??
+    // Last: an item that moves keeps its own padding, which can differ from its new level's.
+    provedIndentedMerge(true)
   return restoreEol(provedLf ?? editedLf, eol)
 }
 
