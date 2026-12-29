@@ -12,11 +12,19 @@ const OUTPUT_DRAIN_GRACE_MS = 250
 
 export type PreparedLaunch = ReturnType<typeof prepareMcpCommandLaunch>
 
+// Program lookup and Windows shims read these, so a value under one of them would change what runs.
+const LAUNCHER_ENV_NAMES = new Set(['PATH', 'PATHEXT', 'NODE_PATH', 'COMSPEC', 'SYSTEMROOT'])
+
 /** Resolved before anyone types, so a mistyped command never costs the owner's answer. */
 export function prepareLaunch(name: string, command: string[], cwd: string): PreparedLaunch {
   const [program, ...args] = command
   const refuse = (why: string): RuntimeClientError =>
     new RuntimeClientError('invalid_argument', `Couldn't start ${program}: ${why}`)
+  if (LAUNCHER_ENV_NAMES.has(name.toUpperCase())) {
+    throw refuse(
+      `${name} also decides which program runs, so it can't carry a secret. Use another name.`
+    )
+  }
   let launch: PreparedLaunch
   try {
     // An agent's nested `orca` keeps its session's profile, as `orca mcp connect` does.
