@@ -101,7 +101,7 @@ export type DaemonLaunchPolicy = {
   disableRustDaemon?: boolean
   macLaunchdLabelSuffix?: string
   entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
-  /** Keep a silent daemon that may still run work; only where the user can confirm a Restart. */
+  /** Keep a silent daemon that may still run work; enabled on desktop and opt-in on servers. */
   preserveUnresponsiveWork?: boolean
 }
 

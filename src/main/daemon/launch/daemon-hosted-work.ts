@@ -4,6 +4,11 @@ import { childrenByParent, descendants } from '#shared/process-observation/table
 import { readDetachedTerminalHostPids } from '../../pty/rust-pty-host/rust-pty-host-pid-files'
 import { readWindowsProcessIdentityTableFresh } from '../../windows/windows-process-table'
 
+// A headless server may have nobody available to restart a genuinely hung daemon.
+export function shouldPreserveDaemonWork(isServeMode: boolean): boolean {
+  return !isServeMode || process.env.ORCA_SERVE_PRESERVE_DAEMON_WORK === '1'
+}
+
 const PS_TIMEOUT_MS = 5_000
 // About 19,000 processes; bounds the parse on the main thread.
 const PS_MAX_OUTPUT_BYTES = 2 * 1024 * 1024

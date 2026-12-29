@@ -30,6 +30,7 @@ import {
 } from './daemon-spawner'
 import { prepareDaemonReplacement } from './daemon-replacement-preflight'
 import { isPidExited } from './daemon-identified-stop'
+import { shouldPreserveDaemonWork } from './daemon-hosted-work'
 import { killStaleDaemon } from './daemon-stale-kill'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import './daemon-protocol-cleanup'
@@ -253,6 +254,7 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
     children = []
   })
   afterEach(() => {
+    vi.unstubAllEnvs()
     for (const { pid } of children) {
       try {
         process.kill(-pid!, 'SIGKILL')
@@ -294,6 +296,14 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
       survives: false
     },
     {
+      running: 'a shell on a server configured to preserve work',
+      hostRuns: SHELL_IN_TERMINAL,
+      daemonRuns: '',
+      headless: true,
+      preserveWork: '1',
+      survives: true
+    },
+    {
       running: 'a shell, but closes every connection',
       hostRuns: SHELL_IN_TERMINAL,
       daemonRuns: '',
@@ -332,6 +342,7 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
       onConnection,
       endpointGone,
       headless,
+      preserveWork,
       acceptedConnections = Infinity,
       survives
     }) => {
@@ -373,6 +384,7 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
         return isHeld ? this : Reflect.apply(connect, this, args)
       })
 
+      vi.stubEnv('ORCA_SERVE_PRESERVE_DAEMON_WORK', preserveWork)
       const result = await prepareDaemonReplacement({
         runtimeDir: dir,
         socketPath,
@@ -381,7 +393,7 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
         // Long enough for one full connection attempt after the 3-second health check.
         recoveryDeadlineMs: Date.now() + 5_000,
         attributedReason: null,
-        preserveUnresponsiveWork: !headless,
+        preserveUnresponsiveWork: shouldPreserveDaemonWork(headless === true),
         initialOwner: await incarnation.readDaemonPidRecordAsync(getDaemonPidPath(dir)),
         adoptionIdentity: null,
         releaseAdoptionClient: () => {},

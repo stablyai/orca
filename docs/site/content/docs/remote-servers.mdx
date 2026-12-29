@@ -280,6 +280,14 @@ orca-ide serve --pairing-address 100.64.1.20
 - Orca reads them only when its terminal host process starts. That process keeps running when `orca serve` restarts, so terminals keep their old limits until it restarts too, for example after the server reboots.
 - They have no effect on macOS or Windows.
 
+### Keep work on a slow terminal daemon
+
+By default, if the terminal daemon stops answering during startup, `orca serve` can replace it after retries. This ends any terminals and chat agents it still runs.
+
+To keep that work when the server is under load, set `ORCA_SERVE_PRESERVE_DAEMON_WORK=1` in the environment that starts `orca serve` or in its service unit. Like the desktop app, the server then keeps a silent daemon if it finds running work or can't rule it out. It can still replace an idle daemon or one whose endpoint is gone.
+
+A hung daemon can leave terminals unavailable indefinitely with this setting. To restore automatic replacement, unset the variable and restart the server. This can end any work still on the hung daemon.
+
 ### Use the GPU on a Linux server
 
 On Linux, `orca serve` turns off hardware acceleration by default, because most headless hosts have no GPU and a failing GPU process can stop the server from starting. Browser panes then render in software. If the host gives the Orca process a GPU (for example a render node such as `/dev/dri/renderD128`), set `ORCA_SERVE_GPU=1` in the environment that starts `orca serve` (or in its service unit) to keep hardware acceleration on:

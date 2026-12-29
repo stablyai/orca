@@ -6,6 +6,7 @@ import {
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
 import { WINDOWS_DAEMON_STARTUP_TIMEOUT_MS } from '../../daemon/launch/daemon-startup-timeout'
+import { shouldPreserveDaemonWork } from '../../daemon/launch/daemon-hosted-work'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
 import { errorMessage } from '#shared/errors/error-message'
 import {
@@ -27,6 +28,7 @@ export async function startOrcadDaemon(
   // Daemons must survive SSH logout; macOS GUI-session retirement would kill their terminals.
   const policy = {
     macosLoginSessionWatch: false,
+    preserveUnresponsiveWork: shouldPreserveDaemonWork(true),
     spawnAdmission: resolveTerminalSpawnAdmissionMode(),
     // First Windows execution of uploaded Node/conpty may exceed 10 seconds under antivirus.
     ...(platform === 'win32' ? { startupTimeoutMs: WINDOWS_DAEMON_STARTUP_TIMEOUT_MS } : {})
