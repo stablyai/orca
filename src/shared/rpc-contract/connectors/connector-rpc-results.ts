@@ -35,6 +35,7 @@ import type {
 import type {
   ConnectorBotTeamsCompany,
   ConnectorBotTeamsFileResponse,
+  ConnectorBotTeamsNameResponse,
   ConnectorBotTeamsPeopleResponse,
   ConnectorBotTeamsRemoveResponse,
   ConnectorBotTeamsSetupResponse
@@ -149,6 +150,8 @@ export type ConnectorRpcResults = {
   'bots.teams.state': BotSlackResult<{ companies: ConnectorBotTeamsCompany[] }>
   'bots.teams.setUp': BotSlackResult<Partial<ConnectorBotTeamsSetupResponse> & ConnectorTripStart>
   'bots.teams.disconnect': BotSlackResult<ConnectorBotTeamsRemoveResponse | undefined>
+  'bots.teams.name': BotSlackResult<ConnectorBotTeamsNameResponse>
+  'bots.teams.linkMe': BotSlackResult<ConnectorTripStart>
   'bots.teams.people': BotSlackResult<ConnectorBotTeamsPeopleResponse>
   'bots.teams.file': BotSlackResult<ConnectorBotTeamsFileResponse>
   'bots.telegram.people': BotSlackResult<ConnectorTelegramPeopleResult>
