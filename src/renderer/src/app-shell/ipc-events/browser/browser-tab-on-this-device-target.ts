@@ -69,7 +69,9 @@ export function thisDeviceTargetForSelector(
   }
   for (const folder of selectFolderWorkspaces(state) ?? []) {
     const hostId = getFolderWorkspaceHostId(folder, state.projectGroups)
-    if (parseExecutionHostId(hostId)?.kind === 'runtime') {
+    const kind = parseExecutionHostId(hostId)?.kind
+    // Main leaves a moved folder's id to this window; an SSH host's folder can have the same id.
+    if (kind === 'runtime' || (kind === 'ssh' && !worktreeId)) {
       addNamed(hostId, folderWorkspaceKey(folder.id), folder.folderPath, [])
     }
   }

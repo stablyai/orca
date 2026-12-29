@@ -5,10 +5,7 @@ import {
 } from '../../../../shared/browser/navigation/browser-url'
 import { checkedBrowserCommandSignal } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import { createBrowserTabInRenderer } from './browser-tab-renderer-create'
-import {
-  assertOpensOnThisDevice,
-  resolveWorkspaceForThisDevice
-} from './browser-tab-on-this-device'
+import { resolveTabCreateWorkspace } from './browser-tab-on-this-device'
 import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { BrowserPageCreationPlacement } from '../../../../shared/browser/client-hosting/browser-client-host-placement'
 import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
@@ -113,10 +110,6 @@ export class RuntimeBrowserTabCreation {
         'Paired or remote browser tab creation cannot open file: URLs.'
       )
     }
-    const onThisDevice = params.placement?.kind === 'thisDevice'
-    if (onThisDevice) {
-      assertOpensOnThisDevice(this.host, isPairedOrRemoteCaller)
-    }
     const focus = resolveBrowserTabCreateFocus({
       activate: params.activate,
       navigation: params.navigation,
@@ -124,14 +117,11 @@ export class RuntimeBrowserTabCreation {
       selectsHostList: caller?.selectsHostList
     })
     // #21353: every placement must accept folder workspaces.
-    const deviceWorkspace =
-      onThisDevice && params.worktree
-        ? await resolveWorkspaceForThisDevice(this.host, params.worktree)
-        : undefined
-    const worktree =
-      params.worktree && !onThisDevice
-        ? await this.host.resolveBrowserWorkspace(params.worktree)
-        : deviceWorkspace?.workspace
+    const { onThisDevice, worktree, thisDeviceSelector } = await resolveTabCreateWorkspace(
+      this.host,
+      params,
+      isPairedOrRemoteCaller
+    )
     const signal = checkedBrowserCommandSignal(caller?.signal)
     const worktreeId = worktree?.id
     const sessionPartition = browserSessionRegistry.resolveKnownPartition(params.profileId)
@@ -206,7 +196,7 @@ export class RuntimeBrowserTabCreation {
         afterTabId,
         hostId: worktree?.hostId,
         onThisDevice,
-        thisDeviceSelector: deviceWorkspace?.selector,
+        thisDeviceSelector,
         signal
       }
     )

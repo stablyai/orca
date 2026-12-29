@@ -40,6 +40,29 @@ describe('the workspace a tab on this device opens in', () => {
     })
   })
 
+  it("is never the WSL host's folder when an SSH host has one with the same id", () => {
+    const folder = (executionHostId: typeof UBUNTU | 'ssh:box') => ({
+      id: 'f1',
+      projectGroupId: 'g1',
+      name: 'group',
+      folderPath: '/srv/group',
+      executionHostId,
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 1,
+      lastActivityAt: 0,
+      createdAt: 1,
+      updatedAt: 1
+    })
+    useAppStore.setState({ folderWorkspaces: [folder(UBUNTU), folder('ssh:box')] })
+    expect(() => target('folder:f1')).toThrow('selector_ambiguous')
+    useAppStore.setState({ folderWorkspaces: [folder(UBUNTU)] })
+    expect(target('folder:f1')).toEqual({ worktreeId: 'folder:f1', executionHostId: UBUNTU })
+  })
+
   it('is refused on a WSL host that has not connected since Orca started', () => {
     useAppStore.setState({
       worktreesByRepo: { r1: [row(UBUNTU)] },

@@ -82,3 +82,34 @@ export async function resolveWorkspaceForThisDevice(
     selector: `identity:${canonicalWorktreeIdentity({ worktreeId: id, executionHostId: hostId, instanceId })}`
   }
 }
+
+type ResolvedBrowserWorkspace = Awaited<
+  ReturnType<RuntimeBrowserCommandHost['resolveBrowserWorkspace']>
+>
+
+/** The workspace a create names; for this device, also what the window looks it up by. */
+export async function resolveTabCreateWorkspace(
+  host: Pick<
+    RuntimeBrowserCommandHost,
+    'getAvailableAuthoritativeWindowId' | 'resolveBrowserWorkspace'
+  >,
+  { placement, worktree }: { placement?: { kind: string }; worktree?: string },
+  isPairedOrRemoteCaller: boolean
+): Promise<{
+  onThisDevice: boolean
+  worktree?: ResolvedBrowserWorkspace
+  thisDeviceSelector?: string
+}> {
+  if (placement?.kind !== 'thisDevice') {
+    return {
+      onThisDevice: false,
+      ...(worktree ? { worktree: await host.resolveBrowserWorkspace(worktree) } : {})
+    }
+  }
+  assertOpensOnThisDevice(host, isPairedOrRemoteCaller)
+  if (!worktree) {
+    return { onThisDevice: true }
+  }
+  const { workspace, selector } = await resolveWorkspaceForThisDevice(host, worktree)
+  return { onThisDevice: true, worktree: workspace, thisDeviceSelector: selector }
+}
