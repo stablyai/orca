@@ -9,6 +9,10 @@ import {
   createBotAutomationDispatcher,
   type BotAutomationSessions
 } from '../../automations/bot-automation-launch'
+import {
+  watchAndDeliverBotRun,
+  type WatchBotRunDelivery
+} from '../../automations/bot-run-watch-delivery'
 import { createAutomationLaunchGate } from '../../automations/launch/automation-launch-gate'
 import type { Automation } from '#shared/automations/automation-definition'
 import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -129,21 +133,50 @@ describe('deliverBotRunResult status table', () => {
   it('keeps a run resumable on shutdown but fails a launch withdrawn during marker parsing', async () => {
     const h = harness()
     const message = 'Example:\n~~~text\nNO_REPLY'
-    const result = makeResult({
-      automation: { bot: target },
-      target,
-      ended: { outcome: 'success', message, markedBotReply: message }
-    })
+    const { automation, run, sessionId } = makeResult({ automation: { bot: target } })
+    const watch = (guard: Pick<WatchBotRunDelivery, 'signal' | 'isOpen'>, stop?: () => void) =>
+      watchAndDeliverBotRun({
+        ...guard,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch and note use only the result's automation fields.
+        automation: automation as Automation,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: release additionally reads scheduledFor and optional event and rerun.
+        run: { ...run, scheduledFor: run.createdAt } as AutomationRun,
+        bot: BOT,
+        runsIn: 'new',
+        resultsTo: 'chat',
+        ownsConversation: true,
+        send: { sessionId, clientMessageId: 'm-1', fingerprint: 'f' },
+        turns: {
+          next: async () => ({ outcome: 'success', message, markedBotReply: message }),
+          dispose: () => {}
+        },
+        sessions: { release: async () => {} },
+        results: {
+          deliver(result) {
+            const pending = deliverBotRunResult(h.deps, result)
+            stop?.()
+            return pending
+          }
+        }
+      })
+
     const shutdown = new AbortController()
-    const observed = deliverBotRunResult(h.deps, { ...result, signal: shutdown.signal })
-    shutdown.abort()
-    await expect(observed).rejects.toBe(shutdown.signal.reason)
+    const reason = new Error('Host shutting down')
+    await expect(watch({ signal: shutdown.signal }, () => shutdown.abort(reason))).rejects.toBe(
+      reason
+    )
+
+    expect(h.notes).toEqual([])
+    expect(await watch({})).toMatchObject({
+      status: 'completed',
+      outputSnapshot: { content: message }
+    })
 
     const gate = createAutomationLaunchGate(() => true)
-    const launched = deliverBotRunResult(h.deps, { ...result, isOpen: gate.open })
-    gate.withdraw()
-    expect(await launched).toMatchObject({ status: 'dispatch_failed' })
-    expect(h.notes).toEqual([])
+    expect(await watch({ isOpen: gate.open }, gate.withdraw)).toMatchObject({
+      status: 'dispatch_failed'
+    })
+    expect(h.notes.map((note) => note.result)).toEqual([message])
   })
 
   const triggers = [{ id: 'hook-1', source: 'webhook', event: 'call', rev: 0 }]
