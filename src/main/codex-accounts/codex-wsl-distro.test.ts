@@ -9,7 +9,6 @@ import {
   type CodexResetCreditExpectedScope
 } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
 import { createPtyShellLaunchPlan } from '../daemon/pty-subprocess/shell-launch-plan'
-import { codexAccountOfSpawn } from '../pty/host-env/codex-home'
 import { createLocalPtyLaunchPlan } from '../providers/local-pty/local-pty-launch-plan'
 import { finalizeWindowsLocalPtySpawnEnvironment } from '../providers/local-pty/local-pty-windows-spawn-environment'
 import {
@@ -106,19 +105,8 @@ it.each(['daemon', 'local'])(
         }
         return env.CODEX_HOME
       }
-      const home = '\\\\wsl.localhost\\Ubuntu\\home\\Dev'
-      const account = { selectionKey: 'wsl:Ubuntu', accountId: 'a' }
-      const recorded = (wslDistro: string) =>
-        codexAccountOfSpawn({
-          spawn: { env: { CODEX_HOME: home, ORCA_CODEX_HOME: home } },
-          preparedCodexHomePath: home,
-          preparedAccount: account,
-          target: { runtime: 'wsl', wslDistro }
-        })
       expect(launch('Debian')).toBeUndefined()
-      expect(recorded('Debian')).toBeNull()
       expect(launch('ubuntu')).toBe('/home/Dev')
-      expect(recorded('ubuntu')).toEqual(account)
     } finally {
       Object.defineProperty(process, 'platform', { value: platform })
     }

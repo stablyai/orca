@@ -295,9 +295,9 @@ export function codexAccountOfSpawn(args: {
       homeRoute: 'real-home'
     }
   }
-  // The daemon drops a home of another distro.
+  // A daemon that outlived an update may still drop a home whose distro is spelled differently.
   const homeDistro = home && args.target.wslDistro ? parseWslPath(home)?.distro : undefined
-  if (homeDistro && homeDistro.toLowerCase() !== args.target.wslDistro?.toLowerCase()) {
+  if (homeDistro && homeDistro !== args.target.wslDistro) {
     return null
   }
   return home !== undefined && codexHomeSelectionsEqual(home, args.preparedCodexHomePath)

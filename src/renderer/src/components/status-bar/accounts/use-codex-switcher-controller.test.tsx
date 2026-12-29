@@ -29,16 +29,20 @@ it('asks after a conflict between WSL distro spellings ends, and claims no accou
     lastAuthenticatedAt: 1
   })
   const accounts = [account('a', 'Ubuntu'), account('b', 'ubuntu')]
+  // Another window added "c" meanwhile, so only the new list has it.
   const selected = (accountId: string | null) => ({
-    accounts,
+    accounts: [...accounts, account('c', 'Ubuntu')],
     activeAccountId: null,
     activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: accountId, ubuntu: accountId } }
   })
   const codexAccounts = {
     list: async () => selected(null),
     select: async (args: { accountId: string | null }) => selected(args.accountId),
-    listRecordedPaneLanes: async () => ({ recorded: 'wsl:Ubuntu' }),
-    listStalePanes: async () => [{ ptyId: 'recorded', launchAccountId: 'a', activeAccountId: null }]
+    listRecordedPaneLanes: async () => ({ recorded: 'wsl:Ubuntu', late: 'wsl:Ubuntu' }),
+    listStalePanes: async () => [
+      { ptyId: 'recorded', launchAccountId: 'a', activeAccountId: null },
+      { ptyId: 'late', launchAccountId: 'c', activeAccountId: null }
+    ]
   }
   vi.stubGlobal('api', { codexAccounts, claudeAccounts: { list: async () => null } })
   vi.spyOn(processInspection, 'inspectRuntimeTerminalProcess').mockResolvedValue({
@@ -63,8 +67,8 @@ it('asks after a conflict between WSL distro spellings ends, and claims no accou
       activeCodexManagedAccountIdsByRuntime: { host: null, wsl: { Ubuntu: 'a', ubuntu: 'b' } }
     },
     fetchSettings: async () => {},
-    tabsByWorktree: { wt: [tab('recorded'), tab(onWslHost)] },
-    ptyIdsByTabId: { recorded: ['recorded'], [onWslHost]: [onWslHost] },
+    tabsByWorktree: { wt: [tab('recorded'), tab('late'), tab(onWslHost)] },
+    ptyIdsByTabId: { recorded: ['recorded'], late: ['late'], [onWslHost]: [onWslHost] },
     runtimeEnvironments: [
       {
         id: 'server',
@@ -96,9 +100,9 @@ it('asks after a conflict between WSL distro spellings ends, and claims no accou
 
   const target = { runtime: 'wsl' as const, wslDistro: 'UBUNTU' }
   await act(() => result.current.handleSelectAccount(null, target))
-  expect(useAppStore.getState().codexRestartNoticeByPtyId.recorded).toMatchObject({
-    previousAccountLabel: 'a@example.test',
-    nextAccountLabel: 'System default'
+  expect(useAppStore.getState().codexRestartNoticeByPtyId).toMatchObject({
+    recorded: { previousAccountLabel: 'a@example.test', nextAccountLabel: 'System default' },
+    late: { previousAccountLabel: 'c@example.test', nextAccountLabel: 'System default' }
   })
 
   await act(() => result.current.handleSelectAccount('b', target))
