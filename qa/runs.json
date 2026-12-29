@@ -1,1 +1,1 @@
-[{"name": "od2", "sha": "5664bc6eae16b200edd1bfa10bc47e5008b98182", "plain": true}, {"name": "pt-server-restart", "sha": "f3aeffa55b828a7dceb30e32fa21acba6f8cb701", "plain": true}, {"name": "pt-idle-restart", "sha": "f3aeffa55b828a7dceb30e32fa21acba6f8cb701", "plain": true}]
+[{"name":"off50","sha":"3601a3c3b7db055cac0395995b3953d1b735a4f4","tree":"6144c53484b293a302b5f030afee6a1caacaf7d6","serverOnly":true,"rounds":["o50-alias1","o50-alias2"]}]
