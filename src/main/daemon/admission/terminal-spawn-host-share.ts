@@ -86,13 +86,15 @@ export class TerminalSpawnHostShare {
   }
 }
 
-/** Declared restores retain sleeping panes; other callers get the cap and its counts. */
+/** A user resume can be charged as automatic for pacing, but must still see the hard cap. */
 export function hostTerminalCapRefusal(
   facts: SpawnRequestFacts,
   charge: SpawnCharge,
   cap: { inUse: number; limit: number }
 ): Error {
-  return facts.declaredIntent !== null && charge !== 'interactive'
+  return facts.declaredIntent !== null &&
+    facts.declaredIntent !== 'user-resume' &&
+    charge !== 'interactive'
     ? new TerminalSpawnDeferredError('live_cap')
     : new TerminalHostCapError(cap.inUse, cap.limit)
 }

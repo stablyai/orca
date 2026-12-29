@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import {
+  DEFAULT_SPAWN_ADMISSION_LIMITS,
+  type SpawnRequestFacts
+} from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { TerminalSpawnGate } from '../../../daemon/admission/terminal-spawn-gate'
+import { paneStartFailure } from '../surface/pane-start-statuses'
 import { PaneStarter } from './restored-pane-start'
 
 const pane = { worktreeId: 'wt', tabId: 'tab', leafId: '11111111-1111-4111-8111-111111111111' }
@@ -107,4 +113,34 @@ describe('PaneStarter restart during a start', () => {
       expect(starter.liveStart(paneKey)).toBe('pty-replacement')
     }
   )
+})
+
+it('reports the hard cap to a user even when their resume is paced as automatic', async () => {
+  const gate = new TerminalSpawnGate({
+    log: () => {},
+    mode: 'enforce',
+    now: () => 0,
+    resolveMaximum: () => 1,
+    limits: { ...DEFAULT_SPAWN_ADMISSION_LIMITS, userResumeBucketCapacity: 1 }
+  })
+  const resume: SpawnRequestFacts = {
+    clientId: 'desktop',
+    declaredIntent: 'user-resume',
+    hasAgentSessionClaim: true,
+    hasHistorySeed: false,
+    deadlineAt: 1000
+  }
+  const first = await gate.admit(resume)
+  first.commit('live', true)
+  const cap = expect.objectContaining({ code: 'terminal_host_cap', inUse: 1, limit: 1 })
+  expect(() => gate.admit({ ...resume, clientId: 'other' })).toThrow(cap)
+  expect(() => gate.admit(resume)).toThrow(cap)
+  const deferred = Promise.resolve().then(() =>
+    gate.admit({ ...resume, declaredIntent: 'automatic-restore' })
+  )
+  await expect(deferred.catch(paneStartFailure)).resolves.toEqual({ status: 'sleeping' })
+  gate.onSessionExit('live')
+  const retry = await gate.admit(resume)
+  expect(retry.charge).toBe('automatic')
+  retry.abandon()
 })
