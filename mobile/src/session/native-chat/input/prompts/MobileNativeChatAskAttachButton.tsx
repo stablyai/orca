@@ -8,7 +8,7 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatAttachActions } from '../../composer/attachments/mobile-native-chat-attach-actions'
 
-/** The answer box's paperclip: Photos or Files, as the composer's + offers them. */
+/** The answer box's paperclip: Photos or Files, as the composer's + offers them; photos alone open at once. */
 export function MobileNativeChatAskAttachButton({
   onPhotos,
   onFiles,
@@ -16,7 +16,7 @@ export function MobileNativeChatAskAttachButton({
   disabled
 }: {
   onPhotos: () => void
-  onFiles: () => void
+  onFiles: (() => void) | undefined
   uploading: boolean
   disabled: boolean
 }): React.JSX.Element {
@@ -27,12 +27,20 @@ export function MobileNativeChatAskAttachButton({
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t('chat.ask.attach', 'Attach files')}
+        accessibilityLabel={
+          onFiles
+            ? t('chat.ask.attach', 'Attach files')
+            : t('chat.composer.attachImage', 'Attach image')
+        }
         hitSlop={COMPOSER_CONTROL_HIT_SLOP}
         disabled={disabled}
         onPress={() => {
           Keyboard.dismiss()
-          setOpen(true)
+          if (onFiles) {
+            setOpen(true)
+          } else {
+            onPhotos()
+          }
         }}
         style={({ pressed }) => [
           { padding: 4, opacity: disabled ? 0.4 : 1 },

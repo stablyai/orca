@@ -3,6 +3,7 @@ import {
   useMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs,
   mobileNativeChatDraftDestination,
+  readMobileNativeChatDraftInputs,
   type MobileNativeChatDraftDestination
 } from '../drafts/mobile-native-chat-draft-inputs'
 import { useCallback } from 'react'
@@ -85,8 +86,11 @@ export function useMobileNativeChatFileAttachments(args: {
                 file.id === id ? { ...file, name: stored.name, path: stored.path } : file
               )
             ),
-          onFailed: (id) =>
-            updateScope(destination, (current) => current.filter((file) => file.id !== id)),
+          onFailed: (id) => {
+            const held = readMobileNativeChatDraftInputs(destination.scope).files
+            updateScope(destination, (current) => current.filter((file) => file.id !== id))
+            return held.some((file) => file.id === id)
+          },
           onError: (message) => {
             if (destination.active) {
               showToast(message)

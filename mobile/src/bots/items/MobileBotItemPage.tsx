@@ -122,6 +122,7 @@ export function MobileBotItemPage({
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   // One item on one host: its view, its pending comments and its asks' held answers.
   const itemKey = botItemAskCardKey(hostKey, bot.id, uid)
+  const commentKey = botItemCommentDraftKey(hostKey, uid)
   const view = usePhoneBotItemView({ client, itemKey, uid, reads })
   const now = useNow(60_000)
   const lastEventId = view.events.at(-1)?.id ?? ''
@@ -134,7 +135,7 @@ export function MobileBotItemPage({
     events: view.events,
     hostName,
     showToast,
-    draftKey: botItemCommentDraftKey(hostId, uid),
+    draftKey: commentKey,
     shareViewer: bot.shareViewer
   })
   // From the comment box or the answer card: shown at once, then sent to the host.
@@ -152,8 +153,8 @@ export function MobileBotItemPage({
   }
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   // Its words and photos, as the comment box keeps them: a draft's start takes the line named then.
-  const noWords = useBotItemCommentDraftEmpty(botItemCommentDraftKey(hostId, uid))
-  const photos = useMobileNativeChatDraftInputs(uid, 'images')
+  const noWords = useBotItemCommentDraftEmpty(commentKey)
+  const photos = useMobileNativeChatDraftInputs(commentKey, 'images')
   const boxEmpty = noWords && photos.length === 0
   const { sent, quick, fromBox, waitingLine, replyMark } = useBotItemQuestionSteps(
     itemKey,
@@ -166,6 +167,11 @@ export function MobileBotItemPage({
   const openAsk = view.item ? botItemOpenAsk(view.item, view.events) : null
   // A reply already on its way answers its question, before the host's read says so.
   const replying = pending.shown.some((entry) => isBotItemReplyingTo(entry, openAsk?.askId ?? null))
+  const attachTo = stagesImages
+    ? botItemAttachmentTarget(uid)
+    : takesImages && view.item && !view.item.chat.gone
+      ? view.item.chat.id
+      : null
   const { askOpen, askShown, ...ask } = useMobileBotItemAskSlot({
     itemKey,
     ask: openAsk,
@@ -173,6 +179,7 @@ export function MobileBotItemPage({
     replying,
     host: view.item ? { item: view.item, events: view.events } : null,
     send: quick,
+    attachTo: { client: attachTo ? client : null, sessionId: attachTo },
     commentScope: `bot-item-comment:${uid}`,
     hasDraft: !boxEmpty
   })
@@ -230,11 +237,6 @@ export function MobileBotItemPage({
   const chatTitle = botItemChatName(item, t)
   const ChatIcon = item.chat.kind === 'home' || item.chat.gone === true ? House : MessageSquare
   const closed = item.status === 'done' || item.status === 'canceled'
-  const attachTo = stagesImages
-    ? botItemAttachmentTarget(item.uid)
-    : takesImages && !item.chat.gone
-      ? item.chat.id
-      : null
   const waitingQuestion =
     waitingLine && !replying && !askOpen
       ? { ...waitingLine, asker: item.owner.name ?? bot.name }

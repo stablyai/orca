@@ -23,6 +23,8 @@ export type MobileNativeChatDraftInputs = {
   files: readonly PendingNativeChatFile[]
   skills: readonly AgentJournalSkillRef[]
   pending?: number
+  /** Why the last pick for a question didn't attach; `seen` once shown on that question. */
+  notice?: { text: string; seen: boolean }
   targetSelection?: MobileNativeChatSavedTargetSelection
   targetSelectionTouched?: true
   unconfirmedPost?: MobileNativeChatUnconfirmedPost

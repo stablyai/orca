@@ -119,6 +119,11 @@ export function MobileNativeChatAsk({
   const hidden = useMobileNativeChatHiddenCharacters(String(index), otherText[index] ?? '')
   const hold = useMobileNativeChatAskHold(answerSendSource)
   useEffect(() => onStepChange?.(index), [index, onStepChange])
+  useEffect(() => {
+    if (autoFocus) {
+      askFiles?.markNoticeSeen(index)
+    }
+  }, [askFiles, autoFocus, index])
   const busy = (): boolean => hold.requestOut() || hold.held || answerPending
   const submitting = hold.held || answerPending
   const cancelBusy = busyControl === 'cancel' && hold.held
@@ -208,7 +213,7 @@ export function MobileNativeChatAsk({
   const answerCount = (s = selections) => prompt.questions.filter((_, i) => isAnswered(i, s)).length
 
   const submit = async (sel: number[][]): Promise<void> => {
-    if (answerCount(sel) === 0 || busy() || askFiles?.uploadingAnywhere()) {
+    if (answerCount(sel) === 0 || busy() || askFiles?.holdsSendNow()) {
       return
     }
     setBusyControl('confirm')
@@ -257,6 +262,21 @@ export function MobileNativeChatAsk({
       onCollapse()
     })
 
+  const stepLabel = (at: number): string =>
+    prompt.questions[at]?.header || t('chat.ask.step', 'Step {{step}}', { step: at + 1 })
+  // A photo that failed out of sight says so on every step, or the answer goes without it unnoticed.
+  const failures = askFiles?.notices ?? []
+  const currentFailure = failures.find(({ step }) => step === index)
+  const otherFailures = failures.filter(({ step, seen }) => step !== index && !seen)
+  // Only the current failure counts as seen, so keep it at the top of the scroll view.
+  const notices = [
+    currentFailure &&
+      (otherFailures.length ? `${stepLabel(index)}: ${currentFailure.text}` : currentFailure.text),
+    notice,
+    ...otherFailures.map(({ step, text }) => `${stepLabel(step)}: ${text}`)
+  ]
+    .filter(Boolean)
+    .join('\n')
   const q = prompt.questions[index]!
   const otherAllowed = allowOther?.[index] !== false
   const otherSelected = (selections[index] ?? []).includes(OTHER)
@@ -279,7 +299,7 @@ export function MobileNativeChatAsk({
     submitting ||
     confirmBlocked ||
     (confirmSkips && isLast) ||
-    askFiles?.uploading === true ||
+    (isLast ? askFiles?.holdsSend : askFiles?.uploading) === true ||
     micLive
   // Send and Return only move on: leaving is Cancel's, so an empty Return never cancels.
   const confirm = (): void => {
@@ -313,7 +333,7 @@ export function MobileNativeChatAsk({
               }}
             >
               <Text style={[styles.tabText, i === index && styles.tabTextActive]} numberOfLines={1}>
-                {qq.header || t('chat.ask.step', 'Step {{step}}', { step: i + 1 })}
+                {stepLabel(i)}
               </Text>
               {isAnswered(i) ? (
                 <Check size={11} color={colors.statusGreen} strokeWidth={3} />
@@ -394,10 +414,16 @@ export function MobileNativeChatAsk({
           pending={cancelBusy}
           disabled={hold.sending}
         />
-        {(notice ?? askFiles?.notice ?? hidden.removal) ? (
-          <Text style={styles.notice} accessibilityRole="alert">
-            {notice ?? askFiles?.notice ?? hiddenCharacterRemovalNotice(hidden.removal!, t)}
-          </Text>
+        {notices || hidden.removal ? (
+          <ScrollView
+            key={`${questionKey}:${currentFailure?.text ?? ''}`}
+            style={styles.noticeArea}
+            keyboardShouldPersistTaps="always"
+          >
+            <Text style={styles.notice} accessibilityRole="alert">
+              {notices || hiddenCharacterRemovalNotice(hidden.removal!, t)}
+            </Text>
+          </ScrollView>
         ) : total > 1 ? (
           <Text style={styles.progress}>
             {progressLabel?.(answerCount(), total) ?? `${index + 1}/${total}`}

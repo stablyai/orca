@@ -1,12 +1,19 @@
 import {
   botItemHostWaitingAsk,
-  botItemQuestionPairing
+  botItemQuestionPairing,
+  type BotItemQuestionPairing
 } from '../../../../src/shared/bots/items/bot-item-question-answers'
 import {
   parseBotItemEventId,
   type BotItem,
   type BotItemEvent
 } from '../../../../src/shared/bots/items/bot-items'
+import type { PendingNativeChatImage } from '../../session/native-chat/composer/attachments/mobile-native-chat-image-attachment'
+import {
+  mobileNativeChatAskFilesUnder,
+  mobileNativeChatAskImagesUnder,
+  retireMobileNativeChatAskFilesUnder
+} from '../../session/native-chat/input/prompts/mobile-native-chat-ask-file-scopes'
 import type { MobileNativeChatAskDraft } from '../../session/native-chat/input/prompts/use-mobile-native-chat-ask-answers'
 
 // Each item's unsent answer card, for this app session: leaving the item and opening it again shows
@@ -40,6 +47,16 @@ function botCardsKey(hostKey: string, botId: string): string {
 /** The key of an item's card: the item on its host, as two hosts can hold the same ids. */
 export function botItemAskCardKey(hostKey: string, botId: string, uid: string): string {
   return `${botCardsKey(hostKey, botId)}\0${uid}`
+}
+
+/** Where the photos on the card's answers to `askId` stay, as long as its picks do. */
+export function botItemAskPhotosScope(itemKey: string, askId: string): string {
+  return `${itemKey}\0${askId}`
+}
+
+/** The photos on the card's answers to `askId`, not sent or not over yet. */
+export function botItemAskPhotos(itemKey: string, askId: string): PendingNativeChatImage[] {
+  return mobileNativeChatAskImagesUnder(`${botItemAskPhotosScope(itemKey, askId)}:`)
 }
 
 /** The bot's part and the item's uid of a `botItemAskCardKey` (a uid holds no NUL). */
@@ -84,17 +101,27 @@ export function saveBotItemAskCardDraft(
   const kept = Object.fromEntries(
     Object.entries(questions).filter(([, { picks, other }]) => picks.length > 0 || other)
   )
-  if (Object.keys(kept).length === 0) {
+  const photos = mobileNativeChatAskFilesUnder(`${botItemAskPhotosScope(itemKey, askId)}:`)
+  if (Object.keys(kept).length === 0 && photos.length === 0) {
     dropDraft(itemKey)
     return
   }
+  writeDraft(itemKey, askId, kept)
+}
+
+/** A card is kept once a photo is being attached, though nothing is picked or typed, so it goes when its ask is over. */
+export function keepBotItemAskCard(itemKey: string, askId: string): void {
+  writeDraft(itemKey, askId, readBotItemAskCardDraft(itemKey, askId) ?? {})
+}
+
+function writeDraft(itemKey: string, askId: string, questions: Draft['questions']): void {
   const { bot, uid } = splitItemKey(itemKey)
   let cards = drafts.get(bot)
   if (!cards) {
     cards = new Map()
     drafts.set(bot, cards)
   }
-  cards.set(uid, { askId, questions: kept, at: ++clock })
+  cards.set(uid, { askId, questions, at: ++clock })
 }
 
 /** Drops the item's card once the host's read shows its ask over: the item closed, the read names
@@ -106,18 +133,20 @@ export function retireBotItemAskCardDraft(
   item: BotItem,
   events: readonly BotItemEvent[]
 ): void {
+  const named = botItemHostWaitingAsk(item)
+  let pairing: BotItemQuestionPairing | undefined
+  const over = (askId: string): boolean =>
+    item.status === 'done' ||
+    item.status === 'canceled' ||
+    (named !== null
+      ? (parseBotItemEventId(named) ?? 0) > (parseBotItemEventId(askId) ?? 0)
+      : (pairing ??= botItemQuestionPairing(item, events)).questions.get(askId)?.waiting === false)
+  retireMobileNativeChatAskFilesUnder(botItemAskPhotosScope(itemKey, ''), over)
   const draft = findDraft(itemKey)
   if (!draft) {
     return
   }
-  const named = botItemHostWaitingAsk(item)
-  const over =
-    item.status === 'done' ||
-    item.status === 'canceled' ||
-    (named !== null
-      ? (parseBotItemEventId(named) ?? 0) > (parseBotItemEventId(draft.askId) ?? 0)
-      : botItemQuestionPairing(item, events).questions.get(draft.askId)?.waiting === false)
-  if (over) {
+  if (over(draft.askId)) {
     dropDraft(itemKey)
   } else {
     // Still waiting, on a page open now: a list read asked before this one can't drop it.
@@ -145,6 +174,10 @@ export function retireClosedBotItemAskCardDrafts(
     }
     const draft = cards.get(item.uid)
     if (draft && draft.at <= askedAt) {
+      retireMobileNativeChatAskFilesUnder(
+        botItemAskPhotosScope(botItemAskCardKey(hostKey, botId, item.uid), ''),
+        () => true
+      )
       cards.delete(item.uid)
       if (cards.size === 0) {
         drafts.delete(bot)

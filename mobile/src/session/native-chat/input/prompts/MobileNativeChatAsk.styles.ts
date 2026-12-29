@@ -165,10 +165,15 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     textAlign: 'center',
     color: colors.textSecondary
   },
+  // Long or several notices scroll, so the question and Send stay reachable on a small phone.
+  noticeArea: {
+    flexGrow: 0,
+    flexShrink: 1,
+    maxHeight: type.meta.lineHeight * 3.5
+  },
   // A failed answer, quiet in the bar rather than a banner over the card.
   notice: {
     ...type.meta,
-    flexShrink: 1,
     textAlign: 'center',
     color: colors.statusRed
   },

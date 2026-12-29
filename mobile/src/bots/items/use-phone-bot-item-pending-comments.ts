@@ -44,7 +44,7 @@ export function usePhoneBotItemPendingComments({
   events: readonly BotItemEvent[]
   hostName: string
   showToast: (message: string) => void
-  /** The item's comment box draft, which a refused reply's words go back to. */
+  /** The item's comment box draft, which a refused reply's words and photos go back to. */
   draftKey: string
   shareViewer?: Bot['shareViewer']
 }) {

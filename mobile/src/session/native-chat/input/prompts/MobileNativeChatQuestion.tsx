@@ -32,7 +32,10 @@ export function MobileNativeChatQuestion({
   const [step, setStep] = useState(0)
   const files = useMobileNativeChatAskAttachments(
     attachTo && question.prompt
-      ? { ...attachTo, scope: `${question.prompt.itemId}:${question.prompt.expectedRevision}` }
+      ? {
+          ...attachTo,
+          scope: `${attachTo.sessionId}:${question.prompt.itemId}:${question.prompt.expectedRevision}`
+        }
       : null,
     step,
     question.questions.length
