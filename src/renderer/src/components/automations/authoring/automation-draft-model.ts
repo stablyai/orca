@@ -127,6 +127,6 @@ export function draftExtraAgentArgsNeedFreshSession(
   const consumed =
     Object.keys(choices ?? {}).length > 0 ||
     (draft.surface !== 'chat' &&
-      (draft.agentArgs !== undefined || hasExtraAgentArgs(draft.extraAgentArgs)))
+      (Boolean(draft.agentArgs) || hasExtraAgentArgs(draft.extraAgentArgs)))
   return consumed && draft.workspaceMode === 'existing' && draft.reuseSession
 }
