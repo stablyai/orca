@@ -86,11 +86,12 @@ export class BotTeamEveryone {
       paused: on !== undefined && shareRoles.isPaused(botId),
       roles: Object.fromEntries(
         shares.flatMap((share) => {
-          const role =
-            readable && share.kind === 'account'
-              ? shareRoles.roleOf({ botId, accountId: share.accountId })
-              : undefined
-          return role ? [[share.shareId, role]] : []
+          const person = on?.people.find((entry) =>
+            share.kind === 'account'
+              ? entry.accountId === share.accountId
+              : entry.email === share.email
+          )
+          return person ? [[share.shareId, person.role]] : []
         })
       ),
       askAgain: shares.flatMap((share) =>

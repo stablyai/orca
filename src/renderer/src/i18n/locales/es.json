@@ -2486,22 +2486,6 @@
           "terminal": "terminal"
         }
       },
-      "animationOffload": {
-        "copy": "Los indicadores y pulsos siguen moviéndose sin despertar toda la ventana en cada fotograma. Esto consume menos CPU y batería mientras los agentes trabajan. Reinicia para aplicar.",
-        "killSwitched": "Orca las ha pausado para todos los usuarios debido a un problema conocido.",
-        "paused": "En pausa para esta versión tras varios fallos gráficos. Desactívalas y vuelve a activarlas para intentarlo de nuevo.",
-        "active": "Activas en esta sesión.",
-        "restartBanner": "Reinicia Orca para aplicar el cambio.",
-        "restartNow": "Reiniciar ahora",
-        "title": "Animaciones nativas",
-        "description": "Consume menos CPU y batería en los indicadores y otras animaciones de carga.",
-        "kw": {
-          "spinner": "indicador",
-          "animation": "animación",
-          "battery": "batería",
-          "cpu": "cpu"
-        }
-      },
       "unifiedSidebar": {
         "title": "Barra lateral unificada",
         "description": "Los hilos y los espacios de trabajo comparten una sola lista en la barra lateral, y Nuevo abre una página de inicio en lugar del cuadro de diálogo de creación. Reemplaza la sección Hilos. El historial de hilos permanece en este equipo.",
@@ -3575,6 +3559,7 @@
         "provisioningVm": "Aprovisionando VM…",
         "settingUpWorkspace": "Configurando tu espacio de trabajo…",
         "preparingWorkspace": "Preparando el espacio de trabajo…",
+        "creatingNewWorkspace": "Creando un nuevo espacio de trabajo",
         "creatingWorktree": "Creando el worktree…",
         "fetchingBaseBranch": "Obteniendo la rama base…",
         "checkingVmEnvironment": "Comprobando el entorno de la VM…",
@@ -3904,7 +3889,8 @@
           "branch": "era {{branch}}",
           "mr": "era MR !{{number}}",
           "pr": "era PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "El script de configuración o su ajuste de ejecución se modificó en otra parte. Revísalo y vuelve a crear."
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "No se pudieron cargar los archivos soltados.",
@@ -8440,10 +8426,6 @@
           "openTerminalWarning_other": "Se cerrarán {{count}} terminales abiertos en este proyecto.",
           "openTerminalWarning_many": "Se cerrarán {{count}} terminales abiertos en este proyecto."
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "Ocultar de la barra lateral",
-          "88d402b71d": "Lista de configuración inicial"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "Mostrar menos",
           "showMore_one": "Mostrar {{count}} línea más",
@@ -9755,8 +9737,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Completa los flujos de trabajo principales que hacen útil a Orca para trabajar con agentes en paralelo.",
-            "48a9e5ef2d": "Primeros pasos",
-            "f3b5ffb2a6": "Ocultar lista"
+            "48a9e5ef2d": "Primeros pasos"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "{{value0}} de {{value1}} pasos de configuración completos"
@@ -24825,7 +24806,10 @@
         "updateHostToSwitchAgents": "Cambiar de agente requiere una versión más reciente en {{host}}",
         "hostOff": "En {{host}} todavía no se puede cambiar de agente",
         "serverOff": "En este servidor todavía no se puede cambiar de agente",
-        "hostUnreachable": "No se puede conectar con {{host}}, así que ahora no se puede cambiar de agente"
+        "hostUnreachable": "No se puede conectar con {{host}}, así que ahora no se puede cambiar de agente",
+        "clearUnconfirmed": "Orca no pudo confirmar que el cambio de agente pendiente se hubiera borrado. Revisa el chat.",
+        "clearFailed": "El cambio de agente pendiente no se borró.",
+        "saveFailed": "No se pudo guardar el cambio de agente. Inténtalo de nuevo."
       },
       "attachment": {
         "preview": "Previsualizar archivo adjunto"
@@ -30572,11 +30556,6 @@
       "title": "¿Reiniciar Orca en modo de gráficos seguro?",
       "message": "El proceso de gráficos de Orca ha fallado repetidamente.",
       "detail": "El modo de gráficos seguro desactiva la aceleración por hardware y WebGL para esta versión de Orca. Los terminales y el contenido 3D pueden mostrarse más lentamente. Seguir ejecutando no cambia la configuración de gráficos."
-    },
-    "restartWithoutAnimationOffload": {
-      "restartButton": "Reiniciar",
-      "title": "¿Reiniciar Orca sin las animaciones nativas?",
-      "detail": "Las animaciones nativas son experimentales y pueden ser la causa. Permanecen desactivadas desde el próximo inicio hasta que Orca se actualice o vuelvas a activarlas en Ajustes."
     }
   },
   "profileState": {
@@ -31473,7 +31452,13 @@
       "autoMovedNoticeSkippedNamed_one": "{{count}} proyecto permaneció en este equipo porque su carpeta ya es un proyecto en el host de WSL: {{names}}. Quita la copia que no necesites. Para conservar la copia de este equipo, quita primero el proyecto en el host {{distro}} y luego usa Mover proyectos en ese host en Ajustes.",
       "autoMovedNoticeSkippedNamed_many": "{{count}} proyectos permanecieron en este equipo porque su carpeta ya es un proyecto en el host de WSL: {{names}}. Quita la copia que no necesites. Para conservar la copia de este equipo, quita primero el proyecto en el host {{distro}} y luego usa Mover proyectos en ese host en Ajustes.",
       "autoMovedNoticeSkippedNamed_other": "{{count}} proyectos permanecieron en este equipo porque su carpeta ya es un proyecto en el host de WSL: {{names}}. Quita la copia que no necesites. Para conservar la copia de este equipo, quita primero el proyecto en el host {{distro}} y luego usa Mover proyectos en ese host en Ajustes.",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} y {{others}} más"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} y {{others}} más",
+      "autoMovedNoticeChats_one": "Tu chat abierto sigue en este equipo. Lo encontrarás en la barra lateral, en Movidos a hosts de WSL.",
+      "showChats_one": "Mostrar chat",
+      "autoMovedNoticeChats_many": "Tus chats abiertos siguen en este equipo. Los encontrarás en la barra lateral, en Movidos a hosts de WSL.",
+      "showChats_many": "Mostrar chats",
+      "autoMovedNoticeChats_other": "Tus chats abiertos siguen en este equipo. Los encontrarás en la barra lateral, en Movidos a hosts de WSL.",
+      "showChats_other": "Mostrar chats"
     },
     "bridgePrompt": {
       "label": "Mover proyectos al host {{distro}}",
@@ -35632,7 +35617,8 @@
         "settingUp": "Configurando",
         "reconnectAccount": "Reconectar {{email}}",
         "chooseAccounts": "Elegir cuentas…",
-        "accounts": "Cuentas"
+        "accounts": "Cuentas",
+        "whoNoteOwner": "Cualquiera que pueda preguntar a {{name}} puede pedirle que lea y envíe el correo, el calendario y los archivos de {{owner}}."
       },
       "copied": "Copiado. Envíalo a tu administrador de Google.",
       "share": {
@@ -36687,6 +36673,11 @@
         "ask": "Pide a {{owner}} que inicie sesión en Microsoft una vez. Hasta entonces, {{name}} no puede responder en Teams.",
         "unnamed": "El propietario de este bot tiene que iniciar sesión en Microsoft una vez. Hasta entonces, {{name}} no puede responder en Teams."
       }
+    },
+    "member": {
+      "askAdmin": "Solo un administrador puede hacer esto. Pídeselo a {{names}}.",
+      "adminOnly": "Solo un administrador puede hacer esto.",
+      "teamPaused": "El equipo de este agente no puede comprobar tu equipo de trabajo en este momento. Podrás volver a usar el agente cuando pueda hacerlo."
     }
   },
   "plugins": {

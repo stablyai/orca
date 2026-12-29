@@ -140,10 +140,14 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         orchestration: {
           getOrchestrationDb: () => runtime.parts.orchestration.getOrchestrationDb(),
           getExistingOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb()
+        },
+        commands: {
+          automations: {
+            listRuns: () => runtime.parts.commands.automations.listRuns(),
+            show: (id) => runtime.parts.commands.automations.show(id)
+          }
         }
       },
-      listAutomationRuns: () => runtime.listAutomationRuns(),
-      showAutomation: (id) => runtime.showAutomation(id),
       lookAround: {
         botOfLook: (sessionId) => runtime.parts.bots.lookAround.botOfLook(sessionId),
         botOfTidyUp: (sessionId) => runtime.parts.bots.lookAround.botOfTidyUp(sessionId)

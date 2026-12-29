@@ -126,7 +126,7 @@ export async function keepToBotsOwnEvents(
     return undefined
   }
   const clause: WebhookWhere = { path: USER_PATH, op: '=', values: [user] }
-  await runtime.updateAutomation(automation.id, {
+  await runtime.parts.commands.automations.update(automation.id, {
     on: (automation.on ?? []).map((trigger) =>
       trigger === rule ? { ...rule, where: [...(rule.where ?? []), clause] } : trigger
     )

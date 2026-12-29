@@ -13,9 +13,9 @@ export async function endBotShare(
       update: (id, edit) => runtime.parts.bots.records.update(id, edit),
       devices: runtime.parts.host.botShareDevices,
       automations: {
-        list: () => runtime.listAutomationsForScope().automations,
+        list: () => runtime.parts.commands.automations.listForScope().automations,
         pause: async (ids) => {
-          const results = await runtime.updateAutomations(
+          const results = await runtime.parts.commands.automations.updateMany(
             ids.map((id) => ({ id, updates: { enabled: false } }))
           )
           for (const result of results) {
