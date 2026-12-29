@@ -11,6 +11,13 @@ export function overageCarriesTurns(extra: ExtraUsageBalance | null | undefined)
   return extra.spentPercent !== null ? extra.spentPercent < 100 : (extra.balance ?? 0) > 0
 }
 
+function accountWideTurnWindows(
+  limits: ProviderRateLimits
+): (RateLimitWindow | null | undefined)[] {
+  // ZCode stores its monthly MCP quota in `monthly`, which does not gate model turns.
+  return [limits.session, limits.weekly, limits.provider === 'zcode' ? null : limits.monthly]
+}
+
 /** When the account's spent windows all reset: undefined when none blocks every model, null when
  *  one does but its reset is unknown. Model-only windows (Fable, buckets) never block all turns.
  *  With `coveringAt`, only a window known to have begun by then counts. */
@@ -21,7 +28,7 @@ export function rateLimitSpentUntil(
   if (overageCarriesTurns(limits.extraUsage)) {
     return undefined
   }
-  return spentLimitWindowsUntil([limits.session, limits.weekly, limits.monthly], coveringAt)
+  return spentLimitWindowsUntil(accountWideTurnWindows(limits), coveringAt)
 }
 
 export function spentLimitWindowsUntil(
@@ -76,12 +83,7 @@ export function getBlockedUsageWindows(
   if (overageCarriesTurns(limits.extraUsage)) {
     return blocked
   }
-  const accountWide = [
-    limits.session,
-    limits.weekly,
-    limits.provider === 'zcode' ? null : limits.monthly,
-    limits.fableWeekly
-  ]
+  const accountWide = [...accountWideTurnWindows(limits), limits.fableWeekly]
   const scopes = new Map<string, (RateLimitWindow | null | undefined)[]>([['', accountWide]])
   for (const bucket of limits.buckets ?? []) {
     if (bucket.group) {
@@ -125,6 +127,5 @@ export function rateLimitShowsRoom(limits: ProviderRateLimits): boolean {
   if (overageCarriesTurns(limits.extraUsage)) {
     return true
   }
-  const windows = [limits.session, limits.weekly, limits.monthly]
-  return windows.some(Boolean) && rateLimitSpentUntil(limits) === undefined
+  return accountWideTurnWindows(limits).some(Boolean) && rateLimitSpentUntil(limits) === undefined
 }
