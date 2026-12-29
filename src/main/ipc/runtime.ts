@@ -37,7 +37,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   const terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime.parts.views)
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
   const trackedSenderWindowIds = new Set<number>()
-  const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime)
+  const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime.parts.events.subscriptions)
   const replaceHandler = (channel: string, handler: Parameters<typeof ipcMain.handle>[1]): void => {
     ipcMain.removeHandler(channel)
     ipcMain.handle(channel, handler)
