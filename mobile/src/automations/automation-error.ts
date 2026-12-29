@@ -1,6 +1,9 @@
 import type { Translate } from '../i18n/mobile-i18n'
+import { MISSING_AUTOMATION_PROJECT_ERROR } from '../../../src/shared/automations/ownership/automation-execution-target'
+import { AUTOMATION_ORPHAN_ISSUES } from '../../../src/shared/automations/ownership/automation-list-scope'
 import { matchAutomationOwnerConflict } from '../../../src/shared/automations/ownership/automation-owner-conflict'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
+import { automationOrphanIssueText } from './automation-orphan-issue-copy'
 
 export const AUTOMATION_OUTCOME_UNKNOWN =
   'The host may have applied this action. Refresh to check before trying again.'
@@ -94,10 +97,12 @@ export function automationErrorMessage(error: unknown, t: Translate): string {
           "This automation's host changed. Reload it before continuing."
         )
       case 'automation_target_removed':
-        return t(
-          'automations.mobile.targetRemoved',
-          "This automation's SSH host was removed, so it cannot run. Delete it or re-add that host."
-        )
+        return error instanceof Error && error.message.includes(MISSING_AUTOMATION_PROJECT_ERROR)
+          ? automationOrphanIssueText(AUTOMATION_ORPHAN_ISSUES.projectMissing, t)
+          : t(
+              'automations.mobile.targetRemoved',
+              "This automation's SSH host was removed, so it cannot run. Delete it or re-add that host."
+            )
       case 'automation_owner_fencing_required':
         return t(
           'automations.mobile.fencingRequired',
