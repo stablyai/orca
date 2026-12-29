@@ -45,6 +45,7 @@ import {
   structuredAgentSessionClosedBeforeCreate,
   structuredAgentSessionClosedBeforeCreateRefusal
 } from './structured-agent-session-close-before-create'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** Attach-shaped requests bypass workspace create-support; ask the execution host directly so client-supplied locations cannot forge support. */
 async function resolveClientSuppliedAttach(params: z.infer<typeof AttachParams>, ctx: RpcContext) {
@@ -90,7 +91,7 @@ export async function handleStructuredAgentSessionCreate(
   params: z.infer<typeof CreateParams>,
   ctx: RpcContext,
   capture?: (surface: StructuredSessionSurface) => void
-) {
+): Promise<RpcResultByMethod['agentSession.create']> {
   requireStructuredAgentAudience(ctx, params.agent)
   if ('options' in params) {
     requirePersonForLaunchPermission(ctx, [params.options])
@@ -115,7 +116,7 @@ async function resolveAndCommitStructuredAgentSessionCreate(
   params: z.infer<typeof CreateParams>,
   ctx: RpcContext,
   capture?: (surface: StructuredSessionSurface) => void
-) {
+): Promise<RpcResultByMethod['agentSession.create']> {
   // Before attach, return refusals instead of throwing so clients can distinguish no effects from unknown outcomes.
   const prepared = await resolveUncommittedStructuredCreate(async () => {
     if ('worktree' in params) {
@@ -168,7 +169,11 @@ async function resolveAndCommitStructuredAgentSessionCreate(
       workspaceId === undefined ||
       selectsInList(
         ctx.callerScope,
-        homeTabListOf(callerTabPerson(ctx.callerScope), workspaceId, ctx.runtime.bots.list())
+        homeTabListOf(
+          callerTabPerson(ctx.callerScope),
+          workspaceId,
+          ctx.runtime.parts.bots.records.list()
+        )
       )
     const created = await commitStructuredAgentSessionCreate({
       runtime: ctx.runtime,
@@ -243,7 +248,7 @@ function resolveCreateSupport(params: z.infer<typeof CreateSupportParams>, ctx: 
 export async function handleStructuredAgentSessionCreateSupport(
   params: z.infer<typeof CreateSupportParams>,
   ctx: RpcContext
-) {
+): Promise<RpcResultByMethod['agentSession.createSupport'] & { installation?: never }> {
   requireStructuredCreateSupportAdmission(ctx, params.agent, params.resumeFrom !== undefined)
   // The installed release stays host-side: the reply keeps its released shape.
   const { installation: _installation, ...support } = await resolveCreateSupport(params, ctx).catch(
@@ -282,7 +287,7 @@ export async function handleStructuredAgentSessionCreateSupport(
   }
   // Capability probes also come from Settings. Only a handoff signals launch intent.
   if (support.supported && params.resumeFrom && !isHostShuttingDown()) {
-    void ctx.runtime.openAgentSessionRecordStore().catch(() => {})
+    void ctx.runtime.parts.host.openAgentSessionRecordStore().catch(() => {})
   }
   const seedOptions = support.supported
     ? ctx.runtime.parts.chatHost.structuredAgentSessionLaunchSeedOptions(

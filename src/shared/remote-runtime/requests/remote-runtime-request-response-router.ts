@@ -1,11 +1,8 @@
 import type { PairedE2EEClientHandshake } from '../e2ee/paired-e2ee-client-handshake'
 import type { RemoteRuntimeHandshakeState } from '../remote-runtime-client-handshake'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
-import {
-  isKeepaliveFrame,
-  RuntimeRpcEnvelopeSchema,
-  type RuntimeRpcResponse
-} from '../rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
+import { isKeepaliveFrame, parseRuntimeRpcEnvelope } from '../rpc/runtime-rpc-envelope-parse'
 import {
   parseRemoteRuntimeReplyText,
   remoteRuntimeReadyError,
@@ -147,18 +144,19 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
       this.options.refreshTimeout()
       return
     }
-    const parsed = RuntimeRpcEnvelopeSchema.safeParse(raw)
-    if (!parsed.success || '_keepalive' in parsed.data) {
+    const parsed = parseRuntimeRpcEnvelope(raw)
+    if (!parsed || '_keepalive' in parsed) {
       this.invalidResponse('Remote Orca runtime returned an invalid response frame.')
       return
     }
-    if (parsed.data.id !== this.awaitingRequestId) {
+    if (parsed.id !== this.awaitingRequestId) {
       this.invalidResponse('Remote Orca runtime returned a mismatched response id.')
       return
     }
     if (this.awaitingStatus && this.options.validateStatus) {
       try {
-        this.options.validateStatus(parsed.data as RuntimeRpcResponse<RuntimeStatus>)
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the RPC envelope is validated; status payload validation runs inside validateStatus.
+        this.options.validateStatus(parsed as RuntimeRpcResponse<RuntimeStatus>)
       } catch (error) {
         this.options.finishError(
           error instanceof Error
@@ -170,13 +168,14 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
       this.awaitingStatus = false
       this.awaitingRequestId = this.options.requestId
       this.options.refreshTimeout()
-      if (parsed.data.ok) {
-        this.options.handshake.observeStatusResult?.(parsed.data.result)
+      if (parsed.ok) {
+        this.options.handshake.observeStatusResult?.(parsed.result)
       }
-      this.options.sendRequestedRpc(parsed.data.ok ? parsed.data.result : undefined)
+      this.options.sendRequestedRpc(parsed.ok ? parsed.result : undefined)
       return
     }
-    this.options.finishResponse(parsed.data as RuntimeRpcResponse<TResult>)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the RPC envelope is validated; TResult is the caller's contract.
+    this.options.finishResponse(parsed as RuntimeRpcResponse<TResult>)
   }
 
   private invalidResponse(message: string): void {

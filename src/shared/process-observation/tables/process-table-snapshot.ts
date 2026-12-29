@@ -100,6 +100,8 @@ export type CheapProcessTableRow = {
   stat: string
   /** Host start marker when the column set carries one (macOS `lstart`). */
   startTime?: string
+  /** Sub-second start from the macOS native reader; absent when ps answered. */
+  startedAtMs?: number
 }
 
 /** Lenient cheap rows only make fingerprints differ and trigger strict capture; empty still means unreadable, never no processes. */

@@ -48,11 +48,13 @@ function groupsOn(
 ): BotGroupRuntime {
   const runtime = {
     parts: {
+      host: {
+        requireStore: () => ({ getFolderWorkspace: () => ({ lastActivityAt }) })
+      },
       orchestration: { getOrchestrationDb: () => orchestration },
       sidebar: { sidebarFacts: null }
     },
-    updateFolderWorkspace: vi.fn(async () => {}),
-    requireStore: () => ({ getFolderWorkspace: () => ({ lastActivityAt }) })
+    updateFolderWorkspace: vi.fn(async () => {})
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: room mail reads only the store, the orchestration database and `changed`.
   return { store, runtime, changed: () => {} } as unknown as BotGroupRuntime

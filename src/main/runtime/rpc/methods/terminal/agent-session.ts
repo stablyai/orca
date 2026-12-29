@@ -13,6 +13,7 @@ import {
   CreateAgentSessionParams,
   EnsureAgentSessionParams
 } from '../../../../../shared/rpc-contract/terminal/agent-session-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 async function callerContext(
   context: RpcContext,
@@ -63,7 +64,7 @@ export const AGENT_SESSION_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
     },
     params: EnsureAgentSessionParams,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['terminal.ensureAgentSession']> => {
       if (params.kind === 'explicit') {
         requirePersonForLaunchPermission(context, [params.launchPreferences], params.agentArgs)
       }

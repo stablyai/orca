@@ -15,6 +15,7 @@ import {
   type ChatMailAdmitFacts,
   type MailboxDeliveryHold
 } from '../../../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
+import { heldMailDistro } from '../../../../orchestration/mailbox/delivery-hold/stopped-distro-mail-hold'
 import {
   armStrandedDispatchMail,
   listActiveDispatchesWithUnreadMail
@@ -174,12 +175,14 @@ function readPublishedChatMailAdmitFacts(sessionId: string): ChatMailAdmitFacts 
   const summary = host.readStatusSummary(sessionId)
   const turnRunning = work ? work.activeTurn !== null : summary?.status === 'working'
   const ul = summary?.usageLimitContinue
+  const distroHold = heldMailDistro(sessionId)
   return {
     attached: true,
     fenced: (host.deps.store.getConversation(sessionId)?.currentFence ?? null) !== null,
     refusal: block ? block.refusal.message : null,
     behindPrompt: work ? work.actionablePrompts.length > 0 : summary?.status === 'attention',
     turnRunning,
+    ...(distroHold ? { distroHold } : {}),
     // Only a usage-limit pause holds other agents' mail; ordinary failed turns let agent mail run.
     ...(!turnRunning && ul ? { failedTurn: { usageLimit: ul } } : {})
   }

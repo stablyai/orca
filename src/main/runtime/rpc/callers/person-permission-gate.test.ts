@@ -23,23 +23,28 @@ function makeRuntime(): OrcaRuntimeService {
   const unrouted = async () => ({ handled: false })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these calls read only the fields below before they start anything.
   return {
-    getRuntimeId: () => 'test-runtime',
-    requireStore: () => ({ getSettings: () => ({}) }),
-    showAutomation: () => ({ id: 'a1', agentId: 'claude', ...saved }),
-    automationOwnerPrecondition: () => null,
     createFolderWorkspace: start,
-    createAutomation: start,
-    updateAutomation: start,
-    updateClientSettings: start,
-    openedAgentSessionRecordStore: start,
-    openAgentSessionRecordStore: () => Promise.reject(new Error('no records')),
     parts: {
       catalog: { showTerminalWorkspaceLaunchScope: start },
       tabs: { callerTabLists: { holderOf: async () => undefined } },
       browser: {
         browserRpcRouting: { routeToClientPages: unrouted, routeToDesktopBridge: unrouted }
       },
-      commands: { clientSettings: { mutateAgentLaunch: start, update: start } },
+      commands: {
+        automations: {
+          show: () => ({ id: 'a1', agentId: 'claude', ...saved }),
+          ownerPrecondition: () => null,
+          create: start,
+          update: start
+        },
+        clientSettings: { mutateAgentLaunch: start, update: start }
+      },
+      host: {
+        getRuntimeId: () => 'test-runtime',
+        requireStore: () => ({ getSettings: () => ({}) }),
+        openedAgentSessionRecordStore: start,
+        openAgentSessionRecordStore: () => Promise.reject(new Error('no records'))
+      },
       layout: { answerLayoutWrite: (run: () => unknown) => run() },
       launches: { createAgentSession: start, ensureAgentSession: start },
       workspaceCreation: { dedupeWorktreeCreate: start }
