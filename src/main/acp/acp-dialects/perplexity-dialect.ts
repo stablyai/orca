@@ -1,5 +1,8 @@
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpDialect } from './acp-dialect'
+import { observedChildUpdate } from './observed-child-sessions'
+
+export const PERPLEXITY_CHILD_UPDATE_METHOD = 'perplexity/session/child_update'
 
 const SHELL_TITLE = /^(?:Running|Ran) ([\s\S]+)$/u
 
@@ -14,5 +17,7 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
 
 export const PERPLEXITY_ACP_DIALECT: AcpDialect = {
   normalizeToolUpdate,
+  notification: (method, params) =>
+    method === PERPLEXITY_CHILD_UPDATE_METHOD ? observedChildUpdate(params) : undefined,
   toolName: (update) => (typeof update.name === 'string' ? update.name : undefined)
 }

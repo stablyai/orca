@@ -3,6 +3,7 @@ import { PERPLEXITY_ACP_DIALECT } from '../acp/acp-dialects/perplexity-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { withoutAgentSubcommand } from '#shared/agent-launch/startup/agent-command-subcommand'
 import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { observePerplexityChildSessions } from './perplexity-child-session-observer'
 import { perplexityInstallDirectories } from './perplexity-install-directories'
 import {
   resumeInvocationFromOptions,
@@ -35,6 +36,7 @@ export const PERPLEXITY_LAUNCH_SPEC: AcpLaunchSpec = {
   modelDiscovery: { kind: 'session', listingNamesConfiguredModel: false, persistsOnPrompt: true },
   // It advertises no mcpCapabilities, and Computer takes no local stdio servers.
   botToolsOff: "Perplexity doesn't load the tools Orca passes to its chats",
+  observeChildSessions: observePerplexityChildSessions,
   transcriptImport: null,
   sessionHistory: PERPLEXITY_SESSION_HISTORY,
   // No session/delete: a naming task's session would land in the user's Perplexity history.

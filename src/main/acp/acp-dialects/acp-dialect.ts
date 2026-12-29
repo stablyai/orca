@@ -144,6 +144,8 @@ export type AcpChildSessionReport = {
   /** Tool-only child update from the root stream; attribute rows without opening live child-work state. */
   updateOnly?: true
   update?: SessionNotification
+  /** When it happened, for a child whose past is read back later; the host's clock when absent. */
+  at?: number
 }
 
 /** The agent's own goal as it reported it; null means cleared. */

@@ -1,18 +1,9 @@
-import { homedir } from 'node:os'
-import { delimiter } from 'node:path'
-import { runProcess } from '@orca/process-host'
-import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
-import { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
-import {
-  resolveHiddenProbeCwdAsync,
-  withHiddenProbeCwdRecovery
-} from '../../../lib/hidden-probe-cwd'
-import { perplexityInstallDirectories } from '../../../perplexity/perplexity-install-directories'
+import { runPerplexityCommand } from '../../../perplexity/perplexity-command'
 import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
@@ -54,34 +45,20 @@ export async function fetchPerplexityRateLimits(options: {
     ...BACKGROUND_PROBE_NO_INSTALL_ENV
   }
   inheritWindowsDiscoveryPath(baseEnv, env, process.platform)
-  const searchPath = [env.PATH, ...perplexityInstallDirectories(env.HOME ?? homedir())]
-    .filter(Boolean)
-    .join(delimiter)
-  const program = await resolveCommandOnLocalPath(TUI_AGENT_CONFIG.perplexity.detectCmd, {
-    platform: process.platform,
-    env: process.platform === 'win32' ? env : { ...env, PATH: searchPath }
+  const result = await runPerplexityCommand({
+    args: USAGE_ARGS,
+    env,
+    signal,
+    timeoutMs: USAGE_TIMEOUT_MS,
+    maxOutputBytes: MAX_OUTPUT_BYTES
   })
-  if (!program) {
+  if (!result) {
     return failure(
       'unavailable',
       'cli-unavailable',
       'Perplexity usage is unavailable. The Perplexity CLI (`perplexity`) was not found on this machine.'
     )
   }
-  const result = await withHiddenProbeCwdRecovery(
-    await resolveHiddenProbeCwdAsync(),
-    (cwd) =>
-      runProcess({
-        program,
-        args: USAGE_ARGS,
-        env,
-        cwd,
-        signal,
-        timeoutMs: USAGE_TIMEOUT_MS,
-        maxOutputBytes: MAX_OUTPUT_BYTES
-      }),
-    { signal }
-  )
   if (result.timedOut || result.signal !== null) {
     return failure(
       'error',

@@ -152,7 +152,9 @@ export class AcpChildSessions {
     if (extension?.disposition !== 'map' || !extension.child) {
       return undefined
     }
-    return extension.replay || loading ? [] : this.report(extension.child, turn, at)
+    return extension.replay || loading
+      ? []
+      : this.report(extension.child, turn, extension.child.at ?? at)
   }
 
   private handleSubagentUpdate(
