@@ -1,4 +1,7 @@
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { BrowserSnapshotOptions } from '../../shared/rpc-contract/browser/browser-observation-params'
+import type { BrowserRpcResults } from '#shared/rpc-contract/browser/browser-rpc-results'
+import { TOOL_OUTPUT_MAX_CHARS } from '#shared/tool-output-limits'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   formatScreenshot,
@@ -16,6 +19,28 @@ import {
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getBrowserCommandTarget } from './browser-command-target'
 import { browserWaitRequestTimeoutMs } from '../../shared/browser/automation/browser-wait-timeout'
+
+function serializeTypedEval(response: RuntimeRpcSuccess<BrowserRpcResults['browser.eval']>) {
+  const reply = response.result
+  const text = reply?.result
+  const encoding = reply?.resultEncoding
+  // Older desktops cannot distinguish the string "false" from the boolean false.
+  if (
+    typeof text !== 'string' ||
+    text.length > TOOL_OUTPUT_MAX_CHARS ||
+    (encoding !== 'string' && encoding !== 'json')
+  ) {
+    return null
+  }
+  try {
+    const value: unknown = encoding === 'string' ? text : JSON.parse(text)
+    // Indenting a deeply nested result can turn 20 KB into megabytes.
+    return JSON.stringify({ ...response, result: { ...reply, value } })
+  } catch {
+    // Keep the original text if the value is malformed or too deep to serialize.
+    return null
+  }
+}
 
 export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
   snapshot: async ({ flags, client, cwd, json }) => {
@@ -78,8 +103,13 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
     const expression = getRequiredStringFlag(flags, 'expression')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     // Why: server-hosted Chromium returns native JSON values; only Electron pre-serializes them.
-    const result = await client.call('browser.eval', { expression, ...target })
-    printBrowserResult(result, json, (v) =>
+    const response = await client.call('browser.eval', { expression, ...target })
+    const typed = json && serializeTypedEval(response)
+    if (typed) {
+      console.log(typed)
+      return
+    }
+    printBrowserResult(response, json, (v) =>
       typeof v.result === 'object' && v.result !== null
         ? JSON.stringify(v.result)
         : String(v.result)
