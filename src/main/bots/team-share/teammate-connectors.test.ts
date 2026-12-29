@@ -410,10 +410,9 @@ it('holds a teammate’s Slack member lookup to the shared agent’s own Slack w
   }
 })
 
-it('refuses a teammate’s Teams setup on the agent’s own computer, and shows them the company by its name', async () => {
+it('refuses a teammate “It’s me” in Teams, which links the owner’s account, and shows them the company by its name', async () => {
   const handled = vi.spyOn(runtime.parts.bots, 'getConnectorCloud').mockReturnValue(null)
   // Called straight, whatever a screen hides.
-  expect(await refusalOf('bots.teams.setUp', { botId: AGENT.id })).toBe('refused')
   expect(await refusalOf('bots.teams.linkMe', { pressed: 'sealed' })).toBe('refused')
   expect(handled).not.toHaveBeenCalled()
   const company = {
@@ -724,6 +723,11 @@ it('holds every connector call a teammate may make to the shared agent', async (
     ],
     'bots.lark.exportDiagnostics': [(of) => of.lark],
     'bots.teams.state': [(of) => of.agent],
+    'bots.teams.offered': [],
+    'bots.teams.setUp': [(of) => of.agent],
+    'bots.teams.redeem': [(of) => ({ ...of.agent, result: 'r'.repeat(43) })],
+    'bots.teams.cancel': [(of) => of.agent],
+    'bots.teams.wait': [(of) => ({ ...of.agent, tripId: crypto.randomUUID() })],
     'bots.teams.disconnect': [
       (of) => ({ ...of.agent, ...of.teams }),
       (of) => ({ ...own, ...of.teams })

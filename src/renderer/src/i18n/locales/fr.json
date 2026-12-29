@@ -19223,9 +19223,6 @@
             "33dca8bbbe": "Une brève visite d'Orca, workflow par workflow.",
             "3567e147c8": "Découvrez Orca"
           },
-          "FeatureWallPreview": {
-            "a666384798": "Aussi dans ce workflow"
-          },
           "FeatureWallRail": {
             "69ea857689": "Terminé",
             "7593d15f94": "Workflows"
@@ -31975,44 +31972,6 @@
         "name": "Livrer avec l’IA",
         "description": "Laissez l’IA préparer vos brouillons de commits et de PR."
       }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "Orchestration d’espaces de travail en parallèle"
-      },
-      "tile02": {
-        "title": "Terminal de niveau Ghostty"
-      },
-      "tile03": {
-        "title": "GitHub et Linear, en natif"
-      },
-      "tile04": {
-        "title": "Agents CLI pris en charge"
-      },
-      "tile05": {
-        "title": "Navigateur intégré + Mode conception"
-      },
-      "tile06": {
-        "title": "Espaces de travail distants"
-      },
-      "tile07": {
-        "title": "Éditeur Monaco, glisser vers l’agent"
-      },
-      "tile08": {
-        "title": "Revue dans le code, retour à l’agent"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "Pensé pour le clavier"
-      },
-      "tile11": {
-        "title": "Suivi de l’utilisation et des limites de débit"
-      },
-      "tile12": {
-        "title": "PDF, images, CSV, Markdown"
-      }
     }
   },
   "setupScriptPrompt": {
@@ -32440,7 +32399,7 @@
       "telegram": "Discutez avec le bot depuis des groupes Telegram, des sujets de forum et des messages privés.",
       "lark": "Discutez avec le bot depuis des groupes Feishu ou Lark et des messages privés.",
       "title": "Connecteurs",
-      "teams": "Discutez avec l’assistant depuis des canaux, des fils et des messages privés Microsoft Teams."
+      "teams": "Discutez avec le bot depuis des canaux, des fils et des messages privés Microsoft Teams."
     },
     "files": {
       "tab": "Fichiers"
@@ -36639,8 +36598,12 @@
         "rateLimited": "Trop de tentatives. Attendez une minute, puis réessayez.",
         "signedOut": "Connectez-vous à Orca Cloud pour connecter Microsoft Teams.",
         "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
-        "unknownBot": "Orca Cloud ne connaît pas cet assistant. Réessayez dans une minute.",
-        "otherHost": "Cet assistant appartient à un autre ordinateur. Connectez-le depuis celui-ci."
+        "unknownBot": "Orca Cloud ne connaît pas ce bot. Réessayez dans une minute.",
+        "otherHost": "Ce bot appartient à un autre ordinateur. Connectez-le depuis celui-ci.",
+        "ownerSetsUp": "Pour l’instant, seul le propriétaire de ce bot peut le configurer dans Teams.",
+        "signInBusy": "Une autre personne se connecte en ce moment sur l’ordinateur du propriétaire de ce bot. Réessayez dans quelques minutes.",
+        "ownerUpdates": "Le propriétaire de ce bot doit d’abord mettre Orca à jour.",
+        "signInReplaced": "Votre connexion a pris fin, car une autre a commencé pour un bot de ce propriétaire. Réessayez dans quelques minutes."
       },
       "status": {
         "attention": "Requiert votre attention",
@@ -36681,7 +36644,7 @@
       },
       "itsMe": {
         "title": "Connectez votre compte Microsoft",
-        "why": "pour que vos assistants vous reconnaissent dans Teams",
+        "why": "pour que vos bots vous reconnaissent dans Teams",
         "which": "Connectez-vous avec le compte que vous utilisez dans Teams, dans l’entreprise où vous avez appuyé sur « It’s me ». Il est associé à votre compte Orca.",
         "again": "Chaque « It’s me » ne sert qu’une fois, pendant dix minutes. Appuyez de nouveau dessus dans Teams.",
         "goBack": "Retournez dans Teams et posez de nouveau votre question.",
@@ -36698,6 +36661,12 @@
       "unreadable": {
         "team": "{{name}} ne peut pas lire les messages précédents dans {{team}}. Un propriétaire de l’équipe peut y remédier : retirer {{name}} de l’équipe et l’ajouter de nouveau.",
         "unnamed": "{{name}} ne peut pas lire les messages précédents dans une équipe. Un propriétaire de l’équipe peut y remédier : retirer {{name}} de l’équipe et l’ajouter de nouveau."
+      },
+      "owner": {
+        "signIn": "Connectez-vous une fois à Microsoft pour que {{name}} puisse répondre.",
+        "hasTo": "{{owner}} doit se connecter une fois à Microsoft.",
+        "ask": "Demandez à {{owner}} de se connecter une fois à Microsoft. D’ici là, {{name}} ne peut pas répondre dans Teams.",
+        "unnamed": "Le propriétaire de ce bot doit se connecter une fois à Microsoft. D’ici là, {{name}} ne peut pas répondre dans Teams."
       }
     }
   },
