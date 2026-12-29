@@ -114,7 +114,7 @@ export function demandBotSubsystemsIfSignedIn(): void {
 /** The first bot or automation loads what a deferred profile left out. */
 function loadBotSubsystemsOnDemand(store: ProfileStore, runtime: OrcaRuntimeService): void {
   const stops = [
-    runtime.onBotsWritten(demandBotSubsystems),
+    runtime.parts.bots.onBotsWritten(demandBotSubsystems),
     runtime.onClientEvent(
       (event) => {
         if (event.type === 'automationsChanged' && store.listAutomations().length > 0) {
@@ -127,7 +127,7 @@ function loadBotSubsystemsOnDemand(store: ProfileStore, runtime: OrcaRuntimeServ
   whenBotSubsystemsLoaded(() => {
     stops.forEach((stop) => stop())
     // The connector found no conversations to poll for while they were deferred.
-    runtime.getConnectorCloud()?.helloInputsChanged()
+    runtime.parts.bots.getConnectorCloud()?.helloInputsChanged()
   })
 }
 

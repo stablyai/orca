@@ -99,7 +99,7 @@ export const SKILL_METHODS = [
             runtime.parts.catalog,
             { refuseStoppedWslDistro: true }
           ),
-          runtime.botLinkedSkillsFolderOfHome(params.worktreeId)
+          runtime.parts.bots.botLinkedSkillsFolderOfHome(params.worktreeId)
         )
         return discoverSkillsOnTarget(resolvedTarget, runtime.parts.catalog.listRepos(), {
           providerRootOverrides: await runtime.resolveSkillDiscoveryProviderRoots(resolvedTarget),
