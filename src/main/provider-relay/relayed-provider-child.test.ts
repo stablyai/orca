@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { JsonlRpcPeer } from '../jsonl-rpc/peer'
 import {
@@ -41,20 +42,37 @@ describe('relayed provider child', () => {
     expect(child.exited).toEqual({ code: 0, signal: null })
   })
 
-  // Orca's own shutdown runs out of time on this wait, and a pending server update is then dropped.
-  it('an agent that prints one more line after its reader closed still ends at once', async () => {
-    // The clock stands still, so only the exit itself can end the wait.
+  it.each(['closed', 'paused'])('acks only what a %s reader takes before exit', async (state) => {
+    // The exit fallback must not hide a wait for a reader that already left.
     vi.useFakeTimers({ toFake: ['setTimeout'] })
-    const relay = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
-    const { channel } = relay
+    const acks: number[] = []
+    const { channel, emit, sink } = fakeProviderRelayChannel({
+      attach: async () => EMPTY_RELAY_ATTACH,
+      ack: async (_, seq) => acks.push(seq)
+    })
     const child = new RelayedProviderChild({ channel, relayId: 'r', pid: 42, policy })
-    const peer = new JsonlRpcPeer(child.stdout, child.stdin)
+    const read: string[] = []
+    const peer = new JsonlRpcPeer(child.stdout, child.stdin, { onRecord: (r) => read.push(r.type) })
     await child.start(0)
-    const exited = new Promise((resolve) => child.once('exit', resolve))
+    const exited = once(child, 'exit')
+    const inputClosed = once(child.stdin, 'close')
+    const first = once(child.stdout, 'data')
+    emit('{"type":"message_end"}')
+    await first
+    peer.pauseReading()
+    emit('{"type":"turn_end"}')
+    if (state === 'closed') {
+      peer.close()
+    }
+    emit('{"type":"extension_ui_request"}')
+    sink().exit({ code: 0, signal: null })
+    await inputClosed
+    peer.resumeReading()
+    await exited
 
-    peer.close()
-    relay.emit('{"type":"extension_ui_request"}')
-    relay.sink().exit({ code: 0, signal: null })
-    expect(await exited).toBe(0)
+    expect(read).toEqual(
+      state === 'closed' ? ['message_end'] : ['message_end', 'turn_end', 'extension_ui_request']
+    )
+    expect(acks).toEqual(state === 'closed' ? [1] : [3])
   })
 })
