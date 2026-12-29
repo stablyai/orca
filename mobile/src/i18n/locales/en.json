@@ -4455,7 +4455,11 @@
     "ciResultLine": {
       "failingLead": "CI failing on",
       "greenLead": "CI green on",
-      "at": "at"
+      "at": "at",
+      "resultsCount_one": "{{count}} result",
+      "resultsCount_other": "{{count}} results",
+      "greenCount": "{{count}} green",
+      "groupTitle": "CI results"
     },
     "nativeChatProse": {
       "attachedImage": "Attached image",

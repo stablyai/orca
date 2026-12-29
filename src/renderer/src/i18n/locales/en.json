@@ -25487,7 +25487,10 @@
         "greenLead": "CI green on",
         "at": "at",
         "hide": "Don't show CI result lines",
-        "hidden": "Orca won't show CI result lines anymore"
+        "hidden": "Orca won't show CI result lines anymore",
+        "resultsCount_one": "{{count}} result",
+        "resultsCount_other": "{{count}} results",
+        "greenCount": "{{count}} green"
       },
       "openedPullRequests": {
         "one": "Opened {{name}}",

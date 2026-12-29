@@ -682,7 +682,13 @@
     "ciResultLine": {
       "failingLead": "CI с ошибками в",
       "greenLead": "CI зелёный в",
-      "at": "на"
+      "at": "на",
+      "resultsCount_one": "{{count}} результат",
+      "resultsCount_few": "{{count}} результата",
+      "resultsCount_many": "{{count}} результатов",
+      "resultsCount_other": "{{count}} результата",
+      "greenCount": "зелёных: {{count}}",
+      "groupTitle": "Результаты CI"
     },
     "orcaStop": {
       "canContinue": "Вы можете продолжить этот разговор.",

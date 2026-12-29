@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react'
 import type { AgentType } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { withoutPullRequestEventMessages } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import {
+  foldPullRequestEventMessages,
+  withoutPullRequestEventMessages
+} from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { noteMobileNativeChatSetupRowsSubset } from '../bot-cards/mobile-native-chat-setup-run'
 import { projectMobileNativeChatMessages } from './mobile-native-chat-projection'
 import { mobileNativeChatRowTail } from './mobile-native-chat-row-tail'
@@ -54,12 +57,13 @@ export function useMobileNativeChatProjection(
     return folded
   }, [projected])
   return useMemo(() => {
-    if (showsCiResultLines) {
-      return rows
+    const next = showsCiResultLines
+      ? foldPullRequestEventMessages(rows)
+      : withoutPullRequestEventMessages(rows)
+    if (next !== rows) {
+      noteMobileNativeChatSetupRowsSubset(next, rows)
     }
-    const filtered = withoutPullRequestEventMessages(rows)
-    noteMobileNativeChatSetupRowsSubset(filtered, rows)
-    return filtered
+    return next
   }, [rows, showsCiResultLines])
 }
 

@@ -26137,7 +26137,12 @@
         "greenLead": "CI пройден:",
         "at": "на коммите",
         "hide": "Не показывать строки с результатами CI",
-        "hidden": "Orca больше не будет показывать строки с результатами CI"
+        "hidden": "Orca больше не будет показывать строки с результатами CI",
+        "resultsCount_one": "{{count}} результат",
+        "resultsCount_few": "{{count}} результата",
+        "resultsCount_many": "{{count}} результатов",
+        "resultsCount_other": "{{count}} результата",
+        "greenCount": "зелёных: {{count}}"
       },
       "openedPullRequests": {
         "one": "Создан {{name}}",

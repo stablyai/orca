@@ -481,6 +481,10 @@
         "title": "Webhook"
       }
     },
+    "ciResultLine": {
+      "resultsCount_one": "{{count}} result",
+      "resultsCount_other": "{{count}} results"
+    },
     "goal": {
       "checks_one": "{{count}} check",
       "checks_other": "{{count}} checks"
