@@ -56,8 +56,10 @@ export function MarkdownPreviewImage({
     imageContext.runtimeContext,
     documentResourceAccess(imageContext.filePath)
   )
-  // The same picture can have another size elsewhere in the document.
-  const sizeKey = cacheKey && `${cacheKey}\0${node?.position?.start.offset ?? ''}`
+  // The same picture can have another size elsewhere in the document; without a position they would share one.
+  const sourceOffset = node?.position?.start.offset
+  const sizeKey =
+    cacheKey && sourceOffset !== undefined ? `${cacheKey}\0${sourceOffset}` : undefined
   // A failed IPC read never gives the image a src that could fire onError.
   const sourceFailed = Boolean(src) && status === 'failed'
   const releaseFailedSource = useEffectEvent(() => {
