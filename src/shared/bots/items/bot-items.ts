@@ -308,8 +308,8 @@ export type BotItem = BotItemDescriptionFields & {
   /** Only in the item's own view, while its newest comment is unanswered. Older hosts omit it. */
   commentMail?: BotItemCommentMail
   closeNote: string | null
-  /** Waiting: what it waits on, and when that was set. */
-  wait: { text: string; at: number } | null
+  /** Waiting: what it waits on, and when that was set. Absent from hosts before v1.4.272. */
+  wait?: { text: string; at: number } | null
   links: BotItemLinkView[]
   version: number
   lastEventId: string

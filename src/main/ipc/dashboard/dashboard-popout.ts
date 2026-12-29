@@ -134,8 +134,10 @@ export function registerDashboardPopoutHandlers(
       return
     }
     const workspaceIdentity =
-      state.core.runtime?.resolveWorkspaceIdentity(args.worktreeId, args.executionHostId) ??
-      workspaceIdentityFor(args.worktreeId, args.executionHostId)
+      state.core.runtime?.parts.catalog.resolveWorkspaceIdentity(
+        args.worktreeId,
+        args.executionHostId
+      ) ?? workspaceIdentityFor(args.worktreeId, args.executionHostId)
     void selectWorkspace(workspaceIdentity, {
       focus: true,
       deliver: (targetWindow) => {
