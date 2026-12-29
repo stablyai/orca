@@ -1,5 +1,5 @@
 import type { PhrasingContent } from 'mdast'
-import { escapedTableCode } from '#shared/markdown/escaped-table-code'
+import { jiraInlineCode } from '#shared/jira/jira-table-code'
 import { escapeMarkdownTextLinkDestination } from './adf-media-destination'
 
 function escapeLiteral(value: string, inLink: boolean): string {
@@ -31,22 +31,6 @@ function escapeDestinationEntities(value: string): string {
   return value.replace(/&(?=(?:[a-zA-Z][a-zA-Z0-9]*|#\d+|#[xX][\da-fA-F]+);)/g, '&amp;')
 }
 
-function inlineCode(value: string, inTable: boolean): string {
-  const escaped = inTable && escapedTableCode(value)
-  if (escaped) {
-    return escaped
-  }
-
-  let longest = 0
-  for (const match of value.matchAll(/`+/g)) {
-    longest = Math.max(longest, match[0].length)
-  }
-  const fence = '`'.repeat(longest + 1)
-  const padding = /^`|`$|^ .* $/s.test(value) && /[^ ]/.test(value) ? ' ' : ''
-  const content = inTable ? value.replace(/\|/g, '\\|') : value
-  return `${fence}${padding}${content}${padding}${fence}`
-}
-
 type InlineToken = {
   value: string
   url?: string
@@ -76,7 +60,7 @@ function inlineTokens(
         tokens.push({ value: node.value })
         break
       case 'inlineCode':
-        tokens.push({ value: inlineCode(node.value, inTable) })
+        tokens.push({ value: jiraInlineCode(node.value, inTable) })
         break
       case 'break':
         tokens.push({ value: inTable ? '<br>' : '\n' })

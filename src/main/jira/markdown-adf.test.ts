@@ -1,11 +1,4 @@
-import { toText } from 'hast-util-to-text'
-import remarkParse from 'remark-parse'
-import remarkRehype from 'remark-rehype'
-import { unified } from 'unified'
-import { visitParents } from 'unist-util-visit-parents'
 import { expect, it } from 'vitest'
-import { commentMarkdownRehypePlugins } from '#shared/markdown/chat-markdown-pipeline'
-import { commentMarkdownRemarkPlugins } from '#shared/markdown/comment-markdown-remark-plugins'
 import { markdownToAdf } from './markdown-adf'
 import { adfToMarkdownText } from './adf-markdown'
 
@@ -80,53 +73,28 @@ it('preserves GFM table cells, literal pipes and inline code on read-back', asyn
   )
 })
 
-it('round-trips Jira table code with escaped pipes without splitting cells or linking URLs', async () => {
-  const code = (text: string) => ({
-    type: 'paragraph',
-    content: [{ type: 'text', text, marks: [{ type: 'code' }] }]
-  })
-  const row = (type: string, values: string[]) => ({
-    type: 'tableRow',
-    content: values.map((text) => ({ type, content: [code(text)] }))
-  })
+it('round-trips Jira table code while preserving standard GFM escapes', async () => {
+  const linked = {
+    type: 'text',
+    text: 'a\\|b\\\\|c|d\u0080',
+    marks: [{ type: 'link', attrs: { href: 'https://example.test/guide' } }, { type: 'code' }]
+  }
+  const even = { type: 'text', text: String.raw`x\\|y`, marks: [{ type: 'code' }] }
+  const header = {
+    type: 'tableHeader',
+    attrs: {},
+    content: [{ type: 'paragraph', content: [linked, { type: 'text', text: ' and ' }, even] }]
+  }
   const doc = {
     type: 'doc',
-    content: [
-      {
-        type: 'table',
-        content: [
-          row('tableHeader', ['foo\\|bar', 'foo|bar']),
-          row('tableCell', ['foo\\\\|bar', 'a\\|<>&amp; **bold** `x` [y](z)']),
-          row('tableCell', ['curl https://example.com | grep "a\\|b"', 'a\\|me@example.com'])
-        ]
-      },
-      code('foo\\|bar')
-    ]
+    version: 1,
+    content: [{ type: 'table', content: [{ type: 'tableRow', content: [header] }] }]
   }
   const markdown = adfToMarkdownText(doc)
-  const processor = unified()
-    .use(remarkParse)
-    .use(commentMarkdownRemarkPlugins)
-    .use(remarkRehype, { allowDangerousHtml: true })
-    .use(commentMarkdownRehypePlugins)
-  const tree = processor.runSync(processor.parse(markdown), markdown)
-  const rendered: string[][] = []
-  visitParents(tree, 'element', (node) => {
-    if (['th', 'td', 'p'].includes(node.tagName)) {
-      expect(node.children).toMatchObject([{ tagName: 'code', children: [{ type: 'text' }] }])
-      rendered.push([node.tagName, toText(node)])
-    }
-  })
-  expect(rendered).toEqual([
-    ['th', 'foo\\|bar'],
-    ['th', 'foo|bar'],
-    ['td', 'foo\\\\|bar'],
-    ['td', 'a\\|<>&amp; **bold** `x` [y](z)'],
-    ['td', 'curl https://example.com | grep "a\\|b"'],
-    ['td', 'a\\|me@example.com'],
-    ['p', 'foo\\|bar']
-  ])
-  expect(await markdownToAdf(markdown)).toMatchObject(doc)
+  expect(markdown).toContain('`x\\\\\\|y`')
+  expect(await markdownToAdf(markdown)).toEqual(doc)
+  const edited = await markdownToAdf('| <code data-jira>edited</code> |\n| - |')
+  expect(adfToMarkdownText(edited)).toBe('| `edited` |\n| - |')
 })
 
 it('keeps quoted unsupported structures as source rather than dropping content', async () => {

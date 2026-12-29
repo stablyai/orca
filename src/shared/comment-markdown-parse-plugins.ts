@@ -1,7 +1,6 @@
 import { gfmFromMarkdown, gfmToMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
 import type { Data, PluggableList, Processor } from 'unified'
-import { escapedTableCodeFromMarkdown } from '#shared/markdown/escaped-table-code'
 import { remarkCjkEmphasis } from './markdown/remark-cjk-emphasis'
 import { remarkAutolinkLiteralProseBoundary } from './remark-autolink-literal-prose-boundary'
 
@@ -16,7 +15,7 @@ export function remarkCommentGfm(this: Processor, options?: { singleTilde: boole
       : (singleTildeSyntax ??= gfm())
   const data: Data & { toMarkdownExtensions?: ReturnType<typeof gfmToMarkdown>[] } = this.data()
   ;(data.micromarkExtensions ??= []).push(syntax)
-  ;(data.fromMarkdownExtensions ??= []).push(gfmFromMarkdown(), escapedTableCodeFromMarkdown)
+  ;(data.fromMarkdownExtensions ??= []).push(gfmFromMarkdown())
   ;(data.toMarkdownExtensions ??= []).push(gfmToMarkdown())
 }
 
