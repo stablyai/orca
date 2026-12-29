@@ -3,7 +3,10 @@ import type {
   AgentPickerDraft,
   AgentPickerEntry
 } from '../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { applySourceControlPickerDraft } from '../../../../lib/source-control/ai/source-control-agent-launch-picker'
+import {
+  applySourceControlPickerDraft,
+  sameSourceControlSetupSelection
+} from '../../../../lib/source-control/ai/source-control-agent-launch-picker'
 import {
   canonicalSourceControlActionSelection,
   commitSourceControlActionArguments,
@@ -13,7 +16,7 @@ import {
   type CurrentActionSelection
 } from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
 import { captureSourceControlActionSelection } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { resolveSourceControlLaunchAgentScope } from '../../../../../../shared/source-control/ai/source-control-launch-agent-selection'
 import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
 import { renderSourceControlActionCommandTemplate } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
@@ -74,15 +77,15 @@ export function useSourceControlAgentActionDialog({
     () => selectSourceControlActionRecipe(currentSelection),
     [currentSelection]
   )
-  const initialRecipe = useMemo(
-    () => selectSourceControlActionRecipe(initialActionSelection),
-    [initialActionSelection]
-  )
   const [argumentsEdited, setArgumentsEdited] = useState(false)
   const [livePick, setLivePick] = useState<AgentLaunchSurface | undefined>(undefined)
   const commandTemplate = recipe.commandInputTemplate ?? '{basePrompt}'
   const agentArgs = recipe.agentArgs ?? ''
-  const initialCommandTemplate = initialRecipe.commandInputTemplate ?? '{basePrompt}'
+  const initialCommandTemplate =
+    initialActionSelection.current.commandInputTemplate ?? '{basePrompt}'
+  const hasUnsavedDraft =
+    !sameSourceControlSetupSelection(initialActionSelection, currentSelection) ||
+    commandTemplate.trim() !== initialCommandTemplate.trim()
   const saveTargets = useMemo(() => buildSourceControlAgentSaveTargets(repoId), [repoId])
   const [saveLaunchRecipe, setSaveLaunchRecipe] = useState(true)
   const [explicitSaveTarget, setSaveTargetValue] = useState<string>()
@@ -113,18 +116,6 @@ export function useSourceControlAgentActionDialog({
     launchAgentScope.overridesGlobalAgent && repoId ? 'repo' : DEFAULT_SAVE_TARGET_VALUE
   const saveTargetValue = explicitSaveTarget ?? defaultSaveTargetValue
   const { selectedAgent, detectedAgents, detecting, selection } = choice
-  const [initialSelectedAgent, setInitialSelectedAgent] = useState<TuiAgent | null>(null)
-  useEffect(() => {
-    if (initialSelectedAgent === null && selectedAgent !== null) {
-      setInitialSelectedAgent(selectedAgent)
-    }
-  }, [initialSelectedAgent, selectedAgent])
-  const currentAgent = recipe.agentId ?? selectedAgent
-  const initialAgent = initialRecipe.agentId ?? initialSelectedAgent
-  const hasUnsavedDraft =
-    (initialAgent !== null && initialAgent !== undefined && currentAgent !== initialAgent) ||
-    commandTemplate.trim() !== initialCommandTemplate.trim() ||
-    agentArgs.trim() !== (initialRecipe.agentArgs ?? '').trim()
   const commandInput = renderSourceControlActionCommandTemplate(commandTemplate, {
     basePrompt: baseCommandInput
   })
