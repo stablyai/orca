@@ -450,7 +450,7 @@
       "closedThreads": "Kapatılan ileti dizileri",
       "intro": {
         "title": "Her yerden başlatın, İleti dizilerinde izleyin",
-        "body": "Bir görev yazın ve nerede çalışacağını seçin. Yeni İleti dizileri görünümü tüm çalışma alanlarınızdan sohbetlerinizi tek listede gösterir.",
+        "body": "Bir görev yazın ve nerede çalışacağını seçin. Yeni İleti dizileri görünümü tüm çalışma alanlarınızdaki sohbetlerinizi tek listede gösterir.",
         "task": "Checkout hatasını düzelt",
         "workspace": "checkout-fix",
         "otherTask": "Sepet adedini göster",
@@ -30589,7 +30589,15 @@
       "windowNotSaved": "Bir Orca penceresi kaydedilmemiş metnini zamanında kaydedemediği için hiçbir şey taşınmadı. Tekrar deneyin.",
       "windowNotPaused": "Orca “{{window}}” penceresini duraklatamadığı için hiçbir şey taşınmadı. Tekrar deneyin. Bu sorun devam ederse önce o pencereyi kapatın.",
       "distroReplaced": "{{distro}} Orca'nın son kullanımından sonra değiştirilmiş, geri yüklenmiş veya yeniden içe aktarılmış; bu nedenle hiçbir şey taşınmadı. Şu anki haliyle devam etmek için Ayarlar bölümünde {{distro}} ana makinesindeki Ana makineye taşı seçeneğini seçin.",
-      "distroUnverified": "Orca, {{distro}} dağıtımının hâlâ aynı dağıtım olup olmadığını Windows'tan denetleyemedi, bu nedenle hiçbir şey taşınmadı. Yeniden deneyin."
+      "distroUnverified": "Orca, {{distro}} dağıtımının hâlâ aynı dağıtım olup olmadığını Windows'tan denetleyemedi, bu nedenle hiçbir şey taşınmadı. Yeniden deneyin.",
+      "tooLargeRunHistory": "Bu projelerin otomasyon çalıştırma geçmişi tek seferde taşınamayacak kadar büyük ({{size}}, sınır {{limit}}).",
+      "tooLargeProjects_one": "Bu projenin kaydedilmiş verileri tek seferde taşınamayacak kadar büyük ({{size}}, sınır {{limit}}).",
+      "tooLargeProjects_other": "Bu {{count}} projenin kaydedilmiş verileri tek seferde taşınamayacak kadar büyük ({{size}}, sınır {{limit}}).",
+      "tooLargeMostlyRunHistory": "Bunun büyük kısmı otomasyon çalıştırma geçmişi.",
+      "tooLargeRunHistoryStep": "Bir seferde daha az proje taşıyın veya artık ihtiyaç duymadığınız otomasyonları silin: çalıştırma geçmişleri de silinir.",
+      "tooLargeDetailsStep": "Bunun büyük kısmı notlar ve inceleme yorumları gibi çalışma alanı ayrıntıları. Bir seferde daha az proje taşıyın veya önce artık ihtiyaç duymadığınız çalışma alanlarını silin.",
+      "tooLargeTabsStep": "Bir seferde daha az proje taşıyın veya önce kullanılmayan sekmeleri kapatıp eski terminal geçmişini temizleyin.",
+      "tooLargeStep": "Bir seferde daha az proje taşıyın."
     },
     "step": {
       "preparing": "Hazırlanıyor",
@@ -37103,9 +37111,9 @@
       "tomorrow": "Yarın",
       "nextWeek": "Gelecek hafta",
       "now": "şimdi",
-      "inMinutes": "{{minutes}} dk içinde",
-      "inHours": "{{hours}} saat içinde",
-      "inDays": "{{days}} gün içinde",
+      "inMinutes": "{{minutes}} dk sonra",
+      "inHours": "{{hours}} saat sonra",
+      "inDays": "{{days}} gün sonra",
       "wake": "İleti dizisini uyandır",
       "woke": "Uyandırıldı",
       "section": "Ertelenenler",
