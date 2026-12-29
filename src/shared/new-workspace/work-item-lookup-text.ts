@@ -10,8 +10,9 @@ import { parseJiraIssueUrl } from '../jira/jira-issue-url'
 const LINEAR_ISSUE_URL_RE = /^https?:\/\/(?:www\.)?linear\.app\/[^/\s]+\/issue\/[^/\s]+(?:\/\S*)?$/i
 
 // Jira keys end in digits. Keep this boundary local so titles like /wiki/2024年 stay intact.
+// Script extensions include 〆, but also symbols and standalone vowel length marks.
 const JIRA_KEY_BEFORE_CJK =
-  /(\/browse\/\w+-\d+)(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}])[^./?#\\]*$/iu
+  /(\/browse\/\w+-\d+)(?=\p{L})(?![ーｰ])(?=[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}])[^./?#\\]*$/iu
 
 /** Lookup references may be replaced by an auto-name; deliberate names may not. */
 export function isWorkItemLookupText(value: string): boolean {

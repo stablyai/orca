@@ -76,11 +76,12 @@ it.each([
   'Fix https://acme.atlassian.net/browse/ENG-123已修复',
   'Fix https://acme.atlassian.net/browse/ENG-123エラー',
   'Fix https://acme.atlassian.net/browse/ENG-123的bug2',
+  'Fix https://acme.atlassian.net/browse/ENG-123〆切',
   'Fix https://acme.atlassian.net/jira/software/projects/ENG/boards/1?selectedIssue=ENG-123, please'
 ])('treats %s as lookup text', (text) => {
   expect(isWorkItemLookupText(text)).toBe(true)
 })
 
-it('keeps a Jira-shaped file path with a CJK suffix out of lookup text', () => {
-  expect(isWorkItemLookupText('https://example.com/browse/ENG-123日本語.html')).toBe(false)
+it.each(['⺀', 'ー', 'ｰ', '日本語.html'])('keeps Jira suffix %s out of lookup text', (suffix) => {
+  expect(isWorkItemLookupText(`https://example.com/browse/ENG-123${suffix}`)).toBe(false)
 })
