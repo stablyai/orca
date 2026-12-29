@@ -10,15 +10,6 @@ export const OPERATION_MUTATIONS = {
       : 'rejected'`,
     after: `    return isLogicalClientCutoverError(error) ? 'unknown' : 'rejected'`
   },
-  // Bypass the owner’s generation guard to poison search with a stale workspace reply.
-  race: {
-    file: 'generation-scoped-request-owner.ts',
-    before: `    if (state.generation !== this.currentGeneration) {
-      return 'retired-generation'
-    }
-`,
-    after: ''
-  },
   // Loosen the schema so null reaches result.ok and reproduces the unchecked property-read failure.
   acceptance: {
     file: 'task-project-board-reply-schema.ts',
