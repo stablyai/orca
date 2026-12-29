@@ -17,12 +17,13 @@ export type useMobileTasksHostedMetadataActionsInput = Pick<
   | 'actionItem'
   | 'detailPayload'
   | 'client'
-  | 'isOtherItemOpen'
+  | 'claimItemResult'
   | 'captureTaskListRefresh'
   | 'mutatingStatus'
   | 'setActionItem'
   | 'setDetailPayload'
   | 'setError'
+  | 'clearErrors'
   | 'setItemAddAssigneesDraft'
   | 'setItemAddLabelsDraft'
   | 'setItemRemoveAssigneesDraft'
@@ -38,12 +39,13 @@ export function useMobileTasksHostedMetadataActions<
     claimPublication,
     client,
     detailPayload,
-    isOtherItemOpen,
+    claimItemResult,
     captureTaskListRefresh,
     tryBeginMutation,
     setActionItem,
     setDetailPayload,
     setError,
+    clearErrors,
     setItemAddAssigneesDraft,
     setItemAddLabelsDraft,
     setItemRemoveAssigneesDraft,
@@ -67,7 +69,7 @@ export function useMobileTasksHostedMetadataActions<
         return
       }
       const refreshList = captureTaskListRefresh()
-      setError('')
+      clearErrors(item)
       const isCurrent = claimPublication(item)
       try {
         const reply = await githubPullRequestUpdate.request(
@@ -137,7 +139,8 @@ export function useMobileTasksHostedMetadataActions<
             : translate(
                 'tasks.itemActions.updateGitHubPullRequestFailed',
                 'Failed to update GitHub pull request'
-              )
+              ),
+          item
         )
       } finally {
         finish()
@@ -167,7 +170,8 @@ export function useMobileTasksHostedMetadataActions<
       }
       const refreshList = captureTaskListRefresh()
       const isCurrent = claimPublication(item)
-      setError('')
+      const result = claimItemResult(item)
+      clearErrors(item)
       try {
         const updated =
           item.source.type === 'issue'
@@ -279,25 +283,26 @@ export function useMobileTasksHostedMetadataActions<
           clearSentDraft(setItemRemoveAssigneesDraft, updates.removeAssignees)
         }
       } catch (err) {
-        if (isOtherItemOpen(item)) {
+        if (!result.isSameHost()) {
           return
         }
         triggerError()
         setError(
           err instanceof Error
             ? err.message
-            : translate('tasks.itemActions.updateGitLabItemFailed', 'Failed to update GitLab item')
+            : translate('tasks.itemActions.updateGitLabItemFailed', 'Failed to update GitLab item'),
+          item
         )
       } finally {
         finish()
       }
     },
     [
+      claimItemResult,
       claimPublication,
       client,
       detailPayload,
       captureTaskListRefresh,
-      isOtherItemOpen,
       tryBeginMutation
     ]
   )

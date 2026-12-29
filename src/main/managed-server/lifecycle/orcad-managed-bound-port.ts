@@ -44,6 +44,7 @@ export type OrcadTunnelPortInput = {
   environment: KnownRuntimeEnvironment
   target: SshTarget
   connection: OrcadHostTransport
+  signal?: AbortSignal
 }
 
 export function orcadBoundPort(readiness: Pick<ServeReadiness, 'boundEndpoint'>): number | null {
@@ -52,7 +53,8 @@ export function orcadBoundPort(readiness: Pick<ServeReadiness, 'boundEndpoint'>)
 
 async function readLiveRuntimeMetadataPort(
   context: OrcadRemoteContext,
-  remoteInstallDir: string
+  remoteInstallDir: string,
+  signal?: AbortSignal
 ): Promise<number | null> {
   if (isWindowsRemoteHost(context.host)) {
     return null
@@ -100,7 +102,10 @@ async function readLiveRuntimeMetadataPort(
     incarnationCheck,
     'printf "%s\\n%s\\n" "$orcad_mpid" "$orcad_raw"'
   ].join(' ')
-  const output = await execOrcadRemote({ conn: context.connection, host: context.host }, probe)
+  const output = await execOrcadRemote(
+    { conn: context.connection, host: context.host, signal },
+    probe
+  )
   const newline = output.indexOf('\n')
   if (newline === -1) {
     return null
@@ -147,7 +152,8 @@ async function readActiveSlotBoundPort(
   if (!input.environment.orcadDeployment) {
     return null
   }
-  const context = await resolveOrcadRemoteContext(input.target, input.connection)
+  const { signal } = input
+  const context = await resolveOrcadRemoteContext(input.target, input.connection, signal)
   if (options?.refreshSshAuthSock) {
     await refreshManagedOrcadSshAuthSock(context)
   }
@@ -158,7 +164,7 @@ async function readActiveSlotBoundPort(
   const remoteInstallDir = managedOrcadInstallDir(context, active)
   // Prefer the active slot's live runtime metadata so a restarted server or stale readiness never pins an obsolete port.
   try {
-    const livePort = await readLiveRuntimeMetadataPort(context, remoteInstallDir)
+    const livePort = await readLiveRuntimeMetadataPort(context, remoteInstallDir, signal)
     if (livePort !== null) {
       return livePort
     }
@@ -169,7 +175,8 @@ async function readActiveSlotBoundPort(
     conn: context.connection,
     host: context.host,
     remoteHome: context.remoteHome,
-    remoteInstallDir
+    remoteInstallDir,
+    signal
   })
   return readiness ? orcadBoundPort(readiness) : null
 }

@@ -53,6 +53,8 @@ export function TaskPageLinearProjectFields({
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
             event.preventDefault()
+            // The dialog submits on Ctrl/Cmd+Enter, which this Enter can be.
+            event.stopPropagation()
             void handleCreateNewLinearProject()
           }
         }}
@@ -174,7 +176,9 @@ export function TaskPageLinearProjectFields({
           >
             {newLinearProjectLabels.data.length === 0 ? (
               <div className="px-2 py-2 text-xs text-muted-foreground">
-                {t('auto.components.TaskPage.af9e877f30', 'No labels')}
+                {newLinearProjectLabels.error
+                  ? t('components.native-chat.mcp.readFailed', 'Couldn’t load')
+                  : t('auto.components.TaskPage.af9e877f30', 'No labels')}
               </div>
             ) : (
               newLinearProjectLabels.data.map((label) => {

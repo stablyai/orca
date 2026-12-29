@@ -38,6 +38,8 @@ export type TerminalTabRecoveryLedger = {
   reason: TerminalPaneRecoveryReason
   /** Capture tab.generation after remount; later authority/retry/activation bumps supersede this ledger without another writer. */
   tabGeneration: number
+  /** Split panes share one ledger; only this pane's own retry may clear its failure. */
+  failedPaneKey?: string
 }
 
 export type TerminalTab = {
@@ -117,6 +119,8 @@ export type TerminalLayoutSnapshot = {
   titlesByLeafId?: Record<string, string>
   /** Each pane's last grid, so main starts its terminal at that size. Older builds drop it. */
   lastGridsByLeafId?: Record<string, TerminalGrid>
+  /** Terminals a person moved here from another workspace; their ids still name that workspace. */
+  movedPtyIdsByLeafId?: Record<string, string>
 }
 
 export type TerminalGrid = {

@@ -1,3 +1,4 @@
+import { agentShownMessage } from '../../../../../src/shared/agent-status/presentation/agent-shown-message'
 import { agentNoUpdateLabel } from '../../../../../src/shared/agent-status/presentation/agent-row-decay-state'
 import { MobileForkMarkedName } from '../../../session/fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../../../session/fork/mobile-fork-marked-name'
@@ -58,7 +59,10 @@ function WorktreeAgentRowComponent({
   const reply = agent.lastAssistantMessage
   const label = agentDisplayLabel(
     reply
-      ? { ...agent, lastAssistantMessage: withoutNativeChatVisualDirectiveLines(reply) }
+      ? {
+          ...agent,
+          lastAssistantMessage: withoutNativeChatVisualDirectiveLines(agentShownMessage(reply))
+        }
       : agent,
     now,
     t
