@@ -19447,9 +19447,6 @@
             "33dca8bbbe": "依工作流程逐一簡介 Orca。",
             "3567e147c8": "瞭解 Orca"
           },
-          "FeatureWallPreview": {
-            "a666384798": "此工作流程也包含"
-          },
           "FeatureWallRail": {
             "69ea857689": "已完成",
             "7593d15f94": "工作流程"
@@ -31315,44 +31312,6 @@
         "name": "透過 AI 交付",
         "description": "讓 AI 為你準備提交與 PR 草稿。"
       }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "平行工作區編排"
-      },
-      "tile02": {
-        "title": "Ghostty 等級的終端機"
-      },
-      "tile03": {
-        "title": "原生整合 GitHub 與 Linear"
-      },
-      "tile04": {
-        "title": "支援的 CLI 代理程式"
-      },
-      "tile05": {
-        "title": "內嵌瀏覽器 + 設計模式"
-      },
-      "tile06": {
-        "title": "遠端工作區"
-      },
-      "tile07": {
-        "title": "Monaco 編輯器，拖曳給代理程式"
-      },
-      "tile08": {
-        "title": "行內審查，回傳給代理程式"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "以鍵盤操作為核心"
-      },
-      "tile11": {
-        "title": "掌握用量與速率限制"
-      },
-      "tile12": {
-        "title": "PDF、圖片、CSV、Markdown"
-      }
     }
   },
   "setupScriptPrompt": {
@@ -31620,14 +31579,10 @@
   },
   "bots": {
     "workIntro": {
-      "title": "工作者代理程式與任務追蹤現已改為選用",
-      "body": "你的 bots 也可以自行處理工作，並讓任務與問題只出現在聊天中。",
-      "openSettings": "開啟設定",
-      "keep": "維持現狀",
-      "exampleRequest": "修正登入功能的錯誤",
-      "exampleTask": "找出原因並修正",
-      "exampleWorker": "登入修正",
-      "exampleQuestion": "要停止支援 Node 18 嗎？"
+      "eyebrow": "Bots 新功能",
+      "title": "Bots 現在可以不使用工作者代理程式",
+      "body": "你的 bots 可以自行處理程式碼工作。任務追蹤也是選用的。",
+      "openSettings": "開啟設定"
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的電腦已離線",
@@ -33614,6 +33569,9 @@
       "orca": {
         "only": "只連接 {{name}}",
         "already": "{{workspace}} 的 Slack 已有 Orca。請在 Slack 中按「允許」以加入 {{name}}。",
+        "first": "請在 Slack 中核准 Orca 以加入 {{name}}。只需操作一次。",
+        "unopened": "請在 Slack 中核准 Orca 以加入 {{name}}。",
+        "declined": "Orca 未在 Slack 中獲得核准。",
         "waitingDetail": "請在 Slack 中完成設定。如果需要管理員核准 Orca，請在核准後返回此處。",
         "continue": "在 Slack 中繼續",
         "adding": "正在將 {{name}} 加入 Slack…",
