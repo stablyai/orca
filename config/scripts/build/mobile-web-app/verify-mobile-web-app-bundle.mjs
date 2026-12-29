@@ -152,21 +152,21 @@ export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
   ['./h/[hostId]/automations.tsx', 14],
   ['./h/[hostId]/edit.tsx', 16],
   ['./h/[hostId]/files/[worktreeId].tsx', 26],
-  ['./h/[hostId]/files/preview/[worktreeId].tsx', 35],
+  ['./h/[hostId]/files/preview/[worktreeId].tsx', 36],
   ['./h/[hostId]/group/[groupId].tsx', 44],
   ['./h/[hostId]/history/[worktreeId].tsx', 45],
   ['./h/[hostId]/index.tsx', 57],
   ['./h/[hostId]/items/[worktreeId].tsx', 58],
-  ['./h/[hostId]/mcp.tsx', 64],
-  ['./h/[hostId]/new-workspace.tsx', 68],
-  ['./h/[hostId]/pr/[worktreeId].tsx', 68],
-  ['./h/[hostId]/review/[worktreeId].tsx', 81],
-  ['./h/[hostId]/session/[worktreeId].tsx', 75],
-  ['./h/[hostId]/shared/[environmentId]/[sessionId].tsx', 83],
-  ['./h/[hostId]/shared/[environmentId]/index.tsx', 89],
-  ['./h/[hostId]/source-control/[worktreeId].tsx', 91],
-  ['./h/[hostId]/tasks.tsx', 98],
-  ['./h/_layout.tsx', 101]
+  ['./h/[hostId]/mcp.tsx', 65],
+  ['./h/[hostId]/new-workspace.tsx', 71],
+  ['./h/[hostId]/pr/[worktreeId].tsx', 72],
+  ['./h/[hostId]/review/[worktreeId].tsx', 85],
+  ['./h/[hostId]/session/[worktreeId].tsx', 81],
+  ['./h/[hostId]/shared/[environmentId]/[sessionId].tsx', 90],
+  ['./h/[hostId]/shared/[environmentId]/index.tsx', 96],
+  ['./h/[hostId]/source-control/[worktreeId].tsx', 98],
+  ['./h/[hostId]/tasks.tsx', 105],
+  ['./h/_layout.tsx', 108]
 ]
 
 const sweptScripts = MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.map(([, scripts]) => scripts)
