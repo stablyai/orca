@@ -71,6 +71,33 @@ function isDesktopStartupStatic(id: string, sets: MainChunkGraphSets): boolean {
   )
 }
 
+function classifyBackendDesktopModule(
+  id: string,
+  sets: MainChunkGraphSets,
+  packed: boolean
+): string | undefined {
+  const prefix = packed ? 'packed-backend-' : `${PACKED_LAZY_CHUNK_PREFIX}backend-`
+  const afterPaint = sets.mainBackendAfterPaintStaticIds.has(id)
+  const action = sets.actionIds.has(id)
+  const tool = sets.toolIds.has(id)
+  // Normal boot also uses a few leaves of the updater and desktop-only actions.
+  const sharedBoot = sets.mainBootStaticIds.has(id) && (afterPaint || (!packed && (action || tool)))
+  if (sets.mainBackendReadyStaticIds.has(id) || sharedBoot) {
+    return `${prefix}ready`
+  }
+  if (afterPaint) {
+    return `${prefix}after-paint`
+  }
+  // Normal startup shares these dependencies but must not pull in the handlers.
+  if (packed && (action || tool) && isDesktopStartupStatic(id, sets)) {
+    return action ? 'packed-backend-action-shared' : 'packed-backend-tool-shared'
+  }
+  if (action) {
+    return `${prefix}actions`
+  }
+  return tool ? `${prefix}tools` : undefined
+}
+
 export function classifyMainBuildModule(
   id: string,
   sharedCount: number,
@@ -78,12 +105,6 @@ export function classifyMainBuildModule(
 ): string {
   const isMainStatic = sets.rawMainStaticIds.has(id)
   const isDesktopStatic = isDesktopStartupStatic(id, sets)
-  const afterPaint = sets.mainBackendAfterPaintStaticIds.has(id)
-  const action = sets.actionIds.has(id)
-  const tool = sets.toolIds.has(id)
-  // Neither start path should load the updater before paint.
-  const backendReady =
-    sets.mainBackendReadyStaticIds.has(id) || (afterPaint && sets.mainBootStaticIds.has(id))
   const normalizedId = normalizeModulePath(id)
   if (
     sets.workerCoreIds.has(id) ||
@@ -275,21 +296,9 @@ export function classifyMainBuildModule(
     if (isMainStatic) {
       return 'packed-backend-startup'
     }
-    if (backendReady) {
-      return 'packed-backend-ready'
-    }
-    if (afterPaint) {
-      return 'packed-backend-after-paint'
-    }
-    // Normal startup shares these dependencies but must not pull in the handlers.
-    if ((action || tool) && isDesktopStatic) {
-      return action ? 'packed-backend-action-shared' : 'packed-backend-tool-shared'
-    }
-    if (action) {
-      return 'packed-backend-actions'
-    }
-    if (tool) {
-      return 'packed-backend-tools'
+    const desktop = classifyBackendDesktopModule(id, sets, true)
+    if (desktop) {
+      return desktop
     }
     if (sets.mainBootStaticIds.has(id)) {
       return 'packed-backend'
@@ -324,17 +333,9 @@ export function classifyMainBuildModule(
   if (sets.mainPreReadyLeafStaticIds.has(id)) {
     return `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`
   }
-  if (backendReady || ((action || tool) && sets.mainBootStaticIds.has(id))) {
-    return `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`
-  }
-  if (afterPaint) {
-    return `${PACKED_LAZY_CHUNK_PREFIX}backend-after-paint`
-  }
-  if (action) {
-    return `${PACKED_LAZY_CHUNK_PREFIX}backend-actions`
-  }
-  if (tool) {
-    return `${PACKED_LAZY_CHUNK_PREFIX}backend-tools`
+  const desktop = classifyBackendDesktopModule(id, sets, false)
+  if (desktop) {
+    return desktop
   }
   if (sets.mainBootStaticIds.has(id)) {
     return `${PACKED_LAZY_CHUNK_PREFIX}boot`

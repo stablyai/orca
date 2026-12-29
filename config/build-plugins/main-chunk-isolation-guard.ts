@@ -156,6 +156,17 @@ function findStaticChunkPath(
   return [start.fileName, targetFileName]
 }
 
+function includeBackendStartup(startup: Set<OutputChunk>, closure: readonly OutputChunk[]): void {
+  for (const dep of closure) {
+    if (BACKEND_ON_DEMAND_CHUNKS.has(dep.name)) {
+      throw new Error(
+        `[main-chunk-budget-guard] Backend startup loads "${dep.fileName}" before first use`
+      )
+    }
+    startup.add(dep)
+  }
+}
+
 export function assertDeferredPluginAndBackendReadyIsolation(
   allMainChunks: readonly OutputChunk[],
   byFileName: Map<string, OutputChunk>,
@@ -275,16 +286,6 @@ export function assertDeferredPluginAndBackendReadyIsolation(
 
   // Count each emitted file once even when several dynamic startup roots share it.
   const backendStartup = new Set<OutputChunk>()
-  const includeStartup = (closure: readonly OutputChunk[]): void => {
-    for (const dep of closure) {
-      if (BACKEND_ON_DEMAND_CHUNKS.has(dep.name)) {
-        throw new Error(
-          `[main-chunk-budget-guard] Backend startup loads "${dep.fileName}" before first use`
-        )
-      }
-      backendStartup.add(dep)
-    }
-  }
   const actionRoots = [...BACKEND_ACTION_ROOT_SUFFIXES, ...BACKEND_TOOL_ROOT_SUFFIXES]
   const windowRoots = [...DESKTOP_BOOT_ROOT_SUFFIXES, ...BACKEND_READY_BOOT_ROOT_SUFFIXES]
   const backendRoots = [...BACKEND_READY_BOOT_ROOT_SUFFIXES, ...BACKEND_AFTER_PAINT_ROOT_SUFFIXES]
@@ -300,7 +301,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
         }
         const closure = collectChunkClosure(chunk, byFileName, false)
         assertPreReadyIsolated(chunk, closure)
-        includeStartup(closure)
+        includeBackendStartup(backendStartup, closure)
       }
     }
     if (actionRoots.some((suffix) => normalizedIds.some((id) => id.endsWith(suffix)))) {
@@ -310,7 +311,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     }
     if (backendRoots.some((suffix) => normalizedIds.some((id) => id.endsWith(suffix)))) {
       const closure = collectChunkClosure(chunk, byFileName, false)
-      includeStartup(closure)
+      includeBackendStartup(backendStartup, closure)
       assertBackendDesktopIsolated(chunk, closure)
       assertNoPluginLeak(chunk, closure)
     }
@@ -334,7 +335,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     assertNoPluginLeak(entry, staticClosure)
     if (entry.name === 'index') {
       assertPreReadyIsolated(entry, staticClosure)
-      includeStartup(staticClosure)
+      includeBackendStartup(backendStartup, staticClosure)
     }
   }
 
