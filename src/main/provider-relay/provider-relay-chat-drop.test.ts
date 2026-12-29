@@ -115,4 +115,24 @@ describe('stopListedDedicatedProviderRelay', () => {
     expect(closeCalls).toEqual(['relay-tree-live'])
     expect(keptProviderRelay(chatKey)?.info.relayId).toBe('relay-tree-live')
   })
+
+  it('ends the agent on a retry after the daemon answered neither close nor list', async () => {
+    const chatKey = 'chat-stale-unreachable'
+    const info = liveRelayInfo(chatKey, 'relay-unreachable')
+    const daemon = { closeThrows: true, listThrows: true }
+    const { client, relays, closeCalls } = fakeDaemonClient(daemon)
+    relays.set(info.relayId, info)
+    rememberKeptProviderRelay(chatKey, { channel: providerRelayChannel(client), info })
+    installProviderRelayRunGate(async () => 'unknown')
+
+    expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(false)
+    expect(keptProviderRelay(chatKey)?.info.relayId).toBe('relay-unreachable')
+
+    daemon.closeThrows = false
+    daemon.listThrows = false
+    expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(true)
+    expect(closeCalls).toEqual(['relay-unreachable', 'relay-unreachable'])
+    expect(relays.size).toBe(0)
+    expect(keptProviderRelay(chatKey)).toBeUndefined()
+  })
 })
