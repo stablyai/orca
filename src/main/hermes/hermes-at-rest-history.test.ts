@@ -362,6 +362,20 @@ describe('Hermes at-rest history refresh', () => {
     ])
   })
 
+  it('adds nothing past a row too large for a page, so no message goes missing between', async () => {
+    const chat = await adoptedChat('oversized', [['1', 'message 1']])
+    for (let n = 1; n <= 3; n++) {
+      insertRow(chat.db, chat.providerSessionId, n)
+    }
+    const toolCalls = JSON.stringify([
+      { id: 'call-1', function: { name: 'write_file', arguments: 'x'.repeat(2 * 1024 * 1024) } }
+    ])
+    chat.db.prepare('UPDATE messages SET tool_calls = ? WHERE id = 2').run(toolCalls)
+    await chat.refresh()
+
+    expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual(['message 1'])
+  })
+
   it('adds no older rows after a message sent between two commits of a split import', async () => {
     const chat = await adoptedChat('split', [['1', 'message 1']])
     for (let n = 1; n <= 1_500; n++) {

@@ -163,7 +163,8 @@ function hermesChatMessages(
   return { messages, aliases }
 }
 
-/** The newest rows older than `olderThan` that fit the budgets, always at least one. */
+/** The newest rows older than `olderThan` that fit the budgets. A first row over `maxBytes` is still
+ *  returned, unless `refuseOversizedRow` makes the read null. */
 function readHermesRows(args: {
   dbPath: string
   sessionId: string
@@ -171,6 +172,7 @@ function readHermesRows(args: {
   maxMessages?: number
   olderThan?: string
   includeAliases?: boolean
+  refuseOversizedRow?: boolean
 }): HermesChatTranscriptPage | null {
   return readOpenCodeDatabase({
     dbPath: args.dbPath,
@@ -213,6 +215,9 @@ function readHermesRows(args: {
           (total, entry) => total + Buffer.byteLength(JSON.stringify(entry)),
           0
         )
+        if (args.refuseOversizedRow && rows.length === 0 && rowBytes > args.maxBytes) {
+          return null
+        }
         messageCount += expanded.messages.length
         if (
           rows.length > 0 &&
@@ -237,7 +242,8 @@ function readHermesRows(args: {
 }
 
 /** One page of a Hermes conversation, oldest first within it, plus folded row-ID aliases for
- *  overlap matching. Throws when the `olderThan` row is no longer displayed. */
+ *  overlap matching; null when the store doesn't hold it or its next row alone exceeds a page.
+ *  Throws when the `olderThan` row is no longer displayed. */
 export function readHermesChatTranscriptWithAliases(args: {
   dbPath: string
   sessionId: string
@@ -250,7 +256,8 @@ export function readHermesChatTranscriptWithAliases(args: {
     olderThan: args.olderThan,
     maxMessages: args.limit,
     maxBytes: PAGE_BYTES,
-    includeAliases: true
+    includeAliases: true,
+    refuseOversizedRow: true
   })
 }
 
