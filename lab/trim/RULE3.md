@@ -61,10 +61,10 @@ RULE2 left busy server memory on serve arm64 unjudged and let some busy rows end
 
 Simulated from the spread of run 52314815950 (`sizing3.py`, output in `sizing3.txt`), for a change with no effect at all:
 
-- 5 quiet minutes: 3 jobs' worth of rounds with one copy left ±2 to ±3 MB. Three copies, 10 jobs and 6 rounds: 98% or more in every group.
+- 5 quiet minutes: 10 jobs of 3 rounds with one copy left ±1.2 to ±3.4 MB. With three copies, 10 jobs and 6 rounds: 98% or more in every group.
 - Work plus 5 quiet minutes: 96% or more. Some servers are still 100 MB higher there at times, which one copy cannot average out.
 - Busy daemon memory is the hardest row (limit 2 MB, single differences spread by 10 to 12 MB): 94 to 98% per group with 24 jobs of 10 rounds, so about 87% for all four.
-- Busy server memory only passes because the change lowers it (by 21 to 25 MB on serve before); without that gain, SSH would not be decided.
+- Busy server memory only passes because the change lowers it (before: by 21 to 25 MB on serve, 40 to 44 MB over SSH); without that gain, SSH would not be decided.
 - Speed rows keep the 14 jobs of 40 rounds, whose two-sided upper ends were at most +0.34 ms, +0.70%, +0.69% and +0.97% last time.
 
 ## Discipline
