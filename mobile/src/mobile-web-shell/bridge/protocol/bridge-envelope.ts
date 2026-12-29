@@ -79,7 +79,7 @@ const BridgeSendRequestOptionsSchema = z.object({
   failWhenDisconnected: z.boolean().optional()
 })
 
-// Reuse native isRpcResponse and preserve failures as data, including _meta/error.data and new fields; a narrower bridge reader would reject replies native clients and golden recorders accept.
+// Reuse native isRpcResponse and preserve failures as data, including _meta/error.data and new fields; a narrower bridge reader would reject replies native clients accept.
 export const BridgeReplyPayloadSchema = z.custom<RpcResponse>(isRpcResponse)
 
 // Keep screencast metadata loose for newer host fields; z.number accepts the same finite-number values as the host type.

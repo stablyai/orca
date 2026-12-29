@@ -24,6 +24,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 type SourceControlTextGenerationBaseDialogProps = {
   open: boolean
@@ -163,6 +164,7 @@ export function SourceControlTextGenerationDialog({
     ])
   const version = open ? recipeVersion(baseParams) : 'closed'
   const [form, setForm] = React.useState({ version, key: 0 })
+  const [hasUnsavedDraft, setHasUnsavedDraft] = React.useState(false)
   const [submitted, setSubmitted] = React.useState<{
     version: string
     target: SourceControlAiWriteTarget
@@ -197,7 +199,10 @@ export function SourceControlTextGenerationDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="min-w-0 overflow-x-hidden sm:max-w-2xl">
+      <DialogContent
+        className="min-w-0 overflow-x-hidden sm:max-w-2xl"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedDraft)}
+      >
         <DialogHeader>
           <DialogTitle className="text-sm">{title}</DialogTitle>
           <DialogDescription className="text-xs">{description}</DialogDescription>
@@ -221,6 +226,7 @@ export function SourceControlTextGenerationDialog({
           saveTargets={saveTargets}
           onGenerate={onGenerate}
           onOpenChange={onOpenChange}
+          onUnsavedDraftChange={setHasUnsavedDraft}
           onSaveDefaults={saveDefaults}
         />
       </DialogContent>

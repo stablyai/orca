@@ -1,6 +1,6 @@
-import { useRouter } from 'expo-router'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Alert } from 'react-native'
+import { useRouteHandoff } from '../../navigation/route-handoff'
 import { MobileArtifacts } from '../../artifacts/MobileArtifacts'
 import { useArtifactHosts, type ArtifactOffer } from '../../artifacts/use-artifact-hosts'
 import { PickerModal } from '../../components/sheets/PickerModal'
@@ -27,7 +27,7 @@ export function MobileHomeNavigation(props: {
 }) {
   const { agentsBadge, botsBadge, activityBadge, connectedHosts, onSelect } = props
   const t = useMobileTranslation()
-  const router = useRouter()
+  const router = useRouteHandoff()
   const order = useHomeTabOrder()
   const [moreOpen, setMoreOpen] = useState(false)
   const afterMore = useRef<{

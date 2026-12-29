@@ -29,6 +29,7 @@ import {
   type BackgroundRuns,
   type LookAroundRun
 } from '../automations/bot-background-run-history'
+import { usageLimitedUntil } from '../look-around/bot-look-around-failures'
 import { isUntaggedUserMessage, ownerOnlyTurns } from '../turns/bot-turn-rows'
 
 /** A tidy-up still going after this long awake is stopped and recorded as failed. */
@@ -105,7 +106,7 @@ export function tidyUpState(state: { tidyUp?: BotTidyUpState }): BotTidyUpState 
 /** Due from the night's start until the next one, unless this night already ran or found nothing
  *  new; once a week, also unless one applied in the six nights before. A host asleep through the
  *  night's hours catches up on its first awake tick, for a night Tidy-up was on for; a run its
- *  sleep cut short is tried again. */
+ *  sleep cut short is tried again, one a usage limit stopped once more. */
 function tidyUpDue(
   state: BotTidyUpState,
   now: number,
@@ -138,11 +139,20 @@ export function tidyUpStartOffset(botId: string): number {
 export function tidyUpOwed(
   bot: Pick<Bot, 'id' | 'tidyUp' | 'createdAt'>,
   state: BotTidyUpState,
-  now: number
+  now: number,
+  /** The bot agent's selected saved account (see `usageLimitedUntil`). */
+  selectedAccount?: string
 ): boolean {
   const { on, at, since, every, atSince = 0 } = botTidyUp(bot)
   const from = tidyUpSlot(now, at)
   if (!on || (state.offeredAt ?? 0) > from) {
+    return false
+  }
+  // Only this night's limits hold it: the next night may run on another agent or account.
+  const tonight = state.runs.filter((run) => run.startedAt >= from)
+  const limitStops = tonight.filter((run) => run.usageLimited).length
+  // Once more after the limit resets; a second stop waits for the next night.
+  if (limitStops > 1 || now < usageLimitedUntil(tonight, selectedAccount)) {
     return false
   }
   const dayStart = new Date(from).setHours(0, 0, 0, 0)
@@ -226,14 +236,22 @@ export function endTidyUp(
   state: BotTidyUpState,
   sessionId: string,
   now: number,
-  outcome: { error: string; alerted: boolean; asleep?: boolean } | { through?: number }
+  outcome:
+    | {
+        error: string
+        alerted: boolean
+        asleep?: boolean
+        usageLimited?: LookAroundRun['usageLimited']
+      }
+    | { through?: number }
 ): BotTidyUpState {
   const failure: Partial<LookAroundRun> =
     'error' in outcome
       ? {
           error: outcome.error,
           ...(outcome.alerted ? { alerted: true as const } : {}),
-          ...(outcome.asleep ? { asleep: true as const } : {})
+          ...(outcome.asleep ? { asleep: true as const } : {}),
+          ...(outcome.usageLimited && !outcome.asleep ? { usageLimited: outcome.usageLimited } : {})
         }
       : {}
   return {

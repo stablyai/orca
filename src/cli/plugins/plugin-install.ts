@@ -1,5 +1,11 @@
 import { existsSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
+import type {
+  PluginCliCatalogEntry,
+  PluginCliInstallOutcome,
+  PluginCliUpdateAllResult,
+  PluginCliUpdateOutcome
+} from '#shared/plugins/installation/plugin-cli-replies'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printPluginResult, requirePluginPathArg } from './plugin-cli-output'
 import { getPresentNonBlankStringFlag } from '../arguments/flags'
@@ -14,10 +20,7 @@ import { isQualifiedPluginKey } from '#shared/plugins/frames/plugin-tab-key'
 import { PLUGIN_MANIFEST_FILENAME } from '#shared/plugins/manifest/plugin-manifest'
 import { parsePluginGitInstallInput } from '#shared/plugins/installation/plugin-git-install-input'
 import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
-import {
-  pluginInstallSourceLines,
-  type PluginInstallSourceInfo
-} from '#shared/plugins/installation/plugin-install-source-info'
+import { pluginInstallSourceLines } from '#shared/plugins/installation/plugin-install-source-info'
 import {
   callPlugins,
   formatPluginRow,
@@ -33,29 +36,6 @@ type InstallSpec =
   | { kind: 'catalog'; pluginKey: string; catalog?: string }
   | { kind: 'git'; input: string }
   | { kind: 'local-path'; path: string }
-
-type InstallResult = {
-  pluginKey: string
-  version: string
-  previousVersion: string | null
-  approval: string
-  source: PluginInstallSourceInfo
-  plugin?: PluginHostListEntry | null
-}
-
-type UpdateResult =
-  | ({ status: 'updated' } & InstallResult)
-  | { status: 'up-to-date' | 'pinned'; pluginKey: string; version: string; reason: string }
-
-type CatalogEntry = {
-  id: string
-  url: string
-  ref: string
-  name: string | null
-  official: boolean
-  stale: boolean
-  error: string | null
-}
 
 const SHORTHAND_WITH_REF = /^([A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+)@([^@\s]+)$/
 
@@ -132,7 +112,10 @@ function approvalText(approval: string): string {
   }
 }
 
-function formatInstall(result: InstallResult, verb: string): string {
+function formatInstall(
+  result: PluginCliInstallOutcome & { plugin?: PluginHostListEntry | null },
+  verb: string
+): string {
   const from =
     result.previousVersion && result.previousVersion !== result.version
       ? ` (was ${result.previousVersion})`
@@ -146,10 +129,10 @@ function formatInstall(result: InstallResult, verb: string): string {
     .join('\n')
 }
 
-function formatUpdate(result: UpdateResult): string {
+function formatUpdate(result: PluginCliUpdateOutcome): string {
   return result.status === 'updated'
     ? formatInstall(result, 'Updated')
-    : `${result.pluginKey} ${result.version} is ${result.status}: ${result.reason}`
+    : `${result.pluginKey} ${result.version} is ${result.status}: ${result.reason}${result.approval ? `\nApproval: ${approvalText(result.approval)}.` : ''}`
 }
 
 function formatFailedUpdates(failed: UpdateFailure[]): string[] {
@@ -181,7 +164,7 @@ function withFailedUpdates(ctx: HandlerContext, error: unknown): unknown {
 }
 
 async function updateAll(ctx: HandlerContext): Promise<void> {
-  const result = await callPlugins<{ updates: UpdateResult[]; failed: UpdateFailure[] }>(
+  const result = await callPlugins<'plugins.update', PluginCliUpdateAllResult>(
     ctx,
     'plugins.update',
     { all: true },
@@ -202,7 +185,7 @@ async function updateAll(ctx: HandlerContext): Promise<void> {
   printPluginResult(ctx, result, rows.length === 0 ? 'No installed plugins.' : rows.join('\n'))
 }
 
-function formatCatalog(entry: CatalogEntry): string {
+function formatCatalog(entry: PluginCliCatalogEntry): string {
   const tags = [entry.official ? 'official' : null, entry.stale ? 'stale' : null]
   return `${entry.id}  ${entry.name ?? '(not fetched)'}  ${entry.url} (${entry.ref})${tags.some(Boolean) ? `  ${tags.filter(Boolean).join(', ')}` : ''}${entry.error ? `\n  ${entry.error}` : ''}`
 }
@@ -210,7 +193,7 @@ function formatCatalog(entry: CatalogEntry): string {
 export const PLUGIN_INSTALL_HANDLERS: Record<string, CommandHandler> = {
   'plugin install': async (ctx) => {
     const source = classifyPluginInstallSource(ctx, requirePluginPathArg(ctx, 'source').trim())
-    const result = await callPlugins<InstallResult>(
+    const result = await callPlugins(
       ctx,
       'plugins.install',
       { source, approvalFingerprint: stringFlag(ctx, 'approve') },
@@ -227,7 +210,7 @@ export const PLUGIN_INSTALL_HANDLERS: Record<string, CommandHandler> = {
       await updateAll(ctx)
       return
     }
-    const result = await callPlugins<UpdateResult>(
+    const result = await callPlugins<'plugins.update', PluginCliUpdateOutcome>(
       ctx,
       'plugins.update',
       { pluginKey: requirePluginKey(ctx), approvalFingerprint: stringFlag(ctx, 'approve') },
@@ -236,7 +219,7 @@ export const PLUGIN_INSTALL_HANDLERS: Record<string, CommandHandler> = {
     printPluginResult(ctx, result, formatUpdate(result))
   },
   'plugin uninstall': async (ctx) => {
-    const result = await callPlugins<{ pluginKey: string }>(ctx, 'plugins.uninstall', {
+    const result = await callPlugins(ctx, 'plugins.uninstall', {
       pluginKey: requirePluginKey(ctx)
     })
     printPluginResult(
@@ -246,7 +229,7 @@ export const PLUGIN_INSTALL_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'plugin catalog list': async (ctx) => {
-    const catalogs = await callPlugins<CatalogEntry[]>(ctx, 'plugins.catalogList')
+    const catalogs = await callPlugins(ctx, 'plugins.catalogList')
     printPluginResult(
       ctx,
       { catalogs },
@@ -254,7 +237,7 @@ export const PLUGIN_INSTALL_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'plugin catalog add': async (ctx) => {
-    const result = await callPlugins<{ added: boolean; catalog: CatalogEntry }>(
+    const result = await callPlugins(
       ctx,
       'plugins.catalogAdd',
       {
@@ -271,7 +254,7 @@ export const PLUGIN_INSTALL_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'plugin catalog rm': async (ctx) => {
-    const result = await callPlugins<{ removed: CatalogEntry }>(ctx, 'plugins.catalogRemove', {
+    const result = await callPlugins(ctx, 'plugins.catalogRemove', {
       catalog: requirePluginPathArg(ctx, 'catalog').trim()
     })
     printPluginResult(ctx, result, `Removed catalog ${formatCatalog(result.removed)}`)

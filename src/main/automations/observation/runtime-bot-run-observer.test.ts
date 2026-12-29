@@ -143,27 +143,33 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
     setStructuredAgentSessionHost(host as never)
 
     const rawRuntime = {
-      bots: { list: () => [BOT] },
-      ensureStructuredAgentSessionHost: async () => {},
-      openAgentSessionRecordStore: async () => ({
-        getOperationRow: () => undefined,
-        getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } }),
-        listRecords: () => []
-      }),
-      getConnectorCloud: () => ({
-        status: () => ({ connected: true, signedIn: true }),
-        postAsBot: async (botId: string, body: unknown) => {
-          posted.push({ botId, body })
-          return { ok: true as const, value: {} }
-        }
-      }),
-      getOrchestrationDb: () => null,
-      getExternalConversationSeam: () => null,
-      requireStore: () => ({
-        getRepos: () => [],
-        getAllWorktreeMeta: () => ({}),
-        getFolderWorkspaces: () => []
-      })
+      parts: {
+        bots: {
+          getConnectorCloud: () => ({
+            status: () => ({ connected: true, signedIn: true }),
+            postAsBot: async (botId: string, body: unknown) => {
+              posted.push({ botId, body })
+              return { ok: true as const, value: {} }
+            }
+          }),
+          getExternalConversationSeam: () => null,
+          records: { list: () => [BOT] }
+        },
+        host: {
+          openAgentSessionRecordStore: async () => ({
+            getOperationRow: () => undefined,
+            getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } }),
+            listRecords: () => []
+          }),
+          requireStore: () => ({
+            getRepos: () => [],
+            getAllWorktreeMeta: () => ({}),
+            getFolderWorkspaces: () => []
+          })
+        },
+        orchestration: { getOrchestrationDb: () => null },
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub implements only the runtime methods used by observeRuntimeAutomationChatRun.
     const runtime = rawRuntime as unknown as OrcaRuntimeService
