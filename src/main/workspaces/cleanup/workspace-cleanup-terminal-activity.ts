@@ -1,3 +1,4 @@
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import { inspectPtyProviderProcess } from '../../providers/pty/process-inspection'
 import { worktreePtyOwnership } from '../../providers/pty/worktree-ownership'
@@ -12,6 +13,7 @@ import { recognizeAgentProcess } from '../../../shared/agent-status/process/agen
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import { isTerminalLeafId, makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { movedTerminalPanes, addMovedAgents } from './workspace-cleanup-moved-panes'
 import { summaryHostId } from './workspace-cleanup-folder-membership'
 import type { WorkspaceCleanupBlocker } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
@@ -30,7 +32,10 @@ export function workspaceCleanupPaneAgentStates(
 
 export type WorkspaceCleanupTerminalRuntime = {
   parts: {
-    host: { getLocalProvider(): IPtyProvider | null }
+    host: {
+      getLocalProvider(): IPtyProvider | null
+      readonly store?: Pick<RuntimeStore, 'getWorkspaceSession'> | null
+    }
     queries: {
       listTerminals(
         worktreeSelector?: string,
@@ -93,6 +98,14 @@ async function listWorktreePtyIds(
   for (const session of sessions.filter(worktreePtyOwnership(worktreeId))) {
     if (!ptyIds.has(session.id)) {
       ptyIds.set(session.id, null)
+    }
+  }
+  // Removal does not stop these, but it would delete the folder they work in.
+  const moved = movedTerminalPanes(runtime.parts.host.store, worktreeId)
+  for (const { id } of sessions) {
+    const paneKey = moved.get(id)
+    if (paneKey && !ptyIds.has(id)) {
+      ptyIds.set(id, paneKey)
     }
   }
   return ptyIds
@@ -194,13 +207,20 @@ export async function readWorkspaceCleanupRemovalEvidence(
   const inspection = await inspectWorkspaceCleanupTerminals(runtime, worktreeId)
   // Read after the inspections, closest to the answer. Scoped to one worktree, so the default page holds
   // its row on every host; cleanup removes this host's.
-  const ps = await overview.getWorktreePs(undefined, true, false, worktreeId).catch((error) => {
+  const readSummary = async (): Promise<RuntimeWorktreePsSummary | undefined> => {
+    const ps = await overview.getWorktreePs(undefined, true, false, worktreeId)
+    const own = ps.worktrees.find(
+      (row) => row.worktreeId === worktreeId && summaryHostId(row) === LOCAL_EXECUTION_HOST_ID
+    )
+    if (own) {
+      await addMovedAgents(runtime.parts.host.store, overview, [own])
+    }
+    return own
+  }
+  const summary = await readSummary().catch((error) => {
     console.warn('[workspace-cleanup] worktree.ps unreadable; keeping workspace', error)
     return null
   })
-  const summary = ps?.worktrees.find(
-    (row) => row.worktreeId === worktreeId && summaryHostId(row) === LOCAL_EXECUTION_HOST_ID
-  )
   if (!summary) {
     return null
   }

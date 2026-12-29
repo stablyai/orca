@@ -8,12 +8,20 @@ import { WorkspaceLifecycleQueue } from '../../runtime/workspaces/lifecycle/work
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RemoveManagedWorktreeOptions } from '../../runtime/workspaces/catalog/runtime-worktree-selection'
 import type { SleepingAgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-resume'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { composeWorktreeId } from '../../../shared/worktree/id'
 import type { RuntimeTerminalSummary } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { TerminalProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import { readMovedPtysFrom } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
@@ -25,6 +33,8 @@ const tempDirs: string[] = []
 const openDbs: { close: () => void }[] = []
 
 export function disposeCleanupScenarios(): void {
+  readMovedPtysFrom(() => [])
+  setStructuredAgentSessionHost(null)
   while (openDbs.length > 0) {
     openDbs.pop()?.close()
   }
@@ -150,6 +160,59 @@ export type CleanupScenarioTerminal = {
   agents: () => RuntimeWorktreePsSummary['agents']
 }
 
+function movedTerminalSession(
+  workspaceId: string,
+  terminals: ReadonlyMap<string, CleanupScenarioTerminal>
+): Pick<WorkspaceSessionState, 'tabsByWorktree' | 'terminalLayoutsByTabId'> {
+  const panes = [...terminals].map(([ptyId, { paneKey }]) => {
+    const [tabId = '', leafId = ''] = paneKey.split(':')
+    return { ptyId, tabId, leafId }
+  })
+  return {
+    tabsByWorktree: {
+      [workspaceId]: panes.map(({ ptyId, tabId }) => ({
+        id: tabId,
+        ptyId,
+        worktreeId: workspaceId,
+        title: '',
+        customTitle: null,
+        color: null,
+        sortOrder: 0,
+        createdAt: 0
+      }))
+    },
+    terminalLayoutsByTabId: Object.fromEntries(
+      panes.map(({ ptyId, tabId, leafId }) => [
+        tabId,
+        {
+          root: { type: 'leaf', leafId },
+          activeLeafId: leafId,
+          expandedLeafId: null,
+          ptyIdsByLeafId: { [leafId]: ptyId },
+          movedPtyIdsByLeafId: { [leafId]: ptyId }
+        }
+      ])
+    )
+  }
+}
+
+function installMovedChat(sessionId: string, workspaceId: string, launchDirectory: string): void {
+  const fixture = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
+  const record = { ...fixture, launchDirectory, location: { ...fixture.location, workspaceId } }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cleanup reads only these store methods of a chat host.
+  setStructuredAgentSessionHost({
+    deps: {
+      store: {
+        listVisibleSessionIds: () => [sessionId],
+        listBackgroundSessionIds: () => [],
+        getRecord: () => record,
+        listWorkspaceSessions: () => ({ sessionIds: [], hasUnreadable: false }),
+        conversationsKeyedBy: () => []
+      }
+    }
+  } as unknown as StructuredAgentSessionHost)
+}
+
 /** A real Git checkout through the real cleanup runner; the stubbed runtime removal runs
  * `beforePtyStop`, then stops terminals, then lets Git delete, as the runtime does. */
 export async function runCleanupScenario(args: {
@@ -164,6 +227,9 @@ export async function runCleanupScenario(args: {
     runtime: OrcaRuntimeService
   }) => void
   terminals?: readonly CleanupScenarioTerminal[]
+  /** A person moved the terminals and the chat to this workspace; they still run in the checkout. */
+  movedTo?: string
+  movedChat?: { sessionId: string; agents: () => RuntimeWorktreePsSummary['agents'] }
   /** Read live, like the terminal: whether a window has the workspace open. */
   isActive?: () => boolean
   /** The bot's worker ran as this chat, released at this time. */
@@ -206,6 +272,18 @@ export async function runCleanupScenario(args: {
     unverifiableTerminalCount: 0,
     agents: []
   } as unknown as RuntimeWorktreePsSummary
+  const scenarioTerminals = args.terminals ?? []
+  const terminalsByPtyId = new Map(
+    scenarioTerminals.map((terminal, index) => [`${worktreeId}@@scenario-${index}`, terminal])
+  )
+  const session = {
+    ...getDefaultWorkspaceSession(),
+    ...(args.movedTo ? movedTerminalSession(args.movedTo, terminalsByPtyId) : {})
+  }
+  readMovedPtysFrom(() => [session])
+  if (args.movedTo && args.movedChat) {
+    installMovedChat(args.movedChat.sessionId, args.movedTo, worktreePath)
+  }
   const prData = args.pr && { ...args.pr, headSha: args.pr.headSha ?? prHead }
   const store = partialRuntimeStore({
     getProjects: () => [],
@@ -213,7 +291,7 @@ export async function runCleanupScenario(args: {
     ...(args.rules ? { getSettings: () => ({ workspaceCleanupPolicy: args.rules }) } : {}),
     getWorktreeMeta: () => undefined,
     getWorkspaceSession: () => ({
-      ...getDefaultWorkspaceSession(),
+      ...session,
       sleepingAgentSessionsByPaneKey: args.savedAgent
         ? { [args.savedAgent.paneKey]: { ...args.savedAgent, worktreeId } }
         : {}
@@ -223,11 +301,8 @@ export async function runCleanupScenario(args: {
       issue: {}
     })
   })
-  const scenarioTerminals = args.terminals ?? []
-  const terminalsByPtyId = new Map(
-    scenarioTerminals.map((terminal, index) => [`${worktreeId}@@scenario-${index}`, terminal])
-  )
-  const terminals: RuntimeTerminalSummary[] = [...terminalsByPtyId].map(([ptyId, terminal]) => {
+  const ownTerminals = args.movedTo ? [] : [...terminalsByPtyId]
+  const terminals: RuntimeTerminalSummary[] = ownTerminals.map(([ptyId, terminal]) => {
     const [tabId = '', leafId = ''] = terminal.paneKey.split(':')
     return {
       handle: ptyId,
@@ -247,27 +322,35 @@ export async function runCleanupScenario(args: {
   })
   let capturedOptions: RemoveManagedWorktreeOptions | undefined
   let ptysStopped = false
-  const getWorktreePs = async () => ({
-    truncated: false,
-    worktrees: [
-      {
-        ...summary,
-        isActive: args.isActive?.() ?? false,
-        agents: [
-          ...scenarioTerminals.flatMap((terminal) => terminal.agents()),
-          ...(args.agents ?? [])
-        ]
-      }
+  const getWorktreePs = async (
+    _limit?: number,
+    _sourceDefaults?: boolean,
+    _agentWait?: boolean,
+    scope?: string
+  ) => {
+    const agents = [
+      ...scenarioTerminals.flatMap((terminal) => terminal.agents()),
+      ...(args.movedChat?.agents() ?? []),
+      ...(args.agents ?? [])
     ]
-  })
+    const own = {
+      ...summary,
+      isActive: args.isActive?.() ?? false,
+      agents: args.movedTo ? [] : agents
+    }
+    const other = { ...summary, worktreeId: args.movedTo, repoId: 'other', agents }
+    return { truncated: false, worktrees: args.movedTo && !scope ? [own, other] : [own] }
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub exposes only cleanup host methods and delegates deletion to real removeWorktree.
   const runtime = {
     parts: {
       bots: {},
       host: {
+        store,
         readStoreInstallationId: async () => undefined,
         getLocalProvider: () => ({
-          listProcesses: () => Promise.resolve([]),
+          listProcesses: () =>
+            Promise.resolve(args.movedTo ? [...terminalsByPtyId.keys()].map((id) => ({ id })) : []),
           inspectProcess: async (ptyId: string) => terminalsByPtyId.get(ptyId)?.inspect()
         })
       },

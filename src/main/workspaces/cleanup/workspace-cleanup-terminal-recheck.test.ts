@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
 import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
@@ -184,6 +185,46 @@ describe('workspace cleanup terminal recheck at removal', () => {
       checkoutExists: false,
       branchExists: false
     })
+  })
+})
+
+// Its row and tab are under the other workspace, but deleting the folder ends its work all the same.
+describe('workspace cleanup of a checkout whose agent was moved to another workspace', () => {
+  it.each([
+    ['terminal', 'working', 'working', false],
+    ['terminal', 'done', 'working', true],
+    ['terminal', 'done', 'done', true],
+    ['chat', 'working', 'working', false],
+    ['chat', 'done', 'working', true],
+    ['chat', 'done', 'done', true]
+  ] as const)('%s: %s, then %s', async (kind, before, after, removalBegins) => {
+    let state: AgentStatusState = before
+    const sessionId = 'moved-chat'
+    const result = await runCleanupScenario({
+      branch: `bot/moved-${kind}-${before}-${after}`,
+      pr: makePR({ state: 'merged' }),
+      movedTo: 'other::/elsewhere',
+      beforeRemove: () => {
+        state = after
+      },
+      ...(kind === 'terminal'
+        ? {
+            terminals: [
+              { paneKey: PANE_KEY, inspect: () => CLAUDE, agents: () => [agentRow(state)] }
+            ]
+          }
+        : {
+            movedChat: {
+              sessionId,
+              agents: () => [agentRow(state, undefined, chatPaneKey(sessionId))]
+            }
+          })
+    })
+    expect(result.capturedOptions !== undefined).toBe(removalBegins)
+    expect(result.outcome).toMatchObject(
+      after === 'working' ? { outcome: 'kept', keepCause: 'agent-running' } : { outcome: 'removed' }
+    )
+    expect(existsSync(result.worktreePath)).toBe(after === 'working')
   })
 })
 

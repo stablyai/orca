@@ -44,6 +44,7 @@ import {
   needsCleanupGitEvidence,
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
+import { addMovedAgents } from './workspace-cleanup-moved-panes'
 import { readCleanupSessions } from './workspace-cleanup-session-evidence'
 import { workspaceCleanupPaneAgentStates } from './workspace-cleanup-terminal-activity'
 
@@ -146,6 +147,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       // The Git scan below decides how fresh its own listings are, so this filter forces no check.
       const listing = createWorkspaceCleanupListing(store, signal, () => 'reuse')
       const summaries = await listing.withoutCompanionCheckouts(selected)
+      await addMovedAgents(store, runtime.parts.overview, summaries)
       return { membership, summaries }
     }
     let { membership, summaries } = await loadSummaries()
