@@ -1,33 +1,34 @@
-import { useRef } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
-import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
-import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
-import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
-import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { useAppStore } from '@/store/index'
-import type { ProfileCookieClearHost } from './use-profile-cookie-clear'
+import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
+import { appStoreActions } from '@/store/actions'
+import type { BrowserImportDestinationRoute } from '@/lib/browser/cookies/browser-data-import-model'
 
-/** Removes a browser profile from the host it is listed for once the person confirms what goes with it. */
 export function useBrowserProfileRemoval(
-  profile: BrowserSessionProfile,
-  host: ProfileCookieClearHost
-): () => Promise<void> {
+  profileId: string,
+  label: string,
+  destinationRoute: BrowserImportDestinationRoute
+) {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  const running = useRef(false)
+  const [removing, setRemoving] = useState(false)
+  const removeLabel = t(
+    'auto.components.settings.BrowserProfileRow.removeProfile',
+    'Remove profile'
+  )
 
-  const confirmAndRemove = async (): Promise<void> => {
-    const label = translateBrowserSessionProfileLabel(profile.label, profile.id, t)
-    const parsedHost = parseExecutionHostId(host.id)
-    const environmentId = parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null
-    const pairingRevision = environmentId && getRuntimeEnvironmentRevision(environmentId)
+  const confirmRemoval = async (): Promise<void> => {
+    const remote = destinationRoute.kind === 'remote-runtime' ? destinationRoute : null
+    const target = remote
+      ? captureRuntimeTargetPairing({ kind: 'environment', environmentId: remote.environmentId })
+      : null
     const accepted = await confirm({
-      title: environmentId
+      title: remote
         ? t('browser.profileRemoval.confirmTitle', 'Remove profile "{{profile}}" from {{host}}?', {
             profile: label,
-            host: host.label
+            host: remote.hostLabel
           })
         : t(
             'browser.profileRemoval.confirmTitleLocal',
@@ -36,21 +37,23 @@ export function useBrowserProfileRemoval(
           ),
       description: t(
         'browser.profileRemoval.confirmDescription',
-        "This signs you out of every site in this profile and deletes its saved passwords, site permissions and cache. Open tabs that use it stop working. This can't be undone."
+        'You’ll lose this profile’s sign-ins, saved passwords and site permissions. Open tabs that use it may stop working. This can’t be undone.'
       ),
-      confirmLabel: t('browser.profileRemoval.remove', 'Remove'),
-      confirmVariant: 'destructive'
+      confirmLabel: removeLabel,
+      confirmVariant: 'destructive',
+      ignoresOpeningGesture: 'buttons'
     })
     if (!accepted) {
       return
     }
-    // Re-paired while the dialog was open: the confirmed server is gone, so nothing is removed.
-    const samePairing =
-      (environmentId && getRuntimeEnvironmentRevision(environmentId)) === pairingRevision
-    if (
-      samePairing &&
-      (await useAppStore.getState().deleteBrowserSessionProfile(profile.id, host.id))
-    ) {
+    if (target && !target.isCurrent()) {
+      toast.error(
+        t(
+          'browser.profileRemoval.pairingChanged',
+          'The server pairing changed. No profile was removed.'
+        )
+      )
+    } else if (await appStoreActions.deleteBrowserSessionProfile(profileId, target)) {
       toast.success(
         t(
           'auto.components.settings.BrowserProfileRow.8e636cae25',
@@ -69,13 +72,10 @@ export function useBrowserProfileRemoval(
     }
   }
 
-  return async () => {
-    if (running.current) {
-      return
-    }
-    running.current = true
-    await confirmAndRemove().finally(() => {
-      running.current = false
-    })
+  const removeProfile = (): Promise<void> => {
+    setRemoving(true)
+    return confirmRemoval().finally(() => setRemoving(false))
   }
+
+  return { removing, removeLabel, removeProfile }
 }

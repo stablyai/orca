@@ -1,3 +1,4 @@
+import type { RuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import type { BrowserPageLoadingOwner } from '@/lib/browser/browser-page-loading-ownership'
 import type { ManagedBrowserProfileOwner } from '../../../../../shared/browser/profiles/browser-profile-scope'
 
@@ -284,7 +285,10 @@ export type BrowserSlice = {
     label: string,
     hostId?: ExecutionHostId
   ) => Promise<BrowserSessionProfile | null>
-  deleteBrowserSessionProfile: (profileId: string, hostId: ExecutionHostId) => Promise<boolean>
+  deleteBrowserSessionProfile: (
+    profileId: string,
+    remote: RuntimeTargetPairing<{ kind: 'environment'; environmentId: string }> | null
+  ) => Promise<boolean>
   /** A repo's or workspace's own local profile, at once; a placeholder until main first creates it. */
   ensureManagedBrowserSessionProfile: (
     owner: ManagedBrowserProfileOwner,

@@ -3,10 +3,9 @@ import { Import, Loader2, RefreshCw, Trash2 } from 'lucide-react'
 import type {
   BrowserCookieImportSummary,
   BrowserSessionProfile
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import { Button } from '../../../ui/button'
-import type { BrowserSshPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
-import { BROWSER_FAMILY_LABELS } from '../../../../../../shared/browser/browser-family-labels'
+import { BROWSER_FAMILY_LABELS } from '#shared/browser/browser-family-labels'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatCookieRefreshSourceLabel } from '@/lib/browser/cookies/browser-cookie-refresh'
@@ -18,12 +17,9 @@ import type {
   DetectedImportBrowser
 } from '@/lib/browser/cookies/browser-data-import-model'
 import { useBrowserProfileRemoval } from './use-browser-profile-removal'
-import type { ProfileCookieClearHost } from './use-profile-cookie-clear'
 
 export type BrowserProfileRowProps = {
   profile: BrowserSessionProfile
-  /** The host this row's profile is listed for. */
-  host: ProfileCookieClearHost
   detectedBrowsers: DetectedImportBrowser[]
   importState: {
     profileId: string
@@ -33,25 +29,20 @@ export type BrowserProfileRowProps = {
   } | null
   isActive: boolean
   onSelect: () => void
-  /** Settings' selected host when it is an SSH host: imports fill that host's jar. */
-  sshRoute?: BrowserSshPageCookieImportRoute | null
-  destinationRoute?: BrowserImportDestinationRoute
+  destinationRoute: BrowserImportDestinationRoute
   clearingCookies?: boolean
 }
 
 export function BrowserProfileRow({
   profile,
-  host,
   importState,
   isActive,
   onSelect,
-  sshRoute = null,
   destinationRoute,
   clearingCookies = false
 }: BrowserProfileRowProps): React.JSX.Element {
   const t = useTranslate()
   const [importOpen, setImportOpen] = useState(false)
-  const removeProfile = useBrowserProfileRemoval(profile, host)
   const isImporting = importState?.profileId === profile.id && importState.status === 'importing'
   const {
     source: refreshSource,
@@ -64,6 +55,14 @@ export function BrowserProfileRow({
     enabled: true,
     onChooseSource: () => setImportOpen(true)
   })
+
+  const label = translateBrowserSessionProfileLabel(profile.label, profile.id, t)
+  const { removing, removeLabel, removeProfile } = useBrowserProfileRemoval(
+    profile.id,
+    label,
+    destinationRoute
+  )
+  const busy = isImporting || isRefreshing || clearingCookies || removing
 
   const sourceLabel = (() => {
     if (refreshSource) {
@@ -120,9 +119,7 @@ export function BrowserProfileRow({
       >
         <div className="min-w-0 grow basis-44">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium wrap-anywhere">
-              {translateBrowserSessionProfileLabel(profile.label, profile.id, t)}
-            </span>
+            <span className="text-sm font-medium wrap-anywhere">{label}</span>
             {isActive ? (
               <span className="shrink-0 rounded border border-border/50 px-1.5 text-3xs font-medium leading-4 text-foreground/80">
                 {t('auto.components.settings.BrowserProfileRow.c29648fe5b', 'Active')}
@@ -140,7 +137,7 @@ export function BrowserProfileRow({
               type="button"
               variant="ghost-muted"
               size="xs"
-              disabled={isImporting || isRefreshing || clearingCookies}
+              disabled={busy}
               onClick={() => handleRefresh(false)}
             >
               {isRefreshing ? (
@@ -155,7 +152,7 @@ export function BrowserProfileRow({
             type="button"
             variant="ghost-muted"
             size="xs"
-            disabled={isImporting || isRefreshing || clearingCookies}
+            disabled={busy}
             onClick={() => setImportOpen(true)}
           >
             {isImporting ? (
@@ -166,16 +163,14 @@ export function BrowserProfileRow({
             {t('browser.import.actionShort', 'Import')}
           </Button>
           {/* An SSH host shows this computer's profiles; removing one there would delete it everywhere. */}
-          {profile.scope === 'default' || sshRoute ? null : (
+          {profile.scope === 'default' || destinationRoute.kind === 'ssh' ? null : (
             <Button
               variant="ghost"
               size="icon"
               className="size-7 text-muted-foreground hover:text-destructive"
-              aria-label={t(
-                'auto.components.settings.BrowserProfileRow.removeProfile',
-                'Remove profile'
-              )}
-              onClick={() => void removeProfile()}
+              disabled={busy}
+              aria-label={removeLabel}
+              onClick={removeProfile}
             >
               <Trash2 className="size-3" />
             </Button>

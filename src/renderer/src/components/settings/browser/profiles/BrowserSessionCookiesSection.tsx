@@ -64,10 +64,6 @@ export function BrowserSessionCookiesSection({
   )
   const selectedHost = hostOptions.find((host) => host.id === selectedHostId) ?? hostOptions[0]
   const parsedSelectedHost = parseExecutionHostId(selectedHost?.id)
-  const sshRoute =
-    parsedSelectedHost?.kind === 'ssh' && selectedHost
-      ? { sshTargetId: parsedSelectedHost.targetId, hostLabel: selectedHost.label }
-      : null
   const importDestinationRoute =
     parsedSelectedHost?.kind === 'ssh' && selectedHost
       ? ({
@@ -82,9 +78,8 @@ export function BrowserSessionCookiesSection({
             environmentId: parsedSelectedHost.environmentId
           } as const)
         : ({ kind: 'local' } as const)
-  const profileHost = selectedHost ?? { id: selectedHostId, kind: 'local' as const, label: '' }
   const profileCookieClear = useProfileCookieClear(
-    profileHost,
+    selectedHost ?? { id: selectedHostId, kind: 'local', label: '' },
     activeProfileId,
     translateBrowserSessionProfileLabel(
       activeProfile?.label || (activeProfileId === 'default' ? 'Default' : 'Browser profile'),
@@ -186,8 +181,6 @@ export function BrowserSessionCookiesSection({
           importState={importState}
           isActive={activeProfileId === 'default'}
           onSelect={onSelectDefaultProfile}
-          host={profileHost}
-          sshRoute={sshRoute}
           destinationRoute={importDestinationRoute}
           clearingCookies={activeProfileId === 'default' && profileCookieClear.busy}
         />
@@ -199,8 +192,6 @@ export function BrowserSessionCookiesSection({
             importState={importState}
             isActive={activeProfileId === profile.id}
             onSelect={() => onSelectProfile(profile.id)}
-            host={profileHost}
-            sshRoute={sshRoute}
             destinationRoute={importDestinationRoute}
             clearingCookies={activeProfileId === profile.id && profileCookieClear.busy}
           />

@@ -3,11 +3,13 @@ import type { BrowserSlice } from '../browser-slice-contract'
 import type {
   BrowserSessionProfile,
   BrowserSessionProfileSource
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isRemovedRuntimeHostId } from '../../../host-catalog/removed-runtime-host-rows'
 import {
@@ -232,20 +234,20 @@ export function createBrowserProfileListActions(
       }
     },
 
-    deleteBrowserSessionProfile: async (profileId, hostId) => {
-      const parsedHostId = parseExecutionHostId(hostId)
-      const runtimeEnvironmentId =
-        parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
-      if (runtimeEnvironmentId) {
+    deleteBrowserSessionProfile: async (profileId, remote) => {
+      if (remote) {
         try {
           const result = await callRuntimeRpc(
-            { kind: 'environment', environmentId: runtimeEnvironmentId },
+            remote.target,
             'browser.profileDelete',
             { profileId },
             { timeoutMs: 15_000 }
           )
-          if (result.deleted) {
-            await dropDeletedProfile(hostId, profileId)
+          if (result.deleted && remote.isCurrent()) {
+            await dropDeletedProfile(
+              toRuntimeExecutionHostId(remote.target.environmentId),
+              profileId
+            )
           }
           return result.deleted
         } catch {
@@ -255,7 +257,7 @@ export function createBrowserProfileListActions(
       try {
         const ok = await window.api.browser.sessionDeleteProfile({ profileId })
         if (ok) {
-          await dropDeletedProfile(hostId, profileId)
+          await dropDeletedProfile(LOCAL_EXECUTION_HOST_ID, profileId)
         }
         return ok
       } catch {
