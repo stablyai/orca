@@ -45,7 +45,7 @@ export function SkillInstallManagementDialog({
   const [bundleResult, setBundleResult] = useState<SkillBundleInstallResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [installingKey, setInstallingKey] = useState('')
+  const [installingPackage, setInstallingPackage] = useState('')
   const installProgress = useSkillInstallProgress(open)
   const loadGeneration = useRef(0)
   const detailGeneration = useRef(0)
@@ -56,6 +56,12 @@ export function SkillInstallManagementDialog({
     [groups, selectedKey]
   )
   const selectedInstall = selected?.installs[0] ?? null
+  // Not the row's key: that holds the version, which an upgrade changes while it runs.
+  const selectedPackage = JSON.stringify([
+    environmentId,
+    selected?.destinationIdentity,
+    selected?.packageId
+  ])
 
   const load = useCallback(async (): Promise<void> => {
     const generation = ++loadGeneration.current
@@ -165,7 +171,7 @@ export function SkillInstallManagementDialog({
     setError(null)
     setNotice(null)
     const operationId = createBrowserUuid()
-    setInstallingKey(JSON.stringify([environmentId, selected.key]))
+    setInstallingPackage(selectedPackage)
     installProgress.begin(operationId)
     try {
       const version = details?.versions.find((candidate) => candidate.versionId === versionId)
@@ -372,8 +378,7 @@ export function SkillInstallManagementDialog({
         groups={groups}
         installs={installs}
         installActive={
-          Boolean(installProgress.activeOperationId) &&
-          installingKey === JSON.stringify([environmentId, selectedKey])
+          Boolean(installProgress.activeOperationId) && installingPackage === selectedPackage
         }
         notice={notice}
         progressLabel={installProgress.phaseLabel}
