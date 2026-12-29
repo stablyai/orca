@@ -1,6 +1,6 @@
 // `orca mcp add` and `orca mcp remove`. The host stops both until the call carries the approval code
 // it gave (mcp-cli-approval.ts); this side only reads what to send and never prints a value back.
-import type { McpServer, McpServerWorkspaces } from '#shared/mcp-servers/mcp-servers'
+import type { McpServerWorkspaces } from '#shared/mcp-servers/mcp-servers'
 import { MCP_SERVERS_CLI_APPROVAL_RUNTIME_CAPABILITY } from '#shared/mcp-servers/mcp-servers-capability'
 import {
   mcpServerKeyNames,
@@ -9,7 +9,6 @@ import {
 import { parseMcpServersPaste } from '#shared/bot-tool-paste'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { MCP_SERVER_SOURCE_MAX_LENGTH } from '#shared/rpc-contract/mcp-servers-params'
-import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { readBodyFile } from '../arguments/command-body-input'
 import { parseArgs } from '../arguments/args'
@@ -25,7 +24,7 @@ const invalid = (message: string): RuntimeClientError =>
 
 /** The host's system. A host from before the approval would act at once, so it gets this question only. */
 async function hostThatAsksFirst({ client }: HandlerContext): Promise<NodeJS.Platform> {
-  const { capabilities, hostPlatform } = (await client.call<RuntimeStatus>('status.get')).result
+  const { capabilities, hostPlatform } = (await client.call('status.get')).result
   if (!capabilities?.includes(MCP_SERVERS_CLI_APPROVAL_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
@@ -131,7 +130,7 @@ const add: CommandHandler = async (ctx) => {
   const agentsOff = splitFlag(ctx, 'agents-off')
   const projects = splitFlag(ctx, 'projects')
   const approve = getPresentNonBlankStringFlag(flags, 'approve')
-  const response = await client.call<{ servers: McpServer[] }>('mcpServers.add', {
+  const response = await client.call('mcpServers.add', {
     source: typed ?? (await sourceFile(file!, cwd)),
     ...(name ? { name } : {}),
     ...(agentsOff ? { agentsOff } : {}),
@@ -162,7 +161,7 @@ const remove: CommandHandler = async (ctx) => {
   const { flags, client, json } = ctx
   const selector = getRequiredStringFlag(flags, 'name')
   await hostThatAsksFirst(ctx)
-  const { servers } = (await client.call<{ servers: McpServer[] }>('mcpServers.list', {})).result
+  const { servers } = (await client.call('mcpServers.list', {})).result
   const server =
     servers.find(({ name }) => name === selector) ?? servers.find(({ id }) => id === selector)
   if (!server) {

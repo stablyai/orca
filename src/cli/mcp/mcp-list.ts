@@ -1,4 +1,4 @@
-import type { McpServer } from '../../shared/mcp-servers/mcp-servers'
+import type { McpServer } from '#shared/mcp-servers/mcp-servers'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 
