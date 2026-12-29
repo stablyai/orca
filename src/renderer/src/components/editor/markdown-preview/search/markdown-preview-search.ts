@@ -52,13 +52,13 @@ export function applyMarkdownPreviewSearchHighlights(
   instanceId: MarkdownPreviewSearchInstance,
   root: HTMLElement,
   query: string,
-  options: { documentOnly?: boolean } = {}
+  options: { documentOnly?: boolean; matchCase?: boolean } = {}
 ): Range[] {
-  const ranges = findDomTextSearchRanges(
-    root,
-    query,
-    options.documentOnly ? DOCUMENT_ONLY_SCOPE : PREVIEW_SCOPE
-  )
+  const scope = options.documentOnly ? DOCUMENT_ONLY_SCOPE : PREVIEW_SCOPE
+  const ranges = findDomTextSearchRanges(root, query, {
+    ...scope,
+    matchOptions: { ...scope.matchOptions, matchCase: options.matchCase }
+  })
   previewHighlights.setMatches(instanceId, ranges)
   return ranges
 }
