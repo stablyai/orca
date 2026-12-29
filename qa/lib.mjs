@@ -107,6 +107,8 @@ export async function click(find, args = {}) {
   const p = await js(`${find}`, args); if (!Array.isArray(p)) return `NOT FOUND ${JSON.stringify(p)}`
   const s = await page(); try { const [x, y] = p; for (const [type, c] of [['mouseMoved', 0], ['mousePressed', 1], ['mouseReleased', 1]]) await s.send('Input.dispatchMouseEvent', { type, x, y, button: c ? 'left' : 'none', clickCount: c }); return `clicked ${Math.round(x)},${Math.round(y)}` } finally { s.close() }
 }
+/** moves the real mouse there and leaves it */
+export async function hover(find, args = {}) { const p = await js(`${find}`, args); if (!Array.isArray(p)) return `NOT FOUND ${JSON.stringify(p)}`; const s = await page(); try { for (const d of [-6, 0]) await s.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p[0] + d, y: p[1], button: 'none' }); return `mouse at ${Math.round(p[0])},${Math.round(p[1])}` } finally { s.close() } }
 export const rect = (sel) => `const e=${sel};if(!e)return null;e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`
 export async function esc() { const s = await page(); for (const type of ['rawKeyDown', 'keyUp']) await s.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); s.close(); await sleep(500) }
 
