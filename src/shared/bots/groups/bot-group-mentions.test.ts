@@ -253,7 +253,8 @@ it('keeps a picked reply on Alice when the draft quotes another recipient', () =
     '请翻译「@Bob 看一下」',
     '引用『@everyone 明天开会』',
     '帮我润色‘@Bob 先别提交’',
-    'Rewrite ‘@Bob it’s fine’ for me'
+    'Rewrite ‘@Bob it’s fine’ for me',
+    "Translate 's’il vous plaît @everyone, vérifiez' for me"
   ]) {
     const reply = botGroupQuotedReplyDraft('bot-alice', text, group, bots) ?? ''
     expect(botGroupPostReach(reply, 0, group, bots).audience, text).toEqual(['bot-alice'])

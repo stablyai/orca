@@ -10,7 +10,7 @@ const QUOTED_STRINGS = /\u201c|"[^"\n]*"/gu
 // closes after a space or opening bracket, or on a later line. A quote can touch CJK prose.
 const WORD_LETTER = String.raw`\p{sc=Latin}\p{sc=Cyrillic}\p{sc=Greek}\p{sc=Hebrew}\p{sc=Armenian}`
 const SINGLE_QUOTED = new RegExp(
-  String.raw`(?<![${WORD_LETTER}\p{N}_])'(?!s(?![${WORD_LETTER}]))(?:[^'\r\n]|(?<=[${WORD_LETTER}])'(?=[${WORD_LETTER}]))*(?<![\s([{])'(?![${WORD_LETTER}\p{N}_])`,
+  String.raw`(?<![${WORD_LETTER}\p{N}_])(?!(?<=[^\s([{])'s(?![${WORD_LETTER}]))'(?:[^'\r\n]|(?<=[${WORD_LETTER}])'(?=[${WORD_LETTER}]))*(?<![\s([{])'(?![${WORD_LETTER}\p{N}_])`,
   'u'
 )
 const CURLY_SINGLE_QUOTED = new RegExp(
