@@ -821,9 +821,9 @@
         "loginCommandLabel": "Commande de connexion",
         "loginCommandPlaceholder": "vibe login",
         "permissionModesLabel": "ID des modes d’autorisation ACP imposés par l’agent (facultatif)",
-        "permissionModesHelp": "Laissez vide pour qu’Orca gère les demandes d’autorisation ACP (Ask / Accès complet).",
-        "modeAskPlaceholder": "Ask (par ex. default)",
-        "modeAskAria": "ID du mode Ask",
+        "permissionModesHelp": "Laissez vide pour qu’Orca gère les demandes d’autorisation ACP (Demander l’approbation / Accès complet).",
+        "modeAskPlaceholder": "Demander l’approbation (par ex. default)",
+        "modeAskAria": "ID du mode Demander l’approbation",
         "modeAcceptEditsPlaceholder": "Accepter les modifications (facultatif)",
         "modeAcceptEditsAria": "ID du mode Accepter les modifications",
         "modeAutoPlaceholder": "Approuver pour moi (facultatif)",
@@ -876,7 +876,7 @@
         "errorIdFormat": "L’id doit commencer par une lettre et ne contenir que des lettres, des chiffres, des tirets ou des traits de soulignement.",
         "errorIdDuplicate": "Un agent avec l’id « {{id}} » existe déjà.",
         "errorCommand": "Saisissez l’exécutable ou le chemin à lancer.",
-        "errorModeAskRequired": "Définissez l’id du mode Ask lors de la configuration des modes d’autorisation de l’agent.",
+        "errorModeAskRequired": "Définissez l’id du mode Demander l’approbation lors de la configuration des modes d’autorisation de l’agent.",
         "errorIconUrl": "L’URL de l’icône doit être une URL https:// valide.",
         "errorInvalid": "Configuration d’agent ACP personnalisé non valide."
       },
@@ -928,11 +928,11 @@
         "hookHttpStatus": "Webhook d’état HTTP",
         "hookClaude": "Hooks HTTP compatibles Claude",
         "hookPi": "Extension compatible Pi",
-        "promptModeLabel": "Envoi de l’invite",
+        "promptModeLabel": "Envoi du prompt",
         "promptStdin": "Coller après le démarrage",
         "promptArgv": "Argument positionnel",
-        "promptFlag": "Indicateur d’invite (par ex. -p)",
-        "promptFlagInputLabel": "Indicateur d’invite",
+        "promptFlag": "Indicateur de prompt (par ex. -p)",
+        "promptFlagInputLabel": "Indicateur de prompt",
         "promptFlagPlaceholder": "-p",
         "detectCmdLabel": "Détecter l’exécutable (facultatif)",
         "commandPlaceholder": "openhands",
@@ -947,7 +947,7 @@
         "idPlaceholder": "openhands",
         "argsPlaceholder": "--profile work",
         "envPlaceholder": "CLAUDE_CONFIG_DIR=~/.claude-work",
-        "advancedOptional": "Hooks, invites, détection, icône",
+        "advancedOptional": "Hooks, prompts, détection, icône",
         "badgeOsc": "OSC 7501",
         "badgeHttpStatus": "Webhook HTTP",
         "badgeClaudeHooks": "Hooks Claude",
@@ -966,7 +966,7 @@
         "searchCli": "cli",
         "searchTui": "tui",
         "searchTerminal": "terminal",
-        "searchCustom": "custom",
+        "searchCustom": "personnalisé",
         "searchHooks": "hooks",
         "searchOsc": "osc 7501"
       }
@@ -1575,7 +1575,7 @@
         "duration": "durée"
       },
       "runtimeWhere": "Choisissez où Orca recherche et démarre les agents.",
-      "readyCount": "prêt",
+      "readyCount": "prêts",
       "otherBuiltInClis": "Autres CLI intégrés non détectés"
     },
     "followSymlinkedDirectoriesKeywords": {
@@ -31702,6 +31702,7 @@
       "autoMovedNoticeChats_other": "Vos chats ouverts sont toujours sur cet ordinateur. Vous les trouverez dans la barre latérale, sous Déplacés vers des hôtes WSL.",
       "showChats_other": "Afficher les chats",
       "unlistedWorkspaces_one": "Git ne répertorie plus cet espace de travail, donc l’hôte {{distro}} ne l’affiche pas : {{names}}. Son dossier est toujours dans la distribution.",
+      "unlistedWorkspaces_many": "Git ne répertorie plus ces espaces de travail, donc l’hôte {{distro}} ne les affiche pas : {{names}}. Leurs dossiers sont toujours dans la distribution.",
       "unlistedWorkspaces_other": "Git ne répertorie plus ces espaces de travail, donc l’hôte {{distro}} ne les affiche pas : {{names}}. Leurs dossiers sont toujours dans la distribution."
     },
     "bridgePrompt": {
