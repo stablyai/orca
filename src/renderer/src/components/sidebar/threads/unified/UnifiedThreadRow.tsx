@@ -192,7 +192,6 @@ export function UnifiedThreadRow({
             actions={actions}
             archived={archived}
             doneDisabled={closing ? 'closing' : busy ? 'running' : undefined}
-            removable={isThread}
             snooze={snoozeMenuState(thread, snoozed, snoozable)}
             onOpenChange={setContextOpen}
             openThreadItems={
