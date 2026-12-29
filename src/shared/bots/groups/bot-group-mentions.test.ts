@@ -290,3 +290,12 @@ it('keeps a picked reply on its recipient after a longer paired name joins', () 
     'remote:host:review'
   ])
 })
+
+it('keeps names in compact instructions out of the audience after a pasted indent', () => {
+  const draft = '\n    /compact keep @Alice notes'
+  expect(botGroupDraftAudience(draft, group, bots)).toEqual({ ids: ['bot-bob'], addressed: false })
+  expect(botGroupPostReach(draft.trim(), 0, group, bots)).toEqual({
+    audience: ['bot-bob'],
+    command: { name: 'compact', instructions: 'keep @Alice notes' }
+  })
+})
