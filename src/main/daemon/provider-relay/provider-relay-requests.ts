@@ -84,6 +84,9 @@ export function answerProviderRelayRequest(
       if (request.id.startsWith(NOTIFY_PREFIX)) {
         return Promise.reject(new Error('relayWrite must be a request'))
       }
+      if (payload.captureBeforeDelete === true && payload.data === '') {
+        return relays.captureBeforeDelete(clientId, relayId).then(() => ({}))
+      }
       relays.write(clientId, relayId, payload.data)
       return Promise.resolve({})
     case 'relayAck':
