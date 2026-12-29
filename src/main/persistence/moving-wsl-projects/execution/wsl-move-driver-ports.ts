@@ -196,6 +196,8 @@ export type WslMoveDriverDeps = {
   /** After commit: rewrite this desktop's main-process stores; the renderer then reloads. */
   finishOnDesktop: () => Promise<void>
   progress: (event: WslMoveProgressEvent) => void
+  /** After a move, once nothing waits for it: workspaces the host doesn't show, by name. */
+  noteUnlistedWorkspaces?: (distro: string, names: readonly string[]) => void
   /** The run ended without a commit: every window may show, and so wake, what the pause slept. */
   resumePausedWorkspaces: (when: ProjectMoveResumeWhen) => void
   newMigrationId: () => string

@@ -10,6 +10,7 @@ import {
   WSL_MOVE_PROGRESS_CHANNEL,
   type WslMoveProgressEvent
 } from '../../../shared/wsl-move/wsl-move-driver-types'
+import { currentWslMoveOrchestrator } from './wsl-move-orchestrator-start'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { getDaemonHistoryDir } from '../../daemon/launch/daemon-launch-paths'
 import { HistoryReader } from '../../daemon/history/restoration/history-reader'
@@ -347,6 +348,8 @@ export function createWslMoveDriverDeps(
     progress: (event: WslMoveProgressEvent) => {
       sendToMainWindow(WSL_MOVE_PROGRESS_CHANNEL, event)
     },
+    noteUnlistedWorkspaces: (distro, names) =>
+      currentWslMoveOrchestrator()?.noteUnlistedWorkspaces(distro, names),
     resumePausedWorkspaces: (when) => resumeProjectMovePausedWorkspaces(pausedByThisRun, when),
     newMigrationId: () => randomUUID(),
     now: () => new Date()

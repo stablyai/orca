@@ -15,7 +15,8 @@ import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-
 import {
   parkReason,
   wslMoveOrchestratorNoticeSchema,
-  wslMoveOrchestratorToldSkippedSchema
+  wslMoveOrchestratorToldSkippedSchema,
+  wslMoveUnlistedWorkspacesSchema
 } from './wsl-move-orchestrator-notice-schema'
 import type { WslMoveOrchestratorLoad } from './wsl-move-orchestrator-ports'
 
@@ -140,6 +141,7 @@ const recordSchema = lazyZodSchema(() =>
       .catch(undefined),
     retakeAutomations: z.array(z.string()).max(1_000).optional().catch(undefined),
     notice: wslMoveOrchestratorNoticeSchema(),
+    unlistedWorkspaces: wslMoveUnlistedWorkspacesSchema(),
     toldOf: parkReason().optional().catch(undefined),
     toldSkipped: wslMoveOrchestratorToldSkippedSchema(),
     newDistroProjects: z
