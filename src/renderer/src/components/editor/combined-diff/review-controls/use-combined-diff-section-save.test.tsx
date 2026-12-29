@@ -16,6 +16,11 @@ import { useAppStore } from '@/store'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import { saveEditorsBeforeStage } from '../../../right-sidebar/source-control/commit/git-path-mutation-editor-hold'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import {
+  installStageSavesForOtherWindows,
+  saveEditorsInOtherWindows
+} from '@/components/right-sidebar/source-control/commit/save-editors-in-other-windows'
+import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { stubGuardedDisk } from '../../save/queue/editor-save-guarded-disk-fixture'
@@ -169,6 +174,36 @@ it.each([
   expect(result.current.sections).toMatchObject([
     { modifiedContent: 'typed, not saved\n', dirty: row.staged === null }
   ])
+})
+
+// Data loss: the commit left out text typed in a combined diff in its own window, without a word.
+it('saves the section when Stage runs in another window', async () => {
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' })
+  const tab = { windowKey: currentWindowKey(), isWindowOpen: true, fileHostId: 'local' }
+  Object.assign(window.api, {
+    ownership: { listOtherWindowTabs: async () => [{ ...tab, filePath: file.filePath }] }
+  })
+  renderSectionSave(() => {})
+  const unsubs: (() => void)[] = []
+  installStageSavesForOtherWindows(unsubs)
+
+  try {
+    await act(() =>
+      saveEditorsInOtherWindows(
+        {
+          worktreeId: file.worktreeId,
+          worktreePath: '/repo',
+          runtimeEnvironmentId: null,
+          hostId: 'local',
+          gitHostId: 'local'
+        },
+        ['edited.ts']
+      )
+    )
+    expect(disk.files.get('/repo/edited.ts')).toBe('typed, not saved\n')
+  } finally {
+    unsubs.forEach((unsubscribe) => unsubscribe())
+  }
 })
 
 // Data loss: the commit got text that was undone while Cmd+S was still writing it.

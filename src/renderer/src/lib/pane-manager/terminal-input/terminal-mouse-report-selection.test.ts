@@ -59,7 +59,7 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-it('keeps a selection through hover and right-click reports until a left press, wheel or typing', async () => {
+it('keeps a selection through hover, right-click and repeated mouse modes until a left press, wheel or typing', async () => {
   await write('\x1b[?1003h\x1b[?1006h')
   terminal.select(0, 0, 11)
 
@@ -67,6 +67,10 @@ it('keeps a selection through hover and right-click reports until a left press, 
   reportMouse(RIGHT, PRESS)
   reportMouse(RIGHT, RELEASE)
   expect(emitted).toEqual(['\x1b[<35;4;5M', '\x1b[<2;4;5M', '\x1b[<2;4;5m'])
+  expect(terminal.getSelection()).toBe('hello world')
+
+  // After idle a TUI can answer the first hover by setting its mouse modes again.
+  await write('\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h')
   expect(terminal.getSelection()).toBe('hello world')
 
   reportMouse(LEFT, PRESS)
