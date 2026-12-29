@@ -110,7 +110,7 @@ export function refuseLegacyAttachedRecipient(
   const refusal = legacyAttachmentRefusal(
     db,
     to,
-    runtime.getLiveTerminalPaneKey(to),
+    runtime.parts.records.getLiveTerminalPaneKey(to),
     byRetainedHandle
   )
   if (refusal) {

@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import {
+  extractContentText,
+  normalizeTitleText
+} from '../../ai-vault/parsing/session-scanner-text-normalization'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { formatBotRulesUpdate } from '#shared/bots/turns/bot-rules-update-text'
 import { botRecentChatsSection } from '../../bots/chats/bot-recent-chats'
@@ -67,4 +71,11 @@ describe('provider titles made of Orca context', () => {
     expect(await chat.namer.setProviderName('chat-1', 'Repair login redirects')).toBe(true)
     expect(chat.record().conversationName).toBe('Repair login redirects')
   })
+})
+
+it('discards a clipped recent-chats title so history can use the wire prompt', () => {
+  const clipped = `${recentChats.slice(0, 48)}…`
+  expect(normalizeTitleText(clipped)).toBeNull()
+  expect(extractContentText([{ text: recentChats }, { text: 'Fix login' }])).toBe('Fix login')
+  expect(normalizeTitleText('[Orca: bug] Fix login')).toBe('[Orca: bug] Fix login')
 })

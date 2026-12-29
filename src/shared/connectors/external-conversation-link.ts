@@ -1,4 +1,4 @@
-import type { NativeChatAgent } from '../agent-launch/permissions/agent-chat-permission-support'
+import type { BotAgent } from '../bot-types'
 
 /** Where a connector conversation comes from. */
 export const CONNECTOR_SOURCES = [
@@ -19,8 +19,9 @@ export type ConnectorSource = (typeof CONNECTOR_SOURCES)[number]
 const LOCAL_CHAT_APP_SOURCES = ['lark', 'telegram', 'imessage', 'plugin'] as const
 export type LocalChatAppSource = (typeof LOCAL_CHAT_APP_SOURCES)[number]
 
-export const isLocalChatAppSource = (source: string): source is LocalChatAppSource =>
-  LOCAL_CHAT_APP_SOURCES.some((each) => each === source)
+export const isLocalChatAppSource = <Source extends string>(
+  source: Source
+): source is Source & LocalChatAppSource => LOCAL_CHAT_APP_SOURCES.some((each) => each === source)
 
 /** Those of them with groups: threads to leave and mute, and questions answered in words. */
 export const LOCAL_GROUP_CHAT_SOURCES = ['lark', 'telegram', 'plugin'] as const
@@ -57,7 +58,10 @@ export function conversationPlaceText(link: {
   if (!link.place) {
     return `the ${source} conversation that woke you`
   }
-  return link.source === 'slack' || link.source === 'discord' || isLocalGroupChatSource(link.source)
+  return link.source === 'slack' ||
+    link.source === 'discord' ||
+    link.source === 'teams' ||
+    isLocalGroupChatSource(link.source)
     ? `the ${source} thread in ${link.place}`
     : `${link.place} on ${source}`
 }
@@ -109,11 +113,11 @@ export type ExternalConversationLink = {
   /** Teams only, whose external id doesn't say: a channel's thread, which a bot can leave. */
   teamsChannel?: true
   sessionId: string
-  agent: NativeChatAgent
+  agent: BotAgent
   /** The chat's `providerSwitchedAtFence` from the last bot-driven switch; distinguishes manual round-trips. */
   agentSwitchFence?: number
   /** In-flight bot-driven switch waiting for handover commit; distinguishes it from a user-staged pick. Main-process data. */
-  pendingAgentSwitch?: { agent: NativeChatAgent; baseFence?: number }
+  pendingAgentSwitch?: { agent: BotAgent; baseFence?: number }
   /** The chat's status row pane key, derived from `sessionId`. */
   paneKey: string
   /** Set for a bot's conversation, so every delivery checks the bot and a DM reaches its current Chat. */

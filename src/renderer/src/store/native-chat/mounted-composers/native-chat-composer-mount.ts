@@ -1,10 +1,15 @@
 import { useLayoutEffect } from 'react'
 import { noteComposerLeavingWithDraft } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import type { MarkdownTextEdit } from '#shared/native-chat/input/composer/native-chat-markdown-line-edits'
 
 type MountedComposerInput = Pick<
   HTMLTextAreaElement,
   'value' | 'selectionStart' | 'selectionEnd'
-> & { contains?: (node: Node | null) => boolean }
+> & {
+  contains?: (node: Node | null) => boolean
+  applyTextEdit?: (edit: MarkdownTextEdit) => boolean
+}
 
 type MountedComposer = {
   input: MountedComposerInput
@@ -13,6 +18,38 @@ type MountedComposer = {
 const inputs = new Map<string, Set<MountedComposer>>()
 const panes = new Map<string, Set<() => boolean>>()
 const listeners = new Set<() => void>()
+
+let graphemes: Intl.Segmenter | undefined
+
+/** The tab keeps the editor alive behind a prompt. Its edits preserve the caret, rich content and undo. */
+function interruptedDraft(
+  scopeKey: string,
+  input: MountedComposerInput
+): ((text: string) => void) | undefined {
+  const { applyTextEdit } = input
+  let draft = readNativeChatComposerDraft(scopeKey)
+  if (!applyTextEdit) {
+    return
+  }
+  return (text) => {
+    if (readNativeChatComposerDraft(scopeKey) !== draft || input.value !== draft.text) {
+      return
+    }
+    let from = input.selectionStart
+    const to = input.selectionEnd
+    if (!text && from === to) {
+      if (!from || typeof Intl.Segmenter !== 'function') {
+        return
+      }
+      graphemes ??= new Intl.Segmenter('und', { granularity: 'grapheme' })
+      from = graphemes.segment(draft.text).containing(from - 1)?.index ?? from
+    }
+    const caret = from + text.length
+    if (applyTextEdit({ changes: [{ from, to, text }], selection: { start: caret, end: caret } })) {
+      draft = readNativeChatComposerDraft(scopeKey)
+    }
+  }
+}
 
 export function notifyNativeChatComposerState(): void {
   // React may replace an owner in one commit; observe the settled registry and IME value.
@@ -55,7 +92,11 @@ export function useNativeChatComposerMount(
     return () => {
       // Layout cleanup runs before React removes the editor, so focus is still readable.
       if (input.contains?.(document.activeElement)) {
-        noteComposerLeavingWithDraft(document.activeElement, input.value)
+        noteComposerLeavingWithDraft(
+          document.activeElement,
+          input.value,
+          disabled || isComposing() ? undefined : interruptedDraft(scopeKey, input)
+        )
       }
       owners.delete(owner)
       if (owners.size === 0) {

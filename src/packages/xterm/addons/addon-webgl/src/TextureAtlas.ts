@@ -34,6 +34,8 @@ const TMP_CANVAS_GLYPH_PADDING = 2;
 
 /** Same blocks as Orca's RTL character joiner. The surrogates cover U+10800-10FFF and U+1E800-1EFFF. */
 const STARTS_WITH_RTL = /^[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\uD802\uD803\uD83A\uD83B]/;
+/** Orca: Devanagari to Sinhala. */
+const STARTS_WITH_INDIC = /^[\u0900-\u0DFF]/;
 
 const enum Constants {
   /**
@@ -560,9 +562,12 @@ export class TextureAtlas implements ITextureAtlas {
 
     const bgRgba = this._resolveBackgroundRgba(bgColorMode, bgColor, inverse);
     const fgRgba = this._resolveForegroundRgba(fgColorMode, fgColor, inverse, bold);
-    // Dim cells only require half the contrast, otherwise they wouldn't be distinguishable from
-    // non-dim cells
-    const result = rgba.ensureContrastRatio(bgRgba, fgRgba, this._config.minimumContrastRatio / (dim ? 2 : 1));
+    // Orca: a see-through default background isn't what's behind the text, so its side can't be trusted.
+    const isBgOpaque = bgColorMode !== Attributes.CM_DEFAULT || (bgRgba & 0xFF) === 0xFF;
+    const ratio = this._config.minimumContrastRatio;
+    const result = dim && isBgOpaque
+      ? rgba.ensureDimContrastRatio(bgRgba, fgRgba, ratio)
+      : rgba.ensureContrastRatio(bgRgba, fgRgba, ratio / (dim ? 2 : 1));
 
     if (!result) {
       cache.setColor(bg, fg, null);
@@ -731,7 +736,11 @@ export class TextureAtlas implements ITextureAtlas {
 
     // RTL text starts at its right edge, so letters wider than a cell would push the start of a
     // joined run out of its cells. Canvas squeezes the whole run to this width, keeping letters joined.
-    const maxTextWidth = chars.length > 1 && STARTS_WITH_RTL.test(chars) ? chWidth * this._config.deviceCellWidth : undefined;
+    // Orca: Indic letters are often wider than their cells even alone, so single ones are squeezed too.
+    // A mark cut off from its letter has width 0 but fills a cell, and canvas draws nothing at maxWidth 0.
+    const maxTextWidth = STARTS_WITH_INDIC.test(chars)
+      ? Math.max(chWidth, 1) * this._config.deviceCellWidth
+      : chars.length > 1 && STARTS_WITH_RTL.test(chars) ? chWidth * this._config.deviceCellWidth : undefined;
 
     // Draw underline
     if (underline) {

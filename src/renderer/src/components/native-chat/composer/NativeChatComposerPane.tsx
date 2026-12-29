@@ -23,6 +23,7 @@ import { useNativeChatComposerKeyDown } from './editor/use-native-chat-composer-
 import { useNativeChatSendLifecycle } from '../session/terminal/send/use-native-chat-send-lifecycle'
 import { useNativeChatComposerSessionOptions } from './controls/use-native-chat-composer-session-options'
 import * as Dictation from './editor/use-native-chat-dictation'
+import type { ImeDeferredSubmission } from './editor/use-deferred-ime-clear'
 import { useNativeChatPtyComposerSend } from './submit/use-native-chat-pty-composer-send'
 import { useNativeChatStructuredComposerSend } from './submit/use-native-chat-structured-composer-send'
 import { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -61,6 +62,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       launchSeed,
       structuredTransport,
       steerHead,
+      editNewestQueued,
       recallSource,
       inputOwnedByCard = false,
       notices: chatNotices,
@@ -71,12 +73,15 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
   ): React.JSX.Element {
     // Own drafts and attachments by pane/conversation so reconnect PTY replacement and UI mode changes cannot discard unsent input.
     const imeEnterGesture = useImeEnterGestureOwnership()
+    const composingSubmissionRef = useRef<ImeDeferredSubmission | null>(null)
     const { draft, setDraft, flushDraftAppends } = useNativeChatDraft(
       draftScopeKey,
       imeEnterGesture.isComposing
     )
     const caretState = useNativeChatComposerCaret(draftScopeKey, draft.length)
     const { caret, setCaret, activeSuggestion, setActiveSuggestion } = caretState
+    const onCaret = launchPrompt?.toolbar?.onCaret
+    useLayoutEffect(() => onCaret?.(draft, caret), [onCaret, draft, caret])
     useNativeChatLaunchDraftAdoption({
       terminalTabId,
       agent,
@@ -140,7 +145,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       terminalTabId,
       structuredWorktreeId: structuredTransport?.worktreeId,
       caret,
-      notices
+      notices,
+      setActiveSuggestion
     })
 
     const resolveTarget = useCallback(
@@ -244,11 +250,13 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       imageAttachments,
       structuredTransport,
       isComposing: imeEnterGesture.isComposing,
+      composingSubmissionRef,
       classifySend: picker.classifySend,
       ...draftEdits
     })
 
     const ptyCommandRouting = {
+      draftScopeKey,
       ...ptyCommandTarget,
       ...sessionOptions.ptyCommandRouting,
       answerCommandLocally,
@@ -258,7 +266,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setNotice
     }
     const sendPty = useNativeChatPtyComposerSend({
-      draftScopeKey,
       ...ptyCommandRouting,
       draft,
       imageAttachments,
@@ -358,10 +365,11 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       send: sendDraft,
       hasAttachments: imageAttachments.length > 0 || fileDrops.preparingDrop,
       ...(!editSession && steerHead ? { steerHead } : {}),
-      chordSteersHead: sendButton.chordSteersHead,
-      alternateSend: sendButton.alternateSend,
+      editNewestQueued,
+      ...sendButton,
+      onPageEscape: launchPrompt?.toolbar?.onEscape,
       chordHold: steerChord.hold,
-      setActiveSuggestion: picker.navigateSuggestion,
+      setActiveSuggestion: mentions.navigateSuggestion,
       setDraft,
       setCaret
     })
@@ -410,8 +418,10 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             terminalHost={structuredTransport ? undefined : imageOwner?.runtimeContext}
             {...sendButton}
             {...{ isWorking, isStopping, afterStop, attachDisabled, imeEnterGesture }}
+            composingSubmissionRef={composingSubmissionRef}
             {...Dictation.nativeChatDictationFieldProps(dict)}
             {...draftEvents}
+            onHoverMentionOption={mentions.navigateSuggestion}
             onKeyDown={handleKeyDown}
             onPaste={handlePasteEvent}
             pickerListboxId={picker.listboxId}

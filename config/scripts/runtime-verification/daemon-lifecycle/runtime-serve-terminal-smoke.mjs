@@ -1,11 +1,13 @@
 // Drive built Electron/orcad server through public pairing/RPC, create terminal and require real command output, then shutdown; --browser also checks provider actions.
 // Boot/port/host.platform can pass with dead PTYs when renderer fallback times out; both targets must satisfy the same end-to-end contract.
+import '../../test-runtime/environment/remove-live-orca-env.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { randomBytes } from 'node:crypto'
+import { createRequire } from 'node:module'
 import process from 'node:process'
 import {
   ORCAD_CLI_ENTRY_FILENAME,
@@ -13,6 +15,7 @@ import {
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import { packagedNodeRuntimePath } from '../../orcad-distribution/prebuilds/build-orcad-node.mjs'
 import { currentTarget } from '../../orcad-distribution/prebuilds/server-build-target.mjs'
+import { isolatedHomeEnvironment } from '../../test-runtime/environment/isolated-home-environment.mjs'
 
 const projectDir = resolve(import.meta.dirname, '../../../..')
 const serveEntry = join(projectDir, 'out', 'main', 'index.js')
@@ -23,6 +26,9 @@ const OUTPUT_TIMEOUT_MS = 30_000
 const SHUTDOWN_TIMEOUT_MS = 15_000
 // Offset the port when a developer's own `orca serve` is already using it.
 const PORT = 6800 + Math.floor(Number(process.env.ORCA_SMOKE_PORT_OFFSET ?? '0'))
+
+// Set before the server starts; its CLI clients share it.
+let smokeEnv = process.env
 
 function log(message) {
   process.stdout.write(`[serve-terminal-smoke] ${message}\n`)
@@ -59,6 +65,7 @@ function orca(pairingCode, args) {
     [...cli.prefix, ...args, '--pairing-code', pairingCode, '--json'],
     {
       encoding: 'utf8',
+      env: smokeEnv,
       // Keep argv shell-free so pairing code is not re-split by a command interpreter.
       shell: false
     }
@@ -184,13 +191,15 @@ function resolveLaunch(userDataDir) {
     '--serve-port',
     String(PORT),
     '--serve-json',
-    `--user-data-dir=${userDataDir}`
+    `--user-data-dir=${userDataDir}`,
+    // An isolated home has no login keychain, and macOS would ask for one.
+    ...(process.platform === 'darwin' ? ['--password-store=basic', '--use-mock-keychain'] : [])
   ]
-  const override = process.env.ORCA_SMOKE_ELECTRON
   return {
     label: `electron (${serveEntry})`,
-    command: override ?? 'npx',
-    args: override ? serveArgs : ['electron', ...serveArgs],
+    // Not through npx: a version manager's shim looks for its setup in the real home.
+    command: process.env.ORCA_SMOKE_ELECTRON ?? createRequire(import.meta.url)('electron'),
+    args: serveArgs,
     env: { ORCA_DEV_USER_DATA_PATH: userDataDir }
   }
 }
@@ -214,6 +223,7 @@ function seedGitRepo() {
 
 async function main() {
   const userDataDir = mkdtempSync(join(tmpdir(), 'orca-serve-smoke-'))
+  smokeEnv = isolatedHomeEnvironment(process.env, userDataDir)
   const launch = resolveLaunch(userDataDir)
   log(`booting ${launch.label} on port ${PORT} with userData ${userDataDir}`)
 
@@ -223,7 +233,7 @@ async function main() {
 
   const child = spawn(launch.command, launch.args, {
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, ...launch.env }
+    env: { ...smokeEnv, ...launch.env }
   })
 
   try {
@@ -369,7 +379,7 @@ async function main() {
           '--force',
           '--json'
         ],
-        { encoding: 'utf8' }
+        { encoding: 'utf8', env: smokeEnv }
       )
       // Remove empty workspaces/repo parent left behind by worktree rm to avoid leaks.
       const worktreePath = seeded.worktreeId.split('::')[1]

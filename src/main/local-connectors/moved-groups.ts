@@ -17,6 +17,12 @@ export function groupIdNow(moved: MovedGroups, id: string): string {
   return moved.findLast(([, its]) => its === first)?.[0] ?? id
 }
 
+/** Every id a group had. */
+export function groupIds(moved: MovedGroups, id: string): string[] {
+  const first = firstGroupId(moved, id)
+  return [first, ...moved.filter(([, its]) => its === first).map(([later]) => later)]
+}
+
 /** False when it changes nothing: told again, or from an id that the group has left already. */
 export function noteMovedGroup(moved: MovedGroups, from: string, to: string): boolean {
   const isUsed = from === to || moved.some((ids) => ids.includes(to))

@@ -26,7 +26,7 @@ export function installChatAppAccounts(
       botBeingDeleted: isBotHandoverSuppressed,
       listAccounts: async (botId, accounts) => {
         try {
-          await runtime.bots.update(botId, (bot) =>
+          await runtime.parts.bots.records.update(botId, (bot) =>
             isDeepStrictEqual(botPluginAccounts(bot), accounts)
               ? null
               : { pluginAccounts: accounts }
@@ -41,14 +41,14 @@ export function installChatAppAccounts(
         await persistBotStore(store)
       },
       bot: (botId) => store.getBots().find((bot) => bot.id === botId),
-      seam: () => runtime.getExternalConversationSeam(),
+      seam: () => runtime.parts.bots.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
       journal: async () => {
         await runtimeConversationHost(runtime).chat?.ensure()
         return localReplyJournal()
       },
       tellOwner: (notice) => tellOwner(runtime, store, notice),
-      onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] })
+      onStateChanged: () => runtime.parts.bots.notifyBotsChanged({ kinds: ['settings'] })
     }
   })
 }
