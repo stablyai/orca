@@ -1,12 +1,5 @@
 import { getHeapStatistics } from 'node:v8'
-import {
-  getEnvironmentData,
-  isMainThread,
-  parentPort,
-  setEnvironmentData,
-  threadId,
-  threadName
-} from 'node:worker_threads'
+import * as workerThreads from 'node:worker_threads'
 import { appendWorkerLargeSend } from './worker-large-send-log'
 import {
   describeWorkerMessage,
@@ -60,7 +53,7 @@ export type WorkerSendLedgerEntry = {
 }
 
 function sharedLedger(): SharedArrayBuffer | undefined {
-  const ledger = getEnvironmentData(LEDGER_KEY)
+  const ledger = workerThreads.getEnvironmentData(LEDGER_KEY)
   return ledger instanceof SharedArrayBuffer ? ledger : undefined
 }
 
@@ -70,33 +63,33 @@ function ownerIndex(slot: number): number {
 
 /** Main thread, before spawning: workers created afterwards inherit the ledger. */
 export function ensureWorkerSendLedger(): void {
-  if (isMainThread && !sharedLedger()) {
-    setEnvironmentData(LEDGER_KEY, new SharedArrayBuffer(SLOTS * SLOT_BYTES))
+  if (workerThreads.isMainThread && !sharedLedger()) {
+    workerThreads.setEnvironmentData(LEDGER_KEY, new SharedArrayBuffer(SLOTS * SLOT_BYTES))
   }
 }
 
 /** Main thread: where workers append sends large enough to take down the receiver. */
 export function setWorkerLargeSendLog(path: string): void {
-  if (isMainThread) {
-    setEnvironmentData(LARGE_SEND_LOG_KEY, path)
+  if (workerThreads.isMainThread) {
+    workerThreads.setEnvironmentData(LARGE_SEND_LOG_KEY, path)
   }
 }
 
 /** Bun AOT utility host: mark the loaded sentinel so direct-spawned workers signal after init. */
 export function setUtilityWorkerHostLoadedToken(token: string): void {
-  if (isMainThread) {
-    setEnvironmentData(UTILITY_HOST_LOADED_TOKEN_KEY, token)
+  if (workerThreads.isMainThread) {
+    workerThreads.setEnvironmentData(UTILITY_HOST_LOADED_TOKEN_KEY, token)
   }
 }
 
 /** Utility worker side: emit the host's loaded sentinel only when spawned by Bun AOT utility host. */
 export function signalHostedUtilityWorkerLoaded(): void {
-  if (isMainThread || !parentPort) {
+  if (workerThreads.isMainThread || !workerThreads.parentPort) {
     return
   }
-  const token = getEnvironmentData(UTILITY_HOST_LOADED_TOKEN_KEY)
+  const token = workerThreads.getEnvironmentData(UTILITY_HOST_LOADED_TOKEN_KEY)
   if (typeof token === 'string' && token.length > 0) {
-    parentPort.postMessage(token)
+    workerThreads.parentPort.postMessage(token)
   }
 }
 
@@ -132,19 +125,19 @@ function claimSlot(ledger: SharedArrayBuffer, owner: number): number | undefined
 
 /** Worker side, once at startup. Recording never blocks or fails the post itself. */
 export function installWorkerSendLedger(role: WorkerThreadRole): void {
-  const port = parentPort
+  const port = workerThreads.parentPort
   const ledger = sharedLedger()
-  if (isMainThread || !port || !ledger) {
+  if (workerThreads.isMainThread || !port || !ledger) {
     return
   }
-  const slot = claimSlot(ledger, threadId)
+  const slot = claimSlot(ledger, workerThreads.threadId)
   if (slot === undefined) {
     return
   }
   const view = new DataView(ledger, slot * SLOT_BYTES, SLOT_BYTES)
   const sender = spawnedRole(role)
   writeText(view, ROLE, sender)
-  const largeSendLog = getEnvironmentData(LARGE_SEND_LOG_KEY)
+  const largeSendLog = workerThreads.getEnvironmentData(LARGE_SEND_LOG_KEY)
   const post = port.postMessage
   Object.defineProperty(port, 'postMessage', {
     configurable: true,
@@ -166,7 +159,9 @@ export function installWorkerSendLedger(role: WorkerThreadRole): void {
 
 /** A shared entry (the foreign SQLite reader) serves several roles; the spawn's own name is exact. */
 function spawnedRole(entryRole: WorkerThreadRole): string {
-  return typeof threadName === 'string' && threadName.startsWith('orca') ? threadName : entryRole
+  return typeof workerThreads.threadName === 'string' && workerThreads.threadName.startsWith('orca')
+    ? workerThreads.threadName
+    : entryRole
 }
 
 function recordSend(view: DataView, shape: WorkerMessageShape): void {
@@ -192,7 +187,7 @@ function logLargeSend(path: string, role: string, shape: WorkerMessageShape): vo
     at: new Date().toISOString(),
     pid: process.pid,
     role,
-    threadId,
+    threadId: workerThreads.threadId,
     ...shape,
     heapUsedMB: UNDER_BUN ? 0 : Math.round(getHeapStatistics().used_heap_size / 2 ** 20)
   })

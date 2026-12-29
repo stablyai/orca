@@ -5,13 +5,12 @@
  * runs. Bundled to resources/plugins/declarative/orca-test-hooks.mjs (see orca-test-register.mjs).
  */
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { posix, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { pathInsidePluginRoot } from '../../../shared/plugins/artifacts/plugin-root-containment'
 import { isPluginWorkerSourcePath } from '../../../shared/plugins/frames/plugin-frame-source-modules'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { resolvePluginModuleSpecifier } from '../panels/frame-serving/plugin-frame-module-resolution'
+import { resolvePluginModuleSpecifierSync } from '../panels/frame-serving/plugin-frame-module-resolution'
 import { formatPluginTranspileFailure } from '../panels/source-transpilation/plugin-source-transpile-failure'
 import { transpilePluginSource } from '../panels/source-transpilation/plugin-source-transpiler'
 import { pluginModuleCandidatePaths } from '../source-loading/plugin-module-candidate-paths'
@@ -21,15 +20,38 @@ import {
   pluginWorkerOrcaImportMessage
 } from '../workers/child-runtime/plugin-worker-orca-import'
 
-type ResolveResult = { url: string; shortCircuit?: boolean; format?: string }
-type NextResolve = (specifier: string, context: ResolveContext) => Promise<ResolveResult>
-type ResolveContext = { parentURL?: string }
-type LoadResult = {
-  format: string
+export type ResolveResult = {
+  url: string
+  shortCircuit?: boolean
+  format?: string | null
+  importAttributes?: Record<string, string>
+}
+export type MaybePromise<T> = T | Promise<T>
+export type ResolveContext = {
+  parentURL?: string
+  conditions?: string[]
+  importAttributes?: Record<string, string>
+}
+export type NextResolve = (
+  specifier: string,
+  context: ResolveContext
+) => MaybePromise<ResolveResult>
+export type LoadResult = {
+  format: string | null
   source?: string | ArrayBuffer | Uint8Array
   shortCircuit?: boolean
 }
-type NextLoad = (url: string, context: unknown) => Promise<LoadResult>
+export type NextLoad = (url: string, context: unknown) => MaybePromise<LoadResult>
+
+export type ResolvePlan =
+  | { kind: 'orca'; url: string }
+  | { kind: 'rewrite'; url: string; format?: string }
+  | { kind: 'refuse'; message: string }
+  | { kind: 'worker-refuse'; message: string }
+  | { kind: 'worker' }
+  | { kind: 'passthrough' }
+
+export type LoadPlan = { kind: 'worker' | 'frame'; path: string } | { kind: 'passthrough' }
 
 const ORCA_FILES: Record<string, string> = {
   orca: './orca-runtime.mjs',
@@ -40,6 +62,26 @@ const ORCA_FILES: Record<string, string> = {
 const SOURCE_EXTENSION = /\.(?:tsx?|mts|jsx)$/i
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/i
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/i
+const utf8 = new TextDecoder()
+
+const urlSuffix = (url: string): string => {
+  const [base] = url.split(/[?#]/, 1)
+  return url.slice(base.length)
+}
+
+export function sameDiskFile(a: string, b: string): boolean {
+  if (a === b) {
+    return true
+  }
+  if (!a.startsWith('file:') || !b.startsWith('file:') || urlSuffix(a) !== urlSuffix(b)) {
+    return false
+  }
+  try {
+    return realpathSync(fileURLToPath(a)) === realpathSync(fileURLToPath(b))
+  } catch {
+    return false
+  }
+}
 
 /** The plugin folder under test; files outside it (and node_modules) load as Node loads them.
  *  Real path, because Node's module URLs are (macOS /var is /private/var). */
@@ -82,47 +124,60 @@ if (workerEntry) {
   workerModules.add(workerEntry)
 }
 
-async function resolveWorkerImport(
+export function trackWorkerModule(url: string): void {
+  if (pluginRelativePath(url) !== null) {
+    workerModules.add(url)
+  }
+}
+
+export function recoverWorkerImport(specifier: string, parentURL?: string): string | null {
+  if (!parentURL || (!specifier.startsWith('./') && !specifier.startsWith('../'))) {
+    return null
+  }
+  const target = new URL(specifier, parentURL)
+  const found = pluginModuleCandidatePaths(target.pathname)
+    .map((candidate) => Object.assign(new URL(target.href), { pathname: candidate }))
+    .find((url) => pluginRelativePath(url.href) !== null && isFile(fileURLToPath(url)))
+  if (!found) {
+    return null
+  }
+  trackWorkerModule(found.href)
+  return found.href
+}
+
+function resolveWorkerImport(
   specifier: string,
   context: ResolveContext,
   nextResolve: NextResolve
-): Promise<ResolveResult> {
-  if (isOrcaSpecifier(specifier)) {
-    throw new Error(pluginWorkerOrcaImportMessage(specifier))
+): MaybePromise<ResolveResult> {
+  const track = (result: ResolveResult): ResolveResult => {
+    trackWorkerModule(result.url)
+    return result
   }
-  let result: ResolveResult
-  try {
-    result = await nextResolve(specifier, context)
-  } catch (error) {
-    if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
-      throw error
-    }
-    const target = new URL(specifier, context.parentURL)
-    const found = pluginModuleCandidatePaths(target.pathname)
-      .map((candidate) => Object.assign(new URL(target.href), { pathname: candidate }))
-      .find((url) => pluginRelativePath(url.href) !== null && isFile(fileURLToPath(url)))
+  const recover = (error: unknown): ResolveResult => {
+    const found = recoverWorkerImport(specifier, context.parentURL)
     if (!found) {
       throw error
     }
-    result = { url: found.href, shortCircuit: true }
+    return { url: found, shortCircuit: true }
   }
-  if (pluginRelativePath(result.url) !== null) {
-    workerModules.add(result.url)
+  try {
+    const result = nextResolve(specifier, context)
+    return result instanceof Promise ? result.then(track, recover) : track(result)
+  } catch (error) {
+    return recover(error)
   }
-  return result
 }
 
-export async function resolve(
-  specifier: string,
-  context: ResolveContext,
-  nextResolve: NextResolve
-): Promise<ResolveResult> {
+export function planResolve(specifier: string, context: ResolveContext): ResolvePlan {
   const orcaFile = ORCA_FILES[specifier]
   if (orcaFile) {
-    return { url: new URL(orcaFile, import.meta.url).href, shortCircuit: true }
+    return { kind: 'orca', url: new URL(orcaFile, import.meta.url).href }
   }
   if (context.parentURL && workerModules.has(context.parentURL)) {
-    return resolveWorkerImport(specifier, context, nextResolve)
+    return isOrcaSpecifier(specifier)
+      ? { kind: 'worker-refuse', message: pluginWorkerOrcaImportMessage(specifier) }
+      : { kind: 'worker' }
   }
   const parent = context.parentURL ? pluginRelativePath(context.parentURL) : null
   // Only a plugin's own module imports by Orca's rules; the entry point's parent is a folder.
@@ -131,46 +186,93 @@ export async function resolve(
   // Tests may import any package Node can; plugin sources get Orca's rules, so a test fails where
   // Orca would refuse the import.
   if (from === null || specifier.startsWith('node:') || (TEST_FILE.test(from) && !relativeImport)) {
-    return nextResolve(specifier, context)
+    return { kind: 'passthrough' }
   }
-  const resolution = await resolvePluginModuleSpecifier(from, specifier, async (candidate) =>
+  const resolution = resolvePluginModuleSpecifierSync(from, specifier, (candidate) =>
     isFile(`${pluginRoot}${sep}${candidate.split(posix.sep).join(sep)}`)
   )
   if (resolution.kind === 'refuse') {
-    throw new Error(`${from}: ${resolution.reason}`)
+    return { kind: 'refuse', message: `${from}: ${resolution.reason}` }
   }
   if (resolution.kind === 'keep') {
-    return nextResolve(specifier, context)
+    return { kind: 'passthrough' }
   }
   const [pathPart] = resolution.specifier.split(/[?#]/, 1)
   const suffix = resolution.specifier.slice(pathPart.length)
   const target = posix.join(posix.dirname(from), decodeURIComponent(pathPart))
-  return {
-    url: pathToFileURL(`${pluginRoot}${sep}${target.split(posix.sep).join(sep)}`).href + suffix,
-    shortCircuit: true
+  const url = pathToFileURL(`${pluginRoot}${sep}${target.split(posix.sep).join(sep)}`).href + suffix
+  return /\.json$/i.test(target)
+    ? { kind: 'rewrite', url, format: 'json' }
+    : { kind: 'rewrite', url }
+}
+
+export function resolve(
+  specifier: string,
+  context: ResolveContext,
+  nextResolve: NextResolve
+): MaybePromise<ResolveResult> {
+  const plan = planResolve(specifier, context)
+  switch (plan.kind) {
+    case 'orca':
+      return { url: plan.url, shortCircuit: true }
+    case 'rewrite':
+      return plan.format
+        ? { url: plan.url, format: plan.format, shortCircuit: true }
+        : { url: plan.url, shortCircuit: true }
+    case 'worker-refuse':
+    case 'refuse':
+      throw new Error(plan.message)
+    case 'worker':
+      return resolveWorkerImport(specifier, context, nextResolve)
+    case 'passthrough':
+      return nextResolve(specifier, context)
   }
 }
 
-export async function load(url: string, context: unknown, nextLoad: NextLoad): Promise<LoadResult> {
+export function planLoad(url: string): LoadPlan {
   const path = pluginRelativePath(url)
   if (path !== null && workerModules.has(url)) {
     // Why ESM: Orca's worker host loads `.ts` as a module whatever package.json says.
-    return isPluginWorkerSourcePath(path)
-      ? {
-          format: 'module',
-          source: transformPluginSource(path, await readFile(fileURLToPath(url), 'utf8')),
-          shortCircuit: true
-        }
-      : nextLoad(url, context)
+    return isPluginWorkerSourcePath(path) ? { kind: 'worker', path } : { kind: 'passthrough' }
   }
   if (path === null || !SOURCE_EXTENSION.test(path)) {
-    return nextLoad(url, context)
+    return { kind: 'passthrough' }
   }
-  const transpiled = transpilePluginSource(path, await readFile(fileURLToPath(url), 'utf8'))
+  return { kind: 'frame', path }
+}
+
+export function transpilePluginLoad(
+  kind: 'worker' | 'frame',
+  path: string,
+  url: string,
+  source?: string | ArrayBuffer | Uint8Array
+): string {
+  const text =
+    source === undefined
+      ? readFileSync(fileURLToPath(url), 'utf8')
+      : typeof source === 'string'
+        ? source
+        : utf8.decode(source)
+  if (kind === 'worker') {
+    return transformPluginSource(path, text)
+  }
+  const transpiled = transpilePluginSource(path, text)
   if (!transpiled.ok) {
     throw new SyntaxError(formatPluginTranspileFailure(path, transpiled.message))
   }
-  return { format: 'module', source: transpiled.code, shortCircuit: true }
+  return transpiled.code
+}
+
+export function load(url: string, context: unknown, nextLoad: NextLoad): MaybePromise<LoadResult> {
+  const plan = planLoad(url)
+  if (plan.kind === 'passthrough') {
+    return nextLoad(url, context)
+  }
+  return {
+    format: 'module',
+    source: transpilePluginLoad(plan.kind, plan.path, url),
+    shortCircuit: true
+  }
 }
 
 // `orca plugin check` imports this bundle for its static editor check; Node's hooks ignore it.
