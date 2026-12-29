@@ -55,6 +55,7 @@ export const BOT_RUN_RESULT_COPY = {
   unavailable: {
     removed:
       "This run's message was removed from the Chat before it was sent, so no result was sent.",
+    stopped: "The group chat was stopped. This run's message stayed in the queue.",
     edited: "This run's message was edited in the Chat before it was sent, so no result was sent.",
     shared: ANSWERED_TOGETHER_NOTICE,
     unattributed:
