@@ -65,7 +65,10 @@ export async function saveWorkspaceAccountPin(
   worktree: string,
   pin: AgentAccountPinUpdates
 ): Promise<void> {
-  await refuseSshWorkspaceAccountPin(client, worktree)
+  // Clearing a pin works anywhere, as the host allows; only an assignment is refused on SSH.
+  if (Object.values(pin).some((accountId) => typeof accountId === 'string')) {
+    await refuseSshWorkspaceAccountPin(client, worktree)
+  }
   const folderWorkspaceId = folderIdOfSelector(worktree)
   if (folderWorkspaceId === undefined) {
     await client.call('worktree.set', { worktree, ...pin })
