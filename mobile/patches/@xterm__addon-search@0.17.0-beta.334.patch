@@ -114,7 +114,7 @@ index e5fd31cfb0d6c0267278daaf459b32e47b5f854f..150efae1692a96eaec16d704226d9a6b
      this._state.cachedSearchTerm = term;
  
 diff --git a/src/SearchEngine.ts b/src/SearchEngine.ts
-index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..988409c325bef9661136e0268ec45eec7a0562b9 100644
+index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..c34fcafbfc7ec5a4ddecfbf9058fc3c335c642a2 100644
 --- a/src/SearchEngine.ts
 +++ b/src/SearchEngine.ts
 @@ -37,11 +37,21 @@ const enum Constants {
@@ -270,7 +270,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..988409c325bef9661136e0268ec45eec
      let cache = this._lineCache.getLineFromCache(row);
      if (!cache) {
        cache = this._lineCache.translateBufferLineToStringWithWrap(row, true);
-@@ -274,47 +329,61 @@ export class SearchEngine {
+@@ -274,47 +329,65 @@ export class SearchEngine {
      }
      const [stringLine, offsets] = cache;
  
@@ -292,12 +292,17 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..988409c325bef9661136e0268ec45eec
        let foundTerm: RegExpExecArray | null;
        if (isReverseSearch) {
          // This loop will get the resultIndex of the _last_ regex match in the range 0..offset
-         while (foundTerm = searchRegex.exec(searchStringLine.slice(0, offset))) {
+-        while (foundTerm = searchRegex.exec(searchStringLine.slice(0, offset))) {
 -          resultIndex = searchRegex.lastIndex - foundTerm[0].length;
 -          term = foundTerm[0];
 -          searchRegex.lastIndex -= (term.length - 1);
++        // Orca: run over the whole line. A slice makes $ match at the cut and hides what a lookahead reads.
++        while (foundTerm = searchRegex.exec(searchStringLine)) {
 +          const matchIndex = searchRegex.lastIndex - foundTerm[0].length;
-+          if (foundTerm[0].length > 0 && this._satisfiesWholeWord(matchIndex, searchStringLine, foundTerm[0], searchOptions)) {
++          if (matchIndex >= offset) {
++            break;
++          }
++          if (foundTerm[0].length > 0 && matchIndex + foundTerm[0].length <= offset && this._satisfiesWholeWord(matchIndex, searchStringLine, foundTerm[0], searchOptions)) {
 +            resultIndex = matchIndex;
 +            term = foundTerm[0];
 +          }
@@ -353,7 +358,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..988409c325bef9661136e0268ec45eec
        // Adjust the row number and search index if needed since a "line" of text can span multiple
        // rows
        let startRowOffset = 0;
-@@ -322,13 +391,14 @@ export class SearchEngine {
+@@ -322,13 +395,14 @@ export class SearchEngine {
          startRowOffset++;
        }
        let endRowOffset = startRowOffset;
@@ -370,7 +375,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..988409c325bef9661136e0268ec45eec
        const size = endColIndex - startColIndex + this._terminal.cols * (endRowOffset - startRowOffset);
  
        return {
-@@ -340,7 +410,7 @@ export class SearchEngine {
+@@ -340,7 +414,7 @@ export class SearchEngine {
      }
    }
  
@@ -379,7 +384,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..988409c325bef9661136e0268ec45eec
      const line = this._terminal.buffer.active.getLine(row);
      if (!line) {
        return 0;
-@@ -353,6 +423,10 @@ export class SearchEngine {
+@@ -353,6 +427,10 @@ export class SearchEngine {
        // Adjust the searchIndex to normalize emoji into single chars
        const char = cell.getChars();
        if (char.length > 1) {
@@ -390,7 +395,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..988409c325bef9661136e0268ec45eec
          offset -= char.length - 1;
        }
        // Adjust the searchIndex for empty characters following wide unicode
-@@ -365,12 +439,21 @@ export class SearchEngine {
+@@ -365,12 +443,21 @@ export class SearchEngine {
      return offset;
    }
  
@@ -418,7 +423,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..988409c325bef9661136e0268ec45eec
          const cell = line.getCell(i);
          if (!cell) {
            break;
-@@ -380,13 +463,8 @@ export class SearchEngine {
+@@ -380,13 +467,8 @@ export class SearchEngine {
            offset += cell.getCode() === 0 ? 1 : cell.getChars().length;
          }
        }
