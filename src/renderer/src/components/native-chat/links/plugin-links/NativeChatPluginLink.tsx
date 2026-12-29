@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
@@ -20,6 +20,7 @@ import {
   usePluginChatLinkKnown,
   usePluginChatLinkRevision
 } from './plugin-chat-link-store'
+import { usePluginLinkCardOpen } from './use-plugin-link-card-open'
 
 type CardState =
   | { status: 'idle' | 'loading' | 'failed' }
@@ -130,9 +131,19 @@ export function NativeChatPluginLink({
   const setCardFor = (key: string, state: CardState): void =>
     setKeyedCard((previous) => (previous.key === key ? { key, state } : previous))
   const [busy, setBusy] = useState<string | null>(null)
-  const anchor = useRef<HTMLAnchorElement>(null)
   const [side, setSide] = useState<'top' | 'bottom'>('bottom')
-  const [previewOpen, setPreviewOpen] = useState(false)
+  const preview = usePluginLinkCardOpen(() => {
+    // Why measured: a card with buttons needs the taller side, or its answers scroll out of view.
+    const box = preview.anchor.current?.getBoundingClientRect()
+    if (box) {
+      setSide(box.top > window.innerHeight - box.bottom ? 'top' : 'bottom')
+    }
+    // Why: a failed card gets another try each time the preview opens.
+    if (cardState.status === 'failed') {
+      setCardFor(cardKey, IDLE)
+    }
+  })
+  const previewOpen = preview.open
 
   // Why an effect and not the open event: an open preview reports no second open, so a card whose
   // text grows under it (streaming) is asked for here too.
@@ -165,6 +176,9 @@ export function NativeChatPluginLink({
           return
         }
         if (answer.result.card !== undefined) {
+          if (answer.result.card === null) {
+            preview.keepFocus()
+          }
           setCardFor(key, { status: 'ready', card: answer.result.card })
         }
         if (answer.result.message) {
@@ -242,54 +256,42 @@ export function NativeChatPluginLink({
   }
 
   return (
-    <HoverCard
-      openDelay={350}
-      closeDelay={150}
-      onOpenChange={(next) => {
-        setPreviewOpen(next)
-        // Why measured: a card with buttons needs the taller side, or its answers scroll out of view.
-        const box = next ? anchor.current?.getBoundingClientRect() : undefined
-        if (box) {
-          setSide(box.top > window.innerHeight - box.bottom ? 'top' : 'bottom')
-        }
-        // Why: a failed card gets another try each time the preview opens.
-        if (next && cardState.status === 'failed') {
-          setCardFor(cardKey, IDLE)
-        }
-      }}
-    >
-      <HoverCardTrigger asChild>
+    <Popover open={previewOpen} onOpenChange={preview.onOpenChange}>
+      <PopoverAnchor asChild>
         <a
-          ref={anchor}
+          ref={preview.anchor}
           role="link"
           tabIndex={0}
           data-plugin-chat-link={`${pluginKey} ${linkId}`}
           className="cursor-pointer text-primary underline decoration-dotted underline-offset-2 hover:text-primary/80"
+          {...preview.linkProps}
           onClick={open}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') {
+            if (!preview.tabIntoCard(event) && event.key === 'Enter') {
               event.currentTarget.click()
             }
           }}
         >
           {children}
         </a>
-      </HoverCardTrigger>
+      </PopoverAnchor>
       {cardState.status === 'ready' && cardState.card === null ? null : (
-        <HoverCardContent
+        <PopoverContent
+          {...preview.contentProps}
+          aria-label={text}
           side={side}
           align="start"
           sideOffset={CARD_OFFSET}
           collisionPadding={WINDOW_MARGIN}
           className={cn(
-            'flex max-h-(--radix-hover-card-content-available-height) w-96 max-w-[calc(100vw-1rem)] flex-col'
+            'flex max-h-(--radix-popover-content-available-height) w-96 max-w-[calc(100vw-1rem)] flex-col p-4'
           )}
         >
           <div className="scrollbar-sleek min-h-0 overflow-y-auto">
             <PluginLinkCardBody state={cardState} busy={busy} onPress={press} />
           </div>
-        </HoverCardContent>
+        </PopoverContent>
       )}
-    </HoverCard>
+    </Popover>
   )
 }
