@@ -1,5 +1,6 @@
 /* oxlint-disable eslint/curly -- throwaway lab driver, never merged */
 // LAB ONLY. PLAN=session: a normal hour of a real desktop on an SSH host. PLAN=install: how long installing on a host takes.
+// PLAN=memory: the session's first part, the server's memory by type at each stage, and a forced hand-back at STOP. See ../MEMORY.md
 import fs from 'node:fs'
 import {
   OUT,
@@ -17,16 +18,21 @@ import {
   log,
   rpc,
   policy,
+  bunMode,
   serveRelease,
   step
 } from './lib.mjs'
 import * as ui from './ui.mjs'
+import * as mem from './mem.mjs'
 const p = () => app.page
 const REST = +(process.env.REST ?? 300000)
 await serveRelease()
 hostUp('h1')
 await until('ssh', () => sshWorks('h1'), 30000)
-policy({})
+const MEMORY = process.env.PLAN === 'memory'
+if (MEMORY) mem.setup()
+const bunOn = { killSwitch: false, rolloutPercent: 0 }
+policy(bunMode ? { 'linux-server': bunOn, 'linux-server-v2': bunOn } : {})
 fs.writeFileSync(
   `${UD}/orca-data.json`,
   JSON.stringify({
@@ -36,6 +42,7 @@ fs.writeFileSync(
       terminalGpuAcceleration: 'off',
       sidebarSectionsIntro: 'dismissed',
       nativeChatProviders: { claude: true },
+      ...(bunMode ? { experimentalBunAotRuntime: true } : {}),
       telemetry: {
         optedIn: false,
         installId: '00000000-0000-4000-8000-000000000000',
@@ -87,6 +94,7 @@ const looked = (name, f, o) =>
     async (n) => {
       await f(n)
       look(n)
+      if (MEMORY) await mem.stage(name, n)
     },
     o
   )
@@ -99,6 +107,11 @@ const connect = async (n) => {
   await until('an answer', () => rpc(ui.id('h1'), 'settings.get', {}, 5000), 120000, 50)
   n.answerMs = Date.now() - t
   must(hostState('h1').serverPid, 'no server runs')
+  if (MEMORY)
+    must(
+      hostState('h1').server === (bunMode ? 'bun' : 'node'),
+      `the server runs on ${hostState('h1').server}`
+    )
 }
 await step('app starts', () => start().then(() => sleep(4000)), fatal)
 await step('turn on Chat UI from its card', async () => {
@@ -151,6 +164,7 @@ if (process.env.PLAN === 'install') {
   await quit()
   process.exit(process.exitCode ?? 0)
 }
+if (MEMORY) mem.watch(hostState('h1').serverPid)
 const row = (name) => ui.openWorkspace(name)
 await looked('connected, nothing open, 60 s', () => sleep(60000))
 await looked(

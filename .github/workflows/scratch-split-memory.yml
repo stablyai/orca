@@ -1,0 +1,75 @@
+# SCRATCH, never merged: the server's memory by type under a real desktop, lab/split/MEMORY.md. lab/split/memory.json says which sessions.
+name: scratch split memory
+on:
+  push:
+    branches: [nwparker/scratch-drift]
+    paths: [lab/split/memory.json]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  list:
+    runs-on: ubuntu-slim
+    outputs: { jobs: '${{ steps.a.outputs.jobs }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - id: a
+        run: jq -r '"jobs=\(.jobs|tojson)"' lab/split/memory.json >> "$GITHUB_OUTPUT"
+  drive:
+    needs: list
+    strategy:
+      {
+        fail-fast: false,
+        max-parallel: 3,
+        matrix: { job: '${{ fromJSON(needs.list.outputs.jobs) }}' }
+      }
+    name: ${{ matrix.job.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: 1.4.326-hourly.202612282130
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_TELEMETRY_DISABLED: '1'
+      DO_NOT_TRACK: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Prepare
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; mkdir -p ~/pkg ~/rel ~/out
+          gh run download "$(jq .app lab/split/memory.json)" -R "$GITHUB_REPOSITORY" -n app-probe -D ~/pkg; D=$(ls ~/pkg/*.deb)
+          sudo apt-get install -y -qq xvfb openbox "$D" > ~/out/apt.log 2>&1
+          sudo mkdir -p /pkg; sudo dpkg-deb -x "$D" /tmp/x; sudo mv /tmp/x/opt/Orca /pkg/probe; sudo chown root:root /pkg/probe/chrome-sandbox; sudo chmod 4755 /pkg/probe/chrome-sandbox
+          [ '${{ matrix.job.mode }}' = node ] || { gh run download "$(jq .bun lab/split/memory.json)" -R "$GITHUB_REPOSITORY" -n bun-server-probe -D ~/rel; ls -l ~/rel; }
+          mkdir -p lab/split/ui/probe; gcc -O1 -shared -fPIC -o lab/split/ui/probe/mem.node lab/split/mem/mem.c
+          # Addresses in the server's own Node (node-a7ec1b37…), checked against the copy the app installs. Bun gets none.
+          [ '${{ matrix.job.mode }}' != node ] || printf '0000000002403f10\n0000000006bad180\n' > lab/split/ui/probe/sqlite
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          ssh-keygen -q -t ed25519 -N '' -f ~/key
+          docker network create --subnet 172.30.0.0/24 lab; docker build -q -t uihost lab/split/ui
+          cd lab/split/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - name: Drive the app
+        env:
+          {
+            PLAN: memory,
+            MODE: '${{ matrix.job.mode }}',
+            PW_TEST_SCREENSHOT_NO_FONTS_READY: '1',
+            DISPLAY: ':99'
+          }
+        run: |
+          i=0; red=0; cd lab/split/ui
+          for STOP in $(jq -r '.[]' <<< '${{ toJSON(matrix.job.stops) }}'); do
+            i=$((i+1)); echo "=== $i $STOP"; export STOP LABHOME=$HOME/lab/$i OUT=$HOME/out/$i-$STOP REL=$HOME/rel APPBIN=/pkg/probe/orca-ide
+            mkdir -p "$OUT" "$LABHOME/run"; chmod 700 "$LABHOME/run"; cp ~/key ~/key.pub "$LABHOME/"
+            timeout 2700 node desktop.mjs || red=1
+            docker exec h1 bash -c 'cd /home/tester/.orca-remote && tar -czf - $(find . -maxdepth 3 \( -name "*.log*" -o -name "*.json" \) -size -5M)' > "$OUT/host.tgz" || true
+            pkill -9 -f "^/pkg/probe/orca-ide" || true; sleep 3
+          done
+          lscpu | grep 'Model name'; exit $red
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'desktop-${{ matrix.job.name }}', path: ~/out, retention-days: 14 }
