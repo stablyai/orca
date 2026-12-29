@@ -1,7 +1,9 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gitVersionOlderThan } from '#shared/wsl-move/wsl-worktree-repair-types'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
 import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
 import { hasRelocatingGitEnv } from '../../git/source-control/resolve-git-dir'
 import {
@@ -14,20 +16,35 @@ import {
   isValidLfsFilterName
 } from '../../native-chat/checkpoints/git-checkpoint-lfs-filters'
 
+/** `git fetch --no-write-fetch-head` and `--no-auto-maintenance` need 2.29. */
+const OLDEST_GIT = [2, 29] as const
+
+type MoveFailure =
+  | 'merge'
+  | 'rebase'
+  | 'filter'
+  | 'submodule'
+  | 'changed'
+  | 'size'
+  | 'git-too-old'
+  | 'invalid'
+
 export class MoveGitError extends Error {
   constructor(
-    readonly reason: 'merge' | 'rebase' | 'filter' | 'submodule' | 'changed' | 'size' | 'invalid'
+    readonly reason: MoveFailure,
+    options?: ErrorOptions
   ) {
-    super(reason)
+    super(reason, options)
   }
 }
 
-export function requireMove(ok: unknown, reason: MoveGitError['reason'] = 'invalid'): asserts ok {
+export function requireMove(ok: unknown, reason: MoveFailure = 'invalid'): asserts ok {
   if (!ok) {
     throw new MoveGitError(reason)
   }
 }
 
+/** Refuses an old Git first, so an empty `run` is the check both computers make before packing. */
 export async function withMoveGit<T>(cwd: string, run: (git: MoveGit) => Promise<T>): Promise<T> {
   try {
     requireMove(!hasRelocatingGitEnv())
@@ -36,15 +53,18 @@ export async function withMoveGit<T>(cwd: string, run: (git: MoveGit) => Promise
       const hooks = join(root, 'hooks')
       await mkdir(hooks)
       const git = new MoveGit(cwd, root, hooks)
+      requireMove(!gitVersionOlderThan(await git.run(['--version']), OLDEST_GIT), 'git-too-old')
       await git.disableFilters()
       return await run(git)
     } finally {
       await rm(root, { recursive: true, force: true })
     }
   } catch (error) {
-    throw error instanceof MoveGitError ? error : new MoveGitError('invalid')
+    throw error instanceof MoveGitError ? error : new MoveGitError('invalid', { cause: error })
   }
 }
+
+type MoveGitOptions = { index?: string; cwd?: string }
 
 export class MoveGit {
   readonly config: string[]
@@ -53,25 +73,22 @@ export class MoveGit {
     readonly root: string,
     hooks: string
   ) {
-    this.config = [
-      ...CHECKPOINT_INDEX_CONFIG,
-      ...checkpointLongPathsArgs(),
-      '-c',
+    const settings = [
       `core.hooksPath=${hooks}`,
-      '-c',
-      'submodule.recurse=false',
-      '-c',
+      // Before 2.36 Git ran `false` as a hook; empty means off in every version.
+      'core.fsmonitor=',
+      'core.safecrlf=false',
       'core.sparseCheckout=false',
-      '-c',
+      'fetch.fsckObjects=true',
+      'fetch.writeCommitGraph=false',
       'gc.auto=0',
-      ...[
-        'post-checkout',
-        'reference-transaction',
-        'post-index-change',
-        'post-merge',
-        'post-rewrite'
-      ].flatMap((event) => ['-c', `hook.${event}.enabled=false`])
-    ]
+      'hook.post-checkout.enabled=false',
+      'hook.post-index-change.enabled=false',
+      'hook.reference-transaction.enabled=false',
+      'i18n.commitEncoding=UTF-8',
+      'submodule.recurse=false'
+    ].flatMap((setting) => ['-c', setting])
+    this.config = [...CHECKPOINT_INDEX_CONFIG, ...checkpointLongPathsArgs(), ...settings]
   }
 
   async disableFilters() {
@@ -87,12 +104,9 @@ export class MoveGit {
     this.config.push(...disableLfsFilterConfigArgs([...filters]))
   }
 
-  async run(args: string[], options: { index?: string; stdin?: string; cwd?: string } = {}) {
-    const { stdout, stderr } = await gitExecFileAsync([...this.config, ...args], {
+  private execution(args: string[], options: MoveGitOptions) {
+    return {
       cwd: options.cwd ?? this.cwd,
-      stdin: options.stdin,
-      noTimeout: true,
-      terminationBarrier: process.platform === 'win32' ? true : 'wait-for-posix-group',
       optionalLocksDisabled: true,
       env: {
         ...offlineGitEnv(),
@@ -101,13 +115,54 @@ export class MoveGit {
         ...(args.includes('fetch') ? { GIT_ALLOW_PROTOCOL: 'file' } : {}),
         ...(options.index ? { GIT_INDEX_FILE: options.index } : {})
       }
+    }
+  }
+
+  async run(args: string[], options: MoveGitOptions & { stdin?: string } = {}) {
+    const { stdout, stderr } = await gitExecFileAsync([...this.config, ...args], {
+      ...this.execution(args, options),
+      stdin: options.stdin,
+      noTimeout: true,
+      terminationBarrier: process.platform === 'win32' ? true : 'wait-for-posix-group'
     })
-    requireMove(
-      !/^(?:error:|warning: (?:could not open|unable to access|adding embedded git repository))/im.test(
-        stderr
-      ),
-      stderr.includes('embedded') ? 'submodule' : 'invalid'
-    )
+    requireCleanStderr(stderr)
     return stdout.replace(/\r?\n$/, '')
   }
+
+  /** Reads `-z` output of any length; return true to stop. */
+  async records(
+    args: string[],
+    onRecord: (record: string) => boolean | void,
+    options: MoveGitOptions = {}
+  ) {
+    let rest = ''
+    const { stderr } = await gitStreamStdout([...this.config, ...args], {
+      ...this.execution(args, options),
+      timeoutMs: 0,
+      terminationBarrier: true,
+      maxBuffer: Number.MAX_SAFE_INTEGER,
+      onStdout: (chunk) => {
+        const records = (rest + chunk).split('\0')
+        rest = records.pop() ?? ''
+        return records.some((record) => onRecord(record) === true)
+      }
+    })
+    requireCleanStderr(stderr)
+  }
+
+  /** The commit or tree a ref names, or '' when it is absent. */
+  async readRef(ref: string) {
+    const refs = await this.run(['for-each-ref', '--format=%(refname) %(objectname)', ref])
+    const line = refs.split(/\r?\n/).find((entry) => entry.startsWith(`${ref} `))
+    return line?.slice(ref.length + 1) ?? ''
+  }
+}
+
+function requireCleanStderr(stderr: string) {
+  requireMove(
+    !/^(?:error:|warning: (?:could not open|unable to access|adding embedded git repository))/im.test(
+      stderr
+    ),
+    stderr.includes('embedded') ? 'submodule' : 'invalid'
+  )
 }

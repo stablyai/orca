@@ -3,10 +3,35 @@ import { join } from 'node:path'
 import { readOperationInGitDir } from '../../git/source-control/mutations/git-conflict-operation'
 import { requireMove, withMoveGit, type MoveGit } from './move-git'
 
-export type MoveState = { head: string; branch: string; index: string; files: string }
+/** `intent` lists files added with `git add -N`, which a tree can't hold. */
+export type MoveState = {
+  head: string
+  branch: string
+  index: string
+  files: string
+  intent: string[]
+}
 
-export function sameMoveState(a: MoveState, b: MoveState) {
-  return a.head === b.head && a.branch === b.branch && a.index === b.index && a.files === b.files
+const ATTRIBUTE_BATCH_CHARS = 1024 * 1024
+
+export async function readChanges(
+  git: MoveGit,
+  from: string,
+  to: string,
+  onChange: (change: { from: string; to: string; path: string }) => void
+) {
+  let modes: string[] | null = null
+  await git.records(
+    ['diff-tree', '-r', '--no-renames', '--no-commit-id', '--raw', '-z', from, to],
+    (record) => {
+      if (modes) {
+        onChange({ from: modes[0].slice(1), to: modes[1], path: record })
+        modes = null
+      } else {
+        modes = record.split(' ')
+      }
+    }
+  )
 }
 
 async function checkChanges(
@@ -16,39 +41,55 @@ async function checkChanges(
   to: string,
   cached: boolean
 ) {
-  if (from === to) {
-    return
-  }
-  const raw = await git.run([
-    'diff-tree',
-    '-r',
-    '--no-renames',
-    '--no-commit-id',
-    '--raw',
-    '-z',
-    from,
-    to
-  ])
-  const fields = raw.split('\0')
-  const paths: string[] = []
-  for (let i = 0; i + 1 < fields.length; i += 2) {
-    requireMove(!/^:(?:160000 |[0-7]{6} 160000 )/.test(fields[i]), 'submodule')
-    paths.push(fields[i + 1])
-  }
-  if (!paths.length) {
-    return
-  }
-  const attrs = await git.run(
-    ['check-attr', ...(cached ? ['--cached'] : []), '-z', '--stdin', 'filter'],
-    { index, stdin: `${paths.join('\0')}\0` }
-  )
-  const values = attrs.split('\0')
-  for (let i = 2; i < values.length; i += 3) {
-    requireMove(['unspecified', 'unset'].includes(values[i]), 'filter')
+  const batches: string[] = []
+  await readChanges(git, from, to, (change) => {
+    requireMove(change.from !== '160000' && change.to !== '160000', 'submodule')
+    const last = batches.length - 1
+    if (last < 0 || batches[last].length > ATTRIBUTE_BATCH_CHARS) {
+      batches.push(`${change.path}\0`)
+    } else {
+      batches[last] += `${change.path}\0`
+    }
+  })
+  for (const stdin of batches) {
+    const attrs = await git.run(
+      ['check-attr', ...(cached ? ['--cached'] : []), '-z', '--stdin', 'filter'],
+      { index, stdin }
+    )
+    const values = attrs.split('\0')
+    for (let i = 2; i < values.length; i += 3) {
+      requireMove(['unspecified', 'unset'].includes(values[i]), 'filter')
+    }
   }
 }
 
-export async function snapshot(git: MoveGit) {
+async function checkIndexEntries(git: MoveGit, index: string) {
+  let hasSubmodule = false
+  await git.records(
+    ['ls-files', '-v', '--stage', '-z'],
+    (record) => {
+      requireMove(!/^[a-zS] /.test(record))
+      hasSubmodule ||= record.startsWith('H 160000 ')
+    },
+    { index }
+  )
+  if (hasSubmodule) {
+    await git.records(
+      [
+        'status',
+        '--porcelain=v2',
+        '-z',
+        '--ignore-submodules=none',
+        '--untracked-files=normal',
+        '--no-renames'
+      ],
+      (record) => requireMove(!/^1 .. S/.test(record), 'submodule'),
+      { index }
+    )
+  }
+}
+
+export async function snapshot(git: MoveGit): Promise<MoveState> {
   const dir = await git.run(['rev-parse', '--absolute-git-dir'])
   requireMove((await git.run(['rev-parse', '--show-prefix'])) === '')
   const operation = await readOperationInGitDir(dir, 'throw')
@@ -60,22 +101,18 @@ export async function snapshot(git: MoveGit) {
   const index = join(git.root, 'index')
   const before = await stat(source)
   await copyFile(source, index)
-  const entries = await git.run(['ls-files', '-v', '--stage', '-z'], { index })
-  requireMove(!/(?:^|\0)[a-zS] /.test(entries))
-  if (/(?:^|\0)H 160000 /.test(entries)) {
-    const changes = await git.run(
-      [
-        'status',
-        '--porcelain=v2',
-        '-z',
-        '--ignore-submodules=none',
-        '--untracked-files=normal',
-        '--no-renames'
-      ],
-      { index }
-    )
-    requireMove(!/(?:^|\0)1 .. S/.test(changes), 'submodule')
-  }
+  await checkIndexEntries(git, index)
+  const intent: string[] = []
+  await git.records(
+    ['diff-files', '--ita-invisible-in-index', '--diff-filter=A', '--name-only', '-z'],
+    (path) => {
+      // A name Git can't print as UTF-8 arrives as an ordinary new file.
+      if (!path.includes('\uFFFD')) {
+        intent.push(path)
+      }
+    },
+    { index }
+  )
   const staged = await git.run(['write-tree'], { index })
   await checkChanges(git, index, head, staged, true)
   // Keep Git's racy-clean check even when copyFile or write-tree advanced the timestamp.
@@ -91,7 +128,7 @@ export async function snapshot(git: MoveGit) {
       branch === (await git.run(['symbolic-ref', 'HEAD'])),
     'changed'
   )
-  return { head, branch: branch.slice('refs/heads/'.length), index: staged, files }
+  return { head, branch: branch.slice('refs/heads/'.length), index: staged, files, intent }
 }
 
 export function readMoveState(cwd: string) {
