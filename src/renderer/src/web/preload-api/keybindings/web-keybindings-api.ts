@@ -1,29 +1,29 @@
-import { inactiveFloatingWorkspaceActionIds } from '#shared/settings/floating-workspace-cohort'
+import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settings/floating-workspace-cohort'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   findKeybindingConflicts,
   formatKeybindingWriteConflict
-} from '#shared/keybindings/formatting'
+} from '../../../../../shared/keybindings/formatting'
 import {
   getKeybindingPlatform,
   isKeybindingActionId,
   getLegacySearchBindings
-} from '#shared/keybindings/definitions'
+} from '../../../../../shared/keybindings/definitions'
 import {
-  createKeybindingReadResolver,
   getKeybindingResetBindings,
   keybindingConflictBlocksSave,
   omitRivalKeybindingOverrides,
-  resolveKeybindingOverrides
-} from '#shared/keybindings/profile-defaults'
-import { normalizeKeybindingArrayForAction } from '#shared/keybindings/normalization'
+  resolveKeybindingOverrides,
+  resolveStoredKeybindingOverrides
+} from '../../../../../shared/keybindings/profile-defaults'
+import { normalizeKeybindingArrayForAction } from '../../../../../shared/keybindings/normalization'
 import type {
   KeybindingActionId,
   KeybindingFileDiagnostic,
   KeybindingFileSnapshot,
   KeybindingOverrides,
   KeybindingPlatform
-} from '#shared/keybindings/types'
+} from '../../../../../shared/keybindings/types'
 import {
   normalizeStoredWebOverrides,
   normalizeWebPlatformOverrides,
@@ -43,10 +43,10 @@ import {
   readJson,
   writeJson
 } from '../web-storage'
-import { hiddenKeybindingActionIds } from '#shared/keybindings/hidden-actions'
-import { getUnavailableKeybindingActionIds } from '#shared/keybindings/keybinding-feature-gates'
-import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import { isPlainRecord } from '#shared/validation/plain-record'
+import { hiddenKeybindingActionIds } from '../../../../../shared/keybindings/hidden-actions'
+import { getUnavailableKeybindingActionIds } from '../../../../../shared/keybindings/keybinding-feature-gates'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 export type WebKeybindingsApi = NonNullable<PreloadApi['keybindings']>
 
@@ -112,11 +112,17 @@ export function readWebKeybindingDocument(): WebKeybindingDocument {
 // A browser tab cannot host the floating workspace, so its actions are always inert here.
 const WEB_INACTIVE_ACTION_IDS = inactiveFloatingWorkspaceActionIds(false)
 let webSnapshotGeneration = 0
-let snapshotInactiveKey: string | null = null
+let snapshotConflictIgnoredKey: string | null = null
 
 /** Read only: a hidden or switched-off action's chord takes no key, but a write still sees it. */
-function storedInactiveActionIds(settings: Partial<GlobalSettings>): readonly KeybindingActionId[] {
-  return [...hiddenKeybindingActionIds(settings), ...getUnavailableKeybindingActionIds(settings)]
+function readConflictIgnoredActionIds(
+  settings: Partial<GlobalSettings>
+): readonly KeybindingActionId[] {
+  return [
+    ...WEB_INACTIVE_ACTION_IDS,
+    ...hiddenKeybindingActionIds(settings),
+    ...getUnavailableKeybindingActionIds(settings)
+  ]
 }
 
 export function getWebKeybindingSnapshot(): KeybindingFileSnapshot {
@@ -129,29 +135,25 @@ export function getWebKeybindingSnapshot(): KeybindingFileSnapshot {
     diagnostics
   )
   const platformOverrides = normalizeWebPlatformOverrides(document.platforms, diagnostics)
-  const inactiveActionIds = storedInactiveActionIds(
-    readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
-  )
-  snapshotInactiveKey = inactiveActionIds.join()
-  const defaultOverrides = getWebDefaultOverrides()
-  const { ignoredActionIds, resolveForRead } = createKeybindingReadResolver(
-    platform,
-    defaultOverrides,
-    WEB_INACTIVE_ACTION_IDS,
-    inactiveActionIds
-  )
+  const settings = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
+  const conflictIgnoredActionIds = readConflictIgnoredActionIds(settings)
+  snapshotConflictIgnoredKey = conflictIgnoredActionIds.join()
   const overrides = removeConflictingWebOverrides(
     platform,
-    resolveForRead(
+    resolveStoredKeybindingOverrides(
+      platform,
       omitRivalKeybindingOverrides(
         platform,
         { ...commonOverrides, ...platformOverrides[platform] },
         diagnostics,
-        ignoredActionIds
-      )
+        conflictIgnoredActionIds
+      ),
+      getWebDefaultOverrides(),
+      WEB_INACTIVE_ACTION_IDS,
+      getUnavailableKeybindingActionIds(settings)
     ),
     diagnostics,
-    ignoredActionIds
+    conflictIgnoredActionIds
   )
   webSnapshotGeneration += 1
 
@@ -162,7 +164,7 @@ export function getWebKeybindingSnapshot(): KeybindingFileSnapshot {
     overrides,
     floatingWorkspaceShortcutsActive: false,
     generation: webSnapshotGeneration,
-    defaultOverrides,
+    defaultOverrides: getWebDefaultOverrides(),
     commonOverrides,
     platformOverrides,
     diagnostics
@@ -210,7 +212,13 @@ export function writeWebKeybindingAction(
     ),
     { includeMainProcessInterception: true, ignoredActionIds: WEB_INACTIVE_ACTION_IDS }
   ).find((conflict) =>
-    keybindingConflictBlocksSave(conflict, actionId, platform, currentSnapshot.overrides)
+    keybindingConflictBlocksSave(
+      conflict,
+      actionId,
+      platform,
+      currentSnapshot.overrides,
+      getUnavailableKeybindingActionIds(readJson(SETTINGS_STORAGE_KEY, {}))
+    )
   )
   if (blockingConflict) {
     throw new Error(formatKeybindingWriteConflict(blockingConflict, actionId, platform))
@@ -249,8 +257,8 @@ export function notifyWebKeybindingListeners(snapshot: KeybindingFileSnapshot): 
 /** Call after settings are stored: which actions are hidden or switched off decides which chords win. */
 export function republishWebKeybindingsForSettings(settings: Partial<GlobalSettings>): void {
   if (
-    snapshotInactiveKey !== null &&
-    snapshotInactiveKey !== storedInactiveActionIds(settings).join()
+    snapshotConflictIgnoredKey !== null &&
+    snapshotConflictIgnoredKey !== readConflictIgnoredActionIds(settings).join()
   ) {
     notifyWebKeybindingListeners(getWebKeybindingSnapshot())
   }

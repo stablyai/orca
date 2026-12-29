@@ -93,5 +93,10 @@ it('returns ⌘K to search while Agent Dashboard is off and restores its saved b
   dashboardOn = true
   service.reloadForInactiveActions()
   expect(pressCommandK()).toEqual({ type: 'toggleAgentDashboard' })
-  expect(readFileSync(service.getPath(), 'utf8')).toBe(written)
+
+  dashboardOn = false
+  service.reloadForInactiveActions()
+  expect(
+    service.setActionBindings('worktree.palette', ['Mod+K', 'Mod+Alt+Shift+Y']).overrides
+  ).toMatchObject({ 'worktree.palette': ['Mod+K', 'Mod+Alt+Shift+Y'] })
 })

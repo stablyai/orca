@@ -46,30 +46,6 @@ export function omitRivalKeybindingOverrides(
   return omitKeybindingActionOverrides(savedOverrides, actionIds)
 }
 
-export function createKeybindingReadResolver(
-  platform: NodeJS.Platform,
-  defaultOverrides: KeybindingOverrides,
-  inactiveFloatingActionIds: readonly KeybindingActionId[],
-  storedInactiveActionIds: readonly KeybindingActionId[]
-): {
-  ignoredActionIds: readonly KeybindingActionId[]
-  resolveForRead: (saved: KeybindingOverrides) => KeybindingOverrides
-} {
-  const ignoredActionIds = [...inactiveFloatingActionIds, ...storedInactiveActionIds]
-  function resolveForRead(saved: KeybindingOverrides): KeybindingOverrides {
-    const resolved = resolveKeybindingOverrides(platform, saved, defaultOverrides, ignoredActionIds)
-    // Settings keeps explicit hidden and switched-off bindings without displacing defaults.
-    for (const actionId of storedInactiveActionIds) {
-      const bindings = saved[actionId]
-      if (bindings && !inactiveFloatingActionIds.includes(actionId)) {
-        resolved[actionId] = bindings
-      }
-    }
-    return resolved
-  }
-  return { ignoredActionIds, resolveForRead }
-}
-
 /** Ignored actions are inert: their overrides leave the resolved map and their defaults never conflict. */
 export function resolveKeybindingOverrides(
   platform: NodeJS.Platform,
@@ -122,6 +98,27 @@ export function resolveKeybindingOverrides(
   }
 }
 
+/** Settings keeps a switched-off action's saved chord, but no default gives that chord up for it. */
+export function resolveStoredKeybindingOverrides(
+  platform: NodeJS.Platform,
+  saved: KeybindingOverrides,
+  defaultOverrides: KeybindingOverrides,
+  ignoredActionIds: readonly KeybindingActionId[],
+  unavailableActionIds: readonly KeybindingActionId[] = []
+): KeybindingOverrides {
+  const resolved = resolveKeybindingOverrides(platform, saved, defaultOverrides, [
+    ...ignoredActionIds,
+    ...unavailableActionIds
+  ])
+  for (const actionId of unavailableActionIds) {
+    const bindings = saved[actionId]
+    if (bindings) {
+      resolved[actionId] = bindings
+    }
+  }
+  return resolved
+}
+
 function usesChord(
   actionId: KeybindingActionId,
   binding: string,
@@ -162,12 +159,13 @@ export function settleKeybindingConflicts(
   return { ignored, yielded }
 }
 
-/** A chord that defaults already gave up to this action must not make its other edits fail. */
+/** A chord this action holds because defaults or switched-off actions gave it up must not make its other edits fail. */
 export function keybindingConflictBlocksSave(
   { binding: chord, actionIds }: KeybindingConflict,
   actionId: KeybindingActionId,
   platform: NodeJS.Platform,
-  currentOverrides: KeybindingOverrides
+  currentOverrides: KeybindingOverrides,
+  unavailableActionIds: readonly KeybindingActionId[] = []
 ): boolean {
   const holdsChord = (id: KeybindingActionId): boolean =>
     getEffectiveKeybindingsForAction(id, platform, currentOverrides).some((binding) =>
@@ -176,7 +174,10 @@ export function keybindingConflictBlocksSave(
   return (
     actionIds.includes(actionId) &&
     !actionIds.every((id) =>
-      id === actionId ? holdsChord(id) : Object.hasOwn(currentOverrides, id) && !holdsChord(id)
+      id === actionId
+        ? holdsChord(id)
+        : unavailableActionIds.includes(id) ||
+          (Object.hasOwn(currentOverrides, id) && !holdsChord(id))
     )
   )
 }

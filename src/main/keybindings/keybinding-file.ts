@@ -1,26 +1,26 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeCanonicalOpenCodePluginAtomically } from '#shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
+import { writeCanonicalOpenCodePluginAtomically } from '../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import {
   findKeybindingConflicts,
   formatKeybindingWriteConflict
-} from '#shared/keybindings/formatting'
-import { getKeybindingPlatform, isKeybindingActionId } from '#shared/keybindings/definitions'
+} from '../../shared/keybindings/formatting'
+import { getKeybindingPlatform, isKeybindingActionId } from '../../shared/keybindings/definitions'
 import {
-  createKeybindingReadResolver,
   getKeybindingResetBindings,
   keybindingConflictBlocksSave,
   omitRivalKeybindingOverrides,
-  resolveKeybindingOverrides
-} from '#shared/keybindings/profile-defaults'
-import { keybindingFileDiagnostic } from '#shared/keybindings/keybinding-diagnostic-copy'
+  resolveKeybindingOverrides,
+  resolveStoredKeybindingOverrides
+} from '../../shared/keybindings/profile-defaults'
+import { keybindingFileDiagnostic } from '../../shared/keybindings/keybinding-diagnostic-copy'
 import type {
   KeybindingActionId,
   KeybindingFileDiagnostic,
   KeybindingFileSnapshot,
   KeybindingOverrides
-} from '#shared/keybindings/types'
-import { inactiveFloatingWorkspaceActionIds } from '#shared/settings/floating-workspace-cohort'
+} from '../../shared/keybindings/types'
+import { inactiveFloatingWorkspaceActionIds } from '../../shared/settings/floating-workspace-cohort'
 import {
   createEmptyDocument,
   FILE_VERSION,
@@ -64,12 +64,7 @@ export function readKeybindingFile(
   const keybindingPlatform = getKeybindingPlatform(platform)
   const diagnostics: KeybindingFileDiagnostic[] = []
   const floatingWorkspaceShortcutsActive = options.floatingWorkspaceShortcutsActive === true
-  const { ignoredActionIds, resolveForRead } = createKeybindingReadResolver(
-    platform,
-    defaultOverrides,
-    inactiveFloatingWorkspaceActionIds(floatingWorkspaceShortcutsActive),
-    [...(options.hiddenActionIds ?? []), ...(options.unavailableActionIds ?? [])]
-  )
+  const ignoredActionIds = inactiveFloatingWorkspaceActionIds(floatingWorkspaceShortcutsActive)
   const readResult = readJsonDocument(path)
   if (!readResult.document) {
     return {
@@ -78,7 +73,13 @@ export function readKeybindingFile(
       exists: readResult.exists,
       defaultOverrides,
       floatingWorkspaceShortcutsActive,
-      overrides: resolveForRead(fallbackOverrides),
+      overrides: resolveStoredKeybindingOverrides(
+        platform,
+        fallbackOverrides,
+        defaultOverrides,
+        ignoredActionIds,
+        options.unavailableActionIds
+      ),
       commonOverrides: {},
       platformOverrides: {},
       diagnostics: [
@@ -103,13 +104,21 @@ export function readKeybindingFile(
     ...commonOverrides,
     ...platformOverrides[keybindingPlatform]
   }
+  const readIgnoredActionIds = [
+    ...conflictIgnoredActionIds(options),
+    ...(options.unavailableActionIds ?? [])
+  ]
   const overrides = removeConflictingOverrides(
     keybindingPlatform,
-    resolveForRead(
-      omitRivalKeybindingOverrides(platform, mergedOverrides, diagnostics, ignoredActionIds)
+    resolveStoredKeybindingOverrides(
+      platform,
+      omitRivalKeybindingOverrides(platform, mergedOverrides, diagnostics, readIgnoredActionIds),
+      defaultOverrides,
+      ignoredActionIds,
+      options.unavailableActionIds
     ),
     diagnostics,
-    ignoredActionIds
+    readIgnoredActionIds
   )
 
   return {
@@ -256,7 +265,13 @@ export function writeKeybindingOverride(
     resolveKeybindingOverrides(platform, candidateOverrides, defaultOverrides, ignoredActionIds),
     { includeMainProcessInterception: true, ignoredActionIds }
   ).find((conflict) =>
-    keybindingConflictBlocksSave(conflict, actionId, platform, currentSnapshot.overrides)
+    keybindingConflictBlocksSave(
+      conflict,
+      actionId,
+      platform,
+      currentSnapshot.overrides,
+      options.unavailableActionIds
+    )
   )
   if (blockingConflict) {
     throw new Error(formatKeybindingWriteConflict(blockingConflict, actionId, keybindingPlatform))
