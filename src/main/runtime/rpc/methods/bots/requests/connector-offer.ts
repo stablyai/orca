@@ -18,6 +18,7 @@ import { LOOK_AROUND_REFUSAL } from '../../../../../bots/bot-look-around-policy'
 import { refuseBotGroupRoomCard } from '../../../../../bots/groups/bot-group-session-access'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import type { RuntimeHostPart } from '../../../../construction/runtime-host-part'
 import type { ChatHostRuntime } from '../../../../session-tabs/chat/structured-chat-host-contract'
 import { defineMethod, InvalidArgumentError } from '../../../core'
@@ -42,7 +43,7 @@ function offeringBot(
   if (!bot) {
     throw new InvalidArgumentError("Run this from a bot's chat.")
   }
-  if (runtime.lookAround.botOfLook(callerSessionId)) {
+  if (runtime.parts.bots.lookAround.botOfLook(callerSessionId)) {
     throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
   }
   return bot
@@ -80,8 +81,11 @@ export const CONNECTOR_OFFER_NOT_SHOWN =
  * answer says the card is only in Orca and gives the line that sends the owner to it.
  */
 export async function offerConnectorCard(
-  runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam'> & {
-    parts: { host: Pick<RuntimeHostPart, 'servesWithoutWindow' | 'requireStore'> }
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'getExternalConversationSeam'>
+      host: Pick<RuntimeHostPart, 'servesWithoutWindow' | 'requireStore'>
+    }
   } & ChatHostRuntime,
   callerSessionId: string,
   bot: Pick<Bot, 'id' | 'name'>,
@@ -106,14 +110,17 @@ export async function offerConnectorCard(
 
 /** The bot's thread this turn answers, as its workers' reports go there; null for a turn in Orca. */
 function answeredThread(
-  runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam'> & {
-    parts: { host: Pick<RuntimeHostPart, 'requireStore'> }
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'getExternalConversationSeam'>
+      host: Pick<RuntimeHostPart, 'requireStore'>
+    }
   } & ChatHostRuntime,
   sessionId: string,
   bot: Pick<Bot, 'id'>
 ) {
   try {
-    const seam = runtime.getExternalConversationSeam()
+    const seam = runtime.parts.bots.getExternalConversationSeam()
     if (!seam?.conversationTurn(runtimeChatHost(runtime), sessionId)) {
       return null
     }
@@ -140,7 +147,7 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
     const signIn = signInOfferReply(
       bot,
       source,
-      runtime.getConnectorCloud()?.status(),
+      runtime.parts.bots.getConnectorCloud()?.status(),
       orcaSignInServer(runtime.parts.host)
     )
     if (signIn) {

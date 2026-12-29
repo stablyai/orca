@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeClient } from '../runtime/client'
 import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
@@ -107,7 +108,7 @@ export function crossKindNextSteps(
   return steps
 }
 
-/** Older hosts expose summaries through listTargets; propagate errors other than method_not_found. */
+/** Older hosts expose summaries through listTargets; propagate any other error. */
 export async function fetchSshTargetSummaries(
   client: RuntimeClient
 ): Promise<RpcResultByMethod['ssh.listTargetSummaries'] & { legacy: boolean }> {
@@ -115,7 +116,7 @@ export async function fetchSshTargetSummaries(
     const result = await client.call('ssh.listTargetSummaries')
     return { targets: result.result.targets, legacy: false }
   } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'method_not_found')) {
+    if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_153)) {
       throw error
     }
     const legacy = await client.call('ssh.listTargets')

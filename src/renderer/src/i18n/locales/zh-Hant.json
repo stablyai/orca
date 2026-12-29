@@ -18683,8 +18683,7 @@
             "fileCount_other": "{{value0}} 個檔案",
             "databaseCount_one": "{{value0}} 個資料庫",
             "databaseCount_other": "{{value0}} 個資料庫",
-            "scanning": "正在掃描 {{value0}}",
-            "checking": "正在檢查 {{value0}}",
+            "loadingSessions": "正在載入工作階段：{{value0}}",
             "agentCheckedCount_other": "{{agent}}：已檢查 {{settled}} / {{total}} 筆候選歷史記錄",
             "historyRefreshed": "歷史記錄已重新整理",
             "agentCheckedCount_one": "{{agent}}：已檢查 {{settled}} / {{total}} 筆候選歷史記錄"
@@ -20883,8 +20882,6 @@
           "912e136cd9": "傳送",
           "a743da52ff": "展開詳情",
           "a41fb5376e": "收合詳情",
-          "5ae84475cc": "關閉",
-          "b06e13fcf7": "關閉代理程式",
           "0272969e28": "傳送給該代理程式",
           "justNow": "剛剛",
           "timeAgo": "{{duration}} 前",
@@ -27394,6 +27391,12 @@
         "addedCount_other": "已加入 {{count}} 個檔案",
         "moreFailures": "…還有 {{count}} 個"
       }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "關閉",
+        "closeAgent": "關閉 Agent"
+      }
     }
   },
   "dashboardPopout": {
@@ -28132,6 +28135,7 @@
       "sortResultsAriaLabel": "排序結果：{{value0}}",
       "remoteDisabled": "此電腦已停用搜尋。請在該電腦啟用對話紀錄索引，以搜尋其工作階段。",
       "titleOnly": "此電腦上的全文搜尋已關閉，因此僅比對工作階段標題。",
+      "listIncomplete": "工作階段清單正在載入，結果可能不完整。",
       "notReady": "搜尋索引尚未就緒。請稍後重試。",
       "noService": "此電腦無法使用搜尋。可能需要更新 Orca，或使用支援搜尋的執行環境。",
       "unsupportedAgent": "此電腦不支援所選代理程式的歷史搜尋。更新該電腦上的 Orca 或選擇其他代理程式。",

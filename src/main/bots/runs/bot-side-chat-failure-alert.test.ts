@@ -188,10 +188,6 @@ function runtime(options?: { botList?: () => ReturnType<typeof makeTestBot>[] })
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only members read on this path.
   return {
-    lookAround: {
-      botOfLook: (id: string) => (id === lookAroundSession ? bot.id : null),
-      botOfTidyUp: () => null
-    },
     listAutomationRuns: () => [],
     showAutomation: (id: string) => {
       if (id === 'auto-chat') {
@@ -203,7 +199,13 @@ function runtime(options?: { botList?: () => ReturnType<typeof makeTestBot>[] })
       throw new Error(`unexpected showAutomation(${id})`)
     },
     parts: {
-      bots: { records: { list: options?.botList ?? (() => [bot]), setHome: async () => bot } },
+      bots: {
+        lookAround: {
+          botOfLook: (id: string) => (id === lookAroundSession ? bot.id : null),
+          botOfTidyUp: () => null
+        },
+        records: { list: options?.botList ?? (() => [bot]), setHome: async () => bot }
+      },
       orchestration: {
         getOrchestrationDb: () => db,
         getExistingOrchestrationDb: () => db

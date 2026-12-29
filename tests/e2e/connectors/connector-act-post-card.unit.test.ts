@@ -53,23 +53,23 @@ async function fixture(hello: () => string[] = () => ['actions', 'post.card']) {
   const runtime = {
     parts: {
       bots: {
+        lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+        getExternalConversationSeam: () => undefined,
+        getConnectorCloud: () => ({
+          status: () => 'ok',
+          cloudFeatures: () => new Set(hello()),
+          call: async (path: string, body: unknown) => {
+            sends.push({ path, body })
+            return { ok: true, value: { ok: true, result: { queued: true } } }
+          }
+        }),
         records: { enabled: () => true, list: () => [{ id: 'bot', folderWorkspaceId: 'bot-home' }] }
       },
       host: {
         getRuntimeId: () => 'runtime'
       },
       browser: noClientBrowserPages
-    },
-    lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-    getExternalConversationSeam: () => undefined,
-    getConnectorCloud: () => ({
-      status: () => 'ok',
-      cloudFeatures: () => new Set(hello()),
-      call: async (path: string, body: unknown) => {
-        sends.push({ path, body })
-        return { ok: true, value: { ok: true, result: { queued: true } } }
-      }
-    })
+    }
   }
   const rpc = new RpcDispatcher({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the connector action reads only these runtime seams.
