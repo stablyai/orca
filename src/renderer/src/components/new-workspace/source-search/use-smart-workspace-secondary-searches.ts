@@ -14,6 +14,8 @@ import { lookupLinearIssueUrl } from '@/lib/work-items/linear/linear-issue-url-l
 import { linearWorkspaceScopeSignature } from '../../../../../shared/linear/workspace-types'
 import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
 import { getSmartWorkspaceLinearSearchQuery } from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
+import { parseLinearIssueUrlIntent } from '#shared/linear/links'
+import { findLinkInText } from '#shared/text/link-in-text'
 import { RESULT_LIMIT } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { getBranchSearchRequest } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 import { useSourceSearchRecovery } from './use-source-search-recovery'
@@ -207,11 +209,12 @@ export function useSmartWorkspaceSecondarySearches({
         }
       )
     const query = getSmartWorkspaceLinearSearchQuery(trimmed)
-    const release = linearUrlIntent
+    const linkIntent = linearUrlIntent ?? findLinkInText(trimmed, parseLinearIssueUrlIntent)
+    const release = linkIntent
       ? observe(
           mapLinearIssueRead(
             lookupLinearIssueUrl({
-              intent: linearUrlIntent,
+              intent: linkIntent,
               knownStatus: linearReadMethodsRef.current.linearStatus,
               sourceContext: linearSource,
               fetchLinearIssue: (identifier, workspaceId, options) =>
