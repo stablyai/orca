@@ -2936,6 +2936,8 @@
         "toggleBaselineUnknown": "Current value is unknown; use the Toggle action instead.",
         "toggleValueKnown": "This option has a known value; choose On or Off instead.",
         "unknownOption": "Unknown session option: {{id}}",
+        "unreadableTerminalInput": "Changing effort here could erase unsent text in the terminal. Change it in the terminal instead.",
+        "unsentTerminalText": "The terminal has unsent text that this would erase. Send or clear it, then change effort.",
         "valueRequired": "This option requires a value."
       },
       "slackMirror": {
