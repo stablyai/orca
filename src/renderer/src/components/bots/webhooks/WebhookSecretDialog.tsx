@@ -159,7 +159,9 @@ function SecretForm({
                 t('bots.webhooks.secret.copied', 'Secret copied'),
                 { quiet: true }
               )
-              setCopied(done)
+              if (done) {
+                setCopied(true)
+              }
               return done
             }}
           >
