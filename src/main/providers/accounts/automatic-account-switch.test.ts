@@ -118,7 +118,7 @@ function makeCut(homePath: string, turnItemId: string, now: number): AutomaticAc
   }
 }
 
-it('marks the fourth failed backup signed out and stops the walk without selecting again', async () => {
+it.each(['alone', 'with a fresh limit'])('stops the fourth dead backup %s', async (batch) => {
   const root = mkdtempSync(join(tmpdir(), 'orca-onward-cap-'))
   try {
     const { settings, accounts, transcriptPath } = makeCodexFixture(root, ['e', 'a', 'b', 'c', 'd'])
@@ -130,8 +130,12 @@ it('marks the fourth failed backup signed out and stops the walk without selecti
     const adapter = onwardAdapterMethods('codex', () => settings)
     expect(adapter.onwardAccount?.(key, entry.record, 'e')).toBe('e')
     entry.onward = { accountId: 'e', signedOutAt: NOW }
+    const cuts = [entry]
+    if (batch !== 'alone') {
+      cuts.push({ ...makeCut(accounts[0].managedHomePath, 'fresh', NOW), id: 'chat-2' })
+    }
     const result = await switchAccountAfterLimit(
-      { provider: 'codex', cuts: [entry], isCurrent: () => true, commitAtCut: (_, run) => run() },
+      { provider: 'codex', cuts, isCurrent: () => true, commitAtCut: (_, run) => run() },
       {
         lane: MANAGED_ACCOUNT_LANES.codex,
         settings: () => settings,
@@ -141,17 +145,22 @@ it('marks the fourth failed backup signed out and stops the walk without selecti
         },
         rateLimits: null,
         launchEnv: () => ({}),
-        launchHome: async () => entry.home ?? null,
+        launchHome: async () => entry.home,
         transcript: async () => transcriptPath,
         canPrepare: () => true,
-        select: () => {
-          throw new Error('unexpected extra hop')
+        select: async (id, commit) => {
+          commit(() => true)
+          return { activeAccountId: id }
         },
         now: () => NOW
       }
     )
     expect(settings.codexManagedAccounts[0].signedOutAt).toBe(NOW)
-    expect(result).toMatchObject({ reasons: [{ reason: 'no-other-account' }] })
+    if (batch === 'alone') {
+      expect(result).toMatchObject({ reasons: [{ reason: 'no-other-account' }] })
+    } else {
+      expect(result).toMatchObject({ movedTo: 'a@example.test', handled: [{ id: 'chat-2' }] })
+    }
     expect(adapter.onwardAccount?.(key, entry.record, 'e')).toBeUndefined()
   } finally {
     rmSync(root, { recursive: true, force: true })
