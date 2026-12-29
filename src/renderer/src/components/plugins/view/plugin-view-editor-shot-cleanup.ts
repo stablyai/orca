@@ -53,17 +53,18 @@ async function hasUnsavedEdits(fileId: string): Promise<boolean> {
  *  written, since only a copy ever takes `--act` input unless the caller asked for in-place. */
 export async function runEditorShotCleanup(captureId: string | undefined): Promise<void> {
   const cleanup = captureId === undefined ? undefined : pending.get(captureId)
-  if (captureId !== undefined) {
-    pending.delete(captureId)
-  }
-  if (!cleanup) {
+  if (captureId === undefined || !cleanup) {
     return
   }
-  const { fileId, scratch, worktreeId, temporaryRepoId } = cleanup
-  const closes = cleanup.openedByShot || (scratch && temporaryRepoId !== null)
-  // Edits a person made in the added project keep their tab, and so the project.
-  const keepsEdits =
-    closes && !scratch && temporaryRepoId && fileId ? await hasUnsavedEdits(fileId) : false
+  const { fileId, openedByShot, scratch, worktreeId } = cleanup
+  // Edits a person made during the shot keep their tab, and so the project.
+  const keepsEdits = openedByShot && !scratch && fileId ? await hasUnsavedEdits(fileId) : false
+  // Why after the wait: until then an overlapping shot can still hand its project to this one.
+  if (!pending.delete(captureId)) {
+    return
+  }
+  const { temporaryRepoId } = cleanup
+  const closes = openedByShot || (scratch && temporaryRepoId !== null)
   const closedFileId = closes && !keepsEdits ? fileId : null
   const state = useAppStore.getState()
   if (closedFileId) {

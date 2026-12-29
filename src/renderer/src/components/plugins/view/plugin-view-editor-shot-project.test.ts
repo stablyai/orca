@@ -1,11 +1,12 @@
 import { toast } from 'sonner'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import {
   drawTabsFromMain,
   type TabsDrawnFromMain
 } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
+import { registerEditorFrameFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { AppState } from '@/store/types'
 import type { Repo } from '#shared/repository/repo-types'
@@ -181,6 +182,35 @@ it('keeps the project and the tab when the person edited the file during the sho
   await endCapture()
   expect(projects()).toEqual(['home', 'drawings'])
   expect(Object.values(useAppStore.getState().editorDrafts)).toEqual(['typed'])
+})
+
+it('keeps edits in the second of two overlapping shots when it ends first', async () => {
+  await openEditor('a.draw', { captureId: 'first' })
+  await openEditor('b.draw', { captureId: 'second' })
+  const { openFiles: files, setEditorDraft, markFileDirty } = useAppStore.getState()
+  expect(files[1].filePath).toBe('/drawings/b.draw')
+  setEditorDraft(files[1].id, 'typed')
+  markFileDirty(files[1].id, true)
+  await endCapture('second')
+  await endCapture('first')
+  expect(projects()).toEqual(['home', 'drawings'])
+  expect(openFiles()).toEqual(['/drawings/b.draw'])
+  expect(Object.values(useAppStore.getState().editorDrafts)).toEqual(['typed'])
+})
+
+it('takes over the project while it waits for its own editor to hand over edits', async () => {
+  await openEditor('a.draw', { captureId: 'first' })
+  await openEditor('b.draw', { captureId: 'second' })
+  const flushed = Promise.withResolvers<boolean>()
+  onTestFinished(registerEditorFrameFlush('/drawings/b.draw', () => flushed.promise))
+  const second = endCapture('second')
+  await endCapture('first')
+  expect(projects()).toEqual(['home', 'drawings'])
+
+  flushed.resolve(true)
+  await second
+  expect(projects()).toEqual(['home'])
+  expect(openFiles()).toEqual([])
 })
 
 it('leaves the project to the last of two overlapping shots', async () => {
