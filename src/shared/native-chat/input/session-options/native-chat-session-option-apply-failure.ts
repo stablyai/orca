@@ -10,9 +10,9 @@ export const SESSION_OPTION_APPLY_FAILURE_COPY = {
   valueRequired: 'This option requires a value.',
   toggleValueKnown: 'This option has a known value; choose On or Off instead.',
   unsentTerminalText:
-    'The terminal has unsent text that this would erase. Send or clear it, then try again.',
+    'The terminal has unsent text that this would erase. Send or clear it, then change effort.',
   unreadableTerminalInput:
-    'This change could erase unsent text in the terminal. Make the change in the terminal instead.'
+    'Changing effort here could erase unsent text in the terminal. Change it in the terminal instead.'
 } as const
 
 export type SessionOptionApplyFailureCode = keyof typeof SESSION_OPTION_APPLY_FAILURE_COPY
