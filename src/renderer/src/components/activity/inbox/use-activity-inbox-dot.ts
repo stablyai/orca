@@ -30,11 +30,10 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { activityChatSessionHost } from './activity-source-keys'
+import { activityChatSessionHost, pickFields } from './activity-source-keys'
 import { hiddenActivityRows, isHiddenBot, shownOwnerMessage } from './activity-source-hidden-rows'
 import { MESSAGE_SOURCE_KEYS } from './activity-inbox-message-source'
 
-const pickFields = <T>(fields: T): T => fields
 const getAppStoreState = (): AppState => useAppStore.getState()
 
 // Same-turn heartbeats keep the epoch, so they never rerun the scan; turn and freshness changes bump it.

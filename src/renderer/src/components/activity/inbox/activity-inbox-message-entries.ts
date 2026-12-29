@@ -15,6 +15,7 @@ import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { botOfWorkspace } from './activity-inbox-bot-workspace'
 import { MESSAGE_SOURCE_KEYS, selectMessageWorkspaceHostId } from './activity-inbox-message-source'
+import { pickFields } from './activity-source-keys'
 
 export type MessageEntry = Extract<ActivityInboxEntry, { kind: 'message' }>
 export type MessageEntryCache = WeakMap<OwnerMessage, MessageEntry>
@@ -78,8 +79,6 @@ export function buildMessageEntries(
     return entry
   })
 }
-
-const pickFields = <T>(fields: T): T => fields
 
 export function useMessageEntries(
   messages: readonly HostedOwnerMessage[],

@@ -13,6 +13,7 @@ import {
   ACTIVITY_SOURCE_KEY_FIELDS,
   activitySourceKeyReader,
   activitySourceKeys,
+  pickFields,
   type ActivitySourceKeyReader,
   type ActivitySourceOrigin
 } from './activity-source-keys'
@@ -24,8 +25,6 @@ import {
 } from './activity-source-filter'
 import { namedActivityRow } from './activity-source-rows'
 import type { ActivitySourceNaming } from './activity-source-tree'
-
-const pickFields = <T>(fields: T): T => fields
 
 export function useActivitySourceKeyReader(): ActivitySourceKeyReader {
   const catalog = useAppStoreFields(ACTIVITY_SOURCE_KEY_FIELDS, pickFields)

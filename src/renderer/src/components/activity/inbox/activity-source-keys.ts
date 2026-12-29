@@ -46,6 +46,8 @@ export const ACTIVITY_SOURCE_KEY_FIELDS = [
   'folderWorkspaces'
 ] as const satisfies readonly (keyof AppState)[]
 
+export const pickFields = <T>(fields: T): T => fields
+
 export type ActivitySourceCatalog = Pick<AppState, (typeof ACTIVITY_SOURCE_KEY_FIELDS)[number]>
 
 const CHAT_SESSION_PREFIX = 'chat:'
