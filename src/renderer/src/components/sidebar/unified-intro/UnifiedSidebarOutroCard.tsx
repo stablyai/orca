@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { IntroCardFrame } from './IntroCardFrame'
-import { closeOutro, openUnifiedSidebarSetting, type LauncherOutro } from './launcher-intro'
+import { closeOutro, openUnifiedSidebarSetting } from './launcher-intro'
 
 const HEADING_ID = 'unified-sidebar-outro-heading'
 const SHOWN_MS = 10_000
 
 /** Where to change the answer later, in the spot the offer was in. */
-export function UnifiedSidebarOutroCard({ outro }: { outro: LauncherOutro }): React.JSX.Element {
+export function UnifiedSidebarOutroCard(): React.JSX.Element {
   const t = useTranslate()
+  // The setting can change after the answer, before this card is seen.
+  const on = useAppStoreKey('settings', (settings) => settings?.experimentalUnifiedSidebar === true)
   const [held, setHeld] = useState(false)
   const [focused, setFocused] = useState(false)
   useEffect(() => {
@@ -33,7 +36,7 @@ export function UnifiedSidebarOutroCard({ outro }: { outro: LauncherOutro }): Re
         onPointerLeave={() => setHeld(false)}
       >
         <h2 id={HEADING_ID} className="text-[16px] leading-snug font-semibold tracking-[-0.02em]">
-          {outro === 'tried'
+          {on
             ? t('sidebar.unified.intro.backTitle', 'Switch back anytime')
             : t('sidebar.unified.intro.laterTitle', 'Try it anytime')}
         </h2>
