@@ -1,5 +1,5 @@
 // Text a plugin's `contributes.chatLinks` pattern matches becomes a link its worker answers.
-import { useMemo, type ComponentPropsWithoutRef, type ElementType } from 'react'
+import { isValidElement, useMemo, type ComponentPropsWithoutRef, type ElementType } from 'react'
 import type { Root } from 'mdast'
 import type { ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
@@ -16,6 +16,10 @@ type SpanProps = ComponentPropsWithoutRef<'span'> & ExtraProps
 function textOf(children: React.ReactNode): string {
   if (typeof children === 'string') {
     return children
+  }
+  // Why into elements: the word fade wraps the matched text in its own.
+  if (isValidElement<{ children?: React.ReactNode }>(children)) {
+    return textOf(children.props.children)
   }
   return Array.isArray(children) ? children.map(textOf).join('') : ''
 }
