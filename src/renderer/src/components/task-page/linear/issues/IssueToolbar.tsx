@@ -15,10 +15,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuCheckboxItem
 } from '@/components/ui/dropdown-menu'
-import type {
-  LinearViewMode,
-  LinearGroupBy,
-  LinearOrderBy
+import {
+  type LinearViewMode,
+  type LinearGroupBy,
+  linearColumnSort
 } from '../../../../../../shared/linear/issue-view-resume-state'
 export function TaskPageLinearIssueToolbar({
   groups
@@ -48,13 +48,13 @@ export function TaskPageLinearIssueToolbar({
     setLinearViewMode,
     linearGroupBy,
     setLinearGroupBy,
-    linearOrderBy,
-    setLinearOrderBy
+    linearOrderBy
   } = groups.linearView
   const { selectedLinearProject, setLinearProjectTab } = groups.linearProject
   const { setSelectedLinearCustomView, setLinearProjectParentView } = groups.linearCustomViews
   const { activeLinearIssueContextLabel } = groups.activeLinearList
-  const { pagedLinearIssues } = groups.linearListPage
+  const { pagedLinearIssues, handleLinearOrderChange } = groups.linearListPage
+  const sort = linearColumnSort(linearOrderBy)
   const { effectiveLinearDisplayProperties } = groups.linearPresentation
   const { toggleLinearDisplayProperty } = groups.linearBoard
   const { setTaskResumeState } = appStoreActions
@@ -170,12 +170,24 @@ export function TaskPageLinearIssueToolbar({
               {t('auto.components.TaskPage.5d2d835467', 'Ordering')}
             </DropdownMenuLabel>
             <DropdownMenuRadioGroup
-              value={linearOrderBy}
-              onValueChange={(value) => setLinearOrderBy(value as LinearOrderBy)}
+              value={sort?.field ?? 'priority'}
+              onValueChange={(value) => {
+                const selected = linearOrderOptions.find((option) => option.id === value)
+                if (selected && selected.id !== (sort?.field ?? 'priority')) {
+                  handleLinearOrderChange(selected.id)
+                }
+              }}
             >
               {linearOrderOptions.map((option) => (
                 <DropdownMenuRadioItem key={option.id} value={option.id}>
                   {option.label}
+                  {sort?.field === option.id ? (
+                    <span className="ml-auto pl-3 text-muted-foreground">
+                      {sort.direction === 'asc'
+                        ? t('auto.components.TaskPage.jiraSortAscending', 'ascending')
+                        : t('auto.components.TaskPage.jiraSortDescending', 'descending')}
+                    </span>
+                  ) : null}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>

@@ -14,7 +14,30 @@ import { isPlainRecord } from '../validation/plain-record'
 
 export const LINEAR_VIEW_MODES = ['list', 'board'] as const
 export const LINEAR_GROUP_BY_OPTIONS = ['none', 'status', 'assignee', 'priority', 'team'] as const
-export const LINEAR_ORDER_BY_OPTIONS = ['priority', 'updated', 'identifier'] as const
+export const LINEAR_ORDER_COLUMNS = [
+  'updated',
+  'identifier',
+  'title',
+  'labels',
+  'team',
+  'state',
+  'assignee'
+] as const
+export type LinearOrderColumn = (typeof LINEAR_ORDER_COLUMNS)[number]
+// Retain the direction of the saved updated and identifier orders.
+export const LINEAR_COLUMN_ORDERS = {
+  updated: { asc: 'updated-asc', desc: 'updated' },
+  identifier: { asc: 'identifier', desc: 'identifier-desc' },
+  title: { asc: 'title', desc: 'title-desc' },
+  labels: { asc: 'labels', desc: 'labels-desc' },
+  team: { asc: 'team', desc: 'team-desc' },
+  state: { asc: 'state', desc: 'state-desc' },
+  assignee: { asc: 'assignee', desc: 'assignee-desc' }
+} as const satisfies Record<LinearOrderColumn, { asc: string; desc: string }>
+export const LINEAR_ORDER_BY_OPTIONS = [
+  'priority',
+  ...Object.values(LINEAR_COLUMN_ORDERS).flatMap(({ asc, desc }) => [asc, desc])
+] as const
 export const LINEAR_DISPLAY_PROPERTIES = [
   'state',
   'priority',
@@ -27,6 +50,27 @@ export const LINEAR_DISPLAY_PROPERTIES = [
 export type LinearViewMode = (typeof LINEAR_VIEW_MODES)[number]
 export type LinearGroupBy = (typeof LINEAR_GROUP_BY_OPTIONS)[number]
 export type LinearOrderBy = (typeof LINEAR_ORDER_BY_OPTIONS)[number]
+export function linearColumnSort(order: LinearOrderBy) {
+  for (const field of LINEAR_ORDER_COLUMNS) {
+    const { asc, desc } = LINEAR_COLUMN_ORDERS[field]
+    if (order === asc || order === desc) {
+      return { field, direction: order === asc ? 'asc' : 'desc' } as const
+    }
+  }
+  return null
+}
+
+export function nextLinearColumnOrder(
+  order: LinearOrderBy,
+  field: LinearOrderColumn
+): LinearOrderBy {
+  const { asc, desc } = LINEAR_COLUMN_ORDERS[field]
+  if (order === asc) {
+    return desc
+  }
+  return order === desc ? 'priority' : asc
+}
+
 export type LinearDisplayProperty = (typeof LINEAR_DISPLAY_PROPERTIES)[number]
 
 export const DEFAULT_LINEAR_VIEW_MODE: LinearViewMode = 'list'

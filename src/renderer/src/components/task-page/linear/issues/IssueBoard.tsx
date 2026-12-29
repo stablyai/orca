@@ -1,4 +1,10 @@
 import type { TaskPageGroups } from '../../task-page-groups'
+import { RailPageSortHeader } from '@/components/rail-page/RailPageSortHeader'
+import {
+  nextLinearColumnOrder,
+  linearColumnSort,
+  type LinearOrderColumn
+} from '#shared/linear/issue-view-resume-state'
 import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
@@ -39,7 +45,7 @@ export function TaskPageLinearIssueBoard({
   const t = useTranslate()
   const { setLinearIssueLimit, linearIssuesHasMore, linearError } = groups.linearIssueList
   const { linearAttributeFilter } = groups.linearFilterState
-  const { linearMode, linearViewMode, linearGroupBy } = groups.linearView
+  const { linearMode, linearViewMode, linearGroupBy, linearOrderBy } = groups.linearView
   const {
     activeLinearIssues,
     activeLinearIssueLoading,
@@ -48,7 +54,16 @@ export function TaskPageLinearIssueBoard({
     activeLinearIssueContextLabel
   } = groups.activeLinearList
   const { linearSearchActive } = groups.linearFilters
-  const { filteredLinearIssues } = groups.linearListPage
+  const { filteredLinearIssues, handleLinearOrderChange } = groups.linearListPage
+  const sort = linearColumnSort(linearOrderBy)
+  const header = (field: LinearOrderColumn, label: string) => (
+    <RailPageSortHeader
+      field={field}
+      label={label}
+      sort={sort}
+      onSort={(column) => handleLinearOrderChange(nextLinearColumnOrder(linearOrderBy, column))}
+    />
+  )
   const { effectiveLinearDisplayProperties, linearIssueGridStyle } = groups.linearPresentation
   // Why: the plain list's own read decides; host-wide status flags any broken workspace.
   const linearLoginUnreadable =
@@ -74,27 +89,39 @@ export function TaskPageLinearIssueBoard({
           )}
           style={linearIssueGridStyle}
         >
-          <span>{t('auto.components.TaskPage.37e7ee311e', 'Key')}</span>
-          <span>{t('auto.components.TaskPage.b1eaa18ace', 'Issue')}</span>
-          {effectiveLinearDisplayProperties.has('labels') ? (
-            <span>{t('auto.components.TaskPage.d0ca4aa1d0', 'Labels')}</span>
-          ) : null}
-          {effectiveLinearDisplayProperties.has('team') ? (
-            <span>{t('auto.components.TaskPage.a98cbe7664', 'Team')}</span>
-          ) : null}
-          {effectiveLinearDisplayProperties.has('state') ? (
-            <span>{t('auto.components.TaskPage.154b0fa623', 'Status')}</span>
-          ) : null}
-          {effectiveLinearDisplayProperties.has('assignee') ? (
-            <span className="text-center">
-              {t('auto.components.TaskPage.d2a876ca53', 'Assignee')}
-            </span>
-          ) : null}
-          {effectiveLinearDisplayProperties.has('updated') ? (
-            <span>{t('auto.components.TaskPage.f362667d55', 'Updated')}</span>
-          ) : null}
+          {header('identifier', t('auto.components.TaskPage.37e7ee311e', 'Key'))}
+          {header('title', t('auto.components.TaskPage.b1eaa18ace', 'Issue'))}
+          {effectiveLinearDisplayProperties.has('labels')
+            ? header('labels', t('auto.components.TaskPage.d0ca4aa1d0', 'Labels'))
+            : null}
+          {effectiveLinearDisplayProperties.has('team')
+            ? header('team', t('auto.components.TaskPage.a98cbe7664', 'Team'))
+            : null}
+          {effectiveLinearDisplayProperties.has('state')
+            ? header('state', t('auto.components.TaskPage.154b0fa623', 'Status'))
+            : null}
+          {effectiveLinearDisplayProperties.has('assignee')
+            ? header('assignee', t('auto.components.TaskPage.d2a876ca53', 'Assignee'))
+            : null}
+          {effectiveLinearDisplayProperties.has('updated')
+            ? header('updated', t('auto.components.TaskPage.f362667d55', 'Updated'))
+            : null}
           <span>{t('auto.components.TaskPage.linearWorktreesColumn', 'Workspaces')}</span>
         </div>
+      ) : null}
+      {filteredLinearIssues.length > 0 ? (
+        <p
+          role="status"
+          className={cn(
+            'rail-page-row-gutter py-1 text-xs text-muted-foreground',
+            LIST_TABLE_SPAN_TRACKS_CLASS
+          )}
+        >
+          {t(
+            'auto.components.TaskPage.linearLoadedSort',
+            'Only loaded issues are sorted. Loading more can move issues between pages.'
+          )}
+        </p>
       ) : null}
       {linearLoginUnreadable ? (
         <div className="m-4 flex flex-col items-center justify-center rounded-md border border-border/50 bg-muted/50 px-6 py-14 text-center shadow-sm">

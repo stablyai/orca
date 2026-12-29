@@ -5,7 +5,8 @@ import {
   clampLinearIssueListLimit,
   LINEAR_ISSUE_LIST_MAX
 } from '../../../../../../shared/linear/issue-read-limits'
-import { compareLinearIssues } from './task-page-linear-issue-grouping'
+import type { LinearOrderBy } from '#shared/linear/issue-view-resume-state'
+import { orderLinearIssues } from './task-page-linear-issue-grouping'
 import { settleTaskPageLinearIssueTargetPage } from './task-page-linear-cache-selectors'
 import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
 export function useTaskPageLinearListProjection(
@@ -25,7 +26,7 @@ export function useTaskPageLinearListProjection(
     setLinearIssueLoadingTargetPage,
     appliedLinearSearch
   } = groups.linearIssueList
-  const { linearMode, linearOrderBy } = groups.linearView
+  const { linearMode, linearOrderBy, setLinearOrderBy } = groups.linearView
   const {
     selectedLinearProject,
     linearProjectTab,
@@ -73,7 +74,7 @@ export function useTaskPageLinearListProjection(
     linearTeamSelection
   ])
   const orderedLinearIssues = useMemo(
-    () => [...filteredLinearIssues].sort((a, b) => compareLinearIssues(a, b, linearOrderBy)),
+    () => orderLinearIssues(filteredLinearIssues, linearOrderBy),
     [filteredLinearIssues, linearOrderBy]
   )
   const loadedLinearIssuePages = Math.max(
@@ -179,6 +180,13 @@ export function useTaskPageLinearListProjection(
       setActiveLinearIssuePage
     ]
   )
+  const handleLinearOrderChange = useCallback(
+    (order: LinearOrderBy) => {
+      setLinearOrderBy(order)
+      handleLinearIssuePageChange(0)
+    },
+    [handleLinearIssuePageChange, setLinearOrderBy]
+  )
   const showLinearEmptyFilteredLoadMore =
     orderedLinearIssues.length === 0 && !activeLinearIssueError && activeLinearIssueCanRequestMore
   const handleLinearEmptyFilteredLoadMore = useCallback(() => {
@@ -237,6 +245,7 @@ export function useTaskPageLinearListProjection(
     pagedLinearIssues,
     showLinearIssuePagination,
     handleLinearIssuePageChange,
+    handleLinearOrderChange,
     showLinearEmptyFilteredLoadMore,
     handleLinearEmptyFilteredLoadMore
   }
