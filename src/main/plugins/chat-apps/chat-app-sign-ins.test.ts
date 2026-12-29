@@ -76,8 +76,10 @@ it('leaves no account behind when the window closes, however late', async () => 
   world.plugin.onConnect = () => connecting.promise
   const first = begin()
   scan('one')
-  await world.passed(0)
   // Nobody has asked since: the window may be gone without a word.
+  for (let turn = 0; turn < 100; turn++) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
   expect(world.plugin.tries).toHaveLength(0)
   signIns.read(first)
   await expect.poll(() => world.plugin.tries.length).toBe(1)
