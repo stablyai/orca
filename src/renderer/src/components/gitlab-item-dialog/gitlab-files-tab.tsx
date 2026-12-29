@@ -108,7 +108,10 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
           </div>
           <div className="space-y-2">
             {details.files.map((file) => (
-              <div key={file.path} className="rounded-md border border-border/50 bg-muted/10">
+              <div
+                key={file.path}
+                className="rounded-md border border-border/50 bg-muted/10 [contain-intrinsic-size:auto_360px] [content-visibility:auto]"
+              >
                 <div className="flex items-center justify-between gap-2 border-b border-border/40 px-3 py-2">
                   <div className="min-w-0">
                     <div className="break-all font-mono text-xs text-foreground">{file.path}</div>
