@@ -6,6 +6,7 @@ import type { WorkspaceSessionHostRead } from '../../lib/workspace/persistence/w
 import { seedHydratedMainOwnedSessionBaselines } from '../../lib/workspace/persistence/window-layout-copy-state'
 import { collectWslMovedWorkspaceKeysFromSession } from '../../store/repos/wsl-moved-projects'
 import { noteLaunchSessionPanes } from '../../lib/workspace/persistence/launch-session-panes'
+import { withoutClosedWslTerminals } from '../../runtime/web-session-tabs-sync/closing/frame-drawn-user-close'
 import { loadChunkWithRetry } from './lazy-with-retry'
 import type { StartupActions } from './startup-actions-selector'
 import type * as LayoutStreamsModule from './reconcile-hydrated-workspace-tab-models'
@@ -28,25 +29,26 @@ export function hydrateStartupSessionStores(
   sessionRead: WorkspaceSessionHostRead,
   layoutStreams: WorkspaceLayoutStreams
 ): void {
+  const session = withoutClosedWslTerminals(sessionRead.session)
   const sessionHydrationOptions = {
-    additionalValidWorkspaceKeys: collectFolderWorkspaceKeysFromSession(sessionRead.session),
+    additionalValidWorkspaceKeys: collectFolderWorkspaceKeysFromSession(session),
     wslMovedChatWorkspaceKeys: collectWslMovedWorkspaceKeysFromSession(
-      sessionRead.session,
+      session,
       useAppStore.getState().wslMovedProjects,
       sessionRead.runtimeHostIdByWorkspaceSessionKey
     )
   }
-  noteLaunchSessionPanes(sessionRead.session)
+  noteLaunchSessionPanes(session)
   runAsAutomaticWorkspaceOpen(() =>
     timeRendererStartupSyncStep('hydrate-session-stores', () => {
       // The read's host-ownership fields are named as the hydration options it feeds.
-      actions.hydrateWorkspaceSession(sessionRead.session, {
+      actions.hydrateWorkspaceSession(session, {
         ...sessionRead,
         ...sessionHydrationOptions
       })
-      actions.hydrateTabsSession(sessionRead.session, sessionHydrationOptions)
-      actions.hydrateEditorSession(sessionRead.session, sessionHydrationOptions)
-      actions.hydrateBrowserSession(sessionRead.session, sessionHydrationOptions)
+      actions.hydrateTabsSession(session, sessionHydrationOptions)
+      actions.hydrateEditorSession(session, sessionHydrationOptions)
+      actions.hydrateBrowserSession(session, sessionHydrationOptions)
       seedHydratedMainOwnedSessionBaselines(
         sessionRead.hydratedMainOwnedSessionsByHost,
         useAppStore.getState()

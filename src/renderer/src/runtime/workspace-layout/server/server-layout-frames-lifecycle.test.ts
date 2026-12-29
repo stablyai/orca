@@ -15,11 +15,15 @@ import {
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { resetMirroredTerminalTabsForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-tab-index'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { LAYOUT_EMPTY_GROUPS_CAPABILITY } from '#shared/workspace-layout/published-layout/layout-intents-capability'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { VISIBILITY_INVENTORY_REMOVAL_EPOCH } from '../../web-session-tabs-sync/state'
-import { whileFrameDrawnCloseIsUnanswered } from '../../web-session-tabs-sync/closing/frame-drawn-user-close'
+import {
+  whileFrameDrawnCloseIsUnanswered,
+  withoutClosedWslTerminals
+} from '../../web-session-tabs-sync/closing/frame-drawn-user-close'
 import {
   holdWebSessionCloseForReplay,
   MAX_WEB_SESSION_CLOSE_REPLAY_ATTEMPTS,
@@ -85,6 +89,8 @@ vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
   }
 }))
 
+const WSL = 'wsl:ubuntu'
+
 describe('paired server layout frames lifecycle', () => {
   const harness = createServerHarness(mocks)
 
@@ -101,8 +107,10 @@ describe('paired server layout frames lifecycle', () => {
 
   afterEach(() => {
     harness.uninstallAll()
-    setFrameDrawnServerWorkspaces(ENV, new Set())
-    setPureClientServerEnvironment(ENV, null)
+    for (const environmentId of [ENV, WSL]) {
+      setFrameDrawnServerWorkspaces(environmentId, new Set())
+      setPureClientServerEnvironment(environmentId, null)
+    }
     resetMirroredTerminalTabsForTests()
     vi.unstubAllGlobals()
   })
@@ -184,10 +192,10 @@ describe('paired server layout frames lifecycle', () => {
   })
 
   it('keeps a tab closed on a stopped host away from redraws until the host takes or refuses it', async () => {
-    const store = harness.mirroredStore()
-    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    const store = harness.mirroredStore(WSL)
+    harness.setServers(store, [{ ...CAPABLE, environmentId: WSL, remoteClient: true }])
     harness.install(store)
-    const stream = mocks.streams!.openTo(ENV)
+    const stream = mocks.streams!.openTo(WSL)
     const layout = serverLayout(
       ['host-tab-1', 'host-tab-2'].map((id) => serverTerminalTab(id, LEAF_ID, `pty-${id}`))
     )
@@ -199,31 +207,31 @@ describe('paired server layout frames lifecycle', () => {
 
     store.setState({
       wslHostStatuses: {
-        [ENV]: { environmentId: ENV, distro: 'Ubuntu', state: 'idle', detail: null }
+        [WSL]: { environmentId: WSL, distro: 'Ubuntu', state: 'idle', detail: null }
       }
     })
     // The tab shown next asks to start its terminal; that refusal draws the workspace again.
     const answer = Promise.withResolvers<void>()
     store.getState().closeTab(first, { reason: 'user', remoteCloseOwnedByHost: true })
     const sent = whileFrameDrawnCloseIsUnanswered(
-      ENV,
+      WSL,
       { worktreeId: WT, tabId: 'host-tab-1', reason: 'user' },
       () => answer.promise
     )
-    redrawServerLayoutWorkspace(ENV, WT)
+    redrawServerLayoutWorkspace(WSL, WT)
     await settle()
     expect(tabs()).toEqual([second])
 
     const closes = pairedTerminalTabCloseIntentStoreOf(store.getState)
-    holdWebSessionCloseForReplay(closes, { environmentId: ENV }, WT, ['host-tab-1'])
+    holdWebSessionCloseForReplay(closes, { environmentId: WSL }, WT, ['host-tab-1'])
     answer.resolve()
     await sent
-    redrawServerLayoutWorkspace(ENV, WT)
+    redrawServerLayoutWorkspace(WSL, WT)
     await settle()
     expect(tabs()).toEqual([second])
 
     for (let attempt = 0; attempt < MAX_WEB_SESSION_CLOSE_REPLAY_ATTEMPTS; attempt++) {
-      const due = takeDueWebSessionCloseReplays(closes, ENV, WT, new Set(['host-tab-1']))
+      const due = takeDueWebSessionCloseReplays(closes, WSL, WT, new Set(['host-tab-1']))
       settleWebSessionCloseReplay(closes, due[0]!, false)
     }
     await settle()
@@ -231,10 +239,10 @@ describe('paired server layout frames lifecycle', () => {
   })
 
   it('drops a browser tab closed on a running host with the frame that comes before the answer', async () => {
-    const store = harness.mirroredStore()
-    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    const store = harness.mirroredStore(WSL)
+    harness.setServers(store, [{ ...CAPABLE, environmentId: WSL, remoteClient: true }])
     harness.install(store)
-    const stream = mocks.streams!.openTo(ENV)
+    const stream = mocks.streams!.openTo(WSL)
     const sender = mainLayoutFrameSender()
     const terminal = serverTerminalTab('host-tab-1', LEAF_ID, 'pty-1')
     const page: PublishedTab = {
@@ -253,12 +261,45 @@ describe('paired server layout frames lifecycle', () => {
 
     const answer = Promise.withResolvers<void>()
     const close = { worktreeId: WT, tabId: tabs()![1]!, reason: 'user' }
-    const sent = whileFrameDrawnCloseIsUnanswered(ENV, close, () => answer.promise)
+    const sent = whileFrameDrawnCloseIsUnanswered(WSL, close, () => answer.promise)
     mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: serverLayout([terminal]) }, 2))
     await settle()
     expect(tabs()).toEqual(['web-terminal-host-tab-1'])
     answer.resolve()
     await sent
+  })
+
+  it('leaves out a tab whose close is kept over a restart, and lets the host end one still drawn', async () => {
+    const store = harness.mirroredStore(WSL)
+    harness.setServers(store, [{ ...CAPABLE, environmentId: WSL, remoteClient: true }])
+    harness.install(store)
+    const stream = mocks.streams!.openTo(WSL)
+    const sender = mainLayoutFrameSender()
+    const [closed, open] = ['host-tab-1', 'host-tab-2'].map((id) =>
+      serverTerminalTab(id, LEAF_ID, `pty-${id}`)
+    )
+    const both = serverLayout([closed!, open!])
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: both }, 1))
+    await settle()
+    const state = store.getState()
+    const closes = pairedTerminalTabCloseIntentStoreOf(store.getState)
+    holdWebSessionCloseForReplay(closes, { environmentId: WSL }, WT, ['host-tab-1'])
+    const restored = withoutClosedWslTerminals({
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: state.tabsByWorktree,
+      unifiedTabs: state.unifiedTabsByWorktree,
+      tabGroups: state.groupsByWorktree,
+      pairedTerminalTabCloseIntentsByEnvironment:
+        store.getState().pairedTerminalTabCloseIntentsByEnvironment
+    })
+    expect(restored.tabsByWorktree[WT]?.map((tab) => tab.id)).toEqual(['web-terminal-host-tab-2'])
+    expect(restored.tabGroups?.[WT]?.[0]?.tabOrder).toEqual(['web-terminal-host-tab-2'])
+
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: serverLayout([open!]) }, 2))
+    await settle()
+    expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([
+      'web-terminal-host-tab-2'
+    ])
   })
 
   it.each<[string, Record<string, PublishedWorkspaceLayout>, boolean]>([

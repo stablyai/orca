@@ -38,8 +38,8 @@ import {
 } from '../identity/web-runtime-session-environment'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../inventory/web-runtime-session-snapshot'
 import { isServerFrameDrawnWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
-import { redrawServerLayoutWorkspace } from '../../workspace-layout/server/server-layout-apply-routes'
 import {
+  redrawAfterKeptClose,
   showFrameDrawnTabAgain,
   whileFrameDrawnCloseIsUnanswered
 } from '../closing/frame-drawn-user-close'
@@ -141,7 +141,7 @@ export async function replayWebSessionTabCloses(
     }
     if (settled === 'done') {
       // The host may have answered that it keeps the tab.
-      redrawServerLayoutWorkspace(environmentId, replay.worktreeId)
+      redrawAfterKeptClose(environmentId, replay.worktreeId)
       continue
     }
     // The host kept failing the close and its tab is shown again rather than hidden forever.
