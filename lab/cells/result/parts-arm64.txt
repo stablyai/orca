@@ -1,0 +1,653 @@
+COMPLETE
+ubuntu-24.04-arm bun parse seq (48.6 ms)     control  +0.49% [-0.67, +1.64]
+            part lines     +0.56% [-3.04, +4.16] 
+            part options   +3.87% [+0.61, +7.13] costs
+            part lazy      +0.11% [-2.65, +2.88] 
+            part parser    +3.78% [-1.01, +8.58] 
+ubuntu-24.04-arm bun snapshot seq (13.3 ms)  control  -0.07% [-0.76, +0.63]
+            part lines     -7.73% [-11.53, -3.93] gains
+            part options   +1.28% [+0.85, +1.72] costs
+            part lazy      -1.14% [-2.76, +0.48] 
+            part parser    -0.87% [-3.70, +1.97] 
+ubuntu-24.04-arm bun restore seq (21.1 ms)   control  -0.03% [-0.47, +0.40]
+            part lines    -11.49% [-12.50, -10.47] gains
+            part options   -0.50% [-1.82, +0.83] 
+            part lazy      -1.29% [-3.16, +0.59] 
+            part parser    -1.90% [-3.72, -0.08] gains
+ubuntu-24.04-arm bun parse logs (17.4 ms)    control  +0.01% [-0.49, +0.52]
+            part lines     -1.84% [-2.97, -0.72] gains
+            part options   +0.34% [-0.21, +0.90] 
+            part lazy      -0.67% [-1.86, +0.52] 
+            part parser    +3.29% [+2.94, +3.64] costs
+ubuntu-24.04-arm bun snapshot logs (18.7 ms) control  -0.43% [-1.61, +0.74]
+            part lines     -0.53% [-2.71, +1.64] 
+            part options   +1.09% [+0.18, +2.01] costs
+            part lazy      +1.00% [-1.19, +3.20] 
+            part parser    +3.61% [+2.35, +4.86] costs
+ubuntu-24.04-arm bun restore logs (13.1 ms)  control  +0.09% [-0.29, +0.47]
+            part lines     -5.41% [-5.64, -5.18] gains
+            part options   -0.54% [-1.37, +0.30] 
+            part lazy      +0.19% [-0.88, +1.26] 
+            part parser    +1.31% [-0.04, +2.66] 
+ubuntu-24.04-arm bun parse marks (53.0 ms)   control  +0.73% [-1.54, +3.00]
+            part lines     -1.58% [-7.17, +4.01] 
+            part options   -0.18% [-6.23, +5.86] 
+            part lazy      +0.10% [-5.61, +5.81] 
+            part parser    +0.85% [-3.57, +5.27] 
+ubuntu-24.04-arm bun snapshot marks (23.6 ms) control  +0.17% [-1.99, +2.32]
+            part lines     +2.27% [+0.70, +3.84] costs
+            part options   +1.26% [-0.17, +2.69] 
+            part lazy      +1.47% [-1.55, +4.48] 
+            part parser    +1.61% [-0.46, +3.67] 
+ubuntu-24.04-arm bun restore marks (32.5 ms) control  +0.58% [-0.96, +2.11]
+            part lines     +2.32% [+1.44, +3.21] costs
+            part options   +1.24% [+0.33, +2.15] costs
+            part lazy      +0.43% [-1.12, +1.98] 
+            part parser    -2.65% [-4.34, -0.97] gains
+ubuntu-24.04-arm bun parse wide (31.4 ms)    control  +0.55% [-1.85, +2.94]
+            part lines     +1.95% [+0.02, +3.87] costs
+            part options   +1.40% [-2.41, +5.22] 
+            part lazy      +0.05% [-3.93, +4.04] 
+            part parser    +0.01% [-2.51, +2.53] 
+ubuntu-24.04-arm bun snapshot wide (17.7 ms) control  +0.14% [-0.74, +1.01]
+            part lines     -0.98% [-2.22, +0.26] 
+            part options   +0.73% [+0.35, +1.12] costs
+            part lazy      +0.20% [-0.25, +0.65] 
+            part parser    +1.41% [+0.53, +2.29] costs
+ubuntu-24.04-arm bun restore wide (8.4 ms)   control  -1.29% [-7.18, +4.60]
+            part lines     -5.28% [-9.00, -1.56] gains
+            part options   -1.83% [-5.45, +1.79] 
+            part lazy      -1.67% [-5.62, +2.28] 
+            part parser    -3.00% [-6.87, +0.88] 
+ubuntu-24.04-arm bun parse tui (21.0 ms)     control  +0.03% [-0.82, +0.87]
+            part lines     +0.13% [-2.41, +2.67] 
+            part options   +1.48% [+0.53, +2.43] costs
+            part lazy      -0.53% [-2.00, +0.93] 
+            part parser    -4.36% [-6.57, -2.15] gains
+ubuntu-24.04-arm bun snapshot tui (11.1 ms)  control  -0.61% [-3.57, +2.34]
+            part lines     -2.48% [-4.89, -0.08] gains
+            part options   +3.52% [+0.97, +6.07] costs
+            part lazy      +2.07% [-0.58, +4.73] 
+            part parser    -0.01% [-1.19, +1.16] 
+ubuntu-24.04-arm bun restore tui (6.9 ms)    control  -0.44% [-3.79, +2.92]
+            part lines     -0.01% [-4.07, +4.06] 
+            part options  -13.08% [-14.72, -11.43] gains
+            part lazy      -1.84% [-2.70, -0.97] gains
+            part parser   -23.42% [-25.56, -21.29] gains
+ubuntu-24.04-arm bun parse linkrow (101.7 ms) control  -0.55% [-2.59, +1.49]
+            part lines     -1.38% [-2.92, +0.16] 
+            part options   -0.56% [-2.37, +1.25] 
+            part lazy      +1.47% [-1.27, +4.20] 
+            part parser    -1.10% [-3.89, +1.69] 
+ubuntu-24.04-arm bun snapshot linkrow (161.6 ms) control  +0.13% [-0.48, +0.73]
+            part lines     -0.87% [-4.30, +2.57] 
+            part options   +4.84% [-0.98, +10.66] 
+            part lazy      +5.33% [-3.05, +13.70] 
+            part parser    +0.92% [-0.51, +2.36] 
+ubuntu-24.04-arm bun restore linkrow (73.9 ms) control  +0.01% [-1.29, +1.31]
+            part lines     +1.44% [-1.10, +3.97] 
+            part options   +0.20% [-0.71, +1.11] 
+            part lazy      +0.02% [-1.54, +1.58] 
+            part parser    -1.10% [-2.24, +0.04] 
+ubuntu-24.04-arm bun resize logs (8.1 ms)    control  -0.27% [-1.16, +0.62]
+            part lines     -2.58% [-5.80, +0.64] 
+            part options   -0.49% [-4.58, +3.59] 
+            part lazy      +0.30% [-2.73, +3.34] 
+            part parser    +1.86% [-1.82, +5.54] 
+ubuntu-24.04-arm bun open (14.4 ms)          control  +0.98% [-2.04, +4.00]
+            part lines     +0.06% [-5.86, +5.98] 
+            part options  -32.38% [-40.08, -24.67] gains
+            part lazy      -4.18% [-6.35, -2.01] gains
+            part parser   -45.77% [-51.63, -39.90] gains
+ubuntu-24.04-arm bun memory idle heap (43 MB) control  +0.00% [+0.00, +0.00]
+            part lines     -0.29% [-0.29, -0.28] 
+            part options  -10.52% [-10.52, -10.52] gains
+            part lazy     -15.43% [-15.43, -15.43] gains
+            part parser   -16.00% [-16.00, -16.00] gains
+ubuntu-24.04-arm bun memory idle rss (38 MB) reported control  +0.32% [-1.21, +1.86]
+            part lines     -0.51% [-1.41, +0.40] 
+            part options  -12.98% [-13.97, -11.99] gains
+            part lazy      -1.49% [-2.66, -0.32] gains
+            part parser   -17.14% [-18.60, -15.68] gains
+ubuntu-24.04-arm bun memory seq heap (154 MB) control  +0.00% [+0.00, +0.00]
+            part lines    -10.02% [-10.02, -10.02] gains
+            part options   -2.93% [-2.93, -2.93] gains
+            part lazy      -0.22% [-0.22, -0.22] 
+            part parser    -4.45% [-4.45, -4.45] gains
+ubuntu-24.04-arm bun memory seq rss (170 MB) reported control  -0.16% [-0.60, +0.29]
+            part lines     -9.88% [-10.44, -9.33] gains
+            part options   -2.92% [-3.56, -2.29] gains
+            part lazy      -0.68% [-1.32, -0.03] 
+            part parser    -4.63% [-5.15, -4.11] gains
+ubuntu-24.04-arm bun memory logs heap (201 MB) control  +0.00% [-0.00, +0.00]
+            part lines     -7.67% [-7.67, -7.67] gains
+            part options   -2.24% [-2.24, -2.24] gains
+            part lazy      -0.17% [-0.17, -0.17] 
+            part parser    -3.41% [-3.41, -3.41] gains
+ubuntu-24.04-arm bun memory logs rss (201 MB) reported control  +0.08% [-0.31, +0.46]
+            part lines     -8.12% [-8.56, -7.68] gains
+            part options   -2.38% [-2.60, -2.16] gains
+            part lazy      -0.06% [-0.28, +0.15] 
+            part parser    -3.52% [-3.91, -3.13] gains
+ubuntu-24.04-arm bun memory marks heap (445 MB) control  -0.00% [-0.00, +0.00]
+            part lines     +6.10% [+6.10, +6.10] costs
+            part options   -0.26% [-0.26, -0.26] 
+            part lazy      +0.85% [+0.84, +0.85] costs
+            part parser    -0.38% [-0.39, -0.38] 
+ubuntu-24.04-arm bun memory marks rss (516 MB) reported control  +1.68% [-9.44, +12.79]
+            part lines     +6.73% [-10.17, +23.62] 
+            part options   -4.28% [-9.65, +1.08] 
+            part lazy      +2.54% [-12.21, +17.29] 
+            part parser    +0.17% [-1.37, +1.72] 
+ubuntu-24.04-arm bun memory read heap (201 MB) control  +0.00% [-0.00, +0.00]
+            part lines     -7.66% [-7.67, -7.66] gains
+            part options   -2.25% [-2.25, -2.25] gains
+            part lazy      -0.17% [-0.17, -0.17] 
+            part parser    -3.40% [-3.40, -3.40] gains
+ubuntu-24.04-arm bun memory read rss (237 MB) reported control  -0.95% [-23.78, +21.88]
+            part lines    -15.09% [-32.62, +2.44] 
+            part options   -7.60% [-16.00, +0.80] 
+            part lazy      -0.12% [-4.96, +4.72] 
+            part parser   -10.73% [-24.61, +3.15] 
+ubuntu-24.04-arm bun memory linkrow heap (1123 MB) control  +0.00% [-0.00, +0.00]
+            part lines     -0.34% [-0.34, -0.34] 
+            part options   -0.10% [-0.10, -0.10] 
+            part lazy      +0.34% [+0.33, +0.34] 
+            part parser    -0.15% [-0.15, -0.15] 
+ubuntu-24.04-arm bun memory linkrow rss (1213 MB) reported control  +0.76% [-0.35, +1.86]
+            part lines     +2.93% [-3.68, +9.54] 
+            part options   +4.36% [+0.68, +8.04] costs
+            part lazy      +4.71% [-2.12, +11.53] 
+            part parser    +1.29% [-5.15, +7.73] 
+ubuntu-24.04-arm bun memory accents heap (1459 MB) control  +0.00% [-0.00, +0.00]
+            part lines     +1.86% [+1.86, +1.86] costs
+            part options   -0.08% [-0.08, -0.08] 
+            part lazy      -0.01% [-0.01, -0.01] 
+            part parser    -0.12% [-0.12, -0.12] 
+ubuntu-24.04-arm bun memory accents rss (1512 MB) reported control  +0.03% [-0.11, +0.16]
+            part lines     +1.11% [+0.96, +1.26] costs
+            part options   -0.07% [-0.33, +0.19] 
+            part lazy      +1.02% [-2.68, +4.71] 
+            part parser    -0.19% [-0.35, -0.03] 
+ubuntu-24.04-arm node parse seq (63.1 ms)    control  -0.11% [-0.68, +0.46]
+            part lines     -0.44% [-0.92, +0.04] 
+            part options   -0.40% [-1.41, +0.62] 
+            part lazy      -0.50% [-1.20, +0.19] 
+            part parser    -0.78% [-1.13, -0.44] gains
+ubuntu-24.04-arm node snapshot seq (5.4 ms)  control  +2.40% [-1.95, +6.74]
+            part lines     +1.43% [-7.24, +10.09] 
+            part options   +1.75% [-1.19, +4.69] 
+            part lazy      +4.11% [-1.01, +9.23] 
+            part parser    -0.04% [-2.64, +2.56] 
+ubuntu-24.04-arm node restore seq (24.7 ms)  control  +0.03% [-1.22, +1.29]
+            part lines     -0.57% [-1.73, +0.58] 
+            part options   -1.02% [-2.06, +0.02] 
+            part lazy      -0.30% [-0.87, +0.26] 
+            part parser    -4.19% [-5.50, -2.89] gains
+ubuntu-24.04-arm node parse logs (34.5 ms)   control  -0.01% [-10.41, +10.38]
+            part lines     -3.35% [-18.34, +11.64] 
+            part options   -6.50% [-18.55, +5.56] 
+            part lazy      -9.79% [-23.95, +4.36] 
+            part parser   -23.50% [-41.63, -5.37] gains
+ubuntu-24.04-arm node snapshot logs (11.2 ms) control  -1.98% [-8.37, +4.40]
+            part lines     -3.90% [-15.22, +7.42] 
+            part options   -3.05% [-12.55, +6.45] 
+            part lazy      -6.07% [-22.94, +10.80] 
+            part parser    -8.09% [-36.28, +20.10] 
+ubuntu-24.04-arm node restore logs (25.1 ms) control  -3.54% [-14.22, +7.15]
+            part lines     -0.47% [-3.54, +2.60] 
+            part options   -2.16% [-5.64, +1.32] 
+            part lazy      -2.53% [-10.06, +5.00] 
+            part parser    -6.68% [-18.84, +5.48] 
+ubuntu-24.04-arm node parse marks (70.8 ms)  control  -1.42% [-6.77, +3.93]
+            part lines     +1.73% [-0.14, +3.60] 
+            part options   -0.14% [-6.40, +6.12] 
+            part lazy      -4.32% [-8.44, -0.20] gains
+            part parser    -7.87% [-16.55, +0.80] 
+ubuntu-24.04-arm node snapshot marks (11.8 ms) control  -0.54% [-2.91, +1.83]
+            part lines     +7.90% [+5.38, +10.41] costs
+            part options   +3.28% [-0.75, +7.31] 
+            part lazy      -1.20% [-7.63, +5.23] 
+            part parser    -3.58% [-5.02, -2.13] gains
+ubuntu-24.04-arm node restore marks (36.7 ms) control  +0.27% [-0.75, +1.30]
+            part lines     +9.01% [+7.24, +10.78] costs
+            part options   +0.29% [-0.90, +1.49] 
+            part lazy      +0.07% [-0.88, +1.02] 
+            part parser    -6.71% [-7.58, -5.84] gains
+ubuntu-24.04-arm node parse wide (512.8 ms)  control  -1.38% [-22.33, +19.56]
+            part lines     +7.71% [-21.08, +36.50] 
+            part options   +1.77% [-17.34, +20.89] 
+            part lazy      -4.74% [-28.86, +19.37] 
+            part parser   +24.35% [-10.52, +59.23] 
+ubuntu-24.04-arm node snapshot wide (22.4 ms) control  -3.24% [-18.80, +12.33]
+            part lines     -6.51% [-41.18, +28.15] 
+            part options   -0.57% [-23.88, +22.74] 
+            part lazy      -5.47% [-40.49, +29.54] 
+            part parser   +15.88% [-17.26, +49.03] 
+ubuntu-24.04-arm node restore wide (18.4 ms) control  +0.48% [-5.22, +6.18]
+            part lines     -3.84% [-19.53, +11.86] 
+            part options   +2.66% [-15.74, +21.05] 
+            part lazy     +15.97% [-4.45, +36.38] 
+            part parser    +8.82% [-16.69, +34.33] 
+ubuntu-24.04-arm node parse tui (34.2 ms)    control  +0.57% [-2.34, +3.48]
+            part lines     +3.00% [+0.34, +5.67] costs
+            part options   -0.84% [-5.64, +3.97] 
+            part lazy      +5.95% [-15.30, +27.21] 
+            part parser   -11.95% [-23.60, -0.31] gains
+ubuntu-24.04-arm node snapshot tui (5.9 ms)  control  +3.51% [-3.23, +10.26]
+            part lines     -1.25% [-8.27, +5.76] 
+            part options   -1.37% [-11.06, +8.31] 
+            part lazy      -5.02% [-12.62, +2.57] 
+            part parser   -12.43% [-22.97, -1.90] gains
+ubuntu-24.04-arm node restore tui (9.0 ms)   control  +0.54% [-3.25, +4.32]
+            part lines     +0.57% [-4.12, +5.26] 
+            part options  -11.09% [-15.89, -6.29] gains
+            part lazy      -1.44% [-3.93, +1.06] 
+            part parser   -31.80% [-39.93, -23.67] gains
+ubuntu-24.04-arm node parse linkrow (134.5 ms) control  -0.08% [-1.93, +1.76]
+            part lines     +2.19% [+1.48, +2.89] costs
+            part options   +5.34% [+1.03, +9.65] costs
+            part lazy     -10.24% [-20.81, +0.32] 
+            part parser    -2.65% [-3.94, -1.35] gains
+ubuntu-24.04-arm node snapshot linkrow (59.6 ms) control  -0.52% [-7.68, +6.63]
+            part lines     -2.53% [-11.76, +6.70] 
+            part options   +0.04% [-16.76, +16.84] 
+            part lazy      +2.14% [-10.18, +14.47] 
+            part parser    +0.47% [-11.86, +12.81] 
+ubuntu-24.04-arm node restore linkrow (63.7 ms) control  +0.77% [-1.96, +3.50]
+            part lines     +1.01% [+0.25, +1.78] costs
+            part options   -0.08% [-1.93, +1.78] 
+            part lazy      -0.97% [-2.61, +0.67] 
+            part parser    -8.22% [-10.88, -5.56] gains
+ubuntu-24.04-arm node resize logs (12.5 ms)  control  -0.27% [-0.75, +0.22]
+            part lines     +0.78% [-2.38, +3.94] 
+            part options   -0.63% [-1.49, +0.23] 
+            part lazy      -1.08% [-2.61, +0.46] 
+            part parser    -1.15% [-2.20, -0.09] gains
+ubuntu-24.04-arm node open (20.6 ms)         control  -0.13% [-1.79, +1.54]
+            part lines     +1.62% [+0.52, +2.72] costs
+            part options  -17.55% [-23.27, -11.84] gains
+            part lazy      -3.51% [-4.32, -2.70] gains
+            part parser   -29.49% [-32.11, -26.86] gains
+ubuntu-24.04-arm node memory idle heap (48 MB) control  -0.00% [-0.00, +0.00]
+            part lines     -0.63% [-0.63, -0.63] 
+            part options   -4.49% [-4.49, -4.49] gains
+            part lazy      -8.09% [-8.10, -8.09] gains
+            part parser   -25.16% [-25.16, -25.16] gains
+ubuntu-24.04-arm node memory idle rss (81 MB) reported control  -1.82% [-6.33, +2.68]
+            part lines     -1.28% [-9.02, +6.45] 
+            part options   -6.97% [-13.64, -0.29] gains
+            part lazy      -7.04% [-13.90, -0.19] gains
+            part parser   -28.05% [-31.54, -24.55] gains
+ubuntu-24.04-arm node memory seq heap (226 MB) control  +0.00% [-0.00, +0.00]
+            part lines    -17.00% [-17.00, -16.99] gains
+            part options   -0.96% [-0.96, -0.96] gains
+            part lazy      -0.33% [-0.33, -0.33] 
+            part parser    -5.38% [-5.38, -5.37] gains
+ubuntu-24.04-arm node memory seq rss (317 MB) reported control  -0.31% [-1.91, +1.29]
+            part lines    -12.81% [-13.33, -12.30] gains
+            part options   -0.77% [-1.76, +0.23] 
+            part lazy      -0.51% [-1.27, +0.25] 
+            part parser    -5.56% [-10.33, -0.80] gains
+ubuntu-24.04-arm node memory logs heap (782 MB) control  +0.00% [-0.00, +0.00]
+            part lines     -0.04% [-0.04, -0.04] 
+            part options   -0.28% [-0.28, -0.27] 
+            part lazy      -0.09% [-0.10, -0.09] 
+            part parser    -1.55% [-1.56, -1.55] gains
+ubuntu-24.04-arm node memory logs rss (888 MB) reported control  +0.31% [-0.32, +0.94]
+            part lines     -0.06% [-0.97, +0.84] 
+            part options   -0.36% [-0.87, +0.15] 
+            part lazy      -0.21% [-0.88, +0.46] 
+            part parser    -1.98% [-2.50, -1.46] gains
+ubuntu-24.04-arm node memory marks heap (766 MB) control  -0.00% [-0.00, +0.00]
+            part lines     -0.24% [-0.25, -0.24] 
+            part options   -0.07% [-0.07, -0.07] 
+            part lazy      +0.50% [+0.50, +0.50] 
+            part parser    -0.40% [-0.40, -0.40] 
+ubuntu-24.04-arm node memory marks rss (943 MB) reported control  +0.66% [-0.99, +2.31]
+            part lines     +0.17% [-2.59, +2.94] 
+            part options   -0.26% [-0.75, +0.24] 
+            part lazy      +2.22% [+0.67, +3.77] costs
+            part parser    -0.83% [-2.47, +0.80] 
+ubuntu-24.04-arm node memory read heap (782 MB) control  +0.00% [-0.00, +0.01]
+            part lines     -0.03% [-0.04, -0.03] 
+            part options   -0.28% [-0.28, -0.28] 
+            part lazy      -0.09% [-0.10, -0.09] 
+            part parser    -1.56% [-1.56, -1.56] gains
+ubuntu-24.04-arm node memory read rss (931 MB) reported control  +0.03% [-1.50, +1.56]
+            part lines     +0.15% [-1.41, +1.70] 
+            part options   -0.01% [-0.80, +0.77] 
+            part lazy      -0.04% [-0.25, +0.17] 
+            part parser    -1.86% [-3.48, -0.24] gains
+ubuntu-24.04-arm node memory linkrow heap (1237 MB) control  +0.00% [-0.00, +0.00]
+            part lines     -0.78% [-0.78, -0.78] gains
+            part options   -0.04% [-0.04, -0.04] 
+            part lazy      +0.31% [+0.31, +0.31] 
+            part parser    -0.25% [-0.25, -0.25] 
+ubuntu-24.04-arm node memory linkrow rss (1385 MB) reported control  +0.07% [-1.50, +1.64]
+            part lines     +0.20% [-0.41, +0.82] 
+            part options   +0.71% [-0.77, +2.19] 
+            part lazy      +0.56% [-0.45, +1.57] 
+            part parser    -0.80% [-1.80, +0.20] 
+ubuntu-24.04-arm node memory accents heap (747 MB) control  +0.00% [-0.00, +0.00]
+            part lines     -0.25% [-0.25, -0.25] 
+            part options   -0.07% [-0.07, -0.07] 
+            part lazy      -0.02% [-0.03, -0.02] 
+            part parser    -0.41% [-0.41, -0.41] 
+ubuntu-24.04-arm node memory accents rss (885 MB) reported control  +0.08% [-0.47, +0.64]
+            part lines     +0.77% [+0.32, +1.21] costs
+            part options   +0.07% [-0.21, +0.35] 
+            part lazy      -0.08% [-0.34, +0.17] 
+            part parser    -0.09% [-0.47, +0.30] 
+ubuntu-24.04-arm nodeFast parse seq (46.0 ms) control  -0.07% [-0.52, +0.38]
+            part lines     +0.13% [-0.34, +0.60] 
+            part options   -0.44% [-1.09, +0.22] 
+            part lazy      -0.91% [-1.49, -0.32] gains
+            part parser    +0.53% [-0.05, +1.11] 
+ubuntu-24.04-arm nodeFast snapshot seq (5.8 ms) control  +1.14% [-2.04, +4.31]
+            part lines     +0.83% [-3.14, +4.79] 
+            part options   +0.71% [-4.32, +5.75] 
+            part lazy      -0.89% [-3.37, +1.60] 
+            part parser    +1.07% [-3.23, +5.38] 
+ubuntu-24.04-arm nodeFast restore seq (18.1 ms) control  -0.56% [-3.34, +2.22]
+            part lines     +0.28% [-1.44, +2.00] 
+            part options   -1.67% [-3.37, +0.03] 
+            part lazy      -0.39% [-1.03, +0.24] 
+            part parser    -3.18% [-4.71, -1.66] gains
+ubuntu-24.04-arm nodeFast parse logs (19.0 ms) control  -0.43% [-2.49, +1.63]
+            part lines     -2.17% [-3.48, -0.87] gains
+            part options   -1.51% [-3.31, +0.29] 
+            part lazy      -1.21% [-2.77, +0.36] 
+            part parser    -2.29% [-4.22, -0.37] gains
+ubuntu-24.04-arm nodeFast snapshot logs (10.6 ms) control  +0.74% [-29.21, +30.69]
+            part lines     -8.70% [-21.06, +3.67] 
+            part options   -1.17% [-12.84, +10.51] 
+            part lazy      -5.35% [-23.07, +12.38] 
+            part parser    -7.24% [-22.39, +7.91] 
+ubuntu-24.04-arm nodeFast restore logs (15.3 ms) control  -0.34% [-19.04, +18.37]
+            part lines     -4.23% [-13.64, +5.18] 
+            part options   -4.24% [-9.80, +1.31] 
+            part lazy      -4.33% [-18.14, +9.48] 
+            part parser    -8.25% [-17.91, +1.42] 
+ubuntu-24.04-arm nodeFast parse marks (64.2 ms) control  -4.41% [-8.66, -0.16]
+            part lines     +3.59% [-1.94, +9.13] 
+            part options   +2.08% [-0.01, +4.17] 
+            part lazy      -2.74% [-16.14, +10.65] 
+            part parser    -7.20% [-13.04, -1.36] gains
+ubuntu-24.04-arm nodeFast snapshot marks (11.3 ms) control  -2.07% [-4.53, +0.39]
+            part lines    +13.80% [+12.17, +15.42] costs
+            part options   +0.97% [-0.97, +2.91] 
+            part lazy      +1.10% [-2.73, +4.93] 
+            part parser    -0.07% [-3.30, +3.16] 
+ubuntu-24.04-arm nodeFast restore marks (36.8 ms) control  +0.49% [-1.94, +2.92]
+            part lines    +10.87% [+6.52, +15.21] costs
+            part options   +2.52% [-0.77, +5.81] 
+            part lazy      -1.14% [-3.17, +0.89] 
+            part parser    -9.67% [-10.94, -8.40] gains
+ubuntu-24.04-arm nodeFast parse wide (44.3 ms) control  +2.89% [+0.58, +5.21]
+            part lines     -4.70% [-5.72, -3.68] gains
+            part options   -4.16% [-11.76, +3.44] 
+            part lazy      -3.12% [-7.86, +1.61] 
+            part parser   +47.90% [+18.59, +77.21] costs
+ubuntu-24.04-arm nodeFast snapshot wide (7.5 ms) control  +1.00% [-2.54, +4.54]
+            part lines     +5.99% [+4.41, +7.57] costs
+            part options   +1.43% [+0.52, +2.34] costs
+            part lazy      -0.09% [-4.19, +4.00] 
+            part parser   +37.94% [+17.42, +58.47] costs
+ubuntu-24.04-arm nodeFast restore wide (40.3 ms) control  -8.41% [-42.53, +25.72]
+            part lines     +6.17% [-20.69, +33.03] 
+            part options   +0.37% [-13.30, +14.04] 
+            part lazy     -13.90% [-41.50, +13.69] 
+            part parser    +5.26% [-47.30, +57.83] 
+ubuntu-24.04-arm nodeFast parse tui (36.3 ms) control  -3.51% [-19.68, +12.65]
+            part lines     +3.87% [-4.33, +12.08] 
+            part options   +1.34% [-2.39, +5.08] 
+            part lazy      -0.45% [-11.11, +10.20] 
+            part parser    -2.94% [-24.32, +18.43] 
+ubuntu-24.04-arm nodeFast snapshot tui (5.6 ms) control  -0.56% [-5.01, +3.89]
+            part lines     +1.15% [-1.47, +3.77] 
+            part options   -0.94% [-4.00, +2.12] 
+            part lazy      -1.63% [-4.96, +1.71] 
+            part parser    +3.19% [-2.84, +9.22] 
+ubuntu-24.04-arm nodeFast restore tui (8.2 ms) control  +1.61% [+0.00, +3.23]
+            part lines     +2.75% [-1.95, +7.44] 
+            part options   -7.44% [-9.79, -5.09] gains
+            part lazy      +3.00% [-0.97, +6.96] 
+            part parser   -22.01% [-29.18, -14.84] gains
+ubuntu-24.04-arm nodeFast parse linkrow (131.6 ms) control  -0.18% [-1.54, +1.18]
+            part lines     +1.34% [+0.31, +2.36] costs
+            part options   +0.90% [-1.12, +2.91] 
+            part lazy      -1.02% [-7.83, +5.80] 
+            part parser    -3.54% [-5.48, -1.59] gains
+ubuntu-24.04-arm nodeFast snapshot linkrow (58.1 ms) control  +0.19% [-6.44, +6.81]
+            part lines     +5.60% [-7.82, +19.03] 
+            part options   -2.30% [-11.01, +6.40] 
+            part lazy      +6.35% [-3.87, +16.56] 
+            part parser    -8.09% [-15.40, -0.79] gains
+ubuntu-24.04-arm nodeFast restore linkrow (63.2 ms) control  -1.07% [-6.80, +4.67]
+            part lines     +2.76% [-1.23, +6.75] 
+            part options   +1.91% [-1.78, +5.59] 
+            part lazy      -2.61% [-6.93, +1.70] 
+            part parser    -8.07% [-13.10, -3.05] gains
+ubuntu-24.04-arm nodeFast resize logs (10.8 ms) control  +0.40% [-0.46, +1.27]
+            part lines     -1.26% [-1.83, -0.68] gains
+            part options   +0.89% [+0.02, +1.76] costs
+            part lazy      +1.31% [-0.30, +2.92] 
+            part parser    -0.79% [-1.86, +0.28] 
+ubuntu-24.04-arm nodeFast open (18.9 ms)     control  +0.43% [-0.99, +1.85]
+            part lines     +0.49% [-0.83, +1.81] 
+            part options  -19.13% [-21.63, -16.63] gains
+            part lazy      -1.70% [-2.27, -1.13] gains
+            part parser   -39.80% [-47.12, -32.48] gains
+ubuntu-24.04-arm nodeFast memory idle heap (48 MB) control  -0.00% [-0.00, +0.00]
+            part lines     -0.63% [-0.64, -0.63] 
+            part options   -4.49% [-4.49, -4.49] gains
+            part lazy      -8.10% [-8.10, -8.09] gains
+            part parser   -25.16% [-25.16, -25.16] gains
+ubuntu-24.04-arm nodeFast memory idle rss (80 MB) reported control  -0.15% [-1.55, +1.25]
+            part lines     -0.11% [-1.47, +1.26] 
+            part options   -4.88% [-6.58, -3.17] gains
+            part lazy      -5.18% [-8.54, -1.82] gains
+            part parser   -26.55% [-27.43, -25.66] gains
+ubuntu-24.04-arm nodeFast memory seq heap (191 MB) control  +0.00% [-0.01, +0.01]
+            part lines    -20.18% [-20.18, -20.18] gains
+            part options   -1.14% [-1.14, -1.13] gains
+            part lazy      -0.39% [-0.40, -0.38] 
+            part parser    -6.38% [-6.39, -6.37] gains
+ubuntu-24.04-arm nodeFast memory seq rss (266 MB) reported control  -0.47% [-1.13, +0.18]
+            part lines    -16.30% [-17.34, -15.27] gains
+            part options   -0.41% [-0.85, +0.03] 
+            part lazy      -0.71% [-1.09, -0.33] gains
+            part parser    -4.49% [-6.44, -2.54] gains
+ubuntu-24.04-arm nodeFast memory logs heap (216 MB) control  +0.00% [-0.01, +0.01]
+            part lines    -17.83% [-17.84, -17.82] gains
+            part options   -1.01% [-1.02, -0.99] gains
+            part lazy      -0.34% [-0.35, -0.33] 
+            part parser    -5.64% [-5.65, -5.64] gains
+ubuntu-24.04-arm nodeFast memory logs rss (300 MB) reported control  +0.96% [-0.87, +2.80]
+            part lines    -14.52% [-15.43, -13.60] gains
+            part options   +1.07% [-0.48, +2.63] 
+            part lazy      +0.70% [-0.27, +1.67] 
+            part parser   -10.56% [-11.47, -9.66] gains
+ubuntu-24.04-arm nodeFast memory marks heap (741 MB) control  -0.00% [-0.00, +0.00]
+            part lines     -0.25% [-0.26, -0.25] 
+            part options   -0.07% [-0.07, -0.07] 
+            part lazy      +0.52% [+0.51, +0.52] 
+            part parser    -0.41% [-0.42, -0.41] 
+ubuntu-24.04-arm nodeFast memory marks rss (936 MB) reported control  +0.62% [-2.28, +3.51]
+            part lines     +0.95% [-0.11, +2.00] 
+            part options   +0.43% [-2.34, +3.19] 
+            part lazy      +2.17% [-0.67, +5.00] 
+            part parser    -1.81% [-3.37, -0.24] gains
+ubuntu-24.04-arm nodeFast memory read heap (216 MB) control  +0.01% [-0.03, +0.04]
+            part lines    -17.82% [-17.86, -17.79] gains
+            part options   -1.00% [-1.03, -0.97] gains
+            part lazy      -0.35% [-0.39, -0.32] 
+            part parser    -5.63% [-5.65, -5.62] gains
+ubuntu-24.04-arm nodeFast memory read rss (325 MB) reported control  -0.18% [-0.53, +0.16]
+            part lines    -10.40% [-15.14, -5.65] gains
+            part options   +0.52% [-5.02, +6.05] 
+            part lazy      +0.38% [-2.30, +3.07] 
+            part parser    -4.29% [-7.70, -0.88] gains
+ubuntu-24.04-arm nodeFast memory linkrow heap (1212 MB) control  -0.00% [-0.00, +0.00]
+            part lines     -0.79% [-0.80, -0.79] gains
+            part options   -0.04% [-0.05, -0.04] 
+            part lazy      +0.32% [+0.31, +0.32] 
+            part parser    -0.25% [-0.26, -0.25] 
+ubuntu-24.04-arm nodeFast memory linkrow rss (1352 MB) reported control  +0.13% [-1.21, +1.47]
+            part lines     +0.39% [-1.45, +2.23] 
+            part options   +0.40% [-0.30, +1.10] 
+            part lazy      +1.00% [-0.88, +2.88] 
+            part parser    -1.14% [-2.01, -0.28] gains
+ubuntu-24.04-arm nodeFast memory accents heap (722 MB) control  -0.00% [-0.00, +0.00]
+            part lines     -0.26% [-0.26, -0.26] 
+            part options   -0.07% [-0.07, -0.07] 
+            part lazy      -0.03% [-0.03, -0.03] 
+            part parser    -0.42% [-0.43, -0.42] 
+ubuntu-24.04-arm nodeFast memory accents rss (856 MB) reported control  +0.36% [-0.83, +1.54]
+            part lines     +1.22% [-0.34, +2.78] 
+            part options   +0.28% [-0.83, +1.39] 
+            part lazy      +0.30% [-0.88, +1.48] 
+            part parser    -0.31% [-0.64, +0.02] 
+ubuntu-24.04-arm page parse seq (71.2 ms)    control  +0.09% [-1.13, +1.31]
+            part lines     +0.09% [-1.81, +1.99] 
+            part options   +0.30% [-0.74, +1.33] 
+            part lazy      -0.29% [-1.35, +0.78] 
+            part parser    +0.58% [-0.29, +1.45] 
+ubuntu-24.04-arm page read seq (3.4 ms)      control  -0.04% [-1.07, +0.99]
+            part lines     +0.20% [-0.42, +0.83] 
+            part options   +0.13% [-0.46, +0.72] 
+            part lazy      -2.93% [-5.89, +0.03] 
+            part parser    +1.94% [-0.38, +4.26] 
+ubuntu-24.04-arm page parse logs (31.3 ms)   control  -0.31% [-1.22, +0.59]
+            part lines     +0.67% [-1.06, +2.41] 
+            part options   -0.80% [-1.24, -0.35] gains
+            part lazy      -1.28% [-2.91, +0.35] 
+            part parser    -3.12% [-6.95, +0.71] 
+ubuntu-24.04-arm page read logs (7.0 ms)     control  -0.06% [-0.61, +0.49]
+            part lines     +0.06% [-0.92, +1.05] 
+            part options   -0.29% [-0.69, +0.12] 
+            part lazy      -6.27% [-6.90, -5.63] gains
+            part parser    -0.18% [-0.68, +0.33] 
+ubuntu-24.04-arm page parse marks (42.3 ms)  control  -0.26% [-2.19, +1.67]
+            part lines     +3.99% [+0.45, +7.54] costs
+            part options   -0.85% [-2.91, +1.20] 
+            part lazy     +12.78% [-0.45, +26.00] 
+            part parser    +0.94% [+0.18, +1.71] costs
+ubuntu-24.04-arm page read marks (3.6 ms)    control  +0.13% [-0.18, +0.45]
+            part lines    +63.03% [+40.52, +85.54] costs
+            part options   +0.08% [-0.75, +0.90] 
+            part lazy      -8.24% [-16.31, -0.17] gains
+            part parser    -0.18% [-1.39, +1.03] 
+ubuntu-24.04-arm page parse wide (68.3 ms)   control  +0.40% [-1.50, +2.30]
+            part lines     -0.03% [-1.91, +1.85] 
+            part options   -0.19% [-1.27, +0.90] 
+            part lazy      -0.45% [-1.67, +0.76] 
+            part parser    +0.31% [+0.03, +0.58] 
+ubuntu-24.04-arm page read wide (8.3 ms)     control  -0.46% [-3.55, +2.63]
+            part lines    +34.07% [+25.43, +42.71] costs
+            part options   -0.03% [-1.00, +0.94] 
+            part lazy      -5.25% [-11.13, +0.64] 
+            part parser    -2.59% [-5.68, +0.49] 
+ubuntu-24.04-arm page parse tui (27.3 ms)    control  -0.33% [-1.07, +0.40]
+            part lines     -0.20% [-2.42, +2.02] 
+            part options   +0.39% [-2.20, +2.98] 
+            part lazy      +0.61% [-1.66, +2.87] 
+            part parser    -1.48% [-2.16, -0.79] gains
+ubuntu-24.04-arm page read tui (1.0 ms)      control  -0.10% [-0.51, +0.32]
+            part lines    +10.21% [+8.44, +11.98] costs
+            part options   +0.01% [-0.55, +0.57] 
+            part lazy      -7.68% [-13.30, -2.06] gains
+            part parser    -0.12% [-0.55, +0.32] 
+ubuntu-24.04-arm page parse linkrow (91.8 ms) control  -0.52% [-3.40, +2.37]
+            part lines     +0.89% [-0.64, +2.43] 
+            part options   -0.83% [-2.69, +1.04] 
+            part lazy      +3.19% [-2.05, +8.43] 
+            part parser    +0.81% [-0.31, +1.93] 
+ubuntu-24.04-arm page read linkrow (13.6 ms) control  +0.13% [-0.34, +0.59]
+            part lines    +20.69% [+12.38, +28.99] costs
+            part options   +0.04% [-0.12, +0.20] 
+            part lazy      -5.09% [-8.86, -1.31] gains
+            part parser    -0.04% [-0.15, +0.07] 
+ubuntu-24.04-arm page resize logs (15.2 ms)  control  +1.04% [-3.22, +5.30]
+            part lines     +1.42% [-3.25, +6.09] 
+            part options   +0.63% [-3.32, +4.59] 
+            part lazy      -2.86% [-7.05, +1.33] 
+            part parser    -2.49% [-5.79, +0.80] 
+ubuntu-24.04-arm page open (12.2 ms)         control  -0.21% [-3.53, +3.11]
+            part lines     -1.13% [-2.68, +0.43] 
+            part options   -1.09% [-4.16, +1.99] 
+            part lazy      -4.59% [-8.80, -0.38] gains
+            part parser    -6.76% [-8.60, -4.92] gains
+ubuntu-24.04-arm page memory idle heap (16 MB) control  +0.00% [+0.00, +0.00]
+            part lines     -0.47% [-0.47, -0.47] 
+            part options   +0.16% [+0.16, +0.16] 
+            part lazy      -1.31% [-1.31, -1.31] gains
+            part parser    -1.10% [-1.10, -1.10] gains
+ubuntu-24.04-arm page memory idle rss (28 MB) reported control  -0.15% [-1.57, +1.27]
+            part lines     -1.96% [-4.33, +0.41] 
+            part options   -1.11% [-2.56, +0.35] 
+            part lazy      -1.52% [-3.13, +0.10] 
+            part parser    -1.53% [-3.65, +0.59] 
+ubuntu-24.04-arm page memory seq heap (73 MB) control  +0.00% [-0.02, +0.02]
+            part lines    -13.25% [-13.26, -13.24] gains
+            part options   +0.05% [+0.03, +0.06] 
+            part lazy      -0.29% [-0.30, -0.27] 
+            part parser    -0.23% [-0.24, -0.22] 
+ubuntu-24.04-arm page memory seq rss (128 MB) reported control  -0.15% [-0.46, +0.16]
+            part lines    -16.23% [-20.59, -11.88] gains
+            part options   -1.31% [-4.89, +2.27] 
+            part lazy      -1.13% [-5.01, +2.75] 
+            part parser    -1.31% [-4.90, +2.28] 
+ubuntu-24.04-arm page memory logs heap (258 MB) control  -0.00% [-0.00, +0.00]
+            part lines     -0.03% [-0.03, -0.03] 
+            part options   +0.01% [+0.01, +0.01] 
+            part lazy      -0.08% [-0.09, -0.07] 
+            part parser    -0.06% [-0.08, -0.05] 
+ubuntu-24.04-arm page memory logs rss (316 MB) reported control  +0.04% [-0.06, +0.15]
+            part lines     +0.06% [+0.03, +0.09] 
+            part options   -0.00% [-0.14, +0.13] 
+            part lazy      -0.19% [-0.78, +0.40] 
+            part parser    -0.41% [-1.17, +0.34] 
+ubuntu-24.04-arm page memory marks heap (218 MB) control  -0.00% [-0.00, +0.00]
+            part lines     -0.24% [-0.24, -0.24] 
+            part options   +0.00% [+0.00, +0.01] 
+            part lazy      +0.44% [+0.44, +0.44] 
+            part parser    -0.02% [-0.02, -0.02] 
+ubuntu-24.04-arm page memory marks rss (298 MB) reported control  +1.66% [-1.18, +4.49]
+            part lines     -0.05% [-0.50, +0.41] 
+            part options   +2.06% [-0.77, +4.90] 
+            part lazy      +2.59% [+1.96, +3.23] costs
+            part parser    +0.21% [+0.05, +0.38] 
+ubuntu-24.04-arm page memory read heap (258 MB) control  -0.00% [-0.00, +0.00]
+            part lines     -0.01% [-0.01, -0.00] 
+            part options   +0.01% [+0.01, +0.01] 
+            part lazy      -0.08% [-0.08, -0.08] 
+            part parser    -0.06% [-0.07, -0.06] 
+ubuntu-24.04-arm page memory read rss (316 MB) reported control  +0.12% [-0.34, +0.57]
+            part lines     +0.07% [-0.50, +0.63] 
+            part options   +0.15% [-0.16, +0.45] 
+            part lazy      +0.09% [-0.16, +0.35] 
+            part parser    -0.07% [-0.57, +0.42] 
+ubuntu-24.04-arm page memory linkrow heap (406 MB) control  -0.00% [-0.00, +0.00]
+            part lines     -0.59% [-0.59, -0.59] 
+            part options   +0.00% [+0.00, +0.00] 
+            part lazy      +0.23% [+0.23, +0.24] 
+            part parser    -0.01% [-0.01, -0.01] 
+ubuntu-24.04-arm page memory linkrow rss (490 MB) reported control  +0.00% [-0.12, +0.13]
+            part lines     -0.43% [-0.92, +0.05] 
+            part options   +0.02% [-0.14, +0.19] 
+            part lazy      +0.07% [-0.00, +0.14] 
+            part parser    +0.01% [-0.15, +0.18] 
+ubuntu-24.04-arm page memory accents heap (474 MB) control  +0.00% [-0.00, +0.00]
+            part lines     -0.11% [-0.11, -0.11] 
+            part options   +0.00% [+0.00, +0.00] 
+            part lazy      -0.01% [-0.01, -0.01] 
+            part parser    -0.01% [-0.01, -0.01] 
+ubuntu-24.04-arm page memory accents rss (557 MB) reported control  -0.13% [-0.57, +0.32]
+            part lines     -0.03% [-0.42, +0.37] 
+            part options   +0.05% [-0.86, +0.96] 
+            part lazy      +0.14% [-0.45, +0.74] 
+            part parser    +0.16% [-0.31, +0.63] 
+{'passed': 102}
+=> ubuntu-24.04-arm: passed
