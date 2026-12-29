@@ -2,19 +2,7 @@ import type {
   DiffLineCounts,
   LargeDiffRenderLimit
 } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
-import type { editor } from 'monaco-editor'
-import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
-import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
-import {
-  LONE_LINE_BREAK_RE,
-  normalizeToModelEol
-} from '../../model-lifetime/buffer-text/monaco-content-sync'
-import { diffModelText } from '../../diff/monaco-view/diff-model-file-text'
-import {
-  diffSectionHasBom,
-  isEditableDiffSection,
-  type DiffSection
-} from '../../diff/sections/diff-section-types'
+import type { DiffSection } from '../../diff/sections/diff-section-types'
 
 // Null diff results already imply clean state: dirty can only come from a mounted, loaded editor.
 export function shouldRequestCombinedDiffSectionLoad(
@@ -29,7 +17,7 @@ export function hasUnsavedEdit(section: DiffSection | undefined): boolean {
   return Boolean(section?.dirty || section?.saveConflict)
 }
 
-type ReloadedDiffSectionContent = Pick<
+export type ReloadedDiffSectionContent = Pick<
   DiffSection,
   'diffResult' | 'error' | 'largeDiffRenderLimit' | 'originalContent' | 'modifiedContent'
 >
@@ -94,67 +82,4 @@ export function isUnchangedDiffSectionReload(
     current.modifiedContent === next.modifiedContent &&
     current.diffResult.modifiedUtf8DiskSignature === next.diffResult.modifiedUtf8DiskSignature
   )
-}
-
-function showsText(section: ReloadedDiffSectionContent): boolean {
-  return (
-    section.diffResult?.kind === 'text' && !section.error && !section.largeDiffRenderLimit?.limited
-  )
-}
-
-function modelShowsText(model: editor.ITextModel, text: string): boolean {
-  const shown = model.getValue()
-  return normalizeToModelEol(text, model, shown) === shown
-}
-
-function modelShowsSection(model: editor.ITextModel, section: DiffSection): boolean {
-  return modelShowsText(model, diffModelText(section.modifiedContent, diffSectionHasBom(section)))
-}
-
-/** Whether a reload changed only the text of an editable file, which its open editor can take. */
-export function canEditorTakeReload(
-  model: editor.ITextModel | null,
-  section: DiffSection,
-  next: ReloadedDiffSectionContent
-): boolean {
-  return (
-    !!model &&
-    showsText(section) &&
-    showsText(next) &&
-    section.originalContent === next.originalContent &&
-    isEditableDiffSection(section) &&
-    isEditableDiffSection({ area: section.area, diffResult: next.diffResult }) &&
-    // Monaco holds one line ending, so @monaco-editor/react would rewrite mixed text and move the caret.
-    !(
-      next.modifiedContent.includes('\r') && next.modifiedContent.search(LONE_LINE_BREAK_RE) !== -1
-    ) &&
-    // Panes share this model: other text in it is another pane's draft, which a write would drop.
-    (modelShowsSection(model, section) ||
-      // The other pane may have taken this reload first.
-      modelShowsSection(model, { ...section, ...next, bom: undefined }))
-  )
-}
-
-/** The first generation whose models, if another pane has them open, already show this section. */
-export function unclaimedContentGeneration(
-  generation: number,
-  section: DiffSection,
-  modelPathBase: (generation: number) => string
-): number {
-  const registry = editorModelRegistry.get()
-  if (!registry) {
-    return generation
-  }
-  const originalText = withoutByteOrderMark(section.originalContent)
-  for (let next = generation; ; next += 1) {
-    const path = modelPathBase(next)
-    const original = registry.editor.getModel(registry.Uri.parse(`${path}:original`))
-    const modified = registry.editor.getModel(registry.Uri.parse(`${path}:modified`))
-    if (
-      (!original || modelShowsText(original, originalText)) &&
-      (!modified || modelShowsSection(modified, section))
-    ) {
-      return next
-    }
-  }
 }
