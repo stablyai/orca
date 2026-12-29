@@ -250,6 +250,7 @@ function Threads({
         return (
           <div className={cn('pb-1', view.threadGroupBy !== 'none' && 'pl-2.5')}>
             <PendingWorktreeRow
+              layout="threads"
               creationId={row.creationId}
               repoName={repoMap.get(row.repoId)?.displayName ?? null}
             />
