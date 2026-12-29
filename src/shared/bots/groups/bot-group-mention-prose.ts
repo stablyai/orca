@@ -7,10 +7,15 @@ import { mentionStarts } from './bot-group-mention-starts'
 // A parsed reply's code and block quotes come blanked already; its quoted strings stay data.
 const QUOTED_STRINGS = /\u201c|"[^"\n]*"/gu
 // Apostrophes inside words are not delimiters. A quote can touch the surrounding CJK prose.
-const SINGLE_QUOTED =
-  /(?<![\p{sc=Latin}\p{N}_])'(?:[^'\r\n]|(?<=\p{sc=Latin})'(?=\p{sc=Latin}))*'(?![\p{sc=Latin}\p{N}_])/u
-const CURLY_SINGLE_QUOTED =
-  /\u2018(?:[^\u2018\u2019]|(?<=\p{sc=Latin})\u2019(?=\p{sc=Latin}))*(?:\u2019(?!\p{sc=Latin})|(?<!\p{sc=Latin})\u2019)/u
+const WORD_LETTER = String.raw`\p{sc=Latin}\p{sc=Cyrillic}\p{sc=Greek}\p{sc=Hebrew}\p{sc=Armenian}`
+const SINGLE_QUOTED = new RegExp(
+  String.raw`(?<![${WORD_LETTER}\p{N}_])'(?:[^'\r\n]|(?<=[${WORD_LETTER}])'(?=[${WORD_LETTER}]))*'(?![${WORD_LETTER}\p{N}_])`,
+  'u'
+)
+const CURLY_SINGLE_QUOTED = new RegExp(
+  String.raw`\u2018(?:[^\u2018\u2019]|(?<=[${WORD_LETTER}])\u2019(?=[${WORD_LETTER}]))*(?:\u2019(?![${WORD_LETTER}])|(?<![${WORD_LETTER}])\u2019)`,
+  'u'
+)
 const CORNER_QUOTED = /\u300c[^\u300c\u300d]*\u300d|\u300e[^\u300e\u300f]*\u300f/u
 // Code and quoted prose is data, never an address; blanked to keep every offset in place.
 // Three or more backticks that open a line or list item, with no other backtick on that line, run to

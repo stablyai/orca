@@ -262,7 +262,8 @@ it('keeps a picked reply on Alice when the draft quotes another recipient', () =
 
 it.each([
   "Don't copy '@Alice please review' when you're asking @Bob instead",
-  'This ‘ is unmatched; ask @Bob if it’s ready'
+  'This ‘ is unmatched; ask @Bob if it’s ready',
+  "Зроби п'ять тестів, @Bob, і перевір об'єкт"
 ])('keeps the real mention and its offset in %s', (text) => {
   expect(botGroupDraftAudience(text, group, bots)).toEqual({ ids: ['bot-bob'], addressed: true })
   expect(botGroupReplyMentions(text, group, bots, 'speaker')).toEqual([
