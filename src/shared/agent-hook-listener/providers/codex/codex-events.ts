@@ -202,10 +202,8 @@ export function normalizeCodexEvent(
     eventName === 'SessionStart' && originalEventName === 'UserPromptSubmit'
       ? originalEventName
       : eventName
-  const stateName = codexHookEventState(
-    activityEventName,
-    readString(hookPayload, 'tool_name') ?? readString(hookPayload, 'name')
-  )
+  const toolName = readString(hookPayload, 'tool_name') ?? readString(hookPayload, 'name')
+  const stateName = codexHookEventState(activityEventName, toolName)
   if (!stateName) {
     return null
   }
@@ -263,6 +261,7 @@ export function normalizeCodexEvent(
         model: readString(hookPayload, 'model'),
         state: childState === 'waiting' ? 'waiting' : 'working',
         fromHook: true,
+        newApproval: eventName === 'PermissionRequest' && !!toolName,
         openQuestion
       },
       Date.now()

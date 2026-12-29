@@ -26,6 +26,7 @@ export const githubWorkItemDetailSchema = z
     bodyUnavailable: prFlag('bodyUnavailable'),
     bodyImageUrls: signedImageUrls('bodyImageUrls'),
     comments: salvagedOptional('comments', detailCommentListSchema),
+    commentsLoaded: prFlag('commentsLoaded'),
     item: salvagedOptional(
       'item',
       z.looseObject({

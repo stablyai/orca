@@ -222,6 +222,7 @@ export type DetailPayload =
       bodyUnavailable?: boolean
       imageUrls?: Record<string, string>
       comments: DetailComment[]
+      commentsLoaded?: boolean
       labels: string[]
       assignees: string[]
       reviewDecision?: string | null
