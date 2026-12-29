@@ -2,7 +2,8 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import type { HostInstance } from 'react-native'
 import { Platform } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { shownNow, useShownRead } from '../account/computers/use-account-computers'
+import { shownNow, useShown, useShownRead } from '../account/computers/use-account-computers'
+import type { HostCatalogEntry } from '../host-catalog/host-profile'
 import { loadHostCatalog, loadHosts } from '../host-catalog/host-store'
 import {
   startDiagnosticFetchTimeout,
@@ -15,8 +16,11 @@ export function useTroubleshootDiagnostics() {
   const t = useMobileTranslation()
   const [diagnosticStatus, setDiagnosticStatus] = useState<DiagnosticStatus>('idle')
   const [checks, setChecks] = useState<CheckResult[]>([])
-  // Unread, the advice keeps its defaults.
-  const shown = useShownRead(loadHostCatalog)
+  const [checked, setChecked] = useState<HostCatalogEntry[] | null>(null)
+  const read = useShownRead(loadHostCatalog)
+  const inCheck = useShown(checked)
+  // A check may read them where the page could not. Unread, the advice keeps its defaults.
+  const shown = read ?? inCheck
   const hostEndpoints = useMemo(() => shown?.map((host) => host.endpoint) ?? [], [shown])
   const abortRef = useRef(false)
   const diagnosticRunRef = useRef(0)
@@ -46,11 +50,13 @@ export function useTroubleshootDiagnostics() {
     const isCurrentRun = () => !abortRef.current && diagnosticRunRef.current === runId
 
     try {
-      const catalog = shownNow(await loadHostCatalog())
+      const stored = await loadHostCatalog()
+      const catalog = shownNow(stored)
       const hosts = catalog.flatMap(({ profile }) => profile ?? [])
       if (!isCurrentRun()) {
         return
       }
+      setChecked(stored)
       results.push(
         hosts.length > 0
           ? {

@@ -21,7 +21,13 @@ export function useLauncherMachines(offered: readonly string[]) {
     let live = true
     void Promise.all([
       loadHostCatalog().then(
-        (catalog) => selectConnectableHostProfiles(shownNow(catalog)),
+        (catalog) => {
+          const shown = shownNow(catalog)
+          // The only one offered stays, as the launcher starts on it.
+          return selectConnectableHostProfiles(
+            catalog.filter((host) => host.id === key || shown.includes(host))
+          )
+        },
         () => []
       ),
       loadLastLauncherHost()

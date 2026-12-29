@@ -6,13 +6,16 @@ vi.mock('expo-crypto', () => ({}))
 vi.mock('expo-secure-store', () => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 0 }))
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: {} }))
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery reads only the fields given here before it stops.
+const part = (value: object) => value as never
+
 // Without its try, a scan that broke off waits for the next start of the app.
 it('takes up a scan that was saved while an older pairing, done already, was tidied away', async () => {
   const relay = { relayHostId: 'studio' }
   const done = (journalId: string) => ({
-    loadJournal: async () => ({ metadata: { journalId, host: { id: 'host-1' }, relay } }) as never,
-    readCredentialBundle: async () => ({}) as never,
-    loadHosts: async () => [{ id: 'host-1', relay }] as never
+    loadJournal: async () => part({ metadata: { journalId, host: { id: 'host-1' }, relay } }),
+    readCredentialBundle: async () => part({}),
+    loadHosts: async () => part([{ id: 'host-1', relay }])
   })
   const older = recoverMobileRelayPairing(
     {
