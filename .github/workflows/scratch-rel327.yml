@@ -1,0 +1,82 @@
+# SCRATCH, never merged: the published 1.4.327 app and its Bun Linux server files against SSH containers (lab/rel327/rule.txt)
+name: scratch rel327
+on:
+  push:
+    branches: [nwparker/scratch-rel327]
+    paths: [lab/rel327/jobs.json]
+permissions: { contents: read }
+concurrency: { group: 'scratch-rel327-${{ github.sha }}' }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { jobs: '${{ steps.m.outputs.jobs }}', at: '${{ steps.m.outputs.at }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab/rel327, persist-credentials: false }
+      - id: m
+        run: jq -r '"jobs=\(.jobs|tojson)", "at=\(.atOnce)"' lab/rel327/jobs.json >> "$GITHUB_OUTPUT"
+  ssh:
+    needs: plan
+    strategy: { fail-fast: false, max-parallel: '${{ fromJSON(needs.plan.outputs.at) }}', matrix: { job: '${{ fromJSON(needs.plan.outputs.jobs) }}' } }
+    name: ${{ matrix.job.arch }} ${{ matrix.job.mode }} ${{ matrix.job.from }} ${{ matrix.job.part }}
+    runs-on: ${{ matrix.job.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 200
+    env: { GH_TOKEN: '${{ github.token }}', ARCH: '${{ matrix.job.arch }}', MODE: '${{ matrix.job.mode }}', FROM: '${{ matrix.job.from }}', PART: '${{ matrix.job.part }}', RELEASE: '1', VERSION: '1.4.327', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab/rel327, persist-credentials: false }
+      - name: Published files
+        run: |
+          set -euo pipefail
+          D=amd64; X=x64; if [ "$ARCH" = arm64 ]; then D=arm64; X=arm64; fi; test "$(dpkg --print-architecture)" = $D
+          mkdir -p ~/pkg ~/rel ~/out
+          for v in 1.4.326 1.4.327; do gh release download v$v -R stablyai/orca -p "orca-ide_${v}_${D}.deb" -D ~/pkg; done
+          gh release download v1.4.327 -R stablyai/orca -p "orca-server-bun-linux-*.tar.zst*" -D ~/rel
+          cat > ~/want.txt <<'S'
+          9e3226c6688f91e1f41ca586917ae042244069f24495fb076164b45f16085ab9  orca-ide_1.4.327_amd64.deb
+          5355f2b4beb049316a139fc4db0f0becf6e305ae9035b1040824709ee2b23ff8  orca-ide_1.4.327_arm64.deb
+          d6cbbfd9d2450255ed8390331945f597a504662572e049b277b6c03d08b52efa  orca-ide_1.4.326_amd64.deb
+          296e139904f14de489da2f35686077193cad923ab8134c8a3697b5e71bfcc591  orca-ide_1.4.326_arm64.deb
+          3b5e13557f869899cc8ef2935362faae7bc09a99afe5ca7421de330fc2df4915  orca-server-bun-linux-x64.tar.zst
+          cdc558adec7529fc6447dc19ad829904ce12847e5090b894fba24be5b6d4dd70  orca-server-bun-linux-arm64.tar.zst
+          S
+          (cd ~/pkg; grep "ide_.*_$D" ~/want.txt | sha256sum --check --strict); (cd ~/rel; grep server-bun ~/want.txt | sha256sum --check --strict; for f in *.sha256; do head -n 1 $f | sha256sum --check --strict; done) | tee ~/out/sums.txt
+          cd ~/rel; mkdir x; tar --zstd -xf orca-server-bun-linux-$X.tar.zst -C x; f=$(find x -type f -name orcad); test -n "$f"
+          echo "SERVER_SHA=$(sha256sum "$f" | cut -d' ' -f1)" >> "$GITHUB_ENV"; cat x/*/VERSION | tee ~/out/VERSION.txt
+          grep -qx 'runtime standalone-bun' ~/out/VERSION.txt; grep -qx "target linux-$X-glibc" ~/out/VERSION.txt; grep -qx 'orca 1.4.327' ~/out/VERSION.txt; rm -rf x
+          mv orca-server-bun-linux-$X.tar.zst good.tar.zst; mv orca-server-bun-linux-*.tar.zst other.zst; rm -f *.sha256
+      - name: Prepare
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox zstd ~/pkg/orca-ide_1.4.327_*.deb > ~/out/apt.log 2>&1
+          sudo mkdir -p /pkg; sudo dpkg-deb -x ~/pkg/orca-ide_1.4.326_*.deb /tmp/x326; sudo mv /tmp/x326/opt/Orca /pkg/326; sudo chown root:root /pkg/326/chrome-sandbox; sudo chmod 4755 /pkg/326/chrome-sandbox
+          # The live switch-board is out of reach, so the test's own copy stays in force. The release's files stay reachable.
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          mkdir -p ~/lab/run; chmod 700 ~/lab/run; ssh-keygen -q -t ed25519 -N '' -f ~/lab/key
+          docker network create --subnet 172.30.0.0/24 lab; docker build -q -t uihost lab/rel327/ui
+          if [ "$MODE" = bun-hosts ]; then for h in hmusl hglibc hrocky; do docker build -q -t $h -f lab/rel327/hosts/$h.Dockerfile lab/rel327/hosts; done; fi
+          cd lab/rel327/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+          if [ "$MODE" = bun-files ]; then node makefiles.mjs ~/rel ~/rel/other.zst; ls -l ~/rel; cat ~/rel/*.sha256; fi
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - name: Drive the app
+        run: |
+          set -euo pipefail
+          export PW_TEST_SCREENSHOT_NO_FONTS_READY=1 DISPLAY=:99 REL="$HOME/rel" APPBIN=/opt/Orca/orca-ide
+          cd lab/rel327/ui
+          if [ "$MODE" = floods ]; then
+            i=0; for arm in node bun bun node; do i=$((i+1)); L=~/lab-$i; O=~/out/$i-$arm; mkdir -p $L/run $O; chmod 700 $L/run; cp ~/lab/key* $L/
+              MODE=$arm-ab REPEATS=60 LABHOME=$L OUT=$O timeout 3000 node drive.mjs || echo "session $i $arm ended with $?"; pkill -f orca-ide || true; sleep 3; rm -rf $L; done
+            test "$(cat ~/out/[0-9]*/results.json | jq -s '[.[].results[]|select(.step|startswith("paired flood"))|select((.notes.lines|length)==60)]|length')" = 4
+          else
+            if [ "$FROM" = 326 ]; then export OLDAPP=/pkg/326/orca-ide; test -x "$OLDAPP"; fi
+            LABHOME="$HOME/lab" OUT="$HOME/out" node drive.mjs
+            jq -e '.results | length > 5 and all(.ok)' "$HOME/out/results.json"
+          fi
+      - name: Logs
+        if: always()
+        run: |
+          for h in $(docker ps -a --format '{{.Names}}'); do docker logs $h > ~/out/sshd-$h.log 2>&1 || true; docker exec $h bash -c 'cd /home/tester/.orca-remote 2>/dev/null && tar -czf - $(find . -maxdepth 3 \( -name "*.log*" -o -name "*.json" \) -size -5M)' > ~/out/host-$h.tgz || true; done
+          cp -r ~/lab/.config/orca/logs ~/out/applogs 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: '${{ matrix.job.arch }}-${{ matrix.job.mode }}-${{ matrix.job.from }}-${{ matrix.job.part }}', path: ~/out, retention-days: 14 }

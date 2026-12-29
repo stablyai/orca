@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /opt/labnode/node /opt/labnode/claude-stub.cjs "$HOME/stub.jsonl" "$@"
