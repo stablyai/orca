@@ -30,14 +30,6 @@ type TeamMemberNode = {
   avatarUrl?: string | null
 }
 
-type TeamStateNode = {
-  id: string
-  name: string
-  type: string
-  color: string
-  position: number
-}
-
 export async function fetchAllTeamsForWorkspace(
   entry: LinearClientForWorkspace,
   signal?: AbortSignal
@@ -64,7 +56,7 @@ export async function fetchAllTeamsForWorkspace(
 
 export async function fetchAllTeamStates(
   team: {
-    states: (variables?: { first?: number }) => Promise<LinearConnectionPage<TeamStateNode>>
+    states: (variables?: { first?: number }) => Promise<LinearConnectionPage<LinearWorkflowState>>
   },
   signal?: AbortSignal
 ): Promise<LinearWorkflowState[]> {
@@ -79,7 +71,8 @@ export async function fetchAllTeamStates(
       name: s.name,
       type: s.type,
       color: s.color,
-      position: s.position
+      position: s.position,
+      ...(s.isDefault ? { isDefault: true } : {})
     }))
     .sort((a, b) => a.position - b.position)
 }
