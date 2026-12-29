@@ -148,7 +148,10 @@ function LinkedAccountsSourceRows({
             <p className="truncate text-xs text-muted-foreground">
               {isNamelessTeams(link)
                 ? t('settings.linkedAccounts.linkedOn', 'Linked {{date}}', {
-                    date: new Date(link.linkedAt).toLocaleDateString(intlLocale)
+                    date: new Date(link.linkedAt).toLocaleString(intlLocale, {
+                      dateStyle: 'medium',
+                      timeStyle: 'short'
+                    })
                   })
                 : link.workspaceName
                   ? `${label} · ${link.workspaceName}`

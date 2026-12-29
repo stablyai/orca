@@ -106,6 +106,11 @@ const TEAMS_LINK: ConnectorLink = {
   linkedAt: Date.UTC(2026, 2, 4, 12)
 }
 
+export const twoTeams = defineFixture({
+  width: 720,
+  render: () => list([TEAMS_LINK, { ...TEAMS_LINK, linkedAt: TEAMS_LINK.linkedAt + 3_600_000 }])
+})
+
 export const teamsUnlink = defineFixture({
   width: 720,
   render: () => list([...LINKS, TEAMS_LINK]),
