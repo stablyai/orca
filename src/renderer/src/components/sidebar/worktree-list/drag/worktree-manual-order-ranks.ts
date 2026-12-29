@@ -67,17 +67,16 @@ export function buildSparseManualOrderUpdates(args: {
   if (orderedMovedIds.length === 0) {
     return new Map()
   }
-  const { rankByWorktreeId } = args
-  if (rankByWorktreeId && args.sortBy !== 'manual') {
+  if (args.sortBy !== 'manual') {
     // Saved ranks describe another order than the one on screen, so re-rank every row out of place.
     const planned = planWorktreeSortOrderUpdates(
       mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, args.orderedIds),
-      (id) => ({ sortOrder: rankByWorktreeId.get(id) }),
+      (id) => ({ sortOrder: args.rankByWorktreeId?.get(id) }),
       args.now
     )
     return new Map(planned.map((row) => [row.worktreeId, { manualOrder: row.sortOrder }]))
   }
-  if (!rankByWorktreeId) {
+  if (!args.rankByWorktreeId) {
     return buildFallbackManualOrderUpdates(
       mergeVisibleOrderIntoKnownOrder(args.allWorktreeIds, args.orderedIds),
       args.now
