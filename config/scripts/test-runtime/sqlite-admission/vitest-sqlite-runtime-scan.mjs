@@ -40,6 +40,7 @@ const SQLITE_HARNESSES = new Set([
 ])
 export const SQLITE_MODULES = [
   'src/main/sqlite/sync-database',
+  'src/main/sqlite/row-cache/keyed-json-row-cache',
   'src/main/agent-hooks/server/agent-hook-server',
   'src/main/ai-vault-search/storage/session-search-schema',
   'src/main/ai-vault-search/storage/session-search-store',

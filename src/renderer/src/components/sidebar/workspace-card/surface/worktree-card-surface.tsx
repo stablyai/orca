@@ -16,6 +16,7 @@ import { renderWorkspaceCardTemplate } from '../template/render-workspace-card-t
 import { WorktreeCardTitleStatusProvider } from './worktree-card-title-status'
 import { useIsRowHiddenBySidebarFilters } from '../../worktree-list/listing/filter-hidden-rows-context'
 import { FilterHiddenBadge } from '../../filter-hidden-badge'
+import { SharedHomeThreads, useSplitsIntoThreads } from '../../threads/unified/SharedHomeThreads'
 import { TabCards } from '../../threads/unified/TabCards'
 import { useCardThreadRows } from '../../threads/unified/use-card-thread-rows'
 import { WORKTREE_CARD_SURFACE_LEFT_INSET } from '../../worktree-list/rows/indentation'
@@ -61,6 +62,11 @@ export function WorktreeCardSurface({ card }: CardSurfaceProps): React.JSX.Eleme
 }
 
 function UnifiedCardSurface({ card }: CardSurfaceProps): React.JSX.Element {
+  const ownCard = <UnifiedCard card={card} />
+  return useSplitsIntoThreads(card) ? <SharedHomeThreads card={card} fallback={ownCard} /> : ownCard
+}
+
+function UnifiedCard({ card }: CardSurfaceProps): React.JSX.Element {
   const threadRows = useCardThreadRows(card)
   if (threadRows?.replacesTitle) {
     return (
