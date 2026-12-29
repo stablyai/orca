@@ -18,7 +18,7 @@ async function one(name, kind) {
   mkdirSync(WIN, { recursive: true }); writeFileSync(WIN + '\\a.txt', 'base win\n'); for (const a of [['init', '-q', '-b', 'main'], ['add', '-A'], ['-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', 'commit', '-qm', 'base']]) q.sh('git', ['-C', WIN, ...a])
   for (const d of DS) { q.hold(d); log(q.guest(d, 'guest-811.sh', w, 'unused' + w, '', '').slice(0, 160)) }
   await step('start app', () => q.startApp(w, { ORCA_WSL_MOVE_AUTO: '0' })); await step('settings', q.basics); for (const p of [...DS.map(U), WIN]) { const r = await step('project ' + p, () => q.addProject(p, 'git')); if (!r?.id || r.host !== 'local') throw new Error('SETUP: not added on this computer: ' + J(r)); if (p === WIN) await q.openWorkspace(r.id) }
-  const want = kind !== 'toggle'; log('WSL hosts ' + await q.setBridge(want)); await sleep(5000); const f0 = await facts(); log('before the restart ' + J(f0)); if (f0.hosts.length || !!f0.on !== want) throw new Error('SETUP: a host is there already, or WSL hosts are not as wanted'); await step('quit', () => q.quitApp())
+  const want = kind !== 'toggle' && kind !== 'offon'; log('WSL hosts ' + await q.setBridge(want)); await sleep(5000); const f0 = await facts(); log('before the restart ' + J(f0)); if (f0.hosts.length || !!f0.on !== want) throw new Error('SETUP: a host is there already, or WSL hosts are not as wanted'); await step('quit', () => q.quitApp())
   for (const d of DS) if (kind === 'one' && d === 'qastop') await stop(d); else q.hold(d)
   let t0 = 0, S = null; globalThis.PAGE_UP = async () => { t0 = Date.now(); S = follow(w); log(kind === 'user' ? 'the user is there: ' + J(await presence(true)) : 'nobody is there, window visible: ' + J(await AWAY())) }; await step('start again, automatic moves allowed', () => q.startApp(w, ON)); globalThis.PAGE_UP = null
   const at = () => Math.round((Date.now() - t0) / 1000); let last = '', ph = ''; const first = {}, overlap = []
@@ -33,6 +33,10 @@ async function one(name, kind) {
     if (first['up qastop'] === undefined) { q.hold('qastop'); const s = at(); log(`+${s} s qastop started from outside Orca`); await watch(780, () => got('qastop')); verdict(`${name}: after an outside start the project in qastop moves`, got('qastop'), { secondsAfterTheStart: got('qastop') ? first['moved qastop'] - s : null, first, records: rec() }) }
   }
   if (kind === 'toggle') { await watch(40); verdict(`${name}: nothing moves while WSL hosts are off`, !DS.some(got) && !Object.keys(first).some((k) => /^host/.test(k)), first); const s = at(); log(`+${s} s WSL hosts turned on: ` + await q.setBridge(true)); await watch(780, both); for (const d of DS) verdict(`${name}: turned on ${s} s after the page was up, the project in ${d} moves without a restart`, got(d), { secondsAfterTheSwitch: got(d) ? first['moved ' + d] - s : null, first, records: rec() }); order() }
+  if (kind === 'offon') { // on, off as soon as the first distro is moving or a host is listed, on again 15 s later: the distro that was waiting is checked again
+    await watch(30); const s = at(); log(`+${s} s WSL hosts on: ` + await q.setBridge(true)); await watch(25, () => S.history.some(([, l]) => l.some(([, k]) => k === 'moving')) || Object.keys(first).some((k) => /^host/.test(k))); const o = at(); log(`+${o} s WSL hosts off: ${await q.setBridge(false)}, seen so far ${J(first)} ${J(S.history.at(-1))}`); await watch(15); const n = at(), before = { ...first }; log(`+${n} s WSL hosts on again: ` + await q.setBridge(true)); await watch(780, both)
+    for (const d of DS) verdict(`${name}: off ${n - o} s, on again ${n - s} s after the first time: the project in ${d} moves`, got(d), { secondsAfterTheSecondSwitch: got(d) ? first['moved ' + d] - n : null, movedBeforeIt: before['moved ' + d] !== undefined, first, records: rec() }); order()
+  }
   if (kind === 'user') {
     await watch(420); verdict(`${name}: nothing moves in 7 min with the user there`, !DS.some(got) && !Object.keys(first).some((k) => /^host/.test(k)), { first, records: rec() }); log('open the project in qarun ' + J(await openIt(U('qarun'))).slice(0, 200)); await sleep(5000); await terminal(); await sleep(4000); await q.type('echo WORK-ON; sleep 3333'); const k = await q.win(); await k.press('Enter', 13); k.close(); await sleep(4000)
     const works = () => q.wsl('-d', 'qarun', '--', 'pgrep', '-fa', '^sleep 3333'); log('work in the terminal ' + works()); await q.shot('launch-work'); if (!/sleep 3333/.test(works())) throw new Error('SETUP: no running work in the terminal'); log(`+${at()} s the user leaves, window visible: ` + J(await AWAY())); const s = at(); await watch(900, () => got('qastop') && at() - s > 700)
@@ -40,5 +44,5 @@ async function one(name, kind) {
   }
   await q.shot('launch-' + kind); log('STATES ' + J(S.end(), 4000)); log('MOVES\n' + moveRecords(w)); log('FIRST SEEN ' + J(first))
 }
-const NAMES = { both: 'both distros running', one: 'one distro stopped', user: 'user there, then away', toggle: 'WSL hosts turned on later' }
+const NAMES = { both: 'both distros running', one: 'one distro stopped', user: 'user there, then away', toggle: 'WSL hosts turned on later', offon: 'WSL hosts on, off, on' }
 export async function run(kind) { app(); asPrerelease(); await cases([kind, () => one(NAMES[kind], kind)]); await q.killApp().catch(() => ''); process.exit(0) }
