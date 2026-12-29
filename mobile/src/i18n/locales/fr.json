@@ -7323,6 +7323,8 @@
       "botMissing": "Le bot sous lequel cette automatisation s’exécute n’existe plus.",
       "botFolderMissing": "Le dossier du bot n’est plus disponible.",
       "botPaused": "{{bot}} est en pause, donc Orca a ignoré cette exécution.",
+      "botChatWaitingForInput": "Orca a ignoré cette exécution, car le chat attend votre réponse.",
+      "botChatUsageLimit": "Orca a ignoré cette exécution, car le chat attend la réinitialisation de la limite d’utilisation.",
       "earlierRunQueued": "Une exécution planifiée précédente attendait encore de démarrer, Orca a donc ignoré celle-ci.",
       "sessionBusy": "Session occupée",
       "precheckDidNotExit": "La vérification préalable ne s'est pas terminée en {{seconds}} s.",

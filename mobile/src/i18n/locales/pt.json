@@ -7322,6 +7322,8 @@
       "botMissing": "O bot com que esta automação é executada não existe mais.",
       "botFolderMissing": "A pasta do bot não está mais disponível.",
       "botPaused": "{{bot}} está pausado, então o Orca pulou esta execução.",
+      "botChatWaitingForInput": "O Orca pulou esta execução porque o chat aguarda sua resposta.",
+      "botChatUsageLimit": "O Orca pulou esta execução porque o chat aguarda a redefinição do limite de uso.",
       "earlierRunQueued": "Uma execução agendada anterior ainda aguardava para iniciar, então o Orca pulou esta.",
       "sessionBusy": "Sessão ocupada",
       "precheckDidNotExit": "A pré-verificação não terminou em {{seconds}} s.",

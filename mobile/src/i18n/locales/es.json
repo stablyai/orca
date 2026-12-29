@@ -7323,6 +7323,8 @@
       "botMissing": "El bot con el que se ejecuta esta automatización ya no existe.",
       "botFolderMissing": "La carpeta del bot ya no está disponible.",
       "botPaused": "{{bot}} está en pausa, así que Orca omitió esta ejecución.",
+      "botChatWaitingForInput": "Orca omitió esta ejecución porque el chat espera tu respuesta.",
+      "botChatUsageLimit": "Orca omitió esta ejecución porque el chat espera a que se restablezca el límite de uso.",
       "earlierRunQueued": "Una ejecución programada anterior aún esperaba para iniciarse, así que Orca omitió esta.",
       "sessionBusy": "Sesión ocupada",
       "precheckDidNotExit": "La comprobación previa no terminó en {{seconds}} s.",

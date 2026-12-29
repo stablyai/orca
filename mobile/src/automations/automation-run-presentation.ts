@@ -241,6 +241,10 @@ const COPY: Record<
       ? t('automations.runFailures.botPaused', EN.botPaused, { bot })
       : null
   },
+  botChatWaitingForInput: (_params, t) =>
+    t('automations.runFailures.botChatWaitingForInput', EN.botChatWaitingForInput),
+  botChatUsageLimit: (_params, t) =>
+    t('automations.runFailures.botChatUsageLimit', EN.botChatUsageLimit),
   earlierRunQueued: (_params, t) =>
     t('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
   sessionBusy: (_params, t) => t('automations.runFailures.sessionBusy', EN.sessionBusy),
