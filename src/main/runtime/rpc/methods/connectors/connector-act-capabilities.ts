@@ -7,6 +7,7 @@ import {
   CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE,
   CONNECTOR_CLOUD_SLACK_TOOLS_FEATURE,
   CONNECTOR_CLOUD_TEAMS_FEATURE,
+  listsTeams,
   type ConnectorCloudFeature
 } from '#shared/connector-cloud-features'
 import type { ConnectorActErrorCode } from '#shared/connector-action-contract'
@@ -165,6 +166,10 @@ export function requireCloudCapabilities(request: ActRequest, features: Readonly
   }
   enforceRules(CAPABILITY_RULES, request, features)
 }
+
+/** Before a repeat of the same request: Teams may have been switched off while it waited. */
+export const stillTaken = (request: ActRequest, features: ReadonlySet<string> | null): boolean =>
+  !TEAMS.neededBy(request) || listsTeams(features)
 
 /** Asked again right before sending: a scheduled or card post, or anything for Teams, must never go
  *  to a cloud that has stopped saying it takes them. */
