@@ -100,11 +100,20 @@ function createFolderWorkspaceHostResolver(
 
 function getFolderWorkspaceHostIdentity(
   workspace: FolderWorkspace,
-  resolveHostId: (workspace: FolderWorkspace) => ExecutionHostId
+  resolveHostId: (workspace: FolderWorkspace) => ExecutionHostId,
+  readGroups?: readonly ProjectGroup[]
 ): string {
   const hostId = resolveHostId(workspace)
   // A paired endpoint stamps its own folders and its SSH targets with the same runtime id.
-  const nested = parseExecutionHostId(hostId)?.kind === 'runtime' ? workspace.connectionId : null
+  let nested: string | null | undefined = null
+  if (parseExecutionHostId(hostId)?.kind === 'runtime') {
+    // A legacy row's inferred connection can change while the list waits for its groups.
+    const confirmed = workspace.connectionResolved ?? !!workspace.connectionId
+    nested =
+      readGroups && !confirmed
+        ? findIndexedProjectGroupOwner(readGroups, workspace.projectGroupId, hostId)?.connectionId
+        : workspace.connectionId
+  }
   return JSON.stringify([hostId, workspace.id, nested])
 }
 
@@ -132,13 +141,13 @@ function mergeFetchedFolderWorkspacesForHost({
   removedFolderWorkspaces: readonly FolderWorkspace[]
 } {
   const resolveHostId = createFolderWorkspaceHostResolver(projectGroups)
+  const readIdentity = (row: FolderWorkspace): string =>
+    getFolderWorkspaceHostIdentity(row, resolveHostId, projectGroups)
   // Match surviving instances so an older list cannot undo a concurrent creation or deletion.
   const missing =
     atStart === previous
       ? undefined
-      : new Map(
-          atStart.map((row) => [getFolderWorkspaceHostIdentity(row, resolveHostId), row.createdAt])
-        )
+      : new Map(atStart.map((row) => [readIdentity(row), row.createdAt]))
   const fetchedIndices = new Map(
     fetched.map((workspace, index) => [
       getFolderWorkspaceHostIdentity(workspace, resolveHostId),
@@ -151,9 +160,10 @@ function mergeFetchedFolderWorkspacesForHost({
   for (const workspace of previous) {
     const existingHostId = resolveHostId(workspace)
     const identity = getFolderWorkspaceHostIdentity(workspace, resolveHostId)
-    const createdDuringRead = missing && missing.get(identity) !== workspace.createdAt
+    const initialIdentity = missing ? readIdentity(workspace) : identity
+    const createdDuringRead = missing && missing.get(initialIdentity) !== workspace.createdAt
     if (!createdDuringRead) {
-      missing?.delete(identity)
+      missing?.delete(initialIdentity)
     }
     const index = fetchedIndices.get(identity)
     if (
@@ -177,11 +187,7 @@ function mergeFetchedFolderWorkspacesForHost({
   const rows = merged ?? fetched
   const incoming = preserveLocalSharedUnread(
     hostId,
-    missing?.size
-      ? rows.filter(
-          (row) => missing.get(getFolderWorkspaceHostIdentity(row, resolveHostId)) !== row.createdAt
-        )
-      : rows,
+    missing?.size ? rows.filter((row) => missing.get(readIdentity(row)) !== row.createdAt) : rows,
     preserved,
     (w) => resolveHostId(w) === hostId
   )

@@ -563,11 +563,23 @@ it('publishes folders after a failed group refresh without borrowing the cached 
   })
 })
 
-it('does not restore a deleted folder when its older list finishes waiting for groups', async () => {
+it.each([
+  { before: undefined, after: null },
+  { before: undefined, after: 'box' },
+  { before: null, after: 'box' },
+  { before: 'old', after: 'box' }
+])('keeps a deletion while the group changes from $before to $after', async ({ before, after }) => {
   const host = 'runtime:env-remote'
-  const removed = { ...local, executionHostId: host } as const
-  useAppStore.setState({ folderWorkspaces: [local, removed] })
+  const { fetchFolderWorkspaces, deleteFolderWorkspace } = useAppStore.getState()
+  const options = { ...SERVER, withGroups: true }
+  useAppStore.setState({ folderWorkspaces: [local] })
+  const cached = before === undefined ? [] : [makeGroup({ connectionId: before })]
+  callRuntimeRpcMock.mockImplementation((_target, method) =>
+    method === 'projectGroup.list' ? { groups: cached } : { folderWorkspaces: [local] }
+  )
+  await fetchFolderWorkspaces(options)
   const groups = deferred<{ groups: ProjectGroup[] }>()
+  const twin = { ...local, connectionId: 'other-host' }
   callRuntimeRpcMock.mockImplementation((_target, method) => {
     if (method === 'projectGroup.list') {
       return groups.promise
@@ -575,19 +587,23 @@ it('does not restore a deleted folder when its older list finishes waiting for g
     if (method === 'folderWorkspace.delete') {
       return { deleted: true }
     }
-    return { folderWorkspaces: [removed, makeFolderWorkspace({ id: 'other' })] }
+    return { folderWorkspaces: [local, twin, makeFolderWorkspace({ id: 'other' })] }
   })
-  const { fetchFolderWorkspaces, deleteFolderWorkspace } = useAppStore.getState()
-  const refresh = fetchFolderWorkspaces({ ...SERVER, withGroups: true })
+  const refresh = fetchFolderWorkspaces(options)
   await flushMicrotasks()
   expect(await deleteFolderWorkspace('same', { executionHostId: host })).toBe(true)
   expect(useAppStore.getState().folderWorkspaces).toEqual([local])
-  groups.resolve({ groups: [makeGroup()] })
+  groups.resolve({ groups: [makeGroup({ connectionId: after })] })
   await refresh
   expect(useAppStore.getState().folderWorkspaces).toMatchObject([
     local,
+    { id: 'same', executionHostId: host, connectionId: 'other-host' },
     { id: 'other', executionHostId: host }
   ])
+  await fetchFolderWorkspaces({ ...options, requireAuthoritative: true })
+  expect(useAppStore.getState().folderWorkspaces).toContainEqual(
+    expect.objectContaining({ id: 'same', executionHostId: host, connectionId: after })
+  )
 })
 
 it.each([local, ssh])(

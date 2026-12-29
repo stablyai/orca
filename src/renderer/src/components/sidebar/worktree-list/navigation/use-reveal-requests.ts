@@ -136,7 +136,6 @@ function revealPendingProjectStatus(args: SidebarRevealArgs): void {
   const request = args.pendingRevealWorktree
   if (
     !request ||
-    request.clearSidebarFilters === false ||
     !args.projectStatusFilter ||
     useAppStore.getState().pendingRevealWorktree !== request
   ) {
@@ -162,6 +161,11 @@ function revealPendingProjectStatus(args: SidebarRevealArgs): void {
     hiddenProjectsFor(args).isRowHidden(target) ||
     isPendingRevealOwnedOutsideProjects(request)
   ) {
+    return
+  }
+  // An empty list has no viewport to retire a request for a filtered row.
+  if (request.clearSidebarFilters === false) {
+    appStoreActions.clearPendingRevealWorktreeId(request)
     return
   }
   // Direct opens can reveal one row without changing the project's saved status choices.
