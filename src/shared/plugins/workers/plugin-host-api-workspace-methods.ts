@@ -1,3 +1,4 @@
+import { PLUGIN_SESSION_WORKERS_API } from './plugin-host-api-session-workers'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
@@ -257,6 +258,7 @@ const commandsRunParams = lazyZodSchema(() =>
 const commandsRunResult = lazyZodSchema(() => z.object({ ran: z.literal(true) }))
 
 export const PLUGIN_WORKSPACE_ACTIONS_API = {
+  ...PLUGIN_SESSION_WORKERS_API,
   'workspace.list': spec({
     summary:
       "Lists every workspace, Git worktrees and folders, on every host Orca reaches; `includeStatus` (host API 1.7) adds each one's agent status. `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine.",

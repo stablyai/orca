@@ -16,6 +16,7 @@ import {
 export const PLUGIN_CAPABILITY_KINDS = [
   'workspace:read',
   'workspace:write',
+  'conversation:lineage',
   'agent:read',
   'agent:launch',
   'terminal:send',
@@ -37,6 +38,7 @@ export type PluginCapabilityKind = (typeof PLUGIN_CAPABILITY_KINDS)[number]
 export const PLUGIN_CAPABILITY_SINCE: Record<PluginCapabilityKind, string> = {
   'workspace:read': PLUGIN_SCHEMA_SINCE_V1,
   'workspace:write': PLUGIN_HOST_ACTIONS_SINCE,
+  'conversation:lineage': '1.4.302',
   'agent:read': PLUGIN_MANIFEST_V2_SINCE,
   'agent:launch': PLUGIN_HOST_ACTIONS_SINCE,
   'terminal:send': PLUGIN_SCHEMA_SINCE_V1,
@@ -80,6 +82,8 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
     'Read your projects and workspaces (names, branches, paths and agent status) and the terminals in them, and get notified when they change',
   'workspace:write':
     'Open and rename your workspaces, hide projects from the sidebar or show them again, focus their terminals, open their files in Orca, and run its built-in commands',
+  'conversation:lineage':
+    'See which of your native conversations started which native worker chats, without reading their content',
   'agent:read': 'Get notified when agent status changes',
   'agent:launch': 'Start and resume agents in your workspaces, local and SSH',
   'terminal:send':
