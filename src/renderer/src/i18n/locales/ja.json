@@ -24017,7 +24017,8 @@
         "questionNotSent": "{{agent}} に質問が届きませんでした",
         "questionNotSentDetail": "質問はこのチャットに残っています。再試行するには、もう一度 /btw を送信してください。",
         "questionUnconfirmed": "{{agent}} は、サイドチャットに質問が届いたか確認できませんでした",
-        "questionUnconfirmedDetail": "もう一度質問する前に、サイドチャットを確認してください。質問はこのチャットに残っています。"
+        "questionUnconfirmedDetail": "もう一度質問する前に、サイドチャットを確認してください。質問はこのチャットに残っています。",
+        "pendingSwitch": "サイドチャットは {{target}} を使用しています。元に戻すか、先に通常のメッセージを送信して Agent を切り替えてください。"
       },
       "urlRequest": {
         "title": "サインインのリクエスト",
@@ -24952,6 +24953,9 @@
         "balance": "均等",
         "equalizeSplitsFailed": "ターミナルの分割の均等化をオフにできませんでした。",
         "equalizeSplitsNotice": "ターミナルの分割がスペースを均等に共有するようになりました。",
+        "equalizeSplitsNoticeBody": "ペインを分割または閉じると、Orca が行または列全体のバランスを取り直します。",
+        "equalizeSplitsDiagram": "以前は 1 つのペインが半分のスペースを使用し、2 つのペインはそれぞれ 4 分の 1 を使用していました。現在は各ペインに 3 分の 1 が割り当てられます。",
+        "settingsLink": "設定 › ターミナル",
         "turnOff": "オフにする",
         "copyTrimsGutterDescription": "選択した全行に共通する行頭の空白だけを除去します。",
         "copyOnSelectDescription": "ターミナルやチャットで選択したテキストを自動コピーします。",
@@ -30974,6 +30978,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} は一時停止中です",
     "runFailures": {
       "botProviderErrorNotSaved": "ボットのターンは失敗しましたが、この実行ではプロバイダーのエラーが保存されませんでした。元のチャットに詳細が残っている可能性があります。",
       "providerDetail": "エラー: {{detail}}",
@@ -31855,7 +31860,8 @@
       "addAnotherServer": "別のサーバーを追加",
       "telegram": "Telegram のグループ、フォーラムトピック、ダイレクトメッセージからボットとチャットできます。",
       "lark": "Feishu または Lark のグループやダイレクトメッセージからボットとチャットできます。",
-      "title": "コネクター"
+      "title": "コネクター",
+      "teams": "Microsoft Teams のチャンネル、スレッド、ダイレクトメッセージからアシスタントとチャットできます。"
     },
     "files": {
       "tab": "ファイル"
@@ -35948,13 +35954,65 @@
         "notTheMakerUnnamed": "あなたの会社の別の人が {{name}} の設定を始めています。",
         "notTheMakerNext": "Microsoft では、その人だけが完了できます。その人に頼むか、始めたときのアカウントでサインインしてください。",
         "anotherAccount": "別のアカウントを使う",
-        "signIn": "Microsoft へのサインインが完了しませんでした。"
+        "signIn": "Microsoft へのサインインが完了しませんでした。",
+        "blocked": "{{name}} は {{company}} の Teams でブロックまたは削除されました。",
+        "blockedUnnamed": "{{name}} は Teams でブロックまたは削除されました。",
+        "blockedNext": "もう一度許可できるのは Teams の管理者だけです。",
+        "blockedMessage": "Teams 管理センターの「アプリを管理」で、アシスタント {{name}} をもう一度許可してください。",
+        "broken": "{{company}} にある {{name}} の ID がなくなったか、Orca を信頼しなくなりました。",
+        "brokenUnnamed": "Microsoft にある {{name}} の ID がなくなったか、Orca を信頼しなくなりました。",
+        "brokenNext": "誰かが Microsoft Entra で変更しました。直すには {{name}} をもう一度設定してください。",
+        "setUpAgain": "もう一度設定",
+        "failed": "{{name}} の作成中に Microsoft から応答がありませんでした。",
+        "failedNext": "失われたものはありません。もう一度試すと、続きから再開します。失敗が続く場合は、接続を解除して {{name}} をもう一度設定してください。"
       },
       "prepare": {
         "seen": "Teams ではこのように表示されます。",
         "check": "先に名前と画像を確認してください。後で変更するには、もう一度 Teams の管理者が必要です。"
       },
+      "done": {
+        "title": "{{name}} が Teams に追加されました",
+        "at": "{{company}}",
+        "tryIt": "参加しているチャンネルで @{{name}} をメンションしてください",
+        "example": "@{{name}} このスレッドを要約して",
+        "direct": "ダイレクトメッセージではメンションは不要です。",
+        "open": "Teams を開く",
+        "finish": "完了"
+      },
+      "admin": {
+        "comeBack": "このウィンドウを閉じて、完了したらここに戻れます。",
+        "message": "管理者へのメッセージ",
+        "copy": "メッセージをコピー"
+      },
+      "consent": {
+        "ask": "{{company}} の Microsoft 管理者が、全員のために Orca を一度許可する必要があります。",
+        "askUnnamed": "あなたの会社の Microsoft 管理者が、全員のために Orca を一度許可する必要があります。",
+        "message": "Orca は AI アシスタントのアプリです。私のアシスタント {{name}} を会社の Teams で使いたいです。\n会社として Orca を一度許可してください: {{link}}\n許可後、Orca は承認用にアシスタントを準備できますが、メッセージは読めません。"
+      },
+      "allowed": {
+        "signIn": "Orca は {{company}} で許可されています。{{name}} を作成するには、もう一度サインインしてください。",
+        "signInUnnamed": "あなたの会社は Orca を許可しています。{{name}} を作成するには、もう一度サインインしてください。"
+      },
+      "making": "Teams で {{name}} を作成しています…",
+      "review": {
+        "waiting": "Teams の管理者を待っています…",
+        "message": "Microsoft Teams 用にアシスタント {{name}} を公開してください: {{link}}\n会社で新しいアプリがブロックされる場合は、ほかの人も使えるようにしてください。\n追加されたチームとチャットのメッセージだけを読みます。"
+      },
+      "upload": {
+        "send": "{{company}} では、個人から直接アプリを受け付けていません。このファイルを Teams の管理者に送ってください。管理者が「アプリを管理」でアップロードします。",
+        "sendUnnamed": "あなたの会社では、個人から直接アプリを受け付けていません。このファイルを Teams の管理者に送ってください。管理者が「アプリを管理」でアップロードします。",
+        "message": "添付のアプリ（アシスタント {{name}}）を、Teams 管理センターの「アプリを管理」でアップロードしてください。\nその後、ほかの人が追加できるように公開してください。\n追加されたチームとチャットのメッセージだけを読みます。"
+      },
+      "published": {
+        "add": "{{name}} が公開されました。チームに追加するか、直接メッセージを送ってください。",
+        "cantAdd": "見つからない、または追加できない場合は、Teams の管理者が {{name}} を使えるようにする必要があります。チームの所有者だけがアプリを追加できる会社もあります。"
+      },
+      "openInTeams": "Teams で開く",
       "unknown": "Orca は Teams の {{name}} を確認できません。",
+      "file": {
+        "failed": "ファイルを保存できませんでした。もう一度お試しください。",
+        "save": "ファイルを保存"
+      },
       "errors": {
         "off": "この Orca アカウントでは Microsoft Teams を利用できません。",
         "unanswered": "Microsoft から応答がありませんでした。もう一度お試しください。",
@@ -36090,6 +36148,7 @@
     "retry": "再試行",
     "request": "言語をリクエスト",
     "byPublisher": "{{publisher}} 提供",
+    "orcaOfficial": "Orca 公式",
     "deviceTag": "このデバイス",
     "get": "入手",
     "didNotLoad": "読み込めませんでした",
