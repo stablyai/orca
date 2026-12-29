@@ -263,7 +263,7 @@ export class ChatDeliveries {
     const place = chat.slackPlace ? null : opaqueSlackPlaceFromRef(key, delivery.asker?.messageRef)
     const target = place ? { ...chat, slackPlace: place } : chat
     const host = (await chats?.ensure()) ?? null
-    await noteWaitingPosts(key, chat)
+    await noteWaitingPosts(key, chat, delivery.asker)
     const outcome = await deliverToChat(host, chatLink(key, target), {
       ...delivery,
       ...(target.botSwitch ? { resolveSwitch: target.botSwitch.resolve } : {}),

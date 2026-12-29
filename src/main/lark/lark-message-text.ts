@@ -59,6 +59,10 @@ export function parseLarkOwnerOpenIdContainer(containerId: string): string | nul
   return openId || null
 }
 
+/** A person's DM before its chat is known. */
+export const larkOwnerExternalId = (appId: string, openId: string): string =>
+  larkConversationExternalId(appId, `${LARK_OPEN_ID_PREFIX}${openId}`)
+
 /** Resolves the most recently used paired owner DM destination for proactive Feishu/Lark posts. */
 export async function resolveLarkOwnerPlace<
   TApp extends { appId: string; botId: string; ownerOpenId?: string }
@@ -90,11 +94,10 @@ export async function resolveLarkOwnerPlace<
     if (!best || lastUsedAt > best.lastUsedAt) {
       best = {
         source: 'lark',
-        externalId: larkConversationExternalId(
-          app.appId,
-          // Their own conversation once they have written in it.
-          owner?.dmChatId ?? `${LARK_OPEN_ID_PREFIX}${app.ownerOpenId!}`
-        ),
+        // Their own conversation once they have written in it.
+        externalId: owner?.dmChatId
+          ? larkConversationExternalId(app.appId, owner.dmChatId)
+          : larkOwnerExternalId(app.appId, app.ownerOpenId!),
         label: 'your Feishu / Lark DM',
         lastUsedAt
       }

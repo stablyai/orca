@@ -289,10 +289,11 @@ export async function sendTelegramActionPost(
     const ref = formatTelegramMessageRef(telegramBotId, chatId, sent.message_id, threadId)
     const kind = threadId === undefined ? 'dm' : 'topic'
     // A group's posts belong to the reply chain or topic they went to, never to the whole group.
-    const externalId = isPrivateTelegramChatId(chatId)
-      ? telegramConversationExternalId({ telegramBotId, chatId, kind, threadId })
-      : (chain ?? stateStore.findThreadByTopic(telegramBotId, chatId, threadId ?? 0))
-          ?.conversationId
+    const externalId =
+      chain?.conversationId ??
+      (threadId !== undefined || isPrivateTelegramChatId(chatId)
+        ? telegramConversationExternalId({ telegramBotId, chatId, kind, threadId })
+        : null)
     if (externalId) {
       await noteConnectorPost(
         { source: 'telegram', externalId },
