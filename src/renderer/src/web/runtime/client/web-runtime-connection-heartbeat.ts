@@ -91,7 +91,7 @@ export class WebRuntimeConnectionHeartbeat {
     }
   }
 
-  private probeAfterResume(): void {
+  private probeAfterResume(canExtend = true): void {
     const socket = this.getLiveSocket()
     // Repeated tab switches must not restart an outstanding probe.
     if (!socket || this.resumeProbeTimer !== null) {
@@ -101,7 +101,7 @@ export class WebRuntimeConnectionHeartbeat {
     if (sinceFrame >= 0 && sinceFrame < RESUME_RECENT_FRAME_MS) {
       return
     }
-    this.armResumeDeadline(socket, true)
+    this.armResumeDeadline(socket, canExtend)
     this.options.sendProbe()
   }
 
@@ -115,7 +115,7 @@ export class WebRuntimeConnectionHeartbeat {
       const visible = this.options.isDocumentVisible()
       // After sleep probe again in the foreground. Hidden tabs keep the original probe.
       if (visible && this.options.now() - armedAt > RESUME_PROBE_TIMEOUT_MS * 1.5) {
-        this.probeAfterResume()
+        this.probeAfterResume(canExtend)
         return
       }
       // A backgrounded tab can have a queued reply. Give it one extra window, like pending work.
