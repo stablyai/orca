@@ -1,4 +1,5 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import type { Page } from '@stablyai/playwright-test'
 import { buildWslExecArgs } from '../../../../src/shared/shell/wsl/wsl-login-shell-command'
 
@@ -75,6 +76,26 @@ function runInWslAsRoot(distro: string, script: string): string {
     ['-u', 'root', ...buildWslExecArgs(distro, ['sh', '-c', script])],
     { encoding: 'utf8', stdio: 'pipe', windowsHide: true }
   )
+}
+
+/** Starts the default distro, which Orca lists first, and keeps it up until the returned call. */
+export async function keepDefaultWslDistroRunning(): Promise<() => Promise<void>> {
+  // Closing its input ends the guest process, so the distro may stop again.
+  const guest = spawn('wsl.exe', ['--exec', 'sh', '-c', 'echo up; exec cat >/dev/null'], {
+    stdio: ['pipe', 'pipe', 'ignore'],
+    windowsHide: true
+  })
+  // A computer without WSL has nothing to start; the test skips itself there.
+  const ended = new Promise<void>((resolve) => {
+    guest.once('error', () => resolve())
+    guest.once('close', () => resolve())
+  })
+  guest.stdin.on('error', () => {})
+  await Promise.race([once(guest.stdout, 'data'), ended])
+  return async () => {
+    guest.stdin.end()
+    await ended
+  }
 }
 
 export async function getFirstWslDistro(page: Page): Promise<string | null> {
