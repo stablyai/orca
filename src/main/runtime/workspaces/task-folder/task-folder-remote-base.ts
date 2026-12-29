@@ -128,8 +128,11 @@ async function anchorBase(
   if (first === `${remote}/HEAD`) {
     return (await chosenRemoteDefaultBase(repoPath, remote, options)) ?? first
   }
+  // A bare name may be a tag, local branch or commit id that the chosen remote lacks.
+  if (first !== name) {
+    return (await usableRemoteBase(repoPath, remote, name, options)) ?? name
+  }
   if (
-    first !== name ||
     !onChosenRemote ||
     (await resolveRemoteTrackingBase(repoPath, name, options)) ||
     (await existsLocally(repoPath, name, options))
