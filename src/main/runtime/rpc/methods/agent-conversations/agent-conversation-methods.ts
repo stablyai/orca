@@ -109,7 +109,7 @@ export const AGENT_CONVERSATION_METHODS = [
     params: ChatCloseParams,
     handler: async (params, ctx): Promise<ChatCloseResult> => {
       requireStructuredCloseCapability(ctx)
-      return closeAgentChat(ctx, await resolveAgentConversation(ctx.runtime, params.id))
+      return closeAgentChat(ctx, await resolveAgentConversation(ctx.runtime.parts.host, params.id))
     }
   })
 ]
