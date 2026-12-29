@@ -43,6 +43,7 @@ export type AgentAttentionDecision =
         | 'no-live-session'
         | 'unknown-surface'
         | 'superseded-surface'
+        | 'viewed'
     }
   | {
       admitted: true

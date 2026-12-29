@@ -239,10 +239,10 @@ export function dispatchTerminalNotification(
           readOrchestration
         )
     },
-    createTerminalAttentionSurface(
-      state,
-      event.ownerWindowClosed === true ? { ownerWindowClosed: true } : undefined
-    )
+    createTerminalAttentionSurface(state, {
+      ownerWindowClosed: event.ownerWindowClosed,
+      finishedTurnAt: agentNotificationStateStartedAt
+    })
   )
   if (!attentionDecision.admitted) {
     if (event.source === 'agent-task-complete') {

@@ -44,7 +44,7 @@ export type AgentAttentionLiveness = {
 /** Whether a surface key still addresses the surface that produced the event. */
 export type AgentAttentionSurfaceAdmission =
   | { admitted: true; groupId: string }
-  | { admitted: false; cause: 'unknown-surface' | 'superseded-surface' }
+  | { admitted: false; cause: 'unknown-surface' | 'superseded-surface' | 'viewed' }
 
 /** One adapter per surface kind; only the terminal adapter holds PTY/leaf/layout predicates. */
 export type AgentAttentionSurface = {
