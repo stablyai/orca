@@ -104,6 +104,7 @@ const POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD = POWERSHELL_OSC133_BOOTSTRAP.replace(
   ''
 )
   .replace(/^[ \t]+/gm, '')
+  .replace(/^(\$[\w:]+) = /gm, '$1=')
   .replace(/(?<=\{)\n|\n(?=\})/g, '')
 
 export function getPowerShellOsc133Bootstrap(): string {

@@ -209,6 +209,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/codex/hooks/installation/windows-hook-command.test.ts',
   'src/main/agent-hooks/installation/commands/windows-guarded-cmd-hook-command.test.ts',
   'src/main/agent-hooks/installation/testing/windows-batch-hook-launchers.test.ts',
+  'src/main/agent-hooks/server/testing/presence/server-signal-exit-keeps-resume.test.ts',
   'src/main/claude/hooks/claude-hook-plugin-guard.test.ts',
   'src/main/windows/windows-process-tree-command-line-patch.test.ts',
   'src/main/windows/windows-native-registry.test.ts',
@@ -224,6 +225,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/runtime/rpc/server/pairing/unreadable-secret-store-preservation.win32.test.ts',
   'src/main/browser/network/tunnels/remote-browser-socks-client-owner.test.ts',
   'src/shared/agent-launch/startup/setup-agent-sequencing.windows.test.ts',
+  'src/main/providers/shell-launch/windows/shell-args.test.ts',
   'src/shared/shell/launch/agents/claude-shell-function.windows.test.ts',
   'src/main/windows/windows-cmd-shim-command.windows.test.ts',
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands.windows.test.ts',
@@ -298,6 +300,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/plugins/workers/',
   'src/main/power/windows-power-request',
   'src/main/pty/shell-startup/omp-shell-wrapper',
+  'src/main/pty/shell-startup/powershell-osc133-bootstrap',
   'src/main/runtime/files/watch/windows-file-watch',
   'src/main/runtime/rpc/server/pairing/',
   'src/main/ssh/remote-exec/ssh-remote-powershell',
@@ -313,6 +316,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/shared/orca-profiles/',
   'src/shared/plugins/workers/plugin-host-protocol.ts',
   'src/shared/secure-storage/',
+  'src/shared/shell/launch/agents/claude-shell-function',
   'src/shared/shell/launch/agents/codex-shell-function',
   'src/shared/shell/launch/powershell-native-argument'
 ]

@@ -43,9 +43,16 @@ describe('resolveWindowsShellLaunchArgs', () => {
         'claude 130',
         'omp 7',
         'cmd /d /c exit 9',
-        '$null = 1'
+        'cmd /d /c exit 0',
+        '$lock = [IO.File]::Open("$PWD\\claude.exe", "CreateNew"); try { claude 2>$null } finally { $lock.Dispose() }'
       )
-      expect(output.match(/133;D;-?\d+/g)).toEqual(['133;D;130', '133;D;7', '133;D;1', '133;D;0'])
+      expect(output.match(/133;D;-?\d+/g)).toEqual([
+        '133;D;130',
+        '133;D;7',
+        '133;D;1',
+        '133;D;0',
+        '133;D;1'
+      ])
     }
   )
 

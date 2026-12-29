@@ -121,7 +121,7 @@ export function getPowerShellCodexShellLaunchPreflight(): string {
         $e = Get-Command codex -Type Application,ExternalScript -ea 0 | Select-Object -First 1 -Expand Source
         if (-not $e) {
             Write-Error "codex executable not found"
-            $global:LASTEXITCODE = 127
+            $global:__ox = $global:LASTEXITCODE = 127
             return
         }
         $f = @()
@@ -161,6 +161,8 @@ export function getPowerShellCodexShellLaunchPreflight(): string {
         if ($kw) { $env:KITTY_WINDOW_ID = '${CODEX_KITTY_WINDOW_ID}' }
         # Why: a native command inside a function never sees the function's pipeline input on its own.
         try {
+            # A program that fails to start leaves the previous native exit code in place.
+            $global:LASTEXITCODE = 1
             if ($MyInvocation.ExpectingInput) {
                 $input | & $e @f @a
             } else {
