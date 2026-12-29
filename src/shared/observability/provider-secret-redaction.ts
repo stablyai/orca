@@ -21,25 +21,29 @@ export const URL_USERINFO = /(https?:\/\/)([^\s/?#"<>]+|[^\s/@:?#"<>]*:[^\s/@]+)
 // Classic 20+-char GitLab PATs (including trailing -/_) and GitLab 17.5+ routable PATs (.01.<crc>).
 const GITLAB_PAT_RE =
   /(?<![A-Za-z0-9])glpat-([A-Za-z0-9_-]{20,}(?:\.[0-9a-zA-Z]{2}\.[0-9a-zA-Z]{7,})?)/g
+// xAI (Grok) API keys (`xai-` followed by 40+ alphanumeric chars).
+const XAI_API_KEY_RE = /(?<![A-Za-z0-9_-])xai-([A-Za-z0-9]{40,})(?![A-Za-z0-9_-])/g
 
-// Require mixed case or letters with digits so worded/repeated placeholders (glpat-xxxx..., glpat-your-token-...) stay readable.
-function isGitLabTokenBody(body: string): boolean {
+// Require mixed case or letters with digits so worded/repeated placeholders stay readable.
+function hasMixedTokenChars(body: string): boolean {
   const hasLower = /[a-z]/.test(body)
   const hasUpper = /[A-Z]/.test(body)
   const hasDigit = /\d/.test(body)
   return (hasLower && hasUpper) || (hasDigit && (hasLower || hasUpper))
 }
 
-function replaceGitLabTokens(input: string, marker: string): string {
-  return input.replace(GITLAB_PAT_RE, (match, body: string) =>
-    isGitLabTokenBody(body) ? marker : match
-  )
-}
-
-function findGitLabTokenSpans(input: string): { start: number; end: number }[] {
-  return [...input.matchAll(GITLAB_PAT_RE)]
-    .filter((m) => isGitLabTokenBody(m[1]!))
-    .map((m) => ({ start: m.index, end: m.index + m[0].length }))
+function mixedToken(pattern: RegExp): {
+  replace: (input: string, marker: string) => string
+  find: (input: string) => { start: number; end: number }[]
+} {
+  return {
+    replace: (input, marker) =>
+      input.replace(pattern, (match, body: string) => (hasMixedTokenChars(body) ? marker : match)),
+    find: (input) =>
+      [...input.matchAll(pattern)]
+        .filter((m) => hasMixedTokenChars(m[1]!))
+        .map((m) => ({ start: m.index, end: m.index + m[0].length }))
+  }
 }
 
 type ProviderPattern =
@@ -54,9 +58,10 @@ type ProviderPattern =
 const PROVIDER_PATTERNS: ProviderPattern[] = [
   { tag: 'anthropic-key', re: /sk-ant-[a-zA-Z0-9_-]{40,}/g },
   { tag: 'openai-key', re: /sk-(?:proj-)?[a-zA-Z0-9_-]{32,}/g },
+  { tag: 'xai-api-key', ...mixedToken(XAI_API_KEY_RE) },
   { tag: 'github-token', re: /gh[pousr]_[A-Za-z0-9]{36,}/g },
   { tag: 'github-token', re: /github_pat_[A-Za-z0-9_]{22,}/g },
-  { tag: 'gitlab-token', replace: replaceGitLabTokens, find: findGitLabTokenSpans },
+  { tag: 'gitlab-token', ...mixedToken(GITLAB_PAT_RE) },
   { tag: 'google-api-key', re: /(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9_-])/g },
   {
     tag: 'aws-access-key-id',

@@ -1,3 +1,4 @@
+import { readMovedPtysFrom } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import { join } from 'node:path'
 import type { StatsCollector } from '../stats/collector'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
@@ -122,6 +123,10 @@ export function createSharedOrcaRuntime(
   options: SharedRuntimeConstructionOptions
 ): SharedRuntimeConstructionResult {
   const { deps, observedPaneIdentities } = buildSharedRuntimeConstructionDeps(options)
+  const { store } = options
+  readMovedPtysFrom(() =>
+    (store?.getWorkspaceSessionHostIds() ?? []).map((hostId) => store!.getWorkspaceSession(hostId))
+  )
   const runtime = new OrcaRuntimeService(options.store, options.stats, deps)
   // At every start, so a crash or quit can't leave a handed-over secret's file until a later request.
   sweepSecretRequestFiles()
