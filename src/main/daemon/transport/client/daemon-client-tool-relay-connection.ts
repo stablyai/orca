@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { connect, type Socket } from 'node:net'
+import { daemonSocketConnectPath } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import { DaemonConnectionError } from '../../protocol/daemon-connection-error'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import { TOOL_RELAY_HELLO_ROLE } from '../../protocol/daemon-tool-relay-front-protocol'
@@ -25,7 +26,7 @@ export async function openDaemonToolRelayConnection(
   signal?.throwIfAborted()
   const token = await readToken()
   signal?.throwIfAborted()
-  const socket = connect(client.socketPath)
+  const socket = connect(daemonSocketConnectPath(client.socketPath))
   const onAbort = (): void => {
     socket.destroy()
   }

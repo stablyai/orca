@@ -118,7 +118,7 @@ export function useBotGroupTurnRows({
     const controller = new AbortController()
     abortRef.current = controller
     inFlightRef.current = operationId
-    void callBotRpc<{ items: AgentJournalRenderItem[] }>(
+    void callBotRpc(
       { hostId },
       'bots.groups.turnRows',
       { groupId, ...(threadId ? { threadId } : {}), operationId },
