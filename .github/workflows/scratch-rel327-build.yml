@@ -1,0 +1,159 @@
+# SCRATCH, never merged: the desktop package and the Bun server file of the commit in lab/rel327/build.json, x64 and arm64.
+# Steps are copied from the hourly build and from publish-bun-linux-server.yml.
+name: scratch rel327 build
+on:
+  push:
+    branches: [nwparker/scratch-rel327]
+    paths: [lab/rel327/build.json]
+permissions: { contents: read }
+jobs:
+  app:
+    strategy: { fail-fast: false, max-parallel: 4, matrix: { arch: [x64, arm64] } }
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_TELEMETRY_DISABLED: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      ORCA_LINUX_HOURLY: '1'
+      TARGET: 'linux-${{ matrix.arch }}-glibc'
+      ORCA_LINUX_ARM64_RELEASE: "${{ matrix.arch == 'arm64' && '1' || '' }}"
+      ARCH: '${{ matrix.arch }}'
+    steps:
+      - uses: actions/checkout@v6
+        with: { path: scratch, persist-credentials: false }
+      - id: env
+        run: |
+          { echo "COMMIT=$(jq -r .commit scratch/lab/rel327/build.json)"; echo "VERSION=$(jq -r .version scratch/lab/rel327/build.json)"; } | tee lab.env >> "$GITHUB_OUTPUT"; . ./lab.env
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"; echo "ORCA_HOURLY_BUILD_VERSION=$VERSION" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+        with: { ref: '${{ steps.env.outputs.COMMIT }}', persist-credentials: false }
+      - run: git rev-parse HEAD; test "$(dpkg --print-architecture)" = "${{ matrix.arch == 'arm64' && 'arm64' || 'amd64' }}"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm
+      - uses: pnpm/setup@v2
+        with: { install: false }
+      - uses: actions/setup-node@v6
+        with: { node-version-file: package.json, package-manager-cache: false }
+      - run: |
+          npm install -g node-gyp@11.5.0
+          echo "npm_config_node_gyp=$(npm root -g)/node-gyp/bin/node-gyp.js" >> "$GITHUB_ENV"
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/native-build/build-orca-sidecar.mjs
+      - run: if [ -f .github/scripts/install-desktop-dependencies.sh ]; then bash .github/scripts/install-desktop-dependencies.sh; else pnpm install --frozen-lockfile; fi
+      - uses: ./.github/actions/install-mobile-dependencies
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+      - uses: ./.github/actions/prepare-wayland-clipboard
+        with: { save-cache: 'false' }
+      - name: Build app
+        run: pnpm build:release
+        env: { ORCA_RELEASE_JAVASCRIPT_BUILD_IDENTITY: dev }
+      - name: Build the Node server it installs on hosts
+        env: { ORCA_ORCAD_STANDALONE_BUN: '0' }
+        run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot="$TARGET"
+          pnpm build:orcad-template --targets "$TARGET"
+      - name: Package
+        env:
+          ORCA_BUILD_COMMIT: '${{ steps.env.outputs.COMMIT }}'
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: .build/bun-aot-runtime/orca-runtime-linux-${{ matrix.arch }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '1'
+        run: |
+          # Only the lab host's platform was built, so only that one is checked.
+          v=config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs
+          sed -i "s/const expectedTargets = .*/const expectedTargets = ['$TARGET']/" $v; grep -n "const expectedTargets = \['linux" $v
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          pnpm exec electron-builder --config config/electron-builder.config.cjs --linux deb --$ARCH --publish never
+          ls -l dist; ls dist/linux*unpacked/resources/orcad-template/targets
+          grep -rlq __ORCAD_PROGRAM_MISSING__ dist/linux*unpacked/resources/app.asar dist/linux*unpacked/resources/app.asar.unpacked
+      - uses: actions/upload-artifact@v7
+        with: { name: 'app-${{ matrix.arch }}', path: 'dist/*.deb', compression-level: 0, if-no-files-found: error, retention-days: 14 }
+  server:
+    strategy: { fail-fast: false, max-parallel: 4, matrix: { arch: [x64, arm64] } }
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_TELEMETRY_DISABLED: '1'
+      TARGET: 'linux-${{ matrix.arch }}-glibc'
+      ARCHIVE: orca-server-linux-${{ matrix.arch }}.tar.gz
+      ASSET: orca-server-bun-linux-${{ matrix.arch }}.tar.zst
+    steps:
+      - uses: actions/checkout@v6
+        with: { path: scratch, persist-credentials: false }
+      - id: env
+        run: "{ echo \"COMMIT=$(jq -r .commit scratch/lab/rel327/build.json)\"; echo \"VERSION=$(jq -r .version scratch/lab/rel327/build.json)\"; } >> \"$GITHUB_OUTPUT\""
+      - uses: actions/checkout@v6
+        with: { ref: '${{ steps.env.outputs.COMMIT }}', persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: config/.bun-version
+          no-cache: true
+      - name: Stamp the hourly version
+        env: { VERSION: '${{ steps.env.outputs.VERSION }}' }
+        run: |
+          set -euo pipefail
+          npm pkg set version="$VERSION"; git rev-parse HEAD; git diff --stat
+      - name: Build the native helpers
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+      - name: Build and pack the server
+        env:
+          ORCA_ORCAD_STANDALONE_BUN: '1'
+          # Node servers get this driver from the app; without it a host's own browser stops working.
+          ORCAD_OMIT_AGENT_BROWSER: '0'
+        run: |
+          set -euo pipefail
+          pnpm build:orcad-template --targets "$TARGET"
+          # Without this file's 1 the build silently fell back to a JIT server.
+          [ "$(cat "out/orcad-template/targets/$TARGET/.aot")" = 1 ]
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs \
+            --template out/orcad-template --target "$TARGET" --expected-runtime standalone-bun
+      # Bare images with no Node, display, GTK or X11.
+      - name: Start and pair on minimal images
+        run: |
+          set -euo pipefail
+          for image in ubuntu:24.04 debian:12-slim almalinux:8; do
+            echo "::group::$image"
+            docker run --rm --init \
+              -v "$PWD/out/orca-server:/artifacts:ro" \
+              -v "$PWD/config/scripts/orcad-distribution/server-artifact:/smoke:ro" \
+              -e ARCHIVE "$image" sh -ec '
+                mkdir -p /tmp/runtime
+                tar -xzf "/artifacts/$ARCHIVE" -C /tmp/runtime --strip-components=1
+                /tmp/runtime/orcad/orcad --orca-internal-child run-script \
+                  /smoke/smoke-orcad-server-artifact.mjs --archive "/artifacts/$ARCHIVE"
+              '
+            echo '::endgroup::'
+          done
+      # The same tar that was just tested, compressed about a fifth smaller.
+      - name: Pack the release asset
+        working-directory: out/orca-server
+        run: |
+          set -euo pipefail
+          gunzip -c "$ARCHIVE" > "${ASSET%.zst}"
+          zstd -19 --check -T0 -q "${ASSET%.zst}" -o "$ASSET"
+          # The app checks the first line after the download and the second after unpacking.
+          sha256sum "$ASSET" "${ASSET%.zst}" > "$ASSET.sha256"
+          node -e 'const fs=require("node:fs");fs.writeFileSync("client.tar",require("node:zlib").zstdDecompressSync(fs.readFileSync(process.argv[1])))' "$ASSET"
+          cmp client.tar "${ASSET%.zst}"
+          { echo "### $ASSET"; echo '```'; ls -l "$ARCHIVE" "${ASSET%.zst}" "$ASSET"; cat "$ASSET.sha256"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: 'bun-server-${{ matrix.arch }}'
+          path: |
+            out/orca-server/orca-server-bun-linux-${{ matrix.arch }}.tar.zst*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14

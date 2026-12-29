@@ -1,0 +1,14 @@
+PACKAGED PROOF FOR #93699, a host whose server program is missing. Written before its builds and before any run of it.
+BUILD: the desktop package and the Bun server file of commit 511d66564d5 (version 1.4.328-hourly.202612291200), x64 and arm64. For comparison v1.4.327, already run: no server for 20 minutes, also after an app restart
+(Bun x64 and arm64, Node x64; runs 52610106682 and the ones before it).
+JOBS: 4, x64 and arm64, Bun and Node. Fresh host in a container, two shells, a running counter, an agent in a terminal and a chat are open. Each case: damage the files behind the server's back, kill the server, do nothing else.
+CASES on Bun: program deleted; whole folder deleted; cut short; one byte changed; not executable; the prepared program damaged before the switch.
+CASES on Node: the server files deleted; whole folder deleted.
+CASE on both: ~/.orca-remote can't be read for 2 minutes after the kill, with nothing missing.
+MUST HOLD in every case
+  A server answers again by itself within 5 minutes: no click, no reconnect, no app restart. On Bun either the right Bun program (its running file has the SHA-256 of the build) or Node; on Node, Node.
+  Same shells, the counter without a hole, the chat's messages once each, the same daemon process, nothing left over: one server and one daemon.
+  Unreadable folder: while it lasts nothing is installed (no file in the folder is newer or replaced) and no failure is written against Bun; after it the same slot serves again, with the same file and inode.
+  At most one reinstall for a missing program: the folder is created anew once and not again in the 3 minutes after.
+VOID: a case whose files were not really gone or changed, or whose server was not really killed.
+A failed case blocks. Judged once.
