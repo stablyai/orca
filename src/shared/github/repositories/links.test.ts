@@ -3,6 +3,7 @@ import { findGitHubIssueOrPRLinkInText } from './links'
 import { parseLinearIssueUrlIntent } from '../../linear/links'
 import { parseGitLabIssueOrMRLink } from '../../new-workspace/gitlab-links'
 import { findLinkInText } from '../../text/link-in-text'
+import { isWorkItemLookupText } from '../../new-workspace/work-item-lookup-text'
 
 it.each([
   '**https://github.com/acme/app/issues/42**',
@@ -45,4 +46,11 @@ it.each([
     identifier: 'ENG-1',
     organizationUrlKey: 'acme'
   })
+})
+
+it.each([
+  'Fix https://acme.atlassian.net/browse/ENG-123.',
+  'Fix https://acme.atlassian.net/jira/software/projects/ENG/boards/1?selectedIssue=ENG-123, please'
+])('treats %s as lookup text', (text) => {
+  expect(isWorkItemLookupText(text)).toBe(true)
 })

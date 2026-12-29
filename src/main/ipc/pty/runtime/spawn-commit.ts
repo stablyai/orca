@@ -53,7 +53,7 @@ export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
       initiallyHidden: args.initiallyHidden === true,
       hiddenDelivery: 'runtime-owned',
       response: {
-        ...provenSpawnResponse(ctx.result, ctx.provedSnapshotSeq),
+        ...provenSpawnResponse(ctx.result, ctx.provedSnapshotSeq, ctx.earlyOutput),
         savedStartupCwd: correctStartupCwd ?? ctx.requestedCwd,
         ...(startupCwdFallback ? { startupCwdFallback } : {})
       }
