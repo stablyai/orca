@@ -100,7 +100,14 @@ export class CodexResetCreditCoordinator {
     }
     if (existing.promise) {
       const pending = existing.promise as Promise<CodexResetCreditConsumeResult>
-      return pending.then((result) => ({ ...result, scope: replayScope }))
+      return pending.then((result) => ({
+        ...result,
+        scope: replayScope,
+        rateLimits:
+          'outcome' in result
+            ? { ...result.rateLimits, codexTarget: replayScope.target }
+            : result.rateLimits
+      }))
     }
     return this.startAttempt(attemptKey, replayScope, existing)
   }

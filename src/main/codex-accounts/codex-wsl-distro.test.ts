@@ -28,7 +28,9 @@ import {
   resetScopeKey
 } from './reset-credits/codex-reset-credit-ledger'
 
-vi.mock('../../../mobile/src/platform/random-v4-uuid', () => ({ randomV4Uuid: () => 'second' }))
+vi.mock('../../../mobile/src/platform/random-v4-uuid', () => ({
+  randomV4Uuid: () => crypto.randomUUID()
+}))
 vi.mock('../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: vi.fn(async () => false)
 }))
@@ -268,13 +270,13 @@ it('clears another spelling usage on error and still retries a reset once across
   vi.mocked(fetchCodexRateLimits).mockImplementation(async () => retryReading)
   const retryRig = makeRig({ Ubuntu: 'a' }, [makeAccount('a', 'Ubuntu')])
   await retryRig.limits.refreshCodexForTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' }, true)
-  const scopeAt = async () =>
+  const scopeAt = async (rig: typeof retryRig) =>
     buildActiveCodexResetCreditExpectedScope({
       codex: {
-        accounts: retryRig.accounts,
-        activeAccountIdsByRuntime: { host: null, wsl: retryRig.wsl }
+        accounts: rig.accounts,
+        activeAccountIdsByRuntime: { host: null, wsl: rig.wsl }
       },
-      rateLimits: await retryRig.limits.getState()
+      rateLimits: await rig.limits.getState()
     })
   const spent = new Set<string>()
   vi.mocked(consumeCodexRateLimitResetCredit).mockImplementation(async ({ idempotencyKey }) => {
@@ -285,23 +287,27 @@ it('clears another spelling usage on error and still retries a reset once across
     retryReading = makeReading(0, 2 - spent.size)
     return 'reset'
   })
-  await expect(retryRig.coordinator().consume('first', (await scopeAt())!)).rejects.toThrow(
+  await expect(retryRig.coordinator().consume('first', (await scopeAt(retryRig))!)).rejects.toThrow(
     'timeout'
   )
   await retryRig.limits.refreshCodexForTarget({ runtime: 'wsl', wslDistro: 'ubuntu' }, true)
-  const retryScope = await scopeAt()
+  const retryScope = await scopeAt(retryRig)
   expect(retryScope).not.toBeNull()
-  const phone = {
+  const phoneFor = (coordinator: CodexResetCreditCoordinator) => ({
     sendRequest: async (_method: string, { idempotencyKey, expectedScope }: PhoneParams) => {
-      const { codex, rateLimits, ...reply } = await retryRig
-        .coordinator()
-        .consume(idempotencyKey, expectedScope)
+      const { codex, rateLimits, ...reply } = await coordinator.consume(
+        idempotencyKey,
+        expectedScope
+      )
       const snapshot = { claude: { accounts: [], activeAccountId: null }, codex, rateLimits }
       return { id: 'retry', ok: true, result: { ...reply, snapshot } }
     }
-  }
+  })
   for (const phase of ['pending', 'settled']) {
-    await expect(requestCodexResetCredit(phone, retryScope!), phase).resolves.toMatchObject({
+    await expect(
+      requestCodexResetCredit(phoneFor(retryRig.coordinator()), retryScope!),
+      phase
+    ).resolves.toMatchObject({
       outcome: 'reset'
     })
   }
@@ -314,6 +320,51 @@ it('clears another spelling usage on error and still retries a reset once across
       .mocked(consumeCodexRateLimitResetCredit)
       .mock.calls.map(([options]) => options.idempotencyKey)
   ).toEqual(['first', 'first'])
+
+  const concurrent = makeRig({ Ubuntu: 'a' }, [makeAccount('a', 'Ubuntu')])
+  const phone = phoneFor(concurrent.coordinator())
+  retryReading = makeReading(97, 2)
+  await concurrent.limits.refreshCodexForTarget({ ...target, wslDistro: 'Ubuntu' }, true)
+  const started = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<'reset'>()
+  vi.mocked(consumeCodexRateLimitResetCredit)
+    .mockClear()
+    .mockImplementationOnce(() => {
+      started.resolve()
+      return finish.promise
+    })
+  const original = (await scopeAt(concurrent))!
+  const first = requestCodexResetCredit(phone, original)
+  await started.promise
+  await concurrent.limits.refreshCodexForTarget(target, true)
+  const alternate = (await scopeAt(concurrent))!
+  const joined = requestCodexResetCredit(phone, alternate)
+  retryReading = makeReading(0, 1)
+  finish.resolve('reset')
+  for (const result of await Promise.all([first, joined])) {
+    expect(result).toMatchObject({
+      outcome: 'reset',
+      snapshot: {
+        rateLimits: {
+          codex: { session: { usedPercent: 0 }, rateLimitResetCredits: { availableCount: 1 } }
+        }
+      }
+    })
+  }
+  const moved = makeRig({ Ubuntu: 'a' }, [makeAccount('a', 'Ubuntu')])
+  await moved.limits.refreshCodexForTarget({ ...target, wslDistro: 'Debian' }, true)
+  const movedPhone = phoneFor(moved.coordinator())
+  const refusals = await Promise.all(
+    [original, alternate].map((scope) => requestCodexResetCredit(movedPhone, scope))
+  )
+  for (const refusal of refusals) {
+    expect(refusal).toMatchObject({
+      status: 'rejectedBeforeProvider',
+      reason: 'targetChanged',
+      snapshot: { rateLimits: { codexTarget: { wslDistro: 'Debian' } } }
+    })
+  }
+  expect(consumeCodexRateLimitResetCredit).toHaveBeenCalledTimes(1)
 
   vi.mocked(consumeCodexRateLimitResetCredit).mockClear()
   vi.mocked(fetchCodexRateLimits).mockResolvedValue(makeReading(97, 2))
