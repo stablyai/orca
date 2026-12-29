@@ -326,11 +326,11 @@ export function computeRenderedSidebarRows(
         {
           plan,
           hostScoped,
+          workspaceHostOrder: state.workspaceHostOrder,
           orderedHostOptions: orderedHostOptions(state, statuses)
         },
         {
           workspaceHostScope: state.workspaceHostScope,
-          workspaceHostOrder: state.workspaceHostOrder,
           visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
           defaultHostId,
           localHostLabel: getLocalExecutionHostLabel()
