@@ -53,6 +53,8 @@ export type BotSidebarRowProps = {
   dimmed?: boolean
   /** Its host is disconnected: Rename and Mark Read/Unread are off, as the caller's items are. */
   actionsDisabled?: boolean
+  /** Why these are off, on hover. */
+  blockedReason?: string | null
   /** The Bots section's reorder: this row is where a drag starts. */
   dragHandle?: boolean
   onOpen: (event: { detail: number; target: EventTarget; repeat?: boolean }) => void
@@ -133,6 +135,7 @@ export function BotSidebarRow({
   isActive,
   dimmed = false,
   actionsDisabled = false,
+  blockedReason = null,
   dragHandle = false,
   onOpen,
   onRename,
@@ -334,6 +337,7 @@ export function BotSidebarRow({
           hostId={hostId}
           isUnread={isUnread}
           actionsDisabled={actionsDisabled}
+          blockedReason={blockedReason}
           onRename={() => setRenameRequested(true)}
           menuHeader={menuHeader}
           menuClassName={windowMarkerKey ? 'w-56' : 'w-52'}
