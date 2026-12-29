@@ -13,7 +13,7 @@ export const RichMarkdownTaskItem = TaskItem.extend({
     }
     const text = token.text
       .split(WRAPPED_TASK_LINE)
-      .map((line, index) => (index === 0 ? line : line.trimStart()))
+      .map((line, index) => (index === 0 ? line : line.replace(/^[ \t]+/, '')))
       .join('\n')
     const tokens = helpers.tokenizeInline?.(text)
     return TaskItem.config.parseMarkdown?.call(this, { ...token, text, tokens }, helpers) ?? []
