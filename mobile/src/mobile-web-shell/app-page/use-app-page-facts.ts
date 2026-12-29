@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import { canRemove } from '../../account/computers/account-computers'
+import { phoneComputers } from '../../account/computers/phone-computers'
 import {
+  shownNow,
   usePhoneComputersState,
   useShown,
   useSignInKey
@@ -47,6 +49,8 @@ function appComputer(entry: HostCatalogEntry, removable: boolean): BridgeAppComp
   }
 }
 
+const canRemoveNow = (entry: HostCatalogEntry) => canRemove(entry, phoneComputers.getState())
+
 const clipped = (text: string | undefined) => text?.slice(0, BRIDGE_MAX_HOST_FIELD_CHARS)
 
 /** Only a long text can be over the page's limit: what was typed, or what a computer answered. */
@@ -59,7 +63,11 @@ function appSentWorkspace(sent: SentWorkspace): SentWorkspace {
       state.kind === 'failed'
         ? { ...state, message: state.message.slice(0, BRIDGE_MAX_HOST_FIELD_CHARS) }
         : state.kind === 'ready'
-          ? { ...state, warning: clipped(state.warning) }
+          ? {
+              ...state,
+              name: state.name.slice(0, BRIDGE_MAX_HOST_FIELD_CHARS),
+              warning: clipped(state.warning)
+            }
           : state
   }
 }
@@ -70,7 +78,7 @@ export function useAppPageFacts(
   launchTap: { readonly x: number; readonly y: number } | null
 ): {
   facts: BridgeAppFacts
-  rereadComputers: () => Promise<void>
+  rereadComputers: () => Promise<BridgeAppComputer[] | null>
 } {
   const connections = useRpcClientContext()
   const [stored, setCatalog] = useState<HostCatalogEntry[] | null>(
@@ -92,7 +100,7 @@ export function useAppPageFacts(
   }, [])
   const update = undismissedAppUpdate(useAppUpdateState())
   const reads = useRef(0)
-  const reread = useRef(async (): Promise<void> => {
+  const reread = useRef(async (): Promise<BridgeAppComputer[] | null> => {
     const read = ++reads.current
     // A failed read proves nothing about the computers, so the ones already shown stay.
     const next = await loadHostCatalog().catch(() => null)
@@ -100,6 +108,7 @@ export function useAppPageFacts(
     if (next !== null && read === reads.current) {
       setCatalog(next)
     }
+    return next && shownNow(next).map((entry) => appComputer(entry, canRemoveNow(entry)))
   }).current
 
   useEffect(() => {

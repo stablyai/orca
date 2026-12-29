@@ -126,10 +126,10 @@ export function startLaunchPicture(): void {
         focused = next.focused
       })
       const attempt = (held: readonly Target[]): void => {
-        if (movedOn) {
+        if (movedOn || performance.now() >= giveUpAt) {
           return
         }
-        if (!(focused && pressSameTarget(tap, held)) && performance.now() < giveUpAt) {
+        if (!(focused && pressSameTarget(tap, held))) {
           setTimeout(() => attempt(held), 60)
         }
       }
