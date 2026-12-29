@@ -178,6 +178,31 @@ describe('mergeDiffCommentMutation', () => {
     expect([merged.body, merged.aiReview?.also]).toEqual(['my words', [c]])
   })
 
+  it('keeps only the host’s rerun of a reviewer a writer’s stale tag still carries', () => {
+    const tag: AiReviewNoteTag = {
+      runId: 'r',
+      reviewerId: 'x',
+      reviewerLabel: 'X',
+      severity: 'nit',
+      title: 't'
+    }
+    const run = (runId: string) =>
+      ({
+        reviewerId: 'y',
+        reviewerLabel: 'Y',
+        severity: 'nit',
+        title: 'u',
+        body: 'b',
+        runId
+      }) as const
+    const other = { ...run('r'), reviewerId: 'z', reviewerLabel: 'Z' }
+    const base = [note({ aiReview: { ...tag, also: [run('r1'), other] } })]
+    const host = [note({ aiReview: { ...tag, also: [run('r2'), other] } })]
+    const requested = [note({ aiReview: { ...tag, also: [run('r1')] } })]
+    const [merged] = mergeDiffCommentMutation(base, host, requested)
+    expect(merged.aiReview?.also).toEqual([run('r2')])
+  })
+
   it('keeps no finding twice when a changed source stays next to its successor', () => {
     const joined = (reviewerId: string) => ({
       reviewerId,

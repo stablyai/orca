@@ -163,7 +163,13 @@ function withConcurrentContributions(
   const joined = current.aiReview.also.filter(
     (entry) => !known.has(contributionKey(entry, current))
   )
-  return joined.length ? withAlso(tag, [...(tag.also ?? []), ...joined]) : tag
+  if (!joined.length) {
+    return tag
+  }
+  // A note holds one finding per reviewer, so a rerun joined on the host replaces the writer's older one.
+  const rerun = new Set(joined.map((entry) => entry.reviewerId))
+  const kept = (tag.also ?? []).filter((entry) => !rerun.has(entry.reviewerId))
+  return withAlso(tag, [...kept, ...joined])
 }
 
 function copyField<K extends keyof DiffComment>(to: DiffComment, from: DiffComment, key: K): void {
