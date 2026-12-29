@@ -46,8 +46,8 @@ it('refuses a turned-off replacement before closing the current Home', async () 
     createChat
   }
   const host = { deps: { store: { getConversation: () => ({ sessionId: 'old-home' }) } } }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused Home replacement needs only its preflight and the old chat.
   await expect(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused Home replacement needs only its preflight and the old chat.
     botHomeLifecycle(deps as never).replace(host as never, bot, 'owner')
   ).rejects.toThrow('turned off')
   expect(closeChat).not.toHaveBeenCalled()

@@ -262,14 +262,12 @@ describe('follow-up custody for retained worker chats', () => {
       const settings = {
         agentCopies: [{ id: agentCopy, agent: 'claude', name: 'Gateway', disabled }]
       }
+      const store = { getSettings: () => settings }
+      const client = { disabledTuiAgents: [] }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the worker only reads the settings here.
-      vi.spyOn(h.runtime.parts.host, 'requireStore').mockReturnValue({
-        getSettings: () => settings
-      } as never)
+      vi.spyOn(h.runtime.parts.host, 'requireStore').mockReturnValue(store as never)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: launch validation checks the disabled agents.
-      vi.spyOn(h.runtime.parts.host, 'getClientSettings').mockReturnValue({
-        disabledTuiAgents: []
-      } as never)
+      vi.spyOn(h.runtime.parts.host, 'getClientSettings').mockReturnValue(client as never)
       h.records.get(SESSION_Y)!.agentCopy = agentCopy
       h.db.db
         .prepare('UPDATE worker_dispatches SET start_options = ? WHERE dispatch_id = ?')
