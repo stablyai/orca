@@ -58,7 +58,7 @@ import {
   getBotTargetEditFlags,
   getBotTargetFlags
 } from './automation-bot-create'
-import { findBot } from '../bots/bot'
+import { findBot } from '../bots/bot-client'
 import { writeStdoutLine } from '../output/stdout-line'
 import { printSavedAutomation } from '../webhooks/webhooks'
 import {

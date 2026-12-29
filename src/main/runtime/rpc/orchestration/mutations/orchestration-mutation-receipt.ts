@@ -50,7 +50,7 @@ export function replayStableCallerParams(
     const paneKey =
       property === 'from' && typeof source.senderPaneKey === 'string'
         ? source.senderPaneKey
-        : runtime.getTerminalPaneKey(handle)
+        : runtime.parts.records.getTerminalPaneKey(handle)
     if (paneKey) {
       const leafId = parsePaneKey(paneKey)?.leafId
       result[property] = leafId ? { paneLeafId: leafId } : { paneKey }
