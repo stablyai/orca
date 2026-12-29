@@ -19,6 +19,7 @@ describe('isSameCloneRemote', () => {
 
   it.each([
     [ssh, https, true],
+    [`\u00a0${ssh}`, https, true],
     [gitLabSsh, 'https://gitlab.com/org/app.git', true],
     ['git@[ssh.github.com:443]:facebook/react.git', https, true],
     ['git+ssh://git@ssh.github.com:443/facebook/react.git', https, true],

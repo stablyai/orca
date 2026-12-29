@@ -177,7 +177,7 @@ function cloneAliasKey(url: string, key: string): string | null {
     return normalizeGitRemoteUrl(url, { keepPort: true })
   }
   const ssh = /^(?:ssh|git\+ssh|ssh\+git):\/\//i.test(url.trim())
-    ? new URL(url)
+    ? new URL(url.trim())
     : parseScpRemoteUrl(url, { allowSpacesInPath: true })
   if (!ssh) {
     return null
