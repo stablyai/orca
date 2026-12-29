@@ -37970,6 +37970,7 @@
     "taskPlaceholderFiles": "Descreva uma tarefa, @ para arquivos",
     "baseBranchLookupFailedHelp": "Tente novamente ou escolha outra branch inicial em Opções.",
     "missingBaseBranchHelp": "Crie um commit inicial (por exemplo, em main) ou escolha outra branch inicial em Opções e tente novamente.",
+    "moreProjects": "+{{count}} mais",
     "projectOrFolder": "Projeto ou pasta",
     "clearProject": "Trabalhar sem projeto",
     "startFrom": "Começar de",
@@ -38054,5 +38055,13 @@
     },
     "alwaysStartNew": "Sempre começar em um novo espaço de trabalho?",
     "alwaysStartLast": "Sempre começar no último espaço de trabalho?"
+  },
+  "tabMove": {
+    "busy": "Esta aba ainda está iniciando. Tente novamente em instantes.",
+    "stays": "Esta aba pertence ao seu espaço de trabalho.",
+    "unsaved": "Salve este arquivo antes de movê-lo para outra janela.",
+    "alreadyOpen": "Este arquivo já está aberto nesse espaço de trabalho.",
+    "failed": "Não foi possível mover a aba para esse espaço de trabalho.",
+    "otherHost": "As abas só podem ser movidas entre espaços de trabalho do mesmo host."
   }
 }
