@@ -715,8 +715,49 @@ name its resources must carry `--environment k3-riscv64`; handles and selectors 
   `--worktree path:/home/ubuntu/orca-workspace/k3-scratch` (or `folder:<id>` from `orca worktree ps --environment k3-riscv64`).
 - Terminal: `orca terminal create --worktree path:… --environment k3-riscv64 --command '…'` opens a PTY through the
   managed orcad; `orca terminal show --terminal <handle> --environment k3-riscv64` returns the screen preview.
-- Worker: `orca orchestration worker-start --from <caller terminal on the current server> --on k3-riscv64 --worktree path:… --agent <id>`
-  dispatches to the board, which refuses with `not_installed` for every agent id until an agent CLI is installed there
-  (`orca agent list --worktree path:… --environment k3-riscv64` → `agents: []` on the bare board).
+- Worker: `orca orchestration worker-start --from <caller terminal on the current server> --on k3-riscv64 --worktree path:… --agent <id>`.
+  The worker's chat-or-terminal choice is the **worker server's** setting (`agentDefaultSurface`, or `nativeChatProviders[agent]`), sent as
+  `settings.update` on that runtime; with `chat` the start launches the agent's ACP command (`dsh --profile acp`) through
+  `orca-provider-exec`, with `terminal` it runs `dsh-tui .` in a PTY.
+- Installed agents are listed by `orca agent installed --worktree path:… --environment <server>` (`agent list` lists live agent
+  conversations, not installed agents).
 - A dev desktop's CLI wrapper (`config/scripts/development/launch/orca-dev.mjs`) inherits `ORCA_AGENT_SESSION_TOOL_TOKEN` from an
   Orca session and then reaches the session's (production) runtime; run it with that variable unset.
+
+#### Agent CLI: the board's existing dsh (2026-12-29)
+
+The board runs DeepSeek Harness `dsh-v0.4.0-rc.1` from `~/dsh-src-040` as `dsh.service` (tsx-direct under the self-built Node
+`/opt/node-v24.22.3-linux-riscv64-built`). Orca's `dsh` adapter probes for **both `dsh-tui` and `dsh` on PATH** (`detectCmd: 'dsh-tui'`,
+`detectRequiredCommands: ['dsh']`), launches terminal mode as `dsh-tui .`, and chat mode as `dsh --profile acp` (ACP over stdio). The
+managed orcad's PATH includes `/usr/local/bin`, so one wrapper lives there as `/usr/local/bin/dsh` (root, 0755) with `dsh-tui` and
+`dst` symlinks to it:
+
+```sh
+#!/bin/sh
+set -eu
+DSH_SRC=/home/ubuntu/dsh-src-040
+DSH_NODE=/opt/node-v24.22.3-linux-riscv64-built/bin/node
+# One-shot profiles (headless) take launch-time credentials instead of the managed store; read them from the
+# service's refs (`refs:` maps NAME to the key) without echoing them.
+if [ -r "$HOME/.dsh/.credentials.yaml" ]; then
+  for name in DEEPSEEK_API_KEY KIMI_CODING_API_KEY; do
+    value=$(awk -v n="$name" '/^refs:/{f=1;next} f && $1==n":" {sub(/^[^:]*:[[:space:]]*/, ""); print; exit}' "$HOME/.dsh/.credentials.yaml")
+    [ -n "$value" ] && export "$name=$value"
+  done
+fi
+cd "$DSH_SRC"
+export NODE_OPTIONS="--max-old-space-size=8192 --expose-gc --require $DSH_SRC/scripts/undici-guard.cjs"
+case "${0##*/}" in
+  dsh-tui|dst) set -- --profile tui "$@" ;;
+esac
+exec "$DSH_NODE" --expose-internals --import tsx/esm apps/cli/src/bin.ts "$@"
+```
+
+Plain `ssh ubuntu@<board> 'dsh --version'` → `0.4.0-rc.1`; `dsh --profile headless "reply with exactly: K3-DSH-OK"` → `K3-DSH-OK`;
+`dsh --profile acp` boots and exits 0 on stdin EOF. `orca agent installed --environment k3-riscv64` then lists `dsh`.
+
+**Known difference from newer dsh releases**: rc.1 ships the ACP app (`@deepseek-ai/dsh-acp-app`) but no `tui` profile; `dsh --profile tui`
+fails with `profile "tui" does not exist; create it with 'dsh plugin --profile tui add <package>'` (the TUI is the separate `dsh-tui`
+npm package, 0.2.x line). Orca therefore must launch dsh on this board in chat mode: the first `worker-start` ran in terminal mode and
+failed at `agent_readiness`; after `settings.update { agentDefaultSurface: 'chat' }` on the K3 runtime the start ran `mode: structured`
+and succeeded. The ACP app writes its sessions under the board's `~/.dsh/sessions` like the service does.
