@@ -27,6 +27,7 @@ export function PrBasePicker({
   const { client, worktreeId } = tab
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<string[] | null>(null)
+  const [answeredQuery, setAnsweredQuery] = useState('')
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
@@ -44,6 +45,7 @@ export function PrBasePicker({
         .then((refs) => {
           if (!stale) {
             setResults(refs)
+            setAnsweredQuery(trimmed)
             setFailed(false)
           }
         })
@@ -81,7 +83,9 @@ export function PrBasePicker({
           </Text>
         ) : !options ? null : options.length === 0 ? (
           <Text style={sheetStyles.note}>
-            {t('pullRequest.createSheet.noBranches', 'No matching branches')}
+            {answeredQuery === query.trim()
+              ? t('pullRequest.createSheet.noBranches', 'No matching branches')
+              : t('files.fileExplorerPanel.searching', 'Searching…')}
           </Text>
         ) : (
           <ListGroup>
