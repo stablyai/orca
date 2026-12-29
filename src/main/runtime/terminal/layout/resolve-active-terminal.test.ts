@@ -8,9 +8,9 @@ it('resolves the shown terminal tab when the CLI names no workspace, never as an
   await showInWindow(terminals[1]!.tabId!)
 
   // `orca terminal send --text ...` run outside every workspace, or on a paired host.
-  expect(await runtime.resolveActiveTerminal()).toBe(terminals[1]!.handle)
+  expect(await runtime.parts.queries.resolveActiveTerminal()).toBe(terminals[1]!.handle)
   await expect(
-    runtime.resolveActiveTerminal(undefined, { requireUnambiguous: true })
+    runtime.parts.queries.resolveActiveTerminal(undefined, { requireUnambiguous: true })
   ).rejects.toThrow('no_active_terminal')
 })
 
@@ -19,6 +19,6 @@ it('still refuses to guess an identity among several terminals', async () => {
   await showInWindow(terminals[1]!.tabId!)
 
   await expect(
-    runtime.resolveActiveTerminal(worktree, { requireUnambiguous: true })
+    runtime.parts.queries.resolveActiveTerminal(worktree, { requireUnambiguous: true })
   ).rejects.toThrow('no_active_terminal')
 })

@@ -27,7 +27,7 @@ import {
   normalizeSshTarget
 } from '../../leasing-ssh-ptys/ssh-normalization'
 import { migrateExistingHostsRemoteCliControl } from '../../leasing-ssh-ptys/ssh-remote-cli-control-migration'
-import { migrateBitbucketSshProjectIds } from './bitbucket-ssh-project-id-migration'
+import { migrateLegacyRemoteProjectIds } from './bitbucket-ssh-project-id-migration'
 import { migrateExistingReposAgentWorkspaceTrust } from '../../tracking-repos/agent-workspace-trust-existing-repos-migration'
 import {
   normalizeLegacyPaneKeyAliasEntries,
@@ -262,7 +262,7 @@ export function normalizeLoadedProfileState(
   if (recordWslDriveLegacyGitProjects(state, parsed.settings)) {
     markNeedsSave()
   }
-  if (migrateBitbucketSshProjectIds(state)) {
+  if (migrateLegacyRemoteProjectIds(state)) {
     markNeedsSave()
   }
   return state

@@ -1,4 +1,4 @@
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { WindowLayoutCommand } from '../layout/runtime-layout-apply'
 import type { TerminalCreateOptions } from './terminal-create-options'
 

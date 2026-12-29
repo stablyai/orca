@@ -3,6 +3,8 @@ import type { DispatchLookupStore } from '../../db/dispatch-context/dispatch-loo
 import type { RemoteAttachmentAuthorityStore } from '../../legacy-remote/remote-dispatch-attachment-authority'
 import type { RemoteAttachmentStopStore } from '../../legacy-remote/remote-dispatch-attachment-stop'
 import { isEquivalentPaneKey } from '../../db/pane-key-match'
+import { dispatchReadsMail } from '../../db/dispatch-mailbox-selection'
+import { isFencedByStop } from '../../db/worker-dispatch/worker-stop-turn-proof'
 
 type DispatchMailboxTerminal = {
   handle: string
@@ -13,7 +15,7 @@ type DispatchMailboxLookup = {
   dispatchLookup: Pick<DispatchLookupStore, 'getActiveDispatchMailboxOwners'>
 }
 
-/** Active Dispatches assigned to this terminal whose pane is still this terminal. */
+/** Dispatches assigned to this terminal that read their mail, whose pane is still this terminal. */
 export function liveDispatchMailboxes(
   db: DispatchMailboxLookup,
   terminal: DispatchMailboxTerminal
@@ -28,6 +30,7 @@ export function liveDispatchMailboxes(
     )) {
       if (
         seen.has(dispatch.id) ||
+        !dispatchReadsMail(dispatch) ||
         !terminalOwnsDispatchPane(terminal, dispatch.assignee_pane_key)
       ) {
         continue
@@ -52,8 +55,10 @@ export function liveRemoteDispatchMailboxes(
 ): string[] {
   const processIncarnation = processOf(terminal.handle)
   return terminal.paneKeys.flatMap((paneKey) => {
-    const dispatchId = db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)?.dispatch_id
+    const attachment = db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)
+    const dispatchId = attachment?.dispatch_id
     return dispatchId !== undefined &&
+      !isFencedByStop(attachment) &&
       db.remoteAuthority.isRemoteAttachmentProcessCurrent({
         dispatchId,
         paneKey,

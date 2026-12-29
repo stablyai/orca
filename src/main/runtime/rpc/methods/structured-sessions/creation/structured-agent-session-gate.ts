@@ -51,7 +51,7 @@ export function requireStructuredCreateSupportAdmission(
   if (
     !explicitChat &&
     createSupportFollowsHostSetting(ctx) &&
-    !isStructuredNativeChatDefaultFor(ctx.runtime, agent ?? '')
+    !isStructuredNativeChatDefaultFor(ctx.runtime.parts.host, agent ?? '')
   ) {
     throw agentSessionRefusalError('structured_agent_session_unsupported', {
       reason: 'clientCapabilityMissing'
@@ -73,7 +73,7 @@ export function requireStructuredSessionHost(
     assertBotGroupSessionAccess(ctx.runtime, sessionId)
   }
   const host = requireStructuredHost(ctx)
-  requireStructuredAgentAudience(ctx, host.sessionAgent(sessionId) ?? '')
+  requireStructuredAgentAudience(ctx, host.reads.sessionAgent(sessionId) ?? '')
   return host
 }
 
@@ -89,7 +89,7 @@ export function installedStructuredSessionHost(
   if (!host) {
     return null
   }
-  requireStructuredAgentAudience(ctx, host.sessionAgent(sessionId) ?? '')
+  requireStructuredAgentAudience(ctx, host.reads.sessionAgent(sessionId) ?? '')
   return host
 }
 
@@ -126,7 +126,7 @@ export async function ensureStructuredHostInstalled(
   if (getStructuredAgentSessionHost()) {
     return
   }
-  await ctx.runtime.ensureStructuredAgentSessionHost()
+  await ctx.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
 }
 
 /** The host for a read, built first when this process has none: the read RPCs share this one. */
@@ -155,7 +155,7 @@ export async function requireRenameStructuredHost(
   }
   assertBotGroupSessionAccess(ctx.runtime, sessionId)
   if (!getStructuredAgentSessionHost()) {
-    await ctx.runtime.ensureStructuredAgentSessionHost()
+    await ctx.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
   return requireHostOrRefusal()
 }

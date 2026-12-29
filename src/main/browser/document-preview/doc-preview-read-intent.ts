@@ -1,4 +1,4 @@
-import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { DocPreviewGrant } from './doc-preview-grant-registry'
 
 /** `wake` for the preview's open; `background` after, so no later read can boot the host. */

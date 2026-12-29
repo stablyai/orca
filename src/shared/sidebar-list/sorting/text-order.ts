@@ -7,7 +7,13 @@ function isAsciiDigit(code: number): boolean {
   return code >= DIGIT_0 && code <= DIGIT_9
 }
 
-const COMBINING_MARKS = /\p{M}/gu
+// Accents, Arabic and Hebrew points, the Hindi dot (फ़) and Thai and Lao tones. Other marks are
+// vowel signs, which spell the word: मेल is mail, माल is goods.
+const ACCENT_MARKS =
+  /(?=[\p{Script=Inherited}\p{Script=Arabic}\p{Script=Hebrew}\u093c\u0e47-\u0e4e\u0ec8-\u0ece])\p{M}/gu
+
+// Everything but the Hangul letters NFD splits syllables into.
+const NON_HANGUL_RUNS = /[^\u1100-\u11ff]+/g
 
 function isPureAscii(text: string): boolean {
   for (let i = 0; i < text.length; i += 1) {
@@ -34,7 +40,13 @@ function foldSidebarText(text: string): string {
     return text
   }
   const lower = text.toLowerCase()
-  return isPureAscii(lower) ? lower : lower.normalize('NFD').replace(COMBINING_MARKS, '')
+  // Why: NFC joins vowel signs that NFD split (Bengali ো); Hangul stays split so Korean sorts before kana.
+  return isPureAscii(lower)
+    ? lower
+    : lower
+        .normalize('NFD')
+        .replace(ACCENT_MARKS, '')
+        .replace(NON_HANGUL_RUNS, (run) => run.normalize('NFC'))
 }
 
 function codePointLength(code: number): number {

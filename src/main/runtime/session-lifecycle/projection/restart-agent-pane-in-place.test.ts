@@ -104,7 +104,7 @@ function runtimeWithSavedLayout(savedPtyId: string, savedTabs: TerminalTab[]) {
   )
   const runtime = new OrcaRuntimeService(store)
   const stopped: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async (ptyId: string) => {
@@ -130,7 +130,7 @@ const codexRestartSpec = {
 
 it('reports stop_failed when stopAndWait fails inside Codex account-restart prep, and create_failed on post-stop throw', async () => {
   const { runtime: rt1 } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
-  rt1.setPtyController({
+  rt1.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async () => false,
@@ -140,13 +140,13 @@ it('reports stop_failed when stopAndWait fails inside Codex account-restart prep
     },
     getForegroundProcess: async () => 'codex'
   })
-  expect(await rt1.restartAgentPaneInPlace(RUNNING, codexRestartSpec)).toEqual({
+  expect(await rt1.parts.restarts.restartAgentPaneInPlace(RUNNING, codexRestartSpec)).toEqual({
     ok: false,
     reason: 'stop_failed'
   })
 
   const { runtime: rt2 } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
-  rt2.setPtyController({
+  rt2.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async () => true,
@@ -156,7 +156,7 @@ it('reports stop_failed when stopAndWait fails inside Codex account-restart prep
     },
     getForegroundProcess: async () => 'codex'
   })
-  expect(await rt2.restartAgentPaneInPlace(RUNNING, codexRestartSpec)).toEqual({
+  expect(await rt2.parts.restarts.restartAgentPaneInPlace(RUNNING, codexRestartSpec)).toEqual({
     ok: false,
     reason: 'create_failed'
   })
@@ -170,37 +170,43 @@ it.each(['bound', 'failed', 'sleep', 'slept'])(
     const succeeds = outcome !== 'failed'
     const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
     if (outcome === 'sleep' || outcome === 'slept') {
-      const create = runtime['createRuntimeOwnedMobileSessionTerminal'].bind(runtime)
-      runtime['createRuntimeOwnedMobileSessionTerminal'] = async (...args) => {
+      const { mobileTerminals } = runtime.parts
+      const create = mobileTerminals.createRuntimeOwnedMobileSessionTerminal.bind(mobileTerminals)
+      mobileTerminals.createRuntimeOwnedMobileSessionTerminal = async (...args) => {
         const result = await create(...args)
-        runtime.markPtyStopRequested('replacement')
+        runtime.parts.ptyHost.markPtyStopRequested('replacement')
         if (outcome === 'slept') {
-          await runtime.onPtyExit('replacement', 0, undefined, { hostExitConfirmed: true })
+          await runtime.parts.exits.onPtyExit('replacement', 0, undefined, {
+            hostExitConfirmed: true
+          })
         }
         return result
       }
     }
     const spawns: (string | undefined)[] = []
-    const opens: ReturnType<typeof runtime.ensureRestoredPaneStarted>[] = []
-    const views: ReturnType<typeof runtime.settledPaneForAttach>[] = []
-    runtime.setPtyController({
+    const opens: ReturnType<typeof runtime.parts.restoredPanes.ensureRestoredPaneStarted>[] = []
+    const views: ReturnType<typeof runtime.parts.mobileTerminals.settledPaneForAttach>[] = []
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => 'claude',
       stopAndWait: async (id) => {
-        runtime.markPtyStopRequested(id)
-        await runtime.onPtyExit(id, 0, undefined, {
+        runtime.parts.ptyHost.markPtyStopRequested(id)
+        await runtime.parts.exits.onPtyExit(id, 0, undefined, {
           providerExitObserved: true,
           hostExitConfirmed: true
         })
         opens.push(
-          runtime.ensureRestoredPaneStarted(pane, { byLayoutCommand: true }),
-          runtime.ensureRestoredPaneStarted(pane)
+          runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane, { byLayoutCommand: true }),
+          runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane)
         )
         for (const open of opens) {
           void open.catch(() => {})
         }
-        views.push(runtime.settledPaneForAttach(pane), runtime.settledPaneForAttach(pane))
+        views.push(
+          runtime.parts.mobileTerminals.settledPaneForAttach(pane),
+          runtime.parts.mobileTerminals.settledPaneForAttach(pane)
+        )
         return true
       },
       spawn: committingSpawn(runtime, async (args) => {
@@ -211,7 +217,7 @@ it.each(['bound', 'failed', 'sleep', 'slept'])(
         return { id: 'replacement' }
       })
     })
-    const result = await runtime.restartAgentPaneInPlace(RUNNING, {
+    const result = await runtime.parts.restarts.restartAgentPaneInPlace(RUNNING, {
       agent: 'claude',
       providerSession
     })
@@ -228,7 +234,9 @@ it.each(['bound', 'failed', 'sleep', 'slept'])(
       expect(result).toMatchObject({ ok: true, ptyId: 'replacement' })
       expect(joined.map((pty) => pty?.id)).toEqual(['replacement', 'replacement'])
       expect(attached.map((view) => view.ptyId)).toEqual(['replacement', 'replacement'])
-      expect(await runtime.ensureRestoredPaneStarted(pane)).toEqual({ id: 'replacement' })
+      expect(await runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane)).toEqual({
+        id: 'replacement'
+      })
       expect(spawns).toHaveLength(1)
     } else {
       expect(result).toEqual({ ok: false, reason: 'create_failed' })
@@ -243,8 +251,8 @@ it.each(['bound', 'failed', 'sleep', 'slept'])(
 
 it('does not stop a new process registered on the same terminal during checks', async () => {
   const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
-  const record = runtime['ptysById'].get(RUNNING)!
-  const result = await runtime.restartAgentPaneInPlace(
+  const record = runtime.parts.records.ptysById.get(RUNNING)!
+  const result = await runtime.parts.restarts.restartAgentPaneInPlace(
     RUNNING,
     { agent: 'claude', providerSession },
     () => {
@@ -269,12 +277,12 @@ it("continues another organization's Claude chat only on a consented move to the
       claudeAccountSwitchAcrossOrganizations: allowed
     }
     Object.assign(store, { getSettings: () => settings })
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => 'claude',
       stopAndWait: async (id) => {
-        await runtime.onPtyExit(id, 0, undefined, {
+        await runtime.parts.exits.onPtyExit(id, 0, undefined, {
           providerExitObserved: true,
           hostExitConfirmed: true
         })
@@ -288,7 +296,7 @@ it("continues another organization's Claude chat only on a consented move to the
         return { id: 'replacement' }
       })
     })
-    await runtime.restartAgentPaneInPlace(RUNNING, {
+    await runtime.parts.restarts.restartAgentPaneInPlace(RUNNING, {
       agent: 'claude',
       providerSession,
       ...(useSelectedAccount && { useSelectedAccount: true as const })

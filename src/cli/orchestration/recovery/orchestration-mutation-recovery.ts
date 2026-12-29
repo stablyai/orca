@@ -1,5 +1,7 @@
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
-import { RuntimeClientError, RuntimeRpcFailureError } from '../../runtime/connection/types'
+import { rewordClientError } from '../../runtime/connection/client-error-recovery'
+import { RuntimeClientError } from '../../runtime/connection/types'
 import {
   forwardedWorkerStartServer,
   recoverableOrchestrationArgs,
@@ -26,16 +28,22 @@ export function orchestrationMutationRecoveryError(
     method?: string
   } = {}
 ): unknown {
-  if (!(error instanceof RuntimeClientError) || !isUnknownMutationOutcomeCode(error.code)) {
+  if (!(error instanceof RuntimeClientError)) {
     return error
   }
   const data = objectRecord(error.data)
+  const unsentTo = unsentStartServer(data, flags, method)
+  const idleStart = unsentTo && error.code === RUNTIME_IDLE_STOPPED_ERROR_CODE
+  if (!idleStart && !isUnknownMutationOutcomeCode(error.code)) {
+    return error
+  }
   const requestId = data?.orchestrationRequestId
   if (typeof requestId !== 'string' || requestId.length === 0) {
     return error
   }
   // The same mail is still being admitted on the paired server; only the same request id joins it.
   const inProgress = error.code === 'delivery_in_progress'
+  const notSent = unsent || unsentTo
   const dispatchId = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
   const parsedOriginalCommand = commandParts(data?.originalCommand)
   const originalCommand = parsedOriginalCommand
@@ -43,6 +51,9 @@ export function orchestrationMutationRecoveryError(
     : undefined
   const safeData = { ...data }
   delete safeData.originalCommand
+  if (!unsentTo) {
+    delete safeData.startSent
+  }
   const retryCommand = originalCommand
     ? [...originalCommand, '--retry-request', requestId]
     : undefined
@@ -76,7 +87,7 @@ export function orchestrationMutationRecoveryError(
     ...(queryCommand ? { queryCommand } : {}),
     ...(retryCommand ? { retryCommand } : {}),
     recoveryBlocked: !retryCommand,
-    disposition: inProgress ? 'in_progress' : unsent ? 'not_sent' : 'outcome_unknown',
+    disposition: inProgress ? 'in_progress' : notSent ? 'not_sent' : 'outcome_unknown',
     workerDeathInferred: false
   }
   const retryStep = retryCommand
@@ -92,9 +103,9 @@ export function orchestrationMutationRecoveryError(
       ? [
           `In a moment, run ${renderCommand(retryCommand)} from this same terminal. --retry-request resends the same message, so it is delivered once; a fresh send would be a second message.`
         ]
-      : unsent
+      : notSent
         ? [
-            `Once Orca responds, run ${retryCommand ? renderCommand(retryCommand) : `the same original command with --retry-request ${requestId}`} from this same terminal. --retry-request keeps the same operation identity, so the rerun cannot apply it twice.`
+            `Once ${unsentTo ?? 'Orca'} responds, run ${retryCommand ? renderCommand(retryCommand) : `the same original command with --retry-request ${requestId}`} from this same terminal. --retry-request keeps the same operation identity, so the rerun cannot apply it twice.`
           ]
         : [
             queryCommand
@@ -110,7 +121,9 @@ export function orchestrationMutationRecoveryError(
       ? undefined
       : unsent
         ? 'Nothing was sent: Orca did not answer the check that runs before the orchestration mutation, so the mutation did not run.'
-        : 'The orchestration mutation may already have taken effect; do not assume it failed.',
+        : unsentTo
+          ? `This command sent nothing to ${unsentTo}, so it started no worker.`
+          : 'The orchestration mutation may already have taken effect; do not assume it failed.',
     ...nextSteps,
     typeof data?.failedStage === 'string' ? `Failed stage: ${data.failedStage}.` : undefined,
     Array.isArray(data?.residualResources)
@@ -124,18 +137,7 @@ export function orchestrationMutationRecoveryError(
     recovery,
     nextSteps
   }
-  // Preserve request id and runtime metadata for --json recovery.
-  if (error instanceof RuntimeRpcFailureError) {
-    return new RuntimeRpcFailureError({
-      ...error.response,
-      error: {
-        ...error.response.error,
-        message: message.join('\n'),
-        data: recoveredData
-      }
-    })
-  }
-  return new RuntimeClientError(error.code, message.join('\n'), recoveredData)
+  return rewordClientError(error, message.join('\n'), recoveredData)
 }
 
 function recoveryTargetArgs(flags?: ReadonlyMap<string, string | boolean>): string[] {
@@ -323,4 +325,18 @@ export function withResolvedNextCommands<T extends { nextCommands?: string[] }>(
         )
       }
     : receipt
+}
+
+/** The server a start was never sent to. A retry's earlier try may have been, so it never counts. */
+function unsentStartServer(
+  data: Record<string, unknown> | undefined,
+  flags: ReadonlyMap<string, string | boolean> | undefined,
+  method: string | undefined
+): string | undefined {
+  return method === 'orchestration.workerStart' &&
+    data?.startSent === false &&
+    typeof data.server === 'string' &&
+    !flags?.has('retry-request')
+    ? data.server
+    : undefined
 }

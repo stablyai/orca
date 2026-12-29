@@ -17,7 +17,7 @@ import { readThreadMute } from '../external-conversations/external-conversation-
 import { writeLink } from '../external-conversations/external-conversation-links'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
-import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connector-leave-thread'
+import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connectors/connector-leave-thread'
 
 const journalState = vi.hoisted((): { items: unknown[] } => ({ items: [] }))
 vi.mock('../bots/chats/bot-session-tabs', () => ({
@@ -87,17 +87,23 @@ describe('multi-connector leave-thread RPC, authority, and leave-line delivery',
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test runtime with only leave-thread deps.
         {
           runtime: {
-            bots: { enabled: () => true },
-            lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-            requireStore: () => store,
-            getConnectorCloud: () => ({ cloudFeatures: () => new Set(cloudFeatures) }),
-            getExternalConversationSeam: () => ({
-              replyTarget: () => ({ key, turnId }),
-              queued: async (_k: unknown, work: (signal: AbortSignal) => Promise<unknown>) => {
-                await work(new AbortController().signal)
-                return undefined
+            parts: {
+              bots: {
+                lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+                getConnectorCloud: () => ({ cloudFeatures: () => new Set(cloudFeatures) }),
+                getExternalConversationSeam: () => ({
+                  replyTarget: () => ({ key, turnId }),
+                  queued: async (_k: unknown, work: (signal: AbortSignal) => Promise<unknown>) => {
+                    await work(new AbortController().signal)
+                    return undefined
+                  }
+                }),
+                records: { enabled: () => true }
+              },
+              host: {
+                requireStore: () => store
               }
-            })
+            }
           },
           orchestrationCaller: { sessionId: 'sess-bot1' }
         } as unknown as Parameters<typeof CONNECTOR_LEAVE_THREAD_METHOD.handler>[1]

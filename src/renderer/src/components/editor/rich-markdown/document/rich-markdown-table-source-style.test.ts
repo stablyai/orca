@@ -65,4 +65,27 @@ describe('rich markdown table source style', () => {
       source.replace('apple', 'pineapples')
     )
   })
+
+  it('keeps compact tables without leading pipes compact', () => {
+    const table = ['Name | Qty', '--- | ---', 'apple | 1', 'kiwi | 2'].join('\n')
+    const source = `${table}\n\n${table.replace('apple', 'fig')}\n\n\`\`\`\na | b\n\`\`\`\n`
+    expect(saveAfterEdit(source, (md) => md.replace('apple', 'pine'))).toBe(
+      source.replace('apple', 'pine')
+    )
+  })
+
+  it('keeps tables without spaces around their pipes as they are', () => {
+    const table = '|Name|Qty|\n|---|--:|\n|apple|1|\n|kiwi||'
+    const source = `${table}\n\n* text\n\n${table.replace('Name', 'Fruit')}\n`
+    expect(
+      saveAfterEdit(source, (md) => md.replace('|apple|1|', '|pineapples|1|\n|a\\|b|2|'))
+    ).toBe(source.replace('|apple|1|', '|pineapples|1|\n|a\\|b|2|'))
+  })
+
+  it('keeps a new row of a table without spaces inside its list item', () => {
+    const source = '- item\n\n  |A|B|\n  |---|---|\n  |save|w|\n  |load|r|\n'
+    expect(saveAfterEdit(source, (md) => md.replace('  |load', '  |||\n  |load'))).toBe(
+      source.replace('  |load', '  |||\n  |load')
+    )
+  })
 })

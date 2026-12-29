@@ -66,7 +66,7 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     ja: '詳細設定'
   },
   'auto.hooks.useSettingsNavigationMetadata.225071c560': {
-    ko: '실험적',
+    ko: '실험 기능',
     zh: '实验性',
     ja: '実験的機能'
   },
@@ -440,7 +440,7 @@ const BASE_LOCALE_KEY_OVERRIDES = {
   },
   'auto.lib.fix.checks.agent.launch.9f00d7df0c': {
     ko: '체크 수정 프롬프트가 비어 있습니다. 소스 제어 AI 설정을 업데이트하세요.',
-    zh: '检查提示为空。请更新源代码管理 AI 设置',
+    zh: '检查提示为空。请更新源代码控制 AI 设置',
     ja: 'チェック プロンプトが空です。ソース管理 AI 設定を更新してください。'
   },
   'auto.components.TaskPage.2af3ab5c58': {

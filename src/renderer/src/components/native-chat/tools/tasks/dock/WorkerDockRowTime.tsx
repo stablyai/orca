@@ -87,7 +87,8 @@ export function WorkerDockRowTime({
   const at = elapsed ? row.startedAt : row.changedAt
   const ago = useNowSnapshot(
     30_000,
-    (now) => (at === null || elapsed ? '' : formatUiRelativeTime(Math.min(0, at - now), locale)),
+    (now) =>
+      at === null || elapsed ? '' : formatUiRelativeTime(Math.min(0, at - now), locale, now),
     visible && at !== null && !elapsed
   )
   return at === null ? null : (

@@ -9,6 +9,7 @@ import type { ClaudeHistoryHead } from '../../claude/transcripts/claude-transcri
 import type { readJournalDomainPiHistory } from './provider-history/journal-domain-pi-history'
 import type { NativeChatTaskList } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import type { JournalTurnAttribution } from './chat-reads/journal-domain-turn-attribution'
+import type { JournalUsageLimitedWorkflow } from './chat-reads/journal-domain-usage-limited-workflows'
 import type {
   JournalRequestFailureRead,
   JournalRequestMark
@@ -89,6 +90,8 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   ): Promise<JournalOperationWindow>
   /** Whom a turn acts for, by index over the turn's own rows (never the chat's send history). */
   turnAttribution(turnId: string, through: number): Promise<JournalTurnAttribution>
+  /** The same for several turns in one read, in their order. */
+  turnAttributions(turnIds: readonly string[], through: number): Promise<JournalTurnAttribution[]>
   /** Whether a turn's opener or a steered send answered `conversation`, stopping on the first match. */
   turnAnswersConversation(
     turnId: string,
@@ -101,6 +104,8 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     runId: string
   ): Promise<{ items: AgentJournalRenderItem[]; sent: AgentJournalRenderItem[] }>
   turnRanSince(openedAt: number | null): Promise<boolean>
+  /** Resumable Claude workflow runs a usage limit cut short with nobody acting on it since. */
+  usageLimitedWorkflows(): Promise<JournalUsageLimitedWorkflow[]>
   /** When the agent was handed (else submitted) its newest accepted send admitted as a person's;
    *  null when none. */
   latestPersonAcceptedAt(): Promise<number | null>

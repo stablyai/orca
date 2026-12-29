@@ -6,12 +6,12 @@ import {
   readableOn,
   rgbaToHex,
   type Rgba
-} from '../../../shared/color/rgba-contrast'
-import { terminalPaletteRgba } from '../../../shared/terminal-themes/terminal-palette-rgba'
+} from '#shared/color/rgba-contrast'
+import { terminalPaletteRgba } from '#shared/terminal-themes/terminal-palette-rgba'
 import {
   isTerminalBackgroundLight,
   parseTerminalColor
-} from '../../../shared/terminal-themes/terminal-title-contrast'
+} from '#shared/terminal-themes/terminal-title-contrast'
 
 /** Claude Code's custom theme file: a built-in base plus color overrides, keyed by its own color names. */
 export type ClaudeCodeTheme = {
