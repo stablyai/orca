@@ -23,6 +23,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { getHostSettingOverride } from '#shared/execution-host/host-setting-overrides'
 import {
   relayedWslHostsSnapshot,
   subscribeRelayedWslHosts
@@ -77,6 +78,9 @@ export function useBotSettingsComputers(): BotSettingsComputer[] {
         .join('\n')
     )
   ).split('\n')
+  const localRename = useAppStoreKey('settings', (settings) =>
+    getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
+  )
   const servers = [...listed, ...tooOld].flatMap((hostId, index): BotSettingsComputer[] =>
     !isBotSettingsServer(hostId)
       ? []
@@ -103,7 +107,7 @@ export function useBotSettingsComputers(): BotSettingsComputer[] {
   return [
     {
       hostId: LOCAL_EXECUTION_HOST_ID,
-      name: translateLocalExecutionHostLabel(getLocalExecutionHostLabel(), t),
+      name: localRename ?? translateLocalExecutionHostLabel(getLocalExecutionHostLabel(), t),
       local: true,
       state: 'live'
     },
