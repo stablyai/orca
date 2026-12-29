@@ -42,33 +42,31 @@ export function ensureProcessRuntimeNotifier(
       if (options?.invalidateGitScans !== false) {
         runWorktreeChangeInvalidators(repoId)
       }
-      targets.sendToAllAppRenderers('worktrees:changed', renamed ? { repoId, renamed } : { repoId })
+      targets.sendToAllFull('worktrees:changed', renamed ? { repoId, renamed } : { repoId })
     },
-    workspaceMetadataSet: (set) => targets.sendToAllAppRenderers('worktrees:metadataSet', set),
-    reposChanged: () => targets.sendToAllAppRenderers('repos:changed'),
-    browserProfilesChanged: () => targets.sendToAllAppRenderers('browser:session:profilesChanged'),
-    automationsChanged: (payload) => targets.sendToAllAppRenderers('automations:changed', payload),
-    botsChanged: (scope) => targets.sendToAllAppRenderers('bots:changed', scope),
+    workspaceMetadataSet: (set) => targets.sendToAllFull('worktrees:metadataSet', set),
+    reposChanged: () => targets.sendToAllFull('repos:changed'),
+    browserProfilesChanged: () => targets.sendToAllFull('browser:session:profilesChanged'),
+    automationsChanged: (payload) => targets.sendToAllFull('automations:changed', payload),
+    botsChanged: (scope) => targets.sendToAllFull('bots:changed', scope),
     orchestrationSessionWorkersChanged: (sessionId) =>
-      targets.sendToAllAppRenderers('runtime:orchestrationSessionWorkersChanged', { sessionId }),
-    peerMailReturned: () => targets.sendToAllAppRenderers('runtime:peerMailReturned'),
-    mcpServersChanged: () => targets.sendToAllAppRenderers('runtime:mcpServersChanged'),
+      targets.sendToAllFull('runtime:orchestrationSessionWorkersChanged', { sessionId }),
+    peerMailReturned: () => targets.sendToAllFull('runtime:peerMailReturned'),
+    mcpServersChanged: () => targets.sendToAllFull('runtime:mcpServersChanged'),
     workspaceCleanupRunFinished: (run) =>
-      targets.sendToAllAppRenderers('workspaceCleanup:runFinished', run),
+      targets.sendToAllFull('workspaceCleanup:runFinished', run),
     codexHistorySizeChanged: () =>
-      targets.sendToAllAppRenderers('workspaceCleanup:codexHistorySizeChanged'),
-    restartOffersChanged: () =>
-      targets.sendToAllAppRenderers('agentStatus:restartOffersChanged', {}),
+      targets.sendToAllFull('workspaceCleanup:codexHistorySizeChanged'),
+    restartOffersChanged: () => targets.sendToAllFull('agentStatus:restartOffersChanged', {}),
     resolveLegacyWorkerTerminalRecovery: (paneKey, resolution, ptyId) =>
-      targets.sendToAllAppRenderers('agentStatus:legacyWorkerTerminalRecovery', {
+      targets.sendToAllFull('agentStatus:legacyWorkerTerminalRecovery', {
         paneKey,
         resolution,
         ...(ptyId ? { ptyId } : {})
       }),
-    sleepingMailChanged: (change) =>
-      targets.sendToAllAppRenderers('ui:sleepingMailChanged', change),
+    sleepingMailChanged: (change) => targets.sendToAllFull('ui:sleepingMailChanged', change),
     accountSelectedElsewhere: (agent, change) =>
-      targets.sendToAllAppRenderers(`${agent}Accounts:selectedElsewhere`, change),
+      targets.sendToAllFull(`${agent}Accounts:selectedElsewhere`, change),
 
     worktreeBaseStatus: (event) =>
       targets.sendToWorktreeOwner(event.worktreeId, 'worktree:baseStatus', event),
@@ -301,9 +299,9 @@ export function ensureProcessRuntimeNotifier(
   state.detachClientEvents = runtime.parts.events.clientEvents.on(
     (event) => {
       if (event.type === 'linearLinkedIssueUpdated') {
-        targets.sendToAllAppRenderers('linear:linkedIssueUpdated', event)
+        targets.sendToAllFull('linear:linkedIssueUpdated', event)
       } else if (ORCA_SIDEBAR_INPUTS_IS_MAIN && event.type === 'sidebarInputsChanged') {
-        targets.sendToAllAppRenderers('runtime:sidebarInputsChanged', event)
+        targets.sendToAllFull('runtime:sidebarInputsChanged', event)
       }
     },
     { consumesTerminalSideEffects: false }

@@ -23,7 +23,7 @@ import {
   isAppWindowRendererCrashed,
   onAppWindowsChanged
 } from '../app-window-registry'
-import { sendToAllAppRendererWindows } from '../app-window-routing'
+import { sendToAllFullWindows } from '../app-window-routing'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
 import { foldsForNewWindow, readWindowFolds } from './window-folds'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
@@ -236,7 +236,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
         ])
       )
       closedWindowFolds.clear()
-      sendToAllAppRendererWindows(
+      sendToAllFullWindows(
         'ownership:changed',
         left.size > 0 ? { ...snapshot, foldsByWindow } : snapshot
       )

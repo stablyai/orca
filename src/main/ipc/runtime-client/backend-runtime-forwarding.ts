@@ -2,7 +2,7 @@ import { assertActivityWindowRuntimeMethod } from '../activity-window-runtime-me
 import { worktreeSenderWindow } from './backend-worktree-visibility'
 import { senderIs, windowOfSender } from '../../window/app-window-registry'
 import { ACTIVITY_WINDOW_KEY } from '#shared/window-ownership/window-claim-types'
-import { sendToAllAppRendererWindows, sendToSenderWindow } from '../../window/app-window-routing'
+import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
 import { BrowserWindow, ipcMain, type WebContents } from 'electron'
 import {
   BACKEND_RUNTIME_CALL_METHOD,
@@ -259,9 +259,9 @@ export function createBackendRuntimeForwarder(
         catalogConnected = connected
       }
       if (reconnect) {
-        sendToAllAppRendererWindows('repos:changed')
-        sendToAllAppRendererWindows('bots:changed', {})
-        sendToAllAppRendererWindows('automations:changed', {})
+        sendToAllFullWindows('repos:changed')
+        sendToAllFullWindows('bots:changed', {})
+        sendToAllFullWindows('automations:changed', {})
       }
       return reconnect
     },

@@ -220,7 +220,7 @@ export function fullAppWindows(): AppWindowEntry[] {
   return entries
 }
 
-export function appRendererWindows(): AppWindowEntry[] {
+export function fullAndActivityWindows(): AppWindowEntry[] {
   const entries: AppWindowEntry[] = []
   for (const entry of entriesByWebContentsId.values()) {
     if (entry.trust !== 'companion' && isLive(entry)) {
