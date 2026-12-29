@@ -1,3 +1,4 @@
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { CardThreads } from '../../threads/unified/unified-threads-store'
 import { useCallback, useState } from 'react'
 import { useWorkspaceReferenceDetails } from '../review/use-workspace-reference-details'
@@ -230,4 +231,6 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
 export type WorktreeCardController = ReturnType<typeof useWorktreeCardController> & {
   /** Unified sidebar only: rows this card draws under its agents. */
   threadRows?: CardThreads
+  /** Unified sidebar only: this card is one tab of an unnamed thread, `among` how many. */
+  tab?: { tab: Tab; among: number }
 }
