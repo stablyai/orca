@@ -40,3 +40,13 @@ On the signed Macs the same is looked at once with the real app: SSH connection 
 ## 5. Confirmation of the normal case, both chips
 
 `before` and `final` side by side in random order, half of the rounds under load, two Macs per chip for up to 90 minutes. At least 60 complete rounds per chip. Passed if `final` has no failed start and no refused read, its median check is below 0.5 s, and its median time until all five have answered is not longer than on `before`. `before` is there to show that failures could be seen: with fewer than 5 there, that chip says nothing about preventing failures. The process snapshot at the end of a round is ignored; part 4 answers that.
+
+# Added on 29 December 2026 (UTC), after the first broken-helper run (52394367621) was read
+
+## 6. Intel again
+
+That run gave Apple 13 complete rounds and Intel 9, one short of the 10 that part 1 asks for. All conditions of part 1 held in those 9. It also had one reading outside part 2: the Bun program with a missing helper took 991 ms in its third step on `final`, 8 ms on `before`; Apple 12 and 7 ms. The code of both starts `/bin/ps` the same way there, so no cause is known.
+
+A new Intel run, judged alone and by part 1 as written, for up to 130 minutes. Its rounds are not added to the first run's.
+
+Before the rounds, the Bun program with a missing helper runs 30 times per side in turn. "Slow" is a third step above 500 ms. It is a slowdown by the change if `final` has at least 3 more slow runs than `before`, or a median third step more than 0.1 s longer. Otherwise the 991 ms stays reported as one unexplained reading.

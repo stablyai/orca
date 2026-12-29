@@ -1,0 +1,46 @@
+# SCRATCH, never merged: Intel again, the final head of PR #90396 with a broken process reader. Rule: lab/signed/FINAL-RULE.md part 6
+name: scratch final process reader, Intel again
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-measure2]
+    paths: [.github/workflows/scratch-bun-mac-stuck12.yml]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  turn:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/perf }
+      - run: bash lab/perf/turn.sh
+        env: { GH_TOKEN: '${{ github.token }}', NEED: '1' }
+  broken:
+    needs: turn
+    strategy: { fail-fast: false, matrix: { include: [{ os: macos-15-intel, arch: X64, other: ARM64 }] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 230
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with: { name: 'fix-final-${{ matrix.arch }}', path: '${{ runner.temp }}/final', run-id: 52394367621, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: 'fix-final-${{ matrix.other }}', path: '${{ runner.temp }}/other', run-id: 52394367621, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: 'fix-before-${{ matrix.arch }}', path: '${{ runner.temp }}/before', run-id: 52384655030, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: 'fix-after-${{ matrix.arch }}', path: '${{ runner.temp }}/after', run-id: 52384655030, github-token: '${{ github.token }}' }
+      - name: Rounds
+        env: { STOP_AFTER_MIN: '130', JOB_N: 'final-${{ matrix.arch }}', VS: before after final }
+        run: |
+          set -euo pipefail
+          mkdir -p ~/lab; mv "$RUNNER_TEMP/final/readers" ~/lab/; mv "$RUNNER_TEMP/before" "$RUNNER_TEMP/after" "$RUNNER_TEMP/final" ~/lab/; bash lab/stuck/slots.sh "$HOME/lab"; sw_vers
+          mkdir "$RUNNER_TEMP/x" && tar xzf "$RUNNER_TEMP"/other/orca-server-*.tar.gz -C "$RUNNER_TEMP/x"; cp "$(find "$RUNNER_TEMP/x" -name orca-process-query)" ~/lab/other-helper
+          for n in $(seq 30); do for v in before final; do d="$HOME/lab/miss-$v"; mkdir -p "$d"; [ -x "$d/orcad" ] || { cp "$HOME/lab/readers/$v-bun" "$d/orcad"; chmod 755 "$d/orcad"; }; SIDE=$v RT=bun SHORT=1 "$d/orcad" missing 2>&1 | grep READER >> ~/lab/repeat.txt; done; done; wc -l ~/lab/repeat.txt
+          ARMS=$(bash lab/signed/final.sh "$HOME/lab"); echo "$ARMS"
+          cd ~/lab && node perf.mjs make:40 result.jsonl "$ARMS"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'final-again-${{ matrix.arch }}', path: "~/lab/re*.*", retention-days: 30 }
