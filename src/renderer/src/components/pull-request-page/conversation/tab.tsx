@@ -229,7 +229,7 @@ export function ConversationTab({
       className={cn(
         'grid min-w-0 gap-5 px-6 py-4',
         // Why: on narrow windows the drawer is near full-width, so keep PR controls beside the conversation, not below long threads.
-        item.type === 'pr' && 'grid-cols-[minmax(0,1fr)_300px]'
+        item.type === 'pr' && 'grid-cols-[minmax(0,1fr)_clamp(240px,38%,300px)]'
       )}
     >
       <div className="flex min-w-0 flex-col gap-4">
