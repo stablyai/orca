@@ -14,11 +14,21 @@ export const loadMarkdownParser = memoizeSuccessfulLoad((): Promise<MarkdownPars
 
 export const MARKDOWN_CODE: readonly Nodes['type'][] = ['code', 'inlineCode']
 
-/** `reply` with its Markdown code (fenced, indented, inline) and block quotes, or other `types`,
- *  blanked in place, lines and offsets kept; text with no `@` or `<` names no one. */
+type Mask = Nodes['type'] | 'linkTarget'
+const REPLY_DATA: readonly Mask[] = [
+  ...MARKDOWN_CODE,
+  'blockquote',
+  'definition',
+  'image',
+  'imageReference',
+  'linkTarget'
+]
+
+/** Blank code, quotes and link data in a reply, or just the requested `types`, keeping offsets
+ *  and line breaks. Text with no `@` or `<` names no one. */
 export async function blankMarkdown(
   reply: string,
-  types: readonly Nodes['type'][] = [...MARKDOWN_CODE, 'blockquote']
+  types: readonly Mask[] = REPLY_DATA
 ): Promise<string> {
   if (!/[@<]/.test(reply)) {
     return reply
@@ -31,6 +41,13 @@ export async function blankMarkdown(
     if (types.includes(node.type) && start?.offset !== undefined && end?.offset !== undefined) {
       ranges.push([start.offset, end.offset])
     } else if ('children' in node) {
+      // In [@Eve][@Bob] only Eve is named. Keep walking the label for code inside it.
+      if (types.includes('linkTarget') && (node.type === 'link' || node.type === 'linkReference')) {
+        const from = node.children.at(-1)?.position?.end.offset ?? start?.offset
+        if (from !== undefined && end?.offset !== undefined && from < end.offset) {
+          ranges.push([from, end.offset])
+        }
+      }
       for (const child of node.children) {
         pending.push(child)
       }
