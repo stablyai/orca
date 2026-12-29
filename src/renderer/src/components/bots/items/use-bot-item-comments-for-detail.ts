@@ -64,7 +64,6 @@ export function useBotItemCommentsForDetail({
     const itemPane = pane.current?.closest('[data-bot-item-pane]') ?? pane.current
     if (
       !onReturnAfterAnswer ||
-      offline ||
       deleted ||
       !draftEmpty ||
       (focused && focused !== document.body && !itemPane?.contains(focused))
@@ -72,8 +71,9 @@ export function useBotItemCommentsForDetail({
       consumedAnswer.current = answerReceipt.eventId
       return
     }
-    // A read retry or another pending comment can settle without a new receipt.
+    // A disconnect, a read retry or another pending comment can settle without a new receipt.
     if (
+      offline ||
       view.failed ||
       !view.eventsRead ||
       botItemRefreshCursor(item, view.events) ||
