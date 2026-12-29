@@ -151,8 +151,9 @@ export function MobileSessionActiveContent(props: {
     controller.feedback.showToast,
     controller
   )
-  const { presentedConnState, showOfflineState } = controller.presentation
-  const { forceReconnectHost } = controller.connection
+  const { presentedConnState, showOfflineState, connectionVerdict } = controller.presentation
+  const { forceReconnectHost, pairedHostClient, pairedHostState } = controller.connection
+  const pairingRefused = connectionVerdict.kind === 'auth-failed'
   // Review notes are for working-tree diffs only.
   const fileTabTakesNotes =
     activeFileTab?.diffSource === 'staged' || activeFileTab?.diffSource === 'unstaged'
@@ -161,12 +162,23 @@ export function MobileSessionActiveContent(props: {
     showLoadingState || showEmptyState || showOfflineState ? (
       <MobileSessionContentState
         connState={presentedConnState}
+        pairingRefused={pairingRefused}
         hostName={hostTitle}
         lastTabs={controller.bulkClose.visibleTabs.length > 0 ? { hostId, worktreeId } : null}
         loading={showLoadingState}
         creating={controller.panelRoutes.createTabBusy}
         createError={createError}
-        onReconnect={forceReconnectHost ? () => void forceReconnectHost(hostId) : null}
+        // A page can only nudge, which a direct refusal (auth-failed) ignores.
+        onReconnect={
+          forceReconnectHost
+            ? () => void forceReconnectHost(hostId)
+            : pairingRefused &&
+                pairedHostClient &&
+                pairedHostState !== 'connected' &&
+                pairedHostState !== 'auth-failed'
+              ? () => pairedHostClient.notifyForeground('app-resume')
+              : null
+        }
         onRetryTabs={() => void retryPendingTerminalRecovery()}
         onNewTab={controller.panelRoutes.handleOpenNewTab}
       />

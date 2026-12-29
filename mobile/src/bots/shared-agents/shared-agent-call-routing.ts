@@ -73,6 +73,7 @@ export function routeSharedAgentCalls(
     getPendingPath: client.getPendingPath && (() => client.getPendingPath?.() ?? null),
     getRelayHostReachability:
       client.getRelayHostReachability && (() => client.getRelayHostReachability!()),
+    isPairingRejected: client.isPairingRejected && (() => client.isPairingRejected!()),
     onConnectionPathChange:
       client.onConnectionPathChange && ((listener) => client.onConnectionPathChange!(listener)),
     getShellHostStatus: client.getShellHostStatus && (() => client.getShellHostStatus?.()),

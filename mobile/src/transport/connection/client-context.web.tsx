@@ -67,8 +67,7 @@ export function RpcClientProvider({
       // The shell's snapshots carry its paths; the page has no independent transport.
       getActivePath: () => client.getActivePath(),
       getPendingPath: () => client.getPendingPath(),
-      // A pairing verdict, and pairing happened natively before this document existed.
-      isPairingRejected: () => false,
+      isPairingRejected: () => client.isPairingRejected(),
       getRelayHostReachability: () => client.getRelayHostReachability(),
       subscribeHostState: (_hostId: string, listener: (next: ConnectionState) => void) =>
         subscribeHostState(listener),

@@ -31,16 +31,19 @@ export class BridgeConnectionCache {
       getActivePath: () => this.require().activePath ?? 'relay',
       getPendingPath: () => this.require().pendingPath ?? null,
       getRelayHostReachability: () => this.require().relayHostReachability ?? 'connecting',
+      isPairingRejected: () => this.require().pairingRejected ?? false,
       onConnectionPathChange: (listener) => this.onPathChange(listener)
     }
   }
 
-  // Repriming identical state is not a transition and must notify nobody.
+  // Repriming identical state is not a transition and must notify nobody; a refusal can change without one.
   prime(snapshot: BridgeConnectionSnapshot): void {
-    const changed = this.held?.state !== snapshot.state
+    const previous = this.held
     this.held = snapshot
-    if (changed) {
+    if (previous?.state !== snapshot.state) {
       this.fanOut(snapshot.state)
+    } else if ((previous?.pairingRejected ?? false) !== (snapshot.pairingRejected ?? false)) {
+      this.fanOutPath()
     }
   }
 
@@ -57,9 +60,7 @@ export class BridgeConnectionCache {
   applyPath(snapshot: BridgeConnectionSnapshot): BridgeSnapshotOutcome {
     const outcome = this.hold(snapshot)
     if (outcome === 'applied') {
-      for (const listener of this.pathListeners) {
-        listener()
-      }
+      this.fanOutPath()
     }
     return outcome
   }
@@ -109,6 +110,12 @@ export class BridgeConnectionCache {
   private fanOut(state: ConnectionState): void {
     for (const listener of this.listeners) {
       listener(state)
+    }
+  }
+
+  private fanOutPath(): void {
+    for (const listener of this.pathListeners) {
+      listener()
     }
   }
 }
