@@ -43,8 +43,6 @@
 /src/shared/rpc-contract/rpc-params-catalog.generated.ts linguist-generated=true text eol=lf
 # Not linguist-generated: a change to who may call a method must show in review.
 /src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts text eol=lf
-# RPC recording goldens must match rpc:record's LF output.
-/mobile/rpc-foundation/goldens/*.json text eol=lf
 # Mobile build IDs hash source bytes; checkout line endings must match across hosts.
 /mobile/src/** text eol=lf
 /mobile/app/** text eol=lf
