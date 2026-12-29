@@ -8,7 +8,6 @@ import type {
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '@/store'
-import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   ACTIVE_OWNER_FIELDS,
@@ -23,6 +22,7 @@ import {
   startAiReviewRun,
   subscribeAiReviewRuns
 } from './ai-review-client'
+import { writeAiReviewSettings } from './ai-review-settings-write'
 
 const RESUBSCRIBE_DELAY_MS = 5_000
 const TARGET_FIELDS = [...OWNER_FIELDS, ...ACTIVE_OWNER_FIELDS] as const
@@ -72,11 +72,7 @@ async function startAndRememberReviewers(
       promptTemplate: useAppStore.getState().settings?.aiReview?.promptTemplate
     })
     onStarted(started)
-    // Read settings again after the await so edits made meanwhile are kept.
-    const latest = useAppStore.getState().settings?.aiReview
-    void appStoreActions.updateSettings({
-      aiReview: { ...latest, defaultReviewers: reviewerIds }
-    })
+    void writeAiReviewSettings(() => ({ defaultReviewers: reviewerIds }))
     return null
   } catch (failure) {
     return aiReviewErrorMessage(failure)
@@ -224,7 +220,8 @@ export function useAiReview(worktreeId: string | null, hostId?: ExecutionHostId)
         (started) => {
           seenRunning.current.add(started.runId)
           if (current()) {
-            setRun(started)
+            // The start reply is the run's first snapshot; progress already received is newer.
+            setRun((shown) => (shown?.runId === started.runId ? shown : started))
           }
         }
       )
