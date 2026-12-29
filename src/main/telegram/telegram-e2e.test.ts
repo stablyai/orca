@@ -9,6 +9,7 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
+import type { TelegramMessage } from './telegram-api-types'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
 import { createTelegramPairingClient } from './telegram-pairing-client'
@@ -16,7 +17,8 @@ import { applyInitialTelegramText } from './telegram-initial-text'
 import {
   clearActiveTelegramPairings,
   pollTelegramPairing,
-  startTelegramPairing
+  startTelegramPairing,
+  type UpdateBotFn
 } from './telegram-setup-service'
 import { TelegramStateStore } from './telegram-state-store'
 
@@ -202,7 +204,8 @@ describe('Telegram connector offline E2E', () => {
       stateStore: new TelegramStateStore(join(dir, 'state.json')),
       isEnabled: () => true,
       apiBaseUrl: fake.baseUrl,
-      now: () => FIXED_NOW_MS
+      now: () => FIXED_NOW_MS,
+      updateBot: (id, edit) => updateBot(id, edit)
     })
     await host.start()
   })
@@ -215,9 +218,9 @@ describe('Telegram connector offline E2E', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  const updateBot = async (id: string, updater: (saved: Bot) => Partial<Bot>) => {
+  const updateBot = vi.fn(async (id: string, updater: (saved: Bot) => Partial<Bot>) => {
     bots = bots.map((b) => (b.id === id ? { ...b, ...updater(b) } : b))
-  }
+  })
 
   async function attachScoutAndPip() {
     fake.registerBot(SCOUT_TOKEN, {
@@ -608,6 +611,38 @@ describe('Telegram connector offline E2E', () => {
     ])
   })
 
+  it('keeps a group on Who can ask when Telegram gives it a new id, though the first save fails', async () => {
+    const [oldId, newId] = [-4100, -1004100]
+    const grant = {
+      name: 'Launch',
+      source: 'telegram',
+      kind: 'group',
+      workspaceId: '800101'
+    } as const
+    bots[0] = makeBot('bot-scout', 'Scout', [{ ...grant, id: String(oldId) }])
+    await attachScoutAndPip()
+    updateBot.mockRejectedValueOnce(new Error('disk full'))
+    const daniel = { id: 6001, is_bot: false, first_name: 'Daniel' }
+    const say = (update_id: number, more: Partial<TelegramMessage>) =>
+      fake.pushUpdate(SCOUT_TOKEN, {
+        update_id,
+        message: {
+          message_id: update_id,
+          date: FIXED_NOW_SEC,
+          chat: { id: newId, type: 'supergroup', title: 'Launch' },
+          from: daniel,
+          ...more
+        }
+      })
+    say(901, { migrate_from_chat_id: oldId })
+    const text = '@scout_a8f29c10fe_bot status?'
+    say(902, { text, entities: [{ type: 'mention', offset: 0, length: 21 }] })
+    await vi.waitFor(() => expect(seamStarts).toHaveLength(1), { timeout: 8_000 })
+    expect(bots.find((b) => b.id === 'bot-scout')!.members).toEqual([
+      { ...grant, id: String(newId) }
+    ])
+  })
+
   describe('Reconnect', () => {
     const OLD = '800101'
     const OTHER = '800505'
@@ -656,7 +691,7 @@ describe('Telegram connector offline E2E', () => {
       ]
     })
 
-    async function startReconnect(save: typeof updateBot = updateBot) {
+    async function startReconnect(save: UpdateBotFn = updateBot) {
       const pairingClient = createTelegramPairingClient({
         cloud: () => makeFakeCloud(fake.baseUrl)
       })

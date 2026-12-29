@@ -73,15 +73,13 @@ describe('TelegramRouter', () => {
     const stateStore = new TelegramStateStore(join(dir, 'state.json'))
     stores.push(stateStore)
     const recentContext = new TelegramRecentContext()
-    const migrations: [string, string][] = []
     const router = new TelegramRouter({
       stateStore,
       recentContext,
       getBot: (id) => bots.find((b) => b.id === id) ?? null,
-      onChatMigrated: (oldId, newId) => migrations.push([oldId, newId]),
       now: () => nowRef.value
     })
-    return { router, stateStore, recentContext, migrations, nowRef }
+    return { router, stateStore, recentContext, nowRef }
   }
 
   it('routes Stop but ignores prompt answers while the paired bot is paused', async () => {

@@ -42,6 +42,28 @@ export function moveTelegramGrants(
   )
 }
 
+/** The saved record's edit for a group whose id changed: its Who can ask entry goes on under `to`. */
+export function telegramMovedGroupEdit(
+  saved: Pick<Bot, 'members'>,
+  telegramBotId: string,
+  from: string,
+  to: string
+): Partial<Bot> {
+  const isGroup = (m: BotMember, id: string) =>
+    botMemberSource(m) === 'telegram' &&
+    m.kind === 'group' &&
+    m.workspaceId === telegramBotId &&
+    m.id === id
+  if (!saved.members.some((m) => isGroup(m, from))) {
+    return {}
+  }
+  return {
+    members: saved.members
+      .filter((m) => !isGroup(m, to))
+      .map((m) => (isGroup(m, from) ? { ...m, id: to } : m))
+  }
+}
+
 /** Why a pairing may not start for this bot, or null. */
 export function telegramPairingRefusal(
   bot: Pick<Bot, 'telegramBots'>,

@@ -24,7 +24,11 @@ import { applyTelegramDefaultSettings } from './telegram-group-privacy'
 import { unclaimedTelegramUpdate } from './telegram-message-claims'
 import { startTelegramMessageRuns, type TelegramUnaskedMessage } from './telegram-message-triggers'
 import { TelegramPollerManager } from './telegram-poller'
-import { telegramOwnerEdit, toTelegramBotStatus } from './telegram-link-record'
+import {
+  telegramMovedGroupEdit,
+  telegramOwnerEdit,
+  toTelegramBotStatus
+} from './telegram-link-record'
 import { TelegramRecentContext } from './telegram-recent-context'
 import { TelegramRouter } from './telegram-router'
 import type { UpdateBotFn } from './telegram-setup-service'
@@ -93,6 +97,7 @@ export class TelegramHostService {
       recentContext: this.recentContext,
       getBot: findBot,
       claimOwner: (id, from, text) => this.claimOwner(id, from, text),
+      onGroupMoved: (id, from, to) => this.keepMovedGroup(id, from, to),
       onUnaskedMessage: (heard) => this.startMessageRuns(heard),
       hasChat: (externalId) => this.hasChat(externalId),
       answeredByTyping: (routed) => this.bridge.answeredByTyping(routed),
@@ -271,6 +276,16 @@ export class TelegramHostService {
       this.deps.onStateChanged?.()
     }
     return updated
+  }
+
+  /** Telegram gives a group a new id when it grows into a supergroup; Who can ask must follow it. */
+  private async keepMovedGroup(telegramBotId: string, from: number, to: number): Promise<void> {
+    const cred = this.botsCache.get(telegramBotId)
+    if (cred) {
+      await this.deps.updateBot?.(cred.botId, (saved) =>
+        telegramMovedGroupEdit(saved, telegramBotId, String(from), String(to))
+      )
+    }
   }
 
   /** The first DM with the current pair code makes its sender the owner, here and on the record. */
