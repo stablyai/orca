@@ -6,7 +6,7 @@ import {
 /** A matched run in a name or detail, as UTF-16 offsets into the original text. */
 export type NativeChatMentionHit = { start: number; length: number }
 
-/** 0 is bare `@`; 1 the name equals the query; 2 the name starts with it; 3 a later name word does;
+/** 0 is bare `@`; 1 the name equals the query; 2 the name starts with it; 3 a later word or alias does;
  *  4 only what the member is for matches. */
 export type NativeChatMentionTier = 0 | 1 | 2 | 3 | 4
 
@@ -267,7 +267,8 @@ export function nativeChatRoomNameMatches(
 export function rankNativeChatRoomMembers(
   members: readonly RankableMember[],
   query: string,
-  recent: readonly string[] = []
+  recent: readonly string[] = [],
+  matchAlias?: (member: RankableMember, query: string) => NativeChatMentionHit | null
 ): { matches: NativeChatRoomMemberMatch[]; recentCount: number } {
   const byValue = new Map<string, { p: PreparedMember; r: number }>()
   for (const member of members) {
@@ -331,8 +332,14 @@ export function rankNativeChatRoomMembers(
     const match = matchName(byValue.get(value)!.p, words, compact, raw)
     if (match) {
       named.push(entry(member, match.tier, match.hits))
-      namedValues.add(value)
+    } else {
+      const alias = matchAlias?.(member, raw)
+      if (!alias) {
+        continue
+      }
+      named.push(entry(member, 3, [alias]))
     }
+    namedValues.add(value)
   }
   // A paused name match can't be picked, so it doesn't hide what pickable members are for.
   if (named.some((match) => !match.unavailable)) {

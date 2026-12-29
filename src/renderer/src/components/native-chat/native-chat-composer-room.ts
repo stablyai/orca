@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
   type SetStateAction
 } from 'react'
+import { matchBotPinyin } from './native-chat-bot-pinyin'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   nativeChatRoomNameMatches,
@@ -124,7 +125,10 @@ export function useNativeChatComposerMentions(
     query: room && !room.withFiles ? null : fileQuery
   })
   const ranked = useMemo(
-    () => (room && query !== null ? rankNativeChatRoomMembers(room.mentions, query, recent) : null),
+    () =>
+      room && query !== null
+        ? rankNativeChatRoomMembers(room.mentions, query, recent, matchBotPinyin)
+        : null,
     [room, query, recent]
   )
   const pickable = useMemo(
