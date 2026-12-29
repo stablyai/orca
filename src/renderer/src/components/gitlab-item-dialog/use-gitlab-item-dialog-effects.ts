@@ -83,6 +83,7 @@ export function useGitLabItemScopeResetEffect(
     setReviewerOptions,
     setReviewerOptionsLoading,
     setReviewerUpdating,
+    setResolvingThreadId,
     setTitleDraft
   } = state
   // Reset item-scoped provider state here; unsent comments are stored per item instead.
@@ -105,6 +106,7 @@ export function useGitLabItemScopeResetEffect(
     setExpandedJobId(null)
     setJobTraceById({})
     setRetryingJobId(null)
+    setResolvingThreadId(null)
   }, [
     detailsOwner,
     setActionInFlight,
@@ -123,6 +125,7 @@ export function useGitLabItemScopeResetEffect(
     setReviewerOptions,
     setReviewerOptionsLoading,
     setReviewerUpdating,
+    setResolvingThreadId,
     setTitleDraft
   ])
 }
