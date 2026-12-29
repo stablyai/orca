@@ -38054,7 +38054,7 @@
       "copyFailed": "Não foi possível copiar as etapas.",
       "copied": "Copiado",
       "copySteps": "Copiar etapas",
-      "notSent": "O Orca em {{host}} foi atualizado, mas sua tarefa não foi enviada. Verifique as opções abaixo e envie-a."
+      "notSent": "O Orca em {{host}} foi atualizado, mas sua tarefa não foi enviada. Verifique as opções abaixo da tarefa e envie-a."
     },
     "alwaysStartNew": "Sempre começar em um novo espaço de trabalho?",
     "alwaysStartLast": "Sempre começar no último espaço de trabalho?"
