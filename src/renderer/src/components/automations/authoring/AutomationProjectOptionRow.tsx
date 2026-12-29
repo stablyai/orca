@@ -60,7 +60,7 @@ export function AutomationProjectOptionRow({
             repo={repo}
             className="max-w-full"
           />
-          <p className="truncate text-[11px] leading-[15px] text-muted-foreground">{detail}</p>
+          <p className="truncate text-xs leading-4 text-muted-foreground">{detail}</p>
         </div>
       ) : (
         <RepoBadgeLabel

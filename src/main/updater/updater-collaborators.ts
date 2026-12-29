@@ -147,7 +147,8 @@ export function createUpdaterCollaborators() {
     macStaging,
     handoff,
     preparation,
-    installs
+    installs,
+    recheck: (options) => checks.checkFromMenu(options)
   })
 
   return {

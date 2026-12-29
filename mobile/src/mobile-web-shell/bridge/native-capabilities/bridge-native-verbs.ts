@@ -21,6 +21,7 @@ import {
   mediaSkippedResultSchema,
   BRIDGE_MEDIA_READ_MAX_BYTES
 } from './bridge-media-verbs'
+import { APP_PAGE_VERBS, APP_PAGE_VERB_NAMES } from './app-page-verbs'
 import { imageParamsSchema, imageResultSchema } from './bridge-image-verbs'
 import {
   isSafeBridgeRelativePath,
@@ -75,7 +76,8 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.link.open',
   'native.font.read',
   BRIDGE_SHARED_AGENTS_VERB,
-  BRIDGE_DIRECT_PAIRINGS_VERB
+  BRIDGE_DIRECT_PAIRINGS_VERB,
+  ...APP_PAGE_VERB_NAMES
 ] as const
 
 export type BridgeNativeVerb = (typeof BRIDGE_NATIVE_VERB_NAMES)[number]
@@ -309,7 +311,8 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
   [BRIDGE_DIRECT_PAIRINGS_VERB]: {
     params: directPairingsParamsSchema,
     result: directPairingsResultSchema
-  }
+  },
+  ...APP_PAGE_VERBS
 }
 
 export function isBridgeNativeMethod(method: string): boolean {

@@ -216,7 +216,13 @@ export function buildNativeChatTranscript(
     : frontier
   // Share row rendering facts with fold selection so answer detection agrees with visible prose.
   const foldRows = messages.map((message, index) =>
-    nativeChatTurnFoldRow(message, turnKeys[index], receipts.get(message.id), input.botAnswers)
+    nativeChatTurnFoldRow(
+      message,
+      turnKeys[index],
+      receipts.get(message.id),
+      input.botAnswers,
+      input.showsMcpApp
+    )
   )
   const { foldedRows, foldableTurnKeys } = nativeChatTurnFold({
     rows: foldRows,
