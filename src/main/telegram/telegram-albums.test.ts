@@ -200,6 +200,7 @@ describe('telegram albums', () => {
   })
 
   it('keeps text sent between album photos when Orca quits before handling it', async () => {
+    failStarts = 1
     const album = [sendItem('a', { chat: DM })]
     send({ chat: DM, text: 'which is clearer?' })
     album.push(sendItem('a', { chat: DM }))
