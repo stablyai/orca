@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { createStructuredChatNamingHandler } from '../structured-chat-naming'
+import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { describe, expect, it, vi } from 'vitest'
 import {
   extractContentText,
   normalizeTitleText
@@ -78,4 +80,47 @@ it('discards a clipped recent-chats title so history can use the wire prompt', (
   expect(normalizeTitleText(clipped)).toBeNull()
   expect(extractContentText([{ text: recentChats }, { text: 'Fix login' }])).toBe('Fix login')
   expect(normalizeTitleText('[Orca: bug] Fix login')).toBe('[Orca: bug] Fix login')
+})
+
+it('keeps the local first-message name without sending copy text to the naming agent', async () => {
+  let record: AgentSessionRecord = {
+    ...agentSessionRecordFixture(),
+    provider: 'antigravity',
+    agentCopy: 'antigravity.gateway'
+  }
+  const sent: string[] = []
+  const naming = createStructuredChatNamingHandler({
+    getStore: () => ({
+      getRecord: () => record,
+      compareAndSetConversationName: async (_id, name) => {
+        record = setAgentSessionRecordConversationName(record, name, 2)
+        return record
+      },
+      setUserConversationName: async () => ({ record, applied: false, changed: false })
+    }),
+    getSettings: () => ({ nativeChatAutoName: true, antigravityChatNaming: true }),
+    workerTaskTitle: () => null,
+    readFirstPrompt: async () => 'Check the invoice',
+    readJournalFirstPrompt: async () => '',
+    onNamed: () => {},
+    generate: async (_record, prompt) => {
+      sent.push(prompt)
+      return { name: 'External title' }
+    },
+    logger: { warn: () => {}, error: () => {} }
+  })
+  naming(
+    {
+      sessionId: record.sessionId,
+      workspaceId: record.location.workspaceId,
+      agent: record.provider,
+      status: 'working',
+      latestPrompt: 'Check the invoice',
+      updatedAt: 1
+    },
+    { replay: false, firstInputSubmissionKey: 'key' }
+  )
+  await vi.waitFor(() => expect(naming.activeSessionIds()).toEqual([]))
+  expect(sent).toEqual([])
+  expect(record.conversationName).toBe('Check the invoice')
 })

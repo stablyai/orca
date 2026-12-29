@@ -61,7 +61,8 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     applicable,
     prepare,
     execute: async (request, firstPrompt) => {
-      if (!applicable(request)) {
+      // The naming service cannot guarantee a copy's command and account. Keep the local seed.
+      if (request.record.agentCopy || !applicable(request)) {
         return
       }
       const name = await generateName(
@@ -162,6 +163,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     const current = store.getRecord(record.sessionId)
     return (
       current !== null &&
+      current.agentCopy === record.agentCopy &&
       current.conversationNameSource !== 'user' &&
       current.conversationName === record.conversationName &&
       contextId(current) === contextId(record)
