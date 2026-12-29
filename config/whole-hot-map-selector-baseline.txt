@@ -347,8 +347,8 @@
 2 src/renderer/src/components/sidebar/worktree-list/rows/use-project-group-dialogs.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/viewport/VirtualizedWorktreeViewport.tsx:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/viewport/use-project-header-host-contexts.ts:wildcard
-2 src/renderer/src/components/skills/installation/SkillBundleInstallFlow.tsx:wildcard
-2 src/renderer/src/components/skills/installation/SkillInstallDialog.tsx:wildcard
+1 src/renderer/src/components/skills/installation/SkillBundleInstallFlow.tsx:wildcard
+1 src/renderer/src/components/skills/installation/SkillInstallDialog.tsx:wildcard
 1 src/renderer/src/components/source-control/BaseRefPicker.tsx:wildcard
 1 src/renderer/src/components/status-bar/attention/use-status-bar-attention.ts:wildcard
 1 src/renderer/src/components/status-bar/composition/StatusBarAccountControls.tsx:wildcard
@@ -433,7 +433,7 @@
 1 src/renderer/src/components/worktree-jump/state/use-worktree-jump-palette-store-state.ts:lastVisitedAtByWorktreeId
 1 src/renderer/src/components/worktree-jump/state/use-worktree-jump-palette-store-state.ts:paneForegroundAgentByPaneKey
 1 src/renderer/src/components/worktree-jump/state/use-worktree-jump-palette-store-state.ts:unifiedTabsByWorktree
-5 src/renderer/src/components/worktree-jump/state/use-worktree-jump-palette-store-state.ts:wildcard
+4 src/renderer/src/components/worktree-jump/state/use-worktree-jump-palette-store-state.ts:wildcard
 1 src/renderer/src/components/worktree-jump/tabs/use-palette-live-title-updates.ts:wildcard
 1 src/renderer/src/components/worktree-jump/tasks/use-worktree-jump-palette-task-url.ts:wildcard
 1 src/renderer/src/components/worktree-jump/workspaces/use-worktree-jump-palette-project-targets.ts:wildcard
