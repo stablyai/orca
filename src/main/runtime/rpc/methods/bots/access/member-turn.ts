@@ -1,11 +1,12 @@
 // The second net under what a bot is told in a team Member's turn (`bot-writer-line.ts`): its own Orca
-// commands that change it are refused, only when it is certain that a Member alone wrote the turn.
+// commands that change it are refused, only when it is certain that Members alone wrote the turn.
 // Anything less certain passes, so nobody who may change the bot is ever refused.
 import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import { isAutomationWrite, memberMayNotRun } from '#shared/bots/sharing/member-refused-commands'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { memberMayCall } from '../../../../../bots/team-share/teammate-rules'
 import { workPersonOfAutomation } from '../../../../../bots/team-share/work-person'
+import type { BotWriteTurn } from '../../../../../bots/access/bot-owner-writes'
 import { teammateOf } from '../../../../../bots/turns/bot-turn-audience'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { isAgentRpcCaller, resolveRpcCallerIdentity } from '../../../callers/rpc-caller-identity'
@@ -13,12 +14,27 @@ import type { RpcDispatchStreamingOptions } from '../../../dispatch/dispatcher-s
 import { InvalidArgumentError } from '../../../core'
 import { readBotWriteTurn } from './write-turn'
 
-/** The team Member who alone wrote the chat's newest turn, by today's roles; null when anyone else did
- *  or may have, and when it can't be read. */
-export async function memberOfTurn(
+/** The team Members among a turn's writers, by today's roles, and whether nobody else wrote in it. */
+function membersAmong(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  turn: BotWriteTurn['turn']
+): { members: string[]; alone: boolean } {
+  const { shareRoles } = runtime.parts.bots.records
+  const wrote = [...turn.askedBy, ...(turn.carried ?? [])]
+  const ids = [...new Set(wrote.map((asker) => teammateOf(asker)?.accountId))]
+  const members = ids.flatMap((accountId) =>
+    accountId && shareRoles.teamRoleNow({ botId, accountId }) === 'member' ? [accountId] : []
+  )
+  return { members, alone: members.length > 0 && members.length === ids.length }
+}
+
+/** The team Members who alone wrote the chat's newest turn; null when anyone else did or may have, and
+ *  when it can't be read. */
+async function onlyMembersOfTurn(
   runtime: OrcaRuntimeService,
   sessionId: string
-): Promise<{ botId: string; accountId: string } | null> {
+): Promise<{ botId: string; members: string[] } | null> {
   const botId = botOfSession(runtime.parts.bots.records, sessionId)?.id
   const read = await readBotWriteTurn(runtime, sessionId, undefined).catch(() => null)
   if (
@@ -30,14 +46,8 @@ export async function memberOfTurn(
   ) {
     return null
   }
-  const { turn } = read
-  const wrote = [...turn.askedBy, ...(turn.carried ?? [])].map((asker) => teammateOf(asker))
-  const [accountId, ...others] = new Set(wrote.map((person) => person?.accountId))
-  return accountId &&
-    others.length === 0 &&
-    runtime.parts.bots.records.shareRoles.teamRoleNow({ botId, accountId }) === 'member'
-    ? { botId, accountId }
-    : null
+  const { members, alone } = membersAmong(runtime, botId, read.turn)
+  return alone ? { botId, members } : null
 }
 
 const SEVERAL_MEMBERS =
@@ -53,12 +63,7 @@ export async function memberInTurn(
 ): Promise<{ accountId: string } | null> {
   const { shareRoles } = runtime.parts.bots.records
   const read = shareRoles.teamOf(botId) && (await readBotWriteTurn(runtime, sessionId, undefined))
-  const wrote = read ? [...read.turn.askedBy, ...(read.turn.carried ?? [])] : []
-  const [accountId, ...others] = new Set(
-    wrote
-      .map((asker) => teammateOf(asker)?.accountId)
-      .filter((id) => id && shareRoles.teamRoleNow({ botId, accountId: id }) === 'member')
-  )
+  const [accountId, ...others] = read ? membersAmong(runtime, botId, read.turn).members : []
   if (others.length > 0) {
     throw new InvalidArgumentError(SEVERAL_MEMBERS)
   }
@@ -95,19 +100,23 @@ export function memberTurnRefuses(
   ) {
     return false
   }
-  return memberOfTurn(runtime, sessionId)
-    .then((member) => {
+  return onlyMembersOfTurn(runtime, sessionId)
+    .then((wrote) => {
       const savedId = write.id ?? write.automationId
-      if (!member || !isAutomationWrite(method)) {
-        return member !== null
+      if (!wrote || !isAutomationWrite(method)) {
+        return wrote !== null
       }
       if (savedId === undefined) {
-        // One made here for this bot is saved as theirs (`withCallerHome`).
-        return write.bot?.botId !== member.botId || write.callerSessionId !== sessionId
+        // One made here for this bot is saved as theirs, or not at all (`withCallerHome`).
+        return write.bot?.botId !== wrote.botId || write.callerSessionId !== sessionId
       }
       const person = workPersonOfAutomation(runtime, runtime.showAutomation(savedId).bot)
-      const movedTo = write.updates?.bot?.botId ?? member.botId
-      return person === 'owner' || person.accountId !== member.accountId || movedTo !== member.botId
+      const movedTo = write.updates?.bot?.botId ?? wrote.botId
+      return (
+        person === 'owner' ||
+        movedTo !== wrote.botId ||
+        wrote.members.some((accountId) => accountId !== person.accountId)
+      )
     })
     .catch(() => false)
 }

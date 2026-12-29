@@ -122,6 +122,7 @@ beforeEach(async () => {
   })
   const methods = [
     'bots.memory.forget',
+    'bots.update',
     'bots.madeUpLater',
     'google.disconnect',
     'linear.connect',
@@ -277,8 +278,7 @@ it.each<[string, Record<string, unknown>[], joined?: Record<string, unknown>]>([
   expect(await run('bots.memory.forget')).toBe('ran')
 })
 
-it('saves no automation in a turn two Members wrote in', async () => {
-  await saveTeam({ lea: 'member', ben: 'member' })
+it('refuses two Members in one turn what it refuses one, and saves no automation for them', async () => {
   journals[RANGER_THREAD] = [
     message('u0', typed('lea')),
     {
@@ -287,6 +287,23 @@ it('saves no automation in a turn two Members wrote in', async () => {
     },
     { ...message('j', typed('ben')), turnScope: { kind: 'turn' as const, turnItemId: 't0' } }
   ]
+  const bot = { botId: 'ranger', runsIn: 'new', resultsTo: 'chat' }
+  saved = { bot }
+  const refusals = async () => [
+    (await run('bots.memory.forget')) !== 'ran',
+    (await run('bots.update')) !== 'ran',
+    (await run('google.disconnect')) !== 'ran',
+    await refusedAutomation('automation.delete', RANGER_THREAD, { id: 'a1' }),
+    await refusedAutomation('automation.create', RANGER_THREAD, {}),
+    await refusedAutomation('automation.create', RANGER_THREAD, { bot: { ...bot, botId: 'other' } })
+  ]
+  // A Member and an Admin.
+  expect(await refusals()).toEqual(Array(6).fill(false))
+  await saveTeam({ lea: 'member', ben: 'member' })
+  expect(await refusals()).toEqual(Array(6).fill(true))
+  // Either one's own: not certain that they are the one who asks.
+  saved = { bot: { ...bot, home: 'lea' } }
+  expect(await refusedAutomation('automation.delete', RANGER_THREAD, { id: 'a1' })).toBe(true)
   await expect(withHome(RANGER_THREAD)).rejects.toThrow('send that again on its own')
   journals[RANGER_THREAD] = [message('u1', typed('ben'))]
   expect((await withHome(RANGER_THREAD)).home).toBe('ben')
