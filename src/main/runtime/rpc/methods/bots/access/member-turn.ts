@@ -27,7 +27,7 @@ import { isAgentRpcCaller, resolveRpcCallerIdentity } from '../../../callers/rpc
 import type { RpcMethod, RpcRequest, RpcStreamingMethod } from '../../../core'
 import type { RpcDispatchStreamingOptions } from '../../../dispatch/dispatcher-stream-options'
 import { withCallerHome } from '../../automations/runs-in-caller-chat'
-import { readBotTurn } from '../../orchestration/messaging/bot-turn-read'
+import { readBotWriteTurn } from './write-turn'
 
 /** The Members who wrote in the chat's running turn, or the one `opening` starts, by today's roles: not
  *  whom its chat is merely for, as an Admin in a Member's chat is an Admin. `admins`: the team's owners
@@ -43,8 +43,10 @@ export async function teamInTurn(
   if (!shares && !readBotConversationActsFor(runtime, root)?.actsFor.some(teammateOf)) {
     return { members: [], admins: [] }
   }
-  const db = runtime.parts.orchestration.getOrchestrationDb()
-  const { turn } = await readBotTurn(runtime, db, sessionId, opening)
+  const turn = (await readBotWriteTurn(runtime, sessionId, undefined, opening))?.turn
+  if (!turn) {
+    return { members: [], admins: [] }
+  }
   // Someone Orca can't name wrote in it: they may be whom the chat is for, so those count too.
   const wrote = turn.askedBy.some((asker) => asker.kind === 'unknown')
     ? turn.askers
