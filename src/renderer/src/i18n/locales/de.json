@@ -30412,6 +30412,8 @@
       "terminalEqualizePaneSizes": "Bereichsgrößen angleichen",
       "terminalExpandPane": "Bereich vergrößern / verkleinern",
       "chatFind": "Im Chat suchen",
+      "chatIncreaseEffort": "Denkaufwand erhöhen",
+      "chatDecreaseEffort": "Denkaufwand verringern",
       "terminalToggleNativeChat": "Zwischen Chat-Oberfläche und Terminal wechseln",
       "terminalClosePane": "Aktiven Bereich schließen",
       "terminalCopySessionId": "Sitzungs-ID kopieren",

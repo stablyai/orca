@@ -53,6 +53,9 @@ export type NativeChatComposerRoom = {
 }
 
 /** A launch prompt that is the page's whole box: the chat's own control row, with the page's agent and button. */
+/** Moves effort one level; false when it cannot, so the key keeps its text meaning. */
+export type StepEffort = (direction: 1 | -1) => boolean
+
 export type NativeChatLaunchToolbar = {
   /** Draws the + button, in place of the chat's own. */
   attach?: (attach: { disabled: boolean; onAttach: () => void }) => React.ReactNode
@@ -63,6 +66,8 @@ export type NativeChatLaunchToolbar = {
   /** The text and caret after each edit or move. */
   onCaret?: (text: string, caret: number) => void
   agent: React.ReactNode
+  /** Set by the agent picker, which holds the effort here. */
+  stepEffortRef?: React.RefObject<StepEffort | null>
   primary: React.ReactNode
   onEscape: () => void
 }

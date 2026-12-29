@@ -90,7 +90,7 @@ export function startPageModelPill({
   /** In place of the snapshot's own name for the model. */
   modelName?: string
   say: NativeChatSessionOptionSay
-}): { model: string; options: string } {
+}): { model: string; options: string; effort: SessionOptionDescriptor | undefined } {
   const model = snapshot.find(({ category }) => category === 'model')
   const named = model?.kind.currentValue !== undefined
   const drawn = snapshot.map((option) =>
@@ -109,6 +109,7 @@ export function startPageModelPill({
           )
         ]
   return {
+    effort: options.find(({ id }) => id === 'effort'),
     model: modelName ?? (model ? nativeChatModelPillLabel(model, say, agentLabel) : agentLabel),
     options: nativeChatOptionValuesLabel(
       sortNativeChatSessionOptions(options).filter(({ id }) => id !== 'interactionMode'),
