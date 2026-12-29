@@ -211,6 +211,10 @@ export const twoComputers = list(
 export const frontPastCap = list({}, { front: 'oldest' })
 export const currentWorkspace = list({})
 export const workspaceHoverCard = list({}, { hover: '[data-thread-target][aria-current]' })
+export const workingThreadHoverCard = list(
+  {},
+  { front: 'totals', hover: '[aria-label^="Fix the failing totals"]', height: 480 }
+)
 export const folded = list({}, { folded: ['orca', 'shop'], height: 480 })
 export const doneOpen = list({}, { openArchived: true, folded: ['orca', 'shop'], height: 640 })
 export const fewerParts = list(
