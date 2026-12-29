@@ -19,7 +19,8 @@ export const WSL_MOVE_PAUSE_REASON_VALUES = [
 
 /** With `workspace_not_found`: why the workspace could not be taken as gone. Sent as they are. */
 export const WSL_MOVE_MISSING_WORKSPACE_REASON_VALUES = [
-  /** Git lists it, so Orca's own lookup missed it, as after a listing that took too long. */
+  /** Git lists it but Orca's lookup missed it (say, a slow listing), or, for a project saved through
+   *  a link, its real folder was not paused or has a running terminal. */
   'listed_by_git',
   'listing_failed',
   'marker_unreadable',
