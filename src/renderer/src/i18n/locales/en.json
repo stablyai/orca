@@ -27111,6 +27111,10 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "defaultKeep": "Kept open by default",
+        "explicitKeep": "Kept open by request",
+        "unknownKeep": "Kept open · source unknown",
+        "copyRelease": "Copy release command",
         "badgeTooltip": "Orchestration worker",
         "keepOpen": "Keep open",
         "badge": "Worker",

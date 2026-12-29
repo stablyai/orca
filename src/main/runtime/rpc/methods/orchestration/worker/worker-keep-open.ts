@@ -1,3 +1,4 @@
+import { localOrchestrationCliCommand } from '../../../../orchestration/workers/launch/orchestration-cli-command'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -33,10 +34,19 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
         ? paneAutoCloseState(
             runtime.parts.orchestration.getOrchestrationDb(),
             runtime.parts.workers,
-            paneKey
+            paneKey,
+            true
           )
         : undefined
       const worker = autoClose !== undefined && !(autoClose && 'boundTo' in autoClose)
+      if (autoClose?.kept && autoClose.retention) {
+        return {
+          autoClose: null,
+          worker,
+          cli: localOrchestrationCliCommand(),
+          retention: autoClose.retention
+        }
+      }
       return { autoClose: autoClose ?? null, worker }
     }
   }),

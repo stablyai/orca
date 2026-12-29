@@ -1,3 +1,5 @@
+import { serverSupports } from './remote-owned-capabilities'
+import { ORCHESTRATION_WORKER_RETENTION_SOURCE_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { randomUUID } from 'node:crypto'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext, RpcMethod, RpcRequest } from '../../../rpc/core'
@@ -289,6 +291,20 @@ async function forwardToLink(
   const server = await remoteServerName(runtime, link.environment_id)
   const params = paramsForServer(access, values)
   try {
+    if (method === 'orchestration.workerRetain' && params.keepOpenSource !== undefined) {
+      const target = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(
+        link.environment_id
+      )
+      if (
+        !(await serverSupports(
+          runtime,
+          target,
+          ORCHESTRATION_WORKER_RETENTION_SOURCE_RUNTIME_CAPABILITY
+        ))
+      ) {
+        delete params.keepOpenSource
+      }
+    }
     const answer = await callRemoteOwnedServer(runtime, link, {
       method,
       params,

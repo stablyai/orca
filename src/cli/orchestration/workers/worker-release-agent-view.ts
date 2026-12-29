@@ -9,6 +9,7 @@ type WorkerReleaseFields = {
   dispatchId: string
   state: string
   reason?: string
+  keepOpenSource?: string
   processAction: string
   archive?: string
   lastError?: string
@@ -21,6 +22,7 @@ export const WORKER_RELEASE_VIEW: OrchestrationAgentView<WorkerReleaseResult, Wo
       dispatchId: value.dispatchId,
       state: value.state,
       reason: value.reason,
+      keepOpenSource: value.keepOpenSource,
       processAction: value.processAction,
       archive: value.archive?.source
         ? `${value.archive.source} [${value.archive.status ?? 'unknown'}]`

@@ -1,3 +1,4 @@
+import { WORKER_RETENTION_SOURCE_SQL } from './worker-retention'
 import type { WorkerTerminalResourceRow } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import { WORKER_TERMINAL_RESOURCE_COLUMN_LIST } from '../row-column-lists'
@@ -56,7 +57,7 @@ export function readOwnedResources(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow.
   const rows = connection.db
     .prepare(
-      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST}, ${WORKER_RETENTION_SOURCE_SQL} FROM worker_terminal_resources
          WHERE owner_dispatch_id IN (SELECT value FROM json_each(?))`
     )
     .all(JSON.stringify(dispatchIds)) as WorkerTerminalResourceRow[]

@@ -1,3 +1,5 @@
+import type { KeepOpenSource } from '#shared/orchestration/workers/worker-retention'
+
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type {
   WorkerTerminalArchiveKind,
@@ -36,6 +38,7 @@ import { closeWorkerBoundTerminals } from './worker-bound-terminal-close'
 export type WorkerReleaseReceipt = {
   dispatchId: string
   state: 'released' | 'already_released' | 'retained' | 'release_pending' | 'release_unknown'
+  keepOpenSource?: KeepOpenSource
   reason?: WorkerTerminalRetainedReason
   processAction: 'closed_agent_terminal' | 'closed_exited_terminal' | 'none'
   archive: { source: string | null; status: string | null } | null

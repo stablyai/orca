@@ -1,3 +1,4 @@
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
 import { workerKeepOpenLabel } from '@/runtime/agent-orchestration/worker-auto-close'
 import type { Translate } from '@/i18n/use-translate'
@@ -9,7 +10,7 @@ import {
 import type { PaneTopBannerProps } from '../appearance/pane-top-banner/PaneTopWarningBanner'
 import { BoundWorkerTitle } from './BoundWorkerTitle'
 
-/** A temporary orchestration worker's banner, the same in a terminal and a chat; null once kept open. */
+/** The worker lifetime strip is shared by terminals and chats. */
 export function workerAutoCloseBannerProps(
   state: WorkerAutoCloseState | null,
   nowMs: number,
@@ -17,6 +18,28 @@ export function workerAutoCloseBannerProps(
   t: Translate,
   environmentId: string | null = null
 ): PaneTopBannerProps | null {
+  if (state?.kept && state.retention) {
+    const { keepOpenSource, manualRelease } = state.retention
+    const title =
+      keepOpenSource === 'default'
+        ? t('components.orchestration.workerAutoClose.defaultKeep', 'Kept open by default')
+        : keepOpenSource === 'explicit' || keepOpenSource === 'user'
+          ? t('components.orchestration.workerAutoClose.explicitKeep', 'Kept open by request')
+          : t('components.orchestration.workerAutoClose.unknownKeep', 'Kept open · source unknown')
+    const command = manualRelease && environmentId === null ? manualRelease.join(' ') : undefined
+    return {
+      tone: 'quiet',
+      title,
+      primaryAction: command ? (
+        <CopyTextButton
+          text={command}
+          size="xs-compact"
+          showLabel
+          label={t('components.orchestration.workerAutoClose.copyRelease', 'Copy release command')}
+        />
+      ) : null
+    }
+  }
   if (!state || state.kept) {
     return null
   }

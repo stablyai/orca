@@ -1,3 +1,4 @@
+import { retentionSource, workerRetention } from './worker-retention'
 import {
   isUserKeptWorkerTerminal,
   USER_KEPT_WORKER_TERMINAL_SQL,
@@ -111,9 +112,10 @@ export function keptOpenReleaseRefusal(dispatchId: string): string {
 /** Undefined for a pane that is no worker's own; null for a worker nothing closes. */
 export function getWorkerAutoCloseState(
   db: OrchestrationDb,
-  paneKey: string
+  paneKey: string,
+  includeRetention = false
 ): WorkerAutoCloseState | null | undefined {
-  const [candidate] = findPaneResources(
+  const [candidate, other] = findPaneResources(
     db,
     paneKey,
     "ownership_state = 'owned' AND release_state != 'released'"
@@ -123,6 +125,15 @@ export function getWorkerAutoCloseState(
     : undefined
   if (!resource) {
     return undefined
+  }
+  if (includeRetention && !other) {
+    const source = retentionSource(resource)
+    if (source && source !== 'user') {
+      const id = resource.owner_dispatch_id
+      const state =
+        source === 'default' ? db.workerDispatches.getWorkerDispatch(id)?.state : undefined
+      return { kept: true, retention: workerRetention(source, id, state) }
+    }
   }
   if (db.workerAutoReleaseEnabled?.() === false) {
     return null

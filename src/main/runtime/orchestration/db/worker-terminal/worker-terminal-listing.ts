@@ -282,8 +282,11 @@ export class WorkerTerminalListingStore extends OrchestrationStore {
     return allowWorkerTerminalAutoClose(this.orchestration, paneKey, restAt)
   }
 
-  getWorkerAutoCloseState(paneKey: string): WorkerAutoCloseState | null | undefined {
-    return getWorkerAutoCloseState(this.orchestration, paneKey)
+  getWorkerAutoCloseState(
+    paneKey: string,
+    includeRetention = false
+  ): WorkerAutoCloseState | null | undefined {
+    return getWorkerAutoCloseState(this.orchestration, paneKey, includeRetention)
   }
 
   getWorkerAttentionFactsForDispatches(

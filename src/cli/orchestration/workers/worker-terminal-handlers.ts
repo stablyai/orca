@@ -1,3 +1,4 @@
+import { retentionParams } from './worker-retention-params'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult, renderOrchestrationArgv } from '../agent-view'
@@ -31,7 +32,7 @@ const WORKER_TERMINAL_LIST_STATES = [
 
 const keepWorkerOpen: CommandHandler = async ({ flags, client, json }) => {
   const result = await callOrchestrationMutation(client, flags, 'orchestration.workerRetain', {
-    dispatch: getRequiredStringFlag(flags, 'dispatch')
+    ...(await retentionParams(client, getRequiredStringFlag(flags, 'dispatch'), 'explicit'))
   })
   if (!flags.has('full')) {
     printOrchestrationResult(result, json, WORKER_RELEASE_VIEW)
@@ -194,6 +195,11 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
                   : worker.server
                     ? `] host=${remoteHost(worker.server)} asOf=${worker.server.asOf}`
                     : `]`
+                const source = worker.resource?.keepOpenSource
+                const manual = worker.resource?.manualRelease
+                const retention =
+                  (source ? ` keepOpenSource=${source}` : '') +
+                  (manual ? ` manualRelease=${renderOrchestrationArgv(manual)}` : '')
                 const next = projection
                   ? ` next=${renderOrchestrationArgv(projection.nextAction.argv) ?? 'none'}`
                   : ''
@@ -203,7 +209,7 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
                 const coordinatedFrom = worker.coordinatedFrom
                   ? ` coordinated from ${worker.coordinatedFrom}`
                   : ''
-                return `${worker.dispatchId} task=${worker.taskId} [${worker.workerState}${details} terminal=${worker.terminalState ?? 'none'}${autoRelease}${next}${coordinatedFrom}`
+                return `${worker.dispatchId} task=${worker.taskId} [${worker.workerState}${details} terminal=${worker.terminalState ?? 'none'}${autoRelease}${retention}${next}${coordinatedFrom}`
               })
               .join('\n')
       const counts = Object.entries(value.counts)

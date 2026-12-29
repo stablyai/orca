@@ -1,3 +1,8 @@
+import {
+  retentionSource,
+  workerRetention
+} from '../../../../../orchestration/db/worker-terminal/worker-retention'
+import type { WorkerRetention } from '#shared/orchestration/workers/worker-retention'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import {
   liveWorkerTerminalAutoReleaseAt,
@@ -7,7 +12,11 @@ import {
 import type { WorkerReleaseReceipt } from './worker-release-completion'
 import { parseWorkerTerminalPriorOwnerIds } from '../../../../../orchestration/db/pane-key-match'
 
-export function exposeWorkerTerminalResource(resource: WorkerTerminalResourceRow): {
+export function exposeWorkerTerminalResource(
+  resource: WorkerTerminalResourceRow,
+  dispatchId: string,
+  state?: string
+): WorkerRetention & {
   id: string
   ownershipState: string
   releaseState: string
@@ -29,6 +38,11 @@ export function exposeWorkerTerminalResource(resource: WorkerTerminalResourceRow
   archive: { source: string | null; status: string | null }
 } {
   return {
+    ...workerRetention(
+      resource.owner_dispatch_id === dispatchId ? retentionSource(resource) : undefined,
+      dispatchId,
+      state
+    ),
     id: resource.id,
     ownershipState: resource.ownership_state,
     releaseState: resource.release_state,
@@ -99,6 +113,7 @@ export function exposeWorkerRetainReceipt(
     dispatchId,
     state: 'retained',
     reason: 'user_requested',
+    keepOpenSource: retentionSource(retained.resource),
     processAction: 'none',
     archive: archiveSummary(retained.resource)
   }

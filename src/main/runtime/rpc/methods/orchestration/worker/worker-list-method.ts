@@ -278,7 +278,9 @@ async function projectWorkerListPageWithFilteredSnapshot(
       agentTerminalHandle: row.agentTerminalHandle,
       terminalState: row.terminalState,
       coordinatedFrom: row.coordinatedFrom,
-      resource: row.resource ? exposeWorkerTerminalResource(row.resource) : null,
+      resource: row.resource
+        ? exposeWorkerTerminalResource(row.resource, row.dispatchId, row.workerState)
+        : null,
       // Emit only derived ownership; resource identity/release fields already live on the row.
       projection: {
         ...projection,

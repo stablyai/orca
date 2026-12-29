@@ -1,3 +1,4 @@
+import { retentionParams } from './worker-retention-params'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { withReceiptNext } from '../receipt-next-text'
@@ -120,23 +121,30 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     if (result.result.state !== 'ready') {
       process.exitCode = 1
     }
-    const keepOpenState =
+    const retention =
       (flags.has('keep-open') ||
         (result.result.keepOpenByDefault ?? startsInNewWorkspace(flags))) &&
       isLiveWorkerStart(result.result)
-        ? await keepWorkerOpen(client, result.result.dispatchId)
+        ? await keepWorkerOpen(
+            client,
+            result.result.dispatchId,
+            flags.has('keep-open') ? 'explicit' : 'default'
+          )
         : undefined
+    const keepOpenState = retention?.state
     const renderedResult = {
       ...result,
       result: {
         ...withResolvedNextCommands(result.result),
-        ...(keepOpenState === 'retained' ? { keptOpen: true as const } : {})
+        ...(keepOpenState === 'retained'
+          ? { keptOpen: true as const, keepOpenSource: retention?.source }
+          : {})
       }
     }
     if (flags.has('full')) {
       printResult(renderedResult, json, (value) =>
         withReceiptNext(
-          `${formatWorkerStart(value)}${value.keptOpen ? '\nKept open after it finishes' : ''}`,
+          `${formatWorkerStart(value)}${value.keptOpen ? `\nKept open after it finishes${value.keepOpenSource ? ` (${value.keepOpenSource})` : ''}` : ''}`,
           value
         )
       )
@@ -168,14 +176,25 @@ function startsInNewWorkspace(flags: Map<string, string | boolean>): boolean {
 }
 
 // Every host version serves workerRetain, so older servers keep the worker open too.
-export async function keepWorkerOpen(client: RuntimeClient, dispatch: string): Promise<string> {
+export async function keepWorkerOpen(
+  client: RuntimeClient,
+  dispatch: string,
+  source: 'default' | 'explicit'
+) {
   try {
-    const { result } = await client.call('orchestration.workerRetain', {
-      dispatch
-    })
+    const { result } = await client.call(
+      'orchestration.workerRetain',
+      await retentionParams(client, dispatch, source)
+    )
     // A retained receipt without an owned terminal kept nothing open.
-    return result.reason === 'no_owned_resource' ? result.reason : result.state
+    return {
+      state: result.reason === 'no_owned_resource' ? result.reason : result.state,
+      source: result.keepOpenSource
+    }
   } catch (error) {
-    return error instanceof RuntimeClientError ? error.code : 'keep_open_failed'
+    return {
+      state: error instanceof RuntimeClientError ? error.code : 'keep_open_failed',
+      source: undefined
+    }
   }
 }

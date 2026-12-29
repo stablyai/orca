@@ -23,6 +23,21 @@ const BOUND_FINISHED: WorkerAutoCloseState = {
   }
 }
 
+export const retainedWorker = defineFixture({
+  width: 380,
+  render: () => (
+    <WorkerPane
+      state={{
+        kept: true,
+        retention: {
+          keepOpenSource: 'default',
+          manualRelease: ['orca', 'orchestration', 'worker-release', '--dispatch', 'ctx_fixture']
+        }
+      }}
+    />
+  )
+})
+
 function WorkerPane({
   state,
   terminalTheme,

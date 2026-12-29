@@ -208,7 +208,11 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
         params.dispatch,
         db.remoteAttachments.getRemoteDispatchAttachment(params.dispatch)
           ? db.terminalArchives.retainRemoteAttachmentTerminalResource(params.dispatch)
-          : db.terminalArchives.retainWorkerTerminalResource(params.dispatch)
+          : db.terminalArchives.retainWorkerTerminalResource(
+              params.dispatch,
+              undefined,
+              params.keepOpenSource
+            )
       )
     }
   }),

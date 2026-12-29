@@ -25915,6 +25915,10 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "defaultKeep": "默认保留",
+        "explicitKeep": "按要求保留",
+        "unknownKeep": "已保留 · 来源未知",
+        "copyRelease": "复制释放命令",
         "badgeTooltip": "编排工作者",
         "keepOpen": "保持打开",
         "badge": "工作者",

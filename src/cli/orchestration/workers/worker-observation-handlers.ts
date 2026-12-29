@@ -46,6 +46,14 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
           ...(value.lastReport ? [`Last report: ${value.lastReport}`] : [])
         )
       }
+      if (!value.handedOnTo && value.terminalResource?.keepOpenSource) {
+        lines.push(`Keep-open source: ${value.terminalResource.keepOpenSource}`)
+        if (value.terminalResource.manualRelease) {
+          lines.push(
+            `Manual release: ${renderOrchestrationArgv(value.terminalResource.manualRelease)}`
+          )
+        }
+      }
       // A live PTY can contain a dead agent; show the independent agent verdict and recovery action.
       if (value.projection) {
         lines.push(
