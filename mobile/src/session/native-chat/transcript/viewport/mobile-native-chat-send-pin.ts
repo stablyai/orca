@@ -69,17 +69,18 @@ function sentRoom(
   return { key, messageId: row?.id, content, count: userRowCount(cur), answered }
 }
 
-function rebaseEndEase<S extends MobileNativeChatPinScroller>(
+/** A shortened chat clamps the scroll; go on from there so regrowth cannot throw the ease back up. */
+function rebaseEndEase(
   ease: Extract<Ease, { kind: 'end' }>,
-  s: S
+  s: MobileNativeChatPinScroller
 ): Extract<Ease, { kind: 'end' }> {
   const limit = Math.min(0, s.clientHeight - s.scrollHeight)
-  const p0 = ease.ms <= 0 ? 1 : Math.min(1, (performance.now() - ease.start) / ease.ms)
-  if (ease.from * (1 - scrollEase(p0)) >= limit) {
+  const now = performance.now()
+  const p = ease.ms <= 0 ? 1 : Math.min(1, (now - ease.start) / ease.ms)
+  if (ease.from * (1 - scrollEase(p)) >= limit) {
     return ease
   }
-  const from = Math.min(0, Math.max(s.scrollTop, limit))
-  return { kind: 'end', from, start: performance.now(), ms: scrollEaseMs(-from, s.clientHeight) }
+  return { kind: 'end', from: limit, start: now, ms: scrollEaseMs(-limit, s.clientHeight) }
 }
 
 /** Pins a sent message under the top of the view and gives the reply room below it to stream into. */
@@ -372,12 +373,10 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       fitRoom(s)
       const gone = dropGoneRoom(s)
       const owned = !gone && ease?.kind === 'row'
-      if (owned) {
+      if (!gone) {
         step(s)
-      } else {
-        if (!gone && ease?.kind === 'end') {
-          step(s)
-        }
+      }
+      if (!owned) {
         dropRoom(s)
       }
       extent = reach(s)

@@ -53,10 +53,6 @@ type Scroller = MobileNativeChatScrollNode & MobileNativeChatScrollEventTarget
 // RN 0.88 types these handles as native tags; on web they are the DOM nodes this list observes.
 const isScroller = (node: unknown): node is Scroller =>
   typeof node === 'object' && node !== null && 'addEventListener' in node
-const clampedScrollTop = (target: number | null, s: MobileNativeChatScrollNode): number | null =>
-  target === null
-    ? null
-    : Math.min(0, Math.max(target, Math.min(0, s.clientHeight - s.scrollHeight)))
 type Props = {
   itemJump?: MobileNativeChatItemJump
   roots?: MobileNativeChatScrollRoots
@@ -394,16 +390,17 @@ export function MobileNativeChatPageList({
       if (!s) {
         return
       }
-      const expected = clampedScrollTop(own.current, s)
-      const byReader = expected === null || Math.abs(s.scrollTop - expected) >= 1
+      if (own.current !== null && sendPin.easing()) {
+        // Rows undrawn or folded mid-ease shorten the chat, and the browser clamps our write to its new top.
+        own.current = Math.max(own.current, Math.min(0, s.clientHeight - s.scrollHeight))
+      }
+      const byReader = own.current === null || Math.abs(s.scrollTop - own.current) >= 1
       // RN Web repeats the last scroll event 100 ms after scrolling stops; keep our write so that repeat is ours too.
       if (byReader) {
         own.current = null
         readerScrolledAt.current = Date.now()
         sendPin.interrupt()
         topTrip.readerScrolled(s.scrollTop - scrollMotion.current.top)
-      } else if (expected !== own.current) {
-        own.current = expected
       }
       chatWindow.trackScrollMotion(scrollMotion.current, s.scrollTop, byReader)
       slack.landAtEnd(s, write)
