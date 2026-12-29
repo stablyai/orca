@@ -3,7 +3,9 @@ import { expect, it } from 'vitest'
 import { timeInput } from './fleet-gate-clocks.mjs'
 
 it('clocks a canvas terminal echo only after xterm renders the cell, including a scrolling wrap', async () => {
-  for (const wrap of [false, true]) {
+  for (const mode of ['ordinary', 'scroll', 'trim']) {
+    const wrap = mode !== 'ordinary'
+    const scroll = mode === 'scroll'
     let checkFrame
     let keydown
     let render
@@ -24,7 +26,7 @@ it('clocks a canvas terminal echo only after xterm renders the cell, including a
       viewportY: 4,
       getLine: (line) => ({
         getCell: (col) => ({
-          getChars: () => (line === (wrap ? 6 : 5) && col === (wrap ? 0 : 1) ? 'x' : '')
+          getChars: () => (line === (scroll ? 6 : 5) && col === (wrap ? 0 : 1) ? 'x' : '')
         })
       })
     }
@@ -77,7 +79,7 @@ it('clocks a canvas terminal echo only after xterm renders the cell, including a
     const elapsed = await timeInput(page, { kind: 'terminal', key: 'x' }, () => {
       keydown({ key: 'x', timeStamp: performance.now() })
       buffer.cursorX = wrap ? 1 : 2
-      if (wrap) {
+      if (scroll) {
         buffer.baseY++
         buffer.viewportY++
       }

@@ -44,18 +44,21 @@ export async function timeInput(page, target, send) {
     const buffer = term?.buffer.active
     const wrap = buffer && buffer.cursorX === term.cols
     const col = wrap ? 0 : buffer?.cursorX
-    const line = buffer && buffer.baseY + buffer.cursorY + Number(wrap)
+    const cursorRow = buffer && Math.min(buffer.cursorY + Number(wrap), term.rows - 1)
     const text = () => root.value ?? root.textContent
     const before = key && !term ? text() : null
-    let renderedEcho = false
+    let renderedLine = null
     const render = term?.onRender(({ start, end }) => {
       const current = term.buffer.active
+      const line = current.baseY + current.cursorY
       const row = line - current.viewportY
       if (start <= row && row <= end) {
-        renderedEcho =
-          current.baseY + current.cursorY === line &&
+        renderedLine =
+          current.cursorY === cursorRow &&
           current.cursorX === col + 1 &&
           current.getLine(line)?.getCell(col)?.getChars() === key
+            ? line
+            : null
       }
     })
     const range = document.createRange()
@@ -65,8 +68,11 @@ export async function timeInput(page, target, send) {
           return false
         }
         if (term) {
-          const box = cellBox(term, col, line - term.buffer.active.viewportY)
-          return renderedEcho && box && hit(terminal, box)
+          if (renderedLine === null) {
+            return false
+          }
+          const box = cellBox(term, col, renderedLine - term.buffer.active.viewportY)
+          return box && hit(terminal, box)
         }
         if (text() !== before + key) {
           return false
