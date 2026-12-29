@@ -44,6 +44,7 @@ export type SettledAssignment = Pick<
   | 'assignee_handle'
   | 'assignee_orca_session_id'
   | 'creator_orca_session_id'
+  | 'depth'
 > & { presentation_order: number } & Pick<
     TaskRuntimeLineageRow,
     | 'created_by_terminal_handle'
@@ -70,7 +71,7 @@ export type SettledAssignment = Pick<
 
 const LATEST_SETTLED_ASSIGNMENTS_SQL = `SELECT d.rowid AS presentation_order,
          d.id, d.run_id, d.task_id, d.status, d.assignee_handle, d.assignee_orca_session_id,
-         d.creator_orca_session_id, t.created_by_terminal_handle, t.created_by_pane_key,
+         d.creator_orca_session_id, d.depth, t.created_by_terminal_handle, t.created_by_pane_key,
          t.created_by_process_incarnation, t.created_by_run_generation,
          ${TASK_CREATOR_COLUMN_LIST},
          r.legacy, r.consumer_generation, r.coordinator_handle, r.coordinator_pane_key,
