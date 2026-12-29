@@ -39,14 +39,14 @@ export function NewWorkspaceComposerFooter({
   const disabledReasonId = useId()
   return (
     <>
-      <Collapse open={Boolean(createDisabledReason)} className="!mt-0">
+      <Collapse open={Boolean(createDisabledReason)} className="mb-0">
         {createDisabledReason ? (
           <p id={disabledReasonId} className="pb-1 text-xs text-muted-foreground">
             {createDisabledReason}
           </p>
         ) : null}
       </Collapse>
-      <Collapse open={Boolean(createError)} className="!mt-0">
+      <Collapse open={Boolean(createError)} className="mb-0">
         {createError ? (
           <div className="pb-1">
             <div
@@ -69,7 +69,7 @@ export function NewWorkspaceComposerFooter({
 
       <div
         className={cn(
-          '!mt-0 flex items-center gap-3',
+          'flex items-center gap-3',
           showCreateMultiple ? 'justify-between' : 'justify-end'
         )}
       >

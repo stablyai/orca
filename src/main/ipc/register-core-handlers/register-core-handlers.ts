@@ -242,7 +242,7 @@ export async function registerCoreHandlers(
     registerRuntimeHandlers(runtime)
     const hostsReady = registerRuntimeHostHandlers(
       store,
-      () => runtime.getConnectorCloud()?.knownAccount() ?? null,
+      () => runtime.parts.bots.getConnectorCloud()?.knownAccount() ?? null,
       lifecycleOptions.hostInitialization,
       (environmentId) =>
         runtime.parts.layout.remoteServerLayouts.isPureClientOrFrozen(environmentId)
@@ -280,7 +280,7 @@ export async function registerCoreHandlers(
       const { ensurePersistedStructuredAgentSessionHostUnlessRefused } =
         await import('../../runtime/agent-session/installation/structured-agent-session-host-refusal')
       return ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-        runtime.ensureStructuredAgentSessionHost()
+        runtime.parts.chatHost.ensureStructuredAgentSessionHost()
       )
     }
     registerLazyAiVaultHandlers({
@@ -302,7 +302,7 @@ export async function registerCoreHandlers(
           import('../../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
         ])
         await ensureStructuredAgentSessionHostUnlessRefused(() =>
-          runtime.ensureStructuredAgentSessionHost()
+          runtime.parts.chatHost.ensureStructuredAgentSessionHost()
         )
         return getAgentSessionAttachmentStore()
       }

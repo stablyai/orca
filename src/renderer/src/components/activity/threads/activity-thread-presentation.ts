@@ -1,4 +1,5 @@
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
+import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
 import {
   agentListStatusNeedsYou,
   type AgentListStatus as ActivityThreadStatusId
@@ -209,8 +210,12 @@ function threadCurrentState(
 }
 
 export function threadAgentStateLabel(thread: AgentPaneThread, t: Translate = translate): string {
+  return activityStatusLabel(activityThreadStatusId(thread), t)
+}
+
+export function activityStatusLabel(status: ActivityThreadStatusId, t: Translate): string {
   // Literal translation keys/fallbacks register catalog references and avoid bundling every state string at boot.
-  switch (activityThreadStatusId(thread)) {
+  switch (status) {
     case 'working':
       return t('auto.components.activity.ActivityPrototypePage.state.working', 'Working')
     case 'monitoring':
@@ -308,6 +313,19 @@ export function activityThreadRowCopy(
     }
   }
   return { taskTitle, statusLine: '', statusKind: 'none', needsAttention, workspaceLabel }
+}
+
+const plainMessagePreviewCache = new WeakMap<AgentPaneThread, string>()
+
+export function activityThreadPlainMessagePreview(thread: AgentPaneThread): string {
+  const cached = plainMessagePreviewCache.get(thread)
+  if (cached !== undefined) {
+    return cached
+  }
+  const { statusKind, statusLine } = activityThreadRowCopy(thread)
+  const preview = statusKind === 'message' ? markdownPlainText(statusLine) : ''
+  plainMessagePreviewCache.set(thread, preview)
+  return preview
 }
 
 /** The row names what its group header doesn't: the project chip, the workspace, or both. */

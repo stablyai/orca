@@ -189,6 +189,7 @@ it('takes a token out of command line posts and edits, and out of file names', a
       source: 'lark',
       places: async () => [],
       capabilities: async () => null,
+      resultPlace: async () => ({ ref: '', label: '', hasPerson: async () => false }),
       act: async ({ args }) => {
         acted.push(args)
         return { ok: true, result: {} }
@@ -197,7 +198,13 @@ it('takes a token out of command line posts and edits, and out of file names', a
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a local action reads only the seam here.
   const context = {
-    runtime: { getExternalConversationSeam: () => null }
+    runtime: {
+      parts: {
+        bots: {
+          getExternalConversationSeam: () => null
+        }
+      }
+    }
   } as unknown as Parameters<typeof dispatchLocalConnectorAction>[1]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub adapter never reads its bot.
   const bot = { id: 'b-1' } as Parameters<typeof dispatchLocalConnectorAction>[0]['bot']

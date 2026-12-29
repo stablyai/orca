@@ -110,7 +110,13 @@ export function createBackendCoreIpcForwarder(
     ) {
       return { status: 'not_ready' }
     }
-    if (channel === 'telemetry:track' && args[0] === 'agent_dashboard_active') {
+    if (
+      channel === 'telemetry:track' &&
+      (args[0] === 'agent_dashboard_active' || args[0] === 'unified_sidebar_threads_viewed')
+    ) {
+      if (args[0] === 'unified_sidebar_threads_viewed' && !isTrustedBrowserRenderer(event.sender)) {
+        return false
+      }
       const window = BrowserWindow.fromWebContents(event.sender)
       if (!window || window.isDestroyed() || !window.isVisible() || window.isMinimized()) {
         return false

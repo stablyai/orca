@@ -1,12 +1,15 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { agentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { resolveHomeDirOverride } from '../../../filesystem/home-path-expansion'
 import { supportsSupervisedProviderChildLocation } from '../../../provider-process/supervised-provider-child-location'
 import { ZCODE_STRUCTURED_AGENT } from '../../../zcode/structured/launch/zcode-structured-agent-definition'
 import { resolveZcodeRuntime } from '../../../zcode/structured/launch/zcode-runtime-resolution'
+import {
+  zcodeDatabaseOverride,
+  zcodeStorageHome
+} from '../../../zcode/structured/launch/zcode-session-storage'
 import { ZCODE_SESSION_HISTORY } from '../../../zcode/structured/zcode-session-history'
 import { ZCODE_TRANSCRIPT_IMPORT } from '../../../zcode/structured/zcode-transcript-import'
 import { lazyModelCatalogProbe } from '../model-catalog/lazy-model-catalog-probe'
@@ -55,6 +58,9 @@ export const ZCODE_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
       readEnvironmentVariable(hostEnv, 'ZCODE_STORAGE_DIR') ??
       process.env.ZCODE_STORAGE_DIR
     const resolved = resolveHomeDirOverride(rawStorageDir, tildeHome)
-    return agentSessionAccountHome(ZCODE_STRUCTURED_AGENT, resolved || join(tildeHome, '.zcode'))
+    return zcodeStorageHome(
+      resolved || join(tildeHome, '.zcode'),
+      zcodeDatabaseOverride(effectiveEnv) ?? zcodeDatabaseOverride(process.env)
+    )
   }
 }

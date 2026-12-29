@@ -7,6 +7,8 @@ import type { OptInVia } from '../../shared/telemetry/schemas/telemetry-property
 import type { Store } from '../persistence/loading-store/store'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { consumeBurstToken, resetBurstCapsForSession } from './burst-cap'
+import { isDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
+import { createSidebarChoiceReporter } from './sidebar-choice'
 import * as sampling from './event-sampling'
 import * as openPerformanceSummary from './open-performance-summary'
 import * as protectedMilestones from './protected-milestones'
@@ -63,6 +65,7 @@ const observationExpiries: Record<'item' | 'other', number[]> = { item: [], othe
 // An accepted opt-out blocks new events at once, even while its save waits for the SDK to load.
 let optOutPending = false
 let storeRef: Store | null = null
+let sidebarChoices: ReturnType<typeof createSidebarChoiceReporter> | undefined
 let stopObservingTeamCapabilities: (() => void) | null = null
 let stopObservingAppOpenedFlush: (() => void) | null = null
 let activeLaunchId: string | null = null
@@ -108,6 +111,8 @@ export function initTelemetry(
   storeRef = store
   activeLaunchId = options?.launchId ?? null
   appOpenedUuid = activeLaunchId ? appOpenedEventIdForLaunch(activeLaunchId) : null
+  sidebarChoices?.stop()
+  sidebarChoices = undefined
   // Rollout cohorts bucket by install whatever telemetry consent says; nothing leaves the machine.
   setRolloutInstallId(store.getSettings().telemetry?.installId ?? null)
   resetBurstCapsForSession()
@@ -168,6 +173,14 @@ export function initTelemetry(
     onTelemetryDisabled: syncFirstHookHeardListener
   })
   postHogStart.deferStart(WRITE_KEY, store, scheduleStart, () => void startPostHogClient())
+  if (isDesktopProfileTelemetryOwner()) {
+    sidebarChoices = createSidebarChoiceReporter(
+      store,
+      track,
+      () => isDesktopProfileTelemetryOwner() && isTelemetryEnabled(),
+      onTelemetryAvailable
+    )
+  }
   openPerformanceSummary.bindOpenPerformanceSummary(store, isTelemetryEnabled, track)
   telemetryAdmissionListeners.notify()
 }
@@ -341,6 +354,7 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
   }
   enqueueCapture(name, captureProps)
   sampling.noteTelemetryEventQueued(name, result.props, now, storeRef)
+  sidebarChoices?.observe(name, result.props)
   if (dashboardActive) {
     saveDashboardActiveDay(storeRef, settings, dashboardActive.surface, dashboardActive.day)
   }
@@ -439,6 +453,8 @@ export async function shutdownTelemetry(): Promise<void> {
   remote.flushRemoteOutcomes(true)
   // Fence before flushing so late IPC cannot enqueue.
   shuttingDown = true
+  sidebarChoices?.stop()
+  sidebarChoices = undefined
   dailyRows = observationExpiries.item.length = observationExpiries.other.length = 0
   bindAgentHookTelemetrySession(null)
   stopObservingTeamCapabilities?.()
