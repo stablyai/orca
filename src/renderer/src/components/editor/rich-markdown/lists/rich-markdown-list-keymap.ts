@@ -27,9 +27,17 @@ export const RichMarkdownListKeymap = ListKeymap.extend({
       // Transform.join, which Tiptap uses here, turns the soft breaks of wrapped lines into hard breaks.
       joinItemForward:
         () =>
-        ({ state, dispatch }) =>
-          joinPoint(state.doc, state.selection.$from.pos, 1) !== undefined &&
-          joinTextblockForward(state, dispatch)
+        ({ state, dispatch }) => {
+          try {
+            return (
+              joinPoint(state.doc, state.selection.$from.pos, 1) !== undefined &&
+              joinTextblockForward(state, dispatch)
+            )
+          } catch {
+            // An item that loaded with bare text in it cannot be joined.
+            return false
+          }
+        }
     }
   },
   addKeyboardShortcuts() {
