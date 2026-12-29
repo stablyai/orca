@@ -3,7 +3,11 @@ import { mergeAgentHookRequestHeaders } from '#shared/agent-hook-listener/hook-e
 import { HOOK_REQUEST_SLOWLORIS_MS } from '#shared/agent-hook-listener/listener-limits'
 import { CLAUDE_AGENT_VIEW_PATH } from '#shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 import { readRequestBody } from '#shared/agent-hook-listener/request-body'
-import { hookPathname, resolveHookSource } from '#shared/agent-hook-listener/source-routing'
+import {
+  hookPathname,
+  resolveCustomHookRoute,
+  resolveHookSource
+} from '#shared/agent-hook-listener/source-routing'
 import type { AgentHookAttributionDiagnostics } from '#shared/agent-hook-listener/state/agent-hook-attribution-diagnostics'
 import {
   type AgentHookSource,
@@ -120,12 +124,13 @@ export class HookRequestHandler {
         respond(res, 204)
         return
       }
-      const source = resolveHookSource(pathname)
+      const customRoute = resolveCustomHookRoute(pathname)
+      const source = resolveHookSource(pathname) ?? customRoute?.source ?? null
       if (!source) {
         respond(res, 404)
         return
       }
-      await this.answerHook(req, res, source, body, live)
+      await this.answerHook(req, res, source, body, live, customRoute?.agentId)
     } catch (error) {
       respondToHookRequestError({
         error,
@@ -174,7 +179,8 @@ export class HookRequestHandler {
     res: ServerResponse,
     source: AgentHookSource,
     body: unknown,
-    live: () => boolean
+    live: () => boolean,
+    agentTypeOverride?: string
   ): Promise<void> {
     const hookBody = readWindowsHookAgentProcess(mergeAgentHookRequestHeaders(body, req.headers))
     trackEmptyPaneKeyHook(hookBody, this.parts.attributionDiagnostics)
@@ -183,7 +189,7 @@ export class HookRequestHandler {
       respond(res, 204)
       return
     }
-    await this.parts.ownerChecks.check(source, aliasedBody)
+    await this.parts.ownerChecks.check(source, aliasedBody, undefined, agentTypeOverride)
     // Why: rollout/transcript reads stay off the main thread; a slow AV open on Windows froze the window (#43539, #55044).
     const prefetch = await this.parts.transcriptPrefetch.prefetchLive(
       this.parts.rows.state,
@@ -197,8 +203,10 @@ export class HookRequestHandler {
         return
       }
       toolCallOwner = prefetch
-        ? prefetch.run(() => this.parts.localHookIngest.ingest(source, aliasedBody))
-        : this.parts.localHookIngest.ingest(source, aliasedBody)
+        ? prefetch.run(() =>
+            this.parts.localHookIngest.ingest(source, aliasedBody, agentTypeOverride)
+          )
+        : this.parts.localHookIngest.ingest(source, aliasedBody, agentTypeOverride)
     } finally {
       prefetch?.release()
     }
