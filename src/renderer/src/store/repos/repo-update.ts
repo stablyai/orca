@@ -110,6 +110,9 @@ function repoUpdateForOwner(
   target: RuntimeClientTarget
 ): RepoUpdate & Pick<RepoHookSettings, 'setupAgentStartupPolicy'> {
   const { hookSettingsChanges, ...others } = updates
+  if (hookSettingsChanges && Object.keys(hookSettingsChanges).length === 0) {
+    return others
+  }
   if (!hookSettingsChanges || target.kind !== 'environment') {
     return updates
   }

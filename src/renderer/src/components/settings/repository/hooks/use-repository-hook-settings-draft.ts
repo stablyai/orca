@@ -21,13 +21,12 @@ const HOOK_SETTINGS_FIELDS = [
   'commandSourcePolicy'
 ] as const satisfies readonly (keyof RepoHookSettingsChanges)[]
 
-// One object per edit, so a save confirms only the edits it carried, not a later one with equal text.
-type HookSettingsEdits = Partial<
-  Record<(typeof HOOK_SETTINGS_FIELDS)[number], RepoHookSettingsChanges>
->
+// One object per edit, so a save settles only the edits it carried, not a later one with equal text.
+type HookSettingsEdit = { change: RepoHookSettingsChanges; isWaiting: boolean }
+type HookSettingsEdits = Partial<Record<(typeof HOOK_SETTINGS_FIELDS)[number], HookSettingsEdit>>
 
-const mergeEdits = (edits: HookSettingsEdits): RepoHookSettingsChanges =>
-  Object.assign({}, ...Object.values(edits))
+const mergeEdits = (edits: readonly HookSettingsEdit[]): RepoHookSettingsChanges =>
+  Object.assign({}, ...edits.map((edit) => edit.change))
 
 /** Resolves false when the save failed. */
 export type SaveHookSettings = (
@@ -57,9 +56,8 @@ export function useRepositoryHookSettingsDraft({
   )
   const hookSettingsDraftRef = useRef(hookSettingsDraft)
   // Edits the host has not confirmed yet.
-  const unsavedRef = useRef<HookSettingsEdits>({})
+  const editsRef = useRef<HookSettingsEdits>({})
   const localCommandsRepoIdentityRef = useRef(repoHostIdentity)
-  const localCommandsDraftDirtyRef = useRef(false)
   const localCommandsAutosaveTimerRef = useRef<number | null>(null)
   const persistRef = useRef(onUpdateHookSettings)
   const lastPersistRef = useRef<void | Promise<unknown>>(undefined)
@@ -83,41 +81,39 @@ export function useRepositoryHookSettingsDraft({
     }
   }, [])
 
-  const persistDraft = useCallback(
-    async (persistHookSettings: SaveHookSettings) => {
-      localCommandsDraftDirtyRef.current = false
-      const unsaved = unsavedRef.current
-      const sent = { ...unsaved }
-      if (!keepsFailedChanges) {
-        unsavedRef.current = {}
-      }
-      if ((await persistHookSettings(hookSettingsDraftRef.current, mergeEdits(sent))) !== false) {
-        // An edit made meanwhile stays unsaved.
-        for (const key of HOOK_SETTINGS_FIELDS) {
-          if (unsaved[key] === sent[key]) {
-            delete unsaved[key]
-          }
-        }
-      } else if (unsavedRef.current === unsaved) {
-        localCommandsDraftDirtyRef.current = true
-      }
-    },
-    [keepsFailedChanges]
-  )
-
   const flushScriptDraft = useCallback(
     (persistHookSettings?: SaveHookSettings) => {
       clearLocalCommandsAutosaveTimer()
-      if (!localCommandsDraftDirtyRef.current) {
+      const edits = editsRef.current
+      const sent = HOOK_SETTINGS_FIELDS.flatMap((key) => {
+        const edit = edits[key]
+        return edit?.isWaiting ? [{ key, edit }] : []
+      })
+      if (sent.length === 0) {
         return
       }
-      lastPersistRef.current = persistDraft(persistHookSettings ?? persistRef.current)
+      sent.forEach(({ edit }) => (edit.isWaiting = false))
+      if (!keepsFailedChanges) {
+        editsRef.current = {}
+      }
+      const persist = persistHookSettings ?? persistRef.current
+      const save = async (): Promise<void> => {
+        const changes = mergeEdits(sent.map(({ edit }) => edit))
+        const saved = (await persist(hookSettingsDraftRef.current, changes)) !== false
+        for (const { key, edit } of sent.filter((entry) => edits[entry.key] === entry.edit)) {
+          if (saved) {
+            delete edits[key]
+          } else {
+            edit.isWaiting = true
+          }
+        }
+      }
+      lastPersistRef.current = save()
     },
-    [clearLocalCommandsAutosaveTimer, persistDraft]
+    [clearLocalCommandsAutosaveTimer, keepsFailedChanges]
   )
 
   const queueScriptDraftPersist = useCallback(() => {
-    localCommandsDraftDirtyRef.current = true
     clearLocalCommandsAutosaveTimer()
     // Coalesce typing bursts because repository persistence may cross SSH.
     localCommandsAutosaveTimerRef.current = window.setTimeout(flushScriptDraft, 700)
@@ -125,9 +121,9 @@ export function useRepositoryHookSettingsDraft({
 
   const updateScriptDraft = useCallback(
     (hookName: LocalHookName, nextScript: string) => {
-      const edit = { [hookName]: nextScript }
-      unsavedRef.current[hookName] = edit
-      const next = applyHookSettingsChanges(hookSettingsDraftRef.current, edit)
+      const change = { [hookName]: nextScript }
+      editsRef.current[hookName] = { change, isWaiting: true }
+      const next = applyHookSettingsChanges(hookSettingsDraftRef.current, change)
       hookSettingsDraftRef.current = next
       setHookSettingsDraft(next)
       queueScriptDraftPersist()
@@ -153,29 +149,30 @@ export function useRepositoryHookSettingsDraft({
       const changes: RepoHookSettingsChanges = updates
       for (const key of HOOK_SETTINGS_FIELDS) {
         if (key in changes) {
-          unsavedRef.current[key] = { [key]: changes[key] }
+          editsRef.current[key] = { change: { [key]: changes[key] }, isWaiting: true }
         }
       }
       const next = { ...hookSettingsDraftRef.current, ...updates }
       hookSettingsDraftRef.current = next
       setHookSettingsDraft(next)
-      lastPersistRef.current = persistDraft(persistRef.current)
+      flushScriptDraft()
     },
-    [persistDraft]
+    [flushScriptDraft]
   )
 
   useEffect(() => {
     const next = getHookSettingsDraft(repo.hookSettings)
     if (localCommandsRepoIdentityRef.current === repoHostIdentity) {
       localCommandsPersistForRepoRef.current = onUpdateHookSettings
-      syncHookSettingsDraft(applyHookSettingsChanges(next, mergeEdits(unsavedRef.current)))
+      syncHookSettingsDraft(
+        applyHookSettingsChanges(next, mergeEdits(Object.values(editsRef.current)))
+      )
       return
     }
     flushScriptDraft(localCommandsPersistForRepoRef.current)
     localCommandsRepoIdentityRef.current = repoHostIdentity
     localCommandsPersistForRepoRef.current = onUpdateHookSettings
-    unsavedRef.current = {}
-    localCommandsDraftDirtyRef.current = false
+    editsRef.current = {}
     hookSettingsDraftRef.current = next
     setHookSettingsDraft(next)
   }, [
