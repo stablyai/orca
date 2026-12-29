@@ -1,6 +1,7 @@
 import type { ProcessResult } from '@orca/process-host/process-spec'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { stampAttributedAntigravityReading } from '../../service/antigravity-reading-fetch'
 import { applyStalePolicy } from '../../service/service-result-policy'
 import { fetchAntigravityRateLimits } from './antigravity-usage-fetcher'
 
@@ -113,6 +114,16 @@ it('keeps a stopped distro last reading for 30 minutes, and never another distro
   expect(applyStalePolicy(refused, kept).weekly?.usedPercent).toBe(20)
   expect(applyStalePolicy(refused, reading('made-up', 31)).weekly).toBeNull()
   expect(applyStalePolicy(refused, reading('other', 5)).weekly).toBeNull()
+
+  // Its saved account under 'WSL default distro': the reading's slot names no distro.
+  const underDefault = (distro: string): ProviderRateLimits =>
+    stampAttributedAntigravityReading(
+      { ...reading(distro, 5), usageMetadata: { authProvenance: `wsl:${distro}` } },
+      { runtime: 'wsl', wslDistro: null },
+      { id: 'made-up', email: null }
+    )
+  expect(applyStalePolicy(refused, underDefault('made-up')).weekly?.usedPercent).toBe(20)
+  expect(applyStalePolicy(refused, underDefault('other')).weekly).toBeNull()
 
   // Codex and Claude: Windows' default distro was another one when this was read.
   const codexFrom = (wslDistro: string): ProviderRateLimits => ({

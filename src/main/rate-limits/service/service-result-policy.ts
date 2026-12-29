@@ -39,9 +39,10 @@ export function hasKnownProvenanceChange(
       previousProvenance !== freshProvenance &&
       // A stopped distro can't name its account, so only the distro has to match.
       !(refusedDistro !== null && previousProvenance.startsWith(`${freshProvenance}:`))) ||
-    // An unset target follows Windows' default distro, which can change under a kept reading.
+    // Windows' default distro can change under a kept reading; a WSL slot without a name can't tell.
     (previousSlot !== undefined &&
       refusedDistro !== null &&
+      (previousSlot.runtime === 'host' || previousSlot.wslDistro !== null) &&
       previousSlot.wslDistro?.toLowerCase() !== refusedDistro) ||
     (previousSlot !== undefined &&
       freshSlot !== undefined &&
