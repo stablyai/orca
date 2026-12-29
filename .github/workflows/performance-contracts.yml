@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify profile cleanup decisions with owned sockets and live handovers
+run-name: Check daemon handover types, generated JavaScript and lint memory
 on:
   workflow_dispatch:
 
@@ -9,10 +9,15 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare current and prior profile rules on Linux
+    name: Compare local and full project lint with identical terminal files
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [parent-first, head-first]
     env:
+      PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
       GOMAXPROCS: '2'
       RAYON_NUM_THREADS: '2'
@@ -25,199 +30,198 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 1b68dddcc03d8e582a5b4e0dae8a9e5d2c762bb5
+          ref: f23c6c03eb4ed68208ae7d66d65efdc5528d92c4
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-
-      - name: Compare the existing and proposed watcher on eleven simulated profile states
+      - name: Verify emitted code and time local lint with full project and diagnostic controls
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 1b68dddcc03d8e582a5b4e0dae8a9e5d2c762bb5
-          test "$(git rev-parse HEAD^)" = 0beb25a26fd27cc7b3087e50269e626399fd123d
-          file=src/main/daemon/server/daemon-abandoned-profile-watch.ts
-          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 3
-          cat > "$RUNNER_TEMP/watcher.mjs" <<'PROBE'
-          import { mock } from 'node:test'
-          import { createRequire } from 'node:module'
-          import { tmpdir } from 'node:os'
-          import { join } from 'node:path'
-          import { setImmediate as turn } from 'node:timers/promises'
-          import assert from 'node:assert/strict'
-          const mode=process.argv[2]
-          assert(['base','candidate'].includes(mode))
-          const req=createRequire(join(process.cwd(),'package.json'))
-          const {DaemonAbandonedProfileWatch}=req('./src/main/daemon/server/daemon-abandoned-profile-watch.ts')
-          const root=join(tmpdir(),'fixture-stub-'+'long-profile-'.repeat(9))
-          const from=join(root,'daemon')
-          const token=join(from,'daemon.token')
-          const interval=5*60*1000
-          async function scenario(label,opts,expected) {
-            let exits=0,path=token,checks=[]
-            const watch=new DaemonAbandonedProfileWatch({
-              tokenPath:()=>path,
-              isUnreachable:()=>!!opts.lost&&!opts.connected,
-              endpointLost:()=>!!opts.lost,
-              headlessTestProfile:opts.profile,
-              canRetire:()=>!opts.connected,
-              isFolderMissing:async folder=>{
-                checks.push(folder)
-                if(opts.handover&&checks.length===2) path=join(root+'-moved','daemon','next.token')
-                if(opts.restored&&checks.length===2) return false
-                return folder===opts.missing
-              },
-              onAbandoned:()=>{exits++}
-            })
-            if(mode==='candidate'||opts.lost)watch.start()
-            for(let i=0;i<2;i++){
-              mock.timers.tick(interval)
-              await turn()
-              assert.equal(exits,i===0?0:expected,label)
-            }
-            if(mode==='candidate'&&!opts.lost&&opts.profile!==root)assert.deepEqual(checks,[],label)
-            if(mode==='candidate'&&!opts.lost&&opts.profile===root)assert.deepEqual(checks,opts.connected||opts.missing!==root?[root]:[root,root],label)
-            watch.stop()
-            console.log('PASS',mode,label,'checks',checks.length,'retired',exits)
-          }
-          mock.timers.enable({apis:['setTimeout']})
-          try{
-           await scenario('plain socket still owned',{missing:root},0)
-           await scenario('foreign test profile',{profile:root+'-unrelated',missing:root},0)
-           await scenario('relative profile',{profile:'relative',missing:root},0)
-           await scenario('deleted runtime only',{profile:root,missing:from},0)
-           await scenario('retained transport',{profile:root,missing:root,connected:true},0)
-           await scenario('profile restored',{profile:root,missing:root,restored:true},0)
-           await scenario('test profile moved during stat',{profile:root,missing:root,handover:true},0)
-           await scenario('short socket still owned after profile removal',{profile:root,missing:root},mode==='candidate'?1:0)
-           await scenario('endpoint lost and daemon dir gone',{lost:true,missing:from},1)
-           await scenario('endpoint lost but client connected',{lost:true,missing:from,connected:true},0)
-           await scenario('handover during missing folder check',{lost:true,missing:from,handover:true},mode==='candidate'?0:1)
-          }finally{mock.timers.reset()}
-          const current=new DaemonAbandonedProfileWatch({
-           tokenPath:()=>token,endpointLost:()=>false,headlessTestProfile:undefined,canRetire:()=>true,isUnreachable:()=>false,
-           isFolderMissing:()=>{throw Error('ordinary profile read')},onAbandoned:()=>{throw Error('ordinary retirement')}
-          })
-          const t=performance.now()
-          if(mode==='candidate')for(let i=0;i<10000;i++)current.start()
-          console.log('Normal profile checks',mode,mode==='candidate'?10000:0,'calls',Number((performance.now()-t).toFixed(3)),'ms')
-          current.stop()
+          test "$(git rev-parse HEAD)" = f23c6c03eb4ed68208ae7d66d65efdc5528d92c4
+          test "$(git rev-parse HEAD^)" = c52a9114f5e0a0b6f54531640be44fe89634f7de
+          export RUNDIR="$RUNNER_TEMP/types"
+          mkdir -p "$RUNDIR"
+          cat > "$RUNDIR/meter.py" <<'PROBE'
+          import json, os, resource, subprocess, sys, time
+          from pathlib import Path
+          def tree_pss(pid):
+              result=0
+              part={}
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      role=(p/'comm').read_text().strip()[:19]
+                      part[role]=part.get(role,0)+round(value/1024)
+                      result+=value
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024,part
+
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
+          t=time.monotonic()
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              sample,by_role=tree_pss(proc.pid)
+              stamp=time.monotonic()-t
+              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
+              if by_role.get('esbuild'):
+                  esbuildSeconds+=stamp-lastTime
+                  esbuildMemory+=by_role['esbuild']*(stamp-lastTime)
+              lastTime=stamp; lastPss=sample
+              if sample>peak:peak=sample;roles=by_role
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.012)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
+          print(row,flush=True)
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
+          cat > "$RUNDIR/emit.mjs" <<'PROBE'
+          import {createRequire} from 'node:module'
+          import {pathToFileURL} from 'node:url'
+          import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
+          import {join} from 'node:path'
+          import {hash} from 'node:crypto'
+          import {execFileSync} from 'node:child_process'
+          import assert from 'node:assert/strict'
+          const require=createRequire(join(process.cwd(),'package.json'))
+          const {transform,stop}=require('esbuild')
+          const {transformWithOxc}=await import(pathToFileURL(require.resolve('vite')))
+          const base=process.argv[2]
+          const manifest=[]
+          const files=execFileSync('git',['diff','--name-only',base,'--','src/main/daemon/launch'],{encoding:'utf8'}).trim().split('\n')
+          assert.equal(files.length,4)
+          try{
+           for(const file of files){
+            const a=execFileSync('git',['show',base+':'+file],{encoding:'utf8'})
+            const b=readFileSync(file,'utf8')
+            for(const mode of ['cjs','esm','oxc']){
+             const output=async text=>mode==='oxc'?(await transformWithOxc(text,file,{sourcemap:false})).code:(await transform(text,{loader:'ts',sourcefile:file,format:mode,platform:'node'})).code
+             const before=await output(a),after=await output(b)
+             assert.equal(hash('sha256',before),hash('sha256',after),mode+' '+file)
+             manifest.push([mode,file,hash('sha256',before)])
+            }
+           }
+          }finally{stop()}
+          console.log('PASS',files.length,'changed TypeScript files produce identical CommonJS, ESM and Vite Oxc output',manifest.length,'comparisons',hash('sha256',JSON.stringify(manifest)))
+          PROBE
+          cat > "$RUNDIR/check.mjs" <<'PROBE'
+          import { readFileSync,writeFileSync } from 'node:fs'
+          import { join } from 'node:path'
+          import { spawnSync } from 'node:child_process'
+          import { pathToFileURL } from 'node:url'
+          import { hash } from 'node:crypto'
+          import assert from 'node:assert/strict'
+          const root=process.cwd()
+          const { typeAwareScanGroups } = await import(pathToFileURL(join(root,'config/scripts/static-analysis/type-aware-lint/narrow-type-aware-projects.mjs')))
+          const { resolveOxlintInvocation } = await import(pathToFileURL(join(root,'config/scripts/tool-invocation/oxlint-cli-invocation.mjs')))
+          const inputs=JSON.parse(readFileSync(join(import.meta.dirname,'inputs.json'),'utf8'))
+          const [mode,label]=process.argv.slice(2)
+          const files=inputs.slice(0,3)
+          const env={...process.env}
+          if(label!=='full')delete env.CI
+          const groups=typeAwareScanGroups(root,files,env)
+          if(label!=='full')assert(groups[0].env.ORCA_TSGOLINT_OVERRIDES)
+          assert.equal(groups.length,1)
+          const {command,prefixArgs}=resolveOxlintInvocation(root)
+          const args=[...prefixArgs,'--type-aware','--config','config/oxlint-code-quality-type-aware.json','--threads=2','--format','json',...files]
+          const t=performance.now()
+          const run=spawnSync(command,args,{cwd:root,env:groups[0].env,encoding:'utf8',maxBuffer:40*1024*1024,timeout:100000})
+          if(run.error||run.status>1||run.status===null||!run.stdout?.trim())throw run.error??Error(run.stderr?.slice(0,440))
+          const result=JSON.parse(run.stdout)
+          assert(Array.isArray(result.diagnostics))
+          if(label==='invalid') {
+            assert(result.diagnostics.some(d=>JSON.stringify(d).includes('switch-exhaustiveness-check') && JSON.stringify(d).includes('handed-over')),JSON.stringify(result.diagnostics).slice(-402))
+          }
+          const proof=result.diagnostics.map(d=>JSON.stringify(d)).sort().join('\n')
+          writeFileSync(join(import.meta.dirname,mode+'-'+label+'.diag'),proof)
+          console.log('PASS',mode,label,files.length,'files',result.diagnostics.length,'findings',hash('sha256',proof).slice(0,16),'narrow',Boolean(groups[0].env.ORCA_TSGOLINT_OVERRIDES),'elapsed_ms',Math.round(performance.now()-t))
+          PROBE
+          cat > "$RUNDIR/inputs.json" <<'PROBE'
+          ["src/main/daemon/server/daemon-server.ts", "src/main/daemon/server/daemon-abandoned-profile-watch.ts", "src/main/daemon/server/daemon-abandoned-profile-watch.test.ts"]
+          PROBE
+          cat > "$RUNDIR/probe.ts" <<'PROBE'
 
-          git restore --source=HEAD^ --worktree -- "$file"
-          node --import tsx "$RUNNER_TEMP/watcher.mjs" base
-          git restore --source=HEAD --worktree -- "$file"
-          node --import tsx "$RUNNER_TEMP/watcher.mjs" candidate
-          git diff --exit-code HEAD -- "$file"
-
-  platform:
-    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Verify profile cleanup and handover decisions on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 16
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        os: [windows-2022, macos-15]
-    env:
-      ORCA_BACKGROUND_LAUNCH: '1'
-      GOMAXPROCS: '2'
-      RAYON_NUM_THREADS: '2'
-      ROLLDOWN_WORKER_THREADS: '2'
-      UV_THREADPOOL_SIZE: '2'
-      CARGO_BUILD_JOBS: '2'
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: 1b68dddcc03d8e582a5b4e0dae8a9e5d2c762bb5
-          fetch-depth: 2
-          persist-credentials: false
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          cache-pnpm-store: 'false'
-          native-runtime: none
-          node-version: '24'
-
-      - name: Compare the existing and proposed watcher on eleven simulated profile states
-        shell: bash
-        run: |
+          import type { ReplacementPreflightOptions as ProbeOptions } from '../launch/daemon-spawner-types'
+          export async function probeHandoverResult(attempt: NonNullable<ProbeOptions['tryLiveHandover']>) {
+            const record = await attempt()
+            switch (record.status) {
+              case 'incumbent-exited': return 0
+              case 'declined': return 1
+            }
+            return 2
+          }
+          PROBE
+          cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 1b68dddcc03d8e582a5b4e0dae8a9e5d2c762bb5
-          test "$(git rev-parse HEAD^)" = 0beb25a26fd27cc7b3087e50269e626399fd123d
-          file=src/main/daemon/server/daemon-abandoned-profile-watch.ts
-          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 3
-          cat > "$RUNNER_TEMP/watcher.mjs" <<'PROBE'
-          import { mock } from 'node:test'
-          import { createRequire } from 'node:module'
-          import { tmpdir } from 'node:os'
-          import { join } from 'node:path'
-          import { setImmediate as turn } from 'node:timers/promises'
-          import assert from 'node:assert/strict'
-          const mode=process.argv[2]
-          assert(['base','candidate'].includes(mode))
-          const req=createRequire(join(process.cwd(),'package.json'))
-          const {DaemonAbandonedProfileWatch}=req('./src/main/daemon/server/daemon-abandoned-profile-watch.ts')
-          const root=join(tmpdir(),'fixture-stub-'+'long-profile-'.repeat(9))
-          const from=join(root,'daemon')
-          const token=join(from,'daemon.token')
-          const interval=5*60*1000
-          async function scenario(label,opts,expected) {
-            let exits=0,path=token,checks=[]
-            const watch=new DaemonAbandonedProfileWatch({
-              tokenPath:()=>path,
-              isUnreachable:()=>!!opts.lost&&!opts.connected,
-              endpointLost:()=>!!opts.lost,
-              headlessTestProfile:opts.profile,
-              canRetire:()=>!opts.connected,
-              isFolderMissing:async folder=>{
-                checks.push(folder)
-                if(opts.handover&&checks.length===2) path=join(root+'-moved','daemon','next.token')
-                if(opts.restored&&checks.length===2) return false
-                return folder===opts.missing
-              },
-              onAbandoned:()=>{exits++}
-            })
-            if(mode==='candidate'||opts.lost)watch.start()
-            for(let i=0;i<2;i++){
-              mock.timers.tick(interval)
-              await turn()
-              assert.equal(exits,i===0?0:expected,label)
-            }
-            if(mode==='candidate'&&!opts.lost&&opts.profile!==root)assert.deepEqual(checks,[],label)
-            if(mode==='candidate'&&!opts.lost&&opts.profile===root)assert.deepEqual(checks,opts.connected||opts.missing!==root?[root]:[root,root],label)
-            watch.stop()
-            console.log('PASS',mode,label,'checks',checks.length,'retired',exits)
+          d=$RUNDIR
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 4
+          node "$d/emit.mjs" HEAD^
+          pnpm run build:packages
+          mapfile -t edited < <(git diff --name-only HEAD^ HEAD -- src/main/daemon/launch)
+          test "${#edited[@]}" = 4
+          msg=src/main/daemon/server/daemon-server.ts
+          before=(parent head)
+          after=(head parent)
+          if [[ $PAIR = parent-first ]];then left=("${before[@]}");right=("${after[@]}");else left=("${after[@]}");right=("${before[@]}");fi
+          function prepare_sources() {
+           local ref=HEAD
+           if [[ $1 = parent ]];then ref=HEAD^;fi
+           git restore --source="$ref" --worktree -- "${edited[@]}"
+           git diff --exit-code "$ref" -- "${edited[@]}"
           }
-          mock.timers.enable({apis:['setTimeout']})
-          try{
-           await scenario('plain socket still owned',{missing:root},0)
-           await scenario('foreign test profile',{profile:root+'-unrelated',missing:root},0)
-           await scenario('relative profile',{profile:'relative',missing:root},0)
-           await scenario('deleted runtime only',{profile:root,missing:from},0)
-           await scenario('retained transport',{profile:root,missing:root,connected:true},0)
-           await scenario('profile restored',{profile:root,missing:root,restored:true},0)
-           await scenario('test profile moved during stat',{profile:root,missing:root,handover:true},0)
-           await scenario('short socket still owned after profile removal',{profile:root,missing:root},mode==='candidate'?1:0)
-           await scenario('endpoint lost and daemon dir gone',{lost:true,missing:from},1)
-           await scenario('endpoint lost but client connected',{lost:true,missing:from,connected:true},0)
-           await scenario('handover during missing folder check',{lost:true,missing:from,handover:true},mode==='candidate'?0:1)
-          }finally{mock.timers.reset()}
-          const current=new DaemonAbandonedProfileWatch({
-           tokenPath:()=>token,endpointLost:()=>false,headlessTestProfile:undefined,canRetire:()=>true,isUnreachable:()=>false,
-           isFolderMissing:()=>{throw Error('ordinary profile read')},onAbandoned:()=>{throw Error('ordinary retirement')}
-          })
-          const t=performance.now()
-          if(mode==='candidate')for(let i=0;i<10000;i++)current.start()
-          console.log('Normal profile checks',mode,mode==='candidate'?10000:0,'calls',Number((performance.now()-t).toFixed(3)),'ms')
-          current.stop()
+          function measure_lint() {
+           prepare_sources "$1"
+           python3 "$d/meter.py" "$1" "$2" node "$d/check.mjs" "$1" "$2"
+          }
+          for k in "${left[@]}";do measure_lint "$k" server;done
+          cmp "$d/head-server.diag" "$d/parent-server.diag"
+          if [[ $PAIR = parent-first ]];then
+           for k in "${right[@]}";do measure_lint "$k" full;done
+           cmp "$d/parent-full.diag" "$d/head-full.diag"
+           cmp "$d/head-server.diag" "$d/head-full.diag"
+          else
+           cat "$d/probe.ts" >>"$msg"
+           for k in "${right[@]}";do measure_lint "$k" invalid;done
+           cmp "$d/head-invalid.diag" "$d/parent-invalid.diag"
+           grep -q 'handed-over' "$d/head-invalid.diag"
+           git restore --source=HEAD --worktree -- "$msg"
+          fi
+          prepare_sources head
+          git diff --exit-code HEAD -- src/main/daemon
+          python3 - "$d/metrics" <<'PY'
+          import json,sys
+          print('| Workload | Version | Wall s | CPU s | Peak MiB | MiB·s |')
+          for line in open(sys.argv[1]):
+           r=json.loads(line)
+           print('|',r['label'],'|',r['kind'],'|',' | '.join(str(round(r[k],3))for k in ['wall','cpu','pss','memorySeconds']),'|')
+          PY
           PROBE
 
-          git restore --source=HEAD^ --worktree -- "$file"
-          node --import tsx "$RUNNER_TEMP/watcher.mjs" base
-          git restore --source=HEAD --worktree -- "$file"
-          node --import tsx "$RUNNER_TEMP/watcher.mjs" candidate
-          git diff --exit-code HEAD -- "$file"
+          cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          timeout 930s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
