@@ -116,6 +116,9 @@ export type TerminalMultiplexStream = {
   recoveryImage: SentRecoveryImage | null
   /** End of the output that overflow dropped; an image still on its way may not show all of it. */
   droppedThroughSeq: number
+  /** Recovery images in a row that each lost output behind them. */
+  recoveryRepeats: number
+  recoveryRepeatTimer?: ReturnType<typeof setTimeout>
   pendingOutput: TerminalOutputChunk[]
   pendingOutputBytes: number
   pendingOutputOverflowed: boolean

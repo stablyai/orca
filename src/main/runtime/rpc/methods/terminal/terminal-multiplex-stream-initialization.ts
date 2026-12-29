@@ -73,6 +73,7 @@ export async function initializeMultiplexStream(
     ackRecoveryHistoryOwed: false,
     recoveryImage: null,
     droppedThroughSeq: 0,
+    recoveryRepeats: 0,
     pendingOutput: [],
     pendingOutputBytes: 0,
     pendingOutputOverflowed: false,

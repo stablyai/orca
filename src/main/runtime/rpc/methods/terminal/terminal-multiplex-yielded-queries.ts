@@ -184,11 +184,6 @@ function purgeQueuedSnapshotQueryReplays(stream: TerminalMultiplexStream): void 
   markYieldedQueriesDiscardedInFrames(stream, purged)
 }
 
-/** The viewer drops the first frame after a gap and asks for a new image; an empty one takes that place, so no query is lost with it. */
-export function outputGapFrame(droppedThroughSeq: number): TerminalOutputFrameChunk {
-  return { bytes: new Uint8Array(), displayLength: 0, seq: droppedThroughSeq }
-}
-
 function queryReplayFrames(
   replays: readonly ReplayedTerminalQuery[],
   pendingEscapeTailAnsi: string | undefined
@@ -219,6 +214,11 @@ export function replayQueriesDroppedBehindRequestedSnapshot(
   stream: TerminalMultiplexStream,
   pendingEscapeTailAnsi?: string
 ): void {
+  if (stream.droppedThroughSeq > 0 && !stream.outputPaused) {
+    // Output behind the lost part must wait: only a recovery snapshot shows that part to every viewer.
+    stream.ackPendingOutputOverflowed = true
+    connection.flushAckPendingOutput(stream)
+  }
   if (stream.ackPendingOutputOverflowed) {
     // The recovery snapshot that is due replays them.
     return
@@ -239,10 +239,6 @@ export function replayQueriesDroppedBehindRequestedSnapshot(
   )
   const replays = owed.map(({ seq, data }) => ({ seq, data }))
   const frames = replays.length > 0 ? queryReplayFrames(replays, pendingEscapeTailAnsi) : []
-  if (stream.droppedThroughSeq > 0) {
-    frames.push(outputGapFrame(stream.droppedThroughSeq))
-    stream.droppedThroughSeq = 0
-  }
   for (const frame of frames) {
     connection.queueOrSendOutput(stream, frame)
   }

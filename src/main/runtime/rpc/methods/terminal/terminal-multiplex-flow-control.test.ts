@@ -650,7 +650,7 @@ function readAsApp(
   { state }: ReturnType<typeof connectionWithSixBytesOfCredit>,
   stream: TerminalMultiplexStream
 ) {
-  const taken = { output: '', askedForImage: false }
+  const taken = { output: '', askedForImage: false, sawGap: false }
   let imageSeq = 0
   let expectedSeq = 0
   const { sendFrame } = state
@@ -663,7 +663,7 @@ function readAsApp(
       taken.output += text
     } else if (opcode === TerminalStreamOpcode.Output && seq! > imageSeq) {
       if (seq! - text.length > expectedSeq && !taken.askedForImage) {
-        taken.askedForImage = true
+        taken.askedForImage = taken.sawGap = true
         queueMicrotask(() => void state.sendRequestedSnapshot(stream, {}))
       } else {
         taken.output += text
@@ -697,11 +697,11 @@ it('hands back queries in queued output that the viewer drops after asking for a
   expect(taken.output).toBe('abcdef\x1b[5n\x1b[clater')
 })
 
-it('hands back queries around output dropped while a recovery image was on its way', async () => {
+it('sends nothing past output dropped while a recovery image was on its way, and hands back its queries', async () => {
   // Every frame holds some, so the one after the gap does too.
   const queries = Array.from({ length: 50 }, (_, i) => (i % 2 === 0 ? '\x1b[5n' : '\x1b[c'))
   const connection = connectionWithSixBytesOfCredit()
-  const { state, runtime, open } = connection
+  const { state, runtime, open, receive } = connection
   state.ackTotalWindowBytes = 8 * 1024 * 1024
   const stream = await open(1)
   const taken = readAsApp(connection, stream)
@@ -720,9 +720,10 @@ it('hands back queries around output dropped while a recovery image was on its w
   )
   stream.ackPendingOutputOverflowed = true
   await state.sendAckRecoverySnapshot(stream)
-  await vi.waitFor(() => expect(stream.buffering).toBe(true))
-  await vi.waitFor(() => expect(stream.buffering).toBe(false))
+  receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
+  await vi.waitFor(() => expect(stream.ackPendingOutputOverflowed).toBe(false))
 
+  expect(taken.sawGap).toBe(false)
   const taking = taken.output.split('\x1b[').slice(1)
   expect(taking.map((text) => (text.startsWith('5n') ? '\x1b[5n' : '\x1b[c'))).toEqual(queries)
 })

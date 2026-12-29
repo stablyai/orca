@@ -1,13 +1,17 @@
 import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
-import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
+import {
+  isMultiplexStreamAttached,
+  type TerminalMultiplexConnection
+} from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-window'
 import {
   cutFrameAtSnapshot,
   markYieldedQueriesDiscardedInFrames,
-  outputGapFrame,
   replaySnapshotCoveredQueries
 } from './terminal-multiplex-yielded-queries'
+
+const RECOVERY_REPEAT_MAX_DELAY_MS = 1_600
 
 /** The last recovery image sent; a daemon's image can show output that has yet to reach this process. */
 export type SentRecoveryImage = {
@@ -69,16 +73,33 @@ export function dropQueuedOutputShownBySnapshot(
   releaseAckPendingHoldbackIfDrained(connection, stream)
 }
 
-/** Marks output dropped that is newer than the image just sent. Returns how far output is shown or gone. */
-export function noteOutputLostAfterSnapshot(
+/**
+ * Output lost behind the image just sent holds everything after it for one more image, so none goes out past the gap.
+ * The queue keeps its cap meanwhile, and an exit, a pause or a detach ends the wait.
+ */
+export function holdOutputLostAfterSnapshot(
+  connection: TerminalMultiplexConnection,
   stream: TerminalMultiplexStream,
   snapshotSeq: number
-): number {
-  const lostThrough = stream.droppedThroughSeq
-  stream.droppedThroughSeq = 0
-  if (lostThrough <= snapshotSeq) {
-    return snapshotSeq
+): boolean {
+  if (stream.droppedThroughSeq <= snapshotSeq) {
+    stream.droppedThroughSeq = 0
+    stream.recoveryRepeats = 0
+    return false
   }
-  stream.ackPendingOutput.unshift(outputGapFrame(lostThrough))
-  return lostThrough
+  stream.recoveryRepeats += 1
+  if (stream.recoveryRepeats > 1) {
+    // Nothing is in flight whose ACK could pace these images, so a slow link would queue them without bound.
+    stream.recoveryRepeatTimer = setTimeout(
+      () => {
+        stream.recoveryRepeatTimer = undefined
+        if (isMultiplexStreamAttached(connection, stream)) {
+          connection.flushAckPendingOutput(stream)
+        }
+      },
+      Math.min(RECOVERY_REPEAT_MAX_DELAY_MS, 25 * 2 ** stream.recoveryRepeats)
+    )
+    stream.recoveryRepeatTimer.unref?.()
+  }
+  return true
 }

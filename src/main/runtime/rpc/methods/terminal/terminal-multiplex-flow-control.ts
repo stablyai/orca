@@ -16,7 +16,7 @@ import {
 } from './terminal-multiplex-ack-window'
 import {
   dropQueuedOutputShownBySnapshot,
-  noteOutputLostAfterSnapshot
+  holdOutputLostAfterSnapshot
 } from './terminal-multiplex-recovery-image'
 import { replaySnapshotCoveredQueries } from './terminal-multiplex-yielded-queries'
 
@@ -31,12 +31,15 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       stream.exitDrainTimer ||
       stream.ackRecoverySnapshotInFlight ||
       // Images bypass ACK windows, so one per drained window keeps a slow link from queueing them without bound.
-      stream.ackRecoveryAwaitedBytes > 0
+      stream.ackRecoveryAwaitedBytes > 0 ||
+      stream.recoveryRepeatTimer
     ) {
       return
     }
     stream.ackRecoverySnapshotInFlight = true
     stream.ackRecoveryImageOutdated = false
+    // The image shows all that was lost before it is taken.
+    stream.droppedThroughSeq = 0
     const numbering = runtime.parts.output.outputSequences.numberingOf(stream.ptyId)
     try {
       // Replace client history after dropped output; its retained history no longer reaches this screen.
@@ -94,7 +97,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       if (!isMultiplexStreamAttached(state, stream)) {
         throw new Error('Remote terminal recovery snapshot stream detached.')
       }
-      let droppedThroughSeq = serialized.seq
+      let losesOutput = false
       if (typeof serialized.seq === 'number') {
         const snapshotSeq = serialized.seq
         stream.recoveryImage = {
@@ -103,15 +106,15 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
           numbering
         }
         dropQueuedOutputShownBySnapshot(state, stream, snapshotSeq)
-        droppedThroughSeq = noteOutputLostAfterSnapshot(stream, snapshotSeq)
+        losesOutput = holdOutputLostAfterSnapshot(state, stream, snapshotSeq)
       }
-      stream.ackPendingOutputOverflowed = stream.ackRecoveryImageOutdated
+      stream.ackPendingOutputOverflowed = stream.ackRecoveryImageOutdated || losesOutput
       stream.ackRecoveryHistoryOwed = !carriesHistory
       replaySnapshotCoveredQueries(
         state,
         stream,
         [],
-        droppedThroughSeq,
+        serialized.seq,
         serialized.pendingEscapeTailAnsi
       )
     } catch (error) {
