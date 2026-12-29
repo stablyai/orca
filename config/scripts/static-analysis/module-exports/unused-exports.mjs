@@ -4,6 +4,7 @@ import { on } from 'node:events'
 import { existsSync, readFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import path from 'node:path'
+import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { analysisSignature } from '../clone-result-cache/analysis-signature.mjs'
@@ -74,13 +75,22 @@ function listSourceFiles(root, sources) {
     .filter((file) => file && sources.has(file))
 }
 
-// Hash and parse the same text without retaining the whole checkout on cache misses.
-function* missingBatches(sources, files, keys, cache) {
+// Keep the parser's grouped imports and comment pairs until the check needs them.
+function moduleFacts([exports, imports, stars, comments]) {
+  return { exports, imports, stars, comments }
+}
+
+function* missingBatches(entries, modules, cache, pendingKeys) {
   let batch = []
-  for (const [file, text] of sources.entries(files)) {
-    const key = hash('sha256', `${path.extname(file)}\0${text}`, 'base64url')
-    keys.set(file, key)
-    if (!cache.get(key)) {
+  for (const [file, text] of entries) {
+    const key = cache && hash('sha256', `${path.extname(file)}\0${text}`, 'base64url')
+    const facts = cache?.get(key)
+    // Reserve the file's place before workers can return out of order.
+    modules.set(file, facts && moduleFacts(facts))
+    if (!facts) {
+      if (cache) {
+        pendingKeys.set(file, key)
+      }
       batch.push([file, text])
       if (batch.length === BATCH) {
         yield batch
@@ -93,7 +103,7 @@ function* missingBatches(sources, files, keys, cache) {
   }
 }
 
-async function parseBatches(batches, keys, cache) {
+async function parseBatches(batches, accept) {
   let worker
   let replies
   try {
@@ -112,7 +122,7 @@ async function parseBatches(batches, keys, cache) {
         if (!Array.isArray(facts) || facts.length !== 4) {
           throw new Error('The parser worker returned incompatible export facts')
         }
-        cache.set(keys.get(file), facts)
+        accept(file, facts)
       }
     }
   } finally {
@@ -120,56 +130,53 @@ async function parseBatches(batches, keys, cache) {
   }
 }
 
-function resolveFacts(file, [exports, groups, stars, comments], resolve) {
-  const uses = []
-  for (const [specifier, ...names] of groups) {
-    const target = resolve(file, specifier)
-    for (const name of names) {
-      uses.push([target, name])
-    }
+function openFactsCache(root) {
+  // CI parses the full tree. Skip the in-memory cache and its content hashes too.
+  if (process.env.CI) {
+    return null
   }
-  return {
-    exports: exports.map(([name, start, local = name]) => ({ name, local, start })),
-    comments: comments.map(([start, end]) => ({ start, end })),
-    uses,
-    stars: stars.map((specifier) => resolve(file, specifier))
-  }
-}
-
-/** Each file's facts, parsing only content no worktree of this clone has parsed. */
-async function readFacts(root, files, resolve, sources) {
-  const cache = openCloneResultCache(root, {
+  return openCloneResultCache(root, {
     name: 'module-export-facts-v4',
     shardByBase64Prefix: true,
     disableVariable: 'ORCA_MODULE_EXPORT_FACTS_CACHE',
     signature: () => analysisSignature(FACTS_MODULE, ['rolldown']),
     maxEntries: MAX_ENTRIES
   })
-  const keys = new Map()
+}
+
+/** Each file's facts, parsing only content no worktree of this clone has parsed. */
+async function readFacts(root, files, sources) {
+  const cache = openFactsCache(root)
+  const modules = new Map()
+  const pendingKeys = new Map()
+  const accept = (file, facts) => {
+    if (cache) {
+      cache.set(pendingKeys.get(file), facts)
+      pendingKeys.delete(file)
+    }
+    modules.set(file, moduleFacts(facts))
+  }
   // Workers pull from the same iterator and start only if there is a batch to parse.
-  const batches = missingBatches(sources, files, keys, cache)
+  const batches = missingBatches(sources.entries(files), modules, cache, pendingKeys)
   await Promise.all(
     Array.from({ length: Math.min(WORKERS, availableParallelism()) }, () =>
-      parseBatches(batches, keys, cache)
+      parseBatches(batches, accept)
     )
   )
-  cache.save()
-  const modules = new Map()
-  for (const file of files) {
-    modules.set(file, resolveFacts(file, cache.get(keys.get(file)), resolve))
-  }
+  cache?.save()
   return modules
 }
 
 /** Every JavaScript and TypeScript file: its exports, its comments, and the files its reads resolve to. */
-export async function readModuleGraph(root, sources = sourceReader(root)) {
+async function readModuleGraph(root, sources) {
   const listed = listSourceFiles(root, sources)
   const files = listed.filter((file) => SOURCE.test(file))
   const manifests = listed
     .filter((file) => !SOURCE.test(file))
     .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
   const resolve = createSourceModuleResolver(new Set(files), manifests)
-  return readFacts(root, files, resolve, sources)
+  const modules = await readFacts(root, files, sources)
+  return { modules, names: readNames(modules, resolve) }
 }
 
 function platformVariants(modules) {
@@ -186,8 +193,11 @@ function platformVariants(modules) {
 }
 
 /** file -> names other files read from it. `export *` and platform variants pass a read on. */
-export function readNames(modules) {
-  const names = new Map([...modules.keys()].map((file) => [file, new Set()]))
+function readNames(modules, resolve) {
+  const names = new Map()
+  for (const file of modules.keys()) {
+    names.set(file, new Set())
+  }
   const variants = platformVariants(modules)
   const read = (file, name) => {
     const known = names.get(file)
@@ -199,16 +209,19 @@ export function readNames(modules) {
       read(variant, name)
     }
     const { exports, stars } = modules.get(file)
-    if (stars.length && (name === ANY_NAME || !exports.some((entry) => entry.name === name))) {
-      for (const target of stars) {
-        read(target, name)
+    if (stars.length && (name === ANY_NAME || !exports.some(([exported]) => exported === name))) {
+      for (const specifier of stars) {
+        read(resolve(file, specifier), name)
       }
     }
   }
-  for (const [file, { uses }] of modules) {
-    for (const [target, name] of uses) {
+  for (const [file, { imports }] of modules) {
+    for (const [specifier, ...used] of imports) {
+      const target = resolve(file, specifier)
       if (target !== file) {
-        read(target, name)
+        for (const name of used) {
+          read(target, name)
+        }
       }
     }
   }
@@ -226,7 +239,7 @@ function wordsInTooling(sources, files) {
   return words
 }
 
-function isReadInOwnFile(text, { name, local }) {
+function isReadInOwnFile(text, [name, , local = name]) {
   const word = (local ?? name).replace(/\$/g, '\\$&')
   const mentions = text.match(new RegExp(String.raw`(?<![\w$])${word}(?![\w$])`, 'g')) ?? []
   // `import { x }` with `export { x }` mentions a re-export twice.
@@ -236,8 +249,7 @@ function isReadInOwnFile(text, { name, local }) {
 /** Exports in src/ and mobile/ that no file reads, their own included: [{ file, name }]. */
 export async function findUnusedExports(root) {
   const sources = sourceReader(root)
-  const modules = await readModuleGraph(root, sources)
-  const names = readNames(modules)
+  const { modules, names } = await readModuleGraph(root, sources)
   const tooling = wordsInTooling(sources, [...modules.keys()])
   const pending = new Map()
   for (const [file, { exports, comments }] of modules) {
@@ -250,7 +262,7 @@ export async function findUnusedExports(root) {
     ) {
       continue
     }
-    const candidates = exports.filter(({ name }) => !known.has(name) && !tooling.has(name))
+    const candidates = exports.filter(([name]) => !known.has(name) && !tooling.has(name))
     if (candidates.length > 0) {
       pending.set(file, { candidates, comments })
     }
@@ -258,11 +270,14 @@ export async function findUnusedExports(root) {
   const unused = []
   for (const [file, source] of sources.entries(pending.keys())) {
     const { candidates, comments } = pending.get(file)
-    const text = cutSpans(source, comments)
+    const text = cutSpans(
+      source,
+      comments.map(([start, end]) => ({ start, end }))
+    )
     unused.push(
       ...candidates
         .filter((entry) => !isReadInOwnFile(text, entry))
-        .map(({ name }) => ({ file, name }))
+        .map(([name]) => ({ file, name }))
     )
   }
   return unused
