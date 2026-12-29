@@ -13,10 +13,6 @@ export function uncertainCreateMessage(inFolder: boolean): string {
       )
 }
 
-export function isUncertainCreateMessage(message: string): boolean {
-  return message === uncertainCreateMessage(false) || message === uncertainCreateMessage(true)
-}
-
 /** The folder screen still owns a create for this repository. */
 export function folderCreateBusyMessage(): string {
   return translate(
