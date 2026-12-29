@@ -22,6 +22,8 @@ import {
   DEFAULT_TERMINAL_THEME_LIGHT,
   TERMINAL_THEME_NAME_MAX_LENGTH
 } from '../terminal-themes/terminal-theme-defaults'
+import { customAcpAgentsSchema } from '../acp/custom-acp-agents'
+import { customCliAgentsSchema } from '../agent-launch/custom-cli-agents'
 
 /** Where a setting is saved: on the host the Settings picker names, or on the computer showing Settings. */
 export type SettingScope = 'host' | 'this-computer'
@@ -208,7 +210,9 @@ const HOST_OWNED_SETTINGS = {
   experimentalSlackQuestionCards: hostSwitch(false),
   // The host that owns the clone does the repacking.
   experimentalShallowCloneRepack: hostSwitch(false),
-  giteaApiBaseUrl: hostSetting(() => z.string().nullable(), null)
+  giteaApiBaseUrl: hostSetting(() => z.string().nullable(), null),
+  customAcpAgents: hostSetting(() => customAcpAgentsSchema, []),
+  customCliAgents: hostSetting(() => customCliAgentsSchema, [])
 } satisfies {
   [K in keyof GlobalSettings]?: HostSetting<z.ZodType<Exclude<GlobalSettings[K], undefined>>>
 }
@@ -257,7 +261,10 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   'nestedWorkerMaxDepth',
   'orchestrationWorkerAutoReleaseEnabled',
   // Lets an agent allow a worker's permission prompt, so no agent, CLI, phone or browser may turn it on.
-  'orchestrationCoordinatorApprovalsEnabled'
+  'orchestrationCoordinatorApprovalsEnabled',
+  // Selects host executables and env vars, so only a person at a paired desktop app may change them.
+  'customAcpAgents',
+  'customCliAgents'
 ]
 
 /** `host` for every setting declared above. Host settings still on their own transports (agent launch,

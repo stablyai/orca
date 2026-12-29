@@ -57,7 +57,8 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     if (!(event instanceof CustomEvent)) {
       return
     }
-    const { fileId, tabId, onNotClosed, onSavedOpen }: EditorSaveAndCloseDetail = event.detail
+    const { fileId, tabId, pinConfirmed, onNotClosed, onSavedOpen }: EditorSaveAndCloseDetail =
+      event.detail
     const file = store.getState().openFiles.find((openFile) => openFile.id === fileId)
     if (!file) {
       return
@@ -87,7 +88,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       return
     }
     if (tabId) {
-      store.getState().closeUnifiedTab(tabId)
+      store.getState().closeUnifiedTab(tabId, { pinConfirmed })
     } else {
       store.getState().closeFile(fileId)
     }

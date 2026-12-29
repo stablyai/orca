@@ -1,4 +1,4 @@
-import { taskItemIdentity, useMobileTasksSelection } from '../item-detail/github-task-identity'
+import { taskItemResultKey, useMobileTasksSelection } from '../item-detail/github-task-identity'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type {
   GitHubIssueSourceError,
@@ -22,7 +22,6 @@ import { useHostProtocolGates } from '../../components/host-connection/host-prot
 import { useTaskHostRepos } from '../repositories/use-task-host-repos'
 import { DEFAULT_LINEAR_DISPLAY_PROPERTIES } from '../task-list/mobile-tasks-options'
 import { useHiddenTaskSources } from '../task-list/hidden-task-sources'
-import { useLinearTeamLists } from '../task-list/use-linear-workspace-context'
 import { taskBaseQuery, type TasksView, type TaskState } from '../task-list/task-view'
 import type {
   GitHubTaskKind,
@@ -36,6 +35,7 @@ import type {
 } from '../mobile-tasks-view-state-types'
 import type {
   GitHubRepoSources,
+  LinearTeam,
   RepoSummary,
   TasksSupportState
 } from '../mobile-tasks-provider-detail-types'
@@ -48,55 +48,12 @@ import type {
   ProjectMergeStart,
   TaskItem
 } from '../mobile-tasks-project-workspace-types'
+import { useTaskItemFailures, type SideAction } from '../item-detail/use-task-item-failures'
 import { useMobileTasksItemState } from '../item-detail/use-mobile-tasks-item-state'
 import { useTaskCommentDraft, useTaskCreateDraft } from '../item-detail/task-draft-rows'
 import { bindTrackerAccount, type TrackerAccountBinding } from '../task-list/tracker-account-host'
 import { useMobileJiraConnectionState } from '../providers/jira/use-mobile-jira-connection-state'
 import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '../../../../src/shared/work-items/task-source-runtime-capabilities'
-
-const MAX_TASK_ERRORS = 8
-type TaskFailure = {
-  error: string
-  errorItemKey?: string
-  itemErrors?: ReadonlyMap<string, { message: string; action?: 'copy' }>
-}
-
-// The list shows the latest failure. Late replies must not erase another task's banner.
-function taskFailure(
-  current: TaskFailure,
-  update: SetStateAction<string>,
-  item?: ActionableTaskItem,
-  action?: 'copy'
-): TaskFailure {
-  const error = typeof update === 'function' ? update(current.error) : update
-  if (typeof update === 'function' && error === current.error) {
-    return current
-  }
-  if (!item) {
-    return error === current.error && !current.itemErrors ? current : { error }
-  }
-  const key = taskItemIdentity(item)
-  const prior = current.itemErrors?.get(key)
-  if (error === current.error && key === current.errorItemKey && prior?.action === action) {
-    return current
-  }
-  if (!error && (!prior || prior.action !== action)) {
-    return current
-  }
-  const itemErrors = new Map(current.itemErrors)
-  itemErrors.delete(key)
-  if (!error) {
-    const latest = [...itemErrors].at(-1)
-    return latest
-      ? { error: latest[1].message, errorItemKey: latest[0], itemErrors }
-      : { error: '' }
-  }
-  itemErrors.set(key, { message: error, action })
-  if (itemErrors.size > MAX_TASK_ERRORS) {
-    itemErrors.delete(itemErrors.keys().next().value ?? '')
-  }
-  return { error, errorItemKey: key, itemErrors }
-}
 
 export function useMobileTasksRouteAndItemState() {
   const { hostId } = useLocalSearchParams<{ hostId: string }>()
@@ -157,23 +114,18 @@ export function useMobileTasksRouteAndItemState() {
   const [linearTeamPropertyTouched, setLinearTeamPropertyTouched] = useState(false)
   const [linearWorkspaces, setLinearWorkspaces] = useState<LinearWorkspace[]>([])
   const [selectedLinearWorkspaceId, setLinearWorkspaceId] = useState<string | null>(null)
-  const [activeLinearWorkspaceId, setActiveLinearWorkspaceId] = useState<string | null>(null)
-  const linearTeamLists = useLinearTeamLists()
-  const { setLinearTeams } = linearTeamLists
+  const [linearTeams, setLinearTeams] = useState<LinearTeam[]>([])
   const [selectedLinearTeamIds, setSelectedLinearTeamIds] = useState<Set<string>>(new Set())
   const linearWorkspaceIdRef = useRef<string | null>(null)
   // Teams belong to one workspace: another's would filter this one's tasks to nothing.
-  const setSelectedLinearWorkspaceId = useCallback(
-    (workspaceId: string | null) => {
-      if (linearWorkspaceIdRef.current !== workspaceId) {
-        linearWorkspaceIdRef.current = workspaceId
-        setLinearWorkspaceId(workspaceId)
-        setLinearTeams([])
-        setSelectedLinearTeamIds(new Set())
-      }
-    },
-    [setLinearTeams]
-  )
+  const setSelectedLinearWorkspaceId = useCallback((workspaceId: string | null) => {
+    if (linearWorkspaceIdRef.current !== workspaceId) {
+      linearWorkspaceIdRef.current = workspaceId
+      setLinearWorkspaceId(workspaceId)
+      setLinearTeams([])
+      setSelectedLinearTeamIds(new Set())
+    }
+  }, [])
   const defaultLinearTeamSelectionRef = useRef<string[] | null>(null)
   const [showLinearConnect, setShowLinearConnect] = useState(false)
   const linearAccountBindingRef = useRef<TrackerAccountBinding | null>(null)
@@ -230,8 +182,10 @@ export function useMobileTasksRouteAndItemState() {
   const [showFilterSheet, setShowFilterSheet] = useState(false)
   const [showCreateTask, setShowCreateTask] = useState(false)
   const [showCreateTargetPicker, setShowCreateTargetPicker] = useState(false)
-  const createDraft = useTaskCreateDraft(showCreateTask)
+  const { createTitle, setCreateTitle, createBody, setCreateBody } =
+    useTaskCreateDraft(showCreateTask)
   const [createRepoId, setCreateRepoId] = useState<string | null>(null)
+  const [createTeamId, setCreateTeamId] = useState<string | null>(null)
   const [creatingTask, setCreatingTask] = useState(false)
   const [loading, setLoading] = useState(false)
   // False until a list read settles, so an unread list is not shown as an empty one.
@@ -241,15 +195,30 @@ export function useMobileTasksRouteAndItemState() {
     kind: 'unknown',
     client: null
   })
-  const [{ error, itemErrors }, setFailure] = useState<TaskFailure>({ error: '' })
+  const [error, setListError] = useState('')
+  const { itemFailures, failItem, clearItemFailure } = useTaskItemFailures(hostId)
+  // An item's failure is kept under its name; without an item the text is the list's own.
   const setError = useCallback(
-    (update: SetStateAction<string>, item?: ActionableTaskItem, action?: 'copy') => {
-      setFailure((current) => taskFailure(current, update, item, action))
+    (update: SetStateAction<string>, item?: ActionableTaskItem, action?: SideAction) => {
+      if (item) {
+        failItem(item, typeof update === 'function' ? update('') : update, action)
+      } else {
+        setListError(update)
+      }
     },
-    []
+    [failItem]
+  )
+  // An action on an item starts with nothing said about it, and the list's error read.
+  const clearErrors = useCallback(
+    (item: ActionableTaskItem) => {
+      setListError('')
+      clearItemFailure(taskItemResultKey(item))
+    },
+    [clearItemFailure]
   )
   const itemState = useMobileTasksItemState()
   const itemSelection = useMobileTasksSelection(
+    hostId,
     client,
     itemState.readDetailPayload,
     itemState.reconcilePrFileConnection
@@ -320,8 +289,6 @@ export function useMobileTasksRouteAndItemState() {
     setLinearWorkspaces,
     selectedLinearWorkspaceId,
     setSelectedLinearWorkspaceId,
-    activeLinearWorkspaceId,
-    setActiveLinearWorkspaceId,
     selectedLinearTeamIds,
     setSelectedLinearTeamIds,
     defaultLinearTeamSelectionRef,
@@ -373,10 +340,16 @@ export function useMobileTasksRouteAndItemState() {
     setShowCreateTask,
     showCreateTargetPicker,
     setShowCreateTargetPicker,
-    ...createDraft,
+    createTitle,
+    setCreateTitle,
+    createBody,
+    setCreateBody,
     createRepoId,
     setCreateRepoId,
-    ...linearTeamLists,
+    createTeamId,
+    setCreateTeamId,
+    linearTeams,
+    setLinearTeams,
     creatingTask,
     setCreatingTask,
     loading,
@@ -388,8 +361,10 @@ export function useMobileTasksRouteAndItemState() {
     tasksSupportState,
     setTasksSupportState,
     error,
-    itemErrors,
     setError,
+    clearErrors,
+    itemFailures,
+    clearItemFailure,
     ...itemSelection,
     mergeMethodTaskItem,
     setMergeMethodTaskItem,

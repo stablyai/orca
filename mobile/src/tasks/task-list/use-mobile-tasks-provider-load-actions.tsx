@@ -50,7 +50,6 @@ export type ProviderLoadActionsInput = Pick<
   | 'jiraAccountBindingRef'
   | 'setJiraConnection'
   | 'jiraStatusRequestIdRef'
-  | 'setActiveLinearWorkspaceId'
   | 'setLinearConnected'
   | 'setLinearTeams'
   | 'setLinearWorkspaces'

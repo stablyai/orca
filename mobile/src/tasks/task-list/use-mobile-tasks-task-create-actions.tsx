@@ -31,7 +31,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     creatingTask,
     hostedRepos,
     invalidateTaskStreams,
-    createLinearTeams,
+    linearTeams,
     loadTasks,
     createSource,
     repoListReload,
@@ -124,7 +124,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
           }
         }
       } else {
-        const team = createLinearTeams.find((entry) => entry.id === createTeamId)
+        const team = linearTeams.find((entry) => entry.id === createTeamId)
         if (!team) {
           throw new Error(
             translate('tasks.listErrors.selectLinearTeam', 'Select a Linear team first.')
@@ -210,7 +210,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     creatingTask,
     hostedRepos,
     invalidateTaskStreams,
-    createLinearTeams,
+    linearTeams,
     createSource,
     taskStateHydrated,
     tasksSupported,

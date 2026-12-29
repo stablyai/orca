@@ -1,9 +1,8 @@
 import { githubTaskKey, taskItemIdentity } from '../item-detail/github-task-identity'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TaskPaginationActionsModel } from './use-mobile-tasks-task-pagination-actions'
-import { defaultNewIssueTeam } from '../item-detail/mobile-tasks-reviewer-linear'
 import { clearMobileTaskCopyFeedbackTimer } from '../screen/mobile-task-copy-feedback-timer'
-import { useCallback, useLayoutEffect, useEffect, useState } from 'react'
+import { useCallback, useLayoutEffect, useEffect, useRef, useState } from 'react'
 import {
   linearComposerTeamListRead,
   linearTeamStateListRead
@@ -12,24 +11,21 @@ import {
 export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsModel) {
   const {
     actionItem,
-    activeLinearWorkspaceId,
     client,
     copiedLinkResetTimerRef,
-    createLinearTeams,
     createSource,
     createTeamId,
-    createTeamReady,
     hostedRepos,
-    lastCreateTeamId,
     linearMetadataItem,
+    linearTeams,
     selectedLinearWorkspaceId,
     setCreateRepoId,
-    setCreateLinearTeams,
     setCreateTeamId,
     setLinearStates,
     setLinearStatesError,
     setLinearStatesLoading,
     setLinearSubIssueTitle,
+    setLinearTeams,
     showCreateTask,
     taskStateHydrated,
     tasksSupported
@@ -47,6 +43,29 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
   const [createTeamsAttempt, setCreateTeamsAttempt] = useState(0)
   const retryCreateTeams = useCallback(() => setCreateTeamsAttempt((attempt) => attempt + 1), [])
 
+  // The team from before the sheet's own read: only that one may give way to the first team it returns.
+  const provisionalTeamIdRef = useRef<string | null>(null)
+  const openingRef = useRef(true)
+  useEffect(() => {
+    if (!showCreateTask) {
+      openingRef.current = true
+      provisionalTeamIdRef.current = createTeamId
+    } else if (linearTeams[0]) {
+      const leftover = openingRef.current && !linearTeams.some((team) => team.id === createTeamId)
+      openingRef.current = false
+      if (!createTeamId || leftover) {
+        provisionalTeamIdRef.current = linearTeams[0].id
+        setCreateTeamId(linearTeams[0].id)
+      }
+    }
+  }, [createTeamId, linearTeams, setCreateTeamId, showCreateTask])
+
+  // Under "All" the host answers for its active workspace.
+  const createWorkspaceIdRef = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    createWorkspaceIdRef.current =
+      selectedLinearWorkspaceId === 'all' ? null : selectedLinearWorkspaceId
+  }, [selectedLinearWorkspaceId])
   useEffect(() => {
     if (!tasksSupported || !taskStateHydrated || !showCreateTask) {
       return
@@ -61,8 +80,9 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     }
     let stale = false
     setCreateTeamsRead('loading')
+    const workspaceId = createWorkspaceIdRef.current
     void linearComposerTeamListRead
-      .request(client, { workspaceId: selectedLinearWorkspaceId ?? undefined })
+      .request(client, workspaceId ? { workspaceId } : undefined)
       .then((response) => {
         if (stale) {
           return
@@ -70,8 +90,17 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
         const accepted = linearComposerTeamListRead.interpret(response)
         // A failed read keeps the teams the screen already has.
         setCreateTeamsRead(accepted.accepted ? 'done' : 'failed')
-        if (accepted.accepted) {
-          setCreateLinearTeams(accepted.value)
+        // If another workspace was chosen meanwhile, the screen reads its teams itself.
+        if (accepted.accepted && workspaceId === createWorkspaceIdRef.current) {
+          const teams = accepted.value
+          setLinearTeams(teams)
+          const provisional = provisionalTeamIdRef.current
+          provisionalTeamIdRef.current = null
+          setCreateTeamId((current) =>
+            current && (current !== provisional || teams.some((team) => team.id === current))
+              ? current
+              : (teams[0]?.id ?? null)
+          )
         }
       })
       .catch(() => {
@@ -87,36 +116,9 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     createSource,
     createTeamsAttempt,
     hostedRepos,
-    selectedLinearWorkspaceId,
     showCreateTask,
     taskStateHydrated,
     tasksSupported
-  ])
-
-  // Only a sheet without a team gets the default; after that only a pick changes it.
-  useEffect(() => {
-    if (!showCreateTask || createSource !== 'linear' || !createTeamReady || createTeamId) {
-      return
-    }
-    const team = defaultNewIssueTeam(
-      createLinearTeams,
-      selectedLinearWorkspaceId,
-      activeLinearWorkspaceId,
-      lastCreateTeamId
-    )
-    if (team) {
-      setCreateTeamId(team.id)
-    }
-  }, [
-    activeLinearWorkspaceId,
-    createLinearTeams,
-    createSource,
-    createTeamId,
-    createTeamReady,
-    lastCreateTeamId,
-    selectedLinearWorkspaceId,
-    setCreateTeamId,
-    showCreateTask
   ])
 
   const linearMetadataKey = linearMetadataItem?.key ?? null

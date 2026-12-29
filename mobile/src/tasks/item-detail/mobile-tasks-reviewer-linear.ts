@@ -216,20 +216,6 @@ export function reconcileTeamSelection(teams: LinearTeam[], saved: unknown): Set
   return next.size === 0 ? new Set(teams.map((team) => team.id)) : next
 }
 
-/** The team a blank New issue starts on: the last one used, if the chosen (under "All", the active) workspace has it. */
-export function defaultNewIssueTeam(
-  teams: LinearTeam[],
-  selectedWorkspaceId: string | null,
-  activeWorkspaceId: string | null,
-  lastTeamId: string
-): LinearTeam | undefined {
-  const own =
-    selectedWorkspaceId === 'all'
-      ? teams.filter((team) => team.workspaceId === activeWorkspaceId)
-      : teams
-  return own.find((team) => team.id === lastTeamId) ?? own[0]
-}
-
 export function splitCommaList(value: string): string[] {
   return value
     .split(',')

@@ -59,14 +59,13 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     hostedRepos,
     items,
     jiraConnection,
-    createLinearTeams,
+    linearTeams,
     provider,
     githubHasMorePages,
     githubPages,
     githubPerRepoLimit,
     reposById,
     selectedHostedRepos,
-    selectedLinearWorkspaceId,
     effectiveRepoIds,
     repoHostLabels,
     searchText,
@@ -87,12 +86,12 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
               <View style={[styles.pickerRepoDot, { backgroundColor: getRepoBadgeColor(repo) }]} />
             )
           }))
-        : createLinearTeams.map((team) => ({
+        : linearTeams.map((team) => ({
             value: team.id,
             label: team.name,
             subtitle: team.workspaceName
           })),
-    [createSource, hostedRepos, createLinearTeams, repoHostLabels, styles]
+    [createSource, hostedRepos, linearTeams, repoHostLabels, styles]
   )
   const selectedCreateRepo =
     createSource !== 'linear'
@@ -101,20 +100,11 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
   const selectedCreateTeam =
     createSource !== 'linear'
       ? null
-      : (createLinearTeams.find((team) => team.id === createTeamId) ?? null)
-  // Teams of two workspaces can share a name.
-  const selectedCreateTeamLabel =
-    selectedCreateTeam &&
-    [
-      selectedCreateTeam.name,
-      selectedLinearWorkspaceId === 'all' && selectedCreateTeam.workspaceName
-    ]
-      .filter(Boolean)
-      .join(' · ')
+      : (linearTeams.find((team) => team.id === createTeamId) ?? null)
   const selectedCreateTarget = selectedCreateRepo ?? selectedCreateTeam
   const selectedCreateTargetLabel =
     selectedCreateRepo?.displayName ??
-    selectedCreateTeamLabel ??
+    selectedCreateTeam?.name ??
     t('tasks.pickerProjection.selectTarget', 'Select target')
   const providerLabel = PROVIDER_LABELS[provider]
   // Jira issues are filed on its site.

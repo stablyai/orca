@@ -1,6 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import type { LinearTeam } from '../mobile-tasks-provider-detail-types'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { reconcileTeamSelection } from '../item-detail/mobile-tasks-reviewer-linear'
 import {
   resolveLinearStatusWorkspaceId,
@@ -9,26 +8,6 @@ import {
 import { linearAccountStatusRead, linearWorkspaceTeamListRead } from './mobile-task-list-operations'
 import type { ProviderLoadActionsInput } from './use-mobile-tasks-provider-load-actions'
 
-/** The screen's teams, and the New issue sheet's own answer: a partial one must not narrow the screen's filter. */
-export function useLinearTeamLists() {
-  const [linearTeams, setScreenTeams] = useState<LinearTeam[]>([])
-  const [sheetTeams, setSheetTeams] = useState<LinearTeam[] | null>(null)
-  const setLinearTeams = useCallback((teams: LinearTeam[]) => {
-    setScreenTeams(teams)
-    setSheetTeams(null)
-  }, [])
-  const setCreateLinearTeams = useCallback((teams: LinearTeam[]) => {
-    setSheetTeams(teams)
-    setScreenTeams((current) => (current.length ? current : teams))
-  }, [])
-  return {
-    linearTeams,
-    setLinearTeams,
-    createLinearTeams: sheetTeams ?? linearTeams,
-    setCreateLinearTeams
-  }
-}
-
 /** The host's Linear workspace and its teams; the newest read or pick wins over any still out. */
 export function useLinearWorkspaceContext({
   client,
@@ -36,7 +15,6 @@ export function useLinearWorkspaceContext({
   connState,
   defaultLinearTeamSelectionRef,
   hostId,
-  setActiveLinearWorkspaceId,
   setLinearConnected,
   setLinearTeams,
   setLinearWorkspaces,
@@ -50,7 +28,6 @@ export function useLinearWorkspaceContext({
   | 'connState'
   | 'defaultLinearTeamSelectionRef'
   | 'hostId'
-  | 'setActiveLinearWorkspaceId'
   | 'setLinearConnected'
   | 'setLinearTeams'
   | 'setLinearWorkspaces'
@@ -121,7 +98,6 @@ export function useLinearWorkspaceContext({
       const workspaces = status.workspaces ?? []
       const workspaceId = resolveLinearStatusWorkspaceId(status)
       setLinearWorkspaces(workspaces)
-      setActiveLinearWorkspaceId(status.activeWorkspaceId ?? null)
       setSelectedLinearWorkspaceId(workspaceId)
       syncTaskHydrationLinearWorkspace(queryClient, hostId, workspaceId)
 

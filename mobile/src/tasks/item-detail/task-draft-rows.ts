@@ -1,11 +1,5 @@
 import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  flushDurableDraftFields,
-  loadDurableDraftFields,
-  readDurableDraftFields,
-  useDurableDraftField
-} from '../../drafts/durable-draft-fields'
+import { flushDurableDraftFields, useDurableDraftField } from '../../drafts/durable-draft-fields'
 import { taskItemIdentity } from './github-task-identity'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
@@ -36,68 +30,12 @@ export function useProjectRowCommentDraft(
   return useDurableDraftField(row && projectCommentKey(row), field)
 }
 
-/** The New issue sheet's title, body and Linear team, kept until a create succeeds and read only once the sheet opens. */
+/** The New issue sheet's title and body, kept until a create succeeds and read only once the sheet opens. */
 export function useTaskCreateDraft(open: boolean) {
   const key = open ? TASK_CREATE_DRAFT_KEY : null
   const [createTitle, setCreateTitle] = useDurableDraftField(key, 'title')
   const [createBody, setCreateBody] = useDurableDraftField(key, 'body')
-  const [savedTeamId, saveTeamId] = useDurableDraftField(key, 'linearTeam')
-  const [createTeamReady, setCreateTeamReady] = useState(false)
-  // Only a hint for the next default, so it is not saved.
-  const [lastCreateTeamId, setLastCreateTeamId] = useState('')
-  const teamSetRef = useRef(false)
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-    let closed = false
-    let loaded = false
-    // A blank issue doesn't own the saved team, which may be of another workspace by now.
-    const dropTeamIfBlank = () => {
-      const { title = '', body = '', linearTeam } = readDurableDraftFields(TASK_CREATE_DRAFT_KEY)
-      if (linearTeam && !title.trim() && !body.trim()) {
-        setLastCreateTeamId(linearTeam)
-        saveTeamId('')
-      }
-    }
-    void loadDurableDraftFields(TASK_CREATE_DRAFT_KEY).then((readable) => {
-      if (closed || !readable) {
-        return
-      }
-      loaded = true
-      if (!teamSetRef.current) {
-        dropTeamIfBlank()
-      }
-      setCreateTeamReady(true)
-    })
-    return () => {
-      closed = true
-      teamSetRef.current = false
-      setCreateTeamReady(false)
-      if (loaded) {
-        dropTeamIfBlank()
-      }
-    }
-  }, [open, saveTeamId])
-  const setCreateTeamId = useCallback(
-    (teamId: string) => {
-      teamSetRef.current = true
-      setCreateTeamReady(true)
-      saveTeamId(teamId)
-    },
-    [saveTeamId]
-  )
-  return {
-    createTitle,
-    setCreateTitle,
-    createBody,
-    setCreateBody,
-    createTeamId: createTeamReady ? savedTeamId : '',
-    setCreateTeamId,
-    // False until the draft is read or a team is set.
-    createTeamReady,
-    lastCreateTeamId
-  }
+  return { createTitle, setCreateTitle, createBody, setCreateBody }
 }
 
 /** Deletes a keyed draft only if it still holds the trimmed text that was sent. */
