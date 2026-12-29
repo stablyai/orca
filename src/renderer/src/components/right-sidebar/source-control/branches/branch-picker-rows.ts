@@ -82,8 +82,16 @@ export function branchPickerRows(
     ref.localBranchName === name || branchRefLabel(ref.refName) === name
   const canCreate =
     isBranchNameValid(name) && !localNames.has(name) && !remoteRows.some(isExactRemote)
+  // Why: typing `origin/main` must still offer it when local `main` exists; switching resolves to that branch.
+  const isTypedTrackingRef = (ref: (typeof remoteRows)[number]): boolean =>
+    branchRefLabel(ref.refName) === name &&
+    !localNames.has(name) &&
+    localRows.some((row) => !row.current && row.label === ref.localBranchName)
   for (const ref of remoteRows) {
-    if (ref.refName.startsWith('refs/heads/') || localNames.has(ref.localBranchName)) {
+    if (
+      ref.refName.startsWith('refs/heads/') ||
+      (localNames.has(ref.localBranchName) && !isTypedTrackingRef(ref))
+    ) {
       continue
     }
     if (rows.length >= BRANCH_PICKER_ROW_LIMIT - Number(canCreate)) {
