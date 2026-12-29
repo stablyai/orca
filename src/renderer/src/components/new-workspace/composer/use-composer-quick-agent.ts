@@ -69,8 +69,8 @@ export function useComposerQuickAgent(
     const saved = modalData.resumed?.agent
     const pick: ComposerAgentPick | undefined = saved
       ? { ...saved, target: saved.target ?? savedTarget(modalData) }
-      : modalData.recovery
-    return { pick, saved: Boolean(saved) }
+      : undefined
+    return { pick, saved: Boolean(saved) && !modalData.resumed?.agentWasInUse }
   })
   const { pick: quickAgentPick, saved } = selection
   const quickAgentOverride = quickAgentPick?.agent

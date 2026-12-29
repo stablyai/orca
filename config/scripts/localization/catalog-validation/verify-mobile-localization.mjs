@@ -13,6 +13,7 @@ import {
   main as verifyCatalog,
   reportRawElementTranslationViolations
 } from './verify-localization-catalog.mjs'
+import { reportNewHashedKeys } from './verify-localization-catalog-hashed-keys.mjs'
 import {
   collectKeyLiterals,
   compareExtraction,
@@ -385,6 +386,8 @@ export async function main(root = process.cwd(), argv = process.argv.slice(2)) {
     references
   )
 
+  const hashedKeysExit = reportNewHashedKeys(root, SURFACE)
+
   const problems = []
   const supportedLocales = await readSupportedUiLocales(root)
   const englishCatalog = await readJson(root, path.join(SURFACE.localesDir, 'en.json'))
@@ -441,7 +444,7 @@ export async function main(root = process.cwd(), argv = process.argv.slice(2)) {
   for (const problem of problems) {
     console.error(`${problem}\n`)
   }
-  if (problems.length === 0 && catalogExit === 0 && runtimeExit === 0) {
+  if (problems.length === 0 && catalogExit + runtimeExit + hashedKeysExit === 0) {
     console.log(
       `Mobile localization verified: ${references.length} call sites, ${englishEntries.size} English entries.`
     )
