@@ -24918,7 +24918,6 @@
       "select": "选择 {{value0}}",
       "search": "搜索用户",
       "empty": "未找到用户",
-      "failed": "无法加载用户",
       "useKnownId": "使用已知用户 ID“{{value0}}”"
     },
     "status": {

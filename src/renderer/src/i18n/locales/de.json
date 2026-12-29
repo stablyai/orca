@@ -23286,7 +23286,6 @@
       "select": "{{value0}} auswählen",
       "search": "Benutzer suchen",
       "empty": "Keine Benutzer gefunden",
-      "failed": "Benutzer konnten nicht geladen werden",
       "useKnownId": "Bekannte Benutzer-ID „{{value0}}“ verwenden"
     },
     "native-chat": {

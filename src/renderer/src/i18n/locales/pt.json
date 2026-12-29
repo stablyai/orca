@@ -24527,7 +24527,6 @@
       "select": "Selecionar {{value0}}",
       "search": "Pesquisar usuários",
       "empty": "Nenhum usuário encontrado",
-      "failed": "Não foi possível carregar os usuários",
       "useKnownId": "Usar o ID de usuário conhecido \"{{value0}}\""
     },
     "native-chat": {

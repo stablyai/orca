@@ -161,11 +161,7 @@ export function JiraUserPicker({
             {option.label}
           </button>
         ))}
-        {failed && !loading ? (
-          <p className="px-2 py-1.5 text-[12px] text-destructive">
-            {t('components.jiraUserPicker.failed', 'Could not load users')}
-          </p>
-        ) : users.length === 0 && !loading ? (
+        {users.length === 0 && !loading && !failed ? (
           <p className="px-2 py-1.5 text-[12px] text-muted-foreground">
             {t('components.jiraUserPicker.empty', 'No users found')}
           </p>

@@ -23269,7 +23269,6 @@
       "select": "選擇 {{value0}}",
       "search": "搜尋使用者",
       "empty": "找不到使用者",
-      "failed": "無法載入使用者",
       "useKnownId": "使用已知的使用者 ID「{{value0}}」"
     },
     "native-chat": {
