@@ -108,6 +108,10 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     if (action === 'submit') {
       flushSync(() => flushDomObserver(view))
       submit()
+    } else if (action === 'newline') {
+      flushDomObserver(view)
+      const newline = promptDoc.promptSlice(view.state.schema, '\n')
+      view.dispatch(view.state.tr.replaceSelection(newline).scrollIntoView())
     } else if (action === 'accept-suggestion') {
       props.onAcceptSuggestion?.()
     }
