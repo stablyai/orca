@@ -43,11 +43,12 @@ const cloud = {
 
 function call(name: string, params: object, callerScope: object | undefined): Promise<unknown> {
   const records = { assertEnabled: () => {}, list: () => [], update: async () => null }
-  const runtime = {
+  const bots = {
     getConnectorCloud: () => cloud,
     notifyConnectorStatusChanged: () => {},
-    parts: { bots: { records } }
+    records
   }
+  const runtime = { parts: { bots } }
   const methods = [...BOT_TEAMS_METHODS, ...BOT_CONNECT_METHODS]
   const method = methods.find((entry) => entry.name === name)!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method's own parse.
