@@ -16,7 +16,11 @@ import {
   createBotWriterLines
 } from '../../../../../bots/turns/bot-writer-line'
 import { runtimeBotAutomationSessions } from '../../../../../bots/runs/bot-automation-sessions'
-import { withCallerHome } from '../../automations/runs-in-caller-chat'
+import {
+  assertBotGroupRoomAutomationCaller,
+  withCallerHome
+} from '../../automations/runs-in-caller-chat'
+import { runtimeBotGroups } from '../../../../../bots/groups/bot-group-runtime'
 import { LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import { defineMethod } from '../../../core'
 import { RpcDispatcher } from '../../../dispatcher'
@@ -373,6 +377,53 @@ it.each<[string, Record<string, unknown>[], joined?: Record<string, unknown>]>([
   expect((await withHome(RANGER_THREAD)).home).toBe('lea')
   // Not certain enough to refuse a command.
   expect(await run('bots.memory.forget')).toBe('ran')
+})
+
+it('puts no automation in a group room in a turn a Member has a part in', async () => {
+  const seat = 'bot-group-member-ranger'
+  runtimeBotGroups(runtime).store.put({
+    id: 'group-1',
+    name: 'Ops',
+    hostId: 'local',
+    revision: 1,
+    folder: 'group-1',
+    folderWorkspaceId: 'folder-group-1',
+    createdAt: READ_AT,
+    members: [{ botId: 'ranger', sessionId: seat }],
+    replyMode: { kind: 'all' }
+  })
+  const room = {
+    botId: 'ranger',
+    runsIn: 'chat' as const,
+    chat: { sessionId: seat },
+    resultsTo: 'chat' as const
+  }
+  const saves = (...journal: (typeof journals)[string]) => {
+    journals[RANGER_THREAD] = journal
+    return assertBotGroupRoomAutomationCaller(room, RANGER_THREAD, {
+      runtime,
+      caller: LOCAL_CLI_RPC_CALLER
+    })
+  }
+  const opened = (body: Record<string, unknown>) => [
+    message('u0', body),
+    {
+      ...message('t0'),
+      body: { kind: 'turn' as const, turnId: 'p0', state: 'running' as const, userItemId: 'u0' }
+    }
+  ]
+  const joined = (body: Record<string, unknown>) => ({
+    ...message('j', body),
+    turnScope: { kind: 'turn' as const, turnItemId: 't0' }
+  })
+  const continued = message('u1', { origin: 'restart-continuation' })
+  await saves(...opened(typed()))
+  await saves(...opened(typed('ben')), joined(typed()))
+  await saves(...opened(typed('ana')), continued)
+  await expect(saves(...opened(typed('lea')))).rejects.toThrow('human owner')
+  await expect(saves(...opened(typed('lea')), continued)).rejects.toThrow('human owner')
+  await expect(saves(...opened(typed()), joined(typed('lea')))).rejects.toThrow('human owner')
+  await expect(saves(...opened(typed('lea')), joined(typed()))).rejects.toThrow('human owner')
 })
 
 it('refuses two Members in one turn what it refuses one, and saves no automation for them', async () => {

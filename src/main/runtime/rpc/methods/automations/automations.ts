@@ -151,7 +151,7 @@ export const AUTOMATION_METHODS = [
           ? await targetInCallerChat(context.runtime, caller, params.bot, Boolean(params.once))
           : params.bot
       const bot = inChat && (await withCallerHome(context.runtime, caller, inChat))
-      assertBotGroupRoomAutomationCaller(bot, caller, context)
+      await assertBotGroupRoomAutomationCaller(bot, caller, context)
       const { plugin } = context
       const input = { ...params, bot }
       const automation = plugin
@@ -180,10 +180,10 @@ export const AUTOMATION_METHODS = [
     handler: async (params, context): Promise<RpcResultByMethod['automation.update']> => {
       refuseFromLookAround(params.callerSessionId, context)
       const caller = chatOfCaller(params.callerSessionId, context)
-      assertBotGroupRoomAutomationCaller(params.updates.bot, caller, context)
+      await assertBotGroupRoomAutomationCaller(params.updates.bot, caller, context)
       const expectedOwner = mutationOwner(params.id, params.expectedOwner, context)
       const current = context.runtime.parts.commands.automations.show(params.id, expectedOwner)
-      assertBotGroupRoomAutomationCaller(current.bot, caller, context)
+      await assertBotGroupRoomAutomationCaller(current.bot, caller, context)
       const automation = await context.runtime.parts.commands.automations.update(
         params.id,
         params.updates,
