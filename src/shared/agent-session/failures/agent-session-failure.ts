@@ -18,6 +18,10 @@ import {
   readAgentSessionRequestTimeout,
   type AgentSessionRequestTimeout
 } from './agent-session-request-timeout'
+import {
+  readAgentSessionStartProblem,
+  type AgentSessionStartProblem
+} from './agent-session-start-problem'
 import { wslOfflineField, type AgentSessionWslOfflineField } from './agent-session-wsl-offline'
 import { readFailedMcpServer } from './agent-session-mcp-server-failure'
 import { STATUS_ROW_ONLY_FAILURE_KINDS } from './agent-session-status-row-failure-kinds'
@@ -206,6 +210,8 @@ export type AgentSessionFailureFact = AgentSessionWslOfflineField & {
   requestTimeout?: AgentSessionRequestTimeout
   /** On `startFailed`: the configured MCP server the agent's own start rejection blamed. */
   failedMcpServer?: string
+  /** On `startFailed`: why Orca's background service started no agent; `detail` holds its error. */
+  startProblem?: AgentSessionStartProblem
   /** On `modelUnavailable`: the first agent release that can use what was refused, when the
    *  running agent reported an older one. A fixed capability boundary, never the installed version. */
   agentUpdate?: string
@@ -265,6 +271,7 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(kind === 'startFailed' && extra.failedMcpServer
       ? { failedMcpServer: extra.failedMcpServer }
       : {}),
+    ...(kind === 'startFailed' && extra.startProblem ? { startProblem: extra.startProblem } : {}),
     ...(kind === 'modelUnavailable' ? readModelFailureFields(extra) : {}),
     ...(extra.agentSwitch ? { agentSwitch: extra.agentSwitch } : {}),
     ...(kind === 'providerRejected' && extra.predictionPermissionDenied === true
@@ -339,6 +346,7 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
       : {}),
     ...(requestTimeout ? { requestTimeout } : {}),
     failedMcpServer: readFailedMcpServer(value.failedMcpServer),
+    startProblem: readAgentSessionStartProblem(value.startProblem),
     ...readModelFailureFields(value),
     ...(agentSwitch ? { agentSwitch } : {}),
     ...(value.kind === 'providerRejected' && value.predictionPermissionDenied === true

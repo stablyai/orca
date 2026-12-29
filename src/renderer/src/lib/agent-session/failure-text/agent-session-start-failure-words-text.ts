@@ -55,6 +55,32 @@ export const START_FAILURE_PIECES = {
     translate('components.native-chat.failureWords.couldNotStart', COPY.couldNotStart, values),
   couldNotRestart: (values) =>
     translate('components.native-chat.failureWords.couldNotRestart', COPY.couldNotRestart, values),
+  startProgramMissing: (values) =>
+    translate(
+      'components.native-chat.failureWords.startProgramMissing',
+      COPY.startProgramMissing,
+      values
+    ),
+  startNotAllowed: () =>
+    translate('components.native-chat.failureWords.startNotAllowed', COPY.startNotAllowed),
+  startDiskFull: () =>
+    translate('components.native-chat.failureWords.startDiskFull', COPY.startDiskFull),
+  startFolderNotPrivate: () =>
+    translate(
+      'components.native-chat.failureWords.startFolderNotPrivate',
+      COPY.startFolderNotPrivate
+    ),
+  startNoAnswer: () =>
+    translate('components.native-chat.failureWords.startNoAnswer', COPY.startNoAnswer),
+  startServiceRestarted: () =>
+    translate(
+      'components.native-chat.failureWords.startServiceRestarted',
+      COPY.startServiceRestarted
+    ),
+  startOther: (values) =>
+    translate('components.native-chat.failureWords.startOther', COPY.startOther, values),
+  startServerLog: () =>
+    translate('components.native-chat.failureWords.startServerLog', COPY.startServerLog),
   mcpServerFailed: (values) =>
     translate('components.native-chat.failureWords.mcpServerFailed', COPY.mcpServerFailed, values),
   startTimedOut: (values) =>

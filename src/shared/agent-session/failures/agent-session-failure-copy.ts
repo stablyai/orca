@@ -42,6 +42,19 @@ export const AGENT_SESSION_FAILURE_COPY = {
   sendAgainToTryOnceMore: 'Send your message again to try once more.',
   couldNotStart: "{{agent}} couldn't start.",
   couldNotRestart: "{{agent}} couldn't restart.",
+  startProgramMissing:
+    "A program it needs wasn't found on the computer running this chat. Check that {{agent}} starts in a terminal there.",
+  startNotAllowed:
+    "Orca wasn't allowed to run a program or open a folder on the computer running this chat. Check the permissions there.",
+  startDiskFull: 'The disk on the computer running this chat is full. Free up some space.',
+  startFolderNotPrivate:
+    "The daemon/chat-relay folder in Orca's data folder isn't private. Let only the user who runs Orca own and open it.",
+  startNoAnswer:
+    'The computer running this chat took too long. It may be overloaded, or on Linux its user service (systemd) may not be answering. Restart that service or the computer.',
+  startServiceRestarted: "Orca's background service restarted while this chat was starting.",
+  startOther: 'What went wrong: {{detail}}.',
+  startServerLog:
+    "The server's log has more: logs/orcad.trace.ndjson in Orca's data folder on that computer.",
   mcpServerFailed: 'The {{server}} MCP server failed to connect. Reconnect it or remove it.',
   cliTooOld:
     'Your {{agent}} CLI on {{host}} is {{installedVersion}}. Chats need {{minimumVersion}} or newer.',

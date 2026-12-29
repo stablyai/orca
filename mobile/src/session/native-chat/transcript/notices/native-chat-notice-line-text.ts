@@ -94,6 +94,7 @@ export function noticeLineText(
   const surface =
     failure &&
     (failure.wslOffline !== undefined ||
+      failure.startProblem !== undefined ||
       [
         'antigravityAuthUnreachable',
         'savedConversationMissing',

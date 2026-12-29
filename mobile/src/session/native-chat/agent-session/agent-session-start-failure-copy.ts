@@ -41,6 +41,17 @@ export function startFailureCopy(t: Translate) {
       t('session.failure.couldNotStart', "{{agent}} couldn't start.", values),
     couldNotRestart: (values) =>
       t('session.failure.couldNotRestart', "{{agent}} couldn't restart.", values),
+    startProgramMissing: (values) =>
+      t('session.failure.startProgramMissing', COPY.startProgramMissing, values),
+    startNotAllowed: () => t('session.failure.startNotAllowed', COPY.startNotAllowed),
+    startDiskFull: () => t('session.failure.startDiskFull', COPY.startDiskFull),
+    startFolderNotPrivate: () =>
+      t('session.failure.startFolderNotPrivate', COPY.startFolderNotPrivate),
+    startNoAnswer: () => t('session.failure.startNoAnswer', COPY.startNoAnswer),
+    startServiceRestarted: () =>
+      t('session.failure.startServiceRestarted', COPY.startServiceRestarted),
+    startOther: (values) => t('session.failure.startOther', COPY.startOther, values),
+    startServerLog: () => t('session.failure.startServerLog', COPY.startServerLog),
     cliTooOld: (values) =>
       t(
         'session.failure.cliTooOld',
