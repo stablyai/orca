@@ -317,6 +317,7 @@ function createPluginHookedInput(
       getPty: (ptyId) => records.ptysById.get(ptyId),
       getLivePty: (handle) => records.getLivePtyForHandle(handle)?.pty,
       getPtyId: (handle) => readHandlePtyId(records, handle),
+      getHandleRecord: (handle) => records.handles.get(handle),
       issueHandle: (pty) => records.issuePtyHandle(pty),
       send: (...args) => textSends.send(...args),
       sendAgentPrompt: (...args) => promptSends.send(...args)
