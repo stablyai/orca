@@ -146,6 +146,10 @@ export function branchSwitchFailure(error: unknown, branch: string): Error {
       `Checked out in ${occupied[2]}. Open that workspace or switch its branch in a terminal, then try again.`
     )
   }
+  const blocked = blockedBranchNameFailure(text, branch)
+  if (blocked) {
+    return new Error(blocked)
+  }
   const tracking = branchSwitchTrackingFailure(text, branch)
   if (tracking) {
     return new Error(tracking)
@@ -153,6 +157,14 @@ export function branchSwitchFailure(error: unknown, branch: string): Error {
   return new Error(
     "Orca couldn't switch branches. Check this repository in a terminal, then try again."
   )
+}
+
+/** Git cannot hold both `feature` and `feature/login`; it names the branch in the way. */
+export function blockedBranchNameFailure(text: string, branch: string): string | null {
+  const blocking = /'refs\/heads\/([^']+)' exists; cannot create 'refs\/heads\//.exec(text)?.[1]
+  return blocking
+    ? `Branch "${branch}" is blocked by existing branch "${blocking}". Pick a different branch name.`
+    : null
 }
 
 export function branchSwitchTrackingFailure(text: string, branch: string): string | null {

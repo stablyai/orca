@@ -1,4 +1,8 @@
-import { BranchSwitchCollisionError, validateNewBranchName } from './branch-switch-target'
+import {
+  blockedBranchNameFailure,
+  BranchSwitchCollisionError,
+  validateNewBranchName
+} from './branch-switch-target'
 import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
 import type { GitCommitActionResult } from '#shared/git/commands/git-commit-action'
 import { withCheckoutLock } from './branch-switch'
@@ -24,11 +28,13 @@ export async function createBranch(
     await runWithGitReadCacheInvalidation(() =>
       gitExecFileAsync(['branch', '--no-track', '--', name, `${startPoint}^{commit}`], execution)
     ).catch((error) => {
-      if (/already exists/.test(readGitCommandFailureStderr(error) ?? '')) {
+      const stderr = readGitCommandFailureStderr(error) ?? ''
+      if (/already exists/.test(stderr)) {
         throw new BranchSwitchCollisionError(name)
       }
       throw new Error(
-        "Orca couldn't create the branch. Check this repository in a terminal, then try again."
+        blockedBranchNameFailure(stderr, name) ??
+          "Orca couldn't create the branch. Check this repository in a terminal, then try again."
       )
     })
     return { outcome: 'landed', branch: name, commitId: startPoint.toLowerCase() }
