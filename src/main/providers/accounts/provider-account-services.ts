@@ -291,8 +291,8 @@ export function createProviderAccountServices(
   rateLimits.setInactiveClaudeAccountsResolver((shown) =>
     resolveInactiveClaudeAccounts(store.getSettings(), shown)
   )
-  rateLimits.setInactiveCodexAccountsResolver(() =>
-    resolveInactiveCodexAccounts(store.getSettings(), (account) =>
+  rateLimits.setInactiveCodexAccountsResolver((shown) =>
+    resolveInactiveCodexAccounts(store.getSettings(), shown, (account) =>
       codexRuntimeHome.resolveCodexManagedAccountHomeForInactiveFetch(account)
     )
   )
