@@ -201,10 +201,12 @@ describe('group room seat automation caller authorization', () => {
         runsInDefault?: true
         once?: { by: number }
       },
-      options?: RpcDispatchStreamingOptions
+      options?: RpcDispatchStreamingOptions,
+      orchestrationCompatibilityEvidence?: { terminalHandle: string }
     ) =>
       dispatcher.dispatch(
         {
+          orchestrationCompatibilityEvidence,
           id: 'req-create',
           authToken: 'test',
           method: 'automation.create',
@@ -224,6 +226,7 @@ describe('group room seat automation caller authorization', () => {
       params: {
         id: string
         updates: {
+          enabled?: boolean
           prompt?: string
           rrule?: string
           bot?: AutomationBotTarget
@@ -232,10 +235,12 @@ describe('group room seat automation caller authorization', () => {
         callerSessionId?: string
         expectedOwner?: AutomationOwnerPrecondition
       },
-      options?: RpcDispatchStreamingOptions
+      options?: RpcDispatchStreamingOptions,
+      orchestrationCompatibilityEvidence?: { terminalHandle: string }
     ) =>
       dispatcher.dispatch(
         {
+          orchestrationCompatibilityEvidence,
           id: 'req-update',
           authToken: 'test',
           method: 'automation.update',
@@ -303,7 +308,15 @@ describe('group room seat automation caller authorization', () => {
   )
 
   it("refuses results into another chat's thread when it can't tell who asks", async () => {
-    const { create, createAutomation } = setup()
+    const inThread = {
+      botId: BOT_B.id,
+      runsIn: 'chat' as const,
+      chat: { sessionId: BOT_B_SIDE_THREAD, toConversation: true as const },
+      resultsTo: 'chat' as const
+    }
+    const { create, createAutomation, update, updateAutomation } = setup([
+      savedAutomation('saved-1', inThread)
+    ])
     const response = await create(
       {
         bot: {
@@ -321,6 +334,64 @@ describe('group room seat automation caller authorization', () => {
       error: { message: expect.stringContaining("is in that chat's thread") }
     })
     expect(createAutomation).not.toHaveBeenCalled()
+    // Nor may they change what is posted there; an edited target names the chat alone.
+    const bot = { ...inThread, chat: { sessionId: BOT_B_SIDE_THREAD } }
+    for (const updates of [{ prompt: 'Post the plans' }, { prompt: 'Post the plans', bot }]) {
+      const edited = await update(
+        { id: 'saved-1', updates, callerSessionId: BOT_B_HOME },
+        { caller: { kind: 'local-cli' } }
+      )
+      expect(edited).toMatchObject({ ok: false })
+    }
+    expect(updateAutomation).not.toHaveBeenCalled()
+  })
+
+  it("asks for a worker's place, and for an edit's saved one, on behalf of whoever its chat acts for", async () => {
+    const resultsTo = { channel: 'telegram:1:-100', ref: 'telegram:1:-100' }
+    const bot = { botId: BOT_B.id, runsIn: 'new' as const, resultsTo }
+    const { create, update, createAutomation, updateAutomation } = setup([
+      savedAutomation('saved-1', bot)
+    ])
+    const [db] = openDbs
+    const run = db!.runs.createRun({
+      objective: 'look it up',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+    })
+    const task = db!.tasks.createTask({ spec: 'look it up', runId: run.id })
+    const { dispatch } = db!.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 10,
+      taskId: task.id,
+      startOptions: {}
+    })
+    db!.workerAuthority.prepareStartingWorkerAuthority({
+      dispatchId: dispatch.id,
+      handle: 'term_worker',
+      paneKey: 'tab_worker:22222222-2222-4222-8222-222222222222',
+      processIncarnation: 'incarnation-1',
+      hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
+      worktreeId: 'repo-1::/repos/one',
+      terminalOwnership: 'created',
+      effects: [],
+      setupState: 'not_applicable'
+    })
+    db!.workerDispatches.markWorkerDispatchReady(dispatch.id)
+    db!.db
+      .prepare('UPDATE dispatch_contexts SET creator_orca_session_id = ? WHERE id = ?')
+      .run(BOT_B_HOME, dispatch.id)
+    const cli = { caller: { kind: 'local-cli' as const } }
+    const worker = { terminalHandle: 'term_worker' }
+    const unknown = { askers: [{ kind: 'unknown' }] }
+    await create({ bot }, cli, worker)
+    expect(createAutomation).toHaveBeenLastCalledWith(expect.objectContaining(unknown))
+    await update({ id: 'saved-1', updates: { prompt: 'Post the plans' } }, cli, worker)
+    expect(updateAutomation.mock.lastCall?.[1]).toMatchObject(unknown)
+    await update({ id: 'saved-1', updates: { enabled: false } }, cli, worker)
+    expect(updateAutomation.mock.lastCall?.[1]).not.toHaveProperty('askers')
+    // The owner's own shell is nobody else's worker.
+    await create({ bot }, cli)
+    expect(createAutomation.mock.lastCall?.[0]).not.toHaveProperty('askers')
   })
 
   it.each(unauthorizedCallers)(

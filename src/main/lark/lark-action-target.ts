@@ -135,8 +135,7 @@ export async function resolveLarkTarget(
   options: { workspaceRef?: string; forTrigger?: boolean } = {}
 ): Promise<
   | { dest: ParsedLarkRef; label: string }
-  // sameName: another place has, or may have, exactly that name.
-  | { refusal: Extract<ConnectorActionResponse, { ok: false }>; sameName?: true }
+  | { refusal: Extract<ConnectorActionResponse, { ok: false }> }
 > {
   const nothingSent = options.forTrigger ? '' : ' Nothing sent.'
   if (!rawRef?.trim()) {
@@ -166,7 +165,6 @@ export async function resolveLarkTarget(
       const kind = personName ? 'person' : 'group'
       const namesakes = personName && found.mayMissGroups ? 'person or group' : kind
       return {
-        sameName: true,
         refusal: {
           ok: false,
           refusal: 'ambiguous',
@@ -177,7 +175,6 @@ export async function resolveLarkTarget(
     // An unlisted group may own this name; an app that isn't connected is refused by the verb instead.
     if (dest && personName && found.mayMissGroups && host.getRestClient(dest.appId)) {
       return {
-        sameName: true,
         refusal: {
           ok: false,
           refusal: 'ambiguous',
@@ -207,7 +204,6 @@ export async function resolveLarkTarget(
       ? `No exact match was found for "${rawRef.trim()}" in Feishu / Lark.${nothingSent} If you meant this destination, pass the ref below.\n${choices}`
       : `"${rawRef.trim()}" matches more than one Feishu / Lark destination.${nothingSent} Choose one ref:\n${choices}`
   return {
-    ...(exact.length > 1 ? { sameName: true as const } : {}),
     refusal: {
       ok: false,
       refusal: 'ambiguous',

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../shared/agent-session/agent-session-attachments'
 import { withPatchPlaceRefs } from '../automations/bot-automation-place-refs'
 import { resultPlaceLookup } from '../bots/runs/bot-result-place'
+import { ConnectorRefNotFoundError } from '../connector-cloud/connector-ref-resolution'
 import { BotSchema, type Bot, type BotMember } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { registerLocalChatActions } from '../local-connectors/chat-actions'
@@ -15,6 +16,7 @@ import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-att
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { CONNECTOR_ACT_METHOD } from '../runtime/rpc/methods/connectors/connector-act'
+import { patchBotAutomationUpdate } from '../runtime/integrations/automations/runtime-automation-bot-update'
 import { createOrchestrationRpcHarness } from '../runtime/rpc/methods/orchestration/rpc-test-harness'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import {
@@ -467,11 +469,7 @@ describe('orca telegram actions via connector.act', () => {
     const noSlack = async () => {
       throw new Error('looked in Slack')
     }
-    const find = resultPlaceLookup(
-      runtime,
-      () => null,
-      () => false
-    )
+    const find = resultPlaceLookup(runtime)
     const place = { channel: ref, ref, label: 'Launch (Telegram group)' }
     fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, SAM, Number(SCOUT)])
     expect(await find(bot, undefined, 'launch', noSlack)).toEqual(place)
@@ -506,6 +504,100 @@ describe('orca telegram actions via connector.act', () => {
 
     fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, SAM])
     await expect(find(bot, undefined, ref, noSlack)).rejects.toThrow('no longer in')
+  })
+
+  it('takes a group by name only once every other app has said it has no such place', async () => {
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, Number(SCOUT)])
+    bot.slack = { appId: 'A1', teamId: 'T1' }
+    const ref = `telegram:${SCOUT}:${GROUP}`
+    const place = { channel: ref, ref, label: 'Launch (Telegram group)' }
+    const lookup = resultPlaceLookup(runtime)
+    const find = (written: string, inSlack: () => Promise<never>) =>
+      lookup(bot, undefined, written, inSlack)
+    const offline = async () => {
+      throw new Error('Orca Cloud is not connected')
+    }
+    await expect(find('launch', offline)).rejects.toThrow(ref)
+    expect(await find(ref, offline)).toEqual(place)
+    const missing = async () => {
+      throw new ConnectorRefNotFoundError('Nothing in Slack')
+    }
+    expect(await find('launch', missing)).toEqual(place)
+    // An app without an answer is no "no" either.
+    fake.injectNextError(SCOUT_TOKEN, 'getChat', { status: 500, errorCode: 500, description: 'x' })
+    await expect(find('launch', missing)).rejects.toThrow("Telegram didn't answer")
+  })
+
+  it('lets somebody who may only ask edit an automation only when they see the place it posts in', async () => {
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, SAM, Number(SCOUT)])
+    const ref = `telegram:${SCOUT}:${GROUP}`
+    const target = { botId: bot.id, runsIn: 'new' as const, resultsTo: { channel: ref, ref } }
+    const lookups = {
+      placeRefs: () => null,
+      resultPlaces: resultPlaceLookup(runtime),
+      webhooks: { hearing: () => ({}) }
+    }
+    const edit = (userId: number) => {
+      const askers = [
+        { kind: 'person', source: 'telegram', userId: String(userId), workspaceId: null }
+      ]
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what an edit of the prompt reads.
+      const asked = [
+        lookups,
+        { getBots: () => [bot] },
+        { id: 'auto-1', agentId: 'claude', bot: target },
+        { prompt: 'Post the plans', askers },
+        { prompt: 'Post the plans' }
+      ] as unknown as Parameters<typeof patchBotAutomationUpdate>
+      return patchBotAutomationUpdate(...asked)
+    }
+    await expect(edit(SAM)).resolves.toBeUndefined()
+    await expect(edit(UNSEEN_MEMBER)).rejects.toThrow("Orca can't tell that whoever asks")
+  })
+
+  it("ends a chosen thread's answers when results go to a group instead, and at no other edit", async () => {
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [OWNER, Number(SCOUT)])
+    const chat = { sessionId: 'chat-1', toConversation: true as const }
+    const saved = { botId: bot.id, runsIn: 'chat' as const, resultsTo: 'chat' as const, chat }
+    const edited = async (resultsTo: unknown) => {
+      const patch = { bot: { ...saved, chat: { sessionId: 'chat-1' }, resultsTo } }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what an edit of the target reads.
+      const asked = [
+        {
+          placeRefs: () => null,
+          resultPlaces: resultPlaceLookup(runtime),
+          webhooks: { hearing: () => ({}) }
+        },
+        { getBots: () => [bot] },
+        { id: 'auto-1', agentId: 'claude', bot: saved },
+        patch,
+        patch
+      ] as unknown as Parameters<typeof patchBotAutomationUpdate>
+      await patchBotAutomationUpdate(...asked)
+      return patch.bot.chat
+    }
+    expect(await edited('chat')).toHaveProperty('toConversation', true)
+    expect(await edited({ channel: 'launch' })).not.toHaveProperty('toConversation')
+    expect(await edited('none')).not.toHaveProperty('toConversation')
+  })
+
+  it('looks up a changed ref again, whatever it looks like', async () => {
+    const target = { botId: bot.id, runsIn: 'new' as const }
+    const saved = {
+      on: [],
+      bot: { ...target, resultsTo: { channel: 'C0123ABCD', ref: 'slack:T1:C0123ABCD' } }
+    }
+    const looked: string[] = []
+    for (const ref of ['feishu:oc_private', 'C99999999', 'slack:T1:C99999999']) {
+      const edit = { bot: { ...target, resultsTo: { channel: 'C0123ABCD', ref } } }
+      await expect(
+        withPatchPlaceRefs(null, bot.id, edit, saved, async (written) => {
+          looked.push(written)
+          throw new Error('not theirs')
+        })
+      ).rejects.toThrow('not theirs')
+    }
+    expect(looked).toEqual(['feishu:oc_private', 'C99999999', 'slack:T1:C99999999'])
   })
 
   it('enforces waking-conversation guard, look-around reads, and non-bot session checks', async () => {

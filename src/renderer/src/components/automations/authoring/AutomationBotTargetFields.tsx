@@ -138,7 +138,7 @@ export function AutomationBotTargetFields({
                 value="channel"
                 disabled={channelApps.length === 0 && choice !== 'channel'}
               >
-                {channelApps.length > 0
+                {channelApps.length > 0 || choice === 'channel'
                   ? t('automations.botTarget.resultsToChannel', 'A channel')
                   : t(
                       'automations.botTarget.resultsToChannelNeedsSlack',
