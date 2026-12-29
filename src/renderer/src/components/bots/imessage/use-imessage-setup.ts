@@ -20,7 +20,7 @@ export function useIMessageSetup({ hostId, id }: Bot) {
   const seq = useRef(0)
   const request = useCallback(
     (action: Action) =>
-      connectorHostCall<IMessageSetupView>(
+      connectorHostCall<'bots.imessage.setup', IMessageSetupView>(
         hostId,
         'bots.imessage.setup',
         { ...action, botId: id },

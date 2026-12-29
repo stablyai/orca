@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
-import { isChatDistroAsleep } from '../../../runtime/agent-session/records/agent-session-passive-read-folder'
+import { readBackgroundStartHold } from '../../../runtime/agent-session/records/agent-session-background-start-hold'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import { refuseThreadGoalUnsupported } from '../operations/structured-agent-session-thread-goal'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
@@ -27,23 +27,11 @@ const ACTIVE: AgentSessionThreadGoalChange = {
 export function usageLimitContinueHostCalls(
   host: GoalHost,
   now: () => number,
-  { store, resolveWorkspacePath, logger }: UsageLimitDistroReads
+  reads: UsageLimitDistroReads
 ): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal' | 'distroAsleep'> {
   return {
-    distroAsleep: async (id) => {
-      try {
-        const record = store.getRecord(id)
-        return record !== null && (await isChatDistroAsleep(record, resolveWorkspacePath))
-      } catch (error) {
-        // Unknown holds this chat only; the other due chats still go out.
-        logger.warn('checking the distro of a usage-limited chat failed', {
-          scope: 'usage-limit-continue',
-          sessionId: id,
-          error
-        })
-        return true
-      }
-    },
+    distroAsleep: async (id) =>
+      (await readBackgroundStartHold(reads, id, 'usage-limit-continue')) !== null,
     send: (params) => host.send(CALLER, params),
     resumeStoppedGoal: (id, continueId) =>
       resumeUsageLimitedThreadGoal(host, id, continueId, now()).catch((error: unknown) =>

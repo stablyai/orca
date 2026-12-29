@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
+  assertCompanionMembersCleanForRemoval,
   cleanupCompanionMembersForWorktree,
   materializeCompanionMembersForWorktree,
   resolveProjectPrimaryMembersForWorktree,
@@ -299,14 +300,19 @@ describe('cleanupCompanionMembersForWorktree', () => {
         anchorCheckoutPath,
         branchName
       })
+      const workspace = {
+        taskFolderRoot: taskRoot,
+        worktreeId: `api::${anchorCheckoutPath}`,
+        members,
+        anchorCheckoutPath
+      }
       return {
+        checkClean: () => assertCompanionMembersCleanForRemoval(workspace),
         companion: members[1],
         checkout: path.join(taskRoot, 'web'),
         remove: (options: { force?: boolean; isRetry?: boolean } = {}) =>
           cleanupCompanionMembersForWorktree({
-            taskFolderRoot: taskRoot,
-            members,
-            anchorCheckoutPath,
+            ...workspace,
             deleteBranch: true,
             ...options
           })
@@ -397,5 +403,23 @@ describe('cleanupCompanionMembersForWorktree', () => {
     )
     expect(git(checkout, 'rev-parse', 'HEAD')).toBe(head)
     expect(git(other, 'branch', '--list', 'detached-*')).toBe('')
+  })
+
+  it('drops a missing checkout unforced only when its source repository was deleted too', async () => {
+    const { webPath, createWorkspace } = await createWorkspaces()
+    const { checkout, companion, checkClean, remove } = await createWorkspace('erased')
+    await fs.rm(checkout, { recursive: true })
+    const expectRefused = async () => {
+      await expect(checkClean()).rejects.toThrow('Could not verify git status')
+      await expect(remove()).rejects.toThrow('Missing companion checkout')
+    }
+
+    await expectRefused()
+    companion.sourcePath = path.join(path.dirname(webPath), 'unmounted-drive', 'web')
+    await expectRefused()
+    companion.sourcePath = webPath
+    await fs.rm(webPath, { recursive: true })
+    await checkClean()
+    await remove()
   })
 })

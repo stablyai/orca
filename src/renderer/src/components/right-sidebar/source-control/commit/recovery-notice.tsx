@@ -285,43 +285,42 @@ export function SourceControlErrorCard({
         aria-live="polite"
         className="mt-2 min-w-0 overflow-hidden rounded-lg border border-destructive/20 bg-[color-mix(in_srgb,var(--destructive)_3.5%,var(--card))] p-2.5 text-card-foreground dark:border-destructive/25 dark:bg-[color-mix(in_srgb,var(--destructive)_5%,var(--card))]"
       >
-        <div className="flex min-w-0 flex-col gap-2">
-          <div className="flex min-w-0 items-start gap-1.5">
-            <TriangleAlert
-              className="mt-px size-3.5 shrink-0 text-destructive"
-              aria-hidden="true"
-            />
-            <p className="line-clamp-3 min-w-0 flex-1 whitespace-pre-line text-xs leading-4 font-medium break-words text-foreground [overflow-wrap:anywhere]">
-              {summary}
-            </p>
-            {onDismiss ? (
-              <Button
-                type="button"
-                size="icon-xs"
-                variant="ghost-muted"
-                className="-my-1 -mr-1 size-5 shrink-0"
-                aria-label={t('terminal.paneTopBanner.dismiss', 'Dismiss')}
-                onClick={onDismiss}
-              >
-                <X className="size-3" />
-              </Button>
-            ) : null}
-          </div>
-          {hasActions ? (
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              {inlineAction}
-              {hasDetails ? (
-                <DialogTrigger asChild>
-                  <Button type="button" variant="outline" size="xs">
-                    {t(
-                      'auto.components.right.sidebar.SourceControl.pushRecovery.03d238218c',
-                      'Details'
-                    )}
-                  </Button>
-                </DialogTrigger>
+        <div className="flex min-w-0 items-start gap-1.5">
+          <TriangleAlert className="mt-px size-3.5 shrink-0 text-destructive" aria-hidden="true" />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <div className="flex min-w-0 items-start gap-1.5">
+              <p className="line-clamp-3 min-w-0 flex-1 whitespace-pre-line text-xs leading-4 font-medium break-words text-foreground [overflow-wrap:anywhere]">
+                {summary}
+              </p>
+              {onDismiss ? (
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  className="-my-1 -mr-1 size-5 shrink-0"
+                  aria-label={t('terminal.paneTopBanner.dismiss', 'Dismiss')}
+                  onClick={onDismiss}
+                >
+                  <X className="size-3" />
+                </Button>
               ) : null}
             </div>
-          ) : null}
+            {hasActions ? (
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                {inlineAction}
+                {hasDetails ? (
+                  <DialogTrigger asChild>
+                    <Button type="button" variant="outline" size="xs">
+                      {t(
+                        'auto.components.right.sidebar.SourceControl.pushRecovery.03d238218c',
+                        'Details'
+                      )}
+                    </Button>
+                  </DialogTrigger>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
       {hasDetails ? (
