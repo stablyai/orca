@@ -107,8 +107,12 @@ export function useMonacoRevealScheduler(): MonacoRevealScheduler {
                 const listeners = [
                   // A click on the caret's own place does not move it.
                   editorInstance.onMouseDown(stopFollowing),
-                  // Neither does forward Delete.
-                  editorInstance.onKeyDown(stopFollowing),
+                  // Neither does forward Delete. A repeat can be Ctrl still held from the link click.
+                  editorInstance.onKeyDown(({ browserEvent }) => {
+                    if (!browserEvent.repeat) {
+                      stopFollowing()
+                    }
+                  }),
                   editorInstance.onDidChangeCursorPosition(({ source }) => {
                     if (source === 'keyboard' || source === 'mouse') {
                       stopFollowing()
