@@ -23,13 +23,15 @@ export function GrokAccountsSection(): React.JSX.Element {
   const { limits: drawnUsage } = useUsageAfterReset(grokUsage)
   const [status, setStatus] = useState<GrokAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
+  const [manual, setManual] = useState({ pending: false })
   const [refreshing, setRefreshing] = useState(false)
 
-  const loadStatus = useCallback(async (): Promise<void> => {
+  const loadStatus = useCallback(async (current: () => boolean): Promise<void> => {
     try {
       const next = await window.api.grokAccounts.getStatus()
-      setStatus(next)
+      if (current()) setStatus(next)
     } catch (error) {
+      if (!current()) return
       console.error('Failed to load Grok account status:', error)
       setStatus({
         signedIn: false,
@@ -39,22 +41,30 @@ export function GrokAccountsSection(): React.JSX.Element {
         error: error instanceof Error ? error.message : 'Unable to read Grok sign-in'
       })
     } finally {
-      setLoading(false)
+      if (current()) {
+        setLoading(false)
+        setRefreshing(false)
+      }
     }
   }, [])
 
   // Usage refreshes can change sign-in state; reload status on arrival.
   useEffect(() => {
-    void loadStatus()
-  }, [loadStatus, grokUsage?.updatedAt])
+    if (manual.pending) return
+    let active = true
+    void loadStatus(() => active)
+    return () => {
+      active = false
+    }
+  }, [loadStatus, grokUsage?.updatedAt, manual])
 
   const handleRefreshUsage = async (): Promise<void> => {
+    setManual({ pending: true })
     setRefreshing(true)
     try {
       await refreshGrokRateLimits()
-      await loadStatus()
     } finally {
-      setRefreshing(false)
+      setManual({ pending: false })
     }
   }
 
@@ -65,9 +75,10 @@ export function GrokAccountsSection(): React.JSX.Element {
   // Unified billing has monthly included usage instead of weekly credits; keep its usage row visible.
   const usageIsWeekly = Boolean(drawnUsage?.weekly)
   const usageWindow = drawnUsage?.weekly ?? drawnUsage?.monthly ?? null
+  const planRefused = grokUsage?.usageMetadata?.failureKind === 'usage-unavailable'
   // Explain unreported usage instead of hiding the row or implying healthy allowance (#15740).
   const unavailableReason =
-    signedIn && !usageWindow && grokUsage?.status === 'unavailable'
+    signedIn && !usageWindow && grokUsage && (grokUsage.status === 'unavailable' || planRefused)
       ? formatRateLimitUserFacingError(grokUsage.error, t) || null
       : null
 

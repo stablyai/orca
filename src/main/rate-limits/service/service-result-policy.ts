@@ -88,6 +88,10 @@ function mergeWithPrevious(
 
   // Unavailability, a signed-out or API-key Claude setup, and a rejected or usage-less Codex login clear prior windows.
   if (
+    (fresh.provider === 'grok' &&
+      fresh.status === 'error' &&
+      fresh.usageMetadata?.source === 'cli' &&
+      fresh.usageMetadata.failureKind === 'usage-unavailable') ||
     fresh.status === 'unavailable' ||
     (fresh.provider === 'claude' && fresh.usageMetadata?.failureKind === 'missing-credentials') ||
     isCodexUsageSignInRequired(fresh) ||

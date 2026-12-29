@@ -244,6 +244,12 @@ export async function fetchGrokRateLimits(
     if (cliUsage.kind === 'ok') {
       return cliUsage.limits
     }
+    if (cliUsage.kind === 'plan-refused') {
+      return result('error', 'Grok can’t show usage for this plan here yet.', {
+        source: 'cli',
+        failureKind: 'usage-unavailable'
+      })
+    }
     if (cliUsage.kind === 'error') {
       return result('error', cliUsage.message, { source: 'cli' })
     }

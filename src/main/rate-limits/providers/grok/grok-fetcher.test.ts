@@ -1,4 +1,6 @@
 import { expect, it, vi } from 'vitest'
+import { planActiveWindowRefresh } from '../../service/service-poll-scheduler'
+import { applyStalePolicy } from '../../service/service-result-policy'
 import { fetchGrokRateLimits } from './grok-fetcher'
 
 const fetchMock = vi.hoisted(() => vi.fn())
@@ -6,6 +8,81 @@ const fetchMock = vi.hoisted(() => vi.fn())
 vi.mock('../../../network/http-client', () => ({
   getMainHttpClient: () => ({ fetch: fetchMock })
 }))
+
+it('drops another login’s quota only on a completed plan refusal and keeps retries scoped', async () => {
+  const now = Date.now()
+  const session = {
+    accessToken: 'expired',
+    userId: null,
+    email: null,
+    teamId: null,
+    expiresAtMs: now - 1,
+    oidcClientId: null
+  }
+  const previous = {
+    provider: 'grok' as const,
+    status: 'ok' as const,
+    session: null,
+    weekly: { usedPercent: 64, windowMinutes: 10080, resetsAt: now + 3600000, resetDescription: null },
+    updatedAt: now - 60000,
+    error: null,
+    usageMetadata: { authProvenance: 'Earlier login' }
+  }
+  const settle = async (stderr: string) => {
+    const fresh = await fetchGrokRateLimits({
+      authReadResult: {
+        status: 'ok',
+        session,
+        freshCursorSession: { ...session, accessToken: 'alternate', expiresAtMs: now + 3600000 }
+      },
+      resolveCommand: async () => 'grok',
+      resolveEnvironment: async () => ({}),
+      resolveCwd: () => process.cwd(),
+      runCommand: async ({ args }) => {
+        const help = args?.[0] === '--help'
+        return {
+          code: help ? 0 : 1,
+          signal: null,
+          timedOut: false,
+          stdout: help ? 'Commands:\n  usage' : '',
+          stderr: help ? '' : stderr
+        }
+      }
+    })
+    return applyStalePolicy(fresh, previous)
+  }
+
+  const refused = await settle(
+    "Error: `grok usage` can't show your plan's usage here yet. Run /usage inside grok instead."
+  )
+  expect(refused.status).toBe('error')
+  expect(refused.weekly).toBeNull()
+  expect(refused.updatedAt).toBeGreaterThan(previous.updatedAt)
+  expect(refused.usageMetadata).toEqual({ source: 'cli', failureKind: 'usage-unavailable' })
+  const transient = await settle('Service temporarily unavailable')
+  expect(transient.weekly?.usedPercent).toBe(64)
+  expect(transient.usageMetadata?.authProvenance).toBe('Earlier login')
+
+  const plan = (due: boolean) =>
+    planActiveWindowRefresh({
+      now: refused.updatedAt + 360000,
+      activeProviders: [
+        { provider: 'grok', limits: refused },
+        {
+          provider: 'kimi',
+          limits: { ...previous, provider: 'kimi', updatedAt: refused.updatedAt + 300000 }
+        }
+      ],
+      codexGateIsRecent: () => false,
+      isAntigravityLaneBusy: false,
+      shouldSkipAutomatedFetch: () => false,
+      providerCheckedAt: (_, limits) => limits.updatedAt,
+      isRetryAfterActive: () => false,
+      failureRetryDue: () => due
+    })
+  expect(plan(false)).toEqual({ kind: 'none' })
+  expect(plan(true)).toEqual({ kind: 'providers', providers: ['grok'] })
+})
 
 const weekStart = '2026-12-23T15:17:12.170144+00:00'
 const weekEnd = '2026-12-30T15:17:12.170144+00:00'

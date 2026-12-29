@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { runProcess } from '@orca/process-host'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { stripAnsiEscapeSequences } from '../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import type { GrokAuthSession } from './grok-auth'
 import {
   markGrokUsageSubcommandUnsupported,
@@ -21,6 +22,7 @@ const MAX_REFRESH_COOLDOWN_ENTRIES = 16
 
 export type GrokCliUsageOutcome =
   | { kind: 'ok'; limits: ProviderRateLimits }
+  | { kind: 'plan-refused' }
   | { kind: 'unsupported' }
   | { kind: 'error'; message: string }
 
@@ -120,6 +122,17 @@ export async function fetchGrokCliUsage(
           return { kind: 'error', message: 'Grok usage request timed out' }
         }
         if (proc.code !== 0) {
+          if (
+            typeof proc.code === 'number' &&
+            !proc.outputTruncated &&
+            !proc.stdoutTruncated &&
+            !proc.stderrTruncated &&
+            !proc.stdout.trim() &&
+            stripAnsiEscapeSequences(proc.stderr).trim().replaceAll('’', "'") ===
+              "Error: `grok usage` can't show your plan's usage here yet. Run /usage inside grok instead."
+          ) {
+            return { kind: 'plan-refused' }
+          }
           if (grokRejectedUsageCommand(proc.stderr)) {
             markGrokUsageSubcommandUnsupported(resolved.program)
             return { kind: 'unsupported' }
