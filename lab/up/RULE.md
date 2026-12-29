@@ -179,3 +179,22 @@ over. So it blocks by the rule on repeats alone. v1.4.327 on the arm64 Mac: roun
 arm64 Mac, main with the fix (52576727949): not blocking. Upgrade 0 of 20 repeated, reverse 12 of 20, control 0 of 5; nothing missing, nothing left over.
 v1.4.327: Windows (52588811492) clean, 0 repeated in 20, 20 and 5. arm64 Mac (52596900407, 52600164590): upgrade 11 of 20 repeated (150 to 583 lines),
 reverse 14 of 20, control 0 of 5; nothing missing, every other step passed, nothing left over. It blocks by the rule on repeats alone.
+
+# Upgrade check of main with the smaller programs (committed before any of its sessions)
+
+NEW: the first published hourly whose own build commit contains 897dcdf96f6, so also #89158 (8a4ddbab317) and #89457 (08698921d62). It has #92215.
+Kinds: upgrade (1.4.326 -> NEW), up327 (1.4.327 -> NEW), each closed and opened again; control (1.4.326 -> 1.4.326). No reverse this time.
+Linux x64, Windows x64 and arm64 Mac: 20 upgrade, 20 up327 and 5 control on each, order rotated. Rounds 6601 on.
+
+The BLOCKING list for upgrade sessions of "Upgrade check of main with the fix" holds for both upgrade and up327, repeats included, with the same
+treatment of control and of runner faults. Added to it, for the programs that got smaller:
+
+- the CLI: --version, status and terminal list, once through the installed launcher and once through the compiled program itself;
+- a plugin: Orca's starter plugin with a worker is created, approved and loaded, its compiled worker answers, and again after a restart;
+- the terminal service on Bun (Linux and Windows): on a profile of its own, because the public policy keeps the service on Node. It starts, keeps
+  a shell and 300 lines over a restart of the app, and nothing is left over. In the main sessions the service that runs is recorded.
+  A failure of the CLI or the plugin that control doesn't show blocks. A failure of the service on Bun is reported at once and compared with
+  1.4.327 before it is blamed on the smaller programs; it can't reach users while the public policy keeps it off.
+  The Mac's service on Bun is a separate download that hourly builds don't publish, so it isn't tested here.
+
+Round 6600, on the hourly before it, is a trial of the new steps. It is not counted, whatever it shows.

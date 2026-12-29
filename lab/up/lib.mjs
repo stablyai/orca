@@ -236,6 +236,7 @@ export class Orca {
       !Object.keys(env).some((k) => k === 'ORCA_USER_DATA' || k === 'ORCA_USER_DATA_PATH'),
       'environment is not clean'
     )
+    this.env = env
     this.openedAt = Date.now()
     this.app = await electron.launch({
       executablePath: EXE,

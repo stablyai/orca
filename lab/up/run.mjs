@@ -3,6 +3,7 @@ import * as fs from 'node:fs'
 import { join } from 'node:path'
 import * as L from './lib.mjs'
 import { readTrace } from './trace.mjs'
+import { cliStarts, pluginStarts, bunServiceStarts } from './starts.mjs'
 import {
   text,
   lines,
@@ -76,6 +77,7 @@ async function session(spec) {
   const [first, second] = {
     control: [OLD, OLD],
     upgrade: [OLD, NEW],
+    up327: [process.env.PREV, NEW],
     reverse: [NEW, OLD],
     newnew: [NEW, NEW],
     prev: [process.env.PREV, OLD],
@@ -375,6 +377,8 @@ async function session(spec) {
       })
     }
     await data('after')
+    n.cli = await step('the CLI starts', () => cliStarts(o, T))
+    n.plugin = await step('a plugin starts', () => pluginStarts(o, 1))
     await step('a new terminal', async () => {
       T.n = await make(o, 'n')
       return { pid: T.n.pid }
@@ -392,6 +396,8 @@ async function session(spec) {
     }
     if (kind !== 'control') {
       await data('again')
+      n.cli2 = await step('again: the CLI starts', () => cliStarts(o, T))
+      n.plugin2 = await step('again: the plugin starts', () => pluginStarts(o, 2))
     }
     n.errors = dbErrors(o)
     if (n.errors.length) {
@@ -407,6 +413,10 @@ async function session(spec) {
     n.services = o.daemons()
     n.leftover = o.leftover()
     say('LEFT', id, j(n.services), j(n.leftover, 3000))
+    if (kind.startsWith('up') && process.platform !== 'darwin') {
+      o.destroy()
+      n.bun = await step('the terminal service on Bun', () => bunServiceStarts(id))
+    }
   } catch (e) {
     r.stopped = String(e.message ?? e).slice(0, 400)
     n.errors ??= dbErrors(o)

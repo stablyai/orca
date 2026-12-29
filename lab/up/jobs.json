@@ -1,11 +1,7 @@
 {
-  "note": "the published 1.4.327: upgrade and back, arm64 Mac, second half",
+  "note": "trial of the CLI, plugin and service steps, not counted",
   "jobs": [
-    {
-      "os": "macos-15",
-      "rounds": "6511 6512 6513 6514 6515 6516 6517 6518 6519 6520",
-      "kinds": "upgrade reverse",
-      "control": "6511 6512"
-    }
+    { "os": "ubuntu-24.04", "rounds": "6600", "kinds": "up327", "control": "6600" },
+    { "os": "windows-2025", "rounds": "6600", "kinds": "up327", "control": "6600" }
   ]
 }
