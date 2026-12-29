@@ -143,7 +143,7 @@ export function installIMessageHost(options: ConnectorHostOptions) {
         ])
       }
       cancelled = removed()
-      const seam = !cancelled && enabled() && runtime.getExternalConversationSeam()
+      const seam = !cancelled && enabled() && runtime.parts.bots.getExternalConversationSeam()
       if (!seam) {
         return
       }
@@ -152,7 +152,7 @@ export function installIMessageHost(options: ConnectorHostOptions) {
       bridge = createIMessageSession(binding, {
         accounts: messagesAccounts,
         openMessages,
-        changed: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
+        changed: () => runtime.parts.bots.notifyBotsChanged({ kinds: ['settings'] }),
         readable: async () => {
           try {
             await probe({ kind: 'probe' })
@@ -169,12 +169,12 @@ export function installIMessageHost(options: ConnectorHostOptions) {
         now: Date.now,
         host: () => runtimeConversationHost(runtime),
         bot: () =>
-          enabled() && runtime.bots.enabled()
+          enabled() && runtime.parts.bots.records.enabled()
             ? store.getBots().find((b) => b.id === binding.botId)
             : undefined,
         journal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
       })
-      runtime.notifyBotsChanged({ kinds: ['settings'] })
+      runtime.parts.bots.notifyBotsChanged({ kinds: ['settings'] })
       void poll()
       rollback = undefined
       return binding
@@ -218,7 +218,7 @@ export function installIMessageHost(options: ConnectorHostOptions) {
     },
     probe
   })
-  const unwatch = runtime.onBotsWritten(() => {
+  const unwatch = runtime.parts.bots.onBotsWritten(() => {
     const id = connectedId ?? opening?.botId
     if (id && !store.getBots().some((bot) => bot.id === id)) {
       void disconnect().catch(() => {})
@@ -239,7 +239,7 @@ export function installIMessageHost(options: ConnectorHostOptions) {
       const result = await current.manage(action)
       if (action.operation === 'remove' && bridge === current) {
         release()
-        runtime.notifyBotsChanged({ kinds: ['settings'] })
+        runtime.parts.bots.notifyBotsChanged({ kinds: ['settings'] })
       }
       return result
     },

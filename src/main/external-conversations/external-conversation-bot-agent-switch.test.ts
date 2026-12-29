@@ -203,13 +203,15 @@ async function createHarness(
   // Drive the real runtimeBotConversations wiring (including botEffectiveLaunchOptions).
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtimeBotConversations reads only bots, botWork, requireStore, and home session lookup for bot-chat.
   const runtimeStub = {
-    bots: {
-      enabled: () => true,
-      list: () => [bot],
-      setHome: async () => bot
-    },
-    botWork: { pullRequests: async () => [] },
     parts: {
+      bots: {
+        botWork: { pullRequests: async () => [] },
+        records: {
+          enabled: () => true,
+          list: () => [bot],
+          setHome: async () => bot
+        }
+      },
       host: {
         requireStore: () => ({ getSettings: () => ({}) })
       },

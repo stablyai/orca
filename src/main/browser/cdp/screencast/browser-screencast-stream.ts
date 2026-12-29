@@ -26,6 +26,8 @@ import {
   getBrowserJavaScriptDialog,
   onBrowserJavaScriptDialogOpened
 } from '../../guest-lifecycle/prompts/browser-javascript-dialogs'
+import { waitForBrowserGuestLoad } from '../../guest-lifecycle/browser-guest-load'
+import { guestLoads } from '../../guest-lifecycle/browser-page-attach'
 import { createBrowserScreencastEmulatedViewport } from './browser-screencast-emulated-viewport'
 import { createBrowserScreencastReemulateScheduler } from './browser-screencast-reemulate-scheduler'
 import type {
@@ -275,12 +277,22 @@ export async function startBrowserScreencast(
       throw new BrowserError('browser_error', 'Browser stream ended.')
     }
     await firstLane.start()
-    // Hidden embedders may stop compositing without producing a frame.
-    const noFrameTimer = setTimeout(() => {
-      if (!closed && !stopping && ![firstLane, ...lanes].some((lane) => lane.getSeq() > 0)) {
-        options.onError?.(options.noFrameMessage?.() ?? 'Browser stream timed out.')
+    // Hidden embedders may stop compositing; a page still awaiting its first response has nothing to paint yet.
+    let noFrameTimer: ReturnType<typeof setTimeout> | undefined
+    const loadSettled =
+      isInactive() || webContents.isDestroyed()
+        ? Promise.resolve()
+        : (guestLoads.get(webContents) ?? waitForBrowserGuestLoad(webContents)).catch(() => {})
+    void loadSettled.then(() => {
+      if (closed || stopping) {
+        return
       }
-    }, NO_FRAME_TIMEOUT_MS)
+      noFrameTimer = setTimeout(() => {
+        if (!closed && !stopping && ![firstLane, ...lanes].some((lane) => lane.getSeq() > 0)) {
+          options.onError?.(options.noFrameMessage?.() ?? 'Browser stream timed out.')
+        }
+      }, NO_FRAME_TIMEOUT_MS)
+    })
     void done.then(() => clearTimeout(noFrameTimer))
   } catch (error) {
     if (deviceMetrics.isOverridden()) {
