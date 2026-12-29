@@ -55,6 +55,7 @@ describe('Claude Agent Teams leader auth', () => {
     expect(await accountEnv(openedWithA, '/homes/b')).toBe('/homes/b')
     expect(await accountEnv(openedWithA, null)).toBeUndefined()
     expect(await accountEnv(ownFolder, null)).toBe('/mine')
+    expect(await accountEnv({ ...ownFolder, CLAUDE_CONFIG_DIR: '/mine/' }, null)).toBe('/mine')
     expect(await accountEnv({ ...ownFolder, CLAUDE_CONFIG_DIR: '/mine/' }, '/homes/b')).toBe(
       '/homes/b'
     )

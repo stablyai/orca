@@ -23,7 +23,7 @@ export function claudePaneAccountEnv(
   if (env.CLAUDE_CONFIG_DIR) {
     return { env, envToDelete }
   }
-  const own = readUserClaudeConfigDirAsSet(paneEnv)
+  const own = paneEnv.CLAUDE_CONFIG_DIR && paneEnv[CLAUDE_USER_CONFIG_DIR_ENV]
   return own
     ? {
         env: { ...env, CLAUDE_CONFIG_DIR: own },
