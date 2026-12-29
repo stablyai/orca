@@ -20,6 +20,7 @@ export function VoiceCleanupInstructionsSetting({
   const fieldId = useId()
   const [draft, setDraft] = useState<string | null>(null)
   const custom = instructions?.trim() ? instructions : undefined
+  const saved = custom ?? BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS
   const label = t('components.settings.voice.cleanup.instructions.label', 'Instructions')
   const offerUndo = useResetUndo({
     label,
@@ -38,11 +39,7 @@ export function VoiceCleanupInstructionsSetting({
               )
         }
         control={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setDraft(custom ?? BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS)}
-          >
+          <Button variant="outline" size="sm" onClick={() => setDraft(saved)}>
             {t('components.settings.voice.cleanup.instructions.edit', 'Edit')}
           </Button>
         }
@@ -70,6 +67,12 @@ export function VoiceCleanupInstructionsSetting({
         value={draft}
         rows={4}
         onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && draft !== saved) {
+            // Settings closes on an Escape nothing has handled.
+            event.preventDefault()
+          }
+        }}
       />
       <div className="flex justify-end gap-2">
         <Button
