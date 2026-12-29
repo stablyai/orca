@@ -571,6 +571,15 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
   expect(routerHits).toContainEqual(
     expect.objectContaining({ name: 'Router', relativePath: 'routing.py', line: 1 })
   )
+
+  for (let index = 0; index < 2000; index++) {
+    files[`/repo/pkg/m${index}.py`] = 'logger = getLogger(__name__)\n'
+  }
+  files['/repo/zlog.py'] = 'class Logger:\n    pass\n'
+  const loggerHits = await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'Logger' }, host)
+  expect(loggerHits).toContainEqual(
+    expect.objectContaining({ name: 'Logger', relativePath: 'zlog.py' })
+  )
 })
 
 it('resolves a Go package qualifier through imports and scope instead of the caller package', async () => {

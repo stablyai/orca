@@ -152,21 +152,35 @@ export async function searchWorkspaceSymbols(
     (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`
   )
   // Declarations of longer names could fill the cap too, so ask for the exact name.
-  const declarationSearch: SearchOptions = {
-    ...textSearch,
-    query: [
-      buildDeclarationPattern(anyCaseName),
-      /^[_\p{XID_Start}]\p{XID_Continue}*$/u.test(query)
-        ? buildPythonAssignmentPattern(anyCaseName)
-        : null
-    ]
-      .filter(Boolean)
-      .join('|'),
-    useRegex: true,
-    caseSensitive: true,
-    maxResults: MAX_DECLARATION_RESULTS
+  const searchDeclarations = (pattern: string): Promise<SearchResult | null> =>
+    host
+      .searchFiles(
+        {
+          ...textSearch,
+          query: pattern,
+          useRegex: true,
+          caseSensitive: true,
+          maxResults: MAX_DECLARATION_RESULTS
+        },
+        request.signal
+      )
+      .catch(() => null)
+  const declarationPattern = buildDeclarationPattern(anyCaseName)
+  const canBePythonName = /^[_\p{XID_Start}]\p{XID_Continue}*$/u.test(query)
+  let declarations = await searchDeclarations(
+    canBePythonName
+      ? `${declarationPattern}|${buildPythonAssignmentPattern(anyCaseName)}`
+      : declarationPattern
+  )
+  // Assignments like `logger = getLogger()` can fill this cap too and hide keyword declarations.
+  if (
+    canBePythonName &&
+    declarations &&
+    declarations.totalMatches >= MAX_DECLARATION_RESULTS &&
+    !request.signal?.aborted
+  ) {
+    declarations = await searchDeclarations(declarationPattern)
   }
-  const declarations = await host.searchFiles(declarationSearch, request.signal).catch(() => null)
   const laterHits = declarations
     ? await findSymbolsInFiles(declarations.files, query, parsedFiles, request, host)
     : []
