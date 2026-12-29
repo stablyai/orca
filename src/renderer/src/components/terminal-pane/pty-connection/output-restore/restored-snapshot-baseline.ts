@@ -9,6 +9,8 @@ type Baseline = {
   ptyId: string
   seq: number
   expectedStartSeq: number
+  // The end of an image the host pushed since, until output passes it.
+  pushedImageSeq?: number
   // In-order once-only delivery limits backlog dedup to (pending window start, snapshot seq].
   deliveryWindowStartSeq: number | null
 }
@@ -68,6 +70,14 @@ export class RestoredSnapshotBaseline {
     }
   }
 
+  /** An image that the host pushed shows everything up to `seq`; output goes on from there. */
+  continueAtPushedImage(ptyId: string | null, seq: number): void {
+    if (this.baseline && this.baseline.ptyId === ptyId) {
+      this.advanceTo(seq)
+      this.baseline.pushedImageSeq = seq
+    }
+  }
+
   /** Same slicing as getChunkDataAfterSnapshot, for live chunks that arrive after the restore. */
   reconcile(
     ptyId: string | null,
@@ -94,8 +104,15 @@ export class RestoredSnapshotBaseline {
     }
     const rawLength = meta.rawLength ?? data.length
     const startSeq = meta.seq - rawLength
-    const { expectedStartSeq } = baseline
+    const { expectedStartSeq, pushedImageSeq } = baseline
     this.advanceTo(meta.seq)
+    if (pushedImageSeq !== undefined && pushedImageSeq < meta.seq) {
+      baseline.pushedImageSeq = undefined
+      if (startSeq < pushedImageSeq) {
+        // Older hosts can send a block across their own image: its start is on screen already, so repaint.
+        return { action: 'force-fresh-restore' }
+      }
+    }
     if (startSeq > expectedStartSeq) {
       // Why: the chunk starts past the continuity point — bytes between were dropped (pending-cap trim); only a fresh snapshot heals the gap.
       return { action: 'force-fresh-restore' }

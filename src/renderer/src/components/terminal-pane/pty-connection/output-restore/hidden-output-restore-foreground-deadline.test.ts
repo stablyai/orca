@@ -376,6 +376,24 @@ it('shows no gap when more blocks arrive behind a pushed image than its queue ca
   expect(writes.slice(writes.lastIndexOf('image') + 1).join('')).toBe('2098,2099,')
 })
 
+it.each([
+  ['goes on from an image the host pushed', 200, [' live'], 1],
+  ['repaints when an older host sends a block across its own image', 195, [], 2]
+])('%s', async (_name, start, shown, repaints) => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  session.markHiddenOutputRestoreNeeded()
+  answer(0)
+  await vi.advanceTimersByTimeAsync(100)
+  session.replayDataCallback('image at 200', { snapshotSeq: 200 })
+  await vi.advanceTimersByTimeAsync(100)
+  writes.length = 0
+  session.dataCallback(' live'.padStart(205 - start, '.'), { seq: 205, rawLength: 205 - start })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes).toEqual(shown)
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(repaints)
+})
+
 it('still writes held output when a blank image wipes the one that showed it', async () => {
   const { session, writes } = createRemotePane(async () => null)
   session.replayDataCallback('image at 100', { snapshotSeq: 100 })
