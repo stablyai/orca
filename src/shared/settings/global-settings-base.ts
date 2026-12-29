@@ -1,3 +1,4 @@
+import type { UnifiedSidebarIntro } from './unified-sidebar-intro'
 import type { UnifiedSidebarView } from './unified-sidebar-view'
 import type { SettingsFileState } from './settings-file/settings-file-types'
 import type { SidebarSectionsIntro } from './sidebar-sections-intro'
@@ -162,6 +163,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     experimentalUnifiedSidebar?: boolean
     /** Absent until a choice is made in the Unified sidebar. */
     unifiedSidebarView?: Partial<UnifiedSidebarView>
+    /** The one-time card that offers the Unified sidebar. */
+    unifiedSidebarIntro?: UnifiedSidebarIntro
   } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting &
   WslRuntimeRetiredNoticeSetting &
