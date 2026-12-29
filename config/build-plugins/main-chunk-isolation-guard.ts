@@ -269,6 +269,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
       backendStartup.add(dep)
     }
   }
+  const windowRoots = [...DESKTOP_BOOT_ROOT_SUFFIXES, ...BACKEND_READY_BOOT_ROOT_SUFFIXES]
   const backendRoots = [...BACKEND_READY_BOOT_ROOT_SUFFIXES, ...BACKEND_AFTER_PAINT_ROOT_SUFFIXES]
   for (const chunk of byFileName.values()) {
     const normalizedIds = Object.keys(chunk.modules).map(normalizeModulePath)
@@ -294,8 +295,15 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     if (PLUGIN_STARTUP_ROOT_SUFFIXES.some((s) => normalizedIds.some((id) => id.endsWith(s)))) {
       assertStartupIsolated(chunk, collectChunkClosure(chunk, byFileName, false))
     }
-    if (DESKTOP_BOOT_ROOT_SUFFIXES.some((s) => normalizedIds.some((id) => id.endsWith(s)))) {
-      assertNoPluginLeak(chunk, collectChunkClosure(chunk, byFileName, false))
+    if (windowRoots.some((suffix) => normalizedIds.some((id) => id.endsWith(suffix)))) {
+      const closure = collectChunkClosure(chunk, byFileName, false)
+      assertNoPluginLeak(chunk, closure)
+      const early = closure.find((dep) => BACKEND_AFTER_PAINT_CHUNKS.has(dep.name))
+      if (early) {
+        throw new Error(
+          `[main-chunk-budget-guard] "${chunk.name}" loads "${early.fileName}" before paint`
+        )
+      }
     }
   }
 

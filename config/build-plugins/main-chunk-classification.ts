@@ -76,6 +76,10 @@ export function classifyMainBuildModule(
 ): string {
   const isMainStatic = sets.rawMainStaticIds.has(id)
   const isDesktopStatic = isDesktopStartupStatic(id, sets)
+  const afterPaint = sets.mainBackendAfterPaintStaticIds.has(id)
+  // Both start paths need these leaves. Neither should load the updater before paint.
+  const backendReady =
+    sets.mainBackendReadyStaticIds.has(id) || (afterPaint && sets.mainBootStaticIds.has(id))
   const normalizedId = normalizeModulePath(id)
   if (
     sets.workerCoreIds.has(id) ||
@@ -267,12 +271,11 @@ export function classifyMainBuildModule(
     if (isMainStatic) {
       return 'packed-backend-startup'
     }
-    if (sets.mainBackendReadyStaticIds.has(id)) {
+    if (backendReady) {
       return 'packed-backend-ready'
     }
-    if (sets.mainBackendAfterPaintStaticIds.has(id)) {
-      // Normal boot already needs the shared leaves, but must not load the updater.
-      return sets.mainBootStaticIds.has(id) ? 'packed-backend-ready' : 'packed-backend-after-paint'
+    if (afterPaint) {
+      return 'packed-backend-after-paint'
     }
     if (sets.mainBootStaticIds.has(id)) {
       return 'packed-backend'
@@ -307,13 +310,13 @@ export function classifyMainBuildModule(
   if (sets.mainPreReadyLeafStaticIds.has(id)) {
     return `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`
   }
-  if (sets.mainBackendReadyStaticIds.has(id)) {
+  if (backendReady) {
     return `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`
   }
   if (sets.mainBootStaticIds.has(id)) {
     return `${PACKED_LAZY_CHUNK_PREFIX}boot`
   }
-  if (sets.mainBackendAfterPaintStaticIds.has(id)) {
+  if (afterPaint) {
     return `${PACKED_LAZY_CHUNK_PREFIX}backend-after-paint`
   }
   if (sets.mainDeferredStartupStaticIds.has(id)) {
