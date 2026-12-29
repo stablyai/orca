@@ -28,10 +28,15 @@ export function reseedOffZoneNextRuns(
       return automation
     }
     try {
-      if (latestAutomationOccurrenceAtOrBefore(rrule, dtstart, nextRunAt, timezone) === nextRunAt) {
+      const reseeded = nextAutomationOccurrenceAfter(rrule, dtstart, now, timezone)
+      // A run still ahead has to be the very next one: 3 PM fits a schedule for 9 AM and 3 PM, too.
+      const occurrence =
+        nextRunAt > now && !automation.once
+          ? reseeded
+          : latestAutomationOccurrenceAtOrBefore(rrule, dtstart, nextRunAt, timezone)
+      if (occurrence === nextRunAt) {
         return automation
       }
-      const reseeded = nextAutomationOccurrenceAfter(rrule, dtstart, now, timezone)
       changed = true
       return { ...automation, nextRunAt: reseeded }
     } catch {
