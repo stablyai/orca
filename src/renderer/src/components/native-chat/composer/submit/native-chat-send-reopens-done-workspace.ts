@@ -1,11 +1,11 @@
 import { useAppStore } from '@/store'
 import { selectOwnWorkspaceStatusesForHost } from '@/store/workspaces/status/host-workspace-status-columns'
-import { workspaceStatusAfterChatSend } from '../../../../../../shared/workspace/status/workspace-status-reopen-on-send'
+import { workspaceStatusAfterChatSend } from '#shared/workspace/status/workspace-status-reopen-on-send'
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { findNativeChatTabOwnerWorktreeId } from '@/lib/agent-session/tab-identity/native-chat-tab-owner'
 
 type ReopenOwner =
