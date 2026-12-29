@@ -47,6 +47,8 @@ export type ComposerModalData = {
   initialPrompt?: string
   /** Unified sidebar only: opens as a new workspace, whatever the project has. */
   startsWorkspace?: boolean
+  /** An explicit chat shortcut starts without a project. */
+  startInChat?: boolean
   /** Unified sidebar only: generic New / Cmd+N may reopen any unsent draft while defaulting fresh pages to a workspace. */
   reopenAnyDraft?: boolean
   /** Unified sidebar only: a create failed after its form had closed, so this one brings it back. */
