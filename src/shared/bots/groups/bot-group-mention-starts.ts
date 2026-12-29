@@ -47,27 +47,93 @@ const CLOSING_BOUNDARY = /[\s,:;!?)}\]\u2013\u2014]/u
 const GLUED_AFTER_EMPHASIS =
   /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\uFF0C\u3001\u3002\uFF1A\uFF1B\uFF01\uFF1F\uFF09]/u
 
+/** Skip a `.` run or `…` if not glued to a word character (`.com`, `...js`); returns -1 if glued. */
+function skipTrailingDots(text: string, pos: number): number {
+  const ch = text[pos]
+  if (ch !== '.' && ch !== '\u2026') {
+    return pos
+  }
+  let end = pos + 1
+  if (ch === '.') {
+    while (end < text.length && text[end] === '.') {
+      end += 1
+    }
+  }
+  return WORD_CHAR.test(text[end] ?? '') ? -1 : end
+}
+
+/** Update an open emphasis counter, consuming any matched prefix before opening leftover markers. */
+function updateEmphasisCount(
+  open: number,
+  len: number,
+  maxLen: number,
+  canClose: boolean,
+  canOpen: boolean
+): number {
+  let rem = len
+  let next = open
+  if (canClose && next > 0) {
+    const used = Math.min(next, rem)
+    next -= used
+    rem -= used
+  }
+  if (rem > 0 && canOpen && rem <= maxLen) {
+    next += rem
+  }
+  return next
+}
+
+function emphasisIndex(ch: string): number {
+  return ch === '*' ? 0 : ch === '~' ? 1 : ch === '_' ? 2 : -1
+}
+
+/** Consume one or more matched Markdown emphasis closing runs; returns -1 if unmatched. */
+function consumeEmphasisClosers(text: string, pos: number, open: readonly number[]): number {
+  let cursor = pos
+  const rem = [...open]
+  while (cursor < text.length) {
+    const ch = text[cursor]
+    const idx = emphasisIndex(ch)
+    if (idx < 0) {
+      break
+    }
+    let runEnd = cursor + 1
+    while (runEnd < text.length && text[runEnd] === ch) {
+      runEnd += 1
+    }
+    const runLen = runEnd - cursor
+    if (runLen > (idx === 0 ? 3 : 2) || (ch === '~' && runLen !== 2) || rem[idx] < runLen) {
+      return -1
+    }
+    rem[idx] -= runLen
+    cursor = runEnd
+  }
+  return cursor > pos ? cursor : -1
+}
+
 /** Linear-time mention-end check for closing punctuation, brackets, possessives, ellipsis,
  *  en/em-dashes, and matched Markdown emphasis closers (never backtracks). */
 export function createMentionEndMatcher(
   text: string
 ): (mentionStart: number, end: number) => boolean {
   let cursor = 0
-  let openStars = 0
-  let openTildes = 0
-  let openUnders = 0
+  const open = [0, 0, 0]
 
   const advanceEmphasis = (limit: number): void => {
     while (cursor < limit) {
       const ch = text[cursor]
       if (ch === '\n' || ch === '\r') {
-        openStars = 0
-        openTildes = 0
-        openUnders = 0
-        cursor += 1
+        cursor += ch === '\r' && text[cursor + 1] === '\n' ? 2 : 1
+        while (cursor < limit && (text[cursor] === ' ' || text[cursor] === '\t')) {
+          cursor += 1
+        }
+        if (cursor < limit && (text[cursor] === '\n' || text[cursor] === '\r')) {
+          open.fill(0)
+        }
         continue
       }
-      if (ch !== '*' && ch !== '~' && ch !== '_') {
+      const idx = emphasisIndex(ch)
+      if (idx < 0) {
         cursor += 1
         continue
       }
@@ -76,35 +142,19 @@ export function createMentionEndMatcher(
         cursor += 1
       }
       const len = cursor - start
+      if (ch === '~' && len !== 2) {
+        continue
+      }
       const prev = text[start - 1] ?? ''
       const next = text[cursor] ?? ''
-      const isGlob = prev === '/' || prev === '\\'
       const canOpen =
-        !isGlob &&
+        prev !== '/' &&
+        prev !== '\\' &&
         Boolean(next) &&
         !SPACE.test(next) &&
-        (ch !== '_' || !WORD_CHAR.test(prev)) &&
-        (ch !== '~' || len === 2)
+        (ch !== '_' || !WORD_CHAR.test(prev))
       const canClose = Boolean(prev) && !SPACE.test(prev) && (ch !== '_' || !WORD_CHAR.test(next))
-      if (ch === '*') {
-        if (canClose && openStars >= len) {
-          openStars -= len
-        } else if (canOpen && len <= 3) {
-          openStars += len
-        }
-      } else if (ch === '~') {
-        if (len === 2) {
-          if (canClose && openTildes >= 2) {
-            openTildes -= 2
-          } else if (canOpen) {
-            openTildes += 2
-          }
-        }
-      } else if (canClose && openUnders >= len) {
-        openUnders -= len
-      } else if (canOpen && len <= 2) {
-        openUnders += len
-      }
+      open[idx] = updateEmphasisCount(open[idx], len, idx === 0 ? 3 : 2, canClose, canOpen)
     }
   }
 
@@ -117,51 +167,27 @@ export function createMentionEndMatcher(
     ) {
       pos += 2
     }
-    if (text[pos] === '.') {
-      let dotEnd = pos + 1
-      while (dotEnd < text.length && text[dotEnd] === '.') {
-        dotEnd += 1
-      }
-      if (WORD_CHAR.test(text[dotEnd] ?? '')) {
-        return false
-      }
-      pos = dotEnd
-    } else if (text[pos] === '\u2026') {
-      if (WORD_CHAR.test(text[pos + 1] ?? '')) {
-        return false
-      }
-      pos += 1
+    pos = skipTrailingDots(text, pos)
+    if (pos < 0) {
+      return false
     }
     if (pos === text.length || CLOSING_BOUNDARY.test(text[pos])) {
       return true
     }
-    const mark = text[pos]
-    if (mark !== '*' && mark !== '~' && mark !== '_') {
-      return false
-    }
-    let runEnd = pos + 1
-    while (runEnd < text.length && text[runEnd] === mark) {
-      runEnd += 1
-    }
-    const runLen = runEnd - pos
-    const maxLen = mark === '*' ? 3 : 2
-    if (runLen > maxLen || (mark === '~' && runLen !== 2)) {
-      return false
-    }
-    const afterMark = text[runEnd] ?? ''
-    if (afterMark === '.' || afterMark === '\u2026') {
-      if (WORD_CHAR.test(text[runEnd + 1] ?? '')) {
-        return false
-      }
-    } else if (
-      afterMark &&
-      !CLOSING_BOUNDARY.test(afterMark) &&
-      !GLUED_AFTER_EMPHASIS.test(afterMark)
-    ) {
+    if (emphasisIndex(text[pos]) < 0) {
       return false
     }
     advanceEmphasis(mentionStart)
-    const open = mark === '*' ? openStars : mark === '~' ? openTildes : openUnders
-    return open >= runLen
+    pos = consumeEmphasisClosers(text, pos, open)
+    if (pos < 0) {
+      return false
+    }
+    pos = skipTrailingDots(text, pos)
+    return (
+      pos >= 0 &&
+      (pos === text.length ||
+        CLOSING_BOUNDARY.test(text[pos]) ||
+        GLUED_AFTER_EMPHASIS.test(text[pos]))
+    )
   }
 }

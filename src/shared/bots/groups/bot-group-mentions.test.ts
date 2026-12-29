@@ -304,6 +304,10 @@ describe('mentions followed by closing punctuation and matched emphasis', () => 
     '**ask @Alice**',
     '**ask @Alice.**',
     '**ask @Alice...**',
+    '**please\nask @Alice** done',
+    '_**@Alice**_ please check',
+    '**_ask @Alice_** please check',
+    '~~**@Alice**~~ please check',
     '[@Alice] please check',
     '{@Alice} please check',
     '[@Alice](https://example.com) please check',
@@ -313,11 +317,24 @@ describe('mentions followed by closing punctuation and matched emphasis', () => 
     'Ask @Alice...',
     'Ask @Alice\u2026',
     '@Alice\u2014please check',
-    '@Alice\u2013please check',
-    '**@Alice** and **@Bob**'
+    '@Alice\u2013please check'
   ])('addresses Alice in %j', (text) => {
-    expect(botGroupAudience(text, group, bots)).toContain('bot-alice')
-    expect(botGroupDraftAudience(text, group, bots)).toMatchObject({ addressed: true })
+    expect(botGroupAudience(text, group, bots)).toEqual(['bot-alice'])
+    expect(botGroupDraftAudience(text, group, bots)).toEqual({
+      ids: ['bot-alice'],
+      addressed: true
+    })
+  })
+
+  it('addresses both recipients in formatted mentions', () => {
+    expect(botGroupAudience('**@Alice** and **@Bob**', group, bots)).toEqual([
+      'bot-alice',
+      'bot-bob'
+    ])
+    expect(botGroupDraftAudience('**@Alice** and **@Bob**', group, bots)).toEqual({
+      ids: ['bot-alice', 'bot-bob'],
+      addressed: true
+    })
   })
 
   it.each([
@@ -326,9 +343,14 @@ describe('mentions followed by closing punctuation and matched emphasis', () => 
     'Ask @Alice...js',
     'Ask @Alice\u2026js',
     'Ask @everyone\u2026js',
+    '**@Alice**...js',
+    '**@Alice**.js',
     'logs/**@everyone**',
     '2 * 3 @Alice*',
     '**done** @Alice**',
+    '**done*** @Alice**',
+    "'**' ask @Alice**",
+    '**open\n\n@Alice**',
     'Ask @Alice.com',
     "Ask @Alice'sfoo"
   ])('ignores non-mention boundary in %j', (text) => {
