@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Recheck streaming snapshots, strict file reads and interruption handling
+run-name: Compare snapshot cost and validate the integrated export graph
 on:
   workflow_dispatch:
 
@@ -119,6 +119,55 @@ jobs:
            }
            console.log('PASS missing files remain optional for existing consumers and strict for the export check')
           }finally{fs.rmSync(root,{recursive:true,force:true})}
+          PROBE
+          cat > .tmp/compare/graph.mjs <<'PROBE'
+          import {registerHooks} from 'node:module'
+          import {join,resolve} from 'node:path'
+          import {readFileSync} from 'node:fs'
+          import {pathToFileURL} from 'node:url'
+          import {createHash} from 'node:crypto'
+          import assert from 'node:assert/strict'
+          const d=process.env.RUNDIR
+          const ref=p=>pathToFileURL(resolve('config/scripts/static-analysis',p+'.mjs')).href
+          const name=ref('module-exports/unused-exports')
+          const prior=ref('tree-snapshot/tree-snapshot')
+          export async function loadAnalysis(kind) {
+           const h=registerHooks({load(url,context,next){
+            if(url===name){
+             if(kind==='before')return {source:readFileSync(join(d,'before-unused-exports.mjs'),'utf8'),shortCircuit:true,format:'module'}
+             const raw=readFileSync(new URL(url),'utf8')
+             assert(raw.includes('async function readModuleGraph(root, sources)'))
+             return {source:raw+'\nexport const graphForComparison=root=>readModuleGraph(root,sourceReader(root))',shortCircuit:true,format:'module'}
+            }
+            if(kind==='before'&&url===prior)return {source:readFileSync(join(d,'before-tree-snapshot.mjs'),'utf8'),shortCircuit:true,format:'module'}
+            return next(url,context)
+           }})
+           try{return await import(name)}finally{h.deregister()}
+          }
+          const [kind]=process.argv.slice(2)
+          if(['before','after'].includes(kind)){
+           const api=await loadAnalysis(kind)
+           const root=process.cwd()
+           const {modules,names}=await (async()=>{
+            if(kind==='after')return api.graphForComparison(root)
+            const modules=await api.readModuleGraph(root)
+            return {modules,names:api.readNames(modules)}
+           })()
+           assert.equal(names.size,modules.size)
+           let n=0,reads=0,comments=0
+           const h=createHash('sha256')
+           for(const [file,m]of modules){
+             const exp=kind==='after'?m.exports.map(([name,start,local=name])=>[name,start,local]):m.exports.map(({name,start,local})=>[name,start,local])
+             const pairs=kind==='after'?m.comments:m.comments.map(({start,end})=>[start,end])
+             const inputs=[...names.get(file)]
+             n+=exp.length
+             reads+=inputs.length
+             comments+=pairs.length
+             h.update(JSON.stringify([file,exp,pairs,inputs]))
+           }
+           assert(reads>0&&n>0)
+           console.log('GRAPH',modules.size,n,reads,comments,h.digest('hex'))
+          }
           PROBE
           cat > .tmp/compare/meter.py <<'PROBE'
           import json, os, resource, subprocess, sys, time
