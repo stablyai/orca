@@ -373,7 +373,7 @@ export function SkillInstallManagementDialog({
     <Dialog open={open} onOpenChange={(next) => !next && !mutating && close()}>
       <SkillInstallManagementDialogContent
         bundleResult={bundleResult}
-        busy={mutating || loadingDetails}
+        busy={mutating || loadingInstalls || loadingDetails}
         closingDisabled={mutating}
         confirmRemove={confirmRemove}
         copy={copy}
