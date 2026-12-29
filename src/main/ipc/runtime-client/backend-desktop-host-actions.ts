@@ -9,7 +9,7 @@ import {
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { WSL_HOST_PUSH_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
-import { app, BrowserWindow, powerMonitor, session, shell, webContents } from 'electron'
+import { app, BrowserWindow, session, shell, webContents } from 'electron'
 import { CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL } from '#shared/agent-accounts/codex/codex-auth-errors'
 import {
   RATE_LIMIT_UPDATE_CHANNEL,
@@ -24,12 +24,7 @@ import {
   requestBackgroundWindowOpen,
   requestMobilePairingUiOpen
 } from '../../window/activation/background-window-open'
-import {
-  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
-  BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
-  BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL,
-  BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL
-} from '../../../shared/backend/backend-control-lane'
+import { backgroundRunAwake } from './backend-power'
 import { BACKEND_FILESYSTEM_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-notebook-ipc-channels'
 import { BACKEND_SKILLS_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-skills-ipc-channels'
@@ -51,7 +46,6 @@ import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
 import { isProxySessionPinnedOverride } from '../../network/proxy-settings'
-import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
 import { applyBackendTeamRules } from '../../startup/backend-team-capabilities'
 import { relaunchApp } from '../../startup/quit/app-relaunch'
 import { mainProcessState as state } from '../../startup/main-process-state'
@@ -75,7 +69,6 @@ import {
   parseGitHubWorkItemMutation
 } from '../source-control/github-work-item-mutation-events'
 import { routeAgentStatusHostSend } from './backend-agent-status-routing'
-import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type DesktopWindowHostActionHandler = (
   action: BackendWindowHostAction,
@@ -143,46 +136,6 @@ export function setDesktopUiStateChangedHandler(
   handler: DesktopUiStateChangedHandler | null
 ): void {
   uiStateChangedHandler = handler
-}
-
-/** Forwards OS sleep and wake lifecycle transitions from Electron main to the desktop backend. */
-export function forwardSystemPowerSignalsToBackend(
-  backend: Pick<BackendRuntimeControlClient, 'callRuntimeControl'>,
-  isQuitting: () => boolean
-): () => void {
-  const notify = (
-    channel:
-      | typeof BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL
-      | typeof BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL
-      | typeof BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL
-  ): void => {
-    if (isQuitting()) {
-      return
-    }
-    void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
-        channel,
-        senderId: 0,
-        args: []
-      })
-      .catch(() => {})
-  }
-  let initialized = false
-  const unsubscribe = subscribeSystemPowerLifecycle({
-    onSuspend: () => notify(BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL),
-    onResume: () => {
-      if (initialized) {
-        notify(BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL)
-      }
-    }
-  })
-  initialized = true
-  const unlock = () => notify(BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL)
-  powerMonitor.on('unlock-screen', unlock)
-  return () => {
-    powerMonitor.off('unlock-screen', unlock)
-    unsubscribe()
-  }
 }
 
 // Electron keeps a successful registration across vetoes. Only registration is one-shot.
@@ -376,14 +329,15 @@ export async function handleDesktopHostAction(
     )
     return null
   }
-  return handleDesktopProfileAction(parsed)
+  return handleDesktopStateAction(parsed)
 }
 
-function handleDesktopProfileAction(
+function handleDesktopStateAction(
   parsed: Extract<
     BackendRuntimeCoreIpcHostParams,
     {
       op:
+        | 'backgroundRunAwake'
         | 'teamRules'
         | 'settingsSnapshot'
         | 'bunAotRuntime'
@@ -394,6 +348,10 @@ function handleDesktopProfileAction(
     }
   >
 ): unknown {
+  if (parsed.op === 'backgroundRunAwake') {
+    backgroundRunAwake.update(parsed.sequence, parsed.held)
+    return null
+  }
   if (parsed.op === 'teamRules') {
     applyBackendTeamRules(parsed)
     return null
