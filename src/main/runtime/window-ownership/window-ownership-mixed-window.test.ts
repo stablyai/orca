@@ -18,6 +18,7 @@ import {
   botClaim,
   createWindowOwnershipTestHarness,
   makeOwnershipRow as makeRow,
+  restoreRecord,
   wsClaim
 } from './window-ownership-service.test-fixture'
 
@@ -46,6 +47,27 @@ function makeMixedHarness() {
 }
 
 describe('mixed sidebar windows', () => {
+  it('releases a restored child listed after its parent moves back while another host is offline', async () => {
+    const parent = makeRow(WS_1, REPO_A)
+    const child = makeRow(WS_2, REPO_A)
+    const id = workspaceIdentityOf(HOST, WS_2)
+    const { service, rows, liveWindows, readyWindows } = createWindowOwnershipTestHarness({
+      rows: [parent],
+      lineageById: { [WS_2]: lineageEdge(child, parent) }
+    })
+    const offline = { ...wsClaim(WS_3), hostId: 'runtime:offline' } as const
+    await service.beginRestore(Promise.resolve([restoreRecord('mixed', wsClaim(WS_1), offline)]), {
+      [id]: 'mixed'
+    })
+    liveWindows.add('mixed')
+    readyWindows.add('mixed')
+    expect(service.ownerOf(id)).toBe('mixed')
+    expect((await service.release('mixed', wsClaim(WS_1))).ok).toBe(true)
+    rows.push(child)
+    await service.reconcileMembershipNow()
+    expect(service.ownerOf(id)).toBe(MAIN_WINDOW_KEY)
+  })
+
   it('refuses Move Back, keeping the window, while something in it is still unsaved on the last pass', async () => {
     const { service, closedWindows, setOnRequestRelease } = makeMixedHarness()
     const win = await service.claim(botClaim('bot-1', BOT_1_HOME), 'new-window', { cause: 'user' })
