@@ -26,7 +26,7 @@ function sheetApi(rows: string[][], plainText: boolean): GoogleApi {
     if (text.startsWith("'")) {
       return text.slice(1)
     }
-    if (/^[+-]?\d+e[+-]?\d+$/.test(text)) {
+    if (/^[+-]?(?:\d{16,}|\d+e[+-]?\d+)$/.test(text)) {
       return Number(text).toExponential(2).toUpperCase()
     }
     return /^[+-]?\d+(?:\.\d+)?$/.test(text) ? String(Number(Number(text).toPrecision(15))) : text
@@ -74,16 +74,20 @@ function sheetApi(rows: string[][], plainText: boolean): GoogleApi {
 }
 
 it.each([
-  '007',
-  '1234567890123456789',
-  1234567890123456,
-  '1.10',
-  '+15551234567',
-  '12345e7',
-  '-1e-7'
+  ['@team', '@team'],
+  ['007', '007'],
+  ['1234567890123456789', '1234567890123456789'],
+  [1234567890123456, '1234567890123456'],
+  ['-1000000000000000', '-1000000000000000'],
+  [-1234567890123450, '-1234567890123450'],
+  ['1.10', '1.10'],
+  ['+15551234567', '+15551234567'],
+  ['12345e7', '12345e7'],
+  ['-1e-7', '-1e-7'],
+  ["'02134", '02134']
 ])(
-  'updates one row on every run for the number-like key %s instead of adding duplicates',
-  async (key) => {
+  'updates one row on every run for the text-sensitive key %s instead of adding duplicates',
+  async (key, storedKey) => {
     for (const plainText of [false, true]) {
       const rows = [['ID', 'Hours'], ['old', '0'], [], ['below', '0']]
       const api = sheetApi(rows, plainText)
@@ -103,7 +107,7 @@ it.each([
           ['ID', 'Hours'],
           ['old', stored],
           ['7', stored],
-          [String(key), stored],
+          [storedKey, stored],
           [],
           ['below', stored]
         ])

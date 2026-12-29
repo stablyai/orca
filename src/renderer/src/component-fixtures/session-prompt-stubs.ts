@@ -76,6 +76,7 @@ export function stubSessionPrompts(
       },
       subscribeCommandsChanged: none,
       activate: none,
+      retain: none,
       retainHistory: none,
       trimHistory: () => {},
       dispose: () => {},

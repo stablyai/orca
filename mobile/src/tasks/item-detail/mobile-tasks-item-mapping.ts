@@ -18,12 +18,12 @@ export function taskTime(value: string): number {
   return Number.isFinite(time) ? time : 0
 }
 
-export function formatUpdatedAt(value: string, t: Translate = translate): string {
+export function formatUpdatedAt(value: string, t: Translate = translate, now = Date.now()): string {
   const time = taskTime(value)
   if (!time) {
     return ''
   }
-  const minutes = Math.max(0, Math.floor((Date.now() - time) / 60_000))
+  const minutes = Math.max(0, Math.floor((now - time) / 60_000))
   if (minutes < 60) {
     return t('worktree.agentRowDisplay.minutes', '{{count}}m', {
       count: minutes,
