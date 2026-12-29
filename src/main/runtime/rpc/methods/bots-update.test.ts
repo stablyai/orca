@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { DESKTOP_RPC_CALLER, LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
 import type { RpcContext } from '../core'
 import type * as RpcChangeOriginModule from '../callers/rpc-change-origin'
@@ -16,6 +17,12 @@ vi.mock('./bots/access/write-turn', () => ({
   })
 }))
 vi.mock('./bots/items/items-caller', () => ({ ownBotChat: () => ({}) }))
+vi.mock('../../../bots/skills/bot-skill-projects', () => ({
+  relinkBotSkills: async () => {}
+}))
+vi.mock('../../../bots/tool-relay/bot-tool-relay', () => ({
+  botToolRelay: { revokeHostMcp: async () => {}, botOf: () => null }
+}))
 vi.mock('../callers/rpc-change-origin', async (importOriginal) => ({
   ...(await importOriginal<typeof RpcChangeOriginModule>()),
   botUpdateChangeOriginOf: () => ({
@@ -114,5 +121,46 @@ describe('bots.update Project binding authorization', () => {
         context({ caller: LOCAL_CLI_RPC_CALLER, runtime })
       )
     ).rejects.toThrow(REFUSAL)
+  })
+
+  it('lets the owner’s own terminal change the Project binding', async () => {
+    const current = makeTestBot({ id: 'bot-1', projectId: 'proj-a' })
+    const update = vi.fn(async (_id: string, fn: (bot: typeof current) => object | null) => {
+      const updates = fn(current)
+      return updates ? { ...current, ...updates, updatedAt: 2 } : current
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads only these runtime fields on this path.
+    const runtime = {
+      parts: {
+        bots: { records: { update, workChoices: () => BOT_WORK_CHOICE_DEFAULTS } },
+        catalog: { listRepos: () => [] },
+        events: { notifyMcpServersChanged: () => {} },
+        orchestration: {
+          getOrchestrationDb: () => ({
+            dispatchLookup: { getActiveDispatchForTerminal: () => undefined }
+          })
+        },
+        records: {
+          getTerminalHandleForPaneKey: () => null,
+          teammateOfTerminalHandle: () => null
+        },
+        agents: { isTerminalRunningAgent: async () => false }
+      },
+      listProjects: () => [],
+      listVisibleProjectHostSetups: () => []
+    } as unknown as RpcContext['runtime']
+    const updated = await updateBot(
+      { botId: 'bot-1', updates: { projectIds: ['proj-a', 'proj-b'] } },
+      context({
+        caller: LOCAL_CLI_RPC_CALLER,
+        orchestrationCompatibilityEvidence: { terminalHandle: 'term-shell' },
+        runtime
+      })
+    )
+
+    expect(update).toHaveBeenCalledTimes(1)
+    expect(update.mock.calls[0]?.[0]).toBe('bot-1')
+    expect(updated.bot.projectIds).toEqual(['proj-a', 'proj-b'])
+    expect(updated.bot.projectSecretGrants).toEqual([])
   })
 })

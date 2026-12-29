@@ -6,8 +6,10 @@ import {
 } from '#shared/execution-host/execution-host'
 import { getProjectHostIds } from '#shared/project/catalog/project-compatibility-host-merge'
 import { BOT_MAX_BOUND_PROJECTS, botProjectIds, type Bot } from '#shared/bot-types'
+import { BOTS_MULTI_PROJECT_BINDING_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { composeQuickOpenText } from '#shared/quick-open/quick-open-path-search'
+import { useBotHostHas } from '@/lib/bot-host-status'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
@@ -23,6 +25,11 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { BotProjectMark } from '../workspaces/BotProjectPicker'
 import { SettingsInsetRow } from './BotSettingsRows'
+import {
+  botProjectBindingRows,
+  botProjectDeclaredSecrets,
+  toggleBotProjectBinding
+} from './bot-project-binding-model'
 
 type BotProjectBindingGroupProps = {
   bot: Bot
@@ -37,14 +44,14 @@ export function BotProjectBindingGroup({
   const projects = useAppStoreKey('projects')
   const projectHostSetups = useAppStoreKey('projectHostSetups')
   const repos = useAppStoreKey('repos')
+  const multiSupported = useBotHostHas(bot.hostId, BOTS_MULTI_PROJECT_BINDING_RUNTIME_CAPABILITY)
   const [open, setOpen] = useState(false)
   const [pendingIds, setPendingIds] = useState<string[] | null>(null)
   const pendingSeq = useRef(0)
   const boundIds = pendingIds ?? botProjectIds(bot)
   const boundKey = boundIds.join('\0')
-  const boundProjects = boundIds
-    .map((id) => projects.find((entry) => entry.id === id))
-    .filter((project): project is (typeof projects)[number] => project !== undefined)
+  const boundRows = botProjectBindingRows(boundIds, projects)
+  const boundProjects = boundRows.flatMap((row) => (row.kind === 'project' ? [row.project] : []))
   const availableProjects = useMemo(() => {
     const bound = new Set(boundKey ? boundKey.split('\0') : [])
     return projects
@@ -62,14 +69,7 @@ export function BotProjectBindingGroup({
       })
       .sort((left, right) => left.displayName.localeCompare(right.displayName))
   }, [bot.hostId, boundKey, projectHostSetups, projects, repos])
-  const declaredSecrets = new Map<string, { name: string; description?: string }>()
-  for (const project of boundProjects) {
-    for (const decl of project.config?.secretDeclarations ?? []) {
-      if (!declaredSecrets.has(decl.name)) {
-        declaredSecrets.set(decl.name, decl)
-      }
-    }
-  }
+  const declaredSecrets = botProjectDeclaredSecrets(boundProjects)
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
 
   const applyProjectIds = (nextIds: string[]): void => {
@@ -89,14 +89,14 @@ export function BotProjectBindingGroup({
   }
 
   const toggleProject = (projectId: string): void => {
-    if (boundIds.includes(projectId)) {
-      applyProjectIds(boundIds.filter((id) => id !== projectId))
+    const nextIds = toggleBotProjectBinding(boundIds, projectId, multiSupported)
+    if (
+      nextIds.length === boundIds.length &&
+      nextIds.every((id, index) => id === boundIds[index])
+    ) {
       return
     }
-    if (boundIds.length >= BOT_MAX_BOUND_PROJECTS) {
-      return
-    }
-    applyProjectIds([...boundIds, projectId])
+    applyProjectIds(nextIds)
   }
 
   const handleToggleSecretGrant = (name: string): void => {
@@ -170,7 +170,9 @@ export function BotProjectBindingGroup({
                           keywords={
                             composedName === project.displayName ? undefined : [composedName]
                           }
-                          disabled={!selected && boundIds.length >= BOT_MAX_BOUND_PROJECTS}
+                          disabled={
+                            !selected && multiSupported && boundIds.length >= BOT_MAX_BOUND_PROJECTS
+                          }
                           onSelect={() => toggleProject(project.id)}
                         >
                           <BotProjectMark project={project} />
@@ -188,11 +190,18 @@ export function BotProjectBindingGroup({
           </Popover>
         }
       />
-      {boundProjects.map((project) => (
+      {boundRows.map((row) => (
         <SettingsInsetRow
-          key={project.id}
-          icon={<BotProjectMark project={project} />}
-          title={project.displayName}
+          key={row.id}
+          icon={
+            row.kind === 'project' ? <BotProjectMark project={row.project} /> : <FolderKanban />
+          }
+          title={row.kind === 'project' ? row.project.displayName : row.id}
+          detail={
+            row.kind === 'project'
+              ? undefined
+              : t('settings.bots.skills.missing', 'This project is no longer in Orca.')
+          }
           wrapEnd="button"
           end={
             <Button
@@ -200,7 +209,7 @@ export function BotProjectBindingGroup({
               size="icon-sm"
               aria-label={t('bots.new.removeProject', 'Remove project')}
               title={t('bots.new.removeProject', 'Remove project')}
-              onClick={() => applyProjectIds(boundIds.filter((id) => id !== project.id))}
+              onClick={() => applyProjectIds(boundIds.filter((id) => id !== row.id))}
             >
               <X />
             </Button>
