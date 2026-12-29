@@ -42,6 +42,7 @@ export const uiTabAndBrowserCommandsApi = {
       tabId: string | null
       worktreeId?: string
       closeBatchId?: string
+      closeDeadline?: number
       allowClientHosted?: boolean
     }) => void
   ): (() => void) => {
@@ -52,6 +53,7 @@ export const uiTabAndBrowserCommandsApi = {
         tabId: string | null
         worktreeId?: string
         closeBatchId?: string
+        closeDeadline?: number
         allowClientHosted?: boolean
       }
     ) => callback(data)

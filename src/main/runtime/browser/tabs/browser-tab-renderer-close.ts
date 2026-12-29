@@ -48,7 +48,9 @@ export async function closeBrowserTabInRenderer(
     payload: {
       tabId,
       worktreeId,
-      ...(options?.closeBatchId ? { closeBatchId: options.closeBatchId } : {}),
+      ...(options?.closeBatchId
+        ? { closeBatchId: options.closeBatchId, closeDeadline: Date.now() + remainingTimeoutMs }
+        : {}),
       ...(options?.allowClientHosted ? { allowClientHosted: true } : {})
     },
     timeoutMs: remainingTimeoutMs,

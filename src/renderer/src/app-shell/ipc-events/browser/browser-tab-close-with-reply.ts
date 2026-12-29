@@ -1,5 +1,9 @@
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import {
+  afterPendingTab,
+  isTabClosePending
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { closeAndReply } from './browser-tab-layout-replies'
 import { hasUnsentBrowserNotes } from '@/store/slices/browser/annotations/browser-page-annotation'
 import {
@@ -12,6 +16,7 @@ import {
 export function closeBrowserTabWithReply(params: {
   requestId: string
   closeBatchId?: string
+  closeDeadline?: number
   worktreeId: string
   workspaceId: string
   /** Closes only this page, so the tab's pin does not guard it; its notes do. */
@@ -29,7 +34,7 @@ export function closeBrowserTabWithReply(params: {
       ? { id: params.closeBatchId, worktreeId, count: 1 }
       : undefined
   const pages = state.browserPagesByWorkspace[workspaceId]
-  const targets = batch
+  const targets = params.closeBatchId
     ? (pageId ? [pageId] : pages.map((page) => page.id)).map((id) => ({
         id,
         notes: state.browserAnnotationsByPageId[id]
@@ -48,40 +53,56 @@ export function closeBrowserTabWithReply(params: {
             value0: closedId
           })
     })
-  guardPinnedTabClose({
+  let expiry: ReturnType<typeof setTimeout> | undefined
+  const close = (): void => {
+    clearTimeout(expiry)
+    if (params.closeDeadline !== undefined && Date.now() >= params.closeDeadline) {
+      return
+    }
+    const latest = useAppStore.getState()
+    if (targets) {
+      // Consent covers only the requested pages and the notes present when they joined the prompt.
+      const current = latest.browserPagesByWorkspace[workspaceId] ?? []
+      // Layout owns removal. Let the previous page settle before deciding which one closes the tab.
+      const pending = current.find((page) => isTabClosePending(page.id))
+      if (pending) {
+        afterPendingTab(pending.id, close)
+        return
+      }
+      if (
+        (!pageId && current.length !== targets.length) ||
+        isUnifiedTabPinned(latest, worktreeId, workspaceId) !== pinned ||
+        !latest.browserTabsByWorktree[worktreeId]?.some((tab) => tab.id === workspaceId) ||
+        targets.some(
+          ({ id, notes }) =>
+            !current.some((page) => page.id === id) ||
+            latest.browserAnnotationsByPageId[id] !== notes
+        )
+      ) {
+        cancel()
+        return
+      }
+    }
+    // Siblings may have closed while the prompt was open; the last page closes its tab.
+    closeAndReply(
+      useAppStore.getState(),
+      requestId,
+      workspaceId,
+      pageId && (latest.browserPagesByWorkspace[workspaceId]?.length ?? 0) > 1 ? pageId : undefined
+    )
+  }
+  const dismiss = guardPinnedTabClose({
     isPinned: !pageId && pinned,
     batch,
     tabLabel: resolvePinnedTabLabel(state, worktreeId, workspaceId),
-    onClose: () => {
-      const latest = useAppStore.getState()
-      if (targets) {
-        // Consent covers only the requested pages and the notes present when they joined the prompt.
-        const current = latest.browserPagesByWorkspace[workspaceId] ?? []
-        if (
-          (!pageId && current.length !== targets.length) ||
-          isUnifiedTabPinned(latest, worktreeId, workspaceId) ||
-          !latest.browserTabsByWorktree[worktreeId]?.some((tab) => tab.id === workspaceId) ||
-          targets.some(
-            ({ id, notes }) =>
-              !current.some((page) => page.id === id) ||
-              latest.browserAnnotationsByPageId[id] !== notes
-          )
-        ) {
-          cancel()
-          return
-        }
-      }
-      // Siblings may have closed while the prompt was open; the last page closes its tab.
-      closeAndReply(
-        useAppStore.getState(),
-        requestId,
-        workspaceId,
-        pageId && (latest.browserPagesByWorkspace[workspaceId]?.length ?? 0) > 1
-          ? pageId
-          : undefined
-      )
+    onClose: close,
+    onCancel: () => {
+      clearTimeout(expiry)
+      cancel()
     },
-    onCancel: cancel,
     unsentNotes
   })
+  if (dismiss && params.closeDeadline !== undefined) {
+    expiry = setTimeout(dismiss, Math.max(0, params.closeDeadline - Date.now()))
+  }
 }

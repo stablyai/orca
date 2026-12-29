@@ -8,8 +8,38 @@ export type PinnedTabCloseConfirmRequest = {
   /** Set when the prompt warns about unsent browser notes instead of a pin. */
   unsentNotes?: true
   batch?: { id: string; worktreeId: string; count: number }
+  members?: readonly PinnedTabCloseConfirmRequest[]
   onConfirm: () => void
   onCancel?: () => void
+}
+
+// Keep each original request so a renderer reply timeout removes just that page.
+function groupNoteRequests(
+  members: readonly PinnedTabCloseConfirmRequest[]
+): PinnedTabCloseConfirmRequest {
+  const first = members[0]
+  if (members.length === 1 || !first.batch) {
+    return first
+  }
+  return {
+    members,
+    tabLabel: members
+      .map((member) => member.tabLabel)
+      .filter(Boolean)
+      .join(' · '),
+    unsentNotes: true,
+    batch: { ...first.batch, count: members.length },
+    onConfirm: () => {
+      for (const member of members) {
+        member.onConfirm()
+      }
+    },
+    onCancel: () => {
+      for (const member of members) {
+        member.onCancel?.()
+      }
+    }
+  }
 }
 
 export type PinnedTabCloseConfirmSlice = {
@@ -54,19 +84,8 @@ export const createPinnedTabCloseConfirmSlice: StateCreator<
             other.batch?.id === batch.id &&
             other.batch.worktreeId === batch.worktreeId &&
             other.batch.count < 200
-          const merge = (previous: PinnedTabCloseConfirmRequest): PinnedTabCloseConfirmRequest => ({
-            tabLabel: [previous.tabLabel, request.tabLabel].filter(Boolean).join(' · '),
-            unsentNotes: true,
-            batch: { ...batch, count: (previous.batch?.count ?? 1) + 1 },
-            onConfirm: () => {
-              previous.onConfirm()
-              request.onConfirm()
-            },
-            onCancel: () => {
-              previous.onCancel?.()
-              request.onCancel?.()
-            }
-          })
+          const merge = (previous: PinnedTabCloseConfirmRequest) =>
+            groupNoteRequests([...(previous.members ?? [previous]), request])
           if (matches(active)) {
             set({ pinnedTabCloseConfirm: merge(active) })
             return
@@ -89,9 +108,23 @@ export const createPinnedTabCloseConfirmSlice: StateCreator<
         advanceAfterAction()
         return
       }
-      const index = queuedRequests.indexOf(request)
+      const without = (members: readonly PinnedTabCloseConfirmRequest[]) =>
+        groupNoteRequests(members.filter((member) => member !== request))
+      const active = get().pinnedTabCloseConfirm
+      if (active?.members?.includes(request)) {
+        set({ pinnedTabCloseConfirm: without(active.members) })
+        return
+      }
+      const index = queuedRequests.findIndex(
+        (other) => other === request || other.members?.includes(request)
+      )
       if (index !== -1) {
-        queuedRequests.splice(index, 1)
+        const members = queuedRequests[index].members
+        if (members && queuedRequests[index] !== request) {
+          queuedRequests[index] = without(members)
+        } else {
+          queuedRequests.splice(index, 1)
+        }
       }
     },
 
