@@ -221,10 +221,7 @@ export class BotShareRoles {
     const people = botIds.flatMap((botId) => this.peopleOf(botId))
     const read = () => ({
       access: people.map((person) => this.accessOf(person)),
-      teams: botIds.map((id) => {
-        const team = this.teamOf(id)
-        return [this.isPaused(id), team?.people, team?.withoutAccount]
-      })
+      teams: botIds.map((id) => [this.isPaused(id), this.teamOf(id)?.people])
     })
     const before = read()
     change()
