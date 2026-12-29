@@ -8,6 +8,7 @@ import {
   AgentLaunchSettingsCatalog
 } from './AgentLaunchSettingsCatalog'
 import { AgentLaunchSettingsLoading } from './AgentLaunchSettingsLoading'
+import { BrowserOnlyAgentValuesNotice } from './BrowserOnlyAgentValuesNotice'
 
 import {
   mutateHostAgentLaunchSettings,
@@ -40,10 +41,12 @@ export function HostAgentLaunchSettings({
   environmentId,
   pairingRevision,
   hostName,
-  renderPermissions
+  renderPermissions,
+  opensAs
 }: AgentLaunchSettingsOwner & {
   hostName: string
   renderPermissions: AgentPermissionsRenderer
+  opensAs?: React.ComponentProps<typeof AgentLaunchSettingsCatalog>['opensAs']
 }): React.JSX.Element {
   const t = useTranslate()
   const owner = useMemo(
@@ -195,7 +198,15 @@ export function HostAgentLaunchSettings({
           nativeChatPermissionsSupported={read.nativeChatPermissionsSupported}
           chatOwnSupported={read.chatOwnSupported}
           refreshSettings={() => void refresh()}
+          opensAs={opensAs}
         />
+        {opensAs ? (
+          <BrowserOnlyAgentValuesNotice
+            owner={owner}
+            settings={opensAs.settings}
+            hostRevision={read.settings}
+          />
+        ) : null}
       </fieldset>
       {saveFailed ? (
         <p role="alert" className="text-xs text-destructive">

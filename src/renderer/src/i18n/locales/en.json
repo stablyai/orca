@@ -1875,7 +1875,9 @@
       "search": {
         "duration": "duration"
       },
-      "runtimeWhere": "Choose where Orca looks for agents and starts them."
+      "runtimeWhere": "Choose where Orca looks for agents and starts them.",
+      "browserOnlyTitle": "Values saved only in this browser",
+      "browserOnlySummary": "Agents now use the server’s settings, so these don’t apply. Copy any you still need into the agent’s settings above."
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "symlink",
