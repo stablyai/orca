@@ -151,6 +151,9 @@ export function useAutomationEditorActions({
 
   const handleProjectChange = useCallback(
     (projectId: string): void => {
+      if (draftRef.current.projectId === projectId) {
+        return
+      }
       setTargetEdited(true)
       if (
         editDestinationControl.recordedProject?.id === projectId &&
