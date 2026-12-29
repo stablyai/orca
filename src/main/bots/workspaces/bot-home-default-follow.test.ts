@@ -9,6 +9,7 @@ import { runWithActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
 import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { stageTarget } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-staged-target.test-fixture'
 import { botLocation, createBotHarness } from './bot-home-wiring.test-fixture'
+import { botHomeLifecycle } from './bot-home-lifecycle'
 import { makeTestBot } from '../core/bot.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -28,6 +29,31 @@ afterEach(async () => {
       await rm(dir, { recursive: true, force: true })
     }
   }
+})
+
+it('refuses a turned-off replacement before closing the current Home', async () => {
+  const bot = makeTestBot({ agent: 'claude', agentCopy: 'claude.off', chatSessionId: 'old-home' })
+  const closeChat = vi.fn(async () => ({ stopped: true }))
+  const setHome = vi.fn()
+  const refuse = () => {
+    throw new Error('This agent copy is turned off.')
+  }
+  const createChat = vi.fn(async () => refuse())
+  const deps = {
+    bots: { list: () => [bot], setHome },
+    assertCanStartChat: refuse,
+    closeChat,
+    createChat
+  }
+  const host = { deps: { store: { getConversation: () => ({ sessionId: 'old-home' }) } } }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused Home replacement needs only its preflight and the old chat.
+  await expect(
+    botHomeLifecycle(deps as never).replace(host as never, bot, 'owner')
+  ).rejects.toThrow('turned off')
+  expect(closeChat).not.toHaveBeenCalled()
+  expect(createChat).not.toHaveBeenCalled()
+  expect(setHome).not.toHaveBeenCalled()
+  expect(bot.chatSessionId).toBe('old-home')
 })
 
 async function sendMail(
