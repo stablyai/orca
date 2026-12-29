@@ -1,3 +1,4 @@
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
@@ -14,6 +15,9 @@ import { telegramTextWithLinks } from './telegram-linked-text'
 
 const LABEL = 'Sent on Telegram:\n'
 const MAX_CONTEXT_POSTS = 5
+const RECORD_WAIT_MS = 1_000
+
+export type DmPostWrite = { externalId: string; messageId: number; done: Promise<void> }
 const identity = (id: string) => ({
   provider: 'orca' as const,
   clientMessageId: `telegram-post:${id}`
@@ -26,6 +30,7 @@ function dmSession(deps: TelegramBridgeDeps, externalId: string, botId: string) 
 
 export async function noteDmPost(
   deps: TelegramBridgeDeps,
+  writes: Set<DmPostWrite>,
   botId: string,
   telegramBotId: string,
   client: TelegramBotApiClient,
@@ -46,38 +51,60 @@ export async function noteDmPost(
   if (!sessionId || !text) {
     return
   }
-  const chat = await deps.host().chat?.ensure()
-  if (!chat) {
-    return
+  const record = async () => {
+    const chat = await deps.host().chat?.ensure()
+    if (!chat) {
+      return
+    }
+    const { journal } = await chat.conversation(sessionId)
+    const fence = chat.deps.store.getConversation(sessionId)?.currentFence
+    if (
+      fence === undefined ||
+      dmSession(deps, externalId, botId) !== sessionId ||
+      deps.getClient(telegramBotId) !== client
+    ) {
+      return
+    }
+    const id = `${externalId}:${sent.message_id}`
+    await journal.appendItem(
+      identity(id),
+      {
+        kind: 'status',
+        text: LABEL + text,
+        presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
+      },
+      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    if (deps.getClient(telegramBotId) === client) {
+      deps.stateStore.rememberDmPost(telegramBotId, id)
+    }
   }
-  const { journal } = await chat.conversation(sessionId)
-  const fence = chat.deps.store.getConversation(sessionId)?.currentFence
-  if (
-    fence === undefined ||
-    dmSession(deps, externalId, botId) !== sessionId ||
-    deps.getClient(telegramBotId) !== client
-  ) {
-    return
-  }
-  const id = `${externalId}:${sent.message_id}`
-  await journal.appendItem(
-    identity(id),
-    {
-      kind: 'status',
-      text: LABEL + text,
-      presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
-    },
-    { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
-  if (deps.getClient(telegramBotId) === client) {
-    deps.stateStore.rememberDmPost(telegramBotId, id)
-  }
+  const done = record().catch(() => console.warn('[telegram] could not record a sent DM'))
+  const write = { externalId, messageId: sent.message_id, done }
+  writes.add(write)
+  // A reply can race the journal after the caller has received Telegram's success.
+  void withTimeout(done, 30_000, undefined).then(() => writes.delete(write))
+  await withTimeout(done, RECORD_WAIT_MS, undefined)
 }
 
-export async function pendingDmPosts(deps: TelegramBridgeDeps, routed: TelegramRoutedMessage) {
+export async function pendingDmPosts(
+  deps: TelegramBridgeDeps,
+  writes: ReadonlySet<DmPostWrite>,
+  routed: TelegramRoutedMessage
+) {
   const { botRef, message, externalId } = routed
-  const ids = deps.stateStore.pendingDmPosts(botRef.telegramBotId, externalId, message.message_id)
-  if (!ids.length) {
+  const earlier = [...writes].filter(
+    (w) => w.externalId === externalId && w.messageId < message.message_id
+  )
+  if (earlier.length) {
+    await withTimeout(Promise.all(earlier.map((w) => w.done)), RECORD_WAIT_MS, [])
+  }
+  const pending = deps.stateStore.pendingDmPosts(
+    botRef.telegramBotId,
+    externalId,
+    message.message_id
+  )
+  if (!pending.length) {
     return null
   }
   const sessionId = dmSession(deps, externalId, routed.bot.id)
@@ -85,33 +112,44 @@ export async function pendingDmPosts(deps: TelegramBridgeDeps, routed: TelegramR
   if (!sessionId || !chat) {
     return null
   }
-  const context: ConnectorContextItem[] = []
   const quoted = routed.context.some((item) => item.kind === 'quoted')
     ? getRealReply(message)?.message_id
     : undefined
-  const unquoted = ids.filter((id) => id !== `${externalId}:${quoted}`)
-  const keys = unquoted.slice(-MAX_CONTEXT_POSTS)
-  if (keys.length === 0) {
+  const quotedId = `${externalId}:${quoted}`
+  const ids = pending.filter((id) => id === quotedId)
+  const unquoted = pending.filter((id) => id !== quotedId)
+  const context: ConnectorContextItem[] = []
+  if (!unquoted.length) {
     return { ids, context }
   }
   const reads = await chat.journalReads(sessionId)
-  const [rows, floor] = await Promise.all([
-    reads.historyItems(keys.map((id) => agentJournalItemKey(identity(id)))),
-    reads.contextFloor()
-  ])
+  let floor = 0
+  while (unquoted.length && context.length < MAX_CONTEXT_POSTS) {
+    const batch = unquoted.slice(-MAX_CONTEXT_POSTS).toReversed()
+    const rows = await reads.historyItems(batch.map((id) => agentJournalItemKey(identity(id))))
+    const boundary = (await reads.contextFloor())?.sequence ?? 0
+    if (boundary !== floor) {
+      context.length = 0
+      floor = boundary
+    }
+    for (const { item, removed } of rows.slice(0, batch.length)) {
+      ids.push(unquoted.pop()!)
+      if (!removed && item && item.sequence > floor && item.body.kind === 'status') {
+        context.unshift({
+          kind: 'bot',
+          name: botRef.botUsername,
+          text: item.body.text.slice(LABEL.length)
+        })
+        if (context.length === MAX_CONTEXT_POSTS) {
+          break
+        }
+      }
+    }
+  }
   if (dmSession(deps, externalId, routed.bot.id) !== sessionId) {
     return null
   }
-  for (const { item, removed } of rows) {
-    if (!removed && item && item.sequence > (floor?.sequence ?? 0) && item.body.kind === 'status') {
-      context.push({
-        kind: 'bot',
-        name: botRef.botUsername,
-        text: item.body.text.slice(LABEL.length)
-      })
-    }
-  }
-  if (context.length === MAX_CONTEXT_POSTS && unquoted.length > keys.length) {
+  if (unquoted.length) {
     context.unshift({ kind: 'more' })
   }
   return { ids, context }

@@ -269,6 +269,12 @@ export async function sendTelegramActionPost(
       disableWebPagePreview: true
     })
     const threadId = sent.is_topic_message === true ? sent.message_thread_id : destThread
+    const recording =
+      sent.chat?.type === 'private' && sent.chat.id === dest.chatId && sent.message_id > 0
+        ? bridge
+            .noteDmPost(context.bot.id, dest.telegramBotId, entry.client, sent, threadId)
+            .catch(() => console.warn('[telegram] could not record a sent DM'))
+        : undefined
     if (dest.kind === 'message') {
       const chain = stateStore.findThreadByReply(dest.telegramBotId, dest.chatId, dest.messageId)
       if (chain) {
@@ -277,11 +283,7 @@ export async function sendTelegramActionPost(
           .catch(() => undefined)
       }
     }
-    if (sent.chat?.type === 'private' && sent.chat.id === dest.chatId && sent.message_id > 0) {
-      await bridge
-        .noteDmPost(context.bot.id, dest.telegramBotId, entry.client, sent, threadId)
-        .catch(() => console.warn('[telegram] could not record a sent DM'))
-    }
+    await recording
     const ref = formatTelegramMessageRef(dest.telegramBotId, dest.chatId, sent.message_id, threadId)
     return { ok: true, result: { target: { ref, label: entry.label } } }
   } catch (error) {

@@ -299,10 +299,11 @@ export class TelegramStateStore {
 
   pendingDmPosts(botId: string, externalId: string, before: number): string[] {
     const prefix = `${externalId}:`
+    const messageId = (id: string) => Number(id.slice(prefix.length))
     return (
-      this.state.bots[botId]?.pendingDmPosts?.filter(
-        (id) => id.startsWith(prefix) && Number(id.slice(prefix.length)) < before
-      ) ?? []
+      this.state.bots[botId]?.pendingDmPosts
+        ?.filter((id) => id.startsWith(prefix) && messageId(id) < before)
+        .sort((a, b) => messageId(a) - messageId(b)) ?? []
     )
   }
 
