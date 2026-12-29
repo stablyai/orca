@@ -37,11 +37,13 @@ function createSessionReader() {
         continue
       }
       // An agent that reported and then left keeps its conversation, but only its shell is open.
-      if (identity.firstStateStartedAt !== undefined && !sources.agentStatusByPaneKey.has(key)) {
+      const live = sources.agentStatusByPaneKey.get(key)
+      if (identity.firstStateStartedAt !== undefined && !live) {
         exited = true
         continue
       }
-      const id = identity.providerSession?.id
+      // The conversation can still name the session of an agent that ran here before this one.
+      const id = (live ?? identity).providerSession?.id
       if (!id) {
         continue
       }
