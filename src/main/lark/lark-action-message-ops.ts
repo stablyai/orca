@@ -187,7 +187,7 @@ export async function handleLarkEdit(
       }
       writeAttempted = true
       await client.patchCardMessage(owned.dest.messageId, card)
-    } else if (existing.msgType === 'text' && EMOJI_NAME.test(rawText)) {
+    } else if (existing.msgType === 'text' && EMOJI_NAME.test(text.message)) {
       return {
         ok: false,
         refusal: 'unsupported',

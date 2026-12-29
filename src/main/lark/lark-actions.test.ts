@@ -423,6 +423,41 @@ describe('Feishu / Lark local actions', () => {
     }
   })
 
+  it('never sends a text message with [OK] left over from a file link, which Lark shows as an emoji', async () => {
+    const { client, context } = makeFakeRig()
+    const text = '<file:///docs/%5BOK%5D>'
+    const place = `lark:${APP_ID}:${CHAT_ID}`
+    const own = {
+      message_id: 'om_text',
+      chat_id: CHAT_ID,
+      msg_type: 'text',
+      sender: { id: APP_ID, sender_type: 'app' },
+      body: { content: '{"text":"Packed"}' }
+    }
+    client.authedGet.mockResolvedValueOnce({ data: { items: [own] } })
+    const edited = await larkChatActions.act(
+      { verb: 'edit', ref: `${place}::om_text`, args: { text } },
+      context
+    )
+    expect(edited).toMatchObject({ ok: false, refusal: 'unsupported' })
+    expect(client.authedPut).not.toHaveBeenCalled()
+
+    const dir = mkdtempSync(join(tmpdir(), 'lark-emoji-'))
+    try {
+      const filePath = join(dir, 'label.txt')
+      writeFileSync(filePath, 'ok')
+      await larkChatActions.act({ verb: 'post', ref: place, args: { text } }, context)
+      await larkChatActions.act({ verb: 'attach', ref: place, args: { text, filePath } }, context)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+    expect(client.sendMessage.mock.calls.map(([sent]) => sent?.msgType)).toEqual([
+      'interactive',
+      'interactive',
+      'file'
+    ])
+  })
+
   it('enforces own-message-only on edit and delete and supports emoji add/remove', async () => {
     const { context, client } = makeFakeRig()
     expect(normalizeLarkEmoji('👍')).toBe('THUMBSUP')
