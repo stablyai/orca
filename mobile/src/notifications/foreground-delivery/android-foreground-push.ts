@@ -6,16 +6,23 @@ import { readOrcaPushPayload } from '../payload-identity/push-payload'
 export async function presentForegroundPush(
   identifier: string,
   content: Pick<Notifications.NotificationContent, 'title' | 'body' | 'data' | 'sound'>,
-  prepare: () => boolean | Promise<boolean> = () => true,
-  isCurrent: () => boolean = () => true
+  prepare: () => boolean | Promise<boolean | 'only-host'> = () => true,
+  check: () => boolean | 'retry' = () => true
 ): Promise<void> {
   const payload = readOrcaPushPayload(content.data)
-  if (
-    !payload ||
-    !(await prepare()) ||
-    !(await canPresentForegroundPush(payload)) ||
-    !isCurrent()
-  ) {
+  if (!payload) {
+    return
+  }
+  let eligible: boolean | 'retry'
+  do {
+    const route = await prepare()
+    if (!route || !(await canPresentForegroundPush(payload, route === 'only-host'))) {
+      return
+    }
+    // A token change during the eligibility reads can start another registration.
+    eligible = check()
+  } while (eligible === 'retry')
+  if (!eligible) {
     return
   }
   await Notifications.scheduleNotificationAsync({
