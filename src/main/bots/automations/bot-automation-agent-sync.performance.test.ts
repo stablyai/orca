@@ -163,7 +163,7 @@ describe('bot automation agent sync', () => {
       [...following, explicitSetup, otherBotAuto, projectAuto]
     )
 
-    await harness.runtime.bots.update(scout.id, { agent: 'codex' })
+    await harness.runtime.parts.bots.records.update(scout.id, { agent: 'codex' })
     await harness.firstPublish
     await Promise.resolve()
 

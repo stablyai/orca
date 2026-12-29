@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { AgentSessionModelCatalogResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import {
   hostReadsSavedModelCatalogsOnly,
   selectHostModelCatalogSnapshot,
@@ -28,7 +27,7 @@ const hostModelCatalogQuery = defineHostQuery({
     withHostModelCatalogAnswer(
       previous ?? undefined,
       null,
-      await callAgentSession<AgentSessionModelCatalogResult>(client, 'agentSession.modelCatalog', {
+      await callAgentSession(client, 'agentSession.modelCatalog', {
         agent,
         savedOnly: true
       })

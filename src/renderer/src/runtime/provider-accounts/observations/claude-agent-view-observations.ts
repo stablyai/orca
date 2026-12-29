@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   CLAUDE_AGENT_VIEW_SUBSCRIBE,
@@ -47,10 +48,11 @@ export function subscribeClaudeAgentViews(
         close = undefined
         publish(EMPTY)
         if (
-          typeof error === 'object' &&
-          error !== null &&
-          'code' in error &&
-          (error.code === 'method_not_found' || error.code === 'forbidden')
+          isMethodMissing(error, HOSTS_BEFORE.v1_4_242) ||
+          (typeof error === 'object' &&
+            error !== null &&
+            'code' in error &&
+            error.code === 'forbidden')
         ) {
           return
         }
