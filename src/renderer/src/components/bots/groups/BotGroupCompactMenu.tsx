@@ -28,6 +28,10 @@ type Props = {
   disabled: boolean
 }
 
+export function canCompactGroup(group: BotGroup, commands?: readonly string[]): boolean {
+  return group.members.length > 0 && commands?.includes('compact') === true
+}
+
 export function BotGroupCompactMenu(props: Props): React.JSX.Element {
   const t = useTranslate()
   const label = t('bots.groups.compactMenu', 'Compact context')

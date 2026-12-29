@@ -39,7 +39,7 @@ import {
 } from '../../native-chat/pane/dock/NativeChatDock'
 import { useNativeChatSurface } from '../../native-chat/use-native-chat-surface'
 import { BotGroupChatHeader } from './BotGroupChatHeader'
-import { BotGroupCompactMenu } from './BotGroupCompactMenu'
+import { BotGroupCompactMenu, canCompactGroup } from './BotGroupCompactMenu'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'
@@ -282,7 +282,7 @@ export function BotGroupChat({
       onSubmitted: jumpToLatest
     })
   const pendingRow = pendingPost && !ownerRows.has(pendingPost.id) ? pendingPost : null
-  if (group && transport.conversationCommands?.includes('compact') && group.members.length > 0) {
+  if (group && canCompactGroup(group, transport.conversationCommands)) {
     headerActions.push(
       <BotGroupCompactMenu
         key="compact"
