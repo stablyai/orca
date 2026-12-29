@@ -31591,11 +31591,11 @@
       "moveToDrive": "Déplacer vers votre lecteur Windows…",
       "workspaceMoveInSettings": "Orca n’ouvre plus les dossiers situés dans WSL depuis Windows. Pour continuer à utiliser cet espace de travail, déplacez-le vers votre lecteur Windows dans les paramètres du projet, sous « Runtime du projet ». Vous pouvez aussi ouvrir le dossier dans un terminal WSL ou le retirer d’Orca (ses fichiers restent dans WSL).",
       "mainWindowWhy": "Orca n’ouvre plus les projets WSL depuis Windows, et les déplacements vers l’hôte {{distro}} commencent dans la fenêtre principale. Choisissez d’abord « {{action}} ». Vos fichiers restent où ils sont.",
-      "notInstalledWhy": "WSL ne répertorie plus {{distro}} comme installé, Orca ne peut donc pas ouvrir de projets dedans. Si vous le réinstallez sous le même nom, choisissez Vérifier à nouveau. Sinon, vous pouvez le supprimer d’Orca.",
-      "driveProjectRefusalPaired": "Cet espace de travail se trouve dans {{distro}} sur un autre ordinateur, où Orca ne l’ouvre plus depuis Windows. Sur cet ordinateur, supprimez-le d’Orca (ses fichiers restent dans {{distro}}) ou ouvrez-le depuis un terminal WSL.",
-      "driveRefusalPaired": "Les projets de lecteur Windows ouverts via {{distro}} sur un autre ordinateur sont hors ligne. Sur cet ordinateur, ouvrez-les à leur chemin de lecteur Windows ou supprimez-les d’Orca.",
-      "refusalPaired": "Les projets dans {{distro}} ouverts depuis Windows sur un autre ordinateur sont hors ligne. Sur cet ordinateur, déplacez-les vers l’hôte {{distro}} ou supprimez-les d’Orca. Si {{distro}} utilise WSL 1, convertissez-le d’abord là-bas : {{command}}",
-      "removeNotInstalled": "Cela supprime uniquement {{name}} d’Orca. Ses fichiers se trouvaient dans {{distro}}, que WSL ne répertorie plus comme installé."
+      "notInstalledWhy": "WSL ne répertorie plus {{distro}} comme installé, Orca ne peut donc pas ouvrir de projets dedans. Si vous le réinstallez sous le même nom, choisissez Vérifier à nouveau. Sinon, vous pouvez le retirer d’Orca.",
+      "driveProjectRefusalPaired": "Cet espace de travail se trouve dans {{distro}} sur un autre ordinateur, où Orca ne l’ouvre plus depuis Windows. Sur cet ordinateur, retirez-le d’Orca (ses fichiers restent dans {{distro}}) ou ouvrez-le depuis un terminal WSL.",
+      "driveRefusalPaired": "Les projets de lecteur Windows ouverts via {{distro}} sur un autre ordinateur sont hors ligne. Sur cet ordinateur, ouvrez-les à leur chemin de lecteur Windows ou retirez-les d’Orca.",
+      "refusalPaired": "Les projets dans {{distro}} ouverts depuis Windows sur un autre ordinateur sont hors ligne. Sur cet ordinateur, déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca. Si {{distro}} utilise WSL 1, convertissez-le d’abord là-bas : {{command}}",
+      "removeNotInstalled": "Cela retire uniquement {{name}} d’Orca. Ses fichiers se trouvaient dans {{distro}}, que WSL ne répertorie plus comme installé."
     },
     "typingLock": {
       "title": "Finalisation du déplacement du projet…",
