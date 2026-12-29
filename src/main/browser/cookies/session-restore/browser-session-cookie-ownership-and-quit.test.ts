@@ -630,4 +630,28 @@ describe('held CDP read authorization, unread clear recovery, and retry bounds',
       expect(relaunched.jars.get('a')!.names()).toEqual(['during'])
     }
   )
+
+  it('a saved isolated-frame cookie neither costs a later sign-in nor survives a full clear', async () => {
+    const setup = await launchProfiles()
+    const isolated = { ...sessionCookie('sid', 'example.com'), partitionKeyOpaque: false }
+    await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [isolated])
+    const { jars } = await launchProfiles()
+    await jars.get('a')!.cookies.set({
+      url: 'https://example.com/',
+      name: 'sid',
+      value: 'login',
+      secure: true
+    })
+    await settle()
+    await elapse(30_000)
+    const relaunched = await launchProfiles()
+    expect((await relaunched.jars.get('a')!.cookies.get()).map(({ value }) => value)).toEqual([
+      'login'
+    ])
+
+    await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [isolated])
+    const { clear, targets } = await launchProfiles()
+    await clear.clearBrowserCookieJar(targets.get('a')!)
+    expect(existsSync(fileFor('a'))).toBe(false)
+  })
 })

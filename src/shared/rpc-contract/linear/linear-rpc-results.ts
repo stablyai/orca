@@ -5,6 +5,7 @@ import type {
   LinearCreateResult,
   LinearIssueContextResult,
   LinearIssueListResult,
+  LinearIssueRelation,
   LinearIssueTaskUpdateResult,
   LinearProjectListResult,
   LinearSaveIssueResult,
@@ -33,6 +34,7 @@ import type {
   LinearWorkflowState,
   LinearWorkspace
 } from '../../linear/workspace-types'
+import type { MayLack } from '../older-host-reply'
 
 /** A host older than the multi-workspace registry leaves out `workspace`. */
 export type LinearConnectResult =
@@ -46,6 +48,19 @@ export type LinearCreateProjectResult =
   | { ok: false; error: string }
 export type LinearMutationResult = { ok: true } | { ok: false; error: string }
 export type LinearCommentResult = { ok: true; id: string } | { ok: false; error: string }
+
+type LinearContextMeta = LinearIssueContextResult['meta']
+type LinearContextRequest = LinearContextMeta['requested']
+
+/** Hosts before v1.4.150 leave out which way a relation points, and that activity was asked for. */
+type LinearIssueContextAnswer = Omit<LinearIssueContextResult, 'relations' | 'meta'> & {
+  relations?: MayLack<LinearIssueRelation, 'direction' | 'relationship'>[]
+  meta: Omit<LinearContextMeta, 'requested'> & {
+    requested: Omit<LinearContextRequest, 'include'> & {
+      include: MayLack<LinearContextRequest['include'], 'activity'>
+    }
+  }
+}
 
 export type LinearRpcResults = {
   'linear.addIssueComment': LinearCommentResult
@@ -68,7 +83,7 @@ export type LinearRpcResults = {
   'linear.issueAddComment': LinearCommentAddResult
   'linear.issueAttachLink': LinearAttachResult
   'linear.issueComments': LinearComment[]
-  'linear.issueContext': LinearIssueContextResult
+  'linear.issueContext': LinearIssueContextAnswer
   'linear.issueCreate': LinearCreateResult
   'linear.issueRelationWrite': LinearIssueRelationWriteResult
   'linear.issueSetState': LinearStatusSetResult
