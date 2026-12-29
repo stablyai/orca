@@ -1,5 +1,5 @@
 import { isKnownHarnessInjectedUserTurnText } from '#shared/agent-session/journal/harness-injected-user-turns'
-import { dropClaudeLeadingSystemReminders } from '#shared/agent-hook-listener/providers/claude/transcripts/claude-leading-system-reminder'
+import { withoutClaudeLeadingSystemReminders } from '#shared/agent-hook-listener/providers/claude/transcripts/claude-leading-system-reminder'
 import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import { isEditorContextBlock } from '../parsing/session-scanner-text-normalization'
 import { getFirstUserPromptCaptureMode } from './session-scanner-first-user-prompt-capture'
@@ -22,44 +22,32 @@ export function extractFullFirstUserPromptText(
   value: unknown,
   agent?: AiVaultAgent
 ): string | null {
-  if (typeof value === 'string') {
-    return finalizeFullFirstUserPrompt(value, agent)
-  }
-
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
-    const blockText = firstUserPromptContentItemText(value)
-    return blockText != null ? finalizeFullFirstUserPrompt(blockText, agent) : null
-  }
-
-  if (!Array.isArray(value)) {
-    return null
-  }
-
+  const isBlockList = Array.isArray(value)
   const parts: string[] = []
-  for (const item of value) {
+  for (const item of isBlockList ? value : [value]) {
     const text = firstUserPromptContentItemText(item)
-    if (text != null && !isEditorContextBlock(text)) {
-      parts.push(text)
+    if (text == null || (isBlockList && isEditorContextBlock(text))) {
+      continue
     }
+    // A clipped reminder only has its truncation marker at the end of its own block.
+    if (
+      isBlockList &&
+      agent === 'claude' &&
+      !parts.length &&
+      !withoutClaudeLeadingSystemReminders(text).trim()
+    ) {
+      continue
+    }
+    parts.push(text)
   }
-  if (parts.length === 0) {
-    return null
-  }
-  return finalizeFullFirstUserPrompt(parts.join('\n'), agent)
+  const joined = parts.join('\n')
+  return normalizeFullFirstUserPromptText(
+    agent === 'claude' ? withoutClaudeLeadingSystemReminders(joined) : joined
+  )
 }
 
 export function normalizeFullFirstUserPromptText(value: string): string | null {
-  return finalizeFullFirstUserPrompt(value)
-}
-
-function finalizeFullFirstUserPrompt(value: string, agent?: AiVaultAgent): string | null {
-  let unwrapped = stripGrokUserQueryEnvelope(value.replace(/^\uFEFF/, ''))
-  if (agent === 'claude') {
-    const [block] = dropClaudeLeadingSystemReminders([{ type: 'text', text: unwrapped }])
-    if (block?.type === 'text') {
-      unwrapped = block.text
-    }
-  }
+  const unwrapped = stripGrokUserQueryEnvelope(value.replace(/^\uFEFF/, ''))
   const trimmed = unwrapped.trim()
   if (!trimmed) {
     return null

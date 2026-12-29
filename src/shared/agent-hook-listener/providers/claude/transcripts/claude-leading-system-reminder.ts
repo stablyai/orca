@@ -5,7 +5,7 @@ const CLOSE = '</system-reminder>'
 // Journal imports clip long blocks, which can cut off a reminder's closing tag.
 const CLIPPED = /\n\[Orca: output truncated \u2014 \d+ bytes total, digest [0-9a-f]+\]$/
 
-function withoutLeadingReminders(text: string): string {
+export function withoutClaudeLeadingSystemReminders(text: string): string {
   let rest = text.trimStart()
   if (!rest.startsWith(OPEN)) {
     return text
@@ -26,7 +26,7 @@ export function dropClaudeLeadingSystemReminders(blocks: NativeChatBlock[]): Nat
     if (block.type !== 'text') {
       return index === 0 ? blocks : blocks.slice(index)
     }
-    const text = withoutLeadingReminders(block.text)
+    const text = withoutClaudeLeadingSystemReminders(block.text)
     if (text === block.text && index === 0) {
       return blocks
     }
