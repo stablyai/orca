@@ -60,6 +60,7 @@ const terminalTitles = new WeakMap<
   readonly TerminalTab[],
   {
     generated: boolean
+    byId: Map<string, TerminalTab>
     labels: ReturnType<typeof disambiguatePlainShellTabTitles>
   }
 >()
@@ -67,11 +68,19 @@ const terminalTitles = new WeakMap<
 function sharedTerminalTitles(tabs: readonly TerminalTab[], generated: boolean) {
   const cached = terminalTitles.get(tabs)
   if (cached?.generated === generated) {
-    return cached.labels
+    return cached
   }
-  const labels = disambiguatePlainShellTabTitles(tabs, generated)
-  terminalTitles.set(tabs, { generated, labels })
-  return labels
+  const byId = cached?.byId ?? new Map<string, TerminalTab>()
+  if (!cached) {
+    for (const tab of tabs) {
+      if (!byId.has(tab.id)) {
+        byId.set(tab.id, tab)
+      }
+    }
+  }
+  const titles = { generated, byId, labels: disambiguatePlainShellTabTitles(tabs, generated) }
+  terminalTitles.set(tabs, titles)
+  return titles
 }
 
 function TerminalFace({ tab, children }: Props): ReactElement {
@@ -81,12 +90,13 @@ function TerminalFace({ tab, children }: Props): ReactElement {
     (settings) => settings?.tabAutoGenerateTitle === true
   )
   const terminals = useAppStoreEntry('tabsByWorktree', tab.worktreeId)
-  const terminal = terminals?.find(({ id }) => id === tab.entityId)
+  const titles = terminals && sharedTerminalTitles(terminals, generatedTitlesEnabled)
+  const terminal = titles?.byId.get(tab.entityId)
   const liveTitle = useLiveTerminalTabTitle(tab.entityId, terminal?.title ?? tab.label)
   const title = resolveTerminalDisplayLabel({
     tab,
     terminalTab: terminal,
-    disambiguatedTitles: terminals && sharedTerminalTitles(terminals, generatedTitlesEnabled),
+    disambiguatedTitles: titles?.labels,
     generatedTitlesEnabled,
     liveTitle
   })
