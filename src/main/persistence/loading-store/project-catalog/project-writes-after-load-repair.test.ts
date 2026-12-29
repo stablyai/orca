@@ -82,6 +82,10 @@ it('keeps the path of a removed repo in the projects that contain it', async () 
         { id: 'm-lib', displayName: 'lib', kind: 'git', repoId: 'lib' }
       ]
     })
+    const editedAt = store
+      .getProjects()
+      .find((entry) => entry.id === appProject.id)?.configUpdatedAt
+    expect(editedAt).toBeGreaterThan(0)
 
     store.removeProjectForHost({ id: 'lib', executionHostId: LOCAL_EXECUTION_HOST_ID })
     store.flushOrThrow()
@@ -99,6 +103,9 @@ it('keeps the path of a removed repo in the projects that contain it', async () 
         segment: 'lib'
       }
     ])
+    expect(
+      reopened.getProjects().find((entry) => entry.id === appProject.id)?.configUpdatedAt
+    ).toBe(editedAt)
   } finally {
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })

@@ -1,8 +1,6 @@
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Project, ProjectMember } from '#shared/project/project-types'
 import type { Repo } from '#shared/repository/repo-types'
-import { applyProjectRecordUpdates } from '../../tracking-repos/project-record-mutations'
-import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 
 /** Members linked by id lose their path with the repo row, so they keep it as a member added from disk. */
 export function bindProjectMembersToRepoPath(projects: readonly Project[], repo: Repo): void {
@@ -21,11 +19,8 @@ export function bindProjectMembersToRepoPath(projects: readonly Project[], repo:
   }
   for (const project of projects) {
     if (project.members?.some((member) => member.repoId === repo.id)) {
-      applyProjectRecordUpdates(
-        project,
-        { members: project.members.map(bindMember) },
-        bumpLocalWorktreeScanGeneration
-      )
+      // Not a user edit: configUpdatedAt stays, so a paired host's newer member list still wins.
+      project.members = project.members.map(bindMember)
     }
   }
 }
