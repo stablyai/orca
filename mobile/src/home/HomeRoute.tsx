@@ -141,6 +141,7 @@ function PageHome(props: {
             pathname="/"
             {...(tab === null ? {} : { params: { [HOME_TAB_ROUTE_PARAM]: tab } })}
             generation={page}
+            waiting={waiting}
             onPainted={waiting ? swap.onIncomingPainted : () => homePageDrawn(page.buildId)}
             onFailed={waiting ? swap.onIncomingFailed : props.onFailed}
             onSwapSafe={waiting ? undefined : swap.onSwapSafe}
