@@ -90,6 +90,22 @@ type SendContext = Pick<
   | 'currentWork'
 >
 
+function changedAutopilotTarget(
+  requested: StructuredAgentSessionTargetSelection | undefined,
+  admitted: StructuredAgentSessionTargetSelection | undefined,
+  staged: unknown,
+  stale: boolean
+): boolean {
+  return Boolean(
+    staged ||
+    stale ||
+    !admitted ||
+    admitted.agent !== requested?.agent ||
+    !admitted.options?.model ||
+    admitted.options.model !== requested?.options?.model
+  )
+}
+
 /** Capture only live host authority; the writer decides and persists queue or immediate admission. */
 export async function admitStructuredAgentSessionSend(
   context: StructuredAgentSessionMutationContext,
@@ -180,12 +196,12 @@ export async function admitStructuredAgentSessionSend(
   const autopilot = params.targetSelection && isAutopilotBrief(params.body)
   if (
     autopilot &&
-    (record?.stagedTargetSelection ||
-      staleSwitchFence ||
-      !targetSelection ||
-      targetSelection.agent !== params.targetSelection?.agent ||
-      !targetSelection.options?.model ||
-      targetSelection.options.model !== params.targetSelection?.options?.model)
+    changedAutopilotTarget(
+      params.targetSelection,
+      targetSelection,
+      record?.stagedTargetSelection,
+      staleSwitchFence
+    )
   ) {
     return {
       ok: false,

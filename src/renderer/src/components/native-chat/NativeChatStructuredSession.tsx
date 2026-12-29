@@ -277,13 +277,13 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   key={props.sessionId}
                   controller={controller}
                   harness={harnessSwitch}
-                  allowSwitch={!chatBot || !!switchScope}
-                  blocked={
-                    hostHeld ||
-                    !!install.sendBlockedReason ||
-                    !!submits.queuedMessages.cards.length ||
+                  allowSwitch={chatBot ? Boolean(switchScope) : true}
+                  blocked={[
+                    hostHeld,
+                    install.sendBlockedReason,
+                    submits.queuedMessages.cards.length,
                     !composerShown
-                  }
+                  ].some(Boolean)}
                 />
               )}
               <NativeChatWorkerAutoCloseBanner pane={activeProps} />
