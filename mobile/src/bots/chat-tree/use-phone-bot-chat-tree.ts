@@ -183,14 +183,16 @@ export function usePhoneBotChatTree({
         return
       }
       const shown = onScreen()
-      let tree = shown.botId === botId && shown.client === client ? shown.tree : undefined
+      const sameSource = shown.botId === botId && shown.client === client
+      let tree = sameSource ? shown.tree : undefined
       if (answer.kind === 'answered') {
         tree = answer.value
-        const next = { botId, tree, client, reads, attempt, failed: false }
-        if (shown.client === client && areStructurallyEqual(shown, next)) {
+        const sameRead =
+          sameSource && shown.reads === reads && shown.attempt === attempt && !shown.failed
+        if (sameRead && areStructurallyEqual(shown.tree, tree)) {
           delay = Math.min(delay * 2, REPLY_POLL_MAX_MS)
         } else {
-          setRead(next)
+          setRead({ botId, tree, client, reads, attempt, failed: false })
           delay = REPLY_POLL_MS
           minimumDelay = undefined
         }
