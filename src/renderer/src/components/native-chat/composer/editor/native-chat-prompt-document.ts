@@ -38,7 +38,11 @@ export const NativeChatSkill = Node.create({
   selectable: true,
   addNodeView: () => ReactNodeViewRenderer(NativeChatSkillPill),
   // `path`: the file the agent selects the skill by, when it reported one; the text stays the token.
-  addAttributes: () => ({ token: { default: '' }, path: { default: '' } }),
+  addAttributes: () => ({
+    token: { default: '' },
+    path: { default: '' },
+    pickedPrefix: { default: null }
+  }),
   renderText: ({ node }) => node.attrs.token,
   renderHTML: ({ node }) => [
     'span',
@@ -49,7 +53,7 @@ export const NativeChatSkill = Node.create({
         'inline-flex items-center gap-1 rounded-full border border-border bg-muted px-1.5 text-xs font-medium text-muted-foreground align-baseline select-none'
     },
     ['span', { 'aria-hidden': 'true' }, 'ϟ'],
-    ['span', {}, skillLabel(String(node.attrs.token))]
+    ['span', {}, skillLabel(String(node.attrs.token), node.attrs.pickedPrefix)]
   ]
 })
 

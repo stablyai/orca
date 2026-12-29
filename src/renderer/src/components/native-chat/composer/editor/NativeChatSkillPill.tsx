@@ -12,7 +12,10 @@ function titleWords(name: string): string {
 }
 
 /** `$work-pets:create-pet` reads "Create Pet (Work Pets)": the skill, then the plugin it is in. */
-export function skillLabel(token: string): string {
+export function skillLabel(token: string, pickedPrefix?: unknown): string {
+  if (token.startsWith('$') && (pickedPrefix === '/' || pickedPrefix === '$')) {
+    return `${pickedPrefix}${token.slice(1)}`
+  }
   // Pi's `/skill:<name>`: the icon already says skill.
   const name = token.replace(/^[$/](skill:)?/, '')
   const split = name.indexOf(':')
@@ -24,7 +27,7 @@ export function skillLabel(token: string): string {
 export function NativeChatSkillPill({ node, selected }: NodeViewProps): React.JSX.Element {
   const t = useTranslate()
   const token = String(node.attrs.token)
-  const label = skillLabel(token)
+  const label = skillLabel(token, node.attrs.pickedPrefix)
   return (
     <NodeViewWrapper as="span" className="inline" contentEditable={false}>
       <NativeChatPromptPill
