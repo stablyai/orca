@@ -1,5 +1,6 @@
 import * as VisuallyHidden from 'radix-ui/visually-hidden'
 import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
+import { ImagePreviewEscapeContext } from '@/components/ui/image-preview-escape-context'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { useTranslate } from '@/i18n/use-translate'
 import { artifactName } from './artifact-display-labels'
@@ -42,18 +43,20 @@ export function ArtifactDetailDrawer({
                 )}
               </SheetDescription>
             </VisuallyHidden.Root>
-            <ArtifactDetailHeader
-              deleting={deleting}
-              deleteDisabled={deleteDisabled}
-              item={item}
-              title={
-                <SheetTitle className="truncate text-base font-semibold">
-                  {artifactName(item)}
-                </SheetTitle>
-              }
-              onClose={onClose}
-              onDelete={onDelete}
-            />
+            <ImagePreviewEscapeContext value={onClose}>
+              <ArtifactDetailHeader
+                deleting={deleting}
+                deleteDisabled={deleteDisabled}
+                item={item}
+                title={
+                  <SheetTitle className="truncate text-base font-semibold">
+                    {artifactName(item)}
+                  </SheetTitle>
+                }
+                onClose={onClose}
+                onDelete={onDelete}
+              />
+            </ImagePreviewEscapeContext>
             <ArtifactPreview shareUrl={item.shareUrl} />
           </div>
         ) : null}

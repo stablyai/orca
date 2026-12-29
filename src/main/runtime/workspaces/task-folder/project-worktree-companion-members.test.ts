@@ -277,6 +277,29 @@ describe('materializeCompanionMembersForWorktree', () => {
       )
     ).toEqual({ anchorOverrideBase: 'feature/x' })
   })
+
+  it('uses a bare local base only when the chosen remote is known to lack it', async () => {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
+    tempDirs.push(root)
+    const originPath = path.join(root, 'origin')
+    const webPath = path.join(root, 'web')
+    await initRepo(originPath, {})
+    git(root, 'clone', originPath, webPath)
+    git(webPath, 'branch', 'local-work')
+    const web = {
+      ...member('web', webPath),
+      defaultRemote: 'origin',
+      defaultBaseBranch: 'local-work'
+    }
+
+    expect(await taskFolderAnchorBases(webPath, web, {}, {})).toEqual({
+      anchorDefaultBase: 'local-work'
+    })
+    git(webPath, 'remote', 'set-url', 'origin', path.join(root, 'unreachable'))
+    expect(await taskFolderAnchorBases(webPath, web, {}, {})).toEqual({
+      anchorDefaultBase: 'origin/local-work'
+    })
+  })
 })
 
 describe('cleanupCompanionMembersForWorktree', () => {
