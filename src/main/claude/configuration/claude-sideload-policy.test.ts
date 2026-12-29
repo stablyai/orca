@@ -2,7 +2,11 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createClaudeSideloadPolicyReader } from './claude-sideload-policy'
+import {
+  createClaudeSideloadPolicyReader,
+  parseClaudeSideloadPolicyObject,
+  parseClaudeSideloadPolicyValue
+} from './claude-sideload-policy'
 
 describe('claude-sideload-policy', () => {
   const temps: string[] = []
@@ -130,5 +134,55 @@ describe('claude-sideload-policy', () => {
       })
     ).toBe(false)
     expect(readSpy).not.toHaveBeenCalled()
+  })
+
+  it('parses disableSideloadFlags nested under Settings with top-level > settings > Settings precedence', () => {
+    expect(parseClaudeSideloadPolicyValue({ Settings: { disableSideloadFlags: true } })).toBe(true)
+    expect(parseClaudeSideloadPolicyObject({ Settings: { disableSideloadFlags: true } })).toBe(true)
+    expect(parseClaudeSideloadPolicyValue({ Settings: { disableSideloadFlags: false } })).toBe(
+      false
+    )
+    expect(
+      parseClaudeSideloadPolicyValue({
+        disableSideloadFlags: false,
+        Settings: { disableSideloadFlags: true }
+      })
+    ).toBe(false)
+    expect(
+      parseClaudeSideloadPolicyValue({
+        settings: { disableSideloadFlags: false },
+        Settings: { disableSideloadFlags: true }
+      })
+    ).toBe(false)
+    expect(
+      parseClaudeSideloadPolicyValue({
+        settings: { disableSideloadFlags: 'true' },
+        Settings: { disableSideloadFlags: true }
+      })
+    ).toBe(true)
+    expect(
+      parseClaudeSideloadPolicyValue({ Settings: { disableSideloadFlags: 'true' } })
+    ).toBeUndefined()
+  })
+
+  it('honors disableSideloadFlags nested under Settings in parsed policy JSON', async () => {
+    const root = await makeTempDir()
+    const managedDir = join(root, 'managed')
+    const dropInDir = join(managedDir, 'managed-settings.d')
+    const configDir = join(root, 'cfg')
+    await mkdir(dropInDir, { recursive: true })
+    await mkdir(configDir, { recursive: true })
+
+    const reader = createClaudeSideloadPolicyReader({ platform: 'linux' })
+    const env = { CLAUDE_CODE_MANAGED_SETTINGS_PATH: managedDir }
+
+    await writeFile(
+      join(managedDir, 'managed-settings.json'),
+      '{"Settings":{"disableSideloadFlags":true}}'
+    )
+    expect(await reader.isRefused({ configDir, env })).toBe(true)
+
+    await writeFile(join(dropInDir, '20-allow.json'), '{"Settings":{"disableSideloadFlags":false}}')
+    expect(await reader.isRefused({ configDir, env })).toBe(false)
   })
 })

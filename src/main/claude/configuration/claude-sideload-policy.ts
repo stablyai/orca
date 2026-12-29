@@ -34,13 +34,15 @@ export function parseClaudeSideloadPolicyValue(value: unknown): boolean | undefi
   if (typeof value.disableSideloadFlags === 'boolean') {
     return value.disableSideloadFlags
   }
-  if (isPlainRecord(value.settings) && typeof value.settings.disableSideloadFlags === 'boolean') {
-    return value.settings.disableSideloadFlags
+  for (const nested of [value.settings, value.Settings]) {
+    if (isPlainRecord(nested) && typeof nested.disableSideloadFlags === 'boolean') {
+      return nested.disableSideloadFlags
+    }
   }
   return undefined
 }
 
-/** Strict boolean match only: `disableSideloadFlags === true` (top-level or nested under `settings`). */
+/** Strict boolean match only: `disableSideloadFlags === true` (top-level or nested under `settings` or `Settings`). */
 export function parseClaudeSideloadPolicyObject(value: unknown): boolean {
   return parseClaudeSideloadPolicyValue(value) === true
 }
