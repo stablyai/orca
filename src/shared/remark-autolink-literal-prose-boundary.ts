@@ -292,6 +292,10 @@ function endUrlsAtProseMarks(extension: Extension): Extension {
   return { ...extension, text }
 }
 
+/** Finished text to parse once more for its `www.` urls only. */
+const escapeAroundWwwUrls = (text: string): string =>
+  text.replace(/www\.\S*|[\\`*_[\]<>!~&]/gi, (match) => (match.length > 1 ? match : `\\${match}`))
+
 // GFM stops bare URLs at whitespace and trims ASCII punctuation only; split prose punctuation so its own balanced-parenthesis rules exclude trailing )。 correctly.
 export function remarkAutolinkLiteralProseBoundary(
   this: Processor
@@ -364,7 +368,7 @@ export function remarkAutolinkLiteralProseBoundary(
           plain[index] ??
           (isParsed && index > 0 && !/www\./i.test(piece)
             ? { type: 'text', value: piece }
-            : parseInline(piece))
+            : parseInline(isParsed && index > 0 ? escapeAroundWwwUrls(piece) : piece))
       )
       if (literal) {
         emphasizeCutUrl(children, split, pieces[0], source, literal.start, strikesSingleTilde)
