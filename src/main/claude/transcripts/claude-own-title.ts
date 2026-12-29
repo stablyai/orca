@@ -6,11 +6,15 @@ import { resolveAdmittedClaudeTranscriptPath } from './claude-at-rest-history-re
 
 const READ_BYTES = 64 * 1024
 
-type ClaudeTitles = { custom?: string; ai?: string }
+type ClaudeTitles = { custom?: string; ai?: string; copiedAt?: string }
 
 function readTitles(chunk: string, sessionId: string, titles: ClaudeTitles): void {
   for (const line of chunk.split('\n')) {
-    if (!line.includes('"ai-title"') && !line.includes('"custom-title"')) {
+    if (
+      !line.includes('"ai-title"') &&
+      !line.includes('"custom-title"') &&
+      !line.includes('"forkedFrom"')
+    ) {
       continue
     }
     try {
@@ -18,7 +22,14 @@ function readTitles(chunk: string, sessionId: string, titles: ClaudeTitles): voi
       if (!row || (row.sessionId != null && row.sessionId !== sessionId)) {
         continue
       }
+      // Older copies share the last forked message's timestamp with the SDK's title.
+      if (claudeRecord(row.forkedFrom) && typeof row.timestamp === 'string') {
+        titles.copiedAt = row.timestamp
+      }
       if (row.type === 'custom-title' && typeof row.customTitle === 'string') {
+        if (row.orcaCopyTitle === true || (titles.copiedAt && row.timestamp === titles.copiedAt)) {
+          continue
+        }
         titles.custom = row.customTitle.trim()
       } else if (row.type === 'ai-title' && typeof row.aiTitle === 'string' && row.aiTitle.trim()) {
         titles.ai = row.aiTitle
