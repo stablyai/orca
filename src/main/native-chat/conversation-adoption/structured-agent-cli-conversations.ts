@@ -25,6 +25,7 @@ export type StructuredAgentTranscriptImport = {
   accountHomeCandidates: (input: {
     settings: StructuredAgentTranscriptImportSettings
     selectedAccountHome: AgentSessionAccountHome
+    launchEnv?: NodeJS.ProcessEnv
     providerSessionId?: string
     transcriptPath?: string
   }) => AgentSessionAccountHome[] | Promise<AgentSessionAccountHome[]>

@@ -260,7 +260,7 @@ export async function startBotSession(
     const { botConversationActsFor } = runtime.parts.orchestration.getOrchestrationDb()
     botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
   }
-  const settings = () => runtime.requireStore().getSettings()
+  const settings = () => runtime.parts.host.requireStore().getSettings()
   const permissionMode = resolveBotPermissionMode(settings(), bot)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const saved = botStartOptions(settings, bot, input.background === true)
@@ -327,9 +327,9 @@ export async function startBotSession(
 
 export function runtimeBotChats(runtime: OrcaRuntimeService) {
   return botChatSessions({
-    bots: runtime.bots,
+    bots: runtime.parts.bots.records,
     host: () => requireStructuredHost(runtime),
-    moveRunChat: (run, from, to) => runtime.moveAutomationRunChat(run, from, to),
+    moveRunChat: (run, from, to) => runtime.parts.commands.automations.moveRunChat(run, from, to),
     createChat: async (bot, sessionId, of) => {
       await startBotSession(runtime, bot, {
         sessionId,
@@ -354,7 +354,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
     syncVisibleTab: (host, bot, sessionId) =>
       syncBotSessionTabSnapshot(runtime.parts, host, bot, sessionId),
     closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
-    holdQuestions: (sessionId) => runtime.holdQuestionSession?.(sessionId) ?? (() => {}),
+    holdQuestions: (sessionId) => runtime.parts.bots.holdQuestionSession(sessionId),
     handOverRuns: (bot, of, replaced, next) =>
       handOverReplacedBotChatRuns(runtime, bot, replaced, next, of),
     dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced),

@@ -213,6 +213,7 @@ export default function AiVaultPanel({
   const {
     error,
     loading,
+    refreshing,
     scopePending,
     refresh,
     scanResult,
@@ -426,6 +427,7 @@ export default function AiVaultPanel({
         search={search}
         noAgents={effectiveAgents.length === 0}
         listed={counts.all > 0}
+        listIncomplete={refreshing && !searching}
       >
         {hiddenByKind ? (
           <EmptySessionKind sessionKind={sessionKind} onSessionKindChange={setSessionKind} />

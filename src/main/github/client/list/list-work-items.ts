@@ -42,7 +42,7 @@ export async function listWorkItems(
   page?: number,
   preference?: IssueSourcePreference,
   connectionId?: string | null,
-  noCache?: boolean,
+  { noCache, skipExhausted }: { noCache?: boolean; skipExhausted?: boolean } = {},
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<ListWorkItemsResult<MainWorkItem>> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
@@ -92,7 +92,7 @@ export async function listWorkItems(
             requestedPage,
             connectionId,
             localGitOptions,
-            noCache
+            { noCache, skipExhausted }
           )
 
       const errors = formatPartialErrors(partial)
@@ -190,8 +190,7 @@ export async function listWorkItemQueries(
                 requestedPage,
                 connectionId,
                 localGitOptions,
-                noCache,
-                runRest
+                { noCache, runRest }
               )
           const errors = formatPartialErrors(partial)
           return {

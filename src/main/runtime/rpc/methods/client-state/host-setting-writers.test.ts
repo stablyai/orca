@@ -208,7 +208,7 @@ it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts whi
   for (const [who, options] of Object.entries(blocked)) {
     await expect(update(options), who).resolves.toMatchObject({ ok: false })
   }
-  expect(runtime.getClientSettings().pausedAccounts).toEqual({})
+  expect(runtime.parts.host.getClientSettings().pausedAccounts).toEqual({})
 
   await expect(
     update({ callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person })
@@ -232,7 +232,7 @@ it('lets a person, but no agent or plugin, change which server receives the Gite
     pairedDeviceId: 'desktop-1',
     clientCapabilities: person
   }
-  expect(runtime.getClientSettings()).toMatchObject({
+  expect(runtime.parts.host.getClientSettings()).toMatchObject({
     giteaApiBaseUrl: null,
     hostSettingWrites: expect.arrayContaining(['giteaApiBaseUrl'])
   })

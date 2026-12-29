@@ -60,7 +60,8 @@ async function launchedOnAnotherCodexAccount(
   }
   const record = await readCodexPaneAccount(ptyId)
   return (
-    record !== undefined && isStaleCodexPaneRecord(record, runtime.requireStore().getSettings())
+    record !== undefined &&
+    isStaleCodexPaneRecord(record, runtime.parts.host.requireStore().getSettings())
   )
 }
 
@@ -119,10 +120,12 @@ export async function sendToReusableSession(
     },
     liveSession: (previous) => {
       const handle = runOwnHandle(runtime, previous)
-      const liveWorktreeId = handle ? runtime.getTerminalWorktreeIdForHandle(handle) : null
+      const liveWorktreeId = handle
+        ? runtime.parts.records.getTerminalWorktreeIdForHandle(handle)
+        : null
       const liveHostId = handle
         ? runtime.parts.launches.getPtyExecutionHostMetadata(
-            runtime.getTerminalPtyIdForHandle(handle)
+            runtime.parts.records.getTerminalPtyIdForHandle(handle)
           ).executionHostId
         : undefined
       return handle && liveWorktreeId === worktreeId && liveHostId === physicalHostId

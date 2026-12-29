@@ -33,11 +33,15 @@ import {
   usePickedAgentModel
 } from './agent-launch-setup-state'
 import { useAgentLaunchPickerInventory } from './use-agent-launch-picker-inventory'
+import { closedAgentPickerReads } from './use-closed-agent-picker-inventory'
 import {
-  loadingTabbedBodyStyle,
   readAgentLaunchPickerPlacement,
   type AgentLaunchPickerPlacement
 } from './agent-launch-picker-placement'
+import {
+  useAgentLaunchPickerEffortStep,
+  type AgentLaunchPickerEffortStep
+} from './use-agent-launch-picker-effort-step'
 import {
   agentPickerDraft,
   type AgentPickerDraft,
@@ -67,6 +71,9 @@ export const AgentLaunchPicker = memo(
     triggerLabel,
     triggerDetail,
     triggerIcon,
+    effort,
+    chatModel,
+    stepEffortRef,
     defaultModelLabel,
     inline,
     draftScope,
@@ -81,6 +88,7 @@ export const AgentLaunchPicker = memo(
     browseOnTab,
     variant,
     modelPicker,
+    agentsLoading,
     portalContainer,
     emptyLabel,
     cli,
@@ -127,6 +135,8 @@ export const AgentLaunchPicker = memo(
     variant?: AgentPickerRailVariant
     /** Uses the flat model-and-bot picker instead of the agent-rail dropdown. */
     modelPicker?: boolean
+    /** The host is still answering which agents it has, so the model picker holds its place. */
+    agentsLoading?: boolean
     portalContainer?: HTMLElement | null
     emptyLabel?: string
     /** True when this launch is the terminal, so the closed field says "(CLI)". */
@@ -155,7 +165,8 @@ export const AgentLaunchPicker = memo(
       /** The user chose the draft's permission, even one it already showed. */
       permissionPicked?: boolean
     ) => void
-  } & Pick<ComponentProps<typeof DropdownMenuContent>, 'onCloseAutoFocus'>) {
+  } & AgentLaunchPickerEffortStep &
+    Pick<ComponentProps<typeof DropdownMenuContent>, 'onCloseAutoFocus'>) {
     const t = useTranslate()
     const isSwitcher = variant === 'switcher'
     const usesModelPicker = modelPicker ?? (inline === 'chip' && isSwitcher)
@@ -173,13 +184,14 @@ export const AgentLaunchPicker = memo(
     // Keep the same search input mounted through discovery, even when no agents are installed.
     const [menu, setMenu] = useState<'closed' | 'pending' | 'open'>('closed')
     const open = menu !== 'closed'
-    const setupDisabled = disableSetup || menu === 'pending'
+    // A model picker opened before the agents were known becomes one once they are.
+    const pending = menu === 'pending' && !(usesModelPicker && !getPendingEntries)
+    const setupDisabled = disableSetup || pending
     const pendingEntries = useMemo(
       () => (open ? getPendingEntries?.() : undefined),
       [open, getPendingEntries]
     )
     const leading = choices?.filter((choice) => choice.leading).length ?? 0
-    // Why: typing on the closed trigger opens the menu with that key already in the search field.
     const { initialQuery, setInitialQuery, loadingRows, onLoadingKeyDown } =
       useAgentLaunchPickerTypedQuery()
     const [placement, setPlacement] = useState<AgentLaunchPickerPlacement>()
@@ -204,57 +216,61 @@ export const AgentLaunchPicker = memo(
       worktreeId,
       model,
       (open || Boolean(LaunchDefaultsFields)) && !setupDisabled && !suppliedEntries,
-      selected ?? tuiAgent ?? undefined,
-      seedSource
+      (open ? selected : undefined) ?? tuiAgent ?? undefined,
+      seedSource,
+      closedAgentPickerReads(usesModelPicker, !setupDisabled && triggerLabel === undefined, value)
     )
     const entries = suppliedEntries ?? observedEntries
-    const ownsCatalog = suppliedEntries !== undefined
     const selectAgent = useCallback(
       (next: AgentPickerEntry['agent']) => {
         setSelected(next)
-        if (ownsCatalog) {
+        if (suppliedEntries !== undefined) {
           onCatalogOpen?.(next)
         }
       },
-      [ownsCatalog, onCatalogOpen]
+      [suppliedEntries, onCatalogOpen]
     )
     const runLaunch = useCallback<ComponentProps<typeof AgentLaunchPickerMenu>['runLaunch']>(
-      (row, draft, entry) => {
-        if (!isTuiAgent(row.agent)) {
-          return false
-        }
-        return onPick(
-          row.agent,
-          draft,
-          entry,
-          // Re-selecting an agent preserves the form's surface; a new chat row chooses Chat.
-          !draft && row.agent !== agent && row.kind === 'chat' ? 'chat' : undefined
-        )
-      },
+      (row, draft, entry) =>
+        isTuiAgent(row.agent)
+          ? onPick(
+              row.agent,
+              draft,
+              entry,
+              !draft && row.agent !== agent && row.kind === 'chat' ? 'chat' : undefined
+            )
+          : false,
       [onPick, agent]
     )
-    const catalogAgent = open && suppliedEntries ? (tuiAgent ?? undefined) : undefined
     useEffect(() => {
-      if (catalogAgent) {
-        onCatalogOpen?.(catalogAgent)
+      if (open && suppliedEntries && tuiAgent) {
+        onCatalogOpen?.(tuiAgent)
       }
-    }, [catalogAgent, onCatalogOpen])
-    const pick = useCallback<typeof onPick>(
-      (picked, next, from, surface, permissionPicked) => {
-        if (next && from) {
-          rememberPickedAgentModel(from, next)
-        }
-        onPick(picked, next, from, surface, permissionPicked)
-      },
-      [onPick]
-    )
-    const listsOnlyWhileOpen = !LaunchDefaultsFields && !suppliedEntries
+    }, [open, suppliedEntries, tuiAgent, onCatalogOpen])
+    const chosen = !LaunchDefaultsFields && !suppliedEntries && (usesModelPicker ? 'options' : true)
     const entry = entries.find((entry) => entry.agent === agent)
     const draft = entry
       ? ((value?.agent === entry.agent ? value : undefined) ??
         draftForEntry?.(entry) ??
         agentPickerDraft(entry))
       : undefined
+    const recordPick = useAgentLaunchPickerEffortStep(
+      { effort, stepEffortRef },
+      entry,
+      draft,
+      open || disabled || setupDisabled,
+      onPick
+    )
+    const pick = useCallback<typeof onPick>(
+      (picked, next, from, surface, permissionPicked) => {
+        if (next && from) {
+          rememberPickedAgentModel(from, next)
+          recordPick(from)
+        }
+        onPick(picked, next, from, surface, permissionPicked)
+      },
+      [onPick, recordPick]
+    )
     // Why keyed on the draft's content and UI language: forms re-derive an equal draft on every
     // render, the summary rebuilds the agent's model catalog, and its labels are translated.
     const summaryKey =
@@ -295,14 +311,13 @@ export const AgentLaunchPicker = memo(
         entry,
         state,
         defaultModelLabel,
-        listsOnlyWhileOpen,
+        chosen,
         inline === 'chip' ? sayStartPageSessionOption : undefined
       )
-      const options = [level, fast || inline === 'chip' ? speedLabel : undefined].filter(
-        (part): part is string => Boolean(part)
-      )
+      const speed = fast || inline === 'chip' ? speedLabel : undefined
+      const options = [level, speed].filter((part): part is string => Boolean(part))
       return { model, options, parts: model ? [model, ...options] : options }
-    }, [entry, summaryKey, pickedModel, defaultModelLabel, listsOnlyWhileOpen, inline])
+    }, [entry, summaryKey, pickedModel, defaultModelLabel, chosen, inline])
     const surface =
       entry && !setupDisabled && !selectAgentOnTab && !entry.textGeneration
         ? cli
@@ -326,7 +341,6 @@ export const AgentLaunchPicker = memo(
     const terminalPill =
       inline === 'chip' && agent && triggerLabel === undefined && surface === 'terminal'
     const shownLabel = triggerLabel ?? (terminalPill ? (summary.model ?? baseLabel) : agentLabel)
-    const inTerminal = t('agentPicker.inTerminal', 'in terminal')
     const shownDetail = triggerLabel
       ? triggerDetail
       : terminalPill
@@ -337,20 +351,15 @@ export const AgentLaunchPicker = memo(
     const triggerName =
       shownLabel === selectLabel
         ? selectLabel
-        : `${selectLabel}, ${shownLabel}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : terminalPill ? `, ${inTerminal}` : ''}`
+        : `${selectLabel}, ${[shownLabel, shownDetail].filter(Boolean).join(' ')}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : terminalPill ? `, ${t('agentPicker.inTerminal', 'in terminal')}` : ''}`
     const close = useCallback(() => setOpen(false), [setOpen])
     useEffect(() => AgentLaunchPickerPopupBody.preload(), [])
     const searchable = setupDisabled || entries.length > 0
     const zeroReady =
-      menu !== 'pending' && isAgentMenuZeroReady(model) && !(searchable && initialQuery.trim())
+      !pending && isAgentMenuZeroReady(model) && !(searchable && initialQuery.trim())
     const settled = model.state === 'settled'
-    const tabbed = settled && !setupDisabled && !zeroReady
-    const loadingTabbed = model.state === 'loading' && !setupDisabled && !usesModelPicker
-    const tabbedFrame = tabbed || loadingTabbed
-    const reservedBodyStyle =
-      tabbedFrame && !usesModelPicker
-        ? loadingTabbedBodyStyle(isSwitcher, selectAgentOnTab, choices?.length ?? 0)
-        : undefined
+    const loading = usesModelPicker && pending && Boolean(agentsLoading)
+    const tabbed = loading || (settled && !setupDisabled && !zeroReady)
     const blankTerminal: AgentPickerChoice | null = onSelectBlankTerminal
       ? {
           id: 'blank',
@@ -382,6 +391,7 @@ export const AgentLaunchPicker = memo(
             }
             label={shownLabel}
             detail={shownDetail}
+            effortOf={{ agent, model: chatModel, effort }}
             muted={Boolean(triggerIcon)}
             surface={surfaceAside}
             terminalBadge={Boolean(terminalPill)}
@@ -402,18 +412,20 @@ export const AgentLaunchPicker = memo(
             align={inline === 'chip' || (inline && !isSwitcher) ? 'end' : 'start'}
             collisionBoundary={placement?.boundary}
             sideOffset={AGENT_LAUNCH_PICKER_SIDE_OFFSET}
-            collisionPadding={tabbedFrame ? AGENT_LAUNCH_PICKER_COLLISION_PADDING : undefined}
-            side={tabbedFrame ? placement?.side : undefined}
+            collisionPadding={tabbed ? AGENT_LAUNCH_PICKER_COLLISION_PADDING : undefined}
+            side={tabbed ? placement?.side : undefined}
             // Why: capped to the chosen side's room, so Radix never flips on the content's height.
             style={
-              tabbedFrame && placement
+              tabbed && placement
                 ? {
-                    maxHeight: `min(${usesModelPicker ? '28rem' : inline ? '25.5rem' : `${placement.maxHeight}px`}, var(--radix-dropdown-menu-content-available-height, ${placement.maxHeight}px))`
+                    // One height for every state, so nothing that loads or folds resizes the model picker.
+                    [usesModelPicker ? 'height' : 'maxHeight']:
+                      `min(${usesModelPicker ? '28rem' : inline ? '25.5rem' : `${placement.maxHeight}px`}, var(--radix-dropdown-menu-content-available-height, ${placement.maxHeight}px))`
                   }
                 : undefined
             }
-            surface={(isSwitcher || usesModelPicker) && tabbedFrame ? 'translucent' : undefined}
-            variant={tabbedFrame ? 'picker' : 'default'}
+            surface={(isSwitcher || usesModelPicker) && tabbed ? 'translucent' : undefined}
+            variant={tabbed ? 'picker' : 'default'}
             onKeyDown={(event) => {
               if (
                 usesModelPicker &&
@@ -446,9 +458,9 @@ export const AgentLaunchPicker = memo(
             className={
               usesModelPicker && tabbed
                 ? 'flex w-[min(20rem,var(--radix-dropdown-menu-content-available-width))] flex-col overflow-hidden'
-                : isSwitcher && tabbedFrame
+                : isSwitcher && tabbed
                   ? 'flex w-[min(26rem,var(--radix-dropdown-menu-content-available-width))] flex-col overflow-hidden'
-                  : tabbedFrame
+                  : tabbed
                     ? // Why 34rem: rail, models and the docked effort column side by side; narrow windows cap it.
                       `w-(--radix-dropdown-menu-trigger-width) max-w-(--radix-dropdown-menu-content-available-width) min-w-[min(34rem,var(--radix-dropdown-menu-content-available-width))] flex flex-col ${inline ? '' : 'overflow-hidden'}`
                     : 'min-w-64'
@@ -463,11 +475,7 @@ export const AgentLaunchPicker = memo(
                 <AgentLaunchPickerPopupBody.WithFallback
                   recoveryEnabled={false}
                   fallback={
-                    <div
-                      ref={loadingRows}
-                      className={tabbed ? 'flex min-h-0 flex-col p-1' : undefined}
-                      style={tabbed ? reservedBodyStyle : undefined}
-                    >
+                    <div ref={loadingRows}>
                       <AgentMenuLoadingRows count={3} variant="launch" />
                     </div>
                   }
@@ -485,7 +493,9 @@ export const AgentLaunchPicker = memo(
                   browseOnTab={browseOnTab}
                   variant={variant}
                   modelPicker={usesModelPicker}
+                  loading={loading}
                   initialQuery={initialQuery}
+                  onPendingQueryChange={pending ? setInitialQuery : undefined}
                   searchInputRef={setSearchInput}
                   defaultAgent={defaultAgent}
                   onSetDefault={onSetDefault}
@@ -499,12 +509,7 @@ export const AgentLaunchPicker = memo(
                 />
               </RecoverableRenderErrorBoundary>
             ) : model.state === 'loading' ? (
-              <div
-                className={loadingTabbed ? 'flex min-h-0 flex-col p-1' : undefined}
-                style={loadingTabbed ? reservedBodyStyle : undefined}
-              >
-                <AgentMenuLoadingRows count={model.placeholderCount} variant="launch" />
-              </div>
+              <AgentMenuLoadingRows count={model.placeholderCount} variant="launch" />
             ) : (
               <DropdownMenuItem disabled>{selectLabel}</DropdownMenuItem>
             )}

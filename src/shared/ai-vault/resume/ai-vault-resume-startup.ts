@@ -59,6 +59,8 @@ export type AiVaultResumeStartup = {
   envToDelete?: string[]
   launchConfig?: SleepingAgentLaunchConfig
   providerSession?: AgentProviderSessionMetadata
+  /** What `command` asks a new conversation; a paired host starts it from this instead. */
+  prompt?: string
 }
 
 export type AiVaultResumeLaunchSettings = Partial<Pick<GlobalSettings, 'agentCmdOverrides'>> &
