@@ -22,7 +22,6 @@ export type VerifiedAuthor = {
   handTypedAgent: TerminalAgent | null
 }
 
-/** The agent the host verified, never a name the request carries. */
 export async function authorOf(
   context: AuthorContext,
   callerPid: number | undefined
@@ -60,7 +59,6 @@ export async function authorOf(
 
 type Writer = Pick<OwnerMessage, 'agent' | 'model'>
 
-/** The agent and model behind the author as it writes; display only. */
 export function writerOf(
   runtime: RpcContext['runtime'],
   { author, handTypedAgent }: VerifiedAuthor

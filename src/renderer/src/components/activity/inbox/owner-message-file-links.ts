@@ -39,7 +39,6 @@ function createOwnerMessageFileLinkContextSelector(worktreeId: string, hostId: E
 
 const noContext = (): null => null
 
-/** Paths in a message open in its workspace's folder on the computer holding it; null links nothing. */
 export function useOwnerMessageFileLinkContext(
   worktreeId: string | null,
   hostId: ExecutionHostId | null

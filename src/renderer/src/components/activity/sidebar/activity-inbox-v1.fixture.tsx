@@ -276,7 +276,6 @@ export const inbox = defineFixture({
   )
 })
 
-/** Only what agents wrote for you, in full. */
 export const inboxMessages = defineFixture({
   width: 340,
   setup: railSetup({ body: 'agents', activity: true }),
@@ -288,7 +287,6 @@ export const inboxMessages = defineFixture({
   )
 })
 
-/** A paired server could not be read: it says so above what the other computers hold. */
 export const inboxMessagesReadFailed = defineFixture({
   width: 340,
   setup: railSetup({ body: 'agents', activity: true }),

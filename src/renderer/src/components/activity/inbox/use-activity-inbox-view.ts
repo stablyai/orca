@@ -3,7 +3,6 @@ import type { OwnerMessageHost } from '@/lib/owner-messages/owner-message-hosts'
 import { useOwnerMessageReadGaps } from '@/lib/owner-messages/owner-messages'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
-/** The list Activity shows, and what it could not read of agent messages while that list includes them. */
 export function useActivityInboxView(): {
   view: ActivityInboxView
   messagesOnly: boolean

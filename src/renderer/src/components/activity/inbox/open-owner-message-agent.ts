@@ -13,10 +13,6 @@ import type { OwnerMessage } from '#shared/owner-messages/owner-message'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { selectMessageHostId } from './activity-inbox-message-source'
 
-/**
- * Opens the agent behind a message Activity lists no row for, on the computer holding the message: a server's
- * workspace only from that server's list (or in its paired web window), this computer's only here or over SSH.
- */
 export function openOwnerMessageAgent(
   { worktreeId, paneKey }: OwnerMessage,
   messageHostId: ExecutionHostId

@@ -9,7 +9,6 @@ import {
   type OwnerMessageHost
 } from './owner-message-hosts'
 
-/** What a host's owner list answers; `omitted` is absent from hosts that list everything. */
 export type OwnerMessageList = { messages: OwnerMessage[]; omitted?: number }
 
 export type OwnerMessageHostRead = {
@@ -28,16 +27,10 @@ export type OwnerMessageHostReads = {
   start: () => void
   stop: () => void
   readAll: () => void
-  /** Reads one host again; a read of it still out is dropped for this one. */
   readOne: (hostId: ExecutionHostId) => void
-  /** Drops cleared messages from the host's last answer. */
   applyClear: (hostId: ExecutionHostId, ids: ReadonlySet<string>) => void
 }
 
-/**
- * One read at a time per host; asks during it join one more after it. A read sent before the host's event
- * stream came back is dropped and the host read again. A failed read waits for a notice, a focus or a retry.
- */
 export function createOwnerMessageHostReads(options: {
   onChange: () => void
 }): OwnerMessageHostReads {

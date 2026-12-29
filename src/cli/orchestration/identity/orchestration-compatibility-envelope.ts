@@ -120,7 +120,6 @@ export class OrchestrationRequestEvidence {
         orchestrationCompatibilityEvidence: this.orchestration.orchestrationCompatibilityEvidence
       }
     }
-    // A terminal agent proves its pane, a chat its session; the host takes whichever it can verify.
     if (OWNER_MESSAGE_CALLS.has(method) && !request.remote) {
       return {
         orchestrationCompatibilityEvidence: this.orchestration.orchestrationCompatibilityEvidence

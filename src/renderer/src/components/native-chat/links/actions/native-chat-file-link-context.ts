@@ -21,7 +21,6 @@ export type NativeChatFileLinkContext = {
   worktreeId: string
   worktreePath: string
   runtimeEnvironmentId: string | null
-  /** The computer holding the files, for text no tab owns (an agent's message). */
   hostId?: ExecutionHostId
   /** The chat's own tab (terminal or agent-session); editor opens place beside its group. */
   sourceTabId?: string
@@ -97,7 +96,6 @@ export function resolveNativeChatFileLinkContextForOwner(
   state: Omit<NativeChatFileLinkState, 'tabsByWorktree'>,
   terminalTabId: string,
   worktreeId: string | null,
-  /** The computer holding the files, for text no tab owns (an agent's message). */
   hostId?: ExecutionHostId
 ): NativeChatFileLinkContext | null {
   if (!worktreeId) {

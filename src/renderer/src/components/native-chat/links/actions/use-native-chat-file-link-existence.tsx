@@ -100,7 +100,6 @@ export function useNativeChatTabFileLinkExistence(
     ['folderWorkspaces', 'projectGroups', 'repos', 'worktreesByRepo'],
     (s) => (worktreeId ? getConnectionIdFromState(s, worktreeId) : null)
   )
-  // A named host decides the connection, whichever host is active.
   const named = parseExecutionHostId(hostId)
   const connectionId =
     named?.kind === 'local' ? null : named?.kind === 'ssh' ? named.targetId : storedConnectionId

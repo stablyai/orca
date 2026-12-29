@@ -8,8 +8,6 @@ import type { RpcContext } from '../../core'
 
 export type HandTypedAgent = { paneKey: string; agent: PaneFrontAgent }
 
-/** The agent in front of the pane the call names, when the calling `orca` runs under it; null
- *  otherwise. POSIX only: Windows cannot prove an agent in front. */
 export async function handTypedAgentOf(
   {
     runtime,

@@ -136,7 +136,6 @@ export class OwnerMessageStore extends OrchestrationStore {
     return added
   }
 
-  /** Oldest first, up to `maxBytes` of their JSON; `omitted` counts the rest. */
   listOpen(maxBytes: number): { messages: OwnerMessage[]; omitted: number } {
     const messages: OwnerMessage[] = []
     let bytes = 0
@@ -163,7 +162,6 @@ export class OwnerMessageStore extends OrchestrationStore {
     return this.openRowsOf(author, COLUMNS, kind).map(toMessage)
   }
 
-  /** Whether this call closed the author's own open message; another author's reads as absent. */
   closeOwn(author: OwnerMessageAuthor, kind: OwnerMessageKind, id: string): boolean {
     const own = this.openRowsOf(author, 'id, pane_key, orca_session_id', kind).some(
       (row) => row.id === id
@@ -171,7 +169,6 @@ export class OwnerMessageStore extends OrchestrationStore {
     return own && this.closeOpen([id], 'agent') === 1
   }
 
-  /** How many of `ids` this call closed. */
   closeOpen(ids: readonly string[], by: 'agent' | 'owner'): number {
     return Number(
       this.db

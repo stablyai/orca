@@ -6,7 +6,6 @@ import {
   type ActivityInboxView
 } from '#shared/agent-status/presentation/agents-view-thread-filters'
 
-/** Everything, what agents wrote for you, or the chats and requests Activity follows. */
 export function ActivityInboxViewSwitch({
   view,
   onChange

@@ -19,10 +19,6 @@ export const MESSAGE_SOURCE_KEYS = workspaceOwnerKeys
 
 type SourceState = Pick<AppState, (typeof MESSAGE_SOURCE_KEYS)[number]>
 
-/**
- * The computer holding this computer's message's workspace: here or over SSH, never a server, and only once
- * a copy there proves it. Null while no single owner names it.
- */
 export function selectProvenMessageHostId(
   state: SourceState,
   worktreeId: string,
@@ -37,7 +33,6 @@ export function selectProvenMessageHostId(
   return getConnectionIdForWorktreeCopy(state, worktreeId, host.id) === undefined ? null : host.id
 }
 
-/** The same to name the place by; of several copies this computer's, which proves nothing about its files. */
 export function selectMessageHostId(
   state: SourceState,
   worktreeId: string,
@@ -56,7 +51,6 @@ function withGroup(state: SourceState, groupId: string | null | undefined, name:
   return group && group !== name ? `${group} / ${name}` : name
 }
 
-/** "Project · workspace" as the workspace is named now, so renaming either renames the label. */
 export function selectMessageSourceLabel(
   state: SourceState,
   worktreeId: string,

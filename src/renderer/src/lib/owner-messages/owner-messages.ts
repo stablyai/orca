@@ -11,15 +11,12 @@ import {
   type OwnerMessageHost
 } from './owner-message-hosts'
 
-/** A message with the computer that holds it: ids are per host, so never a bare id. */
 export type HostedOwnerMessage = { host: OwnerMessageHost; message: OwnerMessage }
 export type OwnerMessageRef = { hostId: ExecutionHostId; id: string }
 
 type OwnerMessagesSnapshot = {
   messages: readonly HostedOwnerMessage[]
-  /** Hosts whose latest read failed: what waits there is unknown, never "nothing". */
   failedHosts: readonly OwnerMessageHost[]
-  /** Open messages the hosts held back from their list; they appear as earlier ones are cleared. */
   omitted: number
 }
 
@@ -96,18 +93,15 @@ export function useHasOwnerMessages(): boolean {
   return useSyncExternalStore(subscribe, readHasMessages)
 }
 
-/** The computers whose messages could not be read, and how many messages the hosts held back. */
 export function useOwnerMessageReadGaps(): Pick<OwnerMessagesSnapshot, 'failedHosts' | 'omitted'> {
   return useSyncExternalStore(subscribe, readSnapshot)
 }
 
-/** Reads every computer again, and asks again which servers can be read. */
 export function retryOwnerMessages(): void {
   retryOwnerMessageHostListing()
   hostReads.readAll()
 }
 
-/** Hides them at once and clears them in one call per computer; a refused clear brings them back. */
 export function clearOwnerMessages(refs: readonly OwnerMessageRef[]): void {
   const byHost = new Map<ExecutionHostId, { target: RuntimeClientTarget; ids: string[] }>()
   for (const { hostId, id } of refs) {

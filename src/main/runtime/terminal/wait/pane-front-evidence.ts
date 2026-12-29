@@ -60,8 +60,6 @@ function readableAgentOf(row: ProcessTableRow): TerminalAgent | null {
   return recognized && !GENERIC_PROCESS_NAME_AGENTS.has(recognized.agent) ? recognized.agent : null
 }
 
-/** The nearest recognized agent above `pid`, when that agent is in front of the pane rooted at
- *  `rootPid`; null when there is none, it is elsewhere, or a link cannot be read. */
 export async function readPaneFrontAgentAbove(
   rootPid: number,
   pid: number

@@ -23,7 +23,6 @@ import { ActivityInboxMessageBody } from './ActivityInboxMessageBody'
 const BODY_CLASS =
   'text-xs leading-4 text-muted-foreground [&_li]:leading-4 [&_p]:my-1.5 [&_:is(ol,ul)]:my-1.5 [&_:is(strong,b)]:font-medium! [&_:is(strong,b)]:text-foreground/80! [&_:is(h1,h2,h3,h4,h5,h6)]:text-xs!'
 
-/** A local message names a workspace here or over SSH; a server's names one of its own. */
 function useMessagePlace({ message, thread, host }: MessageEntry): {
   place: string | null
   fileHostId: MessageEntry['host']['hostId'] | null

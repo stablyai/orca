@@ -20,7 +20,6 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { OWNER_MESSAGES_RUNTIME_CAPABILITY } from '#shared/owner-messages/owner-messages-runtime-capability'
 
-/** A computer whose agent messages Activity reads; `name` is null for this app's own. */
 export type OwnerMessageHost = {
   hostId: ExecutionHostId
   target: RuntimeClientTarget
@@ -34,7 +33,6 @@ export type OwnerMessageHostsInput = {
   >[]
   runtimeStatusByEnvironmentId: RuntimeStatuses
   labelOverrides?: ReadonlyMap<ExecutionHostId, string>
-  /** Shared agents' hosts; null while main has not said which they are. */
   sharedEnvironmentIds: readonly string[] | null
 }
 
@@ -49,11 +47,6 @@ export const LOCAL_OWNER_MESSAGE_HOST: OwnerMessageHost = {
   name: null
 }
 
-/**
- * This app's runtime (except in a paired web window), then each owner's server that is connected and serves
- * agent messages. A shared agent's host answers as a teammate's device, so it is never read. Unreadable: a
- * server checked and not verified, and every server that may serve them while the shared hosts are unknown.
- */
 export function computeOwnerMessageHosts(
   input: OwnerMessageHostsInput,
   { webClient, sharedAnswered }: { webClient: boolean; sharedAnswered: boolean }
@@ -112,7 +105,6 @@ function setOwnerMessageHosts(next: OwnerMessageHostListing): void {
   }
 }
 
-/** Keeps the hosts in step with the server catalog, each server's status, its label and the shared hosts. */
 export function installOwnerMessageHostListing(webClient: boolean): () => void {
   let sharedAnswered = false
   let stopped = false
@@ -158,7 +150,6 @@ export function readUnreadableOwnerMessageHosts(): readonly OwnerMessageHost[] {
   return unreadable
 }
 
-/** Asks main again which hosts are shared agents', and checks each unreadable server again. */
 export function retryOwnerMessageHostListing(): void {
   relistSharedBotHosts()
   const { refreshRuntimeEnvironmentStatus } = useAppStore.getState()

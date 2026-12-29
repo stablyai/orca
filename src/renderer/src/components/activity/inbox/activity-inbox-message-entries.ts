@@ -13,10 +13,8 @@ import { botOfWorkspace } from './activity-inbox-bot-workspace'
 import { selectMessageHostId } from './activity-inbox-message-source'
 
 export type MessageEntry = Extract<ActivityInboxEntry, { kind: 'message' }>
-/** Rebuilt whenever bots or workspace lineage change, since those decide a row's bot. */
 export type MessageEntryCache = WeakMap<OwnerMessage, MessageEntry>
 
-/** A local message's agent runs here or over SSH; a server's message names that server's panes. */
 const paneOnHost = (hostId: string | null | undefined, paneKey: string): string => {
   const host = parseExecutionHostId(hostId)
   return `${host?.kind === 'runtime' ? host.id : LOCAL_EXECUTION_HOST_ID}\u0000${paneIdentityKey(paneKey)}`

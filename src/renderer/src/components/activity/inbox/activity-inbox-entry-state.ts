@@ -4,7 +4,6 @@ import type { ActivityInboxEntry } from './activity-inbox-entries'
 
 type ReadableEntry = Exclude<ActivityInboxEntry, { kind: 'access' | 'message' }>
 
-/** Access requests are answered and agent messages cleared: neither is read or unread. */
 export function hasReadState(entry: ActivityInboxEntry): entry is ReadableEntry {
   return entry.kind !== 'access' && entry.kind !== 'message'
 }
@@ -18,7 +17,6 @@ export function isActivityInboxEntryUnread(entry: ActivityInboxEntry): boolean {
   return hasReadState(entry) && !entry.read
 }
 
-/** To-dos and messages have no read control and stay until resolved or cleared. */
 export function needsActivityInboxAttention(entry: ActivityInboxEntry): boolean {
   return !hasReadState(entry) || entry.todo === true || !entry.read
 }

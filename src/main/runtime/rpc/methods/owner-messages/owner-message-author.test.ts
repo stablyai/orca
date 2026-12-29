@@ -64,7 +64,6 @@ type Call = {
   authorityPaneKey?: string
 }
 
-// A call naming pane A's terminal, as every process that inherited its variables can.
 function call(options: Call = {}): Promise<unknown> {
   processTable.rows = options.rows?.() ?? TABLE
   processTable.fails = options.fails ?? false

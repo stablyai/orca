@@ -1,4 +1,3 @@
-// The model a message names: the agent's own label for it, else its id read as a name.
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { unlistedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
@@ -6,7 +5,6 @@ import { launchModelLabel } from '@/components/agent/agent-launch-model-label'
 
 type NamedAgent = { agent: string | null; model: string | null }
 
-/** Null when neither is known; an unknown model of a known agent shows the agent's name. */
 export function activityInboxModelLabel({ agent, model }: NamedAgent): string | null {
   if (model) {
     const listed = agent ? launchModelLabel(agent, model) : undefined
