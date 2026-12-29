@@ -15,19 +15,6 @@ import type { CodexThreadClosings } from '../codex-thread-closings'
 /** Requests one close keeps in flight on the shared pipe. */
 const CLOSE_RPC_CONCURRENCY = 8
 
-export type CodexMoveCommands = { windows: boolean; unproven: boolean }
-
-export async function codexMoveTerminalsEmpty(
-  rpc: Pick<CodexAppServerConnection, 'request'>,
-  threads: readonly string[],
-  timeoutMs: number | undefined
-): Promise<boolean> {
-  const checks = await mapSettledWithConcurrency(threads, CLOSE_RPC_CONCURRENCY, (threadId) =>
-    listCodexThreadBackgroundTerminals(rpc, threadId, timeoutMs, true)
-  )
-  return checks.every((check) => check.status === 'fulfilled' && check.value?.length === 0)
-}
-
 export type CodexSharedServerProcessSweep = (
   serverPid: number,
   leaseId: string,
@@ -39,7 +26,6 @@ export type CodexSharedServerProcessSweep = (
 export async function stopCodexSharedChatWorkload(input: {
   rpc: Pick<CodexAppServerConnection, 'request'>
   threads: readonly string[]
-  moveCommands?: CodexMoveCommands
   leaseId: string
   serverPid: number | undefined
   watcherPid?: number
@@ -103,32 +89,18 @@ async function stopListedTerminals(input: {
   threads: readonly string[]
   timeoutMs: number
   quietOnly?: () => void
-  moveCommands?: CodexMoveCommands
 }): Promise<boolean | null> {
   try {
     // A thread whose listing failed doesn't stop the others' known terminals from being stopped.
     const settled = await mapSettledWithConcurrency(
       input.threads,
       CLOSE_RPC_CONCURRENCY,
-      (threadId) =>
-        listCodexThreadBackgroundTerminals(
-          input.rpc,
-          threadId,
-          input.timeoutMs,
-          !!input.moveCommands
-        )
+      (threadId) => listCodexThreadBackgroundTerminals(input.rpc, threadId, input.timeoutMs)
     )
     const unchecked = settled.some((result) => result.status === 'rejected')
     const listed = settled.flatMap((result) =>
       result.status === 'fulfilled' ? [result.value] : []
     )
-    if (
-      input.moveCommands &&
-      (unchecked ||
-        listed.some((list) => !list || (input.moveCommands?.windows && list.length > 0)))
-    ) {
-      input.moveCommands.unproven = true
-    }
     if (listed.some((terminals) => terminals === null)) {
       if (input.quietOnly) {
         return null
@@ -156,13 +128,6 @@ async function stopListedTerminals(input: {
       timeoutMs: input.timeoutMs,
       isCurrent: () => true
     })
-    if (input.moveCommands && !input.moveCommands.unproven) {
-      input.moveCommands.unproven = !(await codexMoveTerminalsEmpty(
-        input.rpc,
-        input.threads,
-        input.timeoutMs
-      ))
-    }
     return !result.survived && !unchecked
   } catch {
     return false

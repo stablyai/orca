@@ -1,4 +1,3 @@
-import type { CodexMoveCommands } from './codex-shared-server-chat-workload'
 import { randomUUID } from 'node:crypto'
 import type { ProviderProcessCloseResult } from '../../../provider-process/provider-process-close'
 import type { DescendantTreeVerdict } from '../../../pty/process-retirement/pty-descendant-exit-verification'
@@ -27,7 +26,6 @@ export const CODEX_SHARED_LEASE_MAX_QUEUED_FRAMES = 20_000
 /** One chat's view of a shared app-server: its threads' frames, its own backpressure and close. */
 export class CodexSharedServerLease implements CodexAppServerConnection {
   skillGeneration = 0
-  declare moveCommands?: CodexMoveCommands
   readonly threads = new Set<string>()
   /** Threads this server has loaded (opened, or sent a frame for); a helper named only in history
    *  never ran here, so a close sends it nothing. */

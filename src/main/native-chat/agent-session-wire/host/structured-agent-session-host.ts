@@ -43,7 +43,7 @@ export class StructuredAgentSessionHost {
     return stopForMove(this.collaborators(), sessionId, moveId)
   }
 
-  continueAfterMove(sessionId: string, cut: ChatMoveCut, destination: 'here' | 'there') {
+  continueAfterMove(sessionId: string, cut: ChatMoveCut | null, destination: 'here' | 'there') {
     return continueAfterMove(this, this.collaborators(), sessionId, cut, destination)
   }
 

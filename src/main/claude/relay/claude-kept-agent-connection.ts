@@ -321,7 +321,7 @@ export async function openKeptClaudeAgentConnection(
       const outcomeLost = Boolean(managed.exitStatus?.outcomeLost || child.outcomeLost)
       return {
         root: verdict,
-        tree: managed.lastCloseResult?.tree ?? 'unverifiable',
+        tree: verdict,
         ...(outcomeLost ? { outcomeLost: true as const } : {})
       } as const
     },

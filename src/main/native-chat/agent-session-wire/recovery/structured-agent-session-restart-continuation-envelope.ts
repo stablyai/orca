@@ -63,6 +63,11 @@ export function restartContinuationId(
   ])}`
 }
 
+/** The one later attempt of a continuation that never reached the agent, the same on every ask. */
+export function secondContinuationId(continuationId: string): string {
+  return `${continuationId.slice(0, 30)}${hex16([continuationId])}`
+}
+
 export function isRestartContinuationOf(
   marker: AgentSessionResumeMarker,
   clientMessageId: string

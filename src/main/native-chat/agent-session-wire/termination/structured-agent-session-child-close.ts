@@ -1,6 +1,7 @@
 // Keep close state on the exact child. Callers join adapter-bounded attempts and retry unproven exits;
 // root-exit proof reaches the single exit handler, including late adapter reports.
 
+import { moving } from '../host/structured-agent-session-account-move-transition'
 import type { AgentSessionCloseObserver } from '../providers/structured-agent-session-adapter-stop'
 import {
   refuse,
@@ -20,24 +21,17 @@ export async function joinStructuredAgentSessionChildClose(
   context: StructuredAgentSessionLifetimeContext,
   sessionId: string,
   child: StructuredAgentSessionProviderChild,
-  observeClose?: AgentSessionCloseObserver,
-  forMove = false
+  observeClose?: AgentSessionCloseObserver
 ): Promise<StructuredAgentSessionChildCloseVerdict> {
   // Capture startup state before provider release loses that evidence.
   const unanswered = child.phase === 'starting'
   let observedOutcomeLost = Boolean(child.outcomeLost)
-  const closed = await closeProviderRoot(
-    context,
-    sessionId,
-    child,
-    (evidence) => {
-      if (evidence?.outcomeLost) {
-        observedOutcomeLost = true
-      }
-      observeClose?.(evidence)
-    },
-    forMove
-  )
+  const closed = await closeProviderRoot(context, sessionId, child, (evidence) => {
+    if (evidence?.outcomeLost) {
+      observedOutcomeLost = true
+    }
+    observeClose?.(evidence)
+  })
   if (!closed) {
     return 'unverifiable'
   }
@@ -131,8 +125,7 @@ function closeProviderRoot(
   context: StructuredAgentSessionLifetimeContext,
   sessionId: string,
   child: StructuredAgentSessionProviderChild,
-  observeClose?: AgentSessionCloseObserver,
-  forMove = false
+  observeClose?: AgentSessionCloseObserver
 ): Promise<boolean | 'kill-delivered'> {
   const { adapter, logger } = context.deps
   // Missing close means no owned process; implemented closes must prove exit.
@@ -140,6 +133,8 @@ function closeProviderRoot(
     return Promise.resolve(true)
   }
   context.deps.store.requireWritableRecord(sessionId)
+  const journal = context.sessions.get(sessionId)?.journal
+  const moved = journal && moving.get(journal)?.closed
   return stopAgentSessionProviderRoot(
     async () => {
       const close = adapter.disposeSession ?? adapter.closeSession
@@ -147,8 +142,16 @@ function closeProviderRoot(
       const closing =
         child.close?.cause === 'context-clear'
           ? close?.call(adapter, sessionId, observeClose, { grace: 'brief' })
-          : forMove
-            ? close?.call(adapter, sessionId, observeClose, { forMove: true })
+          : moved
+            ? close?.call(
+                adapter,
+                sessionId,
+                (evidence) => {
+                  Object.assign(moved, evidence)
+                  observeClose?.(evidence)
+                },
+                { forMove: true }
+              )
             : close?.call(adapter, sessionId, observeClose)
       return (await closing) === true
     },

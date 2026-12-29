@@ -29,7 +29,7 @@ export function orcaStopRowBody(
       surface: 'row'
     }),
     tone: 'error',
-    ...(orcaEnd === 'move' || isAgentSessionOrcaStopCause(orcaEnd)
+    ...(isAgentSessionOrcaStopCause(orcaEnd)
       ? { presentation: AGENT_SESSION_ORCA_STOP_PRESENTATION, orcaStop: { cause: orcaEnd } }
       : {})
   }

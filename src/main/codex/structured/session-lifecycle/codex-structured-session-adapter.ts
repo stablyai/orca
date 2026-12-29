@@ -1,5 +1,5 @@
 import { CodexSharedServerLease } from '../../app-server/shared-servers/codex-shared-server-lease'
-import { codexMoveTerminalsEmpty } from '../../app-server/shared-servers/codex-shared-server-chat-workload'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { AgentSessionCloseObserver } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import * as codexGoneRun from '../threads/codex-gone-run-catch-up'
 import { createCodexMcpApps } from '../mcp-apps/codex-mcp-apps'
@@ -31,7 +31,10 @@ import { createCodexStructuredNotificationRetry } from './codex-structured-notif
 import { acquireCodexStructuredSession } from '../acquisition/codex-structured-session-acquire'
 import * as requestEndWait from '../turns/codex-request-end-wait'
 import { changeCodexThreadGoalWithSettings } from '../threads/codex-structured-thread-goal'
-import { runCodexBackgroundWorkProbes } from '../background-work/codex-background-terminals'
+import {
+  listCodexThreadBackgroundTerminals,
+  runCodexBackgroundWorkProbes
+} from '../background-work/codex-background-terminals'
 import * as backgroundStops from '../background-work/codex-background-task-stops'
 import * as prompts from '../prompts/codex-structured-prompt-ownership'
 import { renameCodexProviderSession } from './codex-provider-session-rename'
@@ -338,48 +341,31 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   prepareChatDelete: NonNullable<SessionAdapter['prepareChatDelete']> = (id, roots) =>
     prepareCodexSessionDelete(this.sessions.get(id), roots, this.deps.requestTimeoutMs)
 
-  closeSession: NonNullable<SessionAdapter['closeSession']> = (
-    sessionId,
-    observeClose,
-    options
-  ) => {
-    if (options?.forMove) {
-      const session = this.sessions.get(sessionId)
-      if (session && session.connection instanceof CodexSharedServerLease) {
-        return this.closeSharedForMove(sessionId, session, session.connection, observeClose)
-      }
-    }
-    return this.teardown.close(sessionId, observeClose)
-  }
+  closeSession: NonNullable<SessionAdapter['closeSession']> = (id, observeClose, options) =>
+    options?.forMove && process.platform === 'win32'
+      ? this.closeForMoveOnWindows(id, observeClose)
+      : this.teardown.close(id, observeClose)
 
-  private async closeSharedForMove(
-    id: string,
-    session: CodexSession,
-    lease: CodexSharedServerLease,
-    observe?: AgentSessionCloseObserver
-  ) {
-    const commands = { windows: process.platform === 'win32', unproven: false }
-    lease.moveCommands = commands
-    try {
-      // A Windows shell can survive even after its terminal disappears from Codex's list.
-      if (commands.windows) {
-        const running = () => session.backgroundTasks.relayOpenWork(false).command.length > 0
-        const threads = [...lease.threads].filter((thread) => lease.liveThreads.has(thread))
-        commands.unproven =
-          !threads.includes(session.threadId) ||
-          running() ||
-          !(await codexMoveTerminalsEmpty(lease, threads, this.deps.requestTimeoutMs)) ||
-          running()
-      }
-      if (this.sessions.get(id) !== session || session.connection !== lease) {
-        return false
-      }
-      return await this.teardown.close(id, (evidence) =>
-        observe?.(commands.unproven ? { ...evidence, workload: 'unverifiable' } : evidence)
-      )
-    } finally {
-      delete lease.moveCommands
+  /** A command can outlive its terminal here, and a shared server then stops listing it: only a chat
+   *  that ran none before the interrupt is known to leave none behind. */
+  private async closeForMoveOnWindows(id: string, observeClose?: AgentSessionCloseObserver) {
+    const session = this.sessions.get(id)
+    const lease = session?.connection
+    if (!session || !(lease instanceof CodexSharedServerLease)) {
+      return this.teardown.close(id, observeClose)
     }
+    const running = () => session.backgroundTasks.relayOpenWork(false).command.length > 0
+    const threads = [...lease.threads].filter((thread) => lease.liveThreads.has(thread))
+    const lists = await mapSettledWithConcurrency(threads, 8, (thread) =>
+      listCodexThreadBackgroundTerminals(lease, thread, this.deps.requestTimeoutMs)
+    )
+    const quiet =
+      threads.includes(session.threadId) &&
+      !running() &&
+      lists.every((list) => list.status === 'fulfilled' && list.value?.length === 0)
+    return this.teardown.close(id, (evidence) =>
+      observeClose?.(quiet ? evidence : { ...evidence, workload: 'unverifiable' })
+    )
   }
   forceCloseSession: NonNullable<SessionAdapter['forceCloseSession']> = (sessionId, observeClose) =>
     this.teardown.forceClose(sessionId, observeClose)

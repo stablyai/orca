@@ -37,6 +37,24 @@ async function interrupt(queued = false) {
   return result.cut
 }
 
+async function finishReply() {
+  await rig.journal().appendItem(
+    { provider: 'codex', threadId, turnId: 'work', ordinal: 0 },
+    {
+      kind: 'turn',
+      turnId: 'work',
+      startedAt: now,
+      state: 'completed',
+      outcome: 'success',
+      completedAt: now + 1
+    },
+    {
+      fence: rig.store.requireWritableRecord(id).lease.runtimeFence,
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    }
+  )
+}
+
 it('admits one continuation when two move completions race on the same cut', async () => {
   const cut = await interrupt()
   const resume = () => rig.host.continueAfterMove(id, cut, 'here')
@@ -63,16 +81,74 @@ it('lets a newer message supersede a move before it can send', async () => {
   expect(await rig.journal().reads.submission(cut.clientMessageId)).toBeUndefined()
 })
 
-it('keeps command uncertainty separate from a released writer', async () => {
+it('keeps interrupted work stopped after a Stop, also when the app restarts', async () => {
+  const cut = await interrupt()
+  await rig.host.mutations.cancel(
+    { callerKey: 'client-1' },
+    {
+      envelope: {
+        ...rig.envelope({}, 'agentSession.cancel', hostTestOperationId()),
+        expectedRuntimeFence: rig.store.getRecord(id)!.lease.runtimeFence
+      }
+    }
+  )
+  expect((await rig.host.continueAfterMove(id, cut, 'here')).outcome).toBe('superseded')
+  await rig.crashRestartHostFromDisk()
+  expect((await rig.host.continueAfterMove(id, cut, 'here')).outcome).toBe('superseded')
+  expect(await rig.journal().reads.submission(cut.clientMessageId)).toBeUndefined()
+})
+
+it('sends a continuation again, once, when the app died before the agent got it', async () => {
+  const cut = await interrupt()
+  rig.holdNextStart()
+  void rig.host.continueAfterMove(id, cut, 'here').catch(() => {})
+  await eventually(async () =>
+    expect(await rig.journal().reads.submission(cut.clientMessageId)).toBeDefined()
+  )
+  await rig.crashRestartHostFromDisk()
+  const again = rig.host.continueAfterMove(id, cut, 'here')
+  let second = ''
+  await eventually(async () => {
+    const sent = (await rig.journal().reads.generation()).submissions.find(
+      (send) => send.clientMessageId !== cut.clientMessageId && send.origin === 'host'
+    )
+    expect(sent?.handedOverAt).toBeDefined()
+    second = sent!.clientMessageId
+  })
+  await rig.settleAccepted(second, 'continued')
+  expect((await again).outcome).toBe('continued')
+  const { count } = await rig.journal().reads.input({ kind: 'input-count' })
+  expect((await rig.host.continueAfterMove(id, cut, 'here')).outcome).toBe('continued')
+  expect((await rig.journal().reads.input({ kind: 'input-count' })).count).toBe(count)
+})
+
+it('answers a second press as the first: same cut, commands still unproven', async () => {
   await busy(false)
   rig.closeSession.mockImplementationOnce(async (_, observe) => {
     observe?.({ root: 'exited', workload: 'live' })
     return true
   })
-  expect(await rig.host.stopForMove(id, hostTestOperationId())).toMatchObject({
-    agent: 'gone',
-    commands: 'unproven'
+  const moveId = hostTestOperationId()
+  const first = await rig.host.stopForMove(id, moveId)
+  expect(first).toMatchObject({ commands: 'unproven', cut: { work: { id: 'work' } } })
+  expect(await rig.host.stopForMove(id, moveId)).toEqual(first)
+})
+
+it('runs a waiting message when nothing is left to continue', async () => {
+  await busy(false)
+  await enqueue('after reply')
+  rig.closeSession.mockImplementationOnce(async (_, observe) => {
+    await finishReply()
+    observe?.({ root: 'exited', workload: 'exited' })
+    return true
   })
+  expect(await rig.host.stopForMove(id, hostTestOperationId())).toMatchObject({ cut: null })
+  const [draft] = await rig.drafts()
+  expect(await rig.handoff(draft.messageId)).toBeUndefined()
+  await rig.host.continueAfterMove(id, null, 'here')
+  await eventually(async () =>
+    expect((await rig.handoff(draft.messageId))?.handedOverAt).toBeDefined()
+  )
 })
 
 it('retains a queued send while the interrupted reply is resumed', async () => {
@@ -125,25 +201,8 @@ it.each([true, false])(
   'after a successful reply, only outstanding helpers need continuation (helper %s)',
   async (helper) => {
     await busy(false)
-    const finish = async () => {
-      await rig.journal().appendItem(
-        { provider: 'codex', threadId, turnId: 'work', ordinal: 0 },
-        {
-          kind: 'turn',
-          turnId: 'work',
-          startedAt: now,
-          state: 'completed',
-          outcome: 'success',
-          completedAt: now + 1
-        },
-        {
-          fence: rig.store.requireWritableRecord(id).lease.runtimeFence,
-          turnScope: AGENT_JOURNAL_THREAD_SCOPE
-        }
-      )
-    }
     if (helper) {
-      await finish()
+      await finishReply()
       rig.host.publishChildWorkEvidence(id, [
         {
           type: 'live',
@@ -160,7 +219,7 @@ it.each([true, false])(
     }
     rig.closeSession.mockImplementationOnce(async (_, observe) => {
       if (!helper) {
-        await finish()
+        await finishReply()
       }
       observe?.({ root: 'exited', workload: 'exited' })
       return true
