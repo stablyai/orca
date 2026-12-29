@@ -7,6 +7,7 @@ import { installFakeAppEnvironment } from '../../../../config/scripts/test-runti
 import { withHistoryIsolation } from '../../daemon/providers/adapter/daemon-pty-history-isolation'
 import { finalizeLocalPtySpawnEnvironment } from '../../providers/local-pty/local-pty-finalize-environment'
 import type { LocalPtyLaunchPlan } from '../../providers/local-pty/local-pty-launch-plan'
+import { forwardWslHistoryEnv } from './terminal-history'
 import { hashWorktreeId } from './terminal-history-id'
 
 const WORKTREE_ID = 'repo-1::\\\\wsl.localhost\\Ubuntu\\home\\dev\\app'
@@ -88,7 +89,7 @@ describe('WSL terminal history environment forwarding', () => {
         cols: 80,
         rows: 24,
         historyIsolationEnabled: true,
-        env: { WSLENV: 'HISTFILE/u:KEEP/u' }
+        env: { WSLENV: 'HISTFILE:KEEP/u' }
       },
       'Ubuntu'
     )
@@ -98,10 +99,32 @@ describe('WSL terminal history environment forwarding', () => {
     expect(isolated.env?.ORCA_HISTFILE).toBe(expectedHistFile)
     const tokens = (isolated.env?.WSLENV ?? '').split(':')
     expect(tokens).toContain('KEEP/u')
-    expect(tokens).toContain(`HISTFILE${expectedFlag}`)
-    expect(tokens).toContain(`ORCA_HISTFILE${expectedFlag}`)
+    expect(tokens.filter((t) => t.split('/')[0] === 'HISTFILE')).toEqual([
+      `HISTFILE${expectedFlag}`
+    ])
+    expect(tokens.filter((t) => t.split('/')[0] === 'ORCA_HISTFILE')).toEqual([
+      `ORCA_HISTFILE${expectedFlag}`
+    ])
     expect(tokens).toContain('fish_history/u')
-    expect(tokens).not.toContain('HISTFILE/u')
+    expect(tokens).not.toContain('HISTFILE')
+  })
+
+  it('replaces stale HISTFILE/u with /pu for Windows host paths on every platform', () => {
+    const winHist =
+      'C:\\Users\\dev\\AppData\\Roaming\\orca\\terminal-history-wsl\\Ubuntu\\0123456789abcdef\\bash_history'
+    const env: Record<string, string | undefined> = {
+      HISTFILE: winHist,
+      ORCA_HISTFILE: winHist,
+      fish_history: 'orca_0123456789abcdef',
+      WSLENV: 'HISTFILE/u:ORCA_HISTFILE:KEEP/u'
+    }
+    forwardWslHistoryEnv(env)
+
+    const tokens = (env.WSLENV ?? '').split(':')
+    expect(tokens).toContain('KEEP/u')
+    expect(tokens.filter((t) => t.split('/')[0] === 'HISTFILE')).toEqual(['HISTFILE/pu'])
+    expect(tokens.filter((t) => t.split('/')[0] === 'ORCA_HISTFILE')).toEqual(['ORCA_HISTFILE/pu'])
+    expect(tokens).toContain('fish_history/u')
   })
 
   it('preserves a caller-supplied POSIX HISTFILE with /u instead of /p and omits ORCA_HISTFILE', () => {

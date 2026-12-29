@@ -198,7 +198,7 @@ export type HistoryInjectionResult = {
   histFile: string | null
   /** Exported as fish_history. */
   fishSession: string | null
-  /** Path as seen by the spawned shell, including WSL translation. */
+  /** Directory holding the injected history file. */
   historyDir: string | null
 }
 
