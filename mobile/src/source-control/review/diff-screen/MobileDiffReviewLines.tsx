@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import {
   FlatList,
   Platform,
@@ -44,6 +44,11 @@ import { useThemedStyles } from '../../../theme/themed-styles'
 const NO_OPENED_LINES: ReadonlySet<number> = new Set()
 
 const RANGE_PICK_LONG_PRESS_MS = 350
+// Must be >= 10pt so iOS RNGH cancels its long-press timer before failing on scroll gestures.
+const RANGE_PICK_FAIL_OFFSET = 10
+// Web: gesture handler 3 defaults to touch-action: none, blocking touch scrolling on the diff list.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: valid CSS that the handler copies verbatim to style.touchAction; its union lists single keywords only.
+const DIFF_TOUCH_ACTION = 'pan-x pan-y' as ComponentProps<typeof GestureDetector>['touchAction']
 const MAX_SCROLL_ATTEMPTS = 10
 const NO_LINE_NOTES: readonly DiffComment[] = []
 const SCROLL_RETRY_MS = 100
@@ -205,26 +210,29 @@ export function MobileDiffReviewLines({
   const dragRangeRef = useRef<{ anchor: number; line: number } | null>(null)
   // The release that ends a pick also reaches the starting row as a tap; that tap must not replace the range.
   const pickConsumedTapRef = useRef(false)
+  const pickEnabled = onSelectLines !== undefined
   // Browsers decide on the first touchmove whether to scroll; once a pick is live, claim it so the drag isn't cancelled.
   const frameRef = useRef<HostInstance>(null)
   useEffect(() => {
+    if (!pickEnabled) {
+      return
+    }
     const node: unknown = frameRef.current
     if (Platform.OS !== 'web' || !(node instanceof EventTarget)) {
       return
     }
     const holdTouch = (event: Event) => {
-      if (dragRangeRef.current) {
+      if (dragRangeRef.current && event.cancelable) {
         event.preventDefault()
       }
     }
     node.addEventListener('touchmove', holdTouch, { passive: false })
     return () => node.removeEventListener('touchmove', holdTouch)
-  }, [])
+  }, [pickEnabled])
   const onSelectLinesRef = useRef(onSelectLines)
   useEffect(() => {
     onSelectLinesRef.current = onSelectLines
   }, [onSelectLines])
-  const pickEnabled = onSelectLines !== undefined
   const pick = useMemo(() => {
     const updateDragRange = (next: { anchor: number; line: number } | null) => {
       dragRangeRef.current = next
@@ -242,6 +250,8 @@ export function MobileDiffReviewLines({
       Gesture.Pan()
         .enabled(pickEnabled)
         .activateAfterLongPress(RANGE_PICK_LONG_PRESS_MS)
+        .failOffsetX([-RANGE_PICK_FAIL_OFFSET, RANGE_PICK_FAIL_OFFSET])
+        .failOffsetY([-RANGE_PICK_FAIL_OFFSET, RANGE_PICK_FAIL_OFFSET])
         .shouldCancelWhenOutside(false)
         .runOnJS(true)
         // A new touch starts fresh, so a pick whose release sent no tap can't swallow the next real one.
@@ -308,7 +318,7 @@ export function MobileDiffReviewLines({
     : selectedRange
 
   return (
-    <GestureDetector gesture={pick}>
+    <GestureDetector gesture={pick} touchAction={DIFF_TOUCH_ACTION}>
       <View
         ref={frameRef}
         style={styles.diffListFrame}

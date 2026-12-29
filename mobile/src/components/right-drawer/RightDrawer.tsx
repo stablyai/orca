@@ -140,7 +140,7 @@ function MountedRightDrawer({
         </Animated.View>
 
         <View style={styles.anchor} pointerEvents="box-none">
-          <GestureDetector gesture={panGesture}>
+          <GestureDetector gesture={panGesture} touchAction="pan-y">
             <Animated.View
               style={[
                 styles.drawer,
