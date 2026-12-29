@@ -205,6 +205,19 @@ it('recovers file rewind in a repository without commits', async () => {
   expect((await t.hashed()).slice(hashedBefore)).not.toContain('big.slow')
 })
 
+it('does not reuse an index from other Git settings in a repository without commits', async () => {
+  const t = await setUp({ commits: false })
+  await t.hold()
+  await t.captureUntilTimeout('turn-1')
+  await t.release()
+  await t.keptIndex()
+
+  await git(t.repo, ['config', 'filter.slow.clean', 'tr a-z A-Z'])
+  await t.capture('turn-2')
+  const ref = await git(t.repo, ['for-each-ref', '--format=%(refname)', 'refs/orca/checkpoints'])
+  expect(await git(t.repo, ['show', `${ref}:big.slow`])).toBe('LARGE')
+})
+
 it('keeps the finished hashing when a file vanishes during the background pass', async () => {
   const t = await setUp()
   const vanishing = path.join(t.repo, 'vanishing.txt')

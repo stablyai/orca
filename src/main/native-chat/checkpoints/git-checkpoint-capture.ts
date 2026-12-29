@@ -162,6 +162,9 @@ async function captureOnce(
         lfsFilters,
         env: commitEnv
       })
+    } else if (previousTree === undefined) {
+      // A rejected claim can leave its index here, and no seed replaces it.
+      await rm(tempIndexPath, { force: true })
     }
     const stageFiles = (exclusions: readonly string[]) =>
       stageCheckpointFilesLfsSafe({
