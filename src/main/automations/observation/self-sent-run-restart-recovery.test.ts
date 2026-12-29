@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { botMessageBody } from '../../bots/runs/bot-run-message-body'
 import {
   HOST_TEST_NOW as NOW,
-  HOST_TEST_SESSION as SESSION
+  HOST_TEST_SESSION as SESSION,
+  HOST_TEST_THREAD as THREAD
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -12,6 +15,7 @@ import {
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { earlierRunWaitsInChat } from '../dispatch/earlier-run-waits'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 import { selfSentRunReceipt, sendRunPromptKeptAtRestart } from './self-sent-run-restart-recovery'
 
@@ -145,4 +149,38 @@ it('never sends a kept prompt while a Stop of a later turn holds the queue', asy
   // Teardown waits for a held start.
   releaseStart()
   expect(sends).toEqual([])
+})
+
+// Skipping behind a held queue would end the automation for good: only its next run gets it going.
+it.each(['failed turn', 'Stop'])('never counts a run a %s holds as waiting', async (end) => {
+  rig = await createQueuedMessageTestRig()
+  setStructuredAgentSessionHost(rig.host)
+  const ahead = await rig.workingSend()
+  await sendRunPrompt(rig)
+  const runs = [{ ...run, trigger: 'scheduled', status: 'dispatched' }]
+  const automation = { id: 'daily', bot: { runsIn: 'chat', chat: { sessionId: SESSION } } }
+  const input = [{ listAutomationRuns: () => runs }, automation, { ok: true }]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: holds every field the check reads
+  const waits = () => earlierRunWaitsInChat(...(input as Parameters<typeof earlierRunWaitsInChat>))
+  expect(await waits()).toBe(true)
+  if (end === 'Stop') {
+    await rig.stop()
+  } else {
+    await rig.journal().appendItem(
+      { provider: 'codex', threadId: THREAD, turnId: 'failed', ordinal: 0 },
+      {
+        kind: 'turn',
+        turnId: 'failed',
+        startedAt: NOW,
+        userItemId: agentJournalSubmissionKey(ahead),
+        state: 'completed',
+        outcome: 'failure',
+        completedAt: NOW
+      },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    await rig.settleAccepted(ahead, 'failed')
+  }
+  expect(await rig.drafts()).toMatchObject([{ messageId, state: 'waiting' }])
+  expect(await waits()).toBe(false)
 })
