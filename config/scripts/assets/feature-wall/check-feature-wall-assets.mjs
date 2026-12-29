@@ -43,7 +43,7 @@ const files = await collectFiles(FEATURE_WALL_ASSET_DIR)
 const fileNames = new Set(files.map((file) => path.relative(FEATURE_WALL_ASSET_DIR, file)))
 const missingFiles = EXPECTED_FILES.filter((file) => !fileNames.has(file))
 if (missingFiles.length > 0) {
-  // Byte limits alone accept empty directories and ship text-only tours without recorded media.
+  // A byte limit alone accepts an empty folder, which would leave the READMEs without media.
   console.error(`Feature wall assets are missing: ${missingFiles.join(', ')}`)
   process.exit(1)
 }
@@ -57,9 +57,7 @@ for (const file of files) {
 if (totalBytes > MAX_BYTES) {
   const totalMb = (totalBytes / 1024 / 1024).toFixed(2)
   const maxMb = (MAX_BYTES / 1024 / 1024).toFixed(2)
-  console.error(
-    `Feature wall assets are ${totalMb} MB, which exceeds the ${maxMb} MB installer budget.`
-  )
+  console.error(`Feature wall assets are ${totalMb} MB, which exceeds the ${maxMb} MB budget.`)
   process.exit(1)
 }
 
