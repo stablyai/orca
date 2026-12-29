@@ -40,11 +40,11 @@ export async function readInstalledBundleState(): Promise<InstalledBundleState> 
     return 'unchanged'
   }
   const [atLaunch, current] = await Promise.all([launchIdentity, readBundleIdentity()])
-  if (atLaunch === null) {
-    return 'unchanged'
-  }
   if (current === null) {
     return 'missing'
+  }
+  if (atLaunch === null) {
+    return 'unchanged'
   }
   return current !== atLaunch ? 'replaced' : 'unchanged'
 }

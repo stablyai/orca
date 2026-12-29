@@ -205,10 +205,10 @@ export class UtilityWorkerHost {
     void this.checkBundleState?.()
       .catch(() => 'unchanged' as const)
       .then((state) => {
-        if (host.retired || quitting) {
+        if (host.retired) {
           return
         }
-        if (state !== 'unchanged') {
+        if (quitting || state !== 'unchanged') {
           if (state === 'replaced') {
             this.useInProcessOnly = true
           }
