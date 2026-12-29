@@ -139,3 +139,27 @@ export async function runMobileGitSyncSteps(
     await sendGitRequest('git.push', { pushTarget })
   }
 }
+
+const REJECTED_PUSH_PATTERN = /non-fast-forward|fetch first/i
+
+export async function runMobileGitSteps(
+  sendGitRequest: SendMobileGitRequest,
+  steps: readonly { method: string; params?: Record<string, unknown> }[]
+): Promise<void> {
+  for (const { method, params } of steps) {
+    try {
+      await sendGitRequest(method, params)
+    } catch (error) {
+      if (
+        method === 'git.push' &&
+        error instanceof Error &&
+        REJECTED_PUSH_PATTERN.test(error.message)
+      ) {
+        // The remote has commits this copy has not seen: fetch them, so the button offers Sync.
+        const fetchMethod: string = 'git.fetch'
+        await sendGitRequest(fetchMethod, { pushTarget: params?.pushTarget }).catch(() => undefined)
+      }
+      throw error
+    }
+  }
+}
