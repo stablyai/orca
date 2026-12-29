@@ -64,7 +64,9 @@ export class LarkRouter {
     this.pairingCodes.clear(appId)
     this.admission.clearAccount(appId)
     for (const key of this.topicQueues.keys()) {
-      void (key.startsWith(prefix) && this.topicQueues.delete(key))
+      if (key.startsWith(prefix)) {
+        this.topicQueues.delete(key)
+      }
     }
     this.promptCards.clear(prefix)
   }
