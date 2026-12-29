@@ -32,7 +32,7 @@ export function SharedCodexServersExperimentalSetting({
       updateSettings({ ...updates, experimentalSharedCodexServersUserSet: true }),
     [updateSettings]
   )
-  const { setting, readFailed, readOnly, update } = useHostSetting({
+  const { setting, readOnly, update } = useHostSetting({
     owner: hostScope.target,
     available: hostScope.available,
     settingKey: 'experimentalSharedCodexServers',
@@ -42,7 +42,7 @@ export function SharedCodexServersExperimentalSetting({
   })
   const enabled = setting.state === 'ready' && setting.value
   const copy =
-    setting.state === 'error' || readFailed || !hostScope.available
+    setting.state === 'error' || !hostScope.available
       ? t('components.settings.hostScope.loadFailed', 'Could not load settings for this host.')
       : setting.state === 'unsupported' || readOnly
         ? getHostSettingUnsupportedNote(hostLabel, t)
@@ -77,7 +77,7 @@ export function SharedCodexServersExperimentalSetting({
         </div>
         <Switch
           checked={enabled}
-          disabled={setting.state !== 'ready' || readFailed || !hostScope.available || readOnly}
+          disabled={setting.state !== 'ready' || !hostScope.available || readOnly}
           aria-label={t(
             'auto.components.settings.ExperimentalPane.sharedCodexServers.toggleLabel',
             'Toggle shared Codex servers'
