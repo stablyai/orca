@@ -27137,6 +27137,9 @@
           "threads": "Liste d'agents à plat",
           "workspaces": "Agents regroupés par worktree git",
           "example": "Exemple",
+          "exampleRedirectTask": "Corriger la boucle de redirection",
+          "exampleTestsTask": "Ajouter des tests de connexion",
+          "exampleThemeTask": "Mettre à jour les couleurs du thème",
           "done": "Terminé"
         }
       }
@@ -31387,6 +31390,9 @@
       "processRunning": "Arrêtez le programme (par exemple un serveur de développement ou un éditeur), puis revérifiez.",
       "agentNotResumable": "Quittez l'agent dans son terminal, puis revérifiez.",
       "unverifiable": "Patientez un instant, puis revérifiez. Rien n'est arrêté pour permettre le déplacement.",
+      "closeTerminal": "Fermez ce terminal, puis revérifiez.",
+      "closeTerminals": "Fermez ces terminaux, puis revérifiez.",
+      "endTerminalsNoTab": "Ouvrez le Gestionnaire de ressources dans la barre d'état, arrêtez les terminaux de ces projets qui n'ont pas d'onglet, puis revérifiez.",
       "wait": "Attendez la fin, puis revérifiez.",
       "scrollbackTooLarge": "Effacez la sortie de ces terminaux, puis revérifiez."
     },
@@ -38116,6 +38122,9 @@
     "unsaved": "Enregistrez ce fichier avant de le déplacer vers une autre fenêtre.",
     "alreadyOpen": "Ce fichier est déjà ouvert dans cet espace de travail.",
     "failed": "Impossible de déplacer l’onglet vers cet espace de travail.",
-    "otherHost": "Les onglets ne peuvent être déplacés qu’entre des espaces de travail du même hôte."
+    "otherHost": "Les onglets ne peuvent être déplacés qu’entre des espaces de travail du même hôte.",
+    "menuItem": "Déplacer vers un espace de travail…",
+    "title": "Déplacer l’onglet vers un espace de travail",
+    "description": "Choisissez un espace de travail du même hôte."
   }
 }

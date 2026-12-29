@@ -10,6 +10,10 @@ import {
   isDropSentinelMeta
 } from '../../pty-transport/delivery/terminal-stream-position'
 
+import {
+  placeEarlyAttachOutput,
+  type EarlyAttachOutput
+} from '#shared/terminal/pty/lifecycle/early-attach-output'
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 import { hasHiddenGraphicsOutputGap } from './hidden-graphics-delivery'
 import {
@@ -30,6 +34,8 @@ import type { HiddenOutputRestoreChunk } from '../output-restore/hidden-output-r
 export type LiveDataCallback = {
   unregisterE2ePtyDataInjection: () => void
   dataCallback: (data: string, meta?: PtyDataMeta, streamGeneration?: number) => void
+  /** Set while the painted snapshot may be followed by output in the old numbering. */
+  earlyOutput: (EarlyAttachOutput & { streamGeneration: number }) | null
 }
 
 type LiveDataCallbackSession = PaneSessionBase &
@@ -93,6 +99,7 @@ function cutToOutputAfterNewerImage(
 }
 
 export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
+  session.earlyOutput = null
   session.dataCallback = (
     data: string,
     meta?: PtyDataMeta,
@@ -139,6 +146,15 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         ...(ackCredit ? { ackCredit } : {})
       })
       return
+    }
+    // Only against the snapshot it was placed for: an exit clears that and restarts the numbering.
+    if (
+      ptyId &&
+      session.earlyOutput?.streamGeneration === streamGeneration &&
+      session.restoredSnapshot.belongsTo(ptyId)
+    ) {
+      meta = placeEarlyAttachOutput(session.earlyOutput, meta)
+      arrivedMeta = meta
     }
     // A cap sentinel carries no bytes but stands for output the PTY printed.
     if (data.length > 0 || meta?.droppedOutput === true) {
