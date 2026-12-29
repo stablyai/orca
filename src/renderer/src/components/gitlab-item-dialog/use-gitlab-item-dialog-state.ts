@@ -7,6 +7,11 @@ import type {
 } from '../../../../shared/gitlab/gitlab-types'
 import type { JobTraceState } from './gitlab-item-dialog-parts'
 
+type InlineCommentDraft = {
+  filePath: string
+  line: string
+}
+
 export function useGitLabItemDialogState(detailsOwner: string | null) {
   const [details, setDetails] = useState<GitLabWorkItemDetails | null>(null)
   const [shownOwner, setShownOwner] = useState(detailsOwner)
@@ -37,8 +42,38 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
   const [reviewerOptionsLoading, setReviewerOptionsLoading] = useState(false)
   const [reviewerUpdating, setReviewerUpdating] = useState(false)
   const [reviewerDraftId, setReviewerDraftId] = useState('')
-  const [inlineCommentFilePath, setInlineCommentFilePath] = useState('')
-  const [inlineCommentLine, setInlineCommentLine] = useState('')
+  const [inlineCommentDrafts, setInlineCommentDrafts] = useState<
+    ReadonlyMap<string, InlineCommentDraft>
+  >(() => new Map())
+  const inlineCommentDraft = detailsOwner ? inlineCommentDrafts.get(detailsOwner) : undefined
+  const inlineCommentFilePath = inlineCommentDraft?.filePath ?? ''
+  const inlineCommentLine = inlineCommentDraft?.line ?? ''
+  const setInlineCommentFilePath = useCallback(
+    (filePath: string) => {
+      if (!detailsOwner) {
+        return
+      }
+      setInlineCommentDrafts((current) => {
+        const next = new Map(current)
+        next.set(detailsOwner, { filePath, line: current.get(detailsOwner)?.line ?? '' })
+        return next
+      })
+    },
+    [detailsOwner, setInlineCommentDrafts]
+  )
+  const setInlineCommentLine = useCallback(
+    (line: string) => {
+      if (!detailsOwner) {
+        return
+      }
+      setInlineCommentDrafts((current) => {
+        const next = new Map(current)
+        next.set(detailsOwner, { filePath: current.get(detailsOwner)?.filePath ?? '', line })
+        return next
+      })
+    },
+    [detailsOwner, setInlineCommentDrafts]
+  )
   const [expandedJobId, setExpandedJobId] = useState<number | null>(null)
   const [jobTraceById, setJobTraceById] = useState<Record<number, JobTraceState>>({})
   const [retryingJobId, setRetryingJobId] = useState<number | null>(null)
