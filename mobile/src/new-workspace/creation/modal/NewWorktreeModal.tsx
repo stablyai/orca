@@ -53,18 +53,7 @@ function folderCreateTarget(launch: NonNullable<NewWorktreeModalProps['folderLau
   }
 }
 
-function NewWorktreeModalContent(props: NewWorktreeModalProps) {
-  const t = useMobileTranslation()
-  const {
-    visible,
-    client: desktopClient,
-    serverClients,
-    hostId,
-    hostLabelById,
-    existingWorktrees,
-    openExternalUrl,
-    folderLaunch
-  } = props
+function useModalLifecycle(props: NewWorktreeModalProps) {
   const dismissed = useRef(false)
   useLayoutEffect(() => {
     dismissed.current = false
@@ -85,12 +74,27 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   }
   const onCreated: NewWorktreeModalProps['onCreated'] = (...args) => {
     // The folder owns its pending submission even after its form closes.
-    if (!dismissed.current || folderLaunch) {
+    if (!dismissed.current || props.folderLaunch) {
       dismissed.current = true
       props.onCreated(...args)
     }
   }
-  const { note, setNote, prompt, setPrompt, clearSentPrompt } = useLauncherDraft(hostId, visible)
+  const onStarted: NonNullable<NewWorktreeModalProps['onThreadStarted']> = (
+    thread,
+    executionHost
+  ) => {
+    if (!dismissed.current) {
+      onClose()
+      dismissed.current = true
+      props.onThreadStarted?.(thread, executionHost)
+    }
+  }
+  return { cancel, onClose, onCreated, onStarted }
+}
+
+function useLauncherRepositories(props: NewWorktreeModalProps) {
+  const { hostId, visible, client: desktopClient, serverClients, folderLaunch } = props
+  const draft = useLauncherDraft(hostId, visible)
   const [preferLast, setPreferLast] = useState(false)
   const startsThreads = !folderLaunch && props.onThreadStarted !== undefined
   const desktopDefaultHost = useDesktopDefaultWorktreeHost(hostId)
@@ -99,13 +103,60 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     serverClients,
     hostId,
     visible,
-    preferLast: startsThreads && preferLast && !note.trim() && !prompt.trim(),
+    preferLast: startsThreads && preferLast && !draft.note.trim() && !draft.prompt.trim(),
     defaultWorktreeHostId: desktopDefaultHost.defaultWorktreeHostId,
     initialRepo: folderLaunch && {
       id: folderLaunch.repoId,
       executionHostId: folderLaunch.executionHostId
     }
   })
+  return { draft, startsThreads, desktopDefaultHost, repoCatalog, setPreferLast }
+}
+
+function useFormExecution(
+  { hostId, visible }: NewWorktreeModalProps,
+  formHost: ReturnType<typeof resolveFormHost>,
+  repoCatalog: ReturnType<typeof useNewWorkspaceRepositories>,
+  isGroup: boolean
+) {
+  const { client, repoServer } = formHost
+  const { selectedRepo } = repoCatalog
+  const repoRuntime = useNewWorktreeRuntimeCapabilities(client, visible)
+  // The desktop's own run target is named for the desktop, whichever host the picked repo is on.
+  const desktopPlatform = useHostDescriptor(hostId)?.platform ?? null
+  const hostPlatform = repoServer ? desktopPlatform : repoRuntime.hostPlatform
+  const selectedRepoConnectionId = isGroup ? null : (selectedRepo?.connectionId ?? null)
+  const executionTarget = useNewWorkspaceExecutionTarget({
+    ...formHost,
+    hostId,
+    connectionId: selectedRepoConnectionId,
+    repoId: isGroup ? undefined : selectedRepo?.id,
+    ready: isGroup || repoCatalog.selectionSettled,
+    visible
+  })
+  const setupScript = useNewWorkspaceSetupScript({
+    client,
+    selectedRepo: isGroup ? null : selectedRepo
+  })
+  return { repoRuntime, hostPlatform, selectedRepoConnectionId, executionTarget, setupScript }
+}
+
+function NewWorktreeModalContent(props: NewWorktreeModalProps) {
+  const t = useMobileTranslation()
+  const {
+    visible,
+    client: desktopClient,
+    serverClients,
+    hostId,
+    hostLabelById,
+    existingWorktrees,
+    openExternalUrl,
+    folderLaunch
+  } = props
+  const { cancel, onClose, onCreated, onStarted } = useModalLifecycle(props)
+  const { draft, startsThreads, desktopDefaultHost, repoCatalog, setPreferLast } =
+    useLauncherRepositories(props)
+  const { note, setNote, prompt, setPrompt, clearSentPrompt } = draft
   const { repos, selectedRepo, lockAutoSelection, lockWith } = repoCatalog
   const navigation = useNewWorktreeDrawerNavigation(visible)
   // A folder's form adds to that folder's repos only, so it offers no new project.
@@ -140,23 +191,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const { menu, setMenu, menuAnchors } = useLauncherMenu()
   const runtime = useNewWorkspaceRuntimeContext(client, visible, hostId, repoServer, setPreferLast)
   desktopDefaultHost.observeDesktopRuntime(!repoServer, runtime)
-  const repoRuntime = useNewWorktreeRuntimeCapabilities(client, visible)
-  // The desktop's own run target is named for the desktop, whichever host the picked repo is on.
-  const desktopPlatform = useHostDescriptor(hostId)?.platform ?? null
-  const hostPlatform = repoServer ? desktopPlatform : repoRuntime.hostPlatform
-  const selectedRepoConnectionId = group ? null : (selectedRepo?.connectionId ?? null)
-  const executionTarget = useNewWorkspaceExecutionTarget({
-    ...formHost,
-    hostId,
-    connectionId: selectedRepoConnectionId,
-    repoId: group ? undefined : selectedRepo?.id,
-    ready: group != null || repoCatalog.selectionSettled,
-    visible
-  })
-  const setupScript = useNewWorkspaceSetupScript({
-    client,
-    selectedRepo: group ? null : selectedRepo
-  })
+  const { repoRuntime, hostPlatform, selectedRepoConnectionId, executionTarget, setupScript } =
+    useFormExecution(props, formHost, repoCatalog, group != null)
   const catalog = useLauncherRows({
     enabled: startsThreads && !group && groupPick.pickedName == null,
     desktopClient,
@@ -201,13 +237,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     prompt,
     onPromptSent: clearSentPrompt,
     setError,
-    onStarted: (thread, executionHost) => {
-      if (!dismissed.current) {
-        onClose()
-        dismissed.current = true
-        props.onThreadStarted?.(thread, executionHost)
-      }
-    }
+    onStarted
   })
   const { models, placement, bots, threadStart, agentBack } = launcher
   const { existingWorktreePaths, retiredWorktreeNames } = useTakenWorkspaceNames(
