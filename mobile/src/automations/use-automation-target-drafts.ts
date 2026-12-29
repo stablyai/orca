@@ -1,7 +1,7 @@
-import { useRef } from 'react'
+import { useRef, type RefObject } from 'react'
 import type { AutomationDraft } from './automation-draft'
 
-export function useAutomationTargetDrafts() {
+export function useAutomationTargetDrafts(original: RefObject<AutomationDraft>) {
   const targetDrafts = useRef(
     new Map<
       string,
@@ -35,7 +35,9 @@ export function useAutomationTargetDrafts() {
       baseBranch:
         setupId === next.setupId
           ? baseBranch
-          : (targetDrafts.current.get(key(next, 1))?.baseBranch ?? ''),
+          : (targetDrafts.current.get(key(next, 1))?.baseBranch ??
+            // Remembered targets are lost when the app is killed.
+            (next.setupId === original.current.setupId ? original.current.baseBranch : '')),
       targetEdited: true
     }
   }
