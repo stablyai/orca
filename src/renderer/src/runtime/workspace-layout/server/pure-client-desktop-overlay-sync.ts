@@ -194,6 +194,8 @@ export function createPureClientDesktopOverlaySync(
         }
         for (const pageId of Object.keys(patch.browserAnnotationsSet ?? {})) {
           sentAnnotations.delete(pageId)
+          // Keep a removal obligation in case the page is cleared before the failed update retries.
+          failedAnnotationRemovals.add(pageId)
         }
         for (const pageId of patch.browserAnnotationsRemove ?? []) {
           failedAnnotationRemovals.add(pageId)

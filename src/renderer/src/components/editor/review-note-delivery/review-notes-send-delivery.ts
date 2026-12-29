@@ -63,27 +63,33 @@ export function executeReviewNotesSend(params: {
       }
 
       if (result.status === 'unconfirmed' && result.deliveryId) {
-        const late = waitForLateCrossWindowSendSettlement(result.deliveryId)
-        if (options.structured) {
-          const notify = onUnconfirmed ?? toast.dismiss
-          notify(pending)
-        } else {
-          toast.info(
-            activeAgentNotesSendFailureMessage(result.status, {
-              explicitTarget: options.explicitTarget,
-              code: result.code
-            }),
-            { id: pending }
-          )
+        const notifyUnconfirmed = (): void => {
+          if (options.structured) {
+            const notify = onUnconfirmed ?? toast.dismiss
+            notify(pending)
+          } else {
+            toast.info(
+              activeAgentNotesSendFailureMessage(result.status, {
+                explicitTarget: options.explicitTarget,
+                code: result.code
+              }),
+              { id: pending }
+            )
+          }
         }
+        const late = waitForLateCrossWindowSendSettlement(result.deliveryId)
         if (late) {
+          // Defer unconfirmed callbacks until late settlement finishes so callers like video-note sends do not latch unconfirmed before a late delivery arrives.
           return late.then((outcome) => {
             if (outcome.delivered) {
               onSent()
-              toast.success(labels.sent)
+              toast.success(labels.sent, { id: pending })
+              return
             }
+            notifyUnconfirmed()
           })
         }
+        notifyUnconfirmed()
         return undefined
       }
 

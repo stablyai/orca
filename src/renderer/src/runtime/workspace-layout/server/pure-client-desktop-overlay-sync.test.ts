@@ -407,6 +407,20 @@ describe('createPureClientDesktopOverlaySync', () => {
     await Promise.resolve()
     overlaySync.flush(cleanState)
     expect(patches[4]?.browserAnnotationsRemove).toEqual(['remote-page-2'])
+
+    // Save v1, fail an update to v2, then clear before retry: main still holds v1, so flush must emit removal.
+    const noteV2 = browserPageNote('remote-page-2', 'fix spacing v2')
+    const withNoteV2: AppState = {
+      ...cleanState,
+      browserAnnotationsByPageId: { 'remote-page-2': [noteV2] }
+    }
+    overlaySync.sync(withNote, true)
+    await Promise.resolve()
+    rejectNext = true
+    overlaySync.sync(withNoteV2, true)
+    await Promise.resolve()
+    overlaySync.flush(cleanState)
+    expect(patches.at(-1)?.browserAnnotationsRemove).toEqual(['remote-page-2'])
     overlaySync.dispose()
   })
 })
