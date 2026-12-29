@@ -166,11 +166,14 @@ export function holdSidebarBotsHeightForSearch(inside: Element): () => void {
 export function SidebarProjectsListSlot({
   botsShown,
   collapsed = false,
+  covered = false,
   children
 }: {
   botsShown: boolean
   /** Hidden, not unmounted, so the list keeps its scroll and open dialogs. */
   collapsed?: boolean
+  /** The tour's example is drawn in the list's place. */
+  covered?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   return (
@@ -178,6 +181,7 @@ export function SidebarProjectsListSlot({
       data-sidebar-projects-list=""
       className={cn(
         'flex min-h-0 flex-1 flex-col',
+        covered && 'relative [&>:not([data-sidebar-view-example])]:invisible',
         botsShown &&
           '[[data-sidebar-content-viewport]:not(:has(>[data-sidebar-section-sized]))>&]:min-h-30',
         botsShown &&
@@ -381,7 +385,7 @@ export function SidebarSectionSplit({
       data-sidebar-threads-split={threads ? '' : undefined}
       className={cn(
         'relative flex min-h-12 flex-col border-worktree-sidebar-section-divider pb-2',
-        threads && !collapsed && 'min-h-28',
+        threads && !collapsed && 'min-h-34',
         threads && projectsFirst && 'mt-auto',
         !hideDivider && (projectsFirst ? 'scroll-mt-1 border-t' : 'scroll-mb-1 border-b'),
         'has-[>:where([role=status]:not(:empty))]:min-h-22',

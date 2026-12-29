@@ -15,17 +15,26 @@ const TOOL_VERBS = new Map<string, ConnectorOwnActivity['line']>([
   ['read', 'Reading'],
   ['readfile', 'Reading'],
   ['view', 'Reading'],
+  ['viewfile', 'Reading'],
   ['viewimage', 'Looking at'],
   ['edit', 'Editing'],
+  ['editfile', 'Editing'],
   ['multiedit', 'Editing'],
   ['write', 'Writing'],
   ['writefile', 'Writing'],
+  ['writetofile', 'Writing'],
   ['applypatch', 'Editing'],
   ['strreplace', 'Editing'],
+  ['searchreplace', 'Editing'],
+  ['replacefilecontent', 'Editing'],
+  ['multireplacefilecontent', 'Editing'],
   ['notebookedit', 'Editing'],
   ['ls', 'Listing'],
   ['list', 'Listing'],
-  ['webfetch', 'Reading']
+  ['listdir', 'Listing'],
+  ['listdirectory', 'Listing'],
+  ['webfetch', 'Reading'],
+  ['readurlcontent', 'Reading']
 ])
 
 // Steps whose input is somebody's words (a search, a helper's task): said without it. Same keys.
@@ -59,6 +68,9 @@ const PLAN_TOOLS = new Set(['todowrite', 'updateplan', 'updatesteps'])
 
 // Anything else is a title, which some agents fill with the command itself.
 const PLAIN_TOOL_NAME = /^[\w.:-]+$/
+
+// JSON preview of an input with no known target; it can hold file contents. Not a `[id].tsx` path.
+const SERIALIZED_INPUT = /^(?:\{["}]|\[["{\]])/
 
 const toolKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '')
 
@@ -154,7 +166,7 @@ export function connectorTurnActivityLine(
       : ownLine('Using a tool')
   }
   const verb = TOOL_VERBS.get(key)
-  if (verb && detail) {
+  if (verb && detail && !SERIALIZED_INPUT.test(input)) {
     return ownLine(verb, detail)
   }
   const safeName = PLAIN_TOOL_NAME.test(name) ? shareableText(name) : ''

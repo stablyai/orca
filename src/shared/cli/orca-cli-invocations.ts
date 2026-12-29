@@ -11,13 +11,13 @@ const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 const TIMEOUT_VALUE_FLAG = /^(?:-[sk]|--signal|--kill-after)$/
 
 const SHELL_WORD = String.raw`(?:\\(?:\r\n|[\s\S])|'[^']*(?:'|$)|"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)|[^\s;&|<>'"\\])+`
-// In order: line continuation, redirection with its operand, word, command separator.
+// In order: line continuation, comment, redirection with its operand, word, command separator.
 const SHELL_PIECE = new RegExp(
-  String.raw`\\\r?\n|(?:\d+|&)?(?:<<<|<<-?|<>|>>|>\||[<>])&?[ \t]*(?:${SHELL_WORD})?|(${SHELL_WORD})|([;&|\n])`,
+  String.raw`\\\r?\n|#[^\n]*|(?:\d+|&)?(?:<<<|<<-?|<>|>>|>\||[<>])&?[ \t]*(?:(?!#)${SHELL_WORD})?|(${SHELL_WORD})|([;&|\n])`,
   'g'
 )
 // A backslash before any other character stays, so Windows paths survive.
-const SHELL_QUOTING = /\\(?:\r?\n|([\s;&|<>'"\\]))|'([^']*)'?|"((?:\\[\s\S]|[^"\\])*)(?:"|\\?$)/g
+const SHELL_QUOTING = /\\(?:\r?\n|([\s;&|<>'"\\#]))|'([^']*)'?|"((?:\\[\s\S]|[^"\\])*)(?:"|\\?$)/g
 
 /** The arguments of each `orca ...` a shell command line runs, in order. Quoted text is an argument, never a command. */
 export function orcaCliInvocations(command: string): string[][] {

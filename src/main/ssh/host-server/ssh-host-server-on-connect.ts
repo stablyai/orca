@@ -2,7 +2,7 @@
 import type {
   OrcadManagedConversionResult,
   OrcadManagedDeployResult
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type {
   SshManagedServerRelayReason,
   SshManagedServerLinkedProject,
@@ -10,7 +10,7 @@ import type {
   SshManagedServerServingNote,
   SshManagedServerUpdateNote,
   SshTarget
-} from '../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import type { OrcadManagedServing } from '../../managed-server/lifecycle/orcad-managed-serving'
 import {
   checkManagedServerUpdate,
@@ -45,6 +45,8 @@ export type HostServerOnConnectResult =
       automationsLeftDisabled?: string[]
       /** Another desktop's update held the host; recheck until it clears. Never published. */
       fenceHeld?: true
+      /** An earlier update never finished; it is finished after this connect. Never published. */
+      updateInterrupted?: true
     }
   | {
       route: 'unserved'

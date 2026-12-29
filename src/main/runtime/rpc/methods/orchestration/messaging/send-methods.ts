@@ -52,6 +52,7 @@ export const ORCHESTRATION_SEND_METHODS = [
     },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SendParams,
     replay: replayAcceptedSend,
     handler: withPeerMailSend(async (params, context) => {
@@ -63,7 +64,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         orchestrationCaller,
         orchestrationCompatibilityEvidence
       } = context
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const from = params.from ?? 'unknown'
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from,

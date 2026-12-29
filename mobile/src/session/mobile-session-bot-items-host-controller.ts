@@ -6,6 +6,7 @@ export type MobileSessionBotItemsHostController = Pick<
   | 'route'
   | 'connection'
   | 'workspace'
+  | 'screenLayout'
   | 'tabState'
   | 'sheets'
   | 'dictationSettings'
@@ -17,5 +18,6 @@ export type MobileSessionBotItemsHostController = Pick<
   | 'tabSwitching'
   | 'bot'
   | 'nativeSessions'
+  | 'fileActions'
 > &
   MobileConnectSignInController

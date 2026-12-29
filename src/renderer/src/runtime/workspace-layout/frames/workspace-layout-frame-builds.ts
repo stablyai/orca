@@ -44,7 +44,10 @@ import type {
 import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { LayoutFrameSource } from './layout-frame-stream'
-import { arrivingEditorFiles } from '@/store/workspace-layout/frames/frame-editor-draft-patch'
+import {
+  arrivingEditorFiles,
+  marksWorkspaceMissing
+} from '@/store/workspace-layout/frames/frame-editor-draft-patch'
 import { withPendingTabFacts } from '../intents/layout-owner-pending-tab-facts'
 import { heldWithLocalEmptyGroups } from '../server/empty-group-holders'
 import { filesDrawnWithoutText, withUnknownTextsFirst } from '../server/stored-texts-known-here'
@@ -63,7 +66,7 @@ export type LayoutFrameBuildHolds = {
   /** A paired server's frames bring an unsaved text only when its tab arrives from another window. */
   draftsOnArrivalOnly?: boolean
   arrivingFiles?: LayoutFrameSource['arrivingFiles']
-  isShownInAnotherWindow?: (workspaceKey: string) => boolean
+  isShownInAnotherWindow?: (workspaceKey: string, isFileElsewhere?: boolean) => boolean
 }
 
 export type LayoutFrameBuildPatch = Partial<AppState>
@@ -119,7 +122,16 @@ function patchFromSlices(
     keys,
     holds.keepsTerminalLayout,
     holds.newRowFields,
-    heldWithLocalEmptyGroups(state, keys, holds.held),
+    heldWithLocalEmptyGroups(
+      state,
+      keys,
+      holds.held,
+      (key) =>
+        key in cache &&
+        !built.groupsByWorktree[key]?.length &&
+        // Its tabs may sit in another window, in a main group with the root's id.
+        !holds.isShownInAnotherWindow?.(key)
+    ),
     holds.draftsOnArrivalOnly &&
       arrivingEditorFiles(
         state.unifiedTabsByWorktree,
@@ -128,7 +140,19 @@ function patchFromSlices(
         holds.arrivingFiles,
         filesDrawnWithoutText(state, built.editorDrafts)
       ),
-    holds.isShownInAnotherWindow
+    ({ worktreeId, filePath, runtimeEnvironmentId }) => {
+      const layout = cache[worktreeId]
+      const keptByKeepMissingTexts = !runtimeEnvironmentId && marksWorkspaceMissing(layout)
+      return (
+        !layout ||
+        keptByKeepMissingTexts ||
+        (holds.isShownInAnotherWindow?.(
+          worktreeId,
+          layout.filesInOtherWindows?.includes(filePath)
+        ) ??
+          false)
+      )
+    }
   )
 }
 

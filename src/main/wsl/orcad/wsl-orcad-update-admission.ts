@@ -4,7 +4,7 @@ import {
   ORCAD_UPDATE_WSL_MOVE_RUNNING_CODE,
   type WslHostDeferredUpdate,
   type WslHostPastLiveTerminals
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { refuseOrcadHostDowngrade } from '../../managed-server/activation/orcad-host-version-admission'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import type { OrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record'
@@ -40,7 +40,7 @@ import {
 import {
   orcadUpdateChatBlockers,
   type OrcadTerminalCensus
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 
 type WslOrcadReadyLaunch = Extract<WslOrcadLaunch, { outcome: 'ready' }>
 

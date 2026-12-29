@@ -1,4 +1,4 @@
-import type { UpdateCheckOptions } from '../../shared/updater/update-status-types'
+import type { UpdateCheckOptions } from '#shared/updater/update-status-types'
 import { ChosenBuildChecks } from './checks/chosen-build-checks'
 import { UpdateCheckFailures } from './checks/update-check-failures'
 import { UpdateCheckMonitors } from './checks/update-check-monitors'
@@ -147,7 +147,8 @@ export function createUpdaterCollaborators() {
     macStaging,
     handoff,
     preparation,
-    installs
+    installs,
+    recheck: (options) => checks.checkFromMenu(options)
   })
 
   return {

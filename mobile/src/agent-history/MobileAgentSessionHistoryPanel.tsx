@@ -83,6 +83,7 @@ function MobileAgentSessionHistoryPanelContent({
   )
   const [query, setQuery] = useState('')
   const [agents, setAgents] = useState<readonly AiVault.AiVaultAgent[]>(AiVault.AI_VAULT_AGENTS)
+  const [sessionKind, setSessionKind] = useState<AiVault.AiVaultSessionKind>('all')
   const [sort, setSort] = useState<AiVault.AiVaultSort>(AGENT_HISTORY_DEFAULT_SORT)
   const [searchBarHeight, setSearchBarHeight] = useState(0)
   const insets = useSafeAreaInsets()
@@ -111,8 +112,15 @@ function MobileAgentSessionHistoryPanelContent({
   const issues = screenState.kind === 'ready' ? screenState.issues : EMPTY_ISSUES
   const sections = useMemo(
     () =>
-      buildMobileAgentHistorySections(sessions, { query, agents, sort, scope, scopeFilterPaths }),
-    [sessions, query, agents, sort, scope, scopeFilterPaths]
+      buildMobileAgentHistorySections(sessions, {
+        query,
+        agents,
+        sessionKind,
+        sort,
+        scope,
+        scopeFilterPaths
+      }),
+    [sessions, query, agents, sessionKind, sort, scope, scopeFilterPaths]
   )
 
   const showRefreshLine = useRefreshHint(revalidating)
@@ -159,7 +167,7 @@ function MobileAgentSessionHistoryPanelContent({
                 void onRefresh()
               }}
               disabled={refreshing || connState !== 'connected'}
-              accessibilityLabel={t('agentHistory.panel.refreshSessions', 'Refresh agent sessions')}
+              accessibilityLabel={t('agentHistory.panel.refreshSessions', 'Refresh agent threads')}
             />
           }
         />
@@ -168,7 +176,7 @@ function MobileAgentSessionHistoryPanelContent({
       {screenState.kind === 'loading' ? (
         <MobileStateView
           loading
-          title={t('agentHistory.panel.loading', 'Loading agent sessions…')}
+          title={t('agentHistory.panel.loading', 'Loading agent threads…')}
           bottomInset={searchBarHeight}
         />
       ) : screenState.kind === 'unsupported' ? (
@@ -208,8 +216,14 @@ function MobileAgentSessionHistoryPanelContent({
           {sections.length === 0 ? (
             query ? (
               <MobileNoMatchState
-                message={t('agentHistory.panel.noSearchResults', 'No sessions match your search.')}
+                message={t('agentHistory.panel.noSearchResults', 'No threads match your search.')}
                 onClear={() => setQuery('')}
+                bottomInset={searchBarHeight}
+              />
+            ) : sessionKind !== 'all' ? (
+              <MobileNoMatchState
+                onClear={() => setSessionKind('all')}
+                clearLabel={t('agentHistory.panel.showAllSessions', 'Show all thread types')}
                 bottomInset={searchBarHeight}
               />
             ) : !agentHistoryShowsEveryAgent(agents) ? (
@@ -221,7 +235,7 @@ function MobileAgentSessionHistoryPanelContent({
             ) : (
               <MobileStateView
                 icon={History}
-                title={t('agentHistory.panel.noSessions', 'No agent sessions')}
+                title={t('agentHistory.panel.noSessions', 'No agent threads')}
                 bottomInset={searchBarHeight}
               />
             )
@@ -251,6 +265,8 @@ function MobileAgentSessionHistoryPanelContent({
           sessions={sheetSessions}
           scope={scope}
           agents={agents}
+          sessionKind={sessionKind}
+          onSessionKindChange={setSessionKind}
           sort={sort}
           onScopeChange={onSelectScope}
           onAgentsChange={setAgents}

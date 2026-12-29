@@ -90,18 +90,38 @@ export type MarkdownImageRender = (
 export type ParagraphText = { style: StyleProp<TextStyle>; selectable: boolean }
 
 function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNode {
-  // Keep streaming/unclosed Mermaid fences as code; per-tick WebView mounts would reload document up to 20x/sec. Render diagram only once complete.
   const closed = codeFenceClosed(node)
-  if (!ctx.growing && closed && isMobileMermaidLanguage(node.lang ?? undefined)) {
+  if (!isMobileMermaidLanguage(node.lang ?? undefined)) {
+    return renderCodeBlock(node, key, ctx, closed)
+  }
+  const draw = closed && !ctx.growing
+  let blockKey: number | string = key
+  if (draw) {
     const occurrence = ctx.mermaidOccurrences.get(node.value) ?? 0
     ctx.mermaidOccurrences.set(node.value, occurrence + 1)
-    return (
-      <MermaidDiagram key={`${node.value}:${occurrence}`} source={node.value} base={MERMAID_BASE} />
-    )
+    blockKey = `${node.value}:${occurrence}`
   }
+  // Keep code mounted as the fence closes. The block path spans the later swap, including its margin.
+  return (
+    <View key={blockKey} testID={closed ? 'mermaid-block' : undefined}>
+      {draw ? (
+        <MermaidDiagram source={node.value} base={MERMAID_BASE} />
+      ) : (
+        renderCodeBlock(node, key, ctx, closed)
+      )}
+    </View>
+  )
+}
+
+function renderCodeBlock(
+  node: Code,
+  key: number,
+  ctx: MarkdownBlockContext,
+  closed: boolean
+): ReactNode {
   return (
     (!ctx.growing && closed
-      ? renderMobileMarkdownCarouselCode(node.lang, node.value, key, ctx.renderImage)
+      ? renderMobileMarkdownCarouselCode(node.lang, node.value, key, ctx.textScale, ctx.renderImage)
       : null) ?? (
       <MobileMarkdownCodeBlock
         key={key}
@@ -249,7 +269,7 @@ function renderBlock(
         ctx.tone.heading ?? ctx.tone.text
       ]
       return (
-        renderImageHeading(node.children, key, ctx, style) ?? (
+        renderImageHeading(node, key, ctx, style) ?? (
           <MarkdownText key={key} ref={ctx.headingRef?.(node)} selectable style={style}>
             {renderInline(node.children, ctx)}
           </MarkdownText>

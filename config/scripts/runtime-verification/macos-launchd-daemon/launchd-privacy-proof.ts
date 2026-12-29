@@ -18,19 +18,7 @@ import {
   selectRuntime,
   stop
 } from './launchd-proof-app'
-import { check, run } from './macos-process-inspection'
-
-/** Helper bundles LaunchServices knows, by where they sit. */
-function registeredHelpers(): string[] {
-  const dump = run('/bin/sh', [
-    '-c',
-    '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump Bundle | grep "^path: .*/Orca Agents.app" || true'
-  ])
-  return dump
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => (line.includes('/daemon-host/macos/') ? 'daemon copy' : line))
-}
+import { check, registeredHelpers, run } from './macos-process-inspection'
 
 /** What the privacy services logged about the helper, such as an access check or a Local Network lookup. */
 function privacyLogBetween(startedAt: Date, endedAt = new Date()): string[] {

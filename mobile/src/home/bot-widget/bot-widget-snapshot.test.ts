@@ -2,7 +2,12 @@
 import { describe, expect, it } from 'vitest'
 import { phoneBotSchema } from '../../bots/core/host-bots-operations'
 import type { HomeBotRow } from '../bots/home-bot-rows'
-import { homeWslHosts, pickHomeWslHosts, withUnreadRelayedHosts } from '../home-wsl-host-agents'
+import {
+  type HomeWslHostRows,
+  homeWslHosts,
+  pickHomeWslHosts,
+  withUnreadRelayedHosts
+} from '../home-wsl-host-agents'
 import {
   botWidgetSnapshotChanged,
   buildBotWidgetSnapshot,
@@ -200,6 +205,7 @@ describe('bot widget snapshot', () => {
     const relayed = (dot: 'working' | 'active', needsYou = 0) =>
       ({
         ...row('a', { dot, needsYou }),
+        itemsNeedingYou: needsYou,
         computerKey: key,
         executionHost: 'runtime:server'
       }) as const
@@ -208,7 +214,7 @@ describe('bot widget snapshot', () => {
     const before = build(source([relayed('working')], hosts(NOON)))
     const later = NOON + MINUTE
     const next = source([relayed('active')], hosts(later))
-    const servers = homeWslHosts(
+    const available = homeWslHosts(
       [
         {
           hostId: 'runtime:server',
@@ -220,7 +226,12 @@ describe('bot widget snapshot', () => {
       ],
       true
     )
-    const after = (reads: Record<string, typeof servers>, rows: [] | undefined) =>
+    const servers = {
+      hasRoster: true,
+      available,
+      stores: { ownInstallationId: 'mac', servers: available }
+    }
+    const after = (reads: Record<string, typeof servers>, rows: HomeWslHostRows | undefined) =>
       states(
         build(
           {
@@ -237,7 +248,9 @@ describe('bot widget snapshot', () => {
       )
     expect(after({}, undefined)).toEqual([['a', 'working', false, NOON]])
     expect(after({ mac: servers }, undefined)).toEqual([['a', 'working', false, NOON]])
-    expect(after({ mac: servers }, [])).toEqual([['a', 'idle', false, later]])
+    expect(after({ mac: servers }, { worktrees: [], deletesSeen: 0 })).toEqual([
+      ['a', 'idle', false, later]
+    ])
     next.bots.rows = [relayed('active', 1)]
     expect(after({ mac: servers }, undefined)).toEqual([['a', 'needsYou', false, later]])
   })

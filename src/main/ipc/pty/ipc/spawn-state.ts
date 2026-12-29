@@ -1,3 +1,4 @@
+import type { EarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
 import type { PtySpawnSizeSeed } from '../spawn/spawn-size-seed'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
@@ -20,7 +21,7 @@ import type { StablePaneOwner } from '../pane/stable-owner'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import { localProvider } from '../../../providers/pty/registry'
-import type { AdoptStablePaneResult, PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
+import type { AdoptStablePaneResult, PtySpawnIpcArgs, PtySpawnIpcDeps } from '../spawn/spawn-types'
 import type { PaneAgentLaunch } from '../../../agent-launch/pane-agent-launch-lifecycle'
 import type { TerminalCreateOptions } from '../../../runtime/terminal/launch/terminal-create-options'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
@@ -53,6 +54,7 @@ export type PtyIpcSpawnState = {
   pendingRegistrationPtyId: string | null
   pendingRegistrationClaim?: PtyRegistrationClaim
   provedSnapshotSeq: number | undefined
+  earlyOutput: EarlyAttachOutput | undefined
   preparedProvisionalExecutionContext: boolean
   releaseWorktreeSpawn: (() => void) | undefined
   provider: IPtyProvider
@@ -147,6 +149,7 @@ export function createPtyIpcSpawnState(
     rejectedRegistrationCandidate: null,
     pendingRegistrationPtyId: null,
     provedSnapshotSeq: undefined,
+    earlyOutput: undefined,
     preparedProvisionalExecutionContext: false,
     releaseWorktreeSpawn: undefined,
     provider: localProvider,

@@ -1,6 +1,10 @@
 import { probeLocalExactCommitRef } from '../../../git/worktrees/creation/worktree-base-ref-probe'
 import type { RemoteFetchResult } from '../../../runtime/repositories/runtime-remote-fetch-controller'
-import { staleRemoteTrackingBaseWarning } from '../../../runtime/repositories/runtime-remote-tracking-base-fetch'
+import {
+  missingRemoteTrackingBaseError,
+  staleRemoteTrackingBase
+} from '../../../runtime/repositories/runtime-remote-tracking-base-fetch'
+import type { StaleWorktreeBase } from '#shared/worktree/base-refs/stale-worktree-base'
 import { canCheckoutExistingLocalBranch } from '../worktree-create-branch'
 import {
   findLocalFallbackBase,
@@ -20,7 +24,7 @@ export async function settleLocalCreateBaseAndName(
   { base, refresh }: StartedLocalCreateBase,
   name: LocalCreateName,
   nameAgain: (settledBase: LocalCreateBase) => Promise<LocalCreateName>
-): Promise<{ base: LocalCreateBase; name: LocalCreateName; staleBaseWarning?: string }> {
+): Promise<{ base: LocalCreateBase; name: LocalCreateName; staleBase?: StaleWorktreeBase }> {
   if (!refresh) {
     return { base, name }
   }
@@ -44,13 +48,9 @@ export async function settleLocalCreateBaseAndName(
   return {
     base: settled.base,
     name: settledName,
-    staleBaseWarning: settled.fellBack
+    staleBase: settled.fellBack
       ? undefined
-      : staleRemoteTrackingBaseWarning(
-          settled.result,
-          refresh.base,
-          settledName.checkoutExistingBranch
-        )
+      : staleRemoteTrackingBase(settled.result, refresh.base, settledName.checkoutExistingBranch)
   }
 }
 
@@ -71,13 +71,13 @@ async function settleLocalCreateBase(
       return settled
     }
     const missingBaseError = (): Error =>
-      new Error(
-        !result.ok
-          ? `Could not refresh base ref "${baseBranch}" from "${refresh.base.remote}". Check your network and try again.`
-          : `Base ref "${baseBranch}" was not found after fetching.`
-      )
+      missingRemoteTrackingBaseError(result, baseBranch, refresh.base.remote)
     const trackingRefPresent = (): Promise<boolean> =>
-      runtime.remoteFetches.hasRemoteTrackingRef(repo.path, refresh.base, ...gitOptionArgs)
+      runtime.parts.workspaces.remoteFetches.hasRemoteTrackingRef(
+        repo.path,
+        refresh.base,
+        ...gitOptionArgs
+      )
     if (!refresh.hadLocalBaseRef && !result.ok) {
       throw missingBaseError()
     }

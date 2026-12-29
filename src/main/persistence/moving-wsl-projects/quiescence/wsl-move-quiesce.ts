@@ -1,14 +1,14 @@
 // Fence, Sleep, then prove exit; refusal lifts the fence but leaves already-slept workspaces restorable.
-import {
-  wslMoveRewriteDrives,
-  type WslMoveCutover
-} from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveOtherDaemon } from '../../../../shared/wsl-move/wsl-move-other-daemon'
-import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
+import { wslMoveRewriteDrives, type WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveOtherDaemon } from '#shared/wsl-move/wsl-move-other-daemon'
+import type {
+  WslMoveMissingWorkspaceReason,
+  WslMovePauseReason
+} from '#shared/wsl-move/wsl-move-pause-reason'
 import type { WslMoveExitProof, WslMoveExitProofScope } from './wsl-move-exit-proof'
-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { decodeSavedLocalPtyId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
+import { errorMessage } from '#shared/errors/error-message'
+import { decodeSavedLocalPtyId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { wslMovePauseErrorWindow } from './wsl-move-pause-refusal'
 import type {
   WslMoveRestoreHintCapture,
@@ -31,6 +31,7 @@ export type WslMoveQuiesceScope = {
 export type WslMoveSleepResult = {
   failedWorktreeIds: string[]
   pauseReason?: WslMovePauseReason
+  missingWorkspaceReason?: WslMoveMissingWorkspaceReason
   /** Chats paused though nothing proved their agent gone, for telemetry's count. */
   unprovenChatIds?: string[]
 }
@@ -138,6 +139,7 @@ export type WslMoveQuiesceResult =
       blockers?: WslMoveGateBlocker[]
       failedWorktreeIds?: string[]
       pauseReason?: WslMovePauseReason
+      missingWorkspaceReason?: WslMoveMissingWorkspaceReason
       liveSessionIds?: string[]
       terminalNames?: string[]
       windowTitle?: string

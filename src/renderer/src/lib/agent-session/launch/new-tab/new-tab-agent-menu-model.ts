@@ -1,3 +1,4 @@
+import { selectedClaudeAccount } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type {
@@ -25,6 +26,8 @@ export type NewTabAgentMenuModel =
         pairingRevision?: number
         runtimeId?: string | null
         settings: AgentPickerDefaultSettings | null
+        /** A paired host did not say its settings, so these only stand in for them. */
+        settingsInherited?: boolean
         key: string
       }
     }
@@ -59,6 +62,7 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
       x?.executionHostId,
       x?.pairingRevision,
       x?.runtimeId,
+      x?.settingsInherited,
       x?.workspace.kind,
       x?.workspace.repoId,
       x?.workspace.worktreeId,
@@ -70,6 +74,7 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
       x?.settings?.agentPermissionDefault,
       x?.settings?.agentPermissionOverrides,
       x?.settings?.nativeChatSessionOptions,
+      selectedClaudeAccount(x?.settings),
       x?.settings?.nativeChatPermissionMode,
       a.detection.detectionFailed,
       a.detection.needsServerUpdate,
@@ -92,6 +97,7 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
       y?.executionHostId,
       y?.pairingRevision,
       y?.runtimeId,
+      y?.settingsInherited,
       y?.workspace.kind,
       y?.workspace.repoId,
       y?.workspace.worktreeId,
@@ -103,6 +109,7 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
       y?.settings?.agentPermissionDefault,
       y?.settings?.agentPermissionOverrides,
       y?.settings?.nativeChatSessionOptions,
+      selectedClaudeAccount(y?.settings),
       y?.settings?.nativeChatPermissionMode,
       b.detection.detectionFailed,
       b.detection.needsServerUpdate,
