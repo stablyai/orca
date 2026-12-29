@@ -83,7 +83,9 @@ export function setDesktopBrowserBridgeHostStopped(targetId: string, stopped: bo
     control.onAllowed(targetId)
     return
   }
-  const changed = stopped ? !stoppedTargetIds.has(targetId) : stoppedTargetIds.has(targetId)
+  const changed = stopped
+    ? !stoppedTargetIds.has(targetId) || !!control?.onStopped
+    : stoppedTargetIds.has(targetId)
   if (stopped) {
     revision++
     stoppedTargetIds.add(targetId)
