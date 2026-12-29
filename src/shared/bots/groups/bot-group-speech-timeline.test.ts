@@ -66,3 +66,93 @@ it('interleaves timed room speech without publishing hidden rows from the same t
   rows[1] = say('Not in the room', 10)
   expect(speech()).toEqual(['Check this', 'Approved', 'Please review\n\nThanks'])
 })
+
+const room: BotGroupMessage = {
+  id: 'room',
+  groupId: 'g',
+  sequence: 1,
+  createdAt: 1,
+  author: { kind: 'owner' },
+  text: '',
+  turns: []
+}
+
+it('keeps public words through streaming, interruption and a clipped room preview', () => {
+  const header = (state: 'running' | 'interrupted' | 'completed'): AgentJournalRenderItem => ({
+    ...say('header', 1),
+    itemId: 't',
+    body: { kind: 'turn', turnId: 't', state }
+  })
+  const speech = (turn: BotGroupTurn) =>
+    botGroupSpeechTimeline([{ ...room, turns: [turn] }], new Map()).map((line) => line.text)
+  const open = {
+    ...member('A'),
+    frozenItems: [header('running'), say('Checking', 2), { ...say('private', 3), agentId: 'child' }]
+  }
+  expect(speech(open)).toEqual(['Checking'])
+  const notice = (decision: string) => ({
+    ...say(
+      `<heartbeat><automation_id>job</automation_id><decision>${decision}</decision><message>Ready</message></heartbeat>`,
+      2
+    ),
+    itemId: 'codex:thread:t:1'
+  })
+  expect(speech({ ...open, frozenItems: [header('running'), notice('NOTIFY')] })).toEqual(['Ready'])
+  expect(speech({ ...open, frozenItems: [header('running'), notice('DONT_NOTIFY')] })).toEqual([])
+  expect(speech({ ...member('A'), reply: 'Stored only' })).toEqual(['Stored only'])
+  expect(speech({ ...open, openerKeepsTurn: true })).toEqual([])
+  expect(speech({ ...open, continuedBy: 'next', reply: null })).toEqual([])
+  const stopped = {
+    ...member('A'),
+    reply: null,
+    frozenItems: [header('interrupted'), say('Partway', 2)]
+  }
+  expect(speech(stopped)).toEqual(['Partway'])
+  const prefix = 'x'.repeat(4_000)
+  const saved = {
+    ...member('A'),
+    reply: `${prefix}…`,
+    frozenItems: [header('completed'), say(prefix, 2), say('End', 3)]
+  }
+  expect(speech(saved)).toEqual([prefix, 'End'])
+  expect(speech({ ...saved, reply: null })).toEqual([])
+  expect(
+    speech({
+      ...member('A'),
+      reply: 'Done',
+      frozenItems: [
+        header('completed'),
+        say('First response', 2),
+        say('Folded commentary', 3),
+        {
+          ...say('tool', 4),
+          body: {
+            kind: 'tool-call',
+            name: 'Bash',
+            input: { command: 'private' },
+            state: 'completed'
+          }
+        },
+        say('Done', 5)
+      ]
+    })
+  ).toEqual(['First response', 'Done'])
+})
+
+it('removes quiet markers from paired replies without losing the answer', () => {
+  const remoteAsks = ['NO_REPLY', 'Reviewed\n\nNO_REPLY'].map((text, i) => ({
+    requestId: String(i),
+    environmentId: 'paired',
+    computer: 'Laptop',
+    chatSessionId: 'home',
+    joinedAfter: 0,
+    botId: 'peer',
+    name: 'Peer',
+    avatar: null,
+    agent: 'codex' as const,
+    state: 'sent' as const,
+    reply: { kind: 'answer' as const, text }
+  }))
+  const lines = botGroupSpeechTimeline([{ ...room, remoteAsks }], new Map())
+  expect(lines.map((line) => line.text)).toEqual(['Reviewed'])
+})

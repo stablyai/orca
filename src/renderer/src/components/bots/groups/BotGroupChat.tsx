@@ -272,16 +272,6 @@ export function BotGroupChat({
     },
     [apply, jumpToLatest]
   )
-  if (group && messages.length > 0) {
-    headerActions.push(
-      <BotGroupSpeechTimeline
-        key="timeline"
-        hostId={group.hostId}
-        messages={messages}
-        sessions={sessions}
-      />
-    )
-  }
   const { transport, post, pendingPost, retryPendingPost, discardPendingPost } =
     useBotGroupComposerTransport({
       roomId,
@@ -293,6 +283,16 @@ export function BotGroupChat({
       onError: setError,
       onSubmitted: jumpToLatest
     })
+  if (group && messages.length > 0) {
+    headerActions.push(
+      <BotGroupSpeechTimeline
+        key="timeline"
+        hostId={group.hostId}
+        messages={messages}
+        sessions={sessions}
+      />
+    )
+  }
   const pendingRow = pendingPost && !ownerRows.has(pendingPost.id) ? pendingPost : null
   return (
     <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
