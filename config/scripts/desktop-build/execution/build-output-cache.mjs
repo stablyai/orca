@@ -176,8 +176,31 @@ function filesContaining(directory, text) {
     .map((file) => path.relative(directory, file))
 }
 
-// Copy-on-write where the filesystem has it, so a stored output costs no extra disk.
+// Keep Node's link handling. The recursive readdir option can descend into linked directories.
+function regularFilesOnly(directory) {
+  return fs
+    .readdirSync(directory, { withFileTypes: true })
+    .every(
+      (entry) =>
+        entry.isFile() ||
+        (entry.isDirectory() && regularFilesOnly(path.join(directory, entry.name)))
+    )
+}
+
+// Node's recursive copy on Linux can write every byte despite COPYFILE_FICLONE.
 function copyTree(from, to) {
+  if (process.platform === 'linux' && fs.lstatSync(from).isDirectory() && regularFilesOnly(from)) {
+    fs.mkdirSync(path.dirname(to), { recursive: true })
+    try {
+      execFileSync('/bin/cp', ['--reflink=auto', '--preserve=mode', '-RT', '--', from, to], {
+        stdio: 'ignore'
+      })
+      return
+    } catch {
+      // Both callers copy to a new staging directory. Discard any partial tree before retrying.
+      fs.rmSync(to, { recursive: true, force: true })
+    }
+  }
   fs.cpSync(from, to, { recursive: true, mode: fs.constants.COPYFILE_FICLONE })
 }
 
