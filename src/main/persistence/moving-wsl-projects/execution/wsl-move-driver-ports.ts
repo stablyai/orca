@@ -116,8 +116,16 @@ export type WslMoveDriverDeps = {
   ) => Promise<WslMoveWindowsGitVerdict>
   /** Reads workspaces on a Windows drive; absent off Windows, where no project has one. */
   driveWorkspaces?: WslMoveDriveWorkspacePorts
+  /** Archived, holding unsaved text or named by an automation: never left out for the move's size. */
+  workspacesThatMustTravel?: () => (worktreeId: string) => boolean
   /** Which of these Linux paths the connected host's distro has. Reads only; throws when it can't tell. */
   foldersPresent: (
+    environmentId: string,
+    distro: string,
+    paths: readonly string[]
+  ) => Promise<ReadonlySet<string>>
+  /** Which of them surely don't exist: not one it can't read. Reads only; throws when it can't tell. */
+  foldersAbsent?: (
     environmentId: string,
     distro: string,
     paths: readonly string[]
