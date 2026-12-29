@@ -16,7 +16,13 @@ import { LAB_ACTIONS } from '../scenarios/lab-actions'
 import type { LabAgentId, LabSpeed } from '../scenarios/lab-contract'
 import { LAB_SCENARIOS } from '../scenarios/lab-scenarios'
 import { openLabChat, reportLabError, runLabAction } from './lab-chats'
-import { commandChat, setControls, useLabControls, useRunningAgent } from './lab-connection'
+import {
+  commandChat,
+  setControls,
+  useIsOpening,
+  useLabControls,
+  useRunningAgent
+} from './lab-connection'
 import { labOptions } from './lab-options'
 import { recallPanel, rememberPanel } from './lab-panel-memory'
 import { LabRunningItems } from './LabRunningItems'
@@ -93,7 +99,7 @@ function LabSelect<Value extends string>({
 export function LabPanel(): React.JSX.Element {
   const [agent, setAgent] = useState<LabAgentId>(() => recallPanel().agent ?? labOptions.agent)
   const [scenario, setScenario] = useState(() => recallPanel().scenario ?? labOptions.scenario)
-  const [opening, setOpening] = useState(false)
+  const opening = useIsOpening()
   const [width, setWidth] = useChatWidth()
   const theme = useAppStore((state) => state.settings?.theme ?? 'dark')
   const chatId = useActiveChatId()
@@ -105,10 +111,7 @@ export function LabPanel(): React.JSX.Element {
     setAgent(nextAgent)
     setScenario(nextScenario)
     rememberPanel({ agent: nextAgent, scenario: nextScenario })
-    setOpening(true)
-    void openLabChat(nextAgent, nextScenario)
-      .catch(reportLabError)
-      .finally(() => setOpening(false))
+    void openLabChat(nextAgent, nextScenario).catch(reportLabError)
   }
   const supported = (entry: { agents?: readonly LabAgentId[] }): boolean =>
     !entry.agents || entry.agents.includes(agent)

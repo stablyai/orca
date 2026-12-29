@@ -19,10 +19,16 @@ export type LabControls = Pick<
 >
 
 /** `running` is null while the chat has no agent process: before its first message, or after a crash. */
-type LabSnapshot = { running: ReadonlyMap<string, LabState>; controls: LabControls }
+type LabSnapshot = {
+  running: ReadonlyMap<string, LabState>
+  controls: LabControls
+  /** Chats being opened, including the first one, which opens by itself. */
+  opening: number
+}
 
 let snapshot: LabSnapshot = {
   running: new Map(),
+  opening: 0,
   controls: recallPanel().controls ?? {
     speed: labOptions.speed,
     paused: false,
@@ -104,6 +110,19 @@ export function setControls(chatId: string | null, controls: Partial<LabControls
 /** The hub keeps these for the chat's next agent process, so it starts with the panel's switches. */
 export function handOverControls(chatId: string): void {
   controlCommands(snapshot.controls).forEach((command) => commandChat(chatId, command))
+}
+
+export async function whileOpening(open: () => Promise<void>): Promise<void> {
+  update({ opening: snapshot.opening + 1 })
+  try {
+    await open()
+  } finally {
+    update({ opening: snapshot.opening - 1 })
+  }
+}
+
+export function useIsOpening(): boolean {
+  return useSyncExternalStore(subscribe, () => snapshot.opening > 0)
 }
 
 export function useLabControls(): LabControls {

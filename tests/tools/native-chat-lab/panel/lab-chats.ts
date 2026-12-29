@@ -12,7 +12,13 @@ import type { RpcResultByMethod } from '../../../../src/shared/rpc-contract/rpc-
 import type { LabAgentId, LabCommand, LabSendRequest } from '../scenarios/lab-contract'
 import { LAB_SCENARIOS } from '../scenarios/lab-scenarios'
 import type { LabAction, LabScenario } from '../scenarios/lab-script'
-import { commandChat, connectToHub, handOverControls, isAgentRunning } from './lab-connection'
+import {
+  commandChat,
+  connectToHub,
+  handOverControls,
+  isAgentRunning,
+  whileOpening
+} from './lab-connection'
 import { labOptions } from './lab-options'
 
 const LOCAL = { kind: 'local' } as const
@@ -122,7 +128,7 @@ let opened: Promise<void> = Promise.resolve()
 
 /** One at a time: opening a chat closes the ones before it, even one still being set up. */
 export function openLabChat(agent: LabAgentId, scenarioId: string): Promise<void> {
-  const next = opened.then(() => openChat(agent, scenarioId))
+  const next = whileOpening(() => opened.then(() => openChat(agent, scenarioId)))
   opened = next.catch(() => {})
   return next
 }
