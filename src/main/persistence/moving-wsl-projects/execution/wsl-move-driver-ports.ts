@@ -124,6 +124,12 @@ export type WslMoveDriverDeps = {
     distro: string,
     paths: readonly string[]
   ) => Promise<ReadonlySet<string>>
+  /** The real path of each of them that is there, links followed. Reads only; throws when it can't tell. */
+  realFolders: (
+    environmentId: string,
+    distro: string,
+    paths: readonly string[]
+  ) => Promise<ReadonlyMap<string, string>>
   /** Which of them surely don't exist: not one it can't read. Reads only; throws when it can't tell. */
   foldersAbsent?: (
     environmentId: string,
@@ -196,6 +202,8 @@ export type WslMoveDriverDeps = {
   /** After commit: rewrite this desktop's main-process stores; the renderer then reloads. */
   finishOnDesktop: () => Promise<void>
   progress: (event: WslMoveProgressEvent) => void
+  /** After a move, once nothing waits for it: workspaces the host doesn't show, by name. */
+  noteUnlistedWorkspaces?: (distro: string, names: readonly string[]) => void
   /** The run ended without a commit: every window may show, and so wake, what the pause slept. */
   resumePausedWorkspaces: (when: ProjectMoveResumeWhen) => void
   newMigrationId: () => string
