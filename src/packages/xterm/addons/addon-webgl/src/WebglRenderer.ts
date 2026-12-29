@@ -46,6 +46,16 @@ export class WebglRenderer extends Disposable implements IRenderer {
   private _rowHasBlinkingCells: boolean[] = [];
   private _rowHasBlinkingCellsCount: number = 0;
   private _workCell: ICellData = new CellData();
+  private _rowShift: Float32Array = new Float32Array(0);
+  private _rowScale: Float32Array = new Float32Array(0);
+  private _noLayout: [Float32Array, Float32Array] = [new Float32Array(0), new Float32Array(0)];
+  private _cellShift = new Float32Array(0);
+  private _cellScale = new Float32Array(0);
+  private _layoutFont = '';
+  private readonly _layouts = new Map<string, [Float32Array, Float32Array]>();
+  private readonly _advances = [new Map<string, number>(), new Map<string, number>()];
+  private readonly _units: number[] = [];
+  private _advanceCtx: OffscreenCanvasRenderingContext2D | null = null;
   private _cellColorResolver: CellColorResolver;
 
   private _canvas: HTMLCanvasElement;
@@ -506,6 +516,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
       isCursorRow = cursorY === row;
       skipJoinedCheckUntilX = 0;
       joinedRanges = this._characterJoinerService.getJoinedCharacters(row);
+      this._layoutIndicRow(line, joinedRanges, terminal.cols, row, isCursorRow ? cursorX : -1);
       for (x = 0; x < terminal.cols; x++) {
         lastBg = this._cellColorResolver.result.bg;
         line.loadCell(x, cell);
@@ -602,6 +613,8 @@ export class WebglRenderer extends Disposable implements IRenderer {
 
         // Nothing has changed, no updates needed
         if (this._model.cells[i] === code &&
+            this._cellShift[y * terminal.cols + x] === this._rowShift[x] &&
+            this._cellScale[y * terminal.cols + x] === this._rowScale[x] &&
             this._model.cells[i + RenderModelConstants.BG_OFFSET] === this._cellColorResolver.result.bg &&
             this._model.cells[i + RenderModelConstants.FG_OFFSET] === this._cellColorResolver.result.fg &&
             this._model.cells[i + RenderModelConstants.EXT_OFFSET] === this._cellColorResolver.result.ext) {
@@ -623,6 +636,11 @@ export class WebglRenderer extends Disposable implements IRenderer {
 
         width = cell.getWidth();
         this._glyphRenderer.value!.updateCell(x, y, code, this._cellColorResolver.result.bg, this._cellColorResolver.result.fg, this._cellColorResolver.result.ext, chars, width, lastBg);
+        this._cellShift[y * terminal.cols + x] = this._rowShift[x];
+        this._cellScale[y * terminal.cols + x] = this._rowScale[x];
+        if (this._rowShift[x] !== 0 || this._rowScale[x] !== 1) {
+          this._glyphRenderer.value!.shiftCell(x, y, this._rowShift[x], this._rowScale[x]);
+        }
 
         if (isJoined) {
           // Restore work cell
@@ -701,6 +719,133 @@ export class WebglRenderer extends Disposable implements IRenderer {
     }
     this._rowHasBlinkingCells[row] = hasBlinkingCells;
     this._rowHasBlinkingCellsCount += hasBlinkingCells ? 1 : -1;
+  }
+
+  // Orca: lay out each Indic phrase from its syllables' own advances, fitted to the phrase's cells,
+  // so cached syllable glyphs read as words without drawing every word anew. Unchanged rows reuse it.
+  private _layoutIndicRow(line: IBufferLine, ranges: [number, number][], cols: number, row: number, cursorX: number): void {
+    if (this._cellShift.length !== cols * this._terminal.rows) {
+      this._cellShift = new Float32Array(cols * this._terminal.rows);
+      this._cellScale = new Float32Array(cols * this._terminal.rows).fill(1);
+      this._noLayout = [new Float32Array(cols), new Float32Array(cols).fill(1)];
+      this._layouts.clear();
+    }
+    [this._rowShift, this._rowScale] = this._noLayout;
+    // Most rows have no Indic text; finding none costs one integer read per cell.
+    let x = 0;
+    while (x < cols && (line.getCodePoint(x) < 0x0900 || line.getCodePoint(x) > 0x0DFF)) {
+      x++;
+    }
+    if (x === cols) {
+      return;
+    }
+    const options = this._optionsService.rawOptions;
+    const cellWidth = this.dimensions.device.cell.width;
+    const font = `${options.fontSize * this._devicePixelRatio}px ${options.fontFamily}`;
+    if (font + cellWidth !== this._layoutFont) {
+      this._layoutFont = font + cellWidth;
+      this._layouts.clear();
+      this._advances.forEach(advances => advances.clear());
+    }
+    let key = line.translateToString(false);
+    for (let i = 0; i < cols; i++) {
+      key += line.getFg(i) & FgFlags.BOLD ? ',' + i : '';
+    }
+    // The cursor or a selection can split a syllable, so those rows are laid out each time.
+    const keep = cursorX < 0 && !this._model.selection.hasSelection;
+    let layout = keep ? this._layouts.get(key) : undefined;
+    if (!layout) {
+      layout = [new Float32Array(cols), new Float32Array(cols).fill(1)];
+      this._fitPhrases(line, ranges, cols, row, cursorX, cellWidth, font, layout);
+      if (keep) {
+        if (this._layouts.size > 1000) {
+          this._layouts.clear();
+        }
+        this._layouts.set(key, layout);
+      }
+    }
+    [this._rowShift, this._rowScale] = layout;
+  }
+
+  private _fitPhrases(line: IBufferLine, ranges: [number, number][], cols: number, row: number, cursorX: number, cellWidth: number, font: string, [shift, scale]: [Float32Array, Float32Array]): void {
+    // Units of the current phrase: start cell, end cell, advance, 1 for a space.
+    const units = this._units;
+    units.length = 0;
+    let rangeIndex = 0;
+    for (let x = 0; x <= cols;) {
+      let end = x + 1;
+      let text = '';
+      if (x < cols && rangeIndex < ranges.length && ranges[rangeIndex][0] === x && this._canJoin(ranges[rangeIndex], row, cursorX)) {
+        end = ranges[rangeIndex++][1];
+        text = line.translateToString(true, x, end);
+      } else if (x < cols) {
+        if (!line.getWidth(x)) {
+          x++;
+          continue;
+        }
+        end = x + line.getWidth(x);
+        // A rejected range draws cell by cell, so its cells are laid out one by one.
+        while (rangeIndex < ranges.length && ranges[rangeIndex][1] <= end) {
+          rangeIndex++;
+        }
+        text = line.getString(x) || ' ';
+      }
+      const code = text.charCodeAt(0);
+      // Punctuation stays with its word; a single space joins two words into one phrase.
+      if (code >= 0x0900 && code <= 0x0DFF || units.length && (text === ' ' ? units[units.length - 1] !== 1 : PHRASE_PUNCTUATION.includes(text))) {
+        units.push(x, end, this._measureAdvance(text, (line.getFg(x) & FgFlags.BOLD) !== 0, font), text === ' ' ? 1 : 0);
+      } else {
+        if (units[units.length - 1] === 1) {
+          units.length -= 4;
+        }
+        let advance = 0;
+        let spaces = 0;
+        for (let k = 0; k < units.length; k += 4) {
+          advance += units[k + 2];
+          spaces += units[k + 3];
+        }
+        const room = units.length ? (units[units.length - 3] - units[0]) * cellWidth : 0;
+        const fit = Math.min(1, room / advance);
+        const extra = fit < 1 || !spaces ? 0 : Math.min((room - advance) / spaces, cellWidth / 2);
+        let pen = units[0] * cellWidth;
+        for (let k = 0; k < units.length; k += 4) {
+          const width = units[k + 3] ? units[k + 2] + extra : units[k + 2] * fit;
+          shift[units[k]] = pen - units[k] * cellWidth;
+          // A space has no glyph unless underlined; stretch it so the underline meets the next word.
+          scale[units[k]] = units[k + 3] ? width / cellWidth : fit;
+          pen += width;
+        }
+        units.length = 0;
+      }
+      x = end;
+    }
+  }
+
+  // Orca: the renderer draws a joined range as one glyph only when this holds, as in _updateModel.
+  private _canJoin(range: [number, number], row: number, cursorX: number): boolean {
+    if (cursorX >= range[0] && cursorX < range[1]) {
+      return false;
+    }
+    const selected = this._model.selection.isCellSelected(this._terminal, range[0], row);
+    for (let i = range[0] + 1; i < range[1]; i++) {
+      if (selected !== this._model.selection.isCellSelected(this._terminal, i, row)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // Orca: a cluster's advance in the terminal font, measured once and cached.
+  private _measureAdvance(text: string, bold: boolean, font: string): number {
+    let advance = this._advances[+bold].get(text);
+    if (advance === undefined) {
+      const options = this._optionsService.rawOptions;
+      this._advanceCtx ??= new OffscreenCanvas(1, 1).getContext('2d');
+      this._advanceCtx!.font = `${bold ? options.fontWeightBold : options.fontWeight} ${font}`;
+      advance = this._advanceCtx!.measureText(text).width;
+      this._advances[+bold].set(text, advance);
+    }
+    return advance;
   }
 
   private _updateTextBlinkState(): void {
@@ -788,6 +933,10 @@ export class WebglRenderer extends Disposable implements IRenderer {
 }
 
 // TODO: Share impl with core
+
+// Orca: punctuation that stays inside an Indic phrase.
+const PHRASE_PUNCTUATION = ',.!?;:\'"()\u2013\u2014\u2018\u2019\u201C\u201D-';
+
 export class JoinedCellData extends AttributeData implements ICellData {
   private _width: number;
   // .content carries no meaning for joined CellData, simply nullify it

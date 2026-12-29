@@ -643,7 +643,8 @@ export class TextureAtlas implements ITextureAtlas {
       domContainer.append(this._tmpCanvas);
     }
 
-    const allowedWidth = this._ensureCanvasWidth(chars.length);
+    // Orca: an Indic cluster drawn at its natural width can be wider than one cell per code unit.
+    const allowedWidth = this._ensureCanvasWidth(STARTS_WITH_INDIC.test(chars) ? chars.length * 2 : chars.length);
     // Include line height when drawing glyphs
     const allowedHeight = Math.min(this._config.deviceCellHeight + TMP_CANVAS_GLYPH_PADDING * 4, this._textureSize);
     if (this._tmpCanvas.height < allowedHeight) {
@@ -733,11 +734,8 @@ export class TextureAtlas implements ITextureAtlas {
 
     // RTL text starts at its right edge, so letters wider than a cell would push the start of a
     // joined run out of its cells. Canvas squeezes the whole run to this width, keeping letters joined.
-    // Orca: Indic letters are often wider than their cells even alone, so single ones are squeezed too.
-    // A mark cut off from its letter has width 0 but fills a cell, and canvas draws nothing at maxWidth 0.
-    const maxTextWidth = STARTS_WITH_INDIC.test(chars)
-      ? Math.max(chWidth, 1) * this._config.deviceCellWidth
-      : chars.length > 1 && STARTS_WITH_RTL.test(chars) ? chWidth * this._config.deviceCellWidth : undefined;
+    // Orca: Indic text is drawn at its natural width; the renderer fits each phrase to its cells.
+    const maxTextWidth = chars.length > 1 && STARTS_WITH_RTL.test(chars) ? chWidth * this._config.deviceCellWidth : undefined;
 
     // Draw underline
     if (underline) {
@@ -771,8 +769,10 @@ export class TextureAtlas implements ITextureAtlas {
       let nextOffset = this._workAttributeData.getUnderlineVariantOffset();
       let yTop = 0;
       let yBot = 0;
+      // Orca: an Indic glyph keeps its natural width, so its underline spans that width too.
+      const underlineCells = STARTS_WITH_INDIC.test(chars) ? Math.max(chWidth, Math.ceil(this._tmpCtx.measureText(chars).width / this._config.deviceCellWidth)) : chWidth;
 
-      for (let i = 0; i < chWidth; i++) {
+      for (let i = 0; i < underlineCells; i++) {
         let wasFilled = false;
         this._tmpCtx.save();
         yTop = yTopDefault;

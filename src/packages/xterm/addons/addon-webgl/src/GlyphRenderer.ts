@@ -303,6 +303,15 @@ export class GlyphRenderer extends Disposable {
     this._updateCell(this._vertices.attributes, x, y, code, bg, fg, ext, chars, width, lastBg);
   }
 
+  // Orca: move and narrow a cell's glyph, so Indic syllables sit where a word's layout puts them.
+  public shiftCell(x: number, y: number, dx: number, scale: number): void {
+    const array = this._vertices.attributes;
+    const i = (y * this._terminal.cols + x) * Constants.INDICES_PER_CELL;
+    const left = this._dimensions.device.char.left;
+    array[i] = (array[i] - left) * scale + left + dx;
+    array[i + 2] *= scale;
+  }
+
   private _updateCell(array: Float32Array, x: number, y: number, code: number | undefined, bg: number, fg: number, ext: number, chars: string, width: number, lastBg: number): void {
     $i = (y * this._terminal.cols + x) * Constants.INDICES_PER_CELL;
 
