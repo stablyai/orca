@@ -26,6 +26,8 @@ import {
   structuredAgentSessionBotRequest,
   type StructuredAgentSessionBotRequest
 } from '../../../../shared/agent-session/requests/structured-agent-session-bot-request'
+import { readConnectorMessageAsker } from '#shared/connector-message-asker'
+import { withTeamsNames } from '#shared/connectors/teams-tags'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import {
   compareJournalStatusPositions,
@@ -239,8 +241,18 @@ export function readJournalSqlRequestStatus(
       }
     }
   }
+  function* askers() {
+    for (const row of users()) {
+      if ('item' in row && row.item.body.kind === 'message') {
+        yield readConnectorMessageAsker(row.item.body.asker)
+      }
+    }
+  }
   const lastAssistantMessage = normalizeOptionalField(
-    botSession ? stripQuietBotMarker(resolved.assistant) : resolved.assistant,
+    withTeamsNames(
+      botSession ? stripQuietBotMarker(resolved.assistant) : resolved.assistant,
+      askers
+    ),
     AGENT_STATUS_MAX_FIELD_LENGTH
   )
   return {
