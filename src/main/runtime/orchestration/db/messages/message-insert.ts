@@ -1,6 +1,7 @@
 import { notifyCrewOfMessage } from '../../crew/crew-mutation-notifications'
 import { OrchestrationStore } from '../orchestration-store'
 import type { WorkerSettings } from '../../../../../shared/orchestration/workers/worker-settings'
+import type { OrchestrationPartyIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import type {
   MessageType,
   MessagePriority,
@@ -23,6 +24,7 @@ import {
   workerMailCutoff
 } from './worker-mail-cutoff'
 import { recordMessageSenderDispatch } from './message-sender-dispatch'
+import { isDispatchAssignee } from '../dispatch-context/dispatch-lookup'
 import { runBoundToCoordinator } from '../../addressing/orchestration-caller-identity'
 import { recordWorkerDockDelegation } from '../../dock/worker-dock-delegations'
 import { workerDockDelegationWake } from '../../dock/worker-dock-delegation-wake'
@@ -54,8 +56,8 @@ export type MessageInsert = {
   orcaAuthored?: OrcaAuthoredMail
   /** The chat the sender addressed (bare session id), before routing rewrote `to` to its mailbox. */
   addressedSession?: string
-  /** The bare worker address, which can route straight to a Run it coordinates. */
-  addressedHandle?: string
+  /** The party a bare address resolved to before its Run took delivery. */
+  addressedParty?: OrchestrationPartyIdentity
   /** The Dispatch addressed before its worker's Run took over delivery. */
   redirectedDispatchId?: string
   /** False for a group send's fan-out: it never records a handoff to one chat. */
@@ -89,15 +91,16 @@ export class MessageStore extends OrchestrationStore {
       return null
     }
     const { dispatches, dispatchLookup, runs } = this.orchestration
+    const party = msg.addressedParty
     const targetId =
       msg.redirectedDispatchId ??
       (msg.to.startsWith('dispatch:') ? msg.to.slice('dispatch:'.length) : undefined)
     const target = targetId
       ? dispatches.getDispatchContextById(targetId)
-      : msg.to.startsWith('run:') && msg.addressedHandle && !msg.addressedHandle.startsWith('run:')
-        ? dispatchLookup.getActiveDispatchForIdentity(msg.addressedHandle)
+      : party
+        ? dispatchLookup.getActiveDispatchForIdentity(party.address, party.paneKey ?? undefined)
         : undefined
-    if (!target) {
+    if (!target || (party && !isDispatchAssignee(target, party.address, party.paneKey))) {
       return null
     }
     const run = runs.getRunRaw(target.run_id)

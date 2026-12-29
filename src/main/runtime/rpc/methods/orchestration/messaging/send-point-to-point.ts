@@ -1,4 +1,5 @@
 import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
+import type { OrchestrationPartyIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import type {
   MessagePriority,
@@ -44,6 +45,7 @@ export function sendPointToPointMessage(args: {
   from: string
   to: string
   dispatchId: string | undefined
+  addressedParty: OrchestrationPartyIdentity | undefined
   redirectedDispatchId: string | undefined
   messageRunId: string | undefined
   senderPaneKey: string | undefined
@@ -116,7 +118,7 @@ export function sendPointToPointMessage(args: {
       to,
       // Keep the chat the sender addressed before routing to the Run or Dispatch mailbox.
       addressedSession: parseOrcaSessionAddress(params.to) ?? undefined,
-      addressedHandle: params.to,
+      addressedParty: args.addressedParty,
       redirectedDispatchId: args.redirectedDispatchId,
       subject: params.subject,
       body: params.body,

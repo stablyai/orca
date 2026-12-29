@@ -256,9 +256,10 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       refuseNewlyLegacyAttachedSender(runtime, db, original, terminalRecipient)
       const stored = db.messages.insertMessage({
         from: replyFrom,
+        senderPaneKey: paneKey,
         senderDispatchId,
         to: recipient.to,
-        addressedHandle: original.from_handle,
+        addressedParty: recipient.addressedParty,
         redirectedDispatchId: recipient.redirectedDispatchId,
         subject: replySubject(original.subject),
         body: params.body,
