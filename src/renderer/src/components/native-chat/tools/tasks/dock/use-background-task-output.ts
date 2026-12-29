@@ -20,7 +20,7 @@ function isFinalRefusal(error: unknown): boolean {
 export type BackgroundTaskOutputRead = {
   /** Null while nothing has been read. */
   output: BackgroundTaskOutputText | null
-  /** No later read can bring the log: the host can't serve it, or the command ended without one. */
+  /** The last read failed, or the command ended without a log. */
   unavailable: boolean
 }
 
@@ -41,6 +41,8 @@ export function useBackgroundTaskOutput(
     let refused = false
     let reading = false
     let revision: string | undefined
+    const setUnavailable = (unavailable: boolean): void =>
+      setLog((held) => (held.unavailable === unavailable ? held : { ...held, unavailable }))
     const read = (): void => {
       // A slow host never stacks reads.
       if (reading || refused) {
@@ -55,21 +57,24 @@ export function useBackgroundTaskOutput(
       )
         .then(
           (next) => {
-            // A log that went away keeps what was read of it.
-            if (!stopped && next.status === 'read') {
+            if (stopped) {
+              return
+            }
+            if (next.status === 'read') {
               revision = next.revision
               setLog({
                 output: { text: next.text, truncated: next.truncated },
                 unavailable: false
               })
-            } else if (!stopped && next.status === 'missing' && !running) {
-              setLog((held) => ({ ...held, unavailable: true }))
+            } else {
+              // A log that went away keeps what was read of it.
+              setUnavailable(next.status === 'missing' && !running)
             }
           },
           (error: unknown) => {
             refused = isFinalRefusal(error)
-            if (!stopped && (refused || !running)) {
-              setLog((held) => ({ ...held, unavailable: true }))
+            if (!stopped) {
+              setUnavailable(true)
             }
           }
         )
