@@ -17,8 +17,9 @@ export class DurableHistoryReplayEmulator extends HeadlessEmulator {
     if (rowCount === 0) {
       return { rowCount: 0, continuesWrappedLine: false, ansi: '', oscLinks: [] }
     }
+    // Without live scrollback the seam is the top of the screen, so live replay needs a homed screen.
     const continuesWrappedLine =
-      rowCount < normal.length && normal.getLine(rowCount)?.isWrapped === true
+      keepRows > this.terminal.rows && normal.getLine(rowCount)?.isWrapped === true
     return {
       rowCount,
       continuesWrappedLine,
