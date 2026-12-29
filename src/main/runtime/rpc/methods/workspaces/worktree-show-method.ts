@@ -39,7 +39,7 @@ export const WORKTREE_SHOW_METHOD = defineMethod({
     return {
       worktree: shown,
       ...(mobileFileRoot ? { mobileFileRoot } : {}),
-      ...(runtime.readBotWorkspacePlace(worktree.id, worktree.hostId) !== null
+      ...(runtime.parts.bots.readBotWorkspacePlace(worktree.id, worktree.hostId) !== null
         ? { botOwned: true as const }
         : {})
     }

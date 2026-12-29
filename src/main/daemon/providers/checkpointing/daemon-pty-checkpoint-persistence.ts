@@ -8,6 +8,7 @@ import type { HistoryManager } from '../../history/storage/history-manager'
 import type { HistoryCheckpointResult } from '../../history/storage/terminal-history-manager-options'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import type { GetSnapshotResult, TakePendingOutputResult } from '../../protocol/daemon-rpc-contract'
+import { TAKE_PENDING_OUTPUT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 
 // First version whose every build reports drainedRecords; without them a rotation keeps only live rows.
@@ -34,7 +35,7 @@ export class DaemonPtyCheckpointPersistence {
     sessionId: string,
     opts: { final: boolean; teardown: boolean }
   ): Promise<'done' | 'deferred'> {
-    if (this.parts.client.protocolVersion < 13) {
+    if (this.parts.client.protocolVersion < TAKE_PENDING_OUTPUT_PROTOCOL_VERSION) {
       const result = await this.parts.client.request<GetSnapshotResult>('getSnapshot', {
         sessionId
       })

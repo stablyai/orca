@@ -147,8 +147,12 @@ export function taskMountAdapters(
       })
       let actions: ReturnType<typeof usePreferences>
       const hook = hookMount(() => {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder supplies only the members the hook reads.
-        actions = usePreferences(model as unknown as Parameters<typeof usePreferences>[0])
+        // oxlint-disable typescript/consistent-type-assertions -- SAFETY: the recorder supplies only the members the hook reads.
+        actions = usePreferences(
+          model as unknown as Parameters<typeof usePreferences>[0],
+          model as unknown as Parameters<typeof usePreferences>[1]
+        )
+        // oxlint-enable typescript/consistent-type-assertions
       })
       return {
         action(name) {
