@@ -155,6 +155,14 @@ export class BotTeamEveryone {
   }
 
   private async apply(seen: SeenTeam, read: TeamListRead): Promise<void> {
+    const { shareRoles } = this.deps.records
+    if (shareRoles.readable()) {
+      // An Off may still be on its way to the disk; the list must not bring that team back.
+      await shareRoles.saveTeams(() => this.changesOf(seen, read))
+    }
+  }
+
+  private changesOf(seen: SeenTeam, read: TeamListRead): Map<string, BotTeam | null> {
     const { records } = this.deps
     const { shareRoles } = records
     const changes = new Map<string, BotTeam | null>()
@@ -172,9 +180,7 @@ export class BotTeamEveryone {
         changes.set(id, null)
       }
     }
-    if (changes.size > 0) {
-      await shareRoles.saveTeams(changes)
-    }
+    return changes
   }
 
   /** Whether the share is one this person of the team would get by answering. */

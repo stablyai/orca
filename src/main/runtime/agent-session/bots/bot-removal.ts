@@ -51,11 +51,6 @@ export async function forgetDeletedBot(
   void work.botWork.forgetBot(botId)
   await work.botItems.forgetBot(botId)
   bots.memory.removed(botId)
-  if (bots.shareRoles.teamOf(botId)) {
-    await bots.shareRoles
-      .saveTeams(new Map([[botId, null]]))
-      .catch((error: unknown) => console.warn('[bots] a deleted bot’s team stayed saved', error))
-  }
   const salvage = hostSalvageStore()
   void salvage.forget(botId).catch(() => undefined)
   // A deleted agent leaves no teammate workspace or device that reached it.
