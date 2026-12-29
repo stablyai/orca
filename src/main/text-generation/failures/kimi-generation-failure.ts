@@ -108,12 +108,20 @@ function stderrDiagnosis(stderr: string): TextGenerationFailureFields | null {
     if (
       terminal === 'no default model configured' ||
       /^model .+ does not resolve to a configured provider$/.test(terminal) ||
-      /^Model "[^"\r\n]+" is not configured in config\.toml\.$/.test(terminal) ||
       terminal.startsWith('No model configured. Run `kimi` and use /login') ||
       terminal === 'No model configured' ||
       terminal === 'Invalid model configuration'
     ) {
       return textGenerationFailure('kimiModelMissing')
+    }
+    const unconfiguredModel = /^Model "([^"]+)" is not configured in config\.toml\.$/.exec(
+      terminal
+    )?.[1]
+    if (unconfiguredModel) {
+      return textGenerationFailure('planModelUnavailable', {
+        model: unconfiguredModel,
+        label: 'Kimi'
+      })
     }
     if (
       terminal === 'Prompt hook blocked the request.' ||
