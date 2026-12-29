@@ -10,6 +10,7 @@ import {
   type LarkRawRecord,
   type LarkRestClientOptions
 } from './lark-http-transport'
+import { runWithAuthTimeout } from './lark-http-response'
 import { probeLarkAccess } from './lark-probe-error'
 import { decodeListedLarkMessage, type LarkListedMessage } from './lark-ws-events'
 
@@ -73,9 +74,11 @@ function mapPageItems<T>(
 
 export class LarkRestClient {
   private readonly transport: LarkHttpTransport
+  private readonly now: () => number
 
   constructor(options: LarkRestClientOptions) {
     this.transport = new LarkHttpTransport(options)
+    this.now = options.now ?? Date.now
   }
 
   get appId(): string {
@@ -175,7 +178,16 @@ export class LarkRestClient {
     const card = options?.cardMsgContentType
     // Without user_id_type: asking for open_id returns a tagged bot's app id in its place.
     const path = `/open-apis/im/v1/messages/${enc(messageId)}${card ? `?card_msg_content_type=${card}` : ''}`
-    const res = await this.transport.authedJson('GET', path, undefined, options)
+    const res =
+      options?.timeoutMs !== undefined && !this.quotaPause()
+        ? await runWithAuthTimeout(
+            () => this.getTenantAccessToken(),
+            (_token, timeoutMs) =>
+              this.transport.authedJson('GET', path, undefined, { ...options, timeoutMs }),
+            this.now,
+            this.now() + options.timeoutMs
+          )
+        : await this.transport.authedJson('GET', path, undefined, options)
     return mapPageItems(asLarkRecord(res.data), decodeListedLarkMessage).items
   }
 

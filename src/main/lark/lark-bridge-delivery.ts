@@ -2,14 +2,14 @@
 import type {
   ConnectorAsker,
   ConnectorContextItem
-} from '../../shared/connectors/connector-cloud-contract'
-import {
-  DEFAULT_LARK_GROUP_REPLY_MODE,
-  type LarkGroupReplyMode
-} from '../../shared/connector-bot-lark-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
 import { buildNoteCard, buildStatusCard, type LarkCard2 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
+import {
+  DEFAULT_LARK_GROUP_REPLY_MODE,
+  type LarkGroupReplyMode
+} from '#shared/connector-bot-lark-contract'
 import { resolveGroupThreadDelivery } from './lark-group-reply-mode'
 import { isLarkQuotaExceededError, isLarkTransientError, LarkApiError } from './lark-http-transport'
 import { larkMentionNote } from './lark-mentions'
@@ -159,7 +159,7 @@ type LarkSendOptions = {
 }
 
 /** Delivers a card/file, falling back from reply_in_thread when rejected, and throwing on transient errors. */
-export async function deliverLarkMessage(
+async function deliverLarkMessageBase(
   client: LarkRestClient,
   target: LarkDeliveryTarget,
   msgType: 'interactive' | 'file' | 'image' | 'text',
@@ -176,31 +176,38 @@ export async function deliverLarkMessage(
       uuid: options.uuid
     })
   }
-  const isMainChat = target.isGroup && target.replyMode === 'main_chat'
-  const send = (messageId: string, replyInThread: boolean) =>
-    client.replyMessage({ messageId, msgType, content, replyInThread, uuid: options.uuid })
   const replyTo = (messageId: string) =>
-    isMainChat
-      ? send(messageId, false)
-      : replyPreferringThread(
-          (inThread) => send(messageId, inThread),
-          options.replyInThreadDisabled,
-          target.appId,
-          target.chatId,
-          options.handlesTextRefusal
-        )
-  let sent: Awaited<ReturnType<typeof replyTo>>
+    replyPreferringThread(
+      (replyInThread) =>
+        client.replyMessage({ messageId, msgType, content, replyInThread, uuid: options.uuid }),
+      options.replyInThreadDisabled,
+      target.appId,
+      target.chatId,
+      options.handlesTextRefusal
+    )
   try {
-    sent = await replyTo(replyToMessageId)
+    return await replyTo(replyToMessageId)
   } catch (error) {
     if (!isLarkMessageRecalled(error) || !latestMessageId || latestMessageId === replyToMessageId) {
       throw error
     }
-    sent = await replyTo(latestMessageId)
+    return replyTo(latestMessageId)
   }
-  if (isMainChat) {
-    target.recordSentMessage?.(sent.messageId)
+}
+
+export async function deliverLarkMessage(
+  ...args: Parameters<typeof deliverLarkMessageBase>
+): ReturnType<typeof deliverLarkMessageBase> {
+  const [client, target, msgType, content, options] = args
+  if (!target.replyToMessageId || !target.isGroup || target.replyMode !== 'main_chat') {
+    return deliverLarkMessageBase(...args)
   }
+  const next = {
+    ...options,
+    replyInThreadDisabled: new Set([chatKey(target.appId, target.chatId)])
+  }
+  const sent = await deliverLarkMessageBase(client, target, msgType, content, next)
+  target.recordSentMessage?.(sent.messageId)
   return sent
 }
 

@@ -22,15 +22,26 @@ import { BotConnectorSection } from '../connectors/bot-connector-people'
 export const isMainChatGroupReplyMode = (bot: Pick<Bot, 'larkGroupReplyMode'>): boolean =>
   botLarkGroupReplyMode(bot) === 'main_chat'
 
+function readSavedGroupReplyMode(reply: unknown): LarkGroupReplyMode | undefined {
+  if (typeof reply !== 'object' || reply === null || !('bot' in reply)) {
+    return undefined
+  }
+  const saved = reply.bot
+  if (typeof saved !== 'object' || saved === null || !('larkGroupReplyMode' in saved)) {
+    return undefined
+  }
+  return LARK_GROUP_REPLY_MODES.find((entry) => entry === saved.larkGroupReplyMode)
+}
+
 /** Saves group reply mode without optimistic catalog mutation so failed save + failed refresh never shows an unsaved mode. */
-export async function saveLarkGroupReplyMode(bot: Bot, choice: LarkGroupReplyMode): Promise<Bot> {
+export async function saveLarkGroupReplyMode(bot: Bot, choice: LarkGroupReplyMode): Promise<void> {
   const endUpdate = beginBotHostUpdate(bot.hostId)
   try {
-    const { bot: saved } = await callBotRpc<{ bot: Bot }>(bot, 'bots.update', {
+    const reply: unknown = await callBotRpc(bot, 'bots.update', {
       botId: bot.id,
       updates: { larkGroupReplyMode: choice }
     })
-    const persisted = saved.larkGroupReplyMode
+    const persisted = readSavedGroupReplyMode(reply)
     publishBots(
       readHostBots(bot.hostId).map((entry) => {
         if (entry.id !== bot.id) {
@@ -45,7 +56,6 @@ export async function saveLarkGroupReplyMode(bot: Bot, choice: LarkGroupReplyMod
       undefined,
       bot.hostId
     )
-    return saved
   } finally {
     await endUpdate()
   }
