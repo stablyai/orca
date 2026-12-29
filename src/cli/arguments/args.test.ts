@@ -6,9 +6,25 @@ import {
   resolveHelpPath,
   validateCommandAndFlags
 } from './args'
-import { getRepeatedStringFlag } from './flags'
+import { getPresentStringFlag, getRepeatedStringFlag } from './flags'
 
 describe('parseArgs', () => {
+  it('keeps a missing automation schedule visible when the option is repeated', () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const read = (flag: string, ...args: string[]) =>
+      getPresentStringFlag(parseArgs(['automations', ...args], paths, COMMAND_SPECS).flags, flag)
+
+    expect(() => read('trigger', 'edit', '2f9e1c', '--trigger=', '--trigger', 'daily')).toThrow(
+      'Missing value for --trigger'
+    )
+    expect(() => read('schedule', 'create', '--schedule', '--schedule', 'daily')).toThrow(
+      'Missing value for --schedule'
+    )
+    expect(read('trigger', 'edit', '2f9e1c', '--trigger', 'hourly', '--trigger', 'daily')).toBe(
+      'daily'
+    )
+  })
+
   it('resolves help before a help switch can become the title of a new Google Sheet', () => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
     const parse = (args: string[]) =>
