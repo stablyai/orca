@@ -50,8 +50,10 @@ export async function inspectRemoteAttachment(
   }
   const exact = db.remoteAuthority.isObservedRemoteAttachmentProcessCurrent({
     dispatchId,
-    paneKey: runtime.getTerminalPaneKey(attachment.terminal_handle),
-    processIncarnation: runtime.getTerminalProcessIncarnation(attachment.terminal_handle)
+    paneKey: runtime.parts.records.getTerminalPaneKey(attachment.terminal_handle),
+    processIncarnation: runtime.parts.records.getTerminalProcessIncarnation(
+      attachment.terminal_handle
+    )
   })
   if (!exact) {
     return { terminal, exact, status: 'identity_changed' }

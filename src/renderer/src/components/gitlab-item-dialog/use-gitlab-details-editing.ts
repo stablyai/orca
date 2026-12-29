@@ -30,6 +30,7 @@ export function useGitLabDetailsEditing(
     bodyDraft,
     claimDetailsOwner,
     details,
+    editingDetails,
     labelDraft,
     labelOptions,
     labelOptionsLoading,
@@ -140,8 +141,13 @@ export function useGitLabDetailsEditing(
     if (nextTitle !== editStart.title || unconfirmedUpdates.title !== undefined) {
       updates.title = nextTitle
     }
-    if (nextBody !== editStart.body || unconfirmedUpdates.body !== undefined) {
+    const { body: failedBody, unconfirmedBodies = [] } = unconfirmedUpdates
+    if (nextBody !== editStart.body || failedBody !== undefined) {
       updates.body = nextBody
+      updates.baseBody = editStart.body
+      if (failedBody !== undefined) {
+        updates.unconfirmedBodies = [...new Set([...unconfirmedBodies, failedBody])]
+      }
     }
     if (addLabels.length > 0) {
       updates.addLabels = addLabels
@@ -191,8 +197,13 @@ export function useGitLabDetailsEditing(
           setLabelDraft('')
           useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
         }
-      } else if (mountedRef.current) {
-        toast.error(codeHostErrorText(res))
+      } else {
+        if (res.bodyNotSent) {
+          editStart.unconfirmedUpdates = { ...updates, body: failedBody, unconfirmedBodies }
+        }
+        if (mountedRef.current) {
+          toast.error(codeHostErrorText(res))
+        }
       }
     } catch (error) {
       if (mountedRef.current) {
@@ -228,10 +239,23 @@ export function useGitLabDetailsEditing(
     titleDraft
   ])
 
+  const hasUnsavedChanges = (): boolean => {
+    const editStart = editStartRef.current
+    return (
+      editingDetails &&
+      editStart !== null &&
+      (titleDraft.trim() !== editStart.title ||
+        bodyDraft !== editStart.body ||
+        formatGitLabLabelDraft(parseGitLabLabelDraft(labelDraft)) !==
+          formatGitLabLabelDraft(editStart.labels))
+    )
+  }
+
   return {
     handleCancelDetailsEdit,
     handleSaveDetails,
     handleStartDetailsEdit,
+    hasUnsavedChanges,
     loadGitLabLabelOptions
   }
 }
