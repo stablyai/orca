@@ -209,7 +209,8 @@ export function MobileTasksItemDetailContent({
     (!isPullRequest &&
       detailPayload.provider === 'github' &&
       detailPayload.bodyUnavailable === true) ||
-    (detailPayload.provider !== 'gitlab' && detailPayload.commentsLoaded === false)
+    ((detailPayload.provider === 'jira' || detailPayload.provider === 'linear') &&
+      detailPayload.commentsLoaded === false)
   const facts = factRows(detailPayload, isPullRequest, openSubpage, t, colors)
   return (
     <>
