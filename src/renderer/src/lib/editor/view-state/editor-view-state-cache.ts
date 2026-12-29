@@ -172,6 +172,23 @@ export const diffViewStateCache = new EditorViewStateCache<editor.IDiffEditorVie
 // Full Monaco view state carries folds and horizontal scroll that scrollTop/selection caches miss.
 export const editorViewStateCache = new EditorViewStateCache<editor.ICodeEditorViewState>()
 
+export function modelViewStateKey(viewStateKey: string, modelUri: string): string {
+  return JSON.stringify([viewStateKey, modelUri])
+}
+
+/** Moves the saved view states of background tabs along when their model's text changes. */
+export function updateEditorViewStatesOfModel(
+  modelUri: string,
+  update: (viewState: editor.ICodeEditorViewState) => editor.ICodeEditorViewState
+): void {
+  const keyEnd = `,${JSON.stringify(modelUri)}]`
+  for (const [key, viewState] of editorViewStateCache) {
+    if (key.endsWith(keyEnd)) {
+      editorViewStateCache.set(key, update(viewState))
+    }
+  }
+}
+
 // Preserve per-pane image pan/zoom transforms across parking remounts until the tab closes.
 export type ImagePanZoomSnapshot = { content: PanZoomSize; view: PanZoomView }
 export const imagePanZoomCache = new EditorViewStateCache<ImagePanZoomSnapshot>()

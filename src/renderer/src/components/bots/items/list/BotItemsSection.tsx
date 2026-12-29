@@ -37,6 +37,7 @@ const NO_GROUPS: BotItemGroups = {
 export function BotItemsSection({
   bot,
   list,
+  listKey,
   seenEventId,
   filter,
   onFilter,
@@ -54,6 +55,7 @@ export function BotItemsSection({
 }: {
   bot: Bot
   list: BotItemsShownList
+  listKey: string
   /** Null until the first read says where the seen mark was. */
   seenEventId: string | null
   filter: BotItemFilter
@@ -188,6 +190,7 @@ export function BotItemsSection({
       allClear={allClear ? <BotItemsAllClear /> : null}
       bot={bot}
       groups={groups}
+      listKey={listKey}
       seenEventId={seenEventId ?? ''}
       closedTotal={list.closedTotal}
       onMoreClosed={list.loadMoreClosed}

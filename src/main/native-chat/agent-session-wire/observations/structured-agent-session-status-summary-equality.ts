@@ -17,6 +17,7 @@ const PLAIN_FIELDS = [
   'hostExecutionPhase',
   'rewindBlockedReason',
   'statusStartedAt',
+  'personSentAt',
   'latestPrompt',
   'model',
   'fallbackModel',
@@ -25,6 +26,7 @@ const PLAIN_FIELDS = [
   'launchPermissionMode',
   'runningPermissionMode',
   'effort',
+  'ultracode',
   'fastMode',
   'serviceTier',
   'interactionMode',
@@ -38,6 +40,7 @@ const PLAIN_FIELDS = [
   'conversationNameSource',
   'sleptAt',
   'turnOutcome',
+  'interruptedTurnKey',
   'stopping',
   'compacting',
   'awaitsAnswer',
@@ -70,6 +73,9 @@ export function structuredStatusSummariesEqual(
     runtimePermissionsEqual(a.runtimePermission, b.runtimePermission) &&
     fieldsEqual(a.namingError, b.namingError, ['message', 'failedAt']) &&
     fieldsEqual(a.awaitsQuestion, b.awaitsQuestion, ['itemId', 'text']) &&
+    a.pendingPromptIds?.length === b.pendingPromptIds?.length &&
+    (a.pendingPromptIds === b.pendingPromptIds ||
+      a.pendingPromptIds?.every((id, i) => id === b.pendingPromptIds?.[i]) === true) &&
     fieldsEqual(a.awaitsApproval, b.awaitsApproval, ['tool', 'input']) &&
     fieldsEqual(a.awaitsBlockingQuestion, b.awaitsBlockingQuestion, ['text']) &&
     stagedTargetSelectionsEqual(a.stagedTargetSelection, b.stagedTargetSelection) &&
