@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure kernel peak memory of production checks in fresh processes
+run-name: Check mobile emitter diagnostics and strict test types on fresh runners
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Match production guard diagnostics on ${{ matrix.os }}
+    name: Mobile declaration and test programs on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -20,6 +20,10 @@ jobs:
             order: head-first
           - os: ubuntu-24.04
             order: parent-first
+          - os: macos-15
+            order: parent-first
+          - os: windows-2022
+            order: head-first
     timeout-minutes: 20
     env:
       PAIR: ${{ matrix.order }}
@@ -35,157 +39,227 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 2e2880d9ee9cdb3e67a4561fb1e368d35cc9cef6
+          ref: 6ed86196be4054a010ea25056b6b600b0eae1a20
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
           native-runtime: none
           node-version: '24'
-      - name: Compare diagnostics and time the production verification CLI on Linux
+      - name: Install mobile dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        working-directory: mobile
+        run: pnpm install --frozen-lockfile
+      - name: Compare program inputs and declarations and time both on Linux
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 2e2880d9ee9cdb3e67a4561fb1e368d35cc9cef6
-          test "$(git rev-parse HEAD^)" = 8524ffc676a2598b7af106a3c24d5d88cfc9700d
-          export RUNDIR="$RUNNER_TEMP/symbol-scan"
+          test "$(git rev-parse HEAD)" = 6ed86196be4054a010ea25056b6b600b0eae1a20
+          test "$(git rev-parse HEAD^)" = 0f0db072139b7376181e151d60d91b435a78feeb
+          export RUNDIR="$RUNNER_TEMP/mobile-emit"
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/clock.py" <<'PROBE'
-          from pathlib import Path
-          from resource import getrusage,RUSAGE_CHILDREN
-          from time import monotonic
-          import json,subprocess,sys
-          d=Path(__file__).parent
-          v,t=sys.argv[1:3]
-          start=monotonic()
-          r=subprocess.run(sys.argv[3:])
-          s=monotonic()-start
-          if r.returncode:sys.exit(r.returncode)
-          usage=getrusage(RUSAGE_CHILDREN)
-          row=[t,v,s,usage.ru_utime+usage.ru_stime,usage.ru_maxrss/1024]
-          with (d/'measurements').open('a')as f:print(json.dumps(row),file=f)
+          cat > "$RUNDIR/time.py" <<'PROBE'
+          import sys,subprocess,time,os,resource
+          t=time.monotonic()
+          p=subprocess.run(sys.argv[2:])
+          elapsed=time.monotonic()-t
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          line='| %s | %.2f | %.2f | %.1f | %.1f |'%(sys.argv[1],elapsed,r.ru_utime+r.ru_stime,r.ru_maxrss/1024,r.ru_oublock/2048)
+          print(line,flush=True)
+          if p.returncode:sys.exit(p.returncode)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(line,file=f)
           PROBE
-          cat > "$RUNDIR/target.mjs" <<'PROBE'
+          cat > "$RUNDIR/check.mjs" <<'PROBE'
+          import fs from 'node:fs'
           import path from 'node:path'
           import {pathToFileURL} from 'node:url'
-          const [file,target]=process.argv.slice(2)
-          const url=pathToFileURL(path.resolve(file))
-          const {verifyProductionTestSeamsInTarget:check}=await import(url)
-          const where=target==='orcad'?path.join(process.env.RUNDIR,'orcad.js'):path.resolve('out',target)
-          check(where,target,{checkPreloadFold:target==='preload'})
-          PROBE
-          cat > "$RUNDIR/fixtures.mjs" <<'PROBE'
+          import {createRequire} from 'node:module'
           import {createHash} from 'node:crypto'
-          import {mkdirSync, mkdtempSync, writeFileSync, rmSync} from 'node:fs'
+          const root=process.cwd(),d=process.env.RUNDIR,v=process.argv[2]
+          const {runProcessSync}=createRequire(path.resolve('package.json'))('@orca/process-host')
+          const api=await import(pathToFileURL(path.resolve('mobile/scripts/check-node-tests-typecheck.mjs')))
+          let k=0
+          const load=(f)=>createHash('sha256').update(fs.readFileSync(f)).digest('hex')
+          const result=api.runNodeTestsTypecheck({run(spec){
+           const start=performance.now(),pass=k++
+           const r=runProcessSync(spec)
+           const info=api.parseCompilerPass(r.stdout+'\n'+r.stderr,r.code)
+           const files=info.files,inside=files.filter(f=>f.startsWith(root+'/')&&!f.includes('/node_modules/'))
+           const selected=files.filter(f=>f.startsWith(path.resolve(api.DECLARATION_OUTPUT)+'/'))
+           const fingerprint=selected.sort().map(f=>[path.relative(root,f),load(f)])
+           if(pass===2)fs.writeFileSync(path.resolve(d,v+'-files.json'),JSON.stringify(selected.map(f=>[path.relative(root,f),fs.readFileSync(f,'utf8')])))
+           const suffix=pass+''
+           fs.writeFileSync(path.join(d,v+'-'+suffix+'.files'),files.sort().join('\n'))
+           fs.writeFileSync(path.join(d,v+'-'+suffix+'.digests'),JSON.stringify(fingerprint))
+           console.log(v,pass,info.ok,Math.round(performance.now()-start),'ms',files.length,'files',inside.length,'owned',inside.filter(f=>f.includes('/src/shared/')).length,'shared',selected.length,'generated')
+           if(!info.ok)console.log((r.stdout.slice(0,560)+r.stderr.slice(0,185)).split('\n').map(l=>l.slice(0,154)))
+           return r
+          }})
+          console.log('contract',result.ok,result.expected.length,result.programTestFiles.length,result.problems.slice(0,3))
+          if(!result.ok)process.exitCode=1
+          PROBE
+          cat > "$RUNDIR/compare.mjs" <<'PROBE'
+          import path from 'node:path'
+          import {readFileSync} from 'node:fs'
+          import {createRequire} from 'node:module'
+          import assert from 'node:assert/strict'
+          const {parseSync}=createRequire(path.resolve('package.json'))('vite')
+          const [left,right]=process.argv.slice(2)
+          const d=path.resolve(process.env.RUNDIR)
+          const load=(v,ext)=>readFileSync(path.join(d,v+'-'+ext),'utf8')
+          for(let i=0;i<3;i++){
+           const key=x=>load(x,i+'.files').split('\n').filter(f=>i===2|| !/\/node_modules\/(?:@typescript\/typescript-[^/]+\/lib|@tsrs\/[^/]+)\/lib\.[^/]+\.d\.ts$/.test(f))
+           const a=key(left),b=key(right)
+           assert.deepEqual(a,b,'program inputs differ beyond compiler standard libraries at '+i)
+           console.log('PASS same program inputs',i,a.length)
+          }
+          const decls=v=>new Map(JSON.parse(load(v,'files.json')))
+          const a=decls(left),b=decls(right)
+          assert.deepEqual([...a.keys()],[...b.keys()])
+          const changed=[]
+          const canonical=(file,text)=>{
+           const s=text.replace('export declare const [REUSE_WINDOW_MS, CACHE_RETENTION_MS, MAX_HOME_SLOTS]: [number, number, number];','export declare const REUSE_WINDOW_MS: number, CACHE_RETENTION_MS: number, MAX_HOME_SLOTS: number;')
+           const ast=parseSync(file,s)
+           assert.equal(ast.errors.length,0,file)
+           const walk=node=>{
+            if(!node||typeof node!=='object')return
+            if(node.type==='TSTypeLiteral' && node.members.every(t=>t.type==='TSPropertySignature'&&!t.computed&&t.key.type==='Identifier')){
+             const names=new Set(node.members.map(t=>t.key.name))
+             if(names.size===node.members.length)node.members.sort((x,y)=>x.key.name.localeCompare(y.key.name))
+            }
+            for(const k of ['start','end','range','loc'])delete node[k]
+            for(const part of Object.values(node))walk(part)
+           }
+           const program=ast.program
+           walk(program)
+           return program
+          }
+          for(const [file,s]of a){
+           if(s===b.get(file))continue
+           changed.push(path.basename(file))
+           assert.deepEqual(canonical(file,s),canonical(file,b.get(file)),file)
+          }
+          console.log('PASS',a.size,'consumed declarations,',changed.length,'differences in property order or numeric tuple declaration',changed.slice(0,12))
+          PROBE
+          cat > "$RUNDIR/append.ts" <<'PROBE'
+
+          import {
+            REUSE_WINDOW_MS as __probeWindow,
+            CACHE_RETENTION_MS as __probeRetention,
+            MAX_HOME_SLOTS as __probeSlots
+          } from '@orca/test-host/main/rate-limits/providers/claude/claude-usage-holds'
+          type __IsNumber<T> = 0 extends (1 & T) ? false : [T] extends [number] ? [number] extends [T] ? true : false : false
+          const __types: [__IsNumber<typeof __probeWindow>, __IsNumber<typeof __probeRetention>, __IsNumber<typeof __probeSlots>] = [true, true, true]
+          void __types
+          // @ts-expect-error An accepted string assignment would mean the check lost a number type.
+          const __invalidWindow: string = __probeWindow
+          void __invalidWindow
+          PROBE
+          cat > "$RUNDIR/check-errors.mjs" <<'PROBE'
+          import {realpathSync,existsSync,rmSync,mkdirSync,mkdtempSync,writeFileSync} from 'node:fs'
           import path from 'node:path'
           import {pathToFileURL} from 'node:url'
           import assert from 'node:assert/strict'
-          const root=path.resolve('config/scripts/desktop-build/output-contracts')
-          const scanPath=process.argv[2]||path.join(root,'verify-production-test-seams.mjs')
-          const {scanFilesForTestSeams:scan,verifyProductionTestSeamsInTarget:verify}=await import(pathToFileURL(scanPath))
-          const {PRODUCTION_TEST_SEAM_SYMBOLS:syms}=await import(pathToFileURL(path.join(root,'production-test-seam-symbols.mjs')))
-          const dir=mkdtempSync(path.join(import.meta.dirname,'cases-'))
-          let count=0,hits=0
-          const digest=createHash('sha256')
-          const check=(strings,pattern=syms)=>{
-           const files=strings.map((s,i)=>{
-            const file=path.join(dir,'case-'+i+'.js')
-            writeFileSync(file,s)
-            return file
-           })
-           const expected=[]
-           for(let i=0;i<strings.length;i++){
-            const source=strings[i]
-            for(const symbol of pattern){
-             const at=source.indexOf(symbol)
-             if(at<0)continue
-             const excerpt=source.slice(Math.max(0,at-50),at+symbol.length+50).replaceAll('\n','\\n').replaceAll('\r','')
-             expected.push({file:files[i],symbol,excerpt})
-            }
-           }
-           const got=pattern===syms?scan(files):scan(files,pattern)
-           assert.deepEqual(got,expected)
-           digest.update(JSON.stringify(got.map(value=>[path.basename(value.file),value.symbol,value.excerpt])))
-           count+=files.length;hits+=got.length
-           for(const f of files)rmSync(f)
-          }
+          const api=await import(pathToFileURL(path.resolve('mobile/scripts/check-node-tests-typecheck.mjs')))
+          mkdirSync('.cache',{recursive:true})
+          const root=realpathSync(mkdtempSync(path.resolve('.cache','.mobile-decl-')))
+          const file=(f,s)=>writeFileSync(path.join(root,f),typeof s==='string'?s:JSON.stringify(s))
+          const base={strict:true,types:[],target:'es2022',module:'esnext',moduleResolution:'bundler',skipLibCheck:true}
+          const emit={...base,rootDir:'..',noCheck:true,declaration:true,noEmitOnError:true,emitDeclarationOnly:true,outDir:'../'+api.DECLARATION_OUTPUT}
+          const [phone,host]=api.DECLARATION_PROJECTS
+          const test=api.NODE_TEST_PROJECT
           try{
-           check(syms.map((s,i)=>'前🙂'.repeat(i)+'\r\n'+s+'...'+s+'🚀\n'.repeat(60)))
-           check(['','no marker','!'.repeat(180),syms.join(':'),syms.slice().reverse().join('\n')])
-           check(['abc abc zz', '[]^$(){}.*+?|','テスト😀\t','a\rb\na\\b','💾𝕒\0🧪','foo/bar', 'é/e\u0301','♥️'],['a','abc','a','bc','zz','[',']','^','$','(',')','{}','.*','+','?','|','テ','\t','\r','\n','\\','😀','𝕒','\0','🧪','e\u0301','foo/bar','é','♥️'])
-           check(['alpha','beta',''],['','', 'a','b'])
-           check(['abc','...'],[])
-           check(['a.b','axb','read(file)','readfile','^(?:hello|world)$','hello'],['a.b','read(file)','^(?:hello|world)$'])
-           check(['a'.repeat(1000)+'é'.repeat(300),'12-34','//','plain','\u2028'],['a','é','1','-','/','\u2028'])
-           const preload=path.join(dir,'index.js')
-           mkdirSync(path.join(dir,'chunks'))
-           writeFileSync(preload,'const c={layoutCacheOracle:true}')
-           assert.throws(()=>verify(dir,'preload',{checkPreloadFold:true}),/expected compile-time|expected compile|expected com|layoutCacheOracle/)
-           writeFileSync(preload,'const c={layoutCacheOracle:!1}')
-           verify(dir,'preload',{checkPreloadFold:true})
-           writeFileSync(path.join(dir,'chunks/sub.mjs'),syms[4])
-           assert.throws(()=>verify(dir,'preload',{checkPreloadFold:true}),/sub\.mjs/)
-           console.log('PASS',count,'inputs',hits,'ordered diagnostics',syms.length,'symbols',digest.digest('hex'))
-          }finally{rmSync(dir,{recursive:true,force:true})}
+           for(const name of ['mobile','config'])mkdirSync(path.join(root,name))
+           file(phone,{compilerOptions:emit,files:['public.ts']})
+           file(host,{compilerOptions:emit,files:['public.ts']})
+           file(test,{compilerOptions:{...base,noEmit:true},files:['probe.test.ts']})
+           const pub='export const literal = 41 as const'
+           const bad='export const broken = )'
+           const contract='import { literal as a } from "./node_modules/.cache/phone-host-contract-types/mobile/public"\nimport { literal as b } from "./node_modules/.cache/phone-host-contract-types/config/public"\n'
+           for(const phase of [null,phone,host,test]){
+            file('mobile/public.ts',phase===phone?bad:pub)
+            file('config/public.ts',phase===host?bad:pub)
+            file('mobile/probe.test.ts',contract+(phase===test?'const x: string = a;const y: string = b':'const x: 41 = a;const y: 41 = b'))
+            const r=api.runNodeTestsTypecheck({root})
+            assert.equal(r.ok,phase===null,JSON.stringify([phase,r.failures.map(e=>[e.project,e.code,e.diagnostics.slice(0,2)]),r.problems]))
+            if(phase){
+             assert.equal(r.failures.length,1)
+             assert.equal(r.failures[0].project,phase)
+             assert(r.failures[0].diagnostics.length>0)
+             if(phase===test)assert.equal(r.failures[0].diagnostics.filter(line=>line.includes('TS2322')).length,2)
+            }
+            assert(!existsSync(path.join(root,api.DECLARATION_OUTPUT)))
+           }
+           console.log('PASS both declarations, both syntax errors, both strict assignment failures and output cleanup',process.argv[2])
+          }finally{rmSync(root,{recursive:true,force:true,maxRetries:3})}
           PROBE
-          cat > "$RUNDIR/results.py" <<'PROBE'
-          import json,os
-          from statistics import mean
-          from pathlib import Path
-          d=Path(__file__).parent
-          rows=[json.loads(l)for l in(d/'measurements').read_text().splitlines()]
-          lines=['','Each invocation uses a new Node process. Linux reports peak RSS with getrusage after the process exits. Wall and CPU include startup.','','| Target | Version | Trials | Wall s | CPU s | Average peak MiB | Peak range MiB |','| --- | --- | ---: | ---: | ---: | ---: | ---: |']
-          for t in ['all','main','renderer','preload','orcad']:
-           for v in ['before','after']:
-            r=[(w,c,m)for kind,ver,w,c,m in rows if(kind,ver)==(t,v)]
-            assert len(r)==(4 if t=='all' else 1)
-            peak=[m for _,_,m in r]
-            lines.append('| %s | %s | %d | %.3f | %.3f | %.1f | %.1f–%.1f |'%(t,v,len(r),*(mean(k)for k in zip(*r)),min(peak),max(peak)))
-          print('\n'.join(lines))
+          cat > "$RUNDIR/route.mjs" <<'PROBE'
+          import path from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import assert from 'node:assert/strict'
+          const local=f=>import(pathToFileURL(path.resolve(f)))
+          const api=await local('mobile/scripts/check-node-tests-typecheck.mjs')
+          const {resolveProjectCompilerInfo}=await local('config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs')
+          const {resolveTsrsLauncher}=await local('config/scripts/typecheck/project-execution/tsrs-typecheck-compiler.mjs')
+          const version=process.argv[2]
+          const systems={linux:['arm64','x64'],darwin:['arm64']}
+          const enabled=version==='after' && !!systems[process.platform]?.includes(process.arch)
+          for(const option of [undefined,'bun','native']){
+           if(option)process.env.ORCA_MOBILE_TYPECHECK_COMPILER=option
+           else delete process.env.ORCA_MOBILE_TYPECHECK_COMPILER
+           const projects=[...api.DECLARATION_PROJECTS,api.NODE_TEST_PROJECT]
+           const roots=api.readNodeTestRoots().map(p=>path.resolve('mobile',p)).join('\n')
+           assert(roots.length>1)
+           let count=0
+           const result=api.runNodeTestsTypecheck({run(spec){
+             const i=count++,p=projects[i],rust=i<2&&enabled&&option!=='native'
+             const expected=rust?resolveTsrsLauncher(process.cwd()).launcher:resolveProjectCompilerInfo(p).program
+             assert.equal(spec.program,process.execPath)
+             assert.equal(spec.args[0],expected)
+             assert.equal(spec.args[2],path.resolve(p))
+             assert.equal(spec.args.includes('--fast'),rust)
+             assert.equal(spec.args.includes('--checkers'),!rust)
+             assert.equal(spec.args.includes('--noEmit'),i===2)
+             assert(spec.args.includes('--listFiles'))
+             return {code:0,stdout:i===2?roots:'',stderr:''}
+           }})
+           assert.equal(count,3)
+           assert(result.ok,result.problems.join('\n'))
+          }
+          console.log('PASS command selection',version,process.platform,process.arch,enabled?'Rust emit + native check':'native emit + native check','including override')
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
           d="$RUNDIR"
-          file=config/scripts/desktop-build/output-contracts/verify-production-test-seams.mjs
+          file=mobile/scripts/check-node-tests-typecheck.mjs
+          src=mobile/src/worktree/catalog/large-catalog-page.test.ts
           test "$(git diff --name-only HEAD^ HEAD)" = "$file"
-          trap 'git restore --source=HEAD --worktree -- "$file"' EXIT
+          trap 'git restore --source=HEAD --worktree -- "$file" "$src"' EXIT
           if [[ "$PAIR" = head-first ]]; then a=after;b=before;else a=before;b=after;fi
           select_revision(){
            local rev=HEAD
            if [[ "$1" = before ]];then rev=HEAD^;fi
            git restore --source="$rev" --worktree -- "$file"
           }
-          for version in "$a" "$b";do
-           select_revision "$version"
-           node "$d/fixtures.mjs" |tee "$d/cases-$version"
+          for v in "$a" "$b";do
+           select_revision "$v"
+           node "$d/route.mjs" "$v" |tee -a "$GITHUB_STEP_SUMMARY"
+           node "$d/check-errors.mjs" "$v" |tee -a "$GITHUB_STEP_SUMMARY"
           done
-          cmp "$d/cases-before" "$d/cases-after"
-          tail -1 "$d/cases-after" >>"$GITHUB_STEP_SUMMARY"
           if [[ "$RUNNER_OS" != Linux ]];then exit 0;fi
-          select_revision before
-          for target in main renderer preload;do
-           timeout 206s env -u CI ORCA_BUILD_OUTPUT_CACHE=0 ORCA_ELECTRON_VITE_TARGET="$target" NODE_OPTIONS=--max-old-space-size=5856 node --import ./config/scripts/test-runtime/environment/remove-live-orca-env.mjs node_modules/electron-vite/bin/electron-vite.js build --mode production --config config/electron-vite-target.config.cts --ignoreConfigWarning >"$d/$target.log" 2>&1 || { tail -19 "$d/$target.log";exit 1; }
-           grep -E 'built in|CLI environment OK' "$d/$target.log" |tail -2
+          free -h
+          cat "$d/append.ts" >>"$src"
+          printf '\n| Revision | Wall s | CPU s | Largest RSS MiB | Written MiB |\n| --- | ---: | ---: | ---: | ---: |\n' >>"$GITHUB_STEP_SUMMARY"
+          for v in "$a" "$b";do
+           select_revision "$v"
+           timeout 630s python3 "$d/time.py" "$v" node "$d/check.mjs" "$v"
           done
-          timeout 98s env -u CI node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --input-type=module -e 'import {buildOrcadEntry} from "./config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs"; await buildOrcadEntry(process.env.RUNDIR+"/orcad.js")'
-          for mode in all main renderer preload orcad;do
-           versions=("$a" "$b")
-           cmd=(node "$d/target.mjs" "$file" "$mode")
-           if [[ "$mode" = all ]];then
-            cmd=(node "$file" --orcad "$d/orcad.js")
-            versions=("$a" "$b" "$b" "$a" "$b" "$a" "$a" "$b")
-           fi
-           for version in "${versions[@]}";do
-            select_revision "$version"
-            timeout 64s python3 "$d/clock.py" "$version" "$mode" "${cmd[@]}" >"$d/report" 2>&1 || { tail -13 "$d/report";exit 1; }
-            grep -F '[production-test-seams]' "$d/report" >"$d/current"
-            if [[ "$mode" = all ]];then test "$(wc -l <"$d/current")" -eq 4;else test "$(wc -l <"$d/current")" -eq 1;fi
-            if [[ -f "$d/$mode-diag" ]];then cmp "$d/$mode-diag" "$d/current";else cp "$d/current" "$d/$mode-diag";fi
-           done
-          done
-          cat "$d/all-diag"
-          echo "MATCH individual and combined production guards and injected diagnostics"|tee -a "$GITHUB_STEP_SUMMARY"
-          python3 "$d/results.py" |tee -a "$GITHUB_STEP_SUMMARY"
+          echo >>"$GITHUB_STEP_SUMMARY"
+          node "$d/compare.mjs" before after |tee -a "$GITHUB_STEP_SUMMARY"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
