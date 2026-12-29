@@ -8,7 +8,7 @@ import type { LocalTriggerRef, LocalTriggerRole } from '../local-connectors/mess
 import type { LocalChatActionRuntime } from '../local-connectors/chat-actions'
 import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import { resolveLarkHost } from './lark-action-context'
-import { formatLarkAttachmentLines } from './lark-attachments'
+import { formatLarkAttachmentLines, listLarkMessageAttachments } from './lark-attachments'
 import {
   formatLarkChatRef,
   formatLarkMessageRef,
@@ -51,6 +51,15 @@ export async function startLarkMessageRuns(
   const { client, stateStore } = deps
   const { appId, ownerOpenId } = app
   const { chatId, messageId, senderOpenId } = event
+  // A sticker has nothing a run can read or save, as at admission.
+  if (
+    !text &&
+    !listLarkMessageAttachments(event.msgType, event.content).some(
+      (item) => item.kind !== 'unsupported'
+    )
+  ) {
+    return
+  }
   // Its topic, or the thread a run's answer to it starts.
   const threadId = event.threadId ?? messageId
   const externalId = larkConversationExternalId(appId, threadId)

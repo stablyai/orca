@@ -4,7 +4,7 @@ import {
   useComposerProjectHostSetupOptions,
   useNewWorkspaceCreateTargetOptions
 } from './use-composer-project-options'
-import { useEffect, useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import { getFolderSourceRepos } from '../../../../../shared/folder-workspaces/folder-workspace-source-repos'
 // oxfmt-ignore
 import { parseExecutionHostId, getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -158,11 +158,6 @@ export function useComposerRuntimeTargetSelection(
 
   const selectedRepoExecutionHostId = selectedRepo ? getRepoExecutionHostId(selectedRepo) : null
 
-  const selectedRepoHookContextKey =
-    groups.composerTargetStore.preparingWorkspace && selectedRepo
-      ? JSON.stringify([selectedRepoExecutionHostId ?? 'local', resolvedRepoId])
-      : null
-
   const sshStateByEnvironment = useAppStoreKey('sshStateByEnvironment')
   const runtimeStatusByEnvironmentId = useRuntimeStatusesView()
   const selectedRepoProjectRuntime = useMemo(
@@ -289,12 +284,6 @@ export function useComposerRuntimeTargetSelection(
       status: selectedRepoSshGateInput?.status ?? null
     })
 
-  const repoIdRef = useRef(resolvedRepoId)
-
-  useEffect(() => {
-    repoIdRef.current = resolvedRepoId
-  }, [resolvedRepoId])
-
   // Keep the active project selected; Create waits for a visible host (#38669).
   const selectedTargetNeedsVisibleHost =
     !isProjectGroupTarget &&
@@ -318,7 +307,6 @@ export function useComposerRuntimeTargetSelection(
     selectedRepo,
     selectedRepoIsGit,
     selectedRepoExecutionHostId,
-    selectedRepoHookContextKey,
     selectedRepoAgentLaunchFact,
     selectedRepoTabWindowsShell,
     selectedRepoIsRemote,
@@ -340,7 +328,6 @@ export function useComposerRuntimeTargetSelection(
     selectedRepoSshStatus,
     selectedRepoRequiresConnection,
     selectedTargetNeedsVisibleHost,
-    selectedRepoConnectInProgress,
-    repoIdRef
+    selectedRepoConnectInProgress
   }
 }

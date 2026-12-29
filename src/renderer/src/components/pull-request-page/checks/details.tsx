@@ -55,20 +55,9 @@ export function CheckDetailsPanel({
   return (
     <div className="mx-2 mb-2 mt-1 min-w-0 rounded-md border border-border/50 bg-muted/20 px-3 py-2">
       {state?.loading && !state.error ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex min-h-24 min-w-0 flex-col gap-2.5 py-2"
-        >
-          <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
-            <LoaderCircle className="size-3.5 shrink-0 animate-spin" />
-            {t('auto.components.PullRequestPage.d8e82b7f15', 'Loading check details…')}
-          </div>
-          <div aria-hidden="true" className="flex flex-col gap-2">
-            <div className="h-3 w-2/5 animate-pulse rounded bg-muted/60" />
-            <div className="h-3 w-4/5 animate-pulse rounded bg-muted/50" />
-            <div className="h-3 w-3/5 animate-pulse rounded bg-muted/40" />
-          </div>
+        <div className="flex items-center gap-2 py-2 text-[12px] text-muted-foreground">
+          <LoaderCircle className="size-3.5 animate-spin" />
+          {t('auto.components.PullRequestPage.d8e82b7f15', 'Loading check details…')}
         </div>
       ) : (
         <div className="flex min-w-0 flex-col gap-2">

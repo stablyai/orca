@@ -1,6 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
-import { Collapse } from '@/components/ui/collapse'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -131,22 +129,6 @@ function installSlotSendBlockedReason(
       )
 }
 
-type ActiveInstallStrip =
-  | { kind: 'install'; slot: NativeChatInstallSlotInstall; agentLabel: string }
-  | { kind: 'signIn'; state: NativeChatSignInStripState; agentLabel: string }
-
-function sameActiveStrip(a: ActiveInstallStrip | null, b: ActiveInstallStrip | null): boolean {
-  if (a === b) {
-    return true
-  }
-  if (!a || !b || a.kind !== b.kind || a.agentLabel !== b.agentLabel) {
-    return false
-  }
-  return a.kind === 'install' && b.kind === 'install'
-    ? a.slot === b.slot
-    : a.kind === 'signIn' && b.kind === 'signIn' && a.state === b.state
-}
-
 /** Setup stays reachable whenever the empty pane is not showing the hero. */
 export function NativeChatInstallSlot(props: {
   install: {
@@ -158,98 +140,19 @@ export function NativeChatInstallSlot(props: {
   inCard?: boolean
 }): React.JSX.Element | null {
   const { slot, signIn, agentLabel } = props.install
-  const active: ActiveInstallStrip | null = props.inCard
-    ? null
-    : slot.kind === 'install' && slot.layout === 'strip'
-      ? { kind: 'install', slot, agentLabel }
-      : signIn
-        ? { kind: 'signIn', state: signIn, agentLabel }
-        : null
-  const [stripState, setStripState] = useState<{
-    shown: ActiveInstallStrip | null
-    present: boolean
-    animateArrival: boolean
-  }>(() => ({
-    shown: active,
-    present: active !== null,
-    animateArrival: false
-  }))
-  if (active !== null && (!stripState.present || !sameActiveStrip(stripState.shown, active))) {
-    setStripState({
-      shown: active,
-      present: true,
-      animateArrival: !stripState.present ? true : stripState.animateArrival
-    })
-  }
-  const closing = stripState.present && active === null
-  const finishClose = (): void =>
-    setStripState((prev) =>
-      prev.present ? { shown: null, present: false, animateArrival: false } : prev
-    )
-
-  // Return null while idle so the tray stack remains the composer's direct sibling.
-  if (!stripState.present || !stripState.shown) {
+  const strip = props.inCard ? null : slot.kind === 'install' && slot.layout === 'strip' ? (
+    <NativeChatInstallStrip slot={slot} agentLabel={agentLabel} />
+  ) : signIn ? (
+    <NativeChatSignInStrip state={signIn} agentLabel={agentLabel} />
+  ) : null
+  if (!strip) {
     return null
   }
   return (
-    <InstallSlotCollapse
-      open={active !== null}
-      animateOnMount={stripState.animateArrival}
-      closing={closing}
-      onCloseEnd={finishClose}
-      shown={stripState.shown}
-    />
-  )
-}
-
-function InstallSlotCollapse({
-  open,
-  animateOnMount,
-  closing,
-  onCloseEnd,
-  shown
-}: {
-  open: boolean
-  animateOnMount: boolean
-  closing: boolean
-  onCloseEnd: () => void
-  shown: ActiveInstallStrip
-}): React.JSX.Element {
-  const [ready, setReady] = useState(!animateOnMount)
-  useLayoutEffect(() => {
-    if (!ready) {
-      setReady(true)
-    }
-  }, [ready])
-  useEffect(() => {
-    if (!closing) {
-      return
-    }
-    const timer = window.setTimeout(onCloseEnd, 220)
-    return () => window.clearTimeout(timer)
-  }, [closing, onCloseEnd])
-  return (
-    <div
-      className="min-h-0 shrink bg-chat-pane"
-      onAnimationEnd={
-        closing
-          ? (event) => {
-              if (event.animationName === 'collapsible-up') {
-                onCloseEnd()
-              }
-            }
-          : undefined
-      }
-    >
-      <Collapse open={open && ready}>
-        <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 pb-1 sm:px-4">
-          {shown.kind === 'install' ? (
-            <NativeChatInstallStrip slot={shown.slot} agentLabel={shown.agentLabel} />
-          ) : (
-            <NativeChatSignInStrip state={shown.state} agentLabel={shown.agentLabel} />
-          )}
-        </div>
-      </Collapse>
+    <div className="min-h-0 shrink overflow-hidden bg-chat-pane">
+      <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 pb-1 sm:px-4">
+        {strip}
+      </div>
     </div>
   )
 }

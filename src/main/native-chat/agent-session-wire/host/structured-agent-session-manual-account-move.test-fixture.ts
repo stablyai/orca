@@ -63,6 +63,9 @@ export async function setup(
   const currentSession = () => rig.host.collaboratorsForTests().sessions.get(id)!
   await eventually(() => expect(currentSession().child?.phase).toBe('ready'))
   return async (): Promise<AccountMove> => {
+    // A move is refused while the last send is still being handed over.
+    const { runtimeState } = rig.host.collaboratorsForTests()
+    await eventually(() => expect(runtimeState.hasDeliveryWork(id)).toBe(false))
     const session = currentSession()
     const work = await rig.host.currentWork(id)
     const active = work?.activeTurn()

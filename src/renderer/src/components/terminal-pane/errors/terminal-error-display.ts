@@ -37,6 +37,10 @@ const STALE_DAEMON_CWD_MARKERS = [
   'node-pty: daemon_cwd failed: ENOENT'
 ]
 
+// Thrown by daemon-stale-replacement.ts and daemon-preflight-guard.ts; arrives IPC-wrapped.
+const UNANSWERING_DAEMON_MARKER =
+  'Daemon replacement aborted: the existing daemon could not be confirmed stopped'
+
 // Thrown by ipc/pty.ts when a persisted pane owner can't be proven alive or dead (STA-3536).
 const PANE_OWNER_UNVERIFIED_MARKER = 'terminal_pane_owner_unverified'
 
@@ -116,6 +120,11 @@ export function shouldOfferDaemonRestart(error: string): boolean {
   return [STALE_NODE_PTY_DAEMON_MARKERS, STALE_DAEMON_CWD_MARKERS].some((markers) =>
     markers.every((marker) => error.includes(marker))
   )
+}
+
+/** The local daemon does not answer and may still run work, so only a confirmed restart replaces it. */
+export function isUnansweringDaemonError(error: string): boolean {
+  return error.includes(UNANSWERING_DAEMON_MARKER)
 }
 
 export function isExplainedTerminalError(error: string): boolean {

@@ -256,16 +256,16 @@ export function mergeNoProjectRows(args: {
       return
     }
     homesByHost.delete(currentHostHeader.hostId)
+    merged[currentHostHeaderIndex] = {
+      ...currentHostHeader,
+      count: currentHostHeader.count + hostHomes.length,
+      ...(currentHostHeader.collapsed && currentHostHeader.collapsedHeaderKeys
+        ? {
+            collapsedHeaderKeys: [...currentHostHeader.collapsedHeaderKeys, NO_PROJECT_GROUP_KEY]
+          }
+        : {})
+    }
     if (currentHostHeader.collapsed) {
-      merged[currentHostHeaderIndex] = {
-        ...currentHostHeader,
-        count: currentHostHeader.count + hostHomes.length,
-        ...(currentHostHeader.collapsedHeaderKeys
-          ? {
-              collapsedHeaderKeys: [...currentHostHeader.collapsedHeaderKeys, NO_PROJECT_GROUP_KEY]
-            }
-          : {})
-      }
       return
     }
     merged.push(
@@ -281,7 +281,40 @@ export function mergeNoProjectRows(args: {
     )
     emittedHeader = true
   }
-  for (const row of mainRows) {
+  const sections = [...mainRows]
+  const order = new Map(hostOptions.map((host, index) => [host.id, index]))
+  for (const [index, host] of hostOptions.entries()) {
+    if (
+      !homesByHost.has(host.id) ||
+      sections.some((row) => row.type === 'host-header' && row.hostId === host.id)
+    ) {
+      continue
+    }
+    const collapsed = collapsedGroups.has(`host:${host.id}`)
+    const header: HostHeaderRow = {
+      type: 'host-header',
+      key: `host:${host.id}`,
+      hostId: host.id,
+      kind: host.kind,
+      label: host.label,
+      isDefaultLocalLabel: host.isDefaultLocalLabel,
+      detail: host.detail,
+      health: host.health,
+      compatibility: host.compatibility,
+      ...(host.blockedReason ? { blockedReason: host.blockedReason } : {}),
+      ...(host.vmState ? { vmState: host.vmState } : {}),
+      connectionStatus: host.connectionStatus,
+      collapsed,
+      count: 0,
+      ...(collapsed ? { collapsedHeaderKeys: [] } : {})
+    }
+
+    const before = sections.findIndex(
+      (row) => row.type === 'host-header' && (order.get(row.hostId) ?? -1) > index
+    )
+    sections.splice(before === -1 ? sections.length : before, 0, header)
+  }
+  for (const row of sections) {
     if (row.type === 'host-header') {
       flushCurrentHost()
       currentHostHeaderIndex = merged.length
@@ -290,53 +323,17 @@ export function mergeNoProjectRows(args: {
     merged.push(row)
   }
   flushCurrentHost()
-  for (const [hostId, hostHomes] of homesByHost) {
-    const host = hostOptions.find(({ id }) => id === hostId)
-    if (host) {
-      const collapsed = collapsedGroups.has(`host:${host.id}`)
-      merged.push({
-        type: 'host-header',
-        key: `host:${host.id}`,
-        hostId: host.id,
-        kind: host.kind,
-        label: host.label,
-        isDefaultLocalLabel: host.isDefaultLocalLabel,
-        detail: host.detail,
-        health: host.health,
-        compatibility: host.compatibility,
-        ...(host.blockedReason ? { blockedReason: host.blockedReason } : {}),
-        ...(host.vmState ? { vmState: host.vmState } : {}),
-        connectionStatus: host.connectionStatus,
-        collapsed,
-        count: hostHomes.length,
-        ...(collapsed ? { collapsedHeaderKeys: [NO_PROJECT_GROUP_KEY] } : {})
+  for (const hostHomes of homesByHost.values()) {
+    merged.push(
+      ...buildNoProjectRows({
+        homes: hostHomes,
+        label,
+        collapsedGroups,
+        hostOptions,
+        repeatedHeader: emittedHeader
       })
-      if (!collapsed) {
-        merged.push(
-          ...buildNoProjectRows({
-            homes: hostHomes,
-            label,
-            collapsedGroups,
-            hostOptions,
-            omitHostLabel: true,
-            headerHostId: host.id,
-            repeatedHeader: emittedHeader
-          })
-        )
-        emittedHeader = true
-      }
-    } else {
-      merged.push(
-        ...buildNoProjectRows({
-          homes: hostHomes,
-          label,
-          collapsedGroups,
-          hostOptions,
-          repeatedHeader: emittedHeader
-        })
-      )
-      emittedHeader = true
-    }
+    )
+    emittedHeader = true
   }
   if (otherWindowsTail.length > 0) {
     merged.push(...otherWindowsTail)

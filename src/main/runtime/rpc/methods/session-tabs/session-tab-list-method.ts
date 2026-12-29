@@ -5,6 +5,7 @@ import { projectSessionTabsForClient } from './session-tabs-inventory'
 import { budgetMobileSessionTabsReply } from './session-tabs-mobile-sender-budget'
 import { projectSessionTabUnreadForClient } from './session-tab-unread-projection'
 import { prepareStructuredTabsIfSupported } from './structured-session-tab-restore'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const SESSION_TAB_LIST_METHOD = defineMethod({
   name: 'session.tabs.list',
@@ -23,7 +24,7 @@ export const SESSION_TAB_LIST_METHOD = defineMethod({
       clientCapabilities,
       callerScope
     }
-  ) => {
+  ): Promise<RpcResultByMethod['session.tabs.list']> => {
     await prepareStructuredTabsIfSupported({ runtime, clientKind, clientCapabilities })
     // A watched list (another person's) is read as it is: no device's pick, no page observation.
     const raw = params.person

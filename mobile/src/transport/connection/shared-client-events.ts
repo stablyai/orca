@@ -209,8 +209,10 @@ function sharedEventsClient(view: SharedClientEventsClient): SharedClientEventsC
 
 // A reconnect stamps a new connected time and a migration a new generation; either is a new connection.
 function connectionKey(client: SharedClientEventsClient): string | null {
-  if (client.getState() !== 'connected') {
+  // The paired computer serves a relayed server's stream too, so only its own connection counts.
+  const carrier = client.requestRoute?.(undefined).intermediary ?? client
+  if (carrier.getState() !== 'connected') {
     return null
   }
-  return hostConnectionEpoch(client)
+  return hostConnectionEpoch(carrier)
 }
