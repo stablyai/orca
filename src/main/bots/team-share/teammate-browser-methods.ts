@@ -130,6 +130,7 @@ export const TEAMMATE_BROWSER_METHODS = {
     'browser.zoom'
   ],
   refused: [
+    'browser.clickReceipt',
     'browser.extensionList',
     'browser.extensionReload',
     'browser.identity.get',

@@ -6,6 +6,7 @@ import { actOnRuntimeBrowserInitialization } from './runtime-browser-page-initia
 import { isSameBrowserUrl } from '../../../../shared/browser/client-hosting/browser-expected-url'
 import type { BrowserExecutionHostKeyResolution } from './runtime-browser-client-page-adoption'
 import { BrowserError } from '../../../browser/browser-error'
+import { getClickDelivery } from '../../../browser/click-delivery'
 import { stripWithheldActionEffectsPage } from '../../../browser/agent-browser/agent-browser-withheld-page-text'
 import { BrowserClientAutomationMethod } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import {
@@ -158,6 +159,7 @@ async function issueOnClientPage(
   agent: boolean
 ): Promise<unknown> {
   let issued: ReturnType<BrowserHostLeaseRegistry['issueClientPageCommand']>
+  getClickDelivery()?.send(page.url)
   try {
     issued = options.leases.issueClientPageCommand(
       {

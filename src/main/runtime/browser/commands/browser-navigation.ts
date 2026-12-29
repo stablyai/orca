@@ -13,6 +13,7 @@ import type {
 } from '../../../../shared/browser/site-settings/browser-site-display'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import { BrowserError } from '../../../browser/browser-error'
+import { getClickDelivery } from '../../../browser/click-delivery'
 import type {
   BrowserCommandTargetParams,
   RuntimeBrowserCommandHost
@@ -34,6 +35,8 @@ export class RuntimeBrowserNavigation {
   async browserClick(
     params: { element: string } & BrowserCommandTargetParams
   ): Promise<BrowserClickResult> {
+    const delivery = getClickDelivery()
+    delivery?.queue()
     const target = await this.targets.resolveBrowserCommandTarget(params)
     const bridge = this.targets.requireAgentBrowserBridge()
     const pageId = target.browserPageId ?? bridge.getActivePageId(target.worktreeId)
@@ -42,6 +45,9 @@ export class RuntimeBrowserNavigation {
     const page = pageId && bridge.getPageInfo(target.worktreeId, pageId)
     if (page) {
       this.targets.notifyRendererNavigation(page.browserPageId, page.url, page.title)
+    }
+    if (delivery) {
+      delivery.urlAfter = page ? page.url : null
     }
     return result
   }

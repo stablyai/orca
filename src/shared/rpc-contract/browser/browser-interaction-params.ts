@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isOrchestrationRetryRequestId } from '../../orchestration/orchestration-retry-request-id'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   BrowserTarget,
@@ -15,6 +16,15 @@ export const Element = lazyZodSchema(() =>
     element: requiredString('Missing required --element')
   })
 )
+
+const ClickRequestId = z
+  .string()
+  .refine(isOrchestrationRetryRequestId, '--request-id must be a UUID you generated for this click')
+
+export const Click = lazyZodSchema(() => Element.extend({ requestId: ClickRequestId.optional() }))
+export type BrowserClickParams = z.infer<typeof Click>
+
+export const ClickReceipt = lazyZodSchema(() => z.object({ requestId: ClickRequestId }))
 
 export const Goto = lazyZodSchema(() =>
   ExpectUrlBrowserTarget.extend({

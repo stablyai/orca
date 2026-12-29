@@ -82,6 +82,7 @@ Browser rules:
 
 Common recoveries:
 
+- `click` timed out or lost its connection: it may still have happened, so don't click again. For a click that must not repeat (submit, buy, toggle), send `--request-id <new UUID>`; after a lost reply run `ORCA browser click-receipt --request-id <same UUID> --json`. `delivered`: done. `not_delivered`: click again with a new UUID. `unknown`: read the page first (`running: true`: look again shortly). `pageChanged` is only a hint. Repeating the same UUID never clicks twice.
 - `browser_no_tab`: open a tab with `ORCA browser tab create --url <url> --json`.
 - `browser_stale_ref`: run `ORCA browser snapshot --page <browserPageId> --json` and retry on the same page with fresh refs.
 - `browser_element_not_interactable`: the element can't take that command, and the message says why (not a text field, disabled, read-only, not a `<select>`, opened no file picker). Re-snapshot and pick the right ref; for a custom dropdown, click it and then click the option.

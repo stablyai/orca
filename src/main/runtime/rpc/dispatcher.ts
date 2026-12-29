@@ -18,6 +18,7 @@ import { OrchestrationDispatchRouting } from './orchestration/orchestration-disp
 import type { RpcDispatchStreamingOptions } from './dispatch/dispatcher-stream-options'
 import { mapDispatcherError } from './responses/dispatcher-error-response'
 import { createDispatcherStreamingFeatureEmitter } from './dispatch/dispatcher-streaming-feature-emitter'
+import { getBrowserClickReceipts, isReceiptedClick } from '../browser/clicks/browser-click-receipts'
 import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-interaction'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller } from './callers/active-call'
@@ -217,6 +218,14 @@ export class RpcDispatcher {
   ): Promise<unknown> {
     const { runtime, pinnedCallerScope: scope } = this
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
+    // Outside every route, so a click has one receipt here whichever browser runs it.
+    if (isReceiptedClick(request.method, params)) {
+      return await getBrowserClickReceipts(runtime).click(
+        { identity: context.caller, evidence: request.orchestrationCompatibilityEvidence },
+        params,
+        (click) => this.invokeUnary({ request, method, params: click, caller }, options)
+      )
+    }
     const { browserRpcRouting } = runtime.parts.browser
     const clientHostedBrowser = await browserRpcRouting.routeToClientPages(
       request.method,

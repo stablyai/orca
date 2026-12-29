@@ -12,6 +12,7 @@ import type {
   AgentBrowserDragOutput,
   AgentBrowserNetworkOutput
 } from '../../browser/automation/agent-browser-output'
+import type { BrowserClickReceiptResult } from '../../browser/automation/browser-click-receipt'
 import type {
   BrowserExtensionReloadResult,
   BrowserExtensionSummaryListResult
@@ -88,6 +89,7 @@ export type BrowserRpcResults = {
   'browser.check': BrowserCheckResult
   'browser.clear': BrowserClearResult
   'browser.click': BrowserClickResult
+  'browser.clickReceipt': BrowserClickReceiptResult
   'browser.console': BrowserConsoleResult | AgentBrowserConsoleOutput
   'browser.cookie.delete': BrowserCookieDeleteResult
   'browser.cookie.get': BrowserCookieGetResult

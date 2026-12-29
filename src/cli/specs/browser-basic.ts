@@ -51,10 +51,21 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
     retiredPaths: [['click']],
     summary: 'Click a browser element by ref or CSS/XPath selector',
     usage:
-      'orca browser click (--element <ref|selector> | --selector <css|xpath>) [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree'],
+      'orca browser click (--element <ref|selector> | --selector <css|xpath>) [--request-id <uuid>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'request-id', 'worktree'],
     notes: [
-      'Dispatches a trusted browser click, including when targeting an element with --selector.'
+      'Dispatches a trusted browser click, including when targeting an element with --selector.',
+      'With --request-id, repeating the command never clicks twice; look the click up with `orca browser click-receipt`.'
+    ]
+  },
+  {
+    path: ['browser', 'click-receipt'],
+    summary: 'Look up what became of a click sent with --request-id, without clicking',
+    usage: 'orca browser click-receipt --request-id <uuid> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'request-id'],
+    notes: [
+      'Answers delivered, not_delivered or unknown, the page address before and after without query or fragment, and whether the page changed (a hint only).',
+      'Only the chat or terminal that sent the click can look it up. Receipts expire after 30 days, or sooner on a busy host.'
     ]
   },
   {

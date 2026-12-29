@@ -51,7 +51,9 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   if (
     !options.hostEnabled ||
     options.caller?.kind !== 'local-cli' ||
-    !method.startsWith('browser.')
+    !method.startsWith('browser.') ||
+    // This host keeps the receipts of the clicks it forwards.
+    method === 'browser.clickReceipt'
   ) {
     return { handled: false }
   }

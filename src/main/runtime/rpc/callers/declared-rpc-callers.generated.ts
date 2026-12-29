@@ -509,6 +509,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'browser.check': CALLERS_14,
   'browser.clear': CALLERS_14,
   'browser.click': CALLERS_14,
+  'browser.clickReceipt': CALLERS_0,
   'browser.clientHost.attach': CALLERS_7,
   'browser.clientHost.commandResult': CALLERS_7,
   'browser.clientHost.commandResultChunk': CALLERS_7,

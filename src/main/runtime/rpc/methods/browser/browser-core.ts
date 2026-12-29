@@ -1,5 +1,6 @@
 import { BROWSER_EXTENSION_METHODS } from './browser-extension-rpc-methods'
 import { resolveViewerClipboardCapture } from '../../../../browser/guest-lifecycle/input/browser-streamed-clipboard-rpc'
+import { getBrowserClickReceipts } from '../../../browser/clicks/browser-click-receipts'
 import { notShared, defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
@@ -8,6 +9,8 @@ import {
 } from '../../../../../shared/rpc-contract/rpc-param-primitives'
 import {
   Check,
+  Click,
+  ClickReceipt,
   Drag,
   Element,
   Eval,
@@ -51,8 +54,19 @@ export const BROWSER_CORE_METHODS = [
     name: 'browser.click',
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
-    params: Element,
+    params: Click,
     handler: async (params, { runtime }) => runtime.browserClick(params)
+  }),
+  defineMethod({
+    name: 'browser.clickReceipt',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ClickReceipt,
+    handler: async ({ requestId }, { runtime, caller, orchestrationCompatibilityEvidence }) =>
+      getBrowserClickReceipts(runtime).show(
+        { identity: caller, evidence: orchestrationCompatibilityEvidence },
+        requestId
+      )
   }),
   defineMethod({
     name: 'browser.goto',

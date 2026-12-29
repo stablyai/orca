@@ -1,4 +1,5 @@
 import type { BrowserPageAnnotation } from '../element-grab/browser-grab-types'
+import type { BrowserClickReceipt } from '../automation/browser-click-receipt'
 import type { RuntimeFileReadChunkResult } from '../../file-content/runtime-file-read'
 import type {
   BrowserCertificateFailure,
@@ -104,7 +105,11 @@ export type BrowserActionEffects = {
   settled: boolean
 }
 
-export type BrowserClickResult = { clicked: string }
+export type BrowserClickResult = {
+  clicked: string
+  /** Only when the caller sent a request ID. `replayed`: this call did not click. */
+  receipt?: BrowserClickReceipt & { replayed: boolean }
+}
 export type BrowserGotoResult = { url: string; title: string }
 export type BrowserFillResult = { filled: string }
 export type BrowserTypeResult = { typed: boolean }
