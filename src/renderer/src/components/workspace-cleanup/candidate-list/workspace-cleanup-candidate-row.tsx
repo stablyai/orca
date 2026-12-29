@@ -18,6 +18,7 @@ import {
 } from './workspace-cleanup-host-label'
 import { formatWorkspaceCleanupRelativeTime } from './workspace-cleanup-relative-time'
 import { getWorkspaceCleanupRowNotice } from './workspace-cleanup-row-notice'
+import { getWorkspaceCleanupBlockerLabel } from './workspace-cleanup-candidate-labels'
 
 export type WorkspaceCleanupDeletionPhase = 'deleting' | 'queued'
 
@@ -28,7 +29,7 @@ const TAG_TONE: Partial<Record<WorkspaceCleanupPreset, string>> = {
 
 // Memoized: a keystroke or a tick re-renders only the rows whose props changed.
 export const CandidateRow = React.memo(function CandidateRow({
-  row: { candidate, identity, reason },
+  row: { candidate, identity, reason, locked },
   now,
   deletionPhase,
   failure,
@@ -48,44 +49,54 @@ export const CandidateRow = React.memo(function CandidateRow({
   const dirtyFiles = candidate.git.dirtyFileCount ?? 0
   // Why: an ignored row has no restore control here, so the tag is the only sign it was set aside.
   const ignored = candidate.blockers.includes('dismissed') && reason !== 'changed'
-  const tag = deletionPhase
-    ? deletionPhase === 'queued'
-      ? t(
-          'auto.components.workspace.cleanup.workspace.cleanup.candidate.row.e1135728e3',
-          'Queued for deletion'
-        )
-      : t(
-          'auto.components.workspace.cleanup.workspace.cleanup.candidate.row.b5d2b33e47',
-          'Deleting…'
-        )
-    : ignored
-      ? t('auto.components.workspace.cleanup.candidateRow.dismissedBlocker', 'Ignored')
-      : reason === 'changed'
-        ? dirtyFiles > 0
-          ? t('components.workspace.cleanup.row.unsavedFiles', '{{count}} unsaved files', {
-              count: dirtyFiles,
-              defaultValue_one: '{{count}} unsaved file'
-            })
-          : (getWorkspaceCleanupRowNotice(candidate, 'local-files', t)?.text ??
-            // Why: a changed row always carries a tag, even when evidence names no specific kind.
-            t('components.workspace.cleanup.browse.presetChanged', 'Has changes'))
-        : reason === 'merged'
-          ? t('components.workspace.cleanup.row.prMerged', 'PR merged')
-          : reason === 'idle'
-            ? t('components.workspace.cleanup.row.idle', 'Idle')
-            : reason === 'clean'
-              ? t('components.workspace.cleanup.row.noChanges', 'No changes')
-              : null
+  const tag = locked
+    ? candidate.blockers.includes('wsl-stopped')
+      ? candidate.git.stoppedWslDistro
+        ? t('components.settings.workspaceCleanup.keep.wslStopped', "WSL distro isn't running")
+        : getWorkspaceCleanupBlockerLabel('wsl-stopped')
+      : getWorkspaceCleanupBlockerLabel('locked-by-git')
+    : deletionPhase
+      ? deletionPhase === 'queued'
+        ? t(
+            'auto.components.workspace.cleanup.workspace.cleanup.candidate.row.e1135728e3',
+            'Queued for deletion'
+          )
+        : t(
+            'auto.components.workspace.cleanup.workspace.cleanup.candidate.row.b5d2b33e47',
+            'Deleting…'
+          )
+      : ignored
+        ? t('auto.components.workspace.cleanup.candidateRow.dismissedBlocker', 'Ignored')
+        : reason === 'changed'
+          ? dirtyFiles > 0
+            ? t('components.workspace.cleanup.row.unsavedFiles', '{{count}} unsaved files', {
+                count: dirtyFiles,
+                defaultValue_one: '{{count}} unsaved file'
+              })
+            : (getWorkspaceCleanupRowNotice(candidate, 'local-files', t)?.text ??
+              // Why: a changed row always carries a tag, even when evidence names no specific kind.
+              t('components.workspace.cleanup.browse.presetChanged', 'Has changes'))
+          : reason === 'merged'
+            ? t('components.workspace.cleanup.row.prMerged', 'PR merged')
+            : reason === 'idle'
+              ? t('components.workspace.cleanup.row.idle', 'Idle')
+              : reason === 'clean'
+                ? t('components.workspace.cleanup.row.noChanges', 'No changes')
+                : null
   return (
     <div className="px-2">
       <label
         className={cn(
           'flex h-10 cursor-pointer items-center gap-2.5 rounded-md px-2 hover:bg-accent/60',
           selected && 'bg-accent/40',
-          deletionPhase && 'cursor-default opacity-70'
+          (deletionPhase || locked) && 'cursor-default opacity-70',
+          locked && 'hover:bg-transparent'
         )}
       >
-        {deletionPhase ? (
+        {locked ? (
+          // Never selectable; the spacer keeps names aligned with checkbox rows.
+          <span aria-hidden className="size-4 shrink-0" />
+        ) : deletionPhase ? (
           <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" />
         ) : (
           <Checkbox
@@ -124,7 +135,11 @@ export const CandidateRow = React.memo(function CandidateRow({
           {formatWorkspaceCleanupRelativeTime(candidate.lastActivityAt, now, t)}
         </span>
       </label>
-      {failure ? (
+      {locked ? (
+        <div className="px-2 pb-1 pl-8.5 text-xs text-muted-foreground">
+          {getWorkspaceCleanupRowNotice(candidate, 'cannot-delete', t)?.text}
+        </div>
+      ) : failure ? (
         <div className="flex min-h-5 items-center gap-1.5 px-2 pb-1 pl-8.5 text-xs text-destructive">
           <span className="min-w-0 break-words">{failure.message}</span>
           {failure.canDeleteAnyway ? (

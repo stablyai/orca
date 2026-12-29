@@ -1,6 +1,6 @@
-import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
-import type { DictationCleanupResult } from '../../../shared/speech/dictation/dictation-cleanup'
-import type { WhisperModelFileChoice } from '../../../shared/speech/models/whisper-model-file'
+import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-rest-protection'
+import type { DictationCleanupResult } from '#shared/speech/dictation/dictation-cleanup'
+import type { WhisperModelFileChoice } from '#shared/speech/models/whisper-model-file'
 import type {
   DictationContext,
   OpenAiCompatibleSpeechProvider,
@@ -11,11 +11,11 @@ import type {
   SpeechModelState,
   SpeechPendingEvent,
   SpeechTranscriptEvent
-} from '../../../shared/speech/speech-types'
+} from '#shared/speech/speech-types'
 
 export type SpeechApi = {
-  getCatalog: () => Promise<SpeechModelManifest[]>
-  getModelStates: () => Promise<SpeechModelState[]>
+  getCatalog: (options?: { recommend?: boolean }) => Promise<SpeechModelManifest[]>
+  getModelStates: (request?: string | { setup: string }) => Promise<SpeechModelState[]>
   getOpenAiApiKeyStatus: () => Promise<{
     configured: boolean
     protection: SecretAtRestProtection | null

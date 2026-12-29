@@ -4,7 +4,7 @@ import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
 } from '../../../worker-threads/worker-thread-entry-path'
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import type {
   CodexAccountCopiesRequest,
   CodexAccountCopiesResponse

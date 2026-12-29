@@ -7,38 +7,38 @@ import {
   normalizeExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import type { WorkspaceSessionEntriesPatch } from '../../shared/workspace-session/workspace-session-entries-patch'
+} from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import {
   isLayoutSessionField,
   withoutLayoutSessionFields
-} from '../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { loadWorkspaceLayoutWithoutReport } from '../../shared/workspace-layout/persistence/workspace-layout-load'
-import { recordLayoutFallback } from '../../shared/workspace-layout/layout-fallback-counters'
-import { nameBasedLoadContext } from '../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import {
   patchStoredSession,
   type TouchedSessionRecords
-} from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
-import { saveWorkspaceLayout } from '../../shared/workspace-layout/persistence/workspace-layout-save'
+} from '#shared/workspace-layout/persistence/workspace-layout-record-patch'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
 import {
   presentViewRecordMaps,
   unkeptViewRecordEntries,
   windowViewRecordOf,
   withWindowViewRecord,
   type WindowViewRecord
-} from '../../shared/workspace-layout/persistence/window-view-record'
+} from '#shared/workspace-layout/persistence/window-view-record'
 import { patchSlicedSession } from './terminal-topology/pane-admission/pane-admission-change'
 import {
   loadTiedSlice,
   MAX_ADAPTIVE_SLICED_WORKSPACES,
   tieWorkspaces
-} from '../../shared/workspace-layout/persistence/workspace-layout-load-ties'
-import { MAX_SLICED_WORKSPACES } from '../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-ties'
+import { MAX_SLICED_WORKSPACES } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import {
   hasAnyNewVisitedOwner,
   hasAnyViewMapEntries,
@@ -59,18 +59,22 @@ import {
 import {
   canReuseCachedPartitionForViewPatch,
   mergeViewRecordWithCachedRead,
-  RECONNECT_FACT_FIELDS,
   withMainLayoutFields,
-  withReconnectFacts,
-  type CachedViewPatchAdvance,
-  type ReconnectFactsFor
+  type CachedViewPatchAdvance
 } from './window-save-view-cached'
+import {
+  RECONNECT_FACT_FIELDS,
+  runtimePassThroughPatch,
+  runtimePassThroughSave,
+  withPatchReconnectFacts,
+  withReconnectFacts,
+  type ReconnectFactsFor
+} from './window-save-reconnect-facts'
 import {
   verifyNarrowedViewPatchOracle,
   verifyNarrowedViewSaveOracle,
   verifySlicedViewRecordMergeOracle
 } from './window-save-view-oracle-verify'
-import { runtimePassThroughTouched } from '../../shared/workspace-layout/persistence/runtime-pass-through-touched'
 
 export const isLayoutField = isLayoutSessionField
 
@@ -163,7 +167,7 @@ export function windowViewSaveForMainWithTouched(
 ): { session: WorkspaceSessionState; touched: TouchedSessionRecords | null } {
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   if (parseExecutionHostId(partition)?.kind === 'runtime') {
-    return { session: save, touched: runtimePassThroughTouched(stored, save, undefined, true) }
+    return runtimePassThroughSave(stored, save, partition, reconnectFacts)
   }
   const own = withoutLayoutSessionFields(save)
   const narrowed =
@@ -206,7 +210,7 @@ export function windowViewSaveForMainWithTouched(
   return { session, touched }
 }
 
-export type { CachedViewPatchAdvance, ReconnectFactsFor }
+export type { ReconnectFactsFor }
 
 /**
  * A window patch with the layout records its view record changed. `touched`: per stored field, the keys the
@@ -230,7 +234,7 @@ export function windowViewPatchForMain(
 } {
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   if (parseExecutionHostId(partition)?.kind === 'runtime') {
-    return { patch, touched: runtimePassThroughTouched(stored, patch, entries) }
+    return runtimePassThroughPatch(stored, patch, partition, reconnectFacts, entries)
   }
   const own = withoutLayoutSessionFields(patch)
   // Narrow against the cached partition whenever warm; on a cold cache only force-load when the
@@ -309,13 +313,8 @@ export function windowViewPatchForMain(
         storedWithViewRecord(partition, stored, own, record, fullTouched, true, true)
     })
   }
-  // Replace only reconnect fields actually present in the patch.
-  const carried = RECONNECT_FACT_FIELDS.filter((field) => Object.hasOwn(patch, field))
   return {
-    patch:
-      reconnectFacts && carried.length > 0
-        ? withReconnectFacts(result, reconnectFacts({ ...stored, ...result }, partition), carried)
-        : result,
+    patch: withPatchReconnectFacts(stored, patch, result, partition, reconnectFacts),
     touched,
     ...(unkept && Object.keys(unkept).length > 0 ? { unkept } : {}),
     ...(partitionAdvance ? { partitionAdvance } : {})

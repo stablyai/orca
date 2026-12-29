@@ -4,7 +4,7 @@ import type {
   SpeechModelManifest,
   SpeechModelState,
   VoiceSettings
-} from '../../../../../shared/speech/speech-types'
+} from '#shared/speech/speech-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
@@ -25,7 +25,7 @@ import {
 } from '../../../../../shared/speech/models/whisper-model-file'
 import { VoiceDictationLanguageSetting } from './VoiceDictationLanguageSetting'
 import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
-import { cancelSpeechModelDownload, startSpeechModelDownload } from './speech-model-download'
+import { cancelSpeechModelDownload } from './speech-model-download'
 import { whisperModelFileFailureMessage } from './whisper-model-file-messages'
 
 type VoiceSpeechModelSectionProps = {
@@ -37,11 +37,13 @@ type VoiceSpeechModelSectionProps = {
   /** The model to set up, tagged Recommended, while dictation has no usable model. */
   setUpModelId: string | undefined
   setUpPending: boolean
-  onSetUp: () => void
+  /** The team allows only models that run on this computer. */
+  cloudBlocked: boolean
+  onSetUp: (modelId: string) => void
   onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void
   onOpenCloudSetup: (modelId: string) => void
   onRefreshModelStates: () => void
-  /** Provider rows (API keys, base URL) shown under the cloud models. */
+  /** Provider rows (API keys, base URL), shown under the cloud models or while the team blocks them. */
   cloudSettings: React.ReactNode
 }
 
@@ -52,6 +54,7 @@ export function VoiceSpeechModelSection({
   ratingLanguage,
   setUpModelId,
   setUpPending,
+  cloudBlocked,
   onSetUp,
   onUpdateVoiceSettings,
   onOpenCloudSetup,
@@ -66,13 +69,21 @@ export function VoiceSpeechModelSection({
     withWhisperModelFileLanguages(catalogModel, voiceSettings.whisperModelFileLanguages)
   const [chosenTab, setTab] = useState<VoiceSpeechModelTab | null>(null)
   // While a model is recommended, open on the tab that shows it.
-  const tab =
-    chosenTab ?? (selectedModel && !setUpModelId ? speechModelTab(selectedModel) : 'local')
+  const tab = cloudBlocked
+    ? 'local'
+    : (chosenTab ?? (selectedModel && !setUpModelId ? speechModelTab(selectedModel) : 'local'))
   const [pendingDeleteModelIds, setPendingDeleteModelIds] = useState<ReadonlySet<string>>(
     () => new Set()
   )
   const [chooseFilePending, setChooseFilePending] = useState(false)
-  const rows = voiceSpeechModelRows(catalog, modelStates, tab, ratingLanguage)
+  const rows = voiceSpeechModelRows(
+    catalog,
+    modelStates,
+    tab,
+    ratingLanguage,
+    voiceSettings.sttModel,
+    setUpModelId
+  )
 
   const setDeletePending = (modelId: string, pending: boolean): void =>
     setPendingDeleteModelIds((prev) => {
@@ -135,20 +146,30 @@ export function VoiceSpeechModelSection({
     <SettingsGroup
       id={VOICE_SETTING_ANCHORS.speechModel}
       title={title}
+      description={
+        cloudBlocked
+          ? t(
+              'components.settings.voice.models.teamLocalOnly',
+              'Cloud speech models and AI cleanup are turned off by your team.'
+            )
+          : undefined
+      }
       action={
-        <SettingsSegmentedControl
-          size="sm"
-          value={tab}
-          onChange={setTab}
-          ariaLabel={t('components.settings.voice.models.where', 'Where models run')}
-          options={[
-            {
-              value: 'local',
-              label: t('components.settings.voice.models.local', 'On this computer')
-            },
-            { value: 'cloud', label: t('components.settings.voice.models.cloud', 'Cloud') }
-          ]}
-        />
+        cloudBlocked ? undefined : (
+          <SettingsSegmentedControl
+            size="sm"
+            value={tab}
+            onChange={setTab}
+            ariaLabel={t('components.settings.voice.models.where', 'Where models run')}
+            options={[
+              {
+                value: 'local',
+                label: t('components.settings.voice.models.local', 'On this computer')
+              },
+              { value: 'cloud', label: t('components.settings.voice.models.cloud', 'Cloud') }
+            ]}
+          />
+        )
       }
     >
       {/* Model rows span the card so the selected row's highlight reaches its edges. */}
@@ -178,19 +199,19 @@ export function VoiceSpeechModelSection({
               modelFile={voiceSettings.whisperModelFile}
               chooseFilePending={chooseFilePending}
               onUse={(modelId) => onUpdateVoiceSettings({ sttModel: modelId })}
-              onDownload={(modelId) => startSpeechModelDownload(modelId, onRefreshModelStates)}
+              onDownload={onSetUp}
               onCancelDownload={(modelId) =>
                 cancelSpeechModelDownload(modelId, onRefreshModelStates)
               }
               onDelete={deleteModel}
               onSetUpCloud={onOpenCloudSetup}
-              onSetUp={onSetUp}
+              onSetUp={() => onSetUp(row.manifest.id)}
               onChooseFile={chooseModelFile}
             />
           ))}
         </div>
       </div>
-      {tab === 'cloud' ? cloudSettings : null}
+      {tab === 'cloud' || cloudBlocked ? cloudSettings : null}
       <VoiceDictationLanguageSetting
         voiceSettings={voiceSettings}
         selectedModel={selectedModel}

@@ -95,17 +95,19 @@ function render(
   modelStates: SpeechModelState[],
   ratingLanguage: string,
   setUpModelId?: string,
+  cloudBlocked = false,
   voice: Partial<VoiceSettings> = {}
 ): React.JSX.Element {
   const voiceSettings = { ...getDefaultVoiceSettings(), enabled: true, sttModel, ...voice }
   return (
     <VoiceSpeechModelSection
       voiceSettings={voiceSettings}
-      catalog={catalog}
+      catalog={catalog.filter((model) => !cloudBlocked || model.provider === 'local')}
       modelStates={modelStates}
       ratingLanguage={ratingLanguage}
       setUpModelId={setUpModelId}
       setUpPending={false}
+      cloudBlocked={cloudBlocked}
       onSetUp={() => {}}
       onUpdateVoiceSettings={() => {}}
       onOpenCloudSetup={() => {}}
@@ -126,6 +128,18 @@ export const english = defineFixture({
         { id: 'sense-voice-zh-en-ja-ko-yue', status: 'downloading', progress: 0.42 }
       ],
       'en'
+    )
+})
+
+export const teamLocalOnly = defineFixture({
+  width: 760,
+  render: () =>
+    render(
+      'parakeet-tdt-0.6b-v3-int8',
+      [{ id: 'parakeet-tdt-0.6b-v3-int8', status: 'ready' }],
+      'en',
+      undefined,
+      true
     )
 })
 
@@ -175,6 +189,7 @@ export const whisperFileInUse = defineFixture({
       ],
       'ko',
       undefined,
+      false,
       { whisperModelFile: whisperFile, dictationLanguage: 'ko' }
     )
 })
@@ -187,6 +202,7 @@ export const whisperFileMissing = defineFixture({
       [{ id: 'whisper-file', status: 'error', error: 'whisper_model_file_missing' }],
       'ko',
       'sense-voice-zh-en-ja-ko-yue',
+      false,
       { whisperModelFile: whisperFile, dictationLanguage: 'ko' }
     )
 })

@@ -1,3 +1,4 @@
+import { useInlineSuccess } from '@/hooks/use-inline-success'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -22,6 +23,7 @@ export function useZcodePlanCredentials(
   owner: RuntimeClientTarget = LOCAL_OWNER
 ) {
   const t = useTranslate()
+  const saved = useInlineSuccess()
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [status, setStatus] = useState<ZcodePlanCredentialsStatus | null>(null)
   const [access, setAccess] = useState<UsageCredentialAccess>(
@@ -78,6 +80,7 @@ export function useZcodePlanCredentials(
     }
     readGeneration.current += 1
     mutationPending.current = true
+    saved.clear()
     setCredentialBusy(true)
     try {
       const next =
@@ -97,11 +100,15 @@ export function useZcodePlanCredentials(
         )
         return
       }
+      if (action === 'save' && !next.apiKeyConfigured) {
+        showUpdateFailed(undefined)
+        return
+      }
       setStatus(next)
       setApiKeyDraft('')
       recordFeatureInteraction('usage-tracking')
       if (action === 'save') {
-        toast.success(
+        saved.confirm(
           t(
             'auto.components.settings.ZcodePlanAccountsSection.keySaved',
             'GLM Coding Plan API key saved.'
@@ -125,7 +132,11 @@ export function useZcodePlanCredentials(
     status,
     access,
     apiKeyDraft,
-    setApiKeyDraft,
+    statusRegion: saved.statusRegion,
+    setApiKeyDraft: (draft: string) => {
+      saved.clear()
+      setApiKeyDraft(draft)
+    },
     credentialBusy,
     saveApiKey: () => updateCredential('save'),
     clearApiKey: () => updateCredential('clear')

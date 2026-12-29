@@ -1,7 +1,7 @@
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import { useAppStore } from '@/store/index'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
-import '@/store/slices/editor/tabs/editor-open-target-group'
 import { isLiveLinkOpenGroup as isLiveEditorOpenGroup } from '@/lib/links/placement/link-open-intent'
 import { flashRevealedEditorView } from '@/components/tab-group/editor-reveal/editor-reveal-flash'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -46,9 +46,19 @@ export function openLinkedFileInEditor(
 ) {
   const language = detectLanguage(file.filePath)
   const existingViews = useAppStore.getState().unifiedTabsByWorktree?.[file.worktreeId] ?? []
-  // Why on shown: a layout-owner build draws a new view only with main's frame.
-  const reveal = (shown: EditorOpenResult | null): void => {
+  // Why on shown: a new view is drawn only with main's frame.
+  const reveal = (shown: EditorOpenResult | null, fileIdElsewhere?: string): void => {
     if (!shown) {
+      if (fileIdElsewhere && position.line !== null && isCurrentRequest()) {
+        scheduleEditorLineReveal(
+          useAppStore.getState,
+          file.filePath,
+          position.line,
+          position.column ?? 1,
+          fileIdElsewhere,
+          { canApply: isCurrentRequest }
+        )
+      }
       return
     }
     // Why: a link to an already-active tab otherwise changes nothing on screen.
@@ -58,11 +68,10 @@ export function openLinkedFileInEditor(
     ) {
       flashRevealedEditorView(shown.viewStateId)
     }
-    if (position.line === null) {
+    if (position.line === null || !isCurrentRequest()) {
       return
     }
-    if (language === 'markdown') {
-      // Why: rich Markdown has no line-based reveal consumer; line links must mount Monaco.
+    if (lineRevealNeedsSourceView(file.filePath, language)) {
       useAppStore.getState().setMarkdownViewMode(shown.fileId, 'source')
     }
     // Reveal only in this view; other document views keep their cursors, and later clicks supersede this request.

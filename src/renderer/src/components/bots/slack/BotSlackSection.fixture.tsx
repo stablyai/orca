@@ -5,7 +5,13 @@ import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmat
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { refreshAccessRequests } from '@/lib/bot-access-requests'
 import type { Bot } from '../../../../../shared/bot-types'
-import { clickWhenShown, Panel, settle, slackOnly, stub } from '../bot-connectors-host-fixture'
+import {
+  clickWhenShown,
+  Panel,
+  settle,
+  slackOnly,
+  stub
+} from '../connectors/bot-connectors-host-fixture'
 import { BotSlackSetupDialog } from './BotSlackSetupDialog'
 import portrait from '../../../component-fixtures/assets/slack-avatar.jpg'
 import { connectorAvatarSrc } from '../../../../../shared/connector-avatar-scheme'

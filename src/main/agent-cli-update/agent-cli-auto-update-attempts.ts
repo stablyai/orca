@@ -2,16 +2,16 @@ import type { ReceiptHistory } from './agent-cli-receipt-history'
 import {
   AgentCliAutoRunParams,
   type AutoRunRequest
-} from '../../shared/rpc-contract/host-management/agent-cli-update-params'
+} from '#shared/rpc-contract/host-management/agent-cli-update-params'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { writeDurableSecureJsonFile } from '../../shared/secure-storage/secure-file-async-write'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { writeDurableSecureJsonFile } from '#shared/secure-storage/secure-file-async-write'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 
 const MAX_INSTALLS = 64

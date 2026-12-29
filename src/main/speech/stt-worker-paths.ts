@@ -1,10 +1,11 @@
+import { access } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   hasSpeechEnginePackage,
-  hasSpeechEnginePackageAsync,
+  speechEnginePackageFiles,
   SPEECH_RECOGNIZER_DIR_ENV
-} from '../../shared/speech/native-recognizer/speech-recognizer-package'
+} from '#shared/speech/native-recognizer/speech-recognizer-package'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
@@ -45,21 +46,20 @@ export function getSpeechEngineModulesDir(): string | null {
   return speechEngineModulesDir
 }
 
-/** getSpeechEngineModulesDir for a user action: the first lookup reads the disk without blocking. */
-export async function findSpeechEngineModulesDir(): Promise<string | null> {
-  if (speechEngineModulesDir === undefined) {
-    let found: string | null = null
-    for (const dir of speechNodeModulesDirCandidates()) {
-      if (await hasSpeechEnginePackageAsync(dir)) {
-        found = dir
-        break
-      }
-    }
-    speechEngineModulesDir ??= found
-  }
-  return speechEngineModulesDir
-}
-
 export function hasLocalSpeechRecognizer(): boolean {
   return getSpeechEngineModulesDir() !== null
+}
+
+export async function findSpeechEngineModulesDir(): Promise<string | null> {
+  if (speechEngineModulesDir !== undefined) {
+    return speechEngineModulesDir
+  }
+  for (const dir of speechNodeModulesDirCandidates()) {
+    const files = speechEnginePackageFiles(dir)
+    if (files && (await Promise.all(files.map((file) => access(file))).catch(() => false))) {
+      speechEngineModulesDir = dir
+      return dir
+    }
+  }
+  return null
 }

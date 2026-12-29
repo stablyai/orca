@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Folder, SquareArrowOutUpRight } from 'lucide-react'
+import { Bell, BellOff, Check, Folder, SquareArrowOutUpRight } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -9,7 +9,10 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
+import { useRowArchive } from '@/components/sidebar/threads/unified/use-row-archive'
 import { useTranslate } from '@/i18n/use-translate'
+import { isAgentRowUnvisited } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-ack-inputs'
 import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMenuItem'
 import { NativeChatCliForkMenuItems } from '@/components/tab-bar/session-actions/NativeChatCliForkMenuItems'
 import { resolveAgentRowMenuTab, type AgentRowMenuTarget } from './agent-row-menu-target'
@@ -90,15 +93,39 @@ function AgentRowMenuItems({
       live.current = false
     }
   }, [])
-  const [tab] = useState(() =>
-    resolveAgentRowMenuTab(useAppStore.getState(), worktreeId, target.agent)
+  const { agent } = target
+  const [tab] = useState(() => resolveAgentRowMenuTab(useAppStore.getState(), worktreeId, agent))
+  const [unread] = useState(() =>
+    isAgentRowUnvisited(
+      agent,
+      useAppStore.getState().acknowledgedAgentsByPaneKey[agent.paneKey] ?? 0
+    )
   )
+  // Only rows that can show unread emphasis get the toggle; sub-agent and turnless rows never do.
+  const markable = isAgentRowUnvisited(agent, 0)
+  const { dismissAs, onArchive } = useRowArchive(agent.paneKey)
+  const running = dismissAs === 'running'
+  const select = (action: () => void) => () => target.thread.run(action)
   return (
     <>
-      <DropdownMenuItem onSelect={() => target.open()}>
+      <DropdownMenuItem onSelect={select(target.open)}>
         <SquareArrowOutUpRight className="size-3.5" />
         {t('components.sidebar.agentRowMenu.open', 'Open')}
       </DropdownMenuItem>
+      {markable ? (
+        <DropdownMenuItem
+          onSelect={select(() =>
+            unread
+              ? appStoreActions.acknowledgeAgents([agent.paneKey], undefined, 'explicit')
+              : appStoreActions.unacknowledgeAgents([agent.paneKey])
+          )}
+        >
+          {unread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
+          {unread
+            ? t('auto.components.sidebar.WorktreeContextMenu.8dacff1fe0', 'Mark Read')
+            : t('auto.components.sidebar.WorktreeContextMenu.f50603c6b2', 'Mark Unread')}
+        </DropdownMenuItem>
+      ) : null}
       {tab ? (
         <CopyTabIdMenuItem
           reference={tab.reference}
@@ -118,6 +145,15 @@ function AgentRowMenuItems({
             }
           }}
         />
+      ) : null}
+      {onArchive ? (
+        <DropdownMenuItem disabled={running} onSelect={select(() => onArchive(agent.paneKey))}>
+          <Check className="size-3.5" />
+          {t('threads.markDone', 'Mark as done')}
+          {running ? (
+            <span className="ml-auto pl-4 text-xs">{t('threads.running', 'Running')}</span>
+          ) : null}
+        </DropdownMenuItem>
       ) : null}
     </>
   )
