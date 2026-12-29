@@ -73,7 +73,7 @@ export function summarizeParentPrChecksRows(
   return {
     attached: rows.length,
     knownReview: rows.filter((row) => row.reviewLabel !== null && row.status !== 'noReview').length,
-    failing: rows.filter((row) => row.group === 'needsAttention').length,
+    failing: rows.filter((row) => row.status === 'failing').length,
     pending: rows.filter((row) => row.group === 'pending').length,
     passing: rows.filter((row) => row.group === 'passing').length,
     noPr: rows.filter((row) => row.status === 'noReview').length,
@@ -149,7 +149,7 @@ function buildParentPrChecksRow(
     reviewStatus: review?.status ?? fallbackDisplay?.status ?? null,
     provider: review?.provider ?? fallbackDisplay?.provider ?? null,
     githubRepository: review?.provider === 'github' ? (review.githubRepository ?? null) : null,
-    summary: getRowSummary(status, review, detailNames),
+    summary: getRowSummary(status, review, checkDetails),
     detailNames,
     checks: checkDetails,
     isRefreshing: outcome?.kind === 'loading',
