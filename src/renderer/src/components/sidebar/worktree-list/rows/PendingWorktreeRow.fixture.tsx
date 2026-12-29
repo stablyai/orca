@@ -1,12 +1,12 @@
-import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import type { PendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation'
-import WorktreeCard from '../../workspace-card/surface/WorktreeCard'
+import WorktreeCard from '@/components/sidebar/workspace-card/surface/WorktreeCard'
 import {
   FIXTURE_REPO,
   makeWorktree,
   seedWorkspaces,
   type WorkspaceSeed
-} from '../../worktree-card-slot-fixture-seeds'
+} from '@/components/sidebar/worktree-card-slot-fixture-seeds'
 import { getWorktreeCardContentIndent } from './indentation'
 import { PendingWorktreeRow } from './PendingWorktreeRow'
 
