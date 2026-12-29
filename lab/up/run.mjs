@@ -3,6 +3,7 @@ import * as fs from 'node:fs'
 import { join } from 'node:path'
 import * as L from './lib.mjs'
 import { readTrace } from './trace.mjs'
+import { ownService } from './own.mjs'
 import { cliStarts, pluginStarts, bunServiceStarts } from './starts.mjs'
 import {
   text,
@@ -556,6 +557,10 @@ async function seam(spec) {
   )
 }
 for (const k of kinds) {
-  await (k.startsWith('seam') ? seam(k) : session(k))
+  await (/^(fresh|idle)/.test(k)
+    ? ownService(round, k)
+    : k.startsWith('seam')
+      ? seam(k)
+      : session(k))
 }
 process.exit(0)

@@ -1,29 +1,17 @@
 {
-  "note": "the same on the arm64 Mac, at most two at once",
+  "note": "trial of the own service sessions, not counted",
   "jobs": [
     {
-      "os": "macos-15",
-      "rounds": "6801 6802 6803 6804 6805",
-      "kinds": "upgrade up327",
-      "control": "6801 6803"
+      "os": "ubuntu-24.04",
+      "rounds": "6900",
+      "kinds": "fresh idle327",
+      "control": ""
     },
     {
-      "os": "macos-15",
-      "rounds": "6806 6807 6808 6809 6810",
-      "kinds": "upgrade up327",
-      "control": "6806"
-    },
-    {
-      "os": "macos-15",
-      "rounds": "6811 6812 6813 6814 6815",
-      "kinds": "upgrade up327",
-      "control": "6811"
-    },
-    {
-      "os": "macos-15",
-      "rounds": "6816 6817 6818 6819 6820",
-      "kinds": "upgrade up327",
-      "control": "6816"
+      "os": "windows-2025",
+      "rounds": "6900",
+      "kinds": "fresh idle327",
+      "control": ""
     }
   ]
 }

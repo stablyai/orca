@@ -209,3 +209,20 @@ which contains 897dcdf96f6, 8a4ddbab317, 08698921d62 and 4a67fbe1bc4. Counted ro
 Linux x64 and Windows x64 (52628638996): not blocking. On each, 20 upgrade, 20 up327 and 5 control: no line repeated or missing, every step passed, the
 service on Bun started in all 40, one service and no leftover after each last quit. The window of the fastest terminal (flood) is after the switch in
 every session, so it says nothing about the switch. In every main session the old version's Node service kept running, so the build's own Node service was not started.
+
+# The build's own Node terminal service (committed before any of its sessions)
+
+Build: 1.4.328-hourly.202612292201, as above. The sessions above kept the old version's service, so the Node service of this build (#89158 changed it) never ran.
+
+- fresh: a new profile, only this build. 5 on Linux x64, 5 on Windows x64; 3 on the arm64 Mac after 52628747095 has ended.
+- idle326, idle327: the old version's service runs with every terminal closed, then this build opens. One of each on Linux and on Windows.
+
+In all: the service is on Node and of this build (process and its own record); with idle, it came by itself, before the session opened a terminal, and the
+old one is gone. Then a slow (1 line a second), a steady (20) and a fast terminal (1,000), two more shells and a chat; the app closes for at least 3 seconds and opens again.
+BLOCKING, in any session: this build's service doesn't start, is on Bun, or is replaced over the restart; idle doesn't replace the old one within 2 minutes; a line
+missing, repeated or out of order in any of the three, or kept lines that don't cover the restart; output that stops while the app is closed; a shell gone or
+replaced; earlier contents or chat history lost, a chat that can't answer; a new terminal that doesn't work; an app that doesn't quit; anything left over after 20 seconds.
+Run once. A runner or script fault is named and that round run once more; an old service that ends with its own app means idle wasn't reached, and is said.
+There is no comparison with an old build: a failure is reported as it is and compared before #89158 is blamed.
+
+Counted rounds: fresh 6901 to 6905 (Linux), 6911 to 6915 (Windows), 6921 to 6923 (Mac); idle 6906 and 6916. Round 6900 is a trial of this new script, not counted.

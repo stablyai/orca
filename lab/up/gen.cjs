@@ -28,13 +28,14 @@ if (kind === 'fixed') {
   return
 }
 fs.writeFileSync(join(dir, `${kind}.pid`), String(process.pid))
-if (kind === 'paced' || kind === 'heavy' || kind === 'seam') {
+if (kind === 'slow' || kind === 'paced' || kind === 'heavy' || kind === 'seam') {
   // seam: the third argument is the number to start after.
   if (kind === 'seam') {
     n = Number(lines)
   }
-  // paced: 20 lines a second; heavy: 1000, so 5,000 kept rows cover the last five seconds.
+  // slow: one line a second; paced: 20 lines a second; heavy: 1000, so 5,000 kept rows cover the last five seconds.
   const [per, every] = {
+    slow: [1, 1000],
     paced: [2, 100],
     heavy: [50, 50],
     seam: mark === '50' ? [50, 50] : [10, 10]
