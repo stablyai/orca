@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -54,18 +54,22 @@ afterEach(() => {
  *  chat of the assistant or to the disk is one, and grows while it is under way. */
 async function startOrca(growsAt: number, buttons: number) {
   quit()
-  const state = new ChatAppStateStore(join(folder, `${Math.random()}.json`))
+  const path = join(folder, `${Math.random()}.json`)
+  const state = new ChatAppStateStore(path)
   const saved = makeFakeJournal()
   /** What reached the app after somebody joined, and everything. */
   const late: unknown[] = []
-  const told: string[] = []
+  /** Each notice, and whether the chat was closed on the disk by then. */
+  const told: [string, boolean][] = []
   const all: unknown[] = []
   let steps = 0
   let hasGrown = false
   const step = async () => {
     if (steps++ === growsAt) {
-      await inbox.grew(ID, { id: 'dm', kind: 'group' })
+      const saved = inbox.grew(ID, { id: 'dm', kind: 'group' }, false)
+      // From this moment on, and not once it is on the disk.
       hasGrown = true
+      await saved
     }
   }
   let posts = 0
@@ -145,7 +149,8 @@ async function startOrca(growsAt: number, buttons: number) {
     bot: () => bot,
     seam: () => seam,
     host: () => ({}),
-    tellOwner: ({ code }: ChatAppOwnerNotice) => told.push(code),
+    tellOwner: ({ code }: ChatAppOwnerNotice) =>
+      told.push([code, readFileSync(path, 'utf8').includes('"closed":["dm"]')]),
     botExists: () => true
   }
   const outbox: ChatAppOutbox = new ChatAppOutbox({
@@ -335,7 +340,7 @@ it.each(Object.entries(WAYS))(
       expect(late, `joined at step ${growsAt}`).toEqual([])
       expect(state.directWith(ID, 'noor')).toBeUndefined()
       // Once, and nothing about what stayed in Orca.
-      expect(told).toEqual(['chatClosed'])
+      expect(told).toEqual([['chatClosed', true]])
     }
     expect(growsAt).toBeGreaterThanOrEqual(writes)
     expect(growsAt).toBeLessThan(40)

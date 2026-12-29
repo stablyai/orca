@@ -130,7 +130,7 @@ async function start(connect: PluginConnect, token = 'xoxo-secret') {
       }
       events.push(`${from} is ${to}`)
     },
-    grew: async ({ id }) => void events.push(`${id} has grown`),
+    grew: async ({ id }, hasGrown) => void (hasGrown && events.push(`${id} has grown`)),
     pressed: async ({ button }) => ({ note: `pressed ${button}` }),
     refused: ({ chat, why }) => void events.push(`refused ${why} in ${chat}`),
     status: (report) => void events.push(report.state),
@@ -291,6 +291,40 @@ describe('orca.chat between Orca and a plugin', () => {
     ])
     await expect(chat.received(message('b2', 'design'))).rejects.toThrow('closed')
     expect(events).toEqual(['a1', 'b1', 'a2', 'ended: a message could not be taken: disk full'])
+  })
+
+  // Else answers to one person go out while the sign that others read there waits for its turn.
+  it('tells at once that a chat is a group, also from a message that waits or is refused', async () => {
+    let chat!: PluginChat
+    const { connect, listener } = await start((input) => {
+      chat = input.chat
+      return { ...ME, send: () => undefined, close: () => undefined }
+    })
+    const slow = Promise.withResolvers<void>()
+    const [taken, grown]: unknown[][] = [[], []]
+    listener.received = async ({ id }) => {
+      taken!.push(id)
+      await slow.promise
+    }
+    listener.moved = () => slow.promise
+    listener.grew = async ({ id }, hasGrown) => void grown!.push([id, hasGrown])
+    const connection = await connect()
+    connection.start()
+    const direct = (id: string) => ({ ...message(id), chat: { id: 'ops', kind: 'direct' } })
+    const all = [chat.received(direct('m1')), chat.received(message('m2'))]
+    await settle()
+    expect([taken, grown]).toEqual([['m1'], [['ops', false]]])
+    // The bad one never gets a turn.
+    await expect(chat.received({ ...message('m3', 'design'), forwarded: 7 })).rejects.toThrow()
+    all.push(chat.chatChanged({ what: 'moved', from: 'a', chat: { id: 'b', kind: 'group' } }))
+    all.push(chat.chatChanged({ what: 'grown', chat: { id: 'two', kind: 'group' } }))
+    await settle()
+    expect(grown!.slice(1)).toEqual([
+      ['design', false],
+      ['two', true]
+    ])
+    slow.resolve()
+    await Promise.all(all)
   })
 
   it('keeps the order of messages that are not ready yet, and passes none after one that fails', async () => {

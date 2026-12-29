@@ -87,6 +87,8 @@ export class ChatAppOutbox {
   /** So that a reply sent twice brings its files once; forgotten when Orca quits. */
   private readonly fileReplies = new Map<string, Promise<OutboundFileSendResult>>()
   private readonly pauses = new Map<string, ReturnType<typeof setTimeout>>()
+  /** Chats that are closed, and the owner has not heard it yet. */
+  private readonly untold = new Set<string>()
   private journal: DiscardableReplyJournal | null = null
   private readonly bindings = createLocalReplyBinding('plugin', () => () => this.journal)
   private readonly sending: ChatAppSending
@@ -110,21 +112,30 @@ export class ChatAppOutbox {
   }
 
   /** True for a chat of two that somebody joined, as the app says now or said before. It is over for
-   *  good, and on the disk before anything else comes of it. The owner hears it once. */
+   *  good and at once; then that is saved, and then the owner hears it, once. */
   async closes(
     account: string,
     { id, kind }: ChatIncoming['chat'],
-    hasGrown = kind === 'group' && this.deps.state.isDirect(account, id)
+    hasGrown = false
   ): Promise<boolean> {
     const { state, tellOwner } = this.deps
-    const isNew = hasGrown && state.closeChat(account, id)
-    const { botId, appName } = this.open.get(account)?.account ?? {}
-    if (isNew && botId && appName) {
-      tellOwner({ botId, appName, code: 'chatClosed', about: `chatClosed:${account}:${id}` })
+    if (!state.isReady) {
+      await state.ready()
     }
-    const isClosed = state.isClosed(account, id)
-    await (isClosed ? state.saved() : undefined)
-    return isClosed
+    const about = `chatClosed:${account}:${id}`
+    const isNew = hasGrown || (kind === 'group' && state.isDirect(account, id))
+    if (isNew && state.closeChat(account, id)) {
+      this.untold.add(about)
+    }
+    if (!state.isClosed(account, id)) {
+      return false
+    }
+    await state.saved()
+    const { botId, appName } = this.open.get(account)?.account ?? {}
+    if (botId && appName && this.untold.delete(about)) {
+      tellOwner({ botId, appName, code: 'chatClosed', about })
+    }
+    return true
   }
 
   disconnected(account: string): void {

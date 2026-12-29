@@ -201,6 +201,10 @@ export class ChatAppStateStore {
     })
   }
 
+  get isReady(): boolean {
+    return this.file.loaded
+  }
+
   /** Rejects while the file cannot be read: without it a message could be answered twice. */
   async ready(): Promise<void> {
     await this.file.load()

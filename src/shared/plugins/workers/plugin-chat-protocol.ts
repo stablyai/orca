@@ -171,6 +171,8 @@ const refusalSchema = lazyZodSchema(() =>
   z.object({
     /** Which chat it was in, if that could be read. */
     chat: id().optional().catch(undefined),
+    /** The message called it a group. */
+    isGroup: z.literal(true).optional().catch(undefined),
     why: z.enum(['too-long', 'unreadable']).catch('unreadable'),
     detail: cut(OWNER_TEXT_MAX_LENGTH)
   })
@@ -236,9 +238,11 @@ function parseChatIncoming(message: unknown): ChatIncoming | { refusal: ChatRefu
   }
   const [issue] = parsed.error.issues
   const place = z.object({ chat: z.object({ id: id() }) }).safeParse(message)
+  const known = z.object({ chat: placeSchema }).safeParse(message)
   return {
     refusal: {
       chat: place.data?.chat.id,
+      ...(known.data?.chat.kind === 'group' ? { isGroup: true as const } : {}),
       why: issue?.code === 'too_big' && issue.path.join('.') === 'text' ? 'too-long' : 'unreadable',
       detail: `${issue?.path.join('.') || 'message'}: ${issue?.message}`
     }

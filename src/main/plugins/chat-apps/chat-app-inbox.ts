@@ -130,10 +130,9 @@ export class ChatAppInbox {
     return home === state.homeOf(account, from)
   }
 
-  /** Somebody joined a chat of two, and nobody wrote there since. */
-  async grew(account: string, chat: ChatIncoming['chat']): Promise<void> {
-    await this.deps.state.ready()
-    await this.deps.outbox.closes(account, chat, true)
+  /** The app calls this chat a group, or `hasGrown`: it says that somebody joined it. */
+  async grew(account: string, chat: ChatIncoming['chat'], hasGrown: boolean): Promise<void> {
+    await this.deps.outbox.closes(account, chat, hasGrown)
   }
 
   private async decide(

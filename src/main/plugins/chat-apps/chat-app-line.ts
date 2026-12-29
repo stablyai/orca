@@ -73,7 +73,7 @@ export type ChatAppLineDeps = {
   botExists: (botId: string) => boolean
   received: (record: ChatAppAccount, message: ChatIncoming) => Promise<void>
   moved: (record: ChatAppAccount, from: string, to: string) => Promise<void>
-  grew: (record: ChatAppAccount, chat: ChatIncoming['chat']) => Promise<void>
+  grew: (record: ChatAppAccount, chat: ChatIncoming['chat'], hasGrown: boolean) => Promise<void>
   pressed: (record: ChatAppAccount, press: ChatPress) => Promise<ChatPressed>
   /** What Orca has of the account from before. */
   seen: (record: ChatAppAccount) => Promise<ChatSeen | undefined>
@@ -242,7 +242,7 @@ export class ChatAppLine {
           listener: {
             received: (message) => this.deps.received(this.record ?? record, message),
             moved: (from, to) => this.deps.moved(this.record ?? record, from, to),
-            grew: (chat) => this.deps.grew(this.record ?? record, chat),
+            grew: (chat, hasGrown) => this.deps.grew(this.record ?? record, chat, hasGrown),
             pressed: (press) => this.deps.pressed(this.record ?? record, press),
             refused: (refusal) => {
               const count = (this.shown.refused?.count ?? 0) + 1

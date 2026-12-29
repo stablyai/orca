@@ -55,8 +55,9 @@ export type PluginChatListener = {
   received(message: ChatIncoming): Promise<void>
   /** One after the other, before what comes later. Rejecting ends the connection. */
   moved(from: string, to: string): Promise<void>
-  /** As `moved`: somebody joined this chat of two. */
-  grew(chat: ChatIncoming['chat']): Promise<void>
+  /** The app calls this chat a group, or `hasGrown`: it says that somebody joined it. Told at once,
+   *  whatever still waits, and settles once that is saved. */
+  grew(chat: ChatIncoming['chat'], hasGrown: boolean): Promise<void>
   /** Beside the messages: the chat app waits only seconds for the answer. */
   pressed(press: ChatPress): Promise<ChatPressed>
   /** Orca could not read a message, so it is lost. The connection stays: closing it would only bring
@@ -207,6 +208,9 @@ export function createPluginWorkerChatConnections(
     }
     waiting.messages += 1
     waiting.characters += characters
+    if (message.chat.kind === 'group') {
+      void growsNow(live, message.chat)
+    }
     try {
       const taken = await runKeyedSerializedOperation(chats, message.chat.id, async () => {
         await Promise.all([live.started.promise, moves])
@@ -327,7 +331,11 @@ export function createPluginWorkerChatConnections(
         const call = read(method, chatRefusedParamsSchema, params)
         if (!('refusal' in call)) {
           const { live, params: refused } = call
-          log('warn', `a message was not taken: ${refused.refusal.detail}`)
+          const { chat, isGroup, detail } = refused.refusal
+          log('warn', `a message was not taken: ${detail}`)
+          if (chat && isGroup) {
+            void growsNow(live, { id: chat, kind: 'group' })
+          }
           void live.started.promise.then(
             () => live.over || live.input.listener.refused(refused.refusal)
           )
@@ -382,16 +390,24 @@ function takeMove(
   return known
 }
 
+/** Not awaited where the message itself is taken later: that saves it again, or fails. */
+function growsNow(live: Live, chat: ChatIncoming['chat'], hasGrown = false): Promise<void> {
+  const saved = live.input.listener.grew(chat, hasGrown)
+  saved.catch(() => undefined)
+  return saved
+}
+
 /** What people do beside writing. */
 function createEventCalls(end: (live: Live, reason: string) => void) {
   async function chatChanged(live: Live, change: ChatPlaceChange): Promise<PluginHostCallOutcome> {
     const { listener } = live.input
-    const tell =
-      change.what === 'moved'
-        ? () => listener.moved(change.from, change.chat.id)
-        : change.what === 'grown'
-          ? () => listener.grew(change.chat)
-          : undefined
+    let tell: (() => Promise<void>) | undefined
+    if (change.what === 'moved') {
+      tell = () => listener.moved(change.from, change.chat.id)
+    } else if (change.what === 'grown') {
+      const saved = growsNow(live, change.chat, true)
+      tell = () => saved
+    }
     return !tell || (await takeMove(live, tell, end)) ? { ok: true, value: null } : CLOSED
   }
 
