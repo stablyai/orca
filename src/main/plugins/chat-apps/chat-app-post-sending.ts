@@ -10,6 +10,9 @@ import { threadAround } from './chat-app-file-posts'
 import type { ChatAppInboxAccount } from './chat-app-inbox'
 import type { ChatAppStateStore } from './chat-app-state-store'
 
+/** Of a group while one post is on its way; more come only from a plugin that is broken. */
+const MOST_MOVES = 4
+
 export type ChatAppOpen = { account: ChatAppInboxAccount; connection: PluginChatConnection }
 
 export type ChatAppSending = {
@@ -84,7 +87,8 @@ export async function sendInChat(
   const queue = post.working ? post.id : `${account.id}:${home}`
   return runKeyedSerializedOperation(chats, queue, async () => {
     let result = await attempt()
-    while (result?.kind === 'moved' && result.chat !== state.chatNow(account.id, home)) {
+    const isElsewhere = () => result && result.chat !== state.chatNow(account.id, home)
+    for (let moves = 0; result?.kind === 'moved' && isElsewhere() && moves < MOST_MOVES; moves++) {
       result = await attempt()
     }
     if (result?.kind === 'moved') {
@@ -96,7 +100,7 @@ export async function sendInChat(
     }
     state.posted(account.id, result.sentAt)
     // Out of its thread it goes on as a chain: whoever answers it has no other way back.
-    if (joins && (isChain || (result.alone && kind === 'thread'))) {
+    if (joins && (isChain || ((result.alone || options.alone) && kind === 'thread'))) {
       if (result.id) {
         state.take(account.id, result.chat, result.id, externalId, now())
       }

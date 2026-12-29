@@ -350,19 +350,27 @@ export function createPluginWorkerChatConnections(
 }
 
 /** False when it could not be saved: then nothing more may come in or go out. */
-async function takeMove(
+function takeMove(
   live: Live,
   from: string,
   to: string,
   end: (live: Live, reason: string) => void
 ): Promise<boolean> {
-  try {
-    await live.input.listener.moved(from, to)
-    return true
-  } catch (error) {
-    end(live, `the new id of a chat could not be saved: ${errorMessage(error)}`)
-    return false
-  }
+  const known = live.moves.then(async () => {
+    await live.started.promise
+    if (live.over) {
+      return false
+    }
+    try {
+      await live.input.listener.moved(from, to)
+      return true
+    } catch (error) {
+      end(live, `the new id of a chat could not be saved: ${errorMessage(error)}`)
+      return false
+    }
+  })
+  live.moves = known
+  return known
 }
 
 /** What people do beside writing. */
@@ -372,12 +380,7 @@ function createEventCalls(end: (live: Live, reason: string) => void) {
       return { ok: true, value: null }
     }
     const { from, chat } = change
-    const known = live.moves.then(async () => {
-      await live.started.promise
-      return live.over ? false : takeMove(live, from, chat.id, end)
-    })
-    live.moves = known
-    return (await known) ? { ok: true, value: null } : CLOSED
+    return (await takeMove(live, from, chat.id, end)) ? { ok: true, value: null } : CLOSED
   }
 
   async function pressed(live: Live, press: ChatPress): Promise<PluginHostCallOutcome> {

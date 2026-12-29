@@ -139,10 +139,12 @@ export class ChatAppQuestions {
 
   /** What is open in a chat is asked again under its new id: the old posts are out of reach. */
   moved(account: string, home: string): void {
-    const now = this.deps.state.chatNow(account, home)
-    for (const card of this.cards.under(`${account}:${pluginIdPart(home)}:`)) {
+    const { state } = this.deps
+    const now = state.chatNow(account, home)
+    for (const card of this.cards.under(`${account}:`)) {
+      const { chat } = parsePluginConversation(card.externalId)
       // One on its way right now may be there already.
-      if (card.at.chat !== now) {
+      if (state.homeOf(account, chat) === home && card.at.chat !== now) {
         this.cards.drop(card)
       }
     }
@@ -380,6 +382,10 @@ export class ChatAppQuestions {
     const hasButtons = result !== undefined && result.kind !== 'never'
     if (!result || !hasButtons) {
       result = await this.say(externalId, inWords, { asksIn })
+    }
+    if (result.chat !== undefined && result.chat !== state.chatNow(account, first)) {
+      // The group got its new id meanwhile, and nobody can answer in the old one.
+      return this.post(conversation, prompt, token)
     }
     // It may be there, so it is not asked again.
     const isUnsure = result.kind === 'unknown'

@@ -139,8 +139,7 @@ it('asks a question once when nobody knows whether it arrived, and names it to t
     linkedChat: () => ({ sessionId: 'chat-1' })
   }
   app = () => ({ kind: 'unknown' })
-  const { outbox } = startOrca()
-  const state = { ready: async () => undefined, datesAll: () => true }
+  const { outbox, state } = startOrca()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
   const deps = {
     seam: () => seam,
@@ -697,8 +696,31 @@ it('says that a post was refused when the chat became one that is not the same',
 })
 
 it('goes on in the same conversation when its topic is gone', async () => {
+  const { outbox, state } = startOrca(12)
+  const topic = 'room:thread/t1'
+  app = ({ thread }) =>
+    thread ? { kind: 'never', why: 'gone' } : { kind: 'done', id: `p${asked.length}` }
+  owe('first part.\n\nsecond one.', { place: topic, message: 'q1' })
+  outbox.repliesFilled()
+  await expect.poll(waiting).toBe(0)
+  await reply(outbox, ['a.png'], undefined, undefined, topic)
+  const arrived = asked.flatMap(({ thread }, index) => (thread ? [] : [`p${index + 1}`]))
+  expect(arrived).toHaveLength(3)
+  for (const post of arrived) {
+    expect(state.chainOf(ID, 'room', post)).toBe(`${ID}:${topic}`)
+  }
+})
+
+it('gives up on a post whose group moves without end', async () => {
   const { outbox, state } = startOrca()
-  app = ({ thread }) => (thread ? { kind: 'never', why: 'gone' } : { kind: 'done', id: '9' })
-  await outbox.say(ID, `${ID}:room:thread/t1`, 'Which one?', { joins: true })
-  expect(state.chainOf(ID, 'room', '9')).toBe(`${ID}:room:thread/t1`)
+  state.isGroup(ID, { id: 'room', kind: 'group' })
+  app = ({ chat }) => {
+    const to = `${chat}+`
+    state.moved(ID, chat, to)
+    return { kind: 'moved', to }
+  }
+  await expect(outbox.say(ID, `${ID}:room:thread/t1`, 'hello')).resolves.toMatchObject({
+    kind: 'never'
+  })
+  expect(asked).toHaveLength(5)
 })

@@ -328,6 +328,31 @@ describe('orca.chat between Orca and a plugin', () => {
     })
   })
 
+  // Else the new id counts as another group, and the move is refused for good.
+  it('takes no message with a new id before that id is written down', async () => {
+    let chat: PluginChat | null = null
+    const world = await start((input) => {
+      chat = input.chat
+      const send = async () => ({ kind: 'moved', to: 'big' })
+      return { ...ME, send, close: async () => undefined }
+    })
+    const [writing, written] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    world.listener.moved = async (_from, to) => {
+      writing.resolve()
+      await written.promise
+      world.events.push(`${to} is written down`)
+    }
+    const connection = await world.connect()
+    connection.start()
+    const sent = connection.send(POST)
+    await writing.promise
+    const taken = chat!.received(message('m1', 'big'))
+    await settle()
+    written.resolve()
+    await Promise.all([sent, taken])
+    expect(world.events).toEqual(['big is written down', 'm1'])
+  })
+
   it('holds messages until Orca knows the bot, and answers a status at once', async () => {
     const { connect, events } = await start(async ({ chat }) => {
       void chat.received(message('early'))

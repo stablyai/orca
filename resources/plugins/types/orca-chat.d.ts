@@ -38,7 +38,7 @@ declare module 'orca/chat' {
     me: Person // who the bot is, with the same id as when it writes
     server?: string // its address, if the app runs on many servers
     limits: Limits // what Orca must know before it sends
-    send(post: Outgoing, signal: AbortSignal): Promise<Result<Sent>>
+    send(post: Outgoing, signal: AbortSignal): Promise<ChatResult<Sent>>
     close(): Promise<void>
   }
   export interface Limits {
@@ -123,8 +123,10 @@ declare module 'orca/chat' {
     | ({ kind: 'done' } & Got)
     | { kind: 'later'; afterMs?: number }
     | { kind: 'never'; why: 'expired' | 'too-long' | 'gone' | 'refused'; text?: string }
-    | { kind: 'moved'; to: string } // the group has this new id now, and nothing was done; see below
     | { kind: 'unknown' } // also when the function throws or takes too long
+
+  // For what is done in a chat. moved: the group has this new id now, and nothing was done; see below.
+  export type ChatResult<Got = unknown> = Result<Got> | { kind: 'moved'; to: string }
 
   export interface Sent {
     id?: string // without it the post cannot be edited
@@ -138,7 +140,7 @@ declare module 'orca/chat' {
   // Leave `edit` out if the app cannot post without a sound: `edit` is what asks for this post.
 
   export interface Connection {
-    edit?(at: MessageAt, change: Change, signal: AbortSignal): Promise<Result>
+    edit?(at: MessageAt, change: Change, signal: AbortSignal): Promise<ChatResult>
   }
   export interface Change {
     text: string // Markdown, as in Outgoing; always the whole post, not only what is new
@@ -150,13 +152,13 @@ declare module 'orca/chat' {
   // Take a post away.
 
   export interface Connection {
-    remove?(at: MessageAt, signal: AbortSignal): Promise<Result>
+    remove?(at: MessageAt, signal: AbortSignal): Promise<ChatResult>
   }
 
   // A sign that the bot is on it, on the question. Renew one that fades until `on` is false.
 
   export interface Connection {
-    busy?(at: MessageAt, on: boolean, signal: AbortSignal): Promise<Result> // at: the question
+    busy?(at: MessageAt, on: boolean, signal: AbortSignal): Promise<ChatResult> // at: the question
   }
 
   // Files in. `download` writes one to `path`; `at` is the message that brought it.
@@ -176,7 +178,7 @@ declare module 'orca/chat' {
     download?(
       file: { id: string; at: MessageAt; path: string; maxBytes: number },
       signal: AbortSignal
-    ): Promise<Result> // never, too-long: it has more than maxBytes
+    ): Promise<ChatResult> // never, too-long: it has more than maxBytes
   }
 
   // Files out. Each comes in a post of its own, with an empty text.
@@ -219,7 +221,7 @@ declare module 'orca/chat' {
       from: { chat: string; thread?: string; before?: string },
       limit: number,
       signal: AbortSignal
-    ): Promise<Result<{ messages: Incoming[] }>> // the last ones, oldest first, also those of the bot
+    ): Promise<ChatResult<{ messages: Incoming[] }>> // the last ones, oldest first, also those of the bot
   }
 
   // Buttons: for a choice, to allow or deny something, and to stop the work. With more of them than
@@ -262,9 +264,10 @@ declare module 'orca/chat' {
 
   // A group gets a new id, for example when it grows. For Orca it stays the same group: who may ask,
   // its conversations and the answers that wait. Say so with `chatChanged` before the first message
-  // with the new id, or as the answer to a post; as often as the app says it. Orca then sends the
-  // post again to the new id. It takes only a group that it had a message from, and only a new id
-  // that it never saw. Threads keep their ids; if one is not there any more, answer `gone`.
+  // with the new id, or as the answer to a call in that chat; as often as the app says it. Of these
+  // calls Orca repeats only `send`, to the new id: the messages of before are not there. Threads keep
+  // their ids; if one is not there any more, answer `gone`. Orca takes only a group that it had a
+  // message from, and only a new id that it never saw.
   // Orca does nothing yet when the bot joins or leaves.
 
   export interface Chat {
@@ -312,7 +315,7 @@ declare module 'orca/chat' {
   // Reactions.
 
   export interface Connection {
-    react?(at: MessageAt, emoji: string, on: boolean, signal: AbortSignal): Promise<Result>
+    react?(at: MessageAt, emoji: string, on: boolean, signal: AbortSignal): Promise<ChatResult>
   }
   export interface Chat {
     reacted?(reaction: {
@@ -343,7 +346,11 @@ declare module 'orca/chat' {
 
   export interface Connection {
     find?(text: string, signal: AbortSignal): Promise<Result<{ people: Person[]; chats: Place[] }>>
-    canSee?(person: string, chat: string, signal: AbortSignal): Promise<Result<{ sees: boolean }>>
+    canSee?(
+      person: string,
+      chat: string,
+      signal: AbortSignal
+    ): Promise<ChatResult<{ sees: boolean }>>
   }
   export interface Person {
     handle?: string
