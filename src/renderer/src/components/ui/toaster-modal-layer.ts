@@ -18,6 +18,8 @@ import {
 const MODAL_OPEN_ATTRIBUTE = 'data-modal-overlay-open'
 // Raised toasts sit at this tier (main.css); over a modal at or above it they take the higher one.
 const RAISED_TOASTER_Z_INDEX = 60
+// Mirrors the 'above-menus' tier in main.css; overlays at or above it would still cover the toasts.
+const TOP_TOASTER_Z_INDEX = 81
 const STATIC_TOAST_ID = /^[a-z][a-z-]{0,63}$/
 
 type RaisedBy = 'click' | 'new_toast'
@@ -35,6 +37,30 @@ function isModalOpen(): boolean {
 
 function isServerModalOpen(): boolean {
   return false
+}
+
+function touchesModalOverlay({ addedNodes, removedNodes }: MutationRecord): boolean {
+  return [...addedNodes, ...removedNodes].some(
+    (node) => node instanceof Element && node.matches(MODAL_OVERLAY_SELECTOR)
+  )
+}
+
+function subscribeModalOverlays(onChange: () => void): () => void {
+  const observer = new MutationObserver((records) => {
+    if (records.some(touchesModalOverlay)) {
+      onChange()
+    }
+  })
+  observer.observe(document.body, { childList: true })
+  return () => observer.disconnect()
+}
+
+function subscribeNothing(): () => void {
+  return () => {}
+}
+
+function noLayer(): null {
+  return null
 }
 
 function layerOverOpenModals(): RaisedLayer {
@@ -68,13 +94,20 @@ export function useToasterModalLayer(wrapperRef: RefObject<HTMLDivElement | null
   trackActionOverModal: (event: SyntheticEvent) => void
 } {
   const modalOpen = useSyncExternalStore(subscribeModalOpen, isModalOpen, isServerModalOpen)
-  const [raised, setRaised] = useState<{ by: RaisedBy; layer: RaisedLayer } | null>(null)
+  const [raisedBy, setRaisedBy] = useState<RaisedBy | null>(null)
   const [layerModalOpen, setLayerModalOpen] = useState(modalOpen)
   if (layerModalOpen !== modalOpen) {
     // Each modal starts with the stack lowered.
     setLayerModalOpen(modalOpen)
-    setRaised(null)
+    setRaisedBy(null)
   }
+  // Read live, not when raised: a prompt can open over, or close back to, another modal.
+  const isRaised = modalOpen && raisedBy !== null
+  const raised = useSyncExternalStore(
+    isRaised ? subscribeModalOverlays : subscribeNothing,
+    isRaised ? layerOverOpenModals : noLayer,
+    noLayer
+  )
 
   const { toasts } = useSonner()
   const toastIdsBeforeModalRef = useRef<Set<string | number> | null>(null)
@@ -90,8 +123,7 @@ export function useToasterModalLayer(wrapperRef: RefObject<HTMLDivElement | null
       return
     }
     if (toasts.some((toast) => !known.has(toast.id))) {
-      const layer = layerOverOpenModals()
-      setRaised((previous) => ({ by: previous?.by ?? 'new_toast', layer }))
+      setRaisedBy((previous) => previous ?? 'new_toast')
     }
     for (const toast of toasts) {
       known.add(toast.id)
@@ -99,7 +131,7 @@ export function useToasterModalLayer(wrapperRef: RefObject<HTMLDivElement | null
   }, [modalOpen, toasts])
 
   useEffect(() => {
-    if (!modalOpen || raised !== null) {
+    if (!modalOpen || raisedBy !== null) {
       return
     }
     // Capture on window so the backdrop press never reaches Radix's dismiss or focus handling.
@@ -110,22 +142,23 @@ export function useToasterModalLayer(wrapperRef: RefObject<HTMLDivElement | null
         !wrapper ||
         !(target instanceof Element) ||
         !target.matches(MODAL_OVERLAY_SELECTOR) ||
+        Number(getComputedStyle(target).zIndex) >= TOP_TOASTER_Z_INDEX ||
         !liveToastAt(wrapper, event.clientX, event.clientY)
       ) {
         return
       }
       event.preventDefault()
       event.stopImmediatePropagation()
-      setRaised({ by: 'click', layer: layerOverOpenModals() })
+      setRaisedBy('click')
     }
     window.addEventListener('pointerdown', onPointerDown, { capture: true })
     return () => window.removeEventListener('pointerdown', onPointerDown, { capture: true })
-  }, [modalOpen, raised, wrapperRef])
+  }, [modalOpen, raisedBy, wrapperRef])
 
   const trackActionOverModal = (event: SyntheticEvent): void => {
     const target = event.target
     const wrapper = wrapperRef.current
-    if (!(target instanceof Element) || !wrapper || raised === null) {
+    if (!(target instanceof Element) || !wrapper || raisedBy === null) {
       return
     }
     const toastElement = target.closest('[data-sonner-toast]')
@@ -143,9 +176,9 @@ export function useToasterModalLayer(wrapperRef: RefObject<HTMLDivElement | null
       modal_kind: document.body.querySelector(":scope > [data-slot='sheet-overlay']")
         ? 'sheet'
         : 'dialog',
-      raised_by: raised.by
+      raised_by: raisedBy
     })
   }
 
-  return { raised: modalOpen && raised !== null ? raised.layer : null, trackActionOverModal }
+  return { raised, trackActionOverModal }
 }
