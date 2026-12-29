@@ -37249,6 +37249,7 @@
     "contactBot": "Бот",
     "reasoning": "Рассуждения",
     "openInTerminal": "Открыть в терминале",
+    "terminalIgnoresModel": "{{agent}} использует в терминале собственную модель. Ваш выбор действует для чатов.",
     "bots": "Боты",
     "models": "Модели",
     "searchBotsAndModels": "Поиск ботов и моделей",

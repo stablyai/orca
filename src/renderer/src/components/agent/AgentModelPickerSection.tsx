@@ -2,6 +2,7 @@ import type { ReactNode, Ref } from 'react'
 import { Check, Settings, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { CommandGroup, CommandItem } from '@/components/ui/command'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
@@ -85,12 +86,20 @@ export function AgentModelPickerSection({
               onSelect={() => onSelect(row, current)}
             >
               {row.icon}
-              <span className="min-w-0 flex-1 truncate">{row.label}</span>
-              {row.detail ? (
-                <span className="max-w-1/2 shrink-0 truncate text-xs text-muted-foreground">
-                  {row.detail}
+              <span
+                className="flex min-w-0 flex-1 items-baseline justify-between gap-2"
+                title={[row.label, row.detail].filter(Boolean).join(' · ')}
+              >
+                {/* The source gives way first: variants of one model differ at the end of the name. */}
+                <span className={cn('shrink-0 truncate', row.detail ? 'max-w-4/5' : 'max-w-full')}>
+                  {row.label}
                 </span>
-              ) : null}
+                {row.detail ? (
+                  <span className="min-w-0 truncate text-right text-xs text-muted-foreground">
+                    {row.detail}
+                  </span>
+                ) : null}
+              </span>
               {current ? <Check className="size-3.5 text-muted-foreground" /> : null}
             </CommandItem>
           )

@@ -35997,6 +35997,7 @@
     "contactBot": "Bot",
     "reasoning": "Denkprozess",
     "openInTerminal": "Im Terminal öffnen",
+    "terminalIgnoresModel": "{{agent}} verwendet im Terminal ein eigenes Modell. Deine Auswahl gilt für Chats.",
     "bots": "Bots",
     "models": "Modelle",
     "searchBotsAndModels": "Bots und Modelle suchen",

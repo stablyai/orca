@@ -36000,6 +36000,7 @@
     "contactBot": "bot",
     "reasoning": "推理",
     "openInTerminal": "在終端機中開啟",
+    "terminalIgnoresModel": "{{agent}} 在終端機中使用自己的模型。你的選擇僅適用於聊天。",
     "bots": "Bots",
     "models": "模型",
     "searchBotsAndModels": "搜尋 Bots 與模型",
