@@ -1154,9 +1154,7 @@
       "toolbar": {
         "insert": "Insert",
         "codeBlock": "Code block",
-        "math": "Math",
-        "divider": "Divider",
-        "table": "Table"
+        "math": "Math"
       },
       "tableCellCheckbox": {
         "label": "Toggle checkbox"
@@ -1229,6 +1227,7 @@
       }
     },
     "panelHeader": {
+      "copyAsMarkdownCopied": "Copied Markdown",
       "copyAsMarkdownFailed": "Couldn't copy Markdown.",
       "copyAsMarkdown": "Copy as Markdown"
     }

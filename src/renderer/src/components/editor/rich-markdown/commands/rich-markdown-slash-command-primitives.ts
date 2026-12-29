@@ -61,6 +61,27 @@ export type SlashCommand = {
   run: (editor: Editor) => void
 }
 
+const TABLE_CELL_DISALLOWED_SLASH_COMMANDS = new Set<SlashCommandId>([
+  'table',
+  'code-block',
+  'math-block',
+  'divider',
+  'toggle-text',
+  'toggle-h1',
+  'toggle-h2',
+  'toggle-h3',
+  'toggle-h4',
+  'toggle-h5',
+  'mermaid'
+])
+
+export function isRichMarkdownBlockInsertDisabled(
+  editor: Editor | null | undefined,
+  commandId: SlashCommandId
+): boolean {
+  return Boolean(editor?.isActive('table') && TABLE_CELL_DISALLOWED_SLASH_COMMANDS.has(commandId))
+}
+
 export function icon(component: React.ComponentType<{ className?: string }>): SlashCommandIcon {
   return { kind: 'component', component }
 }
@@ -91,6 +112,9 @@ export function insertTextWithSelection(
 }
 
 export function insertCodeBlock(editor: Editor, language: string, text: string): void {
+  if (isRichMarkdownBlockInsertDisabled(editor, 'code-block')) {
+    return
+  }
   editor.commands.command(({ state, dispatch }) => {
     const codeBlockType = state.schema.nodes.codeBlock
     if (!codeBlockType) {
@@ -112,6 +136,9 @@ export function insertCodeBlock(editor: Editor, language: string, text: string):
 }
 
 export function insertToggle(editor: Editor, variant?: ToggleHeadingVariant): void {
+  if (isRichMarkdownBlockInsertDisabled(editor, 'toggle-text')) {
+    return
+  }
   const insertAt = editor.state.selection.from
 
   editor

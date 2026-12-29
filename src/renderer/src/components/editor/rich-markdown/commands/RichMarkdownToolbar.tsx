@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import type { Editor } from '@tiptap/react'
+import { useEditorState, type Editor } from '@tiptap/react'
 import {
   ChevronRight,
   Code2,
@@ -31,7 +31,10 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { RichMarkdownToolbarButton } from './RichMarkdownToolbarButton'
 import { useTranslate } from '@/i18n/use-translate'
 import { slashCommands } from './rich-markdown-slash-command-catalog'
-import { insertToggle, type SlashCommandId } from './rich-markdown-slash-command-primitives'
+import {
+  isRichMarkdownBlockInsertDisabled,
+  type SlashCommandId
+} from './rich-markdown-slash-command-primitives'
 import { toggleRichMarkdownChecklist } from '../tables/rich-markdown-cell-checkbox'
 
 type RichMarkdownToolbarProps = {
@@ -44,19 +47,26 @@ function Separator(): React.JSX.Element {
   return <div className="rich-markdown-toolbar-separator" />
 }
 
-function runToolbarSlashCommand(editor: Editor | null, id: SlashCommandId): void {
-  if (!editor) {
-    return
+function runToolbarSlashCommand(editor: Editor | null, id: SlashCommandId): boolean {
+  if (!editor || isRichMarkdownBlockInsertDisabled(editor, id)) {
+    return false
   }
   const command = slashCommands.find((entry) => entry.id === id)
   if (!command) {
-    return
+    return false
   }
   editor.commands.focus()
   command.run(editor)
+  return true
 }
 
-function RichMarkdownInsertMenu({ editor }: { editor: Editor | null }): React.JSX.Element {
+function RichMarkdownInsertMenu({
+  editor,
+  inTable
+}: {
+  editor: Editor | null
+  inTable: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const restoreEditorFocus = useRef(false)
   const label = t('editor.richMarkdown.toolbar.insert', 'Insert')
@@ -99,25 +109,29 @@ function RichMarkdownInsertMenu({ editor }: { editor: Editor | null }): React.JS
         }}
       >
         <DropdownMenuItem
+          disabled={inTable && isRichMarkdownBlockInsertDisabled(editor, 'code-block')}
           onSelect={() => selectAndRun(() => runToolbarSlashCommand(editor, 'code-block'))}
         >
           <Code2 className="size-3.5" />
           {t('editor.richMarkdown.toolbar.codeBlock', 'Code block')}
         </DropdownMenuItem>
         <DropdownMenuItem
+          disabled={inTable && isRichMarkdownBlockInsertDisabled(editor, 'math-block')}
           onSelect={() => selectAndRun(() => runToolbarSlashCommand(editor, 'math-block'))}
         >
           <Sigma className="size-3.5" />
           {t('editor.richMarkdown.toolbar.math', 'Math')}
         </DropdownMenuItem>
         <DropdownMenuItem
+          disabled={inTable && isRichMarkdownBlockInsertDisabled(editor, 'divider')}
           onSelect={() => selectAndRun(() => runToolbarSlashCommand(editor, 'divider'))}
         >
           <Minus className="size-3.5" />
-          {t('editor.richMarkdown.toolbar.divider', 'Divider')}
+          {t('auto.components.editor.rich.markdown.slash.commands.ae8377cf6b', 'Divider')}
         </DropdownMenuItem>
         <DropdownMenuItem
-          onSelect={() => selectAndRun(() => (editor ? insertToggle(editor) : undefined))}
+          disabled={inTable && isRichMarkdownBlockInsertDisabled(editor, 'toggle-text')}
+          onSelect={() => selectAndRun(() => runToolbarSlashCommand(editor, 'toggle-text'))}
         >
           <ChevronRight className="size-3.5" />
           {t('auto.components.editor.RichMarkdownToolbar.d1bbf9a835', 'Collapsible section')}
@@ -150,6 +164,12 @@ export function RichMarkdownToolbar({
   onImagePick
 }: RichMarkdownToolbarProps): React.JSX.Element {
   const t = useTranslate()
+  const inTable = Boolean(
+    useEditorState({
+      editor,
+      selector: (snapshot) => Boolean(snapshot.editor?.isActive('table'))
+    })
+  )
   return (
     <div className="rich-markdown-editor-toolbar">
       <RichMarkdownToolbarButton
@@ -248,12 +268,13 @@ export function RichMarkdownToolbar({
       </RichMarkdownToolbarButton>
       <RichMarkdownToolbarButton
         active={false}
-        label={t('editor.richMarkdown.toolbar.table', 'Table')}
+        disabled={inTable && isRichMarkdownBlockInsertDisabled(editor, 'table')}
+        label={t('auto.components.editor.rich.markdown.slash.commands.19ea597868', 'Table')}
         onClick={() => runToolbarSlashCommand(editor, 'table')}
       >
         <Table2 className="size-3.5" />
       </RichMarkdownToolbarButton>
-      <RichMarkdownInsertMenu editor={editor} />
+      <RichMarkdownInsertMenu editor={editor} inTable={inTable} />
     </div>
   )
 }

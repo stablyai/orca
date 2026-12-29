@@ -1,8 +1,16 @@
 // @vitest-environment happy-dom
 import { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
+import { DOMSerializer } from '@tiptap/pm/model'
 import { NodeSelection } from '@tiptap/pm/state'
+import { CellSelection } from '@tiptap/pm/tables'
 import { describe, expect, it } from 'vitest'
+import { slashCommands } from '../commands/rich-markdown-slash-command-catalog'
+import {
+  isRichMarkdownBlockInsertDisabled,
+  type SlashCommandId
+} from '../commands/rich-markdown-slash-command-primitives'
+import { runSlashCommand } from '../commands/rich-markdown-slash-commands'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
@@ -315,6 +323,230 @@ describe('rich markdown table source style', () => {
       inputs[0]!.dispatchEvent(new Event('change', { bubbles: true }))
       expect(collectCellCheckboxes(editor).map((entry) => entry.checked)).toEqual([false, true])
       expect(inputs[0]!.checked).toBe(false)
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it('preserves live checkboxes when pasting inside table cells and turns misplaced pastes into text', () => {
+    const source = '| Done | Task |\n| --- | --- |\n| [ ] | [x] Ship |\n|  |  |\n\nOutside'
+    const editor = createRealEditor(source, true)
+    try {
+      const serializer = DOMSerializer.fromSchema(editor.state.schema)
+      const serializeSliceToHtml = (from: number, to: number): string => {
+        const container = document.createElement('div')
+        container.appendChild(
+          serializer.serializeFragment(editor.state.doc.slice(from, to).content)
+        )
+        return container.innerHTML
+      }
+
+      const rows: { pos: number; size: number; cells: number[] }[] = []
+      editor.state.doc.descendants((node, pos) => {
+        if (node.type.name === 'tableRow') {
+          const cells: number[] = []
+          node.forEach((_child, offset) => {
+            cells.push(pos + 1 + offset)
+          })
+          rows.push({ pos, size: node.nodeSize, cells })
+        }
+      })
+      expect(rows).toHaveLength(3)
+
+      // Copy the first body row and paste it over the empty second body row.
+      const bodyRow1 = rows[1]!
+      const bodyRow2 = rows[2]!
+      const rowHtml = serializeSliceToHtml(bodyRow1.pos, bodyRow1.pos + bodyRow1.size)
+      expect(rowHtml).toContain('data-type="tableCellCheckbox"')
+
+      editor.view.dispatch(
+        editor.state.tr.setSelection(
+          CellSelection.create(editor.state.doc, bodyRow2.cells[0]!, bodyRow2.cells[1]!)
+        )
+      )
+      editor.view.pasteHTML(rowHtml)
+      expect(collectCellCheckboxes(editor).map((entry) => entry.checked)).toEqual([
+        false,
+        true,
+        false,
+        true
+      ])
+      const afterRowPaste = editor.getMarkdown()
+      expect(afterRowPaste).not.toContain('\\[')
+      expect(afterRowPaste.match(/\| \[ \]\s+\| \[x\] Ship\s+\|/g)).toHaveLength(2)
+
+      // Pasting the whole table into a fresh editor preserves live checkboxes and saves unescaped.
+      const tableNode = editor.state.doc.firstChild!
+      const tableHtml = serializeSliceToHtml(0, tableNode.nodeSize)
+      const target = createRealEditor('', true)
+      try {
+        target.view.pasteHTML(tableHtml)
+        expect(collectCellCheckboxes(target).map((entry) => entry.checked)).toEqual([
+          false,
+          true,
+          false,
+          true
+        ])
+        expect(target.getMarkdown()).not.toContain('\\[')
+        expect(target.getMarkdown()).toContain('| [ ]  | [x] Ship |')
+      } finally {
+        target.destroy()
+      }
+
+      // Pasting a checkbox cell snippet into an empty cell preserves the live checkbox,
+      // while pasting it after existing text or outside a table turns it into plain text.
+      const checkedCellPos = bodyRow1.cells[1]!
+      const checkedCell = editor.state.doc.nodeAt(checkedCellPos)!
+      const cellHtml = serializeSliceToHtml(
+        checkedCellPos + 1,
+        checkedCellPos + checkedCell.nodeSize - 1
+      )
+      const singleCellEditor = createRealEditor('| Task |\n| --- |\n|  |\n', true)
+      try {
+        let emptyCellStart = -1
+        singleCellEditor.state.doc.descendants((node, pos) => {
+          if (emptyCellStart === -1 && node.type.name === 'tableCell') {
+            emptyCellStart = pos + 2
+          }
+        })
+        singleCellEditor.commands.setTextSelection(emptyCellStart)
+        singleCellEditor.view.pasteHTML(cellHtml)
+        expect(collectCellCheckboxes(singleCellEditor).map((entry) => entry.checked)).toEqual([
+          true
+        ])
+        expect(singleCellEditor.getMarkdown()).toContain('| [x] Ship |')
+        expect(singleCellEditor.getMarkdown()).not.toContain('\\[')
+      } finally {
+        singleCellEditor.destroy()
+      }
+
+      let outsidePos = -1
+      editor.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text === 'Outside') {
+          outsidePos = pos + node.text.length
+        }
+      })
+      expect(outsidePos).toBeGreaterThan(0)
+      editor.commands.setTextSelection(outsidePos)
+      editor.view.pasteHTML(cellHtml)
+      expect(collectCellCheckboxes(editor)).toHaveLength(4)
+      expect(editor.state.doc.textContent).toContain('Outside[x] Ship')
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it('recognizes uppercase [X] checkboxes while preserving untouched source bytes', () => {
+    const source = '| Done | Task |\n| --- | --- |\n| [X] | [X] Done |\n| [ ] | Todo |\n\nNote\n'
+    const editor = createRealEditor(source, true)
+    try {
+      expect(collectCellCheckboxes(editor).map((entry) => entry.checked)).toEqual([
+        true,
+        true,
+        false
+      ])
+      const baseCanonical = editor.getMarkdown()
+      expect(baseCanonical).not.toContain('\\[X\\]')
+
+      // Untouched source keeps literal [X] bytes.
+      expect(
+        reconcileSerializedMarkdown({
+          originalSource: source,
+          baseCanonical,
+          edited: baseCanonical,
+          roundTrip: realRoundTrip
+        })
+      ).toBe(source)
+    } finally {
+      editor.destroy()
+    }
+
+    // Editing an unrelated paragraph preserves literal [X] bytes in the table.
+    expect(saveAfterEdit(source, (md) => md.replace('Note', 'Updated'))).toBe(
+      source.replace('Note', 'Updated')
+    )
+
+    // Uppercase [X] input rule creates a checked cell checkbox.
+    const inputEditor = createRealEditor('| A | B |\n| --- | --- |\n|  |  |\n', true)
+    try {
+      let firstCellStart = -1
+      inputEditor.state.doc.descendants((node, pos) => {
+        if (firstCellStart === -1 && node.type.name === 'tableCell') {
+          firstCellStart = pos + 2
+        }
+      })
+      inputEditor.commands.setTextSelection(firstCellStart)
+      typeIntoEditor(inputEditor, '[X] Done')
+      expect(collectCellCheckboxes(inputEditor).map((entry) => entry.checked)).toEqual([true])
+      expect(inputEditor.getMarkdown()).toContain('| [x] Done |')
+    } finally {
+      inputEditor.destroy()
+    }
+  })
+
+  it('disables and no-ops table and block inserts inside a table cell without losing text', () => {
+    const source = '| Done | Task |\n| --- | --- |\n| [ ] | [x] Ship |\n\nOutside'
+    const editor = createRealEditor(source, true)
+    try {
+      let shipEnd = -1
+      editor.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text?.includes('Ship')) {
+          shipEnd = pos + node.text.length
+        }
+      })
+      expect(shipEnd).toBeGreaterThan(0)
+      editor.commands.setTextSelection(shipEnd)
+
+      const disallowedIds: SlashCommandId[] = [
+        'table',
+        'code-block',
+        'math-block',
+        'divider',
+        'toggle-text',
+        'mermaid',
+        'toggle-h1'
+      ]
+      for (const id of disallowedIds) {
+        expect(isRichMarkdownBlockInsertDisabled(editor, id)).toBe(true)
+        const command = slashCommands.find((entry) => entry.id === id)
+        expect(command).toBeDefined()
+        command!.run(editor)
+        runSlashCommand(editor, { from: shipEnd, to: shipEnd }, command!)
+      }
+      expect(isRichMarkdownBlockInsertDisabled(editor, 'task-list')).toBe(false)
+      expect(isRichMarkdownBlockInsertDisabled(editor, 'inline-math')).toBe(false)
+
+      // Typing after attempted Table/block inserts stays inside the cell and survives save.
+      typeIntoEditor(editor, ' NESTEDTEXT')
+      let tableCount = 0
+      let forbiddenBlockCount = 0
+      editor.state.doc.descendants((node) => {
+        if (node.type.name === 'table') {
+          tableCount += 1
+        }
+        if (
+          node.type.name === 'codeBlock' ||
+          node.type.name === 'horizontalRule' ||
+          node.type.name === 'details' ||
+          node.type.name === 'blockMath'
+        ) {
+          forbiddenBlockCount += 1
+        }
+      })
+      expect(tableCount).toBe(1)
+      expect(forbiddenBlockCount).toBe(0)
+      expect(collectCellCheckboxes(editor).map((entry) => entry.checked)).toEqual([false, true])
+      expect(editor.getMarkdown()).toContain('| [ ]  | [x] Ship NESTEDTEXT |')
+
+      // Outside a table, Table and block inserts are re-enabled.
+      let outsidePos = -1
+      editor.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text === 'Outside') {
+          outsidePos = pos
+        }
+      })
+      editor.commands.setTextSelection(outsidePos)
+      expect(isRichMarkdownBlockInsertDisabled(editor, 'table')).toBe(false)
     } finally {
       editor.destroy()
     }

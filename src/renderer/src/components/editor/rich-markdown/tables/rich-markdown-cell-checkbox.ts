@@ -13,9 +13,13 @@ import { translate } from '@/i18n/i18n'
 
 export const TABLE_CELL_CHECKBOX_NODE = 'tableCellCheckbox'
 
-const CELL_CHECKBOX_PREFIX = /^\[([ x])\](?=[ \t]|$)/
-const CELL_CHECKBOX_INPUT_RULE = /^\[([ x]?)\] $/
+const CELL_CHECKBOX_PREFIX = /^\[([ xX])\](?=[ \t]|$)/
+const CELL_CHECKBOX_INPUT_RULE = /^\[([ xX]?)\] $/
 const CELL_CHECKBOX_NORMALIZE_KEY = new PluginKey('richMarkdownCellCheckboxNormalize')
+
+function isCheckedMarkerChar(char: string | undefined): boolean {
+  return char === 'x' || char === 'X'
+}
 
 function isTableCellNode(node: ProseMirrorNode | null | undefined): boolean {
   return node?.type.name === 'tableCell' || node?.type.name === 'tableHeader'
@@ -64,11 +68,13 @@ export function parseTableCellInline(
     if (rawRest.length !== 0 || textRest.length !== 0 || rest.length > 0) {
       return helpers.parseInline(tokens)
     }
-    return [helpers.createNode(TABLE_CELL_CHECKBOX_NODE, { checked: rawMatch[1] === 'x' })]
+    return [
+      helpers.createNode(TABLE_CELL_CHECKBOX_NODE, { checked: isCheckedMarkerChar(rawMatch[1]) })
+    ]
   }
   const remainingTokens: MarkdownToken[] = [{ ...first, raw: rawRest, text: textRest }, ...rest]
   return [
-    helpers.createNode(TABLE_CELL_CHECKBOX_NODE, { checked: rawMatch[1] === 'x' }),
+    helpers.createNode(TABLE_CELL_CHECKBOX_NODE, { checked: isCheckedMarkerChar(rawMatch[1]) }),
     ...helpers.parseInline(remainingTokens)
   ]
 }
@@ -81,7 +87,7 @@ export function ensureSpaceAfterLeadingCellCheckbox(
   if (
     firstParagraph?.type === 'paragraph' &&
     firstParagraph.content?.[0]?.type === TABLE_CELL_CHECKBOX_NODE &&
-    /^\[[ x]\](?![ \t]|$)/.test(markdown)
+    /^\[[ xX]\](?![ \t]|$)/.test(markdown)
   ) {
     return `${markdown.slice(0, 3)} ${markdown.slice(3)}`
   }
@@ -210,7 +216,19 @@ export const RichMarkdownCellCheckbox = Node.create({
   },
 
   parseHTML() {
-    return []
+    return [
+      {
+        tag: `span[data-type="${TABLE_CELL_CHECKBOX_NODE}"]`,
+        getAttrs: (element) => {
+          if (typeof element === 'string') {
+            return false
+          }
+          return {
+            checked: element.getAttribute('data-checked') === 'true'
+          }
+        }
+      }
+    ]
   },
 
   renderHTML({ node }) {
@@ -347,21 +365,14 @@ export const RichMarkdownCellCheckbox = Node.create({
       new InputRule({
         find: CELL_CHECKBOX_INPUT_RULE,
         handler: ({ state, range, match }) => {
-          const $from = state.doc.resolve(range.from)
-          if (
-            $from.depth < 2 ||
-            $from.parent.type.name !== 'paragraph' ||
-            $from.parentOffset !== 0 ||
-            !isTableCellNode($from.node($from.depth - 1)) ||
-            $from.index($from.depth - 1) !== 0
-          ) {
+          if (!isValidCellCheckboxPosition(state.doc, range.from)) {
             return
           }
           if (state.doc.resolve(range.to).nodeAfter?.type === this.type) {
             return
           }
           state.tr.replaceWith(range.from, range.to, [
-            this.type.create({ checked: match[1] === 'x' }),
+            this.type.create({ checked: isCheckedMarkerChar(match[1]) }),
             state.schema.text(' ')
           ])
         }

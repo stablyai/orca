@@ -77,6 +77,7 @@ export function copyCurrentEditorMarkdown(
   )
   return copyClipboardText({
     text: request.content,
+    successMessage: translate('editor.panelHeader.copyAsMarkdownCopied', 'Copied Markdown'),
     failureMessage: translate('editor.panelHeader.copyAsMarkdownFailed', "Couldn't copy Markdown.")
   })
 }
