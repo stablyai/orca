@@ -83,6 +83,7 @@ export class WebRuntimeConnectionTransport {
       isDocumentVisible: clock.isDocumentVisible,
       isConnected: () => this.state === 'connected',
       getSocket: () => this.ws,
+      hasPendingRequests: () => this.requestRegistry.pending.size > 0,
       sendProbe: () =>
         this.sendEncrypted({
           id: `web-heartbeat-${this.nextId()}`,

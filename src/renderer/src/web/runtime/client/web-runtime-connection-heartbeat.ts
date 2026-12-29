@@ -13,6 +13,7 @@ type WebRuntimeConnectionHeartbeatOptions = {
   isDocumentVisible: () => boolean
   isConnected: () => boolean
   getSocket: () => WebSocket | null
+  hasPendingRequests: () => boolean
   sendProbe: () => boolean
   handleDeadSocket: (socket: WebSocket) => void
 }
@@ -95,24 +96,34 @@ export class WebRuntimeConnectionHeartbeat {
     if (!socket || this.resumeProbeTimer !== null) {
       return
     }
-    const sentAt = this.options.now()
-    const sinceFrame = sentAt - this.lastInboundFrameAt
+    const sinceFrame = this.options.now() - this.lastInboundFrameAt
     if (sinceFrame >= 0 && sinceFrame < RESUME_RECENT_FRAME_MS) {
       return
     }
+    this.armResumeDeadline(socket, true)
+    this.options.sendProbe()
+  }
+
+  private armResumeDeadline(socket: WebSocket, canExtend: boolean): void {
+    const armedAt = this.options.now()
     this.resumeProbeTimer = window.setTimeout(() => {
       this.resumeProbeTimer = null
       // The computer slept during the probe, so the server never had its full time to answer.
-      if (this.options.now() - sentAt > RESUME_PROBE_TIMEOUT_MS * 1.5) {
+      if (this.options.now() - armedAt > RESUME_PROBE_TIMEOUT_MS * 1.5) {
         this.probeAfterResume()
         return
       }
-      if (this.getLiveSocket() === socket) {
-        socket.close()
-        this.options.handleDeadSocket(socket)
+      if (this.getLiveSocket() !== socket) {
+        return
       }
+      // Closing fails every pending request, so give those a second full wait.
+      if (canExtend && this.options.hasPendingRequests()) {
+        this.armResumeDeadline(socket, false)
+        return
+      }
+      socket.close()
+      this.options.handleDeadSocket(socket)
     }, RESUME_PROBE_TIMEOUT_MS)
-    this.options.sendProbe()
   }
 
   private clearResumeProbe(): void {
