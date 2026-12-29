@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { agentCopyMenuRows } from './agent-copy-menu-rows'
+import { buildNewTabAgentMenuRows } from './agent-launch-picker-rows'
 
 it('offers a copy as a chat and a CLI where its agent is, and nowhere else', () => {
   const copy = (id: string, agent: 'claude' | 'codex' | 'aider' | 'grok') => ({
@@ -59,4 +60,35 @@ it("offers no copy on a paired host's menu that lists no row of the copy's agent
   // The host detects Claude but turned it off, so only the detection list names it.
   expect(agentCopyMenuRows([], copies, ['claude'], null, 'runtime:paired')).toEqual([])
   expect(agentCopyMenuRows([], copies, ['claude'], null, 'local')).toHaveLength(1)
+})
+
+it('lists a copy beside custom agents, and never as a copy of one', () => {
+  const rows = buildNewTabAgentMenuRows({
+    settings: { nativeChatProviders: { claude: true } },
+    detectedOnHost: ['claude'],
+    chatAgents: ['claude'],
+    customChatAgents: [{ agent: 'claude-work', displayName: 'My ACP' }],
+    customCliAgents: [{ agent: 'my-cli', displayName: 'My CLI' }],
+    hostChatAnswer: () => 'yes',
+    chatProgram: () => 'available'
+  })
+  expect(rows.map((row) => `${row.kind}:${row.agent}`)).toEqual([
+    'chat:claude',
+    'chat:claude-work',
+    'terminal:my-cli'
+  ])
+  const copies = agentCopyMenuRows(
+    rows,
+    [{ id: 'claude.work', name: 'Work', agent: 'claude' }],
+    ['claude']
+  )
+  expect(copies).toEqual([
+    { kind: 'chat', agent: 'claude', copy: { id: 'claude.work', name: 'Work' } },
+    { kind: 'cli', agent: 'claude', copy: { id: 'claude.work', name: 'Work' } }
+  ])
+  // A menu with custom agents alone has nothing a Claude copy could run on.
+  const customOnly = rows.filter((row) => row.agent !== 'claude')
+  expect(
+    agentCopyMenuRows(customOnly, [{ id: 'claude.work', name: 'Work', agent: 'claude' }], [])
+  ).toEqual([])
 })
