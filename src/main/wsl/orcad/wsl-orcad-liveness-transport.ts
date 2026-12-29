@@ -6,9 +6,11 @@
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import {
   readSettledConfirmedRunningWslDistros,
+  wasWslDistroLastSeenRunningSettled,
   wasWslDistroStartedByActSince,
   wasWslDistroStartedByActSinceLastStop
 } from '../discovery/wsl-background-distro-gate'
+import { wasWslDistroSeenRunningWithin } from '../discovery/wsl-distro-seen-running'
 import { WSL_UNC_RUNNING_LEASE_MS } from '../filesystem/wsl-path-blocked-distro'
 import { isWslUserActFor } from '../discovery/wsl-user-act-scope'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
@@ -26,14 +28,14 @@ import {
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { confirmsRunning } from './wsl-orcad-liveness-evidence'
 
-// The supervisor's own list, read just before, still counts.
-const RECENT_LIST_MS = 1_000
+// Long enough for the supervisor's own list, read just before, to cover its identity read and probe.
+const RECENT_PROOF_MS = 5_000
 
 /**
  * Whether `distro` may be read past every stop heard so far, without a wsl.exe that could start
  * it: inside a user act on it (which may start it anyway), after a succeeded user act begun since
- * the last stop (a reconnect that started it), else from a settled list read. Both proofs must be
- * recent: nothing reports a stop from outside Orca.
+ * the last stop (a reconnect that started it), from output of a process in it or the last list, else
+ * from a settled list read. Every proof must be recent: nothing reports a stop from outside Orca.
  */
 async function provenRunningPastStops(distro: string): Promise<boolean> {
   const now = performance.now()
@@ -41,8 +43,10 @@ async function provenRunningPastStops(distro: string): Promise<boolean> {
     isWslUserActFor(distro) ||
     (wasWslDistroStartedByActSinceLastStop(distro) &&
       wasWslDistroStartedByActSince(distro, now - WSL_UNC_RUNNING_LEASE_MS)) ||
+    wasWslDistroSeenRunningWithin(distro, RECENT_PROOF_MS) ||
+    wasWslDistroLastSeenRunningSettled(distro, { answeredWithinMs: RECENT_PROOF_MS }) ||
     confirmsRunning(
-      await readSettledConfirmedRunningWslDistros(distro, now - RECENT_LIST_MS),
+      await readSettledConfirmedRunningWslDistros(distro, now - RECENT_PROOF_MS),
       wslDistroHolderKey(distro)
     )
   )
