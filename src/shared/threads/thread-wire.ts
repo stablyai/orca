@@ -41,8 +41,6 @@ export type ThreadsListResult =
   | { revision: string; unchanged: true }
   | { revision: string; threads: ClosedThread[] }
 
-export type ThreadAction = 'done' | 'reopen' | 'snooze' | 'wake' | 'delete' | 'undo'
-
 /** `change` is what a later undo takes back. `closed`: the tab closed too, so Undo also reopens the thread. */
 export type ThreadsChangeResult = { change: string; closed?: true }
 
