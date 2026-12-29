@@ -28,6 +28,7 @@ import { findClaudeAccount } from '../../../claude-accounts/selection/runtime-se
 import { encodeClaudeProjectPaths } from '../../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { claudeNamingInvocation } from '../../conversation-naming/claude-naming-invocation'
 import { ClaudeConversationNaming } from '../../conversation-naming/claude-conversation-naming'
+import * as durable from '../../../filesystem/durable-file-write'
 import { copyClaudeConversation } from '../../transcripts/claude-conversation-copy'
 import * as transcript from '../../transcripts/claude-rewind-transcript'
 import { resolveClaudeLaunchPartFixture } from './claude-structured-launch-part.test-fixture'
@@ -415,6 +416,25 @@ it('refuses stale history when the previous copy transcript is missing', async (
   rmSync(copy)
   await expect(back()).rejects.toThrow(record.launchedAccount.accountHome.path)
   expect(readFileSync(standard, 'utf8')).toBe(original)
+})
+
+it('keeps a destination turn appended while staging the replacement', async () => {
+  const { standard, copy, back } = returningClaudeChat()
+  const original = readFileSync(standard, 'utf8')
+  const latest = readFileSync(copy, 'utf8')
+  const turn = '{"type":"user","uuid":"concurrent"}\n'
+  const tempPath = durable.durableWriteTempPath
+  const stage = vi.spyOn(durable, 'durableWriteTempPath').mockImplementationOnce((path) => {
+    appendFileSync(standard, turn)
+    return tempPath(path)
+  })
+  try {
+    await expect(back()).rejects.toThrow('changed during the copy')
+    expect(readFileSync(standard, 'utf8')).toBe(original + turn)
+    expect(readFileSync(copy, 'utf8')).toBe(latest)
+  } finally {
+    stage.mockRestore()
+  }
 })
 
 it('forks from the last Claude transcript into the agent copy folder', async () => {

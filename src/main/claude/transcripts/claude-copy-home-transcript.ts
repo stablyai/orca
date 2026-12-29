@@ -1,8 +1,12 @@
 import { createReadStream } from 'node:fs'
-import { lstat, mkdir, realpath } from 'node:fs/promises'
+import { lstat, mkdir, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { errorMessage } from '#shared/errors/error-message'
-import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
+import {
+  durableWriteTempPath,
+  writeFileDurableIfCurrent
+} from '../../filesystem/durable-file-write'
 import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { splitTranscriptStreamLines } from '../../native-chat/transcript-streaming/transcript-stream-lines'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
@@ -68,6 +72,7 @@ export async function carryClaudeCopyTranscript(input: {
     const existing = await find(input.claudeConfigDir)
     const bucket = join(input.claudeConfigDir, 'projects', basename(dirname(source)))
     const destination = existing ?? join(bucket, basename(source))
+    const before = existing ? await stat(existing, { bigint: true }) : null
     if (existing) {
       if ((await realpath(source)) === (await realpath(existing))) {
         return
@@ -79,12 +84,26 @@ export async function carryClaudeCopyTranscript(input: {
         throw new Error('The destination project folder is not a directory.')
       }
     }
-    await writeFileDurable(
+    const published = await writeFileDurableIfCurrent(
       durableWriteTempPath(destination),
       destination,
       createReadStream(source),
+      async () => {
+        const now = await stat(destination, { bigint: true }).catch((error: unknown) => {
+          if (isDefinitiveAbsence(error)) {
+            return null
+          }
+          throw error
+        })
+        return (
+          before?.ino === now?.ino && before?.size === now?.size && before?.mtimeNs === now?.mtimeNs
+        )
+      },
       0o600
     )
+    if (!published) {
+      throw new Error('The destination changed during the copy. Try again.')
+    }
   } catch (error) {
     throw new AgentSessionPreSpawnError(
       new Error(`Could not copy Claude chat history. ${errorMessage(error)}`),
