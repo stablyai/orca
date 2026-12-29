@@ -126,15 +126,22 @@ it('settles a streamed running reply only from a terminal Codex history turn', a
   expect(await c.texts()).toEqual(['user:ask 0', 'assistant:answer 0'])
 })
 
+type KeptInput = Parameters<typeof openKeptCodexState>[0]
+type KeptRequest = KeptInput['connection']['request']
+
 /** Reopens the kept agent on a shared server that reads `turns`; returns its translator. */
 async function reopenKept(
   c: Chat,
   turns: unknown[],
-  request: Parameters<typeof openKeptCodexState>[0]['connection']['request'] = async () => ({
+  request: KeptRequest = async () => ({
     data: turns,
     nextCursor: null
-  })
+  }),
+  options: Partial<Pick<KeptInput, 'savedHelpers' | 'signal' | 'onError'>> & {
+    keep?: () => Promise<void>
+  } = {}
 ) {
+  const { keep, ...input } = options
   const translator = createCodexJournalTranslator({
     sink: c.deferred.sink,
     sessionId: SESSION,
@@ -149,7 +156,8 @@ async function reopenKept(
         ownServer: false,
         releaseOutput: async () => {},
         endedWork: () => undefined,
-        openWork: () => undefined
+        openWork: () => undefined,
+        ...(keep ? { keep } : {})
       }
     },
     translator,
@@ -159,7 +167,8 @@ async function reopenKept(
     timeoutMs: 5_000,
     onError: (_threadId, error) => {
       throw error
-    }
+    },
+    ...input
   })
   const complete = (turnId: string, item: unknown) =>
     translator.handle({
@@ -330,6 +339,18 @@ it.each([
     true,
     [{ type: 'commandExecution', id: 'cmd-1', command: 'ls', cwd: '/w', status: 'completed' }],
     'Missing saved item'
+  ],
+  [
+    'a helper with a saved card',
+    true,
+    [{ type: 'subAgentActivity', id: 's-1', kind: 'started', agentThreadId: 'carded' }],
+    null
+  ],
+  [
+    'a helper started unseen',
+    true,
+    [{ type: 'subAgentActivity', id: 's-1', kind: 'started', agentThreadId: 'unseen' }],
+    'Missing saved item'
   ]
 ])(
   'reattaches an oversized running turn on a shared server only without losing items: %s',
@@ -339,7 +360,7 @@ it.each([
     const { prompt, reply } = await streamRunningTurn(c, clock, 'answer', replySaved)
     const items = [prompt, { ...reply, text: replySaved ? 'answer' : 'answer 0' }, ...unseen]
     const header = { id: 'turn-0', status: 'inProgress', startedAt: STARTED_AT }
-    const reopened = reopenKept(c, [], async (method, params) => {
+    const request: KeptRequest = async (method, params) => {
       if (method === 'thread/items/list') {
         return { data: items.map((item) => ({ turnId: 'turn-0', item })), nextCursor: null }
       }
@@ -347,7 +368,29 @@ it.each([
         throw new CodexAppServerFrameSizeError(method, 200, 150)
       }
       return { data: [header], nextCursor: null }
-    })
+    }
+    const reopened = reopenKept(c, [], request, { savedHelpers: new Set(['carded']) })
     await (failure ? expect(reopened).rejects.toThrow(failure) : reopened)
   }
 )
+
+it.each([
+  ['a normal turn', false],
+  ['an oversized turn', true]
+])('leaves a kept agent for Stop to close when aborted while reading %s', async (_name, big) => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  const abort = new AbortController()
+  let kept = 0
+  const request: KeptRequest = async (method, params) => {
+    if (big && params?.itemsView === 'full') {
+      throw new CodexAppServerFrameSizeError(method, 200, 150)
+    }
+    abort.abort(new Error('stopped while starting'))
+    return { data: [turn(0)], nextCursor: null }
+  }
+  const keep = async () => void kept++
+  await expect(
+    reopenKept(c, [], request, { signal: abort.signal, keep, onError: () => {} })
+  ).rejects.toThrow('stopped while starting')
+  expect(kept).toBe(0)
+})

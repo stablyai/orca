@@ -72,6 +72,7 @@ export async function readKeptThread(input: {
   savedTurn?: SavedTurnTiming
   savedRunning?: ReadonlySet<string>
   savedRows?: SavedCodexRows
+  savedHelpers?: ReadonlySet<string>
   timeoutMs: number
   signal?: AbortSignal
   onError: (threadId: string, error: unknown) => void
@@ -189,6 +190,7 @@ export async function readKeptCodexSnapshot(input: {
   savedTurn?: SavedTurnTiming
   savedRunning?: ReadonlySet<string>
   savedRows?: SavedCodexRows
+  savedHelpers?: ReadonlySet<string>
   timeoutMs: number
   signal?: AbortSignal
   onError: (threadId: string, error: unknown) => void
@@ -244,6 +246,7 @@ export async function readKeptCodexSnapshot(input: {
       ...(threadId === input.threadId && input.savedTurn ? { savedTurn: input.savedTurn } : {}),
       ...(input.savedRunning ? { savedRunning: input.savedRunning } : {}),
       ...(input.savedRows ? { savedRows: input.savedRows } : {}),
+      ...(input.savedHelpers ? { savedHelpers: input.savedHelpers } : {}),
       ...(input.signal ? { signal: input.signal } : {}),
       timeoutMs,
       onError: input.onError
@@ -347,6 +350,8 @@ export async function openKeptCodexState(input: {
   signal?: AbortSignal
   /** Helpers are rebuilt from history next: their commands' output is seeded from those rows. */
   helpersLater?: boolean
+  /** Helpers that have a saved card; absent when the cards are unread. */
+  savedHelpers?: ReadonlySet<string>
   onError: (threadId: string, error: unknown) => void
 }): Promise<KeptCodexSnapshot & { runningTools?: ReadonlySet<string> }> {
   const { connection, translator, journal } = input
@@ -368,6 +373,10 @@ export async function openKeptCodexState(input: {
     carriedThreadIds: [...keptCodexThreadIds(connection.relay), ...(saved?.helpers ?? [])],
     ownServer: connection.relay?.ownServer === true
   }).catch(async (error: unknown) => {
+    // Whoever aborted closes the agent or hands it over; keeping it here would hide it from Stop.
+    if (input.signal?.aborted) {
+      throw error
+    }
     input.onError(input.threadId, error)
     await connection.relay?.keep?.()
     throw new AgentSessionStartFailure(

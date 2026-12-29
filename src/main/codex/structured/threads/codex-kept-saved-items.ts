@@ -2,7 +2,10 @@ import { isDeepStrictEqual } from 'node:util'
 import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
-import { readCodexSubagentActivity } from '../background-work/codex-subagent-activity'
+import {
+  readCodexSubagentActivity,
+  readCodexSubagentAnnouncements
+} from '../background-work/codex-subagent-activity'
 import { codexItemBody } from '../items/codex-structured-item-translation'
 import {
   codexItemIdentity,
@@ -17,18 +20,27 @@ export type SavedCodexRows = Pick<StructuredAgentSessionHistoryJournal['reads'],
 
 /** Asked of a turn's items in order: false when one finished but the chat has no finished row for it. */
 export function savedCodexItemCheck(
-  rows: SavedCodexRows | undefined,
-  threadId: string,
+  chat: {
+    threadId: string
+    savedRows?: SavedCodexRows
+    savedHelpers?: ReadonlySet<string>
+  },
   turnId: string
 ): (item: CodexThreadItem) => Promise<boolean> {
+  const { threadId, savedRows: rows, savedHelpers } = chat
   const ordinals = new CodexTurnOrdinals()
   return async (item) => {
     const live = codexItemIdentity({ threadId, turnId, item, ordinals })
+    if (readCodexSubagentActivity(item) !== null) {
+      // Its card shows it, and only a helper with a card is sure to be rebuilt.
+      return readCodexSubagentAnnouncements(item, threadId).every(
+        ({ agentThreadId, spawned }) => !spawned || savedHelpers?.has(agentThreadId) === true
+      )
+    }
     const body = codexItemBody(item)
     if (
-      // A person's messages show from their sends, and subagent activity on its card.
+      // A person's messages show from their sends.
       item.type === 'userMessage' ||
-      readCodexSubagentActivity(item) !== null ||
       !body ||
       !codexBodyHasWords(body) ||
       // Still running: its end arrives live.

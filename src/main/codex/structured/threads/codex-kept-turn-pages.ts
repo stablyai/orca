@@ -123,6 +123,7 @@ export async function readOversizedPrimaryTurn(
     signal?: AbortSignal
     timeoutMs: number
     savedRows?: SavedCodexRows
+    savedHelpers?: ReadonlySet<string>
   },
   deadline: number
 ): Promise<Record<string, unknown>> {
@@ -146,7 +147,7 @@ export async function readOversizedPrimaryTurn(
     // A shared server replays nothing, so an item that finished unseen would never reach the chat.
     const itemSaved =
       connection.relay?.rebuilt && first.status === 'inProgress'
-        ? savedCodexItemCheck(input.savedRows, threadId, first.id)
+        ? savedCodexItemCheck(input, first.id)
         : undefined
     const items = await readItems(request, first.id, itemSaved)
     const last = await latestTurn(request)
