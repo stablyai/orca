@@ -10,15 +10,31 @@ const BANNER = '──── From: '
 const fromOrca = (message: ReceiptLike) =>
   (message.from_handle ?? message.from) === QUESTION_MAIL_SENDER
 
-function revealInBanner(formatted: string, notice: string, body: string): string {
+function noticeInBanner(formatted: string, notice: string): number {
   for (let at = formatted.indexOf(notice); at >= 0; at = formatted.indexOf(notice, at + 1)) {
     const banner = formatted.lastIndexOf(BANNER, at)
     const header = banner === -1 ? '' : formatted.slice(banner, formatted.indexOf('\n', banner))
     if (header.includes(`(${QUESTION_MAIL_SENDER})`)) {
-      return formatted.slice(0, at) + body + formatted.slice(at + notice.length)
+      return at
     }
   }
-  return formatted
+  return -1
+}
+
+// Found in the text before any answer goes in, so an answer quoting another notice is never taken for it.
+function revealInBanners(
+  formatted: string,
+  answers: readonly { notice: string; body: string }[]
+): string {
+  const found = answers
+    .map((answer) => ({ ...answer, at: noticeInBanner(formatted, answer.notice) }))
+    .filter(({ at }) => at >= 0)
+    .sort((left, right) => right.at - left.at)
+  let revealed = formatted
+  for (const { at, notice, body } of found) {
+    revealed = revealed.slice(0, at) + body + revealed.slice(at + notice.length)
+  }
+  return revealed
 }
 
 export async function revealOwnAnswers<T>(
@@ -41,9 +57,10 @@ export async function revealOwnAnswers<T>(
   if (!reader) {
     return result
   }
-  let formatted =
+  const formatted =
     'formatted' in result && typeof result.formatted === 'string' ? result.formatted : undefined
   const read: string[] = []
+  const answers: { notice: string; body: string }[] = []
   const shown = messages.map((message: ReceiptLike) => {
     const own =
       fromOrca(message) && typeof message.id === 'string'
@@ -53,12 +70,15 @@ export async function revealOwnAnswers<T>(
       return message
     }
     read.push(own.questionId)
-    formatted =
-      formatted === undefined ? undefined : revealInBanner(formatted, own.notice, own.body)
+    answers.push(own)
     return { ...message, body: own.body }
   })
   if (read.length > 0) {
     db.ownerQuestionAnswers.noteRead(read)
   }
-  return { ...result, messages: shown, ...(formatted === undefined ? {} : { formatted }) }
+  return {
+    ...result,
+    messages: shown,
+    ...(formatted === undefined ? {} : { formatted: revealInBanners(formatted, answers) })
+  }
 }
