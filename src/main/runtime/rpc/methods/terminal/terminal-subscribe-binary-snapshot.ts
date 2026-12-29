@@ -19,10 +19,57 @@ import type {
 import { deepenHeadlessCopyToDesktopDepth } from './headless-copy-desktop-depth'
 import { sendTerminalSubscribeRecoverySnapshot } from './terminal-subscribe-recovery-snapshot'
 import type { TerminalStreamToken } from './terminal-stream-tokens'
+import type { TerminalOutputChunk } from './terminal-stream-types'
 import { tryPublishResumedOutput } from './terminal-subscribe-binary-resume'
 import { startRendererMountWait } from './terminal-subscribe-binary-live'
 
 const MOBILE_RENDERER_MOUNT_READY_TIMEOUT_MS = 3_000
+
+function pushOutputAfterImage(
+  state: TerminalSubscribeBinaryState,
+  chunks: readonly TerminalOutputChunk[],
+  imageSeq: number | undefined,
+  escapeTail: string,
+  queriesThroughSeq = imageSeq
+): void {
+  const queries = state.pendingQuerySequences.splice(0)
+  const queryReplayData = state.pendingQueryOverflowed
+    ? ''
+    : snapshotCoveredQueryReplay(queries, queriesThroughSeq, escapeTail)
+  if (queryReplayData) {
+    // Snapshots omit queries but trim their live chunks by seq; replay the post-snapshot query for one mobile response.
+    state.outputBatcher.push(queryReplayData)
+  }
+  for (const chunk of chunks) {
+    const output = bufferedOutputAfterSnapshot(chunk, imageSeq, queries, escapeTail)
+    if (output) {
+      state.outputBatcher.push(output.data, output.meta)
+    }
+  }
+}
+
+/** Sends live output, without the part that the first image already shows. */
+export function pushLiveOutput(
+  state: TerminalSubscribeBinaryState,
+  numbering: number,
+  chunk: TerminalOutputChunk
+): void {
+  const image = state.firstImage
+  const { seq, rawLength, transformed } = chunk.meta ?? {}
+  if (
+    !image ||
+    image.numbering !== numbering ||
+    typeof seq !== 'number' ||
+    seq - (rawLength ?? chunk.data.length) >= image.seq ||
+    // Rewritten output has no positions to cut at.
+    (transformed && seq > image.seq)
+  ) {
+    state.firstImage = null
+    state.outputBatcher.push(chunk.data, chunk.meta)
+    return
+  }
+  pushOutputAfterImage(state, [chunk], image.seq, image.escapeTail)
+}
 
 export function publishTerminalSubscribeBinarySnapshot(
   args: TerminalSubscriptionArgs,
@@ -85,6 +132,7 @@ async function publishSnapshot(
     return
   }
   // Binary subscribers render from the serialized binary snapshot frames and ignore subscribed.lines.
+  const numbering = runtime.parts.output.outputSequences.numberingOf(ptyId)
   let read = sendBinary ? null : await runtime.parts.queries.readTerminal(params.terminal)
   // Share metadata with publication; re-read displayMode is omitted here and budgeted at its widest.
   const scrollbackFrame = { kind: 'scrollback' } as const
@@ -272,30 +320,15 @@ async function publishSnapshot(
   streamToken?.ledger?.anchor(initialOutputOverflowed ? undefined : snapshotOutputSeq, escapeTail)
   state.buffering = false
   const bufferedOutput = state.pendingOutput.splice(0)
-  const queryReplayData = state.pendingQueryOverflowed
-    ? ''
-    : snapshotCoveredQueryReplay(
-        state.pendingQuerySequences,
-        initialOutputOverflowed ? Infinity : snapshotOutputSeq,
-        escapeTail
-      )
-  if (queryReplayData) {
-    // Snapshots omit queries but trim their live chunks by seq; replay the post-snapshot query for one mobile response.
-    state.outputBatcher.push(queryReplayData)
-  }
-  if (!initialOutputOverflowed) {
-    for (const item of bufferedOutput) {
-      const output = bufferedOutputAfterSnapshot(
-        item,
-        snapshotOutputSeq,
-        state.pendingQuerySequences,
-        escapeTail
-      )
-      if (output) {
-        state.outputBatcher.push(output.data, output.meta)
-      }
-    }
-  }
+  pushOutputAfterImage(
+    state,
+    initialOutputOverflowed ? [] : bufferedOutput,
+    snapshotOutputSeq,
+    escapeTail,
+    initialOutputOverflowed ? Infinity : snapshotOutputSeq
+  )
+  state.firstImage =
+    typeof snapshotOutputSeq === 'number' ? { seq: snapshotOutputSeq, escapeTail, numbering } : null
   state.pendingOutputBytes = 0
   state.outputBatcher.flush()
 }
