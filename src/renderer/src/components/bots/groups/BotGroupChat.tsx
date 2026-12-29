@@ -147,6 +147,10 @@ export function BotGroupChat({
     [messages]
   )
   const ownerRowList = useMemo(() => [...ownerRows.values()], [ownerRows])
+  const recallSource = useMemo(
+    () => ({ messages: ownerRowList, withoutImageMarkers: true }),
+    [ownerRowList]
+  )
   useBotGroupTranscriptRows(rows, 'room', ownerRowList)
   const revealRow = useRef<((messageId: string) => boolean) | null>(null)
   const follow = useBotTranscriptFollow({
@@ -409,7 +413,7 @@ export function BotGroupChat({
             room={room}
             isWorking={working}
             canSend={Boolean(group)}
-            recallSource={{ messages: ownerRowList, withoutImageMarkers: true }}
+            recallSource={recallSource}
             onStop={stopAll}
             notices={notices}
           />
