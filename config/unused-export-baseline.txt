@@ -140,7 +140,6 @@ project-worktree-companion-members.ts cleanupStoredWorktreeCompanions
 react-commit-cascade-telemetry.ts recordReactCommit
 react-commit-cascade-write-probe.ts StoreSetArgs
 relay-delivery-window.ts readRelayFlowAttachOptions
-relayed-wsl-hosts.ts isRelayedWslMachineUnverified
 relayed-wsl-hosts.ts noteRelayedWslMachinesListed
 remote-owed-actions.ts isRemoteStopProof
 remote-server-last-seen-store.ts projectLastSeenWorkspaceSession
