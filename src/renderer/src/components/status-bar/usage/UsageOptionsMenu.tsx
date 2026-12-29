@@ -24,7 +24,7 @@ import {
   normalizeUsagePercentageDisplay,
   type UsagePercentageDisplay
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { normalizeUsageOrder } from '../../../../../shared/agent-usage/display/usage-order'
+import type { UsageOrder } from '../../../../../shared/agent-usage/display/usage-order'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { appStoreActions } from '@/store/actions'
@@ -90,7 +90,12 @@ export function UsageHeaderRefreshButton({
 }
 
 /** Header options button (sliders) for the usage popover: Detailed/Compact, order and Left/Used. */
-export function UsageOptionsMenu(): React.JSX.Element {
+export function UsageOptionsMenu({
+  shownOrder
+}: {
+  /** What "Fixed order" keeps: the providers as the popover lists them now. */
+  shownOrder: NonNullable<UsageOrder>
+}): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
@@ -113,12 +118,16 @@ export function UsageOptionsMenu(): React.JSX.Element {
           {title}
         </TooltipContent>
       </Tooltip>
-      {hasOpened ? <UsageOptionsMenuContent /> : null}
+      {hasOpened ? <UsageOptionsMenuContent shownOrder={shownOrder} /> : null}
     </DropdownMenu>
   )
 }
 
-function UsageOptionsMenuContent(): React.JSX.Element {
+function UsageOptionsMenuContent({
+  shownOrder
+}: {
+  shownOrder: NonNullable<UsageOrder>
+}): React.JSX.Element {
   return (
     <DropdownMenuContent
       {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
@@ -130,7 +139,7 @@ function UsageOptionsMenuContent(): React.JSX.Element {
       className="w-60"
     >
       <ViewToggle />
-      <OrderSection />
+      <OrderSection shownOrder={shownOrder} />
       <DisplayToggle />
     </DropdownMenuContent>
   )
@@ -153,9 +162,9 @@ function ViewToggle(): React.JSX.Element {
   )
 }
 
-function OrderSection(): React.JSX.Element {
+function OrderSection({ shownOrder }: { shownOrder: NonNullable<UsageOrder> }): React.JSX.Element {
   const t = useTranslate()
-  const order = useAppStoreKey('usageOrder')
+  const order = useAppStoreKey('usageOrder') ? 'fixed' : 'least-left'
   const setOrder = appStoreActions.setUsageOrder
   const [listOpen, setListOpen] = useState(false)
   const triggerItem = useTriggerMenuItem(setListOpen)
@@ -171,7 +180,7 @@ function OrderSection(): React.JSX.Element {
           onValueChange={(value) => {
             // Why: typing on the closed trigger must not pick a value the user never saw.
             if (listOpen) {
-              setOrder(normalizeUsageOrder(value))
+              setOrder(value === 'fixed' ? shownOrder : null)
             }
           }}
         >
@@ -196,12 +205,6 @@ function OrderSection(): React.JSX.Element {
           >
             <SelectItem value="least-left">
               {t('auto.components.status.bar.UsageOptionsMenu.leastLeft', 'Least left first')}
-            </SelectItem>
-            <SelectItem value="most-left">
-              {t('auto.components.status.bar.UsageOptionsMenu.mostLeft', 'Most left first')}
-            </SelectItem>
-            <SelectItem value="soonest-reset">
-              {t('auto.components.status.bar.UsageOptionsMenu.soonestReset', 'Soonest reset first')}
             </SelectItem>
             <SelectItem value="fixed">
               {t('auto.components.status.bar.UsageOptionsMenu.fixedOrder', 'Fixed order')}

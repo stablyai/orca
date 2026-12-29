@@ -48,6 +48,10 @@ const PROVIDER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   'mistral-vibe': 'Mistral Vibe'
 } satisfies Record<ProviderRateLimits['provider'], string>
 
+export function isUsageProviderId(id: unknown): id is ProviderRateLimits['provider'] {
+  return typeof id === 'string' && Object.hasOwn(PROVIDER_DISPLAY_NAMES, id)
+}
+
 // A provider id from a newer host falls back to the id itself.
 export function getProviderDisplayName(provider: string): string {
   return Object.hasOwn(PROVIDER_DISPLAY_NAMES, provider)

@@ -32,6 +32,7 @@ import {
 import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
 import { sortUsageRosterProviders } from './usage/usage-headline-sections'
+import { SortableUsageChips, useUsageChipPress } from './usage/usage-chip-drag'
 import { useResetExpiryClock } from './usage/useResetCountdownClock'
 import { usageResetTimes } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { useWaitingUsageRows, withUnreadChipWidths } from './usage/usage-row-shape'
@@ -158,8 +159,8 @@ export function StatusBarUsageArea({
   // Why useMemo: the hooks below stop the compiler caching this, which would redraw every measuring chip.
   const adjusted = useMemo(() => readings.map((p) => usageAfterReset(p, now)), [readings, now])
   const rosterProviders = useMemo(
-    () => sortUsageRosterProviders(adjusted, order, now),
-    [adjusted, order, now]
+    () => sortUsageRosterProviders(adjusted, order),
+    [adjusted, order]
   )
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
@@ -197,6 +198,7 @@ export function StatusBarUsageArea({
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
   const compactBar = statusBarUsageMode === 'compact'
   const usageTriggerRef = useRef<HTMLButtonElement>(null)
+  const chipPress = useUsageChipPress(menu?.usageMenuOpen ?? false, menu?.handleUsageMenuOpenChange)
   const lastMenuInputWasPointerRef = useRef(false)
 
   // Why: usage gives way first, but keeps enough width to stay clickable; its popover holds
@@ -227,7 +229,7 @@ export function StatusBarUsageArea({
               onOpenChange={menu?.handleUsageMenuOpenChange}
               modal={false}
             >
-              <DropdownMenuTrigger asChild>
+              <DropdownMenuTrigger asChild {...chipPress.trigger}>
                 <button
                   ref={usageTriggerRef}
                   type="button"
@@ -254,17 +256,22 @@ export function StatusBarUsageArea({
                       {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
                     </span>
                   ) : null}
-                  {shownProviders.map((p) => (
-                    <ClippedRowProviderSegment
-                      key={p.provider}
-                      p={p}
-                      compact={usageCompact}
-                      display={usagePercentageDisplay}
-                      mode={usageMode}
-                      barMode={statusBarUsageMode}
-                      hostLabel={remoteOwner?.label}
-                    />
-                  ))}
+                  <SortableUsageChips
+                    listed={rosterProviders}
+                    shown={shownProviders}
+                    onDragStart={chipPress.onDragStart}
+                  >
+                    {(p) => (
+                      <ClippedRowProviderSegment
+                        p={p}
+                        compact={usageCompact}
+                        display={usagePercentageDisplay}
+                        mode={usageMode}
+                        barMode={statusBarUsageMode}
+                        hostLabel={remoteOwner?.label}
+                      />
+                    )}
+                  </SortableUsageChips>
                   {shownWaiting.map((row) => (
                     <UsageWaitingChip
                       key={row.provider}

@@ -7191,8 +7191,6 @@
             "view": "Vista",
             "order": "Orden",
             "leastLeft": "Menos restante",
-            "mostLeft": "Más restante",
-            "soonestReset": "Próximo restablecimiento",
             "fixedOrder": "Orden fijo"
           },
           "UsageMachineSwitcher": {

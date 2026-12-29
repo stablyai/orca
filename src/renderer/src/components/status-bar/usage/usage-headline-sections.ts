@@ -73,41 +73,18 @@ function providerRosterSortRank(p: ProviderRateLimits): number {
   return p.usageMetadata?.ownerNotSetUp ? -3 : -2
 }
 
-function soonestPrimaryReset(p: ProviderRateLimits, now: number): number | null {
-  const resets = getUsageWindowSections(p).flatMap(({ window }) => {
-    const resetsAt =
-      window && !isScopedUsageWindow(p, window) ? validResetAt(window.resetsAt) : null
-    return resetsAt === null ? [] : [resetsAt]
-  })
-  // A stale snapshot with no pending reset must not outrank one with an upcoming reset.
-  const pending = resets.filter((resetAt) => resetAt > now)
-  return pending.length > 0 ? Math.min(...pending) : null
-}
-
-function usageOrderRank(p: ProviderRateLimits, order: UsageOrder, now: number): number {
-  const rank = providerRosterSortRank(p)
-  if (rank < 0 || order === 'least-left') {
-    return rank
-  }
-  if (order === 'most-left') {
-    return 100 - rank
-  }
-  const reset = soonestPrimaryReset(p, now)
-  return reset === null ? 0 : Number.MAX_SAFE_INTEGER - reset
-}
-
-/** Shared order for both the bottom bar and the Usage popover; non-readings trail unless the order is fixed. */
+/** Shared order for both the bottom bar and the Usage popover: the fixed one, else worst-first. */
 export function sortUsageRosterProviders(
   providers: readonly ProviderRateLimits[],
-  order: UsageOrder = 'least-left',
-  now = Date.now()
+  order: UsageOrder = null
 ): ProviderRateLimits[] {
-  if (order === 'fixed') {
-    return [...providers]
+  if (order) {
+    // Providers the fixed order does not name keep their own order after it.
+    const place = (p: ProviderRateLimits): number =>
+      order.includes(p.provider) ? order.indexOf(p.provider) : order.length
+    return [...providers].sort((a, b) => place(a) - place(b))
   }
-  const ranks = new Map(
-    providers.map((provider) => [provider, usageOrderRank(provider, order, now)])
-  )
+  const ranks = new Map(providers.map((provider) => [provider, providerRosterSortRank(provider)]))
   return [...providers].sort((a, b) => (ranks.get(b) ?? -3) - (ranks.get(a) ?? -3))
 }
 

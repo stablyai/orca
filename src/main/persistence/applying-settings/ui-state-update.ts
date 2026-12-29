@@ -198,7 +198,12 @@ export function updatePersistedUI(
         ? sanitizedUpdates.usageMachine
         : operations.state.ui?.usageMachine
     ),
-    usageOrder: normalizeUsageOrder(sanitizedUpdates.usageOrder ?? operations.state.ui?.usageOrder),
+    // An explicit null returns to automatic order, so it must not fall back to the saved one.
+    usageOrder: normalizeUsageOrder(
+      sanitizedUpdates.usageOrder !== undefined
+        ? sanitizedUpdates.usageOrder
+        : operations.state.ui?.usageOrder
+    ),
     statusBarUsageFormat: normalizeStatusBarUsageFormat(
       sanitizedUpdates.statusBarUsageFormat ?? operations.state.ui?.statusBarUsageFormat
     ),

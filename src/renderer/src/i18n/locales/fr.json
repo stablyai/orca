@@ -7851,8 +7851,6 @@
             "view": "Affichage",
             "order": "Ordre",
             "leastLeft": "Le moins restant",
-            "mostLeft": "Le plus restant",
-            "soonestReset": "Prochaine réinitialisation",
             "fixedOrder": "Ordre fixe"
           },
           "UsageMachineSwitcher": {

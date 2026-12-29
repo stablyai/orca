@@ -1,10 +1,27 @@
-const USAGE_ORDERS = ['least-left', 'most-left', 'soonest-reset', 'fixed'] as const
+import type { ProviderRateLimits } from '../rate-limits/rate-limit-types'
+import { isUsageProviderId } from './usage-provider-windows'
 
-/** How usage providers line up in the status bar and the usage popover. */
-export type UsageOrder = (typeof USAGE_ORDERS)[number]
+type Provider = ProviderRateLimits['provider']
 
-export const DEFAULT_USAGE_ORDER: UsageOrder = 'least-left'
+/** A fixed provider order for the status bar and usage popover; null keeps them least left first. */
+export type UsageOrder = Provider[] | null
 
 export function normalizeUsageOrder(value: unknown): UsageOrder {
-  return USAGE_ORDERS.find((order) => order === value) ?? DEFAULT_USAGE_ORDER
+  const known = Array.isArray(value) ? [...new Set(value.filter(isUsageProviderId))] : []
+  return known.length > 0 ? known : null
+}
+
+/** The order after one shown chip is dropped on another; providers not shown keep their places. */
+export function moveUsageProvider(
+  saved: UsageOrder,
+  listed: readonly Provider[],
+  shown: readonly Provider[],
+  from: Provider,
+  to: Provider
+): Provider[] {
+  const moved = [...shown]
+  moved.splice(shown.indexOf(to), 0, ...moved.splice(shown.indexOf(from), 1))
+  const all = [...new Set([...(saved ?? []), ...listed])]
+  let next = 0
+  return all.map((provider) => (shown.includes(provider) ? moved[next++]! : provider))
 }

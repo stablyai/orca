@@ -8222,8 +8222,6 @@
             "view": "檢視",
             "order": "排序",
             "leastLeft": "剩餘最少優先",
-            "mostLeft": "剩餘最多優先",
-            "soonestReset": "最快重設優先",
             "fixedOrder": "固定順序"
           },
           "UsageMachineSwitcher": {

@@ -286,8 +286,7 @@ export function UsageRosterPanel({
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
   const sorted = sortUsageRosterProviders(
     providers.map((provider) => usageAfterReset(provider, now)),
-    order,
-    now
+    order
   )
 
   const refreshContext = React.useMemo(
@@ -332,7 +331,7 @@ export function UsageRosterPanel({
             isRefreshing={isRefreshing}
             onRefresh={onRefresh}
           />
-          <UsageOptionsMenu />
+          <UsageOptionsMenu shownOrder={sorted.map((p) => p.provider)} />
         </div>
       </div>
       <div className="border-t border-border/70" />

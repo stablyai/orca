@@ -8253,8 +8253,6 @@
             "view": "View",
             "order": "Order",
             "leastLeft": "Least left first",
-            "mostLeft": "Most left first",
-            "soonestReset": "Soonest reset first",
             "fixedOrder": "Fixed order"
           },
           "UsageMachineSwitcher": {
