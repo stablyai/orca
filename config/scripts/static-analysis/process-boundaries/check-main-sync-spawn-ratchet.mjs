@@ -111,7 +111,7 @@ export function countSyncSpawnUses(sources) {
 
 export function* collectSyncSpawnSources(root = ROOT) {
   const files = globSync(
-    SCAN_DIRECTORIES.map((directory) => `${directory}/**/*`),
+    SCAN_DIRECTORIES.map((directory) => `${directory}/**/*.*`),
     { cwd: root, exclude: ['**/node_modules/**'] }
   )
     .map(normalized)
