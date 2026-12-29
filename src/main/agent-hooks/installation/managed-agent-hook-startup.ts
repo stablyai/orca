@@ -11,6 +11,7 @@ import {
   reconcileCodexHooks
 } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import {
+  completedHookSetup,
   ensureAgentHookBirthProof,
   isHookStartupQuitting,
   runAfterAgentHookBirthProof,
@@ -37,13 +38,10 @@ export function reconcileStartupManagedAgentHooks(host: {
       }
       const settings = host.getSettings()
       const phase = readAgentHookAdmissionPhase(settings)
-      if (phase === 'waiting') {
-        return
-      }
       const off = pluginAgents.filter(
         (agent) => !isAgentStatusHooksEnabledForAgent(settings, agent)
       )
-      if (off.length && !host.birthProof) {
+      if (off.length && !host.birthProof && phase !== 'waiting') {
         await hooks.removeManagedAgentHooks({
           agents: off,
           launchSettings: settings,
@@ -65,6 +63,7 @@ export function reconcileStartupManagedAgentHooks(host: {
       }
       await hooks.installManagedAgentHooks(settings, {
         agents,
+        waitingPanesOnly: !host.birthProof,
         probeHelper: true,
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
@@ -100,7 +99,7 @@ export function startDesktopAgentHooks(host: {
   const startManaged = () => {
     void reconcileStartupManagedAgentHooks({
       getSettings: () => host.store.getSettings(),
-      birthProof: !!birthProof,
+      birthProof: completedHookSetup.has(host.store),
       isQuitting: birthProof ? () => isHookStartupQuitting(host.store) : host.isQuitting,
       shouldHydrateShellPath: host.isPackaged
     })
@@ -148,20 +147,13 @@ export function startDesktopAgentHooks(host: {
       }
       return
     }
-    const unsubscribe = host.store.onSettingsChanged?.((updates, settings) => {
+    const unsubscribe = host.store.onSettingsChanged?.((updates) => {
       if (!('agentHookAdmission' in updates) || waiting()) {
         return
       }
       unsubscribe?.()
       // Explicit commands have their own install pass.
-      const admission = settings.agentHookAdmission
-      if (
-        host.isQuitting() ||
-        admission?.version !== 3 ||
-        (admission.phase !== 'awaiting_launch' &&
-          !admission.autoOff &&
-          !settings.agentStatusHooksEnabled)
-      ) {
+      if (host.isQuitting() || !completedHookSetup.has(host.store)) {
         return
       }
       if (skippedCodex && isCodexEnabled()) {

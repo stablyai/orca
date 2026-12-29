@@ -112,6 +112,21 @@ it('Try again never turns hooks back on after the user turned them off', async (
   expect(kimiHookService.getStatus().state).toBe('not_installed')
 })
 
+it('rechecks a clean waiting profile before finishing Terminal setup', async () => {
+  const store = createStore()
+  store.updateSettings({
+    agentHookAdmission: { version: 3, phase: 'waiting', autoOff: true },
+    agentStatusHooksEnabled: false,
+    agentDefaultSurface: 'terminal'
+  })
+  await startAgentHookBirthProof(store, {
+    rootTrace: 'present',
+    readFootprint: async () => 'absent'
+  })
+  store.parts.preferences.updateOnboarding({ closedAt: Date.now() })
+  await advanceAgentHookAdmission(store)
+  expect(store.getSettings().agentHookAdmission).toMatchObject({ phase: 'awaiting_launch' })
+})
 it('holds setup when hooks are found and removes them after choosing Chat', async () => {
   const store = createStore()
   store.updateSettings({ agentDefaultSurface: 'chat' })

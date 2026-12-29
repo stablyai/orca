@@ -1,3 +1,6 @@
+import { fileURLToPath } from 'node:url'
+import { applyOpenCodeStatusPluginEnv } from './opencode-config'
+import { suppressDeniedDaemonExtensions } from '../../agent-hooks/installation/agent-hook-host-settings'
 import { defaultAgyUnifiedLogin } from '../../antigravity/credentials/native-credential-slot'
 import { assemblePtySpawnLaunchOptions } from '../../ipc/pty/spawn/spawn-options-assembly'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
@@ -199,6 +202,64 @@ describe('local plugin selection', () => {
     expect({ ...process.env, ...pane }.AGY_UNIFIED_LOGIN).toBe('0')
   })
 
+  const startup = (state: GlobalSettings) =>
+    reconcileStartupManagedAgentHooks({
+      getSettings: () => state,
+      isQuitting: () => false,
+      shouldHydrateShellPath: false
+    })
+
+  it('does not add files to enabled homes on startup', async () => {
+    mkdirSync(piDir)
+    const settings = selected('pi')
+    settings.agentCmdOverrides = { pi: process.execPath }
+    await startup(settings)
+    expect(existsSync(join(piDir, 'extensions'))).toBe(false)
+  })
+  it('keeps the private OMP prefill through daemon deletions', () => {
+    const settings = waitingSettings()
+    const env = launch(
+      settings,
+      { launchAgent: 'omp', launchCommand: 'omp' },
+      { ORCA_OMP_PREFILL: 'draft' }
+    )
+    const cleared: string[] = []
+    suppressDeniedDaemonExtensions(env, cleared, settings)
+    expect(cleared).not.toContain('ORCA_OMP_STATUS_EXTENSION')
+    expect(readFileSync(assertInsideRoot(env.ORCA_OMP_STATUS_EXTENSION), 'utf8')).toContain(
+      'ORCA_OMP_PREFILL'
+    )
+  })
+  it.each(['opencode', 'opencode2'] as const)(
+    'keeps user plugins and loads only the managed account shell for %s',
+    async (agent) => {
+      const dir = join(root, 'custom')
+      const mine = writeFixture(plugin(dir), 'mine')
+      const env: Record<string, string> = {
+        OPENCODE_CONFIG_DIR: dir,
+        OPENCODE_CONFIG_CONTENT: '{"plugin":["user"]}',
+        ORCA_DATA_ACCOUNT_PROVIDER: 'opencode',
+        ORCA_DATA_ACCOUNT_DATA_HOME: userData,
+        XDG_DATA_HOME: userData
+      }
+      applyOpenCodeStatusPluginEnv(
+        'pane',
+        env,
+        { directory: dir, inheritedEnv: {} },
+        { agentStatusHooksEnabled: false, launchAgent: agent },
+        agent
+      )
+      expect(readFileSync(plugin(env.OPENCODE_CONFIG_DIR), 'utf8')).toBe(readFileSync(mine, 'utf8'))
+      const [user, url] = JSON.parse(env.OPENCODE_CONFIG_CONTENT).plugin
+      expect(user).toBe('user')
+      const path = assertInsideRoot(fileURLToPath(url))
+      const source = readFileSync(agent === 'opencode' ? path : join(path, 'server.js'), 'utf8')
+      const mod = await import(
+        /* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
+      )
+      expect(Object.keys(await mod.default.server())).toEqual(['shell.env'])
+    }
+  )
   it('keeps Windows Pi files out of an automatically disabled WSL launch', () => {
     launch(waitingSettings(), { isWsl: true, launchAgent: 'pi', launchCommand: 'pi' })
     expect(existsSync(join(piDir, 'extensions'))).toBe(false)
@@ -214,11 +275,7 @@ describe('local plugin selection', () => {
       join(piDir, 'extensions', 'orca-prefill.ts'),
       '// @orca-managed-pi-extension'
     )
-    await reconcileStartupManagedAgentHooks({
-      getSettings: () => settings,
-      isQuitting: () => false,
-      shouldHydrateShellPath: false
-    })
+    await startup(settings)
     launch(settings, { launchAgent: 'pi', launchCommand: 'pi' })
     expect(existsSync(file)).toBe(false)
   })
@@ -275,12 +332,6 @@ describe('local plugin selection', () => {
     expect(readFileSync(saved, 'utf8')).toBe('{"user":"mine"}')
     expect(JSON.parse(readFileSync(join(copy, name), 'utf8')).topLevelEntries).toEqual([])
     writeFixture(join(source, 'later.txt'), 'keep')
-    const startup = (state: GlobalSettings) =>
-      reconcileStartupManagedAgentHooks({
-        getSettings: () => state,
-        isQuitting: () => false,
-        shouldHydrateShellPath: false
-      })
     await startup({
       ...settings,
       agentHookAdmission: { version: 3, phase: 'settled', autoOff: true }

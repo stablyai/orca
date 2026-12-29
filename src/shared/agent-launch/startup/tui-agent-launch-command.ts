@@ -92,7 +92,6 @@ export function resolveAgentLaunchCommand(
     agentArgs?: string | null
     isRemote?: boolean
     /** Launch-only, like session options: a resumed session must not inherit it. */
-    piDraftExtension?: boolean
     suppressStartupUpdatePrompt?: boolean
     /** Launch-only: disable agy's Agent View on Start so post-start prompts land in the composer. */
     suppressAntigravityAgentView?: boolean
@@ -110,17 +109,6 @@ export function resolveAgentLaunchCommand(
     ? (STARTUP_UPDATE_PROMPT_SUPPRESSION_ARGS[args.agent] ?? [])
     : []
   const prefixSuppressionArgs = args.agent === 'aider' ? [] : suppressionArgs
-  // Only the executing host knows its private data path. Expand it as a single shell argument.
-  const prefill =
-    args.piDraftExtension && args.agent === 'pi'
-      ? ` --extension ${
-          args.shell === 'cmd'
-            ? '"%ORCA_PI_PREFILL_EXTENSION%"'
-            : args.shell === 'powershell'
-              ? '"$env:ORCA_PI_PREFILL_EXTENSION"'
-              : '"$ORCA_PI_PREFILL_EXTENSION"'
-        }`
-      : ''
   const launchHead = withAgentTerminalInputArgs(
     prefixSuppressionArgs.length
       ? `${command} ${prefixSuppressionArgs.map((arg) => quoteStartupArg(arg, args.shell)).join(' ')}`
@@ -221,7 +209,7 @@ export function resolveAgentLaunchCommand(
   }
   return {
     ok: true,
-    command: withArgs(render(launchTokens), launchHead + prefill),
+    command: withArgs(render(launchTokens), launchHead),
     resumeLaunch: {
       agentCommand: withArgs(resumeArgs),
       ...(keptTokens.length !== rawTokens.length ||

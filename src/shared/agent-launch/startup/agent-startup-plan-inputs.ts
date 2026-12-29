@@ -29,8 +29,8 @@ export type AgentStartupSettings = Partial<
 
 /** Exactly the `buildAgentStartupPlan` / `buildAgentDraftLaunchPlan` inputs that settings decide. */
 export type AgentStartupPlanInputs = {
+  piPrefill?: boolean
   agent: TuiAgent
-  piDraftExtension?: boolean
   cmdOverrides: Partial<Record<TuiAgent, string>>
   agentArgs: string | null
   agentEnv: Record<string, string>
@@ -85,9 +85,7 @@ export function resolveAgentStartupPlanInputs(args: {
   })
   return {
     agent,
-    ...(agent === 'pi' && !isAgentStatusHooksEnabledForAgent(args.settings, agent)
-      ? { piDraftExtension: true }
-      : {}),
+    piPrefill: agent === 'pi' && isAgentStatusHooksEnabledForAgent(settings, agent),
     cmdOverrides: settings.agentCmdOverrides ?? {},
     agentArgs: options.agentArgs ?? null,
     agentEnv: resolveTuiAgentLaunchEnv(agent, settings, platform),

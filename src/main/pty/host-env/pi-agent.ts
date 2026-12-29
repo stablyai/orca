@@ -177,6 +177,13 @@ export function resolveMimocodeSourceConfigDir(
   return configDir && configDir === inheritedEnv.ORCA_MIMOCODE_CONFIG_DIR ? undefined : configDir
 }
 
+export function launchConfigHome(env: Record<string, string>, shell?: string) {
+  return (
+    readSessionShellStartupEnvVar('XDG_CONFIG_HOME', env, shell) ??
+    readEnvWithProcessFallback(env, 'XDG_CONFIG_HOME')
+  )
+}
+
 export function resolveOpenCodeSourceConfigDir(
   baseEnv: Record<string, string>,
   inheritedEnv: NodeJS.ProcessEnv = process.env

@@ -41,6 +41,7 @@ it.each([30, 300])(
         isPackaged: () => false
       }).environment
     )
+    mkdirSync(join(home, 'opencode'), { recursive: true })
     let settings = getDefaultSettings(home)
     settings.agentStatusHooksEnabled = true
     settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['opencode'] }
@@ -103,6 +104,7 @@ it.each([30, 300])(
       const plugin = (base: string) => join(base, 'opencode', 'plugins', 'orca-opencode-status.js')
       expect(existsSync(plugin(home))).toBe(true)
       const late = join(home, 'late')
+      mkdirSync(join(late, 'opencode'), { recursive: true })
       vi.stubEnv('XDG_CONFIG_HOME', late)
       const selected = settings
       settings = {
@@ -127,6 +129,7 @@ it.each([30, 300])(
       const search = vi.spyOn(presence, 'detectLocalTuiAgentCliPresence')
       for (const order of ['choice-first', 'search-first']) {
         const dir = join(home, order)
+        mkdirSync(join(dir, 'opencode'), { recursive: true })
         vi.stubEnv('XDG_CONFIG_HOME', dir)
         settings = {
           ...selected,
@@ -185,7 +188,8 @@ it.each([30, 300])(
         expect.soft(existsSync(extension), order).toBe(true)
         expect.soft(existsSync(plugin(dir)), order).toBe(true)
       }
-      expect(search).toHaveBeenCalledTimes(2)
+      // Each order has one shared pane probe and one explicit enable.
+      expect(search).toHaveBeenCalledTimes(4)
     } finally {
       release.resolve()
       managedAgentHookEvents.off('changed', changed)

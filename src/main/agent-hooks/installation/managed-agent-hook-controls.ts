@@ -1,4 +1,5 @@
 import {
+  normalizeAgentHookWriteTarget,
   readAgentHookAdmissionPhase,
   type AgentHookWriteTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -6,11 +7,7 @@ import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import {
-  agentCliPresenceTarget,
-  getManagedAgentHookTarget,
-  isManagedAgentHookTarget
-} from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
+import { isManagedAgentHookTarget } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
@@ -21,7 +18,7 @@ import {
 import { errorMessage } from '../../../shared/errors/error-message'
 import { removePluginHookFiles } from './opencode-pi-plugin-hook-files'
 import { probeClaudeHookInstall } from '../../claude/hooks/windows-hook-files'
-import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
+import { detectLocalTuiAgentCliPresence } from './local-agent-cli-presence'
 import {
   MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
   selectedInstallers,
@@ -42,7 +39,7 @@ import {
   recordManagedAgentHookOutcomes
 } from './managed-agent-hook-status-report'
 
-type ManagedHookSettings =
+export type ManagedHookSettings =
   | (AgentStatusHooksSettings &
       AgentLaunchProfileSettings &
       Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>)
@@ -151,25 +148,28 @@ async function installHooks(
         ([agent]) => disabled.has(agent) || eligibleForInstall(settings, options, agent)
       )
     : requested
-  const targets = installers.flatMap(([agent]) =>
-    disabled.has(agent) ? [] : (getManagedAgentHookTarget(agent) ?? [])
-  )
-  const plugins = pluginAgents.filter(
-    (agent) =>
-      (!options.agents || options.agents.includes(agent)) &&
-      isAgentStatusHooksEnabledForAgent(settings, agent)
-  )
+  const plugins =
+    admitted || !options.waitingPanesOnly
+      ? pluginAgents.filter(
+          (agent) =>
+            (!options.agents || options.agents.includes(agent)) &&
+            isAgentStatusHooksEnabledForAgent(settings, agent)
+        )
+      : []
   const homes = options.waitingPanesOnly ? [] : plugins
-  const candidates = [...targets, ...homes.map(agentCliPresenceTarget)]
+  const targets = [
+    ...installers.map(([agent]) => agent).filter((agent) => !disabled.has(agent)),
+    ...homes
+  ]
   let presenceByAgent
   try {
-    presenceByAgent = !candidates.length
+    presenceByAgent = !targets.length
       ? {}
-      : await detectLocalManagedAgentCliPresence<AgentHookWriteTarget>(candidates, settings, {
+      : await detectLocalTuiAgentCliPresence(targets, settings, {
           shouldHydrateShellPath: options.shouldHydrateShellPath
         })
   } catch (error) {
-    if (candidates.some((t) => options.shouldContinue?.(t.agent) !== false)) {
+    if (targets.some((agent) => options.shouldContinue?.(agent) !== false)) {
       reportAgentHookFailure('setup', 'none', error)
     }
     const detail = errorMessage(error)
@@ -183,31 +183,11 @@ async function installHooks(
   }
 
   const { shouldContinue } = options
-  const results = installPluginAgents(plugins, shouldContinue)
   const found = homes.filter((agent) => presenceByAgent[agent]?.state === 'found')
-  if (found.length) {
-    const { installPluginAgentHome } = await import('./plugin-agent-home-install.js')
-    for (const agent of found) {
-      if (shouldContinue?.(agent) === false) {
-        continue
-      }
-      try {
-        const path = installPluginAgentHome(agent, settings)
-        if (path) {
-          results.push({
-            agent,
-            state: 'installed',
-            configPath: path,
-            managedHooksPresent: true,
-            detail: null
-          })
-        }
-      } catch (error) {
-        reportAgentHookFailure('setup', agent, error)
-        results.push(errorStatus(agent, error))
-      }
-    }
-  }
+  const files = found.length
+    ? await (await import('./plugin-agent-home-install.js')).pluginHomes(found, settings)
+    : {}
+  const results = installPluginAgents(plugins, shouldContinue, files)
   for (const entry of installers) {
     const [agent] = entry
     if (disabled.has(agent)) {
@@ -346,10 +326,7 @@ async function applyHooks(
       : await removeHooks({ agents: options.agents, launchSettings })
   }
   const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
-    .filter(
-      (agent): agent is AgentHookWriteTarget =>
-        isManagedAgentHookTarget(agent) || pluginAgents.some((plugin) => plugin === agent)
-    )
+    .flatMap((agent) => normalizeAgentHookWriteTarget(agent) ?? [])
     .filter((agent) => !options.agents || options.agents.includes(agent))
   const installed = options.cleanupOnly || waiting ? [] : await installHooks(settings, options)
   const disabledToRemove = options.shouldContinue
@@ -359,6 +336,5 @@ async function applyHooks(
     return installed
   }
   const statuses = await removeHooks({ agents: disabledToRemove, launchSettings })
-  const removed = new Map(statuses.map((status) => [status.agent, status]))
-  return installed.map((status) => removed.get(status.agent) ?? status)
+  return [...new Map([...installed, ...statuses].map((status) => [status.agent, status])).values()]
 }

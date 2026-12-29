@@ -11,7 +11,7 @@ export type ManagedAgentHookTarget = {
   executableCandidates: readonly string[]
 }
 
-export function agentCliPresenceTarget<T extends TuiAgent>(agent: T) {
+function target(agent: AgentHookTarget): ManagedAgentHookTarget {
   return {
     agent,
     tuiAgent: agent,
@@ -20,7 +20,7 @@ export function agentCliPresenceTarget<T extends TuiAgent>(agent: T) {
 }
 
 export const MANAGED_AGENT_HOOK_TARGETS: readonly ManagedAgentHookTarget[] =
-  AGENT_HOOK_TARGETS.map(agentCliPresenceTarget)
+  AGENT_HOOK_TARGETS.map(target)
 
 export function getManagedAgentHookTarget(
   agent: AgentHookTarget

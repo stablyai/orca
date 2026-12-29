@@ -1,7 +1,7 @@
 import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
 import { detectExplicitPiAgentKindFromCommand } from '#shared/agent-launch/catalog/pi-agent-kind'
 import { resolveSetupAgentSequenceLaunchCommand } from '#shared/agent-launch/startup/setup-agent-sequencing'
-import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
+import { captureLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 
 const OMP_DIRECTORY_ENV_KEYS = [
   'XDG_CONFIG_HOME',
@@ -20,7 +20,7 @@ export async function inheritOmpLaunchEnvironment(
     launchCommand?: string
     explicitEnv?: Record<string, string>
   }
-): Promise<void> {
+) {
   if (options.isWsl) {
     const explicitEnv = options.explicitEnv ?? env
     const keys = OMP_DIRECTORY_ENV_KEYS.filter((key) => explicitEnv[key] !== undefined)
@@ -43,7 +43,7 @@ export async function inheritOmpLaunchEnvironment(
   }
   const shellPath =
     options.shellPath || (options.explicitEnv ?? env).SHELL || process.env.SHELL || '/bin/zsh'
-  const shellEnv = await resolveLoginShellEnvironment({ shellOverride: shellPath })
+  const { env: shellEnv, status } = await captureLoginShellEnvironment({ shellOverride: shellPath })
   for (const key of OMP_DIRECTORY_ENV_KEYS) {
     // Explicit pane values take precedence over the login shell.
     const value = (options.explicitEnv ?? env)[key] ?? shellEnv[key] ?? process.env[key]
@@ -52,4 +52,5 @@ export async function inheritOmpLaunchEnvironment(
       env[key] = key === 'PI_CONFIG_DIR' && value === '' ? '.omp' : value
     }
   }
+  return status === 'captured'
 }

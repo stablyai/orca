@@ -1,4 +1,4 @@
-import { pathToFileURL } from 'node:url'
+import * as login from '../../shell-environment/login-shell-environment'
 import {
   chmodSync,
   existsSync,
@@ -160,45 +160,62 @@ describe('managed hook selection', () => {
     testHome = ''
     mockedHome.current = ''
   })
+  it('reports a failed removal even when the agent had no install result', async () => {
+    const file = join(testHome, '.pi', 'agent', 'extensions', 'orca-agent-status.ts')
+    mkdirSync(file, { recursive: true })
+    const result = await applyAgentStatusHooksEnabled(
+      true,
+      { ...allSelected, disabledTuiAgents: ['pi'] },
+      { agents: ['pi'] }
+    )
+    expect(result).toMatchObject([{ agent: 'pi', state: 'error' }])
+  })
+  it('skips missing roots, wrapper commands and custom overlays on enable', async () => {
+    const config = join(testHome, '.config', 'opencode')
+    const custom = join(testHome, 'custom')
+    mkdirSync(custom)
+    const agentCmdOverrides = { opencode: createFakeBin(join(testHome, 'bin'), 'opencode') }
+    const enable = () =>
+      installManagedAgentHooks({ ...allSelected, agentCmdOverrides }, { agents: ['opencode'] })
+    await enable()
+    expect(existsSync(config)).toBe(false)
+    mkdirSync(config, { recursive: true })
+    vi.stubEnv('OPENCODE_CONFIG_DIR', custom)
+    await enable()
+    expect(existsSync(join(testHome, 'orca-user-data', 'opencode-config-overlays'))).toBe(false)
+    vi.stubEnv('OPENCODE_CONFIG_DIR', undefined)
+    agentCmdOverrides.opencode = 'env FOO=1 opencode'
+    await enable()
+    expect(existsSync(join(config, 'plugins'))).toBe(false)
+  })
   it('removes only marked plugin files and restores them without opening a terminal', async () => {
     const agents = ['pi', 'omp', 'prime-agent', 'opencode', 'opencode2'] as const
     const settings = { ...allSelected, agentCmdOverrides: overrides }
     for (const agent of agents) {
       overrides[agent] = createFakeBin(join(testHome, 'bin'), agent)
     }
-    const paths: string[] = []
-    for (const name of ['.pi', '.omp', '.prime']) {
-      const dir = join(testHome, name, 'agent', 'extensions')
+    const omp = process.platform === 'win32' ? '.omp' : '.alt'
+    vi.spyOn(login, 'captureLoginShellEnvironment').mockResolvedValue({
+      status: 'captured',
+      env: { PI_CONFIG_DIR: omp }
+    })
+    const paths = ['.pi', omp, '.prime'].map((name) => {
+      const dir = join(testHome, name, 'agent')
       mkdirSync(dir, { recursive: true })
-      paths.push(join(dir, 'orca-agent-status.ts'))
-      if (name !== '.prime') {
-        paths.push(join(dir, 'orca-prefill.ts'))
-      }
+      return join(dir, 'extensions', 'orca-agent-status.ts')
+    })
+    const config = join(testHome, '.config', 'opencode')
+    mkdirSync(config, { recursive: true })
+    const tui = join(config, 'tui.json')
+    writeFileSync(tui, '{"plugin":["mine"]}')
+    for (const name of ['opencode', 'opencode2']) {
+      paths.push(join(config, 'plugins', `orca-${name}-status.js`))
     }
+    await applyAgentStatusHooksEnabled(true, settings, { agents })
+    expect(paths.filter(existsSync)).toEqual(paths)
     const mine = join(testHome, '.pi', 'agent', 'extensions', 'orca-titlebar-spinner.ts')
     writeFileSync(mine, 'my own extension')
-    const config = join(testHome, '.config', 'opencode')
-    for (const name of ['opencode', 'opencode2']) {
-      const dir = join(config, 'plugins', `orca-${name}-status-tui`)
-      mkdirSync(dir, { recursive: true })
-      paths.push(join(dir, 'tui.js'), join(config, 'plugins', `orca-${name}-status.js`))
-    }
-    for (const path of paths) {
-      writeFileSync(
-        path,
-        path.endsWith('.ts') ? '// @orca-managed-pi-extension' : '// ORCA_AGENT_HOOK_PORT'
-      )
-    }
-    const tui = join(config, 'tui.json')
-    writeFileSync(
-      tui,
-      JSON.stringify({
-        plugin: [
-          'mine',
-          ...paths.filter((path) => path.endsWith('tui.js')).map((path) => pathToFileURL(path).href)
-        ]
-      })
-    )
+    vi.stubEnv('PI_CONFIG_DIR', omp)
     await applyAgentStatusHooksEnabled(false, settings, { agents })
     expect(paths.filter(existsSync)).toEqual([])
     expect(JSON.parse(readFileSync(tui, 'utf8')).plugin).toEqual(['mine'])

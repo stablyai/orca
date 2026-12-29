@@ -2,6 +2,8 @@ import {
   admitPairedCreateColors,
   getTerminalViewerColors
 } from '../view/terminal-view-attribute-store'
+import { agentHookHostSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
+import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { floatingCreateCwd } from '../../../workspaces/paths/floating-workspace-directory'
 import { resolveTerminalPresentation } from './terminal-presentation'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
@@ -108,6 +110,7 @@ export class TerminalCreation {
       const teamAllocation = terminalCreateTeamAllocation(this.starts.agentTeams)
       let effectiveLaunchConfig = launchOpts.launchConfig
       let result!: Awaited<ReturnType<NonNullable<typeof ptyController.spawn>>>
+      let piDraft: { agent: 'pi'; content: string } | undefined
       const spawnFresh = async (operation: PaneSpawnOperation) => {
         await this.starts.launches.checkFreshStart(workspace, cwd, tabId, launchOpts, opts)
         const baseEnv = withAgentLaunchToken(launchOpts.env, launchToken)
@@ -136,6 +139,14 @@ export class TerminalCreation {
             : baseEnv,
           agentTeamsPlan?.env
         )
+        if (launchOpts.env?.ORCA_PI_PREFILL) {
+          const local = !workspace.connectionId && this.host.getStore()?.getSettings()
+          const settings = local && agentHookHostSettings(local, false)
+          if (!settings || !isAgentStatusHooksEnabledForAgent(settings, 'pi')) {
+            piDraft = { agent: 'pi', content: launchOpts.env.ORCA_PI_PREFILL }
+            delete env.ORCA_PI_PREFILL
+          }
+        }
         assertCallerConnected(launchOpts.signal)
         try {
           launchOpts.onPtySpawnDispatched?.({
@@ -298,6 +309,9 @@ export class TerminalCreation {
           surface,
           ...(result.startupCwdFallback ? { startupCwdFallback: result.startupCwdFallback } : {}),
           ...(warning ? { warning } : {})
+        }
+        if (piDraft && !launch.adoptedStablePane) {
+          this.starts.startupPrompts.pasteStartupDraftWhenReady(handle, piDraft)
         }
         return this.starts.agentLaunches.deliverFollowup(
           terminal,

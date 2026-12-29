@@ -21,12 +21,6 @@ import { getStartupTerminalIngressIntent } from '../../../pty/host-env/terminal-
 import { promoteAgentTeamsShimPath } from '../../../pty/host-env/path'
 import { resolveConfiguredTerminalShellArgs } from '../../../pty/host-env/configured-terminal-shell-args'
 import { applyTerminalImageEnvironment } from './terminal-image-environment'
-import { join } from 'node:path'
-import { resolveSetupAgentSequenceLaunchCommand } from '#shared/agent-launch/startup/setup-agent-sequencing'
-import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { writePiExtensionFile } from '../../../pi/rpc/launch/pi-extension-file'
-import { getPiPrefillExtensionSource } from '../../../pi/managed-extensions/prefill-extension-source'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
 import { applyFullAccessRuleToSpawn } from './spawn-full-access-rule'
@@ -141,24 +135,6 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   const env = { ...openCodeLaunch.env }
   if (input.isDaemonHostSpawn && isLocalHostShell && input.expectedWslDistro === null) {
     suppressDeniedDaemonExtensions(env, input.envToDelete, settings)
-  }
-  if (!input.preAdoptedStablePane && input.launchCommand && !connectionId) {
-    const draft = env.ORCA_PI_PREFILL ? 'pi' : env.ORCA_OMP_PREFILL ? 'omp' : null
-    if (
-      draft &&
-      (draft === 'pi'
-        ? resolveSetupAgentSequenceLaunchCommand(env, input.launchCommand)?.includes(
-            'ORCA_PI_PREFILL_EXTENSION'
-          )
-        : !isAgentStatusHooksEnabledForAgent(settings, 'omp'))
-    ) {
-      const key = draft === 'pi' ? 'ORCA_PI_PREFILL_EXTENSION' : 'ORCA_OMP_STATUS_EXTENSION'
-      env[key] = await writePiExtensionFile(
-        join(getAppEnvironment().getPath('userData'), 'pi-prefill'),
-        `${draft}.ts`,
-        getPiPrefillExtensionSource(draft)
-      )
-    }
   }
   const inlineImagesEnabled = applyTerminalImageEnvironment(
     env,

@@ -20,6 +20,7 @@ export type AgentHookBirthCheckResult =
   | { check: 'existing'; check_reason: 'orca_trace' | 'hooks_found' }
   | { check: 'unknown'; check_reason: 'unreadable' | 'timeout' | 'trace_unknown' }
 
+export const completedHookSetup = new WeakSet<object>()
 const birthCheckResults = new WeakMap<object, AgentHookBirthCheckResult>()
 export const agentHookBirthCheckResult = (store: object): AgentHookBirthCheckResult | undefined =>
   birthCheckResults.get(store)
@@ -131,6 +132,9 @@ async function commitAdmission(store: BirthProofStore, birth = false, attempt = 
       },
       // Listeners must see the committed decision without the tentative-write hold.
       onCommitted: () => {
+        if (decided) {
+          completedHookSetup.add(store)
+        }
         if (pendingProof === barrier) {
           pendingProof = null
         }
@@ -247,18 +251,18 @@ export function startAgentHookBirthProof(
   store: BirthProofStore,
   options: BirthProofOptions = {}
 ): Promise<void> | null {
-  if (store.getSettings?.().agentHookAdmission?.version === 3) {
-    return advanceAgentHookAdmission(store)
-  }
+  const phase = readAgentHookAdmissionPhase(store.getSettings?.())
+  const resumed = phase === 'waiting'
   if (
+    (phase && !resumed) ||
     options.active === false ||
     (options.isServeMode ?? process.argv.includes('--serve')) ||
-    !store.profileBornThisLoad
+    (!resumed && !store.profileBornThisLoad)
   ) {
     return null
   }
   const rootTrace = options.rootTrace ?? orcaRootTraceAtEntry()
-  if (rootTrace !== 'absent') {
+  if (!resumed && rootTrace !== 'absent') {
     birthCheckResults.set(
       store,
       rootTrace === 'present'
@@ -281,7 +285,7 @@ export function startAgentHookBirthProof(
             ? { check: 'existing', check_reason: 'hooks_found' }
             : { check: 'unknown', check_reason: timedOut ? 'timeout' : 'unreadable' }
       )
-      await commitAdmission(store, true)
+      await commitAdmission(store, !resumed)
     })
   )
 }

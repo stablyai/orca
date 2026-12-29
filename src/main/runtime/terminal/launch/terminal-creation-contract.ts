@@ -1,3 +1,4 @@
+import type { StartupPrompts } from '../../workspaces/startup/startup-prompts-contract'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ResolveTerminalLaunchScope } from './terminal-workspace-launch-target'
@@ -28,6 +29,7 @@ export type TerminalCreationHost = {
 }
 
 export type TerminalCreationStarts = TerminalStarts & {
+  startupPrompts: StartupPrompts
   launchRecords: TerminalLaunchRecords
   agentTeams: ClaudeAgentTeamsService
   agentLaunches: AgentTerminalLaunches

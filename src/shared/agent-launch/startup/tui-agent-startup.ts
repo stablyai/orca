@@ -239,9 +239,9 @@ export type AgentDraftLaunchPlan = {
 }
 
 export function buildAgentDraftLaunchPlan(requested: {
+  piPrefill?: boolean
   agent: TuiAgent
   draft: string
-  piDraftExtension?: boolean
   cmdOverrides: Partial<Record<TuiAgent, string>>
   platform: NodeJS.Platform
   shell?: AgentStartupShell
@@ -252,6 +252,9 @@ export function buildAgentDraftLaunchPlan(requested: {
   isRemote?: boolean
 }): AgentDraftLaunchPlan | null {
   const { agent, draft, platform } = requested
+  if (agent === 'pi' && (requested.isRemote || !requested.piPrefill)) {
+    return null
+  }
   const shell = resolveStartupShell(platform, requested.shell)
   const args = withoutBlockedFullAccess(requested, { agent, platform, shell })
   const { cmdOverrides } = args
@@ -268,8 +271,7 @@ export function buildAgentDraftLaunchPlan(requested: {
     agentArgs: args.agentArgs,
     sessionOptions: args.sessionOptions,
     sessionOptionsOverrideAgentArgs: args.sessionOptionsOverrideAgentArgs,
-    isRemote: args.isRemote,
-    piDraftExtension: args.piDraftExtension
+    isRemote: args.isRemote
   })
   if (!baseCommand.ok) {
     return null
