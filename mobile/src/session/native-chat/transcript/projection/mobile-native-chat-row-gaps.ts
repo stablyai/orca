@@ -70,7 +70,10 @@ export function mobileNativeChatGap(
   if (above === 'card' || below === 'card') {
     return MOBILE_NATIVE_CHAT_GAP.card
   }
-  return (above === 'prose' || above === 'actions') && below === 'prose'
+  if (above === 'actions' && below === 'prose') {
+    return MOBILE_NATIVE_CHAT_GAP.card
+  }
+  return above === 'prose' && below === 'prose'
     ? MOBILE_NATIVE_CHAT_GAP.paragraph
     : MOBILE_NATIVE_CHAT_GAP.inTurn
 }

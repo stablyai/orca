@@ -105,6 +105,7 @@ export function markNativeChatTurnContinuations(
       next.drawsMessage
     ) {
       const endsBlock =
+        slot.endsBlock === true ||
         slot.message.role === 'user' ||
         nativeChatSlotEndsOnBar(slot) ||
         (turnIsOpen(slot.turnKey) && endsWorkAboveReply(slot, next, typography))
