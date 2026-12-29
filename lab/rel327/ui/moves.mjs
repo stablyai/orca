@@ -1,5 +1,6 @@
 /* oxlint-disable eslint/curly, no-await-in-loop -- throwaway lab driver, never merged */
-import { bunMode, hx, policy, newApp, oldApp, sleep, must, log, step, VERSION, api, app, until, slots } from './lib.mjs'
+import fs from 'node:fs'
+import { OUT, bunMode, hx, policy, newApp, oldApp, sleep, must, log, step, VERSION, api, app, until, slots } from './lib.mjs'
 import * as ui from './ui.mjs'
 import * as r from './rel.mjs'
 const version = () => api('window.api.updater.getVersion()')
@@ -67,23 +68,29 @@ export default async function moves(ctx) {
     await sleep(5000)
     if (r.active() !== was) first = r.active()
   }, { fatal: true })
-  await move('the update of the server, which waited for the answer', 'updated', 'node', async (n) => {
+  // With open terminals Orca does not update a host by itself. A user presses Update on the host's row, then Update anyway.
+  await move('the update of the server, by its own buttons, with everything open', 'updated', 'node', async (n) => {
+    if (n.active === first) return void (n.alreadyDone = true)
+    n.pressed = []
+    await ui.hostsPage()
+    await sleep(3000)
+    n.card = (await ui.card('h1').innerText()).replace(/\s+/g, ' ')
     const t = Date.now()
-    n.tries = []
-    const done = () => r.active() !== n.active || n.active === first
-    for (let i = 0; i < 3 && !done(); i++) {
-      await sleep(5000)
-      if (i === 1) {
-        r.endChatAgent()
-        await sleep(3000)
+    while (Date.now() - t < 120000 && r.active() === n.active) {
+      for (const name of [/^Update anyway/, /^Update( Orca on this host)?$/]) {
+        const b = app.page.getByRole('button', { name }).locator('visible=true').first()
+        if ((await b.isVisible().catch(() => false)) && (await b.isEnabled().catch(() => false))) {
+          n.said = (await ui.card('h1').innerText()).replace(/\s+/g, ' ')
+          if (await b.click({ timeout: 3000 }).then(() => true, () => false)) n.pressed.push([Date.now() - t, String(name)])
+          break
+        }
       }
-      await reconnect(n)
-      await r.hostBack()
-      await sleep(8000)
-      n.tries.push([Date.now() - t, i ? 'without the idle agent' : 'reconnected', r.active()])
+      await sleep(3000)
     }
     n.now = r.active()
-    must(n.now !== n.active || n.active === first, `still ${n.now}`)
+    if (n.now === n.active) fs.writeFileSync(`${OUT}/no-update.txt`, await app.page.locator('body').ariaSnapshot())
+    await ui.clear()
+    must(n.now !== n.active, `still ${n.now}; pressed ${JSON.stringify(n.pressed)}`)
   }, { quiet: true, fatal: true })
   await ready('Bun prepared beside Node')
   await move('to the new server', 'to-new', want, reconnect)

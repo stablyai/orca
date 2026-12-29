@@ -42,7 +42,13 @@ function argValue(name) {
 }
 
 const sessionId = argValue('--session-id') ?? argValue('--resume') ?? randomUUID()
-const write = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`)
+// Like the real CLI, says that it is idle after each turn; without this an idle chat may count as busy.
+const sessionState = (state) =>
+  process.stdout.write(`${JSON.stringify({ type: 'system', subtype: 'session_state_changed', state, uuid: randomUUID(), session_id: sessionId })}\n`)
+const write = (frame) => {
+  process.stdout.write(`${JSON.stringify(frame)}\n`)
+  if (frame.type === 'result') sessionState('idle')
+}
 const initializeResponse = {
   commands: [],
   models: [{ value: 'default', displayName: 'Default', description: '' }],
@@ -254,6 +260,7 @@ function startTurn(frame) {
   )
   // The CLI's --replay-user-messages echo, which opens the turn.
   write({ ...frame, isReplay: true })
+  sessionState('running')
   runPromptCommands(promptText(frame.message))
   const prompt = JSON.stringify(frame.message ?? '')
   if (prompt.includes('count-up')) {
