@@ -4231,7 +4231,8 @@
       "composerCreateHandoff": {
         "reopen": "Rouvrir",
         "preparationTimedOut": "La préparation du worktree a expiré.",
-        "needsInput": "Le worktree n'a pas été créé, car des informations supplémentaires sont requises."
+        "needsInput": "Le worktree n'a pas été créé, car des informations supplémentaires sont requises.",
+        "needsSetupChoice": "Aucun espace de travail n'a été créé pour {{project}}. Sélectionnez à nouveau ce projet et choisissez si son setup doit être exécuté."
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "Extraction des fichiers… {{percent}}%",
@@ -31771,6 +31772,7 @@
       "resultsToThreadUnsupported": "Le fil de l’événement (Orca Cloud ne le prend pas encore en charge)",
       "resultsToNone": "Nulle part",
       "channelPlaceholder": "#canal ou un lien Slack",
+      "anyChannelPlaceholder": "Nom d’un canal ou d’un groupe",
       "channelLabel": "Canal",
       "prompt": "Que doit-il faire ?",
       "when": "Quand",
