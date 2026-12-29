@@ -118,6 +118,11 @@ export function returnMobileNativeChatInFlightToOfflineQueue(
     goal
   }: MobileNativeChatInFlightSend
 ): boolean {
+  if (active && readMobileNativeChatOfflineSends(scope).some((send) => send.id === id)) {
+    // A remount can reclaim the saved send while its original queue row is still in memory.
+    settleMobileNativeChatOfflineSend(scope, id, false)
+    return true
+  }
   if (!targetSelection && !alternate && !goal) {
     return false
   }
