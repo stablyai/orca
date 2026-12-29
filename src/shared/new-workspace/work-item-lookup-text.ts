@@ -3,6 +3,8 @@ import {
   parseGitHubIssueOrPRNumber
 } from '../github/repositories/links'
 import { parseGitLabIssueOrMRLink } from './gitlab-links'
+import { parseLinearIssueUrlIntent } from '../linear/links'
+import { findLinkInText } from '../text/link-in-text'
 import { parseJiraIssueUrl } from '../jira/jira-issue-url'
 
 const LINEAR_ISSUE_URL_RE = /^https?:\/\/(?:www\.)?linear\.app\/[^/\s]+\/issue\/[^/\s]+(?:\/\S*)?$/i
@@ -16,7 +18,8 @@ export function isWorkItemLookupText(value: string): boolean {
   return (
     parseGitHubIssueOrPRNumber(trimmed) !== null ||
     findGitHubIssueOrPRLinkInText(trimmed) !== null ||
-    parseGitLabIssueOrMRLink(trimmed) !== null ||
+    findLinkInText(trimmed, parseGitLabIssueOrMRLink) !== null ||
+    findLinkInText(trimmed, parseLinearIssueUrlIntent) !== null ||
     parseJiraIssueUrl(trimmed) !== null ||
     LINEAR_ISSUE_URL_RE.test(trimmed)
   )

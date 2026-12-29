@@ -31,6 +31,8 @@ type SparseCheckoutPresetSelectProps = {
   hostId: ExecutionHostId
   presets: SparsePreset[]
   selectedPresetId: string | null
+  /** Shown once the picked preset is no longer listed; Create still uses its directories. */
+  selectedPresetName?: string | null
   onSelectPreset: (preset: SparsePreset | null) => void
   disabled?: boolean
   disabledReason?: string
@@ -49,6 +51,7 @@ export default function SparseCheckoutPresetSelect({
   hostId,
   presets,
   selectedPresetId,
+  selectedPresetName: pickedName = null,
   onSelectPreset,
   disabled = false,
   disabledReason,
@@ -129,9 +132,9 @@ export default function SparseCheckoutPresetSelect({
     )
     return () => cancelAnimationFrame(frame)
   }, [hasPresetLoadError, open, presetsLoaded])
-  const selectedPreset = useMemo(
-    () => visiblePresets.find((preset) => preset.id === selectedPresetId) ?? null,
-    [visiblePresets, selectedPresetId]
+  const selectedPresetName = useMemo(
+    () => visiblePresets.find((preset) => preset.id === selectedPresetId)?.name ?? pickedName,
+    [visiblePresets, selectedPresetId, pickedName]
   )
   const parsedDirectories = draft ? parseSparsePresetDirectories(draft.directoriesText, t) : null
   const trimmedName = draft?.name.trim() ?? ''
@@ -298,8 +301,8 @@ export default function SparseCheckoutPresetSelect({
             )
           : !presetsLoaded
             ? t('auto.components.sparse.SparseCheckoutPresetSelect.16223dde6a', 'Load presets')
-            : selectedPreset
-              ? selectedPreset.name
+            : selectedPresetName
+              ? selectedPresetName
               : compact
                 ? t('sparsePreset.fullShort', 'Full')
                 : t('sparsePreset.fullCheckout', 'Full checkout')
@@ -339,7 +342,7 @@ export default function SparseCheckoutPresetSelect({
               aria-expanded={open}
               aria-busy={isLoadingPresets}
               disabled={disabled || isLoadingPresets}
-              className={`-ml-2 flex h-7 w-[calc(100%+0.5rem)] min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-2 text-left text-[12.5px] font-normal outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-70 ${!selectedPreset || disabled ? 'text-muted-foreground' : 'text-foreground'}`}
+              className={`-ml-2 flex h-7 w-[calc(100%+0.5rem)] min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-2 text-left text-[12.5px] font-normal outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-70 ${!selectedPresetName || disabled ? 'text-muted-foreground' : 'text-foreground'}`}
             >
               <span id={valueId} className="truncate">
                 {triggerLabel}
