@@ -11,7 +11,7 @@ export async function closeRenderedStructuredSessionTab(
   worktreeId: string,
   consent?: SessionTabCloseConsent
 ): Promise<void> {
-  if (notifier?.closeSessionTab) {
+  if (notifier) {
     try {
       await notifier.closeSessionTab(tabId, worktreeId, consent)
     } catch (error) {

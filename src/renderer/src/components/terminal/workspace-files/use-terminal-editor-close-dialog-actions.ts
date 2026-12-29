@@ -103,7 +103,7 @@ export function useTerminalEditorCloseDialogActions(
       const detail: EditorSaveAndCloseDetail = {
         fileId,
         tabId,
-        pinConfirmed: isQueuedPinConfirmed(tabId),
+        pinConfirmed: isQueuedPinConfirmed(fileId),
         onNotClosed: (reason) => {
           notClosedReason = reason
           resolve(false)
@@ -183,7 +183,7 @@ export function useTerminalEditorCloseDialogActions(
     const tab = tabId ? editorCloseTarget(state, tabId).tab : undefined
     if (tabId && (!tab || !editorTabNeedsSavePrompt(state, tab))) {
       if (tab) {
-        state.closeUnifiedTab(tab.id, { pinConfirmed: isQueuedPinConfirmed(tab.id) })
+        state.closeUnifiedTab(tab.id, { pinConfirmed: isQueuedPinConfirmed(fileId) })
       }
     } else {
       await discardEditorFileChangesAndClose(fileId, tabId)
