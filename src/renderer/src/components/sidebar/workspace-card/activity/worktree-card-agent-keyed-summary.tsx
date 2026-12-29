@@ -10,13 +10,13 @@ import { CompactAgentSummaryButton } from './worktree-card-compact-agents'
 export function KeyedSummary({
   worktreeId,
   roots,
-  hostFiltered,
+  rootsFiltered,
   expanded,
   onToggle
 }: {
   worktreeId: string
   roots: readonly string[]
-  hostFiltered: boolean
+  rootsFiltered: boolean
   expanded: boolean
   onToggle: () => void
 }) {
@@ -43,8 +43,8 @@ export function KeyedSummary({
         : undefined,
     [roots, unread]
   )
-  // Keyed groups cover the common case; unread or host-filtered roots regroup only this card.
-  const perRow = hostFiltered || unreadByPaneKey !== undefined
+  // Keyed groups cover the common case; unread or filtered roots regroup only this card.
+  const perRow = rootsFiltered || unreadByPaneKey !== undefined
   const rootRows = useMemo(
     () =>
       // The workspace revision moves with any of its rows, so the pill re-reads them only then.

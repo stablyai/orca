@@ -188,7 +188,7 @@ function WorktreeCardAgentsBody({
       now
     ]
   )
-  const summary = !newCardStyle && compact && roots.length > 1 && !targets
+  const summary = !newCardStyle && compact && visibleRoots.length > 1 && !targets
   return (
     <div
       ref={rootRef}
@@ -211,8 +211,8 @@ function WorktreeCardAgentsBody({
         >
           <KeyedSummary
             worktreeId={worktreeId}
-            roots={roots}
-            hostFiltered={hostFiltered}
+            roots={visibleRoots}
+            rootsFiltered={hostFiltered || visibleRoots.length !== roots.length}
             expanded={expansion.compactRootListExpanded}
             onToggle={expansion.toggleCompactRootList}
           />
