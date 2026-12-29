@@ -1,7 +1,7 @@
 import type { SplitTerminalPaneDetail } from '@/constants/terminal'
 import type { RendererTerminalSplitRequest } from '../../../../../shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
 import { requestBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
-import { notifyEqualizedTerminalSplit } from '@/lib/terminal/layout/terminal-split-preference'
+import { notifyEqualizedTerminalSplit } from '@/components/terminal-pane/layout/split/TerminalSplitNotice'
 import {
   dispatchTerminalPaneSplitRequest,
   queueTerminalPaneSplitRequest
@@ -23,6 +23,7 @@ import { roomTab, roomTabIsElsewhere } from '@/lib/bot-group-catalog'
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { botGroupRoomOfRow } from '@/lib/bot-group-room-history'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import {
   findTabByChatPaneKey,
   findTabByIdOrChatAlias,
@@ -257,7 +258,7 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
       if (
         !userInitiated &&
         tab?.contentType === 'agent-session' &&
-        store.activeWorktreeId !== worktreeId
+        (store.activeWorktreeId !== worktreeId || selectStartPageShown(store))
       ) {
         return
       }

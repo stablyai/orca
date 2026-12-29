@@ -5,10 +5,7 @@ import { isNotGitRepositoryError } from '../../git/worktrees/worktree-operation-
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
 import { isLocalDirectoryAbsent, isOutsideLocalGitRepository } from './git-checkpoint-cleanup'
 import { checkpointWslDistro, type CheckpointGitTarget } from './git-checkpoint-env'
-import {
-  isGitCheckpointRepository,
-  resolveCheckpointGitCommonDir
-} from './git-checkpoint-repo-probe'
+import { isGitCheckpointRepository } from './git-checkpoint-repo-probe'
 import { captureGitCheckpoint, type CaptureGitCheckpointResult } from './git-checkpoint-capture'
 import { copyGitCheckpointRefIfUnchanged } from './git-checkpoint-restore'
 import {
@@ -21,7 +18,10 @@ import {
 import { readRewindCheckpointFolderTarget } from './rewind-checkpoint-folder-target'
 import type { RewindCheckpointIndexWarmer } from './rewind-checkpoint-index-warmup'
 import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-storage'
-import { readWorkspaceClockMs } from './rewind-checkpoint-workspace-device'
+import {
+  readWorkspaceClockMs,
+  resolveOpenableWorkspace
+} from './rewind-checkpoint-workspace-device'
 
 export async function saveRewindCheckpointRow(
   storage: RewindCheckpointStorage,
@@ -191,8 +191,12 @@ export async function executeRewindCheckpointCapture(input: {
     return
   }
   baseRow.folderTarget = (await readRewindCheckpointFolderTarget(cwd)) ?? null
-  baseRow.gitCommonDir = await resolveCheckpointGitCommonDir(target).catch(() => null)
-  baseRow.workspaceClockMs = await readWorkspaceClockMs(baseRow)
+  const workspace = await resolveOpenableWorkspace(target).catch(() => null)
+  baseRow.linkedFolder = workspace?.linkedFolder ?? null
+  baseRow.gitCommonDir = workspace?.gitCommonDir ?? null
+  baseRow.workspaceClockMs = workspace
+    ? await readWorkspaceClockMs({ ...baseRow, cwd: workspace.cwd })
+    : null
   // Persist capture ownership with gitCommonDir BEFORE publishing any Git ref, separate from deleting debt.
   if (!(await saveRow({ ...baseRow, status: 'capturing' }, input.signal))) {
     return
@@ -205,6 +209,7 @@ export async function executeRewindCheckpointCapture(input: {
     latest &&
     latest.checkpointRef !== checkpointRef &&
     latest.folderTarget === baseRow.folderTarget &&
+    latest.linkedFolder === baseRow.linkedFolder &&
     (await copyGitCheckpointRefIfUnchanged(
       target,
       latest.checkpointRef,
@@ -229,7 +234,13 @@ export async function executeRewindCheckpointCapture(input: {
   }
   let captured: CaptureGitCheckpointResult
   try {
-    captured = await captureGitCheckpoint(target, checkpointRef, { differsFromHead })
+    captured = await captureGitCheckpoint(
+      { ...target, cwd: workspace?.cwd ?? cwd },
+      checkpointRef,
+      {
+        differsFromHead
+      }
+    )
   } catch (error) {
     if (
       error instanceof GitCommandTimeoutError ||

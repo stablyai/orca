@@ -1,26 +1,27 @@
 import { useMobileTasksRouteAndItemState } from './screen-state/use-mobile-tasks-route-and-item-state'
 import { useMobileTasksWorkspaceAndProjectState } from './project-board/use-mobile-tasks-workspace-and-project-state'
 import { useMobileTasksProjectProjection } from './project-board/use-mobile-tasks-project-projection'
-import { useMobileTasksProjectRepositoryResolution } from './project-board/use-mobile-tasks-project-repository-resolution'
+import { useOpenProjectRow } from './project-board/use-open-project-row'
+import { useProjectBoard } from './project-board/use-project-board'
+import { useProjectBoardRepositories } from './project-board/use-project-board-repositories'
+import { useProjectBoardState } from './project-board/use-project-board-state'
+import { useMobileTasksItemReviewers } from './item-detail/use-mobile-tasks-item-reviewers'
 import { useMobileTasksClientSettingsActions } from './screen-state/use-mobile-tasks-client-settings-actions'
 import { useMobileTasksRuntimeHydration } from './screen-state/use-mobile-tasks-runtime-hydration'
 import { useMobileTasksProviderLoadActions } from './task-list/use-mobile-tasks-provider-load-actions'
 import { useTaskStreams } from './task-list/use-task-streams'
 import { useMobileTasksTaskListLoading } from './task-list/use-mobile-tasks-task-list-loading'
 import { useMobileTasksTaskPaginationActions } from './task-list/use-mobile-tasks-task-pagination-actions'
-import { useMobileTasksProjectLoadingActions } from './project-board/use-mobile-tasks-project-loading-actions'
+import { useMobileTasksListLoadEffects } from './task-list/use-mobile-tasks-list-load-effects'
 import { useMobileTasksListAndDetailEffects } from './task-list/use-mobile-tasks-list-and-detail-effects'
 import { useMobileTasksItemDetailMetadataEffects } from './item-detail/use-mobile-tasks-item-detail-metadata-effects'
 import { useMobileTasksItemDetailLoading } from './item-detail/use-mobile-tasks-item-detail-loading'
 import { useMobileTasksProjectDetailLoading } from './project-board/use-mobile-tasks-project-detail-loading'
-import { useMobileTasksProjectMetadataLoading } from './project-board/use-mobile-tasks-project-metadata-loading'
+import { useProjectRowEditorState } from './project-board/use-project-row-editor-state'
+import { useProjectRowEditors } from './project-board/use-project-row-editors'
+import { useCreateWorkspaceFromProjectRow } from './project-board/use-create-workspace-from-project-row'
 import { useWorkspaceCreation } from './workspace-creation/use-workspace-creation'
 import { useWorkspaceCreationState } from './workspace-creation/use-workspace-creation-state'
-import { useMobileTasksProjectWorkspaceCommentActions } from './project-board/use-mobile-tasks-project-workspace-comment-actions'
-import { useMobileTasksProjectThreadReplyActions } from './project-board/use-mobile-tasks-project-thread-reply-actions'
-import { useMobileTasksProjectMetadataActions } from './project-board/use-mobile-tasks-project-metadata-actions'
-import { useMobileTasksProjectReviewCheckActions } from './project-board/use-mobile-tasks-project-review-check-actions'
-import { useMobileTasksProjectFileMergeActions } from './project-board/use-mobile-tasks-project-file-merge-actions'
 import { useMobileTasksGitlabGithubStatusActions } from './item-detail/use-mobile-tasks-gitlab-github-status-actions'
 import { useMobileTasksHostedMetadataActions } from './item-detail/use-mobile-tasks-hosted-metadata-actions'
 import { useMobileTasksHostedCommentReviewActions } from './item-detail/use-mobile-tasks-hosted-comment-review-actions'
@@ -38,31 +39,45 @@ import { MobileTasksLegacySurface } from './MobileTasksLegacySurface'
 export function MobileTasksScreen() {
   const stage1 = useMobileTasksRouteAndItemState()
   const stage2 = useMobileTasksWorkspaceAndProjectState(stage1)
+  const openProjectRow = useOpenProjectRow(stage1.setError)
+  const projectBoardState = useProjectBoardState()
+  const projectRowEditorState = useProjectRowEditorState(openProjectRow.projectRowItem)
   const workspaceCreationState = useWorkspaceCreationState()
   const stage3 = useMobileTasksProjectProjection(stage2)
-  const stage4 = useMobileTasksProjectRepositoryResolution(stage3)
+  const stage4 = useMobileTasksItemReviewers(stage3)
+  const projectBoardRepositories = useProjectBoardRepositories(stage4, projectBoardState)
   const stage5 = useMobileTasksClientSettingsActions(stage4)
-  const stage6 = useMobileTasksRuntimeHydration(stage5, workspaceCreationState)
+  const stage6 = useMobileTasksRuntimeHydration(
+    stage5,
+    workspaceCreationState,
+    projectBoardState,
+    openProjectRow
+  )
   const stage7 = useMobileTasksProviderLoadActions(stage6)
   const stage7Streams = useTaskStreams(stage7)
   const stage8 = useMobileTasksTaskListLoading(stage7Streams)
   const stage9 = useMobileTasksTaskPaginationActions(stage8)
-  const stage10 = useMobileTasksProjectLoadingActions(stage9)
-  const stage11 = useMobileTasksListAndDetailEffects(stage10)
+  useMobileTasksListLoadEffects(stage9)
+  const projectBoard = useProjectBoard(stage9, projectBoardState, projectBoardRepositories)
+  const stage11 = useMobileTasksListAndDetailEffects(stage9)
   const stage12 = useMobileTasksItemDetailMetadataEffects(stage11)
   const stage13 = useMobileTasksItemDetailLoading(stage12)
-  const stage14 = useMobileTasksProjectDetailLoading(stage13)
-  const stage15 = useMobileTasksProjectMetadataLoading(stage14)
-  const workspaceCreation = useWorkspaceCreation(stage15, workspaceCreationState)
-  const stage16 = useMobileTasksProjectWorkspaceCommentActions(
-    stage15,
+  useMobileTasksProjectDetailLoading(
+    stage13,
+    openProjectRow,
+    projectBoard,
+    projectRowEditorState.resetProjectRowDrafts
+  )
+  const projectRowEditors = useProjectRowEditors(
+    { ...stage13, ...projectBoard, ...openProjectRow },
+    projectRowEditorState
+  )
+  const workspaceCreation = useWorkspaceCreation(stage13, workspaceCreationState)
+  const createWorkspaceFromProjectRow = useCreateWorkspaceFromProjectRow(
+    { ...stage13, ...projectBoard, ...openProjectRow },
     workspaceCreation.openWorkspaceCreate
   )
-  const stage17 = useMobileTasksProjectThreadReplyActions(stage16)
-  const stage18 = useMobileTasksProjectMetadataActions(stage17)
-  const stage19 = useMobileTasksProjectReviewCheckActions(stage18)
-  const stage20 = useMobileTasksProjectFileMergeActions(stage19)
-  const stage21 = useMobileTasksGitlabGithubStatusActions(stage20)
+  const stage21 = useMobileTasksGitlabGithubStatusActions(stage13)
   const stage22 = useMobileTasksHostedMetadataActions(stage21)
   const stage23 = useMobileTasksHostedCommentReviewActions(stage22)
   const stage24 = useMobileTasksGithubCheckFileActions(stage23)
@@ -73,6 +88,13 @@ export function MobileTasksScreen() {
   const stage29 = useMobileTasksPickerProjection(stage28)
   const stage30 = useMobileTasksProviderViewProjection(stage29)
   const stage30Workspaces = useTaskWorkspaces(stage30)
-  const stage31 = useMobileTasksConnectionPresentation(stage30Workspaces)
-  return <MobileTasksLegacySurface model={stage31} workspaceCreation={workspaceCreation} />
+  const stage31 = useMobileTasksConnectionPresentation(stage30Workspaces, projectBoard)
+  return (
+    <MobileTasksLegacySurface
+      screen={stage31}
+      projectBoard={projectBoard}
+      projectRow={{ ...openProjectRow, ...projectRowEditors, createWorkspaceFromProjectRow }}
+      workspaceCreation={workspaceCreation}
+    />
+  )
 }

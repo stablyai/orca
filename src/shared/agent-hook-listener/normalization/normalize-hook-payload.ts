@@ -299,7 +299,12 @@ export function normalizeHookPayload(
             dispatched.resolvedPromptText,
             dispatched.hasTranscriptPromptEvidence
           ),
-    promptInteractionKey: dispatched.promptInteractionKey,
+    // A delayed submission can wake a snooze without reopening a turn or clearing a permission.
+    promptInteractionKey:
+      turnOrder.firstLatePromptId &&
+      hasExplicitUserPrompt(source, eventName, extractedPrompt, dispatched.resolvedPromptText)
+        ? turnOrder.firstLatePromptId
+        : dispatched.promptInteractionKey,
     hookEventName: typeof dispatched.eventName === 'string' ? dispatched.eventName : undefined,
     providerPromptId:
       source === 'grok' ? (grokActiveTurn?.promptId ?? providerPromptId) : providerPromptId,

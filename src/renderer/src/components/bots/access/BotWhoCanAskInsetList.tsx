@@ -109,7 +109,7 @@ export function BotWhoCanAskInsetList({
               <span
                 className={cn(
                   'min-w-0 flex-1 font-medium',
-                  member.kind === 'group' ? 'break-words' : 'truncate',
+                  member.source === 'lark' ? 'break-words' : 'truncate',
                   isDeletedRole && 'text-muted-foreground line-through'
                 )}
               >

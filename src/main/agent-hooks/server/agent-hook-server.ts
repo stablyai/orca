@@ -100,6 +100,10 @@ export class AgentHookServer {
     this.parts.claudePermissionHooks.set(holds)
   }
 
+  setOpenDialogReader(...args: Args<'openDialogs', 'setDialogReader'>): void {
+    this.parts.openDialogs.setDialogReader(...args)
+  }
+
   // Listeners.
 
   setListener(listener: ((payload: EnrichedAgentHookEventPayload) => void) | null): void {
@@ -196,6 +200,7 @@ export class AgentHookServer {
   checkAgentPresence = (paneKey: string) => this.parts.presence.check(paneKey)
   checkAgentPresenceSince = (paneKey: string, exitedSince: number) =>
     this.parts.presence.checkSince(paneKey, exitedSince)
+  isAgentExitProven = (paneKey: string) => this.parts.exits.of(paneKey)?.proven === true
   agentAcceptsInput = (paneKey: string) => this.parts.presence.acceptsInput(paneKey)
   paneConversationCameFrom = (...args: Args<'continuations', 'paneConversationCameFrom'>) =>
     this.parts.continuations.paneConversationCameFrom(...args)
@@ -298,6 +303,10 @@ export class AgentHookServer {
 
   transferPaneAuthority(...args: Args<'paneMove', 'transfer'>): void {
     this.parts.paneMove.transfer(...args)
+  }
+
+  refilePane(...args: Args<'paneMove', 'refile'>): void {
+    this.parts.paneMove.refile(...args)
   }
 
   /** Undoes the move `ptyId` made out of `physicalPaneKey`: its status and later posts land there again. */

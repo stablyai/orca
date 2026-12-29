@@ -148,7 +148,8 @@ export async function refreshMobileTaskPRChecks(
         setError(
           error instanceof Error
             ? error.message
-            : translate('tasks.itemActions.refreshChecksFailed', 'Failed to refresh checks')
+            : translate('tasks.itemActions.refreshChecksFailed', 'Failed to refresh checks'),
+          item
         )
       }
     }
@@ -208,7 +209,8 @@ export async function refreshMobileTaskPRChecks(
       setError(
         error instanceof Error
           ? error.message
-          : translate('tasks.itemActions.refreshChecksFailed', 'Failed to refresh checks')
+          : translate('tasks.itemActions.refreshChecksFailed', 'Failed to refresh checks'),
+        item
       )
     }
   } finally {
