@@ -16,6 +16,7 @@ import {
   agentInlineImageMimeType,
   isAgentInlineImageMimeType
 } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
 import type { NativeChatImageRefBlock } from '../../../shared/native-chat/native-chat-types'
 import {
   NodeFileReadTooLargeError,
@@ -84,19 +85,23 @@ async function imageBlock(
     if (bytes > remainingBytes) {
       throw attachmentProblem({ reason: 'totalTooLarge', limit: ACP_PROMPT_TOTAL_IMAGE_MAX_BYTES })
     }
-    return { block: { type: 'image', mimeType: match[1], data: match[2] }, bytes }
+    const detected = detectImageFileSignature(Buffer.from(match[2].slice(0, 24), 'base64'))
+    if (!detected) {
+      throw attachmentProblem({ reason: 'unsupportedType' })
+    }
+    return { block: { type: 'image', mimeType: detected.mimeType, data: match[2] }, bytes }
   }
   const path = hostImagePath(block)
   if (!path) {
     throw attachmentProblem({ reason: 'noSource' })
   }
-  const mimeType = agentInlineImageMimeType(path)
+  const extensionMimeType = agentInlineImageMimeType(path)
   const fallback = {
     block: { type: 'text' as const, text: formatNativeChatFileReference(path) },
     bytes: 0
   }
   const maxBytes = Math.min(remainingBytes, ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES)
-  if (!mimeType || maxBytes <= 0) {
+  if (!extensionMimeType || maxBytes <= 0) {
     return fallback
   }
   let data: Buffer
@@ -120,7 +125,14 @@ async function imageBlock(
   if (data.byteLength === 0) {
     return fallback
   }
-  return { block: { type: 'image', mimeType, data: data.toString('base64') }, bytes: data.length }
+  const detected = detectImageFileSignature(data)
+  if (!detected) {
+    return fallback
+  }
+  return {
+    block: { type: 'image', mimeType: detected.mimeType, data: data.toString('base64') },
+    bytes: data.length
+  }
 }
 
 /** The person's own text, without the context Orca prepended ahead of it. */
@@ -187,9 +199,8 @@ export async function acpPromptBlocks(
       throw attachmentProblem({ reason: 'tooMany', limit: MAX_IMAGE_COUNT })
     }
     const previousBytes = blockBytes(blocks[index]!)
-    const path = hostImagePath(block)
-    const mimeType = agentInlineImageMimeType(path ?? '') ?? ''
-    const overhead = blockBytes({ type: 'image', mimeType, data: '' })
+    // Budget for the longest inline image MIME type (image/jpeg, image/webp) in case the file header differs from its extension.
+    const overhead = blockBytes({ type: 'image', mimeType: 'image/jpeg', data: '' })
     const encodedCapacity =
       encodedBytes > ACP_PROMPT_LINE_BUDGET
         ? 0
