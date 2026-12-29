@@ -3,6 +3,8 @@ import { findGitHubIssueOrPRLinkInText } from './links'
 import { parseLinearIssueUrlIntent } from '../../linear/links'
 import { parseGitLabIssueOrMRLink } from '../../new-workspace/gitlab-links'
 import { findLinkInText } from '../../text/link-in-text'
+import { parseJiraIssueUrl } from '../../jira/jira-issue-url'
+import { isWorkItemLookupText } from '../../new-workspace/work-item-lookup-text'
 
 it.each([
   '**https://github.com/acme/app/issues/42**',
@@ -45,4 +47,18 @@ it.each([
     identifier: 'ENG-1',
     organizationUrlKey: 'acme'
   })
+})
+
+it.each([
+  'Fix https://acme.atlassian.net/browse/ENG-123.',
+  'Fix **https://acme.atlassian.net/browse/ENG-123** then https://acme.atlassian.net/browse/ENG-456',
+  'Fix https://acme.atlassian.net/jira/software/projects/ENG/boards/1?selectedIssue=ENG-123, please',
+  '请修复 https://acme.atlassian.net/browse/ENG-123，谢谢'
+])('finds the first Jira issue and treats %s as lookup text', (text) => {
+  expect(findLinkInText(text, parseJiraIssueUrl)).toEqual({
+    issueKey: 'ENG-123',
+    origin: 'https://acme.atlassian.net',
+    sitePath: ''
+  })
+  expect(isWorkItemLookupText(text)).toBe(true)
 })
