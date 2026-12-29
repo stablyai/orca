@@ -113,12 +113,22 @@ function emphasisPasteRule(find: RegExp, type: MarkType): PasteRule {
     find,
     handler: (props) => {
       const { state, range, match } = props
+      const { code } = state.schema.marks
+      const opening = range.from + match[0].search(/\S/)
+      const delimiterLength = match[1].indexOf(match[2])
+      // A delimiter inside code is part of the code.
+      if (
+        state.doc.rangeHasMark(opening, opening + delimiterLength, code) ||
+        state.doc.rangeHasMark(range.to - delimiterLength, range.to, code)
+      ) {
+        return undefined
+      }
       const before = state.doc.resolve(range.from).nodeBefore?.text ?? ''
       const after = state.doc.resolve(range.to).nodeAfter?.text ?? ''
       const touchesLetter =
         STARTS_WITH_WORD_CHAR.test(after) ||
         (/^\S/.test(match[0]) && ENDS_WITH_WORD_CHAR.test(before))
-      return touchesLetter && state.doc.rangeHasMark(range.from, range.to, state.schema.marks.code)
+      return touchesLetter && state.doc.rangeHasMark(range.from, range.to, code)
         ? undefined
         : rule.handler(props)
     }

@@ -81,6 +81,9 @@ it('never saves emphasis around code that would reopen as visible asterisks', ()
     view.pasteHTML('<strong><code>npm</code></strong>')
   }, '使用安装')
   expect(pasted).toBe('使用`npm`安装')
+  for (const line of ['call `__init__` first', '`a *b` c* d']) {
+    expect(savedAfterPasting(line)).toBe(line)
+  }
 })
 
 it('never marks the words between two pairs when an earlier pair stays text', () => {

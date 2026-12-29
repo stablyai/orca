@@ -81,24 +81,43 @@ function shownContent(block: ProseMirrorNode): string {
     .join('')
 }
 
-/** Emphasis on code between spaces always reads back; long lists open faster without a try for each item. */
+/** One emphasis between spaces always reads back; long lists open faster without a try for each item. */
 function isClearlyReadable(block: ProseMirrorNode): boolean {
+  const outerMarks = block.children.map(({ marks }) =>
+    marks.filter(({ type }) => !type.spec.code && type.name !== 'link')
+  )
   return block.children.every((node, index) => {
-    if (!node.isText || (!isCode(node) && /[*_~\\]/.test(node.text!))) {
+    const [mark, ...others] = outerMarks[index]
+    if (
+      !node.isText ||
+      (isCode(node) && node.text!.includes('`')) ||
+      others.length ||
+      (mark && !isEmphasis(mark))
+    ) {
       return false
-    }
-    if (!isCode(node) || !node.marks.some(isEmphasis)) {
-      return true
     }
     const before = block.maybeChild(index - 1)
     const after = block.maybeChild(index + 1)
-    return (
-      node.marks.length === 2 &&
-      !before?.marks.length &&
-      !after?.marks.length &&
-      /(?:^|\s)$/.test(before?.text ?? '') &&
-      /^(?:$|[\s\p{P}])/u.test(after?.text ?? '')
-    )
+    const [markBefore] = outerMarks[index - 1] ?? []
+    const [markAfter] = outerMarks[index + 1] ?? []
+    const link = node.marks.find(({ type }) => type.name === 'link')
+    if (link && after && link.isInSet(after.marks) && markAfter?.type !== mark?.type) {
+      return false
+    }
+    if (!mark) {
+      return true
+    }
+    const opens =
+      markBefore?.eq(mark) ||
+      (!markBefore &&
+        /(?:^|\s)$/.test(before?.text ?? '') &&
+        (isCode(node) ? /^\S/ : /^[^\s*_~\\]/).test(node.text!))
+    const closes =
+      markAfter?.eq(mark) ||
+      (!markAfter &&
+        /^(?:$|\s|(?![*_\\])\p{P})/u.test(after?.text ?? '') &&
+        (isCode(node) ? /\S$/ : /[^\s*_~\\]$/).test(node.text!))
+    return opens && closes
   })
 }
 
