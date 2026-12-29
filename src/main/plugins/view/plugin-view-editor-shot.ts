@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { copyFile, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { PluginEditorShotResult } from '#shared/plugins/view/plugin-view-replies'
 import type { WebContents } from 'electron'
 import type {
   PluginViewColorScheme,
@@ -22,30 +24,6 @@ import { focusEditorGuestForKeys } from './plugin-view-editor-key-focus'
 import { PLUGIN_SHOT_ACT_WINDOW_SHOWN_MESSAGE, pluginShotThemeDecision } from './plugin-shot-policy'
 import { resolvePluginViewEditor } from './plugin-view-target'
 import type { PluginViewDesktopDeps } from './plugin-view-desktop'
-
-export type PluginEditorShotResult = {
-  pluginKey: string
-  editorId: string
-  title: string
-  filePath: string
-  /** Base64 PNG, one pixel per window point. */
-  png: string
-  width: number
-  height: number
-  colorScheme: PluginViewColorScheme
-  themeApplied: boolean
-  themeReason?: string
-  /** The editor got its document before the capture. */
-  settled: boolean
-  /** It asked for its document within 5 s; false fails the CLI. */
-  subscribed: boolean
-  /** What it threw or logged as errors (content-policy blocks included) during the capture. */
-  errors: string[]
-  /** How many `acts` were sent. */
-  acted?: number
-  /** The acts ran on a temporary copy, so the file itself was never changed. */
-  copy?: true
-}
 
 /** What `plugins.open --editor` sends the renderer to find, or else open, the file's workspace. */
 export async function pluginEditorFileTarget(
@@ -204,12 +182,18 @@ export async function shootPluginEditor(
         height: image.height,
         colorScheme: drawn.colorScheme,
         themeApplied: drawn.themeApplied,
-        ...(themeReason ? { themeReason } : {}),
+        ...(themeReason
+          ? ({ themeReason } satisfies AddedReplyField<PluginEditorShotResult, 'themeReason'>)
+          : {}),
         settled: drawn.settled,
         subscribed: drawn.subscribed === true,
         errors: [...(drawn.issue ? [drawn.issue] : []), ...logged].slice(0, MAX_ERRORS),
-        ...(acts ? { acted: acts.length } : {}),
-        ...(scratchDir ? { copy: true as const } : {})
+        ...(acts
+          ? ({ acted: acts.length } satisfies AddedReplyField<PluginEditorShotResult, 'acted'>)
+          : {}),
+        ...(scratchDir
+          ? ({ copy: true as const } satisfies AddedReplyField<PluginEditorShotResult, 'copy'>)
+          : {})
       }
     } finally {
       if (wokeGuest && !wokeGuest.isDestroyed()) {

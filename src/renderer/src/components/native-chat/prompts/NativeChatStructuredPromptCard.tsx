@@ -1,5 +1,4 @@
 import type { RefObject } from 'react'
-import { Collapse } from '@/components/ui/collapse'
 import {
   KEPT_PROMPT_VIEWS,
   useNativeChatViewState
@@ -85,39 +84,40 @@ export function NativeChatStructuredPromptCard({
     // Collapsing only frees transcript room; the composer stays away while the agent waits on the answer.
     return (
       <>
-        <div data-native-chat-dock-contents className="contents">
-          <Collapse open={!collapsed} keepMounted flexColumn className="min-h-0 shrink">
-            <NativeChatStructuredQuestionCard
-              questions={questions}
-              memoryKey={promptKey}
-              onAnswer={(response) =>
-                awaitingAuthority || void promptResponse.respond(prompt, response)
-              }
-              isSubmitting={awaitingAuthority || promptResponse.holds(prompt)}
-              onCancel={awaitingAuthority ? () => {} : onCancel}
-              onCollapse={() => setCollapsed(true)}
-              shouldFocus={shouldFocus && !collapsed}
-              // Detached while collapsed so a paste cannot edit the hidden draft.
-              answerInputRef={collapsed ? undefined : answerInputRef}
-              joinedAbove={collapsed ? null : joined}
-              attachTo={attachTo}
-              collapsed={collapsed}
-            />
-          </Collapse>
+        <div
+          data-native-chat-dock-contents
+          hidden={collapsed}
+          inert={collapsed}
+          className="contents"
+        >
+          <NativeChatStructuredQuestionCard
+            questions={questions}
+            memoryKey={promptKey}
+            onAnswer={(response) =>
+              awaitingAuthority || void promptResponse.respond(prompt, response)
+            }
+            isSubmitting={awaitingAuthority || promptResponse.holds(prompt)}
+            onCancel={awaitingAuthority ? () => {} : onCancel}
+            onCollapse={() => setCollapsed(true)}
+            shouldFocus={shouldFocus && !collapsed}
+            // Detached while collapsed so a paste cannot edit the hidden draft.
+            answerInputRef={collapsed ? undefined : answerInputRef}
+            joinedAbove={collapsed ? null : joined}
+            attachTo={attachTo}
+            collapsed={collapsed}
+          />
         </div>
         {/* No composer follows the strip, so it keeps the card's bottom gutter. */}
-        <div data-native-chat-dock-contents className="contents">
-          <Collapse open={collapsed} className="shrink-0">
-            <NativeChatDockDetachedCardSlot card={joined} />
-            <div className="shrink-0 bg-chat-pane pb-4">
-              <NativeChatPromptStrip
-                card={{ kind: 'question', prompt: structuredQuestionCard(questions).prompt }}
-                onExpand={() => setCollapsed(false)}
-                takeFocus
-              />
-            </div>
-          </Collapse>
-        </div>
+        {collapsed ? <NativeChatDockDetachedCardSlot card={joined} /> : null}
+        {collapsed ? (
+          <div className="shrink-0 bg-chat-pane pb-4">
+            <NativeChatPromptStrip
+              card={{ kind: 'question', prompt: structuredQuestionCard(questions).prompt }}
+              onExpand={() => setCollapsed(false)}
+              takeFocus
+            />
+          </div>
+        ) : null}
       </>
     )
   }

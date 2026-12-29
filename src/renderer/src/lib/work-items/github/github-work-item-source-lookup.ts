@@ -246,7 +246,7 @@ export async function lookupGitHubWorkItemDetailsForSource(
       : null
   let result: GitHubWorkItemDetails | null
   try {
-    result = await callGitHubTargetOperation<GitHubWorkItemDetails | null>({
+    result = await callGitHubTargetOperation({
       target:
         args.target ??
         (runtimeHost

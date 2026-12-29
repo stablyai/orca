@@ -1,4 +1,4 @@
-import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { ProjectRowSheetModel } from './project-row-sheet-model'
 import type { WorkspaceCreation } from '../workspace-creation/use-workspace-creation'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { SendToBotMenuButton } from '../../bots/send-to-bot/SendToBotMenuButton'
@@ -21,6 +21,8 @@ import {
   SHOW_MOBILE_DETAIL_LABEL_CHIPS,
   SHOW_MOBILE_PROJECT_METADATA_EDITORS
 } from '../task-list/mobile-tasks-options'
+import { projectRowMergeHead } from '../hosted-review/merge-head'
+import { getMergeWaitsHint } from '../hosted-review/mobile-tasks-hosted-review'
 import { renderMobileTasksProjectFieldEditors } from './mobile-tasks-project-field-editors'
 import {
   renderMobileTasksProjectLabelsEditor,
@@ -29,7 +31,7 @@ import {
 import { renderMobileTasksProjectLoadedDetail } from './mobile-tasks-project-detail-content'
 
 export function renderMobileTasksProjectDetailDrawer(
-  model: ConnectionPresentationModel,
+  model: ProjectRowSheetModel,
   creatingKey: WorkspaceCreation['creatingKey'],
   sendToBot: SendTaskToBot
 ) {
@@ -54,6 +56,7 @@ export function renderMobileTasksProjectDetailDrawer(
     projectRowHandoff,
     taskUiReady
   } = model
+  const mergeHead = projectRowMergeHead(projectRowDetail)
   const projectNumber = projectRowItem?.content.number
   const createRow = projectRowItem ? (
     <ListRow
@@ -299,16 +302,22 @@ export function renderMobileTasksProjectDetailDrawer(
                 key="merge"
                 title={t('tasks.projectDetailDrawer.mergePullRequest', 'Merge pull request')}
                 subtitle={
-                  projectRowHostedRepo
-                    ? undefined
-                    : t(
+                  !projectRowHostedRepo
+                    ? t(
                         'tasks.projectDetailDrawer.mergeRepositoryRequirement',
                         'Merge requires this repository in Orca.'
                       )
+                    : mergeHead
+                      ? undefined
+                      : getMergeWaitsHint(t)
                 }
                 leading={<GitBranch size={16} color={colors.textPrimary} />}
-                disabled={projectMutating || !projectRowHostedRepo}
-                onPress={() => setMergeMethodProjectRow(projectRowItem)}
+                disabled={projectMutating || !projectRowHostedRepo || !mergeHead}
+                onPress={() =>
+                  mergeHead
+                    ? setMergeMethodProjectRow({ row: projectRowItem, ...mergeHead })
+                    : undefined
+                }
               />
             ) : null}
           </ListGroup>
