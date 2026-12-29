@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { BrowserError } from '../../../../browser/browser-error'
 import { notShared, type RpcContext } from '../../core'
 import { isHostOwnPhone } from '../../callers/host-own-phone'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
@@ -36,6 +38,12 @@ export const BROWSER_TAB_LIFECYCLE_METHODS = [
     params: BrowserTabCreateParams,
     handler: async ({ useHomePage, ...params }, context) => {
       const { runtime, caller, pairedDeviceId, clientKind, signal, callerScope } = context
+      if (params.ephemeral) {
+        if (params.url !== undefined || useHomePage || params.page || params.browserTabId) {
+          throw new BrowserError('invalid_argument', 'An ephemeral preview needs a new blank tab.')
+        }
+        params.page = `ephemeral-${randomUUID()}`
+      }
       const homePage =
         useHomePage && params.url === 'about:blank' && !params.placement
           ? directPhoneHomePage(context)

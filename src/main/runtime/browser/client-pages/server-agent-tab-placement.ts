@@ -1,5 +1,8 @@
 import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
-import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
+import {
+  isEphemeralBrowserPageId,
+  ORCA_BROWSER_BLANK_URL
+} from '#shared/browser/browser-blank-page'
 import { botShareUsable } from '#shared/bots/sharing/bot-team-shares'
 import { folderWorkspaceKey, workspaceKeyOfRow } from '#shared/workspace/identity/workspace-scope'
 import type { Bot } from '#shared/bot-types'
@@ -107,7 +110,7 @@ export function opensOnPairedDesktop(
 
 /** Why a paired desktop can't open this agent tab, or null when it can. A split opens plain there. */
 export function pairedDesktopTabMismatch(
-  params: { worktree?: string; url?: string; page?: string } | undefined
+  params: { worktree?: string; url?: string; page?: string; ephemeral?: boolean } | undefined
 ): string | null {
   if (!params?.worktree) {
     return 'An Orca desktop opens agent tabs only inside a workspace; run tab create from one or pass --worktree.'
@@ -115,7 +118,8 @@ export function pairedDesktopTabMismatch(
   if (!isDesktopOpenableUrl(params.url)) {
     return 'An Orca desktop opens only http(s) pages for this host.'
   }
-  if (params.page) {
+  // The runtime mints the preview id after rejecting caller-supplied ids.
+  if (params.page && !(params.ephemeral && isEphemeralBrowserPageId(params.page))) {
     return "An Orca desktop can't open a tab under a page id this host picks."
   }
   return null
