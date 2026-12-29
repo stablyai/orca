@@ -9,7 +9,7 @@ import { CellData } from './CellData';
 import { Attributes, BgFlags, CHAR_DATA_ATTR_INDEX, CHAR_DATA_CHAR_INDEX, CHAR_DATA_WIDTH_INDEX, Content, NULL_CELL_CHAR, NULL_CELL_CODE, NULL_CELL_WIDTH, WHITESPACE_CELL_CHAR } from './Constants';
 import { stringFromCodePoint } from '../input/TextDecoder';
 import { isFastPathOn } from '../fast/FastPath';
-import { appendUndimmedText, compactIndices, compactPalette, fillCells, isWideRun, lastUsedCell, movePlainCells, packedText, packUniform, recordStyle, sameStyleEnd } from '../fast/LineCells';
+import { compactIndices, compactPalette, fillCells, isWideRun, lastUsedCell, movePlainCells, packedText, packUniform, readUndimmedText, recordStyle, sameStyleEnd } from '../fast/LineCells';
 
 // Buffer memory layout:
 //
@@ -1119,8 +1119,8 @@ export class BufferLine implements IBufferLine {
   }
 
   // Orca: optional shortcut for reading the headless grid.
-  public appendUndimmedText(start: number, end: number, text: string): string | undefined {
-    return __HEADLESS_FAST_PATH__ ? appendUndimmedText(this, start, end, text) : undefined;
+  public readUndimmedText(end: number): { text: string; firstVisible: number } | undefined {
+    return __HEADLESS_FAST_PATH__ ? readUndimmedText(this, end) : undefined;
   }
 
   public getNoBgTrimmedLength(): number {

@@ -18,7 +18,7 @@ export function isPlaceholderStyledGlyph(cell: TerminalCursorCell): boolean {
 
 type GridLine<Cell extends TerminalCursorCell> = TerminalCursorLine<Cell> & {
   getTrimmedLength?(): number
-  appendUndimmedText?(start: number, end: number, text: string): string | undefined
+  readUndimmedText?(end: number): { text: string; firstVisible: number } | undefined
 }
 
 function styleScanEnd<Cell extends TerminalCursorCell>(
@@ -61,6 +61,13 @@ function undimmedText<Cell extends TerminalCursorCell>(
   return { text: trimRight ? text.trimEnd() : text, placeholderStyle: placeholderStyle === true }
 }
 
+function matchesFirstVisibleStyle(
+  cell: TerminalCursorCell,
+  style: 'bold' | 'customForeground'
+): boolean {
+  return style === 'bold' ? Boolean(cell.isBold()) : !cell.isFgDefault()
+}
+
 function readUndimmedTextAndFirstVisibleStyle<Cell extends TerminalCursorCell>(
   line: GridLine<Cell>,
   clipped: ClippedTerminalLineColumns | undefined,
@@ -71,23 +78,26 @@ function readUndimmedTextAndFirstVisibleStyle<Cell extends TerminalCursorCell>(
   let text = ''
   let firstVisibleStyle: boolean | undefined
   const end = styleScanEnd(line, clipped, trimRight)
-  for (let x = 0; x < end; x += 1) {
-    const cell = line.getCell(x, reusableCell)
-    if (!cell || cell.getWidth() === 0) {
-      continue
+  const fast = line.readUndimmedText?.(end)
+  if (fast) {
+    text = fast.text
+    const cell = fast.firstVisible < 0 ? undefined : line.getCell(fast.firstVisible, reusableCell)
+    if (cell) {
+      firstVisibleStyle = matchesFirstVisibleStyle(cell, style)
     }
-    const chars = cell.getChars()
-    if (firstVisibleStyle === undefined && chars && chars !== ' ' && chars.trim()) {
-      firstVisibleStyle = style === 'bold' ? Boolean(cell.isBold()) : !cell.isFgDefault()
-      // From the first visible glyph on, only dimming affects the remaining text.
-      const complete = line.appendUndimmedText?.(x, end, text)
-      if (complete !== undefined) {
-        text = complete
-        break
+  } else {
+    for (let x = 0; x < end; x += 1) {
+      const cell = line.getCell(x, reusableCell)
+      if (!cell || cell.getWidth() === 0) {
+        continue
       }
-    }
-    if (!cell.isDim()) {
-      text += chars || ' '
+      const chars = cell.getChars()
+      if (firstVisibleStyle === undefined && chars.trim()) {
+        firstVisibleStyle = matchesFirstVisibleStyle(cell, style)
+      }
+      if (!cell.isDim()) {
+        text += chars || ' '
+      }
     }
   }
   if (!trimRight && clipped?.splitWideCell) {

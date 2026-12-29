@@ -26,17 +26,30 @@ const $utf16 = Buffer.from($utf16Codes.buffer);
 /** Bits set in any code of the last run sameStyleEnd() walked. */
 let $runBits = 0;
 
-/** Reuse the prefix to avoid allocating a second string for each row. */
-export function appendUndimmedText(line: BufferLine, start: number, end: number, text: string): string | undefined {
-  if (!isFastPathOn) {
+/** The first non-whitespace glyph determines style even when dim. */
+export function readUndimmedText(line: BufferLine, end: number): { text: string; firstVisible: number } | undefined {
+  if (!isFastPathOn || !Number.isInteger(end) || end <= 0 || end > line.length) {
     return;
   }
-  for (let x = start; x < end; x++) {
-    if (line.getWidth(x) && !(line.getBg(x) & BgFlags.DIM)) {
-      text += line.getString(x) || ' ';
+  let text = '';
+  let firstVisible = -1;
+  for (let x = 0; x < end; x++) {
+    if (!line.getWidth(x)) {
+      continue;
+    }
+    const dim = line.getBg(x) & BgFlags.DIM;
+    if (dim && firstVisible >= 0) {
+      continue;
+    }
+    const chars = line.getString(x) || ' ';
+    if (firstVisible < 0 && chars.trim()) {
+      firstVisible = x;
+    }
+    if (!dim) {
+      text += chars;
     }
   }
-  return text;
+  return { text, firstVisible };
 }
 
 /** Last cell that is not blank, or -1. */
