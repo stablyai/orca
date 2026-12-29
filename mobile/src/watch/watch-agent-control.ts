@@ -1,7 +1,3 @@
-import type {
-  AgentSessionCancelResult,
-  AgentSessionHistoryResult
-} from '../../../src/shared/agent-session/agent-session-wire'
 import { runningStructuredAgentSessionTurnId } from '../../../src/shared/agent-session/view/structured-agent-session-live-turn'
 import { latestNativeChatOrcaStopCut } from '../../../src/shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import { nativeChatStopSendsSecondEscape } from '../../../src/shared/native-chat/native-chat-agent-support'
@@ -58,7 +54,7 @@ export async function controlWatchAgent(
       return { outcome: 'unavailable' }
     }
     const [history, capabilities] = await Promise.all([
-      callAgentSession<AgentSessionHistoryResult>(
+      callAgentSession(
         client,
         'agentSession.history',
         {
@@ -83,14 +79,10 @@ export async function controlWatchAgent(
       if (!cut || runningStructuredAgentSessionTurnId(page)) {
         return { outcome: 'rejected' }
       }
-      const result = await callAgentSession<{ outcome?: string }>(
-        client,
-        'agentSession.continueInterrupted',
-        {
-          sessionId: target.id,
-          turnItemId: cut.turnItemId
-        }
-      )
+      const result = await callAgentSession(client, 'agentSession.continueInterrupted', {
+        sessionId: target.id,
+        turnItemId: cut.turnItemId
+      })
       return { outcome: result.outcome === 'refused' ? 'rejected' : 'accepted' }
     }
     const turnId = runningStructuredAgentSessionTurnId(page)
@@ -98,13 +90,13 @@ export async function controlWatchAgent(
     if (!fence || (!turnId && !support.conversationStop)) {
       return { outcome: 'rejected' }
     }
-    const result = await requestStructuredAgentSessionMutation<AgentSessionCancelResult>({
+    const result = await requestStructuredAgentSessionMutation({
       client,
       sessionId: target.id,
       expectedRuntimeFence: fence,
       method: 'agentSession.cancel',
       fingerprintMethod: 'agentSession.cancel',
-      fields: support.conversationStop ? {} : { turnId }
+      fields: support.conversationStop ? {} : { turnId: turnId ?? undefined }
     })
     return {
       outcome:

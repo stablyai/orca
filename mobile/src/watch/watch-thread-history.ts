@@ -1,5 +1,4 @@
 import * as z from 'zod'
-import type { AgentSessionHistoryResult } from '../../../src/shared/agent-session/agent-session-wire'
 import { agentJournalSubmissionKey } from '../../../src/shared/agent-session/journal/agent-session-journal-item-key'
 import { isRootAgentJournalItem } from '../../../src/shared/agent-session/journal/agent-session-journal-producer'
 import { latestNativeChatOrcaStopCut } from '../../../src/shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
@@ -157,7 +156,7 @@ export async function readWatchThreadHistory(
     }
   }
   const cursor = before ? journalCursor.parse(JSON.parse(before)) : undefined
-  const result = await callAgentSession<AgentSessionHistoryResult>(
+  const result = await callAgentSession(
     client,
     'agentSession.history',
     { sessionId: target.id, direction: cursor ? 'before' : 'tail', cursor, limit: 24 },
