@@ -3,7 +3,10 @@ import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../shared/agent-accounts/co
 import type { WslUncPathInfo } from '../../../shared/file-access/wsl-paths'
 import { runCodexAppServerSession } from '../../codex/app-server/codex-app-server-session'
 import { readRecord, readString } from '../../codex/app-server/codex-item-field-readers'
-import { CODEX_DISABLE_PLUGINS_ARGS } from '../../codex-cli/codex-read-only-app-server-args'
+import {
+  CODEX_DISABLE_PLUGINS_ARGS,
+  CODEX_FILE_AUTH_STORE_ARGS
+} from '../../codex-cli/codex-read-only-app-server-args'
 import { isSpawnEnoent, isWindowsOnlyAgentCommand } from '../../codex-cli/windows-only-agent-cli'
 import { buildWslCodexAppServerArgs } from '../../codex-cli/wsl-codex-command'
 import {
@@ -27,7 +30,7 @@ export async function copyCodexLoginLink(options: {
   onAuthUrl: (url: string) => void
 }): Promise<void> {
   const { command, home, wsl, cancellation } = options
-  const serverArgs = [...CODEX_DISABLE_PLUGINS_ARGS, 'app-server']
+  const serverArgs = [...CODEX_FILE_AUTH_STORE_ARGS, ...CODEX_DISABLE_PLUGINS_ARGS, 'app-server']
   const args = wsl ? buildWslCodexAppServerArgs(wsl.distro, wsl.linuxPath, serverArgs) : serverArgs
   assertWslDistroAllowed(command, args)
   const controller = new AbortController()

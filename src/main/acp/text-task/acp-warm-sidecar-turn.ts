@@ -47,8 +47,8 @@ async function runProtocolCleanup(
   try {
     await waitForPromiseWithSignal(work(), AbortSignal.timeout(2_000))
     return true
-  } catch (error) {
-    logger?.warn('Warm sidecar protocol cleanup failed', { scope: 'acp-warm-sidecar', error })
+  } catch {
+    logger?.warn('Warm sidecar protocol cleanup failed', { scope: 'acp-warm-sidecar' })
     return false
   }
 }
