@@ -5,7 +5,8 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../execution-host/execution-host'
-import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
+import type { BotGroup, BotGroupRemoteMember, BotGroupTurn } from './bot-group-schema'
+import type { BotGroupRoomRow } from './bot-group-room-order'
 import { botHostKey } from '../hosts/bot-host-key'
 
 type ListedBotRef = { id: string; hostId?: string }
@@ -117,4 +118,52 @@ export function botGroupMemberBots<B extends ListedBotRef>(
       return listed ?? savedRemoteMemberBot(member, here)
     })
   ]
+}
+
+type LookedBot = ListedBotRef & Pick<Bot, 'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'>
+
+/** A room's rows under each bot's current name and picture. A bot its host no longer lists keeps the
+ *  ones saved with the row, and a row with nothing to change stays the same object. */
+export function withCurrentBotGroupLooks(
+  rows: readonly BotGroupRoomRow[],
+  hostId: string | undefined,
+  bots: readonly LookedBot[]
+): BotGroupRoomRow[] {
+  const listed = (id: string) => listedBotOnHost(bots, hostId ?? LOCAL_EXECUTION_HOST_ID, id)
+  const named = <T extends { id: string; name: string }>(who: T): T => {
+    const name = listed(who.id)?.name ?? who.name
+    return name === who.name ? who : { ...who, name }
+  }
+  return rows.map((row) => {
+    let changed = false
+    const kept = <T>(before: T, after: T): T => {
+      changed ||= before !== after
+      return after
+    }
+    const next: BotGroupRoomRow = {
+      ...row,
+      author: row.author.kind === 'bot' ? kept(row.author, named(row.author)) : row.author,
+      ...(row.requester ? { requester: kept(row.requester, named(row.requester)) } : {}),
+      ...(row.answeredBy ? { answeredBy: kept(row.answeredBy, named(row.answeredBy)) } : {}),
+      ...(row.question?.from
+        ? { question: { ...row.question, from: kept(row.question.from, named(row.question.from)) } }
+        : {}),
+      turns: row.turns.map((turn) => kept(turn, withCurrentLook(turn, listed(turn.botId))))
+    }
+    return changed ? next : row
+  })
+}
+
+function withCurrentLook(turn: BotGroupTurn, bot: LookedBot | undefined): BotGroupTurn {
+  if (
+    !bot ||
+    (turn.botName === bot.name &&
+      turn.avatar === bot.avatar &&
+      (turn.avatarColor ?? null) === (bot.avatarColor ?? null) &&
+      (turn.avatarOutfit ?? null) === (bot.avatarOutfit ?? null))
+  ) {
+    return turn
+  }
+  const { name: botName, avatar, avatarColor, avatarOutfit } = bot
+  return { ...turn, botName, avatar, avatarColor, avatarOutfit }
 }
