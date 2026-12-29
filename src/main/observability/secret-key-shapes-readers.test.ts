@@ -41,6 +41,7 @@ const POST_EXAMPLES: [string[], string][] = [
   [['lin_api_', 'aB3c'.repeat(10), '-backup.json'], '[API key removed]-backup.json'],
   [['bot.token:', '123456789:', MIXED.slice(0, 35)], 'bot.token:[login token removed]'],
   [['telegram.bot:', '123456789:', MIXED.slice(0, 35)], 'telegram.bot:[login token removed]'],
+  [['bots.txt:1:', '123456789:', MIXED.slice(0, 35)], 'bots.txt:1:[login token removed]'],
   [['Bearer ', 'ya29.', MIXED.slice(0, 60), '.rest'], 'Bearer [login token removed]']
 ]
 const LEFT_ALONE = [

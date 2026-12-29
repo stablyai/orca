@@ -30,9 +30,9 @@ const HTTPS = `(?:https:${S}${S})?`
 const HOST = `(?<=https:${S}${S})(?:[\\w-]{1,63}\\.){1,4}`
 const UUID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
 // A Telegram token looks like `<number>:<name>`, so not in an ARN or `file.ts:<line>:`, nor in
-// `git show <commit>:<Name>.tsx`. A label such as `bot.token:` may stand before it.
+// `git show <commit>:<Name>.tsx`. A label such as `bot.token:`, or a line number from grep, may stand before it.
 const NOT_IN_REF =
-  '(?<![:./][\\w-]{0,40}(?<![Tt]oken|TOKEN|[Bb]ot|BOT|[Kk]ey|KEY|[Tt]elegram|TELEGRAM):)'
+  '(?<![:./][\\w-]{0,40}(?<![Tt]oken|TOKEN|[Bb]ot|BOT|[Kk]ey|KEY|[Tt]elegram|TELEGRAM|:\\d{1,6}):)'
 const NOT_CODE_FILE = '(?!(?:\\.[a-z]+)?\\.(?:[jt]sx?|py|go|rs|java|kt|swift|cs)\\b)'
 // A Discord token opens with its bot's id, 17 to 20 digits, in base64.
 const BASE64_DIGITS = '(?:[MNO][DTjz][AEIMQUYcgk][wxyz0-5]){5,6}[\\w-]{0,3}'
