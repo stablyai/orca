@@ -72,7 +72,8 @@ export function resolveInsideExtensionDirectory(
 
 const MAX_MANIFEST_BYTES = 8 * 1024 * 1024
 const MAX_MESSAGES_BYTES = 2 * 1024 * 1024
-const MAX_LOCALIZED_NAME_CHARS = 4096
+export const MAX_LOCALIZED_CHARS = 4096
+export const MAX_LOCALIZED_BATCH_CHARS = 256 * 1024
 const MESSAGE_TOKEN = /__MSG_(?!__)([\w@]+?)__/g
 
 async function readMetadata(path: string, limit: number): Promise<Record<string, unknown> | null> {
@@ -89,19 +90,21 @@ async function readMetadata(path: string, limit: number): Promise<Record<string,
 }
 
 // A tiny name can repeat a large message, which can itself repeat a large placeholder.
-function substitute(value: string, pattern: RegExp, values: ReadonlyMap<string, unknown>): string {
-  let remaining = MAX_LOCALIZED_NAME_CHARS - value.length
-  return value.replace(pattern, (token: string, key: string) => {
+function substitute(
+  value: string,
+  pattern: RegExp,
+  values: ReadonlyMap<string, unknown>
+): string | undefined {
+  let remaining = MAX_LOCALIZED_CHARS - value.length
+  const result = value.replace(pattern, (token: string, key: string) => {
     const replacement = values.get(key.toLowerCase())
-    if (typeof replacement !== 'string') {
+    if (remaining < 0 || typeof replacement !== 'string') {
       return token
     }
     remaining += token.length - replacement.length
-    if (remaining < 0) {
-      throw new Error('Extension name expansion is too large')
-    }
-    return replacement
+    return remaining < 0 ? token : replacement
   })
+  return remaining < 0 ? undefined : result
 }
 
 // Chromium resolves case collisions in key order, regardless of file order.
@@ -122,26 +125,30 @@ function messageKeys(
   return keys
 }
 
-/** Settings also needs the name before Chromium has loaded the extension. */
-async function localizedName(directory: string, locale: string, value: string): Promise<string> {
-  const wanted = new Set([...value.matchAll(MESSAGE_TOKEN)].map((match) => match[1].toLowerCase()))
+export async function localizeExtensionStrings(
+  directory: string,
+  locale: string,
+  values: string[]
+): Promise<string[]> {
+  const wanted = new Set(
+    values.flatMap((value) =>
+      [...value.matchAll(MESSAGE_TOKEN)].map((match) => match[1].toLowerCase())
+    )
+  )
   if (!wanted.size) {
-    return value
+    return values
   }
   const path = resolveInsideExtensionDirectory(directory, join('_locales', locale, 'messages.json'))
   if (!path) {
-    return value
+    return values
   }
   try {
     const catalog = (await readMetadata(path, MAX_MESSAGES_BYTES)) ?? {}
-    const messages = new Map<string, string>()
+    const messages = new Map<string, string | undefined>()
     for (const [name, key] of messageKeys(catalog, wanted)) {
       const record = asRecord(catalog[key])
-      if (typeof record?.message !== 'string') {
+      if (typeof record?.message !== 'string' || record.message.length > MAX_LOCALIZED_CHARS) {
         continue
-      }
-      if (record.message.length > MAX_LOCALIZED_NAME_CHARS) {
-        return value
       }
       const entries = asRecord(record.placeholders) ?? {}
       const placeholders = new Map<string, unknown>()
@@ -150,9 +157,17 @@ async function localizedName(directory: string, locale: string, value: string): 
       }
       messages.set(name, substitute(record.message, /\$([\w@]+)\$/g, placeholders))
     }
-    return substitute(value, MESSAGE_TOKEN, messages)
+    let remaining = MAX_LOCALIZED_BATCH_CHARS
+    return values.map((value) => {
+      const label = substitute(value, MESSAGE_TOKEN, messages)
+      if (label === undefined || label.length > remaining) {
+        return value
+      }
+      remaining -= label.length
+      return label
+    })
   } catch {
-    return value
+    return values
   }
 }
 
@@ -162,19 +177,27 @@ function pickIconPath(manifest: Record<string, unknown>): string | null {
   if (!candidates) {
     return typeof action?.default_icon === 'string' ? action.default_icon : null
   }
-  const sized = Object.entries(candidates)
-    .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
-    .map(([size, path]) => ({ size: Number.parseInt(size, 10) || 0, path }))
-    .sort((a, b) => a.size - b.size)
-  const fitting = sized.filter((icon) => icon.size <= PREFERRED_ICON_SIZE)
-  return (fitting.at(-1) ?? sized.at(-1))?.path ?? null
+  let largest: { size: number; path: string } | undefined
+  let fitting: typeof largest
+  for (const key in candidates) {
+    const path = candidates[key]
+    if (!Object.hasOwn(candidates, key) || typeof path !== 'string') {
+      continue
+    }
+    const size = Number.parseInt(key, 10) || 0
+    if (!largest || size >= largest.size) {
+      largest = { size, path }
+    }
+    if (size <= PREFERRED_ICON_SIZE && (!fitting || size >= fitting.size)) {
+      fitting = { size, path }
+    }
+  }
+  return (fitting ?? largest)?.path ?? null
 }
 
-export async function readBrowserExtensionManifest(
-  directory: string,
-  onLocalizing?: (raw: BrowserExtensionManifestSummary) => void
-): Promise<BrowserExtensionManifestSummary> {
-  const manifest = await readMetadata(join(directory, 'manifest.json'), MAX_MANIFEST_BYTES)
+export function summarizeBrowserExtensionManifest(
+  manifest: Record<string, unknown> | null
+): BrowserExtensionManifestSummary {
   if (!manifest || typeof manifest.name !== 'string' || typeof manifest.version !== 'string') {
     throw new Error('manifest.json needs a name and a version')
   }
@@ -186,7 +209,7 @@ export async function readBrowserExtensionManifest(
       : typeof manifest.options_page === 'string'
         ? manifest.options_page
         : null
-  const summary = {
+  return {
     name: manifest.name,
     version: manifest.version,
     iconPath: pickIconPath(manifest),
@@ -198,13 +221,24 @@ export async function readBrowserExtensionManifest(
     ],
     optionsPage
   }
+}
+
+export async function readBrowserExtensionManifest(
+  directory: string,
+  onLocalizing?: (raw: BrowserExtensionManifestSummary) => void
+): Promise<BrowserExtensionManifestSummary> {
+  const manifest = await readMetadata(join(directory, 'manifest.json'), MAX_MANIFEST_BYTES)
+  const summary = summarizeBrowserExtensionManifest(manifest)
   if (
-    typeof manifest.default_locale === 'string' &&
-    summary.name.length <= MAX_LOCALIZED_NAME_CHARS &&
+    typeof manifest?.default_locale === 'string' &&
+    summary.name.length <= MAX_LOCALIZED_CHARS &&
     summary.name.includes('__MSG_')
   ) {
     onLocalizing?.(summary)
-    summary.name = await localizedName(directory, manifest.default_locale, summary.name)
+    const [name] = await localizeExtensionStrings(directory, manifest.default_locale, [
+      summary.name
+    ])
+    summary.name = name
   }
   return summary
 }

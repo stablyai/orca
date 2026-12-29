@@ -208,7 +208,7 @@ export function reloadUnpackedBrowserExtension(
       if (installed?.source !== 'unpacked') {
         throw new Error('Only unpacked extensions can be reloaded')
       }
-      const summary = await readBrowserExtensionManifestViaWorker(installed.path)
+      const summary = await readBrowserExtensionManifestViaWorker(installed.path, 'reload')
       const record: InstalledBrowserExtension = {
         ...installed,
         name: summary.name,

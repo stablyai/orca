@@ -88,6 +88,10 @@ export function getFileExplorerHistoryMark(): number {
 
 // Undo must not step past an irreversible change into ops committed at or before its action's mark.
 export function dropFileExplorerHistoryThrough(mark: number): void {
+  // A late import from a previous root must not clear this root's Redo.
+  if (mark < clearedFrom) {
+    return
+  }
   historyFloor = Math.max(historyFloor, mark)
   past.splice(0, past.length, ...past.filter((op) => op.sequence > historyFloor))
   clearFuture()
@@ -163,7 +167,7 @@ export async function undoFileExplorer(mark = 0): Promise<boolean> {
   return hasOpAfter(mark) ? replay('undo') : false
 }
 
-// Finishing later does not make an op the user's latest one; creates have no start to compare.
+// Finishing later does not make an op the user's latest one; duplicates and imports have no start to compare.
 function wasStartedAfter(op: RecordedOp | undefined, running: StartedFileExplorerOp): boolean {
   if (!op) {
     return false

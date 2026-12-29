@@ -162,6 +162,26 @@ describe('WSL move orchestrator sidecar', () => {
     })
   })
 
+  it.each([
+    ['of an older build, without reasons', undefined, undefined],
+    ['with its reasons', { p: 'no_shell' }, { p: 'no_shell' }],
+    ["with a newer build's reason", { p: 'no_shell', q: 'from_a_newer_build' }, { p: 'no_shell' }]
+  ])('keeps a waiting move %s', (_name, causes, read) => {
+    const blocker = { kind: 'unverifiable', ids: ['p'], actions: ['wait', 'skip-project'] }
+    const record = {
+      ...declined('Ubuntu'),
+      state: { kind: 'deferred', blockers: [{ ...blocker, causes }], rechecks: 1 }
+    }
+    const key = wslMoveJournalKey('Ubuntu')
+    writeFileSync(path, JSON.stringify({ version: 1, distros: { [key]: record } }))
+    const loaded = createWslMoveOrchestratorStore(userDataPath).load()
+    expect(loaded.kind === 'readable' && loaded.records.get(key)?.state).toEqual({
+      kind: 'deferred',
+      blockers: [{ ...blocker, causes: read }],
+      rechecks: 1
+    })
+  })
+
   it("leaves a newer build's sidecar in place and moves nothing on its own", async () => {
     const newer = JSON.stringify({ version: 2, distros: {} })
     writeFileSync(path, newer)

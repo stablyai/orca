@@ -16,7 +16,10 @@ import {
   forgetPreparedBrowserExtensionDirectory,
   refuseOrcaFileCollisions
 } from './browser-extension-load-directory'
-import type { BrowserExtensionManifestSummary } from './browser-extension-manifest'
+import {
+  summarizeBrowserExtensionManifest,
+  type BrowserExtensionManifestSummary
+} from './browser-extension-manifest'
 import { readBrowserExtensionManifestViaWorker } from './browser-extension-manifest-client'
 import { summarizeManifestPermissions } from '../permissions/browser-extension-permission-summary'
 import type { BrowserExtensionAccessLists as BrowserExtensionPermissionSummary } from '#shared/browser/extensions/browser-extension-permission-warnings'
@@ -103,7 +106,10 @@ export async function stageWebStoreExtension(
       extensionId: crx.extensionId,
       version: String(manifest.version),
       directory,
-      summary: await readBrowserExtensionManifestViaWorker(directory, source),
+      // The verified manifest remains authoritative if the optional metadata worker can't read its staged copy.
+      summary: await readBrowserExtensionManifestViaWorker(directory, source).catch(() =>
+        summarizeBrowserExtensionManifest(manifest)
+      ),
       access: summarizeManifestPermissions(manifest)
     }
   } catch (error) {

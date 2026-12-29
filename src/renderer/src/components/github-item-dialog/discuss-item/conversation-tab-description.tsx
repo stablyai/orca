@@ -6,10 +6,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 import { GitHubMarkdownComposer } from '@/components/github/GitHubMarkdownComposer'
-import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { WorkItemDescriptionUnavailable } from '../load-item-details/work-item-details-error-pane'
 
 export function ConversationTabDescription({
@@ -56,7 +56,6 @@ export function ConversationTabDescription({
   onSaveBody: (readDraft: (original: string) => string) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   const [uploading, setUploading] = useState(false)
   const mergedMarkdownRef = useRef<(original: string) => string>(null)
   const save = () => {
@@ -69,9 +68,13 @@ export function ConversationTabDescription({
       <div className="flex items-center gap-2 border-b border-border/50 px-3 py-2 text-[12px] text-muted-foreground">
         <span className="font-medium text-foreground">{authorLabel}</span>
         <span>
-          {t('auto.components.GitHubItemDialog.updatedRelativeTime', 'updated {{time}}', {
-            time: formatRelativeTime(item.updatedAt, intlLocale)
-          })}
+          <RelativeTimeLabel at={item.updatedAt}>
+            {(time) =>
+              t('auto.components.GitHubItemDialog.updatedRelativeTime', 'updated {{time}}', {
+                time
+              })
+            }
+          </RelativeTimeLabel>
         </span>
         {canEditBody && !loading && detailsLoaded && !bodyUnavailable ? (
           bodyEditing ? (
