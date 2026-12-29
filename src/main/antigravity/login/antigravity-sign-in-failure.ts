@@ -112,12 +112,16 @@ function agyPreLinkFailureDetail(output: string, truncated = false): string | nu
 }
 
 /** The reason agy's last `Error:` line after the link gives, when safe to show, else null. */
-function agyPostLinkFailureDetail(output: string, truncated = false): string | null {
+function agyPostLinkFailureDetail(
+  output: string,
+  truncated = false,
+  afterPlan = false
+): string | null {
   // Why: an `Error:` line printed before the link (e.g. a browser-open warning) is not why the
   // code exchange failed, so only output after the link may name the cause.
   const lines = output.split(/\r?\n/)
   const linkIndex = lines.findLastIndex((line) => agyLoginLink(line) !== null)
-  if (linkIndex === -1) {
+  if (linkIndex === -1 && !afterPlan) {
     return null
   }
   const afterLink = lines
@@ -195,23 +199,23 @@ function agyLoginFailureInfo(output: string, options?: Options): Failure {
   if (/unified Google session is active/i.test(output)) {
     return refusal(
       'unknown',
-      'Antigravity is signed in with a unified Google session. Run `agy login` in a terminal to sign in again.'
+      'Antigravity is signed in with a unified Google session. Sign in again in Orca.'
     )
   }
+  if (/no plan found for this account/i.test(output)) {
+    return { reason: 'no_plan', info: { error: 'No Antigravity plan found for this account.' } }
+  }
   if (options?.plan === 'plan_multiple') {
-    return refusal(
-      'plan_multiple',
-      'This account has multiple plans. Orca can’t choose one for you.'
-    )
+    return refusal('plan_multiple', "Orca can't add accounts with more than one plan yet.")
   }
   if (
     options?.plan === 'plan_unrecognized' ||
     (!options?.plan &&
-      /billing plan selection is required|select a plan(?:\s+for\b[^:\n]*)?:|enter plan number\s*\(/i.test(
+      /billing plan selection is required|select a plan(?:\s+for\b[^:\n]*)?:|enter plan number\b/i.test(
         output
       ))
   ) {
-    return refusal('plan_unrecognized', 'Orca couldn’t read the plan choices for this account.')
+    return refusal('plan_unrecognized', "Couldn't read this account's plans.")
   }
   if (/onboarding failed|ineligible/i.test(output)) {
     return refusal('ineligible', ANTIGRAVITY_ACCOUNT_INELIGIBLE)
@@ -240,13 +244,9 @@ function agyLoginFailureInfo(output: string, options?: Options): Failure {
   }
   const detail = options?.beforeLink
     ? agyPreLinkFailureDetail(output, options.truncated)
-    : agyPostLinkFailureDetail(output, options?.truncated)
+    : agyPostLinkFailureDetail(output, options?.truncated, options?.plan === 'single')
   const network = NETWORK_FAILURE_DETAIL_PATTERN.test(detail ?? output)
-  const reason = /no plan found for this account/i.test(output)
-    ? 'no_plan'
-    : network
-      ? 'network'
-      : 'unknown'
+  const reason = network ? 'network' : 'unknown'
   let error = SIGN_IN_FAILED
   if (detail && options?.beforeLink) {
     error = `Could not start Antigravity sign-in: ${detail}`

@@ -28,6 +28,7 @@ import * as signInTelemetry from '../../telemetry/account-sign-in-telemetry'
 
 // Google's sign-in page stays usable about this long.
 const FLOW_DEADLINE_MS = 300_000
+const PLAN_INPUT_MS = 60_000
 const OUTPUT_TAIL_CHARS = 4_000
 const NOT_ACTIVE = 'This sign-in is no longer active in this client.'
 
@@ -242,7 +243,7 @@ async function runAgyLogin(
   let tailTruncated = false
   let planOutput = ''
   const readPlan = (text: string) => {
-    if (!current.answered || current.plan || signal.aborted) {
+    if (!current.answered || agy.stdin.writableEnded || signal.aborted) {
       return
     }
     planOutput = (planOutput + text).slice(-OUTPUT_TAIL_CHARS)
@@ -364,7 +365,15 @@ export async function completeAntigravityChatSignIn(
     )
   }
   current.answered = true
-  current.agy.stdin.write(`${answer}\n`)
+  const { stdin } = current.agy
+  stdin.write(`${answer}\n`)
+  // EOF releases an unfamiliar prompt without cutting short a slow code exchange.
+  const inputDeadline = setTimeout(() => {
+    if (!stdin.writableEnded) {
+      stdin.end()
+    }
+  }, PLAN_INPUT_MS)
+  current.agy.once('close', () => clearTimeout(inputDeadline))
   publish(current, { phase: 'verifying' })
   return readAntigravityChatSignInStatus(owner).flow
 }
