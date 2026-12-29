@@ -365,15 +365,15 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.composerBorder
   },
-  // In light mode, compiling the rim and border shaders can stall Android's first frame back on Feed.
+  // Compiling the rim and border shaders can stall Android's first frame back on Feed.
   prominent:
-    scheme === 'dark'
-      ? {
-          borderColor: 'rgba(255, 255, 255, 0.16)',
-          boxShadow: 'inset 0px 1px 0px rgba(255, 255, 255, 0.14)'
-        }
-      : Platform.OS === 'android'
-        ? { borderWidth: 0, backgroundColor: colors.sheetGroup }
+    Platform.OS === 'android'
+      ? { borderWidth: 0, backgroundColor: colors.sheetGroup }
+      : scheme === 'dark'
+        ? {
+            borderColor: 'rgba(255, 255, 255, 0.16)',
+            boxShadow: 'inset 0px 1px 0px rgba(255, 255, 255, 0.14)'
+          }
         : {
             borderColor: 'rgba(0, 0, 0, 0.06)',
             boxShadow: `${LIGHT_RIM}, ${MENU_SHADOW}`
