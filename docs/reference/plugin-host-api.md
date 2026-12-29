@@ -397,7 +397,7 @@ Methods still being designed. Only development plugins (`orca plugin dev`) may c
 
 ### `chat.insertInput`
 
-Puts `text`, or the skill named `skill`, at the caret of the chat in front, as typing or picking it there does, and focuses that message box. Never sends, and never reports what the box holds. `inserted` is `skill` for a skill's pill; a chat that has not listed its skills yet gets the name typed with its skill menu open (`text`). `action_failed` when the chat lists no such skill, `unavailable` when no single chat's message box can take input. Needs a click or key press in the frame; desktop app only. Capability: `chat:input`; surfaces: panel, editor.
+Puts `text`, or the skill named `skill`, at the caret of the chat in front, as typing or picking it there does, and focuses that message box. Never sends, and never reports what the box holds. `inserted` is `skill` for a skill's pill; when the chat takes too long to list its skills, lists several by that name, or does not know yet whether the name is a skill or a command, it is typed with the skill menu open (`text`). `action_failed` when the chat lists no such skill, `unavailable` when no single chat's message box can take input. Needs a click or key press in the frame; desktop app only. Capability: `chat:input`; surfaces: panel, editor.
 
 ```ts
 (params: { text: string } | { skill: string }) => { inserted: "text" | "skill" }

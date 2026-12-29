@@ -11,6 +11,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type Dispatch,
   type RefObject,
   type SetStateAction
@@ -40,6 +41,8 @@ import {
   resolveNativeChatSkillOrigin
 } from './native-chat-picked-skill-origin'
 import { useNativeChatSkills } from './use-native-chat-skills'
+import { useNativeChatSkillInsertion } from './use-native-chat-skill-insertion'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { useNativeChatSendClassification } from './use-native-chat-send-classification'
 import { useNativeChatPickerDismissal } from './use-native-chat-picker-dismissal'
 
@@ -55,7 +58,7 @@ export type NativeChatPickerState = {
   isPickedSkill: (draft: string) => boolean
   completeItem: (item: NativeChatPickerItem) => void
   /** `NativeChatComposerHandle.insertSkill`. */
-  insertSkill: (name: string) => 'skill' | 'text' | null
+  insertSkill: NonNullable<NativeChatComposerHandle['insertSkill']>
   /** `token` replaces the file-reference form, e.g. a room's `@Name`; with `from`, it replaces
    *  `from` to the caret wherever the menu is (a bot's chats filter on text with spaces). */
   completeMention: (path: string, token?: Parameters<typeof applyMention>[4], from?: number) => void
@@ -120,7 +123,9 @@ export function useNativeChatPickerState(args: {
   useLayoutEffect(() => {
     disabledRef.current = disabled
   }, [disabled])
-  const skillPickerTriggered = !disabled && isSkillPickerTriggered(draft.slice(0, caret), profile)
+  const [skillAsks, setSkillAsks] = useState(0)
+  const skillPickerTriggered =
+    !disabled && (skillAsks > 0 || isSkillPickerTriggered(draft.slice(0, caret), profile))
   const discovery = useNativeChatSkills(
     agent,
     terminalTabId,
@@ -195,7 +200,7 @@ export function useNativeChatPickerState(args: {
     }
   }, [agent, autocomplete, dismissalContext, onPickerOpened])
 
-  const menuOpen = autocomplete.mode === 'slash'
+  const menuOpen = autocomplete.mode === 'slash' || skillAsks > 0
   useEffect(() => {
     onPickerDemand?.(menuOpen)
     return () => onPickerDemand?.(false)
@@ -228,8 +233,8 @@ export function useNativeChatPickerState(args: {
     clearDismissed
   })
 
-  const insertSkill = useCallback(
-    (name: string): 'skill' | 'text' | null => {
+  const placeSkill = useCallback(
+    (name: string, lastTry: boolean): 'skill' | 'text' | null => {
       const input = textareaRef.current
       if (!input || input.disabled || isComposing()) {
         return null
@@ -262,8 +267,13 @@ export function useNativeChatPickerState(args: {
         insertSkillToken(named[0].token, named[0])
         return 'skill'
       }
-      if (named.length === 0 && menu.skillStatus === 'ready') {
-        return null
+      if (named.length === 0) {
+        // Claude reports a skill as a plain command until its first turn; a disk scan may not find it.
+        const unsorted = pickerCommands.some((row) => row.kindUnspecified && row.name === invoked)
+        const scanned = discovery.status === 'ready' || discovery.status === 'error'
+        if (unsorted ? !lastTry && !scanned : !lastTry || menu.skillStatus === 'ready') {
+          return null
+        }
       }
       insertSkillToken(token)
       return 'text'
@@ -279,6 +289,8 @@ export function useNativeChatPickerState(args: {
       textareaRef
     ]
   )
+
+  const insertSkill = useNativeChatSkillInsertion(placeSkill, setSkillAsks)
 
   const handleDraftOrCaretChange = useCallback(
     (value: string, nextCaret: number) => {

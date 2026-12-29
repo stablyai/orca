@@ -133,7 +133,10 @@ export function nativeChatPrimaryComposerDestinationIn(
 
 /** Where a caller outside every chat may add to a draft: the message box of the one chat shown, or
  *  of the one used last when several are. Null when neither names one, or it takes no input now. */
-export function nativeChatComposerInFront(): NativeChatComposerHandle | null {
+export function nativeChatComposerInFront(): {
+  handle: NativeChatComposerHandle
+  element: HTMLElement
+} | null {
   const shown = [...mounted].filter(
     ({ primary, root }) =>
       primary &&
@@ -148,7 +151,7 @@ export function nativeChatComposerInFront(): NativeChatComposerHandle | null {
   const { entry, handle } = selected
   // A question card over the front chat's box never hands the text to another chat.
   return !entry.root.closest('[hidden], [inert]') && handle.acceptsText() && !handle.isComposing?.()
-    ? handle
+    ? { handle, element: entry.root }
     : null
 }
 

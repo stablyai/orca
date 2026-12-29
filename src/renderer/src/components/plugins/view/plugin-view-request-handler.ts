@@ -268,7 +268,7 @@ export async function handlePluginViewRequest(
       case 'open-wsl-host-workspace':
         return openWslHostWorkspace(request)
       case 'insert-chat-input':
-        return insertPluginChatInput(request)
+        return await insertPluginChatInput(request)
       case 'end-capture': {
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)

@@ -14,10 +14,11 @@ export type NativeChatComposerHandle = {
   insertPastedText?: (text: string) => boolean
   /** Text from outside the chat at the caret, as typed, without its hidden characters. */
   insertAddedText?: (text: string) => boolean
-  /** The skill the chat lists as `name` at the caret, as picking it from the menu does: `skill` for
-   *  its pill, `text` for its typed name with the menu open while the chat has not listed its
-   *  skills or lists several by that name, null (nothing added) when it lists none. */
-  insertSkill?: (name: string) => 'skill' | 'text' | null
+  /** The skill the chat lists as `name` at the caret, as picking it from the menu does, once the
+   *  chat has read its skills: `skill` for its pill, `text` for its typed name with the menu open
+   *  when that read takes too long or lists several by that name, null (nothing added) when it
+   *  lists none or `stillWanted` turned false meanwhile. */
+  insertSkill?: (name: string, stillWanted: () => boolean) => Promise<'skill' | 'text' | null>
   /** Whether the input is there and enabled, so text given to it lands. */
   acceptsText: () => boolean
   /** Append text after a blank line and place the caret at its end; repeated additions stay separate; `glow` flashes the box once. */
