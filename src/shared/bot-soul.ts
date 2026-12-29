@@ -33,8 +33,8 @@ function paragraphsOf(soul: string): string[] {
     .filter(Boolean)
 }
 
-// `#support answers…` opens with a channel name; `#Support Bot` is a heading typed without its space.
-const HEADING_ENTRY = /^#(?![\p{Ll}\d]\S*\s)/u
+// `#support answers questions.` is a sentence opening with a channel name; `#support bot` is a heading typed without its space.
+const HEADING_ENTRY = /^#(?![\p{Ll}\d]\S*\s.*[.!?。！？]$)/u
 
 /** The first paragraph that isn't a heading or the starter line, or null when there is none. */
 export function soulDescription(soul: string): string | null {
