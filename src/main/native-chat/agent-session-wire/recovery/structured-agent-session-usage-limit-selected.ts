@@ -1,3 +1,4 @@
+import { agyRecordQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
 import { isOwnerFiled } from '../../../runtime/terminal/records/pty-audience'
 import { usageLimitCutLaunch } from './structured-agent-session-usage-limit-relaunch'
 import * as cuts from './structured-agent-session-usage-limit-disposition'
@@ -16,7 +17,7 @@ type Selection = {
   switchedAt: number
   current: () => boolean
   cutIds?: ReadonlySet<string>
-  usable: (source: string | null, model?: string) => boolean
+  usable: (source: string | null, model?: string, group?: string) => boolean
 }
 
 export class SelectedAccountChats {
@@ -87,7 +88,7 @@ export class SelectedAccountChats {
       workspaceId: record.location.workspaceId,
       title: record.conversationName,
       model: record.options?.model,
-      group: undefined,
+      group: record.options?.model ? undefined : agyRecordQuotaGroup(record) || undefined,
       cutId: `${id}:${chain.attemptIdentity(read)}${owners?.length ? JSON.stringify(owners) : ''}`,
       eligible
     }
@@ -155,7 +156,7 @@ export class SelectedAccountChats {
         finish()
         return false
       }
-      return !!row && row.eligible && usable(row.source, row.model)
+      return !!row && row.eligible && usable(row.source, row.model, row.group)
     }
     if (!cut || !eligible(id, cut)) {
       if (!cut || !current() || (this.context.attempts.get(id)?.count ?? 0) >= 5) {
