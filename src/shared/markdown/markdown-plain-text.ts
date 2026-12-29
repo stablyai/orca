@@ -47,10 +47,12 @@ export function markdownPlainText(markdown: string): string {
   }
   const parts: string[] = []
   let paragraph: string[] = []
+  let canSetext = false
   const flushParagraph = (): void => {
     if (paragraph.length > 0) {
       parts.push(stripInlineMarkdown(paragraph.join('\n'), refDefs))
       paragraph = []
+      canSetext = false
     }
   }
   for (let index = 0; index < blocks.length; index += 1) {
@@ -61,21 +63,24 @@ export function markdownPlainText(markdown: string): string {
       (!line.text ||
         THEMATIC_BREAK.test(line.text) ||
         (!isTable && LINK_REF_DEF.test(line.text)) ||
-        (paragraph.length > 0 && SETEXT_UNDERLINE.test(line.text)))
+        (canSetext && SETEXT_UNDERLINE.test(line.text)))
     ) {
       flushParagraph()
-    } else if (line.isCode || isTable || BLOCK_LINE_START.test(line.text)) {
+    } else if (line.isCode || isTable) {
       flushParagraph()
-      parts.push(
-        line.isCode
-          ? line.text
-          : isTable
-            ? formatTableRow(line, refDefs)
-            : formatBlockPrefixLine(line.text, refDefs)
-      )
+      parts.push(line.isCode ? line.text : formatTableRow(line, refDefs))
+    } else if (BLOCK_LINE_START.test(line.text)) {
+      flushParagraph()
+      const { text, isHeading } = stripBlockPrefix(line.text)
+      if (text && isHeading) {
+        parts.push(stripInlineMarkdown(stripTrailingHeadingHashes(text), refDefs))
+      } else if (text) {
+        paragraph.push(text)
+      }
     } else {
       // Keep soft line breaks in the same paragraph together so inline spans like `**a\nb**` still pair.
       paragraph.push(line.text)
+      canSetext = true
     }
   }
   flushParagraph()
@@ -496,7 +501,7 @@ function stripTrailingHeadingHashes(text: string): string {
   return end < t.length && end > 0 && /[ \t]/.test(t[end - 1]) ? t.slice(0, end).trimEnd() : text
 }
 
-function formatBlockPrefixLine(trimmed: string, refDefs: ReadonlySet<string>): string {
+function stripBlockPrefix(trimmed: string): { text: string; isHeading: boolean } {
   let text = trimmed
   let isHeading = false
   for (;;) {
@@ -519,7 +524,5 @@ function formatBlockPrefixLine(trimmed: string, refDefs: ReadonlySet<string>): s
       .replace(/^\[[ xX]\]\s+/, '')
       .trimStart()
   }
-  return text
-    ? stripInlineMarkdown(isHeading ? stripTrailingHeadingHashes(text) : text, refDefs)
-    : ''
+  return { text, isHeading }
 }

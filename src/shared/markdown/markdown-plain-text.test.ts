@@ -58,3 +58,30 @@ describe('markdownPlainText HTML entities', () => {
     expect(decodeHtmlEntities(text)).toBe('A B € \ue0000\ue001')
   })
 })
+
+describe('markdownPlainText wrapped list items', () => {
+  it('strips inline formatting across wrapped list lines without crossing block boundaries', () => {
+    expect(markdownPlainText('- Fix **Windows path\n  parsing** and `cli\n  flags` in chat')).toBe(
+      'Fix Windows path parsing and cli flags in chat'
+    )
+    expect(
+      markdownPlainText(
+        '1. Fix ~~old\n   bug~~ here\n- [ ] Check _italic\n  note_\n> - Quoted **bold\n>   text**'
+      )
+    ).toBe('Fix old bug here Check italic note Quoted bold text')
+    expect(
+      markdownPlainText('- *unclosed\n- second*\n- # Heading **open\n  tail**\n- item\n---')
+    ).toBe('*unclosed second* Heading **open tail** item')
+    expect(markdownPlainText('- item\n===')).toBe('item ===')
+    expect(markdownPlainText('- **bold\n===\ntext**')).toBe('bold === text')
+  })
+
+  it('strips wrapped link destinations and reference links inside list items', () => {
+    expect(markdownPlainText('- Check [PR\n  status](https://example.com/123)')).toBe(
+      'Check PR status'
+    )
+    expect(
+      markdownPlainText('- See [release\n  notes][rel]\n\n[rel]: https://example.com/notes')
+    ).toBe('See release notes')
+  })
+})
