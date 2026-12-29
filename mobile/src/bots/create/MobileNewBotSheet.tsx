@@ -349,7 +349,7 @@ function NewBotForm(props: NewBotSheetProps) {
       ) : null}
       <BottomDrawer
         visible={props.visible && !importing && !receiving && picking === null}
-        dismissible={!creating}
+        dismissible={!creating && !typedName?.trim() && !purpose.trim()}
         onClose={props.onClose}
         onAfterClose={props.onAfterClose}
       >

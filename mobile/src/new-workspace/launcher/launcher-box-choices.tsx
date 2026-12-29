@@ -1,0 +1,277 @@
+import type {
+  SmartModeAvailabilityInput,
+  SourcePage
+} from '../source-selection/mobile-smart-source-modes'
+import type { useLauncherAttachments } from './use-launcher-attachments'
+import { FolderPlus, Plus, Search } from 'lucide-react-native'
+import type { Dispatch, SetStateAction } from 'react'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { HostKindIcon } from '../../components/icons/HostKindIcon'
+import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
+import type { Translate } from '../../i18n/mobile-i18n'
+import {
+  getMobileWorkspaceRepoBadgeColor,
+  type MobileWorkspaceRepo
+} from '../creation/forms/new-worktree-modal-types'
+import type { useNewWorkspaceAddProject } from '../creation/modal/use-new-workspace-add-project'
+import type { useNewWorkspaceAgentSelection } from '../creation/runtime/use-new-workspace-agent-selection'
+import type { useNewWorkspaceSetupScript } from '../creation/runtime/use-new-workspace-setup-script'
+import type { NewWorkspaceProjectOption } from '../source-selection/presentation/new-workspace-project-targets'
+import type { MobileComposerSource } from '../source-selection/use-mobile-composer-source'
+import type { LauncherBoxModel, LauncherMenu } from './LauncherBox'
+import type { LauncherDictation } from './launcher-dictation'
+import type { LauncherView } from './launcher-navigation'
+import { LauncherPlaceIcon, LauncherProjectDot } from './launcher-place-icons'
+import { launcherPlaceBranchDetail, launcherPlaceName, type LauncherPlace } from './launcher-places'
+import type { useLauncherBots } from './use-launcher-bots'
+import type { LauncherModels } from './use-launcher-models'
+import type { useLauncherPlace } from './use-launcher-place'
+
+/** A menu stays short; its search row opens the whole list. */
+const MENU_PROJECTS = 5
+const MENU_PLACES = 3
+
+type AddProject = ReturnType<typeof useNewWorkspaceAddProject>
+type Placement = ReturnType<typeof useLauncherPlace>
+
+export type LauncherBoxArgs = {
+  t: Translate
+  prompt: string
+  setPrompt: (text: string) => void
+  note: string
+  setNote: (note: string) => void
+  menu: LauncherMenu | null
+  setMenu: Dispatch<SetStateAction<LauncherMenu | null>>
+  composer: MobileComposerSource
+  dictation: LauncherDictation
+  agentSelection: ReturnType<typeof useNewWorkspaceAgentSelection>
+  models: LauncherModels
+  placement: Placement
+  bots: ReturnType<typeof useLauncherBots>
+  groupPick: AddProject['groupPick']
+  addProject: Pick<AddProject, 'available' | 'open'>
+  setupScript: ReturnType<typeof useNewWorkspaceSetupScript>
+  needsSetupChoice: boolean
+  reposChanged: boolean
+  projectPickerItems: readonly NewWorkspaceProjectOption<MobileWorkspaceRepo>[]
+  selectedProject: NewWorkspaceProjectOption<MobileWorkspaceRepo> | null
+  selectedRepo: MobileWorkspaceRepo | null
+  selectedRepoIsGit: boolean
+  runTarget: { label: string; hostId: string } | null
+  runTargetCount: number
+  sourceAvailability: SmartModeAvailabilityInput
+  openSource: (page: SourcePage) => void
+  attachments: ReturnType<typeof useLauncherAttachments>
+  sshBlocked: boolean
+  projectCapabilities: readonly string[] | undefined
+  reachable: { project: boolean; desktop: boolean }
+  busy: boolean
+  canCreate: boolean
+  lockWith: <Args extends unknown[]>(fn: (...args: Args) => void) => (...args: Args) => void
+  error: string
+  setError: (error: string) => void
+  openView: (view: LauncherView) => void
+  clearSource: () => void
+  pickRepo: (repo: MobileWorkspaceRepo) => void
+  submit: () => void
+}
+
+export function pickLauncherPlace(
+  composer: Pick<
+    MobileComposerSource,
+    'createSelection' | 'handleClearSmartNameSelection' | 'smartNameSelection'
+  >,
+  placement: Pick<Placement, 'choose'>,
+  worktreeId: string | null
+): void {
+  if (
+    worktreeId !== null &&
+    (composer.smartNameSelection !== null || composer.createSelection !== null)
+  ) {
+    // A source or a named branch starts a new workspace, so another place lets go of it.
+    composer.handleClearSmartNameSelection()
+  }
+  placement.choose(worktreeId)
+}
+
+const menuExit = (act: () => void) => ({ closeBeforePress: true, onPress: act })
+
+export function launcherProjectChoice(args: LauncherBoxArgs): LauncherBoxModel['project'] {
+  const { t, groupPick, addProject, projectPickerItems, selectedProject, selectedRepo, openView } =
+    args
+  if (args.bots.recipient) {
+    return null
+  }
+  const shownProjects = projectPickerItems.slice(0, MENU_PROJECTS)
+  const allProjectsShown =
+    projectPickerItems.length <= MENU_PROJECTS && groupPick.options.length === 0
+  return {
+    label:
+      groupPick.pickedName ??
+      selectedProject?.label ??
+      t('components.newWorktreeProjectTargetFields.selectProject', 'Select a project'),
+    badgeColor:
+      groupPick.pickedName == null && selectedRepo
+        ? getMobileWorkspaceRepoBadgeColor(selectedRepo)
+        : null,
+    menu: () => [
+      shownProjects.map((item) => ({
+        id: item.id,
+        label: item.label,
+        checked: groupPick.pickedName == null && item.id === selectedProject?.id,
+        renderIcon: () => (
+          <LauncherProjectDot color={getMobileWorkspaceRepoBadgeColor(item.repo)} />
+        ),
+        onPress: () => {
+          // The checked row would otherwise move the project back to its first computer.
+          if (item.id !== selectedProject?.id || groupPick.pickedName != null) {
+            args.pickRepo(item.repo)
+          }
+        }
+      })),
+      allProjectsShown
+        ? addProject.available
+          ? [
+              {
+                label: t('components.newWorktreeModalDrawers.addProject', 'Add project…'),
+                icon: Plus,
+                ...menuExit(() => addProject.open('choose', 'form'))
+              }
+            ]
+          : []
+        : [
+            {
+              label: t('newWorkspace.launcher.allProjects', 'All projects'),
+              icon: Search,
+              ...menuExit(() => openView('project'))
+            }
+          ]
+    ]
+  }
+}
+
+export function launcherPlaceChoice(
+  args: LauncherBoxArgs,
+  startsNew: boolean
+): LauncherBoxModel['place'] {
+  const { t, composer, placement, groupPick, selectedRepo, selectedRepoIsGit, lockWith, openView } =
+    args
+  if (args.bots.recipient || (!selectedRepo && groupPick.pickedName == null)) {
+    return null
+  }
+  const { place } = placement
+  const typedName = composer.smartNameSelection === null ? composer.name.trim() : ''
+  const newWorkspaceLabel = t('newWorkspace.launcher.newWorkspace', 'New workspace')
+  const pickPlace = lockWith((worktreeId: string | null) =>
+    pickLauncherPlace(composer, placement, worktreeId)
+  )
+  const placeAction = (row: LauncherPlace): ActionSheetAction => {
+    const label = launcherPlaceName(row, selectedRepoIsGit, t)
+    return {
+      id: row.worktreeId,
+      label,
+      status: launcherPlaceBranchDetail(row, label),
+      checked: place?.worktreeId === row.worktreeId,
+      renderIcon: () => <LauncherPlaceIcon place={row} isGit={selectedRepoIsGit} />,
+      onPress: () => pickPlace(row.worktreeId)
+    }
+  }
+  return {
+    label: placement.missing
+      ? t('newWorkspace.launcher.placeGone', 'Choose a workspace')
+      : place
+        ? launcherPlaceName(place, selectedRepoIsGit, t)
+        : typedName || newWorkspaceLabel,
+    icon: <LauncherPlaceIcon place={place} isGit={selectedRepoIsGit} size={15} />,
+    menu:
+      placement.places.length > 0 || placement.missing
+        ? () => {
+            const main = placement.places.find((row) => row.isMainWorktree)
+            const recent = placement.places.filter((row) => !row.isMainWorktree)
+            return [
+              recent.length > MENU_PLACES
+                ? [
+                    {
+                      label: t('newWorkspace.launcher.searchWorkspaces', 'Search workspaces'),
+                      icon: Search,
+                      ...menuExit(() => openView('place'))
+                    }
+                  ]
+                : [],
+              [
+                {
+                  id: 'new',
+                  label: newWorkspaceLabel,
+                  checked: startsNew,
+                  icon: FolderPlus,
+                  onPress: () => pickPlace(null)
+                },
+                ...(main ? [placeAction(main)] : [])
+              ],
+              recent.slice(0, MENU_PLACES).map(placeAction)
+            ]
+          }
+        : null
+  }
+}
+
+export function launcherRunTarget(args: LauncherBoxArgs): LauncherBoxModel['runTarget'] {
+  const { runTarget, openView } = args
+  const { recipient } = args.bots
+  const group = args.groupPick.selected
+  return !recipient &&
+    !args.groupPick.missingName &&
+    runTarget &&
+    (args.runTargetCount > 1 || runTarget.hostId !== LOCAL_EXECUTION_HOST_ID)
+    ? {
+        label: runTarget.label,
+        icon: <HostKindIcon hostId={runTarget.hostId} size={15} />,
+        onPress: !group && args.runTargetCount > 1 ? () => openView('runTarget') : undefined
+      }
+    : null
+}
+
+export function launcherTags(args: LauncherBoxArgs): LauncherBoxModel['tags'] {
+  const { t, composer, note, setNote, openView } = args
+  return [
+    ...(composer.smartNameSelection
+      ? [
+          {
+            key: 'source',
+            label: composer.smartNameSelection.label,
+            onPress: () => openView('details'),
+            onRemove: args.clearSource
+          }
+        ]
+      : []),
+    // A kept note is shown, so it is never sent unseen.
+    ...(note.trim() && !args.groupPick.pickedName
+      ? [
+          {
+            key: 'note',
+            label: t('newWorkspace.launcher.noteTag', 'Note: {{note}}', {
+              note: note.trim()
+            }),
+            onPress: () => openView('details'),
+            onRemove: () => setNote('')
+          }
+        ]
+      : [])
+  ]
+}
+
+/** Something under the options icon differs from what a new workspace starts with. */
+export function launcherDetailsChanged(args: LauncherBoxArgs): boolean {
+  const { composer, note, setupScript } = args
+  const group = args.groupPick.selected
+  return Boolean(
+    args.reposChanged ||
+    composer.name.trim() ||
+    (group ? false : note.trim()) ||
+    composer.branchNameOverride ||
+    (setupScript.setupCommand &&
+      setupScript.setupRunPolicy !== 'ask' &&
+      setupScript.runSetup !== (setupScript.setupRunPolicy === 'run-by-default')) ||
+    setupScript.waitForSetupChoice !== null
+  )
+}
