@@ -15909,7 +15909,7 @@
           "title": "Источники каталогов",
           "description": "Каталоги — это закреплённые репозитории Git. Для приватных репозиториев Orca использует существующие системные учётные данные Git.",
           "urlLabel": "URL Git",
-          "urlDescription": "Адрес HTTPS или SSH; в репозитории должен быть orca-catalog.json.",
+          "urlDescription": "Адрес репозитория (HTTPS или SSH) с файлом orca-catalog.json или устаревшим orca-marketplace.json.",
           "urlPlaceholder": "https://git.example.com/team/plugins.git",
           "refLabel": "Ссылка Git",
           "refDescription": "Выберите ветку, тег или коммит. Каждый загруженный индекс сохраняется с точным коммитом.",
