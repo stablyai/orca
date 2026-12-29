@@ -18,7 +18,8 @@ export function isMultilineDraft(text: string): boolean {
 /** Write Enter separately from the framed body; see buildNativeChatPasteBytes. */
 export const NATIVE_CHAT_SUBMIT = SUBMIT
 
-/** Frame tabs so agents read them as pasted text instead of Tab key presses.
+/** Build sanitized body bytes, bracket-framed for tabbed, multiline or long input, without submit.
+ * Claude Code reads an unframed tab as a Tab key press and drops it.
  * Agent TUIs treat CR in the same PTY write as pasted body, leaving text unsent. Write NATIVE_CHAT_SUBMIT separately after a short delay,
  * matching orca-runtime writeTerminalAction Enter handling. */
 export function buildNativeChatPasteBytes(text: string): string {
