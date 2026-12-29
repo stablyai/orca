@@ -110,13 +110,7 @@ function CardTitle({
 }
 
 /** A tab's icon and name, in the title's place and type. */
-function CardTabTitle({
-  card,
-  dimWhenRead
-}: {
-  card: Card
-  dimWhenRead: boolean
-}): React.JSX.Element | null {
+function CardTabTitle({ card }: { card: Card }): React.JSX.Element | null {
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
   const unread = card.showUnreadEmphasis || rolledUpUnread
   return card.tab ? (
@@ -129,11 +123,8 @@ function CardTabTitle({
             // Focus belongs to the tab this opens; kept here, it would hold the close button open.
             onMouseDown={(event) => event.preventDefault()}
             className={cn(
-              'flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left text-[13px] leading-5 outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
-              unread ? 'font-semibold' : 'font-normal',
-              dimWhenRead && !unread && !card.isActiveSurface
-                ? 'text-foreground/80'
-                : 'text-foreground'
+              'flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left text-[13px] leading-5 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
+              unread ? 'font-semibold' : 'font-normal'
             )}
           >
             <span aria-hidden className="inline-flex size-3.5 shrink-0 text-muted-foreground">
@@ -295,9 +286,7 @@ function CardTitlePrSlot({
 }
 
 export const CARD_IDENTITY_PARTS = {
-  TabTitle: part(['dimWhenRead'], (props, _children, card) => (
-    <CardTabTitle card={card} dimWhenRead={props.dimWhenRead === true} />
-  )),
+  TabTitle: part([], (_props, _children, card) => <CardTabTitle card={card} />),
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
     <>
       <CardTitle props={props} card={card} />
