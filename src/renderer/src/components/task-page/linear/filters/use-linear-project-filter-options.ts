@@ -42,7 +42,11 @@ export function useLinearProjectFilterOptions({
 
   // One read returns at most 50 projects, so Linear does the searching.
   useEffect(() => {
-    if (!open || !workspaceId) {
+    if (!open) {
+      setQuery('')
+      return
+    }
+    if (!workspaceId) {
       return
     }
     let cancelled = false
@@ -108,15 +112,16 @@ export function useLinearProjectFilterOptions({
     search?.workspaceId === workspaceId && search.sourceContext === sourceContext ? search : null
   const projects = current?.projects ?? []
   const foundIds = new Set(projects.map((project) => project.id))
+  const loading = current?.query !== trimmedQuery
+  // Once Linear has answered a search, only its matches belong in the list.
+  const keptIds = loading || !trimmedQuery ? selectedIds.filter((id) => !foundIds.has(id)) : []
   return {
     options: [
-      ...selectedIds
-        .filter((id) => !foundIds.has(id))
-        .map((id) => ({ key: id, primary: namesById.get(id) ?? id })),
+      ...keptIds.map((id) => ({ key: id, primary: namesById.get(id) ?? id })),
       ...projects.map((project) => ({ key: project.id, primary: project.name }))
     ],
     namesById,
-    loading: current?.query !== trimmedQuery,
+    loading,
     error: current?.error ?? null,
     onQueryChange: setQuery
   }

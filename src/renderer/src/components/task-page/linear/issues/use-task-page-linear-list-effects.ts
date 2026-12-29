@@ -18,6 +18,7 @@ import {
   buildLinearIssueListRequestSignature
 } from '@/components/task-page/linear/issues/task-page-linear-issue-request'
 import { linearIssueAttributeFilterSignature } from '../../../../../../shared/linear/issue-attribute-filter'
+import { isLinearIssueAttributeFilterUnsupportedError } from '@/runtime/linear/runtime-linear-client'
 import { linearIssueReadError } from '@/lib/work-items/linear/linear-read-error'
 import {
   taskPageLinearIssuesHaveMore,
@@ -193,9 +194,19 @@ export function useTaskPageLinearListEffects(
             return
           }
           const result = view.data
-          const issues = result ? (Array.isArray(result) ? result : result.items) : null
+          // The host refused this filter, so rows read without it must go.
+          const filterRefused =
+            view.kind === 'error' && isLinearIssueAttributeFilterUnsupportedError(view.error)
+          const issues = filterRefused
+            ? []
+            : result
+              ? Array.isArray(result)
+                ? result
+                : result.items
+              : null
           const collectionError = result && !Array.isArray(result) ? result.errors?.[0] : undefined
-          const retainRows = shouldRetainTaskPageLinearIssues(getLinearRows().length, view)
+          const retainRows =
+            !filterRefused && shouldRetainTaskPageLinearIssues(getLinearRows().length, view)
           consumeLinearRead(lease, view, {
             ...(issues
               ? {
@@ -206,9 +217,11 @@ export function useTaskPageLinearListEffects(
                       : issues
                 }
               : {}),
-            ...(result && !retainRows
-              ? { hasMore: taskPageLinearIssuesHaveMore(result, effectiveLinearIssueLimit) }
-              : {}),
+            ...(filterRefused
+              ? { hasMore: false }
+              : result && !retainRows
+                ? { hasMore: taskPageLinearIssuesHaveMore(result, effectiveLinearIssueLimit) }
+                : {}),
             ...(view.kind === 'data' || view.kind === 'error'
               ? {
                   error:

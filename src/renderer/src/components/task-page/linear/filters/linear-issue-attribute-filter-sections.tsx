@@ -11,6 +11,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translateUnassignedLabel } from '@/i18n/unassigned-label'
 import {
   LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_LABEL_IDS,
+  LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_PROJECT_IDS,
   LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_STATE_IDS,
   type LinearIssueAttributeFilter
 } from '../../../../../../shared/linear/issue-attribute-filter'
@@ -240,8 +241,14 @@ export function LinearIssueFilterSectionDetail({
             'auto.components.LinearIssueWorkspace.db3f269d98',
             'Search projects'
           )}
+          optionsMatchQuery={!projects.loading}
           onQueryChange={projects.onQueryChange}
-          onChange={(projectIds) => onChange({ ...value, projectIds })}
+          onChange={(projectIds) => {
+            // Past the limit, a sorted cut would drop an earlier pick instead of this one.
+            if (projectIds.length <= LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_PROJECT_IDS) {
+              onChange({ ...value, projectIds })
+            }
+          }}
         />
       </div>
     )
