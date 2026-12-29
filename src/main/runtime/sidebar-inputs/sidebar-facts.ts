@@ -20,6 +20,7 @@ import {
 } from './temporal/sidebar-retention-owner'
 import type { AgentStatusStoreView } from './workspace-facts/workspace-activity-facts-producer'
 import { SortStampsProducer } from './temporal/sort-stamps-producer'
+import { isAgentRowSnoozed } from '../push/notifications/thread-notification-snoozes'
 import { writeUnreadFlag } from '../workspaces/metadata/workspace-activity-records'
 import { WorkspaceViewers } from './temporal/workspace-viewers'
 import { clientRaisesUnreadFlagItself } from '#shared/worktree/metadata/workspace-unread-raise-capability'
@@ -135,6 +136,10 @@ export class SidebarFacts {
       onClientEvent: (listener, options) => deps.onClientEvent(listener, options),
       isViewing: (worktreeId, paneKey, hostId) =>
         this.workspaceViewers.isViewing(worktreeId, paneKey, hostId),
+      isSnoozed: (paneKey) => {
+        const row = store && deps.agentTransitions.latestRow(paneKey)
+        return !!row && isAgentRowSnoozed(store, row)
+      },
       onStampsWritten: (worktreeId) => {
         deps.worktrees.invalidateResolved()
         deps.terminalActivity.stampNotices.schedule(worktreeId)

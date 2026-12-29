@@ -201,6 +201,26 @@ function dispatchStructuredAttention(
     ? 'Home'
     : readStructuredChatTabName(tab, state)
   const sound = readAgentAttentionNotificationSound(state.settings ?? {})
+  const requests = chatNotificationRequests(edge, statusSummary)
+  const thread = {
+    faultAt:
+      edge.type === 'completion'
+        ? (edge.completion.requestSettledAt ?? edge.completion.completedAt)
+        : undefined,
+    sentAt: statusSummary?.personSentAt ?? row?.personSentAt,
+    requests,
+    dispatch: requests?.length ? readOrchestration()?.dispatchId : undefined
+  }
+  // A snoozed thread is out of sight until it wakes, so it leaves no unread either.
+  if (
+    isSnoozedFinish(paneKey, news.agentState, news.outcome, {
+      workspace: decision.delivery.workspaceId,
+      host: botHostId,
+      ...thread
+    })
+  ) {
+    return
+  }
   applyAgentAttention(decision, {
     // A prompt the user has already seen earns no unread marker, only its alert.
     unread: (unread) => {
@@ -215,22 +235,7 @@ function dispatchStructuredAttention(
       }
       // Per-worktree mute keeps the unread writes above but drops the interruption.
       const deliveryState = useAppStore.getState()
-      const requests = chatNotificationRequests(edge, statusSummary)
-      const thread = {
-        faultAt:
-          edge.type === 'completion'
-            ? (edge.completion.requestSettledAt ?? edge.completion.completedAt)
-            : undefined,
-        sentAt: statusSummary?.personSentAt ?? row?.personSentAt,
-        requests,
-        dispatch: requests?.length ? readOrchestration()?.dispatchId : undefined
-      }
       if (
-        isSnoozedFinish(paneKey, news.agentState, news.outcome, {
-          workspace: request.workspaceId,
-          host: botHostId,
-          ...thread
-        }) ||
         isWorktreeNotificationDeliveryMuted(deliveryState, request.workspaceId) ||
         (botHome !== null && isWorktreeNotificationDeliveryMuted(deliveryState, botHome))
       ) {

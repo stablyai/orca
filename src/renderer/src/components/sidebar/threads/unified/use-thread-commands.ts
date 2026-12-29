@@ -277,17 +277,26 @@ function threadCommands(profile: Owner['profile']) {
     },
     remove: (thread) => void current()?.deleteThread(thread),
     restore: (paneKey) => void restore(paneKey),
-    snooze(thread, until) {
+    async snooze(thread, until) {
       const owner = current()
       if (!owner) {
-        return Promise.resolve(false)
+        return false
       }
       const { paneKey } = thread
       const live = owner.present(openThreadIndex(owner.history.threads).get(paneKey) ?? thread)
-      return changeSnooze(paneKey, {
+      const asleep = await changeSnooze(paneKey, {
         snoozedUntil: until,
         ...snoozeBaseline({ ...live, waitingWorkerRequests: owner.waiting?.get(paneKey)?.requests })
       })
+      // Its row shows no unread until it wakes, so its workspace and the Dock must not either.
+      if (asleep && live.unread) {
+        appStoreActions.acknowledgeAgents([paneKey], undefined, 'explicit')
+        appStoreActions.readOnScreenAttention(
+          { workspaceIds: [live.worktree.id], targets: [] },
+          { screenArrived: false, markersRead: true }
+        )
+      }
+      return asleep
     },
     wake: (paneKey) => void changeSnooze(paneKey, {}),
     workerParent: (pane, dispatch, workspace) => current()?.workerParent(pane, dispatch, workspace),

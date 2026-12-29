@@ -22,7 +22,7 @@ import {
 } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
 import type { DirectHosts, SavedThread } from '../thread-record'
-import { notificationIdentity } from './is-snoozed-finish'
+import { notificationIdentity } from './notification-identity'
 import { holdWake, pendingWakes, type PendingWake } from './pending-thread-wakes'
 
 type Write = {
@@ -33,6 +33,8 @@ type Write = {
   stopRetry?: () => void
 }
 const pending = new Map<string, Write>()
+/** What a choice's revision became on a host that held a later one from a computer with a faster clock. */
+const raisedRevisions = new Map<string, { from: number; to: number }>()
 const retryable = new Set([
   RUNTIME_IDLE_STOPPED_ERROR_CODE,
   'runtime_manually_disconnected',
@@ -76,11 +78,16 @@ export function replayThreadWakes(profile: string): void {
   }
 }
 
+function hostRevision(key: string, revision: number): number {
+  const raised = raisedRevisions.get(key)
+  return raised?.from === revision ? raised.to : revision
+}
+
 /** Serialize writes per host pane. Only the latest desired state retries on reconnect. */
 function queue(
   profile: string | null,
   change: Pick<PendingWake, 'host' | 'pane' | 'until' | 'revision'> &
-    Partial<Pick<PendingWake, 'pairing' | 'environment'>>,
+    Partial<Pick<PendingWake, 'pairing' | 'environment' | 'chosenAt'>>,
   record?: SavedThread,
   directHosts?: DirectHosts
 ): void {
@@ -105,6 +112,10 @@ function queue(
   if (change.environment !== undefined && change.environment !== id) {
     return
   }
+  // A wake ends a snooze under the snooze's own revision, so only its own time says when it was chosen.
+  // One saved by an earlier version has no such time, and must not look newer than it is.
+  const saved = change.environment !== undefined
+  const chosenAt = change.chosenAt ?? (record || saved ? revision : Date.now())
   const prior = pending.get(key)
   // A late save must not replace a queued wake before the host can enforce its revision.
   if (
@@ -116,7 +127,15 @@ function queue(
   }
   const release =
     !record && profile && id && version !== undefined && until > Date.now()
-      ? holdWake(profile, { host, pane, until, revision, pairing: version, environment: id })
+      ? holdWake(profile, {
+          host,
+          pane,
+          until,
+          revision,
+          chosenAt,
+          pairing: version,
+          environment: id
+        })
       : undefined
   prior?.stopRetry?.()
   const write: Write = {
@@ -130,7 +149,7 @@ function queue(
   const current = () => pending.get(key) === write && !lifetime?.aborted && currentProfile()
   const params = (): SetThreadSnoozeRequest => ({
     paneKey: pane,
-    revision,
+    revision: hostRevision(key, revision),
     clearForMs: record ? undefined : Math.max(0, until - Date.now()),
     snooze:
       record && until > Date.now()
@@ -166,16 +185,29 @@ function queue(
     if (support !== 'supported' || !current()) {
       return support === 'unsupported'
     }
-    await callRuntimeRpc(pairing.target, 'notifications.setThreadSnooze', params(), {
-      background: true,
-      wake: false,
-      paramsForStatus: params,
-      beforeSend: () => {
-        if (!current() || (machine && !machine.isProven())) {
-          throw new Error('Thread snooze was superseded.')
+    const set = () =>
+      callRuntimeRpc(pairing.target, 'notifications.setThreadSnooze', params(), {
+        background: true,
+        wake: false,
+        paramsForStatus: params,
+        beforeSend: () => {
+          if (!current() || (machine && !machine.isProven())) {
+            throw new Error('Thread snooze was superseded.')
+          }
         }
-      }
-    })
+      })
+    const reply = await set()
+    // Clocks differ between computers, ages do not: the younger choice wins.
+    if (
+      !reply.applied &&
+      typeof reply.revision === 'number' &&
+      typeof reply.ageMs === 'number' &&
+      until > Date.now() &&
+      Date.now() - chosenAt < reply.ageMs
+    ) {
+      raisedRevisions.set(key, { from: revision, to: reply.revision + 1 })
+      await set()
+    }
     return true
   }
   let delay = 1000

@@ -1,12 +1,18 @@
 import type { AgentTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
+import { agentMainAgentVerdict } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import {
   isQuietThreadFinish,
+  terminalNotificationRequests,
+  threadMessageIdentity,
   workerPromptMatch,
-  type ThreadNotification,
-  type ThreadNotificationIdentity
+  type ThreadNotification
 } from '#shared/notifications/thread-snooze'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-identity'
+import { useAppStore } from '@/store'
 import type { SavedThread, WorkerRequests } from '../thread-record'
 import { useUnifiedThreads, type UnifiedThreads } from '../unified/unified-threads-store'
+import { notificationIdentity } from './notification-identity'
+import { endSharedSnooze, readSharedSnoozes } from './shared-snoozes'
 
 type FinishIdentity = Pick<SavedThread, 'workspace'> & {
   requests?: readonly string[]
@@ -16,19 +22,6 @@ type FinishIdentity = Pick<SavedThread, 'workspace'> & {
 } & Partial<
     Pick<SavedThread, 'host' | 'agent' | 'provider' | 'sentAt' | 'promptId' | 'promptInteractionId'>
   >
-
-export function notificationIdentity(record: SavedThread): ThreadNotificationIdentity {
-  return {
-    sentAt: record.sentAt ?? record.promptAt ?? record.at,
-    promptId: record.promptId,
-    promptAt: record.promptAt,
-    promptInteractionId: record.promptInteractionId,
-    agent: record.agent,
-    provider: record.provider ?? undefined,
-    requests: record.snoozedPromptIds,
-    faultAt: typeof record.snoozedFault === 'number' ? record.snoozedFault : undefined
-  }
-}
 
 function suppress(
   { actions, snoozedPanes }: UnifiedThreads,
@@ -84,6 +77,83 @@ function workerFinish(
   return suppress(state, parent, lead, match === 'same', now)
 }
 
+function matchesFinish(
+  row: Pick<SavedThread, 'workspace' | 'host' | 'agent'> & { provider?: string | null },
+  identity: FinishIdentity
+): boolean {
+  return (
+    row.workspace === identity.workspace &&
+    (!identity.host || identity.host === row.host) &&
+    (!identity.agent || identity.agent === row.agent) &&
+    (!identity.provider || !row.provider || identity.provider === row.provider)
+  )
+}
+
+/** Mirrors the main window's rules on the snoozes it shares. */
+function isSnoozedElsewhere(
+  pane: string,
+  identity: FinishIdentity,
+  news: ThreadNotification,
+  now: number
+): boolean {
+  const { activeOrcaProfileId: profile, settings } = useAppStore.getState()
+  if (!profile || settings?.experimentalUnifiedSidebar !== true) {
+    return false
+  }
+  for (const row of readSharedSnoozes(profile, now)) {
+    const worker =
+      !identity.host || identity.host === row.host
+        ? workerPromptMatch(row.workerPrompts, pane, news)
+        : undefined
+    if (!worker && (row.pane !== pane || !matchesFinish(row, identity))) {
+      continue
+    }
+    if (worker ? worker === 'same' : isQuietThreadFinish(row, news)) {
+      return true
+    }
+    endSharedSnooze(profile, row, now)
+  }
+  return false
+}
+
+/** Agents can ring the bell as they finish. A working agent's bell may be its only way to ask. */
+export function isSnoozedFinishBell(workspace: string, paneKey: string | undefined): boolean {
+  const app = useAppStore.getState()
+  const entry = paneKey === undefined ? undefined : app.agentStatusByPaneKey.get(paneKey)
+  if (paneKey === undefined || !entry || entry.state === 'working') {
+    return false
+  }
+  const identity = { workspace, agent: entry.agentType, provider: entry.providerSession?.id }
+  const news = {
+    ...identity,
+    ...threadMessageIdentity(entry, entry.updatedAt, true),
+    state: entry.state,
+    outcome: agentMainAgentVerdict(entry) ?? undefined,
+    faultAt: entry.turnEndedAt ?? entry.mainAgent?.stateStartedAt ?? entry.stateStartedAt,
+    requests: terminalNotificationRequests(entry.state, entry)
+  }
+  const now = Date.now()
+  if (isSecondaryAppWindow()) {
+    const { activeOrcaProfileId: profile, settings } = app
+    return (
+      !!profile &&
+      settings?.experimentalUnifiedSidebar === true &&
+      readSharedSnoozes(profile, now).some(
+        (row) =>
+          row.pane === paneKey && matchesFinish(row, identity) && isQuietThreadFinish(row, news)
+      )
+    )
+  }
+  const { records, snoozedPanes } = useUnifiedThreads.getState()
+  const record = snoozedPanes.has(paneKey) ? records.get(paneKey) : undefined
+  return (
+    !!record &&
+    (record.snoozedUntil ?? 0) > now &&
+    matchesFinish(record, identity) &&
+    isQuietThreadFinish(notificationIdentity(record), news)
+  )
+}
+
 /** A notification can be the only observation of a question that was answered immediately. */
 export function isSnoozedFinish(
   paneKey: string | undefined,
@@ -94,22 +164,18 @@ export function isSnoozedFinish(
   if (paneKey === undefined) {
     return false
   }
-  const state = useUnifiedThreads.getState()
   const now = Date.now()
   const news = { ...identity, state: agentState, outcome, provider: identity.provider ?? undefined }
+  if (isSecondaryAppWindow()) {
+    return isSnoozedElsewhere(paneKey, identity, news, now)
+  }
+  const state = useUnifiedThreads.getState()
   const worker = workerFinish(state, paneKey, identity, news, now)
   if (worker !== undefined) {
     return worker
   }
   const record = state.records.get(paneKey)
-  if (
-    !record ||
-    (record.snoozedUntil ?? 0) <= now ||
-    record.workspace !== identity.workspace ||
-    (identity.host && identity.host !== record.host) ||
-    (identity.agent && identity.agent !== record.agent) ||
-    (identity.provider && record.provider && identity.provider !== record.provider)
-  ) {
+  if (!record || (record.snoozedUntil ?? 0) <= now || !matchesFinish(record, identity)) {
     return false
   }
   return suppress(
