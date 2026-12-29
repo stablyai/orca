@@ -93,7 +93,7 @@ def turns(runtime, arms):
 if __name__ == '__main__':
     out = []
     # Spread every runtime's rounds over the whole job.
-    order = sorted((((r + random.random()) / ROUNDS[runtime], runtime, r) for runtime in RUNTIMES for r in range(ROUNDS[runtime])))
+    order = sorted((((r + random.random()) / ROUNDS[runtime], runtime, r) for runtime in RUNTIMES for r in range(ROUNDS.get(runtime, 0))))
     for _, runtime, r in order:
         for arm, passes in turns(runtime, arms).items():
             out.append(dict(r=r, runtime=runtime, mode='cpu', arm=arm, passes=passes))
