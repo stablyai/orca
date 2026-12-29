@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import { setSecretStore } from '#shared/secure-storage/secret-store'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { refused } from '../external-conversations/external-conversation-types'
@@ -10,6 +13,7 @@ import {
   type TopicHarnessTracker
 } from './__tests__/lark-topic-test-harness'
 import { larkReplyAccount } from './lark-message-text'
+import { LarkQuotaPause } from './lark-quota-pause'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
@@ -247,15 +251,43 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
     }
   })
 
-  it('never posts an answer the quota held back for more than 24 hours, also after a restart', async () => {
+  it('reports a call that works again at once, also when sleep held the timer back', async () => {
     vi.useFakeTimers()
-    const startMs = Date.UTC(2026, 11, 18)
-    vi.setSystemTime(startMs)
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      let clock = 0
+      const reported: boolean[] = []
+      const pause = new LarkQuotaPause(
+        'cli_sleep_app',
+        () => clock,
+        () => reported.push(pause.delayMs() !== null)
+      )
+      const refuse = () =>
+        pause.run(() => Promise.reject(Object.assign(new Error('quota'), { code: 99991403 })))
+      await expect(refuse()).rejects.toThrow('quota')
+      clock = 2 * HOUR_MS
+      await expect(refuse()).rejects.toThrow('quota')
+      expect(reported).toEqual([true, true])
+
+      clock = 5 * HOUR_MS
+      await pause.run(async () => 'sent')
+      expect(reported).toEqual([true, true, false])
+      await pause.run(async () => 'sent')
+      await vi.advanceTimersByTimeAsync(3 * HOUR_MS)
+      expect(reported).toEqual([true, true, false])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('sends every answer a three-day pause held back exactly once, also after a restart', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.UTC(2026, 11, 18))
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const [app, secondApp] = ['cli_held_app_0001', 'cli_held_app_0002']
     let overQuota = true
-    let refusesPatches = true
     const posted: string[] = []
+    const patched: string[] = []
     const deleted: string[] = []
     const clientOf = (appId: string) =>
       new LarkRestClient({
@@ -267,23 +299,25 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
             return jsonResp({ code: 0, tenant_access_token: 'tok_held', expire: 7200 })
           }
           const method = init?.method
-          if (overQuota && appId === app && (method !== 'PATCH' || refusesPatches)) {
+          if (overQuota && appId === app && method !== 'PATCH') {
             return jsonResp({ code: 99991403, msg: 'monthly api quota exceeded' }, 429)
           }
           if (method === 'DELETE') {
             deleted.push(String(input))
           } else if (method === 'POST') {
             posted.push(String(init?.body))
+          } else if (method === 'PATCH') {
+            patched.push(String(init?.body))
           }
           return jsonResp({ code: 0, data: { message_id: `om_held_${posted.length}` } })
         }
       })
     let rows: JournalConnectorReplyRow[] = []
-    const owe = (id: string, prose: string, ageHours: number, appId = app) =>
+    const owe = (id: string, prose: string, container: string, ageHours = 0, appId = app) =>
       rows.push({
         account: larkReplyAccount(appId),
         deliveryId: id,
-        conversation: { source: 'lark', externalId: `${appId}:oc_${id}` },
+        conversation: { source: 'lark', externalId: `${appId}:${container}` },
         sessionId: `s_${id}`,
         epoch: 'e1',
         messageId: id,
@@ -307,8 +341,10 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
         rows = rows.filter((r) => !ids.has(r.deliveryId))
       }
     }
-    const store = new LarkStateStore(':memory:')
-    // A new one stands for Orca started again: it knows of no pause until Lark refuses.
+    const dir = mkdtempSync(join(tmpdir(), 'orca-lark-held-'))
+    const statePath = join(dir, 'lark-state.json')
+    let store = new LarkStateStore(statePath)
+    await store.load()
     const startDrainer = () => {
       const clients = new Map([app, secondApp].map((id) => [id, clientOf(id)]))
       const turnUi = createLarkTurnUi({
@@ -332,62 +368,61 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
     let busyChat: string | undefined
     let drainer = startDrainer()
     try {
-      // More than one page of old answers, the refused first one among them.
-      for (let i = 0; i < 60; i += 1) {
-        owe(`a${String(i).padStart(2, '0')}`, `Old ${i}`, 25)
+      // More than one page of group answers; the first one's card says Done before the limit refuses it.
+      const group = Array.from({ length: 51 }, (_, i) => `a${String(i).padStart(2, '0')}`)
+      for (const id of group) {
+        store.upsertThread({
+          appId: app,
+          threadId: `omt_${id}`,
+          rootMessageId: `om_${id}`,
+          chatId: 'oc_group',
+          botId: 'bot_scout'
+        })
+        owe(id, `Group answer ${id}`, `omt_${id}`)
       }
-      owe('b1', 'Finished today', 2)
-      owe('b2', 'Late only because Orca was closed', 72, secondApp)
-      await drainer.drain()
-      expect(rows.map((r) => r.deliveryId)).toEqual(['b1'])
-      expect(posted).toHaveLength(1)
-      expect(posted[0]).toContain('Late only because Orca was closed')
-
-      // The computer sleeps for a day, and the limit is lifted before it wakes.
-      vi.setSystemTime(startMs + 23 * HOUR_MS)
-      owe('b3', 'Finished yesterday', 1)
-      overQuota = false
-      // A chat whose card is being picked up again when the pause ends is passed over at first.
-      busyChat = `${app}:oc_b1`
-      await drainer.drain()
-      expect(rows.map((r) => r.deliveryId)).toEqual(['b1'])
-      busyChat = undefined
-      await drainer.drain()
-      expect(rows).toEqual([])
-      expect(posted).toHaveLength(2)
-      expect(posted[1]).toContain('Finished yesterday')
-
-      overQuota = true
-      drainer.stop()
-      drainer = startDrainer()
-      owe('c1', 'Saved by an earlier run', 30)
-      await drainer.drain()
-      expect(rows).toEqual([])
-      expect(posted).toHaveLength(2)
-
-      // The card already said Done when the limit refused the answer under it.
-      drainer.stop()
-      drainer = startDrainer()
-      refusesPatches = false
       store.upsertPendingStatusCard({
         appId: app,
-        externalId: `${app}:oc_d1`,
+        externalId: `${app}:omt_a00`,
         messageId: 'om_done_card',
-        deliveryIds: ['d1'],
+        deliveryIds: ['a00'],
         createdAt: Date.now()
       })
-      owe('d1', 'Refused after its card', 0)
+      owe('b1', 'Nightly report', 'open_id:ou_owner')
+      owe('b2', 'Late only because Orca was closed', 'oc_other', 72, secondApp)
       await drainer.drain()
-      expect(rows.map((r) => r.deliveryId)).toEqual(['d1'])
-      vi.setSystemTime(Date.now() + 25 * HOUR_MS)
+      expect(rows.map((r) => r.deliveryId)).toEqual([...group, 'b1'])
+      expect(posted).toEqual([expect.stringContaining('Late only because Orca was closed')])
+      expect(patched).toEqual([expect.stringContaining('Done')])
+
+      vi.setSystemTime(Date.now() + 72 * HOUR_MS)
+      await drainer.drain()
+      expect(rows.map((r) => r.deliveryId)).toEqual([...group, 'b1'])
+
+      drainer.stop()
+      await store.flush()
+      store = new LarkStateStore(statePath)
+      await store.load()
+      drainer = startDrainer()
       overQuota = false
+      // A chat whose card is being picked up again when the pause ends is passed over at first.
+      busyChat = `${app}:omt_a01`
+      await drainer.drain()
+      expect(rows.map((r) => r.deliveryId)).toEqual(['a01'])
+      busyChat = undefined
+      await drainer.drain()
       await drainer.drain()
       expect(rows).toEqual([])
-      expect(posted).toHaveLength(2)
-      expect(deleted).toEqual([expect.stringContaining('/messages/om_done_card')])
+      expect(posted).toHaveLength(53)
+      for (const prose of [...group.map((id) => `Group answer ${id}`), 'Nightly report']) {
+        expect(posted.filter((body) => body.includes(prose))).toHaveLength(1)
+      }
+      // The Done card now has its answer, so it stays as it is.
+      expect(patched).toHaveLength(1)
+      expect(deleted).toEqual([])
     } finally {
       drainer.stop()
-      store.close()
+      await store.flush()
+      rmSync(dir, { recursive: true, force: true })
       vi.restoreAllMocks()
       vi.useRealTimers()
     }

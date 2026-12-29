@@ -161,7 +161,15 @@ export function PrThreadScreen({
           />
         ) : null}
         {hunk && root.line ? (
-          <PrThreadCode lines={threadDiffLines(hunk, root.line, root.startLine, root.side)} />
+          <PrThreadCode
+            lines={threadDiffLines(
+              hunk,
+              root.line,
+              root.startLine,
+              root.side,
+              root.removedLinesBeforeStart
+            )}
+          />
         ) : null}
         {messages.map((comment) => (
           <View key={comment.id} ref={rowRef(comment.id)} style={styles.message}>

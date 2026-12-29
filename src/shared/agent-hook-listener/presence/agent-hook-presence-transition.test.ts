@@ -277,7 +277,7 @@ describe('previewHookPresence owner session updates', () => {
       { hookEventName: 'PreToolUse', toolAgentId: 'agent-1' },
       { hookEventName: 'PreToolUse', teammateName: 'worker-1' },
       { hookEventName: 'PreToolUse', toolUseId: 'toolu_plugin_example' },
-      { hookEventName: 'PermissionRequest', pluginOriginToolRequest: true }
+      { hookEventName: 'PermissionRequest', pluginOriginToolRequest: true as const }
     ]) {
       const unchanged = previewHookPresence(
         {

@@ -1,9 +1,9 @@
 // An automation that runs in a group room: each run is a post served as its owner's, which the
 // automation's member answers, so the room's hand-offs, peer mail and Stop attach to it.
 import { randomUUID } from 'node:crypto'
-import type { Bot } from '../../../shared/bot-types'
-import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroupMessage } from '#shared/bots/groups/bot-group'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import { botGroupMessageSummary } from './bot-group-attachments'
 import { botGroupRoomTitle } from './bot-group-member-chat-names'
@@ -58,7 +58,7 @@ export async function sendBotGroupAutomationRun(
         groups,
         room,
         threadId,
-        groups.runtime.bots.list(),
+        groups.runtime.parts.bots.records.list(),
         [bot.id],
         () => run?.messageId
       )

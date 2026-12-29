@@ -55,9 +55,13 @@ export function agentComposerHoldsTextAtCursor(
   context: TerminalCursorContext | null,
   agent: TerminalAgent | null
 ): boolean {
-  return agentComposerHoldsUnsentText(
-    context && { ...context, afterCursor: '', rawAfterCursor: '' },
-    agent
+  // Why both reads: only the whole row tells a wrapped suggestion in an unfocused box from a draft.
+  return (
+    agentComposerHoldsUnsentText(context, agent) &&
+    agentComposerHoldsUnsentText(
+      context && { ...context, afterCursor: '', rawAfterCursor: '' },
+      agent
+    )
   )
 }
 

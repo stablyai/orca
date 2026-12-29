@@ -1,4 +1,4 @@
-import type { DesktopPairingNotification } from '../../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
+import type { DesktopPairingNotification } from '#shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { PairedDevicesChange } from './device-registry-store'
 
 /** Tells the desktop shell about pairing. Headless serve sets no listener. */

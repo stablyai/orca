@@ -2,9 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { RelayAgentHookServer } from '../../../../../wsl-guest/agent-hooks/server/agent-hook-server'
 import { AgentHookServer, _internals } from '../../agent-hook-server'
-import { buildBody, FRESH_PANE, PANE, postHookEvent } from '../server.test-fixtures'
+import { buildBody, PANE, postHookEvent } from '../server.test-fixtures'
+
+const FRESH_PANE = makePaneKey('tab-fresh', '44444444-4444-4444-8444-444444444444')
 
 vi.mock('../../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))

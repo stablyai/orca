@@ -1,5 +1,5 @@
 // A JIT binary that fails once must stay off for that app version, through the real switch, download and breaker.
-import { writeFileSync } from 'node:fs'
+import { readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { hasBunAotDisabledAfterFailureMarker } from '../../../../src/main/bun-runtime/bun-aot-runtime-boot'
@@ -12,10 +12,17 @@ import {
   startDaemonJitDelivery
 } from '../../../../src/main/bun-runtime/daemon-jit-delivery'
 import {
+  getMacDaemonBundleRoot,
+  releaseMacDaemonCopy
+} from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
+import { retireUnusedMacDaemonCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle-retirement'
+import {
+  DAEMON_JIT_HELPERS,
   resolveDaemonJitRuntimePath,
   setInstalledBunAotRuntimePath
 } from '../../../../src/shared/runtime/desktop-bun-aot-runtime'
 import {
+  fetchJitHelper,
   freshProfile,
   INSTALLED_VERSION,
   JIT_VERSION,
@@ -29,7 +36,9 @@ import {
   resourcesPath,
   stop
 } from './launchd-proof-app'
-import { check } from './macos-process-inspection'
+import { check, isAlive, registeredHelpers } from './macos-process-inspection'
+
+const MAC_DAEMON_SWITCH = DAEMON_JIT_HELPERS.darwin!
 
 /** What the app does at startup, with a policy cached in this profile only. */
 export async function startApp(version: string): Promise<void> {
@@ -37,7 +46,7 @@ export async function startApp(version: string): Promise<void> {
   profile.version = version
   writeFileSync(
     join(profile.userData, 'bun-aot-staged-helpers-policy-stable.json'),
-    JSON.stringify({ revision: 1_000, helpers: { 'macos-daemon-v3': { rolloutPercent: 0 } } })
+    JSON.stringify({ revision: 1_000, helpers: { [MAC_DAEMON_SWITCH]: { rolloutPercent: 0 } } })
   )
   setInstalledBunAotRuntimePath(join(resourcesPath, 'runtime', 'bun-aot', 'orca-runtime'))
   await prepareStagedBunAotHelpers({
@@ -66,7 +75,7 @@ export async function proveOneStrike(kind: 'exits' | 'hangs' | 'planted'): Promi
   } else {
     await prestageDaemonJitRuntime(JIT_VERSION)
     check(
-      await hasBunAotDisabledAfterFailureMarker(profile.userData, JIT_VERSION, 'macos-daemon-v3'),
+      await hasBunAotDisabledAfterFailureMarker(profile.userData, JIT_VERSION, MAC_DAEMON_SWITCH),
       `a helper that ${kind} in its self-check is refused before the update`
     )
   }
@@ -94,4 +103,48 @@ export async function proveOneStrike(kind: 'exits' | 'hangs' | 'planted'): Promi
   check(daemonJitSelection() === 'on', 'the next app version tries it again')
   quitApp()
   report[`strike-${kind}`] = { refusedAfterMs, firstMs: first.readyMs, secondMs: second.readyMs }
+}
+
+/** One crash of a daemon that had started well counts, also while no app runs; a requested stop does not. */
+export async function proveOneCrash(crash: 'SIGKILL' | 'SIGSEGV'): Promise<void> {
+  freshProfile(`crash-${crash.toLowerCase()}`)
+  await fetchJitHelper('good')
+  const end = async (signal: 'SIGTERM' | typeof crash): Promise<void> => {
+    const { session } = await launch()
+    await proveIdentity(session, 'bun-jit')
+    // A released session no longer knows it.
+    const { pid } = session
+    process.kill(pid, signal)
+    session.release()
+    for (let i = 0; i < 100 && isAlive(pid); i++) {
+      await delay(100)
+    }
+    check(!isAlive(pid), `the daemon ends on ${signal}`)
+    await startApp(JIT_VERSION)
+  }
+  await startApp(JIT_VERSION)
+  const planned = await launch()
+  await proveIdentity(planned.session, 'bun-jit')
+  await stop(planned.session)
+  await end('SIGTERM')
+  await end(crash)
+  for (const when of ['after the crash', 'after another app start']) {
+    const next = await launch()
+    await proveIdentity(next.session, 'node')
+    check(daemonJitSelection() === 'failed', `the Bun daemon is off ${when}`)
+    await stop(next.session)
+    await startApp(JIT_VERSION)
+  }
+  quitApp()
+  // macOS registers a helper while it handles its crash, which would leave this copy known to every later check.
+  const root = getMacDaemonBundleRoot(profile.userData)
+  const copies = (): string[] =>
+    readdirSync(root).filter((name) => name.startsWith('terminal-host-'))
+  for (const name of copies()) {
+    // The app that launched a copy keeps it until that app ends.
+    releaseMacDaemonCopy(join(root, name))
+    await retireUnusedMacDaemonCopy(join(root, name))
+  }
+  check(copies().length === 0, 'the copies of this profile are deleted')
+  check(registeredHelpers().length === 0, `no copy stays registered after ${crash}`)
 }

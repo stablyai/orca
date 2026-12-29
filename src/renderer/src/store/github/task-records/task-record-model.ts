@@ -9,7 +9,6 @@ import {
   extractGitHubLabelData,
   mergeGitHubLabelColors
 } from '../../../../../shared/github/work-items/label-colors'
-import type { HostIdentityFence } from '../../../runtime/rpc/environment-revisions/host-identity-fence'
 import { applyTaskChange, type TaskChange, type TaskFacts } from './task-change'
 
 /** The shared task record's shape and the pure rules every layer of the record cache uses. */
@@ -44,13 +43,6 @@ export const login = (value: string) => value.toLowerCase()
 const sorted = (values: readonly string[]) => [...values].sort().join('\0')
 const logins = (item: TaskFacts) => item.assignees?.map((user) => login(user.login))
 export const bindingKey = (repo: Repo) => `${getRepoExecutionHostId(repo)}\0${repo.id}`
-/** The connection a fence was captured on; a reconnect or upgrade makes server support unknown again. */
-export const connection = ({
-  pairingRevision,
-  runtimeConnectionGeneration,
-  sshTargetConnectionGeneration
-}: HostIdentityFence) =>
-  `${pairingRevision}\0${runtimeConnectionGeneration}\0${sshTargetConnectionGeneration}`
 export const sources = (record: AcceptedTask) =>
   record.binding.observation.associations.map(({ source }) => source)
 

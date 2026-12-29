@@ -43,12 +43,21 @@ const PROJECT = 'storefront'
 const BRANCH = 'fix-checkout-total'
 const AGENT = 'claude'
 
+type SampleSlots = {
+  repo: React.ReactNode
+  status: React.ReactNode
+  agents: React.ReactNode
+  review: 'open' | 'merged'
+}
+
 type SampleCard = {
   newStyle: boolean
   foldsAgents: boolean
   title: string
   agentState: string
   agentMessage: string
+  /** In place of the one finished agent, its time and its project. */
+  slots?: SampleSlots
 }
 
 const time = <WorktreeCardSlot signal={{ kind: 'time', at: 0 }} now={FOUR_MINUTES_MS} />
@@ -60,7 +69,7 @@ const SAMPLE_PARTS: Readonly<Record<string, CardInlineElement<SampleCard>['rende
   Title: (_props, _children, { title }) => (
     <span className="block min-w-0 truncate text-[13px] leading-5 text-foreground">{title}</span>
   ),
-  TitleStatus: () => time,
+  TitleStatus: (_props, _children, { slots }) => slots?.status ?? time,
   StatusLane: (_props, _children, { newStyle }) =>
     newStyle ? (
       <span className="mr-1 flex size-5 shrink-0 items-center justify-center">
@@ -73,30 +82,35 @@ const SAMPLE_PARTS: Readonly<Record<string, CardInlineElement<SampleCard>['rende
         </span>
       </span>
     ),
-  RepoChip: () => (
-    <RepoMarkView
-      appearance={{ icon: { type: 'letters', text: 'ST' }, color: 'var(--muted-foreground)' }}
-    />
-  ),
+  RepoChip: (_props, _children, { slots }) =>
+    slots?.repo ?? (
+      <RepoMarkView
+        appearance={{ icon: { type: 'letters', text: 'ST' }, color: 'var(--muted-foreground)' }}
+      />
+    ),
   ProjectNameBadge: () => <Badge variant="projectName">{PROJECT}</Badge>,
   Branch: () => branch,
   IdentityLabel: () => branch,
   Indicators: () => <ReviewIcon review={REVIEW} className="size-3.5" />,
-  TitlePrSlot: ({ flushEnd }) => (
+  TitlePrSlot: ({ flushEnd }, _children, { slots }) => (
     <span
       className={cn(
         'flex size-6 shrink-0 items-center justify-center',
         flushEnd === true && '-mr-1.5'
       )}
     >
-      <ReviewIcon review={REVIEW} className="size-3.5" />
+      <ReviewIcon
+        review={slots ? { ...REVIEW, state: slots.review } : REVIEW}
+        className="size-3.5"
+      />
     </span>
   ),
-  AgentMarkStack: () => (
-    <span className="flex h-4 w-3.5 items-center justify-center">
-      <AgentMarkIcon agentType={AGENT} active={false} />
-    </span>
-  ),
+  AgentMarkStack: (_props, _children, { slots }) =>
+    slots?.agents ?? (
+      <span className="flex h-4 w-3.5 items-center justify-center">
+        <AgentMarkIcon agentType={AGENT} active={false} />
+      </span>
+    ),
   Agents: ({ tight }, _children, { foldsAgents, agentState, agentMessage }) =>
     foldsAgents ? null : (
       <div
@@ -259,6 +273,49 @@ export function WorktreeCardStyleSample({
           </div>
         )
       })}
+    </div>
+  )
+}
+
+/** A made-up Minimal card with its agents folded, as the sidebar first draws one. */
+export function MinimalWorktreeCardSample({
+  branch,
+  active,
+  ...slots
+}: {
+  branch: string
+  active: boolean
+} & SampleSlots): React.JSX.Element {
+  const show = workspaceCardShowOptions(useAppStoreKey('worktreeCardProperties'))
+  const facts = sampleFacts(branch, false, {
+    style: 'v2',
+    show,
+    detailsRow: true,
+    projectBadge: true,
+    projectName: false,
+    agentRows: 'compact'
+  })
+  const { content, frame } = sampleTemplate().render(
+    // Named after its branch, which a card then does not repeat.
+    { ...facts, ws: { ...facts.ws, identity: branch } },
+    { newStyle: true, foldsAgents: true, title: branch, agentState: '', agentMessage: '', slots }
+  )
+  return (
+    <div
+      className={cn(WORKTREE_CARD_SURFACE_CLASS_NAME, 'py-1.5 pr-2')}
+      data-worktree-card-surface=""
+      data-worktree-card-v2=""
+      data-worktree-card-active={active ? 'primary' : undefined}
+      style={
+        getWorktreeCardFrameGeometry({
+          flushSurface: true,
+          contentIndent: 0,
+          statusLane: frame.statusLane,
+          newCardStyle: true
+        }).cardStyle
+      }
+    >
+      {content}
     </div>
   )
 }

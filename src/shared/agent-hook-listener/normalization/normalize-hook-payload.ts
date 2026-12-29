@@ -68,6 +68,8 @@ export function normalizeHookPayload(
     bindingStatusByPaneKey?: ReadonlyMap<string, AgentHookEventPayload>
     /** Spool replay restates recorded evidence; it never advances turn identity. */
     isReplay?: boolean
+    /** Custom CLI agent ID when a hook arrived via `/hook/custom/<preset>/<agentId>`. */
+    agentTypeOverride?: string
     admitOpenCodeTui?: (
       identity: Pick<
         AgentHookEventPayload,
@@ -76,7 +78,14 @@ export function normalizeHookPayload(
     ) => boolean | 'preserve-poster'
   } = {}
 ): AgentHookEventPayload | null {
-  const envelope = parseHookEnvelope(state, source, body, expectedEnv, options.isReplay)
+  const envelope = parseHookEnvelope(
+    state,
+    source,
+    body,
+    expectedEnv,
+    options.isReplay,
+    options.agentTypeOverride
+  )
   if (!envelope) {
     return null
   }
@@ -180,6 +189,7 @@ export function normalizeHookPayload(
   const pluginOriginToolRequest =
     source === 'claude' &&
     hasClaudePluginPermissionOrigin(state, paneKey, eventName, hookPayloadRecord)
+  const effectiveAgentType = options.agentTypeOverride ?? source
   if (
     processAdmission.refused ||
     (isSandboxed &&
@@ -200,8 +210,10 @@ export function normalizeHookPayload(
         providerSession: providerSession ?? undefined,
         statusAdmissionSession,
         ...claudeClear.markers,
-        agentPresence: reportedProcess ? { agent: source, process: reportedProcess } : undefined,
-        payload: { agentType: source, state: 'working', prompt: '' }
+        agentPresence: reportedProcess
+          ? { agent: effectiveAgentType, process: reportedProcess }
+          : undefined,
+        payload: { agentType: effectiveAgentType, state: 'working', prompt: '' }
       },
       admissionStatus,
       processAdmission.verdict
@@ -228,7 +240,7 @@ export function normalizeHookPayload(
   }
 
   const agentPresence = agentProcess
-    ? { agent: source, process: agentProcess, sessionOwner: true as const }
+    ? { agent: effectiveAgentType, process: agentProcess, sessionOwner: true as const }
     : undefined
   if (reportedProcess && isProcessExitSessionEnd(eventName, hookPayloadRecord)) {
     return buildProcessExitSessionEndEvent({
@@ -236,11 +248,12 @@ export function normalizeHookPayload(
       hookPayload: hookPayloadRecord,
       paneKey,
       source,
+      agentType: effectiveAgentType,
       launchToken,
       tabId,
       worktreeId,
       providerSession: providerSession ?? undefined,
-      agentPresence: agentPresence ?? { agent: source },
+      agentPresence: agentPresence ?? { agent: effectiveAgentType },
       previousPayload: previousStatus?.payload
     })
   }
@@ -261,7 +274,9 @@ export function normalizeHookPayload(
     envelope: record,
     extractedPrompt,
     previousOpenCodeMainAgent: options.previousOpenCodeMainAgent,
-    antigravityTranscriptOrigin
+    antigravityTranscriptOrigin,
+    bindingStatusByPaneKey: options.bindingStatusByPaneKey,
+    incomingProcess: agentProcess
   })
   const turnlessPost = readTurnlessPost(source, eventName, hookPayloadRecord, {
     hasProviderSession: providerSession !== null,
@@ -299,14 +314,20 @@ export function normalizeHookPayload(
         ? hasExplicitAmpPrompt(eventName, extractedPrompt.text, hookPayloadRecord)
           ? true
           : undefined
-        : hasExplicitUserPrompt(
+        : !dispatched.answeredQuestion &&
+          hasExplicitUserPrompt(
             source,
             dispatched.eventName,
             extractedPrompt,
             dispatched.resolvedPromptText,
             dispatched.hasTranscriptPromptEvidence
           ),
-    promptInteractionKey: dispatched.promptInteractionKey,
+    // A delayed submission can wake a snooze without reopening a turn or clearing a permission.
+    promptInteractionKey:
+      turnOrder.firstLatePromptId &&
+      hasExplicitUserPrompt(source, eventName, extractedPrompt, dispatched.resolvedPromptText)
+        ? turnOrder.firstLatePromptId
+        : dispatched.promptInteractionKey,
     hookEventName: typeof dispatched.eventName === 'string' ? dispatched.eventName : undefined,
     providerPromptId:
       source === 'grok' ? (grokActiveTurn?.promptId ?? providerPromptId) : providerPromptId,
@@ -330,6 +351,8 @@ export function normalizeHookPayload(
     ...dispatched.hostTurnSignals,
     ...turnOrder.hostTurnSignals,
     ...(dispatched.replyCandidate ? { replyCandidate: dispatched.replyCandidate } : {}),
-    payload: transportPayload
+    payload: options.agentTypeOverride
+      ? { ...transportPayload, agentType: options.agentTypeOverride }
+      : transportPayload
   }
 }

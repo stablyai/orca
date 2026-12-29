@@ -1,4 +1,4 @@
-import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 
 /** Reject unknown named anchors; absent anchors and clients without split-group placement append. */
 export function anchorTabOfCreate(

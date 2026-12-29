@@ -1,5 +1,5 @@
-// Opening an item from outside the panel (a chat's item chip): that bot's Items tab shows it. The ask
-// names its bot and is taken once, by that bot's panel, however often panels remount.
+// Opening an item, or the list itself, from outside the panel (a chat's item chip, a bot row's Review):
+// that bot's Items tab shows it. The ask names its bot and is taken once, by that bot's panel, however often panels remount.
 import { useEffect, useSyncExternalStore } from 'react'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { openBotHome, readBots, refreshBotHost } from '@/lib/bot-catalog'
@@ -9,6 +9,7 @@ import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { routeBotOpen, runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../../shared/bot-types'
@@ -18,18 +19,31 @@ import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { botItemPanel } from '../../../../../../shared/bots/items/bot-item-number-panel'
 import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 import type { ItemChatFollow } from './bot-item-beside-chat-open'
-import type { BotItemShow } from '../list/use-bot-items'
 import { seedBotItemView } from '../use-bot-item-view'
 
 export type BotItemOpenRequest = {
   bot: string
-  uid: string
+  /** Null asks for the list, closing whatever item is open over it. */
+  uid: string | null
   ownerBotId?: string
   follow?: ItemChatFollow
 }
 
 let request: BotItemOpenRequest | null = null
 const listeners = createListenerSet()
+
+function askPanel(next: BotItemOpenRequest): void {
+  request?.follow?.cancel()
+  request = next
+  useAppStore.getState().setRightSidebarTab('bot-activity')
+  useAppStore.getState().setRightSidebarOpen(true)
+  listeners.notify()
+}
+
+/** The open bot page's panel shows its Items list, where Needs you leads. */
+export function openBotItemList(bot: BotRef): void {
+  askPanel({ bot: botRefKey(bot), uid: null })
+}
 
 export function openBotItem(
   bot: BotRef,
@@ -42,11 +56,7 @@ export function openBotItem(
     follow?.cancel()
     return
   }
-  request?.follow?.cancel()
-  request = { bot: botRefKey(bot), uid, ownerBotId, follow }
-  useAppStore.getState().setRightSidebarTab('bot-activity')
-  useAppStore.getState().setRightSidebarOpen(true)
-  listeners.notify()
+  askPanel({ bot: botRefKey(bot), uid, ownerBotId, follow })
 }
 
 /** A chat's item chip: the Items panel of the chat's home, a bot's or a group's, opens the item. */
@@ -81,10 +91,16 @@ export async function openBotItemNumber(
       return 'opened'
     }
   }
-  const shown = await callBotRpc<BotItemShow>(home.bot, 'bots.items.owner.show', {
-    item: String(number),
-    newest: true
-  }).catch((error: unknown) =>
+  const shown = await callBotRpc<'bots.items.owner.show', { item: object }>(
+    home.bot,
+    'bots.items.owner.show',
+    {
+      item: String(number),
+      newest: true,
+      // A teammate's call must name the shared bot; an owner's item may be another bot's.
+      ...(isSharedBotHost(home.bot.hostId) ? { botId: home.bot.id } : {})
+    }
+  ).catch((error: unknown) =>
     error instanceof RuntimeRpcCallError && error.code === 'not_found' ? null : undefined
   )
   if (options.signal?.aborted) {
@@ -137,23 +153,26 @@ export async function openBotItemNumber(
 }
 
 /** An item link's open: a newer click or navigation cancels it, so a late read can't pull focus
- *  back. `openPage` shows a bot's page as the link's own navigation, which doesn't cancel it. */
+ *  back. `openPage` shows a bot's page as the link's own navigation, which doesn't cancel it.
+ *  With `ignoreAutomaticSelection`, nor does a workspace Orca selects by itself. */
 export function runBotItemLinkOpen(
   key: readonly (string | number)[],
   open: (signal: AbortSignal, openPage: (bot: Bot) => boolean) => Promise<void>,
-  options?: { supersede?: boolean }
+  options?: { supersede?: boolean; ignoreAutomaticSelection?: boolean }
 ): Promise<void> {
   return runBotThreadOpen(
     JSON.stringify(key),
     (signal) =>
-      withBotThreadOpenNavigation(signal, (navigate) =>
-        open(signal, (bot) => navigate(() => openBotHome(bot)))
+      withBotThreadOpenNavigation(
+        signal,
+        (navigate) => open(signal, (bot) => navigate(() => openBotHome(bot))),
+        options
       ),
     options
   )
 }
 
-/** Whether `bot`'s panel is about to open straight into one item instead of showing its Items list. */
+/** Whether `bot`'s panel is about to be told what to show, so it restores and marks nothing first. */
 export function hasPendingBotItemOpenRequest(bot: BotRef): boolean {
   return request !== null && request.bot === botRefKey(bot)
 }
@@ -173,17 +192,22 @@ export function declineBotItemOpenRequest(ask: BotItemOpenRequest): void {
   }
 }
 
-/** Takes the ask for an item of `bot`, once, and hands its uid to `open`. */
+/** Takes the ask for `bot`, once: hands an item's uid to `open`, or shows the list. */
 export function useBotItemOpenRequest(
   bot: BotRef,
-  open: (uid: string, ownerBotId?: string, follow?: ItemChatFollow) => void
+  open: (uid: string, ownerBotId?: string, follow?: ItemChatFollow) => void,
+  showList?: () => void
 ): void {
   const pending = usePendingBotItemOpenRequest(bot)
   useEffect(() => {
     if (pending && request === pending) {
       request = null
       listeners.notify()
-      open(pending.uid, pending.ownerBotId, pending.follow)
+      if (pending.uid === null) {
+        showList?.()
+      } else {
+        open(pending.uid, pending.ownerBotId, pending.follow)
+      }
     }
-  }, [pending, open])
+  }, [pending, open, showList])
 }

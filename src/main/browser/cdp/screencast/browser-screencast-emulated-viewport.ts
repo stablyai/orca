@@ -1,6 +1,6 @@
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { WebContents } from 'electron'
-import type { BrowserScreencastFrameMetadata } from '../../../../shared/browser/screencast/browser-screencast-protocol'
+import type { BrowserScreencastFrameMetadata } from '#shared/browser/screencast/browser-screencast-protocol'
 import type { BrowserScreencastDeviceMetrics } from './browser-screencast-device-metrics'
 import {
   clampScreencastViewportToGuestView,
@@ -81,7 +81,8 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     viewportWidth: options.viewportWidth,
     viewportHeight: options.viewportHeight,
     deviceScaleFactor: options.deviceScaleFactor,
-    mobile: options.mobile
+    mobile: options.mobile,
+    fitMobileViewport: options.fitMobileViewport
   }
   let requestedViewport: BrowserScreencastViewport = { ...initialViewport }
   let appliedViewport: BrowserScreencastViewport = { ...UNAPPLIED_VIEWPORT }
@@ -228,7 +229,8 @@ export function createBrowserScreencastEmulatedViewport(deps: {
           viewportWidth: options.viewportWidth,
           viewportHeight: options.viewportHeight,
           deviceScaleFactor: options.deviceScaleFactor,
-          mobile: options.mobile
+          mobile: options.mobile,
+          fitMobileViewport: options.fitMobileViewport
         }
         const clearHost = nextHostSize === null && hostViewportTouched && needsClear()
         const applied = await deviceMetrics.apply({
@@ -278,7 +280,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     request: (viewport) => {
       requestVersion += 1
       pendingHostRollback = false
-      requestedViewport = { ...viewport }
+      requestedViewport = { fitMobileViewport: undefined, ...viewport }
       if (!sameHostViewportSize(failedHostViewportSize, hostViewportSizeFor(viewport))) {
         failedHostViewportSize = null
       }

@@ -16,7 +16,8 @@ import {
   createUpsertRowIndex,
   keyColumn,
   newKeyNeedsText,
-  normalizeUpsertInputKey
+  normalizeUpsertInputKey,
+  SHEETS_NUMBER
 } from './google-sheets-upsert-keys'
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
@@ -169,17 +170,14 @@ export async function readAllTabs(
   }
 }
 
+function needsFormulaEscape(cell: Cell | undefined, formulas: boolean): boolean {
+  return !formulas && typeof cell === 'string' && /^[=+\-@]/.test(cell) && !SHEETS_NUMBER.test(cell)
+}
+
 /** Text that would start a formula stays text (a leading apostrophe), unless formulas are wanted. */
 export function cellsForInput(values: Cell[][], formulas: boolean): Cell[][] {
   return values.map((row) =>
-    row.map((cell) =>
-      !formulas &&
-      typeof cell === 'string' &&
-      /^[=+\-@]/.test(cell) &&
-      !/^[+-]?\d+(\.\d+)?$/.test(cell)
-        ? `'${cell}`
-        : cell
-    )
+    row.map((cell) => (needsFormulaEscape(cell, formulas) ? `'${cell}` : cell))
   )
 }
 
@@ -291,7 +289,8 @@ export async function upsertSheet(
   for (const [rowIndex, row] of rows.entries()) {
     const at = existing.get(keys[rowIndex]) ?? -1
     if (at === -1) {
-      const needsText = newKeyNeedsText(row[keyIndex])
+      const needsText =
+        newKeyNeedsText(row[keyIndex]) || needsFormulaEscape(row[keyIndex], formulas)
       keepsKeyText ||= needsText
       additions.push(needsText ? row.with(keyIndex, null) : row)
       newKeyRows.push(

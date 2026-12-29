@@ -3,6 +3,7 @@ import type {
   RuntimeRpcResponse
 } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { memberRefusalMessage } from './bot-member-refusal'
 import { isRelayedPairingRefusal } from '../../../../../shared/remote-runtime/relay/relayed-pairing-refusal'
 import { FILE_WRITE_REFUSED_CODE } from '../../../../../shared/file-write/file-write-disk-precondition'
 
@@ -23,7 +24,7 @@ export class RuntimeRpcCallError extends Error {
   readonly target?: RuntimeClientTarget
 
   constructor(response: RuntimeRpcFailure, target?: RuntimeClientTarget) {
-    super(response.error.message)
+    super(memberRefusalMessage(response.error.data) ?? response.error.message)
     this.name = 'RuntimeRpcCallError'
     this.code = response.error.code
     this.response = response
@@ -41,6 +42,23 @@ export function unwrapRuntimeRpcResult<TResult>(response: RuntimeRpcResponse<TRe
     throw new RuntimeRpcCallError(response)
   }
   return response.result
+}
+
+export function runtimeRpcErrorData(error: unknown): object {
+  // Orca Web's transport errors carry it themselves.
+  const data =
+    error instanceof RuntimeRpcCallError
+      ? error.response.error.data
+      : error instanceof Error && 'data' in error
+        ? error.data
+        : undefined
+  return typeof data === 'object' && data !== null ? data : {}
+}
+
+/** The request never left this client, so nothing on the host can have run. */
+export function isRuntimeRequestUnsent(error: unknown): boolean {
+  const data = runtimeRpcErrorData(error)
+  return 'requestSent' in data && data.requestSent === false
 }
 
 /** Older hosts send these refusals as runtime_error, which stays an unknown outcome. */

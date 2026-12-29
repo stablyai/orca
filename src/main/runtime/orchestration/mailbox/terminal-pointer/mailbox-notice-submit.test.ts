@@ -47,7 +47,10 @@ async function deliverToCodex(options: {
   const db = createDatabase('orca-notice-submit-')
   const { runtime, write } = await createRuntime(db)
   // Orca started this process, so its own typed notice is not a person's draft.
-  runtime.terminalRunFacts.recordSpawnCommit({ id: PTY_ID, incarnationId: 'mailbox-incarnation' })
+  runtime.parts.records.terminalRunFacts.recordSpawnCommit({
+    id: PTY_ID,
+    incarnationId: 'mailbox-incarnation'
+  })
   let sequence = 10
   const paint = (draft: string) =>
     runtime.parts.ingestion.onPtyData(
@@ -74,14 +77,14 @@ async function deliverToCodex(options: {
     }
     const run = createBoundRun(db, 'Notice submit')
     insertDirectRunMessage(db, run.id, 'Mail')
-    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
     if (options.moreMail) {
       await vi.advanceTimersByTimeAsync(1_000)
       insertDirectRunMessage(db, run.id, 'Mid-flight mail')
-      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
       await vi.advanceTimersByTimeAsync(10_000)
       insertDirectRunMessage(db, run.id, 'Later mail')
-      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
     }
     await vi.advanceTimersByTimeAsync(10_000)
     return {

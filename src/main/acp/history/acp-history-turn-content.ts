@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatBlock } from '../../../shared/native-chat/native-chat-types'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
 
 /** What a prompt says, as coverage matching compares it. */
 export type AcpPromptWords = { digest: string; length: number }

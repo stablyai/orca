@@ -1,16 +1,16 @@
 import type {
   HookPaneProcessIo,
   HookRootEvidenceReader
-} from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence'
+} from '#shared/agent-hook-listener/presence/hook-process-root-evidence'
 import {
   readWindowsProcessIdentityTable,
   readWindowsProcessIdentityTableFresh,
   type WindowsProcessIdentityRow
 } from '../../windows/windows-process-table'
 import { readWindowsConsoleAttachedProcessIds } from '../../providers/foreground/windows/console-attached-processes'
-import { recognizeAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
-import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
-import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
+import { recognizeAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { WindowsPaneConsoleMemory } from './windows-pane-console-memory'
 
 const consoleReads = new PrioritySemaphore(4)
