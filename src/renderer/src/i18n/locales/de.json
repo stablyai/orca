@@ -28871,6 +28871,9 @@
       "system": "Systemstandard",
       "remove": "Entfernen",
       "removeTitle": "Verwaltetes Konto entfernen?",
+      "removeFilesInUse": "Ein anderes Programm verwendet noch Dateien dieses Kontos. Schließe es und versuche es erneut.",
+      "removeOpenCode": "Laufende OpenCode-Chats mit diesem Konto werden gestoppt. Deine Chats bleiben erhalten und werden mit einer anderen Anmeldung fortgesetzt.",
+      "systemHistory": "OpenCode speichert sie dann im lokalen Verlauf dieses Computers.",
       "removeDescription": "Zuerst die Agenten stoppen, die dieses Profil verwenden. Beim Entfernen werden die gespeicherten Anmeldedaten und Gesprächsdaten gelöscht. Die Systemanmeldung bleibt unverändert.",
       "cancel": "Abbrechen"
     },

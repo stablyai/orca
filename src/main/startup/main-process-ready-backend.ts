@@ -1,5 +1,7 @@
 import { app, session, type BrowserWindow } from 'electron'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '#shared/backend/backend-control-lane'
+import { BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL } from '#shared/backend/backend-telemetry-ipc-channels'
 import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
@@ -62,6 +64,7 @@ import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { mainProcessState as state } from './main-process-state'
 import { abortMainProcessQuit } from './quit/main-process-quit'
 import { clearClosedMainEffectDelegateState } from './main-window/closed-main-effect-delegate'
+import { setBackendMainWindowLoadedListener } from './main-window/main-window-controller'
 import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
 import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
 import { shouldLoadRealtimeSchedulingGuard } from '../system/linux-rttime-limit'
@@ -147,8 +150,12 @@ export async function initializeBackendOwnedMainProcessReady(
   let handleRuntimeControl:
     | ((method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>)
     | undefined
+  let readWindowRestore:
+    | ReturnType<typeof createBackendWindowHostBridge>['readWindowRestore']
+    | undefined
   const backend = new BackendSupervisor(null, {
     role: 'runtime',
+    readWindowRestore: () => readWindowRestore?.(),
     onRuntimeControl: (method, params, signal) =>
       handleRuntimeControl
         ? handleRuntimeControl(method, params, signal)
@@ -190,6 +197,7 @@ export async function initializeBackendOwnedMainProcessReady(
     getKeybindings: () => state.core.keybindings?.getOverrides(),
     onWindowUnregistered: (windowKey) => backendCheckpoints.onWindowClosed(windowKey)
   })
+  readWindowRestore = windowHostBridge.readWindowRestore
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
   const backendTrayAndQuit = installBackendTrayAndQuit({ backend, nativeSettings, hangWatchdog })
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
@@ -225,6 +233,50 @@ export async function initializeBackendOwnedMainProcessReady(
       })
     }
   })
+  // Deliver window-loaded once per connected incarnation (including during pending quit before teardown) and retry if the notify rejects.
+  let mainWindowLoaded = false
+  let mainWindowLoadedDisposed = false
+  let currentBackendIncarnation: string | null = null
+  let notifiedLoadedIncarnation: string | null = null
+  let notifyingLoadedIncarnation: string | null = null
+  const deliverMainWindowLoadedIfReady = (): void => {
+    const incarnation = currentBackendIncarnation
+    if (
+      mainWindowLoadedDisposed ||
+      !mainWindowLoaded ||
+      !incarnation ||
+      notifiedLoadedIncarnation === incarnation ||
+      notifyingLoadedIncarnation === incarnation
+    ) {
+      return
+    }
+    notifyingLoadedIncarnation = incarnation
+    void backend
+      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
+        channel: BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
+        senderId: 0,
+        args: []
+      })
+      .then(
+        () => {
+          if (notifyingLoadedIncarnation === incarnation) {
+            notifyingLoadedIncarnation = null
+          }
+          if (!mainWindowLoadedDisposed && currentBackendIncarnation === incarnation) {
+            notifiedLoadedIncarnation = incarnation
+          }
+        },
+        () => {
+          if (notifyingLoadedIncarnation === incarnation) {
+            notifyingLoadedIncarnation = null
+          }
+        }
+      )
+  }
+  setBackendMainWindowLoadedListener(() => {
+    mainWindowLoaded = true
+    deliverMainWindowLoadedIfReady()
+  })
   registerLazyWorkspaceSpaceWindowHandlers(nativeSettings, () =>
     state.core.keybindings?.getOverrides()
   )
@@ -250,6 +302,8 @@ export async function initializeBackendOwnedMainProcessReady(
     visibility.connectionChanged(connected, forwarder.onCatalogConnectionChanged(connected))
     windowGraphLifecycle.connectionChanged(connected)
     windowHostBridge.onBackendConnectionChanged(connected, incarnation)
+    currentBackendIncarnation = connected ? (incarnation ?? 'connected') : null
+    deliverMainWindowLoadedIfReady()
   }
   const initialConnection = backend.getConnectionState()
   if (initialConnection.connected) {
@@ -284,6 +338,9 @@ export async function initializeBackendOwnedMainProcessReady(
       backendUnavailable: backend.getConnectionState().unavailable
     })
     setDesktopSettingsSnapshotHandler(null)
+    mainWindowLoadedDisposed = true
+    currentBackendIncarnation = null
+    setBackendMainWindowLoadedListener(null)
     backendBrowser.dispose()
     backendTrayAndQuit.dispose()
     disposePowerSignals()
