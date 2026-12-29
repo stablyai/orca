@@ -188,15 +188,14 @@ export function wrongSourceRefusal(
   const detectedLabel = CONNECTOR_SOURCE_NAMES[detected]
   const article = /^[aeiou]/i.test(detectedLabel) ? 'an' : 'a'
   const detectedApp = isChatAppSource(detected) ? CHAT_APPS[detected] : null
-  const nextStep = detectedApp?.command
-    ? detectedApp.verbs?.includes('read')
-      ? ` Use \`orca ${detectedApp.command} read <ref>\` to verify the destination.`
-      : detectedApp.verbs?.includes('find')
-        ? ` Use \`orca ${detectedApp.command} find\` to verify the destination.`
-        : ` Use \`orca ${detectedApp.command} --help\` to see what it can do there.`
-    : detectedApp?.ownerOnly
-      ? ' Use `orca bot post --to owner` for a paired owner DM.'
-      : ' Run `orca bot connectors` to see available commands.'
+  const nextStep =
+    detectedApp?.command && !detectedApp.byAccount
+      ? detectedApp.verbs?.includes('read')
+        ? ` Use \`orca ${detectedApp.command} read <ref>\` to verify the destination.`
+        : ` Use \`orca ${detectedApp.command} find\` to verify the destination.`
+      : detectedApp?.ownerOnly
+        ? ' Use `orca bot post --to owner` for a paired owner DM.'
+        : ' Run `orca bot connectors` to see available commands.'
   return {
     code: 'wrong_source',
     message: `That is ${article} ${detectedLabel} ref. ${expectedCommand} works only in ${expectedLabel}. Nothing sent.${nextStep}`

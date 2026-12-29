@@ -1,4 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { chatAppConnectorServices } from '#shared/bots/connectors/bot-connectors-chat'
+import { wrongSourceRefusal } from '#shared/connectors/chat-app-registry'
+import { conversationPlaceText } from '#shared/connectors/external-conversation-link'
 import { buildNonSlackChatAppLines } from '../../main/bots/connectors/bot-preamble-chat-apps'
 import { formatGroupHelp } from '../discovery/help'
 import type { HandlerContext } from '../dispatch/dispatch'
@@ -80,5 +83,17 @@ it('is told to an assistant in Teams and to whoever asks for it by name, and sta
   expect(buildNonSlackChatAppLines('orca', ['teams']).join('\n')).toContain('`orca teams post`')
   expect(buildNonSlackChatAppLines('orca', ['discord']).join('\n')).not.toMatch(/teams/i)
   expect(formatGroupHelp(TEAMS_COMMAND_SPECS, ['teams'])).toContain('Post a new message')
+  // Nor does another app's command send anybody there.
+  expect(wrongSourceRefusal('slack', REF)?.message).toMatch(/Run `orca bot connectors`/)
   expect(TEAMS_COMMAND_SPECS.every(({ hidden }) => hidden)).toBe(true)
+})
+
+it('is in the list of what an assistant in Teams can use, and its threads are named by their channel', () => {
+  const teamsCompanies = [{ companyId: COMPANY, state: 'installed' as const, since: 1 }]
+  expect(chatAppConnectorServices({ teamsCompanies }, {})).toMatchObject([
+    { source: 'teams', tool: 'orca teams', detail: 'posts in channels, replies in waking chats' }
+  ])
+  expect(conversationPlaceText({ source: 'teams', place: 'Harbor walk' })).toBe(
+    'the Microsoft Teams thread in Harbor walk'
+  )
 })
