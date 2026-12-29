@@ -286,6 +286,19 @@ describe('orca telegram actions via connector.act', () => {
     expect(sendCalls()).toEqual([])
   })
 
+  it('finds Turkish dotted-I names in Telegram destinations', async () => {
+    await host.stateStore.recordPerson(SCOUT, {
+      userId: '6010',
+      name: 'İPEK',
+      seenInDm: true
+    })
+    bot.members = [...bot.members, member('6010', 'İPEK')]
+    expect(await act('find', 'ipek')).toMatchObject({
+      ok: true,
+      result: { result: { matches: [{ label: 'İPEK' }] } }
+    })
+  })
+
   it('posts to a group it has seen without letting anyone there ask, and says when it was removed', async () => {
     bot.members = bot.members.filter((each) => each.kind !== 'group')
     const ref = `telegram:${SCOUT}:${GROUP}`
