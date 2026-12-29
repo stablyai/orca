@@ -4,7 +4,7 @@ import { join } from 'node:path'
 const all = process.argv.slice(2).flatMap((d) =>
   fs
     .readdirSync(d, { recursive: true })
-    .filter((f) => /(^|[\\/])\d+-(control|upgrade|reverse)\.json$/.test(f))
+    .filter((f) => /(^|[\\/])\d+-(q-)?(control|upgrade|reverse|newnew|prev)\.json$/.test(f))
     .map((f) => JSON.parse(fs.readFileSync(join(d, f), 'utf8')))
 )
 const med = (a) => {
@@ -15,7 +15,7 @@ const med = (a) => {
 for (const os of [...new Set(all.map((r) => r.os))].sort()) {
   const of = (k) => all.filter((r) => r.os === os && r.kind === k).sort((a, b) => a.round - b.round)
   console.log(`\n== ${os}`)
-  for (const k of ['control', 'upgrade', 'reverse']) {
+  for (const k of ['control', 'upgrade', 'reverse', 'newnew', 'prev']) {
     const s = of(k)
     if (!s.length) {
       continue

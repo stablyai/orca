@@ -289,7 +289,8 @@ async function session(spec) {
     control: [OLD, OLD],
     upgrade: [OLD, NEW],
     reverse: [NEW, OLD],
-    newnew: [NEW, NEW]
+    newnew: [NEW, NEW],
+    prev: [process.env.PREV, OLD]
   }[kind]
   const o = new Orca(L.newProfile(id)),
     T = {},
@@ -401,9 +402,11 @@ async function session(spec) {
         at = count(join(o.x, 'paced.at'))
       need(!q.forced, `the app did not quit ${j(q)}`)
       const i = swap ? L.install(v) : null
-      if (quick) {
+      if (quick && process.platform === 'linux') {
         L.sh('sudo', ['rsync', '-a', '--delete', '--ignore-times', `/pkg/${v}/`, '/opt/Orca/'])
         L.sh('sudo', ['sh', '-c', 'sync; echo 3 > /proc/sys/vm/drop_caches'])
+      } else if (quick) {
+        L.sh('sudo', ['/usr/sbin/purge'])
       }
       await sleep(1500)
       const steady = count(join(o.x, 'paced.at')) - at
