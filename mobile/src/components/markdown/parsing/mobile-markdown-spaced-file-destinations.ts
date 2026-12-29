@@ -8,18 +8,6 @@ import {
 
 type ParseLinkDestination = MarkdownIt['helpers']['parseLinkDestination']
 
-/** Where the file path at `start` meets its `)`, or -1. */
-function fileEnd(src: string, start: number, max: number): number {
-  const read = spacedDestinationReader()
-  for (let pos = start; pos < max; pos += 1) {
-    const step = read(src.charCodeAt(pos))
-    if (step !== 'more') {
-      return step === 'end' ? pos : -1
-    }
-  }
-  return -1
-}
-
 /** Desktop chat's spaced file paths (src/shared/markdown/remark-spaced-file-destinations.ts) for markdown-it. */
 export function withSpacedFileDestinations(
   { parseLinkDestination, parseLinkTitle }: MarkdownIt['helpers'],
@@ -38,6 +26,25 @@ export function withSpacedFileDestinations(
     const title = parseLinkTitle(src, next, max)
     return src[title.ok && next > start ? afterSpace(title.pos) : next] === ')'
   }
+  /** Where the file path at `start` meets its `)`, or -1. */
+  function fileEnd(src: string, start: number, max: number): number {
+    let beforeSpace = WINDOWS_DRIVE_PREFIX.test(src.slice(start, start + 3))
+    const read = spacedDestinationReader()
+    for (let pos = start; pos < max; pos += 1) {
+      if (beforeSpace && src.charCodeAt(pos) <= 32) {
+        beforeSpace = false
+        if (isWindowsRouteDestination(src.slice(start, pos)) && isClosed(src, pos, max)) {
+          return pos
+        }
+      }
+      const step = read(src.charCodeAt(pos))
+      if (step !== 'more') {
+        return step === 'end' ? pos : -1
+      }
+    }
+    return -1
+  }
+
   return (src, start, max) => {
     const link = parseLinkDestination(src, start, max)
     // `(` leaves out `[label]: destination` definitions, which read through here too.

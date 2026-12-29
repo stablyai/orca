@@ -22,12 +22,13 @@ const QUOTED_TITLE = / '[^']*'$/
 
 export const WINDOWS_DRIVE_PREFIX = /^[A-Za-z]:\\/
 export const WINDOWS_ROUTE_GROUP = /\\\([^()<>/\\\s]+\)(?=[\\/])/
+const UNESCAPED_ROUTE_GROUP = new RegExp(String.raw`(?<!\\)(?:\\\\)*${WINDOWS_ROUTE_GROUP.source}`)
 
 // CommonMark reads the separator before `(auth)` as an escape and ends the link at the group's `)`.
 export function isWindowsRouteDestination(path: string): boolean {
   return (
     WINDOWS_DRIVE_PREFIX.test(path) &&
-    WINDOWS_ROUTE_GROUP.test(path) &&
+    UNESCAPED_ROUTE_GROUP.test(path) &&
     (!path.includes(' ') || isSpacedFileDestination(path))
   )
 }

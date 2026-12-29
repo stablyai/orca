@@ -1,5 +1,7 @@
 import { labelEnd } from 'micromark-core-commonmark'
-import type { Construct, State } from 'micromark-util-types'
+import { factoryTitle } from 'micromark-factory-title'
+import { factoryWhitespace } from 'micromark-factory-whitespace'
+import type { Construct, Effects, State } from 'micromark-util-types'
 import type { Processor } from 'unified'
 import {
   isSpacedFileDestination,
@@ -10,6 +12,32 @@ import {
 
 const OPEN_PAREN = 40
 const CLOSE_BRACKET = 93
+const CLOSE_PAREN = 41
+
+function endDestination(effects: Effects): void {
+  effects.exit('chunkString')
+  effects.exit('resourceDestinationString')
+  effects.exit('resourceDestinationRaw')
+  effects.exit('resourceDestination')
+}
+
+// The first space may begin a Markdown title or belong to the Windows path.
+const titleAfterPath: Construct = {
+  partial: true,
+  tokenize(effects, ok, nok) {
+    endDestination(effects)
+    const end: State = (code) => (code === CLOSE_PAREN ? ok(code) : nok(code))
+    const title = factoryTitle(
+      effects,
+      factoryWhitespace(effects, end),
+      nok,
+      'resourceTitle',
+      'resourceTitleMarker',
+      'resourceTitleString'
+    )
+    return factoryWhitespace(effects, (code) => (code === CLOSE_PAREN ? ok(code) : title(code)))
+  }
+}
 
 const fileResource = (kind: 'windowsRoute' | 'spaced'): Construct => ({
   partial: true,
@@ -22,7 +50,22 @@ const fileResource = (kind: 'windowsRoute' | 'spaced'): Construct => ({
       effects.consume(code)
       effects.exit('resourceMarker')
     }
+    const finish: State = (code) => {
+      if (code !== CLOSE_PAREN) {
+        return nok(code)
+      }
+      marker(code)
+      effects.exit('resource')
+      return ok
+    }
+    let beforeSpace = kind === 'windowsRoute'
     const destination: State = (code) => {
+      if (beforeSpace && code !== null && (code === 32 || code < 0)) {
+        beforeSpace = false
+        if (isWindowsRouteDestination(this.sliceSerialize({ start, end: this.now() }))) {
+          return effects.attempt(titleAfterPath, finish, destination)(code)
+        }
+      }
       const step = code === null ? 'none' : read(code)
       if (code === null || step === 'none') {
         return nok(code)
@@ -41,13 +84,8 @@ const fileResource = (kind: 'windowsRoute' | 'spaced'): Construct => ({
       if (!accepts(this.sliceSerialize({ start, end: this.now() }))) {
         return nok(code)
       }
-      effects.exit('chunkString')
-      effects.exit('resourceDestinationString')
-      effects.exit('resourceDestinationRaw')
-      effects.exit('resourceDestination')
-      marker(code)
-      effects.exit('resource')
-      return ok
+      endDestination(effects)
+      return finish(code)
     }
     return (code) => {
       if (code !== OPEN_PAREN) {
