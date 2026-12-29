@@ -20,14 +20,14 @@ import { AgentModelPickerSetup, AgentModelPickerSetupDock } from './AgentModelPi
 import { AgentPickerRowIcon } from './AgentPickerRowIcon'
 import { usePointerHeadedToSetup, useSetupFitsBeside } from './agent-model-setup-beside'
 import { agentPickBlocked } from './AgentLaunchOpenIn'
-import { keepOpenedSurface, ownDraft } from './agent-model-own-draft'
+import { ownDraft, rememberDraft, switchSurface } from './agent-model-own-draft'
 import { agentModelHomeSections, type AgentModelIdentity } from './agent-model-home-sections'
 import { agentModelSearchSections } from './agent-model-search-rows'
 import { agentStartDetail } from './agent-model-start-detail'
 import { agentLaunchSetupState } from './agent-launch-setup-state'
 import { AGENT_SETTINGS_CHOICE, type AgentPickerChoice } from './agent-picker-search-rows'
 import { isTypedCharacterKey } from './use-agent-launch-picker-typed-query'
-import { usePickerHighlight } from './use-picker-highlight'
+import { movesHighlight, usePickerHighlight } from './use-picker-highlight'
 import { agentPickerRowDraft, usePickerRowDraft } from './use-picker-row-draft'
 import type { AgentLaunchPickerDropdownPick } from './AgentLaunchPickerDropdown'
 import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
@@ -40,6 +40,7 @@ import {
 import { listAgentPickerEntries } from '#shared/agent-launch/picker/agent-launch-picker-listing'
 import {
   agentPickerDraft,
+  agentPickerEffectiveChoices,
   type AgentPickerDraft,
   type AgentPickerDraftOwner,
   type AgentPickerEntry
@@ -169,7 +170,10 @@ export function AgentModelPicker({
       return
     }
     onSelectAgent(next.agent)
-    keepOpenedSurface(draftScope, next.agent, picked.surface)
+    if (entry && draft) {
+      rememberDraft(draftScope, entry, draft)
+    }
+    rememberDraft(draftScope, next, picked)
     onPick(next.agent, picked, next, picked.surface)
   }
   const pick = (next: AgentPickerEntry, patch?: AgentDedicatedChoices | null): void => {
@@ -212,7 +216,7 @@ export function AgentModelPicker({
         entries,
         query,
         currentKey,
-        currentEffort: draft?.choices.options?.effort,
+        currentEffort: entry && draft && agentPickerEffectiveChoices(entry, draft).options?.effort,
         edited,
         choices,
         blankTerminal,
@@ -273,7 +277,11 @@ export function AgentModelPicker({
   /** False inside a menu the card opened, whose keys only bubble through here. */
   const isOurs = (target: EventTarget): boolean =>
     target instanceof Node &&
-    Boolean(root.current?.contains(target) || setupPanel.current?.contains(target))
+    Boolean(
+      root.current?.contains(target) ||
+      // A click on the card's text focuses its popover, around the card.
+      setupPanel.current?.closest('[data-slot="popover-content"]')?.contains(target)
+    )
   const focusSearch = (): void =>
     root.current?.querySelector<HTMLElement>('[cmdk-input]')?.focus({ preventScroll: true })
 
@@ -334,7 +342,9 @@ export function AgentModelPicker({
   }
   // Before the card's own popover, which would keep Tab inside the card.
   const onKeyDownCapture = (event: KeyboardEvent): void => {
-    clearTimeout(leaving.current)
+    if (movesHighlight(event)) {
+      clearTimeout(leaving.current)
+    }
     if (event.key !== 'Tab' || isImeOwnedKeyboardEvent(event) || !isOurs(event.target)) {
       return
     }
@@ -346,7 +356,8 @@ export function AgentModelPicker({
     const at = event.target instanceof HTMLElement ? stops.indexOf(event.target) : -1
     event.preventDefault()
     event.stopPropagation()
-    stops.at((at + (event.shiftKey ? -1 : 1)) % stops.length)?.focus({ preventScroll: true })
+    const next = event.shiftKey ? Math.max(at, 0) - 1 : at + 1
+    stops.at(next % stops.length)?.focus({ preventScroll: true })
   }
   const onKeyDown = (event: KeyboardEvent): void => {
     highlight.endKey()
@@ -396,7 +407,7 @@ export function AgentModelPicker({
           draft={shownDraft}
           disabled={disabled}
           onEdit={(edit) => editShown(applyAgentPickerEdit(shownEntry, shownDraft, edit))}
-          onSurface={(surface) => editShown({ ...shownDraft, surface })}
+          onSurface={(surface) => editShown(switchSurface(shownEntry, shownDraft, surface))}
           onDone={onClose}
         />
       </div>
