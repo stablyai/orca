@@ -1,6 +1,6 @@
 {
-  "from": "52391253520",
-  "runners": [],
+  "from": "",
+  "runners": ["ubuntu-24.04", "ubuntu-24.04-arm", "windows-2025", "macos-15"],
   "linux": ["ubuntu-24.04", "ubuntu-24.04-arm"],
   "mac": ["macos-15"],
   "windows": ["windows-2025"],

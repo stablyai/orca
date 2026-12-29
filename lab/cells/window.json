@@ -1,8 +1,8 @@
 {
-  "from": "52391253564",
+  "from": "",
   "trial": "",
   "arch": ["x64", "arm64"],
-  "rounds": [1, 3, 5, 7],
+  "rounds": [],
   "arms": [
     "base@gpu",
     "same@gpu",
@@ -14,5 +14,14 @@
     "same@gpu~",
     "fix@gpu~"
   ],
-  "builds": []
+  "builds": [
+    {
+      "name": "base",
+      "sha": "936d16c9b179710a104ad5d117e773a95efef05b"
+    },
+    {
+      "name": "fix",
+      "sha": "028ed5d535217ecd02554746c7445efb9042270c"
+    }
+  ]
 }
