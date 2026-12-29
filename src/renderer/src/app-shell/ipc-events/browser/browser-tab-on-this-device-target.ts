@@ -12,7 +12,11 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import {
+  isPathInsideOrEqual,
+  normalizeRuntimePathForComparison
+} from '#shared/file-access/cross-platform-path'
+import { wslUncPathToLinux } from '#shared/file-access/wsl-paths'
 import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
 import type { Worktree } from '#shared/worktree/types'
 import type { BrowserTabCreateRequest } from '#shared/browser/workspaces/browser-tab-create-request'
@@ -88,6 +92,63 @@ export function thisDeviceTargetForSelector(
   const [match] = matches.values()
   if (!match) {
     throw new Error('selector_not_found')
+  }
+  return match
+}
+
+/** The innermost workspace on the folder's own WSL host that contains it. */
+export function thisDeviceTargetForWslFolder(
+  state: Pick<
+    AppState,
+    'worktreesByRepo' | 'folderWorkspaces' | 'projectGroups' | 'runtimeEnvironments'
+  >,
+  wslFolder: string
+): ThisDeviceTarget {
+  const folderOnHost = new Map<string, string>()
+  for (const entry of state.runtimeEnvironments) {
+    const folder = isWslHostRuntimeEnvironment(entry)
+      ? wslUncPathToLinux(wslFolder, entry.orcadDeployment.distro)
+      : null
+    if (folder) {
+      folderOnHost.set(toRuntimeExecutionHostId(entry.id), folder)
+    }
+  }
+  const rows = [
+    ...Object.values(selectWorktreesByRepo(state))
+      .flat()
+      .map(({ id, path, hostId }) => ({ id, path, hostId: parseExecutionHostId(hostId)?.id })),
+    ...(selectFolderWorkspaces(state) ?? []).map((folder) => ({
+      id: folderWorkspaceKey(folder.id),
+      path: folder.folderPath,
+      hostId: getFolderWorkspaceHostId(folder, state.projectGroups)
+    }))
+  ]
+  let depth = 0
+  let matches = new Map<string, ThisDeviceTarget>()
+  for (const { id, path, hostId } of rows) {
+    const folder = hostId && folderOnHost.get(hostId)
+    const length = normalizeRuntimePathForComparison(path).length
+    if (!folder || length < depth || !isPathInsideOrEqual(path, folder)) {
+      continue
+    }
+    if (length > depth) {
+      depth = length
+      matches = new Map()
+    }
+    matches.set(`${hostId} ${id}`, { worktreeId: id, executionHostId: hostId })
+  }
+  if (matches.size > 1) {
+    throw new Error('selector_ambiguous')
+  }
+  const [match] = matches.values()
+  if (!match) {
+    throw new Error(
+      translate(
+        'browser.request.noWorkspaceForWslFolder',
+        'Orca lists no workspace that contains {{folder}}. Pass --worktree to name one.',
+        { folder: wslFolder }
+      )
+    )
   }
   return match
 }

@@ -48,7 +48,11 @@ export const BrowserPageCreationPlacement = lazyZodSchema(() =>
       browserHostClientId: z.string().min(1).max(256)
     }),
     // The window of the desktop that takes the call, on that computer's network. Older hosts refuse it.
-    z.object({ kind: z.literal('thisDevice') })
+    z.object({
+      kind: z.literal('thisDevice'),
+      /** The caller's \\wsl.localhost folder, when no workspace of this runtime contains it. */
+      wslFolder: z.string().min(1).max(4096).optional()
+    })
   ])
 )
 

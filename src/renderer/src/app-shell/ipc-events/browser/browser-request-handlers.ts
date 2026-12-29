@@ -19,7 +19,8 @@ import {
 import {
   assertThisDeviceTarget,
   createsOnPairedServer,
-  thisDeviceTargetForSelector
+  thisDeviceTargetForSelector,
+  thisDeviceTargetForWslFolder
 } from './browser-tab-on-this-device-target'
 import { createClientHostedTabBesideBrowserPage } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
 
@@ -98,7 +99,9 @@ export function createRequestedBrowserTab(
       data.fallbackWorktreeId && isKnownWorkspace(data.fallbackWorktreeId)
         ? data.fallbackWorktreeId
         : null
-    const named = thisDeviceTargetForSelector(store, data)
+    const named = data.thisDeviceWslFolder
+      ? thisDeviceTargetForWslFolder(store, data.thisDeviceWslFolder)
+      : thisDeviceTargetForSelector(store, data)
     const worktreeId =
       named?.worktreeId ??
       data.worktreeId ??

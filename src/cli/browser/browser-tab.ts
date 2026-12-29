@@ -1,3 +1,4 @@
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -103,6 +104,8 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
+    // A moved project's workspace is on its WSL host, which only the window lists.
+    const wslFolder = worktree === undefined && isWslUncPath(cwd) ? cwd : undefined
     // Why the caller's tab: the split should sit beside the terminal that ran the command, not
     // wherever the user last clicked. Spread conditionally so a plain create keeps its old payload.
     const callerTabId = process.env.ORCA_TAB_ID
@@ -114,7 +117,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
         profileId,
         ...(split ? { split, ...(callerTabId ? { splitFromTabId: callerTabId } : {}) } : {}),
         ...(flags.has('headless') ? { placement: { kind: 'server' } } : {}),
-        ...(onThisDevice ? { placement: { kind: 'thisDevice' } } : {}),
+        ...(onThisDevice ? { placement: { kind: 'thisDevice', wslFolder } } : {}),
         // A CLI has no screen, so a paired caller's default 'caller' audience would show it nowhere.
         ...(flags.has('focus') ? { activate: true, navigation: 'all' } : {})
       },

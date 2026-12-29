@@ -3,7 +3,8 @@ import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import {
   assertThisDeviceTarget,
-  thisDeviceTargetForSelector
+  thisDeviceTargetForSelector,
+  thisDeviceTargetForWslFolder
 } from './browser-tab-on-this-device-target'
 
 const UBUNTU = 'runtime:wsl%3AUbuntu'
@@ -20,6 +21,17 @@ const row = (hostId: typeof UBUNTU | typeof COPY) =>
     hostId,
     identity: { key: 'wt2:local:i1', executionHostId: 'local', instanceId: 'i1' }
   })
+const wslHost = (distro: string) => ({
+  id: `wsl:${distro}`,
+  name: distro,
+  createdAt: 0,
+  updatedAt: 0,
+  lastUsedAt: null,
+  runtimeId: null,
+  endpoints: [],
+  preferredEndpointId: '',
+  orcadDeployment: { kind: 'wsl' as const, distro, localPort: 1, remotePort: 2 }
+})
 const target = (thisDeviceSelector: string, worktreeId?: string) =>
   thisDeviceTargetForSelector(useAppStore.getState(), { thisDeviceSelector, worktreeId })
 
@@ -64,22 +76,30 @@ describe('the workspace a tab on this device opens in', () => {
     expect(target('folder:f1')).toEqual({ worktreeId: 'folder:f1', executionHostId: UBUNTU })
   })
 
+  it("is the innermost one around a Windows shell's distro folder, on that distro only", () => {
+    const nested = { ...row(UBUNTU), id: 'r1::/home/u/app/wt', path: '/home/u/app/wt' }
+    useAppStore.setState({
+      worktreesByRepo: { r1: [row(COPY), row(UBUNTU), nested] },
+      runtimeEnvironments: [wslHost('Ubuntu'), wslHost('Copy')]
+    })
+    const inFolder = (folder: string) =>
+      thisDeviceTargetForWslFolder(useAppStore.getState(), folder)
+    const app = { worktreeId: ID, executionHostId: UBUNTU }
+    expect(inFolder('\\\\wsl.localhost\\ubuntu\\home\\u\\app')).toEqual(app)
+    expect(inFolder('\\\\wsl$\\Ubuntu\\home\\u\\app\\src')).toEqual(app)
+    expect(inFolder('\\\\wsl.localhost\\Ubuntu\\home\\u\\app\\wt\\src')).toEqual({
+      ...app,
+      worktreeId: nested.id
+    })
+    for (const other of ['Ubuntu\\home\\u\\app2', 'Copy\\home\\u', 'Debian\\home\\u\\app']) {
+      expect(() => inFolder(`\\\\wsl.localhost\\${other}`)).toThrow('no workspace that contains')
+    }
+  })
+
   it('is refused on a WSL host that has not connected since Orca started', () => {
     useAppStore.setState({
       worktreesByRepo: { r1: [row(UBUNTU)] },
-      runtimeEnvironments: [
-        {
-          id: 'wsl:Ubuntu',
-          name: 'Ubuntu',
-          createdAt: 0,
-          updatedAt: 0,
-          lastUsedAt: null,
-          runtimeId: null,
-          endpoints: [],
-          preferredEndpointId: '',
-          orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 1, remotePort: 2 }
-        }
-      ]
+      runtimeEnvironments: [wslHost('Ubuntu')]
     })
     expect(() =>
       assertThisDeviceTarget(useAppStore.getState(), { worktreeId: ID, executionHostId: UBUNTU })

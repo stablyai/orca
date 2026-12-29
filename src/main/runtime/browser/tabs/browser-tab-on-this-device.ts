@@ -16,6 +16,7 @@ import { WORKSPACE_ON_OTHER_RUNTIME } from '#shared/remote-runtime/protocol/pref
 import { BrowserError } from '../../../browser/browser-error'
 import { remoteCliBrowserScopeWorkspaceId } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../workspaces/catalog/workspace-selector-candidates'
+import type { BrowserPageCreationPlacement } from '#shared/browser/client-hosting/browser-client-host-placement'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 
 /** Only a command run on the desktop's own computer may open a page on that computer's network. */
@@ -93,12 +94,13 @@ export async function resolveTabCreateWorkspace(
     RuntimeBrowserCommandHost,
     'getAvailableAuthoritativeWindowId' | 'resolveBrowserWorkspace'
   >,
-  { placement, worktree }: { placement?: { kind: string }; worktree?: string },
+  { placement, worktree }: { placement?: BrowserPageCreationPlacement; worktree?: string },
   isPairedOrRemoteCaller: boolean
 ): Promise<{
   onThisDevice: boolean
   worktree?: ResolvedBrowserWorkspace
   thisDeviceSelector?: string
+  thisDeviceWslFolder?: string
 }> {
   if (placement?.kind !== 'thisDevice') {
     return {
@@ -108,7 +110,7 @@ export async function resolveTabCreateWorkspace(
   }
   assertOpensOnThisDevice(host, isPairedOrRemoteCaller)
   if (!worktree) {
-    return { onThisDevice: true }
+    return { onThisDevice: true, thisDeviceWslFolder: placement.wslFolder }
   }
   const { workspace, selector } = await resolveWorkspaceForThisDevice(host, worktree)
   // The window can close during the lookup; without one the page would open unseen.
