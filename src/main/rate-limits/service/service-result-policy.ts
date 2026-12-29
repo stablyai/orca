@@ -11,7 +11,10 @@ import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex
 } from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
-import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import {
+  isWslDistroNotRunningRefusal,
+  wslNotRunningRefusalDistro
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
 import {
   LONG_STALE_THRESHOLD_MS,
@@ -29,15 +32,17 @@ export function hasKnownProvenanceChange(
   const previousSlot =
     previous?.usageMetadata?.readingAccount ?? previous?.usageMetadata?.attemptedAccount
   const freshSlot = fresh.usageMetadata?.attemptedAccount
+  const refusedDistro = wslNotRunningRefusalDistro(fresh.error)
   return (
     (previousProvenance !== undefined &&
       freshProvenance !== undefined &&
       previousProvenance !== freshProvenance &&
       // A stopped distro can't name its account, so only the distro has to match.
-      !(
-        isWslDistroNotRunningRefusal(fresh.error) &&
-        previousProvenance.startsWith(`${freshProvenance}:`)
-      )) ||
+      !(refusedDistro !== null && previousProvenance.startsWith(`${freshProvenance}:`))) ||
+    // An unset target follows Windows' default distro, which can change under a kept reading.
+    (previousSlot !== undefined &&
+      refusedDistro !== null &&
+      previousSlot.wslDistro?.toLowerCase() !== refusedDistro) ||
     (previousSlot !== undefined &&
       freshSlot !== undefined &&
       !isSameUsageSlot(previousSlot, freshSlot))
@@ -136,6 +141,9 @@ function mergeWithPrevious(
       ...previous.usageMetadata,
       ...fresh.usageMetadata,
       // Error kind and attempt belong to this failure, not an older snapshot.
+      ...(stoppedDistro && previous.usageMetadata?.authProvenance
+        ? { authProvenance: previous.usageMetadata.authProvenance }
+        : {}),
       failureKind: stoppedDistro ? undefined : fresh.usageMetadata?.failureKind,
       refreshNeedsGhSetup: fresh.usageMetadata?.refreshNeedsGhSetup,
       attemptedAccount: fresh.usageMetadata?.attemptedAccount,

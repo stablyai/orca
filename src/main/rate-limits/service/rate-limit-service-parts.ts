@@ -114,7 +114,7 @@ export function createRateLimitServiceParts(host: {
   const antigravity: AntigravityUsage = new AntigravityUsage({
     ...shared,
     isDue: (now) => plan.isDue('antigravity', now),
-    onLaneSettled: () => polling.sync()
+    onLaneSettled: () => polling.afterLaneSettled()
   })
   const claudeCycle = new ClaudeUsageCycle(shared)
   const codexCycle = new CodexUsageCycle(shared)
@@ -145,7 +145,7 @@ export function createRateLimitServiceParts(host: {
     claudeScope: claude.queueScope,
     isWatched: () => polling.isWatched(),
     isMissingKimiDue: () => polling.isWatched() && plan.isDue('kimi', Date.now()),
-    onSettled: () => polling.sync()
+    onSettled: () => polling.afterLaneSettled()
   })
 
   const inactiveClaude = new InactiveClaudeUsage({

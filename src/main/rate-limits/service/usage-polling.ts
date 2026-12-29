@@ -1,5 +1,8 @@
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { wslNotRunningRefusalDistro } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import {
+  isWslDistroNotRunningRefusal,
+  wslNotRunningRefusalDistro
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { ActiveReadings } from './active-readings'
 import type { AntigravityUsage } from './antigravity-usage'
 import type { ClaudeUsageAccount } from './claude-usage-account'
@@ -33,6 +36,8 @@ export class UsagePolling {
   private pollInterval: number = DEFAULT_POLL_MS
   private readonly scheduler = new UsagePollScheduler()
   private deferredStartupTimer: ReturnType<typeof setTimeout> | null = null
+  /** Refused readings to take again once the lane that reads them is free. */
+  private readonly owedRereads = new Set<ActiveRateLimitProvider>()
 
   constructor(
     private readonly deps: {
@@ -148,13 +153,35 @@ export class UsagePolling {
     }
   }
 
-  /** Reads again what `distro` refused while stopped; a read already running covers its own lane. */
+  /** Reads again what `distro` refused while stopped. */
   rereadAfterWslStart(distro: string): void {
-    const providers = this.deps.plan
-      .activeProviders()
-      .filter(({ limits }) => wslNotRunningRefusalDistro(limits?.error) === distro.toLowerCase())
-      .map(({ provider }) => provider)
-    if (providers.length > 0 && !this.deps.isStopped()) {
+    for (const { provider, limits } of this.deps.plan.activeProviders()) {
+      if (wslNotRunningRefusalDistro(limits?.error) === distro.toLowerCase()) {
+        this.owedRereads.add(provider)
+      }
+    }
+    this.runOwedRereads()
+  }
+
+  afterLaneSettled(): void {
+    this.runOwedRereads()
+    this.sync()
+  }
+
+  private runOwedRereads(): void {
+    const { plan, queue, antigravity, isStopped } = this.deps
+    const providers: ActiveRateLimitProvider[] = []
+    for (const { provider, limits } of plan.activeProviders()) {
+      const busy = provider === 'antigravity' ? antigravity.lane.isBusy() : queue.isFetching
+      if (
+        !busy &&
+        this.owedRereads.delete(provider) &&
+        isWslDistroNotRunningRefusal(limits?.error)
+      ) {
+        providers.push(provider)
+      }
+    }
+    if (providers.length > 0 && !isStopped()) {
       void this.runPlan({ kind: 'providers', providers }).catch(() => {})
     }
   }

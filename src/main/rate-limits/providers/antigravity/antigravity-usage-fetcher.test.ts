@@ -113,4 +113,14 @@ it('keeps a stopped distro last reading for 30 minutes, and never another distro
   expect(applyStalePolicy(refused, kept).weekly?.usedPercent).toBe(20)
   expect(applyStalePolicy(refused, reading('made-up', 31)).weekly).toBeNull()
   expect(applyStalePolicy(refused, reading('other', 5)).weekly).toBeNull()
+
+  // Codex and Claude: Windows' default distro was another one when this was read.
+  const codexFrom = (wslDistro: string): ProviderRateLimits => ({
+    ...reading('made-up', 5),
+    provider: 'codex',
+    usageMetadata: { readingAccount: { accountId: null, runtime: 'wsl', wslDistro } }
+  })
+  const codexRefused: ProviderRateLimits = { ...refused, provider: 'codex', usageMetadata: {} }
+  expect(applyStalePolicy(codexRefused, codexFrom('Made-Up')).weekly?.usedPercent).toBe(20)
+  expect(applyStalePolicy(codexRefused, codexFrom('Alpha')).weekly).toBeNull()
 })
