@@ -21,10 +21,19 @@ export function listTrackedFiles(root, pathspecs) {
   return listFiles(root, pathspecs)
 }
 
+const NO_NEW_FILES_VARIABLE = 'ORCA_RATCHET_ROOT_WITHOUT_NEW_FILES'
+
+/** Environment that spares each of many checks its own search for new files when `root` has none. */
+export function newFilesEnv(root) {
+  const newFiles = listFiles(root, ['--others', '--exclude-standard'])
+  return newFiles.length === 0 ? { [NO_NEW_FILES_VARIABLE]: root } : {}
+}
+
 /** Tracked files and new ones not staged yet, without ignored ones. */
 export function listWorkingTreeFiles(root, pathspecs) {
-  const untrackedToo = ['--cached', '--others', '--exclude-standard', '--deduplicate', '--']
-  return listFiles(root, [...untrackedToo, ...pathspecs])
+  const newToo =
+    process.env[NO_NEW_FILES_VARIABLE] === root ? [] : ['--others', '--exclude-standard']
+  return listFiles(root, ['--cached', ...newToo, '--deduplicate', '--', ...pathspecs])
 }
 
 // The readers below take new files too. Without them, an unstaged rename looks like a deleted file, and a check

@@ -6,7 +6,7 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { findBaseRef } from '../../git/pr-diff-base/git-pull-request-diff-base.mjs'
 import { resolvePinnedBunExecutable } from '../../tool-invocation/pinned-bun-executable.mjs'
-import { listTrackedFiles } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { listTrackedFiles, newFilesEnv } from '../ratchet-baseline/ratchet-baseline.mjs'
 import { createTreeSnapshot } from '../tree-snapshot/tree-snapshot.mjs'
 import { isRatchetScript, RATCHET_SCRIPTS_DIR, ratchetName } from './ratchet-script-name.mjs'
 
@@ -90,7 +90,8 @@ export async function ratchetTreeEnv(root, count) {
     return {}
   }
   try {
-    return await createTreeSnapshot(root, listTrackedFiles(root, []))
+    const snapshotEnv = await createTreeSnapshot(root, listTrackedFiles(root, []))
+    return { ...snapshotEnv, ...newFilesEnv(root) }
   } catch (error) {
     // A full temporary disk must not fail the checks; each ratchet then reads the tree itself.
     console.warn(`Ratchets will read files one by one: ${error.message}`)
