@@ -1,3 +1,4 @@
+import { createWorktreeWithAgent } from '../workspaces/worktree-create-agent-launch'
 import { expect, it, vi } from 'vitest'
 import { callAgentLaunch, parseCliAgent, readCliAgentLaunch } from './agent-launch-request'
 import type { RuntimeClient } from '../runtime/client'
@@ -28,4 +29,28 @@ it('refuses a copy launch on a host that cannot start copies, before calling it'
     )
   ).rejects.toThrow('This Orca host cannot start agent copies.')
   expect(call).not.toHaveBeenCalled()
+})
+
+it('refuses a copy before the legacy worktree fallback can start its base agent', async () => {
+  const writes: string[] = []
+  const call = async (method: string) => {
+    if (method === 'status.get') {
+      return { result: { capabilities: [] } }
+    }
+    writes.push(method)
+    throw new Error('unexpected workspace write')
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the legacy launch only reads status before refusal.
+  const client = { call } as unknown as RuntimeClient
+  const flags = new Map([['agent', 'claude.off']])
+  await expect(
+    createWorktreeWithAgent({
+      client,
+      flags,
+      create: { repo: 'repo', name: 'app' },
+      json: true,
+      launch: readCliAgentLaunch(flags, 'claude', { createsWorktree: true })
+    })
+  ).rejects.toThrow('This Orca host cannot start agent copies.')
+  expect(writes).toEqual([])
 })

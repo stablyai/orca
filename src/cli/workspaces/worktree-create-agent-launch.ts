@@ -4,6 +4,7 @@ import {
   folderSetupUnsupportedWarning,
   withFolderSetupSupportWarning
 } from './folder-setup-support-warning'
+import { agentCopyIdFromOptions } from '#shared/agent-launch/catalog/agent-copies'
 import type { AgentLaunchResult } from '../../shared/agent-launch/contracts/agent-launch-intent'
 import {
   AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
@@ -13,6 +14,7 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 import {
   callAgentLaunch,
+  COPY_UNSUPPORTED_MESSAGE,
   formatAgentLaunch,
   hasLaunchModelFlags,
   getAgentLaunchCapabilities,
@@ -67,6 +69,9 @@ export async function createWorktreeWithAgent(args: {
         'agent_session_operation_unknown',
         'This host cannot replay the earlier launch. Return to the original execution host; do not retry without --retry-launch.'
       )
+    }
+    if (agentCopyIdFromOptions(launch.sessionOptions)) {
+      throw new RuntimeClientError('incompatible_runtime', COPY_UNSUPPORTED_MESSAGE)
     }
     if (hasLaunchModelFlags(flags)) {
       throw new RuntimeClientError(
