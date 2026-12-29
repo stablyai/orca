@@ -93,6 +93,7 @@ export function MobileBotGroupMembers({
       name,
       picked.map((bot) => bot.id)
     )
+  const hasUnsavedDraft = group ? !unchanged : name.trim() !== '' || selected.length > 0
   const defaultId = group?.replyMode.kind === 'bot' ? group.replyMode.botId : null
   const toggle = (id: string) => {
     setSelected((current) =>
@@ -128,7 +129,7 @@ export function MobileBotGroupMembers({
     }
   }
   return (
-    <BottomDrawer visible dismissible={!busy} onClose={onClose}>
+    <BottomDrawer visible dismissible={!busy && !hasUnsavedDraft} onClose={onClose}>
       <SheetHeader
         title={
           group
