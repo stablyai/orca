@@ -1,7 +1,21 @@
-import { parseCliVersion } from '#shared/app-lifecycle/identity/app-version'
+import { isValidAppVersion, parseCliVersion } from '#shared/app-lifecycle/identity/app-version'
 
-export function parseAntigravityCliVersion(output: string | null | undefined): string | null {
-  // A distribution wrapper can print its own version before agy's release line.
-  const release = output?.match(/^[ \t]*agy[ \t]+(v?\d+\.\d+\.\d+\S*)/im)?.[1]
-  return parseCliVersion(release) ?? parseCliVersion(output)
+export function parseAntigravityCliVersion(
+  output: string | null | undefined,
+  stderr?: string
+): string | null {
+  // Wrappers can print a banner or update notice before agy's own release line.
+  let release: string | null = null
+  for (const text of [output, stderr]) {
+    for (const [, version] of text?.matchAll(/^[ \t]*agy[ \t]+v?(\d\S*)[ \t]*$/gim) ?? []) {
+      if (!isValidAppVersion(version)) {
+        continue
+      }
+      if (release && release !== version) {
+        return null
+      }
+      release = version
+    }
+  }
+  return release ?? parseCliVersion(output?.trim() ? output : stderr)
 }

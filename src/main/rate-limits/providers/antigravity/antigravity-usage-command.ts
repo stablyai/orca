@@ -86,7 +86,7 @@ export function parseAntigravityVersionOutput(run: {
   timedOut: boolean
 }): string | null {
   return run.code === 0 && !run.timedOut && !run.signal
-    ? parseAntigravityCliVersion(run.stdout.trim() ? run.stdout : run.stderr)
+    ? parseAntigravityCliVersion(run.stdout, run.stderr)
     : null
 }
 
