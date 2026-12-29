@@ -11,6 +11,7 @@ import {
 } from '@/lib/workspace-ports/workspace-port-urls'
 import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { portForwardDestination } from '@/lib/workspace-ports/port-forward-remote-host'
 import { copyPortText } from './copy-port-text'
 import { removePortForward, type PortForwardOwner } from './port-forward-owner'
 
@@ -125,7 +126,7 @@ export function SshForwardedPortRow({
               !entry.label && 'text-foreground'
             )}
           >
-            :{entry.localPort} → :{entry.remotePort}
+            :{entry.localPort} → {portForwardDestination(entry.remoteHost, entry.remotePort)}
           </span>
         </div>
         {advertisedBrowserUrl && (
