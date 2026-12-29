@@ -3,6 +3,7 @@ import { app } from 'electron'
 import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
 import { mainWindowLoadErrorCode } from './main-window-load-error-code'
 import type {
+  RecoveryExhaustionCause,
   RecoveryPromptSubject,
   RecoveryReload,
   RecoveryReloadSeed,
@@ -33,7 +34,11 @@ export function createRendererRecoveryReloadWatchdog(
   // Retain timed-out loads so a late success can disarm the prompt's Reload.
   let latest: RecoveryReload | null = null
   // Keep one prompt until answered; native message boxes cannot be dismissed programmatically.
-  let prompt: RecoveryPromptSubject | null = null
+  let prompt: {
+    subject: RecoveryPromptSubject
+    cause: RecoveryExhaustionCause
+    resume?: () => void
+  } | null = null
   let documentLanded = false
   let timer: ReturnType<typeof setTimeout> | null = null
 
@@ -158,7 +163,7 @@ export function createRendererRecoveryReloadWatchdog(
     if (prompt) {
       return
     }
-    prompt = subject
+    prompt = { subject, cause }
     opts?.onRendererRecoveryExhausted?.({
       details: subject.details,
       webContentsId: rendererWebContentsId,
@@ -169,8 +174,11 @@ export function createRendererRecoveryReloadWatchdog(
       // Watch manual retries too, so another stall can offer recovery again.
       retry: () => retryFrom(subject),
       dismiss: () => {
-        if (prompt === subject) {
+        if (prompt?.subject === subject) {
+          // A failed dialog can leave a launch waiting. Manual Reload already cleared the prompt.
+          const { resume } = prompt
           prompt = null
+          resume?.()
         }
       }
     })
@@ -323,6 +331,15 @@ export function createRendererRecoveryReloadWatchdog(
   rendererWebContents.on('did-fail-load', onDidFailLoad)
 
   return {
+    deferLaunchForLowCommitPrompt: (resume) => {
+      if (prompt?.cause !== 'low-commit' || !opts?.onRendererRecoveryExhausted) {
+        return false
+      }
+      prompt.resume = resume
+      // The renderer died again, so a late success no longer makes Reload redundant.
+      documentLanded = false
+      return true
+    },
     issue: (details, recentRecoveryCount, trigger = 'automatic') =>
       start({ attempt: 1, details, recentRecoveryCount }, trigger),
     escalate,

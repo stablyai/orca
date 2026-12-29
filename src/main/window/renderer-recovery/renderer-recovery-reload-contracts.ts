@@ -19,6 +19,8 @@ export type RecoveryExhaustionCause =
   | 'low-commit'
 
 export type RendererRecoveryReloadWatchdog = {
+  /** A failed launch can follow an OOM. Leave the next reload to the open low-memory prompt. */
+  deferLaunchForLowCommitPrompt: (resume: () => void) => boolean
   /** Issues a recovery reload and arms the stall watchdog. */
   issue: (
     details: Electron.RenderProcessGoneDetails,
