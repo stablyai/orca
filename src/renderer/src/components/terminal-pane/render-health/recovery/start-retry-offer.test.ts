@@ -88,6 +88,27 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+it('allows automatic recovery again only after the failed pane confirms its owner retry', () => {
+  const remount = useAppStore.getState().remountTerminalTabForRecovery
+  const request = { reason: 'input-undeliverable', trigger: 'automatic', now: Date.now() } as const
+  expect(remount(TAB, request).remounted).toBe(true)
+  const generation = captureTerminalPaneRecoveryGeneration(TAB)
+  const paneKey = `${TAB}:${LEAF}`
+  settleTerminalPaneRecovery(TAB, generation, 'failed', { paneKey })
+
+  // The payload can still be superseded after the early success. A sibling can also reopen first.
+  settleTerminalPaneRecovery(TAB, generation, 'success', { paneKey })
+  settleTerminalPaneRecovery(TAB, generation, 'success', {
+    paneKey: `${TAB}:other`,
+    ownerRetryConfirmed: true
+  })
+  const next = { ...request, generation, now: request.now + RECOVERY_WINDOW_MS + 1 }
+  expect(remount(TAB, next)).toEqual({ remounted: false, declinedBy: 'settled-failure' })
+
+  settleTerminalPaneRecovery(TAB, generation, 'success', { paneKey, ownerRetryConfirmed: true })
+  expect(remount(TAB, next).remounted).toBe(true)
+})
+
 it('offers Retry only after the automatic remount failed too', async () => {
   expect(await failStart()).toBe(true)
   expect(isStartRetryOffered(TAB)).toBe(false)

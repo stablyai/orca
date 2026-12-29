@@ -87,7 +87,7 @@ export function createSessionCallerHarness(
     handle === WORKER_HANDLE ? WORKER_PANE : null
   )
   vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
-    runtime.getTerminalPaneKey(handle)
+    runtime.parts.records.getTerminalPaneKey(handle)
   )
   const records = new Map<string, AgentSessionRecord>([
     [SESSION_X, sessionRecord(SESSION_X, { providerId: PROVIDER_ID_X })],

@@ -115,7 +115,7 @@ export async function jiraAddIssueCommentForTarget(
 ): Promise<JiraCommentResult> {
   const args = { key, body, siteId: siteId ?? undefined }
   return target.kind === 'environment'
-    ? callRememberedRuntimeWrite<JiraCommentResult>(target, 'jira.addIssueComment', args, {
+    ? callRememberedRuntimeWrite(target, 'jira.addIssueComment', args, {
         timeoutMs: 30_000
       })
     : window.api.jira.addIssueComment(args)

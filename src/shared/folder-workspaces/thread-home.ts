@@ -1,4 +1,4 @@
-// A create request for the host's singleton, never a persisted project ID.
+// A request to allocate a thread on its host, never a persisted project ID.
 export const THREAD_HOME_REQUEST = 'orca:thread-home'
 
 // Older profiles normalize unknown origins to manual but preserve group IDs.

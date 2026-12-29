@@ -4,7 +4,7 @@ import BrowserAddressBar from '@/components/browser-pane/assemble-chrome/address
 import { resolveBrowserAddressBarSubmission } from '@/components/browser-pane/navigate/browser-address-bar-navigation'
 import { translate } from '@/i18n/i18n'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-preview-page-conversion'
-import { resolveWorkspaceDocAddressTarget } from '@/lib/browser/documents/workspace-doc-address-input'
+import { resolveTypedWorkspaceDocAddress } from '@/lib/browser/documents/workspace-doc-address-input'
 import { findWorkspaceShowingDoc } from '@/lib/browser/documents/workspace-doc-tab-lookup'
 import { useAppStore } from '@/store/index'
 import { isAbsoluteFilesystemPathInput } from '../../../../../shared/browser/navigation/browser-file-path-url'
@@ -144,7 +144,7 @@ export function DocPreviewAddressEdit({
     // Normalize Windows' leading .\ to ./ while keeping interior separators for joinPath.
     const normalizedDocInput = trimmed.startsWith('.\\') ? `./${trimmed.slice(2)}` : typed
     // Workspace paths retarget the preview or activate the document’s existing tab.
-    const docTarget = resolveWorkspaceDocAddressTarget(
+    const docTarget = resolveTypedWorkspaceDocAddress(
       useAppStore.getState(),
       worktreeId,
       normalizedDocInput

@@ -7,7 +7,10 @@ import {
   type NotificationAttentionAcknowledgement,
   type NotificationSettings
 } from '../../../../shared/notifications/notification-settings-types'
-import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
+import {
+  reserveNotificationCooldown,
+  reservePhoneAlertCooldown
+} from '#shared/notifications/notification-burst-cooldown'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
 import {
@@ -197,14 +200,15 @@ export class RuntimeMobileNotificationController {
       const legacySocketAllowed =
         event.desktopAllowed !== false &&
         (event.emittedAt === undefined ||
-          reserveNotificationCooldown(
+          reservePhoneAlertCooldown(
             this.legacyCooldown,
             JSON.stringify([
               event.executionHost,
               event.attentionKey ?? event.worktreeId ?? 'global'
             ]),
+            event,
             event.emittedAt
-          ))
+          ) !== null)
       event = {
         ...event,
         legacySocketAllowed,
