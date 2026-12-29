@@ -140,6 +140,15 @@ it('shows a link from Teams only to an account that surely has Teams', async () 
   expect(result.current).toBeNull()
   await act(async () => useAppStore.setState({ orcaProfileAuthStatus: status }))
   expect(result.current).toBeNull()
+  // Nor does it open for an account that signed in while it was asked.
+  const answer = Promise.withResolvers<object>()
+  host.offered = answer.promise
+  vi.setSystemTime(Date.now() + 6 * 60_000)
+  const pending = press('of the account before')
+  await act(async () => useAppStore.setState(next))
+  await act(async () => answer.resolve({ ok: true, value: undefined }))
+  await pending
+  expect(result.current).toBeNull()
   // Nothing waits behind an open setup.
   const setup = renderHook(() => useConnectorSetupOpen('teams', true))
   await press('behind')
@@ -168,6 +177,18 @@ it('lets the later question decide when two answers about Teams cross', async ()
   await act(async () => {
     older.resolve(off)
     await first
+  })
+  expect(result.current.status).toBe('on')
+  // A yes to a later question outlives an older one about the offer that nobody could answer.
+  const unread = held()
+  host.offered = unread.promise
+  vi.setSystemTime(Date.now() + 6 * 60_000)
+  const oldest = readTeamsOffer('local')
+  host.state = Promise.resolve(ready)
+  await act(() => refreshBotTeams(bot))
+  await act(async () => {
+    unread.resolve({ ok: false, error: 'cloud_unreachable' })
+    await oldest
   })
   expect(result.current.status).toBe('on')
   // An older yes lands while the newer question is still out: its no counts.

@@ -17,9 +17,13 @@ function publish(next: typeof itsMe): void {
 /** Does nothing unless this account surely has Teams now and no setup is open: it can be pressed again
  *  in Teams. */
 export async function openTeamsItsMe(pressed: string): Promise<void> {
+  const account = hostConnectorAccount(LOCAL_EXECUTION_HOST_ID)
   const { status } = await readTeamsOffer(LOCAL_EXECUTION_HOST_ID)
+  if (account !== hostConnectorAccount(LOCAL_EXECUTION_HOST_ID)) {
+    return
+  }
   if (status === 'on' && (itsMe || !isConnectorSetupOpen())) {
-    publish({ pressed, account: hostConnectorAccount(LOCAL_EXECUTION_HOST_ID) })
+    publish({ pressed, account })
   }
 }
 
