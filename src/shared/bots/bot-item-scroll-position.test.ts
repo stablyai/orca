@@ -116,21 +116,9 @@ describe('bot-item-scroll-position', () => {
       expandFromIndex: 1
     })
     expect(isOwnBotItemComment(entries[2]!, undefined)).toBe(false)
+    expect(isOwnBotItemComment(entries[2]!, { viewerAccountId: 'acc-self' })).toBe(false)
     expect(isOwnBotItemComment(entries[0]!, { viewerAccountId: 'acc-self' })).toBe(true)
-
-    const pairedViewer = { viewerAccountId: 'acc-self', isPairedViewer: true }
-    expect(entries.map((entry) => isOwnBotItemComment(entry, pairedViewer))).toEqual([
-      true,
-      false,
-      false,
-      false
-    ])
-    expect(resolveBotItemLastReplyView(entries, 'last-reply', pairedViewer)).toEqual({
-      foldCutIndex: 1,
-      scrollTarget: { kind: 'entry', entryKey: 'e2', index: 1 },
-      expandFromIndex: 1
-    })
-    expect(isOwnBotItemComment(entries[3]!, { isPairedViewer: true })).toBe(false)
+    expect(isOwnBotItemComment(entries[3]!, { viewerAccountId: 'acc-self' })).toBe(true)
     expect(isOwnBotItemComment(entries[3]!, undefined)).toBe(true)
   })
 

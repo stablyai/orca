@@ -151,8 +151,7 @@ export function MobileBotItemActivity({
   const viewerAccountId = usePhoneAccountOn()?.account?.userId ?? null
   const scrollViewer = {
     shareViewer: viewer.shareViewer,
-    viewerAccountId,
-    isPairedViewer: true
+    viewerAccountId
   }
   const { lastReplyView, nextFold, earlier, recent, expandFromIndex } = resolveMobileActivityFold({
     entries: visibleEntries,

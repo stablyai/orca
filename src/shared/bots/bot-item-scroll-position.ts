@@ -20,8 +20,6 @@ export type BotItemInitialScrollTarget =
 export type BotItemScrollViewer = {
   shareViewer?: Bot['shareViewer']
   viewerAccountId?: string | null
-  /** True on paired clients (mobile), where unattributed replies may belong to the host. */
-  isPairedViewer?: boolean
 }
 
 export type BotItemLastReplyView = {
@@ -46,8 +44,7 @@ export function isOwnBotItemComment(
     const selfAccountId = looking?.accountId ?? viewer?.viewerAccountId
     return Boolean(selfAccountId && person.accountId === selfAccountId)
   }
-  // Paired clients cannot distinguish unattributed host replies from same-account ones without host identity.
-  return !looking && !viewer?.isPairedViewer
+  return !looking
 }
 
 /** Index of the last comment authored by this viewer in the visible Activity list, or -1 if none. */
