@@ -1,4 +1,4 @@
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -9,6 +9,8 @@ import {
 } from '../acp/launch/acp-structured-launch-mcp'
 import { acpLaunchSpecFor } from '../agent-acp/acp-launch-registry'
 import { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
+import { agentSessionRecordFixture } from '../native-chat/testing/agent-session-record-test-fixture'
+import { createAcpStructuredLaunchResolver } from '../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
 
 const normal = { name: 'normal', command: 'demo', args: [], env: [] }
 const quiet = { name: 'quiet', type: 'http', url: 'https://quiet.example/mcp', headers: [] }
@@ -98,6 +100,44 @@ it('sends the OMP server instead of dropping it or substituting the host when se
   // A file cannot contain the private launch folder.
   expect(await launch('19.4.3', join(cwd, 'mcp.json'))).toEqual({ wire: [normal, quiet], args: [] })
   expect(await launch('19.4.2')).toEqual({ wire: [quiet, normal], args: [] })
+})
+
+it('removes only the failed launch’s MCP folder when instruction delivery fails', async () => {
+  const { cwd } = await fixture()
+  const record = agentSessionRecordFixture({
+    sessionId: 'omp-opt-out',
+    provider: 'omp',
+    accountHome: { variable: 'PI_CODING_AGENT_DIR', path: cwd },
+    launchDirectory: cwd
+  })
+  let instructions: string | null = null
+  const resolve = createAcpStructuredLaunchResolver(acpLaunchSpecFor('omp')!, {
+    store: { getRecord: () => record, pinLaunchDirectory: async () => record },
+    dataDirectory: cwd,
+    inheritedEnv: {},
+    resolveCommand: () => join(cwd, 'omp'),
+    probeVersion: async () => ({ version: '19.8.15' }),
+    savedSession: { hasProviderTurn: async () => false },
+    resolveInstructions: async () => instructions
+  })
+  const identity = {
+    sessionId: record.sessionId,
+    workspaceId: record.location.workspaceId,
+    hostId: record.location.executionHostId,
+    agent: record.provider,
+    providerHandle: null
+  }
+  const active = await resolve({ identity })
+  const folders = join(cwd, 'acp-instructions-folders')
+  const before = await readdir(folders)
+  const blocked = join(cwd, 'acp-instructions')
+  await writeFile(blocked, '')
+  instructions = 'Standing instructions'
+  await expect(resolve({ identity })).rejects.toMatchObject({ path: blocked })
+  expect(await readdir(folders)).toEqual(before)
+  await access(active.args[active.args.indexOf('--extension') + 1])
+  await active.release?.()
+  expect(await readdir(folders)).toEqual([])
 })
 
 it('keeps a same-name bot tool as the only definition for that server', async () => {

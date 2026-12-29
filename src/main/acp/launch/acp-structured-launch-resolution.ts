@@ -201,121 +201,130 @@ export function acpStructuredLaunchPart(
       inherited,
       launchedVersion
     })
-    const { tools, toolsOff } = mcp
-    const unloaded = linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
-    const own = await basis.instructions(linkedSkillsSection(linked, unloaded))
-    const delivered = await acpInstructionsWithVisuals(
-      spec,
-      deps,
-      {
-        sessionId: identity.sessionId,
-        fullAccess,
-        text: toolsOff ? [own, botToolsOffInstruction(toolsOff)].filter(Boolean).join('\n\n') : own,
-        env: skillRoots.childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
-        cwd,
-        version: probedVersion
-      },
-      visuals && !skillLoaded ? visuals : null
-    )
-    const instructions = delivered.launch
-    const visualsLoaded =
-      skillLoaded ?? (delivered.visuals || spec.sharedToolProcess?.deliverVisuals ? visuals : null)
-    const withInstructions = overlayLaunchEnvironment(
-      afterSkill,
-      process.platform,
-      instructions?.env,
-      fullAccess ? spec.fullAccessEnv : undefined
-    )
-    const launched = withOpenCodeBackgroundCompactionEnv(withInstructions, {
-      agent: spec.agent,
-      version: launchedVersion,
-      backgroundCompaction: deps.backgroundCompaction,
-      inherited
-    })
-    const { mcpServers, orcaMcpServerNames, toolsKey } = await launchMcp.resolveAcpLaunchMcpServers(
-      spec,
-      deps.dataDirectory,
-      mcp,
-      { cwd, env: launched.env, envToDelete: launched.envToDelete, inherited }
-    )
-    const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
-    // A load restores the conversation's own model, and a stale role there would stop the agent
-    // before it opens; resumed chats apply their model through the session instead.
-    const model = spec.launchesWithModel && !head ? record.options?.model : undefined
-    const visualsPack = acpVisualsLaunch(spec, instructions, visualsLoaded)
-    const { cliDirs: additionalDirs } = visualsPack
-    const args = [
-      ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], additionalDirs, model }),
-      ...userArgs,
-      ...mcp.args,
-      ...(skill?.args ?? []),
-      ...(instructions?.args ?? [])
-    ]
-    return {
-      launch: {
-        spec: effectiveSpec,
-        sessionId: identity.sessionId,
-        dataDirectory: deps.dataDirectory,
-        ...(antigravityChatAuth ? { antigravityChatAuth } : {}),
-        command,
-        prefixArgs,
-        ...(invocation.configuredProgram
-          ? { configuredProgram: invocation.configuredProgram }
-          : {}),
-        ...(defaultEnv ? { defaultEnv } : {}),
-        ...(invocation.authSnapshot ? { authSnapshot: invocation.authSnapshot } : {}),
-        ...(invocation.isSettingsCurrent
-          ? { isSettingsCurrent: invocation.isSettingsCurrent }
-          : {}),
-        args: [...prefixArgs, ...args],
-        fullAccess,
-        ...(allowUserOverrides ? {} : { allowUserOverrides: false }),
-        ...visualsPack.fields,
-        ...(mcp.release
-          ? {
-              release: async () => {
-                await Promise.allSettled([mcp.release?.(), instructions?.release?.()])
-              }
-            }
-          : {}),
-        ...(mcpServers.length > 0 ? { mcpServers } : {}),
-        orcaMcpServerNames,
-        ...(tools.botId || basis.readOnly ? { botScopedMcp: true as const } : {}),
-        ...(tools.hostMcpConfigAbsent && !tools.botId && !basis.readOnly
-          ? { hostMcpConfigAbsent: true as const }
-          : {}),
-        ...(toolsKey ? { toolsKey } : {}),
-        // A token this app's tool relay issued for this run ends with it, so the agent does too.
-        ...(tools.appBound ? { appBoundGrants: true as const } : {}),
-        ...(model ? { launchModel: model } : {}),
-        ...(record.providerHandoff ? { handoffFrom: record.providerHandoff.fromProvider } : {}),
-        ...(record.options?.model || record.options?.effort
-          ? { intendedOptions: { model: record.options.model, effort: record.options.effort } }
-          : {}),
-        ...(launchedVersion ? { version: launchedVersion } : {}),
-        ...(launched.backgroundCompactionApplied !== undefined
-          ? { backgroundCompactionApplied: launched.backgroundCompactionApplied }
-          : {}),
-        accountHome,
-        ...(movedHome ? { launchedAccountHome: movedHome } : {}),
-        ...(kept ? { kept } : {}),
-        resume: await resolveAcpLaunchResume({
-          agent: spec.agent,
-          sessionId: identity.sessionId,
-          dialect: spec.dialect,
-          providerHandleChain: record.providerHandleChain,
-          savedSession: deps.savedSession
-        })
-      },
-      env: launchMcp.withDirectBridgedMcpEnv(
+    try {
+      const { tools, toolsOff } = mcp
+      const unloaded = linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
+      const own = await basis.instructions(linkedSkillsSection(linked, unloaded))
+      const delivered = await acpInstructionsWithVisuals(
         spec,
-        visualsPack.applyEnv(withSessionMcpToolsEnv(launched.env, tools))
-      ),
-      inheritedEnvToDelete: [
-        ...launched.envToDelete,
-        ...launchMcp.directBridgedMcpEnvToDelete(spec),
-        ...visualsPack.envToDelete
+        deps,
+        {
+          sessionId: identity.sessionId,
+          fullAccess,
+          text: toolsOff
+            ? [own, botToolsOffInstruction(toolsOff)].filter(Boolean).join('\n\n')
+            : own,
+          env: skillRoots.childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
+          cwd,
+          version: probedVersion
+        },
+        visuals && !skillLoaded ? visuals : null
+      )
+      const instructions = delivered.launch
+      const visualsLoaded =
+        skillLoaded ??
+        (delivered.visuals || spec.sharedToolProcess?.deliverVisuals ? visuals : null)
+      const withInstructions = overlayLaunchEnvironment(
+        afterSkill,
+        process.platform,
+        instructions?.env,
+        fullAccess ? spec.fullAccessEnv : undefined
+      )
+      const launched = withOpenCodeBackgroundCompactionEnv(withInstructions, {
+        agent: spec.agent,
+        version: launchedVersion,
+        backgroundCompaction: deps.backgroundCompaction,
+        inherited
+      })
+      const { mcpServers, orcaMcpServerNames, toolsKey } =
+        await launchMcp.resolveAcpLaunchMcpServers(spec, deps.dataDirectory, mcp, {
+          cwd,
+          env: launched.env,
+          envToDelete: launched.envToDelete,
+          inherited
+        })
+      const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
+      // A load restores the conversation's own model, and a stale role there would stop the agent
+      // before it opens; resumed chats apply their model through the session instead.
+      const model = spec.launchesWithModel && !head ? record.options?.model : undefined
+      const visualsPack = acpVisualsLaunch(spec, instructions, visualsLoaded)
+      const { cliDirs: additionalDirs } = visualsPack
+      const args = [
+        ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], additionalDirs, model }),
+        ...userArgs,
+        ...mcp.args,
+        ...(skill?.args ?? []),
+        ...(instructions?.args ?? [])
       ]
+      return {
+        launch: {
+          spec: effectiveSpec,
+          sessionId: identity.sessionId,
+          dataDirectory: deps.dataDirectory,
+          ...(antigravityChatAuth ? { antigravityChatAuth } : {}),
+          command,
+          prefixArgs,
+          ...(invocation.configuredProgram
+            ? { configuredProgram: invocation.configuredProgram }
+            : {}),
+          ...(defaultEnv ? { defaultEnv } : {}),
+          ...(invocation.authSnapshot ? { authSnapshot: invocation.authSnapshot } : {}),
+          ...(invocation.isSettingsCurrent
+            ? { isSettingsCurrent: invocation.isSettingsCurrent }
+            : {}),
+          args: [...prefixArgs, ...args],
+          fullAccess,
+          ...(allowUserOverrides ? {} : { allowUserOverrides: false }),
+          ...visualsPack.fields,
+          ...(mcp.release
+            ? {
+                release: async () => {
+                  await Promise.allSettled([mcp.release?.(), instructions?.release?.()])
+                }
+              }
+            : {}),
+          ...(mcpServers.length > 0 ? { mcpServers } : {}),
+          orcaMcpServerNames,
+          ...(tools.botId || basis.readOnly ? { botScopedMcp: true as const } : {}),
+          ...(tools.hostMcpConfigAbsent && !tools.botId && !basis.readOnly
+            ? { hostMcpConfigAbsent: true as const }
+            : {}),
+          ...(toolsKey ? { toolsKey } : {}),
+          // A token this app's tool relay issued for this run ends with it, so the agent does too.
+          ...(tools.appBound ? { appBoundGrants: true as const } : {}),
+          ...(model ? { launchModel: model } : {}),
+          ...(record.providerHandoff ? { handoffFrom: record.providerHandoff.fromProvider } : {}),
+          ...(record.options?.model || record.options?.effort
+            ? { intendedOptions: { model: record.options.model, effort: record.options.effort } }
+            : {}),
+          ...(launchedVersion ? { version: launchedVersion } : {}),
+          ...(launched.backgroundCompactionApplied !== undefined
+            ? { backgroundCompactionApplied: launched.backgroundCompactionApplied }
+            : {}),
+          accountHome,
+          ...(movedHome ? { launchedAccountHome: movedHome } : {}),
+          ...(kept ? { kept } : {}),
+          resume: await resolveAcpLaunchResume({
+            agent: spec.agent,
+            sessionId: identity.sessionId,
+            dialect: spec.dialect,
+            providerHandleChain: record.providerHandleChain,
+            savedSession: deps.savedSession
+          })
+        },
+        env: launchMcp.withDirectBridgedMcpEnv(
+          spec,
+          visualsPack.applyEnv(withSessionMcpToolsEnv(launched.env, tools))
+        ),
+        inheritedEnvToDelete: [
+          ...launched.envToDelete,
+          ...launchMcp.directBridgedMcpEnvToDelete(spec),
+          ...visualsPack.envToDelete
+        ]
+      }
+    } catch (error) {
+      await mcp.release?.().catch(() => undefined)
+      throw error
     }
   })
 }
