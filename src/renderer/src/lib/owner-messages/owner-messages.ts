@@ -15,6 +15,7 @@ import { botHostGeneration, onBotHostCameBack } from '@/lib/bot-host-link-read'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { createListenerSet } from '#shared/collections/listener-set'
+import { reuseEqualJson } from '#shared/reuse-equal-json'
 import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   OWNER_MESSAGE_LIMITS,
@@ -87,8 +88,11 @@ function publish(): void {
     }
   }
   messages.sort((a, b) => a.message.createdAt - b.message.createdAt)
-  snapshot = { messages, failedHosts, omitted, pending }
-  listeners.notify()
+  const next = reuseEqualJson(snapshot, { messages, failedHosts, omitted, pending })
+  if (next !== snapshot) {
+    snapshot = next
+    listeners.notify()
+  }
 }
 
 function readHost(hostId: ExecutionHostId, read: HostRead): void {
