@@ -68,6 +68,8 @@ export function installBrowserGuestMetadata({
 }): () => void {
   let revision = 0
   let navigationRevision = 0
+  let entryIndex = guest.navigationHistory.getActiveIndex()
+  let replacedEntry = false
   let committedUrl = isChromiumInternalErrorUrl(guest.getURL())
     ? ''
     : redactKagiSessionToken(guest.getURL())
@@ -92,6 +94,7 @@ export function installBrowserGuestMetadata({
       errorPage,
       loadError: redactBrowserMetadata({ loadError: readLoadError() }).loadError,
       hasCertificateFailure: hasCertificateFailure(),
+      replacedEntry,
       ...readGuestNavigationState(guest)
     }
   }
@@ -133,6 +136,8 @@ export function installBrowserGuestMetadata({
     committedUrl = redactKagiSessionToken(url)
     title = redactKagiSessionToken(guest.getTitle())
     navigationRevision++
+    entryIndex = guest.navigationHistory.getActiveIndex()
+    replacedEntry = false
     publish('navigation')
   }
   const onInPage = (_event: Electron.Event, url: string, isMainFrame: boolean): void => {
@@ -142,6 +147,9 @@ export function installBrowserGuestMetadata({
     committedUrl = redactKagiSessionToken(url)
     title = redactKagiSessionToken(guest.getTitle())
     navigationRevision++
+    const index = guest.navigationHistory.getActiveIndex()
+    replacedEntry = index === entryIndex
+    entryIndex = index
     publish('in-page')
   }
   const onTitle = (_event: Electron.Event, nextTitle: string): void => {
