@@ -145,10 +145,7 @@ export function agentLaunchSurfaceFactory(
         if (requested && created.refusal.code === 'agent_session_conflict') {
           throw new AgentLaunchSessionAlreadyExistsError()
         }
-        throw new AgentLaunchStructuredSessionRefusedError(
-          created.refusal.code,
-          created.refusal.message
-        )
+        throw new AgentLaunchStructuredSessionRefusedError(created.refusal)
       }
       return {
         sessionId: created.value.sessionId,

@@ -6002,6 +6002,7 @@
         "5d2d835467": "Ordering",
         "5659da12fc": "Grouping",
         "9c57663908": "View",
+        "viewNoun": "View",
         "af377b13b1": "{{value0}} view",
         "d47248df4d": "Linear view mode",
         "f397d513e3": "Back",
@@ -19468,9 +19469,6 @@
             "33dca8bbbe": "A short, workflow-by-workflow tour of Orca.",
             "3567e147c8": "Get to know Orca"
           },
-          "FeatureWallPreview": {
-            "a666384798": "Also in this workflow"
-          },
           "FeatureWallRail": {
             "69ea857689": "Completed",
             "7593d15f94": "Workflows"
@@ -24341,7 +24339,7 @@
         "restoreFilesDescription": "Undoes both agent and manual file edits made since this turn.",
         "checkingSnapshot": "Checking file snapshot...",
         "folderUnverified": "Orca couldn't check where this drive leads. Nothing was changed. Try again. If this keeps happening, restart or update Orca.",
-        "folderChanged": "Orca can't confirm this drive letter still leads to the folder the snapshot was taken in. Nothing was changed.",
+        "folderChanged": "Orca can't confirm this path still leads to the folder the snapshot was taken in. Nothing was changed.",
         "checkpointUnavailable": "The file snapshot for this message is no longer available. Nothing was changed.",
         "workspaceBusy": "Another chat is active in this workspace. Stop it first to rewind files, or keep file changes.",
         "gitIndexLocked": "Git is busy in this workspace (.git/index.lock is held). Wait for the other Git operation to finish and try again.",
@@ -24351,7 +24349,7 @@
         "unavailableCaptureFailed": "The file snapshot for this message could not be saved.",
         "unavailableNoCheckpoint": "No file snapshot was saved for this message.",
         "unavailableFolderUnverified": "Orca couldn't check where this drive leads. Try again. If this keeps happening, restart or update Orca.",
-        "unavailableFolderChanged": "Orca can't confirm this drive letter still leads to the folder the snapshot was taken in.",
+        "unavailableFolderChanged": "Orca can't confirm this path still leads to the folder the snapshot was taken in.",
         "unavailableExpired": "The file snapshot for this message is no longer available.",
         "filesRestoreFailedAfterRewind": "Chat was rewound, but workspace files could not be restored. File changes on disk were kept.",
         "filesKeptAfterRewind": "Some files were kept because Orca couldn't tell whether they were there before this message.",
@@ -26163,10 +26161,8 @@
         "equalizeSplitsDescription": "Share space evenly in a row or column when you split or close a pane.",
         "balance": "balance",
         "equalizeSplitsFailed": "Could not turn off equal terminal splits.",
-        "equalizeSplitsNotice": "Terminal panes now split evenly",
-        "equalizeSplitsNoticeBody": "Orca rebalances the whole row or column when you split or close a pane.",
-        "equalizeSplitsDiagram": "One pane used to take half the space and two took a quarter each. Now each pane gets a third.",
-        "settingsLink": "Settings › Terminal",
+        "equalizeSplitsNotice": "Panes now share space equally",
+        "equalizeSplitsNoticeBody": "Split or close one and the rest adjust.",
         "turnOff": "Turn off",
         "copyTrimsGutterDescription": "Remove only the leading spaces shared by all selected lines.",
         "copyOnSelectDescription": "Copy selected text in terminals and chats automatically.",
@@ -28656,7 +28652,6 @@
       "pending": "Finish or cancel the current sign-in first.",
       "busy": "Wait for the account update to finish.",
       "signInCodex": "Sign in with Codex",
-      "reapply": "Reapply account",
       "loadError": "Could not load accounts",
       "openBrowser": "Open browser",
       "approveAccess": "Orca adds the account after you approve access.",
@@ -31423,44 +31418,6 @@
         "name": "Ship with AI",
         "description": "Let AI prepare commit and PR drafts for you."
       }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "Parallel workspace orchestration"
-      },
-      "tile02": {
-        "title": "Ghostty-class terminal"
-      },
-      "tile03": {
-        "title": "GitHub & Linear, native"
-      },
-      "tile04": {
-        "title": "Supported CLI agents"
-      },
-      "tile05": {
-        "title": "Embedded browser + Design Mode"
-      },
-      "tile06": {
-        "title": "Remote workspaces"
-      },
-      "tile07": {
-        "title": "Monaco editor, drag-to-agent"
-      },
-      "tile08": {
-        "title": "Inline review, back to the agent"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "Keyboard-native"
-      },
-      "tile11": {
-        "title": "Usage & rate-limit aware"
-      },
-      "tile12": {
-        "title": "PDFs, images, CSV, Markdown"
-      }
     }
   },
   "setupScriptPrompt": {
@@ -31728,14 +31685,10 @@
   },
   "bots": {
     "workIntro": {
-      "title": "Worker agents and task tracking are now optional",
-      "body": "Your bots can also do the work themselves, and keep tasks and questions only in the chat.",
-      "openSettings": "Open settings",
-      "keep": "Keep as is",
-      "exampleRequest": "Fix the login bug",
-      "exampleTask": "Find and fix the cause",
-      "exampleWorker": "Login fix",
-      "exampleQuestion": "Drop Node 18?"
+      "eyebrow": "New in Bots",
+      "title": "Bots’ worker agents are now optional",
+      "body": "Your bots can do the code work themselves. Task tracking is optional too.",
+      "openSettings": "Open settings"
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}’s computer is offline",
@@ -32127,6 +32080,9 @@
       "orca": {
         "only": "Connect only {{name}}",
         "already": "{{workspace}} already has Orca in Slack. Press Allow there to add {{name}}.",
+        "first": "Approve Orca in Slack to add {{name}}. You only do this once.",
+        "unopened": "Approve Orca in Slack to add {{name}}.",
+        "declined": "Orca wasn’t approved in Slack.",
         "waitingDetail": "Finish in Slack. If an admin has to approve Orca, come back here once they do.",
         "continue": "Continue in Slack",
         "ownApproval": "Slack wants {{name}} approved separately.",
@@ -32257,7 +32213,7 @@
       "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages.",
       "lark": "Chat with the bot from Feishu or Lark groups and direct messages.",
       "title": "Connectors",
-      "teams": "Chat with the assistant from Microsoft Teams channels, threads, and direct messages."
+      "teams": "Chat with the bot from Microsoft Teams channels, threads, and direct messages."
     },
     "files": {
       "tab": "Files"
@@ -32650,6 +32606,7 @@
       "reachLinear": "Comment on, update and create Linear issues as you",
       "reachSlack": "Post in Slack as {{name}}",
       "reachDiscord": "Post in Discord as {{name}}",
+      "reachTeams": "Post in Microsoft Teams as {{name}}",
       "reachTelegram": "Post in Telegram as {{name}}",
       "reachLark": "Post in Feishu / Lark as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
@@ -35891,6 +35848,7 @@
         "signedInAt": "signed in at {{company}}",
         "title": "Connect Microsoft Teams",
         "details": "Details",
+        "stoppedHelp": "Use your work account. If Microsoft still stops you, send your admin this message.",
         "nothingNew": "Nothing new from Teams yet."
       },
       "problem": {
@@ -35964,8 +35922,75 @@
         "unanswered": "Microsoft didn’t answer. Try again.",
         "signedOut": "Sign in to Orca Cloud to connect Microsoft Teams.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
-        "unknownBot": "Orca Cloud doesn’t know this assistant. Try again in a minute.",
-        "otherHost": "This assistant belongs to another computer. Connect it there."
+        "unknownBot": "Orca Cloud doesn’t know this bot. Try again in a minute.",
+        "otherHost": "This bot belongs to another computer. Connect it there.",
+        "ownerSetsUp": "Only the owner of this bot can set it up in Teams for now.",
+        "ownerUpdates": "The owner of this bot has to update Orca first.",
+        "signInBusy": "Somebody else is signing in on the computer of this bot’s owner. Try again in a few minutes.",
+        "signInReplaced": "Your sign-in ended because another one for a bot of this owner began. Try again in a few minutes."
+      },
+      "connection": {
+        "addCompanyShort": "Add company",
+        "addCompany": "Add to another company",
+        "openSetup": "Open setup",
+        "stopped": "{{name}} can’t answer in Teams right now.",
+        "connected": "connected",
+        "connectedByYou": "connected by you",
+        "waitingAdmin": "An admin of the company has to act before {{name}} can answer in Teams."
+      },
+      "disconnect": {
+        "title": "Disconnect {{name}} from {{company}}?",
+        "unfinished": "This ends the setup of {{name}} in Teams.",
+        "note": "{{name}} stops answering in Teams at once. It stays in your company’s list of Teams apps until an admin removes it there.",
+        "confirm": "Disconnect",
+        "from": "Disconnect from {{company}}…",
+        "menu": "Disconnect…"
+      },
+      "howToAsk": "Mention <code>@{{name}}</code> in a channel it is in, or send it a direct message.",
+      "left": {
+        "title": "{{name}} is disconnected",
+        "from": "from {{company}}",
+        "entries": "It no longer answers. Two entries are left that only an admin of {{company}} can delete.",
+        "entriesUnnamed": "It no longer answers. Two entries are left that only an admin of your company can delete.",
+        "message": "The assistant {{name}} is no longer in use in Microsoft Teams.\nPlease delete it in the Teams admin center, under Manage apps, and its identity in Microsoft Entra: {{link}}"
+      },
+      "status": {
+        "attention": "Needs attention",
+        "waitingAdmin": "Waiting for admin",
+        "making": "Setting up"
+      },
+      "whoCanAsk": {
+        "place": "{{name}}’s teams",
+        "noMatchDetail": "Only people in a team you share with {{name}} can be added. Anyone else gets a private note to ask you.",
+        "outsiders": "Everyone else at {{company}} gets a private note to ask you.",
+        "outsidersUnnamed": "Everyone else at your company gets a private note to ask you.",
+        "notYet": "Finish setup first to pick the people who can ask {{name}} in Teams."
+      },
+      "update": {
+        "button": "Update in Teams",
+        "old": "Teams still shows {{name}}’s old name or picture.",
+        "title": "Update {{name}} in Teams",
+        "how": "Teams still shows the old name and picture. Your Teams admin updates them with this file.",
+        "message": "Please update the assistant {{name}} in the Teams admin center: open it under Manage apps, choose Upload file, and pick the attached file.",
+        "addAgain": "After the update, remove {{name}} from each team and add it again. Otherwise it may stop seeing earlier messages in threads."
+      },
+      "unreadable": {
+        "team": "{{name}} can’t read earlier messages in {{team}}. A team owner can fix it: remove {{name}} from the team and add it again.",
+        "unnamed": "{{name}} can’t read earlier messages in a team. A team owner can fix it: remove {{name}} from the team and add it again."
+      },
+      "itsMe": {
+        "which": "Sign in with the account you use in Teams at the company where you pressed It’s me. It is linked to your Orca account.",
+        "again": "Each It’s me works once and for ten minutes. Press it again in Teams.",
+        "goBack": "Go back to Teams and ask again.",
+        "done": "Your Microsoft account is connected",
+        "why": "so your bots know you in Teams",
+        "title": "Connect your Microsoft account"
+      },
+      "owner": {
+        "signIn": "Sign in to Microsoft once, so that {{name}} can answer.",
+        "hasTo": "{{owner}} has to sign in to Microsoft once.",
+        "ask": "Ask {{owner}} to sign in to Microsoft once. Until then {{name}} can’t answer in Teams.",
+        "unnamed": "The owner of this bot has to sign in to Microsoft once. Until then {{name}} can’t answer in Teams."
       }
     }
   },
