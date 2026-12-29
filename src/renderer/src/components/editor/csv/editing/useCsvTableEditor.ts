@@ -233,8 +233,10 @@ export function useCsvTableEditor({
           }
           const next = { ...previous, value }
           setCellEditing(next)
-          if (previous.source === document?.source) {
-            onDirtyStateHint?.(previous.wasDirty || pendingCsvCellEdit(document, next) !== null)
+          const pending = pendingCsvCellEdit(document, next) !== null
+          // Text typed after a reload still needs a save prompt, but must not mark newer edits clean.
+          if (pending || previous.source === document?.source) {
+            onDirtyStateHint?.(previous.wasDirty || pending)
           }
         },
         commit,
