@@ -238,22 +238,7 @@ export function createHostedBrowserSockets(
       return subscription.requestId
     } catch (error) {
       await close(id)
-      if (
-        'port' in call &&
-        call.port &&
-        error instanceof Error &&
-        'code' in error &&
-        (error.code === 'EADDRINUSE' || (call.op === 'sshRoute' && error.code === 'EACCES'))
-      ) {
-        return { occupied: true }
-      }
-      if (
-        (call.op === 'lease' || call.op === 'bridge') &&
-        error instanceof RemoteRuntimeClientError
-      ) {
-        return { code: error.code, message: error.message }
-      }
-      throw error
+      return openFailure(call, error)
     } finally {
       signal.removeEventListener('abort', cancel)
     }
@@ -312,4 +297,20 @@ export function createHostedBrowserSockets(
       await Promise.allSettled([...handles.keys()].map(close))
     }
   }
+}
+
+function openFailure(call: HostedCall, error: unknown) {
+  if (
+    'port' in call &&
+    call.port &&
+    error instanceof Error &&
+    'code' in error &&
+    (error.code === 'EADDRINUSE' || (call.op === 'sshRoute' && error.code === 'EACCES'))
+  ) {
+    return { occupied: true }
+  }
+  if ((call.op === 'lease' || call.op === 'bridge') && error instanceof RemoteRuntimeClientError) {
+    return { code: error.code, message: error.message }
+  }
+  throw error
 }
