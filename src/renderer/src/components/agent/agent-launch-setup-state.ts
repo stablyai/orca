@@ -18,7 +18,7 @@ import {
   structuredModelEfforts
 } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
-import { effortSliderLevels } from '../native-chat/session/options/controls/native-chat-effort-levels'
+import { effortSliderLevels } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { nativeChatSessionChoiceShortLabel } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'

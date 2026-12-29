@@ -7,13 +7,13 @@ import { sayAutomationRunEnglish } from '../../shared/automations/automation-run
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { formatLocalTime } from '../output/local-time'
 import { quotedBotItemQuestion } from '#shared/bots/items/bot-item-question-view'
-import type { BotItemAnswer } from '#shared/rpc-contract/bots-rpc-results'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { botItemEventAssignee } from '../../shared/bots/items/bot-item-schema'
 import {
   botItemCommentImages,
   BOT_ITEM_STATUSES,
   isBotItemSnoozed,
+  type BotItem,
   type BotItemEvent,
   type BotItemLinkView,
   type BotItemStatus
@@ -41,11 +41,11 @@ function statusWord(value: unknown): string {
 }
 
 /** A title on the header's one line, however it was written. */
-function titleLine(item: BotItemAnswer): string {
+function titleLine(item: BotItem): string {
   return item.title.replace(/\s+/g, ' ').trim()
 }
 
-function chatWords(item: BotItemAnswer): string {
+function chatWords(item: BotItem): string {
   return item.chat.title ?? (item.chat.kind === 'home' ? 'Home Chat' : `chat:${item.chat.id}`)
 }
 
@@ -66,6 +66,9 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
   ]
   if (view.advice) {
     lines.push(view.advice.tip)
+  }
+  if (view.intro) {
+    lines.push(view.intro)
   }
   return lines.join('\n')
 }
@@ -115,13 +118,13 @@ function snoozedWords(until: string): string {
 }
 
 /** When the owner's snooze ends, while it lasts. */
-function snoozedUntil(item: BotItemAnswer, now: number): string | null {
+function snoozedUntil(item: BotItem, now: number): string | null {
   return isBotItemSnoozed(item, now) && item.snoozedUntil !== null
     ? formatLocalTime(item.snoozedUntil)
     : null
 }
 
-export function formatBotItemRow(item: BotItemAnswer, now: number): string {
+export function formatBotItemRow(item: BotItem, now: number): string {
   const what = [
     titleLine(item),
     ...(item.assignee?.kind === 'owner' ? ['assigned to owner'] : []),

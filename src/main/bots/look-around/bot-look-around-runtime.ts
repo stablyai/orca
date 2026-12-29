@@ -38,7 +38,7 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
     return existing
   }
   const runner = new BotLookAroundRunner({
-    bots: () => (runtime.bots.enabled() ? runtime.bots.list() : []),
+    bots: () => (runtime.parts.bots.records.enabled() ? runtime.parts.bots.records.list() : []),
     unsettled: runtime.unsettledBotSessions,
     store: runtime.lookAround,
     hadConversation: async (bot) =>
@@ -65,7 +65,7 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
     },
     watchTurns: async () => watchBotTurnEnds(await requireStructuredHost(runtime)),
     turnOff: async (bot) => {
-      await runtime.bots.update(bot.id, { lookAround: { on: false } })
+      await runtime.parts.bots.records.update(bot.id, { lookAround: { on: false } })
       writeInChat(
         bot.chatSessionId ?? undefined,
         lookAroundOffNoteBody({ botId: bot.id, count: LOOK_FAILURES_TO_TURN_OFF }),
@@ -112,7 +112,8 @@ export function bindLookAroundToAutomations(
       .catch((error: unknown) => console.warn('[bots] look-around tick failed', error))
   })
   let tidyUpLoaded = false
-  const hasEnabledBots = (): boolean => runtime.bots.enabled() && runtime.bots.list().length > 0
+  const hasEnabledBots = (): boolean =>
+    runtime.parts.bots.records.enabled() && runtime.parts.bots.records.list().length > 0
   // Deferred so a failure here, even building a runner, never stops the scheduler's own tick.
   service.onTick = () => {
     if (runners.has(runtime) || hasEnabledBots()) {

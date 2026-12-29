@@ -102,7 +102,7 @@ describe('follow-up custody for retained worker chats', () => {
       creator: { kind: 'session', orcaSessionId: SESSION_X },
       maxDepth: 3,
       startOptions: { agent: 'claude' },
-      runtimeEpoch: h.runtime.getRuntimeId()
+      runtimeEpoch: h.runtime.parts.host.getRuntimeId()
     })
     if (withCustody) {
       h.db.workerAuthority.prepareStartingWorkerAuthority({
