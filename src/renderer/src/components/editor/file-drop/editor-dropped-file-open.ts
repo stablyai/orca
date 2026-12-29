@@ -4,7 +4,6 @@ import { toWorktreeRelativePath } from '../../../../../shared/terminal/links/ter
 import { useAppStore } from '@/store/index'
 import { selectFileListWorktree } from '@/store/workspaces/selection/known-worktree-selection'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
-import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { joinPath } from '@/lib/path'
 import { importExternalPathsToRuntime } from '@/runtime/files/imports/runtime-file-import-client'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -68,11 +67,13 @@ function captureEditorFileDropContext(
         assertCurrent: guard.assertCurrent
       }
     }
-    const connectionId = getConnectionId(worktreeId) ?? undefined
+    // A folder ID can exist on several hosts. Use the selected owner for the upload too.
+    const ssh = captureWorktreeSshMutationExpectation(store, worktreeId)
+    const connectionId = ssh.expectedSshTargetId
     return {
       fileContext: {
         ...getEditorFileDropOperationContext(store, worktreeId, worktreePath, connectionId),
-        ...captureWorktreeSshMutationExpectation(store, worktreeId)
+        ...ssh
       },
       worktreePath
     }

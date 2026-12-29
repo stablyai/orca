@@ -79,14 +79,17 @@ it('opens a dropped project file of a WSL host in place and uploads the rest', a
   expect(uploaded()).toEqual([[ON_WINDOWS]])
 })
 
-it('never takes a WSL file for one of an SSH project behind that host', async () => {
-  const connected: SshConnectionState = {
-    targetId: 'box',
+function connected(targetId: string): SshConnectionState {
+  return {
+    targetId,
     status: 'connected',
     error: null,
     reconnectAttempt: 0,
     connectionGeneration: 1
   }
+}
+
+it('never takes a WSL file for one of an SSH project behind that host', async () => {
   // The same project on a second host leaves the workspace's connection id unresolved.
   useAppStore.setState({
     repos: [repo('runtime:wsl', 'box'), repo('runtime:other', null)],
@@ -94,7 +97,7 @@ it('never takes a WSL file for one of an SSH project behind that host', async ()
     activeWorktreeId: WORKTREE,
     activeWorkspaceExecutionHostId: 'runtime:wsl'
   })
-  useAppStore.getState().setEnvironmentSshConnectionState('wsl', 'box', connected)
+  useAppStore.getState().setEnvironmentSshConnectionState('wsl', 'box', connected('box'))
   await drop()
   expect(opened()).toEqual([])
   expect(uploaded()).toEqual([[IN_PROJECT, ON_WINDOWS]])
@@ -110,7 +113,7 @@ it('uploads nothing once the workspace changes host during the drop', async () =
   expect(uploaded()).toEqual([])
 })
 
-it('uploads an OS drop into the selected host copy of a folder workspace', async () => {
+function selectFolderCopy(first: ExecutionHostId, second: ExecutionHostId): void {
   useAppStore.setState({
     repos: [],
     worktreesByRepo: {},
@@ -119,7 +122,7 @@ it('uploads an OS drop into the selected host copy of a folder workspace', async
         id: 'g',
         name: 'Folders',
         parentPath: '/srv',
-        executionHostId: 'runtime:wsl',
+        executionHostId: first,
         parentGroupId: null,
         createdFrom: 'manual',
         tabOrder: 0,
@@ -134,24 +137,44 @@ it('uploads an OS drop into the selected host copy of a folder workspace', async
         id: 'fw',
         projectGroupId: 'g',
         folderPath: '/srv/first',
-        executionHostId: 'runtime:wsl'
+        executionHostId: first
       }),
       makeFolderWorkspace({
         id: 'fw',
         projectGroupId: 'g',
         folderPath: '/srv/second',
-        executionHostId: 'runtime:other'
+        executionHostId: second
       })
     ],
     activeWorktreeId: 'folder:fw',
-    activeWorkspaceExecutionHostId: 'runtime:other'
+    activeWorkspaceExecutionHostId: second
   })
   uploadToHost.mockResolvedValue({
     results: [{ status: 'imported', kind: 'file', destPath: '/srv/second/.orca/drops/shot.png' }]
   })
+}
+
+it('uploads an OS drop into the selected host copy of a folder workspace', async () => {
+  selectFolderCopy('runtime:wsl', 'runtime:other')
+  await captureEditorFileDropOpen({ worktreeId: 'folder:fw' })([ON_WINDOWS])
+
+  expect(uploadToHost.mock.calls[0]?.[2]).toBe('/srv/second/.orca/drops')
+  expect(opened()).toEqual(['/srv/second/.orca/drops/shot.png'])
+})
+
+it('uploads a Windows file to the selected direct SSH copy of a shared folder', async () => {
+  selectFolderCopy('ssh:a', 'ssh:b')
+  useAppStore.getState().setSshConnectionState('b', connected('b'))
+  // Direct SSH opens the tab through the local layout owner.
+  statOnHost.mockResolvedValue({ ok: true, result: {} })
 
   await captureEditorFileDropOpen({ worktreeId: 'folder:fw' })([ON_WINDOWS])
 
+  expect(uploadToHost.mock.calls[0]?.[0]).toMatchObject({
+    connectionId: 'b',
+    expectedSshTargetId: 'b',
+    expectedSshConnectionGeneration: 1
+  })
   expect(uploadToHost.mock.calls[0]?.[2]).toBe('/srv/second/.orca/drops')
   expect(opened()).toEqual(['/srv/second/.orca/drops/shot.png'])
 })
