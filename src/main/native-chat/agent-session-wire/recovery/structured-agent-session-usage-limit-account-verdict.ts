@@ -13,15 +13,9 @@ import type {
 } from './structured-agent-session-usage-limit-account-types'
 
 type QRec = { provider: string; options?: { model?: string } } | null | undefined
-export const recordQuotaDemand = (r: QRec, group?: string, turnModel?: string) => {
-  const p = r?.provider
-  if (p === 'antigravity') {
-    // Strictly derive Antigravity demand from the stopped turn's saved concrete model;
-    // never read the chat's current model, which may have changed after the turn stopped.
-    return demandEval.deriveAccountQuotaDemand({ provider: p, model: turnModel })
-  }
-  const model = turnModel ?? r?.options?.model
-  return p === 'claude' || p === 'codex'
+export const recordQuotaDemand = (r: QRec, group?: string) => {
+  const [p, model] = [r?.provider, r?.options?.model]
+  return p === 'claude' || p === 'codex' || p === 'antigravity'
     ? demandEval.deriveAccountQuotaDemand({ provider: p, model, group: group || undefined })
     : undefined
 }
@@ -254,6 +248,14 @@ export function accountHoldVerdict({
   // A plan upgrade frees the same account's window while its reset stays the same.
   const sameAccountRoom =
     !movedCut &&
+    (currentReading?.provider !== 'antigravity' ||
+      (demand?.provider === 'antigravity' &&
+        demand.scope !== 'unknown' &&
+        demand.scope ===
+          demandEval.deriveAccountQuotaDemand({
+            provider: 'antigravity',
+            model: cut.launchModel
+          }).scope)) &&
     cut.turnEndedAt !== undefined &&
     currentReading &&
     currentReading.updatedAt >

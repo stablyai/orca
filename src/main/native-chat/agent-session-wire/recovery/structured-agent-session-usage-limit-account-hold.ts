@@ -217,7 +217,7 @@ export class UsageLimitAccountHolds {
     }
     this.scopes.set(id, scope)
     this.bindings.set(id, binding)
-    const demand = record ? recordQuotaDemand(record, group, limited.launchModel) : undefined
+    const demand = record ? recordQuotaDemand(record, group) : undefined
     if (record) {
       this.providers.set(id, record.provider)
     }

@@ -150,17 +150,24 @@ it('recovers an Antigravity hold early only when the demand pool window recovers
   const verdict = (
     model: string | undefined,
     buckets: NonNullable<ProviderRateLimits['buckets']>,
-    opts: { resetsAt?: number; chain?: number; window?: 'session' | 'weekly' } = {}
+    opts: {
+      resetsAt?: number
+      chain?: number
+      window?: 'session' | 'weekly'
+      moved?: boolean
+      current?: string
+    } = {}
   ) =>
     accountHoldVerdict({
       cut: {
         turnItemId: 'turn',
+        ...(model ? { launchModel: model } : {}),
         resetsAt: opts.resetsAt ?? weekReset,
         turnEndedAt,
         chain: opts.chain ?? 0,
         ...(opts.window ? { window: opts.window } : {})
       },
-      movedCut: false,
+      movedCut: opts.moved ?? false,
       awaitingRoom: false,
       relaunched: false,
       scope: {
@@ -172,7 +179,10 @@ it('recovers an Antigravity hold early only when the demand pool window recovers
         }
       },
       hold: { cut: 'turn' },
-      demand: recordQuotaDemand({ provider: 'antigravity' }, undefined, model),
+      demand: recordQuotaDemand({
+        provider: 'antigravity',
+        options: { model: opts.current ?? model }
+      }),
       now,
       roomAt: () => undefined
     })
@@ -188,6 +198,15 @@ it('recovers an Antigravity hold early only when the demand pool window recovers
     resetsAt: updatedAt,
     early: 'unnamed'
   })
+  const current = 'gemini-2.5-pro'
+  expect(verdict(undefined, mixedBuckets, { current, moved: true }).resetsAt).toBe(updatedAt)
+  expect(verdict('claude-sonnet-4-5', mixedBuckets, { current, moved: true }).resetsAt).toBe(
+    updatedAt
+  )
+  expect(verdict('gemini-4-neon', mixedBuckets, { current }).early).toBe('unnamed')
+  expect(verdict('gemini-4-neon', mixedBuckets, { current: 'claude-sonnet-4-5' }).resetsAt).toBe(
+    weekReset
+  )
   // A 3P chat stays held even though Gemini weekly is 15%.
   expect(verdict('claude-sonnet-4-5', mixedBuckets).resetsAt).toBe(weekReset)
   // Unknown model scope never releases early.

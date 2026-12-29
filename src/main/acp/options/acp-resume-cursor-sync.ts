@@ -2,7 +2,10 @@ import {
   agentSessionFailureFact,
   providerDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
-import { abortSignalReason } from '../../../shared/concurrency/abort-signal-reason'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '#shared/concurrency/abort-signal-reason'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
@@ -244,36 +247,14 @@ export async function drainAcpResumeCursorWrite(
   session: { resumeCursorWrite?: Promise<void> },
   signal?: AbortSignal
 ): Promise<void> {
-  if (!signal) {
-    while (session.resumeCursorWrite) {
-      const pending = session.resumeCursorWrite
-      await pending
-      if (session.resumeCursorWrite === pending) {
-        break
-      }
+  throwIfSignalAborted(signal)
+  while (session.resumeCursorWrite) {
+    const pending = session.resumeCursorWrite
+    await waitForPromiseWithSignal(pending, signal)
+    throwIfSignalAborted(signal)
+    if (session.resumeCursorWrite === pending) {
+      break
     }
-    return
-  }
-  signal.throwIfAborted()
-  if (!session.resumeCursorWrite) {
-    return
-  }
-  let onAbort = (): void => {}
-  const aborted = new Promise<never>((_resolve, reject) => {
-    onAbort = () => reject(abortSignalReason(signal))
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
-  try {
-    while (session.resumeCursorWrite) {
-      const pending: Promise<void> = session.resumeCursorWrite
-      await Promise.race([pending, aborted])
-      signal.throwIfAborted()
-      if (session.resumeCursorWrite === pending) {
-        break
-      }
-    }
-  } finally {
-    signal.removeEventListener('abort', onAbort)
   }
 }
 

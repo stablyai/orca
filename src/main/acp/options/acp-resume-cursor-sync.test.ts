@@ -281,132 +281,9 @@ describe('mid-session ACP resumeCursor sync', () => {
     ).toBe('{"v":1,"auth":"agy-login","model":"model-b"}')
   })
 
-  it('aborts dispatch wait immediately while resumeCursorWrite is pending without cancelling the background write', async () => {
-    const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
-    options.adoptSession(
-      {
-        models: {
-          currentModelId: 'gemini-4-neon',
-          availableModels: [
-            { modelId: 'gemini-4-neon', name: 'Gemini' },
-            { modelId: 'claude-sonnet-4-6', name: 'Claude' }
-          ]
-        }
-      },
-      'new'
-    )
-    let resolvePersist!: () => void
-    const persisted: string[] = []
-    const deps = {
-      spec: ANTIGRAVITY_LAUNCH_SPEC,
-      stopGraceMs: 10,
-      persistResumePoint: ({ handle }: { handle: { resumeCursor?: string } }) =>
-        new Promise<void>((resolve) => {
-          resolvePersist = () => {
-            if (handle.resumeCursor) {
-              persisted.push(handle.resumeCursor)
-            }
-            resolve()
-          }
-        })
-    }
-    const dispatched = vi.fn()
-    const beforeDispatch = vi.fn()
-    const session = {
-      sessionId: 'chat-abort-drain',
-      fence: 1,
-      acquisitionGeneration: 'gen-1',
-      spec: ANTIGRAVITY_LAUNCH_SPEC,
-      cwd: '/tmp',
-      permissionModes: undefined,
-      permission: 'ask' as const,
-      launchArgsGrantFullAccess: false,
-      connection: {
-        exited: false,
-        initialize: async () => ({ protocolVersion: 1, authMethods: [] }),
-        close: async () => true,
-        stderrTail: () => ''
-      },
-      options,
-      lane: {
-        translator: { providerSessionId: 'native-abort' },
-        openTurnId: null
-      },
-      prompts: { clear: () => {} },
-      turns: {
-        steerCancel: { is: () => false },
-        running: false,
-        steersMail: false,
-        takesSteerNow: false,
-        startsPromptNow: true,
-        dispatch: dispatched
-      },
-      ended: false,
-      closeRequested: false,
-      failureClose: null,
-      journalClosed: null,
-      exitObservedAt: null,
-      resumeCursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon"}',
-      persistedResumeCursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon"}',
-      resumeCursorWriteRevision: 0,
-      resumeCursorWrite: undefined as Promise<void> | undefined,
-      dispose: () => {}
-    }
-
-    // Start a pending cursor write that will not settle until resolvePersist() is called.
-    options.adoptModel('claude-sonnet-4-6')
-    syncAcpResumeCursor(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only cursor sync fields are read.
-      session as unknown as Parameters<typeof syncAcpResumeCursor>[0],
-      deps
-    )
-    expect(session.resumeCursorWrite).toBeDefined()
-
-    // Already-aborted signal unblocks drainAcpResumeCursorWrite immediately.
-    const alreadyAborted = new AbortController()
-    alreadyAborted.abort(new Error('already aborted'))
-    await expect(drainAcpResumeCursorWrite(session, alreadyAborted.signal)).rejects.toThrow(
-      'already aborted'
-    )
-
-    // Aborting dispatch while resumeCursorWrite is pending unblocks dispatch immediately.
-    const adapter = new AcpStructuredSessionAdapter(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch only reads these deps.
-      deps as unknown as ConstructorParameters<typeof AcpStructuredSessionAdapter>[0]
-    )
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test injects ready session into adapter.
-    ;(adapter as unknown as { children: AcpStructuredChildren }).children.sessions.set(
-      session.sessionId,
-      session as unknown as AcpStructuredSession
-    )
-
-    const controller = new AbortController()
-    const removeSpy = vi.spyOn(controller.signal, 'removeEventListener')
-    const dispatchPromise = adapter.dispatch({
-      sessionId: session.sessionId,
-      fence: 1,
-      clientMessageId: 'msg-1',
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hello' }] },
-      signal: controller.signal,
-      beforeDispatch
-    })
-
-    await flush()
-    controller.abort(new Error('user stopped'))
-    await expect(dispatchPromise).rejects.toThrow('user stopped')
-    expect(removeSpy).toHaveBeenCalledWith('abort', expect.any(Function))
-    expect(beforeDispatch).not.toHaveBeenCalled()
-    expect(dispatched).not.toHaveBeenCalled()
-
-    // The underlying cursor write still runs to completion in the background.
-    expect(session.resumeCursorWrite).toBeDefined()
-    resolvePersist()
-    await drainAcpResumeCursorWrite(session)
-    expect(persisted).toEqual(['{"v":1,"auth":"agy-login","model":"claude-sonnet-4-6"}'])
-    expect(session.resumeCursorWrite).toBeUndefined()
-  })
-
-  it('carries the confirmed live execution model on dispatch even when resumeCursor persistence fails', async () => {
+  function dispatchWithModelChange(
+    persistResumePoint: (point: { handle: { resumeCursor?: string } }) => Promise<void>
+  ) {
     const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
     options.adoptSession(
       {
@@ -423,12 +300,10 @@ describe('mid-session ACP resumeCursor sync', () => {
     const deps = {
       spec: ANTIGRAVITY_LAUNCH_SPEC,
       stopGraceMs: 10,
-      persistResumePoint: async () => {
-        throw new Error('disk full')
-      }
+      persistResumePoint
     }
     const dispatched = vi.fn()
-    const session = {
+    const ready = {
       sessionId: 'chat-failed-cursor',
       fence: 1,
       acquisitionGeneration: 'gen-1',
@@ -466,20 +341,14 @@ describe('mid-session ACP resumeCursor sync', () => {
       resumeCursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon"}',
       persistedResumeCursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon"}',
       resumeCursorWriteRevision: 0,
-      resumeCursorWrite: undefined as Promise<void> | undefined,
+      resumeCursorWrite: undefined,
       dispose: () => {}
     }
 
-    // Switch live model from Gemini to Claude; cursor persistence fails and rolls back resumeCursor to Gemini.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ready provides the cursor and dispatch fields used before the mocked transport takes over.
+    const session = ready as unknown as AcpStructuredSession
     options.adoptModel('claude-sonnet-4-6')
-    syncAcpResumeCursor(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only cursor sync fields are read.
-      session as unknown as Parameters<typeof syncAcpResumeCursor>[0],
-      deps
-    )
-    await drainAcpResumeCursorWrite(session)
-    expect(session.resumeCursor).toBe('{"v":1,"auth":"agy-login","model":"gemini-4-neon"}')
-
+    syncAcpResumeCursor(session, deps)
     const adapter = new AcpStructuredSessionAdapter(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch only reads these deps.
       deps as unknown as ConstructorParameters<typeof AcpStructuredSessionAdapter>[0]
@@ -487,8 +356,68 @@ describe('mid-session ACP resumeCursor sync', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test injects ready session into adapter.
     ;(adapter as unknown as { children: AcpStructuredChildren }).children.sessions.set(
       session.sessionId,
-      session as unknown as AcpStructuredSession
+      session
     )
+    return { session, adapter, dispatched }
+  }
+
+  it('aborts dispatch wait immediately while resumeCursorWrite is pending without cancelling the background write', async () => {
+    let resolvePersist!: () => void
+    const persisted: string[] = []
+    const beforeDispatch = vi.fn()
+    const { session, adapter, dispatched } = dispatchWithModelChange(
+      ({ handle }) =>
+        new Promise<void>((resolve) => {
+          resolvePersist = () => {
+            if (handle.resumeCursor) {
+              persisted.push(handle.resumeCursor)
+            }
+            resolve()
+          }
+        })
+    )
+    expect(session.resumeCursorWrite).toBeDefined()
+
+    // Already-aborted signal unblocks drainAcpResumeCursorWrite immediately.
+    const alreadyAborted = new AbortController()
+    alreadyAborted.abort(new Error('already aborted'))
+    await expect(drainAcpResumeCursorWrite(session, alreadyAborted.signal)).rejects.toThrow(
+      'already aborted'
+    )
+
+    // Aborting dispatch while resumeCursorWrite is pending unblocks dispatch immediately.
+    const controller = new AbortController()
+    const removeSpy = vi.spyOn(controller.signal, 'removeEventListener')
+    const dispatchPromise = adapter.dispatch({
+      sessionId: session.sessionId,
+      fence: 1,
+      clientMessageId: 'msg-1',
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hello' }] },
+      signal: controller.signal,
+      beforeDispatch
+    })
+
+    await flush()
+    controller.abort(new Error('user stopped'))
+    await expect(dispatchPromise).rejects.toThrow('user stopped')
+    expect(removeSpy).toHaveBeenCalledWith('abort', expect.any(Function))
+    expect(beforeDispatch).not.toHaveBeenCalled()
+    expect(dispatched).not.toHaveBeenCalled()
+
+    // The underlying cursor write still runs to completion in the background.
+    expect(session.resumeCursorWrite).toBeDefined()
+    resolvePersist()
+    await drainAcpResumeCursorWrite(session)
+    expect(persisted).toEqual(['{"v":1,"auth":"agy-login","model":"claude-sonnet-4-6"}'])
+    expect(session.resumeCursorWrite).toBeUndefined()
+  })
+
+  it('carries the confirmed live execution model on dispatch even when resumeCursor persistence fails', async () => {
+    const { session, adapter, dispatched } = dispatchWithModelChange(async () => {
+      throw new Error('disk full')
+    })
+    await drainAcpResumeCursorWrite(session)
+    expect(session.resumeCursor).toBe('{"v":1,"auth":"agy-login","model":"gemini-4-neon"}')
 
     const outcome = await adapter.dispatch({
       sessionId: session.sessionId,
