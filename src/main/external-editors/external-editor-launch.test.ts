@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isRemoteSshEditorCommand } from '#shared/editor/launch/remote-ssh-editor-launcher'
 import {
   resolveExternalEditorExecutable,
@@ -253,5 +253,79 @@ describe('external editor tilde launcher paths', () => {
     expect(
       isRemoteSshEditorCommand('"~/Applications/Sublime Text.app/Contents/SharedSupport/bin/subl"')
     ).toBe(false)
+  })
+})
+
+describe('Windows bundled Cursor and Grok Build CLI fallback', () => {
+  const LOCAL_APP_DATA = 'C:\\Users\\dev\\AppData\\Local'
+  const PROGRAM_FILES = 'C:\\Program Files'
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('finds bundled Windows Cursor and Grok Build shims when PATH lacks them', () => {
+    vi.stubEnv('PATH', '')
+    vi.stubEnv('LOCALAPPDATA', LOCAL_APP_DATA)
+    vi.stubEnv('ProgramFiles', PROGRAM_FILES)
+
+    const userCursor = `${LOCAL_APP_DATA}\\Programs\\cursor\\resources\\app\\bin\\cursor.cmd`
+    const systemCursor = `${PROGRAM_FILES}\\cursor\\resources\\app\\bin\\cursor.cmd`
+    const userGrokInCursor = `${LOCAL_APP_DATA}\\Programs\\cursor\\resources\\app\\bin\\grok-build.cmd`
+
+    // Per-user Cursor wins over system-wide Cursor, and WSL/SSH opens keep Cursor behavior.
+    expect(
+      resolveExternalEditorLaunchSpec('cursor', 'C:\\my repo', {
+        platform: 'win32',
+        homePath: WINDOWS_HOME,
+        fileExists: (path) => path === userCursor || path === systemCursor,
+        wslSharePath: '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\my repo',
+        targetIsDirectory: true
+      })
+    ).toEqual({
+      kind: 'executable',
+      hideWindowsConsole: true,
+      spawnCmd: userCursor,
+      spawnArgs: ['--new-window', '--remote', 'wsl+Ubuntu', '/mnt/c/my repo']
+    })
+
+    // System-wide Cursor install works when per-user install is absent (also used by Remote SSH).
+    expect(
+      resolveExternalEditorExecutable('cursor', {
+        platform: 'win32',
+        homePath: WINDOWS_HOME,
+        fileExists: (path) => path === systemCursor
+      })
+    ).toBe(systemCursor)
+
+    // Real Windows Cursor installs ship grok-build.cmd inside cursor\resources\app\bin.
+    expect(
+      resolveExternalEditorLaunchSpec('grok-build', 'C:\\repo', {
+        platform: 'win32',
+        homePath: WINDOWS_HOME,
+        fileExists: (path) => path === userGrokInCursor
+      })
+    ).toEqual({
+      kind: 'executable',
+      hideWindowsConsole: true,
+      spawnCmd: userGrokInCursor,
+      spawnArgs: ['--new-window', 'C:\\repo']
+    })
+    expect(
+      resolveExternalEditorExecutable('cursor', {
+        platform: 'win32',
+        homePath: WINDOWS_HOME,
+        fileExists: (path) => path === userGrokInCursor
+      })
+    ).toBe(userGrokInCursor)
+
+    // Plain cursor.cmd inside cursor\ does not satisfy an explicit grok-build request.
+    expect(
+      resolveExternalEditorExecutable('grok-build', {
+        platform: 'win32',
+        homePath: WINDOWS_HOME,
+        fileExists: (path) => path === userCursor || path === systemCursor
+      })
+    ).toBe('grok-build')
   })
 })
