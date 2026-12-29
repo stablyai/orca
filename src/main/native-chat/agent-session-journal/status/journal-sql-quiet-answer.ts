@@ -229,8 +229,9 @@ export function resolveQuietSqlAssistant(input: {
 /** A visual, card or other non-text block, which the prose reads leave out. */
 function showsMoreThanProse(item: JournalStatusItem['item']): boolean {
   return (
-    item.body.kind === 'message' &&
-    (!hasOnlyPlainTextBlocks(item.body.blocks) || withoutCodexAutomationCardBlocks(item) !== item)
+    item.body.kind !== 'message' ||
+    !hasOnlyPlainTextBlocks(item.body.blocks) ||
+    withoutCodexAutomationCardBlocks(item) !== item
   )
 }
 
@@ -265,12 +266,19 @@ export function readJournalSqlQuietReplyEndedAt(
       if (endedAt === undefined || endedAt >= statusStartedAt) {
         return undefined
       }
-      for (const { item: later } of state.select({
+      for (const { item: later, position: laterPosition } of state.select({
         kind: 'assistant-after-turn',
         turnItemId: item.itemId,
         afterOrdinal: position.ordinal,
         floor
       })) {
+        // Cards have no turn, so one from the shown reply's own turn is told by its place.
+        if (
+          later.body.kind !== 'message' &&
+          compareJournalStatusPositions(laterPosition, after) < 0
+        ) {
+          continue
+        }
         if (!isStructuredAgentSessionCommandRow(later, commands) && showsMoreThanProse(later)) {
           return undefined
         }

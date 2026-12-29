@@ -129,7 +129,8 @@ export function* sqlJournalStatusItems(
     case 'assistant-after-turn':
       // The kind index skips the tool rows of long turns.
       predicates.push(
-        "kind='message' AND root=1 AND message_role='assistant' AND command_entry=0",
+        "kind IN ('message','tool-added','automation-saved')",
+        "(kind<>'message' OR (root=1 AND message_role='assistant' AND command_entry=0))",
         'turn_item_id IS NOT ?',
         'ordinal>?'
       )
