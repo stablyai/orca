@@ -5,11 +5,10 @@ import { forgetAnsweredRequests } from './snooze/thread-snooze'
 import { shallow } from '@/store/shallow'
 import { sameThreadTurn } from './thread-provider'
 import {
-  keepsSavedTitle,
   mergeThread,
-  openedRow,
   otherRouteKey,
   tabRecord,
+  isLaunchRow,
   launchForPane,
   transferTabChoice,
   type DirectHosts,
@@ -61,6 +60,28 @@ function matchOtherRoute(
   }
   return saved && { record: saved }
 }
+
+/** Opening a thread is not activity: until its agent does something it keeps its saved time. */
+function openedRow(
+  { paneEntry, latestEvent, currentAgentEntry }: SidebarThread,
+  row: SavedThread,
+  old: SavedThread | undefined,
+  prior: SavedThread | undefined
+): SavedThread {
+  const savedAt = Math.max(old?.at ?? 0, prior?.at ?? 0)
+  const active =
+    latestEvent ||
+    currentAgentEntry ||
+    (paneEntry && !(paneEntry.sessionBoundary && paneEntry.hasEarlierTurns))
+  if (active || !savedAt) {
+    return row
+  }
+  const resumedAt = row.resumedAt ?? old?.resumedAt ?? prior?.resumedAt
+  return { ...row, at: Math.min(row.at, savedAt), resumedAt }
+}
+
+const keepsSavedTitle = (thread: SidebarThread) =>
+  thread.standInTitle || (isLaunchRow(thread) && !thread.tab.customTitle)
 
 function mergeOpenThread(
   thread: SidebarThread,

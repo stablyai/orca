@@ -1,8 +1,5 @@
 import { useMemo, useState } from 'react'
-import {
-  conversationIdentityTabId,
-  sameConversationIdentityFact
-} from '@/lib/agent-session/identity/pane-tab-conversation-resolution'
+import { sameConversationIdentityFact } from '@/lib/agent-session/identity/pane-tab-conversation-resolution'
 import { createPaneRecordTabIndex } from '@/lib/agent-session/identity/pane-conversation-record-index'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import type { AppState } from '@/store/types'
@@ -11,27 +8,41 @@ import { getWorktreeExecutionHostId } from '../../../../../shared/execution-host
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { isLaunchRow, type SidebarThread } from './thread-record'
 
-type Sources = Pick<AppState, 'agentConversationsByPaneKey' | 'pendingStartupByTabId'>
+type Sources = Pick<
+  AppState,
+  'agentConversationsByPaneKey' | 'agentStatusByPaneKey' | 'pendingStartupByTabId'
+>
 type Sessions = ReadonlyMap<string, string>
 
 const NO_SESSIONS: Sessions = new Map()
 const noSessions = () => NO_SESSIONS
 
 function createSessionReader() {
-  const index = createPaneRecordTabIndex(conversationIdentityTabId, sameConversationIdentityFact)
+  const index = createPaneRecordTabIndex<Sources['agentConversationsByPaneKey'][string]>(
+    (paneKey) => parsePaneKey(paneKey)?.tabId ?? null,
+    sameConversationIdentityFact
+  )
   return (sources: Sources, { tab, worktree, repo, agentType }: SidebarThread) => {
     const { agentConversationsByPaneKey: conversations, pendingStartupByTabId } = sources
     const host = getWorktreeExecutionHostId(worktree, repo ?? undefined)
     let session: string | undefined
+    let exited = false
     for (const key of index.keysForTab(conversations, tab.id)) {
       const identity = conversations[key]
-      const id = identity.providerSession?.id
       if (
-        !id ||
         identity.worktreeId !== worktree.id ||
         identity.agent !== agentType ||
         identity.executionHostId !== host
       ) {
+        continue
+      }
+      // An agent that reported and then left keeps its conversation, but only its shell is open.
+      if (identity.firstStateStartedAt !== undefined && !sources.agentStatusByPaneKey.has(key)) {
+        exited = true
+        continue
+      }
+      const id = identity.providerSession?.id
+      if (!id) {
         continue
       }
       if (session && session !== id) {
@@ -40,21 +51,28 @@ function createSessionReader() {
       }
       session = id
     }
-    return session ?? pendingStartupByTabId[tab.id]?.resumeProviderSession?.id
+    return (
+      session ??
+      pendingStartupByTabId[tab.id]?.resumeProviderSession?.id ??
+      (exited ? null : undefined)
+    )
   }
 }
 
-function changedTabs(
-  { agentConversationsByPaneKey, pendingStartupByTabId }: Sources,
-  old: Sources
-) {
-  const panes = readRecordChanges(agentConversationsByPaneKey, old.agentConversationsByPaneKey)
-  const startups = readRecordChanges(pendingStartupByTabId, old.pendingStartupByTabId)
-  if (panes?.kind !== 'addressed' || startups?.kind !== 'addressed') {
+/** Undefined when the change could be to any tab. */
+function changedTabs(next: Sources, old: Sources): Iterable<string> | undefined {
+  const reports = next.agentStatusByPaneKey.sessionTabChangesSince(old.agentStatusByPaneKey)
+  const panes = readRecordChanges(next.agentConversationsByPaneKey, old.agentConversationsByPaneKey)
+  const startups = readRecordChanges(next.pendingStartupByTabId, old.pendingStartupByTabId)
+  if (!reports || panes?.kind === 'full-resync' || startups?.kind === 'full-resync') {
     return undefined
   }
-  const tabs = new Set(startups.keys)
-  for (const key of panes.keys) {
+  // Most writes are status updates that move no session.
+  if (!panes && !startups) {
+    return reports
+  }
+  const tabs = new Set([...reports, ...(startups?.keys ?? [])])
+  for (const key of panes?.keys ?? []) {
     const tabId = parsePaneKey(key)?.tabId
     if (tabId) {
       tabs.add(tabId)
@@ -85,15 +103,18 @@ function createSessionSelector(
       const found = read(sources, row)
       // The startup can be consumed a moment before the pane's conversation is recorded.
       const session = found === undefined ? known.get(tabId) : found
+      if (session) {
+        known.set(tabId, session)
+      } else {
+        known.delete(tabId)
+      }
       if (sessions.get(tabId) === (session ?? undefined)) {
         continue
       }
       next ??= new Map(sessions)
       if (session) {
-        known.set(tabId, session)
         next.set(tabId, session)
       } else {
-        known.delete(tabId)
         next.delete(tabId)
       }
     }
@@ -117,7 +138,7 @@ export function useResumingSessions(threads: SidebarThread[]): Sessions {
   }, [threads, read, known])
   return useAppStoreFieldsWhen(
     select !== undefined,
-    ['agentConversationsByPaneKey', 'pendingStartupByTabId'],
+    ['agentConversationsByPaneKey', 'agentStatusByPaneKey', 'pendingStartupByTabId'],
     select ?? noSessions,
     NO_SESSIONS
   )

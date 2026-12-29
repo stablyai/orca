@@ -30,7 +30,13 @@ export function useThreadSnapshots(
       }
       // Another pane that already runs the session keeps its own row.
       openKeys ??= new Set(active.map(({ row }) => row?.key))
-      return !openKeys.has(row.key) && !(other && openKeys.has(other))
+      if (openKeys.has(row.key) || (other && openKeys.has(other))) {
+        return false
+      }
+      // A second tab that resumes this session keeps its own row.
+      openKeys = openKeys === liveKeys ? new Set(openKeys) : openKeys
+      openKeys.add(row.key)
+      return true
     }
     for (let i = 0; i < active.length; i++) {
       const { thread, row, resumed } = active[i]

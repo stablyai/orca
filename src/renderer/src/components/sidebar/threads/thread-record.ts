@@ -199,24 +199,6 @@ export function resumedRow(row: SavedThread, paneKey: string, session: string): 
   return { ...resumed, key: settledThreadKey(resumed) }
 }
 
-/** Opening a thread is not activity: until its agent does something it keeps its saved time. */
-export function openedRow(
-  { paneEntry, latestEvent, currentAgentEntry }: SidebarThread,
-  row: SavedThread,
-  old: SavedThread | undefined,
-  prior: SavedThread | undefined
-): SavedThread {
-  const savedAt = Math.max(old?.at ?? 0, prior?.at ?? 0)
-  const active =
-    latestEvent ||
-    currentAgentEntry ||
-    (paneEntry && !(paneEntry.sessionBoundary && paneEntry.hasEarlierTurns))
-  return active || !savedAt ? row : { ...row, at: savedAt }
-}
-
-export const keepsSavedTitle = (thread: SidebarThread) =>
-  thread.standInTitle || (isLaunchRow(thread) && !thread.tab.customTitle)
-
 export function tabRecord(row: SavedThread, saved: SavedThread | undefined): SavedThread | null {
   // Leave an unbound stop in history. Its retry must use the saved handle, never a sibling's pane.
   if (saved?.pendingClose?.kind === 'terminal') {

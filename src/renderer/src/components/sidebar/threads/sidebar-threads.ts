@@ -6,6 +6,7 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import { structuredTabPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
+import { isProgramStatusRow } from '../../../../../shared/program-status/program-status-row'
 import { paneTitleForEntry } from '../../activity/threads/activity-thread-presentation'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 import { terminalTabFromAgentSessionTab } from '../../activity/events/activity-event-builder-context'
@@ -76,7 +77,8 @@ export function sidebarThreads(
     paneKey: string,
     agentType: string,
     host?: ExecutionHostId,
-    paneEntry?: AgentPaneThread['paneEntry']
+    paneEntry?: AgentPaneThread['paneEntry'],
+    tabPaneKey?: string
   ) {
     if (keys.has(paneKey)) {
       return
@@ -99,6 +101,7 @@ export function sidebarThreads(
     threads.push({
       tab,
       paneKey,
+      tabPaneKey,
       worktree,
       repo,
       agentType,
@@ -140,6 +143,7 @@ export function sidebarThreads(
     const entry = storeData.agentStatusByPaneKey.get(paneKey)
     return entry?.state === 'done' &&
       entry.sessionBoundary &&
+      !isProgramStatusRow(entry) &&
       !entry.orchestration &&
       (!entry.worktreeId || entry.worktreeId === workspace)
       ? entry.agentType
@@ -173,7 +177,7 @@ export function sidebarThreads(
       }
     }
     for (const tab of tabs) {
-      let agent: AgentPaneThread['agentType'] | undefined = tab.launchAgent
+      const idle: { paneKey: string; agent: AgentPaneThread['agentType'] }[] = []
       for (const paneKey of storeData.agentStatusByPaneKey.keysForTab(tab.id)) {
         if (keys.has(paneKey) || chatPaneKeySessionId(paneKey)) {
           continue
@@ -189,13 +193,23 @@ export function sidebarThreads(
             entry
           )
         } else {
-          agent ??= idleAgent(paneKey, worktreeId)
+          const agent = idleAgent(paneKey, worktreeId)
+          if (agent) {
+            idle.push({ paneKey, agent })
+          }
         }
       }
+      const agent = tab.launchAgent ?? idle[0]?.agent
       if (!agent || represented.has(tab.id) || workerTabs.has(tab.id)) {
         continue
       }
-      add(tab, launchPaneKey(tab.id), agent, hosts.get(tab.id))
+      const launch = launchPaneKey(tab.id)
+      if (idle.length === 1 && idle[0].agent === agent) {
+        add(tab, idle[0].paneKey, agent, hosts.get(tab.id), undefined, launch)
+      } else {
+        // Never make one agent's button act on a sibling in a split tab.
+        add(tab, launch, agent, hosts.get(tab.id))
+      }
     }
   }
   // Filter after merging so a hidden agent cannot reappear as its tab's startup row.
