@@ -24,7 +24,6 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     setLinearStates,
     setLinearStatesError,
     setLinearStatesLoading,
-    setLinearSubIssueTitle,
     setLinearTeams,
     showCreateTask,
     taskStateHydrated,
@@ -121,11 +120,6 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     tasksSupported
   ])
 
-  const linearMetadataKey = linearMetadataItem?.key ?? null
-  useEffect(() => {
-    setLinearSubIssueTitle('')
-  }, [linearMetadataKey])
-
   useEffect(() => {
     if (!tasksSupported || !linearMetadataItem || !client) {
       setLinearStates([])
@@ -195,14 +189,7 @@ export function useMobileTasksItemSelectionEffects(
     | 'resetPrFiles'
     | 'setExpandedPrFilePath'
     | 'setExpandedResolvedCommentGroups'
-    | 'setItemAddAssigneesDraft'
-    | 'setItemAddLabelsDraft'
-    | 'setItemBodyDraft'
-    | 'setItemRemoveAssigneesDraft'
-    | 'setItemRemoveLabelsDraft'
     | 'setItemReplyDrafts'
-    | 'setItemReviewersDraft'
-    | 'setItemTitleDraft'
     | 'setPrFileCommentDrafts'
   >
 ) {
@@ -212,14 +199,7 @@ export function useMobileTasksItemSelectionEffects(
     resetPrFiles,
     setExpandedPrFilePath,
     setExpandedResolvedCommentGroups,
-    setItemAddAssigneesDraft,
-    setItemAddLabelsDraft,
-    setItemBodyDraft,
-    setItemRemoveAssigneesDraft,
-    setItemRemoveLabelsDraft,
     setItemReplyDrafts,
-    setItemReviewersDraft,
-    setItemTitleDraft,
     setPrFileCommentDrafts
   } = model
   const actionIdentity = actionItem && taskItemIdentity(actionItem)
@@ -239,13 +219,6 @@ export function useMobileTasksItemSelectionEffects(
   // Keyed on identity: status edits, refreshes and reconnects hand over a new object for the same item.
   // The comment box is not reset: it is kept per item in its draft row.
   useEffect(() => {
-    setItemTitleDraft(actionItem?.title ?? '')
-    setItemBodyDraft('')
-    setItemAddLabelsDraft('')
-    setItemRemoveLabelsDraft('')
-    setItemAddAssigneesDraft('')
-    setItemRemoveAssigneesDraft('')
-    setItemReviewersDraft('')
     setItemReplyDrafts({})
     setExpandedPrFilePath(null)
     resetPrFiles()

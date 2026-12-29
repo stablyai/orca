@@ -132,6 +132,9 @@ async function probeWindowsCodexThreadWriter(
   }
 }
 
+// A stalled private disk must leave filesystem workers free for unrelated terminals and hooks.
+let accountFileCheck = Promise.resolve()
+
 export function createCodexSessionResumeLaunchPreparation(deps: {
   getRuntimeHome: () => Pick<
     CodexRuntimeHomeService,
@@ -157,14 +160,19 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     )
   }
 
-  const prepareCodexSessionResumeForLaunch: PrepareCodexSessionResume = async (args) => {
+  async function prepareCodexSessionResumeForLaunch(
+    args: Parameters<PrepareCodexSessionResume>[0],
+    systemOnly?: boolean
+  ): ReturnType<PrepareCodexSessionResume> {
     const runtimeHome = deps.getRuntimeHome()
     const initialSettings = deps.getSettings()
     if (args.target.runtime === 'wsl' || !runtimeHome || !initialSettings) {
       return null
     }
     const systemHomePath = getSystemCodexHomePath()
-    const trustedHomes = trustedCodexResumeHomes(runtimeHome, systemHomePath)
+    const trustedHomes = systemOnly
+      ? [systemHomePath]
+      : trustedCodexResumeHomes(runtimeHome, systemHomePath)
     const automaticSwitching = initialSettings.automaticAccountSwitching === true
     const sharingEnabled = isCodexHistorySharedAcrossAccounts(initialSettings)
     const preserveSourceHome = args.useSelectedAccount === false
@@ -197,7 +205,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       transcriptPath = await repairSystemPath(transcriptPath, args.savedCodexAccountId)
     }
     async function repairSystemPath(path: string | undefined, id: string) {
-      if (automaticSwitching || args.accountRestart || args.useSelectedAccount) {
+      if (systemOnly || automaticSwitching || args.accountRestart || args.useSelectedAccount) {
         return path
       }
       if (!path || !location || !codexHomePathsEqual(location.home, systemHomePath)) {
@@ -212,8 +220,15 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
         return path
       }
       const candidate = join(home, location.tail)
-      const account = await lstatIfPresent(candidate).catch(() => null)
-      return account?.isFile() && sameFile(account, system) ? candidate : path
+      const repair = accountFileCheck.then(async () => {
+        const account = await lstatIfPresent(candidate).catch(() => null)
+        return account?.isFile() && sameFile(account, system) ? candidate : path
+      })
+      accountFileCheck = repair.then(
+        () => undefined,
+        () => undefined
+      )
+      return repair
     }
     await settleLegacySessionCopyBeforeResume(transcriptPath, resolveOrcaManagedCodexHomePath())
     const observations = () => deps.getRateLimits?.()?.cachedAccountUsage('codex', true)
@@ -389,7 +404,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     }
     let preparation = await prepareCodexSessionResume(resume)
     // Codex can still require the original account path after sharing stops.
-    if (preparation.outcome === 'fresh' && saved && systemPath && transcriptPath) {
+    if (preparation.outcome === 'fresh' && systemPath && transcriptPath) {
       if (savedHome) {
         const restored = await restoreAccountRollout(
           savedHome,
@@ -415,10 +430,10 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     if (preparation.outcome === 'fresh') {
       // Try the shared copy only after provenance has checked compressed and archived rollouts.
       if (systemPath && systemPath !== transcriptPath) {
-        return prepareCodexSessionResumeForLaunch({
-          ...args,
-          providerSession: { ...args.providerSession, transcriptPath: systemPath }
-        })
+        return prepareCodexSessionResumeForLaunch(
+          { ...args, providerSession: { ...args.providerSession, transcriptPath: systemPath } },
+          true
+        )
       }
       if (
         automaticSwitching &&

@@ -2011,7 +2011,9 @@
       "search": {
         "duration": "длительность"
       },
-      "runtimeWhere": "Выберите, где Orca ищет и запускает агентов."
+      "runtimeWhere": "Выберите, где Orca ищет и запускает агентов.",
+      "readyCount": "готово",
+      "otherBuiltInClis": "Другие встроенные CLI, которые не обнаружены"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "символическая ссылка",
@@ -7222,6 +7224,9 @@
         "sonner": {
           "closeToast": "Закрыть уведомление",
           "notifications": "Уведомления"
+        },
+        "dialog-parts": {
+          "cancel": "Отмена"
         }
       },
       "terminal": {
@@ -11399,6 +11404,7 @@
         "AgentsPane": {
           "d83834f5e6": "Поиск установленных агентов…",
           "024bd95089": "агенты",
+          "e8da2af684": "Доступно для установки",
           "ed3e110e61": "найдено",
           "03e1a5081a": "на {{value0}}",
           "25a41a9aad": "Заново найти агентов, установленных на этом сервере",
@@ -25994,6 +26000,10 @@
           },
           "telegram": {
             "message": "Сообщение"
+          },
+          "teams": {
+            "mentioned": "Упоминание",
+            "message": "Сообщение"
           }
         },
         "afterThirtyDays": "Через 30 дней",
@@ -26018,7 +26028,8 @@
         "waiting": "Ожидание",
         "waitsFor": "Ожидает",
         "lark": "Feishu / Lark",
-        "telegram": "Telegram"
+        "telegram": "Telegram",
+        "teams": "Microsoft Teams"
       },
       "slackMirror": {
         "ownDm": "Также публикуется в ваших личных сообщениях с {{bot}}",
@@ -29351,7 +29362,9 @@
     "save": "Сохранить",
     "undo": "Отменить",
     "deleteNamed": "Удалить «{{name}}»?",
-    "back": "Назад"
+    "back": "Назад",
+    "edit": "Изменить",
+    "remove": "Удалить"
   },
   "terminal": {
     "recentImages": {
@@ -29946,6 +29959,9 @@
       "system": "Как в системе",
       "remove": "Удалить",
       "removeTitle": "Удалить управляемую учётную запись?",
+      "removeFilesInUse": "Другая программа всё ещё использует файлы этой учётной записи. Закройте её и повторите попытку.",
+      "removeOpenCode": "Текущие чаты OpenCode в этой учётной записи остановятся. Чаты сохранятся и продолжатся в другой учётной записи.",
+      "systemHistory": "В этом случае OpenCode сохранит их в локальной истории этого компьютера.",
       "removeDescription": "Сначала остановите агентов, использующих этот профиль. Удаление стирает сохранённые учётные данные и данные диалогов. Системный вход не изменится.",
       "cancel": "Отмена"
     },
@@ -32388,7 +32404,12 @@
         "telegramGroup_few": "{{count}} группах Telegram",
         "telegramBot_few": "{{count}} ботах Telegram",
         "telegramGroup_many": "{{count}} группах Telegram",
-        "telegramBot_many": "{{count}} ботах Telegram"
+        "telegramBot_many": "{{count}} ботах Telegram",
+        "teamsChannel_one": "{{count}} канале Microsoft Teams",
+        "teamsChannel_other": "{{count}} каналах Microsoft Teams",
+        "teamsChannel_few": "{{count}} каналах Microsoft Teams",
+        "teamsChannel_many": "{{count}} каналах Microsoft Teams",
+        "teamsChannel": "{{count}} каналах Microsoft Teams"
       },
       "newDraft": "Настрой автоматизацию, которая запускается, когда ",
       "addDraft": "Измени автоматизацию «{{name}}», чтобы она также запускалась, когда ",
@@ -34311,7 +34332,9 @@
         "gmailNewEmail": "При новом письме",
         "calendarStartingSoon": "Перед началом встречи",
         "larkMessage": "При сообщении в Feishu / Lark",
-        "telegramMessage": "При сообщении в Telegram"
+        "telegramMessage": "При сообщении в Telegram",
+        "teamsMentioned": "Когда вас упоминают в Microsoft Teams",
+        "teamsMessage": "При сообщении в Microsoft Teams"
       },
       "google": {
         "minutesBefore": "за {{count}} мин",

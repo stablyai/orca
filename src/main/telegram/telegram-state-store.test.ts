@@ -76,6 +76,40 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
     expect(reloaded.listPeople('100001001')).toEqual([])
   })
 
+  it('leaves everything as it is when a group moves in a circle, and reads no such move', async () => {
+    const filePath = makeStatePath()
+    const store = new TelegramStateStore(filePath)
+    await store.recordGroupChat('1', -41)
+    const thread = { botId: 'bot-scout', kind: 'chain' as const, messageIds: [7], updatedAt: 1 }
+    await store.bindThread('1', {
+      ...thread,
+      conversationId: 'telegram:1:-41:chain:7',
+      chatId: -41
+    })
+    await store.migrateChat('1', -41, -42)
+    await store.migrateChat('1', -42, -43)
+    expect(readFileSync(filePath, 'utf8')).toContain('-43')
+    for (const [from, to] of [
+      [-43, -42],
+      [-41, -44],
+      [-43, -41]
+    ] as const) {
+      expect(await store.migrateChat('1', from, to)).toBeNull()
+    }
+    // A message of before that comes late.
+    await store.recordGroupChat('1', -41)
+    expect(store.listGroupChats('1')).toEqual([-43])
+    expect(store.findThreadByReply('1', -43, 7)).not.toBeNull()
+    await store.flush()
+    const saved = JSON.parse(readFileSync(filePath, 'utf8'))
+    saved.bots['1'].movedGroups.push(['-41', '-43'], ['Launch', '-43'], ['-45', '12'], '-46')
+    writeFileSync(filePath, JSON.stringify(saved))
+    const again = new TelegramStateStore(filePath)
+    await again.load()
+    expect(again.chatIds('1', -43)).toEqual([-41, -42, -43])
+    expect([-41, 12].map((id) => again.chatIdNow('1', id))).toEqual([-43, 12])
+  })
+
   it('auto-loads before writing so existing bots are preserved and backs up newer versions', async () => {
     const filePath = makeStatePath()
     const first = new TelegramStateStore(filePath)

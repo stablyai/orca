@@ -56,16 +56,6 @@ export const githubIssueUpdate = bindDeferredRpcOperation(
   })
 )
 
-export const githubPullRequestUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.update-pull-request',
-    method: 'github.updatePR',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
-  })
-)
-
 export const githubPullRequestStateUpdate = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'github.update-pull-request-state',
@@ -80,16 +70,6 @@ export const gitlabIssueUpdate = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'gitlab.update-issue',
     method: 'gitlab.updateIssue',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: taskItemMutationReader
-  })
-)
-
-export const gitlabMergeRequestUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'gitlab.update-merge-request',
-    method: 'gitlab.updateMR',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: taskItemMutationReader

@@ -6170,9 +6170,6 @@
       "commentPlaceholder": "新增留言",
       "comments_one": "{{count}} 則留言",
       "comments_other": "{{count}} 則留言",
-      "reopenThread": "重新開啟討論串",
-      "reply": "回覆",
-      "resolveThread": "標記為已解決",
       "resolvedCommentBy": "{{author}} 的留言（已解決）",
       "resolvedThreadBy": "{{author}} 的討論串（已解決）",
       "sendComment": "傳送留言",
@@ -6247,8 +6244,6 @@
       "addReviewCommentFailed": "新增審查留言失敗",
       "copyLinkFailed": "複製連結失敗",
       "copyTextFailed": "複製文字失敗",
-      "createLinearSubIssueFailed": "建立 Linear 子議題失敗",
-      "createSubIssueFailed": "建立子議題失敗",
       "githubMergeConflicts": "GitHub 回報合併衝突。請在 GitHub 中開啟以繼續。",
       "linearSubIssueNotFound": "找不到子議題",
       "loadAssigneesFailed": "載入指派對象失敗",
@@ -6266,8 +6261,6 @@
       "resolveThreadFailed": "解決討論串失敗",
       "syncViewedStateFailed": "無法與 GitHub 同步已檢視狀態。",
       "syncViewedStateUnavailable": "無法同步此 PR 的已檢視狀態。",
-      "updateGitHubIssueFailed": "更新 GitHub 議題失敗",
-      "updateGitHubPullRequestFailed": "更新 GitHub PR 失敗",
       "updateGitLabItemFailed": "更新 GitLab 項目失敗",
       "updateLinearIssueFailed": "更新 Linear 議題失敗",
       "updateReviewThreadFailed": "更新審查討論串失敗",
@@ -6291,39 +6284,10 @@
       "subIssues": "子議題"
     },
     "itemFieldEditors": {
-      "addLabels": "新增標籤，以逗號分隔",
-      "addUsernames": "新增使用者名稱，以逗號分隔",
-      "assignees": "負責人",
-      "labels": "標籤",
-      "loadingAssignees": "正在載入負責人…",
-      "loadingLabels": "正在載入標籤…",
-      "noAssignableUsers": "找不到此存放庫可指派的使用者。",
-      "noLabels": "此存放庫沒有標籤。",
-      "none": "無",
-      "removeLabels": "移除標籤，以逗號分隔",
-      "removeUsernames": "移除使用者名稱，以逗號分隔",
-      "saveTitle": "儲存標題",
-      "title": "標題",
-      "updateAssignees": "更新負責人",
-      "updateLabels": "更新標籤"
+      "none": "無"
     },
     "itemReviewSections": {
-      "binaryFile": "二進位檔案。",
-      "changedFilesTitle": "已變更檔案",
-      "descriptionPlaceholder": "描述",
-      "fileContentsUnavailable": "無法取得檔案內容。",
-      "hideFile": "隱藏",
-      "loadingReviewers": "正在載入審查人…",
-      "markUnviewed": "標記未檢視",
-      "markViewed": "標記已檢視",
-      "noDescription": "沒有描述。",
-      "noReviewerSuggestions": "找不到建議的審查人。",
-      "noReviewersRequested": "尚未邀請審查人。",
-      "requestReview": "請求審查",
-      "reviewersPlaceholder": "邀請審查人",
-      "reviewersTitle": "審查人",
-      "saveDescription": "儲存描述",
-      "viewFile": "檢視"
+      "noDescription": "沒有描述。"
     },
     "legacySurface": {
       "loadIssuesFailed": "無法從 {{source}} 載入議題。",
@@ -6660,7 +6624,8 @@
       "loadLinearContextFailed": "載入 Linear 資訊失敗",
       "loadMoreGitHubTasksFailed": "載入更多 GitHub 任務失敗",
       "loadTasksFailed": "載入任務失敗",
-      "updateIssueSourceFailed": "更新議題來源失敗"
+      "updateIssueSourceFailed": "更新議題來源失敗",
+      "selectLinearTeam": "請先選擇 Linear 團隊。"
     },
     "projectBoard": {
       "addProjectFailed": "新增專案失敗。",
@@ -9954,7 +9919,8 @@
     },
     "settingsView": {
       "sharing": "分享",
-      "sharingOn": "已開啟"
+      "sharingOn": "已開啟",
+      "effort": "推理強度"
     },
     "settingsPage": {
       "off": "關閉",

@@ -1,8 +1,4 @@
-import type {
-  GitHubAssignableUser,
-  GitHubPRFileContents,
-  DetailPayload
-} from '../mobile-tasks-provider-detail-types'
+import type { GitHubPRFileContents, DetailPayload } from '../mobile-tasks-provider-detail-types'
 import { groupDetailComments } from './mobile-tasks-item-comments'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type { SetStateAction } from 'react'
@@ -25,19 +21,6 @@ export function useMobileTasksItemState() {
     detailRefreshRequested.current = true
     setDetailRefreshSeq((current) => current + 1)
   }, [])
-  const [itemTitleDraft, setItemTitleDraft] = useState('')
-  const [itemBodyDraft, setItemBodyDraft] = useState('')
-  const [itemAddLabelsDraft, setItemAddLabelsDraft] = useState('')
-  const [itemRemoveLabelsDraft, setItemRemoveLabelsDraft] = useState('')
-  const [itemAddAssigneesDraft, setItemAddAssigneesDraft] = useState('')
-  const [itemRemoveAssigneesDraft, setItemRemoveAssigneesDraft] = useState('')
-  const [itemAvailableLabels, setItemAvailableLabels] = useState<string[]>([])
-  const [itemLabelsLoading, setItemLabelsLoading] = useState(false)
-  const [itemLabelsError, setItemLabelsError] = useState('')
-  const [itemAssignableUsers, setItemAssignableUsers] = useState<GitHubAssignableUser[]>([])
-  const [itemAssignableUsersLoading, setItemAssignableUsersLoading] = useState(false)
-  const [itemAssignableUsersError, setItemAssignableUsersError] = useState('')
-  const [itemReviewersDraft, setItemReviewersDraft] = useState('')
   const [itemReplyDrafts, setItemReplyDrafts] = useState<Record<string, string>>({})
   const [expandedPrFilePath, setExpandedPrFilePath] = useState<string | null>(null)
   const [prFileContents, setPrFileContents] = useState<Record<string, GitHubPRFileContents>>({})
@@ -102,35 +85,8 @@ export function useMobileTasksItemState() {
     detailError,
     setDetailError,
     detailRefreshSeq,
-    setDetailRefreshSeq,
     detailRefreshRequested,
     requestDetailRefresh,
-    itemTitleDraft,
-    setItemTitleDraft,
-    itemBodyDraft,
-    setItemBodyDraft,
-    itemAddLabelsDraft,
-    setItemAddLabelsDraft,
-    itemRemoveLabelsDraft,
-    setItemRemoveLabelsDraft,
-    itemAddAssigneesDraft,
-    setItemAddAssigneesDraft,
-    itemRemoveAssigneesDraft,
-    setItemRemoveAssigneesDraft,
-    itemAvailableLabels,
-    setItemAvailableLabels,
-    itemLabelsLoading,
-    setItemLabelsLoading,
-    itemLabelsError,
-    setItemLabelsError,
-    itemAssignableUsers,
-    setItemAssignableUsers,
-    itemAssignableUsersLoading,
-    setItemAssignableUsersLoading,
-    itemAssignableUsersError,
-    setItemAssignableUsersError,
-    itemReviewersDraft,
-    setItemReviewersDraft,
     itemReplyDrafts,
     setItemReplyDrafts,
     expandedPrFilePath,
