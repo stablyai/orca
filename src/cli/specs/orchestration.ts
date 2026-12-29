@@ -71,7 +71,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     summary: "Check this agent's messages",
     rootHelp: { section: 'Orchestration', order: -2, summary: 'Check the bound Run mailbox' },
     usage:
-      'orca orchestration check [--terminal <handle>] [--run <run_id>] [--dispatch <dispatch_id>] [--ack <delivery_id>] [--unread | --peek | --all] [--types <type,...>] [--format] [--wait] [--timeout-ms <n>] [--retry-request <id>] [--json]\n' +
+      'orca orchestration check [--terminal <handle>] [--run <run_id>] [--dispatch <dispatch_id>] [--ack <delivery_id>] [--unread | --peek | --all] [--types <type,...>] [--format] [--wait] [--follow] [--timeout-ms <n>] [--retry-request <id>] [--json]\n' +
       "  default: return the bound Run's next batch of unread mail and mark it handled.\n" +
       '           Urgent mail fills the batch first, then high, then normal, oldest first\n' +
       '           within each; the batch is listed in arrival order.\n' +
@@ -82,7 +82,9 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       '          Emits JSON keepalive lines to stderr every 15s so the caller can\n' +
       '          tell the process is alive. `_keepalive` is unrelated to heartbeat\n' +
       '          messages; `_heartbeat` remains as a deprecated compatibility alias.\n' +
-      '          Filter with `jq "select(._keepalive|not)"` when merging streams.',
+      '          Filter with `jq "select(._keepalive|not)"` when merging streams.\n' +
+      '  --follow: keep waiting across messages while holding the mailbox waiter open\n' +
+      '            (implies --wait; cannot be combined with --peek, --all, or --retry-request).',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'terminal',
@@ -95,10 +97,11 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       'types',
       'format',
       'wait',
+      'follow',
       'timeout-ms',
       'retry-request'
     ],
-    booleanFlags: ['peek', 'format'],
+    booleanFlags: ['peek', 'format', 'follow'],
     identityFlagRoles: { terminal: 'caller' },
     notes: [
       'Valid --types values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question, heartbeat.',

@@ -2370,6 +2370,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.brief': BriefParams,
   'orchestration.callerShow': null,
   'orchestration.check': CheckParams,
+  'orchestration.checkFollow': CheckParams,
   'orchestration.dispatch': DispatchParams,
   'orchestration.dispatchShow': DispatchShowParams,
   'orchestration.federationAck': FederationAckParams,

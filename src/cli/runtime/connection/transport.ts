@@ -27,6 +27,14 @@ const TRANSIENT_DISCONNECT_NEXT_STEPS = [
   "Do not run 'orca open' to recover. Run it only if the user asks, or if 'orca status --json' reports Orca is not running or still cannot connect after about 30 seconds of retries."
 ]
 
+function cancelledLocalError(requestWritten: boolean): RuntimeClientError {
+  return new RuntimeClientError(
+    'runtime_unavailable',
+    'Request cancelled before the Orca runtime responded.',
+    requestWritten ? undefined : { requestSent: false }
+  )
+}
+
 export async function sendRequest<TResult>(
   metadata: RuntimeMetadata,
   method: string,
@@ -38,9 +46,17 @@ export async function sendRequest<TResult>(
   options: {
     classifySocketError?: (error: Error) => RuntimeClientError | null
     requestSelection?: RuntimeRequestSelection
+    signal?: AbortSignal
+    /** When set, opens a streaming request (`stream: true`) and forwards every response frame. */
+    onStreamResponse?: (response: RuntimeRpcResponse<TResult>) => void
   } = {}
 ): Promise<RuntimeRpcResponse<TResult>> {
-  const { classifySocketError = runtimeAccessDeniedError, requestSelection } = options
+  const {
+    classifySocketError = runtimeAccessDeniedError,
+    requestSelection,
+    signal,
+    onStreamResponse
+  } = options
   if (!isSafeTimerDelayMs(timeoutMs)) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -95,7 +111,8 @@ export async function sendRequest<TResult>(
     }, timeoutMs)
 
     const finish = (
-      result: { ok: true; response: RuntimeRpcResponse<TResult> } | { ok: false; error: Error }
+      result: { ok: true; response: RuntimeRpcResponse<TResult> } | { ok: false; error: Error },
+      destroy = false
     ): void => {
       if (settled) {
         return
@@ -103,13 +120,24 @@ export async function sendRequest<TResult>(
       settled = true
       lineSegments = []
       clearTimeout(timeout)
-      socket.end()
+      signal?.removeEventListener('abort', onAbort)
+      if (destroy) {
+        socket.destroy()
+      } else {
+        socket.end()
+      }
       if (result.ok === false) {
         reject(result.error)
       } else {
         resolve(result.response)
       }
     }
+    const onAbort = (): void =>
+      finish({ ok: false, error: cancelledLocalError(requestWritten) }, true)
+    if (signal?.aborted) {
+      return onAbort()
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
 
     socket.setEncoding('utf8')
     socket.once('error', (error) => {
@@ -230,6 +258,11 @@ export async function sendRequest<TResult>(
           send(requestId, method, selectedParams)
           continue
         }
+        if (onStreamResponse) {
+          timeout.refresh()
+          onStreamResponse(response)
+          continue
+        }
         finish({ ok: true, response })
         return
       }
@@ -243,6 +276,7 @@ export async function sendRequest<TResult>(
           authToken: metadata.authToken,
           method: requestedMethod,
           params: requestedParams,
+          ...(id === requestId && onStreamResponse ? { stream: true } : {}),
           orchestrationCapability: orchestration?.orchestrationCapability,
           orchestrationContractVersion: orchestration?.orchestrationContractVersion,
           orchestrationRequestId: orchestration?.orchestrationRequestId,

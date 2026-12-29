@@ -111,6 +111,7 @@ const SERVICE_GROUPS = [
     },
     {
       streamingNames: [
+        'orchestration.checkFollow',
         'orchestration.workerApprovalsSubscribe',
         'orchestration.workerDockSubscribe'
       ]

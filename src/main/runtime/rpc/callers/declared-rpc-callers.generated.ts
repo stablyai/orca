@@ -1155,6 +1155,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'orchestration.brief': CALLERS_0,
   'orchestration.callerShow': CALLERS_0,
   'orchestration.check': CALLERS_0,
+  'orchestration.checkFollow': CALLERS_0,
   'orchestration.dispatch': CALLERS_0,
   'orchestration.dispatchShow': CALLERS_0,
   'orchestration.federationAck': CALLERS_0,

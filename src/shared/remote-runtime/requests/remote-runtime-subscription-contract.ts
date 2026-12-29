@@ -1,6 +1,6 @@
 import type { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import type { RuntimeCapability } from '../protocol/protocol-version'
-import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
+import type { RuntimeOrchestrationEnvelope, RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
 import type { RemoteRuntimeSocketLivenessOptions } from '../remote-runtime-socket-liveness'
 import type {
   RemoteRuntimeOutboundMemoryBudget,
@@ -33,6 +33,7 @@ export type RemoteRuntimeTransportSubscriptionCallbacks<TResult = unknown> = {
 export type RemoteRuntimeSubscriptionOptions = RemoteRuntimeSocketLivenessOptions & {
   signal?: AbortSignal
   clientCapabilities?: readonly RuntimeCapability[]
+  envelope?: RuntimeOrchestrationEnvelope
   /** Background traffic (a poll): a host whose socket is passive doesn't count it as use. */
   idlePassive?: boolean
   perMessageDeflate?: boolean
