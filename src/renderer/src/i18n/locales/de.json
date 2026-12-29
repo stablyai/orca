@@ -26292,6 +26292,7 @@
         "bareGitHubReferencesSearchPreview": "Vorschau"
       },
       "voice": {
+        "setupFailed": "Das Diktat konnte nicht eingerichtet werden.",
         "dictationLanguage": {
           "unsupported": "{{model}} unterstützt {{language}} nicht und erkennt die Sprache daher selbst.",
           "auto": "Automatisch erkennen",
