@@ -153,7 +153,13 @@ export class JournalForkStages {
       throw new Error('fork child changed before installation')
     }
     assertJournalFence(stage.fence, Number(head.highest_fence))
-    const movedFrom = 'movedFrom' in stage.source ? stage.source.movedFrom : undefined
+    const movedFrom =
+      'movedFrom' in stage.source
+        ? {
+            ...stage.source.movedFrom,
+            through: { epoch: stage.epoch, sequence: stage.count + 1 }
+          }
+        : undefined
     if ('movedFrom' in stage.source) {
       commitChatArrival(this.db, stage.target.sessionId, stage.source.movedFrom)
       this.db

@@ -581,7 +581,8 @@ it('moves the whole visible history without losing failed sends or publishing a 
   }
   const target = await install('chat-move-target')
   const saved = store.getRecord('chat-move-target')
-  expect(saved?.movedFrom).toEqual(movedFrom)
+  expect(saved?.movedFrom).toMatchObject(movedFrom)
+  expect(saved?.movedFrom?.through?.sequence).toBe(visible.length + 1)
   expect(owedHistoryCatchUp(saved)?.linkId).toBe('rewind-move-chat-move-target')
   expect((await target.reads.submission('failed'))?.dispatchState).toBe('rejected')
   expect((await target.reads.submission('uncertain'))?.dispatchState).toBe('unknown')

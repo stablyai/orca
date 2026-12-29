@@ -198,7 +198,6 @@ export class JournalSqlConversions {
     this.ready.set(sessionId, epoch)
   }
 
-  /** An unfinished import's chat is deleted; a retry under its id founds a new one. */
   forgetReady(sessionId: string): void {
     this.ready.delete(sessionId)
   }

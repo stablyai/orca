@@ -275,15 +275,21 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
         stageMovedChat(writer, { ...input, target, identity, source })
       )
     } catch (error) {
-      this.database.discardUnfinishedMove(target.sessionId)
+      this.discardUnfinishedMove()
       throw error
     }
+  }
+
+  /** The unfinished chat goes to the forgotten chats' cleanup; a retry under its id founds a new one. */
+  private discardUnfinishedMove(): void {
+    this.database.conversions.forgetReady(this.target.sessionId)
+    this.database.requestSweep()
   }
 
   async abortFork(installation: JournalForkInstall): Promise<void> {
     await this.admit((writer) => writer.maintain({ kind: 'fork-abort', token: installation.token }))
     if (installation.move) {
-      this.database.discardUnfinishedMove(this.target.sessionId)
+      this.discardUnfinishedMove()
     }
     this.database.requestSweep()
   }
