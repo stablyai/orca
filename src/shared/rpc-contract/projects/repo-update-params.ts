@@ -65,6 +65,7 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
       setupAgentStartupPolicy: z.enum(['start-immediately', 'wait-for-setup']).optional(),
       editorFormatter: editorFormatterSchema.optional(),
       worktreeBaseRef: OptionalString,
+      branchPrefix: z.string().nullable().optional(),
       worktreeBasePath: OptionalString,
       kind: z.enum(['git', 'folder']).optional(),
       symlinkPaths: z.array(z.string()).optional(),

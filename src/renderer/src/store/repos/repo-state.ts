@@ -60,6 +60,7 @@ export type RepoUpdate = Partial<
     | 'hookSettings'
     | 'editorFormatter'
     | 'worktreeBaseRef'
+    | 'branchPrefix'
     | 'worktreeBasePath'
     | 'kind'
     | 'symlinkPaths'

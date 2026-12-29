@@ -104,6 +104,7 @@ export class RepoUpdatePersistenceOperations {
         | 'hookSettings'
         | 'editorFormatter'
         | 'worktreeBaseRef'
+        | 'branchPrefix'
         | 'worktreeBasePath'
         | 'kind'
         | 'folderUpgradeGitRootPath'

@@ -1,3 +1,4 @@
+import { withProjectBranchPrefix } from '#shared/git/branches/branch-prefix'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { RuntimeLineageError } from '../lineage/runtime-lineage-error'
@@ -83,7 +84,7 @@ export async function createRuntimeFolderWorktree(args: {
     )
   }
   const now = Date.now()
-  const settings = deps.store.getSettings()
+  const settings = withProjectBranchPrefix(deps.store.getSettings(), repo)
   const instanceId = randomUUID()
   const worktreeId = getRuntimeFolderWorkspaceInstanceId(repo, instanceId)
   const displayNameRequest = resolveWorktreeCreateDisplayNameRequest(

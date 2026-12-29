@@ -1,3 +1,4 @@
+import { normalizeBranchPrefix } from '#shared/git/branches/branch-prefix'
 import type { RepoProjectHostSetupMethod } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { editorFormatterSchema } from '../../../shared/editor/formatting/editor-formatter'
@@ -84,6 +85,7 @@ export function sanitizeRepoUpdatesForPersistence<
       | 'upstream'
       | 'gitRemoteIdentity'
       | 'worktreeBasePath'
+      | 'branchPrefix'
       | 'projectHostSetupMethod'
       | 'forkSyncMode'
       | 'agentWorkspaceTrust'
@@ -140,6 +142,11 @@ export function sanitizeRepoUpdatesForPersistence<
     } else {
       sanitized.gitRemoteIdentity = gitRemoteIdentity
     }
+  }
+  if (typeof sanitized.branchPrefix === 'string') {
+    sanitized.branchPrefix = normalizeBranchPrefix(sanitized.branchPrefix)
+  } else if (sanitized.branchPrefix !== null) {
+    delete sanitized.branchPrefix
   }
   if ('worktreeBasePath' in sanitized && sanitized.worktreeBasePath !== undefined) {
     if (typeof sanitized.worktreeBasePath === 'string') {

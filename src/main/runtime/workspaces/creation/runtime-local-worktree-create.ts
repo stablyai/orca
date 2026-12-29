@@ -1,3 +1,4 @@
+import { withProjectBranchPrefix } from '#shared/git/branches/branch-prefix'
 import path from 'node:path'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
 import { localBranchExists } from '../../../git/worktrees/removal/worktree-branch-removal'
@@ -112,7 +113,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
   pathClaim: WorktreeCreatePathClaim
 ) {
   const { request, repo, store } = args
-  const hostSettings = store.getSettings()
+  const hostSettings = withProjectBranchPrefix(store.getSettings(), repo)
   // Carry layout choice through name retirement and metadata, not just path creation.
   const settings = {
     ...hostSettings,

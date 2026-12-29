@@ -43,6 +43,7 @@ type RepositoryUpdates = Partial<
     | 'hookSettings'
     | 'editorFormatter'
     | 'worktreeBaseRef'
+    | 'branchPrefix'
     | 'worktreeBasePath'
     | 'kind'
     | 'symlinkPaths'

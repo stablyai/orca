@@ -59,6 +59,8 @@ export type Repo = {
   folderUpgradeGitRootPath?: string
   gitUsername?: string
   worktreeBaseRef?: string
+  /** Overrides the host's branch prefix; empty means none, null or absent follows the host. */
+  branchPrefix?: string | null
   /** Optional repo-scoped workspace root override. Relative paths resolve from `path`. */
   worktreeBasePath?: string
   hookSettings?: RepoHookSettings

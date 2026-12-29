@@ -21,12 +21,20 @@ export function selectBranchPrefixInput(
   }
 }
 
+/** The host's settings with a project's own prefix laid over them. */
+export function withProjectBranchPrefix<T extends { branchPrefix: string }>(
+  settings: T,
+  project: { branchPrefix?: string | null }
+): T {
+  const own = project.branchPrefix
+  return typeof own === 'string'
+    ? { ...settings, branchPrefix: own ? 'custom' : 'none', branchPrefixCustom: own }
+    : settings
+}
+
 /** Normalize whitespace/slash runs before prefix/leaf joining to avoid Git-invalid team//name while preserving multi-segment prefixes. */
 export function normalizeBranchPrefix(rawPrefix: string): string {
-  return rawPrefix
-    .trim()
-    .replace(/^\/+|\/+$/g, '')
-    .replace(/\/{2,}/g, '/')
+  return rawPrefix.trim().split('/').filter(Boolean).join('/')
 }
 
 // Ref-reserved characters git check-ref-format rejects inside a branch name.
@@ -74,7 +82,7 @@ export function getBranchPrefixIssue(
 export function assertBranchPrefixValid(prefix: string, hostPlatform: NodeJS.Platform): void {
   if (getBranchPrefixIssue(prefix, hostPlatform) !== null) {
     throw new Error(
-      `Branch prefix "${prefix}" contains characters git rejects — update it in Settings → Git`
+      `Branch prefix "${prefix}" contains characters git rejects — update it in Settings → Git, or in the project's settings`
     )
   }
 }
