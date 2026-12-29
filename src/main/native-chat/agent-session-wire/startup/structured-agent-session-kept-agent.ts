@@ -16,7 +16,10 @@ import { readBackgroundStartHold } from '../../../runtime/agent-session/records/
 import { settleGoneStructuredAgentSessionGeneration } from '../host/structured-agent-session-conversation-open'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
-import { forgetIdleProviderRelayRunVerdict } from '../../../provider-relay/provider-relay-launch-inventory'
+import {
+  forgetIdleProviderRelayRunVerdict,
+  keptProviderRelay
+} from '../../../provider-relay/provider-relay-launch-inventory'
 import { providerRelayPlacementLogFields } from '../../../provider-relay/provider-relay-placed-records'
 
 /** `gone`: the kept agent ended before it could be reattached, so the chat was cut after all.
@@ -74,20 +77,29 @@ async function rebind(
       context.awaitKeptRun?.(sessionId, waiting)
     }
   }
-  if (await mustWaitForDistro(context, sessionId)) {
-    await open(sessionId)
-    awaitRun()
+  const listed = keptProviderRelay(sessionId)
+  const waits = await mustWaitForDistro(context, sessionId)
+  // Closed during that check: its agent went with it, and nothing opens the chat again.
+  if (
+    context.deps.store.isSessionExplicitlyClosed(sessionId) ||
+    (listed && !keptProviderRelay(sessionId) && !context.sessions.has(sessionId))
+  ) {
     return 'unresolved'
   }
-  const outcome = await withProviderRelayRebind(sessionId, async () => {
+  if (waits) {
     await open(sessionId)
-    return start(context, sessionId)
-  })
+  }
+  const outcome = waits
+    ? null
+    : await withProviderRelayRebind(sessionId, async () => {
+        await open(sessionId)
+        return start(context, sessionId)
+      })
   if (hasAttachedProviderRelay(sessionId)) {
     return 'attached'
   }
   const record = context.deps.store.getRecord(sessionId)
-  if (!outcome.ok) {
+  if (outcome && !outcome.ok) {
     context.deps.logger.warn('reattaching a kept chat agent failed', {
       scope: 'relay-rebind',
       sessionId,
@@ -100,7 +112,7 @@ async function rebind(
   // Only its daemon start's word (or proof) ends the run, never what this app's maps hold: an
   // abandoned rebind's agent (handed back at quit) is listed again and stays unresolved.
   if (record && (await providerRelayRunLiveness(record, { fresh: true })) !== 'gone') {
-    if (!outcome.ok && outcome.childPublished) {
+    if (outcome && !outcome.ok && outcome.childPublished) {
       return 'failed'
     }
     awaitRun()
