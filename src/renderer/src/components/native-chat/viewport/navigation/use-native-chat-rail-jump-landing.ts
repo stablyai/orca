@@ -21,22 +21,22 @@ const FOLDED_RAIL_TOP_CLEARANCE_PX = 4
 // A virtualized jump re-measures its rows over a few frames; a slow window gets more time, not frames.
 const IN_VIEW_WAIT_MS = 2_000
 
-/** Tells once the landed row is drawn inside the transcript's viewport; never when it doesn't get there. */
-function tellOnceInView(
+/** Tells once whether the landed row came to be drawn inside the transcript's viewport. */
+export function tellOnceInView(
   root: HTMLElement,
-  landed: HTMLElement,
   find: () => HTMLElement | null,
-  tell: () => void
+  tell: (inView: boolean) => void
 ): void {
   const giveUpAt = performance.now() + IN_VIEW_WAIT_MS
   const check = (): void => {
-    const row = landed.isConnected ? landed : find()
     const view = root.getBoundingClientRect()
-    const drawn = row?.getBoundingClientRect()
+    const drawn = find()?.getBoundingClientRect()
     if (drawn && drawn.height > 0 && drawn.bottom > view.top && drawn.top < view.bottom) {
-      tell()
+      tell(true)
     } else if (performance.now() < giveUpAt && root.isConnected) {
       requestAnimationFrame(check)
+    } else {
+      tell(false)
     }
   }
   requestAnimationFrame(check)
@@ -208,8 +208,10 @@ export function useNativeChatRailJumpLanding({
         )
       }
       complete(railJump, target !== null)
-      if (target && railJump.onLanded) {
-        tellOnceInView(root, target, targetOf, railJump.onLanded)
+      const { onLanded } = railJump
+      if (target && onLanded) {
+        const row = (): HTMLElement | null => (target.isConnected ? target : targetOf())
+        tellOnceInView(root, row, (inView) => inView && onLanded())
       }
     }
     let cancelFoldLanding: (() => void) | undefined

@@ -1,5 +1,8 @@
 import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
-import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import {
+  activateAiVaultStructuredSession,
+  type ChatOpenReport
+} from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { focusOpenSessionInTwinRow } from '@/lib/agent-session/open/twin-row-session-focus'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { targetBotChatLatest } from '@/lib/agent-session/open/bot-link-item-target'
@@ -113,7 +116,8 @@ export async function openBotChatTab(
   sessionId: string,
   intent: ChatOpenIntent = clickBotOpen(),
   signal?: AbortSignal,
-  retry: () => Promise<unknown> = () => openBotChatTab(bot, sessionId)
+  retry: () => Promise<unknown> = () => openBotChatTab(bot, sessionId),
+  report?: ChatOpenReport
 ): Promise<boolean> {
   if (signal?.aborted) {
     intent.stop()
@@ -152,7 +156,7 @@ export async function openBotChatTab(
     }
     return activateAiVaultStructuredSession(
       { structuredSession: { sessionId, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) } },
-      { retry, deps: sessionOpenDeps(signal) },
+      { retry, deps: sessionOpenDeps(signal), report },
       botTarget(bot)
     )
   }
@@ -178,7 +182,7 @@ export async function openBotChatTab(
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
   return activateAiVaultStructuredSession(
     { structuredSession: { sessionId, workspaceId } },
-    { retry, deps: sessionOpenDeps(signal) },
+    { retry, deps: sessionOpenDeps(signal), report },
     target
   )
 }
@@ -187,9 +191,10 @@ export async function openReviewedBotChat(
   bot: Bot,
   sessionId: string,
   signal?: AbortSignal,
-  retry?: () => Promise<unknown>
+  retry?: () => Promise<unknown>,
+  report?: ChatOpenReport
 ): Promise<boolean> {
-  const opened = await openBotChatTab(bot, sessionId, undefined, signal, retry)
+  const opened = await openBotChatTab(bot, sessionId, undefined, signal, retry, report)
   if (opened && !signal?.aborted) {
     void markSeen(bot, [sessionId])
   }

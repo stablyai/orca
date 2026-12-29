@@ -15,6 +15,7 @@ import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai
 import type {
   StructuredSessionOpenSource,
   StructuredSessionOpenResult,
+  StructuredSessionOpenFailure,
   StructuredSessionOpenDeps
 } from '../../../../../shared/agent-session/view/open-structured-agent-session'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -61,6 +62,13 @@ export const structuredSessionOpenFeedback: StructuredSessionOpenFeedback = {
   hostCannotOpen: () => toast.error(structuredSessionOpenFeedbackText.hostCannotOpen())
 }
 
+/** What a history open came to, for a caller that needs more than whether it opened. */
+export type ChatOpenReport = {
+  /** The chat now shown: another than the asked one after a `/clear`. */
+  shown: (sessionId: string) => void
+  failed: (reason: StructuredSessionOpenFailure['reason']) => void
+}
+
 /** History clicks and drag payloads follow the same reveal path. */
 export async function activateAiVaultStructuredSession(
   session: Pick<AiVaultSession, 'structuredSession'> & {
@@ -74,6 +82,7 @@ export async function activateAiVaultStructuredSession(
     retry: () => Promise<unknown>
     current?: () => boolean
     onSuperseded?: () => void
+    report?: ChatOpenReport
   },
   target?: RuntimeClientTarget
 ): Promise<boolean> {
@@ -86,6 +95,7 @@ export async function activateAiVaultStructuredSession(
   const owner = target ?? ipcOrRuntimeTargetForHostId(session.executionHostId) ?? undefined
   const retry =
     options?.retry ?? (() => activateAiVaultStructuredSession(session, undefined, owner))
+  const report = options?.report
   const source = {
     kind: 'history',
     structuredSession: session.structuredSession,
@@ -114,7 +124,8 @@ export async function activateAiVaultStructuredSession(
         current: () => current() && options?.deps?.current?.() !== false,
         feedback: options?.feedback ?? options?.deps ?? structuredSessionOpenFeedback,
         retry,
-        signal: options?.deps?.signal
+        signal: options?.deps?.signal,
+        ...(report ? { onGone: () => report.failed('gone') } : {})
       })
       if (outcome === 'superseded') {
         options?.onSuperseded?.()
@@ -128,6 +139,11 @@ export async function activateAiVaultStructuredSession(
     )
     if (result.kind === 'superseded') {
       options?.onSuperseded?.()
+    }
+    if (result.kind === 'opened') {
+      report?.shown(result.target.sessionId)
+    } else if (result.kind === 'failed') {
+      report?.failed(result.failure.reason)
     }
     // A failed or superseded open placed nothing, so its chat is not opened.
     return result.kind === 'opened'

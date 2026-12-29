@@ -28,6 +28,23 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+it('tells a plugin whether trying a failed chat again can help', async () => {
+  const runtime = new OrcaRuntimeService(partialRuntimeStore())
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: opening a chat calls no plugin service method.
+  bindPluginDesktopViews(false, {} as PluginService, () => null, runtime)
+  const failing = async (code: string) => {
+    const reply = { requestId: 'r', ok: false, code, message: 'why' } as const
+    vi.mocked(requestPluginViewFromRenderer).mockResolvedValueOnce(reply)
+    const chat = { workspaceId: 'repo-1::/work/a', sessionId: 'chat-1' }
+    return getPluginHostRendererActions()!
+      .openChat(chat, null)
+      .catch((error: unknown) => error)
+  }
+  expect(await failing('chat_retry')).toMatchObject({ code: 'unavailable' })
+  expect(await failing('chat_refused')).toMatchObject({ code: 'not_permitted' })
+  expect(await failing('chat_gone')).toMatchObject({ code: 'action_failed' })
+})
+
 it('asks the window that holds the chat, for the workspace ids plugins are given', async () => {
   const runtime = new OrcaRuntimeService(partialRuntimeStore())
   const listed = { id: 'repo-1::/work/a', host: 'runtime:env-1' as const }

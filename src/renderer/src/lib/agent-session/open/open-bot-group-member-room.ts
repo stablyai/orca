@@ -116,6 +116,8 @@ export function openBotGroupMemberRoom(
     feedback: StructuredSessionOpenFeedback
     signal?: AbortSignal
     onOpenedRoom?: (room: { worktreeId: string; roomId: string }) => void
+    /** The host's list has no room with this member. */
+    onGone?: () => void
   }
 ): Promise<BotGroupMemberRoomOpenOutcome> {
   const { current, signal } = options
@@ -124,7 +126,10 @@ export function openBotGroupMemberRoom(
     return Promise.resolve('superseded')
   }
   const sessionId = session.structuredSession?.sessionId
-  const key = !signal && !options.onOpenedRoom && sessionId ? `${host}\0${sessionId}` : undefined
+  const key =
+    !signal && !options.onOpenedRoom && !options.onGone && sessionId
+      ? `${host}\0${sessionId}`
+      : undefined
   const pending = key === undefined ? undefined : roomOpensInFlight.get(key)
   if (pending?.current()) {
     return pending.result
@@ -148,6 +153,8 @@ async function executeBotGroupMemberRoomOpen(
     feedback: StructuredSessionOpenFeedback
     signal?: AbortSignal
     onOpenedRoom?: (room: { worktreeId: string; roomId: string }) => void
+    /** The host's list has no room with this member. */
+    onGone?: () => void
   },
   isCurrent: () => boolean
 ): Promise<BotGroupMemberRoomOpenOutcome> {
@@ -213,6 +220,9 @@ async function executeBotGroupMemberRoomOpen(
       }
       return retryAttempt.kind === 'revalidate' ? 'unavailable' : retryAttempt.kind
     }
+  }
+  if (groups) {
+    options.onGone?.()
   }
   feedback.unavailable(session.agent, {
     detail: groups ? 'Group room not found.' : 'Group list not loaded.',

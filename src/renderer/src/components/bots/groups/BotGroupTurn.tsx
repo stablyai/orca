@@ -13,7 +13,7 @@ import type { NativeChatTranscriptRowContext } from '../../native-chat/messages/
 import { NativeChatTranscriptRowStack } from '../../native-chat/viewport/virtualization/NativeChatTranscriptItems'
 import { desktopStructuredTranscript } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
 import { createBotGroupTurnSlots } from './bot-group-turn-slots'
-import { buildNativeChatTranscriptSlots } from '../../native-chat/conversation/slots/native-chat-transcript-slots'
+import { buildNativeChatTranscript } from '../../native-chat/conversation/slots/native-chat-transcript-slots'
 import { useNativeChatSubagentView } from '../../native-chat/subagents/use-native-chat-subagent-scope'
 import {
   closeNativeChatSubagentOnEscape,
@@ -50,6 +50,7 @@ import { NativeChatReplyBotContext } from '../../native-chat/composer/reply/nati
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { routeNativeChatHref } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import type { BotGroupRoomLinks } from './use-bot-group-room-links'
+import { useBotGroupTurnMessageLink } from './use-bot-group-message-link'
 import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { botCodedText } from '../../../../../shared/bots/core/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../../../shared/bots/groups/bot-group-quiet-wake'
@@ -250,9 +251,9 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     () => (expanded ? new Set([turn.operationId]) : new Set<string>()),
     [expanded, turn.operationId]
   )
-  const slots = useMemo(
+  const { slots, foldedTurnOf } = useMemo(
     () =>
-      buildNativeChatTranscriptSlots({
+      buildNativeChatTranscript({
         messages: scopeMessages,
         // A subagent's own rows sit in no turn of the room's.
         turnKeys: scopeMessages.map(() => (subagentOpen ? undefined : turn.operationId)),
@@ -281,6 +282,13 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
       subagentHeads
     ]
   )
+  useBotGroupTurnMessageLink({
+    sessionId: turn.sessionId,
+    isFolded: (itemId) => foldedTurnOf(itemId) !== undefined,
+    open: toggleExpanded,
+    rootRef: roomLinks.rootRef,
+    scrollMessageToTop
+  })
   const projectRows = useMemo(() => createBotGroupTurnSlots(), [])
   const rows = useMemo(() => projectRows(slots), [projectRows, slots])
   useRecheckNativeChatFileLinksWhenSettled(files?.existence ?? null, working)

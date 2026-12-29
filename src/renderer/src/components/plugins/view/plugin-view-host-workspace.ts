@@ -33,7 +33,7 @@ export type PluginHostWorkspace = {
   serverHostId?: ExecutionHostId
 }
 
-type Refusal = { code: string; message: string }
+type Refusal = { code: string; message: string; hostOff?: true }
 
 const refusal = (code: string, message: string): Refusal => ({ code, message })
 
@@ -148,10 +148,13 @@ export function resolvePluginHostWorkspace(
       (entry) => entry.id === host.environmentId && isWslHostRuntimeEnvironment(entry)
     )
   if ((isWslHost || wslHost) && !wslHost?.running) {
-    return refusal(
-      'action_failed',
-      'That WSL host is not running; open the workspace in Orca to start it.'
-    )
+    return {
+      ...refusal(
+        'action_failed',
+        'That WSL host is not running; open the workspace in Orca to start it.'
+      ),
+      hostOff: true
+    }
   }
   return match.namesHost && !wslHost
     ? notFound

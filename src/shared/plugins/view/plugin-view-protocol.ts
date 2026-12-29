@@ -56,6 +56,10 @@ export type PluginViewEditorCapture = {
   timeoutMs: number
 }
 
+/** Why a chat did not open, where the plugin gets a code of its own; any other failure is final. */
+export const PLUGIN_CHAT_RETRY_CODE = 'chat_retry'
+export const PLUGIN_CHAT_REFUSED_CODE = 'chat_refused'
+
 /** A WSL host of this computer, as main knows it: an idle-stopped one is not running. */
 export type PluginViewWslHost = { environmentId: string; running: boolean }
 
