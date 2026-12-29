@@ -2484,14 +2484,14 @@
         }
       },
       "animationOffload": {
-        "copy": "Los indicadores y pulsos siguen moviéndose sin despertar toda la ventana en cada fotograma. Esto consume menos CPU y batería mientras los agentes trabajan. Reinicia para aplicar.",
+        "copy": "Los indicadores giran con fluidez y las animaciones de carga no despiertan toda la ventana en cada fotograma. Reinicia para aplicar.",
         "killSwitched": "Orca las ha pausado para todos los usuarios debido a un problema conocido.",
         "paused": "En pausa para esta versión tras varios fallos gráficos. Desactívalas y vuelve a activarlas para intentarlo de nuevo.",
         "active": "Activas en esta sesión.",
         "restartBanner": "Reinicia Orca para aplicar el cambio.",
         "restartNow": "Reiniciar ahora",
         "title": "Animaciones nativas",
-        "description": "Consume menos CPU y batería en los indicadores y otras animaciones de carga.",
+        "description": "Indicadores fluidos y animaciones de carga que no despiertan toda la ventana en cada fotograma.",
         "kw": {
           "spinner": "indicador",
           "animation": "animación",

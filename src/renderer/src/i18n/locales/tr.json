@@ -3587,14 +3587,14 @@
         }
       },
       "animationOffload": {
-        "copy": "Yükleme göstergeleri ve yanıp sönen göstergeler her kare için tüm pencereyi uyandırmadan hareket etmeye devam eder. Ajanlar çalışırken bu daha az CPU ve pil kullanır. Uygulamak için yeniden başlatın.",
+        "copy": "Yükleme göstergeleri akıcı döner ve yükleme animasyonları her kare için tüm pencereyi uyandırmaz. Uygulamak için yeniden başlatın.",
         "killSwitched": "Bilinen bir sorun nedeniyle Orca tarafından tüm kullanıcılar için duraklatıldı.",
         "paused": "Grafik çökmelerinden sonra bu sürüm için duraklatıldı. Yeniden denemek için kapatıp tekrar açın.",
         "active": "Bu oturumda etkin.",
         "restartBanner": "Değişikliği uygulamak için Orca'yı yeniden başlatın.",
         "restartNow": "Şimdi yeniden başlat",
         "title": "Yerel animasyonlar",
-        "description": "Yükleme göstergeleri ve diğer yükleme animasyonları için daha az CPU ve pil kullanır.",
+        "description": "Her kare için tüm pencereyi uyandırmayan akıcı yükleme göstergeleri ve animasyonları.",
         "kw": {
           "spinner": "yükleme göstergesi",
           "animation": "animasyon",

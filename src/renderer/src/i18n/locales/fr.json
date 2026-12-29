@@ -3144,14 +3144,14 @@
         }
       },
       "animationOffload": {
-        "copy": "Les indicateurs et pulsations continuent de bouger sans réveiller toute la fenêtre à chaque image. Cela consomme moins de CPU et de batterie pendant que les agents travaillent. Redémarrez pour appliquer.",
+        "copy": "Les indicateurs tournent de façon fluide et les animations de chargement ne réveillent pas toute la fenêtre à chaque image. Redémarrez pour appliquer.",
         "killSwitched": "Mises en pause par Orca pour tous les utilisateurs en raison d’un problème connu.",
         "paused": "Mises en pause pour cette version après des plantages graphiques. Désactivez-les puis réactivez-les pour réessayer.",
         "active": "Actives dans cette session.",
         "restartBanner": "Redémarrez Orca pour appliquer la modification.",
         "restartNow": "Redémarrer maintenant",
         "title": "Animations natives",
-        "description": "Consomme moins de CPU et de batterie pour les indicateurs et autres animations de chargement.",
+        "description": "Des indicateurs fluides et des animations de chargement qui ne réveillent pas toute la fenêtre à chaque image.",
         "kw": {
           "spinner": "indicateur",
           "animation": "animation",

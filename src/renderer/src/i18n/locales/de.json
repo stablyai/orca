@@ -3587,14 +3587,14 @@
         }
       },
       "animationOffload": {
-        "copy": "Ladekreise und pulsierende Anzeigen bewegen sich weiter, ohne für jedes Bild das ganze Fenster aufzuwecken. Das spart CPU und Akku, während Agenten arbeiten. Zum Anwenden neu starten.",
+        "copy": "Ladekreise drehen sich flüssig, und Ladeanimationen wecken nicht für jedes Bild das ganze Fenster auf. Zum Anwenden neu starten.",
         "killSwitched": "Von Orca für alle Benutzer pausiert, weil ein bekanntes Problem vorliegt.",
         "paused": "Für diese Version nach Grafikabstürzen pausiert. Zum erneuten Versuch deaktivieren und wieder aktivieren.",
         "active": "In dieser Sitzung aktiv.",
         "restartBanner": "Starte Orca neu, um die Änderung anzuwenden.",
         "restartNow": "Jetzt neu starten",
         "title": "Native Animationen",
-        "description": "Verbraucht weniger CPU und Akku für Ladekreise und andere Ladeanimationen.",
+        "description": "Flüssige Ladekreise und Ladeanimationen, die nicht für jedes Bild das ganze Fenster aufwecken.",
         "kw": {
           "spinner": "Ladekreis",
           "animation": "Animation",

@@ -4687,14 +4687,14 @@
         }
       },
       "animationOffload": {
-        "copy": "Indicadores e pulsos continuam se movendo sem despertar a janela inteira a cada quadro. Isso usa menos CPU e bateria enquanto os agentes trabalham. Reinicie para aplicar.",
+        "copy": "Os indicadores giram suavemente e as animações de carregamento não despertam a janela inteira a cada quadro. Reinicie para aplicar.",
         "killSwitched": "Pausadas pelo Orca para todos os usuários devido a um problema conhecido.",
         "paused": "Pausadas nesta versão após falhas gráficas. Desative e reative a opção para tentar novamente.",
         "active": "Ativas nesta sessão.",
         "restartBanner": "Reinicie o Orca para aplicar a alteração.",
         "restartNow": "Reiniciar agora",
         "title": "Animações nativas",
-        "description": "Usa menos CPU e bateria para indicadores e outras animações de carregamento.",
+        "description": "Indicadores suaves e animações de carregamento que não despertam a janela inteira a cada quadro.",
         "kw": {
           "spinner": "indicador",
           "animation": "animação",
