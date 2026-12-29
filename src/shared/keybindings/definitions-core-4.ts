@@ -61,6 +61,8 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     title: 'Toggle plan mode',
     group: 'Chat',
     scope: 'chat',
+    // Why: global and tab chords run before the message box sees the key.
+    conflictGroups: ['global', 'tabs', 'chat'],
     searchKeywords: ['shortcut', 'chat', 'plan', 'build', 'mode', 'toggle'],
     // Why: Shift+Tab as in the Claude Code and Codex CLIs; the composer keeps it for list outdent and open pickers.
     defaultBindings: platformBindings(['Shift+Tab']),
