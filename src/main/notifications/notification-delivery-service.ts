@@ -5,7 +5,7 @@ import type {
   NotificationDispatchResult,
   NotificationSettings
 } from '../../shared/notifications/notification-settings-types'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { RuntimeMobileNotificationController } from '../runtime/push/notifications/runtime-mobile-notification-controller'
 import type { ThreadNotification } from '#shared/notifications/thread-snooze'
 import { buildNotificationOptions, notificationNeedsSlackReplyCheck } from './notification-options'
 import { translateMain } from '../i18n/main-i18n'
@@ -36,7 +36,7 @@ export type NotificationDeliveryDependencies = {
   isAppFocused: () => boolean
   setTrayAttention: (attention: boolean) => void
   isNotificationSupported: () => boolean
-  dispatchMobileNotification: OrcaRuntimeService['dispatchMobileNotification'] | null
+  dispatchMobileNotification: RuntimeMobileNotificationController['dispatch'] | null
   isPhoneFinishSnoozed?: (paneKey: string, news: ThreadNotification) => boolean
   readAuthorizationStatus: () => Promise<
     'authorized' | 'denied' | 'not-determined' | 'unknown' | null

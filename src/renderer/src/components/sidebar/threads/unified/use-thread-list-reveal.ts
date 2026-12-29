@@ -34,6 +34,7 @@ import { revealElementInScrollContainer } from '../../worktree-list/navigation/w
 import {
   PROJECTS_OPEN,
   EVERY_HEADING_OPEN,
+  NO_PROJECT_MORE_KEY,
   type ThreadListRow,
   type ThreadListRowsBuilder
 } from './unified-thread-rows'
@@ -80,7 +81,7 @@ function headingsAbove(rows: readonly ThreadListRow[], index: number): string[] 
   const { kind, depth } = rows[index]
   const keys: string[] = []
   let below = kind === 'header' ? depth : depth + 1
-  for (let i = index - 1; i >= 0; i -= 1) {
+  for (let i = index - 1; i >= 0 && below > 0; i -= 1) {
     const row = rows[i]
     if (row.kind === 'header' && row.depth < below) {
       keys.push(row.key)
@@ -120,6 +121,35 @@ function scrollerOf(
   return row.archived ? done : row.snoozed ? snoozed : list
 }
 
+function revealCappedThread(
+  row: ThreadListRow,
+  heading: string | undefined,
+  groupBy: UnifiedSidebarView['threadGroupBy'],
+  build: ThreadListRowsBuilder,
+  visibleRows: readonly ThreadListRow[] | undefined
+): boolean {
+  if (
+    row.kind !== 'thread' ||
+    row.archived ||
+    row.snoozed ||
+    groupBy === 'none' ||
+    !build.openMore
+  ) {
+    return false
+  }
+  const key = heading ? `${heading}:more` : NO_PROJECT_MORE_KEY
+  if (build.opened?.has(key)) {
+    return false
+  }
+  // A closed heading can hide the thread even when it fits under the cap.
+  const capped = visibleRows ?? build(PROJECTS_OPEN)
+  if (capped.some((candidate) => candidate.key === row.key)) {
+    return false
+  }
+  build.openMore(key)
+  return true
+}
+
 /** The rows have no name to edit in place, so a rename opens the workspace's details. */
 function openRenameDialog({ worktreeId, executionHostId }: PendingSidebarWorktreeReveal): void {
   const worktree = useAppStore.getState().getKnownWorktreeById(worktreeId, executionHostId)
@@ -156,6 +186,7 @@ function showRow(
 
 /** Answers "Reveal current" and the app's other reveals with the thread list's own rows. */
 export function useThreadListReveal({
+  visibleRows,
   build,
   groupBy,
   folded,
@@ -165,6 +196,7 @@ export function useThreadListReveal({
   doneScroller,
   list
 }: {
+  visibleRows: readonly ThreadListRow[]
   build: ThreadListRowsBuilder
   groupBy: UnifiedSidebarView['threadGroupBy']
   folded: ReadonlySet<string>
@@ -246,8 +278,13 @@ export function useThreadListReveal({
         openRenameDialog(worktreeRequest)
       }
     }
-    let rows = build(PROJECTS_OPEN, { uncapped: true })
+    let rows = visibleRows
     let index = findRow(rows, request, frontKey, repoOf)
+    // A hidden thread may precede a visible one in the same workspace.
+    if (index === -1 || (worktreeRequest && rows[index].key !== frontKey)) {
+      rows = build(PROJECTS_OPEN, { uncapped: true })
+      index = findRow(rows, request, frontKey, repoOf)
+    }
     if (
       worktreeRequest &&
       (list.snoozed.length > 0 || list.archived.length > 0) &&
@@ -269,19 +306,15 @@ export function useThreadListReveal({
       const headings = headingsAbove(rows, index)
       const closed = headings.filter((key) => folded.has(key) !== EVERY_HEADING_OPEN.has(key))
       closed.forEach((key) => toggleCollapsedGroup(key))
-      const moreKey =
-        row.kind === 'thread' && !row.archived && !row.snoozed && headings[0]
-          ? `${headings[0]}:more`
-          : undefined
-      const hiddenByMore = Boolean(
-        moreKey &&
-        build.openMore &&
-        !build.opened?.has(moreKey) &&
-        !build(PROJECTS_OPEN).some((candidate) => candidate.key === row.key)
-      )
-      if (hiddenByMore && moreKey) {
-        build.openMore?.(moreKey)
-      }
+      const hiddenByMore =
+        rows !== visibleRows &&
+        revealCappedThread(
+          row,
+          headings[0],
+          groupBy,
+          build,
+          closed.length ? undefined : visibleRows
+        )
       const sectionFolded = unfoldProjectsSectionForReveal({
         collapsedGroups: folded,
         toggleGroup: toggleCollapsedGroup
@@ -301,6 +334,7 @@ export function useThreadListReveal({
     }
     finishWorkspace()
   }, [
+    visibleRows,
     worktreeRequest,
     list.snoozed,
     list.archived,

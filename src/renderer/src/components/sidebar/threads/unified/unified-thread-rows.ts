@@ -55,6 +55,8 @@ export const SNOOZED_GROUP_KEY = 'threads:snoozed'
 /** The headings that stand apart from the list. */
 export const isSectionKey = (key: string): boolean =>
   key === ARCHIVED_GROUP_KEY || key === SNOOZED_GROUP_KEY
+/** Threads without a project have no heading to name their "more" row after. */
+export const NO_PROJECT_MORE_KEY = 'threads:no-project:more'
 /** The folds under which no heading hides a row. */
 export const PROJECTS_OPEN: ReadonlySet<string> = new Set()
 export const EVERY_HEADING_OPEN: ReadonlySet<string> = new Set([
@@ -111,8 +113,7 @@ export function splitSectionRows(rows: ThreadListRow[]): {
   }
 }
 
-/** The workspace cards' projects and project groups, then threads without a project, or the cards'
- *  lanes; then Snoozed and Archived. */
+/** Ungrouped threads precede projects. Snoozed and Done follow the active list in every view. */
 export function buildThreadListRows(
   args: ThreadListContent & {
     archived: readonly SidebarThread[]
@@ -121,7 +122,6 @@ export function buildThreadListRows(
     records: ThreadRecords
     archivedLabel: string
     snoozedLabel: string
-    noProjectLabel: string
     groupBy: UnifiedSidebarView['threadGroupBy']
     /** Set while the threads sit under a status or pull request lane. */
     lanes: ThreadListLanes | null
@@ -173,6 +173,15 @@ export function buildThreadListRows(
     }
     rows.push({ kind: 'header', ...header })
   }
+  const addCappedThreads = (ordered: readonly SidebarThread[], moreKey: string): void => {
+    const threads = ordered.map(current)
+    const capped = capThreads(threads, args.frontKey, wakes)
+    const open = Boolean(args.uncapped) || args.opened.has(moreKey)
+    addThreads(open ? threads : capped)
+    if (threads.length > capped.length) {
+      addLine({ kind: 'more', key: moreKey, open })
+    }
+  }
   const addGroup = (
     heading: ThreadListHeading,
     { threads: ordered, workspaces, pending }: ThreadListContent,
@@ -189,14 +198,7 @@ export function buildThreadListRows(
       return false
     }
     addPending(pending)
-    const threads = ordered.map(current)
-    const moreKey = `${heading.key}:more`
-    const capped = capThreads(threads, args.frontKey, wakes)
-    const open = Boolean(args.uncapped) || args.opened.has(moreKey)
-    addThreads(open ? threads : capped)
-    if (threads.length > capped.length) {
-      addLine({ kind: 'more', key: moreKey, open })
-    }
+    addCappedThreads(ordered, `${heading.key}:more`)
     addCurrentWorkspace(workspaces)
     return true
   }
@@ -223,14 +225,9 @@ export function buildThreadListRows(
     addCurrentWorkspace(args.workspaces)
   } else {
     const { noProject, walk } = args.arranged
+    addCappedThreads(noProject.threads, NO_PROJECT_MORE_KEY)
+    addCurrentWorkspace(noProject.workspaces)
     walk(addGroup)
-    const { workspaces } = noProject
-    if (
-      noProject.threads.length > 0 ||
-      workspaces.some((worktree) => worktree === args.currentWorkspace)
-    ) {
-      addGroup({ key: 'threads:no-project', label: args.noProjectLabel, depth: 0 }, noProject)
-    }
   }
   /** Whether its threads show. */
   const addSection = (key: string, label: string, { length: count }: { length: number }) => {

@@ -3241,10 +3241,13 @@
       "unreachable": "Orca Cloud'a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
       "retry": "Yeniden dene",
       "unlinkTitle": "{{service}} üzerindeki {{name}} bağlantısı kesilsin mi?",
+      "unlinkNoteTeams": "Sizinle paylaşılan botlar orada siz olduğunuzu bilmez, kendi botlarınız da Microsoft’ta yeniden oturum açana kadar orada yanıt vermez.",
       "unlinkNoteWorkspace": "Sizinle paylaşılan botlar, o çalışma alanında sizin olduğunuzu anlayamaz.",
       "unlinkNote": "Sizinle paylaşılan botlar, {{service}} üzerinde sizin olduğunuzu anlayamaz.",
       "slackOff": "Slack bağlantısı henüz kullanılamıyor.",
-      "unlinkTitleIn": "{{workspace}} içindeki {{name}} bağlantısı kesilsin mi?"
+      "unlinkTitleIn": "{{workspace}} içindeki {{name}} bağlantısı kesilsin mi?",
+      "linkedOn": "{{date}} tarihinde bağlandı",
+      "unlinkTitleService": "{{service}} bağlantısı kesilsin mi?"
     },
     "deleteAccount": {
       "groupTitle": "Orca hesabı",
@@ -3584,22 +3587,6 @@
           "lan": "lan",
           "noRoute": "no route to host",
           "terminal": "terminal"
-        }
-      },
-      "animationOffload": {
-        "copy": "Yükleme göstergeleri ve yanıp sönen göstergeler her kare için tüm pencereyi uyandırmadan hareket etmeye devam eder. Ajanlar çalışırken bu daha az CPU ve pil kullanır. Uygulamak için yeniden başlatın.",
-        "killSwitched": "Bilinen bir sorun nedeniyle Orca tarafından tüm kullanıcılar için duraklatıldı.",
-        "paused": "Grafik çökmelerinden sonra bu sürüm için duraklatıldı. Yeniden denemek için kapatıp tekrar açın.",
-        "active": "Bu oturumda etkin.",
-        "restartBanner": "Değişikliği uygulamak için Orca'yı yeniden başlatın.",
-        "restartNow": "Şimdi yeniden başlat",
-        "title": "Yerel animasyonlar",
-        "description": "Yükleme göstergeleri ve diğer yükleme animasyonları için daha az CPU ve pil kullanır.",
-        "kw": {
-          "spinner": "yükleme göstergesi",
-          "animation": "animasyon",
-          "battery": "pil",
-          "cpu": "cpu"
         }
       },
       "unifiedSidebar": {
@@ -4672,6 +4659,7 @@
         "provisioningVm": "Sanal makine hazırlanıyor…",
         "settingUpWorkspace": "Çalışma alanınız kuruluyor…",
         "preparingWorkspace": "Çalışma alanı hazırlanıyor…",
+        "creatingNewWorkspace": "Yeni çalışma alanı oluşturuluyor",
         "creatingWorktree": "Worktree oluşturuluyor…",
         "fetchingBaseBranch": "Temel branch getiriliyor…",
         "checkingVmEnvironment": "Sanal makine ortamı denetleniyor…",
@@ -4992,7 +4980,8 @@
           "branch": "önceki: {{branch}}",
           "mr": "önceki: MR !{{number}}",
           "pr": "önceki: PR #{{number}}"
-        }
+        },
+        "setupChangedDuringCreate": "Kurulum betiği veya çalıştırma ayarı başka bir yerde değiştirildi. Kontrol edin, ardından yeniden oluşturun."
       },
       "useGlobalFileDrop": {
         "38c9f034ff": "Bırakılan dosyalar yüklenemedi.",
@@ -23091,7 +23080,6 @@
       "errors": {
         "hostChangedInFlight": "{{method}} işlenirken ana makine değişti; çalışıp çalışmadığını görmek için yenileyin.",
         "linearFilterUpdateRequired": "Linear sorunlarını filtrelemek için bu uzak çalışma zamanının güncellenmesi gerekiyor.",
-        "quickOpenUpdateRequired": "Hızlı Aç araması için daha yeni bir eşleştirilmiş Orca ana makinesi gerekiyor. Uzak ana makineyi güncelleyip yeniden bağlanın.",
         "remoteDownloadUpdateRequired": "Uzak dosya indirme için daha yeni bir Orca sunucusu gerekiyor. Başsız sunucuyu güncelleyip yeniden deneyin."
       },
       "repoHooks": {
@@ -25711,7 +25699,10 @@
         "updateHostToSwitchAgents": "Geçiş yapmak için {{host}} üzerinde daha yeni bir sürüm gerekiyor",
         "hostOff": "{{host}} üzerinde henüz ajan değiştirilemiyor",
         "serverOff": "Bu sunucuda henüz ajan değiştirilemiyor",
-        "hostUnreachable": "{{host}} ile bağlantı kurulamadığı için şu anda ajan değiştirilemiyor"
+        "hostUnreachable": "{{host}} ile bağlantı kurulamadığı için şu anda ajan değiştirilemiyor",
+        "clearUnconfirmed": "Orca, bekleyen ajan geçişinin temizlendiğini doğrulayamadı. Sohbeti kontrol edin.",
+        "clearFailed": "Bekleyen ajan geçişi temizlenmedi.",
+        "saveFailed": "Ajan geçişi kaydedilemedi. Yeniden deneyin."
       },
       "attachment": {
         "preview": "Eki önizle"
@@ -26301,6 +26292,7 @@
         "bareGitHubReferencesSearchPreview": "önizleme"
       },
       "voice": {
+        "setupFailed": "Dikte ayarlanamadı.",
         "dictationLanguage": {
           "unsupported": "{{model}} {{language}} dilini desteklemiyor, bu yüzden dili kendisi algılar.",
           "auto": "Otomatik algıla",
@@ -26364,6 +26356,7 @@
             "parakeetV3": "Hızlı. {{languages}} Avrupa dili.",
             "parakeetV2": "Hızlı. Yalnızca İngilizce, bunda en doğrusu.",
             "parakeetUnifiedEn": "Yalnızca İngilizce. Kelimeler siz konuşurken görünür.",
+            "qwen3Asr": "Kantonca ve Hintçe dahil olmak üzere {{languages}} dili otomatik olarak algılar.",
             "whisperTiny": "En küçük indirme. Dikteyi denemek için iyi.",
             "whisperTurbo": "En çok dil, yaklaşık 100. GPU olmadan yavaş.",
             "senseVoice": "Hızlı. Çince, Japonca ve Korece için.",
@@ -28462,8 +28455,6 @@
       "title": "Claude Code teması Orca temanızla eşitlensin mi?",
       "description": "Bu bilgisayardaki Claude Code, Orca dışında da terminal renklerinizi kullanır ve tema değişikliklerini izler. Bu seçimi Ayarlar’dan değiştirebilirsiniz.",
       "accept": "Temayla eşleştir",
-      "accepted": "Claude Code tema eşitlemesi açık",
-      "acceptedDescription": "Bu bilgisayarda açılan yeni Claude Code oturumları Orca temanızı kullanır.",
       "decline": "Hayır, teşekkürler",
       "failed": "Claude Code tema eşitlemesi açılamadı",
       "failedDescription": "Bu özelliği Ayarlar’dan açın."
@@ -28911,7 +28902,6 @@
       "notSignedIn": "{{agent}} kullanım hakkı doldu. Orca'nın geçiş yapabilmesi için diğer hesaplarınızda yeniden oturum açmanız gerekiyor.",
       "couldNotCheck": "Diğer {{agent}} hesapları kontrol edilemediği için bu sohbet mevcut hesapta kalıyor.",
       "historyCannotMove": "{{agent}} kullanım hakkı doldu ancak bu sohbet başka bir hesapta devam edemez. Başka bir hesap kullanmak için yeni bir sohbet başlatın.",
-      "onwardMoved": "{{from}} oturumu kapalı. {{to}} hesabına geçildi.",
       "onwardStopped": "{{from}} oturumu kapalı ve kullanıma hazır başka bir {{agent}} hesabı yok. Devam etmek için {{from}} hesabında oturum açın.",
       "staysOnProfile": "Bu sohbet {{from}} profilinde kalır. Yeni sohbetler {{to}} kullanır.",
       "allCoolingDownModel": "Kayıtlı tüm {{agent}} hesaplarının {{model}} kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek.",
@@ -30006,6 +29996,8 @@
       "terminalEqualizePaneSizes": "Bölme boyutlarını eşitle",
       "terminalExpandPane": "Bölmeyi genişlet / daralt",
       "chatFind": "Sohbette bul",
+      "chatIncreaseEffort": "Akıl yürütme düzeyini artır",
+      "chatDecreaseEffort": "Akıl yürütme düzeyini azalt",
       "terminalToggleNativeChat": "Sohbet arayüzü ile terminal arasında geçiş yap",
       "terminalClosePane": "Etkin bölmeyi kapat",
       "terminalCopySessionId": "Oturum Kimliğini Kopyala",
@@ -30102,11 +30094,6 @@
       "title": "Orca güvenli grafik modunda yeniden başlatılsın mı?",
       "message": "Orca'nın grafik işlemi art arda çöktü.",
       "detail": "Güvenli grafik modu, Orca'nın bu sürümünde donanım hızlandırmayı ve WebGL'yi devre dışı bırakır. Terminaller ve 3B içerik daha yavaş görüntülenebilir. Çalışmaya devam et seçeneği grafik ayarlarını değiştirmez."
-    },
-    "restartWithoutAnimationOffload": {
-      "restartButton": "Yeniden başlat",
-      "title": "Orca yerel animasyonlar olmadan yeniden başlatılsın mı?",
-      "detail": "Yerel animasyonlar deneyseldir ve sorunun nedeni olabilir. Orca güncellenene veya siz Ayarlar bölümünden yeniden açana kadar bir sonraki başlatmadan itibaren kapalı kalırlar."
     }
   },
   "localBuild": {
@@ -30728,7 +30715,11 @@
       "autoMovedNoticeSkipped_other": "{{count}} proje, klasörleri WSL ana makinesinde zaten bir proje olduğu için bu bilgisayarda kaldı. İhtiyacınız olmayan kopyayı kaldırın. Bunun yerine bu bilgisayardaki kopyayı tutmak için önce {{distro}} ana makinesindeki projeyi kaldırın, ardından Ayarlar’da o ana makine için Projeleri taşı seçeneğini kullanın.",
       "autoMovedNoticeSkippedNamed_one": "{{count}} proje, klasörü WSL ana makinesinde zaten bir proje olduğu için bu bilgisayarda kaldı: {{names}}. İhtiyacınız olmayan kopyayı kaldırın. Bunun yerine bu bilgisayardaki kopyayı tutmak için önce {{distro}} ana makinesindeki projeyi kaldırın, ardından Ayarlar’da o ana makine için Projeleri taşı seçeneğini kullanın.",
       "autoMovedNoticeSkippedNamed_other": "{{count}} proje, klasörleri WSL ana makinesinde zaten bir proje olduğu için bu bilgisayarda kaldı: {{names}}. İhtiyacınız olmayan kopyayı kaldırın. Bunun yerine bu bilgisayardaki kopyayı tutmak için önce {{distro}} ana makinesindeki projeyi kaldırın, ardından Ayarlar’da o ana makine için Projeleri taşı seçeneğini kullanın.",
-      "autoMovedNoticeSkippedNamesMore": "{{names}} ve {{others}} tane daha"
+      "autoMovedNoticeSkippedNamesMore": "{{names}} ve {{others}} tane daha",
+      "autoMovedNoticeChats_one": "Açık sohbetiniz hâlâ bu bilgisayarda. Kenar çubuğunda WSL ana makinelerine taşınanlar altında bulabilirsiniz.",
+      "showChats_one": "Sohbeti göster",
+      "autoMovedNoticeChats_other": "Açık sohbetleriniz hâlâ bu bilgisayarda. Kenar çubuğunda WSL ana makinelerine taşınanlar altında bulabilirsiniz.",
+      "showChats_other": "Sohbetleri göster"
     },
     "bridgePrompt": {
       "label": "Projeleri {{distro}} ana bilgisayarına taşı",
@@ -33848,7 +33839,8 @@
         "settingUp": "Kuruluyor",
         "reconnectAccount": "{{email}} hesabını yeniden bağla",
         "chooseAccounts": "Hesapları seç…",
-        "accounts": "Hesaplar"
+        "accounts": "Hesaplar",
+        "whoNoteOwner": "{{name}} botuna istekte bulunabilen herkes, {{owner}} adlı kişinin e-postalarını, takvimini ve dosyalarını bota okutabilir veya bunları bot aracılığıyla gönderebilir."
       },
       "copied": "Kopyalandı. Google yöneticinize gönderin.",
       "share": {
@@ -35781,6 +35773,11 @@
         "ask": "{{owner}} adlı kişiden Microsoft’ta bir kez oturum açmasını isteyin. O zamana kadar {{name}} Teams’te yanıt veremez.",
         "unnamed": "Bu botun sahibi Microsoft’ta bir kez oturum açmalı. O zamana kadar {{name}} Teams’te yanıt veremez."
       }
+    },
+    "member": {
+      "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
+      "adminOnly": "Bunu yalnızca bir yönetici yapabilir.",
+      "teamPaused": "Bu ajanın bilgisayarı şu anda ekibinizi kontrol edemiyor. Kontrol edebildiğinde ajanı yeniden kullanabilirsiniz."
     }
   },
   "plugins": {

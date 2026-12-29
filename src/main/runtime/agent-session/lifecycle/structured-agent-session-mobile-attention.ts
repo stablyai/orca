@@ -38,7 +38,7 @@ import {
   buildNotificationOptions,
   notificationNeedsSlackReplyCheck
 } from '../../../notifications/notification-options'
-import type { MobileNotificationDispatchEvent } from '../../push/notifications/runtime-mobile-notification-controller'
+import type { MobileNotificationDispatchEvent } from '#shared/notifications/mobile-notification-events'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import type { Bot } from '../../../../shared/bot-types'

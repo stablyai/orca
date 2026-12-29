@@ -129,7 +129,6 @@ export function useThreadListRows(
               ? t('sidebar.unified.doneThreads', 'Threads marked done')
               : t('threads.done', 'Done'),
             snoozedLabel: t('threads.snooze.section', 'Snoozed'),
-            noProjectLabel: t('startPage.noProject', 'No project'),
             groupBy: threadGroupBy,
             lanes,
             folded: folds,
