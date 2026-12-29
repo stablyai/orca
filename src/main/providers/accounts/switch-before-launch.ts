@@ -107,6 +107,7 @@ export async function switchManagedAccountBeforeLaunch(
     return
   }
   const overlay = deps.structuredAgentLaunchEnv(provider, settings)
+  const shellRevision = provider === 'claude' ? deps.shellEnvironmentRevision() : undefined
   if (provider === 'claude') {
     const base = await deps.hostAgentBaseEnvironment(settings)
     const billingEnv = overlayEnvironmentVariables(base, overlay, process.platform)
@@ -130,7 +131,8 @@ export async function switchManagedAccountBeforeLaunch(
       Date.now() < deadline &&
       compatible() &&
       (provider !== 'claude' ||
-        (latest.nativeChatInheritShellEnvironment === settings.nativeChatInheritShellEnvironment &&
+        (deps.shellEnvironmentRevision() === shellRevision &&
+          latest.nativeChatInheritShellEnvironment === settings.nativeChatInheritShellEnvironment &&
           latest.nativeChatShellEnvironmentVariables ===
             settings.nativeChatShellEnvironmentVariables)) &&
       deps.hostAccountSelection(provider) === selection &&

@@ -130,9 +130,16 @@ it('switches at launch only when Claude external billing is disabled', async (ct
       cachedUsageRevision: () => 1,
       usageReading: () => active
     }
+    const shell = { CLAUDE_CODE_USE_BEDROCK: '0' }
+    let shellRevision = 1
+    let recaptureBeforeCommit = false
     const selection = {
       accountMutationIdle: () => true,
       selectHostAccountIfIdle: async (id: string, beforeCommit: (idle: () => boolean) => void) => {
+        if (recaptureBeforeCommit) {
+          shell.CLAUDE_CODE_USE_BEDROCK = '1'
+          shellRevision++
+        }
         beforeCommit(() => true)
         settings.activeClaudeManagedAccountId = id
       }
@@ -145,7 +152,7 @@ it('switches at launch only when Claude external billing is disabled', async (ct
     })
     const environment = createStructuredAgentEnvironmentResolvers({
       processEnvironment: {},
-      resolveEnvironment: async () => ({ CLAUDE_CODE_USE_BEDROCK: '1' }),
+      resolveEnvironment: async () => shell,
       resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings)
     })
     const launch = async (bedrock?: string, key = '') => {
@@ -155,6 +162,7 @@ it('switches at launch only when Claude external billing is disabled', async (ct
         settings: () => settings,
         hostAccountSelection: () => selection,
         usageRateLimits: () => usage,
+        shellEnvironmentRevision: () => shellRevision,
         hostAgentBaseEnvironment: () => environment.resolveBaseEnvironment(),
         structuredAgentLaunchEnv: () => ({
           ...(bedrock === undefined ? {} : { CLAUDE_CODE_USE_BEDROCK: bedrock }),
@@ -169,7 +177,13 @@ it('switches at launch only when Claude external billing is disabled', async (ct
     expect(await launch('0')).toBe('b')
     const childFlag = async () =>
       (await environment.resolveAgentEnvironment('claude')).CLAUDE_CODE_USE_BEDROCK
+    expect(await childFlag()).toBe('0')
+    recaptureBeforeCommit = true
+    await expect(launch()).rejects.toThrow('Launch account selection superseded')
+    expect(settings.activeClaudeManagedAccountId).toBe('a')
+    recaptureBeforeCommit = false
     expect(await childFlag()).toBe('1')
+    expect(await launch('0')).toBe('b')
     const inherited = await launch()
     settings.nativeChatInheritShellEnvironment = false
     expect(await childFlag()).toBeUndefined()

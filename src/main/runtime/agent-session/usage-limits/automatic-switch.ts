@@ -71,6 +71,7 @@ export function createAutomaticSwitch(
     hostAccountSelection: (provider) => host.accounts.hostAccountSelection(provider),
     usageRateLimits: () => host.accounts.usageRateLimits(),
     hasRecoveredAfter: recovery.hasRecoveredAfter,
+    shellEnvironmentRevision: hostShellEnvironmentRevision,
     hostAgentBaseEnvironment: resolveHostAgentBaseEnvironment,
     structuredAgentLaunchEnv: (provider, value) =>
       chatHost.structuredAgentLaunchEnv(provider, value),
