@@ -3,7 +3,11 @@ import type { DialogContent } from '@/components/ui/dialog'
 import { cn } from '@/lib/class-names'
 import { keyboardNavMarkerHandlers } from './new-bot-bare-fields'
 
-export type BotDialogDismissRef = RefObject<(() => void) | null>
+/** What a form tells the dialog around it: how to close, and whether that would lose anything. */
+export type BotDialogDismissRef = RefObject<{
+  dismiss: () => void
+  hasUnsavedDraft: boolean
+} | null>
 type ContentProps = ComponentProps<typeof DialogContent>
 
 export function focusBotDialogName(input: HTMLInputElement): void {
