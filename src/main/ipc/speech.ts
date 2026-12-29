@@ -88,8 +88,10 @@ export function registerSpeechHandlers(
     )
     return catalog.map((model) => ({ ...model, recommended: model === suggested }))
   })
-  ipc.handle('speech:getModelStates', (_event, record?: string) =>
-    getSpeechModelManager(store).getModelStates({ record })
+  ipc.handle('speech:getModelStates', (_event, request?: string | { setup: string }) =>
+    getSpeechModelManager(store).getModelStates(
+      typeof request === 'string' ? { record: request } : { setup: request?.setup }
+    )
   )
   ipc.handle('speech:getOpenAiApiKeyStatus', async () => ({
     configured: await hasOpenAiSpeechApiKey(),

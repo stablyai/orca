@@ -6,6 +6,7 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
 import type { SpeechModelManifest, VoiceSettings } from '#shared/speech/speech-types'
 import { toast } from 'sonner'
+import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { OpenAiTranscriptionKeyDialog } from './OpenAiTranscriptionKeyDialog'
 import { OpenAiCompatibleProviderDialog } from './OpenAiCompatibleProviderDialog'
@@ -16,7 +17,12 @@ import type { SourceControlAiSettingsPatch } from '#shared/source-control/ai/set
 import { VoiceInputSettings } from './VoiceInputSettings'
 import { isSpeechModelDownloading } from './voice-speech-model-rows'
 import { VoiceDictationSettings } from './VoiceDictationSettings'
-import { recommendedLocalModel, setUpDictation } from './first-run-setup'
+import {
+  createSpeechCatalogLoader,
+  speechCatalogKey,
+  recommendedLocalModel,
+  setUpDictation
+} from './first-run-setup'
 import { VoiceModelUnloadSetting } from './VoiceModelUnloadSetting'
 import { VoiceSpeechModelSection } from './VoiceSpeechModelSection'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -48,8 +54,14 @@ export function VoicePane({
   const refreshModelStates = appStoreActions.refreshModelStates
   const markFeatureTipsSeen = appStoreActions.markFeatureTipsSeen
   const systemLanguageTag = useLanguageReadiness((s) => s.detection?.detectedTag)
-  // null until main answers, so the status and list never show a state the catalog would contradict.
-  const [loadedCatalog, setCatalog] = useState<SpeechModelManifest[] | null>(null)
+  // Keep manual choices available while a new recommendation is pending.
+  const catalogKey = speechCatalogKey(voiceSettings, settings.uiLanguage)
+  const [loadCatalog] = useState(createSpeechCatalogLoader)
+  const [result, setCatalog] = useState<{ key: string; models: SpeechModelManifest[] } | null>(null)
+  const loadedCatalog =
+    result?.key === catalogKey
+      ? result.models
+      : (result?.models.map((model) => ({ ...model, recommended: false })) ?? null)
   const cloudBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.cloudVoice)
   const catalog = (loadedCatalog ?? []).filter((m) => !cloudBlocked || m.provider === 'local')
   const permission = useInlineSuccess()
@@ -73,31 +85,32 @@ export function VoicePane({
     mountedRef.current = node !== null
   }, [])
 
+  const setupId = useRef(0)
+  const inputWrite = useRef<Promise<void> | undefined>(undefined)
   const updateVoiceSettings = useCallback(
-    (updates: Partial<VoiceSettings>): void | Promise<void> =>
-      updateSettings({
-        voice: {
-          ...voiceSettingsRef.current,
-          ...updates
-        }
-      }),
+    (updates: Partial<VoiceSettings>): void | Promise<void> => {
+      const write = updateSettings({ voice: { ...voiceSettingsRef.current, ...updates } })
+      if ('dictationLanguage' in updates || 'speechGpu' in updates || 'sttModel' in updates) {
+        inputWrite.current = Promise.resolve(write)
+      }
+      return write
+    },
     [updateSettings]
   )
 
   useEffect(() => {
     let cancelled = false
-    void window.api.speech
-      .getCatalog({ recommend: true })
+    void loadCatalog(catalogKey)
       .then((nextCatalog) => {
         if (!cancelled) {
-          setCatalog(nextCatalog)
+          setCatalog({ key: catalogKey, models: nextCatalog })
         }
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [voiceSettings.dictationLanguage, voiceSettings.speechGpu, settings.uiLanguage])
+  }, [catalogKey, loadCatalog])
 
   useEffect(() => {
     let cancelled = false
@@ -127,23 +140,33 @@ export function VoicePane({
     return cleanup
   }, [refreshModelStates])
 
-  const setup = (downloadId?: string): void => {
+  const setup = async (downloadId?: string): Promise<void> => {
+    const write = inputWrite.current
+    if (write) {
+      await write
+      if (!mountedRef.current || inputWrite.current !== write) {
+        return
+      }
+    }
     permission.clear()
     if (!downloadId && voiceSettings.enabled) {
       markFeatureTipsSeen(['voice-dictation'])
       void updateVoiceSettings({ enabled: false })
       return
     }
-    void setUpDictation({
-      readVoice: () => voiceSettingsRef.current,
+    const readVoice = () => useAppStore.getState().settings?.voice ?? defaultVoiceSettings
+    const id = downloadId && readVoice().sttModel ? setupId.current : ++setupId.current
+    await setUpDictation({
+      readVoice,
+      readUiLanguage: () => useAppStore.getState().settings?.uiLanguage,
       markFeatureTipsSeen,
-      updateVoiceSettings,
+      updateVoiceSettings: (patch) => updateSettings({ voice: { ...readVoice(), ...patch } }),
       refreshModelStates,
-      catalog: loadedCatalog,
-      modelStates: modelStates.length ? modelStates : undefined,
+      loadCatalog,
       downloadId,
       setPermissionPending,
-      isMounted: () => mountedRef.current,
+      isMounted: () => mountedRef.current && setupId.current === id,
+      isSuperseded: () => inputWrite.current !== write,
       notifyPermissionGranted: () =>
         permission.confirm(
           t('auto.components.settings.VoicePane.cd9fe37556', 'Microphone permission granted')
@@ -284,7 +307,7 @@ export function VoicePane({
         selectedState={selectedState}
         permissionStatus={permission.statusRegion}
         permissionPending={permissionPending}
-        onToggleVoiceDictation={() => setup()}
+        onToggleVoiceDictation={() => void setup()}
         onUpdateVoiceSettings={updateVoiceSettings}
       />
 
@@ -297,7 +320,7 @@ export function VoicePane({
           setUpModelId={setUpModelId}
           setUpPending={permissionPending}
           cloudBlocked={cloudBlocked}
-          onSetUp={setup}
+          onSetUp={(id) => void setup(id)}
           onUpdateVoiceSettings={updateVoiceSettings}
           onOpenCloudSetup={openCloudSetup}
           onRefreshModelStates={refreshModelStates}
