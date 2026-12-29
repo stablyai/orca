@@ -15,15 +15,11 @@ import {
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { resetMirroredTerminalTabsForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-tab-index'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { LAYOUT_EMPTY_GROUPS_CAPABILITY } from '#shared/workspace-layout/published-layout/layout-intents-capability'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { VISIBILITY_INVENTORY_REMOVAL_EPOCH } from '../../web-session-tabs-sync/state'
-import {
-  whileFrameDrawnCloseIsUnanswered,
-  withoutClosedWslTerminals
-} from '../../web-session-tabs-sync/closing/frame-drawn-user-close'
+import { whileFrameDrawnCloseIsUnanswered } from '../../web-session-tabs-sync/closing/frame-drawn-user-close'
 import {
   holdWebSessionCloseForReplay,
   MAX_WEB_SESSION_CLOSE_REPLAY_ATTEMPTS,
@@ -269,7 +265,7 @@ describe('paired server layout frames lifecycle', () => {
     await sent
   })
 
-  it('leaves out a tab whose close is kept over a restart, and lets the host end one still drawn', async () => {
+  it('lets the host end a tab that is still drawn while its close is kept', async () => {
     const store = harness.mirroredStore(WSL)
     harness.setServers(store, [{ ...CAPABLE, environmentId: WSL, remoteClient: true }])
     harness.install(store)
@@ -281,20 +277,8 @@ describe('paired server layout frames lifecycle', () => {
     const both = serverLayout([closed!, open!])
     mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: both }, 1))
     await settle()
-    const state = store.getState()
     const closes = pairedTerminalTabCloseIntentStoreOf(store.getState)
     holdWebSessionCloseForReplay(closes, { environmentId: WSL }, WT, ['host-tab-1'])
-    const restored = withoutClosedWslTerminals({
-      ...getDefaultWorkspaceSession(),
-      tabsByWorktree: state.tabsByWorktree,
-      unifiedTabs: state.unifiedTabsByWorktree,
-      tabGroups: state.groupsByWorktree,
-      pairedTerminalTabCloseIntentsByEnvironment:
-        store.getState().pairedTerminalTabCloseIntentsByEnvironment
-    })
-    expect(restored.tabsByWorktree[WT]?.map((tab) => tab.id)).toEqual(['web-terminal-host-tab-2'])
-    expect(restored.tabGroups?.[WT]?.[0]?.tabOrder).toEqual(['web-terminal-host-tab-2'])
-
     mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: serverLayout([open!]) }, 2))
     await settle()
     expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([

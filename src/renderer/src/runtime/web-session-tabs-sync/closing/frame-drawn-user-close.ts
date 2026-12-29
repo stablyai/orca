@@ -1,9 +1,6 @@
 // A stopped host's last frames still list a tab the user closed; drawn again, it would come back.
 import type { AppState } from '@/store/types'
 import { isWslOrcadEnvironmentId } from '#shared/remote-runtime/wsl-hosts/wsl-host-environment-id'
-import { filterWorkspaceSessionTabs } from '#shared/workspace-session/workspace-session-tab-filter'
-import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
-import type { PairedTerminalTabCloseIntent } from '#shared/workspace-layout/terminal-surfaces/paired-terminal-tab-close-intent'
 import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId
@@ -49,17 +46,6 @@ export function redrawAfterKeptClose(environmentId: string, worktreeId: string):
   }
 }
 
-function isCloseKept(
-  intents: readonly PairedTerminalTabCloseIntent[] | undefined,
-  worktreeId: string,
-  tabId: string
-): boolean {
-  const hostTabId = toHostSessionTabId(tabId)
-  return (intents ?? []).some(
-    (intent) => intent.worktreeId === worktreeId && intent.hostTabIds.includes(hostTabId)
-  )
-}
-
 /** A terminal tab the user closed on a stopped WSL host, or whose close never arrived there. The
  *  host's frames decide about every tab the window still draws. */
 export function isClosedTerminalAwaitingHost(
@@ -78,31 +64,13 @@ export function isClosedTerminalAwaitingHost(
   ) {
     return false
   }
+  const hostTabId = toHostSessionTabId(tabId)
   const hostState = state.wslHostStatuses[environmentId]?.state
   return (
     ((hostState === 'idle' || hostState === 'distro-stopped') &&
       unanswered.has(closeKey(environmentId, worktreeId, tabId))) ||
-    isCloseKept(state.pairedTerminalTabCloseIntentsByEnvironment[environmentId], worktreeId, tabId)
-  )
-}
-
-/** A saved session without the terminals whose close a WSL host still has to hear. */
-export function withoutClosedWslTerminals(session: WorkspaceSessionState): WorkspaceSessionState {
-  const kept = Object.entries(session.pairedTerminalTabCloseIntentsByEnvironment ?? {}).flatMap(
-    ([environmentId, intents]) => (isWslOrcadEnvironmentId(environmentId) ? intents : [])
-  )
-  if (kept.length === 0) {
-    return session
-  }
-  const tabsByWorktree = { ...session.tabsByWorktree }
-  for (const { worktreeId } of kept) {
-    const tabs = tabsByWorktree[worktreeId]
-    if (tabs) {
-      tabsByWorktree[worktreeId] = tabs.filter((tab) => !isCloseKept(kept, worktreeId, tab.id))
-    }
-  }
-  return filterWorkspaceSessionTabs(
-    { ...session, tabsByWorktree },
-    (worktreeId, tab) => !isCloseKept(kept, worktreeId, tab.entityId)
+    (state.pairedTerminalTabCloseIntentsByEnvironment[environmentId] ?? []).some(
+      (intent) => intent.worktreeId === worktreeId && intent.hostTabIds.includes(hostTabId)
+    )
   )
 }
