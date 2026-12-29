@@ -38,7 +38,7 @@ import { resolveGenerationTarget } from '../../../agent-hooks/first-work/first-w
 type StructuredChatNamingRuntime = {
   resolveWorkspace: (
     workspaceId: string
-  ) => Promise<{ path: string; executionHostId: ExecutionHostId }>
+  ) => Promise<{ path: string; executionHostId: ExecutionHostId; displayName?: string }>
   resolveNamingEnvironment: (agent: string) => Promise<Record<string, string>>
   getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined
   workerTaskTitle: StructuredChatNamingDeps['workerTaskTitle']
@@ -79,6 +79,12 @@ export function structuredChatNamingDeps(
       const host = getStructuredAgentSessionHost()
       return host ? host.reads.namingPrompt(sessionId) : ''
     },
+    readNamingContext: async (sessionId) => {
+      const host = getStructuredAgentSessionHost()
+      return host?.reads?.namingContext
+        ? host.reads.namingContext(sessionId)
+        : { firstPrompt: '', threadContext: '', userMessageCount: 0 }
+    },
     readOwnTitle: async (sessionId) =>
       (await getStructuredAgentSessionHost()?.deps.adapter.readOwnTitle?.(sessionId)) ?? null,
     workerTaskTitle: runtime.workerTaskTitle,
@@ -100,7 +106,7 @@ export function structuredChatNamingDeps(
           ))
       )
     },
-    generate: async (record, firstPrompt, shouldExecute) => {
+    generate: async (record, firstPrompt, shouldExecute, nameContext) => {
       // Unsupported execution contexts keep the seed regardless of native naming settings.
       if (record.location.wslDistro !== null) {
         return null
@@ -126,6 +132,7 @@ export function structuredChatNamingDeps(
       // agy names a chat by sending Orca's prompt on the chat's sign-in, so only once opted in.
       const agyNamingAllowed = (): boolean =>
         getStore().getSettings().antigravityChatNaming === true
+      const mergedContext = { firstPrompt, ...nameContext, projectTitle: workspace.displayName }
       if (useChatAgent && chatAgentNamingPath(record.provider) === 'native') {
         const generateText = getStructuredAgentSessionHost()?.deps.adapter.generateText
         try {
@@ -138,7 +145,7 @@ export function structuredChatNamingDeps(
           const output = await generateText({
             agent: record.provider,
             accountHome: record.accountHome,
-            prompt: renderConversationNamePrompt({ firstPrompt }, recipe),
+            prompt: renderConversationNamePrompt(mergedContext, recipe),
             // Turning it off stops a run that hasn't sent its prompt yet.
             shouldExecute:
               record.provider === 'antigravity'
@@ -216,7 +223,7 @@ export function structuredChatNamingDeps(
         return failure
       }
       const result = await generateConversationNameFromContext(
-        { firstPrompt },
+        mergedContext,
         settings.params,
         { ...target, laneId: record.sessionId },
         shouldExecute

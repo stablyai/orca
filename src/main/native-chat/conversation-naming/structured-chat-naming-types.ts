@@ -1,4 +1,5 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredChatNamingContext } from '#shared/agent-session/requests/structured-agent-session-first-prompt'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
 import type { AgentGenerationFailureOutput } from '../../text-generation/failures/agent-failure-output'
@@ -9,6 +10,11 @@ export type StructuredChatNameGeneration =
   | { name: string }
   | { error: string; errorCode?: string; failureOutput?: AgentGenerationFailureOutput }
   | null
+
+export type StructuredChatNameContext = {
+  threadContext?: string
+  previousTitle?: string
+}
 
 export type StructuredChatNamingDeps = {
   getStore: () => Pick<
@@ -22,6 +28,8 @@ export type StructuredChatNamingDeps = {
   readFirstPrompt: (sessionId: string, hostStartedAt: number) => Promise<string>
   /** The current context's first prompt, for a name the user asked for again. */
   readJournalFirstPrompt: (sessionId: string) => Promise<string>
+  /** Multi-message conversation context for refining or regenerating a thread title. */
+  readNamingContext?: (sessionId: string) => Promise<StructuredChatNamingContext>
   /** The title the chat's own agent saved for it, read without a model request. */
   readOwnTitle?: (sessionId: string) => Promise<string | null>
   now?: () => number
@@ -33,7 +41,8 @@ export type StructuredChatNamingDeps = {
   generate: (
     record: AgentSessionRecord,
     firstPrompt: string,
-    shouldExecute?: () => boolean
+    shouldExecute?: () => boolean,
+    context?: StructuredChatNameContext
   ) => Promise<StructuredChatNameGeneration>
   onNamed: (workspaceId: string, sessionId: string) => void
   logger: StructuredAgentSessionLogger

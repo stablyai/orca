@@ -85,6 +85,7 @@ export type AgentSessionRecordCommand =
       name: string | null
       expected?: string | null
       contextId: string | null
+      refinement?: AgentSessionRecord['conversationNameRefinement']
       now: number
     }
   | { kind: 'launch-directory'; launchDirectory: string; now: number }
@@ -179,6 +180,9 @@ export function applyAgentSessionRecordCommand(
         return { record, result: null }
       }
       next = setAgentSessionRecordConversationName(record, command.name, command.now)
+      if (command.refinement) {
+        next = { ...next, conversationNameRefinement: command.refinement }
+      }
       break
     case 'launch-directory':
       next = pinAgentSessionRecordLaunchDirectory(record, command.launchDirectory, command.now)

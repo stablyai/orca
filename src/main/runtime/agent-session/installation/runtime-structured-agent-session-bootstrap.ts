@@ -1,3 +1,4 @@
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 import type { RuntimeBots } from '../runtime-bots-contract'
 import type { agentModelCatalogDeps } from '../../session-tabs/chat/agent-model-catalog-deps'
 import type { botChatHostDeps } from '../../session-tabs/chat/bot-chat-host-deps'
@@ -133,11 +134,21 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         {
           resolveWorkspace: async (workspaceId) => {
             const target = await context.resolveRuntimeFileTarget(`id:${workspaceId}`)
+            const store = context.requireStore()
             const moved =
               target.executionHostId === LOCAL_EXECUTION_HOST_ID
-                ? wslMovedChatFolder(context.requireStore(), workspaceId)
+                ? wslMovedChatFolder(store, workspaceId)
                 : null
-            return { path: moved ?? target.worktree.path, executionHostId: target.executionHostId }
+            const folderId = folderIdOfSelector(workspaceId)
+            const displayName =
+              store.getWorktreeMeta(workspaceId)?.displayName?.trim() ||
+              (folderId && store.getFolderWorkspace(folderId)?.name.trim()) ||
+              target.worktree.path.split(/[\\/]/).findLast(Boolean)
+            return {
+              path: moved ?? target.worktree.path,
+              executionHostId: target.executionHostId,
+              displayName
+            }
           },
           getAgentEnvResolvers: () => context.getCommitMessageAgentEnvironmentResolvers(),
           resolveNamingEnvironment: (agent) =>

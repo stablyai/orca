@@ -33,7 +33,7 @@ function hasModelChoice(settings: Pick<GlobalSettings, 'sourceControlAi'>): bool
   )
 }
 
-export function keepsAutomaticGeneration(
+export function canGenerateChatName(
   settings: Pick<GlobalSettings, 'sourceControlAi' | 'antigravityChatNaming'>,
   record: Pick<AgentSessionRecord, 'provider' | 'location'>
 ): boolean {
@@ -47,6 +47,18 @@ export function keepsAutomaticGeneration(
   if (usesChatAgentForNaming(recipe) && !canChatAgentGenerateName(record.provider, settings)) {
     return false
   }
+  return true
+}
+
+// A provider title can win the initial race and still be refined after later turns.
+export function keepsAutomaticGeneration(
+  settings: Pick<GlobalSettings, 'sourceControlAi' | 'antigravityChatNaming'>,
+  record: Pick<AgentSessionRecord, 'provider' | 'location'>
+): boolean {
+  if (!canGenerateChatName(settings, record)) {
+    return false
+  }
+  const recipe = settings.sourceControlAi?.actions?.conversationName
   if (record.provider === 'antigravity' && settings.antigravityChatNaming === true) {
     return true
   }
