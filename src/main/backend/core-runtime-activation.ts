@@ -108,8 +108,22 @@ export async function activateBackendRuntime(
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
   registerCleanup(profileShutdown.finalize)
-  registerCleanup(stopOrcadStructuredAgentSessions)
-  registerCleanup(() => disposeWatcherProcessAndWait())
+  registerCleanup(async () => {
+    // Disposal fences subscriptions synchronously. Let chats stop while watcher children exit.
+    const results = await Promise.allSettled([
+      disposeWatcherProcessAndWait(),
+      stopOrcadStructuredAgentSessions()
+    ])
+    const failures = results.flatMap((result) =>
+      result.status === 'rejected' ? [result.reason] : []
+    )
+    if (failures.length === 1) {
+      throw failures[0]
+    }
+    if (failures.length > 1) {
+      throw new AggregateError(failures, 'backend_service_cleanup_failed')
+    }
+  })
   // An update's download, staging and collection must not outlive the host that started them.
   registerCleanup(closeRemoteServerUpdater)
   const { startOrcadDesktopPushService } = await import('../orcad/host-runtime/orcad-desktop-push')
@@ -291,7 +305,7 @@ export async function activateBackendRuntime(
   runtime.parts.tabs.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
   // Stop RPC before cleanup can tear down writers and runtime state.
   registerCleanup(() => rpc.stop())
-  clearRuntimeMetadataAtStop(runtimeUserDataPath, runtime.getRuntimeId())
+  clearRuntimeMetadataAtStop(runtimeUserDataPath, runtime.parts.host.getRuntimeId())
   await timed('rpc', () => rpc.start())
   // Nothing below may reach a client until a candidate's supervisor has durably committed it.
   const collectHealth = await commitOrcadCandidateWithHealth(
@@ -303,7 +317,7 @@ export async function activateBackendRuntime(
       ),
     () => ({
       pid: process.pid,
-      runtimeId: runtime.getRuntimeId(),
+      runtimeId: runtime.parts.host.getRuntimeId(),
       boundEndpoint: rpc.getWebSocketEndpoint()
     })
   )
@@ -320,7 +334,7 @@ export async function activateBackendRuntime(
 
   const readiness = await buildOrcadServeReadiness({
     options: host.options,
-    runtime,
+    host: runtime.parts.host,
     rpc,
     collectHealth
   })

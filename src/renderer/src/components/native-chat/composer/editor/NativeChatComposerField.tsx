@@ -4,7 +4,6 @@ import { notifyNativeChatComposerState } from '@/store/native-chat/mounted-compo
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
-import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
 import { NativeChatComposerActions } from '../controls/NativeChatComposerActions'
@@ -47,15 +46,20 @@ function ComposerAttachmentRow({
   const slot = hint?.kind === 'image' || hint?.kind === 'preparing' ? hint : null
   const visible = hasImages || slot !== null
   return (
-    <Collapse open={visible} keepMounted allowFocusRingOverflow>
-      <div
-        data-native-chat-composer-attachments={visible ? '' : undefined}
-        className="relative mb-2 flex w-full flex-wrap content-start gap-2 px-1 pt-1.5"
-      >
-        {children}
-        {slot && <NativeChatImageDropSlot hint={slot} compact={hasImages} />}
-      </div>
-    </Collapse>
+    <div
+      data-native-chat-composer-attachments={visible ? '' : undefined}
+      className={cn(
+        'relative flex w-full flex-wrap content-start gap-2 px-1',
+        visible && 'mb-2 pt-1.5',
+        !hasImages && [
+          'overflow-hidden motion-safe:transition-[height,margin,padding] motion-safe:duration-150 motion-safe:ease-out',
+          slot ? 'h-15.5' : 'h-0'
+        ]
+      )}
+    >
+      {children}
+      {slot && <NativeChatImageDropSlot hint={slot} compact={hasImages} />}
+    </div>
   )
 }
 
@@ -301,9 +305,11 @@ export function NativeChatComposerField({
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
   const docked = !launch && !editSession
   const card = useRef<HTMLDivElement>(null)
-  const removeAttachment = useLatestHandler((id: string) =>
+  const removeAttachment = useLatestHandler((id: string) => {
     removeComposerAttachment(card.current, () => onRemoveImageAttachment(id))
-  )
+    // The remove button left with its tile, so Enter must send again.
+    focusComposer()
+  })
   const joined = useNativeChatDockJoinedCard('composer')
   const joinedCard = docked ? joined : null
 

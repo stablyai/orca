@@ -1,0 +1,193 @@
+// Whether a computer's Orca account has Microsoft Teams, asked once for all of its bots, and then each
+// bot's companies as Orca Cloud reports them. `off`: it doesn't, so no surface asks more or offers it.
+import { useEffect, useSyncExternalStore } from 'react'
+import { BOT_TEAMS_OFF, type ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
+import { BOT_SLACK_DESKTOP_ERRORS, type BotSlackResult } from '#shared/connector-bot-slack-contract'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { botTeamsCalls } from './bot-connector-host-calls'
+import { botRefKey, type BotRef } from './bot-hosts'
+import { createConnectorHostState } from './connector-host-state'
+import { hostConnectorAccount } from './signed-in-orca-account'
+
+export type BotTeamsView =
+  | { status: 'loading' }
+  | { status: 'off' }
+  | { status: 'ready'; companies: readonly ConnectorBotTeamsCompany[] }
+  | { status: 'failed'; error: string }
+
+/** `failed`: nobody can say, which is not on. */
+export type TeamsOffer =
+  | { status: 'loading' }
+  | { status: 'on' }
+  | { status: 'off' }
+  | { status: 'failed'; error: string }
+
+const LOADING: BotTeamsView = { status: 'loading' }
+// Making the app takes Orca minutes at most; an admin may answer hours later.
+const MAKING_MS = 10 * 60_000
+const WAIT_MS = 24 * 60 * 60_000
+const MISSED_LOOKS = 10
+const OFTEN_MS = 60_000
+
+const isOff = (error: string): boolean => error === BOT_TEAMS_OFF || error === 'teams_not_allowed'
+
+// Another look may answer; any other refusal ends the wait and is said.
+const PASSING_ERRORS: ReadonlySet<string> = new Set([
+  BOT_SLACK_DESKTOP_ERRORS.failed,
+  BOT_SLACK_DESKTOP_ERRORS.unreachable,
+  // Any refusal a teammate isn't told the reason of.
+  'connect_failed',
+  'rate_limited',
+  'unanswered'
+])
+
+const offer = createConnectorHostState<TeamsOffer>({
+  loading: { status: 'loading' },
+  ask: async (hostId) => {
+    const result = await botTeamsCalls(hostId).offered()
+    return result.ok
+      ? { status: 'on' }
+      : isOff(result.error)
+        ? { status: 'off' }
+        : { status: 'failed', error: result.error }
+  },
+  setupOf: (view) => (view.status === 'failed' ? 'unfinished' : 'done'),
+  shape: () => null,
+  returnUrl: () => null
+})
+
+/** A refusal for the account closes the gate for the whole computer, whichever call it came from. */
+export function noteTeamsRefusal(hostId: ExecutionHostId, error: string): void {
+  if (isOff(error)) {
+    offer.learn(hostId, { status: 'off' })
+  }
+}
+
+/** Asks, and lets a refusal close the gate, unless another account signed in while it was out. */
+export async function askOfTeams<T>(
+  hostId: ExecutionHostId,
+  ask: () => Promise<BotSlackResult<T>>
+): Promise<BotSlackResult<T>> {
+  const account = hostConnectorAccount(hostId)
+  const result = await ask()
+  if (!result.ok && account === hostConnectorAccount(hostId)) {
+    noteTeamsRefusal(hostId, result.error)
+  }
+  return result
+}
+
+/** The one gate for offering Teams on a computer; `shown` false only follows it. */
+export const useTeamsOffer = (hostId: ExecutionHostId, shown = true): TeamsOffer =>
+  offer.useView(hostId, shown)
+
+async function askTeams({ hostId, id }: BotRef): Promise<BotTeamsView> {
+  // A teammate can't ask for the owner's account; the owner's computer refuses with the same code.
+  const known = offer.read(hostId)
+  const offered: TeamsOffer = isSharedBotHost(hostId)
+    ? { status: 'on' }
+    : known.status === 'on'
+      ? known
+      : await offer.readOnShow(hostId)
+  if (offered.status === 'off' || offered.status === 'failed') {
+    return offered
+  }
+  const result = await askOfTeams(hostId, () => botTeamsCalls(hostId).state({ botId: id }))
+  if (result.ok) {
+    return { status: 'ready', companies: result.value.companies }
+  }
+  return isOff(result.error) ? { status: 'off' } : { status: 'failed', error: result.error }
+}
+
+type TeamsState = ReturnType<typeof createConnectorHostState<BotTeamsView>>
+
+function createTeamsState(bot: BotRef): TeamsState {
+  let missed = 0
+  const state: TeamsState = createConnectorHostState<BotTeamsView>({
+    loading: LOADING,
+    connector: 'teams',
+    ask: async (hostId) => {
+      const last = state.read(hostId)
+      const next = await askTeams(bot)
+      // A few looks nobody pressed for that fail must not take the open setup's step away.
+      missed =
+        state.readAwait(hostId) === 'checking' &&
+        next.status === 'failed' &&
+        PASSING_ERRORS.has(next.error)
+          ? missed + 1
+          : 0
+      return missed > 0 && missed < MISSED_LOOKS && last.status === 'ready' ? last : next
+    },
+    setupOf: (view) =>
+      view.status === 'off'
+        ? 'done'
+        : view.status !== 'ready'
+          ? 'unfinished'
+          : view.companies.length === 0
+            ? 'none'
+            : view.companies.every(({ state: at }) => at === 'installed')
+              ? 'done'
+              : 'unfinished',
+    shape: (view) =>
+      view.status === 'ready'
+        ? JSON.stringify(view.companies.map(({ companyId, state: at }) => [companyId, at]))
+        : null,
+    returnUrl: () => null
+  })
+  return state
+}
+
+const states = new Map<string, TeamsState>()
+
+function stateOf(bot: BotRef): TeamsState {
+  const key = botRefKey(bot)
+  let state = states.get(key)
+  if (!state) {
+    state = createTeamsState({ hostId: bot.hostId, id: bot.id })
+    states.set(key, state)
+  }
+  return state
+}
+
+const subscribeToNone = (): (() => void) => () => {}
+
+export const refreshBotTeams = (bot: BotRef): Promise<BotTeamsView> =>
+  stateOf(bot).refresh(bot.hostId)
+
+/** The bot's Teams state, asked for when shown unless kept; `shown` false only follows it. */
+export function useBotTeams(bot: BotRef | null, shown = true): BotTeamsView {
+  const state = bot && stateOf(bot)
+  const hostId = bot?.hostId ?? LOCAL_EXECUTION_HOST_ID
+  const view = useSyncExternalStore(state?.subscribe ?? subscribeToNone, () =>
+    state ? state.read(hostId) : LOADING
+  )
+  useEffect(() => {
+    if (state && shown) {
+      void state.readOnShow(hostId)
+    }
+  }, [state, hostId, shown])
+  return view
+}
+
+/** Looks again until a company's state changes, while `looking`; `step`: a new one starts a new wait.
+ *  True once that ran out with nothing new. */
+export function useBotTeamsWait(
+  bot: BotRef,
+  looking: 'making' | 'admin' | null,
+  step: string | null
+): boolean {
+  const state = stateOf(bot)
+  const { hostId } = bot
+  useEffect(() => {
+    if (!looking) {
+      return undefined
+    }
+    const waitMs = looking === 'making' ? MAKING_MS : WAIT_MS
+    const wait = state.awaitChange(hostId, waitMs, { slowAfterMs: OFTEN_MS })
+    return () => state.stopAwaiting(hostId, wait)
+  }, [state, hostId, looking, step])
+  return useSyncExternalStore(state.subscribe, () => state.readAwait(hostId)) === 'unchanged'
+}
