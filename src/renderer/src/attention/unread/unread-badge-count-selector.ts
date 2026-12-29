@@ -37,6 +37,7 @@ function sameBadgeFolder(previous: FolderWorkspace, next: FolderWorkspace): bool
     previous === next ||
     (previous.id === next.id &&
       previous.isUnread === next.isUnread &&
+      previous.isArchived === next.isArchived &&
       previous.projectGroupId === next.projectGroupId &&
       previous.executionHostId === next.executionHostId &&
       previous.connectionId === next.connectionId &&
@@ -97,6 +98,7 @@ type BadgeInputs = {
   relayedWslCopies: RelayedWslCopies | undefined
   hiddenHostsRevision: ReturnType<typeof projectsHiddenHostsRevision>
   threadHomes: string
+  botHomes: ReadonlySet<string> | undefined
 }
 
 /** Inputs every count reads: which hosts, devices and projects the sidebar shows. */
@@ -126,13 +128,14 @@ function readWorktreeCountScope({
 }
 
 function countUnreadFolders(
-  { state, threadHomes }: BadgeInputs,
+  { state, threadHomes, botHomes }: BadgeInputs,
   scope: WorktreeCountScope
 ): number {
   const rows = countUnreadFolderRows({
     ...scope,
     folders: selectFolderWorkspaces(state),
-    projectGroups: state.projectGroups
+    projectGroups: state.projectGroups,
+    botHomes
   })
   return threadHomes ? rows + countUnreadThreadHomes(state, scope) : rows
 }
@@ -140,7 +143,8 @@ function countUnreadFolders(
 /** Subscribe the Dock sync to the badge integer. Activity stamps and host health live in their own slots, so those writes leave every input here unchanged; addressed worktree writes update only the changed repo keys. */
 export function createUnreadBadgeCountSelector(): (
   state: AppState,
-  relayedWslCopies?: RelayedWslCopies
+  relayedWslCopies?: RelayedWslCopies,
+  botHomes?: ReadonlySet<string>
 ) => number {
   const readPairings = createHiddenDevicePairingsReader()
   const readOpenUnreadThreadHomes = createOpenUnreadThreadHomeReader()
@@ -149,11 +153,12 @@ export function createUnreadBadgeCountSelector(): (
   let folderCount = 0
   let lastInputs: BadgeInputs | null = null
 
-  return (state, relayedWslCopies) => {
+  return (state, relayedWslCopies, botHomes) => {
     const inputs: BadgeInputs = {
       state,
       pairings: readPairings(state),
       relayedWslCopies,
+      botHomes,
       hiddenHostsRevision: projectsHiddenHostsRevision(),
       threadHomes: readOpenUnreadThreadHomes(state)
     }
@@ -171,6 +176,7 @@ export function createUnreadBadgeCountSelector(): (
     if (
       !previous ||
       previous.threadHomes !== inputs.threadHomes ||
+      previous.botHomes !== inputs.botHomes ||
       !sameFolderInputs(previous.state, state)
     ) {
       folderCount = countUnreadFolders(inputs, scopeOf())

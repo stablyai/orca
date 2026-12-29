@@ -157,8 +157,8 @@ export const createWorkspaceAttentionSlice: StateCreator<
       markWorkspaceUnreadFlag(set, get, worktreeId)
       markTabUnread(tabId, 'terminal-bell')
     },
-    markAgentAttentionUnread: ({ workspaceId, subjectKey, reason }) => {
-      markWorkspaceUnreadFlag(set, get, workspaceId)
+    markAgentAttentionUnread: ({ workspaceId, subjectKey, reason }, chatHostId) => {
+      markWorkspaceUnreadFlag(set, get, workspaceId, chatHostId)
       if (subjectKey === null) {
         return
       }

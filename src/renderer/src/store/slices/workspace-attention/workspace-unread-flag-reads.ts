@@ -7,15 +7,32 @@ import type { AppState } from '../../types'
 import { directHostByRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-direct-hosts'
 import { getVisibleSidebarHostIdSet } from '../../../../../shared/sidebar-list/hosts/host-filtering'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { selectFolderWorkspaceCopies } from '@/store/workspaces/catalog/folder-workspace-record-index'
+import { readBotRoster } from '@/lib/bot-catalog-snapshot'
+import { resolveWorkspaceAgent } from '#shared/bots/work/workspace-agent-resolution'
+import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
 
 // Read-only lookups of the persisted workspace flag and the row it lives on.
 
-/** Same-id folder rows: the on-screen host's, else the one the sidebar's host filter lists. */
+/** Bot chats name their host. Other folder rows follow the on-screen host or sidebar filter. */
 export function folderRowToMark(
   state: AppState,
   worktreeId: string,
-  folderWorkspaceId: string
+  folderWorkspaceId: string,
+  chatHostId?: ExecutionHostId
 ): FolderWorkspace | undefined {
+  // Before the bot roster arrives, a home's hidden project group is already absent from Projects.
+  if (
+    chatHostId &&
+    (resolveWorkspaceAgent(readBotRoster(), worktreeId) ||
+      selectFolderWorkspaceCopies(state, folderWorkspaceId).some(
+        (row) =>
+          !isThreadHomeRequestOrGroup(row.projectGroupId) &&
+          !state.projectGroups.some((group) => group.id === row.projectGroupId)
+      ))
+  ) {
+    return folderRowOnHost(state, folderWorkspaceId, chatHostId)
+  }
   const onScreenHost = onScreenHostId(state, worktreeId)
   if (onScreenHost) {
     return folderRowOnHost(state, folderWorkspaceId, onScreenHost)
