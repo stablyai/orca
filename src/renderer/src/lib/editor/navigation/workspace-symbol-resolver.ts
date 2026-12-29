@@ -154,7 +154,14 @@ export async function searchWorkspaceSymbols(
   // Declarations of longer names could fill the cap too, so ask for the exact name.
   const declarationSearch: SearchOptions = {
     ...textSearch,
-    query: buildDeclarationPattern(anyCaseName),
+    query: [
+      buildDeclarationPattern(anyCaseName),
+      /^[_\p{XID_Start}]\p{XID_Continue}*$/u.test(query)
+        ? buildPythonAssignmentPattern(anyCaseName)
+        : null
+    ]
+      .filter(Boolean)
+      .join('|'),
     useRegex: true,
     caseSensitive: true,
     maxResults: MAX_DECLARATION_RESULTS
@@ -168,6 +175,10 @@ export async function searchWorkspaceSymbols(
 
 function compareHits(a: ScoredSymbolHit, b: ScoredSymbolHit): number {
   return b.score - a.score || a.relativePath.localeCompare(b.relativePath) || a.line - b.line
+}
+
+function buildPythonAssignmentPattern(name: string): string {
+  return `^(${name})[ \\t]*(?::[^=\\n]{1,160})?=(?:[^=\\n]|$)`
 }
 
 /** Regex source for the indented variables that parsing lists, which are not locals. */
@@ -191,16 +202,22 @@ async function findSymbolsInFiles(
   request: SearchWorkspaceSymbolsRequest,
   host: WorkspaceSymbolSearchHost
 ): Promise<ScoredSymbolHit[]> {
-  const name = `[\\w$]*${escapeRegex(query)}[\\w$]*`
+  const escapedQuery = escapeRegex(query)
+  const name = `[\\w$]*${escapedQuery}[\\w$]*`
   const patterns = new Map<LanguageFamilyId, RegExp>()
   const getPattern = (family: LanguageFamilyId): RegExp => {
     let pattern = patterns.get(family)
     if (!pattern) {
       const sources = [
+        family === 'python' && /^\p{XID_Continue}+$/u.test(query)
+          ? buildPythonAssignmentPattern(
+              `(?=[_\\p{XID_Start}])\\p{XID_Continue}*${escapedQuery}\\p{XID_Continue}*`
+            )
+          : null,
         buildIndentedVariablePattern(name, family),
         buildDeclarationPattern(name, family)
       ]
-      pattern = new RegExp(sources.filter(Boolean).join('|'), 'i')
+      pattern = new RegExp(sources.filter(Boolean).join('|'), family === 'python' ? 'iu' : 'i')
       patterns.set(family, pattern)
     }
     return pattern
