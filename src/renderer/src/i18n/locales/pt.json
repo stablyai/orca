@@ -4336,10 +4336,13 @@
       "unreachable": "Não foi possível acessar o Orca Cloud. Verifique sua conexão e tente novamente.",
       "retry": "Tentar novamente",
       "unlinkTitle": "Desvincular {{name}} no {{service}}?",
+      "unlinkNoteTeams": "Os bots compartilhados com você não saberão que é você ali, e seus próprios bots param de responder ali até você entrar na Microsoft de novo.",
       "unlinkNoteWorkspace": "Bots compartilhados com você não saberão que é você nesse workspace.",
       "unlinkNote": "Bots compartilhados com você não saberão que é você no {{service}}.",
       "slackOff": "A vinculação do Slack ainda não está disponível.",
-      "unlinkTitleIn": "Desvincular {{name}} em {{workspace}}?"
+      "unlinkTitleIn": "Desvincular {{name}} em {{workspace}}?",
+      "linkedOn": "Vinculada em {{date}}",
+      "unlinkTitleService": "Desvincular {{service}}?"
     },
     "deleteAccount": {
       "groupTitle": "Conta do Orca",
@@ -31082,6 +31085,8 @@
     "contactBot": "Bot",
     "reasoning": "Raciocínio",
     "openInTerminal": "Abrir no terminal",
+    "commandNotRunnable": "O comando não pode ser executado",
+    "otherAgents": "Outros agentes",
     "terminalIgnoresModel": "{{agent}} usa o próprio modelo no terminal. Sua escolha se aplica aos chats.",
     "bots": "Bots",
     "models": "Modelos",
@@ -35766,7 +35771,7 @@
       "shareWithTeammates": "Compartilhar com colegas…",
       "addLabel": "Adicionar pessoas",
       "done": "Concluído",
-      "emailNotSent": "E-mail ainda não enviado",
+      "emailNotSent": "E-mail não enviado",
       "invite": "Convidar {{email}}",
       "inviteActions": "Ações de convite para {{name}}",
       "invited": "Convidado",

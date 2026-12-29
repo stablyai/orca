@@ -12,10 +12,14 @@ import {
 import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
+import { readBackgroundStartHold } from '../../../runtime/agent-session/records/agent-session-background-start-hold'
 import { settleGoneStructuredAgentSessionGeneration } from '../host/structured-agent-session-conversation-open'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
-import { forgetIdleProviderRelayRunVerdict } from '../../../provider-relay/provider-relay-launch-inventory'
+import {
+  forgetIdleProviderRelayRunVerdict,
+  keptProviderRelay
+} from '../../../provider-relay/provider-relay-launch-inventory'
 import { providerRelayPlacementLogFields } from '../../../provider-relay/provider-relay-placed-records'
 
 /** `gone`: the kept agent ended before it could be reattached, so the chat was cut after all.
@@ -35,6 +39,14 @@ type StartKeptAgent = (
   context: StructuredAgentSessionAttachContext,
   sessionId: string
 ) => Promise<StructuredAgentSessionResumeOutcome>
+
+/** Nobody asked for a reattach, and it reads the chat's folder, which would start a stopped distro. */
+async function mustWaitForDistro(
+  { deps }: StructuredAgentSessionAttachContext,
+  sessionId: string
+): Promise<boolean> {
+  return (await readBackgroundStartHold(deps, sessionId, 'relay-rebind')) !== null
+}
 
 /** Reattaches the agent the terminal host kept running for this chat while Orca was closed. */
 export async function rebindKeptStructuredAgentSessionAgent(
@@ -59,15 +71,35 @@ async function rebind(
   sessionId: string,
   start: StartKeptAgent
 ): Promise<KeptAgentRebind> {
-  const outcome = await withProviderRelayRebind(sessionId, async () => {
+  const awaitRun = (): void => {
+    const waiting = context.sessions.get(sessionId)
+    if (waiting && !waiting.child) {
+      context.awaitKeptRun?.(sessionId, waiting)
+    }
+  }
+  const listed = keptProviderRelay(sessionId)
+  const waits = await mustWaitForDistro(context, sessionId)
+  // Closed during that check: its agent went with it, and nothing opens the chat again.
+  if (
+    context.deps.store.isSessionExplicitlyClosed(sessionId) ||
+    (listed && !keptProviderRelay(sessionId) && !context.sessions.has(sessionId))
+  ) {
+    return 'unresolved'
+  }
+  if (waits) {
     await open(sessionId)
-    return start(context, sessionId)
-  })
+  }
+  const outcome = waits
+    ? null
+    : await withProviderRelayRebind(sessionId, async () => {
+        await open(sessionId)
+        return start(context, sessionId)
+      })
   if (hasAttachedProviderRelay(sessionId)) {
     return 'attached'
   }
   const record = context.deps.store.getRecord(sessionId)
-  if (!outcome.ok) {
+  if (outcome && !outcome.ok) {
     context.deps.logger.warn('reattaching a kept chat agent failed', {
       scope: 'relay-rebind',
       sessionId,
@@ -80,13 +112,10 @@ async function rebind(
   // Only its daemon start's word (or proof) ends the run, never what this app's maps hold: an
   // abandoned rebind's agent (handed back at quit) is listed again and stays unresolved.
   if (record && (await providerRelayRunLiveness(record, { fresh: true })) !== 'gone') {
-    if (!outcome.ok && outcome.childPublished) {
+    if (outcome && !outcome.ok && outcome.childPublished) {
       return 'failed'
     }
-    const waiting = context.sessions.get(sessionId)
-    if (waiting && !waiting.child) {
-      context.awaitKeptRun?.(sessionId, waiting)
-    }
+    awaitRun()
     return 'unresolved'
   }
   // Open skipped settling the last run's turn while the agent was kept; it ended, so settle now.
@@ -154,6 +183,10 @@ export async function retryKeptStructuredAgentSessionAgent(
   wanted: () => boolean,
   start: StartKeptAgent
 ): Promise<KeptAgentRetry> {
+  // `busy` keeps the chat waiting without using up one of its tries.
+  if (await mustWaitForDistro(context, sessionId)) {
+    return 'busy'
+  }
   const { startFlights, acquireAborts } = context.runtimeState
   const starting = () => startFlights.has(sessionId) || acquireAborts.has(sessionId)
   if (providerRelayRebinding(sessionId) || starting()) {
