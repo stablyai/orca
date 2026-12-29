@@ -232,7 +232,7 @@ export class ClaudeBackgroundTaskTracker {
         coverageIncomplete = true
         continue
       }
-      if (task.ambient === true) {
+      if (task.ambient === true || task.skip_transcript === true) {
         continue
       }
       const id = taskId(task)

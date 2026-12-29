@@ -75,4 +75,31 @@ describe('ClaudeBackgroundTaskTracker', () => {
     })
     expect(tracker.state?.tasks?.[0]?.description).toBe('Updated after roster resume')
   })
+
+  it('ignores skip_transcript tasks in background_tasks_changed rosters', () => {
+    const tracker = new ClaudeBackgroundTaskTracker(() => 1_000)
+
+    tracker.observe({
+      type: 'system',
+      subtype: 'background_tasks_changed',
+      tasks: [
+        {
+          task_id: 'hk-1',
+          task_type: 'local_agent',
+          status: 'running',
+          skip_transcript: true
+        },
+        {
+          task_id: 'amb-1',
+          task_type: 'local_agent',
+          status: 'running',
+          ambient: true
+        }
+      ]
+    })
+
+    expect(tracker.state).toBeNull()
+    expect(tracker.stoppableTaskIds).toEqual([])
+    expect(tracker.goalBackgroundWork).toBe('exited')
+  })
 })
