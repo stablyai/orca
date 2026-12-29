@@ -165,10 +165,12 @@ export function dropMarkdownTabDraft(scope: WorkspaceDraftScope, tabId: string):
   }
 }
 
+type StoredDraftRead = { ok: true; value: unknown } | { ok: false }
+
 async function readStoredDraftValue(
   key: string,
   fallback?: DurableDraftRowBackend
-): Promise<{ ok: true; value: unknown } | { ok: false }> {
+): Promise<StoredDraftRead> {
   const store = readPageDeviceStore()
   if (!store?.available()) {
     return (fallback ?? pageDraftRowBackend(key)).read()
@@ -181,6 +183,11 @@ async function readStoredDraftValue(
     ok: true,
     value: read.values[0] == null ? null : decodeDeviceStoreValue(read.values[0])
   }
+}
+
+function storedDraftIs(read: StoredDraftRead, draft: DocumentEditDraft | null): boolean {
+  const stored = read.ok ? documentEditDraftSchema.safeParse(read.value).data : undefined
+  return stored !== undefined && draft !== null && sameDocumentEditDraft(stored, draft)
 }
 
 /** The draft left once a document's newest one is discarded: the offer it was typed over, if any. */
@@ -224,8 +231,7 @@ export function discardMarkdownTabDraft(
       await pruneMarkdownDraftIndex(scope, [tabId]).catch(() => false)
       return true
     }
-    const liveSlot =
-      slots.get(key) ?? (current?.success && current.data.older ? slotFor(key) : undefined)
+    const liveSlot = slots.get(key) ?? (current?.data?.older ? slotFor(key) : undefined)
     if (!liveSlot) {
       // Clear storage directly without allocating a Slot/Row when the tab was never opened on this page.
       return clearDirectly()
@@ -252,15 +258,9 @@ export function discardMarkdownTabDraft(
       await liveSlot.row.load()
       const cleared = await readStoredDraftValue(key, liveSlot.backend ?? backend)
       const superseded = tracker.version !== 0
-      const parsed = cleared.ok ? documentEditDraftSchema.safeParse(cleared.value) : null
-      const olderStored =
-        older !== null && parsed?.success === true && sameDocumentEditDraft(parsed.data, older)
-      if (!cleared.ok || (cleared.value !== null && !olderStored)) {
+      if (!cleared.ok || (cleared.value !== null && !storedDraftIs(cleared, older))) {
         if (!superseded) {
-          const storedMatchesPrev =
-            prev.draft !== null &&
-            parsed?.success === true &&
-            sameDocumentEditDraft(parsed.data, prev.draft)
+          const storedMatchesPrev = storedDraftIs(cleared, prev.draft)
           const activeSlot = slots.get(key)
           if (activeSlot === liveSlot) {
             Object.assign(liveSlot, prev)
