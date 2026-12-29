@@ -1,4 +1,4 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeTerminalOrphanAdoptionClaim,
@@ -57,7 +57,7 @@ export function isStableAdoptionFailure(error: unknown): boolean {
     return false
   }
   return (
-    isMethodMissing(errorPayload, HOSTS_BEFORE.v1_4_156) ||
+    isRefusedByHost(error) ||
     [...STABLE_ADOPTION_FAILURE_CODES].some((code) => hasRuntimeRpcErrorCode(error, code))
   )
 }

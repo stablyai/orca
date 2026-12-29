@@ -1,3 +1,5 @@
+import { hasRuntimeRpcErrorCode } from '../remote-runtime/rpc/runtime-rpc-error-code'
+
 /** Releases that brought an RPC method we have a fallback for. Delete one once older hosts are refused; the type checker then lists its fallbacks. */
 export const HOSTS_BEFORE = {
   v1_4_3: 'v1.4.3',
@@ -9,7 +11,6 @@ export const HOSTS_BEFORE = {
   v1_4_144: 'v1.4.144',
   v1_4_151: 'v1.4.151',
   v1_4_153: 'v1.4.153',
-  v1_4_156: 'v1.4.156',
   v1_4_160: 'v1.4.160',
   v1_4_187: 'v1.4.187',
   v1_4_195: 'v1.4.195',
@@ -58,4 +59,9 @@ export function isMethodMissing(error: unknown, _before: HostsBefore): boolean {
     'code' in error &&
     error.code === 'method_not_found'
   )
+}
+
+/** Whether a host refuses to serve a call, old or not. A denied teammate, or a server relaying another's refusal, sends the code only as the message. */
+export function isRefusedByHost(error: unknown): boolean {
+  return hasRuntimeRpcErrorCode(error, 'method_not_found')
 }
