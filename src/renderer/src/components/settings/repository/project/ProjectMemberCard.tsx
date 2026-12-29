@@ -57,9 +57,14 @@ function recognizeGitRemote(
   }
   const host = trimmed.slice(0, slashIdx).toLowerCase()
   const slug = trimmed.slice(slashIdx + 1)
-  const url = host.includes('.')
+  // A dotless SSH alias may not be a web host, but an explicit HTTP remote has a known address.
+  const knownWebHost =
+    host.includes('.') ||
+    /^https?:\/\//i.test(remoteIdentity?.remoteUrl ?? '') ||
+    /^https?:\/\//i.test(remoteIdentity?.webOrigin ?? '')
+  const url = knownWebHost
     ? (getProjectRemoteDisplay({ gitRemoteIdentity: remoteIdentity })?.webUrl ??
-      `https://${trimmed}`)
+      (host.includes('.') ? `https://${trimmed}` : null))
     : null
 
   if (host === 'github.com' || host.endsWith('.github.com')) {
