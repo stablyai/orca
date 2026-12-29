@@ -59,8 +59,12 @@ const listDevices: MobileApi['listDevices'] = async () => {
   try {
     const { devices } = await callRuntimeResult(PAIRED_DESKTOP_LIST_MOBILE_METHOD)
     return { devices: devices.map((device) => ({ ...device, lastSeenAt: device.lastSeenAt ?? 0 })) }
-  } catch {
-    return { devices: [] }
+  } catch (error) {
+    // A browser that may not pair phones has none.
+    if (isRefusedBrowser(error)) {
+      return { devices: [] }
+    }
+    throw error
   }
 }
 

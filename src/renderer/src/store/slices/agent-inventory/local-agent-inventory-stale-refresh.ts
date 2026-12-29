@@ -38,7 +38,7 @@ export function refreshStaleLocalAgentInventory(
   worktreeId?: string | null,
   includeDisabled = false
 ): Promise<void> {
-  // Paired web clients route window.api.preflight over remote RPC with an empty-array fallback; skip local revalidation there.
+  // Paired web clients route window.api.preflight over remote RPC; skip local revalidation there.
   if (isPairedWebClientWindow()) {
     return Promise.resolve()
   }
