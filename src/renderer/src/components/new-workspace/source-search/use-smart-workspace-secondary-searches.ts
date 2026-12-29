@@ -55,7 +55,13 @@ export function useSmartWorkspaceSecondarySearches({
   // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   linearReadMethodsRef.current = foundation
   const failedLinearReadRef = useRef<readonly unknown[] | null>(null)
-  const linearScopeSignature = linearUrlIntent
+  const linearLinkIntent = useMemo(
+    () =>
+      linearUrlIntent ??
+      (shouldQueryLinear ? findLinkInText(linearQuery, parseLinearIssueUrlIntent) : null),
+    [linearQuery, linearUrlIntent, shouldQueryLinear]
+  )
+  const linearScopeSignature = linearLinkIntent
     ? linearWorkspaceScopeSignature(linearStatus)
     : getSelectedWorkspaceId(linearStatus, { workspaceId: linearWorkspaceIdOverride })
   const readScope = JSON.stringify([linearSource, linearWorkspaceIdOverride, linearScopeSignature])
@@ -209,12 +215,11 @@ export function useSmartWorkspaceSecondarySearches({
         }
       )
     const query = getSmartWorkspaceLinearSearchQuery(trimmed)
-    const linkIntent = linearUrlIntent ?? findLinkInText(trimmed, parseLinearIssueUrlIntent)
-    const release = linkIntent
+    const release = linearLinkIntent
       ? observe(
           mapLinearIssueRead(
             lookupLinearIssueUrl({
-              intent: linkIntent,
+              intent: linearLinkIntent,
               knownStatus: linearReadMethodsRef.current.linearStatus,
               sourceContext: linearSource,
               fetchLinearIssue: (identifier, workspaceId, options) =>
@@ -247,6 +252,7 @@ export function useSmartWorkspaceSecondarySearches({
     linearSource,
     linearWorkspaceIdOverride,
     linearUrlIntent,
+    linearLinkIntent,
     setLinearIssues,
     setLinearLoading,
     setLinearReadError,
