@@ -16,7 +16,8 @@ export function agentStartDetail(entry: AgentPickerEntry, t: Translate): string 
   }
   return (
     agentUnavailableLabel(entry.catalog.unavailable, t) ??
-    (entry.catalogRead === 'pending'
+    // A list already shown is only being refreshed.
+    (entry.catalogRead === 'pending' && entry.catalog.origin === 'unknown'
       ? t('agentPicker.catalogLoading', 'Loading models…')
       : undefined)
   )

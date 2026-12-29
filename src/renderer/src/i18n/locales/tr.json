@@ -35905,6 +35905,7 @@
     "nothingMatches": "“{{query}}” ile eşleşen yok",
     "contactGroup": "Bot grubu",
     "contactBot": "Bot",
+    "reasoning": "Akıl yürütme",
     "openInTerminal": "Terminalde aç",
     "commandNotRunnable": "Komut çalıştırılamıyor",
     "otherAgents": "Diğer ajanlar",

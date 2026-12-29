@@ -30584,6 +30584,7 @@
     "nothingMatches": "「{{query}}」に一致する項目はありません",
     "contactGroup": "ボットグループ",
     "contactBot": "ボット",
+    "reasoning": "推論",
     "openInTerminal": "ターミナルで開く",
     "commandNotRunnable": "コマンドを実行できません",
     "otherAgents": "その他の Agent",

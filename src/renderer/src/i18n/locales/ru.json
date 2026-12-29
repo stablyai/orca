@@ -37247,6 +37247,7 @@
     "nothingMatches": "Ничего не найдено для «{{query}}»",
     "contactGroup": "Группа ботов",
     "contactBot": "Бот",
+    "reasoning": "Рассуждения",
     "openInTerminal": "Открыть в терминале",
     "commandNotRunnable": "Команда не запускается",
     "otherAgents": "Другие агенты",

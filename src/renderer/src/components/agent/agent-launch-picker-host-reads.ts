@@ -19,6 +19,7 @@ import {
 } from '@/runtime/native-chat/model-catalogs/model-menu-catalog-read'
 import {
   forgetHostModelCatalogSnapshots,
+  hostModelCatalogAgentGeneration,
   recordHostModelCatalogSnapshot
 } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import { subscribeModelMenuInvalidation } from '@/runtime/native-chat/model-catalogs/model-menu-invalidation'
@@ -68,6 +69,7 @@ export function agentPickerModelCatalogReads(
       } else if (waitForListing) {
         trackedToken = pendingRelist.get(entry.agent)
       }
+      const generation = hostModelCatalogAgentGeneration(target, entry.agent)
       let result: AgentSessionModelCatalogResult | undefined
       try {
         result =
@@ -113,7 +115,12 @@ export function agentPickerModelCatalogReads(
           }
         }
       }
-      if (result && !signal.aborted) {
+      // An account change during the read makes this another account's answer.
+      if (
+        result &&
+        !signal.aborted &&
+        hostModelCatalogAgentGeneration(target, entry.agent) === generation
+      ) {
         rememberAgentPickerAnswer(target, entry.agent, input.worktree, result)
       }
       return result

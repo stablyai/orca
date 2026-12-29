@@ -81,11 +81,12 @@ export function withSavedAgentPickerAnswers(
       target && entry.catalogRead !== 'unsupported'
         ? savedAgentPickerAnswer(target, entry.agent, worktree)
         : undefined
-    return saved ? { ...entry, catalog: saved } : entry
+    // Shown while it is read again, so nothing yet treats it as the final word.
+    return saved ? { ...entry, catalog: saved, catalogRead: 'pending' as const } : entry
   })
 }
 
-const asked = new Map<string, number>()
+const asking = new Set<string>()
 
 /** Reads the lists the host has saved, before the menu opens. The host starts no agent for it. */
 function prefetchSavedAgentPickerAnswers(
@@ -95,26 +96,27 @@ function prefetchSavedAgentPickerAnswers(
 ): void {
   for (const agent of new Set(agents.map(optionCatalogAgent))) {
     const key = answerKey(target, agent, worktree)
-    const generation = hostModelCatalogAgentGeneration(target, agent)
-    if (asked.get(key) === generation || savedAgentPickerAnswer(target, agent, worktree)) {
+    if (asking.has(key) || savedAgentPickerAnswer(target, agent, worktree)) {
       continue
     }
-    asked.set(key, generation)
+    asking.add(key)
+    const generation = hostModelCatalogAgentGeneration(target, agent)
     callStructuredAgentSession(target, 'agentSession.modelCatalog', {
       agent,
       savedOnly: true,
       ...(worktree ? { worktree } : {})
-    }).then(
-      (answer) => {
-        // An account change since then makes this answer another account's.
-        if (hostModelCatalogAgentGeneration(target, agent) === generation) {
+    })
+      .then((answer) => {
+        // Nothing saved proves nothing, and an account change since makes it another account's.
+        if (
+          (answer.origin !== 'unknown' || answer.unavailable) &&
+          hostModelCatalogAgentGeneration(target, agent) === generation
+        ) {
           rememberAgentPickerAnswer(target, agent, worktree, answer)
         }
-      },
-      () => {
-        asked.delete(key)
-      }
-    )
+      })
+      .catch(() => undefined)
+      .finally(() => asking.delete(key))
   }
 }
 

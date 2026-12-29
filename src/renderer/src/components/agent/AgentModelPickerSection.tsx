@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { Check, ChevronDown, ChevronUp, Settings, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { CommandGroup, CommandItem } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
+import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 
 export type AgentModelPickerRow = {
   key: string
@@ -16,6 +18,8 @@ export type AgentModelPickerRow = {
   disabled?: boolean
   /** Shows or hides further rows in place, rather than picking anything. */
   toggles?: 'open' | 'closed'
+  /** The agent this row starts, and what the row chooses for it. */
+  setup?: { entry: AgentPickerEntry; patch?: AgentDedicatedChoices }
   onSelect: (close: boolean) => void
 }
 
@@ -48,10 +52,15 @@ export function AgentModelPickerSkeleton(): React.JSX.Element {
 /** One group of the list, headed by what its rows have in common. */
 export function AgentModelPickerSection({
   section,
+  shownKey,
+  shownRef,
   disabled,
   onSelect
 }: {
   section: AgentModelPickerSectionContent
+  /** The row whose setup is open, which anchors it. */
+  shownKey: string | undefined
+  shownRef: Ref<HTMLDivElement>
   disabled?: boolean
   onSelect: (row: AgentModelPickerRow) => void
 }): React.JSX.Element {
@@ -67,6 +76,7 @@ export function AgentModelPickerSection({
         {section.rows.map((row) => (
           <CommandItem
             key={row.key}
+            ref={row.key === shownKey ? shownRef : undefined}
             value={row.key}
             selection="palette"
             density="search"

@@ -31042,6 +31042,7 @@
     "nothingMatches": "Nothing matches “{{query}}”",
     "contactGroup": "Bot group",
     "contactBot": "Bot",
+    "reasoning": "Reasoning",
     "openInTerminal": "Open in terminal",
     "commandNotRunnable": "Command can’t run",
     "otherAgents": "Other agents",

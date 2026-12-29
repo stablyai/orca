@@ -31175,6 +31175,7 @@
     "nothingMatches": "Nada coincide con «{{query}}»",
     "contactGroup": "Grupo de bots",
     "contactBot": "Bot",
+    "reasoning": "Razonamiento",
     "openInTerminal": "Abrir en terminal",
     "commandNotRunnable": "El comando no se puede ejecutar",
     "otherAgents": "Otros agentes",

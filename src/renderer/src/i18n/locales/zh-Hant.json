@@ -35998,6 +35998,7 @@
     "nothingMatches": "找不到符合「{{query}}」的項目",
     "contactGroup": "bot 群組",
     "contactBot": "bot",
+    "reasoning": "推理",
     "openInTerminal": "在終端機中開啟",
     "commandNotRunnable": "無法執行命令",
     "otherAgents": "其他代理程式",

@@ -444,7 +444,7 @@ export const AgentLaunchPicker = memo(
             }}
             className={
               usesModelPicker && tabbed
-                ? 'flex w-[min(26rem,var(--radix-dropdown-menu-content-available-width))] flex-col overflow-hidden'
+                ? 'flex w-[min(20rem,var(--radix-dropdown-menu-content-available-width))] flex-col overflow-hidden'
                 : isSwitcher && tabbed
                   ? 'flex w-[min(26rem,var(--radix-dropdown-menu-content-available-width))] flex-col overflow-hidden'
                   : tabbed

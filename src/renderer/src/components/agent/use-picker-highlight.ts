@@ -5,8 +5,8 @@ const NAVIGATION_KEYS = new Set(['ArrowUp', 'ArrowDown', 'Home', 'End'])
 const NO_HIGHLIGHT = '\u0000none'
 
 /**
- * One source for the lit row, which Enter also takes: where the user moved to, else `start`, else a
- * search's first result. A result that arrives later never takes the highlight.
+ * One source for the lit row, which Enter and the setup card also use: where the user moved to,
+ * else `start`, else a search's first result. A result that arrives later never takes it.
  */
 export function usePickerHighlight(
   keys: readonly string[],
@@ -16,6 +16,7 @@ export function usePickerHighlight(
   const [moved, setMoved] = useState<string>()
   const [heldQuery, setHeldQuery] = useState(query)
   const [heldFirst, setHeldFirst] = useState('')
+  const [nudged, setNudged] = useState(false)
   // Why the flag: controlled cmdk reports its own first-row picks through the same callback.
   const navigating = useRef(false)
   const first = keys[0] ?? ''
@@ -28,14 +29,18 @@ export function usePickerHighlight(
   }
   const fallback = query ? heldFirst : start
   const lit = moved !== undefined && keys.includes(moved) ? moved : fallback
+  const shown = lit && keys.includes(lit) ? lit : undefined
   return {
-    lit: lit && keys.includes(lit) ? lit : undefined,
+    lit: shown,
     move: setMoved,
     command: {
-      value: lit || NO_HIGHLIGHT,
+      // cmdk trims this but rereads it only when it changes, so a space puts its own pick back.
+      value: `${shown ?? NO_HIGHLIGHT}${nudged ? ' ' : ''}`,
       onValueChange: (next: string) => {
         if (navigating.current) {
           setMoved(next)
+        } else if (next !== shown) {
+          setNudged((value) => !value)
         }
       },
       onPointerMoveCapture: () => {
@@ -43,10 +48,6 @@ export function usePickerHighlight(
       },
       onPointerMove: () => {
         navigating.current = false
-      },
-      onPointerLeave: () => {
-        navigating.current = false
-        setMoved(undefined)
       },
       onKeyDownCapture: (event: KeyboardEvent) => {
         navigating.current =

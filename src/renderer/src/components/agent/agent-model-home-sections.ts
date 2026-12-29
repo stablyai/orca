@@ -4,7 +4,7 @@ import type {
   AgentModelPickerSectionContent as Section
 } from './AgentModelPickerSection'
 import { pickerModelName, rowDetail } from './agent-launch-model-label'
-import { agentStartBlocked } from './agent-model-start-detail'
+import { agentStartBlocked, agentUnavailableLabel } from './agent-model-start-detail'
 import { AGENT_SETTINGS_CHOICE, type AgentPickerChoice } from './agent-picker-search-rows'
 import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
@@ -56,6 +56,7 @@ export function agentModelHomeSections({
 }): Section[] {
   const isCurrent = (agent: TuiAgent, model?: string): boolean =>
     current?.agent === agent && current.model === model
+  const isIn = (entry: AgentPickerEntry): boolean => current?.agent === entry.agent
   const modelRows = (entry: AgentPickerEntry, models: readonly AgentPickerModel[]): Row[] => {
     const named = models.map((model) => ({ model, ...pickerModelName(entry, model) }))
     const seen = new Map<string, number>()
@@ -70,44 +71,44 @@ export function agentModelHomeSections({
       detail: rowDetail((seen.get(nameKey(name, provider)) ?? 0) > 1 ? model.id : provider),
       legacy: model.isLegacy,
       current: isCurrent(entry.agent, model.id),
+      setup: { entry, patch: { model: model.id } },
       onSelect: () => onPick(entry, model.id)
     }))
   }
   const defaultRow = (entry: AgentPickerEntry): Row => ({
     ...agentRow(entry),
     label: t('agentPicker.useAgentDefault', '{{agent}} default', { agent: entry.label }),
+    // Its group's heading says why the agent can't start.
+    detail: undefined,
     current: isCurrent(entry.agent),
     onSelect: () => onPick(entry)
   })
-  const listedRows = (entry: AgentPickerEntry): Row[] => {
+  /** `inLine`: under the agent's own row, which already has the agent's key. */
+  const listedRows = (entry: AgentPickerEntry, inLine = false): Row[] => {
     const keptModel = kept?.agent === entry.agent ? kept.model : undefined
     const { top, more } = agentPickerGroupModels(entry, keptModel)
     const open = expanded.has(entry.agent)
     const known = [...top, ...more]
     const namesDefault = known.some((model) => model.isDefault)
-    const unlisted =
-      current?.agent === entry.agent &&
-      current.model &&
-      !known.some(({ id }) => id === current.model)
-        ? current.model
-        : undefined
+    // Saved picks the list lacks; one that was picked on opening keeps its row, so nothing moves up.
+    const unlisted = [...new Set([keptModel, isIn(entry) ? current?.model : undefined])].filter(
+      (id): id is string => id !== undefined && !known.some((model) => model.id === id)
+    )
     return [
       // The agent's own pick, wherever its list doesn't say which model that is.
-      ...(known.length && (!namesDefault || (kept?.agent === entry.agent && !kept.model))
-        ? [defaultRow(entry)]
+      ...(inLine ||
+      (known.length && (!namesDefault || (kept?.agent === entry.agent && !kept.model)))
+        ? [{ ...defaultRow(entry), ...(inLine ? { key: `default:${entry.agent}` } : {}) }]
         : []),
-      ...(unlisted
-        ? [
-            {
-              ...agentRow(entry),
-              key: agentPickerModelRowKey(entry.agent, unlisted),
-              label: savedModelLabel(entry.agent, unlisted),
-              detail: undefined,
-              current: true,
-              onSelect: () => onPick(entry, unlisted)
-            }
-          ]
-        : []),
+      ...unlisted.map((model): Row => ({
+        ...agentRow(entry),
+        key: agentPickerModelRowKey(entry.agent, model),
+        label: savedModelLabel(entry.agent, model),
+        detail: undefined,
+        current: isCurrent(entry.agent, model),
+        setup: { entry, patch: { model } },
+        onSelect: () => onPick(entry, model)
+      })),
       ...modelRows(entry, open ? known : top),
       ...(more.length
         ? [
@@ -134,7 +135,11 @@ export function agentModelHomeSections({
     const loading = !agentPickerListsModels(entry) && entry.catalogRead === 'pending'
     return {
       key: entry.agent,
-      title: entry.label,
+      // A host can keep an agent's list after its sign-in ran out.
+      title: rowDetail(
+        entry.label,
+        rows.length ? agentUnavailableLabel(entry.catalog.unavailable, t) : undefined
+      ),
       rows:
         rows.length || loading ? rows : [{ ...agentRow(entry), current: isCurrent(entry.agent) }],
       loading
@@ -151,18 +156,14 @@ export function agentModelHomeSections({
     const open = expanded.has(key)
     return [
       {
+        // The same key as before its models came, so the highlight and check stay on it.
         ...agentRow(entry),
-        key,
         disabled: false,
+        current: !open && isIn(entry),
         toggles: open ? 'open' : 'closed',
         onSelect: () => onToggle(key)
       },
-      ...(open
-        ? [
-            defaultRow(entry),
-            ...listedRows(entry).filter((row) => row.key !== agentPickerModelRowKey(entry.agent))
-          ]
-        : [])
+      ...(open ? listedRows(entry, true) : [])
     ]
   }
   const contacts = choices.filter((choice) => choice.id !== AGENT_SETTINGS_CHOICE)

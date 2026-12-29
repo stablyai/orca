@@ -30600,6 +30600,7 @@
     "nothingMatches": "“{{query}}”와 일치하는 항목 없음",
     "contactGroup": "봇 그룹",
     "contactBot": "봇",
+    "reasoning": "추론",
     "openInTerminal": "터미널에서 열기",
     "commandNotRunnable": "명령을 실행할 수 없음",
     "otherAgents": "기타 에이전트",

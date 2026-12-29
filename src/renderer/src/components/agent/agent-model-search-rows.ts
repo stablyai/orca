@@ -62,12 +62,14 @@ export function agentModelSearchSections({
       ...agentRow(setup.entry),
       key: setupRowKey(setup),
       label: name,
-      detail: rowDetail(level, source, setup.entry.label),
+      // The agent before the provider, which gives way first: two agents can list one model.
+      detail: rowDetail(level, setup.entry.label, source),
       // A row that names a level is the pick only while that level is.
       current:
         agentPickerModelRowKey(setup.entry.agent, setup.model.id) === currentKey &&
         (!level || setup.choices.options?.effort === currentEffort),
       legacy: setup.model.isLegacy,
+      setup: { entry: setup.entry, patch: setup.choices },
       onSelect: () => pick(setup.entry, setup.choices)
     }
   })

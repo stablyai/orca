@@ -30497,6 +30497,7 @@
     "nothingMatches": "没有与“{{query}}”匹配的项",
     "contactGroup": "Bot 群组",
     "contactBot": "Bot",
+    "reasoning": "推理",
     "openInTerminal": "在终端中打开",
     "commandNotRunnable": "无法运行命令",
     "otherAgents": "其他智能体",

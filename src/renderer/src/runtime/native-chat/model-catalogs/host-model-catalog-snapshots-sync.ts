@@ -11,6 +11,8 @@ import {
   HOST_MODEL_CATALOG_ACCOUNT_SETTINGS,
   hostReadsSavedModelCatalogsOnly
 } from '../../../../../shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
+import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import {
@@ -115,13 +117,31 @@ function preloadHostsWithNewAgents(): void {
   }
 }
 
-function accountSettingsChanged(state: AppState, previous: AppState): boolean {
-  return (
-    state.settings !== previous.settings &&
-    HOST_MODEL_CATALOG_ACCOUNT_SETTINGS.some(
-      (key) => state.settings?.[key] !== previous.settings?.[key]
-    )
-  )
+/** The agents whose lists an account, command or environment change makes stale. */
+function agentsWithChangedLists(state: AppState, previous: AppState): string[] {
+  const { settings } = state
+  const before = previous.settings
+  if (settings === before) {
+    return []
+  }
+  const agents = new Set<string>()
+  for (const key of HOST_MODEL_CATALOG_ACCOUNT_SETTINGS) {
+    if (settings?.[key] === before?.[key]) {
+      continue
+    }
+    if (key === 'agentDefaultEnv' || key === 'agentCmdOverrides') {
+      const next = settings?.[key] ?? {}
+      const last = before?.[key] ?? {}
+      for (const [agent] of [...Object.entries(next), ...Object.entries(last)]) {
+        if (!structuralValuesEqual(Reflect.get(next, agent), Reflect.get(last, agent))) {
+          agents.add(optionCatalogAgent(agent))
+        }
+      }
+    } else {
+      agents.add(key.toLowerCase().includes('codex') ? 'codex' : 'claude')
+    }
+  }
+  return [...agents]
 }
 
 /** Preload host-saved lists before chat pickers render, without starting CLIs: local after runtime/agent discovery, paired at connect/reconnect. Older hosts permit only saved-pick local agents or previously answered paired agents. Account/launch-setting changes invalidate and reload local lists. Returns unsubscribe. */
@@ -177,8 +197,9 @@ export function installHostModelCatalogSnapshotsSync(): () => void {
     if (state.removedRuntimeEnvironmentIds !== previous.removedRuntimeEnvironmentIds) {
       watchPairedHosts(state, statuses)
     }
-    if (accountSettingsChanged(state, previous)) {
-      forgetHostModelCatalogSnapshots(LOCAL)
+    const changed = agentsWithChangedLists(state, previous)
+    if (changed.length) {
+      forgetHostModelCatalogSnapshots(LOCAL, changed)
       void preloadLocal(true)
     }
   })

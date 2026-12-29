@@ -52,6 +52,15 @@ import { independentAgentModelCatalog } from '#shared/agent-session/options/mode
 import { finishedListingIds } from '../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
+/** Finding which list applies reads config files, which a slow disk or network home can stall. */
+const SAVED_ROWS_WAIT_MS = 300
+
+const readSavedRows = (
+  catalog: AgentModelCatalogService,
+  request: AgentModelCatalogReadParams
+): Promise<AgentSessionModelCatalogResult> =>
+  catalog.prepareSaved({ ...request, deadline: Date.now() + SAVED_ROWS_WAIT_MS })
+
 /** The first read after a restart hands over the saved list while the agent lists again. */
 async function readWithSavedRows(
   catalog: AgentModelCatalogService,
@@ -61,7 +70,7 @@ async function readWithSavedRows(
   if (answer.origin !== 'unknown' || answer.unavailable || !answer.listingInProgress) {
     return answer
   }
-  const saved = await catalog.prepareSaved(request)
+  const saved = await readSavedRows(catalog, request)
   return saved.origin === 'unknown' ? answer : { ...saved, listingInProgress: true }
 }
 
@@ -256,7 +265,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         const result = host
           ? await host.reads.readModelCatalog(request)
           : params.savedOnly
-            ? await catalog.prepareSaved(request)
+            ? await readSavedRows(catalog, request)
             : demands
               ? await readWithSavedRows(catalog, request)
               : await catalog.read(request)

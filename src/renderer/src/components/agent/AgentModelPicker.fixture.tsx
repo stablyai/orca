@@ -71,7 +71,9 @@ const CLAUDE = models(
     ['claude-fable-5-2', 'Fable 5.2'],
     ['claude-sonnet-5-6', 'Sonnet 5.6'],
     ['claude-haiku-5-5', 'Haiku 5.5'],
-    ['claude-opus-5-5', 'Opus 5.5']
+    ['claude-opus-5-5', 'Opus 5.5'],
+    ['claude-sonnet-5-5', 'Sonnet 5.5'],
+    ['claude-fable-5-1', 'Fable 5.1']
   ],
   LEVELS,
   { supportsFastMode: true, chatEfforts: ULTRACODE }
@@ -283,6 +285,30 @@ async function clickRow(label: string): Promise<void> {
   row?.click()
   await settle()
 }
+async function hoverRow(label: string, within?: string): Promise<void> {
+  const row = [...document.querySelectorAll('[cmdk-item]')].find((item) =>
+    item.textContent?.startsWith(label)
+  )
+  const at = within ? row?.querySelector(within) : row
+  at?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
+  await settle(900)
+}
+export const hovered = defineFixture({
+  width: 960,
+  render: () => <Picker />,
+  interact: async () => {
+    await open()
+    await hoverRow('Sonnet 5.6')
+  }
+})
+export const agentName = defineFixture({
+  width: 960,
+  render: () => <Picker listed={PROVIDERS} />,
+  interact: async () => {
+    await open('pixtral')
+    await hoverRow('Pixtral', '[role=img]')
+  }
+})
 export const moreModels = defineFixture({
   width: 960,
   render: () => <Picker />,
@@ -326,30 +352,7 @@ export const ultracode = defineFixture({
   render: () => <Picker />,
   interact: async () => {
     await open()
-    const chip = [
-      ...document.querySelectorAll<HTMLElement>('[data-agent-model-setup] button:not(:disabled)')
-    ].find((button) => button.textContent === 'Ultracode')
-    chip?.click()
+    document.querySelector<HTMLElement>('[data-agent-model-setup] [role=switch]')?.click()
     await settle()
   }
-})
-export const searchSignedOut = defineFixture({
-  width: 960,
-  render: () => <Picker listed={PROVIDERS} />,
-  interact: () => open('pi')
-})
-export const searchNotInstalled = defineFixture({
-  width: 960,
-  render: () => <Picker listed={PROVIDERS} />,
-  interact: () => open('copilot')
-})
-export const searchSameName = defineFixture({
-  width: 960,
-  render: () => <Picker listed={PROVIDERS} />,
-  interact: () => open('kimi')
-})
-export const terminalOwnModel = defineFixture({
-  width: 960,
-  render: () => <Picker listed={PROVIDERS} agent="opencode2" surface="terminal" />,
-  interact: () => open()
 })
