@@ -71,7 +71,7 @@ export function composeActiveTerminalTheme(
       theme.background = hexToRgba(background, terminalBackgroundOpacity)
     } else {
       const color = parseTerminalColor(background)
-      if (color?.every(Number.isFinite)) {
+      if (color) {
         const [r, g, b] = color
         theme.background = `rgba(${r}, ${g}, ${b}, ${terminalBackgroundOpacity})`
       }
