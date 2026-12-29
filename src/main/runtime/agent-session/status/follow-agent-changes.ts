@@ -32,6 +32,9 @@ export function followAgentChanges(parts: RuntimeParts): void {
   agentTransitions.subscribe((change, row) =>
     parts.usageLimits.terminalUsageLimit.observe(change, row)
   )
+  host.accounts.usage.subscribe((updates) =>
+    parts.usageLimits.terminalUsageLimit.observeUsage(updates)
+  )
   agentTransitions.subscribeHostLists((change) =>
     phoneAlerts.terminalAgentPhonePush.observe(change)
   )
