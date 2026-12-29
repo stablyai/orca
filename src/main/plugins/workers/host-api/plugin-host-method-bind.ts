@@ -46,7 +46,7 @@ export function formatPluginValidationPath(path: readonly PropertyKey[] | undefi
   return (
     path?.reduce<string>(
       (result, segment) =>
-        typeof segment === 'number' ? result + '[' + segment + ']' : result + '.' + String(segment),
+        typeof segment === 'number' ? `${result}[${segment}]` : `${result}.${String(segment)}`,
       'input'
     ) ?? 'input'
   )
@@ -81,4 +81,3 @@ export function bind<P extends z.ZodType, R extends z.ZodType>(
     }
   }
 }
-
