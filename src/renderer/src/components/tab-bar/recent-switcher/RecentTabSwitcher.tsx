@@ -96,6 +96,12 @@ function commitSwitcherItem(
   }
 }
 
+function commitFallback(pending: PendingLookup | null): void {
+  if (pending?.released && pending.fallbackItem && isLiveWorkspaceRef(pending.targetRef)) {
+    commitSwitcherItem(pending.fallbackItem, pending.targetWorktreeId, pending.targetRef)
+  }
+}
+
 function consumeKeyboardEvent(event: KeyboardEvent): void {
   event.preventDefault()
   event.stopPropagation()
@@ -112,19 +118,24 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
     setSwitcher(next)
   }, [])
 
+  // The user's next input ends a released lookup, so a late reply can't move them afterwards.
+  const settleReleasedLookup = useCallback((): void => {
+    const pending = pendingRef.current
+    if (pending?.released) {
+      openGenerationRef.current += 1
+      pendingRef.current = null
+      commitFallback(pending)
+    }
+  }, [])
+
   const openOrAdvance = useCallback(
     (direction: 1 | -1): void => {
       const current = switcherRef.current
+      settleReleasedLookup()
       if (pendingRef.current) {
-        if (!pendingRef.current.released) {
-          pendingRef.current.directions.push(direction)
-          if (!current) {
-            return
-          }
-        } else {
-          // A new Ctrl+Tab supersedes a released pending lookup before its reply arrives.
-          openGenerationRef.current += 1
-          pendingRef.current = null
+        pendingRef.current.directions.push(direction)
+        if (!current) {
+          return
         }
       }
       // Why: the chord stays claimed, but must not switch tabs hidden behind a modal.
@@ -191,12 +202,6 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
           targetRef,
           directions: [direction],
           released: false
-        }
-        const commitFallback = (pending: PendingLookup | null): void => {
-          if (pending?.released && pending.fallbackItem && isLiveWorkspaceRef(targetRef)) {
-            openGenerationRef.current += 1
-            commitSwitcherItem(pending.fallbackItem, targetWorktreeId, targetRef)
-          }
         }
         void window.api.ownership
           .listOtherWindowTabs()
@@ -274,7 +279,7 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
           })
       }
     },
-    [setSwitcherState]
+    [setSwitcherState, settleReleasedLookup]
   )
 
   const commit = useCallback((): void => {
@@ -331,6 +336,8 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
       if (event.key === 'Escape') {
         consumeKeyboardEvent(event)
         cancel()
+      } else if (!event.repeat) {
+        settleReleasedLookup()
       }
     }
     const onKeyUp = (event: KeyboardEvent): void => {
@@ -345,13 +352,15 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
     }
     addAppKeyListener('keydown', onKeyDown)
     addAppKeyListener('keyup', onKeyUp)
+    window.addEventListener('pointerdown', settleReleasedLookup, { capture: true })
     window.addEventListener('blur', cancel)
     return () => {
       removeAppKeyListener('keydown', onKeyDown)
       removeAppKeyListener('keyup', onKeyUp)
+      window.removeEventListener('pointerdown', settleReleasedLookup, { capture: true })
       window.removeEventListener('blur', cancel)
     }
-  }, [cancel, commit, openOrAdvance])
+  }, [cancel, commit, openOrAdvance, settleReleasedLookup])
 
   if (!switcher) {
     return null
