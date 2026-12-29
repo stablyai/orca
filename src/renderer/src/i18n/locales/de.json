@@ -5411,7 +5411,6 @@
         "9b11cd233f": "MR !{{value0}} geschlossen",
         "60c13320c4": "Zeilenkommentar hinzugefügt",
         "ffdd9a78e1": "Die Diff-Referenzen des MR sind für Zeilenkommentare nicht verfügbar.",
-        "00d0d25825": "Datei, Zeile und Kommentar sind erforderlich.",
         "ceaf7c30c7": "Die Prüfer-ID ist für diesen GitLab-Benutzer nicht verfügbar.",
         "f7cb495a12": "{{value0}} erneut ausgeführt",
         "98718490e4": "Ein MR-Titel ist erforderlich.",
@@ -29713,7 +29712,8 @@
       "title": "Bevor diese Projekte verschoben werden können",
       "inProjects": "In {{names}}",
       "skipOne": "{{name}} überspringen",
-      "skipMany": "{{n}} Projekte überspringen"
+      "skipMany": "{{n}} Projekte überspringen",
+      "usableUntilRestart": "Du kannst diese Projekte nutzen, bis Orca neu startet. Wähle erneut Verschieben, sobald diese Arbeit beendet ist."
     },
     "repair": {
       "action": "Reparieren",
