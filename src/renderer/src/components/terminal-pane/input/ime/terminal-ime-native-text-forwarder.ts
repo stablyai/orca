@@ -119,15 +119,16 @@ export function installTerminalImeNativeTextForwarder(args: {
   let pendingCommit: PendingCommit | null = null
   // Rollover and repeat leave multiple keys held; each needs its own release record.
   const claimedKeyRecords = new Map<string, ClaimedKeyRecord>()
+  const compositionTransaction = installTerminalImeCompositionTransaction({
+    terminalElement,
+    sendInput: args.sendInput
+  })
   // Installed before the input listener below so it observes commits the forwarder then swallows or skips.
   const retainedHangulCommit = installTerminalImeRetainedHangulCommit({
     ...args,
     terminalElement,
-    getKittyKeyboardFlags: () => args.getKittyKeyboardFlags?.() ?? 0
-  })
-  const compositionTransaction = installTerminalImeCompositionTransaction({
-    terminalElement,
-    sendInput: args.sendInput
+    getKittyKeyboardFlags: () => args.getKittyKeyboardFlags?.() ?? 0,
+    getPendingCompositionText: compositionTransaction.pendingText
   })
 
   const findClaimedRecordId = (event: ImeNativeTextKeyEvent): string | null => {

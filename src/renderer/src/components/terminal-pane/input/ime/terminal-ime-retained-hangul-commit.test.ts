@@ -143,6 +143,29 @@ describe('#9738 plain-committed jamo rebuilt in place', () => {
     expect(emitted.join('')).toBe('동ㅎ\x7f해')
   })
 
+  it.each([
+    ['before', false],
+    ['after', true]
+  ])('replaces a repeated jamo once when rebuilt %s the finalizer', async (_order, settleFirst) => {
+    const { textarea, emitted } = pane
+    composition(textarea, 'compositionstart')
+    compositionText(textarea, 0, 'ㅋ')
+    composition(textarea, 'compositionend', 'ㅋ')
+    keydown(textarea, 'ㅋ', 'KeyZ', 90)
+    plainCommit(textarea, 'ㅋ')
+    if (settleFirst) {
+      await nextEventLoop()
+    }
+    keydown(textarea, 'ㅏ', 'KeyK', 229)
+    textarea.setSelectionRange(1, 2)
+    composition(textarea, 'compositionstart')
+    compositionText(textarea, 1, '카')
+    composition(textarea, 'compositionend', '카')
+    await nextEventLoop()
+
+    expect(emitted.join('')).toBe('ㅋㅋ\x7f카')
+  })
+
   async function rebuildJamo() {
     keydown(pane.textarea, 'ㅏ', 'KeyK', 229)
     pane.textarea.setSelectionRange(1, 2)
