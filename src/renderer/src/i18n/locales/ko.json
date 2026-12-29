@@ -29910,6 +29910,8 @@
       "terminalEqualizePaneSizes": "창 크기 균등화",
       "terminalExpandPane": "창 확장/축소",
       "chatFind": "채팅에서 찾기",
+      "chatIncreaseEffort": "추론 수준 높이기",
+      "chatDecreaseEffort": "추론 수준 낮추기",
       "terminalToggleNativeChat": "채팅 UI와 터미널 간 전환",
       "terminalClosePane": "활성 창 닫기",
       "terminalCopySessionId": "세션 ID 복사",
