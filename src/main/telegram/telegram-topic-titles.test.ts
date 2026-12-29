@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentSessionStatusEvent } from '../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusEvent } from '#shared/agent-session/agent-session-wire'
 import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -321,6 +321,15 @@ describe('Telegram private topic titles', () => {
     expect(canceled).not.toHaveBeenCalled()
     holdRenames = null
     expect(await settleWithProbe()).toEqual([])
+  })
+
+  it('masks a key in the title, even one the length limit would cut', async () => {
+    createTopic(77, true)
+    const key = `ghp_${'a1B2'.repeat(9)}`
+    chats.set(topicId(77), { conversationName: `${'x '.repeat(55)}${key}` })
+    await ask(77)
+    await vi.waitFor(() => expect(renames()).toHaveLength(1))
+    expect(String(renames()[0][2])).not.toContain('a1B2')
   })
 
   it("fits Telegram's 128 characters without splitting an emoji", async () => {

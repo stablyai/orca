@@ -2,7 +2,8 @@
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { watchChatNames } from '../external-conversations/external-conversation-chat'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { redactPostText } from '#shared/connectors/connector-post-redaction'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   parseTelegramConversationExternalId,
   telegramConversationExternalId
@@ -155,7 +156,8 @@ export class TelegramTopicTitles {
     if (!chat?.conversationName || chat.conversationNameSource === 'user') {
       return null
     }
-    const name = chat.conversationName.trim()
+    // Masked before the cut, which could leave part of a key unrecognized.
+    const name = redactPostText(chat.conversationName).trim()
     return name.length > MAX_TOPIC_NAME_LENGTH
       ? `${sliceAtCodeUnitLimit(name, MAX_TOPIC_NAME_LENGTH - 1)}…`
       : name
