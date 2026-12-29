@@ -27,6 +27,10 @@ import { MENU_SHADOW } from '../../ui/theme/ui-theme'
 
 const FADE_TOP_HEIGHT = 36
 const BUTTON_SIZE = 44
+
+/** The bar's height at rest, for what floats over a page that draws one. */
+export const bottomSearchBarHeight = (bottomInset: number) =>
+  FADE_TOP_HEIGHT + BUTTON_SIZE + Math.max(bottomInset, spacing.lg)
 const LEADING_SLIDE_MS = 220
 const LIGHT_RIM = 'inset 0px 1px 0px #ffffff, inset 0px 0px 0px 1px rgba(255, 255, 255, 0.9)'
 
