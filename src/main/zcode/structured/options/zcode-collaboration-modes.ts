@@ -130,6 +130,11 @@ export class ZcodeCollaborationModes {
     return this.legacyPlanMode
   }
 
+  /** Plan replaces the base mode on ZCode before 4.2, so what it ran before no longer applies. */
+  get isRunningLegacyPlan(): boolean {
+    return this.planEnabled && this.legacyPlanMode && !this.modeWriteUncertain
+  }
+
   get baseMode(): string {
     return this.nonPlanMode
   }
@@ -195,7 +200,7 @@ export class ZcodeCollaborationModes {
         throw new Error(`ZCode has no collaboration mode for permission "${value}"`)
       }
       // Legacy ZCode (<4.2) has no decoupled planEnabled; setMode(edit|yolo) would exit Plan.
-      if (this.planEnabled && this.legacyPlanMode && !this.modeWriteUncertain) {
+      if (this.isRunningLegacyPlan) {
         this.nonPlanMode = mappedPermission
         this.nonPlanModePinned = true
         this.pendingPlanSync = true
@@ -226,6 +231,8 @@ export class ZcodeCollaborationModes {
       }
       this.currentMode = mappedPermission
       this.nonPlanMode = mappedPermission
+      // On legacy ZCode this write left Plan.
+      this.planEnabled &&= !this.legacyPlanMode
       this.nonPlanModePinned = this.planEnabled
       this.modeWriteUncertain = false
       if (this.planEnabled) {
@@ -255,6 +262,7 @@ export class ZcodeCollaborationModes {
       // ZCode 4.2+ session/setMode preserves the prior planEnabled until v4/command sendText runs;
       // preserve legacyPlanMode when older ZCode reports mode: 'plan' without a planEnabled boolean.
       this.legacyPlanMode = reported.mode === 'plan' && reported.planEnabled === undefined
+      this.modeWriteUncertain &&= !this.legacyPlanMode
       this.planEnabled = true
       this.pendingPlanSync = true
       return { interactionMode: value }

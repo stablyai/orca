@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BOT_TOOLS_TOKEN_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
@@ -17,21 +16,20 @@ import { zcodeStructuredLaunchPart } from './launch/zcode-structured-launch-reso
 import { ZcodeCollaborationModes } from './options/zcode-collaboration-modes'
 import { ZcodeStructuredOptions } from './options/zcode-structured-options'
 import { zcodeInteractionPresentation } from './prompts/zcode-structured-interactions'
-import { ZcodeStructuredSession } from './session-lifecycle/zcode-structured-session'
 import { openZcodeProviderSession } from './session-lifecycle/zcode-structured-session-commands'
 import { createZcodeStructuredLane } from './timeline/zcode-structured-lane'
 import { dispatchZcodeTurn } from './turns/zcode-structured-turn-dispatch'
-import type {
-  ZcodeAppServerConnection,
-  ZcodeAppServerHandlers,
-  ZcodeAppServerRequestOptions
-} from '../app-server/zcode-app-server-connection-types'
-import type { ZcodeStructuredResolvedLaunch } from './launch/zcode-structured-launch-resolution'
-
-const PNG_1X1 = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
-  'base64'
-)
+import {
+  createTestSession,
+  fakeConnection,
+  fakeLaunch,
+  modeSnapshot,
+  openTestSession,
+  PNG_1X1,
+  readModeParam,
+  userDispatch
+} from './zcode-structured-session.test-fixture'
+import type { ZcodeAppServerHandlers } from '../app-server/zcode-app-server-connection-types'
 
 const tempDirs: string[] = []
 const makeTempDir = (prefix: string): string => {
@@ -46,50 +44,6 @@ afterEach(() => {
   }
 })
 
-type RpcCall = { method: string; params: unknown }
-
-function fakeConnection(handler: (method: string, params: unknown) => unknown) {
-  const calls: RpcCall[] = []
-  const connection: ZcodeAppServerConnection = {
-    pid: 1234,
-    closed: false,
-    spawned: Promise.resolve(),
-    stderrTail: () => '',
-    request: async <T = unknown>(
-      method: string,
-      params?: unknown,
-      options?: ZcodeAppServerRequestOptions
-    ) => {
-      calls.push({ method, params })
-      options?.onWrite?.()
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double returns JSON-RPC reply matching each caller's generic T
-      return (await handler(method, params)) as T
-    },
-    notify: () => {},
-    respond: () => {},
-    respondWithError: () => {},
-    close: async () => true,
-    forceClose: async () => true
-  }
-  return { connection, calls }
-}
-
-const fakeLaunch = (
-  overrides: Partial<ZcodeStructuredResolvedLaunch> = {}
-): ZcodeStructuredResolvedLaunch => ({
-  command: process.execPath,
-  args: ['app-server', '--stdio'],
-  runtimeKind: 'standalone-cli',
-  cwd: '/tmp/workspace',
-  env: {},
-  envToDelete: [],
-  resumeSessionId: null,
-  forkedFromSessionId: null,
-  readOnly: null,
-  mcpServers: [],
-  ...overrides
-})
-
 const testLane = (providerSessionId: string) =>
   createZcodeStructuredLane({
     sink: {
@@ -100,21 +54,6 @@ const testLane = (providerSessionId: string) =>
     providerSessionId,
     onChildWorkEvidence: () => {}
   })
-
-const modeSnapshot = (sessionId: string, mode: string) => ({
-  session: { sessionId, mode },
-  settings: { permission: { mode }, mode: { current: mode } }
-})
-
-const readModeParam = (params: unknown): string =>
-  readNonEmptyString(asJsonRecord(params)?.mode) ?? ''
-
-const userDispatch = (clientMessageId: string, blocks: AgentJournalMessageItem['blocks']) => ({
-  sessionId: 'orca-sess',
-  fence: 1,
-  clientMessageId,
-  body: { kind: 'message' as const, role: 'user' as const, blocks }
-})
 
 const testBotRecord = (dir: string): AgentSessionRecord => ({
   schemaVersion: 2,
@@ -527,39 +466,6 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
     expect(out5.state).toBe('rejected')
   })
 })
-
-const createTestSession = (
-  launch: ZcodeStructuredResolvedLaunch,
-  connection: ZcodeAppServerConnection,
-  onHandlers?: (handlers: ZcodeAppServerHandlers) => void
-) =>
-  new ZcodeStructuredSession('orca-sess', 1, 'gen-1', launch, {
-    sink: { tryAppendTransition: () => ({ accepted: true }) },
-    eventSink: {
-      appendItem: async () => {},
-      tryAppendItem: () => ({ accepted: true }),
-      written: async () => ({ ok: true })
-    },
-    onLifecycle: () => {},
-    onChildWorkEvidence: () => {},
-    onDispatchSettledLate: () => {},
-    openConnection: (_launch, handlers = {}) => {
-      onHandlers?.(handlers)
-      return connection
-    }
-  })
-
-const openTestSession = (
-  session: ZcodeStructuredSession,
-  mode: 'ask' | 'accept-edits' | 'full-access'
-) =>
-  session.open({
-    sessionId: 'orca-sess',
-    fence: 1,
-    acquisitionGeneration: 'gen-1',
-    signal: new AbortController().signal,
-    permissionMode: () => mode
-  })
 
 describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
   it('reports startupPermissionMode on create/resume and holds first-turn dispatch until Ask finishes applying', async () => {

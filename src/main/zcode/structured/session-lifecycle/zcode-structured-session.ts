@@ -104,7 +104,9 @@ export class ZcodeStructuredSession {
   private readonly modeWrites = new ZcodeModeWriteQueue({
     isOpen: () =>
       Boolean(this._providerSessionId && this.lane && !this._rootExited && !this._closing),
-    runningPermissionMode: () => this.runningPermissionMode,
+    // Send checks only: reporting Ask would contradict the saved pick in the Permissions menu.
+    runningPermissionMode: () =>
+      this.options.modes.isRunningLegacyPlan ? 'ask' : this.runningPermissionMode,
     writeOption: (key, value, timeoutMs, signal) =>
       this.writeAndReportOption(key, value, timeoutMs, signal)
   })

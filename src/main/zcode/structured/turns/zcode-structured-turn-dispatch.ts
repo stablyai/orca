@@ -23,6 +23,8 @@ import {
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { ZcodeAppServerConnection } from '../../app-server/zcode-app-server-connection-types'
 import {
+  isZcodeRpcErrorCode,
+  ZCODE_ERROR_METHOD_NOT_FOUND,
   ZcodeAppServerRequestError,
   ZcodeAppServerUnwrittenError
 } from '../../app-server/zcode-app-server-errors'
@@ -186,6 +188,15 @@ function sendZcodeTurn(
   )
 }
 
+/** Without v4, ZCode has no separate Plan flag: session/setMode already turned Plan off. */
+function canUseLegacySend(modes: ZcodeStructuredOptions['modes'], error: unknown): boolean {
+  if (modes.isPlan || !isZcodeRpcErrorCode(error, ZCODE_ERROR_METHOD_NOT_FOUND)) {
+    return false
+  }
+  modes.clearPlanSync(false)
+  return true
+}
+
 async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
   const { connection, lane, dispatch, options, modeWrites } = input
   let body = dispatch.body
@@ -197,7 +208,15 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
     }
     throwIfSignalAborted(dispatch.signal)
     assertLiveInputTurn(dispatch.liveTurnId, lane.openTurnId)
-    const prepared = await prepareZcodeTurn(input, body)
+    let prepared: Awaited<ReturnType<typeof prepareZcodeTurn>>
+    try {
+      prepared = await prepareZcodeTurn(input, body)
+    } catch (error) {
+      if (canUseLegacySend(options.modes, error)) {
+        continue
+      }
+      throw error
+    }
     await modeWrites?.waitForTurn(OPTION_TIMEOUT_MS, dispatch.signal)
     let sentPlan: boolean | undefined
     let context: AbortSignal | undefined
@@ -254,6 +273,11 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
           error instanceof ZcodeAppServerUnwrittenError &&
           isAbortSignalReason(context, error.cause)
         ) {
+          continue
+        }
+        // A message sent as Plan must never be repeated in Build.
+        if (sentPlan === false && canUseLegacySend(options.modes, error)) {
+          lane.translator.forgetSend(dispatch.clientMessageId)
           continue
         }
         if (
