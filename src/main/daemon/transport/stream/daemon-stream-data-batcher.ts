@@ -173,7 +173,7 @@ export class DaemonStreamDataBatcher {
     const socket = client.streamSocket
     const frames = streamFramesFor(client.streamFraming)
     // Holding one entry must hold that session's later entries to preserve byte order.
-    let heldSessions: Set<string> | null = null
+    let heldSessions = null as Set<string> | null // `tsc` narrows a declared type to never in the loop.
     let retained: PendingStreamDataBatch['queue'] | null = null
     let writeSessionId = ''
     const dataSink = {
