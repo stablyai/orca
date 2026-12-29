@@ -170,20 +170,29 @@ export function roomMentions(
 
 /** The other members a member's reply hands off to, each with where it is first named: every
  *  `@Name` outside quoted strings and quoted history, in order. `prose` already has its Markdown
- *  code and block quotes blanked in place. `@everyone` and an ambiguous name reach no one; the
+ *  code and block quotes blanked in place; a name in its `linkData` (ordered ranges) is not shown
+ *  and hands off to no one. `@everyone` and an ambiguous name reach no one; the
  *  speaker never itself. */
 export function botGroupReplyMentions(
   prose: string,
   group: RoomRoster,
   bots: readonly Named[],
-  speakerId: string
+  speakerId: string,
+  linkData: readonly (readonly [start: number, end: number])[] = []
 ): { id: string; start: number }[] {
   const unquoted = prose.replace(QUOTED_ROOM_HISTORY, (span) => ' '.repeat(span.length))
   const named = new Map<string, number>()
   // Names are matched against the whole room, so "@Sage Bot" never wakes a local "Sage"; but a
   // hand-off wakes only this computer's members: a remote member is never asked by another bot.
   const local = new Set(group.members.map((member) => member.botId))
+  let nextLink = 0
   for (const mention of roomMentions(unquoted, group, bots, REPLY_MENTION_END, true)) {
+    while (nextLink < linkData.length && linkData[nextLink][1] <= mention.start) {
+      nextLink++
+    }
+    if (nextLink < linkData.length && linkData[nextLink][0] <= mention.start) {
+      continue
+    }
     const [id] = mention.ids
     if (
       mention.match === 'member' &&

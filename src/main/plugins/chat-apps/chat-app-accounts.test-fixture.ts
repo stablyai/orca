@@ -160,7 +160,7 @@ class ChatAppTestWorld {
     vi.useRealTimers()
     vi.unstubAllEnvs()
     for (const folder of [this.folder, ...this.killed.splice(0)]) {
-      rmSync(folder, { recursive: true, force: true })
+      rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
     }
   }
 
