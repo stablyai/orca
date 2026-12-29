@@ -52,6 +52,21 @@ export function onboardingChatPermissionSetting(
     : { nativeChatPermissionMode: yolo ? 'full-access' : 'ask' }
 }
 
+export function onboardingPermissionSettingsUpdate(
+  settings: GlobalSettings,
+  yolo: boolean,
+  chosen: boolean
+): Partial<GlobalSettings> {
+  if (!chosen) {
+    return {}
+  }
+  return {
+    // Off adds no flag, as it always has: each agent's own settings apply.
+    ...applyAllAgentsPermission(settings, yolo ? 'full-access' : 'own'),
+    ...onboardingChatPermissionSetting(settings.nativeChatPermissionMode, yolo, chosen)
+  }
+}
+
 export function buildCompletedOnboardingNotificationSettings(
   notifications: GlobalSettings['notifications']
 ): GlobalSettings['notifications'] {
@@ -202,12 +217,8 @@ export function usePersistCurrentStep({
                 notifications: buildCompletedOnboardingNotificationSettings(settings.notifications)
               }
             : {}),
-          // Off adds no flag, as it always has: each agent's own settings apply.
-          ...(yoloPermissionsChosen.current
-            ? applyAllAgentsPermission(settings, yoloPermissions ? 'full-access' : 'own')
-            : {}),
-          ...onboardingChatPermissionSetting(
-            settings.nativeChatPermissionMode,
+          ...onboardingPermissionSettingsUpdate(
+            settings,
             yoloPermissions,
             yoloPermissionsChosen.current
           )
