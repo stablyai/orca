@@ -5,7 +5,7 @@ import { computeMonacoRevealRange } from './monaco-reveal-range'
 export const MAX_REVEAL_CONTENT_WAIT_FRAMES = 120
 
 export type RevealOptions = {
-  canFocus?: () => boolean
+  canFocus?: (policy?: 'explicit-only') => boolean
   scrollType?: editor.ScrollType
 }
 

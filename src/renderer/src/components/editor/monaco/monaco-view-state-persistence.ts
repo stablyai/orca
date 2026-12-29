@@ -152,7 +152,7 @@ export function resolveMountedEditorAutoFocus(params: {
   viewStateId: string | undefined
   suppressedBySiblingReveal: boolean
   autoFocusOwnerRef: RefObject<boolean>
-}): () => boolean {
+}): (policy?: 'explicit-only') => boolean {
   const state = useAppStore.getState()
   const focusRequest = state.pendingEditorFocusRequest
   const matchedRequest =
@@ -167,7 +167,7 @@ export function resolveMountedEditorAutoFocus(params: {
   if (matchedRequest) {
     state.consumeEditorFocusRequest(matchedRequest.token)
   }
-  return () => {
+  return (policy) => {
     if (params.suppressedBySiblingReveal || params.autoFocusOwnerRef.current === false) {
       return false
     }
@@ -182,6 +182,6 @@ export function resolveMountedEditorAutoFocus(params: {
         active === matchedRequest.focusedAtOpen?.deref()
       )
     }
-    return true
+    return policy !== 'explicit-only'
   }
 }

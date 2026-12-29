@@ -77,12 +77,20 @@ export function useMonacoRevealScheduler(): MonacoRevealScheduler {
                 model && diskMatch
                   ? locateDiskMatch(model.getLinesContent(), position, diskMatch)
                   : position
-              // An empty model can start waiting before we show the end. Find may own the keyboard by now.
-              const preserveFocus =
-                isEndShown ||
-                (waitFrames > 0 &&
+              const canFocus = (): boolean => {
+                if (isEndShown) {
+                  return false
+                }
+                // After loading, only an explicit handoff may take focus from another control.
+                if (
+                  waitFrames > 0 &&
                   typeof document !== 'undefined' &&
-                  document.activeElement !== document.body)
+                  document.activeElement !== document.body
+                ) {
+                  return options?.canFocus?.('explicit-only') === true
+                }
+                return options?.canFocus?.() !== false
+              }
               performReveal(
                 editorInstance,
                 target.line,
@@ -91,7 +99,7 @@ export function useMonacoRevealScheduler(): MonacoRevealScheduler {
                 clearTransientRevealHighlight,
                 revealDecorationRef,
                 revealHighlightTimerRef,
-                preserveFocus ? { ...options, canFocus: () => false } : options
+                { ...options, canFocus }
               )
             }
             if (waits) {
