@@ -1,8 +1,7 @@
 import path from 'node:path'
 import {
-  parseAgentIdentityOverrideCommand,
+  resolveRecordedStepPrefix,
   resolveWrapperProbePrefixArgs,
-  type ParsedAgentIdentityOverride,
   type StepScriptTarget
 } from '#shared/agent-launch/catalog/agent-executable-identity'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
@@ -16,6 +15,7 @@ import {
   tokenizeStartupCommand,
   type AgentStartupShell
 } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { extractLeadingEnvAssignments } from '#shared/shell/launch/command-environment'
 import type { CommandTokenSpan } from '#shared/source-control/ai/generation/commit-message-prompt'
 import { refuseStepLaunch } from './agent-launch-refusal'
 
@@ -37,7 +37,7 @@ export type ConfiguredInvocationHead = {
   command: string
   wrapperPrefix: string[] | null
   env?: Record<string, string>
-  hasAgentCommand: boolean
+  invocation?: ParsedInvocation
   scriptRuntime?: string
 }
 
@@ -45,11 +45,6 @@ export type LocatedInvocationHead = {
   invocation: ParsedInvocation
   headTokenCount: number
   wrapperPrefix: string[] | null
-}
-
-export type ParseInvocationOptions = {
-  platform?: NodeJS.Platform
-  configured?: ConfiguredInvocationHead
 }
 
 /** Git Bash preserves a backslash before ordinary characters inside double quotes; return that literal. */
@@ -86,7 +81,9 @@ function normalizeWindowsRoleTokens(args: {
 }): Set<number> {
   const { invocationTokens, inner, spans, programIndex, configured } = args
   const normalized = new Set<number>()
-  const roleCount = configured?.hasAgentCommand ? 1 + (configured.wrapperPrefix?.length ?? 0) : 1
+  const roleCount = configured
+    ? 1 + (configured.wrapperPrefix?.length ?? 0)
+    : invocationTokens.length - programIndex
   for (let offset = 0; offset < roleCount; offset += 1) {
     const tokenIndex = programIndex + offset
     if (tokenIndex >= invocationTokens.length) {
@@ -109,12 +106,25 @@ function normalizeWindowsRoleTokens(args: {
 export function parseInvocation(
   command: string,
   shell: AgentStartupShell,
-  options: ParseInvocationOptions = {}
+  options: { platform: NodeJS.Platform; configured: ConfiguredInvocationHead }
 ): ParsedInvocation {
   const slice = unwrapAgentCommandSlice(command, shell)
   if (slice.unsafeSetupDir) {
     refuseStepLaunch('setup directory cannot be resolved statically')
   }
+  return parseCommandSlice(command, shell, options, slice)
+}
+
+function parseCommandSlice(
+  command: string,
+  shell: AgentStartupShell,
+  options: { platform: NodeJS.Platform; configured?: ConfiguredInvocationHead },
+  slice: { start: number; end: number; setupDirs: readonly string[] } = {
+    start: 0,
+    end: command.length,
+    setupDirs: []
+  }
+): ParsedInvocation {
   const inner = command.slice(slice.start, slice.end)
   if (!inner.trim()) {
     refuseStepLaunch('launch command has no executable invocation')
@@ -233,32 +243,34 @@ export function configuredInvocationHead(
   agent: TuiAgent,
   agentCommand: string | undefined,
   platform: NodeJS.Platform,
+  shell: AgentStartupShell,
   stepScriptTarget?: StepScriptTarget
 ): ConfiguredInvocationHead {
-  if (agentCommand !== undefined && agentCommand.trim()) {
-    const parsed: ParsedAgentIdentityOverride | null = parseAgentIdentityOverrideCommand(
-      agentCommand,
-      platform,
-      stepScriptTarget
-    )
-    if (!parsed) {
-      refuseStepLaunch('configured agent command is invalid')
-    }
-    return {
-      command: parsed.command,
-      wrapperPrefix: stepScriptTarget
-        ? parsed.prefixArgs
-        : resolveWrapperProbePrefixArgs(parsed.command, parsed.prefixArgs),
-      ...(stepScriptTarget ? { scriptRuntime: stepScriptTarget.runtime } : {}),
-      ...(parsed.env ? { env: parsed.env } : {}),
-      hasAgentCommand: true
-    }
+  if (!agentCommand?.trim()) {
+    return { command: TUI_AGENT_CONFIG[agent].detectCmd, wrapperPrefix: null }
   }
-  return {
-    command: TUI_AGENT_CONFIG[agent].detectCmd,
-    wrapperPrefix: null,
-    hasAgentCommand: false
+  // Saved commands use the launch shell's quoting but cannot include workspace setup commands.
+  const invocation = parseCommandSlice(agentCommand, shell, { platform })
+  const { tokens, programIndex } = invocation
+  const command = tokens[programIndex]
+  const args = tokens.slice(programIndex + 1)
+  const wrapperPrefix = stepScriptTarget
+    ? resolveRecordedStepPrefix(command, args, stepScriptTarget)
+    : resolveWrapperProbePrefixArgs(command, args)
+  if (!command || /[\0\r\n]/.test(agentCommand) || (stepScriptTarget && !wrapperPrefix)) {
+    refuseStepLaunch('configured agent command is invalid')
   }
+  const configured = {
+    command,
+    wrapperPrefix,
+    ...(stepScriptTarget ? { scriptRuntime: stepScriptTarget.runtime } : {}),
+    ...(shell === 'posix' && programIndex > 0
+      ? { env: extractLeadingEnvAssignments(tokens).env }
+      : {}),
+    invocation
+  }
+  locateInvocationHead(invocation, shell, agent, configured)
+  return configured
 }
 
 export function locateInvocationHead(
@@ -268,7 +280,7 @@ export function locateInvocationHead(
   configured: ConfiguredInvocationHead
 ): LocatedInvocationHead {
   const { tokens, spans, programIndex } = invocation
-  if (configured.hasAgentCommand) {
+  if (configured.invocation) {
     const expectedTokens = [configured.command, ...(configured.wrapperPrefix ?? [])]
     if (tokens.length < programIndex + expectedTokens.length) {
       refuseStepLaunch('launch command does not match the configured agent command')

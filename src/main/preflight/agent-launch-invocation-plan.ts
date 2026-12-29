@@ -33,7 +33,7 @@ export type InvocationHeadPlan = {
   explicitEnv: Record<string, string> | undefined
 }
 
-function tokenSpecAt(
+export function tokenSpecAt(
   invocation: ParsedInvocation,
   tokenIndex: number,
   platform: NodeJS.Platform

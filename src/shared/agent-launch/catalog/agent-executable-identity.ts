@@ -22,7 +22,7 @@ export type AgentIdentityHomeExpansion = {
   prefixArgs: readonly boolean[]
 }
 
-export type ParsedAgentIdentityOverride = {
+type ParsedAgentIdentityOverride = {
   command: string
   prefixArgs: string[]
   env?: Record<string, string>
@@ -89,8 +89,7 @@ export function getAgentExecutableStaticIdentity(
 /** Parse a configured command override into a safe binary and optional prefix args for identity verification. */
 export function parseAgentIdentityOverrideCommand(
   override: string | undefined,
-  platform: NodeJS.Platform,
-  stepScriptTarget?: StepScriptTarget
+  platform: NodeJS.Platform
 ): ParsedAgentIdentityOverride | null {
   const trimmed = override?.trim()
   if (!trimmed || CONTROL_CHAR_PATTERN.test(trimmed)) {
@@ -109,12 +108,7 @@ export function parseAgentIdentityOverrideCommand(
   ) {
     return null
   }
-  const wrapperPrefix = stepScriptTarget
-    ? resolveRecordedStepPrefix(parsed.binary, parsed.prefixArgs, stepScriptTarget)
-    : resolveWrapperProbePrefixArgs(parsed.binary, parsed.prefixArgs)
-  if (stepScriptTarget && !wrapperPrefix) {
-    return null
-  }
+  const wrapperPrefix = resolveWrapperProbePrefixArgs(parsed.binary, parsed.prefixArgs)
   const doubleDashIndex = parsed.prefixArgs.indexOf('--')
   const prefixArgs =
     wrapperPrefix ??
@@ -266,7 +260,7 @@ export function matchStepScriptTarget(
   return prefix?.at(-1) === target.scriptPath ? prefix : null
 }
 
-function resolveRecordedStepPrefix(
+export function resolveRecordedStepPrefix(
   command: string,
   args: readonly string[],
   target: StepScriptTarget

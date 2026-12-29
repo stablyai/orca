@@ -20,7 +20,11 @@ import {
   resolveInvocationCwd,
   type ParsedInvocation
 } from './agent-launch-command-head'
-import { buildInvocationHeadPlan, type InvocationHeadPlan } from './agent-launch-invocation-plan'
+import {
+  buildInvocationHeadPlan,
+  tokenSpecAt,
+  type InvocationHeadPlan
+} from './agent-launch-invocation-plan'
 import { resolveInvocationHeadPaths } from './agent-launch-invocation-paths'
 import { refuseStepLaunch } from './agent-launch-refusal'
 import { resolveWslInvocationHeadPaths, type WslAgentLaunchTarget } from './agent-launch-wsl-paths'
@@ -136,7 +140,7 @@ function replaceInvocationHeadTokens(
   platform: NodeJS.Platform,
   agent: TuiAgent,
   configured: ReturnType<typeof configuredInvocationHead>,
-  tokens: readonly string[],
+  quotedTokens: readonly string[],
   env?: Readonly<Record<string, string>>
 ): string {
   const invocation = parseInvocation(command, shell, { platform, configured })
@@ -148,13 +152,10 @@ function replaceInvocationHeadTokens(
   if (!startSpan || !endSpan) {
     refuseStepLaunch('launch command executable syntax is unsupported')
   }
-  const replacementTokens = [
-    ...configuredEnvAssignmentTokens(command, invocation, shell, env),
-    ...tokens
-  ]
-  const replacement = replacementTokens
-    .map((token) => quoteInvocationHeadToken(token, shell))
-    .join(' ')
+  const assignments = configuredEnvAssignmentTokens(command, invocation, shell, env).map((token) =>
+    quoteInvocationHeadToken(token, shell)
+  )
+  const replacement = [...assignments, ...quotedTokens].join(' ')
   const inner = `${invocation.inner.slice(0, startSpan.start)}${replacement}${invocation.inner.slice(endSpan.end)}`
   return `${command.slice(0, invocation.sliceStart)}${withPowerShellCallOperator(inner, shell)}${command.slice(invocation.sliceEnd)}`
 }
@@ -167,12 +168,22 @@ async function recoverMissingRecordedHead(
   const configuredHead = configuredInvocationHead(
     input.agent,
     input.configuredAgentCommand?.trim() || undefined,
-    platform
+    platform,
+    input.shell
   )
-  const tokens = configuredHead.hasAgentCommand
-    ? [configuredHead.command, ...(configuredHead.wrapperPrefix ?? [])]
-    : [configuredHead.command]
-  const configuredEnv = configuredHead.hasAgentCommand ? configuredHead.env : undefined
+  const { invocation } = configuredHead
+  const quotedTokens = [configuredHead.command, ...(configuredHead.wrapperPrefix ?? [])].map(
+    (token, index) => {
+      if (
+        invocation &&
+        tokenSpecAt(invocation, invocation.programIndex + index, platform).expandHome
+      ) {
+        // Leave only the original home prefix expandable on the execution host.
+        return token.slice(0, 2) + quoteStartupArg(token.slice(2), input.shell)
+      }
+      return quoteInvocationHeadToken(token, input.shell)
+    }
+  )
   let command: string
   let launchCommand: string | undefined
   let agentCommand: string | undefined
@@ -184,8 +195,8 @@ async function recoverMissingRecordedHead(
         platform,
         input.agent,
         configured,
-        tokens,
-        configuredEnv
+        quotedTokens,
+        configuredHead.env
       )
     command = rewrite(input.command)
     launchCommand =
@@ -241,6 +252,7 @@ async function canonicalizeAgentLaunchExecutableInternal(
     input.agent,
     input.agentCommand,
     platform,
+    input.shell,
     input.stepScriptTarget
   )
   const invocation = parseInvocation(input.command, input.shell, { platform, configured })
@@ -322,14 +334,12 @@ async function canonicalizeAgentLaunchExecutableInternal(
   }
   const command = rewriteInvocation(input.command, invocation, input.shell, rolePaths)
   let agentCommand: string | undefined = input.agentCommand
-  if (configured.hasAgentCommand && input.agentCommand !== undefined) {
-    agentCommand = rewriteRelatedCommand(
+  if (configured.invocation && input.agentCommand !== undefined) {
+    agentCommand = rewriteInvocation(
       input.agentCommand,
+      configured.invocation,
       input.shell,
-      input.agent,
-      configured,
-      rolePaths,
-      platform
+      rolePaths
     )
   }
   let launchCommand = input.launchCommand

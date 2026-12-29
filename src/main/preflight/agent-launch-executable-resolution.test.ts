@@ -398,6 +398,29 @@ describe.skipIf(process.platform === 'win32')('canonicalizeAgentLaunchExecutable
     ).rejects.toThrow(/Refusing to launch Step Code/)
   })
 
+  it('distinguishes home and literal tilde paths when replacing a missing saved executable', async () => {
+    const root = await createTempDir()
+    const home = path.join(root, 'home')
+    const literal = path.join(root, '~')
+    await mkdir(home)
+    await mkdir(literal)
+    await writeFakeCli(home, 'step', STEP_CODE_LINES)
+    await writeFakeCli(literal, 'step', STEP_CODE_LINES)
+    const restore = (configuredAgentCommand: string) =>
+      canonicalizeAgentLaunchExecutable({
+        agent: 'step',
+        command: `'${root}/old/step' -- '--version 한글 42'`,
+        agentCommand: `'${root}/old/step'`,
+        configuredAgentCommand,
+        platform: process.platform,
+        shell: 'posix',
+        env: { HOME: home },
+        cwd: root
+      })
+    expect((await restore('~/step')).command).toBe(`'${home}/step' -- '--version 한글 42'`)
+    expect((await restore("'~/step'")).command).toBe(`'${literal}/step' -- '--version 한글 42'`)
+  })
+
   it('restores configured env assignments when recovering a missing pinned executable', async () => {
     const root = await createTempDir()
     const stepDir = path.join(root, 'opt step dir')
@@ -497,8 +520,34 @@ describe.skipIf(process.platform === 'win32')('canonicalizeAgentLaunchExecutable
   })
 })
 
-describe('Windows Git Bash role tokens', () => {
+describe('Windows launch command paths', () => {
   const prompt = "--version 'test' $HOME & hello"
+
+  it('reads saved PowerShell, cmd and Git Bash paths with the shell that quoted them', () => {
+    const target = {
+      runtime: 'node',
+      executablePath: 'C:\\Node\\node.exe',
+      scriptPath: "C:\\O'Brien Tools\\step.cjs"
+    }
+    const saved = "& 'C:\\Node\\node.exe' --no-warnings 'C:\\O''Brien Tools\\step.cjs'"
+    const wrapper = configuredInvocationHead('step', saved, 'win32', 'powershell', target)
+    expect(wrapper.wrapperPrefix).toEqual(['--no-warnings', "C:\\O'Brien Tools\\step.cjs"])
+    expect(() =>
+      configuredInvocationHead('step', saved, 'win32', 'powershell', {
+        ...target,
+        scriptPath: 'C:\\OBrien Tools\\step.cjs'
+      })
+    ).toThrow(/configured agent command is invalid/)
+
+    const cmd = '"C:\\100"^%" Tools\\step.exe"'
+    expect(configuredInvocationHead('step', cmd, 'win32', 'cmd').command).toBe(
+      'C:\\100% Tools\\step.exe'
+    )
+    const bash = String.raw`'C:'"\\"'Plain Tools'"\\"'step.exe'`
+    expect(configuredInvocationHead('step', bash, 'win32', 'posix').command).toBe(
+      'C:\\Plain Tools\\step.exe'
+    )
+  })
 
   it('accepts a double-quoted Windows runtime script path and keeps the prompt intact', () => {
     const override = 'node --no-warnings "D:\\Folder With Space\\step.js"'
@@ -510,7 +559,7 @@ describe('Windows Git Bash role tokens', () => {
       shell: 'posix'
     })
     expect(startup).not.toBeNull()
-    const configured = configuredInvocationHead('step', override, 'win32')
+    const configured = configuredInvocationHead('step', override, 'win32', 'posix')
     const invocation = parseInvocation(startup!.launchCommand, 'posix', {
       platform: 'win32',
       configured
@@ -537,7 +586,7 @@ describe('Windows Git Bash role tokens', () => {
       shell: 'posix'
     })
     expect(startup).not.toBeNull()
-    const configured = configuredInvocationHead('step', override, 'win32')
+    const configured = configuredInvocationHead('step', override, 'win32', 'posix')
     const invocation = parseInvocation(startup!.launchCommand, 'posix', {
       platform: 'win32',
       configured
@@ -553,7 +602,8 @@ describe('Windows Git Bash role tokens', () => {
     const configured = configuredInvocationHead(
       'step',
       'node --no-warnings "D:\\Folder\\step.js"',
-      'win32'
+      'win32',
+      'posix'
     )
     expect(() =>
       parseInvocation('node --no-warnings "D:\\Folder\\step-$(id).js"', 'posix', {
