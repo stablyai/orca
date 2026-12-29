@@ -1,49 +1,70 @@
 import { useEffect, useRef } from 'react'
 import type { SavedThread } from './thread-record'
 
-/** Threads that were open before this render and are now closed and still waiting to be moved. */
-export function newlyClosedThreads(
-  previous: ReadonlySet<string>,
-  visible: ReadonlySet<string>,
+function openPaneIds(records: ReadonlyMap<string, SavedThread>): Set<string> {
+  const panes = new Set<string>()
+  for (const [pane, record] of records) {
+    panes.add(pane)
+    panes.add(record.pane)
+  }
+  return panes
+}
+
+type OpenThreads = {
+  visible: ReadonlySet<string>
   records: ReadonlyMap<string, SavedThread>
-): SavedThread[] {
-  const lost = new Set<string>()
-  for (const key of previous) {
-    if (!visible.has(key)) {
-      lost.add(key)
-    }
-  }
-  if (lost.size === 0) {
-    return []
-  }
-  const rows: SavedThread[] = []
-  for (const record of records.values()) {
-    if (lost.has(record.key) && !record.done && !record.archived && !record.pendingClose) {
-      rows.push(record)
-    }
-  }
-  return rows
 }
 
 /** Move threads to Done when the tab that held them closes, while the setting is on. */
 export function useAutoDoneClosedThreads(
   enabled: boolean,
-  visible: ReadonlySet<string>,
-  records: ReadonlyMap<string, SavedThread>,
+  opened: OpenThreads,
+  closedRecords: ReadonlyMap<string, SavedThread>,
   ready: boolean,
   choose: (record: SavedThread, done: boolean) => Promise<unknown>
 ): void {
   const previouslyVisible = useRef<ReadonlySet<string>>(new Set())
+  const waiting = useRef<Set<string>>(new Set())
   useEffect(() => {
+    const visible = opened.visible
     const previous = previouslyVisible.current
     previouslyVisible.current = visible
-    if (!enabled || !ready) {
+    if (!enabled) {
+      waiting.current = new Set()
       return
     }
-    for (const record of newlyClosedThreads(previous, visible, records)) {
+    const pending = waiting.current
+    for (const key of visible) {
+      pending.delete(key)
+    }
+    for (const key of previous) {
+      if (!visible.has(key)) {
+        pending.add(key)
+      }
+    }
+    if (!ready || pending.size === 0) {
+      return
+    }
+    const openPanes = openPaneIds(opened.records)
+    const closed = new Map<string, SavedThread>()
+    for (const record of closedRecords.values()) {
+      if (pending.has(record.key)) {
+        closed.set(record.key, record)
+      }
+    }
+    for (const key of pending) {
+      const record = closed.get(key)
+      if (!record) {
+        continue
+      }
+      pending.delete(key)
+      // A live pane can report a new session while its old record looks closed.
+      if (record.done || record.archived || record.pendingClose || openPanes.has(record.pane)) {
+        continue
+      }
       void choose(record, true).catch((error) => {
         console.warn('Could not move thread to Done', error)
       })
     }
-  }, [visible, records, enabled, ready, choose])
+  }, [opened, closedRecords, enabled, ready, choose])
 }

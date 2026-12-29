@@ -174,7 +174,7 @@ export function useThreadHistory(
     isBot,
     keepOpenThreads
   )
-  useAutoDoneClosedThreads(autoDoneOnTabClose, opened.visible, closed.records, ready, choose)
+  useAutoDoneClosedThreads(autoDoneOnTabClose, opened, closed.records, ready, choose)
   const records = {
     get: (key: string) => opened.records.get(key) ?? closed.records.get(key),
     // Merges preserve the pending object even when both the pane and history key change.
