@@ -65,7 +65,12 @@ import { registerWslMoveStayingHandOver } from './wsl-move-staying-hand-over-wir
 import { registerWslMoveOrchestrator } from './wsl-move-orchestrator-wiring'
 import { readWslMovePaneShellCwds } from './wsl-move-pane-shell-cwds'
 import { PhoneHoldStart } from './wsl-move-phone-hold-start'
-import { relayedPhoneHold, type RelayedPhoneRegistry } from './wsl-move-relayed-phones'
+import {
+  phoneHoldKeepingBridgeOnline,
+  type PairedDevicesSource
+} from './wsl-move-phone-hold-online'
+import { relayedPhoneHold } from './wsl-move-relayed-phones'
+import { onWslBridgeBackOnline } from '../../wsl/host-lifecycle/wsl-bridge-back-online'
 import type { WslMoveHostConnectMode } from './wsl-move-host-connect'
 import { connectWslMoveHost } from './wsl-move-host-wiring'
 import {
@@ -94,7 +99,7 @@ const unsavedEditsKeeper =
   (cutover: WslMoveCutover): void =>
     keepWslMoveUnsavedEdits(
       store,
-      runtime.remoteServerLayouts.partitions.overlay,
+      runtime.parts.layout.remoteServerLayouts.partitions.overlay,
       userDataPath,
       cutover
     )
@@ -105,10 +110,10 @@ const isMainWindow = (senderId: number): boolean => mainWindowWebContents()?.id 
 export function registerWslMoveWiring(
   store: Store,
   runtime: OrcaRuntimeService,
-  pairedDevices: () => RelayedPhoneRegistry | null
+  pairedDevices: PairedDevicesSource
 ): void {
   const holdStart = new PhoneHoldStart(app.getPath('userData'))
-  const phoneHold = () => relayedPhoneHold(pairedDevices(), Date.now(), holdStart)
+  const phoneHold = () => relayedPhoneHold(pairedDevices.list(), Date.now(), holdStart)
   const moveDeps = (hostConnect: WslMoveHostConnectMode): WslMoveDriverDeps => ({
     ...createWslMoveDriverDeps(store, runtime, hostConnect, 'move'),
     relayedPhonesLoseProjects: () => phoneHold() === 'relayed-phone'
@@ -119,7 +124,7 @@ export function registerWslMoveWiring(
   setWslMoveReloadLanding(() => {
     leaveSettingsForWslMoveReload(store)
     // Else a second window reopens on ids that are gone from here, and so empty.
-    runtime.windowOwnership.remapItems(wslMovedWindowItems(app.getPath('userData')))
+    runtime.parts.window.windowOwnership.remapItems(wslMovedWindowItems(app.getPath('userData')))
   })
   setWslMoveSavedTextKeeper(unsavedEditsKeeper(store, runtime, app.getPath('userData')))
   registerWslMoveStayingHandOver(store, runtime)
@@ -131,7 +136,12 @@ export function registerWslMoveWiring(
   )
   registerWslMoveWorktreeRepairHandler(store, isMainWindow)
   registerWslMoveKeptEditsHandler(store, runtime, () => app.getPath('userData'), isMainWindow)
-  registerWslMoveOrchestrator(store, moveDeps, phoneHold)
+  registerWslMoveOrchestrator(
+    store,
+    moveDeps,
+    phoneHoldKeepingBridgeOnline(phoneHold, pairedDevices.settled)
+  )
+  onWslBridgeBackOnline(() => runtime.parts.restoredPanes.startPanesRefusedOffline())
 }
 
 /** The sleeps moves made, by workspace, never one the user made; kept across runs, since a refused move leaves workspaces asleep. */
@@ -180,7 +190,8 @@ export function createWslMoveDriverDeps(
       )) ?? 0,
     chats: (workspaceIds) => readWslMoveBlockingChats(runtime, workspaceIds),
     automationRuns: () => store.listAutomationRuns(),
-    dispatches: () => readWslMoveDispatchRows(runtime.getExistingOrchestrationDb())
+    dispatches: () =>
+      readWslMoveDispatchRows(runtime.parts.orchestration.getExistingOrchestrationDb())
   }
   const pausedByThisRun = new Set<string>()
   const terminalName = (sessionId: string): string | null =>
@@ -239,7 +250,7 @@ export function createWslMoveDriverDeps(
         // Main's pause barrier: keeps browser tabs and waits for each window's session to persist.
         const outcomes = await pauseWorkspacesForProjectMove(
           (worktreeId) => windowsDrawingWorkspace(runtime, worktreeId),
-          runtime,
+          runtime.parts.workspaces,
           workspaceIds
         ).finally(() => {
           for (const id of notByUser) {
@@ -252,7 +263,7 @@ export function createWslMoveDriverDeps(
         const slept = await wslMoveSleepFailures(outcomes, {
           store,
           pausedIds,
-          stopChats: (worktreeId) => runtime.stopLocalWorkspaceChats(worktreeId),
+          stopChats: (worktreeId) => runtime.parts.workspaces.stopLocalWorkspaceChats(worktreeId),
           exitCheckFollows: use === 'move',
           distroRunningState: (distro) =>
             readWslDistroRunningState(distro, { startedAfter: performance.now() }),

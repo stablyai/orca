@@ -40,8 +40,10 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   deleteBranch: boolean
   force: boolean
   allowUnverifiedPtyStop?: boolean
+  keepCompanionChanges?: boolean
   isArchive: boolean
   requireMissingCheckout?: boolean
+  beforePrune?: () => Promise<void>
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
   /** `accepted` is what an early reply to a caller inside the target reports (replyBeforeCallerStop). */
   stopPtys: (worktreeId?: string, allow?: boolean, accepted?: CallerStopAccepted) => Promise<void>
@@ -79,7 +81,8 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     args.registeredWorktree.path,
     args.force,
     args.removalHostId,
-    args.allowUnverifiedPtyStop
+    args.allowUnverifiedPtyStop,
+    args.keepCompanionChanges
   )
   const archiveSkipped = async () =>
     (await hasEffectiveArchiveScriptAsync(args.repo))
@@ -89,7 +92,10 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   let removalCompleted = false
   let removalResult: RemoveWorktreeResult
   try {
-    if (!args.requireMissingCheckout) {
+    if (args.requireMissingCheckout) {
+      // A veto after pruning would strand the companions without their registered anchor.
+      await args.beforePrune?.()
+    } else {
       await verifyStaleRemoval(
         args.repo,
         args.registeredWorktree.path,
@@ -138,6 +144,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     args.registeredWorktree.path,
     {
       discardSubmoduleWork: args.allowUnverifiedPtyStop,
+      keepCompanionChanges: args.keepCompanionChanges,
       force: args.force,
       deleteBranch: args.deleteBranch,
       hostId: args.removalHostId

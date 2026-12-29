@@ -13,6 +13,10 @@ import {
   sourceLabelForSkill,
   stablePathId
 } from './skill-discovery-classification'
+import { claudeSyncedCopyKey, mergeClaudeSyncedCopies } from './claude-synced-skill-copies'
+import { MAX_MARKDOWN_BYTES } from './skill-discovery-summary'
+import { wslFolderDigests } from '../filesystem/skill-folder-digest'
+import { loadableSkillFolders, skillFoldersCopy } from './skill-loadable-folders'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { rootMayContainSourceKind } from './skill-discovery-source-filter'
 import { bundledSkillDiscoveryName } from './bundled-skill-discovery-name'
@@ -22,7 +26,7 @@ import {
 } from '../../../shared/skills/bundled/bundled-skill-names'
 
 export type WslSkillDiscoveryObservation = {
-  rows: { canonicalSkillFilePath: string; skill: DiscoveredSkill }[]
+  rows: { canonicalSkillFilePath: string; skill: DiscoveredSkill; syncedCopyKey?: string }[]
   sources: SkillDiscoverySource[]
   scannedAt: number
 }
@@ -46,11 +50,22 @@ export function readWslSkillDiscoveryObservation(
   // The script sends a linked file's text once; its other rows arrive empty and reuse it.
   const summaries = new Map<
     string,
-    { summary: ReturnType<typeof summarizeSkillMarkdown>; bundledName?: string }
+    {
+      summary: ReturnType<typeof summarizeSkillMarkdown>
+      bundledName?: string
+      markdown: string | null
+    }
   >()
+  let syncedFiles = ''
+  let syncedHashes = ''
   let index = 0
   while (index < fields.length && fields[index]) {
     const recordKind = fields[index++]
+    if (recordKind === 'H') {
+      syncedFiles = readProtocolField(fields, index++)
+      syncedHashes = readProtocolField(fields, index++)
+      continue
+    }
     const rootIndex = Number.parseInt(readProtocolField(fields, index++), 10)
     const root = roots[rootIndex]
     if (!root) {
@@ -70,35 +85,65 @@ export function readWslSkillDiscoveryObservation(
     const encodedMarkdown = readProtocolField(fields, index++)
     let read = encodedMarkdown ? undefined : summaries.get(canonicalSkillFilePath)
     if (!read) {
-      const markdown = Buffer.from(encodedMarkdown, 'base64').toString('utf8')
+      const bytes = Buffer.from(encodedMarkdown, 'base64')
+      const markdown = bytes.toString('utf8')
       const summary = summarizeSkillMarkdown(markdown)
-      read = { summary, bundledName: bundledSkillDiscoveryName(summary.name, markdown) }
+      read = {
+        summary,
+        bundledName: bundledSkillDiscoveryName(summary.name, markdown),
+        markdown: bytes.length < MAX_MARKDOWN_BYTES ? markdown : null
+      }
       summaries.set(canonicalSkillFilePath, read)
     }
-    const { summary, bundledName } = read
+    const { summary, bundledName, markdown } = read
     const directoryPath = pathPosix.dirname(skillFilePath)
     const sourceKind = sourceKindForSkill(root, skillFilePath, pathPosix)
     const directoryName = pathPosix.basename(directoryPath)
+    const skill: DiscoveredSkill = {
+      id: stablePathId(canonicalSkillFilePath),
+      name: summary.name ?? directoryName,
+      ...(summary.name && !summary.nameFromHeading ? {} : { unnamed: true as const }),
+      ...(bundledName ? { bundledName } : {}),
+      description: summary.description,
+      // Copy shared root tags so later merges cannot mutate sibling skills/sources.
+      providers: [...root.providers],
+      sourceKind,
+      sourceLabel: sourceLabelForSkill(root, sourceKind),
+      ...(root.pluginName ? { pluginName: root.pluginName } : {}),
+      rootPath: root.path,
+      rootPaths: [root.path],
+      directoryPath,
+      skillFilePath,
+      installed: true,
+      updatedAt: Number.isFinite(updatedAtSeconds) ? updatedAtSeconds * 1000 : null
+    }
     rows.push({
       canonicalSkillFilePath,
-      skill: {
-        id: stablePathId(canonicalSkillFilePath),
-        name: summary.name ?? directoryName,
-        ...(bundledName ? { bundledName } : {}),
-        description: summary.description,
-        // Copy shared root tags so later merges cannot mutate sibling skills/sources.
-        providers: [...root.providers],
-        sourceKind,
-        sourceLabel: sourceLabelForSkill(root, sourceKind),
-        ...(root.pluginName ? { pluginName: root.pluginName } : {}),
-        rootPath: root.path,
-        rootPaths: [root.path],
-        directoryPath,
-        skillFilePath,
-        installed: true,
-        updatedAt: Number.isFinite(updatedAtSeconds) ? updatedAtSeconds * 1000 : null
-      }
+      skill,
+      syncedCopyKey: claudeSyncedCopyKey(skill, markdown)
     })
+  }
+
+  for (const root of roots) {
+    const skills = rows.map((row) => row.skill).filter((skill) => skill.rootPath === root.path)
+    const loadable = loadableSkillFolders(
+      root.path,
+      skills.map((skill) => skill.directoryPath),
+      pathPosix
+    )
+    for (const skill of skills.filter(({ directoryPath }) => loadable.has(directoryPath))) {
+      skill.skillFolders = [{ rootPath: root.path, name: pathPosix.basename(skill.directoryPath) }]
+    }
+  }
+
+  const digests = wslFolderDigests(
+    rows.filter((row) => row.syncedCopyKey).map((row) => row.skill.directoryPath),
+    syncedFiles,
+    syncedHashes
+  )
+  for (const row of rows) {
+    const digest = digests.get(row.skill.directoryPath)
+    row.syncedCopyKey = row.syncedCopyKey && digest && `${row.syncedCopyKey}\0${digest}`
   }
 
   const sources: SkillDiscoverySource[] = roots.map((root, rootIndex) => {
@@ -127,7 +172,8 @@ export function projectWslSkillDiscovery(
     .filter(Boolean)
   const expectedNames = normalizedNames?.length ? new Set(normalizedNames) : undefined
   const skillsByCanonicalPath = new Map<string, DiscoveredSkill>()
-  for (const { canonicalSkillFilePath, skill } of observation.rows) {
+  const copyKeyByPath = new Map<string, string>()
+  for (const { canonicalSkillFilePath, skill, syncedCopyKey } of observation.rows) {
     if (sourceKinds?.length && !sourceKinds.includes(skill.sourceKind)) {
       continue
     }
@@ -151,6 +197,7 @@ export function projectWslSkillDiscovery(
         existing.directoryPath = skill.directoryPath
         existing.skillFilePath = skill.skillFilePath
       }
+      existing.skillFolders?.push(...(skill.skillFolders ?? []))
       const existingRoots = (existing.rootPaths ??= [existing.rootPath])
       for (const rootPath of skill.rootPaths ?? [skill.rootPath]) {
         if (!existingRoots.includes(rootPath)) {
@@ -164,18 +211,25 @@ export function projectWslSkillDiscovery(
       }
       continue
     }
+    if (syncedCopyKey) {
+      copyKeyByPath.set(canonicalSkillFilePath, syncedCopyKey)
+    }
     skillsByCanonicalPath.set(canonicalSkillFilePath, {
       ...skill,
       providers: [...skill.providers],
-      rootPaths: [...(skill.rootPaths ?? [skill.rootPath])]
+      rootPaths: [...(skill.rootPaths ?? [skill.rootPath])],
+      skillFolders: [...(skill.skillFolders ?? [])]
     })
   }
   return {
     skills: sortDiscoveredSkills(
-      [...skillsByCanonicalPath.values()].map((skill) => ({
-        ...skill,
-        name: requestedBundledSkillName(skill.name, names)
-      }))
+      mergeClaudeSyncedCopies(skillsByCanonicalPath, copyKeyByPath).map(
+        ({ skillFolders, ...skill }) => ({
+          ...skill,
+          ...skillFoldersCopy(skill, skillFolders),
+          name: requestedBundledSkillName(skill.name, names)
+        })
+      )
     ),
     sources: observation.sources
       .filter((source) => rootMayContainSourceKind(source, sourceKinds))

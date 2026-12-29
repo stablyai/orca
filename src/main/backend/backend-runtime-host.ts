@@ -180,6 +180,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     hostSend,
     callHost,
     notifyHost,
+    setWindowSurface: (surface) => terminalIpcHost.setWindowSurface(surface),
     registerCleanup,
     awaitAfterProfileSave: (pending) => {
       pendingNotebookShutdown = pending

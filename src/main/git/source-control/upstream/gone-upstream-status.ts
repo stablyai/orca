@@ -1,7 +1,7 @@
-import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
-import { createGitConfigSnapshotRunner } from '../../../../shared/git/commands/git-config-snapshot-runner'
-import { tracksOwnBranchOutsideOrigin } from '../../../../shared/git/remotes/git-branch-tracked-remote'
-import { getNoGitUpstreamStatus } from '../../../../shared/git/remotes/git-effective-upstream'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import { createGitConfigSnapshotRunner } from '#shared/git/commands/git-config-snapshot-runner'
+import { tracksOwnBranchOutsideOrigin } from '#shared/git/remotes/git-branch-tracked-remote'
+import { getNoGitUpstreamStatus } from '#shared/git/remotes/git-effective-upstream'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitReadOptionsForWorktree,

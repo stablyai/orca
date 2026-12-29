@@ -28,6 +28,8 @@ export type LocalProjectGitExecOptions = {
 
 export type LocalProjectWorktreeGitOptions = {
   wslDistro?: string
+  /** See `GitWorktreeExecOptions`. */
+  keepDistrosStopped?: boolean
 }
 
 export type LocalProjectGhExecOptions = LocalProjectWorktreeGitOptions & {

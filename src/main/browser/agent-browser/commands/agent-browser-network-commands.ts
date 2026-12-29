@@ -12,7 +12,7 @@ import {
   toBrowserNetworkLogResult,
   type AgentBrowserConsoleOutput,
   type AgentBrowserNetworkOutput
-} from '../observation/agent-browser-log-entries'
+} from '#shared/browser/automation/agent-browser-output'
 import { toInterceptList } from '../protocol/agent-browser-intercept'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 

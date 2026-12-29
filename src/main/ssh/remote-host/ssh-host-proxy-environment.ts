@@ -1,5 +1,5 @@
-import { PROXY_ENVIRONMENT_KEYS } from '../../../shared/network/network-proxy'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { PROXY_ENVIRONMENT_KEYS } from '#shared/network/network-proxy'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   execCommand,
   isSshCommandExitError,

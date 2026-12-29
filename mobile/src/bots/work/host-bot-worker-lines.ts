@@ -158,6 +158,7 @@ export type HostBotWorkerBranch = {
   id: string
   /** Only whether the bot made it: its chat comes from the host's `workspaceChats`. */
   botOwner: Pick<WorkspaceBotOwner, 'how'> | undefined
+  isPinned: boolean
   lines: WorkspaceListItem[]
 }
 
@@ -261,7 +262,12 @@ export function hostBotWorkerLines(args: {
           return []
         }
         const botOwner = root.botOwner && { how: root.botOwner.how }
-        return { id: root.worktreeId, botOwner, lines: lines.map(place) }
+        return {
+          id: root.worktreeId,
+          botOwner,
+          isPinned: root.isPinned,
+          lines: lines.map(place)
+        }
       })
   }
 }

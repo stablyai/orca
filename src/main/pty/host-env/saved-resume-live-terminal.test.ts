@@ -12,7 +12,7 @@ import {
 
 vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
-vi.mock('../../../shared/agent-status/process/agent-process-presence-probe', () => ({
+vi.mock('#shared/agent-status/process/agent-process-presence-probe', () => ({
   probeAgentProcessPresence: async () => 'exited'
 }))
 
@@ -40,7 +40,7 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
     getPaneAgentIdentity: status?.getPaneAgentIdentity,
     checkHookAgentPresence: status?.checkHookAgentPresence ?? (async () => other.presence ?? null)
   })
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     getForegroundProcess: async () => null,
     write: () => true,
     kill: () => true,
@@ -60,7 +60,7 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
     })
   })
   if (other.startedAt !== undefined) {
-    runtime.terminalRunFacts.recordSpawnCommit({
+    runtime.parts.records.terminalRunFacts.recordSpawnCommit({
       id: 'pty-other',
       spawnRequestedAt: other.startedAt
     })

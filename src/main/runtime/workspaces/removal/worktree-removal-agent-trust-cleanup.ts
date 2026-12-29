@@ -4,10 +4,7 @@ import {
   wslStopTripwireForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { readCheckoutRootState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
-import {
-  FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
-  splitWorktreeId
-} from '../../../../shared/worktree/id'
+import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '#shared/worktree/id'
 import {
   type CheckoutRemovalGuard,
   removeOrcaCreatedAntigravityTrustOffMain,

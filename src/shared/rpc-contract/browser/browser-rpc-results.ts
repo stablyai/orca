@@ -1,4 +1,18 @@
 import type {
+  BrowserCaptureSelectionScreenshotResult,
+  BrowserExtractHoverResult,
+  BrowserGrabResult,
+  BrowserNavigateGrabResult,
+  BrowserSetGrabModeResult
+} from '../../browser/element-grab/browser-grab-types'
+import type { BrowserPagePromptResult } from '../../browser/prompts/browser-page-prompt'
+import type { BrowserFileChooserAnswerResult } from '../../browser/runtime/runtime-browser-screencast-contracts'
+import type {
+  AgentBrowserConsoleOutput,
+  AgentBrowserDragOutput,
+  AgentBrowserNetworkOutput
+} from '../../browser/automation/agent-browser-output'
+import type {
   BrowserExtensionReloadResult,
   BrowserExtensionSummaryListResult
 } from '../../browser/extensions/browser-extension-types'
@@ -20,6 +34,7 @@ import type {
   BrowserDetectProfilesResult,
   BrowserDragResult,
   BrowserFillResult,
+  BrowserFindInPageResult,
   BrowserFocusResult,
   BrowserGeolocationResult,
   BrowserGotoResult,
@@ -64,6 +79,7 @@ import type { GoogleCookieClearResult } from '../../browser/cookies/browser-goog
 import type { BrowserPageSiteDisplay } from '../../browser/site-settings/browser-site-display'
 import type { BrowserCertificateProceedResult } from '../../browser/workspaces/browser-workspace-types'
 
+// Older hosts answer an `AgentBrowser*Output`: what the browser helper printed, not yet converted.
 export type BrowserRpcResults = {
   'browser.back': BrowserBackResult
   'browser.capture.start': BrowserCaptureStartResult
@@ -72,21 +88,31 @@ export type BrowserRpcResults = {
   'browser.check': BrowserCheckResult
   'browser.clear': BrowserClearResult
   'browser.click': BrowserClickResult
-  'browser.console': BrowserConsoleResult
+  'browser.console': BrowserConsoleResult | AgentBrowserConsoleOutput
   'browser.cookie.delete': BrowserCookieDeleteResult
   'browser.cookie.get': BrowserCookieGetResult
   'browser.cookie.set': BrowserCookieSetResult
-  'browser.drag': BrowserDragResult
+  'browser.drag': BrowserDragResult | AgentBrowserDragOutput
   // A headless server answers the evaluated value; the app answers it as text.
   'browser.eval': { result: unknown }
   'browser.extensionList': BrowserExtensionSummaryListResult
   'browser.extensionReload': BrowserExtensionReloadResult
+  'browser.fileChooserAnswer': { result: BrowserFileChooserAnswerResult }
   'browser.fill': BrowserFillResult
+  'browser.findInPage': BrowserFindInPageResult
   'browser.focus': BrowserFocusResult
   'browser.forward': BrowserBackResult
   'browser.fullScreenshot': BrowserScreenshotResult
   'browser.geolocation': BrowserGeolocationResult
   'browser.goto': BrowserGotoResult
+  'browser.grab.await': BrowserGrabResult
+  'browser.grab.cancel': { cancelled: boolean }
+  'browser.grab.captureSelection': BrowserCaptureSelectionScreenshotResult
+  'browser.grab.extractHover': BrowserExtractHoverResult
+  'browser.grab.navigate': BrowserNavigateGrabResult
+  'browser.grab.pickedPresent': boolean | null
+  'browser.grab.setMode': BrowserSetGrabModeResult
+  'browser.grab.viewportBridge': { applied: boolean }
   'browser.hover': BrowserHoverResult
   'browser.identity.get': BrowserIdentityModeStatus
   'browser.identity.set': BrowserIdentityModeSetResult
@@ -94,8 +120,9 @@ export type BrowserRpcResults = {
   'browser.intercept.enable': BrowserInterceptEnableResult
   'browser.intercept.list': BrowserInterceptListResult
   'browser.keypress': BrowserKeypressResult
-  'browser.network': BrowserNetworkLogResult
+  'browser.network': BrowserNetworkLogResult | AgentBrowserNetworkOutput
   'browser.openUrl': { browserPageId: string }
+  'browser.pagePromptAnswer': { result: BrowserPagePromptResult }
   'browser.pdf': BrowserPdfResult
   'browser.profileClearCookies': BrowserProfileClearDefaultCookiesResult
   'browser.profileClearDefaultCookies': BrowserProfileClearDefaultCookiesResult

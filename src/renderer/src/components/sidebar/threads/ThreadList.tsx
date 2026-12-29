@@ -145,7 +145,7 @@ export function ThreadList({
     expanded ? doneThreads : [],
     expanded ? closed?.doneThreads : undefined
   )
-  const homeLabel = t('threads.home', 'Home')
+  const homeLabel = t('threads.home', 'No project')
   const fallbackLabel = t('threads.unknownWorkspace', 'Other')
   const grouped = useMemo(
     () =>

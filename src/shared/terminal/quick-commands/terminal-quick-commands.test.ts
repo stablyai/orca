@@ -2,7 +2,8 @@ import { expect, it } from 'vitest'
 import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
 import {
   flattenTerminalQuickCommand,
-  flattenTerminalQuickCommandForReportedShell
+  flattenTerminalQuickCommandForReportedShell,
+  loadTerminalQuickCommands
 } from './terminal-quick-commands'
 
 it.each<[string, NodeJS.Platform | undefined, string[], string]>([
@@ -125,6 +126,26 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'linux',
     ['function f', '{', 'b', '}', 'function g', '(', 'c', ')'],
     'function f { b; }; function g; ( c; )'
+  ],
+  [
+    'blocks opened after a keyword or a function name',
+    'linux',
+    [
+      'function f {',
+      'if ! {',
+      'a',
+      '}; then (',
+      'b',
+      ')',
+      'fi',
+      '}',
+      'while',
+      'f',
+      'do',
+      'c',
+      'done'
+    ],
+    'function f { if ! { a; }; then ( b; ); fi; }; while f; do c; done'
   ],
   [
     'case block inside a substitution',
@@ -348,4 +369,28 @@ it('keeps text that PowerShell and WSL read differently when a paired host repor
   expect(run('posix', ['cd "C:\\src\\"', 'git commit -m "fix # 3"', 'git push'])).toBe(
     'cd "C:\\src\\"; git commit -m "fix # 3"; git push'
   )
+})
+
+it('keeps a command whose agent this version lacks until a version has it again', () => {
+  const claude = {
+    id: 'a',
+    label: 'Review',
+    action: 'agent-prompt',
+    agent: 'claude',
+    prompt: 'Review this',
+    scope: { type: 'global' }
+  }
+  const unknown = { ...claude, id: 'b', agent: 'agent-this-version-lacks' }
+
+  expect(loadTerminalQuickCommands({ terminalQuickCommands: [unknown, claude] })).toEqual({
+    terminalQuickCommands: [claude],
+    terminalQuickCommandsUnavailable: [unknown]
+  })
+  const known = { ...unknown, agent: 'codex' }
+  expect(
+    loadTerminalQuickCommands({
+      terminalQuickCommands: [claude],
+      terminalQuickCommandsUnavailable: [known]
+    })
+  ).toEqual({ terminalQuickCommands: [claude, known] })
 })

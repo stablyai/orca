@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import type { TerminalTab } from '../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { migrateWorkspaceSessionSshTargetId } from './ssh-target-id-migration'
 
 const OLD_ID = 'ssh-1783337351840-ohabf0'

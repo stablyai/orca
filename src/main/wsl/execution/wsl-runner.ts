@@ -56,8 +56,6 @@ export type WslSpec = WslCommand & {
   signal?: AbortSignal
   /** Asked right before each wsl.exe start (PATH probe, command); false skips it, so a stopped distro stays stopped. */
   canStart?: () => Promise<boolean>
-  /** Every raw stdout chunk as it arrives. */
-  onStdout?: (chunk: Buffer | string) => void
   /** Guest stdin, so secrets stay off the command line; the command must fit argv delivery. */
   input?: string
 }
@@ -218,6 +216,8 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
     return notStartedResult(!wantsEnvironment)
   }
   const deadline = Date.now() + (spec.timeoutMs ?? DEFAULT_WSL_TIMEOUT_MS)
+  // canStart may take longer than the whole run has; a command started then is only killed.
+  const isTooLate = (): boolean => Date.now() >= deadline
   // Neither lookup has a limit of its own.
   const lookups = await raceWithAbort(
     awaitWithinDeadline(
@@ -238,8 +238,8 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
     !spec.canStart ||
     peekWslGuestEnvironment(spec.distro) !== undefined ||
     (await spec.canStart())
-  if (spec.signal?.aborted || !mayProbe) {
-    return notStartedResult(!wantsEnvironment)
+  if (spec.signal?.aborted || !mayProbe || isTooLate()) {
+    return notStartedResult(!wantsEnvironment, !spec.signal?.aborted && isTooLate())
   }
 
   // Reserve at least half the remaining budget for the actual command; cap probing at 4s.
@@ -252,8 +252,11 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
       )
     : null
   const mayStart = spec.signal?.aborted || !spec.canStart || (await spec.canStart())
-  if (spec.signal?.aborted || !mayStart) {
-    return notStartedResult(!wantsEnvironment || environment !== null)
+  if (spec.signal?.aborted || !mayStart || isTooLate()) {
+    return notStartedResult(
+      !wantsEnvironment || environment !== null,
+      !spec.signal?.aborted && isTooLate()
+    )
   }
 
   // Never fall back to a blocking login shell after probe failure (#14288); use default PATH. Measure the complete argv including env before choosing transport.
@@ -281,7 +284,6 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
     timeoutMs: remainingMs,
     maxOutputBytes: spec.maxOutputBytes,
     signal: spec.signal,
-    onStdout: spec.onStdout,
     // Root-only kill leaves wsl.exe's Windows-side children (conhost) behind on a wedged distro.
     terminationBarrier: true
   })

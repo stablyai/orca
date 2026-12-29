@@ -71,6 +71,23 @@ export async function invokeRendererRequestedReload(): Promise<void> {
   await ipcRenderer.invoke('app:reload')
 }
 
+/** `save` resolves false to keep the document. */
+const automaticUnloadSaves = new Set<() => Promise<boolean>>()
+
+export function onAutomaticUnload(save: () => Promise<boolean>): () => void {
+  automaticUnloadSaves.add(save)
+  return () => {
+    automaticUnloadSaves.delete(save)
+  }
+}
+
+async function saveBeforeAutomaticUnload(): Promise<void> {
+  const saved = await Promise.all(Array.from(automaticUnloadSaves, (save) => save()))
+  if (saved.includes(false)) {
+    throw new Error('An unsaved draft needs an answer before this window can unload.')
+  }
+}
+
 const nativeUnloadRequests = new Set<string>()
 let preparedNativeUnload: string | undefined
 let updateInputHold: { requestId: string; release: () => void } | undefined
@@ -122,18 +139,28 @@ ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose
     holdUpdateInput(requestId)
   }
   nativeUnloadRequests.add(requestId)
-  void prepareAndInvokeAppRestart(
-    window,
-    async () => {
-      if (nativeUnloadRequests.delete(requestId)) {
-        preparedNativeUnload = requestId
-        ipcRenderer.send('app:native-unload-prepared', { requestId, ok: true })
+  const prepare = async (): Promise<void> => {
+    if (automatic) {
+      // Before the restart-started event, after which these saves are skipped.
+      await saveBeforeAutomaticUnload()
+      if (!nativeUnloadRequests.has(requestId)) {
+        return
       }
-    },
-    awaitBeforeUnloadCheckpoint,
-    undefined,
-    () => !nativeUnloadRequests.has(requestId)
-  ).catch((error: unknown) => {
+    }
+    await prepareAndInvokeAppRestart(
+      window,
+      async () => {
+        if (nativeUnloadRequests.delete(requestId)) {
+          preparedNativeUnload = requestId
+          ipcRenderer.send('app:native-unload-prepared', { requestId, ok: true })
+        }
+      },
+      awaitBeforeUnloadCheckpoint,
+      undefined,
+      () => !nativeUnloadRequests.has(requestId)
+    )
+  }
+  void prepare().catch((error: unknown) => {
     releaseUpdateInput(requestId)
     if (!nativeUnloadRequests.delete(requestId)) {
       return

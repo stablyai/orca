@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { RuntimeBrowserPart } from '../../../runtime/browser/runtime-browser-part'
 import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { clearProviderPtyState } from '../../../ipc/pty/provider/state-cleanup'
 import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
@@ -74,7 +75,7 @@ export function removeWorktreeMetadataAndTransientState(
     entryPoint = 'worktree-removal'
   }: {
     store: Store
-    runtime: Pick<OrcaRuntimeService, 'releaseRemovedWorktreeHostSessions'>
+    runtime: { parts: { browser: Pick<RuntimeBrowserPart, 'releaseRemovedWorktreeHostSessions'> } }
     entryPoint?: 'worktree-removal' | 'folder-removal'
   },
   worktreeId: string,
@@ -103,7 +104,7 @@ export function removeWorktreeMetadataAndTransientState(
     // Keep Electron-dependent desktop PR cleanup outside the runtime-shared drop.
     pruneWorktreePRRefreshAliases(worktreeId)
     // Paired clients can own browser sessions here; retire them with the workspace.
-    runtime.releaseRemovedWorktreeHostSessions(worktreeId, entryPoint)
+    runtime.parts.browser.releaseRemovedWorktreeHostSessions(worktreeId, entryPoint)
   }
   pruneRemovedWorktreeSnapshots(
     store.getProfileStorageDirectory(),

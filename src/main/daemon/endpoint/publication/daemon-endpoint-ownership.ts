@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { linkSync, lstatSync, renameSync, statSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { endpointIsProvenDead, type SocketProbeOutcome } from './daemon-endpoint-probe'
-import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
 // Retried only when another publisher demonstrably took the name, so a small bound suffices.
 const PUBLISH_ATTEMPTS = 3

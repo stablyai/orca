@@ -101,6 +101,9 @@ function canResumeParserTail(tail: string | undefined): boolean {
 export function captureSuspendedEmulatorCheckpoint(
   emulator: HeadlessEmulator
 ): SuspendedEmulatorCheckpoint | null {
+  if (emulator.hasWriteGap) {
+    return null
+  }
   const snapshot = emulator.getSnapshot()
   const extraState = emulator.captureExtraSuspendState()
   if (extraState.parserPending && !canResumeParserTail(snapshot.pendingEscapeTailAnsi)) {

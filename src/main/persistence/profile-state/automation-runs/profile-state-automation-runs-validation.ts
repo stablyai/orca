@@ -14,7 +14,7 @@ import {
   type AutomationRunsMeta,
   type NormalizedAutomationRunRow
 } from './profile-state-automation-runs-model'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export function assertNoNormalizedAutomationRuns(db: Database.Database): void {
   const row = db

@@ -1,4 +1,4 @@
-import { ownRetainedString } from '../../../shared/text/own-retained-string'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 
 export const OSC7_PREFIX = '\x1b]7;'
 // Percent encoding can triple each path byte.

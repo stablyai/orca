@@ -44,7 +44,11 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
     limit: number,
     cursor?: { at: number; number: number },
     options?: BotActiveWorkItemOptions
-  ) => Promise<{ items: R[]; counts: Partial<Record<BotItem['status'], number>> }>
+  ) => Promise<{
+    items: R[]
+    counts: Partial<Record<BotItem['status'], number>>
+    statusEvents?: Record<string, number>
+  }>
   views: (items: readonly R[]) => Promise<Shown[]>
   workers: () => Promise<BotWorkerSummary[]>
   staleDays?: number | null
@@ -254,6 +258,7 @@ export function createBotActiveWorkReader() {
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
         unreadPlanned: Math.max(0, plannedTotal - shownStalePlanned.length),
         now: startedAt,
+        statusEvents: working.statusEvents,
         staleDays,
         ...reads.turn
       })
@@ -307,7 +312,7 @@ export function readBotActiveWork(
   const reader = readers.get(runtime) ?? createBotActiveWorkReader()
   readers.set(runtime, reader)
   const people = botItemListScope(scope.items)
-  const bot = runtime.bots?.list().find((entry) => entry.id === botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   const staleDays = botItemStaleDays(bot?.itemsStale)
   const turnKey = `${turn.agent ?? ''}\n${turn.cliCommand ?? ''}`
   return reader(`${botId}\n${scopeKey(scope)}\n${staleDays ?? 'never'}\n${turnKey}`, {
@@ -315,6 +320,7 @@ export function readBotActiveWork(
       runtime.botItems.store().list({
         botId,
         statuses: [status],
+        ...(status === 'working' ? { withStatusEvents: true } : {}),
         ...people,
         limit,
         ...(cursor ? { cursor } : {}),

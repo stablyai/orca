@@ -2,13 +2,13 @@ import { realpath } from 'node:fs/promises'
 import { validateHeaderName, validateHeaderValue } from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { isLoopbackAddress } from '../../../shared/network/loopback-address'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import { isLoopbackAddress } from '#shared/network/loopback-address'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../../filesystem/local-file-io/local-regular-file-read'
-import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   checkClaudeLogin,
   claudeMcpLoginRenewalDue,

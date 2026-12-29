@@ -1,12 +1,12 @@
 import { session, type Session } from 'electron'
-import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   applyProxySettingsToSession,
   awaitProxySessionApplication,
   clearProxySessionCredentials,
   isProxySessionRetired
 } from '../../../network/proxy-settings'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import {
   readNetworkProxySettings,
   setNetworkProxySettingsSource

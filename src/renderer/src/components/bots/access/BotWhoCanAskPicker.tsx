@@ -14,10 +14,13 @@ import { cn } from '@/lib/class-names'
 import { BOT_MAX_MEMBERS, type Bot, type BotMember } from '../../../../../shared/bot-types'
 import {
   foundAsMember,
+  tellNamesakesApart,
+  type BotPersonFound,
   type BotPeopleFound
 } from '../../../../../shared/bots/access/bot-people-found'
 import { memberSearchText } from '../../../../../shared/bots/access/bot-member-search-text'
 import { BotMemberAvatar, BotOwnerAvatar } from '../connectors/bot-connector-people'
+import { LarkFindColleaguesNote } from '../lark/LarkFindColleaguesNote'
 import type { BotWhoCanAskService } from './BotWhoCanAskList'
 
 const SEARCH_DEBOUNCE_MS = 250
@@ -31,8 +34,9 @@ type Search =
 export function useMemberSearch(
   service: BotWhoCanAskService,
   query: string
-): { search: Search; retry: () => void } {
+): { search: Search; seen: ReadonlyMap<string, BotPersonFound>; retry: () => void } {
   const [search, setSearch] = useState<Search>({ status: 'loading' })
+  const [seen, setSeen] = useState<ReadonlyMap<string, BotPersonFound>>(new Map())
   const [attempt, setAttempt] = useState(0)
   const { search: find, errorMessage } = service
   useEffect(() => {
@@ -41,6 +45,10 @@ export function useMemberSearch(
     const timer = setTimeout(() => {
       void find(memberSearchText(query)).then((result) => {
         if (current) {
+          if (result.ok) {
+            const { members } = result.value
+            setSeen((known) => new Map([...known, ...members.map((one) => [one.id, one] as const)]))
+          }
           setSearch(
             result.ok
               ? { status: 'ready', found: result.value }
@@ -54,11 +62,11 @@ export function useMemberSearch(
       clearTimeout(timer)
     }
   }, [find, errorMessage, query, attempt])
-  return { search, retry: () => setAttempt((count) => count + 1) }
+  return { search, seen, retry: () => setAttempt((count) => count + 1) }
 }
 
 const matches = (name: string, needle: string): boolean =>
-  needle === '' || name.toLowerCase().includes(needle)
+  needle === '' || name.toLowerCase().normalize('NFC').includes(needle.normalize('NFC'))
 
 function PersonLabel({
   name,
@@ -67,7 +75,7 @@ function PersonLabel({
 }: {
   name: string
   handle?: string
-  /** A group's whole name shows: its end can be all that tells it from another. */
+  /** A Feishu/Lark name shows whole: its end can be all that tells it from another. */
   wrap?: boolean
 }): React.JSX.Element {
   return (
@@ -89,6 +97,52 @@ function PickerNote({ title, detail }: { title: string; detail: string }): React
   )
 }
 
+/** The whole search failed, or only part of it, with what else was found still listed. */
+function searchErrorOf(search: Search, service: BotWhoCanAskService): string | null {
+  if (search.status === 'failed') {
+    return search.error
+  }
+  return search.status === 'ready' && search.found.searchFailed ? service.errorMessage('') : null
+}
+
+function SearchFailedRow(p: { error: string; onRetry: () => void }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div role="alert" className="flex items-center gap-2 p-3 text-sm">
+      <span className="min-w-0 flex-1 text-destructive">{p.error}</span>
+      <Button size="xs" variant="outline" onClick={p.onRetry}>
+        {t('bots.whoCanAsk.retry', 'Try again')}
+      </Button>
+    </div>
+  )
+}
+
+/** Under the list: that it is cut short, or that the app may not search the company yet. */
+function FoundNotes({
+  found,
+  findColleaguesUrl
+}: {
+  found: BotPeopleFound
+  findColleaguesUrl?: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      {!found.complete && !found.searchFailed ? (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'bots.whoCanAsk.incomplete',
+            'Not everyone is listed. Search by name to find someone.'
+          )}
+        </p>
+      ) : null}
+      {found.findsColleagues === false && findColleaguesUrl ? (
+        <LarkFindColleaguesNote permissionsUrl={findColleaguesUrl} />
+      ) : null}
+    </>
+  )
+}
+
 /** People with access › Add: tick people found in this row's workspace, then add them together.
  *  Those who already have access stay listed, greyed, so a search for them never looks empty. */
 export function BotWhoCanAskPicker({
@@ -105,21 +159,25 @@ export function BotWhoCanAskPicker({
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
-  const [picked, setPicked] = useState<BotMember[]>([])
-  const { search, retry } = useMemberSearch(service, query)
+  const [ticked, setTicked] = useState<BotMember[]>([])
+  const { search, seen, retry } = useMemberSearch(service, query)
   const needle = memberSearchText(query).toLowerCase()
   const listed = service.listed(bot.members)
   const added = new Set(listed.map((member) => member.id))
+  // Against everyone seen so far, so a name told apart once stays so until it is saved.
+  const everyone = [...seen.values(), ...listed, ...ticked]
+  const picked = tellNamesakesApart(ticked, everyone)
   const full =
     bot.members.length + picked.length >= BOT_MAX_MEMBERS ||
     added.size + picked.length >= service.max
   const isPicked = (id: string): boolean => picked.some((entry) => entry.id === id)
   const toggle = (member: BotMember): void =>
-    setPicked((current) =>
+    setTicked((current) =>
       isPicked(member.id) ? current.filter((entry) => entry.id !== member.id) : [...current, member]
     )
 
-  const found = search.status === 'ready' ? search.found.members : []
+  const found = search.status === 'ready' ? tellNamesakesApart(search.found.members, everyone) : []
+  const findsColleagues = search.status === 'ready' ? search.found.findsColleagues : undefined
   const handles = new Map(found.map((person) => [person.id, person.handle]))
   const colors = new Map(found.map((person) => [person.id, person.color]))
   const isOwner = (id: string): boolean =>
@@ -158,7 +216,7 @@ export function BotWhoCanAskPicker({
         <PersonLabel
           name={member.name || member.id}
           handle={handle}
-          wrap={member.kind === 'group'}
+          wrap={member.source === 'lark'}
         />
         {member.kind === 'role' ? (
           <span className="shrink-0 text-xs text-muted-foreground">{roleTag}</span>
@@ -177,15 +235,11 @@ export function BotWhoCanAskPicker({
       </CommandGroup>
     ) : null
 
+  const searchError = searchErrorOf(search, service)
+  const failedRow = searchError ? <SearchFailedRow error={searchError} onRetry={retry} /> : null
+
   const peopleGroup = idle ? (
     <PickerNote title={idle.title} detail={idle.detail} />
-  ) : search.status === 'failed' ? (
-    <div role="alert" className="flex items-center gap-2 p-3 text-sm">
-      <span className="min-w-0 flex-1 text-destructive">{search.error}</span>
-      <Button size="xs" variant="outline" onClick={retry}>
-        {t('bots.whoCanAsk.retry', 'Try again')}
-      </Button>
-    </div>
   ) : search.status === 'loading' ? (
     <p role="status" className="p-3 text-sm text-muted-foreground">
       {t('bots.whoCanAsk.searching', 'Searching…')}
@@ -211,10 +265,13 @@ export function BotWhoCanAskPicker({
           )}
         </CommandGroup>
       ) : null}
+      {failedRow}
     </>
-  ) : withAccess.length === 0 && !ownerShown ? (
-    <PickerNote {...service.noMatch(query.trim())} />
-  ) : null
+  ) : withAccess.length === 0 && !ownerShown && !failedRow ? (
+    <PickerNote {...service.noMatch(query.trim(), findsColleagues)} />
+  ) : (
+    failedRow
+  )
 
   const hasAccessLabel = t('bots.whoCanAsk.canAsk', 'Can ask')
   const accessGroup =
@@ -243,7 +300,7 @@ export function BotWhoCanAskPicker({
             <PersonLabel
               name={member.name || member.id}
               handle={handles.get(member.id)}
-              wrap={member.kind === 'group'}
+              wrap={member.source === 'lark'}
             />
             <span className="text-xs text-muted-foreground">{hasAccessLabel}</span>
           </CommandItem>
@@ -278,13 +335,8 @@ export function BotWhoCanAskPicker({
               max: service.max
             })}
           </p>
-          {search.status === 'ready' && !search.found.complete ? (
-            <p className="text-xs text-muted-foreground">
-              {t(
-                'bots.whoCanAsk.incomplete',
-                'Not everyone is listed. Search by name to find someone.'
-              )}
-            </p>
+          {search.status === 'ready' ? (
+            <FoundNotes found={search.found} findColleaguesUrl={service.findColleaguesUrl} />
           ) : null}
         </div>
         {picked.length > 0 ? (

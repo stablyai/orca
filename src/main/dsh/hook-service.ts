@@ -39,11 +39,11 @@ import {
   checkRemoteDshHookPackages,
   type DshHookPackagesCheck
 } from './dsh-hook-packages'
+import { getDshHome } from './dsh-home'
 import {
   buildDshManagedHooksFile,
   DSH_HOOK_EVENTS,
   getDshConfigPath,
-  getDshHome,
   getDshManagedCommand,
   getDshManagedCommandMatcher,
   getDshManagedHooksPath,

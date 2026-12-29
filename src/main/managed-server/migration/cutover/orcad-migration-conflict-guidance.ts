@@ -1,4 +1,4 @@
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Name conflicting server-owned state and recovery steps; retries cannot resolve different copies. */
 const CONFLICT =

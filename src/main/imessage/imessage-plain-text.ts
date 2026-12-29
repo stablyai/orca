@@ -8,7 +8,7 @@ const bareAddress = (address: string): string =>
 
 /** A Markdown reply as Messages can show it, since it draws no Markdown: marks go, and a link keeps its address. */
 export function imessagePlainText(markdown: string): string {
-  const html = markdownToTelegramHtml(markdown)
+  const html = markdownToTelegramHtml(markdown, 'plain')
     .replace(LINK, (_link, href: string, label: string) => {
       const address = href.replace(/^mailto:/i, '')
       // The label may name another scheme or path, so the address is what stays.

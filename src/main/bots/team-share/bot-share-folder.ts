@@ -4,14 +4,17 @@
 // swapped for a symlink meanwhile answers nothing. A watch ends if its folder moves or is replaced.
 import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
-import type { BotFolderRead } from '../../../shared/bots/sharing/bot-share-rpc-methods'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { BotFolderRead } from '#shared/bots/sharing/bot-share-rpc-methods'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import type { RuntimeCommands } from '../../runtime/construction/runtime-commands-contract'
 
-type FolderSources = Pick<OrcaRuntimeService, 'bots'> & {
-  parts: { commands: Pick<RuntimeCommands, 'resolveRuntimeFileTarget'> }
+type FolderSources = {
+  parts: {
+    bots: Pick<RuntimeBotsPart, 'records'>
+    commands: Pick<RuntimeCommands, 'resolveRuntimeFileTarget'>
+  }
 }
 
 /** The read as it may run: the folder's real path, and the path in it with every symlink resolved. */
@@ -22,7 +25,7 @@ export async function confineBotShareFolderRead(
   scope: Pick<BotShareCallerScope, 'botId'>,
   read: BotFolderRead | undefined
 ): Promise<ConfinedFolderRead | null> {
-  const bot = runtime.bots.list().find((entry) => entry.id === scope.botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === scope.botId)
   if (!bot || !read || !namesHome(read.worktree, bot.folderWorkspaceId)) {
     return null
   }

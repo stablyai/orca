@@ -1,4 +1,4 @@
-import { isProvenProcessExit } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { isProvenProcessExit } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { supportsMode2031UnsubscribeFact } from '../../protocol/daemon-protocol-version'
 import type { DaemonEvent } from '../../protocol/daemon-stream-events'
 import type { DaemonClient } from '../../transport/client/daemon-client'

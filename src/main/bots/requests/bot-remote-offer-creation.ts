@@ -1,10 +1,10 @@
-import type { Bot } from '../../../shared/bot-types'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import type { Bot } from '#shared/bot-types'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type {
   BotRemoteOfferCreateParams,
   BotRemoteOfferReceipt,
   BotRemoteOfferReservation
-} from '../../../shared/rpc-contract/bot-remote-offer-params'
+} from '#shared/rpc-contract/bot-remote-offer-params'
 import type { BotOrigin } from '../core/bot-controller'
 import { persistBotStore, type BotStore } from '../core/bot-controller-store'
 import type { BotOfferCreationDeps } from './bot-offer-creation'

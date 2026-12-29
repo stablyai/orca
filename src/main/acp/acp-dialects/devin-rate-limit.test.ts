@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { AcpAgentError } from '../transport/acp-errors'
 import { acpPromptFailureEnding } from '../turns/acp-prompt-failure'
-import { readAgentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { DEVIN_ACP_DIALECT } from './devin-dialect'
 
 const AT = Date.UTC(2026, 10, 30, 16, 44, 0)

@@ -23,7 +23,7 @@ import {
   GmailDraftParams,
   GmailDraftRefParams,
   GmailModifyParams
-} from '../../../../../shared/rpc-contract/google-write-params'
+} from '#shared/rpc-contract/google-write-params'
 import { defineMethod } from '../../core'
 import { attributedGoogleText, googleApiForCaller } from '../../google-caller-api'
 

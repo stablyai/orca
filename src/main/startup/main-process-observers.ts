@@ -23,6 +23,7 @@ import {
   startDesktopPresenceReporter
 } from '../notifications/desktop-presence-reporter'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
+import { startAnimationOffloadTelemetry } from '../telemetry/animation-offload-telemetry'
 import { initTelemetry, isTelemetryEnabled, track } from '../telemetry/client'
 import { setBunAotRuntimeHealthSink } from '../bun-runtime/bun-aot-runtime-health'
 import { trackRustNativeDaemonLaunch } from '../telemetry/rust-native-daemon-telemetry'
@@ -66,12 +67,11 @@ export function registerCodexServerTelemetry(): void {
   const codexModesTracked = new Set<string>()
   setCodexServerLaunchTelemetry((mode, reason) => {
     const key = reason ? `${mode}:${reason}` : mode
-    if (
-      !codexModesTracked.has(key) &&
-      track('codex_server_launched', reason ? { mode, reason } : { mode })
-    ) {
-      codexModesTracked.add(key)
+    if (codexModesTracked.has(key) || !isTelemetryEnabled()) {
+      return
     }
+    codexModesTracked.add(key)
+    track('codex_server_launched', reason ? { mode, reason } : { mode })
   })
   setCodexServerStartedTelemetry((mode, relayed) => {
     if (!isTelemetryEnabled()) {
@@ -178,6 +178,7 @@ export function initializeMainProcessObservers(store: Store): void {
   initTelemetry(store, (start) =>
     runAfterFirstWindowShown(start, TELEMETRY_CLIENT_START_FALLBACK_MS)
   )
+  startAnimationOffloadTelemetry(store)
   setBunAotRuntimeHealthSink({
     isEnabled: isTelemetryEnabled,
     track: (payload) => track('bun_aot_runtime_health', payload)

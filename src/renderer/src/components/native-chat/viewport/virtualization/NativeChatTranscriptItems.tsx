@@ -140,8 +140,7 @@ export function NativeChatTranscriptItems({
                             slot,
                             previous: slots[item.index - 1],
                             timedRowsAfter: placed?.afterMessage,
-                            markerKey: newRowsMarker?.key,
-                            leavesWhole
+                            markerKey: newRowsMarker?.key
                           })}
                         />
                       </div>
@@ -199,8 +198,7 @@ export function NativeChatWaitingTranscriptItems({
                 slot,
                 previous: slots[index - 1],
                 timedRowsAfter: context.timedRows,
-                markerKey: undefined,
-                leavesWhole
+                markerKey: undefined
               })}
             />
           </div>

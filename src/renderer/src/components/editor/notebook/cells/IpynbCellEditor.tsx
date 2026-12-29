@@ -21,6 +21,7 @@ import { installIpynbSelectionScroll } from './ipynb-selection-scroll'
 import type { IpynbCell } from '@/lib/editor/notebook/ipynb-parse'
 import type { IpynbEditingCell } from '../document/useIpynbEditingCell'
 import { MarkdownPreviewBody } from '../../markdown-preview/render-tree/MarkdownPreviewBody'
+import { useMarkdownCodeCssHighlights } from '@/lib/markdown/markdown-code-css-highlights'
 import { IPYNB_MARKDOWN_CELL_COMPONENTS, IpynbCellAttachments } from './IpynbMarkdownImage'
 import { useMonacoColorizedLines } from '../../monaco/MonacoCodeExcerpt'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
@@ -43,9 +44,11 @@ export function IpynbMarkdownCell({
   components?: Components
 }): React.JSX.Element {
   const isDark = useDocumentDarkTheme()
+  const [bodyElement, setBodyElement] = useState<HTMLDivElement | null>(null)
+  useMarkdownCodeCssHighlights(bodyElement, null, source)
   return (
     <div className={isDark ? 'markdown-dark' : 'markdown-light'}>
-      <div className="markdown-body">
+      <div ref={setBodyElement} className="markdown-body">
         <MarkdownPreviewBody content={source} components={components} />
       </div>
     </div>

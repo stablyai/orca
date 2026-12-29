@@ -3,7 +3,7 @@ import type {
   PtyDeliveryWriteOff,
   PtyRendererDeliveryHealthReply,
   PtyRendererDeliveryStateReport
-} from '../../../../shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
+} from '#shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { PTY_DELIVERY_HEAL_MIN_ACK_SILENCE_MS } from '../delivery/constants'
 import { applyCumulativeAck, clearDeliveryResyncProbeForSlot } from '../delivery/accounting'

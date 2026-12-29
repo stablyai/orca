@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, rename, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { rm } from '../../../filesystem/asar-transparent-fs'
-import { hasErrorCode } from '../../../../shared/errors/errno-code'
+import { hasErrorCode } from '#shared/errors/errno-code'
 
 function isProcessAlive(pid: number): boolean {
   if (!Number.isInteger(pid) || pid <= 0) {
