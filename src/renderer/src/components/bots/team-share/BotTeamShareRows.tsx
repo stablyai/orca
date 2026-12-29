@@ -24,7 +24,7 @@ import {
   type TeamShareSuggestion
 } from './bot-team-share-people'
 
-import { BOT_MAX_SHARES } from '../../../../../shared/bots/sharing/bot-team-shares'
+import { BOT_MAX_SHARES } from '#shared/bots/sharing/bot-team-shares'
 
 /** Where the person rows sit: in the Share dialog, or in a settings inset group. */
 export const TeamShareRowsInset = createContext(false)

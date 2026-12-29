@@ -1,5 +1,5 @@
 // "Everyone on the team" for one bot: what its host last knew at once, then as the team reads now.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import type { Bot } from '#shared/bot-types'
 import type { BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
@@ -18,7 +18,7 @@ export type BotTeamEveryoneRow = BotTeamEveryoneView & {
 export function useBotTeamEveryone(bot: Bot, readsTeam: boolean): BotTeamEveryoneRow | null {
   const [shown, setShown] = useState<{ of: string; view: BotTeamEveryoneView | null } | null>(null)
   const [saving, setSaving] = useState(false)
-  const answers = useRef(new NewestAnswer()).current
+  const [answers] = useState(() => new NewestAnswer())
   const { id, hostId } = bot
   const key = botRefKey(bot)
   // Who has the bot changed: which of them the team brings may have too.
@@ -44,18 +44,16 @@ export function useBotTeamEveryone(bot: Bot, readsTeam: boolean): BotTeamEveryon
     return null
   }
   const { orgId, ownerId } = view
-  const onSwitch = async (on: boolean): Promise<void> => {
+  const onSwitch = (on: boolean): void => {
     answers.changed()
     setSaving(true)
-    try {
-      const next = await callBotTeamEveryone({ id, hostId }, { on, team: { orgId, ownerId } })
-      answers.changed()
-      setShown({ of: key, view: next })
-    } catch (error) {
-      toast.error(botErrorMessage(error))
-    } finally {
-      setSaving(false)
-    }
+    void callBotTeamEveryone({ id, hostId }, { on, team: { orgId, ownerId } })
+      .then((next) => {
+        answers.changed()
+        setShown({ of: key, view: next })
+      })
+      .catch((error) => toast.error(botErrorMessage(error)))
+      .finally(() => setSaving(false))
   }
-  return { ...view, saving, onSwitch: (on) => void onSwitch(on) }
+  return { ...view, saving, onSwitch }
 }
