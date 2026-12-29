@@ -22,7 +22,8 @@ export const storedConnectorAsker = lazyZodSchema(() =>
     noAccess: z.array(z.object({ name: text, text: z.string() })).optional(),
     via: z.object({ userId: z.string(), name: z.string() }).optional(),
     app: z.literal(true).optional(),
-    viaAccount: text
+    viaAccount: text,
+    people: z.array(z.tuple([z.string(), z.string()])).optional()
   })
 )
 
@@ -229,7 +230,8 @@ export const storedAutomationRunNotStarted = {
         workspaceId: z.string().nullable().optional(),
         role: z.string().nullable().optional(),
         placeKind: text,
-        viaAccount: text
+        viaAccount: text,
+        people: z.array(z.tuple([z.string(), z.string()])).optional()
       })
     )
   ),

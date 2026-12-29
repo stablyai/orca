@@ -10,6 +10,7 @@ import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent
 import type { BotThreadSwitch } from './external-conversation-chat-delivery'
 import { refusalOf } from './external-conversation-chain'
 import { storedConnectorAsker } from '../../shared/connector-message-asker'
+import { teamsPeopleIn } from '#shared/connectors/teams-tags'
 import { rejectedSendRefusal } from './external-conversation-failure'
 import {
   carriedFields,
@@ -143,7 +144,11 @@ async function sendConnectorTurn(
   const carriedWords = messageWords(carried)
   const shift = carriedWords ? carriedWords.length + 1 : 0
   // Kept beside the message for the chat's tag, with only the links a tag may open or fetch.
-  const stored = asker ? storedConnectorAsker(link.source, asker) : undefined
+  const people =
+    link.source === 'teams'
+      ? teamsPeopleIn([asker, ...(delivery.later ?? []).map((later) => later.asker)])
+      : []
+  const stored = asker ? storedConnectorAsker(link.source, asker, people) : undefined
   const carriedIds = [...carried.deliveryIds, ...(delivery.reply?.carried ?? [])]
   const directedSlack = [...(carried.directedSlack ?? []), ...(delivery.reply?.directedSlack ?? [])]
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0

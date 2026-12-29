@@ -20,10 +20,12 @@ import {
 } from './mobile-markdown-mentions'
 import {
   showSlackBold,
-  showSlackCodeEscapes,
-  type SlackPeople
+  showSlackCodeEscapes
 } from '../../../../../src/shared/connectors/slack-message-markup'
-import { showSlackMentionTokens } from '../../../../../src/shared/connectors/slack-mention-tokens'
+import {
+  showSlackMentionTokens,
+  type ChatPeople
+} from '../../../../../src/shared/connectors/slack-mention-tokens'
 
 const NO_DIRECTIVES: NativeChatVisualDirective[] = []
 const NO_CARDS: NativeChatDirectiveBotCard[] = []
@@ -95,7 +97,7 @@ export type MobileMarkdownTreeLinks = {
   fileLinkRootName?: string
   githubRepo: MobileMarkdownLinks['githubRepo'] | undefined
   slackMentions?: boolean
-  slackPeople?: SlackPeople | null
+  slackPeople?: ChatPeople | null
 }
 
 function isStarredEmphasis(node: { type: string; data?: EmphasisData }): boolean {

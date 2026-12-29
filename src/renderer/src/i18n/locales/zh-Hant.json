@@ -3240,6 +3240,7 @@
       "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",
       "retry": "再試一次",
       "unlinkTitle": "要取消連結 {{service}} 上的 {{name}} 嗎？",
+      "unlinkNoteTeams": "與你共用的機器人在那裡將無法辨識你，你自己的機器人也會停止在那裡回覆，直到你重新登入 Microsoft。",
       "unlinkNoteWorkspace": "其他人分享給你的 bots 將無法在該工作區中辨識你的身分。",
       "unlinkNote": "其他人分享給你的 bots 將無法在 {{service}} 上辨識你的身分。",
       "slackOff": "目前尚未支援連結 Slack。",

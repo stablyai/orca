@@ -68,7 +68,7 @@ function UnlinkButton({
         <div className="space-y-3 p-3.5">
           <div className="space-y-1">
             <p className="text-sm font-medium">
-              {isNamelessTeams(link)
+              {isNamelessTeams(link) && !link.workspaceName
                 ? t('settings.linkedAccounts.unlinkTitleService', 'Unlink {{service}}?', {
                     service: label
                   })
@@ -87,16 +87,21 @@ function UnlinkButton({
                     })}
             </p>
             <p className="text-xs text-muted-foreground">
-              {link.workspaceName
+              {link.source === 'teams'
                 ? t(
-                    'settings.linkedAccounts.unlinkNoteWorkspace',
-                    'Bots shared with you won’t know it’s you in that workspace.'
+                    'settings.linkedAccounts.unlinkNoteTeams',
+                    'Bots shared with you won’t know it’s you there, and your own bots there stop answering until you sign in to Microsoft again.'
                   )
-                : t(
-                    'settings.linkedAccounts.unlinkNote',
-                    'Bots shared with you won’t know it’s you on {{service}}.',
-                    { service: label }
-                  )}
+                : link.workspaceName
+                  ? t(
+                      'settings.linkedAccounts.unlinkNoteWorkspace',
+                      'Bots shared with you won’t know it’s you in that workspace.'
+                    )
+                  : t(
+                      'settings.linkedAccounts.unlinkNote',
+                      'Bots shared with you won’t know it’s you on {{service}}.',
+                      { service: label }
+                    )}
             </p>
           </div>
           <div className="flex justify-end gap-2">
@@ -147,12 +152,17 @@ function LinkedAccountsSourceRows({
             <p className="truncate text-sm font-medium">{shownLinkName(link)}</p>
             <p className="truncate text-xs text-muted-foreground">
               {isNamelessTeams(link)
-                ? t('settings.linkedAccounts.linkedOn', 'Linked {{date}}', {
-                    date: new Date(link.linkedAt).toLocaleString(intlLocale, {
-                      dateStyle: 'medium',
-                      timeStyle: 'short'
+                ? [
+                    link.workspaceName,
+                    t('settings.linkedAccounts.linkedOn', 'Linked {{date}}', {
+                      date: new Date(link.linkedAt).toLocaleString(intlLocale, {
+                        dateStyle: 'medium',
+                        timeStyle: 'short'
+                      })
                     })
-                  })
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
                 : link.workspaceName
                   ? `${label} · ${link.workspaceName}`
                   : label}

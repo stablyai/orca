@@ -4336,6 +4336,7 @@
       "unreachable": "Não foi possível acessar o Orca Cloud. Verifique sua conexão e tente novamente.",
       "retry": "Tentar novamente",
       "unlinkTitle": "Desvincular {{name}} no {{service}}?",
+      "unlinkNoteTeams": "Os bots compartilhados com você não saberão que é você ali, e seus próprios bots param de responder ali até você entrar na Microsoft de novo.",
       "unlinkNoteWorkspace": "Bots compartilhados com você não saberão que é você nesse workspace.",
       "unlinkNote": "Bots compartilhados com você não saberão que é você no {{service}}.",
       "slackOff": "A vinculação do Slack ainda não está disponível.",

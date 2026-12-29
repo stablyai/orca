@@ -2063,6 +2063,7 @@
       "unreachable": "Orca Cloud에 연결할 수 없습니다. 연결 상태를 확인한 후 다시 시도하세요.",
       "retry": "다시 시도",
       "unlinkTitle": "{{service}}에서 {{name}} 연결을 해제할까요?",
+      "unlinkNoteTeams": "공유받은 봇이 그곳에서 나를 알아보지 못하며, 내 봇은 Microsoft에 다시 로그인할 때까지 그곳에서 답하지 않습니다.",
       "unlinkNoteWorkspace": "공유받은 봇이 해당 워크스페이스에서 사용자를 인식하지 못하게 됩니다.",
       "unlinkNote": "공유받은 봇이 {{service}}에서 사용자를 인식하지 못하게 됩니다.",
       "slackOff": "Slack 연결은 아직 사용할 수 없습니다.",

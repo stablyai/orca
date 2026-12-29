@@ -1,4 +1,3 @@
-import { notifiesWithSlackMentions } from '#shared/connectors/slack-message-markup'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import { isConversationReport } from './external-conversation-turn-opener'
 import {
@@ -97,14 +96,12 @@ export const findLinkForPane = index.findLinkForPane
 export const findLinksForSession = index.findLinksForSession
 export const findLinkForSession = index.findLinkForSession
 
-/** Whether the chat answers a thread in Slack, or one whose tags are written the same. */
+/** Whether the chat answers a Slack thread, so its replies are written in Slack's markup. */
 export function sessionRepliesInSlack(
   store: ExternalConversationLinkStore,
   sessionId: string
 ): boolean {
-  return findLinksForSession(store, sessionId).some(({ link }) =>
-    notifiesWithSlackMentions(link.source)
-  )
+  return findLinksForSession(store, sessionId).some(({ link }) => link.source === 'slack')
 }
 
 /** The conversation a chat is bound to, as its bot reads it, and whether its answer to this mail

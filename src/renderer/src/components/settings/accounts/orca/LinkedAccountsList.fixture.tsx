@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { ConnectorLink } from '../../../../../../shared/connectors/connector-links-contract'
+import { withTeamsPlaces } from './teams-link-places'
 import { LinkedAccountsList, type LinkedAccountsTrip } from './LinkedAccountsList'
 
 const LINKS: ConnectorLink[] = [
@@ -51,7 +52,10 @@ const SLACK_LINKS: ConnectorLink[] = [
 const IDLE: LinkedAccountsTrip = { waiting: false, error: null, canLink: true }
 const noop = (): void => {}
 
-function list(links: ConnectorLink[] = LINKS, trips = { slack: IDLE, github: IDLE, linear: IDLE }) {
+function list(
+  links: readonly ConnectorLink[] = LINKS,
+  trips = { slack: IDLE, github: IDLE, linear: IDLE }
+) {
   return (
     <LinkedAccountsList links={links} trips={trips} onLink={noop} onCancel={noop} onUnlink={noop} />
   )
@@ -106,22 +110,25 @@ const TEAMS_LINK: ConnectorLink = {
   linkedAt: Date.UTC(2026, 2, 4, 12)
 }
 
+/** Linked in the same minute: only the place tells them apart, also in the question. */
 export const twoTeams = defineFixture({
   width: 720,
   render: () =>
-    list([
-      TEAMS_LINK,
-      {
-        ...TEAMS_LINK,
-        workspaceId: '33333333-3333-4333-8333-333333333333',
-        linkedAt: TEAMS_LINK.linkedAt + 3_600_000
-      }
-    ])
+    list(
+      withTeamsPlaces(
+        [
+          { ...TEAMS_LINK, workspaceId: '33333333-3333-4333-8333-333333333333' },
+          { ...TEAMS_LINK, workspaceId: '44444444-4444-4444-8444-444444444444' }
+        ],
+        []
+      )
+    ),
+  interact: (frame) => buttonNamed(frame, 'Unlink').click()
 })
 
 export const teamsUnlink = defineFixture({
   width: 720,
-  render: () => list([...LINKS, TEAMS_LINK]),
+  render: () => list([...LINKS, { ...TEAMS_LINK, workspaceName: 'acme.example' }]),
   interact: (frame) => buttonNamed(frame, 'Unlink', 3).click()
 })
 

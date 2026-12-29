@@ -1,4 +1,3 @@
-import { notifiesWithSlackMentions } from '#shared/connectors/slack-message-markup'
 import type { useAppStore } from '@/store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { readBots } from '@/lib/bot-catalog'
@@ -19,7 +18,7 @@ import { readBotBackgroundSessionTabs } from '../../../bots/chats/bot-background
 import { isBotBackgroundChatNews } from '../../../bots/chats/bot-background-chat-news'
 import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 
-/** Whether the session answers a thread in Slack, or one whose tags are written the same, per the links its folder workspace keeps. */
+/** Whether the session answers a Slack thread, per the links its folder workspace keeps. */
 export function isSlackThreadSession(
   state: ReturnType<typeof useAppStore.getState>,
   workspaceId: string,
@@ -33,7 +32,7 @@ export function isSlackThreadSession(
       (workspace) =>
         workspace.id === folderId &&
         workspace.externalConversations?.some(
-          (link) => link.sessionId === sessionId && notifiesWithSlackMentions(link.source)
+          (link) => link.sessionId === sessionId && link.source === 'slack'
         )
     )
   )

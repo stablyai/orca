@@ -25,7 +25,12 @@ export type ConnectorMessageAsker = Pick<
   | 'via'
   | 'app'
   | 'viaAccount'
-> & { source: ConnectorSource; noAccess?: ConnectorNoAccessLine[] }
+> & {
+  source: ConnectorSource
+  noAccess?: ConnectorNoAccessLine[]
+  /** Teams only, whose tags carry no name: whom the agent was given ids of, id and name. */
+  people?: [string, string][]
+}
 
 /** The part of a delivered asker the journal keeps, with only links a tag may open or fetch. */
 export function storedConnectorAsker(
@@ -42,7 +47,9 @@ export function storedConnectorAsker(
     via,
     app,
     viaAccount
-  }: ConnectorAsker
+  }: ConnectorAsker,
+  /** Whom a tag in the answer may name (teamsPeopleIn). */
+  people: [string, string][] = []
 ): ConnectorMessageAsker | undefined {
   const noAccess = context.flatMap((item) =>
     item.kind === 'no_access' ? [{ name: item.name, text: item.text }] : []
@@ -59,7 +66,8 @@ export function storedConnectorAsker(
     ...(noAccess.length > 0 ? { noAccess } : {}),
     via,
     ...(app ? { app } : {}),
-    ...(viaAccount ? { viaAccount } : {})
+    ...(viaAccount ? { viaAccount } : {}),
+    ...(people.length > 0 ? { people } : {})
   })
 }
 
@@ -111,6 +119,7 @@ export const optionalConnectorAvatarUrl = lazyZodSchema(() =>
 )
 // The cloud carries at most the newest 20 held lines, each capped well under this.
 const MAX_NO_ACCESS_LINES = 20
+const MAX_PEOPLE = 100
 const noAccessLine = lazyZodSchema(() =>
   z
     .object({
@@ -150,16 +159,22 @@ const askerSchema = lazyZodSchema(() =>
           (lines ?? [])
             .slice(-MAX_NO_ACCESS_LINES)
             .flatMap((line) => noAccessLine.safeParse(line).data ?? [])
-        )
+        ),
+      people: z
+        .array(z.tuple([z.string().min(1).max(128), z.string().min(1).max(200)]))
+        .max(MAX_PEOPLE)
+        .optional()
+        .catch(undefined)
     })
     .transform(
-      ({ url, avatarUrl, name, noAccess, messageRef, ...asker }): ConnectorMessageAsker => {
+      ({ url, avatarUrl, name, noAccess, messageRef, people, ...asker }): ConnectorMessageAsker => {
         return {
           ...asker,
           // Another Slack app is never the owner, whatever role came with it.
           ...(asker.app ? { role: 'member' as const } : {}),
           ...(name ? { name } : {}),
           ...(noAccess.length > 0 ? { noAccess } : {}),
+          ...(people && asker.source === 'teams' ? { people } : {}),
           ...(url && isConnectorAskerLink(asker.source, url) ? { url } : {}),
           ...(avatarUrl && isConnectorAvatarUrl(avatarUrl) ? { avatarUrl } : {}),
           // Only a ref in the asker's own source, so it can't point a reaction anywhere else.
