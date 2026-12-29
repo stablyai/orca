@@ -219,7 +219,15 @@ export function ChecksPanelEmptyContent({
           title: t('auto.components.status.bar.tooltip.e740f92596', 'Refresh failed'),
           description: refreshFailure
         }
-      : { title: reviewState.title, description: reviewState.description }
+      : !hasCommits && reviewState.workflowAction === 'publish_branch'
+        ? {
+            title: t(
+              'auto.components.right.sidebar.SourceControl.compareUnbornHead',
+              'This branch has no commits yet'
+            ),
+            description: null
+          }
+        : { title: reviewState.title, description: reviewState.description }
     const reviewStateAutoRetryText =
       reviewState.autoRetryAt !== undefined && reviewState.autoRetryAt > now
         ? t(
@@ -239,7 +247,9 @@ export function ChecksPanelEmptyContent({
           </div>
         )}
         <div className="text-sm font-medium text-foreground">{emptyStateCopy.title}</div>
-        <div className="mt-1 text-xs text-muted-foreground">{emptyStateCopy.description}</div>
+        {emptyStateCopy.description ? (
+          <div className="mt-1 text-xs text-muted-foreground">{emptyStateCopy.description}</div>
+        ) : null}
         {!refreshFailure && reviewState.detail ? (
           <div className="mt-1 text-xs text-muted-foreground">{reviewState.detail}</div>
         ) : null}
