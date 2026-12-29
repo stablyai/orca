@@ -192,7 +192,7 @@ export async function getRemoteFileUrl(
   )
 }
 
-/** GitHub opens a commit from anywhere in the fork network, so origin suffices unless another host is configured. */
+/** GitHub opens a commit from anywhere in the fork network. Unrelated GitHub repos keep opening on origin. */
 async function originOpensEveryCommit(repoPath: string, origin: HostedRemote): Promise<boolean> {
   const remotes = parseGitRemoteFetchUrls(await readCachedRemoteVerbose(repoPath).catch(() => ''))
   return [...remotes].every(
