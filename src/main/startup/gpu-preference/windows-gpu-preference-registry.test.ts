@@ -3,87 +3,94 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { runProcess, getRegistryKey } = vi.hoisted(() => ({
-  runProcess: vi.fn(),
-  getRegistryKey: vi.fn()
-}))
+// An in-memory UserGpuPreferences key that reg.exe reads and writes.
+const { registry, runReg } = vi.hoisted(() => {
+  const registry = { values: new Map<string, string>(), readable: true }
+  const result = (code: number, stdout = '') => ({ code, stdout, stderr: '' })
+  const runReg = async ({ args }: { args: string[] }) => {
+    const [verb, key] = args
+    const name = args[args.indexOf('/v') + 1]
+    if (verb === 'add') {
+      registry.values.set(name, args[args.indexOf('/d') + 1])
+      return result(0)
+    }
+    if (verb === 'delete') {
+      return result(registry.values.delete(name) ? 0 : 1)
+    }
+    if (!registry.readable) {
+      return result(1)
+    }
+    if (!args.includes('/v')) {
+      return result(0)
+    }
+    const value = registry.values.get(name)
+    return value === undefined
+      ? result(1)
+      : result(0, `\r\n${key}\r\n    ${name}    REG_SZ    ${value}\r\n\r\n`)
+  }
+  return { registry, runReg }
+})
 
-vi.mock('@orca/process-host', () => ({ runProcess }))
+vi.mock('@orca/process-host', () => ({ runProcess: runReg }))
+// Another program's malformed value makes the addon refuse the whole shared key.
 vi.mock('../../windows/windows-native-registry', () => ({
   WINDOWS_REG_SZ: 1,
-  loadWindowsNativeRegistry: () => ({ HK: { CU: 1, LM: 2 }, getRegistryKey })
+  loadWindowsNativeRegistry: () => ({
+    HK: { CU: 1, LM: 2 },
+    getRegistryKey: () => {
+      throw new Error('Registry string value has a malformed odd byte length')
+    }
+  })
 }))
 
 import { syncWindowsGpuPreferenceRegistry } from './windows-gpu-preference-registry'
 
 const EXE = 'C:\\Apps\\Orca.exe'
-const KEY = 'HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences'
+const OTHER_EXE = 'C:\\Apps\\Other.exe'
 const realPlatform = process.platform
 let userDataPath: string
 
-/** Answers reg.exe: the value query, the key query, and every write. */
-function answerReg(answers: { value: [number, string]; key?: number }): void {
-  runProcess.mockImplementation(async ({ args }: { args: string[] }) => {
-    if (args[0] !== 'query') {
-      return { code: 0, stdout: '', stderr: '' }
-    }
-    const [code, stdout] = args.includes('/v') ? answers.value : [answers.key ?? 0, '']
-    return { code, stdout, stderr: '' }
-  })
+function sync(preference: 'auto' | 'high-performance'): Promise<void> {
+  return syncWindowsGpuPreferenceRegistry({ preference, exePath: EXE, userDataPath })
 }
 
-function writes(): string[][] {
-  return runProcess.mock.calls.map(([call]) => call.args).filter((args) => args[0] !== 'query')
-}
-
-function sync(): Promise<void> {
-  return syncWindowsGpuPreferenceRegistry({
-    preference: 'high-performance',
-    exePath: EXE,
-    userDataPath
-  })
-}
-
-// Another program's malformed value makes the addon refuse the whole shared key.
 describe('syncWindowsGpuPreferenceRegistry when the shared key cannot be read whole', () => {
   beforeEach(async () => {
     Object.defineProperty(process, 'platform', { value: 'win32' })
     userDataPath = await mkdtemp(join(tmpdir(), 'orca-gpu-registry-'))
-    getRegistryKey.mockImplementation(() => {
-      throw new Error('Registry string value has a malformed odd byte length')
-    })
+    registry.values = new Map([[OTHER_EXE, 'GpuPreference=1;']])
+    registry.readable = true
   })
 
   afterEach(async () => {
     Object.defineProperty(process, 'platform', { value: realPlatform })
-    vi.clearAllMocks()
     await rm(userDataPath, { recursive: true, force: true })
   })
 
-  it("keeps the other flags of Orca's own entry", async () => {
-    answerReg({
-      value: [
-        0,
-        `\r\n${KEY.replace('HKCU', 'HKEY_CURRENT_USER')}\r\n    ${EXE}    REG_SZ    AutoHDREnable=2097;\r\n\r\n`
-      ]
-    })
-    await sync()
-    expect(writes()).toEqual([
-      ['add', KEY, '/v', EXE, '/t', 'REG_SZ', '/d', 'AutoHDREnable=2097;GpuPreference=2;', '/f']
-    ])
+  it("keeps the entry's other flags and restores the original on auto", async () => {
+    registry.values.set(EXE, 'AutoHDREnable=2097;')
+
+    await sync('high-performance')
+    expect(registry.values.get(EXE)).toBe('AutoHDREnable=2097;GpuPreference=2;')
+
+    await sync('auto')
+    expect(registry.values.get(EXE)).toBe('AutoHDREnable=2097;')
+    expect(registry.values.get(OTHER_EXE)).toBe('GpuPreference=1;')
   })
 
-  it('writes the choice when Orca has no entry yet', async () => {
-    answerReg({ value: [1, ''], key: 0 })
-    await sync()
-    expect(writes()).toEqual([
-      ['add', KEY, '/v', EXE, '/t', 'REG_SZ', '/d', 'GpuPreference=2;', '/f']
-    ])
+  it('adds an entry when there was none and removes it on auto', async () => {
+    await sync('high-performance')
+    expect(registry.values.get(EXE)).toBe('GpuPreference=2;')
+
+    await sync('auto')
+    expect([...registry.values]).toEqual([[OTHER_EXE, 'GpuPreference=1;']])
   })
 
-  it('changes nothing when reg.exe cannot read the key either', async () => {
-    answerReg({ value: [1, ''], key: 1 })
-    await sync()
-    expect(writes()).toEqual([])
+  it('leaves the entry alone when reg.exe cannot read the key either', async () => {
+    registry.values.set(EXE, 'AutoHDREnable=2097;')
+    registry.readable = false
+
+    await sync('high-performance')
+    expect(registry.values.get(EXE)).toBe('AutoHDREnable=2097;')
   })
 })
