@@ -76,6 +76,7 @@ Run these from the repository root. Scripts for the phone app are in [`mobile/RE
 | `pnpm dev`                                   | Run the desktop app from source                                                                                            |
 | `pnpm dev:web`                               | Serve the web client's UI                                                                                                  |
 | `pnpm dev:fixtures`                          | Browse [component fixtures](./agents-md-refs/component-fixtures.md) in a browser                                           |
+| `pnpm dev:chat-lab`                          | Try the native chat in any state with a [simulated agent](../tests/tools/native-chat-lab/AGENTS.md)                        |
 | `pnpm fixtures:shot <id>`                    | Screenshot one fixture without starting the app                                                                            |
 | `pnpm test <file> --maxWorkers=2`            | Run one test file                                                                                                          |
 | `pnpm test:changed <dir> --maxWorkers=2`     | Run the tests your uncommitted changes affect                                                                              |

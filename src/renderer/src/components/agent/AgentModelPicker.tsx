@@ -1,60 +1,70 @@
-import { useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
-import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type Ref
+} from 'react'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
+import { OverlayFocusScope } from '@/components/ui/use-overlay-focus-scope'
+import { overlayFocusContains } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
   AgentModelPickerSearchTrailing,
   AgentModelPickerSection,
-  type AgentModelPickerRow as Row,
-  type AgentModelPickerSectionContent as Section
+  AgentModelPickerSkeleton,
+  type AgentModelPickerRow as Row
 } from './AgentModelPickerSection'
-import { AgentModelPickerSetup, AgentModelPickerSetupDock } from './AgentModelPickerSetup'
+import { AgentModelPickerSetup } from './AgentModelPickerSetup'
+import { AgentModelPickerSetupDock } from './AgentModelPickerSetupDock'
+import { AgentPickerRowIcon } from './AgentPickerRowIcon'
 import { usePointerHeadedToSetup, useSetupFitsBeside } from './agent-model-setup-beside'
 import { agentPickBlocked } from './AgentLaunchOpenIn'
-import { keepOpenedSurface, ownDraft } from './agent-model-own-draft'
-import { agentLaunchSetupEditable, agentLaunchSetupState } from './agent-launch-setup-state'
-import {
-  AGENT_SETTINGS_CHOICE,
-  choiceMatches,
-  setupRowKey,
-  type AgentPickerChoice
-} from './agent-picker-search-rows'
-import { chatUnavailableLabel } from './launch-menu/agent-menu-row-presentation'
+import { ownDraft, rememberDraft, switchSurface } from './agent-model-own-draft'
+import { agentModelHomeSections, type AgentModelIdentity } from './agent-model-home-sections'
+import { agentModelSearchSections } from './agent-model-search-rows'
+import { agentStartDetail } from './agent-model-start-detail'
+import { agentLaunchSetupState } from './agent-launch-setup-state'
+import { AGENT_SETTINGS_CHOICE, type AgentPickerChoice } from './agent-picker-search-rows'
 import { isTypedCharacterKey } from './use-agent-launch-picker-typed-query'
-import { useSetupModelHighlight } from './use-setup-model-highlight'
+import { movesHighlight, usePickerHighlight } from './use-picker-highlight'
+import { useGroupedAgents } from './use-picker-grouped-agents'
+import { agentPickerRowDraft, usePickerRowDraft } from './use-picker-row-draft'
 import type { AgentLaunchPickerDropdownPick } from './AgentLaunchPickerDropdown'
 import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
-import { searchAgentPickerModelsForgivingly } from '#shared/agent-launch/picker/agent-launch-picker-forgiving-search'
-import { listAgentPickerEntries } from '#shared/agent-launch/picker/agent-launch-picker-listing'
-import { agentMenuRowTooOld } from '#shared/agent-launch/picker/agent-launch-picker-rows'
-import { filterAgentPickerEntries } from '#shared/agent-launch/picker/agent-launch-picker-search'
 import {
+  agentPickerListsModels,
   agentPickerModelRowKey,
-  agentPickerModelRows,
-  type AgentPickerModelRow
-} from '#shared/agent-launch/picker/agent-launch-picker-top-models'
-import type {
-  AgentPickerDraft,
-  AgentPickerDraftOwner,
-  AgentPickerEntry
+  orderAgentPickerGroups
+} from '#shared/agent-launch/picker/agent-launch-picker-groups'
+import { listAgentPickerEntries } from '#shared/agent-launch/picker/agent-launch-picker-listing'
+import {
+  agentPickerDraft,
+  agentPickerEffectiveChoices,
+  type AgentPickerDraft,
+  type AgentPickerDraftOwner,
+  type AgentPickerEntry
 } from '#shared/agent-launch/picker/agent-launch-picker'
-import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
 
-type Agent = AgentPickerEntry['agent']
-
 const NO_CHOICES: readonly AgentPickerChoice[] = []
-/** Without the leading agents, other agents' models fill the list to this many. */
-const FEWEST_MODELS = 5
+const TAB_STOPS = 'input, button, [role="slider"]'
+/** Long enough to cross the gap between the list and the setup card. */
+const LEAVE_MS = 200
 
-/** One search over the user's bots and every agent's models; before a query it lists a few of each. */
+/** One search over the user's bots and every agent's models, grouped by agent. */
 export function AgentModelPicker({
   entries,
   agent,
   value,
   draftScope,
   disabled,
+  loading = false,
   initialQuery,
   searchInputRef,
   choices = NO_CHOICES,
@@ -64,36 +74,55 @@ export function AgentModelPicker({
   onClose
 }: {
   entries: AgentPickerEntry[]
-  agent: Agent | null
+  agent: TuiAgent | null
   value?: AgentPickerDraft
   draftScope: AgentPickerDraftOwner
   disabled?: boolean
+  /** The host has yet to say which agents it has. */
+  loading?: boolean
   initialQuery: string
   searchInputRef?: Ref<HTMLInputElement>
   choices?: readonly AgentPickerChoice[]
   blankTerminal?: AgentPickerChoice
-  onSelectAgent: (agent: Agent) => void
+  onSelectAgent: (agent: TuiAgent) => void
   onPick: AgentLaunchPickerDropdownPick
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const menu = useContext(OverlayFocusScope)
+  useEffect(() => {
+    // A control can stop pointerdown before Radix sees it. The portaled setup belongs to this menu.
+    const dismissOutside = ({ target }: PointerEvent): void => {
+      const content = menu?.current
+      if (
+        content?.dataset.state === 'open' &&
+        content.style.pointerEvents !== 'none' &&
+        target instanceof Element &&
+        target.closest('[data-agent-launch-picker-trigger]')?.getAttribute('aria-controls') !==
+          content.id &&
+        !overlayFocusContains(content, target)
+      ) {
+        onClose()
+      }
+    }
+    document.addEventListener('pointerdown', dismissOutside, true)
+    return () => document.removeEventListener('pointerdown', dismissOutside, true)
+  }, [menu, onClose])
   const root = useRef<HTMLDivElement>(null)
-  const command = useRef<HTMLDivElement>(null)
-  const entered = useRef(false)
+  const list = useRef<HTMLDivElement>(null)
+  const browsed = useRef(false)
   const [query, setQuery] = useState(initialQuery)
-  const [searchHeight, setSearchHeight] = useState<number>()
-  // A pick hands over to its effort, so the arrows or one click finish the job.
-  const [picks, setPicks] = useState(0)
-  const [pinned, setPinned] = useState<string>()
-  const [allBots, setAllBots] = useState(false)
-  const [allModels, setAllModels] = useState(false)
-  const [moved, setMoved] = useState<string>()
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
+  const [keptFrom, setKeptFrom] = useState<AgentModelIdentity>()
   // A searched row names a level, which editing its setup replaces.
   const [edited, setEdited] = useState<string>()
   const beside = useSetupFitsBeside()
   const setupPanel = useRef<HTMLDivElement>(null)
   const shownRow = useRef<HTMLDivElement>(null)
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined)
   const pointer = usePointerHeadedToSetup(setupPanel, shownRow)
+  useEffect(() => () => clearTimeout(leaving.current), [])
+  const searching = query.trim().length > 0
 
   const contactPicked = choices.find((choice) => choice.checked)
   const entry = contactPicked ? undefined : entries.find((candidate) => candidate.agent === agent)
@@ -105,364 +134,335 @@ export function AgentModelPicker({
     () => entry && draft && agentLaunchSetupState(entry, draft, disabled, false).currentModel,
     [entry, draft, disabled]
   )
+  const current: AgentModelIdentity | undefined = entry && {
+    agent: entry.agent,
+    model: currentModel
+  }
   const currentKey = entry
     ? agentPickerModelRowKey(entry.agent, currentModel)
-    : agent === null && !contactPicked
-      ? blankTerminal?.id
-      : undefined
-  // Kept apart from currentKey, which pins a model row.
-  const startKey = currentKey ?? contactPicked?.id
-  const searching = query.trim().length > 0
+    : (contactPicked?.id ?? (agent === null ? blankTerminal?.id : undefined))
 
-  const search = (next: string): void => {
-    setQuery(next)
-    setMoved(undefined)
-    setEdited(undefined)
-  }
+  const listed = useMemo(
+    () => orderAgentPickerGroups(listAgentPickerEntries(entries, '', [agent])),
+    [entries, agent]
+  )
+  const startModels = useMemo(
+    () =>
+      new Map(
+        listed.filter(agentPickerListsModels).map((row) => {
+          const { surface } = ownDraft(row, value, draftScope)
+          const unpicked = agentPickerDraft(row, surface)
+          return [row.agent, agentLaunchSetupState(row, unpicked, disabled, false).currentModel]
+        })
+      ),
+    [listed, value, draftScope, disabled]
+  )
+  const groups = useGroupedAgents(listed, agent, loading, startModels)
+  const grouped = groups?.grouped
+
   const take = (next: AgentPickerEntry, picked: AgentPickerDraft): void => {
-    keepOpenedSurface(draftScope, next.agent, picked.surface)
-    onPick(next.agent, picked, next, picked.surface)
-  }
-  const pick = (next: AgentPickerEntry, patch?: AgentDedicatedChoices, close = false): void => {
-    const base = ownDraft(next, value, draftScope)
-    const picked = patch ? applyAgentPickerEdit(next, base, { kind: 'choice', patch }) : base
-    onSelectAgent(next.agent)
-    take(next, picked)
-    if (close || !agentLaunchSetupEditable(next, picked, disabled)) {
-      onClose()
+    if (disabled) {
       return
     }
-    // A row picked from the list stays where it was; a searched one joins its agent's first rows.
-    setPinned(searching ? undefined : (pinned ?? currentKey))
-    search('')
-    setPicks((count) => count + 1)
+    onSelectAgent(next.agent)
+    if (entry && draft) {
+      rememberDraft(draftScope, entry, draft)
+    }
+    rememberDraft(draftScope, next, picked)
+    onPick(next.agent, picked, next, picked.surface)
   }
-
-  const listed = useMemo(() => listAgentPickerEntries(entries, '', [agent]), [entries, agent])
+  const pick = (next: AgentPickerEntry, patch?: AgentDedicatedChoices | null): void => {
+    take(next, agentPickerRowDraft(next, patch, value, draftScope))
+    // A row picked from the list stays where it was; a searched one joins its agent's first rows.
+    setKeptFrom((from) => (searching ? undefined : (from ?? current)))
+    setEdited(undefined)
+  }
   const agentRow = (row: AgentPickerEntry): Row => ({
     key: agentPickerModelRowKey(row.agent),
-    icon: <AgentVariantIcon agent={row.agent} size={16} className="size-4 shrink-0" />,
+    icon: <AgentPickerRowIcon entry={row} />,
     label: row.label,
-    detail: row.rows.some(agentMenuRowTooOld)
-      ? chatUnavailableLabel('too-old', t)
-      : row.catalogRead === 'pending'
-        ? t('agentPicker.catalogLoading', 'Loading models…')
-        : undefined,
+    detail: agentStartDetail(row, t),
     disabled: agentPickBlocked(row, ownDraft(row, value, draftScope).surface),
     setup: { entry: row },
-    onSelect: (close) => pick(row, undefined, close)
+    current: row.agent === entry?.agent,
+    onSelect: () => pick(row)
   })
   const choiceRow = (choice: AgentPickerChoice, detail?: string): Row => ({
     key: choice.id,
     icon: choice.icon,
     label: choice.label,
     detail,
-    current: choice.checked,
+    current: choice.checked ?? choice.id === currentKey,
     onSelect: choice.onSelect
   })
-  const models = useMemo(
-    () => agentPickerModelRows(listed, pinned ?? currentKey),
-    [listed, pinned, currentKey]
-  )
-  const homeSections = (): Section[] => {
-    const leads = new Set(models.leading.map((row) => row.entry.agent))
-    const named = new Map<string, number>()
-    for (const { entry: from, model } of [...models.leading, ...models.more]) {
-      if (model && leads.has(from.agent)) {
-        named.set(model.label, (named.get(model.label) ?? 0) + 1)
-      }
+  const toggle = (group: string, firstNew?: string): void => {
+    const next = new Set(expanded)
+    if (!next.delete(group)) {
+      next.add(group)
+    } else {
+      // The picked row must stay listed once its group folds.
+      setKeptFrom(undefined)
     }
-    const modelRow = ({ key, entry: from, model }: AgentPickerModelRow): Row =>
-      model
-        ? {
-            ...agentRow(from),
-            key,
-            label: model.label,
-            // Its icon says enough for a leading agent, unless two of them offer one model.
-            detail: leads.has(from.agent) && named.get(model.label) === 1 ? undefined : from.label,
-            setup: { entry: from, patch: { model: model.id } },
-            onSelect: (close) => pick(from, { model: model.id }, close)
-          }
-        : agentRow(from)
-    const contacts = choices.filter((choice) => choice.id !== AGENT_SETTINGS_CHOICE)
-    const contactsShown = contacts.filter((choice) => allBots || !choice.searchOnly)
-    const every = [...models.leading, ...models.others, ...models.more]
-    const kept = pinned ?? currentKey
-    const modelsShown = allModels
-      ? every
-      : [
-          ...models.leading,
-          ...models.others.filter(
-            ({ key, entry: from }, index) =>
-              key === kept || from.agent === agent || index < FEWEST_MODELS - models.leading.length
-          )
-        ]
-    const unlisted: Row[] =
-      entry && currentKey && currentModel && !every.some((row) => row.key === currentKey)
-        ? [
-            {
-              ...agentRow(entry),
-              key: currentKey,
-              label: savedModelLabel(entry.agent, currentModel),
-              detail: entry.label,
-              onSelect: (close) => pick(entry, { model: currentModel }, close)
-            }
-          ]
-        : []
-    return [
-      ...(contacts.length
-        ? [
-            {
-              key: 'bots',
-              title: t('agentPicker.bots', 'Bots'),
-              rows: contactsShown.map((choice) => choiceRow(choice)),
-              more: contacts.length - contactsShown.length,
-              onMore: () => setAllBots(true)
-            }
-          ]
-        : []),
-      {
-        key: 'models',
-        title: t('agentPicker.models', 'Models'),
-        rows: [...modelsShown.map(modelRow), ...unlisted],
-        more: every.length - modelsShown.length,
-        onMore: () => setAllModels(true)
-      },
-      ...(blankTerminal ? [{ key: 'blank', rows: [choiceRow(blankTerminal)] }] : [])
-    ]
+    setExpanded(next)
+    highlight.move(firstNew)
   }
-  const searchRows = (): Row[] => {
-    const setups = searchAgentPickerModelsForgivingly(entries, query)
-    const withModels = new Set(setups.map((setup) => setup.entry.agent))
-    return [
-      ...filterAgentPickerEntries(entries, query)
-        .filter(
-          (found) =>
-            !withModels.has(found.agent) &&
-            (found.surfaces.length > 0 || found.rows.some(agentMenuRowTooOld))
-        )
-        .map(agentRow),
-      ...setups.map((setup): Row => {
-        const level = setup.model.efforts.find(
-          (effort) => effort.value === setup.choices.options?.effort
-        )?.label
-        return {
-          ...agentRow(setup.entry),
-          key: setupRowKey(setup),
-          label: setup.model.label,
-          detail: [setup.entry.label, level].filter(Boolean).join(' · '),
-          current:
-            !level && agentPickerModelRowKey(setup.entry.agent, setup.model.id) === currentKey,
-          setup: { entry: setup.entry, patch: setup.choices },
-          onSelect: (close) => pick(setup.entry, setup.choices, close)
-        }
-      }),
-      ...choices
-        .filter((choice) =>
-          choiceMatches(
-            { ...choice, label: [choice.label, choice.searchDetail].filter(Boolean).join(' ') },
-            query
-          )
-        )
-        .map((choice) => choiceRow(choice, choice.searchDetail)),
-      ...(blankTerminal && choiceMatches(blankTerminal, query) ? [choiceRow(blankTerminal)] : [])
-    ]
-  }
-  const sections = searching ? [{ key: 'found', rows: searchRows() }] : homeSections()
+  const sections = searching
+    ? agentModelSearchSections({
+        entries,
+        query,
+        currentKey,
+        currentEffort: entry && draft && agentPickerEffectiveChoices(entry, draft).options?.effort,
+        edited,
+        choices,
+        blankTerminal,
+        agentRow,
+        choiceRow,
+        pick,
+        t
+      })
+    : groups
+      ? agentModelHomeSections({
+          entries: listed,
+          grouped: groups.grouped,
+          pendingGroups: groups.pendingGroups,
+          current,
+          kept: keptFrom ?? current,
+          startModels,
+          expanded,
+          choices,
+          blankTerminal,
+          agentRow,
+          choiceRow: (choice) => choiceRow(choice),
+          onToggle: toggle,
+          onPick: (next, model) => pick(next, model === undefined ? null : { model }),
+          t
+        })
+      : []
   const rows = sections.flatMap((section) => section.rows)
-  const currentRow = searching ? undefined : rows.find((row) => row.key === startKey)
+  const highlight = usePickerHighlight(
+    rows.flatMap((row) => (row.disabled ? [] : [row.key])),
+    rows.find((row) => row.current)?.key,
+    query.trim()
+  )
   // Under the list, the setup is reached across other rows, so it stays the picked model's.
-  const shown = beside
-    ? (rows.find((row) => row.key === moved) ??
-      (searching ? rows.find((row) => !row.disabled) : currentRow))
-    : currentRow
+  const shown = rows.find((row) => (beside ? row.key === highlight.lit : row.current))
   const shownEntry = shown?.disabled ? undefined : shown?.setup?.entry
   const shownPatch =
-    shown?.setup?.patch && shown.key !== currentKey && shown.key !== edited
+    shown?.setup?.patch !== undefined && !shown.current && shown.key !== edited
       ? JSON.stringify(shown.setup.patch)
       : undefined
-  const shownDraft = useMemo(() => {
-    if (!shownEntry) {
-      return undefined
-    }
-    const base = ownDraft(shownEntry, value, draftScope)
-    return shownPatch
-      ? applyAgentPickerEdit(shownEntry, base, { kind: 'choice', patch: JSON.parse(shownPatch) })
-      : base
-  }, [shownEntry, shownPatch, value, draftScope])
+  const shownDraft = usePickerRowDraft(shownEntry, shownPatch, value, draftScope)
   const editShown = (next: AgentPickerDraft): void => {
     if (shown && shownEntry) {
-      onSelectAgent(shownEntry.agent)
       take(shownEntry, next)
-      setPinned(searching ? undefined : (pinned ?? currentKey))
-      setMoved(shown.key)
+      setKeptFrom((from) => (searching ? undefined : (from ?? current)))
       setEdited(shown.key)
+      highlight.move(shown.key)
     }
   }
-  const settings = choices.find((choice) => choice.id === AGENT_SETTINGS_CHOICE)
-  const highlight = useSetupModelHighlight(
-    command,
-    searching ? undefined : startKey,
-    query.trim(),
-    rows.length,
-    searching,
-    setMoved
-  )
+  // The lit row waits for a pointer on its way to the card, then gives way to the picked one.
+  const leave = (): void => {
+    clearTimeout(leaving.current)
+    leaving.current = setTimeout(() => highlight.move(undefined), LEAVE_MS)
+  }
+  const search = (next: string): void => {
+    setQuery(next)
+    setEdited(undefined)
+    browsed.current = false
+  }
+  /** False inside a menu the card opened, whose keys only bubble through here. */
+  const isOurs = (target: EventTarget): boolean =>
+    target instanceof Node &&
+    Boolean(
+      root.current?.contains(target) ||
+      // A click on the card's text focuses its popover, around the card.
+      setupPanel.current?.closest('[data-slot="popover-content"]')?.contains(target)
+    )
   const focusSearch = (): void =>
     root.current?.querySelector<HTMLElement>('[cmdk-input]')?.focus({ preventScroll: true })
-  useLayoutEffect(() => {
-    if (picks) {
-      const level =
-        setupPanel.current?.querySelector<HTMLElement>(
-          '[role="slider"]:not(:disabled):not([aria-disabled=true])'
-        ) ?? root.current?.querySelector<HTMLElement>('[cmdk-input]')
-      level?.focus({ preventScroll: true })
-    }
-  }, [picks])
 
+  // Opens on the picked row and follows it only until the user looks around.
+  useLayoutEffect(() => {
+    const scroller = list.current
+    if (!scroller || browsed.current) {
+      return
+    }
+    const row = searching
+      ? null
+      : scroller.querySelector<HTMLElement>('[cmdk-item][data-current="true"]')
+    if (!row) {
+      scroller.scrollTop = 0
+      return
+    }
+    const box = scroller.getBoundingClientRect()
+    const at = row.getBoundingClientRect()
+    if (at.top < box.top || at.bottom > box.bottom) {
+      scroller.scrollTop += at.top - box.top - (box.height - at.height) / 2
+    }
+  }, [query, searching, grouped, currentKey, rows.length])
+
+  const select = (row: Row, close: boolean): void => {
+    if (row.toggles) {
+      row.onSelect(close)
+      return
+    }
+    // A tap moves no pointer over the row first.
+    highlight.move(row.key)
+    if (!row.current) {
+      row.onSelect(close)
+    }
+    // A click leaves the menu open to set the level; clicking the picked row is done with it.
+    if (close || row.current) {
+      onClose()
+    }
+  }
+  const onEnter = (event: KeyboardEvent): void => {
+    if (event.key !== 'Enter' || isImeOwnedKeyboardEvent(event)) {
+      return
+    }
+    // The list picks its lit row on Enter; a button's Enter, or a held one, is not that.
+    event.stopPropagation()
+    if (event.target instanceof HTMLButtonElement) {
+      return
+    }
+    event.preventDefault()
+    if (event.repeat) {
+      return
+    }
+    const row = rows.find((candidate) => candidate.key === highlight.lit)
+    if (row && !disabled) {
+      select(row, true)
+    } else if (!searching) {
+      onClose()
+    }
+  }
+  // Before the card's own popover, which would keep Tab inside the card.
+  const onKeyDownCapture = (event: KeyboardEvent): void => {
+    if (movesHighlight(event)) {
+      clearTimeout(leaving.current)
+    }
+    if (event.key !== 'Tab' || isImeOwnedKeyboardEvent(event) || !isOurs(event.target)) {
+      return
+    }
+    const stops = [
+      ...(root.current?.querySelectorAll<HTMLElement>(TAB_STOPS) ?? []),
+      // Beside the list, the card is in a popover of its own.
+      ...(beside ? (setupPanel.current?.querySelectorAll<HTMLElement>(TAB_STOPS) ?? []) : [])
+    ].filter((stop) => stop.tabIndex >= 0 && !stop.matches(':disabled, [aria-disabled="true"]'))
+    const at = event.target instanceof HTMLElement ? stops.indexOf(event.target) : -1
+    event.preventDefault()
+    event.stopPropagation()
+    const next = event.shiftKey ? Math.max(at, 0) - 1 : at + 1
+    stops.at(next % stops.length)?.focus({ preventScroll: true })
+  }
+  const onKeyDown = (event: KeyboardEvent): void => {
+    highlight.endKey()
+    // The menu around this has its own typeahead and arrows.
+    event.stopPropagation()
+    if (isImeOwnedKeyboardEvent(event) || !isOurs(event.target)) {
+      return
+    }
+    const { target } = event
+    if (event.key === 'Escape' && query) {
+      search('')
+      focusSearch()
+    } else if (target instanceof HTMLElement && target.matches('[role="slider"]')) {
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        onClose()
+      } else if (isTypedCharacterKey(event) && /\S/.test(event.key)) {
+        event.preventDefault()
+        search(query + event.key)
+        focusSearch()
+      }
+    } else if (
+      !(target instanceof HTMLInputElement) &&
+      isTypedCharacterKey(event) &&
+      /\S/.test(event.key)
+    ) {
+      event.preventDefault()
+      search(query + event.key)
+      focusSearch()
+    }
+  }
   const setup =
     shownEntry && shownDraft && shownEntry.surfaces.length > 0 ? (
-      <div ref={setupPanel}>
+      <div
+        ref={setupPanel}
+        onPointerEnter={() => clearTimeout(leaving.current)}
+        onPointerLeave={(event) => {
+          if (!event.buttons && !setupPanel.current?.contains(document.activeElement)) {
+            leave()
+          }
+        }}
+      >
         <AgentModelPickerSetup
           draftScope={draftScope}
-          immediate={shown?.key === currentKey || shown?.key === edited}
+          selected={shown?.current || shown?.key === edited}
           entry={shownEntry}
           draft={shownDraft}
           disabled={disabled}
           onEdit={(edit) => editShown(applyAgentPickerEdit(shownEntry, shownDraft, edit))}
-          onSurface={(surface) => editShown({ ...shownDraft, surface })}
+          onSurface={(surface) => editShown(switchSurface(shownEntry, shownDraft, surface))}
           onDone={onClose}
         />
       </div>
     ) : null
-  const offersBots = choices.some((choice) => choice.id !== AGENT_SETTINGS_CHOICE)
-  const selectRow = (row: Row, current: boolean, close: boolean): void => {
-    const selected = current && (!contactPicked || row.current)
-    if ((close || !searching) && selected && !row.setup?.patch?.options) {
-      onClose()
-    } else {
-      row.onSelect(close)
-    }
-  }
+  const settings = choices.find((choice) => choice.id === AGENT_SETTINGS_CHOICE)
+  const searchLabel = choices.some((choice) => choice.id !== AGENT_SETTINGS_CHOICE)
+    ? t('agentPicker.searchBotsAndModels', 'Search bots and models')
+    : t('agentPicker.searchModels', 'Search models')
 
   return (
     <div
       ref={root}
       data-agent-launch-picker="true"
       data-agent-launch-setup=""
-      className="flex min-h-0 flex-col"
-      style={searching ? { minHeight: searchHeight } : undefined}
-      onKeyDown={(event) => {
-        highlight.endKey()
-        // The menu around this has its own typeahead, arrows and Tab.
-        event.stopPropagation()
-        if (isImeOwnedKeyboardEvent(event)) {
-          return
-        }
-        if (event.key === 'Enter' && entered.current) {
-          entered.current = false
-          event.preventDefault()
-          // Before a search, Enter on a row that cannot be picked yet only closes the menu.
-          const fallback =
-            shown && (!shown.disabled || !searching) ? shown : rows.find((row) => !row.disabled)
-          if (fallback && !fallback.disabled) {
-            selectRow(fallback, fallback.current ?? fallback.key === currentKey, true)
-          } else if (!searching) {
-            onClose()
-          }
-          return
-        }
-        if (event.key === 'Escape' && query) {
-          search('')
-          focusSearch()
-        } else if (
-          searching &&
-          (event.key === 'ArrowDown' ||
-            event.key === 'ArrowUp' ||
-            event.key === 'Home' ||
-            event.key === 'End' ||
-            (event.ctrlKey && 'jknp'.includes(event.key)))
-        ) {
-          queueMicrotask(() => {
-            const selected = command.current
-              ?.querySelector('[cmdk-item][aria-selected="true"]')
-              ?.getAttribute('data-value')
-            if (selected) {
-              setMoved(selected)
-            }
-          })
-        } else if (
-          !(event.target instanceof HTMLInputElement) &&
-          ((isTypedCharacterKey(event) && /\S/.test(event.key)) ||
-            // The slider's own arrows are already handled.
-            (event.key === 'ArrowUp' && !event.defaultPrevented))
-        ) {
-          if (event.key !== 'ArrowUp') {
-            event.preventDefault()
-            search(query + event.key)
-          }
-          focusSearch()
-        }
-      }}
+      className="flex min-h-0 flex-1 flex-col"
+      onKeyDownCapture={onKeyDownCapture}
+      onKeyDown={onKeyDown}
     >
       <Command
-        ref={command}
         surface="inline"
         shouldFilter={false}
-        className="h-auto min-h-0 flex-auto"
+        className="h-auto min-h-0 flex-1"
         {...highlight.command}
         onPointerMoveCapture={(event) => {
+          clearTimeout(leaving.current)
           if (beside && pointer.headed(event)) {
             event.stopPropagation()
             return
           }
-          highlight.command.onPointerMoveCapture()
-          const hovered =
-            event.target instanceof Element
-              ? event.target
-                  .closest('[cmdk-item]:not([data-disabled="true"])')
-                  ?.getAttribute('data-value')
-              : null
-          if (hovered && hovered !== moved) {
-            setMoved(hovered)
+          const row = event.target instanceof Element && event.target.closest('[cmdk-item]')
+          // The card is about to change models, so keys must stop acting on it.
+          if (
+            row &&
+            row !== shownRow.current &&
+            setupPanel.current?.contains(document.activeElement)
+          ) {
+            focusSearch()
           }
+          highlight.command.onPointerMoveCapture()
         }}
-        // The row stays lit while its setup is in use.
-        onPointerLeave={beside ? pointer.stop : highlight.command.onPointerLeave}
-        onPointerDownCapture={() => {
-          entered.current = false
+        onPointerLeave={() => {
+          pointer.stop()
+          leave()
         }}
         onKeyDownCapture={(event) => {
-          entered.current =
-            event.key === 'Enter' &&
-            !(event.target instanceof HTMLButtonElement) &&
-            !isImeOwnedKeyboardEvent(event)
+          if (event.key.startsWith('Arrow') || event.key === 'End') {
+            browsed.current = true
+          }
+          highlight.command.onKeyDownCapture(event)
+          onEnter(event)
         }}
-        onKeyDown={highlight.onKeyDown}
       >
         <CommandInput
           ref={searchInputRef}
           variant="switcher"
           value={query}
-          onValueChange={(next) => {
-            // Fewer results must not shrink a menu that opens upwards out from under the search field.
-            if (next.trim() && !searching) {
-              const opensUp =
-                root.current?.closest('[data-side]')?.getAttribute('data-side') === 'top'
-              setSearchHeight(opensUp ? root.current?.offsetHeight : undefined)
-            }
-            search(next)
-          }}
-          placeholder={
-            offersBots
-              ? t('agentPicker.searchBotsAndModels', 'Search bots and models')
-              : t('agentPicker.searchModels', 'Search models')
-          }
-          aria-label={
-            offersBots
-              ? t('agentPicker.searchBotsAndModels', 'Search bots and models')
-              : t('agentPicker.searchAllModelsAndAgents', 'Search all models and agents')
-          }
+          onValueChange={search}
+          placeholder={searchLabel}
+          aria-label={searchLabel}
           trailing={
             <AgentModelPickerSearchTrailing
               query={query}
@@ -471,38 +471,49 @@ export function AgentModelPicker({
             />
           }
         />
-        <CommandList className="max-h-none min-h-0 flex-auto scroll-py-1">
-          {rows.length ? (
-            sections.map((section) => (
-              <AgentModelPickerSection
-                key={section.key}
-                section={section}
-                currentKey={currentKey}
-                shown={shown}
-                shownRef={shownRow}
-                disabled={disabled}
-                onMore={focusSearch}
-                onSelect={(row, current) => {
-                  const close = entered.current
-                  entered.current = false
-                  selectRow(row, current, close)
-                }}
-              />
-            ))
-          ) : (
+        <CommandList
+          ref={list}
+          className="max-h-none min-h-0 flex-1 scroll-py-1"
+          onWheel={() => {
+            browsed.current = true
+          }}
+          onPointerMove={() => {
+            browsed.current = true
+          }}
+        >
+          {sections.map((section) => (
+            <AgentModelPickerSection
+              key={section.key}
+              section={section}
+              shownKey={shown?.key}
+              shownRef={shownRow}
+              disabled={disabled}
+              onSelect={(row) => select(row, false)}
+            />
+          ))}
+          {!searching && !grouped ? (
+            <>
+              <AgentModelPickerSkeleton />
+              <AgentModelPickerSkeleton />
+            </>
+          ) : null}
+          {searching && !rows.length ? (
             <p className="px-3 py-2 text-[13px] break-words text-muted-foreground">
               {t('agentPicker.nothingMatches', 'Nothing matches “{{query}}”', {
                 query: query.trim()
               })}
             </p>
-          )}
+          ) : null}
         </CommandList>
       </Command>
       <AgentModelPickerSetupDock
         beside={beside}
         rootRef={root}
         anchorRef={shownRow}
-        anchorKey={shown ? `${searching ? 's' : 'h'}:${shown.key}` : undefined}
+        // Rows that load above the shown one move it, so its place counts too.
+        anchorKey={
+          shown ? `${searching ? 's' : 'h'}:${rows.indexOf(shown)}:${shown.key}` : undefined
+        }
         label={shown?.label}
         hasQuery={Boolean(query)}
         onClose={onClose}

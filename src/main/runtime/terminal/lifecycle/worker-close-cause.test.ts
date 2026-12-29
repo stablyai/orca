@@ -140,7 +140,7 @@ it.each([
     .waitForTerminal(TERMINAL_HANDLE, { condition: 'tui-idle' })
     .catch((error: unknown) => error)
   if (replaced) {
-    runtime.intentionalPtyStops.mark(PTY_ID, 'replaced', 'mailbox-incarnation')
+    runtime.parts.records.intentionalPtyStops.mark(PTY_ID, 'replaced', 'mailbox-incarnation')
   }
   runtime.parts.ptyHost.markPtyStopRequested(PTY_ID)
   await runtime.parts.exits.onPtyExit(PTY_ID, 1, 'mailbox-incarnation', { hostExitConfirmed: true })

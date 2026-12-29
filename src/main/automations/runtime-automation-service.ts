@@ -139,8 +139,9 @@ export function createRuntimeAutomationService(input: {
       getAgentStatusRowsForPane: (paneKey) =>
         runtime.parts.agents.getAgentStatusRowsForPane(paneKey),
       getAcceptedReply: (paneKey, leadTurnKey) =>
-        runtime.getAcceptedAgentReply(paneKey, leadTurnKey),
-      subscribeStatusChanges: (listener) => runtime.subscribeAgentStatusRowChanges(listener),
+        runtime.parts.host.getAcceptedAgentReply(paneKey, leadTurnKey),
+      subscribeStatusChanges: (listener) =>
+        runtime.parts.host.subscribeAgentStatusRowChanges(listener),
       awaitLimitSwitch: (paneKey, turnEndedAt) =>
         runtime.parts.usageLimits.terminalUsageLimit.awaitLimitSwitch(paneKey, turnEndedAt),
       agentCommandsForRun: (run) =>
@@ -160,7 +161,7 @@ export function createRuntimeAutomationService(input: {
           return `automation:${run.id}`
         }
         if (run.status === 'dispatching') {
-          const records = runtime.openedAgentSessionRecordStore()
+          const records = runtime.parts.host.openedAgentSessionRecordStore()
           const automation = store.listAutomations().find((entry) => entry.id === run.automationId)
           // A run that sends its own prompt (a chat, or any run of an agent identity) is settled, and
           // its owner told, by observeCompletion, not stranded silently.
@@ -172,7 +173,7 @@ export function createRuntimeAutomationService(input: {
             return `automation:${run.id}`
           }
           if (!records) {
-            void runtime.openAgentSessionRecordStore().catch((error: unknown) => {
+            void runtime.parts.host.openAgentSessionRecordStore().catch((error: unknown) => {
               console.warn('[automations] could not read accepted Chat operation:', error)
             })
           }
@@ -189,7 +190,7 @@ export function createRuntimeAutomationService(input: {
         let run = options.run
         if (run && handle.startsWith('automation:')) {
           if (!run.chatSessionId) {
-            const records = await runtime.openAgentSessionRecordStore()
+            const records = await runtime.parts.host.openAgentSessionRecordStore()
             const automation = store
               .listAutomations()
               .find((entry) => entry.id === run?.automationId)
@@ -283,7 +284,7 @@ export function createRuntimeAutomationService(input: {
     runTerminalRetention: (owner) => createRuntimeRunTerminalRetention(owner, store, runtime)
   })
   service.wakeGate.settled = () => automationSystemSettled()
-  runtime.setAutomationService(service)
+  runtime.parts.commands.automations.setService(service)
   bindBotAutomations(service, store, runtime)
   if (input.onTelemetryTick) {
     const withTelemetry = (action: (() => void) | null) => () => {

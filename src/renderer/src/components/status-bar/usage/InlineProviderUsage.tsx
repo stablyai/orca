@@ -99,7 +99,7 @@ export function InlineUsageBars({
 
   return (
     <div
-      className={`grid min-h-8 w-full grid-cols-[2rem_minmax(0,1fr)_minmax(2rem,auto)_minmax(2.75rem,auto)] content-center items-center gap-x-1 gap-y-1.5 ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
+      className={`grid min-h-7 w-full grid-cols-[2rem_minmax(0,1fr)_minmax(2rem,auto)_minmax(2.75rem,auto)] content-center items-center gap-x-1 gap-y-1.5 ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
     >
       {showSpend ? (
         <span className="col-span-full text-3xs tabular-nums text-muted-foreground">
@@ -205,7 +205,7 @@ export function InlineUsageSkeleton(): React.JSX.Element {
   return (
     <div
       aria-hidden="true"
-      className="grid min-h-8 w-full animate-pulse motion-reduce:animate-none grid-cols-[2rem_minmax(0,1fr)_minmax(2rem,auto)_minmax(2.75rem,auto)] content-center items-center gap-x-1 gap-y-1.5"
+      className="grid min-h-7 w-full animate-pulse motion-reduce:animate-none grid-cols-[2rem_minmax(0,1fr)_minmax(2rem,auto)_minmax(2.75rem,auto)] content-center items-center gap-x-1 gap-y-1.5"
     >
       <div className="col-span-full grid grid-cols-subgrid items-center">
         <div className="h-2 w-5 rounded bg-muted" />

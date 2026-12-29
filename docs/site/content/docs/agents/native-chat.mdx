@@ -83,7 +83,7 @@ These continuation actions also work for conversations on an [SSH host](/docs/ss
 
 If the terminal agent still owns the conversation, Orca asks you to stop or exit it before continuing from **Agent Session History**. Continuing in Chat does not forcibly terminate the terminal agent.
 
-Use **Hand off to agent** in the chat header or the tab's right-click menu to hand the work to another agent. When a Claude or Codex chat reaches a usage limit with a known reset time, **Continue chats automatically when a usage limit resets** is on by default under **Settings → Chat & voice → Behavior**. Orca sends a continuation after the reset; choose **Don't continue** on the limit notice to cancel it for that chat. The setting belongs to the host running the agent, and closed chats or sleeping workspaces wait until reopened or awakened. Resets more than 24 hours old require manual continuation.
+Use **Hand off to agent** in the chat header or the tab's right-click menu to hand the work to another agent. When a Claude or Codex chat reaches a usage limit with a known reset time, **Resume chats when usage limits reset** is on by default under **Settings → Chat & voice → Behavior**. Orca sends a continuation after the reset; choose **Don't continue** on the limit notice to cancel it for that chat. The setting belongs to the host running the agent, and closed chats or sleeping workspaces wait until reopened or awakened. Resets more than 24 hours old require manual continuation.
 
 ## Switch an existing terminal-backed chat
 
@@ -109,7 +109,7 @@ You can also switch the same terminal-backed session with **Switch between Chat 
 - Use **Rewind to here** on a sent message (the undo action on its hover strip) to take the conversation back to that point; the message returns to the composer so you can edit and resend. Rewind needs an idle agent with nothing waiting on you, and Codex rewinds the whole turn. When a workspace file snapshot is available, you can also select **Also rewind workspace files**. This undoes both agent and manual file edits since that turn; without it, file changes stay on disk. Stop any other active chat in the workspace before restoring files.
 - In updated structured Codex chat, active tool calls show live progress while they run. When a tool finishes, its activity settles into a compact row that you can expand to inspect command or result output.
 - Tool rows identify the action they performed, including MCP and web-search work, instead of exposing internal operation names. You can stop an individual running task from its row without stopping the other tasks in the session.
-- In Claude and Codex chats, a tool can show an interactive MCP App beneath its tool call. Depending on the app, you can interact with it, open it full screen, or send a message back to the chat. On the desktop client, apps may also offer to save a file.
+- In Claude and Codex chats, a tool can show an interactive MCP App beneath its tool call. Depending on the app, you can interact with it, open it full screen, or send a message back to the chat. On the desktop client, apps may also offer to save a file. Choose **Hide app** on the tool call to hide that server's apps in every chat; the call then folds with the rest of the turn, and **Show app** opens one again. To stop all apps from opening, or to bring a hidden one back, use **Tool apps** in **Settings → Chat & voice → Turn activity**.
 - Long sent messages fold behind a toggle, and a run of thoughts and tool calls between replies collapses into one expandable row, so a busy transcript stays readable.
 - When an agent asks a question with numbered choices, press the number key to answer; Orca advances to the next question.
 - Use the pane actions to split Chat UI or move it to another pane while keeping the same session.
@@ -126,6 +126,8 @@ You can also switch the same terminal-backed session with **Switch between Chat 
 - Codex, Pi, and OMP say when they are signed out before you send, without disabling **Send**, so you can fix the login instead of waiting on a failed turn.
 
 For long structured conversations, a message rail appears along the transcript edge with one marker per user prompt. Hover or focus it to preview prompts, then select one to jump back to that turn; long histories are sampled so the rail stays compact.
+
+When reasoning effort is available, press **Shift+↑** or **Shift+↓** in chat to move between the available levels.
 
 In **Settings → Chat & voice → Behavior**, choose whether sending moves the scroll position and when idle chat agents stop; select **Never** to keep them running. Stopping an idle agent does not delete its conversation. The pane header also offers chat width controls.
 

@@ -53,4 +53,6 @@ export type StartingWorkerDispatchParams = {
   questionInferred?: boolean
   /** Its worker, and the workers under it, start as chats; a retry or follow-up keeps its earlier start's. */
   chatLineage?: boolean
+  /** The handoff mail it is started for; never given for a retry or follow-up, which keeps its predecessor's. */
+  handoffMessageId?: string
 }

@@ -10,7 +10,8 @@ import {
   detailCheckListSchema,
   detailCommentListSchema,
   detailFileListSchema,
-  reviewSummaryListSchema
+  reviewSummaryListSchema,
+  signedImageUrls
 } from '../task-provider-entity-reply-schema'
 
 // Require only unguarded consumer reads: discriminated outcomes need ok, while guarded envelopes may omit it.
@@ -121,6 +122,7 @@ export const taskProjectRowDetailSchema = z.union([
     ok: z.literal(true),
     details: z.looseObject({
       body: projectMessage('body'),
+      bodyImageUrls: signedImageUrls('bodyImageUrls'),
       comments: salvagedOptional('comments', detailCommentListSchema),
       item: salvagedOptional(
         'item',

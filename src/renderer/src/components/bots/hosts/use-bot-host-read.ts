@@ -29,7 +29,7 @@ import {
   onBotDocumentVisibilityChange,
   onBotSystemResumed,
   onBotWindowFocus
-} from '../core/bot-visibility-listener'
+} from '@/lib/bot-visibility-listener'
 
 export {
   createBotHostRead,
@@ -202,7 +202,7 @@ export function useBotHostRead<T, S = T>(
       if (environmentId) {
         noteRelayedHostCatchUp(environmentId)
       }
-      read.request({ hostId, id: botId })
+      read.request({ hostId, id: botId }, 'poll')
     }
   }, [read, botId, hostId])
   usePairedActivityRefresh(rereadHeld && (bot?.handedPairedWorkspaces?.length ?? 0) > 0, refresh)

@@ -36,7 +36,7 @@ function installPane(
       onSelectionChange: () => disposable,
       clearSelection: vi.fn()
     },
-    linkTooltip: { style: {} }
+    linkTooltip: { show: () => {}, hide: () => {}, setLabel: () => {} }
   }
   const refs = new Proxy({}, { get: () => ({ current: new Map() }) })
   installTerminalPaneLinkHandling({
@@ -58,13 +58,11 @@ function installPane(
       getRuntimeEnvironmentIdForPane: () => runtimeEnvironmentId,
       getRuntimeTerminalHandleForPane: (paneId) => `handle-${paneId}`
     },
-    fileOpenLinkHint: '',
     requestOpenLinksInAppPreference: () => null,
     getHttpLinkSourceOwnerForPane: () => ({ kind: 'runtime', runtimeEnvironmentId: 'env-1' }),
     getHttpLinkActionDestinations: () => ({ primary: 'orca' }),
     getLinkActionContext: () => linkActionContext,
     getPaneLinkCwd: () => '/srv/project',
-    getUrlOpenLinkHint: () => '',
     onShowSessionRestoredBanner: () => {},
     ptyStartup: undefined
   })
