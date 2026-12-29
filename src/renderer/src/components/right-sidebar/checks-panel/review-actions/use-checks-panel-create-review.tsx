@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store/index'
 import { toast } from 'sonner'
 import { formatCreateError } from '../../hosted-review/creation/create-pull-request-review-copy'
 import { localizedCreateException } from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
@@ -162,7 +163,8 @@ export function useChecksPanelCreateReview(
         // Read before linking changes the panel context key.
         const panelShowsReview = panel.mountedRef.current && isCurrentCreateRequest()
         if (result.ok) {
-          const foreground = createdReviewIsForeground(activeWorktreeId, panelShowsReview)
+          const foregroundWorktreeId = useAppStore.getState().activeWorktreeId
+          const foreground = panelShowsReview || foregroundWorktreeId === activeWorktreeId
           await handlePullRequestCreated(
             { provider: hostedReviewCreateProvider, number: result.number, url: result.url },
             panelShowsReview
@@ -170,17 +172,18 @@ export function useChecksPanelCreateReview(
           if (
             prCreationDefaults.openAfterCreate &&
             foreground &&
-            (hostedReviewCreateProvider !== 'gitlab' ||
-              createdReviewIsForeground(
-                activeWorktreeId,
-                panelShowsReview &&
-                  panel.mountedRef.current &&
+            createdReviewIsForeground(
+              activeWorktreeId,
+              panelShowsReview &&
+                panel.mountedRef.current &&
+                useAppStore.getState().activeWorktreeId === foregroundWorktreeId &&
+                (hostedReviewCreateProvider !== 'gitlab' ||
                   matchesCreatedGitLabReview(
                     panelContextKey,
                     panelContextKeyRef.current,
                     result.number
-                  )
-              ))
+                  ))
+            )
           ) {
             openAppHttpLink(result.url, { worktreeId: activeWorktreeId })
           }
