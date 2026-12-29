@@ -88,17 +88,30 @@ export function computeOwnerMessageHosts(
 }
 
 const NO_UNREADABLE: readonly OwnerMessageHost[] = []
+// The status check's own timeout: no wait on a server outlasts one check of it.
+const STATUS_CHECK_TIMEOUT_MS = 10_000
 let webClientListing = false
 let hosts: readonly OwnerMessageHost[] = [LOCAL_OWNER_MESSAGE_HOST]
 let unreadable = NO_UNREADABLE
+let listingSettled = true
+const forcedStatusCheckAt = new Map<ExecutionHostId, number>()
 const listeners = new Set<() => void>()
 
 const sameHosts = (a: readonly OwnerMessageHost[], b: readonly OwnerMessageHost[]): boolean =>
   a.length === b.length &&
   a.every((host, index) => host.hostId === b[index].hostId && host.name === b[index].name)
 
-function setOwnerMessageHosts(next: OwnerMessageHostListing): void {
-  const changed = !sameHosts(next.hosts, hosts) || !sameHosts(next.unreadable, unreadable)
+function setOwnerMessageHosts(next: OwnerMessageHostListing, settled: boolean): void {
+  for (const hostId of forcedStatusCheckAt.keys()) {
+    if (!next.unreadable.some((host) => host.hostId === hostId)) {
+      forcedStatusCheckAt.delete(hostId)
+    }
+  }
+  const changed =
+    settled !== listingSettled ||
+    !sameHosts(next.hosts, hosts) ||
+    !sameHosts(next.unreadable, unreadable)
+  listingSettled = settled
   if (changed) {
     hosts = sameHosts(next.hosts, hosts) ? hosts : next.hosts
     unreadable = next.unreadable.length === 0 ? NO_UNREADABLE : next.unreadable
@@ -110,20 +123,30 @@ export function installOwnerMessageHostListing(webClient: boolean): () => void {
   webClientListing = webClient
   let sharedAnswered = false
   let stopped = false
+  let timedOut = false
   const sync = (): void => {
     const state = useAppStore.getState()
+    const environments = state.runtimeEnvironments ?? []
     setOwnerMessageHosts(
       computeOwnerMessageHosts(
         {
-          runtimeEnvironments: state.runtimeEnvironments ?? [],
+          runtimeEnvironments: environments,
           runtimeStatusByEnvironmentId: state.runtimeStatusByEnvironmentId,
           labelOverrides: getHostDisplayLabelOverrides(state.settings),
           sharedEnvironmentIds: listedSharedBotHostEnvironmentIds()
         },
         { webClient, sharedAnswered }
-      )
+      ),
+      timedOut ||
+        (sharedAnswered &&
+          state.runtimeEnvironmentCatalogSettled === true &&
+          environments.every(({ id }) => state.runtimeStatusByEnvironmentId.has(id)))
     )
   }
+  const settleTimer = setTimeout(() => {
+    timedOut = true
+    sync()
+  }, STATUS_CHECK_TIMEOUT_MS)
   sync()
   void sharedBotHostsAnswered().then(() => {
     sharedAnswered = true
@@ -133,14 +156,20 @@ export function installOwnerMessageHostListing(webClient: boolean): () => void {
   })
   const stopShared = subscribeSharedBotHosts(sync)
   const stopStore = subscribeAppStoreKeys(
-    ['runtimeEnvironments', 'runtimeStatusByEnvironmentId', 'settings'],
+    [
+      'runtimeEnvironments',
+      'runtimeEnvironmentCatalogSettled',
+      'runtimeStatusByEnvironmentId',
+      'settings'
+    ],
     sync
   )
   return () => {
     stopped = true
+    clearTimeout(settleTimer)
     stopShared()
     stopStore()
-    setOwnerMessageHosts({ hosts: [LOCAL_OWNER_MESSAGE_HOST], unreadable: [] })
+    setOwnerMessageHosts({ hosts: [LOCAL_OWNER_MESSAGE_HOST], unreadable: [] }, true)
   }
 }
 
@@ -156,12 +185,23 @@ export function readUnreadableOwnerMessageHosts(): readonly OwnerMessageHost[] {
   return unreadable
 }
 
+/** False until the server catalog, the shared-host list and every server's first status check answered, or one check's timeout passed. */
+export function isOwnerMessageHostListingSettled(): boolean {
+  return listingSettled
+}
+
 export function retryOwnerMessageHostListing(): void {
   relistSharedBotHosts()
+  const now = Date.now()
   const { refreshRuntimeEnvironmentStatus } = useAppStore.getState()
   for (const host of unreadable) {
     const parsed = parseExecutionHostId(host.hostId)
-    if (parsed?.kind === 'runtime') {
+    const last = forcedStatusCheckAt.get(host.hostId)
+    if (
+      parsed?.kind === 'runtime' &&
+      (last === undefined || now - last >= STATUS_CHECK_TIMEOUT_MS)
+    ) {
+      forcedStatusCheckAt.set(host.hostId, now)
       void refreshRuntimeEnvironmentStatus(parsed.environmentId, undefined, { force: true })
     }
   }

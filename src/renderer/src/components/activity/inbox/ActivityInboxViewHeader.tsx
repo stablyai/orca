@@ -1,15 +1,26 @@
 import React from 'react'
-import { appStoreActions } from '@/store/actions'
 import type { ActivityInboxView } from '#shared/agent-status/presentation/agents-view-thread-filters'
+import type { OwnerMessageHost } from '@/lib/owner-messages/owner-message-hosts'
+import { appStoreActions } from '@/store/actions'
 import { ActivityInboxArchive } from './ActivityInboxArchive'
+import {
+  ActivityInboxMessagesOmitted,
+  ActivityInboxMessagesReadFailed
+} from './ActivityInboxMessagesReadFailed'
 import { ActivityInboxViewSwitch } from './ActivityInboxViewSwitch'
 
-export function ActivityInboxViewBar({
+export function ActivityInboxViewHeader({
   view,
+  messageReadFailures,
+  messagesUnknown,
+  messagesOmitted,
   archiveShown,
   onArchiveOpenChange
 }: {
   view: ActivityInboxView
+  messageReadFailures: readonly OwnerMessageHost[]
+  messagesUnknown: boolean
+  messagesOmitted: number
   archiveShown: boolean
   onArchiveOpenChange: (open: boolean) => void
 }): React.JSX.Element {
@@ -26,6 +37,12 @@ export function ActivityInboxViewBar({
         }
       />
       {archiveShown ? <ActivityInboxArchive onBack={() => onArchiveOpenChange(false)} /> : null}
+      {messagesUnknown && !archiveShown ? (
+        <ActivityInboxMessagesReadFailed hosts={messageReadFailures} />
+      ) : null}
+      {messagesOmitted > 0 && !archiveShown ? (
+        <ActivityInboxMessagesOmitted count={messagesOmitted} />
+      ) : null}
     </>
   )
 }

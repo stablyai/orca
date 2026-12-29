@@ -57,9 +57,10 @@ function readableAgentOf(row: ProcessTableRow): TerminalAgent | null {
   const recognized = recognizeAgentProcessFromCommandLine(row.command, {
     ownsForegroundGroup: () => row.pid === row.pgid && row.pid === row.tpgid
   })
-  return recognized && !GENERIC_PROCESS_NAME_AGENTS.has(recognized.agent) ? recognized.agent : null
+  return recognized?.agent ?? null
 }
 
+/** A name ordinary tools share yields to a distinct agent further up; callers must prove it otherwise. */
 export async function readPaneFrontAgentAbove(
   rootPid: number,
   pid: number
@@ -67,20 +68,26 @@ export async function readPaneFrontAgentAbove(
   if (pid === rootPid) {
     return null
   }
+  let shared: PaneFrontAgent | null = null
   try {
     let [row] = await readSelectedRows([pid])
     for (let depth = 0; row && row.ppid > 1 && depth < MAX_ANCESTRY_DEPTH; depth++) {
       ;[row] = await readSelectedRows([row.ppid])
       const agent = row ? readableAgentOf(row) : null
-      if (row && agent) {
+      if (row && agent && GENERIC_PROCESS_NAME_AGENTS.has(agent)) {
+        shared ??= { pid: row.pid, agent }
+      } else if (row && agent) {
         return (await readPaneFrontEvidence(rootPid, row.pid)) === 'in-front'
           ? { pid: row.pid, agent }
           : null
       }
       if (row?.pid === rootPid) {
-        return null
+        break
       }
     }
+    return shared && (await readPaneFrontEvidence(rootPid, shared.pid)) === 'in-front'
+      ? shared
+      : null
   } catch {
     // An unreadable ancestor proves nothing.
   }

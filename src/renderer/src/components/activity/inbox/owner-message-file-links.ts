@@ -43,12 +43,5 @@ export function useOwnerMessageFileLinkContext(
         : noContext,
     [worktreeId, hostId]
   )
-  return useAppStoreFields(
-    [
-      'unifiedTabsByWorktree',
-      'structuredSessionLaunchDirectoryByTabId',
-      ...FILE_LINK_CONTEXT_INPUT_KEYS
-    ],
-    useShallow(select)
-  )
+  return useAppStoreFields(FILE_LINK_CONTEXT_INPUT_KEYS, useShallow(select))
 }

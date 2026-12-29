@@ -9,15 +9,17 @@ export function useActivityInboxView(): {
   messageReadFailures: readonly OwnerMessageHost[]
   messagesUnknown: boolean
   messagesOmitted: number
+  messagesPending: boolean
 } {
   const view = useAppStoreKey('activityInboxView')
-  const { failedHosts, omitted } = useOwnerMessageReadGaps()
+  const { failedHosts, omitted, pending } = useOwnerMessageReadGaps()
   const showsMessages = view !== 'notifications'
   return {
     view,
     messagesOnly: view === 'messages',
     messageReadFailures: failedHosts,
     messagesUnknown: showsMessages && failedHosts.length > 0,
-    messagesOmitted: showsMessages ? omitted : 0
+    messagesOmitted: showsMessages ? omitted : 0,
+    messagesPending: showsMessages && pending
   }
 }
