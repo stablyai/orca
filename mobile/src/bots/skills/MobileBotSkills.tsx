@@ -26,6 +26,7 @@ import {
 import { spacing, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botSkillsListedNote } from '../core/mobile-bot-sheet-copy'
 import {
@@ -316,21 +317,35 @@ function LinkProjectPage(
   const { client, linked } = props
   const [query, setQuery] = useState('')
   const [repos, setRepos] = useState<{ id: string; displayName: string }[] | null>(null)
+  const [reposFailed, setReposFailed] = useState(false)
   useEffect(() => {
     if (!client) {
       return
     }
-    let live = true
-    botSkillHostRepos
-      .request(hostReadClient(client), { deferInlineIcons: true })
+    const reading = new AbortController()
+    const { signal } = reading
+    const host = hostReadClient(client)
+    readAcrossReconnect(
+      client,
+      () => botSkillHostRepos.request(host, { deferInlineIcons: true }),
+      signal
+    )
       .then((reply) => botSkillHostRepos.interpret(reply))
       .then(
-        (read) => live && setRepos(read),
-        () => live && setRepos([])
+        (read) => {
+          if (!signal.aborted) {
+            setRepos(read)
+            setReposFailed(false)
+          }
+        },
+        () => {
+          if (!signal.aborted) {
+            setRepos([])
+            setReposFailed(true)
+          }
+        }
       )
-    return () => {
-      live = false
-    }
+    return () => reading.abort()
   }, [client])
   // Each tap saves every pick so far; only the newest save's failure goes back to what the host has.
   const [picked, setPicked] = useState<readonly string[]>(linked)
@@ -392,7 +407,9 @@ function LinkProjectPage(
         <ListGroup>
           {shown.length === 0 ? (
             <SettingsEmptyRow>
-              {t('bots.skills.noMatch', 'No projects match your search.')}
+              {reposFailed
+                ? t('bots.settings.readFailed', 'Couldn’t load')
+                : t('bots.skills.noMatch', 'No projects match your search.')}
             </SettingsEmptyRow>
           ) : null}
           {shown.map((repo) => {
