@@ -3,6 +3,7 @@ import { win32 as pathWin32 } from 'node:path'
 
 const WINDOWS_DRIVE_PREFIX = /^[a-z]:[\\/]/i
 
+/** Win32 resolves environment names case-insensitively, picking the ASCII-first alias. */
 function readCaseInsensitiveEnv(
   env: NodeJS.ProcessEnv | undefined,
   lowerKey: string
@@ -10,15 +11,21 @@ function readCaseInsensitiveEnv(
   if (!env) {
     return undefined
   }
-  for (const [key, value] of Object.entries(env)) {
-    if (key.toLowerCase() === lowerKey && typeof value === 'string') {
-      const trimmed = value.trim()
-      if (trimmed) {
-        return trimmed
-      }
+  let winnerKey: string | undefined
+  let winnerValue: string | undefined
+  for (const key of Object.keys(env)) {
+    const value = env[key]
+    if (
+      key.toLowerCase() === lowerKey &&
+      typeof value === 'string' &&
+      (winnerKey === undefined || key < winnerKey)
+    ) {
+      winnerKey = key
+      winnerValue = value
     }
   }
-  return undefined
+  const trimmed = winnerValue?.trim()
+  return trimmed || undefined
 }
 
 function driveRootedOrUndefined(value: string | undefined): string | undefined {

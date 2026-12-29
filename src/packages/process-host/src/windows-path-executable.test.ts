@@ -81,6 +81,56 @@ describe('resolveWindowsPathExecutable', () => {
       resolveWindowsPathExecutable('git', env, 'win32', isFile, { cache: true, now: () => now })
     ).toBe('C:\\Second\\git.exe')
   })
+
+  it('prefers ASCII-first PATH and SystemRoot aliases over earlier mixed-case keys', async () => {
+    const existing = new Set(['C:\\Old\\git.exe', 'C:\\New\\git.exe'])
+    const isFile = (p: string): boolean => existing.has(p)
+
+    expect(
+      resolveWindowsPathExecutable(
+        'git',
+        { Path: 'C:\\Old', PATH: 'C:\\New', SystemRoot: 'C:\\Windows' },
+        'win32',
+        isFile
+      )
+    ).toBe('C:\\New\\git.exe')
+
+    expect(
+      await resolveWindowsPathExecutableAsync(
+        'git',
+        { Path: 'C:\\Old', PATH: 'C:\\New', SystemRoot: 'C:\\Windows' },
+        'win32',
+        async (p) => existing.has(p)
+      )
+    ).toBe('C:\\New\\git.exe')
+
+    expect(
+      resolveWindowsPathExecutable(
+        'git',
+        { Path: 'C:\\Old', PATH: '', SystemRoot: 'C:\\Windows', SYSTEMROOT: 'D:\\Windows' },
+        'win32',
+        isFile
+      )
+    ).toBe('D:\\Windows\\System32\\git')
+
+    expect(
+      resolveWindowsPathExecutable(
+        'git',
+        { Path: undefined, PATH: 'C:\\New', SystemRoot: 'C:\\Windows' },
+        'win32',
+        isFile
+      )
+    ).toBe('C:\\New\\git.exe')
+
+    expect(
+      resolveWindowsPathExecutable(
+        'git',
+        { Path: 'C:\\Old', PATH: undefined, SystemRoot: 'C:\\Windows' },
+        'win32',
+        isFile
+      )
+    ).toBe('C:\\Old\\git.exe')
+  })
 })
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {

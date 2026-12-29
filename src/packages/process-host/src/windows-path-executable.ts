@@ -55,9 +55,20 @@ function pruneExecutableCache(now: number): void {
   }
 }
 
+/** Win32 resolves environment names case-insensitively, picking the ASCII-first alias. */
 function firstEnvKey(env: NodeJS.ProcessEnv, name: string): string | undefined {
   const lower = name.toLowerCase()
-  return Object.keys(env).find((key) => key.toLowerCase() === lower && env[key] !== undefined)
+  let winner: string | undefined
+  for (const key of Object.keys(env)) {
+    if (
+      key.toLowerCase() === lower &&
+      env[key] !== undefined &&
+      (winner === undefined || key < winner)
+    ) {
+      winner = key
+    }
+  }
+  return winner
 }
 
 function resolveEffectivePathValue(env: NodeJS.ProcessEnv): string {

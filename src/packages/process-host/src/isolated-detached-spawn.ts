@@ -44,24 +44,30 @@ const REQUIRED_WINDOWS_ENV = [
   'WINDIR'
 ]
 
-/** libuv's make_program_env: required variables filled in, sorted case-insensitively, `\0\0`-ended. */
+/** libuv's make_program_env: ASCII-first case-insensitive keys, required vars filled in, `\0\0`-ended. */
 export function buildWindowsEnvironmentBlock(
   env: NodeJS.ProcessEnv,
   parentEnv: NodeJS.ProcessEnv = process.env
 ): string {
   const entries = new Map<string, string>()
-  for (const [key, value] of Object.entries(env)) {
-    if (value !== undefined && !entries.has(key.toUpperCase())) {
-      entries.set(key.toUpperCase(), `${key}=${value}`)
+  for (const key of Object.keys(env).sort()) {
+    const value = env[key]
+    const upper = key.toUpperCase()
+    if (value !== undefined && !entries.has(upper)) {
+      entries.set(upper, `${key}=${value}`)
     }
   }
+  let sortedParentKeys: string[] | undefined
   for (const required of REQUIRED_WINDOWS_ENV) {
     if (entries.has(required)) {
       continue
     }
-    const inherited = Object.entries(parentEnv).find(([key]) => key.toUpperCase() === required)
-    if (inherited?.[1] !== undefined) {
-      entries.set(required, `${inherited[0]}=${inherited[1]}`)
+    sortedParentKeys ??= Object.keys(parentEnv).sort()
+    const inheritedKey = sortedParentKeys.find(
+      (key) => key.toUpperCase() === required && parentEnv[key] !== undefined
+    )
+    if (inheritedKey !== undefined) {
+      entries.set(required, `${inheritedKey}=${parentEnv[inheritedKey]}`)
     }
   }
   const sorted = [...entries.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))

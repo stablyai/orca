@@ -5,6 +5,7 @@ const { spawnProcess } = vi.hoisted(() => ({ spawnProcess: vi.fn() }))
 vi.mock('./run-process', () => ({ spawnProcess }))
 
 import {
+  buildWindowsEnvironmentBlock,
   setIsolatedSpawner,
   spawnDetachedWithoutInheritance,
   type IsolatedSpawner
@@ -109,5 +110,42 @@ describe('spawnDetachedWithoutInheritance', () => {
       })
     ).toThrow()
     expect(spawner).not.toHaveBeenCalled()
+  })
+})
+
+describe('buildWindowsEnvironmentBlock', () => {
+  it('picks ASCII-first case-insensitive aliases, skips undefined values, and keeps empty overrides', () => {
+    const block = buildWindowsEnvironmentBlock(
+      {
+        Path: 'C:\\Old',
+        PATH: 'C:\\New',
+        wsl_utf8: '0',
+        WSL_UTF8: '1',
+        Foo: 'kept',
+        FOO: undefined
+      },
+      { SystemRoot: 'C:\\Windows', PATH: 'C:\\Parent' }
+    )
+    expect(block).toBe('Foo=kept\0PATH=C:\\New\0SystemRoot=C:\\Windows\0WSL_UTF8=1\0\0')
+
+    const emptyOverride = buildWindowsEnvironmentBlock(
+      { Path: 'C:\\Old', PATH: '' },
+      { Path: 'C:\\Parent', SystemRoot: 'C:\\Windows' }
+    )
+    expect(emptyOverride).toBe('PATH=\0SystemRoot=C:\\Windows\0\0')
+  })
+
+  it('inherits required parent variables using the ASCII-first defined alias', () => {
+    const fromAliases = buildWindowsEnvironmentBlock(
+      {},
+      { Path: 'C:\\ParentOld', PATH: 'C:\\ParentNew' }
+    )
+    expect(fromAliases).toBe('PATH=C:\\ParentNew\0\0')
+
+    const skippingUndefined = buildWindowsEnvironmentBlock(
+      {},
+      { Path: undefined, PATH: 'C:\\ParentNew', SystemRoot: 'C:\\Windows', SYSTEMROOT: undefined }
+    )
+    expect(skippingUndefined).toBe('PATH=C:\\ParentNew\0SystemRoot=C:\\Windows\0\0')
   })
 })
