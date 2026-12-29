@@ -271,32 +271,25 @@ export function buildTerminalQuickCommandInput({
 
 const LINE_BREAK_RE = /\r\n|\r|\n/
 
-/** A new terminal's startup command, a bracketed paste, or keys typed at a prompt without one. */
-export type TerminalQuickCommandDelivery = 'startup' | 'paste' | 'typed'
-
 // Why: quick-command lines are independent shell commands; one shell command
 // list prevents foreground programs from reading later lines as stdin.
 export function flattenTerminalQuickCommand(
   command: TerminalCommandQuickCommand,
   hostPlatform?: NodeJS.Platform,
   shellFamily?: AgentStartupShell,
-  delivery: TerminalQuickCommandDelivery = 'startup'
+  keepQuotedLineBreaks = false
 ): TerminalCommandQuickCommand {
   if (!LINE_BREAK_RE.test(command.command)) {
     return command
   }
   const lines = command.command.split(LINE_BREAK_RE)
-  // Typed lines complete at tabs and feed `read`. Windows types a startup command too.
-  const keepsLines =
-    delivery === 'paste' ||
-    (delivery === 'startup' && command.appendEnter && hostPlatform !== 'win32')
-  if (keepsLines) {
+  if (keepQuotedLineBreaks) {
     const script = readHereDocumentScript(lines, hostPlatform, shellFamily)
     if (script !== null) {
       return { ...command, command: script }
     }
   }
-  const joined = joinShellLines(lines, hostPlatform, shellFamily, delivery === 'paste')
+  const joined = joinShellLines(lines, hostPlatform, shellFamily, keepQuotedLineBreaks)
   // A template of only `#` lines runs nothing, but Insert still has to type it.
   const isUnjoinedTemplate = !joined && !command.appendEnter
   return {

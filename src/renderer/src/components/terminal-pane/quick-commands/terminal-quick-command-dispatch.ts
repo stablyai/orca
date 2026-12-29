@@ -46,7 +46,7 @@ export function sendTerminalQuickCommandToPane({
         command,
         hostPlatform,
         shellFamily,
-        pane.terminal.modes.bracketedPasteMode ? 'paste' : 'typed'
+        pane.terminal.modes.bracketedPasteMode
       )
     ),
     'driving'

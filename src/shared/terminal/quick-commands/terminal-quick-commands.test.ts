@@ -3,8 +3,7 @@ import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-sta
 import {
   flattenTerminalQuickCommand,
   flattenTerminalQuickCommandForReportedShell,
-  loadTerminalQuickCommands,
-  type TerminalQuickCommandDelivery
+  loadTerminalQuickCommands
 } from './terminal-quick-commands'
 
 it.each<[string, NodeJS.Platform | undefined, string[], string]>([
@@ -259,7 +258,7 @@ it.each<[string, string[], string]>([
     { id: 'id', label: 'Label', command: lines.join('\r\n'), appendEnter: true },
     'linux',
     undefined,
-    'paste'
+    true
   )
   expect(command).toBe(expected)
 })
@@ -389,31 +388,23 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
 })
 
 it('keeps the lines of a script with a here-document, and the text in it', () => {
-  const run = (
-    appendEnter: boolean,
-    delivery?: TerminalQuickCommandDelivery,
-    hostPlatform: NodeJS.Platform = 'darwin'
-  ) =>
+  const run = (keepLineBreaks: boolean, hostPlatform: NodeJS.Platform = 'darwin') =>
     flattenTerminalQuickCommand(
       {
         id: 'id',
         label: 'Label',
         command: "cat > a.sh <<-'END'; cat <<B # two\n\t# it's kept\n\tEND\nb\nB\nsh a.sh # run it",
-        appendEnter
+        appendEnter: true
       },
       hostPlatform,
       'posix',
-      delivery
+      keepLineBreaks
     ).command
   const script = "cat > a.sh <<-'END'; cat <<B \n\t# it's kept\n\tEND\nb\nB\nsh a.sh "
   expect(run(true)).toBe(script)
-  expect(run(false, 'paste')).toBe(script)
-  expect(run(true, 'paste', 'win32')).toBe(script)
-  // Typed lines complete at tabs, feed `read`, and run an insert.
-  const joined = "cat > a.sh <<-'END'; cat <<B; END; b; B; sh a.sh"
-  expect(run(true, 'typed')).toBe(joined)
-  expect(run(true, 'startup', 'win32')).toBe(joined)
-  expect(run(false)).toBe(joined)
+  expect(run(true, 'win32')).toBe(script)
+  // Without a bracketed paste, some shells would run the text line by line.
+  expect(run(false)).toBe("cat > a.sh <<-'END'; cat <<B; END; b; B; sh a.sh")
 })
 
 it.each([
@@ -424,13 +415,13 @@ it.each([
   ['a subshell in a substitution', 'echo $( (cat <<A\n# text\nA\n) )']
 ])('keeps `#` text in a here-document with %s', (_name, command) => {
   const quickCommand = { id: 'id', label: 'Label', command, appendEnter: true }
-  expect(flattenTerminalQuickCommand(quickCommand, 'darwin').command).toBe(command)
+  expect(flattenTerminalQuickCommand(quickCommand, 'darwin', undefined, true).command).toBe(command)
 })
 
 it('joins a script that has `<<` only in a comment or in arithmetic', () => {
   const command = '# <<true\nread -r n\ntrue\necho $((1 << n))\nn'
   const quickCommand = { id: 'id', label: 'Label', command, appendEnter: true }
-  expect(flattenTerminalQuickCommand(quickCommand, 'darwin').command).toBe(
+  expect(flattenTerminalQuickCommand(quickCommand, 'darwin', undefined, true).command).toBe(
     'read -r n; true; echo $((1 << n)); n'
   )
 })
