@@ -9,6 +9,7 @@ import {
   applyCodexManagedAuthStore,
   stripCodexManagedAuthStore
 } from './config-toml-managed-auth-store'
+import { applyMeasuredRuntimeOwnedConfig } from '../settings/codex-config-runtime-owned-values'
 import { applyCodexSharedSqliteHome } from './config-toml-shared-sqlite-home'
 
 it('keeps a BOM config valid TOML when adding the shared sqlite_home', () => {
@@ -62,6 +63,17 @@ it('enforces file auth store and strips multiline workspace pins on BOM/CRLF man
   expect(parseToml(stripCodexManagedAuthStore(withString))).toEqual({
     instructions: '# orca: managed account home owns auth.json\nkeep me\n'
   })
+})
+
+it('keeps managed accounts and the shared login mirror on file storage', () => {
+  const user = 'cli_auth_credentials_store = "keyring"\n'
+  const accountHome = '/data/orca/codex-accounts/a1/home'
+  const sharedHome = '/data/orca/codex-runtime-home/home'
+  const forced = applyMeasuredRuntimeOwnedConfig(user, accountHome, null, false)
+  expect(parseToml(forced)).toEqual({ cli_auth_credentials_store: 'file' })
+  expect(applyMeasuredRuntimeOwnedConfig(user, sharedHome, forced, false)).toBe(forced)
+  // An accounts folder behind a symlink is stored under its resolved name.
+  expect(applyMeasuredRuntimeOwnedConfig(user, '/data/logins/a1/home', null, false)).toBe(forced)
 })
 
 it('keeps a BOM config valid TOML when promoting a setting or registration into it', () => {

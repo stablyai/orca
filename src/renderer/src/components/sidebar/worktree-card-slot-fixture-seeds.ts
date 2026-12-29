@@ -80,11 +80,13 @@ export function seedWorkspaces(seeds: readonly WorkspaceSeed[], now: number): vo
   const ptyIdsByTabId: Record<string, string[]> = {}
   for (const seed of seeds) {
     // Each agent gets a tab, plus a plain shell focused earlier, so the leading icon has layers.
-    const shellTabId = `${seed.id}-shell`
+    // A folder workspace key has a colon, which a tab ID may not.
+    const tabScope = seed.id.replaceAll(':', '-')
+    const shellTabId = `${tabScope}-shell`
     unifiedTabsByWorktree[seed.id] = [
       ...seed.agents.map((agent, index): Tab => ({
-        id: `${seed.id}-tab-${index}`,
-        entityId: `${seed.id}-tab-${index}`,
+        id: `${tabScope}-tab-${index}`,
+        entityId: `${tabScope}-tab-${index}`,
         groupId: `${seed.id}-group`,
         worktreeId: seed.id,
         contentType: 'terminal',
@@ -110,7 +112,7 @@ export function seedWorkspaces(seeds: readonly WorkspaceSeed[], now: number): vo
       }
     ]
     tabsByWorktree[seed.id] = seed.agents.map((agent, index) => {
-      const tabId = `${seed.id}-tab-${index}`
+      const tabId = `${tabScope}-tab-${index}`
       const paneKey = `${tabId}:00000000-0000-4000-8000-00000000000${index}`
       agentStatusByPaneKey[paneKey] = {
         state: agent.state,
